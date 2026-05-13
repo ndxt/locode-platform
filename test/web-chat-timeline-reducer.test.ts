@@ -42,6 +42,13 @@ describe('web chat timeline reducer', () => {
         replaceAll: false,
         structuredPatch: [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ['-a', '+b'] }],
       },
+      {
+        type: 'file_delete_applied',
+        toolUseId: 'tool_delete',
+        filePath: '/workspace/src/old.ts',
+        recursive: false,
+        isDirectory: false,
+      },
       { type: 'tool_result', toolUseId: 'tool1', toolName: 'Edit', result: 'ok' },
       { type: 'result', sessionId: 's1', text: 'done', isError: false },
     ]
@@ -53,6 +60,7 @@ describe('web chat timeline reducer', () => {
     expect(items.find(item => item.type === 'tool')).toMatchObject({ status: 'succeeded', result: 'ok' })
     expect(items.find(item => item.type === 'permission')).toMatchObject({ status: 'allow' })
     expect(items.find(item => item.type === 'file_change')).toMatchObject({ mode: 'edit_preview', filePath: '/workspace/src/a.ts' })
+    expect(items.find(item => item.type === 'file_change' && item.filePath.endsWith('old.ts'))).toMatchObject({ mode: 'delete_file' })
     expect(items.find(item => item.type === 'result')).toMatchObject({ text: 'done', isError: false })
   })
 

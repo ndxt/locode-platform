@@ -7,6 +7,7 @@ import {
   createReadAttachmentTool,
   createSearchAttachmentsTool,
 } from './attachments/createAttachmentTools.js'
+import { createDeleteTool } from './file/createDeleteTool.js'
 import { createEditTool } from './file/createEditTool.js'
 import { createReadTool } from './file/createReadTool.js'
 import { createWriteTool } from './file/createWriteTool.js'
@@ -34,6 +35,7 @@ export function createToolPool(context: ToolPoolContext): RuntimeTool[] {
     createReadTool(),
     createEditTool(),
     createWriteTool(),
+    createDeleteTool(),
     createGlobTool(),
     createGrepTool(),
     createTodoWriteTool(),

@@ -873,8 +873,19 @@ button:disabled {
 }
 
 .status-pill.success {
-  background: #e0f1e6;
-  color: #23613c;
+  background: transparent;
+  color: #238947;
+}
+
+.status-pill.icon-only {
+  width: 18px;
+  padding: 0;
+  justify-content: center;
+}
+
+.status-pill.icon-only svg {
+  width: 14px;
+  height: 14px;
 }
 
 .status-pill.warning {
@@ -1432,7 +1443,7 @@ button:disabled {
   min-height: 22px;
   border-radius: 3px;
   gap: 5px;
-  padding: 0 5px;
+  padding: 0 5px 0 calc(5px + var(--tree-indent, 0px));
   color: inherit;
   font-size: 13px;
   line-height: 22px;
@@ -1449,11 +1460,11 @@ button:disabled {
 }
 
 .file-sidebar .tree-directory:hover {
-  background: #e8edf2;
+  background: transparent;
 }
 
 .file-sidebar .tree-children {
-  padding-left: 12px;
+  padding-left: 0;
 }
 
 .tree-row-action {
@@ -1495,7 +1506,14 @@ button:disabled {
 }
 
 .file-sidebar .tree-file {
-  padding-left: 6px;
+  padding-left: calc(5px + var(--tree-indent, 0px));
+}
+
+.file-sidebar .tree-file::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  flex: 0 0 12px;
 }
 
 .tree-label {
@@ -1666,6 +1684,7 @@ button:disabled {
 }
 
 .editor-tab {
+  position: relative;
   min-width: 0;
   min-height: 36px;
   min-width: 78px;
@@ -1676,7 +1695,7 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 0 10px;
+  padding: 0 28px 0 10px;
   background: transparent;
   color: #25322b;
   cursor: pointer;
@@ -1733,6 +1752,10 @@ button:disabled {
 }
 
 .tab-close {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
   width: 18px;
   height: 18px;
   border-radius: 5px;
@@ -1845,8 +1868,9 @@ button:disabled {
 }
 
 .editor-toolbar {
-  min-height: 42px;
-  padding: 6px 14px 6px 28px;
+  min-height: 32px;
+  height: 32px;
+  padding: 3px 10px 3px 26px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1856,14 +1880,21 @@ button:disabled {
 }
 
 .editor-toolbar .file-title strong {
-  font-size: 14px;
+  font-size: 12px;
   color: #3d4b43;
+  font-weight: 650;
+}
+
+.editor-toolbar .file-title svg {
+  width: 14px;
+  height: 14px;
 }
 
 .save-button {
-  height: 30px;
-  border-radius: 8px;
-  padding: 0 12px;
+  height: 26px;
+  border-radius: 7px;
+  padding: 0 10px;
+  font-size: 12px;
 }
 
 .empty-editor {

@@ -339,11 +339,31 @@ export function createIndexedDbWorkspaceAdapter(
       }
       return limitItems(matches, options?.maxMatches)
     },
-    async deleteFile(input) {
+    async deleteFile(input, options) {
       const fullPath = resolveWorkspacePath(input, root, root)
-      await db.transaction('rw', db.entries, db.blobs, async () => {
-        await db.entries.delete(entryKey(workspaceId, fullPath))
-        await db.blobs.delete(entryKey(workspaceId, fullPath))
+      if (fullPath === root) throw new Error('Cannot delete the workspace root.')
+      const info = await adapter.stat(fullPath)
+      if (!info.exists) return
+      if (info.isDirectory && options?.recursive !== true) {
+        throw new Error(`EISDIR: cannot delete directory without recursive: ${fullPath}`)
+      }
+      const entry = await getEntry(fullPath)
+      const entries = info.isDirectory
+        ? await db.entries
+          .where('workspaceId')
+          .equals(workspaceId)
+          .filter(item => isUnderOrSame(item.path, fullPath))
+          .toArray()
+        : entry
+          ? [entry]
+          : []
+      const keys = entries.map(item => item.key)
+      await db.transaction('rw', db.entries, db.blobs, db.workspaces, async () => {
+        if (keys.length > 0) await db.entries.bulkDelete(keys)
+        const blobKeys = entries.filter(item => item.kind === 'file').map(item => item.key)
+        if (blobKeys.length > 0) await db.blobs.bulkDelete(blobKeys)
+        const workspace = await db.workspaces.get(workspaceId)
+        if (workspace) await db.workspaces.put({ ...workspace, updatedAt: new Date().toISOString() })
       })
     },
     async clear() {

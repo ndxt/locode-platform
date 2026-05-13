@@ -267,6 +267,16 @@ export function reduceTimelineEvent(
         createdAt,
         updatedAt: createdAt,
       })
+    case 'file_delete_applied':
+      return upsertFileChange(items, {
+        type: 'file_change',
+        id: `file_change_${event.toolUseId}`,
+        toolUseId: event.toolUseId,
+        filePath: event.filePath,
+        mode: event.isDirectory ? 'delete_directory' : 'delete_file',
+        createdAt,
+        updatedAt: createdAt,
+      })
     case 'skill_start':
       return [
         ...items,

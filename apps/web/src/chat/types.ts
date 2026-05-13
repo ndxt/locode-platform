@@ -81,8 +81,8 @@ export interface FileChangeTimelineItem extends BaseTimelineItem {
   type: 'file_change'
   toolUseId: string
   filePath: string
-  mode: 'edit_preview' | 'edit_applied' | 'write_create' | 'write_update'
-  structuredPatch: PatchEvent['structuredPatch']
+  mode: 'edit_preview' | 'edit_applied' | 'write_create' | 'write_update' | 'delete_file' | 'delete_directory'
+  structuredPatch?: PatchEvent['structuredPatch']
   userModified?: boolean
 }
 

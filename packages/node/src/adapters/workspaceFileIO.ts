@@ -4,6 +4,7 @@ import {
   readdir,
   readFile,
   rename,
+  rm,
   stat as fsStat,
   writeFile,
 } from 'node:fs/promises'
@@ -26,7 +27,7 @@ export function createWorkspaceFileIO(
   resolvePath: ResolvePath,
 ): Pick<
   WorkspaceAdapter,
-  'stat' | 'readTextRange' | 'readTextWithMetadata' | 'writeTextAtomic' | 'listDir'
+  'stat' | 'readTextRange' | 'readTextWithMetadata' | 'writeTextAtomic' | 'listDir' | 'deleteFile'
 > {
   async function readTextWithMetadata(input: string): Promise<WorkspaceTextFile> {
     const resolved = await resolvePath(input)
@@ -147,6 +148,10 @@ export function createWorkspaceFileIO(
           isDirectory: entry.isDirectory(),
         }),
       )
+    },
+    async deleteFile(input, options) {
+      const resolved = await resolvePath(input)
+      await rm(resolved, { recursive: options?.recursive === true, force: false })
     },
   }
 }

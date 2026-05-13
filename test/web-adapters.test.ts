@@ -43,6 +43,13 @@ describe('web indexeddb adapters', () => {
           expect.objectContaining({ path: 'src/a.ts', line: 1 }),
           expect.objectContaining({ path: 'src/nested/b.ts', line: 2 }),
         ]))
+      expect(workspace.deleteFile).toBeDefined()
+      await expect(workspace.deleteFile!('src/nested')).rejects.toThrow(/recursive/)
+      await workspace.deleteFile!('src/nested', { recursive: true })
+      await expect(workspace.glob('**/*.ts', { cwd: workspace.cwd() }))
+        .resolves.toEqual(['src/a.ts'])
+      await expect(workspace.readTextWithMetadata('src/nested/b.ts'))
+        .resolves.toMatchObject({ exists: false })
 
       const before = await workspace.readTextWithMetadata('src/a.ts')
       await workspace.writeTextAtomic('src/a.ts', 'changed\n', {

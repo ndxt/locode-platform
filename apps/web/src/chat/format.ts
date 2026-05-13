@@ -33,6 +33,8 @@ export function eventLabel(event: AgentStreamEvent): string {
       return `edit applied: ${event.filePath}`
     case 'file_write_applied':
       return `write ${event.mode}: ${event.filePath}`
+    case 'file_delete_applied':
+      return `delete ${event.isDirectory ? 'directory' : 'file'}: ${event.filePath}`
     case 'permission_request':
       return `permission: ${event.toolName}`
     case 'permission_resolved':

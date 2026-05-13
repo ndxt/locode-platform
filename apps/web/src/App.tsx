@@ -404,9 +404,15 @@ export function App() {
 
   async function deleteFile(path: string) {
     if (!host || !host.workspace.deleteFile) return
+    const info = await host.workspace.stat(path)
+    const isDirectory = info.isDirectory
+    const affectedTabs = openTabs
+      .filter(tab => isDirectory ? isSameOrChildPath(tab.path, path) : tab.path === path)
+      .map(tab => tab.path)
     if (!window.confirm(`Delete ${path} from the browser workspace? This cannot be undone.`)) return
-    await host.workspace.deleteFile(path)
-    removeTab(path)
+    if (affectedTabs.length > 0 && !confirmCloseTabs(affectedTabs)) return
+    await host.workspace.deleteFile(path, { recursive: isDirectory })
+    removeDeletedTabs(path, isDirectory)
     await refreshTree()
     await refreshMentionSources()
   }
@@ -446,6 +452,25 @@ export function App() {
 
   function removeTab(path: string) {
     closeTabs([path])
+  }
+
+  function removeDeletedTabs(path: string, isDirectory: boolean) {
+    const remainingTabs = openTabs.filter(tab => !(isDirectory ? isSameOrChildPath(tab.path, path) : tab.path === path))
+    if (remainingTabs.length === openTabs.length) return
+    const nextActive = activeTabPath && remainingTabs.some(tab => tab.path === activeTabPath)
+      ? activeTabPath
+      : remainingTabs.at(-1)?.path
+    setOpenTabs(remainingTabs)
+    setEditorBuffers(prev => {
+      const next = { ...prev }
+      for (const tab of openTabs) {
+        if (isDirectory ? isSameOrChildPath(tab.path, path) : tab.path === path) delete next[tab.path]
+      }
+      return next
+    })
+    setActiveTabPath(nextActive)
+    setTabContextMenu(undefined)
+    setTabsOverflowOpen(false)
   }
 
   function closeTabs(paths: string[]) {
@@ -631,6 +656,11 @@ export function App() {
         if (event.type === 'file_edit_applied' || event.type === 'file_write_applied') {
           await refreshTree()
           await openFile(event.filePath, host, { reload: true })
+        }
+        if (event.type === 'file_delete_applied') {
+          await refreshTree()
+          removeDeletedTabs(event.filePath, event.isDirectory)
+          await refreshMentionSources()
         }
       }
     } catch (error) {
@@ -1177,6 +1207,16 @@ function appendUniqueAttachments(
     if (!out.some(existing => sameAttachment(existing, attachment))) out.push(attachment)
   }
   return out
+}
+
+function isSameOrChildPath(path: string, base: string): boolean {
+  const normalizedPath = normalizeWorkspacePath(path)
+  const normalizedBase = normalizeWorkspacePath(base)
+  return normalizedPath === normalizedBase || normalizedPath.startsWith(`${normalizedBase}/`)
+}
+
+function normalizeWorkspacePath(path: string): string {
+  return path.replace(/\\/g, '/').replace(/\/+/g, '/').replace(/\/+$/g, '')
 }
 
 function attachmentContentHash(attachment: RuntimeAttachment): string | undefined {

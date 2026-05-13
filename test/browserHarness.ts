@@ -240,6 +240,21 @@ export function createMemoryWorkspaceAdapter(
       }
       return options?.maxMatches ? matches.slice(0, options.maxMatches) : matches
     },
+    async deleteFile(input, options) {
+      const fullPath = resolvePathSync(input, normalizedRoot)
+      if (store.has(fullPath)) {
+        store.delete(fullPath)
+        return
+      }
+      if (!isDirectoryPath(fullPath, store)) return
+      if (options?.recursive !== true) {
+        throw new Error(`EISDIR: cannot delete directory without recursive: ${fullPath}`)
+      }
+      const prefix = `${trimTrailingSlash(fullPath)}/`
+      for (const filePath of [...store.keys()]) {
+        if (filePath.startsWith(prefix)) store.delete(filePath)
+      }
+    },
   }
 
   return adapter

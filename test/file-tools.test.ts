@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { createDeleteTool } from '../packages/core/src/tools/file/createDeleteTool.js'
 import { createReadTool } from '../packages/core/src/tools/file/createReadTool.js'
 import { createEditTool } from '../packages/core/src/tools/file/createEditTool.js'
 import { createWriteTool } from '../packages/core/src/tools/file/createWriteTool.js'
@@ -295,6 +296,139 @@ describe('file tools', () => {
       expect(result.isError).toBe(true)
       expect(result.content).toContain('partially read')
       await expect(readFile(path.join(workspace.cwd, 'existing.txt'), 'utf8')).resolves.toBe('one\ntwo\nthree\n')
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it('deletes files after permission approval', async () => {
+    const workspace = await createTempWorkspace({ 'remove.txt': 'delete me\n' })
+    try {
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() })
+      const { events, result } = await runTool(
+        createDeleteTool(),
+        { file_path: 'remove.txt' },
+        container,
+      )
+
+      expect(result.isError).toBeUndefined()
+      expect(events.map(event => event.type)).toEqual([
+        'permission_request',
+        'permission_resolved',
+        'file_delete_applied',
+      ])
+      expect(events[0]).toMatchObject({
+        type: 'permission_request',
+        toolName: 'Delete',
+        preview: expect.objectContaining({ kind: 'file', recursive: false }),
+      })
+      await expect(readFile(path.join(workspace.cwd, 'remove.txt'), 'utf8')).rejects.toThrow()
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it('keeps files when delete permission is denied', async () => {
+    const workspace = await createTempWorkspace({ 'keep.txt': 'keep\n' })
+    try {
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: askPermission() })
+      const { result } = await runTool(
+        createDeleteTool(),
+        { file_path: 'keep.txt' },
+        container,
+        async event => {
+          if (event.type === 'permission_request') {
+            await container.permissionChannel.resolve(event.requestId, {
+              behavior: 'deny',
+              message: 'no delete',
+            })
+          }
+        },
+      )
+
+      expect(result.isError).toBe(true)
+      expect(result.content).toBe('no delete')
+      await expect(readFile(path.join(workspace.cwd, 'keep.txt'), 'utf8')).resolves.toBe('keep\n')
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it('requires explicit recursive deletion for directories', async () => {
+    const workspace = await createTempWorkspace()
+    try {
+      await mkdir(path.join(workspace.cwd, 'nested'), { recursive: true })
+      await writeFile(path.join(workspace.cwd, 'nested', 'item.txt'), 'inside\n', 'utf8')
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() })
+
+      const withoutRecursive = await runTool(
+        createDeleteTool(),
+        { file_path: 'nested' },
+        container,
+      )
+      expect(withoutRecursive.result.isError).toBe(true)
+      expect(withoutRecursive.result.content).toContain('recursive')
+      await expect(readFile(path.join(workspace.cwd, 'nested', 'item.txt'), 'utf8')).resolves.toBe('inside\n')
+
+      const deleted = await runTool(
+        createDeleteTool(),
+        { file_path: 'nested', recursive: true },
+        container,
+      )
+      expect(deleted.result.isError).toBeUndefined()
+      expect(deleted.events.at(-1)).toMatchObject({
+        type: 'file_delete_applied',
+        isDirectory: true,
+        recursive: true,
+      })
+      await expect(readFile(path.join(workspace.cwd, 'nested', 'item.txt'), 'utf8')).rejects.toThrow()
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it('rejects dangerous delete targets', async () => {
+    const workspace = await createTempWorkspace({ 'safe.txt': 'safe\n' })
+    try {
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() })
+
+      const rootDelete = await runTool(createDeleteTool(), { file_path: workspace.cwd, recursive: true }, container)
+      expect(rootDelete.result.isError).toBe(true)
+      expect(rootDelete.result.content).toContain('workspace root')
+
+      const ancestorDelete = await runTool(
+        createDeleteTool(),
+        { file_path: path.dirname(workspace.cwd), recursive: true },
+        container,
+      )
+      expect(ancestorDelete.result.isError).toBe(true)
+      expect(ancestorDelete.result.content).toContain('workspace root')
+
+      const globDelete = await runTool(createDeleteTool(), { file_path: '*.txt' }, container)
+      expect(globDelete.result.isError).toBe(true)
+      expect(globDelete.result.content).toContain('Glob patterns')
+
+      await expect(readFile(path.join(workspace.cwd, 'safe.txt'), 'utf8')).resolves.toBe('safe\n')
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it('rejects deletes in plan mode', async () => {
+    const workspace = await createTempWorkspace({ 'planned.txt': 'still here\n' })
+    try {
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() })
+      container.appState.set(prev => ({ ...prev, permissionMode: 'plan' }))
+
+      const { result } = await runTool(
+        createDeleteTool(),
+        { file_path: 'planned.txt' },
+        container,
+      )
+
+      expect(result.isError).toBe(true)
+      expect(result.content).toContain('Plan mode')
+      await expect(readFile(path.join(workspace.cwd, 'planned.txt'), 'utf8')).resolves.toBe('still here\n')
     } finally {
       await workspace.cleanup()
     }

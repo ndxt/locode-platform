@@ -19,6 +19,7 @@ import {
   ShieldQuestion,
   Sparkles,
   TerminalSquare,
+  Trash2,
   XCircle,
 } from 'lucide-react'
 import type { PermissionDecision } from '@local/claude-code-agent-runtime/browser'
@@ -141,17 +142,20 @@ function TimelineItemView({
     case 'file_read':
       return <FileReadCard item={item} onOpenFile={onOpenFile} />
     case 'file_change':
+      const isDelete = item.mode === 'delete_file' || item.mode === 'delete_directory'
       return (
         <details className="timeline-card file-card">
           <summary>
-            <GitCompare size={15} />
+            {isDelete ? <Trash2 size={15} /> : <GitCompare size={15} />}
             <span>{fileChangeTitle(item.mode)}</span>
             <span className="file-card-path">{item.filePath}</span>
           </summary>
-          <button className="text-button file-card-open" onClick={() => onOpenFile(item.filePath)}>
-            Open {item.filePath}
-          </button>
-          <DiffPreview preview={item.structuredPatch} compact={item.mode !== 'edit_preview'} />
+          {!isDelete && (
+            <button className="text-button file-card-open" onClick={() => onOpenFile(item.filePath)}>
+              Open {item.filePath}
+            </button>
+          )}
+          {item.structuredPatch && <DiffPreview preview={item.structuredPatch} compact={item.mode !== 'edit_preview'} />}
           {item.userModified && <div className="card-note">User modified content before apply.</div>}
         </details>
       )
@@ -441,6 +445,13 @@ function formatElapsed(ms: number): string {
 }
 
 function StatusPill({ status }: { status: string }) {
+  if (['succeeded', 'completed', 'allow'].includes(status)) {
+    return (
+      <span className="status-pill success icon-only" aria-label={statusLabel(status)} title={statusLabel(status)}>
+        <CheckCircle2 size={14} />
+      </span>
+    )
+  }
   return <span className={`status-pill ${statusClass(status)}`}>{statusLabel(status)}</span>
 }
 
@@ -520,6 +531,10 @@ function fileChangeTitle(mode: Extract<TimelineItem, { type: 'file_change' }>['m
       return 'File created'
     case 'write_update':
       return 'File updated'
+    case 'delete_file':
+      return 'File deleted'
+    case 'delete_directory':
+      return 'Directory deleted'
     default:
       return assertNever(mode)
   }

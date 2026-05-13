@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { type CSSProperties, useState } from 'react'
 import {
   VscChevronRight,
   VscCloudUpload,
@@ -95,6 +95,7 @@ export function FileSidebar({
           <FileTreeNode
             key={node.path}
             node={node}
+            depth={0}
             selectedFile={selectedFile}
             onOpen={onOpenFile}
             onDelete={onDeleteFile}
@@ -107,34 +108,49 @@ export function FileSidebar({
 
 function FileTreeNode({
   node,
+  depth,
   selectedFile,
   onOpen,
   onDelete,
 }: {
   node: FileNode
+  depth: number
   selectedFile?: string
   onOpen(path: string, options?: { pinned?: boolean }): void
   onDelete(path: string): void
 }) {
   const [open, setOpen] = useState(true)
+  const rowStyle = { '--tree-indent': `${depth * 12}px` } as CSSProperties
   if (node.isDirectory) {
     return (
       <div className="tree-group">
-        <button className="tree-row tree-directory" onClick={() => setOpen(prev => !prev)}>
-          <VscChevronRight className={open ? 'chevron open' : 'chevron'} />
-          <FolderIcon name={node.name} open={open} />
-          <span className="tree-label">{node.name}</span>
-        </button>
+        <div className="tree-row-wrap" style={rowStyle}>
+          <button className="tree-row tree-directory" onClick={() => setOpen(prev => !prev)}>
+            <VscChevronRight className={open ? 'chevron open' : 'chevron'} />
+            <FolderIcon name={node.name} open={open} />
+            <span className="tree-label">{node.name}</span>
+          </button>
+          <button className="tree-row-action" onClick={() => onDelete(node.path)} title={`Delete ${node.name}`}>
+            <VscTrash />
+          </button>
+        </div>
         {open && <div className="tree-children">
           {(node.children ?? []).map(child => (
-            <FileTreeNode key={child.path} node={child} selectedFile={selectedFile} onOpen={onOpen} onDelete={onDelete} />
+            <FileTreeNode
+              key={child.path}
+              node={child}
+              depth={depth + 1}
+              selectedFile={selectedFile}
+              onOpen={onOpen}
+              onDelete={onDelete}
+            />
           ))}
         </div>}
       </div>
     )
   }
   return (
-    <div className={selectedFile === node.path ? 'tree-row-wrap selected' : 'tree-row-wrap'}>
+    <div className={selectedFile === node.path ? 'tree-row-wrap selected' : 'tree-row-wrap'} style={rowStyle}>
       <button
         className="tree-row tree-file"
         onClick={() => onOpen(node.path)}

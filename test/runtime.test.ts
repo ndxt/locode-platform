@@ -65,6 +65,10 @@ describe('ClaudeCodeAgentRuntime', () => {
       const events = await collect(session.send('read note'))
 
       expect(events[0]?.type).toBe('session_init')
+      expect(events[0]).toMatchObject({
+        type: 'session_init',
+        tools: expect.arrayContaining(['Read', 'Write', 'Delete']),
+      })
       expect(events.some(event => event.type === 'tool_use_start' && event.toolName === 'Read')).toBe(true)
       expect(events.some(event => event.type === 'file_read')).toBe(true)
       expect(events.some(event => event.type === 'assistant_text_delta' && event.text === 'Read complete.')).toBe(true)

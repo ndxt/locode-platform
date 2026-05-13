@@ -62,7 +62,7 @@ describe('browser-safe core runtime', () => {
 
     expect(events[0]).toMatchObject({
       type: 'session_init',
-      tools: expect.arrayContaining(['Read', 'Write']),
+      tools: expect.arrayContaining(['Read', 'Write', 'Delete']),
     })
     expect(events.some(event => event.type === 'file_read')).toBe(true)
     expect(events.some(event => event.type === 'file_write_applied')).toBe(true)
@@ -71,6 +71,44 @@ describe('browser-safe core runtime', () => {
       exists: true,
       content: 'created from browser workspace',
     })
+  })
+
+  it('deletes files through browser-safe runtime tool calls', async () => {
+    const workspace = createMemoryWorkspaceAdapter({ 'remove.txt': 'remove\n' })
+    const model = new ScriptedBrowserModel(async request => {
+      if (request.messages.some(message => message.role === 'tool')) {
+        return browserStreamEvents([
+          { type: 'message_start', messageId: 'done' },
+          { type: 'text_delta', text: 'deleted' },
+          { type: 'message_stop', stopReason: 'stop' },
+        ])
+      }
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'delete' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'delete_file',
+          name: 'Delete',
+          inputDelta: '{"file_path":"remove.txt"}',
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ])
+    })
+    const runtime = await createClaudeCodeAgentRuntime({
+      adapters: {
+        model,
+        workspace,
+        permissions: browserAutoPermission(),
+        storage: createMemoryStorageAdapter(),
+      },
+    })
+    const session = await runtime.createSession({ cwd: workspace.cwd(), sessionId: 'browser_delete' })
+    const events = await collectBrowserEvents(session.send('delete remove.txt'))
+
+    expect(events.some(event => event.type === 'permission_request' && event.toolName === 'Delete')).toBe(true)
+    expect(events.some(event => event.type === 'file_delete_applied')).toBe(true)
+    await expect(workspace.readTextWithMetadata('/workspace/remove.txt')).resolves.toMatchObject({ exists: false })
   })
 
   it('runs slash-command plan mode and writes the plan file through the workspace adapter', async () => {

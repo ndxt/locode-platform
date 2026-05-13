@@ -53,6 +53,7 @@ export type AgentStreamEvent =
   | FileEditPreviewEvent
   | FileEditAppliedEvent
   | FileWriteAppliedEvent
+  | FileDeleteAppliedEvent
   | SkillStartEvent
   | SkillResultEvent
   | SubagentStartEvent
@@ -199,6 +200,14 @@ export interface FileWriteAppliedEvent {
   filePath: string
   mode: 'create' | 'update'
   structuredPatch: StructuredPatchHunk[]
+}
+
+export interface FileDeleteAppliedEvent {
+  type: 'file_delete_applied'
+  toolUseId: string
+  filePath: string
+  recursive: boolean
+  isDirectory: boolean
 }
 
 export interface SkillStartEvent {

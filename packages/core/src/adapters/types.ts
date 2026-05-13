@@ -139,7 +139,7 @@ export interface WorkspaceAdapter {
     pattern: string,
     options?: { cwd?: string; include?: string; maxMatches?: number; signal?: AbortSignal },
   ): Promise<GrepMatch[]>
-  deleteFile?(path: string): Promise<void>
+  deleteFile?(path: string, options?: { recursive?: boolean }): Promise<void>
 }
 
 export interface PermissionAdapter {
