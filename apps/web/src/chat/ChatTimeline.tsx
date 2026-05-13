@@ -6,11 +6,13 @@ import {
   Bot,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   Circle,
   Clock3,
   FileCode2,
   GitCompare,
   HelpCircle,
+  Layers,
   Lightbulb,
   ListChecks,
   Loader2,
@@ -51,7 +53,8 @@ export function ChatTimeline({
   onOpenFile(path: string): void
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
-  const blocks = useMemo(() => buildTimelineBlocks(items), [items])
+  const visibleItems = useMemo(() => items.filter(isVisibleTimelineItem), [items])
+  const blocks = useMemo(() => buildTimelineBlocks(visibleItems), [visibleItems])
   useEffect(() => {
     const element = scrollRef.current
     if (!element) return
@@ -96,30 +99,43 @@ function TimelineItemView({
   switch (item.type) {
     case 'user':
       return (
-        <article className="timeline-message user-message">
-          <div className="message-role">You</div>
-          <pre>{item.text}</pre>
-          {item.attachments.length > 0 && (
-            <div className="attachment-summary">
-              {item.attachments.map(attachment => attachment.name ?? attachment.uri ?? attachment.type).join(', ')}
-            </div>
-          )}
+        <article className="chat-bubble-row user-bubble-row">
+          <div className="timeline-message user-message">
+            <pre>{item.text}</pre>
+            {item.attachments.length > 0 && (
+              <div className="attachment-summary">
+                {item.attachments.map(attachment => attachment.name ?? attachment.uri ?? attachment.type).join(', ')}
+              </div>
+            )}
+            <MessageMeta createdAt={item.createdAt} />
+          </div>
         </article>
       )
     case 'assistant':
       return (
         <article className={item.streaming ? 'assistant-message streaming' : 'assistant-message'}>
-          <ReactMarkdown remarkPlugins={[remarkGfm]}>{item.text}</ReactMarkdown>
+          <div className="assistant-avatar" aria-hidden="true">
+            <Bot size={16} />
+          </div>
+          <div className="assistant-bubble">
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>{item.text}</ReactMarkdown>
+            <MessageMeta createdAt={item.createdAt} />
+          </div>
         </article>
       )
     case 'thinking':
       return (
-        <details className="timeline-card thinking-card">
+        <details className="thinking-card">
           <summary>
             <Lightbulb size={15} />
-            Thinking {item.redacted && <span className="status-pill neutral">redacted</span>}
+            <span className="card-main">
+              <span>Thinking</span>
+              {item.redacted && <small>redacted</small>}
+            </span>
+            <ChevronRight size={15} className="card-chevron" />
           </summary>
           <pre>{item.redacted && !item.text ? 'Thinking content was redacted by the provider.' : item.text}</pre>
+          <MessageMeta createdAt={item.createdAt} />
         </details>
       )
     case 'tool':
@@ -194,9 +210,13 @@ function TimelineItemView({
         <article className="timeline-card system-card">
           <div className="card-title">
             <CheckCircle2 size={15} />
-            <span>{item.title}</span>
+            <span className="card-main">
+              <span>{item.title}</span>
+              {item.detail && <small>{item.detail}</small>}
+            </span>
+            <TimelineTime createdAt={item.createdAt} />
+            <ChevronRight size={15} className="card-chevron" />
           </div>
-          {item.detail && <div className="card-note">{item.detail}</div>}
         </article>
       )
     case 'runtime_error':
@@ -215,10 +235,14 @@ function TimelineItemView({
         <article className={item.isError ? 'timeline-card result-card error' : 'timeline-card result-card'}>
           <div className="card-title">
             {item.isError ? <XCircle size={15} /> : <CheckCircle2 size={15} />}
-            <span>{item.isError ? 'Run finished with errors' : 'Run complete'}</span>
+            <span className="card-main">
+              <span>{item.isError ? 'Run finished with errors' : 'Run complete'}</span>
+              {item.stopReason && <small>Stop: {item.stopReason}</small>}
+              {typeof item.costUsd === 'number' && <small>Cost: ${item.costUsd.toFixed(4)}</small>}
+            </span>
+            <TimelineTime createdAt={item.createdAt} />
+            <ChevronRight size={15} className="card-chevron" />
           </div>
-          {item.stopReason && <div className="card-note">Stop: {item.stopReason}</div>}
-          {typeof item.costUsd === 'number' && <div className="card-note">Cost: ${item.costUsd.toFixed(4)}</div>}
           {item.errors?.length ? <pre>{item.errors.join('\n')}</pre> : null}
         </article>
       )
@@ -350,8 +374,12 @@ function ContextUsageBar({ item }: { item: Extract<TimelineItem, { type: 'contex
   const percent = item.maxInputTokens ? Math.min(100, Math.round((item.inputTokensEstimate / item.maxInputTokens) * 100)) : undefined
   return (
     <article className={`context-usage ${item.status}`}>
-      <span>Context {item.status}</span>
+      <Layers size={15} />
+      <span className="card-main">
+        <span>Context {item.status}</span>
+      </span>
       <strong>{item.inputTokensEstimate.toLocaleString()} tokens</strong>
+      <ChevronRight size={15} className="card-chevron" />
       {percent !== undefined && <div className="context-meter"><span style={{ width: `${percent}%` }} /></div>}
     </article>
   )
@@ -376,6 +404,37 @@ function StatusIcon({ status }: { status: string }) {
   if (status === 'pending' || status === 'ask') return <HelpCircle size={14} />
   if (status === 'completed' || status === 'succeeded' || status === 'allow') return <CheckCircle2 size={14} />
   return <Circle size={14} />
+}
+
+function isVisibleTimelineItem(item: TimelineItem): boolean {
+  if (item.type === 'system' && item.title === 'Session ready') return false
+  if (item.type === 'context' && !item.id.startsWith('local_context_')) return false
+  if (item.type === 'result' && !item.isError) return false
+  return true
+}
+
+function MessageMeta({ createdAt }: { createdAt: number }) {
+  const time = formatTimelineTime(createdAt)
+  if (!time) return null
+  return (
+    <div className="message-meta">
+      <span>{time}</span>
+    </div>
+  )
+}
+
+function TimelineTime({ createdAt }: { createdAt: number }) {
+  const time = formatTimelineTime(createdAt)
+  return time ? <span className="timeline-time">{time}</span> : null
+}
+
+function formatTimelineTime(createdAt: number): string {
+  if (!Number.isFinite(createdAt) || createdAt < 946684800000) return ''
+  return new Intl.DateTimeFormat(undefined, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(new Date(createdAt))
 }
 
 function buildTimelineBlocks(items: TimelineItem[]): TimelineBlock[] {
