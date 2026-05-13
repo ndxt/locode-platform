@@ -340,7 +340,7 @@ pnpm run example:basic
 
 基础示例会在每次请求中发送模型输出 token 上限。如果未设置供应商专用值，则默认使用 `8192`。可通过 `<PROVIDER>_MAX_TOKENS`、`OPENAI_MAX_TOKENS` 或 `MODEL_MAX_TOKENS` 覆盖；如果你的 OpenAI 兼容供应商要求使用 `max_completion_tokens` 而不是 `max_tokens`，请设置 `MODEL_MAX_TOKENS_FIELD=max_completion_tokens`。
 
-基础示例还默认将 Agent 循环上限提高到 `80` 轮，因为部分 OpenAI 兼容模型每次模型响应只会发出一个工具调用。对于大型文件生成任务，可通过 `--max-turns 120` 或 `AGENT_MAX_TURNS=120` 提高上限。
+Core runtime 默认 Agent 循环上限为 `80` 轮，可通过 runtime 或 session 的 `maxTurns` 覆盖。基础示例也使用 `80` 轮默认值，因为部分 OpenAI 兼容模型每次模型响应只会发出一个工具调用。对于大型文件生成任务，可通过 `--max-turns 120` 或 `AGENT_MAX_TURNS=120` 提高上限。
 
 执行 `Edit` 和 `Write` 时，CLI 会打印结构化补丁预览并请求确认。输入 `a` / `all` / `always` 可允许当前变更以及本进程后续的所有权限请求。也可以使用 `pnpm run example:basic -- --allow-all` 启动示例，或设置 `AGENT_ALLOW_ALL=1`。这对应宿主集成的预期流程：先渲染 `permission_request.preview`，再调用 `session.resolvePermission(...)`。
 

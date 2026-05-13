@@ -47,7 +47,7 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
       storage: options.adapters.storage ?? createMemoryStorageAdapter(),
       telemetry: options.adapters.telemetry ?? noopTelemetry,
     }
-    this.defaultMaxTurns = options.maxTurns ?? 20
+    this.defaultMaxTurns = options.maxTurns ?? 80
     this.includePartialMessages = options.includePartialMessages ?? true
     this.defaultModel = options.defaultModel
     this.defaultPermissionMode = options.permissionMode ?? 'default'

@@ -2,9 +2,26 @@ import { describe, expect, it } from 'vitest'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { createClaudeCodeAgentRuntime } from '../packages/node/src/index.js'
+import type { ModelStreamEvent } from '../packages/core/src/adapters/types.js'
 import { createNodeWorkspaceAdapter } from '../packages/node/src/adapters/workspace.js'
 import { createMemoryStorageAdapter } from '../packages/node/src/adapters/storage.js'
 import { autoPermission, collect, createTempWorkspace, ScriptedModel, streamEvents } from './helpers.js'
+
+function todoToolCallEvents(turn: number): ModelStreamEvent[] {
+  return [
+    { type: 'message_start', messageId: `todo_${turn}` },
+    {
+      type: 'tool_use_delta',
+      index: 0,
+      toolUseId: `todo_${turn}`,
+      name: 'TodoWrite',
+      inputDelta: JSON.stringify({
+        todos: [{ content: `turn ${turn}`, status: 'in_progress' }],
+      }),
+    },
+    { type: 'message_stop', stopReason: 'tool_calls' },
+  ]
+}
 
 describe('ClaudeCodeAgentRuntime', () => {
   it('creates a session, streams tool events, and keeps multi-turn history', async () => {
@@ -57,6 +74,118 @@ describe('ClaudeCodeAgentRuntime', () => {
       expect(messages.map(message => message.role)).toEqual(['user', 'assistant', 'tool', 'assistant'])
       expect(model.requests).toHaveLength(2)
       expect(model.requests[0]?.system).toContain('For Chinese user input, think in Chinese.')
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it('uses an 80 turn default so longer sequential tool loops can complete', async () => {
+    const workspace = await createTempWorkspace()
+    try {
+      let toolTurns = 0
+      const model = new ScriptedModel(async () => {
+        if (toolTurns < 21) {
+          toolTurns += 1
+          return streamEvents(todoToolCallEvents(toolTurns))
+        }
+        return streamEvents([
+          { type: 'message_start', messageId: 'done_after_default_turns' },
+          { type: 'text_delta', text: 'completed after tools' },
+          { type: 'message_stop', stopReason: 'stop' },
+        ])
+      })
+      const runtime = await createClaudeCodeAgentRuntime({
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+        },
+      })
+      const session = await runtime.createSession({ cwd: workspace.cwd })
+      const events = await collect(session.send('run many steps'))
+
+      expect(model.requests).toHaveLength(22)
+      expect(events.filter(event =>
+        event.type === 'tool_use_start' && event.toolName === 'TodoWrite',
+      )).toHaveLength(21)
+      expect(events.some(event =>
+        event.type === 'runtime_error' &&
+        event.message.includes('Maximum agent turns reached'),
+      )).toBe(false)
+      expect(events.at(-1)).toMatchObject({
+        type: 'result',
+        text: 'completed after tools',
+        isError: false,
+      })
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it('honors an explicit runtime maxTurns override', async () => {
+    const workspace = await createTempWorkspace()
+    try {
+      let toolTurns = 0
+      const model = new ScriptedModel(async () => {
+        toolTurns += 1
+        return streamEvents(todoToolCallEvents(toolTurns))
+      })
+      const runtime = await createClaudeCodeAgentRuntime({
+        maxTurns: 2,
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+        },
+      })
+      const session = await runtime.createSession({ cwd: workspace.cwd })
+      const events = await collect(session.send('stop at runtime limit'))
+
+      expect(model.requests).toHaveLength(2)
+      expect(events.some(event =>
+        event.type === 'runtime_error' &&
+        event.message === 'Maximum agent turns reached (2).',
+      )).toBe(true)
+      expect(events.at(-1)).toMatchObject({
+        type: 'result',
+        text: '',
+        isError: true,
+        stopReason: 'max_turns',
+      })
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it('lets session maxTurns override the runtime default', async () => {
+    const workspace = await createTempWorkspace()
+    try {
+      let toolTurns = 0
+      const model = new ScriptedModel(async () => {
+        toolTurns += 1
+        return streamEvents(todoToolCallEvents(toolTurns))
+      })
+      const runtime = await createClaudeCodeAgentRuntime({
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+        },
+      })
+      const session = await runtime.createSession({ cwd: workspace.cwd, maxTurns: 3 })
+      const events = await collect(session.send('stop at session limit'))
+
+      expect(model.requests).toHaveLength(3)
+      expect(events.some(event =>
+        event.type === 'runtime_error' &&
+        event.message === 'Maximum agent turns reached (3).',
+      )).toBe(true)
+      expect(events.at(-1)).toMatchObject({
+        type: 'result',
+        text: '',
+        isError: true,
+        stopReason: 'max_turns',
+      })
     } finally {
       await workspace.cleanup()
     }
