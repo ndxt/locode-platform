@@ -217,9 +217,9 @@ function TimelineItemView({
             {item.isError ? <XCircle size={15} /> : <CheckCircle2 size={15} />}
             <span>{item.isError ? 'Run finished with errors' : 'Run complete'}</span>
           </div>
-          {item.text && <p>{item.text}</p>}
           {item.stopReason && <div className="card-note">Stop: {item.stopReason}</div>}
           {typeof item.costUsd === 'number' && <div className="card-note">Cost: ${item.costUsd.toFixed(4)}</div>}
+          {item.errors?.length ? <pre>{item.errors.join('\n')}</pre> : null}
         </article>
       )
     case 'compact':

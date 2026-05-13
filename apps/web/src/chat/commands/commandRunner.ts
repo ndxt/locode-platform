@@ -12,7 +12,7 @@ export interface CommandRunnerActions {
   addLocalSystemMessage(title: string, detail?: string): void
   addLocalContextUsage(usage: LatestContextUsage): void
   addRuntimeEvent(event: AgentStreamEvent): void
-  clearConversation(): void
+  clearConversation(): void | Promise<void>
   applyModelSelection(selection: ModelSelection): void
   openModelSelector(): void
   openFile(path: string): Promise<void>
@@ -146,7 +146,7 @@ async function runLocalCommand(name: string, args: string, context: CommandRunne
       await runCompactCommand(args, context)
       return
     case 'clear':
-      runClearCommand(args, context)
+      await runClearCommand(args, context)
       return
     case 'model':
       runModelCommand(args, context)
@@ -186,13 +186,13 @@ async function runCompactCommand(args: string, context: CommandRunnerContext): P
   }
 }
 
-function runClearCommand(args: string, context: CommandRunnerContext): void {
+async function runClearCommand(args: string, context: CommandRunnerContext): Promise<void> {
   const label = args.trim()
   const message = label
     ? `Clear the visible conversation and label the previous context "${label}"?`
     : 'Clear the visible conversation? Persisted IndexedDB session data will remain available.'
   if (!context.confirm(message)) return
-  context.actions.clearConversation()
+  await context.actions.clearConversation()
   context.actions.addLocalSystemMessage(
     'Conversation cleared',
     label ? `Previous context label: ${label}` : 'Timeline and raw debug events were cleared for this Web view.',

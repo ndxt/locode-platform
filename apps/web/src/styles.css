@@ -353,19 +353,19 @@ button:disabled {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 14px;
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 7px;
 }
 
 .empty-chat,
 .running-indicator {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   color: #66736d;
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .empty-chat {
@@ -386,7 +386,7 @@ button:disabled {
 
 .timeline-message {
   max-width: 88%;
-  padding: 10px;
+  padding: 7px 8px;
 }
 
 .user-message {
@@ -396,9 +396,9 @@ button:disabled {
 }
 
 .message-role {
-  margin-bottom: 6px;
+  margin-bottom: 4px;
   color: #66736d;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
 }
@@ -412,15 +412,16 @@ button:disabled {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: 11px;
+  line-height: 1.38;
 }
 
 .assistant-message {
-  padding: 2px 10px;
+  padding: 1px 8px;
   border-color: transparent;
   background: transparent;
   color: #1d2a23;
+  font-size: 12.5px;
 }
 
 .assistant-message.streaming {
@@ -430,8 +431,8 @@ button:disabled {
 .assistant-message p,
 .timeline-card p,
 .result-card p {
-  margin: 8px 0;
-  line-height: 1.55;
+  margin: 5px 0;
+  line-height: 1.42;
 }
 
 .assistant-message :first-child {
@@ -443,7 +444,7 @@ button:disabled {
 }
 
 .timeline-card {
-  padding: 9px 10px;
+  padding: 7px 8px;
 }
 
 .timeline-card summary,
@@ -452,12 +453,12 @@ button:disabled {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .timeline-card summary {
   cursor: pointer;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -478,15 +479,15 @@ button:disabled {
 
 .card-grid {
   display: grid;
-  grid-template-columns: 68px minmax(0, 1fr);
-  gap: 8px;
-  margin-top: 10px;
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: 6px;
+  margin-top: 7px;
   align-items: start;
 }
 
 .card-grid > span {
   color: #66736d;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
 }
 
@@ -513,9 +514,9 @@ button:disabled {
 .permission-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
-  margin-top: 10px;
-  padding-top: 10px;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
   border-top: 1px solid #eadfce;
 }
 
@@ -533,13 +534,13 @@ button:disabled {
 .context-usage {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
+  gap: 6px;
   align-items: center;
-  padding: 8px 10px;
+  padding: 6px 8px;
   border: 1px solid #d8d2c7;
   border-radius: 8px;
   background: #fffdf9;
-  font-size: 12px;
+  font-size: 11px;
   color: #66736d;
 }
 
@@ -567,13 +568,13 @@ button:disabled {
 }
 
 .status-pill {
-  height: 20px;
+  height: 18px;
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   border-radius: 999px;
-  padding: 0 7px;
-  font-size: 11px;
+  padding: 0 6px;
+  font-size: 10px;
   font-weight: 700;
   text-transform: lowercase;
 }
@@ -600,10 +601,10 @@ button:disabled {
 
 .compact-tool-row {
   width: 100%;
-  min-height: 30px;
+  min-height: 26px;
   border: 0;
   border-radius: 6px;
-  padding: 0 8px;
+  padding: 0 6px;
   background: transparent;
   color: #26332b;
   text-align: left;
@@ -615,19 +616,19 @@ button:disabled {
 
 .compact-tool-row strong {
   flex: 0 0 auto;
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .compact-tool-row span {
   color: #66736d;
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .tool-group-list {
-  margin-top: 8px;
+  margin-top: 6px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 
 .text-button {
@@ -1318,7 +1319,7 @@ button:disabled {
 }
 
 .chat-header .chat-title-row strong {
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1.25;
 }
 
@@ -1353,15 +1354,15 @@ button:disabled {
 }
 
 .chat-timeline {
-  padding: 18px;
-  gap: 12px;
+  padding: 12px;
+  gap: 8px;
 }
 
 .timeline-card,
 .timeline-message {
   border-color: #e3ddd3;
-  border-radius: 12px;
-  box-shadow: 0 8px 24px rgba(23, 32, 27, 0.04);
+  border-radius: 10px;
+  box-shadow: 0 6px 18px rgba(23, 32, 27, 0.035);
 }
 
 .system-card {

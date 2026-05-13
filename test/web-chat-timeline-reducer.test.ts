@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentStreamEvent, PermissionDecision } from '@local/claude-code-agent-runtime/browser'
+import type { AgentStreamEvent, PermissionDecision, RuntimeMessage } from '@local/claude-code-agent-runtime/browser'
 import {
   appendUserTimelineItem,
   reduceTimelineEvent,
   resolveTimelinePermission,
 } from '../apps/web/src/chat/timelineReducer.js'
+import { transcriptToTimelineItems } from '../apps/web/src/chat/transcriptTimeline.js'
 import type { TimelineItem } from '../apps/web/src/chat/types.js'
 
 describe('web chat timeline reducer', () => {
@@ -98,5 +99,108 @@ describe('web chat timeline reducer', () => {
     expect(items.filter(item => item.type === 'file_read')).toHaveLength(1)
     expect(items.find(item => item.type === 'subagent')).toMatchObject({ status: 'succeeded', eventCount: 1 })
     expect(items.find(item => item.type === 'task')).toMatchObject({ status: 'completed', summary: 'Finished' })
+  })
+
+  it('restores user and assistant messages from transcript history', () => {
+    const items = transcriptToTimelineItems([
+      {
+        id: 'u1',
+        role: 'user',
+        content: 'hello\n\n<attachments>\nlarge extracted text\n</attachments>',
+        metadata: {
+          attachments: [{
+            id: 'att1',
+            type: 'file',
+            name: 'notes.txt',
+            mimeType: 'text/plain',
+          }],
+        },
+      },
+      { id: 'a1', role: 'assistant', content: 'hi there' },
+    ])
+
+    expect(items).toHaveLength(2)
+    expect(items[0]).toMatchObject({
+      type: 'user',
+      text: 'hello',
+      attachments: [expect.objectContaining({ name: 'notes.txt' })],
+    })
+    expect(items[1]).toMatchObject({ type: 'assistant', text: 'hi there', streaming: false })
+  })
+
+  it('restores compact summaries and honors clear boundaries', () => {
+    const messages: RuntimeMessage[] = [
+      { id: 'u1', role: 'user', content: 'before clear' },
+      {
+        id: 'compact1',
+        role: 'user',
+        content: 'Compacted summary',
+        metadata: { runtime: 'compact_summary', summarizedMessages: 3 },
+      },
+      { id: 'u2', role: 'user', content: 'after clear' },
+      { id: 'a2', role: 'assistant', content: 'visible answer' },
+    ]
+
+    const allItems = transcriptToTimelineItems(messages)
+    expect(allItems.find(item => item.type === 'compact')).toMatchObject({
+      metadata: expect.objectContaining({ summary: 'Compacted summary' }),
+    })
+
+    const visibleItems = transcriptToTimelineItems(messages, { clearAfterMessageId: 'compact1' })
+    expect(visibleItems.map(item => item.type)).toEqual(['user', 'assistant'])
+    expect(visibleItems[0]).toMatchObject({ text: 'after clear' })
+  })
+
+  it('restores tool summaries and file operation cards from transcript history', () => {
+    const items = transcriptToTimelineItems([
+      {
+        id: 'a1',
+        role: 'assistant',
+        content: 'I will inspect and edit.',
+        toolCalls: [
+          { id: 'read1', name: 'Read', input: { file_path: '/workspace/a.ts' } },
+          { id: 'edit1', name: 'Edit', input: { file_path: '/workspace/a.ts' } },
+        ],
+      },
+      {
+        id: 't1',
+        role: 'tool',
+        name: 'Read',
+        toolCallId: 'read1',
+        content: '1: const a = 1',
+        metadata: {
+          data: {
+            filePath: '/workspace/a.ts',
+            startLine: 1,
+            numLines: 1,
+            totalLines: 1,
+          },
+        },
+      },
+      {
+        id: 't2',
+        role: 'tool',
+        name: 'Edit',
+        toolCallId: 'edit1',
+        content: 'updated',
+        metadata: {
+          data: {
+            filePath: '/workspace/a.ts',
+            structuredPatch: [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ['-a', '+b'] }],
+            userModified: false,
+          },
+        },
+      },
+    ])
+
+    expect(items.filter(item => item.type === 'tool')).toHaveLength(2)
+    expect(items.find(item => item.type === 'file_read')).toMatchObject({
+      filePath: '/workspace/a.ts',
+      startLine: 1,
+    })
+    expect(items.find(item => item.type === 'file_change')).toMatchObject({
+      filePath: '/workspace/a.ts',
+      mode: 'edit_applied',
+    })
   })
 })

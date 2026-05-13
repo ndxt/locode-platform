@@ -35,6 +35,10 @@ import {
   parseWebCommand,
 } from './chat/commands/commandSearch.js'
 import {
+  transcriptToTimelineItems,
+  WEB_UI_CLEAR_AFTER_MESSAGE_ID,
+} from './chat/transcriptTimeline.js'
+import {
   loadModelOptions,
   normalizeSelection,
   type ModelOptions,
@@ -247,6 +251,7 @@ export function App() {
       setLoading(false)
       await refreshTree(nextHost)
       await refreshAttachmentHistory(nextHost)
+      await restoreConversation(nextHost)
       const restored = await restoreTabs(nextHost)
       if (!restored) await openFile('/workspace/README.md', nextHost, { reload: true })
     }).catch(error => {
@@ -286,6 +291,15 @@ export function App() {
       : restoredTabs[0]?.path
     setActiveTabPath(nextActive)
     return restoredTabs.length > 0
+  }
+
+  async function restoreConversation(nextHost: RuntimeHost): Promise<void> {
+    const messages = await nextHost.session.getMessages()
+    const sessionRecord = await nextHost.db.sessions.get(nextHost.session.id)
+    const timelineItems = transcriptToTimelineItems(messages, {
+      clearAfterMessageId: clearAfterMessageIdFromMetadata(sessionRecord?.metadata),
+    })
+    useAppStore.getState().hydrateConversation(timelineItems)
   }
 
   async function saveFile() {
@@ -424,6 +438,30 @@ export function App() {
     setModelSelection(normalized)
   }
 
+  async function clearVisibleConversation(nextHost = host): Promise<void> {
+    setAttachments([])
+    useAppStore.getState().clearConversation()
+    if (!nextHost) return
+    await persistConversationClearBoundary(nextHost)
+  }
+
+  async function persistConversationClearBoundary(nextHost: RuntimeHost): Promise<void> {
+    const messages = await nextHost.session.getMessages()
+    const boundaryMessageId = messages.at(-1)?.id
+    if (!boundaryMessageId) return
+    const sessionRecord = await nextHost.db.sessions.get(nextHost.session.id)
+    if (!sessionRecord) return
+    const now = new Date().toISOString()
+    await nextHost.db.sessions.update(nextHost.session.id, {
+      updatedAt: now,
+      metadata: {
+        ...(sessionRecord.metadata ?? {}),
+        [WEB_UI_CLEAR_AFTER_MESSAGE_ID]: boundaryMessageId,
+        webUiClearAt: now,
+      },
+    })
+  }
+
   async function sendPrompt() {
     const text = prompt.trim()
     if (!text) return
@@ -488,10 +526,7 @@ export function App() {
         addLocalSystemMessage: useAppStore.getState().addLocalSystemMessage,
         addLocalContextUsage: useAppStore.getState().addLocalContextUsage,
         addRuntimeEvent: useAppStore.getState().addRuntimeEvent,
-        clearConversation: () => {
-          setAttachments([])
-          useAppStore.getState().clearConversation()
-        },
+        clearConversation: () => clearVisibleConversation(),
         applyModelSelection,
         openModelSelector: () => setModelSelectorFocusToken(token => token + 1),
         openFile: async path => {
@@ -877,4 +912,9 @@ function readStoredTabs(): EditorTab[] {
 
 function readStoredActivePath(): string | undefined {
   return localStorage.getItem(ACTIVE_TAB_KEY) ?? undefined
+}
+
+function clearAfterMessageIdFromMetadata(metadata?: Record<string, unknown>): string | undefined {
+  const value = metadata?.[WEB_UI_CLEAR_AFTER_MESSAGE_ID]
+  return typeof value === 'string' && value.length > 0 ? value : undefined
 }

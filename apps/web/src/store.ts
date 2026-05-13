@@ -20,6 +20,7 @@ interface AppState {
   addLocalSystemMessage(title: string, detail?: string): void
   addLocalContextUsage(usage: LatestContextUsage): void
   addRuntimeEvent(event: AgentStreamEvent): void
+  hydrateConversation(items: TimelineItem[], rawEvents?: RuntimeEventRecord[]): void
   clearPermission(decision?: PermissionDecision): void
   clearConversation(): void
   setRunning(running: boolean): void
@@ -55,6 +56,14 @@ export const useAppStore = create<AppState>((set, get) => ({
           ? undefined
           : state.pendingPermission,
     }))
+  },
+  hydrateConversation(items, rawEvents = []) {
+    set({
+      timelineItems: items,
+      rawEvents,
+      pendingPermission: undefined,
+      running: false,
+    })
   },
   clearPermission(decision) {
     const pending = get().pendingPermission
