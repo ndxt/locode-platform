@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { createReadTool } from '../src/tools/file/createReadTool.js'
-import { createEditTool } from '../src/tools/file/createEditTool.js'
-import { createWriteTool } from '../src/tools/file/createWriteTool.js'
+import { createReadTool } from '../packages/core/src/tools/file/createReadTool.js'
+import { createEditTool } from '../packages/core/src/tools/file/createEditTool.js'
+import { createWriteTool } from '../packages/core/src/tools/file/createWriteTool.js'
 import { askPermission, autoPermission, createTempWorkspace, createTestContainer, runTool } from './helpers.js'
 
 describe('file tools', () => {

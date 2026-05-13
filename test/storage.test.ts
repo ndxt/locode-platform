@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { createLocalStorageAdapter } from '../src/adapters/storage.js'
-import type { RuntimeMessage } from '../src/protocol/events.js'
+import { createLocalStorageAdapter } from '../packages/node/src/adapters/storage.js'
+import type { RuntimeMessage } from '../packages/core/src/protocol/events.js'
 import { createTempWorkspace } from './helpers.js'
 
 describe('createLocalStorageAdapter', () => {

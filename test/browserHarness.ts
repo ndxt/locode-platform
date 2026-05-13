@@ -4,7 +4,7 @@ import type {
   PermissionAdapter,
   PermissionDecision,
   WorkspaceAdapter,
-} from '../src/core.js'
+} from '../packages/core/src/core.js'
 
 type ModelRequestFor = Parameters<ModelAdapter['stream']>[0]
 type ModelEvent = ModelAdapter['stream'] extends (request: never) => AsyncIterable<infer Event>

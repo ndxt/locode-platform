@@ -2,8 +2,8 @@ import {
   createClaudeCodeAgentRuntime,
   createMemoryStorageAdapter,
   type WorkspaceAdapter,
-} from '../src/core.js'
-import * as browserEntry from '../src/browser.js'
+} from '../packages/core/src/core.js'
+import * as browserEntry from '../packages/core/src/browser.js'
 
 void createClaudeCodeAgentRuntime
 void createMemoryStorageAdapter

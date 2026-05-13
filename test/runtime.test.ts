@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { createClaudeCodeAgentRuntime } from '../src/index.js'
-import { createNodeWorkspaceAdapter } from '../src/adapters/workspace.js'
-import { createMemoryStorageAdapter } from '../src/adapters/storage.js'
+import { createClaudeCodeAgentRuntime } from '../packages/node/src/index.js'
+import { createNodeWorkspaceAdapter } from '../packages/node/src/adapters/workspace.js'
+import { createMemoryStorageAdapter } from '../packages/node/src/adapters/storage.js'
 import { autoPermission, collect, createTempWorkspace, ScriptedModel, streamEvents } from './helpers.js'
 
 describe('ClaudeCodeAgentRuntime', () => {

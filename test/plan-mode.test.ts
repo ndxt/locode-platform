@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { createClaudeCodeAgentRuntime } from '../src/index.js'
-import { createNodeWorkspaceAdapter } from '../src/adapters/workspace.js'
+import { createClaudeCodeAgentRuntime } from '../packages/node/src/index.js'
+import { createNodeWorkspaceAdapter } from '../packages/node/src/adapters/workspace.js'
 import { autoPermission, collect, createTempWorkspace, ScriptedModel, streamEvents } from './helpers.js'
-import type { PermissionAdapter } from '../src/adapters/types.js'
+import type { PermissionAdapter } from '../packages/core/src/adapters/types.js'
 
 describe('plan mode', () => {
   it('exposes plan mode tools by default and supports disabling them', async () => {

@@ -3,7 +3,7 @@ import {
   extractAttachmentText,
   inferMimeType,
   isImageMime,
-} from '../src/runtime/attachmentExtractors.js'
+} from '../packages/node/src/runtime/attachmentExtractors.js'
 
 describe('attachment extractors', () => {
   it('extracts plain text attachments by extension and MIME type', async () => {

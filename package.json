@@ -1,69 +1,24 @@
 {
-  "name": "@local/claude-code-agent-runtime",
+  "name": "claude-code-agent-workspace",
   "version": "0.1.0",
-  "description": "Embeddable Claude Code-style agent runtime with OpenAI-compatible model adapters.",
-  "type": "module",
   "private": true,
-  "exports": {
-    ".": {
-      "browser": {
-        "types": "./dist/browser.d.ts",
-        "import": "./dist/browser.js",
-        "default": "./dist/browser.js"
-      },
-      "node": {
-        "types": "./dist/index.d.ts",
-        "import": "./dist/index.js",
-        "default": "./dist/index.js"
-      },
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "default": "./dist/index.js"
-    },
-    "./core": {
-      "browser": {
-        "types": "./dist/core.d.ts",
-        "import": "./dist/core.js",
-        "default": "./dist/core.js"
-      },
-      "types": "./dist/core.d.ts",
-      "import": "./dist/core.js",
-      "default": "./dist/core.js"
-    },
-    "./browser": {
-      "browser": {
-        "types": "./dist/browser.d.ts",
-        "import": "./dist/browser.js",
-        "default": "./dist/browser.js"
-      },
-      "types": "./dist/browser.d.ts",
-      "import": "./dist/browser.js",
-      "default": "./dist/browser.js"
-    },
-    "./node": {
-      "node": {
-        "types": "./dist/node.d.ts",
-        "import": "./dist/node.js",
-        "default": "./dist/node.js"
-      },
-      "types": "./dist/node.d.ts",
-      "import": "./dist/node.js",
-      "default": "./dist/node.js"
-    }
-  },
+  "type": "module",
+  "packageManager": "pnpm@11.1.0",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "test": "vitest run",
-    "check": "tsc -p tsconfig.json --noEmit",
-    "check:browser": "tsc -p tsconfig.browser.json --noEmit",
-    "test:exports": "node test/package-exports-smoke.mjs",
-    "example:basic": "tsx examples/basic-chat.ts",
-    "bench:model": "tsx examples/benchmark-model.ts",
-    "logs": "tsx examples/show-log.ts",
-    "logs:latest": "tsx examples/show-log.ts --latest",
-    "clean:local": "tsx examples/clear-local-state.ts"
+    "build": "pnpm -r --if-present build",
+    "test": "pnpm --filter @local/claude-code-agent-runtime test",
+    "check": "pnpm -r --if-present check",
+    "check:browser": "pnpm --filter @local/claude-code-agent-core check:browser && pnpm --filter @local/claude-code-agent-runtime check:browser",
+    "test:exports": "pnpm --filter @local/claude-code-agent-runtime test:exports",
+    "example:basic": "pnpm --filter @local/claude-code-agent-cwd example:basic",
+    "bench:model": "pnpm --filter @local/claude-code-agent-cwd bench:model",
+    "logs": "pnpm --filter @local/claude-code-agent-cwd logs",
+    "logs:latest": "pnpm --filter @local/claude-code-agent-cwd logs:latest",
+    "clean:local": "pnpm --filter @local/claude-code-agent-cwd clean:local"
   },
   "devDependencies": {
+    "@local/claude-code-agent-core": "workspace:*",
+    "@local/claude-code-agent-runtime": "workspace:*",
     "@types/node": "^22.10.0",
     "@types/turndown": "^5.0.6",
     "lru-cache": "^11.3.6",
@@ -74,32 +29,5 @@
     "typescript": "^5.7.2",
     "vitest": "^2.1.8",
     "word-extractor": "^1.0.4"
-  },
-  "engines": {
-    "node": ">=18.0.0"
-  },
-  "peerDependencies": {
-    "lru-cache": "^11.3.6",
-    "mammoth": "^1.12.0",
-    "pdf-parse": "^2.4.5",
-    "turndown": "^7.2.4",
-    "word-extractor": "^1.0.4"
-  },
-  "peerDependenciesMeta": {
-    "lru-cache": {
-      "optional": true
-    },
-    "mammoth": {
-      "optional": true
-    },
-    "pdf-parse": {
-      "optional": true
-    },
-    "turndown": {
-      "optional": true
-    },
-    "word-extractor": {
-      "optional": true
-    }
   }
 }

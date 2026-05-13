@@ -5,7 +5,7 @@ import {
   formatAggregatedModelOutput,
   parseSse,
   summarizeChunk,
-} from '../src/adapters/modelStreamParser.js'
+} from '../packages/core/src/adapters/modelStreamParser.js'
 
 describe('model stream parser', () => {
   it('normalizes legacy function_call payloads', () => {

@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { createNodeWorkspaceAdapter, isSameWorkspacePath } from '../src/adapters/workspace.js'
+import { createNodeWorkspaceAdapter, isSameWorkspacePath } from '../packages/node/src/adapters/workspace.js'
 import { createTempWorkspace } from './helpers.js'
 
 describe('Node workspace adapter', () => {

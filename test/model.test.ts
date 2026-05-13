@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createOpenAICompatibleModelAdapter } from '../src/adapters/model.js'
+import { createOpenAICompatibleModelAdapter } from '../packages/core/src/adapters/model.js'
 
 describe('OpenAI-compatible model adapter', () => {
   it('maps text, reasoning, and chunked tool_calls deltas', async () => {

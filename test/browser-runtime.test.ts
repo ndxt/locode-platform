@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   createClaudeCodeAgentRuntime,
   createMemoryStorageAdapter,
-} from '../src/core.js'
+} from '../packages/core/src/core.js'
 import {
   browserAutoPermission,
   browserStreamEvents,

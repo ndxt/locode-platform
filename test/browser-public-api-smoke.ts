@@ -15,10 +15,10 @@ import {
   type StorageAdapter,
   type UserInput,
   type WorkspaceAdapter,
-} from '../src/browser.js'
+} from '../packages/core/src/browser.js'
 
 // @ts-expect-error The browser entrypoint must not expose Node workspace helpers.
-import { createNodeWorkspaceAdapter } from '../src/browser.js'
+import { createNodeWorkspaceAdapter } from '../packages/core/src/browser.js'
 
 void createClaudeCodeAgentRuntime
 void createManualPermissionAdapter
