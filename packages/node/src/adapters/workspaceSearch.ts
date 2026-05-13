@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import type { GrepMatch, WorkspaceAdapter } from '@local/claude-code-agent-core/adapters/types'
+import type { GrepMatch, WorkspaceAdapter } from '@local/claude-code-agent-core'
 
 const execFileAsync = promisify(execFile)
 

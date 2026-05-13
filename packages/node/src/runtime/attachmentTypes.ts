@@ -1,7 +1,7 @@
 import type {
   RuntimeAttachment,
   RuntimeContentBlock,
-} from '@local/claude-code-agent-core/protocol/events'
+} from '@local/claude-code-agent-core'
 
 export interface PreparedRuntimeAttachments {
   text: string

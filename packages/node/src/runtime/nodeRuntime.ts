@@ -1,6 +1,9 @@
-import { ClaudeCodeRuntime } from '@local/claude-code-agent-core/runtime/ClaudeCodeRuntime'
-import type { ClaudeCodeAgentRuntime, CreateRuntimeOptions } from '@local/claude-code-agent-core/runtime/types'
-import type { RuntimeServiceFactories } from '@local/claude-code-agent-core/runtime/services'
+import {
+  createClaudeCodeAgentRuntime,
+  type ClaudeCodeAgentRuntime,
+  type CreateRuntimeOptions,
+  type RuntimeServiceFactories,
+} from '@local/claude-code-agent-core'
 
 export async function createNodeClaudeCodeAgentRuntime(
   options: CreateRuntimeOptions,
@@ -24,7 +27,7 @@ export async function createNodeClaudeCodeAgentRuntime(
     },
     ...options.services,
   }
-  return new ClaudeCodeRuntime({
+  return createClaudeCodeAgentRuntime({
     ...options,
     services,
   })

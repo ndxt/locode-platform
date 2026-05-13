@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "description": "Browser-safe core runtime and protocol contracts for Claude Code-style agents.",
   "type": "module",
+  "files": [
+    "dist"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -18,36 +21,6 @@
       "types": "./dist/browser.d.ts",
       "import": "./dist/browser.js",
       "default": "./dist/browser.js"
-    },
-    "./adapters/*": {
-      "types": "./dist/adapters/*.d.ts",
-      "import": "./dist/adapters/*.js",
-      "default": "./dist/adapters/*.js"
-    },
-    "./protocol/*": {
-      "types": "./dist/protocol/*.d.ts",
-      "import": "./dist/protocol/*.js",
-      "default": "./dist/protocol/*.js"
-    },
-    "./providers/*": {
-      "types": "./dist/providers/*.d.ts",
-      "import": "./dist/providers/*.js",
-      "default": "./dist/providers/*.js"
-    },
-    "./runtime/*": {
-      "types": "./dist/runtime/*.d.ts",
-      "import": "./dist/runtime/*.js",
-      "default": "./dist/runtime/*.js"
-    },
-    "./tools/*": {
-      "types": "./dist/tools/*.d.ts",
-      "import": "./dist/tools/*.js",
-      "default": "./dist/tools/*.js"
-    },
-    "./vendor/*": {
-      "types": "./dist/vendor/*.d.ts",
-      "import": "./dist/vendor/*.js",
-      "default": "./dist/vendor/*.js"
     }
   },
   "scripts": {

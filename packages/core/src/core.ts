@@ -33,13 +33,31 @@ export type {
   AgentStreamEvent,
   ContextUsageEvent,
   RuntimeMessage,
+  RuntimeContentBlock,
   UserInput,
   RuntimeAttachment,
 } from './protocol/events.js'
 
 export type {
+  AgentDefinition,
+  AgentDefinitionView,
+  PermissionMode,
+} from './protocol/agents.js'
+
+export type {
+  LoadedSkill,
+  SkillDefinition,
+  SkillDefinitionView,
+} from './protocol/skills.js'
+
+export type {
+  DirEntry,
+  FileStat,
+  GrepMatch,
   WorkspaceAdapter,
   WorkspaceTextEncoding,
+  WorkspaceTextFile,
+  WorkspaceTextRange,
   ModelAdapter,
   RuntimeAdapters,
   PermissionAdapter,

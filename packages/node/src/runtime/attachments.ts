@@ -3,11 +3,12 @@ import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
-import type { WorkspaceAdapter } from '@local/claude-code-agent-core/adapters/types'
 import type {
+  AttachmentRuntimeOptions,
   RuntimeAttachment,
   RuntimeContentBlock,
-} from '@local/claude-code-agent-core/protocol/events'
+  WorkspaceAdapter,
+} from '@local/claude-code-agent-core'
 import {
   extractAttachmentText,
   inferMimeType,
@@ -25,7 +26,6 @@ import type {
   AttachmentRecord,
   PreparedRuntimeAttachments,
 } from './attachmentTypes.js'
-import type { AttachmentRuntimeOptions } from '@local/claude-code-agent-core/runtime/types'
 
 export type {
   AttachmentRecord,

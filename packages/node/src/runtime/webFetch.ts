@@ -4,9 +4,11 @@ import path from 'node:path'
 import process from 'node:process'
 import { LRUCache } from 'lru-cache'
 import TurndownService from 'turndown'
-import type { ModelAdapter } from '@local/claude-code-agent-core/adapters/types'
-import type { RuntimeMessage } from '@local/claude-code-agent-core/protocol/events'
-import type { WebFetchRuntimeOptions } from '@local/claude-code-agent-core/runtime/types'
+import type {
+  ModelAdapter,
+  RuntimeMessage,
+  WebFetchRuntimeOptions,
+} from '@local/claude-code-agent-core'
 
 const DEFAULT_CACHE_TTL_MS = 15 * 60 * 1000
 const DEFAULT_MAX_CACHE_BYTES = 50 * 1024 * 1024

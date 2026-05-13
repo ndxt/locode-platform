@@ -1,5 +1,5 @@
 import path from 'node:path'
-import type { WorkspaceAdapter } from '@local/claude-code-agent-core/adapters/types'
+import type { WorkspaceAdapter } from '@local/claude-code-agent-core'
 import { createWorkspaceFileIO } from './workspaceFileIO.js'
 import {
   isSameWorkspacePath,

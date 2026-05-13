@@ -1,8 +1,7 @@
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, extname, isAbsolute, join, parse, relative, resolve } from 'node:path'
-import type { WorkspaceAdapter } from '@local/claude-code-agent-core/adapters/types'
-import type { MemoryRuntimeOptions } from '@local/claude-code-agent-core/runtime/types'
+import type { MemoryRuntimeOptions, WorkspaceAdapter } from '@local/claude-code-agent-core'
 
 const DEFAULT_MAX_FILE_CHARS = 40_000
 const DEFAULT_MAX_INCLUDE_DEPTH = 5

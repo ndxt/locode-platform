@@ -1,6 +1,5 @@
 import path from 'node:path'
-import type { SkillProvider } from '@local/claude-code-agent-core/adapters/types'
-import type { LoadedSkill, SkillDefinition } from '@local/claude-code-agent-core/protocol/skills'
+import type { LoadedSkill, SkillDefinition, SkillProvider } from '@local/claude-code-agent-core'
 import {
   booleanField,
   parseFrontmatter,

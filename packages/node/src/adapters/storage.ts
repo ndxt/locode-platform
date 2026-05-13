@@ -1,14 +1,14 @@
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import type { RuntimeMessage } from '@local/claude-code-agent-core/protocol/events'
 import type {
   ListSessionsOptions,
+  RuntimeMessage,
   StorageAdapter,
   StoredSessionSummary,
   TranscriptMetadata,
-} from '@local/claude-code-agent-core/adapters/types'
+} from '@local/claude-code-agent-core'
 
-export { createMemoryStorageAdapter } from '@local/claude-code-agent-core/adapters/memoryStorage'
+export { createMemoryStorageAdapter } from '@local/claude-code-agent-core'
 
 export interface LocalStorageAdapterOptions {
   rootDir: string

@@ -4,6 +4,9 @@
   "description": "Node runtime and adapters for Claude Code-style agents.",
   "type": "module",
   "private": true,
+  "files": [
+    "dist"
+  ],
   "dependencies": {
     "@local/claude-code-agent-core": "workspace:*"
   },

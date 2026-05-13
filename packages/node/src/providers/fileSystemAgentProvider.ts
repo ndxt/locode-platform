@@ -1,6 +1,5 @@
 import path from 'node:path'
-import type { AgentDefinition } from '@local/claude-code-agent-core/protocol/agents'
-import type { AgentDefinitionProvider } from '@local/claude-code-agent-core/adapters/types'
+import type { AgentDefinition, AgentDefinitionProvider } from '@local/claude-code-agent-core'
 import { createBuiltInAgentDefinitions } from './builtInAgents.js'
 import { parseFrontmatter, stringArrayField, stringField } from './frontmatter.js'
 

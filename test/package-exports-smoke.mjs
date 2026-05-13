@@ -13,6 +13,9 @@ assert(coreExports.includes('createOpenAICompatibleModelAdapter'))
 assert(!coreExports.includes('createNodeWorkspaceAdapter'))
 assert(!coreExports.includes('createLocalStorageAdapter'))
 assert(!coreExports.includes('createFileSystemAgentProvider'))
+assertImportFails(`${corePackageName}/vendor/claude-code-core/QueryEngine`)
+assertImportFails(`${corePackageName}/tools/createToolPool`)
+assertImportFails(`${corePackageName}/runtime/ClaudeCodeRuntime`)
 
 const nodeExports = importExportKeys(runtimePackageName)
 assert(nodeExports.includes('createNodeWorkspaceAdapter'))
@@ -43,4 +46,18 @@ function importExportKeys(packageName, ...nodeArgs) {
     },
   )
   return JSON.parse(stdout)
+}
+
+function assertImportFails(specifier) {
+  const code = `await import(${JSON.stringify(specifier)});`
+  try {
+    execFileSync(process.execPath, ['--input-type=module', '-e', code], {
+      cwd: rootDir,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+  } catch {
+    return
+  }
+  assert.fail(`Expected ${specifier} to be hidden by package exports`)
 }

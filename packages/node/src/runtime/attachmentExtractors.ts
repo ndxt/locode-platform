@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { RuntimeAttachment } from '@local/claude-code-agent-core/protocol/events'
+import type { RuntimeAttachment } from '@local/claude-code-agent-core'
 
 const TEXT_EXTENSIONS = new Set([
   '.cjs',

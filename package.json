@@ -10,6 +10,7 @@
     "check": "pnpm -r --if-present check",
     "check:browser": "pnpm --filter @local/claude-code-agent-core check:browser && pnpm --filter @local/claude-code-agent-runtime check:browser",
     "test:exports": "pnpm --filter @local/claude-code-agent-runtime test:exports",
+    "test:pack": "pnpm -r build && node test/package-pack-smoke.mjs",
     "example:basic": "pnpm --filter @local/claude-code-agent-cwd example:basic",
     "bench:model": "pnpm --filter @local/claude-code-agent-cwd bench:model",
     "logs": "pnpm --filter @local/claude-code-agent-cwd logs",

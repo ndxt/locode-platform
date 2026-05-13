@@ -8,6 +8,8 @@ export {
 } from './core.js'
 
 export type {
+  AgentDefinition,
+  AgentDefinitionView,
   ClaudeCodeAgentRuntime,
   ClaudeCodeAgentSession,
   CreateRuntimeOptions,
@@ -26,9 +28,13 @@ export type {
   RuntimeWebFetchService,
   WebFetchResult,
   AttachmentRecord,
+  DirEntry,
+  FileStat,
+  GrepMatch,
   AgentStreamEvent,
   ContextUsageEvent,
   RuntimeMessage,
+  RuntimeContentBlock,
   UserInput,
   RuntimeAttachment,
   WorkspaceAdapter,
@@ -53,10 +59,14 @@ export type {
   MaxTokensField,
   ReasoningReplayMode,
   PermissionDecision,
+  PermissionMode,
   ToolPermissionRequest,
   RuntimeTool,
   ToolExecutionContext,
   ToolServices,
   ToolRegistry,
   ToolExecutionResult,
+  LoadedSkill,
+  SkillDefinition,
+  SkillDefinitionView,
 } from './core.js'

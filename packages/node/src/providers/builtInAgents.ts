@@ -1,4 +1,4 @@
-import type { AgentDefinition } from '@local/claude-code-agent-core/protocol/agents'
+import type { AgentDefinition } from '@local/claude-code-agent-core'
 
 export function createBuiltInAgentDefinitions(): AgentDefinition[] {
   return [

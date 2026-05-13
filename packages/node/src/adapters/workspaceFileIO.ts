@@ -16,7 +16,7 @@ import type {
   WorkspaceTextEncoding,
   WorkspaceTextFile,
   WorkspaceTextRange,
-} from '@local/claude-code-agent-core/adapters/types'
+} from '@local/claude-code-agent-core'
 
 const DEFAULT_MAX_BYTES = 256 * 1024
 
