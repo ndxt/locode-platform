@@ -1,3 +1,4 @@
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ChevronRight,
@@ -51,6 +52,24 @@ interface FileNode extends DirEntry {
   children?: FileNode[]
 }
 
+const SIDEBAR_WIDTH_KEY = 'claude-web:layout:sidebar-width'
+const CHAT_WIDTH_KEY = 'claude-web:layout:chat-width'
+const SIDEBAR_MIN_WIDTH = 180
+const SIDEBAR_MAX_WIDTH = 520
+const CHAT_MIN_WIDTH = 320
+const CHAT_MAX_WIDTH = 760
+const EDITOR_MIN_WIDTH = 360
+const RESIZE_HANDLE_TOTAL_WIDTH = 12
+
+function readStoredNumber(key: string, fallback: number, min: number, max: number): number {
+  const value = Number(localStorage.getItem(key))
+  return Number.isFinite(value) ? clamp(value, min, max) : fallback
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.round(Math.min(max, Math.max(min, value)))
+}
+
 export function App() {
   const [host, setHost] = useState<RuntimeHost>()
   const [hostStatus, setHostStatus] = useState<'loading' | 'ready' | 'error'>('loading')
@@ -80,7 +99,15 @@ export function App() {
   const [filter, setFilter] = useState('')
   const [loading, setLoading] = useState(true)
   const [modelSelectorFocusToken, setModelSelectorFocusToken] = useState(0)
+  const [sidebarWidth, setSidebarWidth] = useState(() =>
+    readStoredNumber(SIDEBAR_WIDTH_KEY, 280, SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH),
+  )
+  const [chatWidth, setChatWidth] = useState(() =>
+    readStoredNumber(CHAT_WIDTH_KEY, 420, CHAT_MIN_WIDTH, CHAT_MAX_WIDTH),
+  )
+  const [resizingPane, setResizingPane] = useState<'sidebar' | 'chat'>()
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const layoutRef = useRef<HTMLElement | null>(null)
   const timelineItems = useAppStore(state => state.timelineItems)
   const rawEvents = useAppStore(state => state.rawEvents)
   const pendingPermission = useAppStore(state => state.pendingPermission)
@@ -109,6 +136,10 @@ export function App() {
     context: latestContextUsage,
     commandHint: commandArgumentHint,
   }), [attachments.length, commandArgumentHint, latestContextUsage, modelSelection.model, modelSelection.provider, running])
+  const layoutStyle = useMemo(() => ({
+    '--sidebar-width': `${sidebarWidth}px`,
+    '--chat-width': `${chatWidth}px`,
+  }) as CSSProperties, [chatWidth, sidebarWidth])
 
   const refreshTree = useCallback(async (nextHost = host) => {
     if (!nextHost) return
@@ -394,6 +425,38 @@ export function App() {
     useAppStore.getState().clearPermission(decision)
   }
 
+  function startResize(pane: 'sidebar' | 'chat', event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) return
+    event.preventDefault()
+    const layout = layoutRef.current
+    if (!layout) return
+    const rect = layout.getBoundingClientRect()
+    setResizingPane(pane)
+
+    const move = (moveEvent: PointerEvent) => {
+      if (pane === 'sidebar') {
+        const max = Math.min(SIDEBAR_MAX_WIDTH, rect.width - chatWidth - EDITOR_MIN_WIDTH - RESIZE_HANDLE_TOTAL_WIDTH)
+        const width = clamp(moveEvent.clientX - rect.left, SIDEBAR_MIN_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, max))
+        setSidebarWidth(width)
+        localStorage.setItem(SIDEBAR_WIDTH_KEY, String(width))
+        return
+      }
+      const max = Math.min(CHAT_MAX_WIDTH, rect.width - sidebarWidth - EDITOR_MIN_WIDTH - RESIZE_HANDLE_TOTAL_WIDTH)
+      const width = clamp(rect.right - moveEvent.clientX, CHAT_MIN_WIDTH, Math.max(CHAT_MIN_WIDTH, max))
+      setChatWidth(width)
+      localStorage.setItem(CHAT_WIDTH_KEY, String(width))
+    }
+
+    const up = () => {
+      setResizingPane(undefined)
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+    }
+
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up, { once: true })
+  }
+
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -406,7 +469,11 @@ export function App() {
         </div>
       </header>
 
-      <main className="workspace-layout">
+      <main
+        ref={layoutRef}
+        className={resizingPane ? 'workspace-layout resizing' : 'workspace-layout'}
+        style={layoutStyle}
+      >
         <aside className="sidebar">
           <div className="pane-header">
             <strong>Files</strong>
@@ -442,6 +509,14 @@ export function App() {
           </div>
         </aside>
 
+        <div
+          aria-label="Resize files sidebar"
+          className={resizingPane === 'sidebar' ? 'resize-handle active' : 'resize-handle'}
+          onPointerDown={event => startResize('sidebar', event)}
+          role="separator"
+          title="Drag to resize files sidebar"
+        />
+
         <section className="editor-pane">
           <div className="pane-header">
             <div className="file-title">
@@ -456,6 +531,14 @@ export function App() {
           </div>
           <CodeEditor path={selectedFile} value={editorText} onChange={setEditorText} />
         </section>
+
+        <div
+          aria-label="Resize conversation sidebar"
+          className={resizingPane === 'chat' ? 'resize-handle active' : 'resize-handle'}
+          onPointerDown={event => startResize('chat', event)}
+          role="separator"
+          title="Drag to resize conversation sidebar"
+        />
 
         <ChatPane
           items={timelineItems}

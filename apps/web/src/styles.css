@@ -85,7 +85,7 @@ textarea {
 .workspace-layout {
   height: calc(100vh - 64px);
   display: grid;
-  grid-template-columns: 280px minmax(360px, 1fr) 420px;
+  grid-template-columns: var(--sidebar-width, 280px) 6px minmax(360px, 1fr) 6px var(--chat-width, 420px);
   overflow: hidden;
 }
 
@@ -96,6 +96,24 @@ textarea {
   min-height: 0;
   border-right: 1px solid #dfe5df;
   background: #fbfcfb;
+}
+
+.resize-handle {
+  min-width: 6px;
+  background: linear-gradient(to right, transparent 0 2px, #dfe5df 2px 3px, transparent 3px 6px);
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.resize-handle:hover,
+.resize-handle.active {
+  background: linear-gradient(to right, transparent 0 1px, #8aa391 1px 5px, transparent 5px 6px);
+}
+
+.workspace-layout.resizing,
+.workspace-layout.resizing * {
+  cursor: col-resize;
+  user-select: none;
 }
 
 .editor-pane,
@@ -932,6 +950,10 @@ button:disabled {
 
   .workspace-layout {
     grid-template-columns: 220px minmax(320px, 1fr);
+  }
+
+  .resize-handle {
+    display: none;
   }
 
   .chat-pane {
