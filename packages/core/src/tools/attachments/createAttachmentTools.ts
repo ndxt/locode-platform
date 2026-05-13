@@ -15,7 +15,7 @@ type SearchAttachmentsInput = {
 export function createListAttachmentsTool(): RuntimeTool {
   return {
     name: 'ListAttachments',
-    description: 'Lists files, documents, and images attached to the current session.',
+    description: 'Lists files, documents, and images attached to the current session. Use this before ReadAttachment when the attachment id is unknown.',
     inputSchema: {
       type: 'object',
       properties: {},
@@ -48,7 +48,7 @@ export function createListAttachmentsTool(): RuntimeTool {
 export function createReadAttachmentTool(): RuntimeTool {
   return {
     name: 'ReadAttachment',
-    description: 'Reads extracted text from an attached file or document by attachment id. Supports offset and limit line ranges.',
+    description: 'Reads extracted text from an attached file or document by attachment id. Use this built-in attachment/document reader for uploaded documents such as docx instead of Python, shell commands, filesystem paths, or subagents. Supports offset and limit line ranges.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -94,7 +94,7 @@ export function createReadAttachmentTool(): RuntimeTool {
 export function createSearchAttachmentsTool(): RuntimeTool {
   return {
     name: 'SearchAttachments',
-    description: 'Searches extracted text from attached files and documents using local keyword matching.',
+    description: 'Searches extracted text from attached files and documents using local keyword matching. Use this for uploaded documents before asking another agent to inspect the file.',
     inputSchema: {
       type: 'object',
       properties: {

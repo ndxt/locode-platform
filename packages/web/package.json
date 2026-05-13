@@ -16,7 +16,8 @@
   },
   "dependencies": {
     "@local/claude-code-agent-runtime": "workspace:*",
-    "dexie": "^4.4.2"
+    "dexie": "^4.4.2",
+    "mammoth": "^1.12.0"
   },
   "scripts": {
     "build": "pnpm --filter @local/claude-code-agent-runtime build && tsc -p tsconfig.json",

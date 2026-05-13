@@ -105,7 +105,7 @@ class IndexedDbAttachmentService implements RuntimeAttachmentService {
               ? `Attachment exceeds maxSingleBytes (${this.options.maxSingleBytes}).`
               : `Attachment exceeds maxTotalBytesPerTurn (${this.options.maxTotalBytesPerTurn}).`,
           }
-        : extractAttachmentText(bytes, name, mimeType)
+        : await extractAttachmentText(bytes, name, mimeType)
 
       const record = await this.writeRecord({
         attachment,
@@ -152,19 +152,24 @@ class IndexedDbAttachmentService implements RuntimeAttachmentService {
       .where('sessionId')
       .equals(this.input.sessionId)
       .toArray()
-    return records
+    const sortedRecords = records
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-      .map(stripRecord)
+    const out: AttachmentRecord[] = []
+    for (const record of sortedRecords) {
+      out.push(stripRecord(await this.ensureTextExtracted(record)))
+    }
+    return out
   }
 
   async readText(
     id: string,
     options: { offsetLine?: number; limitLines?: number } = {},
   ): Promise<{ record: AttachmentRecord; content: string; startLine: number; totalLines: number }> {
-    const record = await this.db.attachments.get(id)
+    let record = await this.db.attachments.get(id)
     if (!record || !record.sessions.includes(this.input.sessionId)) {
       throw new Error(`Attachment not found in this session: ${id}`)
     }
+    record = await this.ensureTextExtracted(record)
     const content = record.text ?? ''
     const lines = content.split(/\r?\n/)
     const totalLines = content.length === 0 ? 0 : lines.length
@@ -193,7 +198,8 @@ class IndexedDbAttachmentService implements RuntimeAttachmentService {
       .equals(this.input.sessionId)
       .toArray()
     const out: Array<{ record: AttachmentRecord; snippet: string; index: number }> = []
-    for (const record of records) {
+    for (const rawRecord of records) {
+      const record = await this.ensureTextExtracted(rawRecord)
       const content = record.text ?? ''
       const haystack = content.toLowerCase()
       let from = 0
@@ -265,6 +271,30 @@ class IndexedDbAttachmentService implements RuntimeAttachmentService {
     await this.db.attachments.put(record)
     return record
   }
+
+  private async ensureTextExtracted(record: WebAttachmentRecord): Promise<WebAttachmentRecord> {
+    if (record.textExtracted || record.text || !record.bytes || !canExtractAttachmentText(record.name, record.mimeType)) {
+      return record
+    }
+    const mimeType = record.mimeType ?? inferMimeType(record.name, record.type)
+    const bytes = new Uint8Array(await record.bytes.arrayBuffer())
+    const processed = await extractAttachmentText(bytes, record.name, mimeType)
+    if (!processed.extracted && processed.error === record.extractionError) return record
+
+    const updated: WebAttachmentRecord = {
+      ...record,
+      mimeType,
+      updatedAt: new Date().toISOString(),
+      text: processed.text,
+      textChars: processed.text.length,
+      textExtracted: processed.extracted,
+      extractionError: processed.error,
+      textPath: processed.extracted ? record.textPath ?? `idb://attachments/${record.id}/text` : undefined,
+      summary: summarizeAttachmentText(processed.text, processed.error),
+    }
+    await this.db.attachments.put(updated)
+    return updated
+  }
 }
 
 function stripRecord(record: WebAttachmentRecord): AttachmentRecord {
@@ -272,16 +302,38 @@ function stripRecord(record: WebAttachmentRecord): AttachmentRecord {
   return rest
 }
 
-function extractAttachmentText(
+async function extractAttachmentText(
   bytes: Uint8Array,
   name: string,
   mimeType: string,
-): { text: string; extracted: boolean; error?: string } {
+): Promise<{ text: string; extracted: boolean; error?: string }> {
   if (isTextMime(mimeType) || isTextExtension(name)) {
     try {
       return {
         text: new TextDecoder('utf-8', { fatal: false }).decode(bytes).replace(/\r\n/g, '\n'),
         extracted: true,
+      }
+    } catch (error) {
+      return {
+        text: '',
+        extracted: false,
+        error: error instanceof Error ? error.message : String(error),
+      }
+    }
+  }
+  if (isDocx(name, mimeType)) {
+    try {
+      const mammoth = await import('mammoth')
+      const arrayBuffer = bytesToArrayBuffer(bytes)
+      const result = await mammoth.extractRawText({
+        arrayBuffer,
+        buffer: arrayBuffer,
+      })
+      const text = result.value.replace(/\r\n/g, '\n')
+      return {
+        text,
+        extracted: text.trim().length > 0,
+        error: text.trim().length > 0 ? undefined : 'No text content found in docx attachment.',
       }
     } catch (error) {
       return {
@@ -345,6 +397,8 @@ function inferMimeType(name: string, type: RuntimeAttachment['type']): string {
     '.js': 'text/javascript',
     '.json': 'application/json',
     '.md': 'text/markdown',
+    '.doc': 'application/msword',
+    '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     '.pdf': 'application/pdf',
     '.png': 'image/png',
     '.svg': 'image/svg+xml',
@@ -365,6 +419,16 @@ function isTextMime(mimeType: string): boolean {
 
 function isImageMime(mimeType: string): boolean {
   return mimeType.startsWith('image/')
+}
+
+function canExtractAttachmentText(name: string, mimeType: string | undefined): boolean {
+  const normalizedMimeType = mimeType ?? ''
+  return isTextMime(normalizedMimeType) || isTextExtension(name) || isDocx(name, normalizedMimeType)
+}
+
+function isDocx(name: string, mimeType: string): boolean {
+  return extension(name) === '.docx' ||
+    mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 }
 
 function isTextExtension(name: string): boolean {

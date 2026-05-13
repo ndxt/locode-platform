@@ -126,6 +126,83 @@ describe('web indexeddb adapters', () => {
     }
   })
 
+  it('extracts docx text through the browser attachment service', async () => {
+    const db = testDb('docx-attachments')
+    try {
+      const workspace = createIndexedDbWorkspaceAdapter({ db })
+      const service = await createIndexedDbAttachmentServiceFactory({ db })({
+        sessionId: 's1',
+        cwd: workspace.cwd(),
+        currentDirectory: workspace.cwd(),
+        workspace,
+      })
+      const docxBytes = createMinimalDocxBytes('Browser docx extraction works')
+
+      const prepared = await service.prepare('read this document', [{
+        type: 'document',
+        name: 'requirements.docx',
+        mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        data: docxBytes,
+      }])
+
+      expect(prepared.text).toContain('Browser docx extraction works')
+      expect(prepared.records).toHaveLength(1)
+      expect(prepared.records[0]).toMatchObject({
+        name: 'requirements.docx',
+        textExtracted: true,
+        textChars: expect.any(Number),
+      })
+      await expect(service.readText(prepared.records[0].id))
+        .resolves.toMatchObject({
+          content: expect.stringContaining('Browser docx extraction works'),
+          startLine: 1,
+        })
+
+      const now = new Date().toISOString()
+      await db.attachments.put({
+        id: 'att_old_docx',
+        sessionId: 's1',
+        hash: 'old-docx-hash',
+        type: 'document',
+        name: 'old-requirements.docx',
+        mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        size: docxBytes.byteLength,
+        createdAt: now,
+        updatedAt: now,
+        blobPath: 'idb://attachments/att_old_docx/blob',
+        textChars: 0,
+        textExtracted: false,
+        extractionError: 'Text extraction is not available for this file type in the browser adapter.',
+        sessions: ['s1'],
+        summary: 'No extracted text.',
+        bytes: new Blob([docxBytes], {
+          type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        }),
+      })
+      await expect(service.list())
+        .resolves.toEqual(expect.arrayContaining([
+          expect.objectContaining({
+            id: 'att_old_docx',
+            textExtracted: true,
+            textChars: expect.any(Number),
+          }),
+        ]))
+      await expect(service.readText('att_old_docx'))
+        .resolves.toMatchObject({
+          content: expect.stringContaining('Browser docx extraction works'),
+          startLine: 1,
+        })
+      await expect(db.attachments.get('att_old_docx'))
+        .resolves.toMatchObject({
+          textExtracted: true,
+          textChars: expect.any(Number),
+          textPath: 'idb://attachments/att_old_docx/text',
+        })
+    } finally {
+      await db.delete()
+    }
+  })
+
   it('registers the browser tool surface through public runtime APIs', async () => {
     const db = testDb('runtime')
     try {
@@ -195,4 +272,150 @@ describe('web indexeddb adapters', () => {
 
 function testDb(name: string): ClaudeWebDatabase {
   return new ClaudeWebDatabase(`claude-web-test-${name}-${Date.now()}-${Math.random().toString(36).slice(2)}`)
+}
+
+function createMinimalDocxBytes(text: string): Uint8Array {
+  return createZipBytes([
+    {
+      name: '[Content_Types].xml',
+      content: [
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">',
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>',
+        '<Default Extension="xml" ContentType="application/xml"/>',
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>',
+        '</Types>',
+      ].join(''),
+    },
+    {
+      name: '_rels/.rels',
+      content: [
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">',
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>',
+        '</Relationships>',
+      ].join(''),
+    },
+    {
+      name: 'word/document.xml',
+      content: [
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">',
+        '<w:body><w:p><w:r><w:t>',
+        escapeXml(text),
+        '</w:t></w:r></w:p></w:body>',
+        '</w:document>',
+      ].join(''),
+    },
+  ])
+}
+
+function createZipBytes(files: Array<{ name: string; content: string }>): Uint8Array {
+  const encoder = new TextEncoder()
+  const localFiles: Uint8Array[] = []
+  const centralFiles: Uint8Array[] = []
+  let offset = 0
+
+  for (const file of files) {
+    const name = encoder.encode(file.name)
+    const data = encoder.encode(file.content)
+    const crc = crc32(data)
+    const local = concatBytes([
+      uint32(0x04034b50),
+      uint16(20),
+      uint16(0),
+      uint16(0),
+      uint16(0),
+      uint16(0),
+      uint32(crc),
+      uint32(data.length),
+      uint32(data.length),
+      uint16(name.length),
+      uint16(0),
+      name,
+      data,
+    ])
+    localFiles.push(local)
+    centralFiles.push(concatBytes([
+      uint32(0x02014b50),
+      uint16(20),
+      uint16(20),
+      uint16(0),
+      uint16(0),
+      uint16(0),
+      uint16(0),
+      uint32(crc),
+      uint32(data.length),
+      uint32(data.length),
+      uint16(name.length),
+      uint16(0),
+      uint16(0),
+      uint16(0),
+      uint16(0),
+      uint32(0),
+      uint32(offset),
+      name,
+    ]))
+    offset += local.length
+  }
+
+  const centralDirectory = concatBytes(centralFiles)
+  const end = concatBytes([
+    uint32(0x06054b50),
+    uint16(0),
+    uint16(0),
+    uint16(files.length),
+    uint16(files.length),
+    uint32(centralDirectory.length),
+    uint32(offset),
+    uint16(0),
+  ])
+  return concatBytes([...localFiles, centralDirectory, end])
+}
+
+function concatBytes(parts: Uint8Array[]): Uint8Array {
+  const length = parts.reduce((sum, part) => sum + part.length, 0)
+  const out = new Uint8Array(length)
+  let offset = 0
+  for (const part of parts) {
+    out.set(part, offset)
+    offset += part.length
+  }
+  return out
+}
+
+function uint16(value: number): Uint8Array {
+  const out = new Uint8Array(2)
+  new DataView(out.buffer).setUint16(0, value, true)
+  return out
+}
+
+function uint32(value: number): Uint8Array {
+  const out = new Uint8Array(4)
+  new DataView(out.buffer).setUint32(0, value, true)
+  return out
+}
+
+const CRC32_TABLE = Array.from({ length: 256 }, (_, index) => {
+  let value = index
+  for (let bit = 0; bit < 8; bit++) {
+    value = (value & 1) === 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1
+  }
+  return value >>> 0
+})
+
+function crc32(bytes: Uint8Array): number {
+  let value = 0xffffffff
+  for (const byte of bytes) {
+    value = CRC32_TABLE[(value ^ byte) & 0xff] ^ (value >>> 8)
+  }
+  return (value ^ 0xffffffff) >>> 0
+}
+
+function escapeXml(input: string): string {
+  return input
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
 }
