@@ -63,7 +63,7 @@ export function FileSidebar({
   onImportFiles(): void
   onImportFolder(): void
   onClearWorkspace(): void
-  onOpenFile(path: string): void
+  onOpenFile(path: string, options?: { pinned?: boolean }): void
   onDeleteFile(path: string): void
 }) {
   return (
@@ -113,7 +113,7 @@ function FileTreeNode({
 }: {
   node: FileNode
   selectedFile?: string
-  onOpen(path: string): void
+  onOpen(path: string, options?: { pinned?: boolean }): void
   onDelete(path: string): void
 }) {
   const [open, setOpen] = useState(true)
@@ -135,7 +135,11 @@ function FileTreeNode({
   }
   return (
     <div className={selectedFile === node.path ? 'tree-row-wrap selected' : 'tree-row-wrap'}>
-      <button className="tree-row tree-file" onClick={() => onOpen(node.path)}>
+      <button
+        className="tree-row tree-file"
+        onClick={() => onOpen(node.path)}
+        onDoubleClick={() => onOpen(node.path, { pinned: true })}
+      >
         <FileIcon path={node.path} />
         <span className="tree-label tree-file-name">{node.name}</span>
       </button>
@@ -151,7 +155,7 @@ function FolderIcon({ name, open }: { name: string; open: boolean }) {
   return <Icon className={`tree-icon folder-icon ${folderIconClass(name)}`} aria-hidden="true" />
 }
 
-function FileIcon({ path }: { path: string }) {
+export function FileIcon({ path }: { path: string }) {
   const { Icon, className } = fileIcon(path)
   return <Icon className={`tree-icon ${className}`} aria-hidden="true" />
 }

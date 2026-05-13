@@ -1,4 +1,4 @@
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
+import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Bot,
@@ -52,16 +52,16 @@ import {
   type RuntimeHost,
 } from './runtimeHost.js'
 import { useAppStore } from './store.js'
-import { FileSidebar, type FileNode } from './workspace/FileSidebar.js'
+import { FileIcon, FileSidebar, type FileNode } from './workspace/FileSidebar.js'
 import {
   createEditorTab,
-  nextActivePathAfterClose,
-  parseTabPaths,
+  parseEditorTabs,
+  pinEditorTab,
   serializeTabPaths,
   upsertEditorTab,
   type EditorTab,
 } from './workspace/editorTabs.js'
-import { fileBadge, fileLanguage, fileNameFromPath } from './workspace/fileMeta.js'
+import { fileLanguage, fileNameFromPath } from './workspace/fileMeta.js'
 
 interface EditorBuffer {
   content: string
@@ -80,6 +80,7 @@ const CHAT_MAX_WIDTH = 780
 const EDITOR_MIN_WIDTH = 420
 const ACTIVITY_RAIL_WIDTH = 64
 const RESIZE_HANDLE_TOTAL_WIDTH = 12
+const VISIBLE_TAB_LIMIT = 8
 
 function readStoredNumber(key: string, fallback: number, min: number, max: number): number {
   const value = Number(localStorage.getItem(key))
@@ -100,6 +101,8 @@ export function App() {
   const [attachmentHistory, setAttachmentHistory] = useState<WebAttachmentRecord[]>([])
   const [openTabs, setOpenTabs] = useState<EditorTab[]>(() => readStoredTabs())
   const [activeTabPath, setActiveTabPath] = useState<string | undefined>(() => readStoredActivePath())
+  const [tabContextMenu, setTabContextMenu] = useState<{ path: string; x: number; y: number }>()
+  const [tabsOverflowOpen, setTabsOverflowOpen] = useState(false)
   const [editorBuffers, setEditorBuffers] = useState<Record<string, EditorBuffer>>({})
   const [editorStatus, setEditorStatus] = useState<CodeEditorStatus>({
     line: 1,
@@ -149,6 +152,10 @@ export function App() {
   const savedText = activeBuffer?.savedContent ?? ''
   const dirty = activeBuffer ? editorText !== savedText : false
   const visibleTree = useMemo(() => filterTree(tree, filter.trim().toLowerCase()), [tree, filter])
+  const { visibleTabs, overflowTabs } = useMemo(
+    () => partitionVisibleTabs(openTabs, activeTabPath, VISIBLE_TAB_LIMIT),
+    [activeTabPath, openTabs],
+  )
   const atSuggestions: AtSuggestion[] = useMemo(() => atMatch
     ? buildAtSuggestions({
         files: workspaceFiles,
@@ -192,12 +199,12 @@ export function App() {
   const openFile = useCallback(async (
     path: string,
     nextHost = host,
-    options: { reload?: boolean; activate?: boolean } = {},
+    options: { reload?: boolean; activate?: boolean; pinned?: boolean } = {},
   ): Promise<boolean> => {
     if (!nextHost) return false
     const loaded = await loadEditorFile(nextHost, path)
     if (!loaded) return false
-    setOpenTabs(prev => upsertEditorTab(prev, loaded.path))
+    setOpenTabs(prev => upsertEditorTab(prev, loaded.path, { pinned: options.pinned }))
     setEditorBuffers(prev => {
       const existing = prev[loaded.path]
       if (existing && !options.reload) return prev
@@ -219,6 +226,34 @@ export function App() {
     if (activeTabPath) localStorage.setItem(ACTIVE_TAB_KEY, activeTabPath)
     else localStorage.removeItem(ACTIVE_TAB_KEY)
   }, [activeTabPath, openTabs])
+
+  useEffect(() => {
+    const openPaths = new Set(openTabs.map(tab => tab.path))
+    setEditorBuffers(prev => {
+      const next = Object.fromEntries(Object.entries(prev).filter(([path]) => openPaths.has(path)))
+      return Object.keys(next).length === Object.keys(prev).length ? prev : next
+    })
+    setTabContextMenu(menu => menu && openPaths.has(menu.path) ? menu : undefined)
+  }, [openTabs])
+
+  useEffect(() => {
+    if (!tabContextMenu && !tabsOverflowOpen) return
+    function closeFloatingMenus() {
+      setTabContextMenu(undefined)
+      setTabsOverflowOpen(false)
+    }
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape') closeFloatingMenus()
+    }
+    window.addEventListener('click', closeFloatingMenus)
+    window.addEventListener('blur', closeFloatingMenus)
+    window.addEventListener('keydown', closeOnEscape)
+    return () => {
+      window.removeEventListener('click', closeFloatingMenus)
+      window.removeEventListener('blur', closeFloatingMenus)
+      window.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [tabContextMenu, tabsOverflowOpen])
 
   useEffect(() => {
     let disposed = false
@@ -277,15 +312,15 @@ export function App() {
   }, [hostGeneration, modelSelection.provider, modelSelection.model])
 
   async function restoreTabs(nextHost: RuntimeHost): Promise<boolean> {
-    const paths = parseTabPaths(localStorage.getItem(OPEN_TABS_KEY))
-    if (paths.length === 0) return false
+    const storedTabs = parseEditorTabs(localStorage.getItem(OPEN_TABS_KEY))
+    if (storedTabs.length === 0) return false
     const activePath = localStorage.getItem(ACTIVE_TAB_KEY)
     const restoredTabs: EditorTab[] = []
     const restoredBuffers: Record<string, EditorBuffer> = {}
-    for (const path of paths) {
-      const loaded = await loadEditorFile(nextHost, path)
+    for (const tab of storedTabs) {
+      const loaded = await loadEditorFile(nextHost, tab.path)
       if (!loaded) continue
-      restoredTabs.push(createEditorTab(loaded.path))
+      restoredTabs.push(createEditorTab(loaded.path, { pinned: tab.pinned }))
       restoredBuffers[loaded.path] = {
         content: loaded.content,
         savedContent: loaded.content,
@@ -333,7 +368,7 @@ export function App() {
     const path = await host.workspace.resolvePath(name, host.workspace.cwd())
     await host.workspace.writeTextAtomic(path, '', { createDirs: true })
     await refreshTree()
-    await openFile(path, host, { reload: true })
+    await openFile(path, host, { reload: true, pinned: true })
   }
 
   async function importFiles(files: FileList | null) {
@@ -395,6 +430,7 @@ export function App() {
 
   function updateActiveEditorText(value: string) {
     if (!activeTabPath) return
+    setOpenTabs(prev => pinEditorTab(prev, activeTabPath))
     setEditorBuffers(prev => ({
       ...prev,
       [activeTabPath]: {
@@ -405,21 +441,61 @@ export function App() {
   }
 
   function closeTab(path: string) {
-    const buffer = editorBuffers[path]
-    if (buffer && buffer.content !== buffer.savedContent && !window.confirm(`Close ${fileNameFromPath(path)} with unsaved changes?`)) {
-      return
-    }
-    removeTab(path)
+    closeTabs([path])
   }
 
   function removeTab(path: string) {
-    const nextActive = nextActivePathAfterClose(openTabs, path, activeTabPath)
-    setOpenTabs(prev => prev.filter(tab => tab.path !== path))
+    closeTabs([path])
+  }
+
+  function closeTabs(paths: string[]) {
+    const closingPaths = new Set(paths)
+    const tabsToClose = openTabs.filter(tab => closingPaths.has(tab.path))
+    if (tabsToClose.length === 0 || !confirmCloseTabs(tabsToClose.map(tab => tab.path))) return
+    const firstClosedIndex = openTabs.findIndex(tab => closingPaths.has(tab.path))
+    const remainingTabs = openTabs.filter(tab => !closingPaths.has(tab.path))
+    const nextActive = activeTabPath && !closingPaths.has(activeTabPath)
+      ? activeTabPath
+      : remainingTabs[Math.min(firstClosedIndex, remainingTabs.length - 1)]?.path
+    setOpenTabs(remainingTabs)
     setEditorBuffers(prev => {
-      const { [path]: _removed, ...rest } = prev
-      return rest
+      const next = { ...prev }
+      for (const path of closingPaths) delete next[path]
+      return next
     })
     setActiveTabPath(nextActive)
+    setTabContextMenu(undefined)
+    setTabsOverflowOpen(false)
+  }
+
+  function closeOtherTabs(path: string) {
+    closeTabs(openTabs.filter(tab => tab.path !== path).map(tab => tab.path))
+  }
+
+  function closeAllTabs() {
+    closeTabs(openTabs.map(tab => tab.path))
+  }
+
+  function confirmCloseTabs(paths: string[]): boolean {
+    const dirtyPaths = paths.filter(path => {
+      const buffer = editorBuffers[path]
+      return buffer && buffer.content !== buffer.savedContent
+    })
+    if (dirtyPaths.length === 0) return true
+    const fileList = dirtyPaths.map(fileNameFromPath).slice(0, 3).join(', ')
+    const suffix = dirtyPaths.length > 3 ? ` and ${dirtyPaths.length - 3} more` : ''
+    return window.confirm(`Close ${dirtyPaths.length} file${dirtyPaths.length === 1 ? '' : 's'} with unsaved changes (${fileList}${suffix})?`)
+  }
+
+  function pinTab(path: string) {
+    setOpenTabs(prev => pinEditorTab(prev, path))
+  }
+
+  function openTabContextMenu(event: ReactMouseEvent, path: string) {
+    event.preventDefault()
+    setActiveTabPath(path)
+    setTabsOverflowOpen(false)
+    setTabContextMenu({ path, x: event.clientX, y: event.clientY })
   }
 
   function selectAtSuggestion(suggestion: AtSuggestion, match: AtMentionMatch) {
@@ -752,7 +828,7 @@ export function App() {
           onImportFiles={() => fileInputRef.current?.click()}
           onImportFolder={startFolderImport}
           onClearWorkspace={() => void clearWorkspace()}
-          onOpenFile={path => void openFile(path)}
+          onOpenFile={(path, options) => void openFile(path, host, options)}
           onDeleteFile={path => void deleteFile(path)}
         />
         <input ref={fileInputRef} hidden type="file" multiple onChange={event => void importFiles(event.target.files)} />
@@ -768,17 +844,24 @@ export function App() {
 
         <section className="editor-pane">
           <div className="editor-tabs">
-            {openTabs.map(tab => {
+            {visibleTabs.map(tab => {
               const tabBuffer = editorBuffers[tab.path]
               const tabDirty = tabBuffer ? tabBuffer.content !== tabBuffer.savedContent : false
+              const tabClassName = [
+                'editor-tab',
+                tab.path === activeTabPath ? 'active' : '',
+                tab.pinned ? 'pinned' : 'preview',
+              ].filter(Boolean).join(' ')
               return (
                 <button
-                  className={tab.path === activeTabPath ? 'editor-tab active' : 'editor-tab'}
+                  className={tabClassName}
                   key={tab.path}
                   onClick={() => setActiveTabPath(tab.path)}
+                  onContextMenu={event => openTabContextMenu(event, tab.path)}
+                  onDoubleClick={() => pinTab(tab.path)}
                   title={tab.path}
                 >
-                  <span className="file-badge">{fileBadge(tab.path)}</span>
+                  <FileIcon path={tab.path} />
                   <span>{tab.name}</span>
                   {tabDirty && <span className="dirty-dot mini" />}
                   <span
@@ -801,6 +884,47 @@ export function App() {
                 </button>
               )
             })}
+            {overflowTabs.length > 0 && (
+              <div className="editor-tab-overflow-wrap">
+                <button
+                  className="editor-tab overflow-tab"
+                  onClick={event => {
+                    event.stopPropagation()
+                    setTabsOverflowOpen(open => !open)
+                    setTabContextMenu(undefined)
+                  }}
+                  title={`${overflowTabs.length} hidden tabs`}
+                >
+                  ...
+                </button>
+                {tabsOverflowOpen && (
+                  <div className="tab-overflow-menu" onClick={event => event.stopPropagation()}>
+                    {overflowTabs.map(tab => {
+                      const tabBuffer = editorBuffers[tab.path]
+                      const tabDirty = tabBuffer ? tabBuffer.content !== tabBuffer.savedContent : false
+                      return (
+                        <button
+                          className={tab.path === activeTabPath ? 'tab-overflow-item active' : 'tab-overflow-item'}
+                          key={tab.path}
+                          onClick={() => {
+                            setActiveTabPath(tab.path)
+                            setTabsOverflowOpen(false)
+                          }}
+                          onContextMenu={event => openTabContextMenu(event, tab.path)}
+                          onDoubleClick={() => pinTab(tab.path)}
+                          title={tab.path}
+                        >
+                          <FileIcon path={tab.path} />
+                          <span>{tab.name}</span>
+                          {!tab.pinned && <span className="preview-marker">preview</span>}
+                          {tabDirty && <span className="dirty-dot mini" />}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
             <button className="editor-tab add-tab" onClick={() => void createFile()} title="New file">
               <Plus size={16} />
             </button>
@@ -887,6 +1011,17 @@ export function App() {
           onResolvePermission={(decision, options) => void resolvePermission(decision, options)}
           onOpenFile={path => void openFile(path)}
         />
+        {tabContextMenu && (
+          <div
+            className="tab-context-menu"
+            onClick={event => event.stopPropagation()}
+            style={{ left: tabContextMenu.x, top: tabContextMenu.y }}
+          >
+            <button onClick={() => closeTab(tabContextMenu.path)}>Close</button>
+            <button onClick={() => closeOtherTabs(tabContextMenu.path)} disabled={openTabs.length <= 1}>Close Others</button>
+            <button onClick={closeAllTabs} disabled={openTabs.length === 0}>Close All</button>
+          </div>
+        )}
       </main>
     </div>
   )
@@ -959,6 +1094,23 @@ function filterTree(nodes: FileNode[], needle: string): FileNode[] {
   return out
 }
 
+function partitionVisibleTabs(
+  tabs: EditorTab[],
+  activePath: string | undefined,
+  limit: number,
+): { visibleTabs: EditorTab[]; overflowTabs: EditorTab[] } {
+  if (tabs.length <= limit) return { visibleTabs: tabs, overflowTabs: [] }
+  const activeTab = tabs.find(tab => tab.path === activePath)
+  const visible = activeTab && tabs.findIndex(tab => tab.path === activeTab.path) >= limit - 1
+    ? [...tabs.slice(0, Math.max(0, limit - 2)), activeTab]
+    : tabs.slice(0, limit - 1)
+  const visiblePaths = new Set(visible.map(tab => tab.path))
+  return {
+    visibleTabs: visible,
+    overflowTabs: tabs.filter(tab => !visiblePaths.has(tab.path)),
+  }
+}
+
 function buildComposerStatusItems({
   provider,
   model,
@@ -996,7 +1148,7 @@ function persistModelSelection(selection: ModelSelection) {
 }
 
 function readStoredTabs(): EditorTab[] {
-  return parseTabPaths(localStorage.getItem(OPEN_TABS_KEY)).map(createEditorTab)
+  return parseEditorTabs(localStorage.getItem(OPEN_TABS_KEY))
 }
 
 function readStoredActivePath(): string | undefined {

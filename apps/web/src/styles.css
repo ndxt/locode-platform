@@ -1308,8 +1308,8 @@ button:disabled {
 }
 
 .file-sidebar-header {
-  min-height: 38px;
-  padding: 6px 8px 4px 12px;
+  min-height: 32px;
+  padding: 4px 8px 3px 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1327,9 +1327,9 @@ button:disabled {
 }
 
 .compact-actions .icon-button {
-  width: 24px;
-  min-height: 24px;
-  height: 24px;
+  width: 22px;
+  min-height: 22px;
+  height: 22px;
   border: 0;
   border-radius: 4px;
   background: transparent;
@@ -1624,14 +1624,14 @@ button:disabled {
 }
 
 .file-badge {
-  min-width: 20px;
-  height: 20px;
+  min-width: 18px;
+  height: 18px;
   border-radius: 5px;
   display: inline-grid;
   place-items: center;
   background: #dfeee6;
   color: #27704b;
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 800;
   line-height: 1;
 }
@@ -1655,32 +1655,53 @@ button:disabled {
 }
 
 .editor-tabs {
-  height: 52px;
+  height: 36px;
   display: flex;
   align-items: stretch;
   border-bottom: 1px solid #e3e7e1;
   background: #fbfcfb;
-  overflow-x: auto;
+  overflow: visible;
+  position: relative;
+  z-index: 6;
 }
 
 .editor-tab {
   min-width: 0;
-  max-width: 220px;
+  min-height: 36px;
+  min-width: 78px;
+  max-width: 150px;
+  flex: 1 1 128px;
   border: 0;
   border-right: 1px solid #e3e7e1;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 12px;
+  gap: 6px;
+  padding: 0 10px;
   background: transparent;
   color: #25322b;
   cursor: pointer;
-  font-weight: 650;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .editor-tab.active {
   background: #ffffff;
   box-shadow: inset 0 -2px 0 #174c3c;
+}
+
+.editor-tab.preview span:nth-child(2) {
+  font-style: italic;
+  font-weight: 500;
+}
+
+.editor-tab.pinned span:nth-child(2) {
+  font-style: normal;
+  font-weight: 650;
+}
+
+.editor-tab.active.pinned span:nth-child(2) {
+  font-weight: 700;
 }
 
 .editor-tab span:nth-child(2) {
@@ -1690,24 +1711,131 @@ button:disabled {
   white-space: nowrap;
 }
 
+.editor-tab .tree-icon {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 13px;
+}
+
 .editor-tab.add-tab {
-  width: 48px;
+  width: 36px;
+  min-width: 36px;
+  max-width: 36px;
+  flex: 0 0 36px;
   justify-content: center;
-  flex: 0 0 auto;
+}
+
+.editor-tab .file-badge {
+  min-width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  font-size: 8px;
 }
 
 .tab-close {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   border-radius: 5px;
   display: inline-grid;
   place-items: center;
   color: #66736d;
 }
 
+.tab-close svg {
+  width: 12px;
+  height: 12px;
+}
+
 .tab-close:hover {
   background: #edf1ed;
   color: #1d2a23;
+}
+
+.editor-tab-overflow-wrap {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.editor-tab.overflow-tab {
+  width: 34px;
+  min-width: 34px;
+  max-width: 34px;
+  flex: 0 0 34px;
+  justify-content: center;
+  color: #526058;
+  font-weight: 800;
+}
+
+.tab-overflow-menu,
+.tab-context-menu {
+  min-width: 180px;
+  border: 1px solid #d6dde2;
+  border-radius: 6px;
+  padding: 4px;
+  background: #ffffff;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
+  z-index: 30;
+}
+
+.tab-overflow-menu {
+  position: absolute;
+  top: 36px;
+  right: 0;
+  max-height: 280px;
+  overflow: auto;
+}
+
+.tab-overflow-item,
+.tab-context-menu button {
+  width: 100%;
+  min-height: 26px;
+  border: 0;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 8px;
+  background: transparent;
+  color: #1f2a31;
+  cursor: pointer;
+  font-size: 12px;
+  text-align: left;
+}
+
+.tab-overflow-item:hover,
+.tab-overflow-item.active,
+.tab-context-menu button:hover:not(:disabled) {
+  background: #e8edf2;
+}
+
+.tab-overflow-item span:nth-child(2) {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-overflow-item .tree-icon {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 13px;
+}
+
+.preview-marker {
+  flex: 0 0 auto;
+  color: #76838d;
+  font-size: 10px;
+  font-style: italic;
+}
+
+.tab-context-menu {
+  position: fixed;
+}
+
+.tab-context-menu button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .dirty-dot.mini {
@@ -1717,8 +1845,8 @@ button:disabled {
 }
 
 .editor-toolbar {
-  min-height: 58px;
-  padding: 10px 14px 10px 28px;
+  min-height: 42px;
+  padding: 6px 14px 6px 28px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1733,9 +1861,9 @@ button:disabled {
 }
 
 .save-button {
-  height: 36px;
+  height: 30px;
   border-radius: 8px;
-  padding: 0 16px;
+  padding: 0 12px;
 }
 
 .empty-editor {
@@ -1751,15 +1879,15 @@ button:disabled {
 }
 
 .editor-statusbar {
-  height: 48px;
+  height: 28px;
   border-top: 1px solid #e3e7e1;
   display: flex;
   align-items: center;
-  gap: 34px;
-  padding: 0 28px;
+  gap: 18px;
+  padding: 0 16px;
   background: #fbfcfb;
   color: #5d6b63;
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .status-ok {
