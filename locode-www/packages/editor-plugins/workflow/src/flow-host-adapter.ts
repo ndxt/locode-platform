@@ -1,7 +1,15 @@
 import type { CanvasRendererRenderContext, PluginContext } from '@shenbi/editor-plugin-api';
 import { getPluginFeedbackAccess, getPluginStorageAccess } from '@shenbi/editor-plugin-api';
-import type { FlowDocumentSchema } from './types';
-import type { FlowOrganize, FlowRole, FlowStage, FlowVariable } from './types';
+import type {
+  FlowDocumentSchema,
+  FlowInstanceGraphResult,
+  FlowInstanceNodeProgressPayload,
+  FlowInstanceNodeProgressResult,
+  FlowOrganize,
+  FlowRole,
+  FlowStage,
+  FlowVariable,
+} from './types';
 
 export const FLOW_HOST_COMMAND_IDS = {
   getModuleContext: 'locode.flow.getModuleContext',
@@ -25,6 +33,8 @@ export const FLOW_HOST_COMMAND_IDS = {
   createOrganize: 'locode.flow.createOrganize',
   updateOrganize: 'locode.flow.updateOrganize',
   deleteOrganize: 'locode.flow.deleteOrganize',
+  getInstanceGraph: 'locode.flow.getInstanceGraph',
+  getNodeProgress: 'locode.flow.getNodeProgress',
 } as const;
 
 export interface FlowHostContext {
@@ -125,6 +135,14 @@ export type FlowHostCommandMap = {
   [FLOW_HOST_COMMAND_IDS.deleteOrganize]: {
     payload: FlowHostDeletePayload;
     result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.getInstanceGraph]: {
+    payload: { flowInstId: string; flowCode?: string | undefined };
+    result: FlowInstanceGraphResult;
+  };
+  [FLOW_HOST_COMMAND_IDS.getNodeProgress]: {
+    payload: FlowInstanceNodeProgressPayload;
+    result: FlowInstanceNodeProgressResult;
   };
 };
 

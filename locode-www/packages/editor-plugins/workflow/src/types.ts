@@ -2,6 +2,12 @@ import type { Edge, Node } from '@xyflow/react';
 
 export const FLOW_DOCUMENT_TYPE = 'workflow-flow';
 
+export type FlowEditorMode = 'definition' | 'instance-edit' | 'instance-preview';
+
+export type FlowInstanceNodeState = 'ready' | 'waiting' | 'complete' | 'suspend' | 'unknown';
+
+export type FlowInstanceEdgeState = 'ready' | 'executed' | 'unknown';
+
 export const FLOW_NODE_TYPES = [
   'start',
   'commonly',
@@ -231,6 +237,68 @@ export interface FlowViewport {
   zoom: number;
 }
 
+export interface FlowInstanceNodeRecord extends Record<string, unknown> {
+  flowInstId?: string | undefined;
+  nodeInstId?: string | undefined;
+  nodeId?: string | undefined;
+  nodeCode?: string | undefined;
+  nodeName?: string | undefined;
+  nodeState?: string | undefined;
+  inststate?: string | undefined;
+  createTime?: string | number | Date | undefined;
+  lastUpdateTime?: string | number | Date | undefined;
+  userCode?: string | undefined;
+  userName?: string | undefined;
+  lastUpdator?: string | undefined;
+  lastUpdateUser?: string | undefined;
+  lastUpdateUserName?: string | undefined;
+  roleCode?: string | undefined;
+  roleName?: string | undefined;
+  taskAssigned?: string | undefined;
+  subFlowInstId?: string | undefined;
+  userTasks?: Array<Record<string, unknown>> | undefined;
+}
+
+export interface FlowInstanceNodeRuntime {
+  flowInstId: string;
+  flowCode?: string | undefined;
+  state: FlowInstanceNodeState;
+  rawState?: string | undefined;
+  count: number;
+  records: FlowInstanceNodeRecord[];
+  progressEnabled: boolean;
+}
+
+export interface FlowInstanceEdgeRuntime {
+  state: FlowInstanceEdgeState;
+  rawState?: string | undefined;
+}
+
+export interface FlowInstanceGraphResult {
+  flowInstId: string;
+  flowCode?: string | undefined;
+  flow?: unknown;
+  flowInst?: Record<string, unknown> | undefined;
+  viewFlowInst?: Record<string, unknown> | undefined;
+  nodes?: FlowInstanceNodeRecord[] | undefined;
+  nodeRecords?: FlowInstanceNodeRecord[] | undefined;
+  nodeViews?: FlowInstanceNodeRecord[] | undefined;
+  stageList?: Array<Record<string, unknown>> | undefined;
+}
+
+export interface FlowInstanceNodeProgressPayload {
+  flowInstId: string;
+  nodeId: string;
+  nodeInstId?: string | undefined;
+}
+
+export interface FlowInstanceNodeProgressResult {
+  flowInstId: string;
+  nodeId: string;
+  records: FlowInstanceNodeRecord[];
+  logs?: Array<Record<string, unknown>> | undefined;
+}
+
 export interface FlowDocumentSchema {
   id: string;
   name: string;
@@ -249,10 +317,12 @@ export interface FlowCanvasNodeData extends Record<string, unknown> {
   nodeType: FlowNodeType;
   label: string;
   properties: Record<string, unknown>;
+  instance?: FlowInstanceNodeRuntime | undefined;
 }
 
 export type FlowCanvasNode = Node<FlowCanvasNodeData, 'flowNode'>;
 
 export type FlowCanvasEdge = Edge<{
   properties: Record<string, unknown>;
+  instance?: FlowInstanceEdgeRuntime | undefined;
 }>;

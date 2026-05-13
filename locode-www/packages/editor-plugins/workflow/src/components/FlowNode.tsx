@@ -53,11 +53,15 @@ export function FlowNodeView({ data, selected }: NodeProps<FlowCanvasNode>) {
   const showOriginalNodeName = Boolean(customNodeName && customNodeName !== originalNodeName);
   const issues = validateFlowNodeProperties(data.nodeType, data.properties);
   const issueCount = issues.length;
+  const instanceState = data.instance?.state;
+  const instanceClass = instanceState ? ` flow-node--instance-${instanceState}` : '';
+  const progressClass = data.instance?.progressEnabled ? ' flow-node--progress-enabled' : '';
 
   return (
     <div
-      className={`flow-node flow-node--${data.nodeType}${isRouteNode ? ' flow-node--route' : ''}${selected ? ' flow-node--selected' : ''}${issueCount > 0 ? ' flow-node--error' : ''}`}
+      className={`flow-node flow-node--${data.nodeType}${isRouteNode ? ' flow-node--route' : ''}${selected ? ' flow-node--selected' : ''}${issueCount > 0 ? ' flow-node--error' : ''}${instanceClass}${progressClass}`}
       style={{ '--flow-node-color': definition.color } as React.CSSProperties}
+      title={data.instance?.progressEnabled ? '点击查看节点办理进度' : undefined}
     >
       {shouldRenderTargetHandle(data.nodeType) ? (
         <Handle type="target" position={Position.Top} className="flow-node__handle" />
@@ -82,6 +86,11 @@ export function FlowNodeView({ data, selected }: NodeProps<FlowCanvasNode>) {
       {issueCount > 0 ? (
         <span className="flow-node__error-badge" title={issues[0]?.message}>
           {issueCount > 9 ? '9+' : issueCount}
+        </span>
+      ) : null}
+      {data.instance && data.instance.count > 1 ? (
+        <span className="flow-node__instance-count" title="节点实例数量">
+          {data.instance.count}
         </span>
       ) : null}
     </div>

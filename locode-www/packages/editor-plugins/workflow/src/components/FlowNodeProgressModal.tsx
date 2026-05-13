@@ -1,0 +1,128 @@
+import React from 'react';
+import type { FlowCanvasNode, FlowInstanceNodeRecord } from '../types';
+
+interface FlowNodeProgressModalProps {
+  node: FlowCanvasNode;
+  records: FlowInstanceNodeRecord[];
+  loading?: boolean | undefined;
+  error?: string | undefined;
+  onClose: () => void;
+}
+
+const NODE_STATE_LABELS: Record<string, string> = {
+  N: '办理中',
+  B: '已回退',
+  C: '完成',
+  F: '被强制结束',
+  P: '暂停',
+  W: '等待子流程返回',
+  S: '等待前置节点完成',
+  T: '同步节点',
+  ready: '未到达',
+  waiting: '办理中',
+  complete: '完成',
+  suspend: '暂停/挂起',
+};
+
+function formatDate(value: unknown): string {
+  if (value instanceof Date) {
+    return value.toLocaleString();
+  }
+  if (typeof value === 'number') {
+    return new Date(value).toLocaleString();
+  }
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed)) {
+      return new Date(parsed).toLocaleString();
+    }
+    return value.trim();
+  }
+  return '-';
+}
+
+function formatUserTasks(record: FlowInstanceNodeRecord): string {
+  if (!Array.isArray(record.userTasks) || record.userTasks.length === 0) {
+    return '';
+  }
+  return record.userTasks
+    .map((task) => {
+      const userName = typeof task.userName === 'string' ? task.userName : '';
+      const userCode = typeof task.userCode === 'string' ? task.userCode : '';
+      if (userName && userCode) {
+        return `${userName}(${userCode})`;
+      }
+      return userName || userCode;
+    })
+    .filter(Boolean)
+    .join('、');
+}
+
+function getHandler(record: FlowInstanceNodeRecord): string {
+  const tasks = formatUserTasks(record);
+  if (tasks) {
+    return tasks;
+  }
+  return (
+    record.userName ??
+    record.lastUpdateUserName ??
+    record.userCode ??
+    record.lastUpdateUser ??
+    record.lastUpdator ??
+    '-'
+  );
+}
+
+function getNodeStateLabel(record: FlowInstanceNodeRecord): string {
+  const state = record.nodeState ?? record.inststate;
+  return state ? NODE_STATE_LABELS[state] ?? state : '-';
+}
+
+export function FlowNodeProgressModal({
+  node,
+  records,
+  loading,
+  error,
+  onClose,
+}: FlowNodeProgressModalProps) {
+  const title = node.data.properties.nodeName ?? node.data.label;
+
+  return (
+    <div className="flow-progress-modal" role="dialog" aria-modal="true">
+      <div className="flow-progress-modal__backdrop" onClick={onClose} />
+      <div className="flow-progress-modal__panel">
+        <div className="flow-progress-modal__header">
+          <h3>{typeof title === 'string' ? title : node.data.label}</h3>
+          <button type="button" aria-label="关闭" onClick={onClose}>
+            ×
+          </button>
+        </div>
+        <div className="flow-progress-modal__body">
+          {loading ? <div className="flow-progress-modal__empty">加载节点进度中...</div> : null}
+          {error ? <div className="flow-progress-modal__error">{error}</div> : null}
+          {!loading && !error && records.length === 0 ? (
+            <div className="flow-progress-modal__empty">暂无节点办理记录</div>
+          ) : null}
+          {!loading && !error
+            ? records.map((record, index) => (
+                <div key={record.nodeInstId ?? `${record.nodeId}-${index}`} className="flow-progress-modal__record">
+                  <dl>
+                    <dt>环节状态：</dt>
+                    <dd>{getNodeStateLabel(record)}</dd>
+                    <dt>创建时间：</dt>
+                    <dd>{formatDate(record.createTime)}</dd>
+                    <dt>办理人：</dt>
+                    <dd>{getHandler(record)}</dd>
+                    <dt>办理时间：</dt>
+                    <dd>{formatDate(record.lastUpdateTime)}</dd>
+                    <dt>节点实例ID：</dt>
+                    <dd>{record.nodeInstId ?? '-'}</dd>
+                  </dl>
+                </div>
+              ))
+            : null}
+        </div>
+      </div>
+    </div>
+  );
+}

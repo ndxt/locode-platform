@@ -253,7 +253,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
     } else if (fileType === 'flow') {
       const flowDocument = isFlowDocumentSchema(content) ? content : (content as unknown as FlowDocumentSchema);
       const attrs = extractFlowAttrs(flowDocument);
-      await this.client.request<FlowDraft>('/flow/define', {
+      await this.client.request<FlowDraft>('/flow/define/draft', {
         method: 'POST',
         body: {
           applicationId: this.context.applicationId,
@@ -361,10 +361,11 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
     }
 
     if (node.fileType === 'flow') {
+      debugger
       const flow = await this.fetchFlow(fileId);
       const flowDocument = isFlowDocumentSchema(content) ? content : (content as unknown as FlowDocumentSchema);
       const attrs = extractFlowAttrs(flowDocument);
-      await this.client.request(`/flow/define/draftJson/${fileId}`, {
+      await this.client.request('/flow/define/draft', {
         method: 'PUT',
         body: {
           ...flowDocumentToBackendFormat(flowDocument),
@@ -489,7 +490,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
       });
     } else if (node.fileType === 'flow') {
       const flow = await this.fetchFlow(nodeId);
-      await this.client.request(`/flow/define/${nodeId}`, {
+      await this.client.request('/flow/define/draft', {
         method: 'PUT',
         body: {
           ...flow,
@@ -550,7 +551,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
       });
     } else if (node.fileType === 'flow') {
       const flow = await this.fetchFlow(nodeId);
-      await this.client.request(`/flow/define/${nodeId}`, {
+      await this.client.request('/flow/define/draft', {
         method: 'PUT',
         body: {
           ...flow,

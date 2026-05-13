@@ -8,6 +8,23 @@
   background: var(--bg-canvas, var(--color-bg-canvas, #f1f5f9));
 }
 
+.flow-instance-error {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  z-index: 20;
+  max-width: min(560px, calc(100% - 48px));
+  transform: translateX(-50%);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  border-radius: 8px;
+  background: #fff1f2;
+  color: #be123c;
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 10px 14px;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
+}
+
 .flow-canvas {
   position: relative;
   flex: 1;
@@ -225,6 +242,32 @@
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
 }
 
+.flow-node--progress-enabled {
+  cursor: pointer;
+}
+
+.flow-node--instance-ready {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+
+.flow-node--instance-complete {
+  opacity: 0.72;
+  filter: grayscale(0.85);
+}
+
+.flow-node--instance-waiting {
+  border-color: #10b981;
+  box-shadow:
+    0 0 0 2px rgba(16, 185, 129, 0.16),
+    0 4px 16px rgba(0, 0, 0, 0.38);
+}
+
+.flow-node--instance-suspend {
+  border-color: #f59e0b;
+  filter: saturate(0.55);
+}
+
 .flow-node--selected {
   border-color: var(--flow-node-color, var(--color-primary, #2563eb));
   box-shadow:
@@ -313,6 +356,25 @@
   font-weight: 700;
   line-height: 1;
   z-index: 2;
+}
+
+.flow-node__instance-count {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  display: inline-flex;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-bg-panel, #fff);
+  border-radius: 999px;
+  background: var(--color-primary, #2563eb);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .flow-config {
@@ -1291,6 +1353,104 @@
 .flow-context-modal__footer button:disabled {
   cursor: not-allowed;
   opacity: 0.5;
+}
+
+.flow-progress-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+}
+
+.flow-progress-modal__backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.48);
+}
+
+.flow-progress-modal__panel {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(520px, calc(100vw - 48px));
+  max-height: min(680px, calc(100vh - 64px));
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--color-bg-panel, #fff);
+  box-shadow: 0 22px 60px rgba(15, 23, 42, 0.28);
+  color: var(--color-text-primary, #142033);
+}
+
+.flow-progress-modal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--color-border-ide, #dbe3ef);
+  padding: 18px 22px;
+}
+
+.flow-progress-modal__header h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.flow-progress-modal__header button {
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted, #94a3b8);
+  cursor: pointer;
+  font-size: 28px;
+  line-height: 1;
+}
+
+.flow-progress-modal__body {
+  overflow: auto;
+  padding: 20px 24px;
+}
+
+.flow-progress-modal__record {
+  padding: 0 0 16px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--color-border-ide, #dbe3ef);
+}
+
+.flow-progress-modal__record:last-child {
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+
+.flow-progress-modal__record dl {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 10px 14px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.flow-progress-modal__record dt {
+  color: var(--color-text-secondary, #64748b);
+  font-weight: 500;
+  text-align: right;
+}
+
+.flow-progress-modal__record dd {
+  min-width: 0;
+  margin: 0;
+  word-break: break-all;
+}
+
+.flow-progress-modal__empty,
+.flow-progress-modal__error {
+  padding: 32px 12px;
+  color: var(--color-text-secondary, #64748b);
+  text-align: center;
+}
+
+.flow-progress-modal__error {
+  color: #ef4444;
 }
 
 .workflow-panel {

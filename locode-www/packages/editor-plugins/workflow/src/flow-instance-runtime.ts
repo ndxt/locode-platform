@@ -1,0 +1,353 @@
+import { backendFormatToFlowDocument } from './flow-backend-format';
+import { flowDocumentToGraph, normalizeFlowDocument } from './flow-document';
+import type {
+  FlowCanvasEdge,
+  FlowCanvasNode,
+  FlowDocumentSchema,
+  FlowInstanceEdgeRuntime,
+  FlowInstanceGraphResult,
+  FlowInstanceNodeProgressResult,
+  FlowInstanceNodeRecord,
+  FlowInstanceNodeRuntime,
+  FlowInstanceNodeState,
+} from './types';
+import { FLOW_NODE_DEFINITION_BY_TYPE } from './types';
+
+interface FlowInstanceGraphView {
+  document: FlowDocumentSchema;
+  nodes: FlowCanvasNode[];
+  edges: FlowCanvasEdge[];
+  progressRecordsByNodeId: Map<string, FlowInstanceNodeRecord[]>;
+}
+
+const NODE_STATE_BY_BACKEND: Record<string, FlowInstanceNodeState> = {
+  ready: 'ready',
+  waiting: 'waiting',
+  complete: 'complete',
+  suspend: 'suspend',
+  N: 'waiting',
+  W: 'waiting',
+  T: 'waiting',
+  S: 'suspend',
+  P: 'suspend',
+  B: 'suspend',
+  F: 'suspend',
+  C: 'complete',
+  '0': 'ready',
+  '1': 'complete',
+  '-1': 'ready',
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function readString(record: Record<string, unknown>, keys: string[]): string | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'string' && value.trim()) {
+      return value.trim();
+    }
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      return String(value);
+    }
+  }
+  return undefined;
+}
+
+function readNumber(record: Record<string, unknown>, keys: string[]): number | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      return value;
+    }
+    if (typeof value === 'string' && value.trim()) {
+      const parsed = Number(value);
+      if (Number.isFinite(parsed)) {
+        return parsed;
+      }
+    }
+  }
+  return undefined;
+}
+
+function normalizeRecord(value: unknown): FlowInstanceNodeRecord | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const nestedNode = isRecord(value.node) ? value.node : undefined;
+  const record: FlowInstanceNodeRecord = { ...value };
+  const nodeId = readString(value, ['nodeId', 'NODE_ID', 'node_id']);
+  const nodeInstId = readString(value, ['nodeInstId', 'NODE_INST_ID', 'node_inst_id']);
+  const flowInstId = readString(value, ['flowInstId', 'FLOW_INST_ID', 'flow_inst_id']);
+  const nodeCode =
+    readString(value, ['nodeCode', 'NODE_CODE', 'node_code']) ??
+    (nestedNode ? readString(nestedNode, ['nodeCode', 'NODE_CODE', 'node_code']) : undefined);
+  const nodeName =
+    readString(value, ['nodeName', 'NODE_NAME', 'node_name', 'nodename']) ??
+    (nestedNode ? readString(nestedNode, ['nodeName', 'NODE_NAME', 'node_name']) : undefined);
+  const nodeState = readString(value, ['nodeState', 'NODE_STATE', 'node_state', 'state', 'inststate']);
+  const createTime = value.createTime ?? value.CREATE_TIME ?? value.create_time ?? value.createtime;
+  const lastUpdateTime =
+    value.lastUpdateTime ?? value.LAST_UPDATE_TIME ?? value.last_update_time ?? value.updatetime;
+  const userCode = readString(value, ['userCode', 'USER_CODE', 'user_code']);
+  const userName = readString(value, ['userName', 'USER_NAME', 'user_name', 'users']);
+  const lastUpdator = readString(value, ['lastUpdator', 'LAST_UPDATOR', 'last_updator']);
+  const lastUpdateUser = readString(value, [
+    'lastUpdateUser',
+    'LAST_UPDATE_USER',
+    'last_update_user',
+  ]);
+  const lastUpdateUserName = readString(value, [
+    'lastUpdateUserName',
+    'LAST_UPDATE_USER_NAME',
+    'last_update_user_name',
+    'updateuser',
+  ]);
+  const roleCode = readString(value, ['roleCode', 'ROLE_CODE', 'role_code']);
+  const roleName = readString(value, ['roleName', 'ROLE_NAME', 'role_name', 'rolename']);
+  const taskAssigned = readString(value, ['taskAssigned', 'TASK_ASSIGNED', 'task_assign', 'taskAssign']);
+  const subFlowInstId = readString(value, ['subFlowInstId', 'SUB_FLOW_INST_ID', 'sub_flow_inst_id']);
+  const userTasks = Array.isArray(value.userTasks)
+    ? value.userTasks.filter(isRecord).map((item) => ({ ...item }))
+    : undefined;
+
+  return {
+    ...record,
+    ...(flowInstId ? { flowInstId } : {}),
+    ...(nodeInstId ? { nodeInstId } : {}),
+    ...(nodeId ? { nodeId } : {}),
+    ...(nodeCode ? { nodeCode } : {}),
+    ...(nodeName ? { nodeName } : {}),
+    ...(nodeState ? { nodeState } : {}),
+    ...(createTime != null ? { createTime: createTime as string | number | Date } : {}),
+    ...(lastUpdateTime != null
+      ? { lastUpdateTime: lastUpdateTime as string | number | Date }
+      : {}),
+    ...(userCode ? { userCode } : {}),
+    ...(userName ? { userName } : {}),
+    ...(lastUpdator ? { lastUpdator } : {}),
+    ...(lastUpdateUser ? { lastUpdateUser } : {}),
+    ...(lastUpdateUserName ? { lastUpdateUserName } : {}),
+    ...(roleCode ? { roleCode } : {}),
+    ...(roleName ? { roleName } : {}),
+    ...(taskAssigned ? { taskAssigned } : {}),
+    ...(subFlowInstId ? { subFlowInstId } : {}),
+    ...(userTasks ? { userTasks } : {}),
+  };
+}
+
+function normalizeRecordList(value: unknown): FlowInstanceNodeRecord[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value
+    .map(normalizeRecord)
+    .filter((record): record is FlowInstanceNodeRecord => Boolean(record));
+}
+
+function normalizeState(value: unknown): FlowInstanceNodeState {
+  if (typeof value !== 'string' && typeof value !== 'number') {
+    return 'unknown';
+  }
+  const raw = String(value).trim();
+  return NODE_STATE_BY_BACKEND[raw] ?? 'unknown';
+}
+
+function normalizeEdgeState(value: unknown): FlowInstanceEdgeRuntime {
+  if (typeof value !== 'string' && typeof value !== 'number') {
+    return { state: 'unknown' };
+  }
+  const rawState = String(value).trim();
+  return {
+    rawState,
+    state: rawState === '1' || rawState === 'complete' || rawState === 'executed' ? 'executed' : 'ready',
+  };
+}
+
+function getFlowInstRecord(result: FlowInstanceGraphResult): Record<string, unknown> | undefined {
+  return isRecord(result.flowInst) ? result.flowInst : undefined;
+}
+
+function getFlowCode(result: FlowInstanceGraphResult, fallbackDocument: FlowDocumentSchema): string | undefined {
+  const flowInst = getFlowInstRecord(result);
+  return (
+    result.flowCode ??
+    (flowInst ? readString(flowInst, ['flowCode', 'FLOW_CODE', 'flow_code']) : undefined) ??
+    (fallbackDocument.id.trim() ? fallbackDocument.id : undefined)
+  );
+}
+
+function getFlowName(result: FlowInstanceGraphResult, fallbackDocument: FlowDocumentSchema): string {
+  const flowInst = getFlowInstRecord(result);
+  return (
+    (flowInst
+      ? readString(flowInst, ['flowName', 'FLOW_NAME', 'flow_name', 'flowOptName', 'FLOW_OPT_NAME'])
+      : undefined) ??
+    fallbackDocument.name
+  );
+}
+
+function getViewNodes(result: FlowInstanceGraphResult): Array<Record<string, unknown>> {
+  const viewFlowInst = isRecord(result.viewFlowInst) ? result.viewFlowInst : undefined;
+  const nodes = viewFlowInst?.nodes;
+  return Array.isArray(nodes) ? nodes.filter(isRecord) : [];
+}
+
+function getViewSteps(result: FlowInstanceGraphResult): Array<Record<string, unknown>> {
+  const viewFlowInst = isRecord(result.viewFlowInst) ? result.viewFlowInst : undefined;
+  const steps = viewFlowInst?.steps;
+  return Array.isArray(steps) ? steps.filter(isRecord) : [];
+}
+
+function buildNodeStateMap(result: FlowInstanceGraphResult): Map<string, FlowInstanceNodeRuntime> {
+  const map = new Map<string, FlowInstanceNodeRuntime>();
+  const viewNodes = getViewNodes(result);
+  const flowCode = result.flowCode;
+  for (const viewNode of viewNodes) {
+    const nodeId = readString(viewNode, ['id', 'nodeId', 'NODE_ID']);
+    if (!nodeId) {
+      continue;
+    }
+    const rawState = readString(viewNode, ['inststate', 'nodeState', 'NODE_STATE']);
+    map.set(nodeId, {
+      flowInstId: result.flowInstId,
+      ...(flowCode ? { flowCode } : {}),
+      state: normalizeState(rawState),
+      ...(rawState ? { rawState } : {}),
+      count: readNumber(viewNode, ['instcount', 'nodeSums', 'NODE_SUMS']) ?? 0,
+      records: [],
+      progressEnabled: false,
+    });
+  }
+  return map;
+}
+
+function buildEdgeStateMap(result: FlowInstanceGraphResult): Map<string, FlowInstanceEdgeRuntime> {
+  const map = new Map<string, FlowInstanceEdgeRuntime>();
+  for (const step of getViewSteps(result)) {
+    const edgeId = readString(step, ['id', 'transId', 'TRANS_ID']);
+    if (!edgeId) {
+      continue;
+    }
+    map.set(edgeId, normalizeEdgeState(step.inststate ?? step.transState ?? step.state));
+  }
+  return map;
+}
+
+function buildRecordsByNodeId(result: FlowInstanceGraphResult): Map<string, FlowInstanceNodeRecord[]> {
+  const map = new Map<string, FlowInstanceNodeRecord[]>();
+  const records = [
+    ...normalizeRecordList(result.nodes),
+    ...normalizeRecordList(result.nodeRecords),
+    ...normalizeRecordList(result.nodeViews),
+  ];
+  for (const record of records) {
+    if (!record.nodeId) {
+      continue;
+    }
+    const list = map.get(record.nodeId) ?? [];
+    if (!list.some((item) => item.nodeInstId && item.nodeInstId === record.nodeInstId)) {
+      list.push(record);
+    }
+    map.set(record.nodeId, list);
+  }
+  return map;
+}
+
+function resolveNodeStateFromRecords(records: FlowInstanceNodeRecord[]): FlowInstanceNodeState {
+  if (records.some((record) => normalizeState(record.nodeState) === 'waiting')) {
+    return 'waiting';
+  }
+  if (records.some((record) => normalizeState(record.nodeState) === 'suspend')) {
+    return 'suspend';
+  }
+  if (records.some((record) => normalizeState(record.nodeState) === 'complete')) {
+    return 'complete';
+  }
+  return 'ready';
+}
+
+function isProgressNode(node: FlowCanvasNode): boolean {
+  const definition = FLOW_NODE_DEFINITION_BY_TYPE[node.data.nodeType];
+  return node.data.nodeType !== 'start' && node.data.nodeType !== 'end' && definition.group !== 'route';
+}
+
+export function buildFlowInstanceGraphView(
+  result: FlowInstanceGraphResult,
+  fallbackDocument: FlowDocumentSchema,
+): FlowInstanceGraphView {
+  const flowCode = getFlowCode(result, fallbackDocument);
+  const flowName = getFlowName(result, fallbackDocument);
+  const sourceDocument = result.flow
+    ? backendFormatToFlowDocument(result.flow, flowCode ?? fallbackDocument.id, flowName)
+    : normalizeFlowDocument(fallbackDocument, flowCode ?? fallbackDocument.id, flowName);
+  const document = normalizeFlowDocument(sourceDocument, flowCode ?? sourceDocument.id, flowName);
+  const graph = flowDocumentToGraph(document);
+  const nodeStateMap = buildNodeStateMap({ ...result, ...(flowCode ? { flowCode } : {}) });
+  const edgeStateMap = buildEdgeStateMap(result);
+  const recordsByNodeId = buildRecordsByNodeId(result);
+  const nodes = graph.nodes.map((node) => {
+    const state = nodeStateMap.get(node.id);
+    const records = recordsByNodeId.get(node.id) ?? [];
+    const firstRecord = records[0];
+    const resolvedState = state?.state && state.state !== 'unknown'
+      ? state.state
+      : records.length > 0
+        ? resolveNodeStateFromRecords(records)
+        : 'ready';
+    const runtime: FlowInstanceNodeRuntime = {
+      flowInstId: result.flowInstId,
+      ...(flowCode ? { flowCode } : {}),
+      state: resolvedState,
+      ...(state?.rawState ?? firstRecord?.nodeState ? { rawState: state?.rawState ?? firstRecord?.nodeState } : {}),
+      count: state?.count ?? records.length,
+      records,
+      progressEnabled: isProgressNode(node) && (records.length > 0 || resolvedState !== 'ready'),
+    };
+    return {
+      ...node,
+      data: {
+        ...node.data,
+        instance: runtime,
+      },
+    } satisfies FlowCanvasNode;
+  });
+  const edges = graph.edges.map((edge) => ({
+    ...edge,
+    data: {
+      properties: edge.data?.properties ?? {},
+      instance: edgeStateMap.get(edge.id) ?? { state: 'ready' },
+    },
+  })) satisfies FlowCanvasEdge[];
+
+  return {
+    document,
+    nodes,
+    edges,
+    progressRecordsByNodeId: recordsByNodeId,
+  };
+}
+
+export function buildFlowInstanceNodeProgressResult(
+  payload: FlowInstanceNodeProgressResult,
+): FlowInstanceNodeProgressResult {
+  return {
+    ...payload,
+    records: normalizeRecordList(payload.records),
+    ...(Array.isArray(payload.logs) ? { logs: payload.logs.filter(isRecord).map((item) => ({ ...item })) } : {}),
+  };
+}
+
+export function filterNodeProgressRecords(
+  records: FlowInstanceNodeRecord[],
+  nodeId: string,
+  nodeInstId?: string,
+): FlowInstanceNodeRecord[] {
+  return records.filter((record) => {
+    if (nodeInstId && record.nodeInstId === nodeInstId) {
+      return true;
+    }
+    return record.nodeId === nodeId;
+  });
+}

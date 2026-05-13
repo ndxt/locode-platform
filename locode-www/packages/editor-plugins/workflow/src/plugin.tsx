@@ -14,8 +14,33 @@ import { FlowNodePanel } from './components/FlowNodePanel';
 import { FlowOutlinePanel } from './components/FlowOutlinePanel';
 import { flowDiagnosticProvider } from './flow-diagnostics';
 import { isFlowDocumentSchema } from './flow-document';
-import type { FlowDocumentSchema } from './types';
+import type { FlowDocumentSchema, FlowEditorMode } from './types';
 import './styles/flow.css';
+
+function resolveFlowInstanceParams(): {
+  mode: FlowEditorMode;
+  flowCode?: string | undefined;
+  flowInstId?: string | undefined;
+} {
+  if (typeof window === 'undefined') {
+    return { mode: 'definition' };
+  }
+  const params = new URLSearchParams(window.location.search);
+  const rawMode = params.get('workflowMode') ?? params.get('flowMode');
+  const flowInstId = params.get('flowInstId')?.trim();
+  const flowCode = params.get('flowCode')?.trim();
+  const mode: FlowEditorMode =
+    rawMode === 'instance-edit' || rawMode === 'instance-preview'
+      ? rawMode
+      : flowInstId
+        ? 'instance-preview'
+        : 'definition';
+  return {
+    mode,
+    ...(flowCode ? { flowCode } : {}),
+    ...(flowInstId ? { flowInstId } : {}),
+  };
+}
 
 function getFlowOutlineBadgeCount(fileId?: string): number {
   if (!fileId) {
@@ -84,6 +109,7 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
           render: (context) => {
             const interaction = context.canvasHost.interaction;
             const content = isFlowDocumentSchema(context.content) ? context.content : undefined;
+            const instanceParams = resolveFlowInstanceParams();
             return (
               <FlowEditor
                 documentSchema={content as FlowDocumentSchema | undefined}
@@ -92,6 +118,9 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
                 pluginContext={context.environment.pluginContext}
                 renderContext={context}
                 readOnly={context.surface.readOnly}
+                mode={instanceParams.mode}
+                flowCode={instanceParams.flowCode}
+                flowInstId={instanceParams.flowInstId}
                 activeCanvasTool={interaction.activeTool as CanvasToolMode | undefined}
                 setActiveCanvasTool={
                   interaction.setActiveTool as ((mode: CanvasToolMode) => void) | undefined

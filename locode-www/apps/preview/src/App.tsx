@@ -126,6 +126,7 @@ import {
   updateLocodeFlowVariable,
 } from '../../locode-shell/src/locode/flow-resource-host';
 import { LocodeFlowModuleApi } from '../../locode-shell/src/locode/flow-module-resources';
+import { LocodeFlowInstanceApi } from '../../locode-shell/src/locode/flow-instance-resources';
 import { useLocodePreviewHost } from '../../locode-shell/src/locode/useLocodePreviewHost';
 
 export { canSchemaNodeAcceptCanvasChildren, resolveCanvasDropPosition };
@@ -724,6 +725,10 @@ export function PreviewShellApp({
     () => (locodeDatabaseApiClient ? new LocodeFlowModuleApi(locodeDatabaseApiClient) : undefined),
     [locodeDatabaseApiClient],
   );
+  const locodeFlowInstanceApi = useMemo<LocodeFlowInstanceApi | undefined>(
+    () => (locodeDatabaseApiClient ? new LocodeFlowInstanceApi(locodeDatabaseApiClient) : undefined),
+    [locodeDatabaseApiClient],
+  );
   const locodeDatabaseCommandContext = useMemo<LocodeDatabaseCommandContext | undefined>(
     () =>
       locodeDatabaseHost
@@ -974,9 +979,17 @@ export function PreviewShellApp({
                 locodeDatabaseApiClient,
                 ((payload ?? {}) as FlowHostDeletePayload).code,
               ),
+            [FLOW_HOST_COMMAND_IDS.getInstanceGraph]: (payload) =>
+              locodeFlowInstanceApi?.getInstanceGraph(
+                (payload ?? {}) as { flowInstId?: string; flowCode?: string },
+              ),
+            [FLOW_HOST_COMMAND_IDS.getNodeProgress]: (payload) =>
+              locodeFlowInstanceApi?.getNodeProgress(
+                (payload ?? {}) as { flowInstId: string; nodeId: string; nodeInstId?: string },
+              ),
           }
         : {},
-    [locodeDatabaseApiClient, locodeFlowApi, locodeFlowCommandContext],
+    [locodeDatabaseApiClient, locodeFlowApi, locodeFlowCommandContext, locodeFlowInstanceApi],
   );
 
   const handleResetWorkspace = useCallback(async () => {
