@@ -39,7 +39,8 @@ export interface RuntimeHostOptions {
 export async function createRuntimeHost(options: RuntimeHostOptions = {}): Promise<RuntimeHost> {
   const db = getDefaultClaudeWebDatabase()
   const workspace = createIndexedDbWorkspaceAdapter({ db })
-  await seedWorkspace(workspace)
+  const shouldSeedWorkspace = !(await db.workspaces.get(workspace.workspaceId))
+  if (shouldSeedWorkspace) await seedWorkspace(workspace)
   const storage = createIndexedDbStorageAdapter({ db })
   const permissionAdapter: PermissionAdapter = {
     async decide(request) {

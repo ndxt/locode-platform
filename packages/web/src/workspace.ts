@@ -41,6 +41,7 @@ export interface IndexedDbWorkspaceAdapterOptions {
 export type IndexedDbWorkspaceAdapter = WorkspaceAdapter & {
   workspaceId: string
   root: string
+  clear(): Promise<void>
   importTextFiles(files: Record<string, string>): Promise<void>
   listFiles(): Promise<DirEntry[]>
 }
@@ -343,6 +344,18 @@ export function createIndexedDbWorkspaceAdapter(
       await db.transaction('rw', db.entries, db.blobs, async () => {
         await db.entries.delete(entryKey(workspaceId, fullPath))
         await db.blobs.delete(entryKey(workspaceId, fullPath))
+      })
+    },
+    async clear() {
+      await ensureWorkspace()
+      const entries = await db.entries.where('workspaceId').equals(workspaceId).primaryKeys()
+      const blobs = await db.blobs.where('workspaceId').equals(workspaceId).primaryKeys()
+      await db.transaction('rw', db.entries, db.blobs, db.workspaces, async () => {
+        if (entries.length > 0) await db.entries.bulkDelete(entries as string[])
+        if (blobs.length > 0) await db.blobs.bulkDelete(blobs as string[])
+        await putDirectory(root)
+        const workspace = await db.workspaces.get(workspaceId)
+        if (workspace) await db.workspaces.put({ ...workspace, updatedAt: new Date().toISOString() })
       })
     },
     async importTextFiles(files) {

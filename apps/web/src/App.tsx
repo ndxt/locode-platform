@@ -8,6 +8,7 @@ import {
   RefreshCw,
   Save,
   Search,
+  Trash2,
   Upload,
 } from 'lucide-react'
 import type {
@@ -211,6 +212,23 @@ export function App() {
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
+  async function clearWorkspace() {
+    if (!host) return
+    const fileCount = workspaceFiles.filter(entry => !entry.isDirectory).length
+    const confirmed = window.confirm(
+      `Clear ${fileCount} workspace file${fileCount === 1 ? '' : 's'} from IndexedDB? This cannot be undone.`,
+    )
+    if (!confirmed) return
+    await host.workspace.clear()
+    setSelectedFile(undefined)
+    setEditorText('')
+    setSavedText('')
+    setFilter('')
+    await refreshTree()
+    await refreshMentionSources()
+    useAppStore.getState().addLocalSystemMessage('Workspace cleared', 'All workspace files were removed from IndexedDB.')
+  }
+
   async function attachFiles(files: FileList | File[] | null, source: 'uploaded' | 'pasted' = 'uploaded') {
     if (!files?.length) return
     try {
@@ -402,6 +420,9 @@ export function App() {
               <button className="icon-button" onClick={() => fileInputRef.current?.click()} title="Import files">
                 <Upload size={16} />
               </button>
+              <button className="icon-button danger-button" disabled={!host || workspaceFiles.length === 0} onClick={() => void clearWorkspace()} title="Clear workspace">
+                <Trash2 size={16} />
+              </button>
             </div>
           </div>
           <label className="search-box">
@@ -463,7 +484,7 @@ export function App() {
           onCommandQueryChange={setCommandMatch}
           onSelectCommandSuggestion={runSelectedCommand}
           onCompleteCommand={completeActiveCommand}
-          onAttachFiles={files => void attachFiles(files)}
+          onAttachFiles={(files, source) => void attachFiles(files, source)}
           onClearAttachment={clearAttachment}
           onSend={() => void sendPrompt()}
           onResolvePermission={decision => void resolvePermission(decision)}

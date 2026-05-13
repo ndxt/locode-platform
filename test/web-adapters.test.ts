@@ -51,6 +51,10 @@ describe('web indexeddb adapters', () => {
       await expect(workspace.writeTextAtomic('src/a.ts', 'stale\n', {
         expectedVersion: before.version,
       })).rejects.toThrow(/changed/)
+
+      await workspace.clear()
+      await expect(workspace.listFiles()).resolves.toEqual([])
+      await expect(workspace.listDir(workspace.cwd())).resolves.toEqual([])
     } finally {
       await db.delete()
     }

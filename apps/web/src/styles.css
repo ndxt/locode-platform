@@ -182,6 +182,15 @@ textarea {
   background: #ffffff;
 }
 
+.danger-button {
+  color: #9b3030;
+  border-color: #d8b1ae;
+}
+
+.danger-button:hover:not(:disabled) {
+  background: #fff6f5;
+}
+
 button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
@@ -278,15 +287,12 @@ button:disabled {
 
 .model-selector {
   min-width: 0;
-  flex: 1;
-  display: grid;
-  grid-template-columns: minmax(76px, 0.7fr) minmax(120px, 1.3fr) auto;
-  gap: 6px;
-  align-items: center;
+  width: min(220px, 42%);
+  flex: 0 1 220px;
 }
 
-.model-selector select,
-.model-selector input {
+.model-selector select {
+  width: 100%;
   min-width: 0;
   height: 30px;
   border: 1px solid #d8d2c7;

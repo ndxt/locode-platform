@@ -7,7 +7,6 @@ import type { CommandMatch, CommandSuggestion } from './commands/commandTypes.js
 import { Composer } from './Composer.js'
 import { DebugEventDrawer } from './DebugEventDrawer.js'
 import type { ModelOptions, ModelSelection } from './modelOptions.js'
-import { providerModels } from './modelOptions.js'
 import type { PermissionRequestEvent, RuntimeEventRecord, TimelineItem } from './types.js'
 
 export function ChatPane({
@@ -142,58 +141,49 @@ function ModelSelector({
   disabled: boolean
   onApply(selection: ModelSelection): void
 }) {
-  const [draft, setDraft] = useState(selection)
-  const modelInputRef = useRef<HTMLInputElement | null>(null)
-  const models = providerModels(options, draft.provider)
-  const changed = draft.provider.trim() !== selection.provider || draft.model.trim() !== selection.model
+  const selectRef = useRef<HTMLSelectElement | null>(null)
+  const value = modelSelectionKey(selection)
+  const hasCurrentOption = options.providers.some(provider =>
+    provider.provider === selection.provider && provider.models.includes(selection.model),
+  )
 
   useEffect(() => {
-    setDraft(selection)
-  }, [selection.provider, selection.model])
-
-  useEffect(() => {
-    if (focusToken > 0 && !disabled) modelInputRef.current?.focus()
+    if (focusToken > 0 && !disabled) selectRef.current?.focus()
   }, [disabled, focusToken])
 
   return (
     <div className="model-selector">
       <select
+        ref={selectRef}
         disabled={disabled}
-        value={draft.provider}
-        onChange={event => setDraft({ provider: event.target.value, model: providerModels(options, event.target.value)[0] ?? draft.model })}
-        title="Provider"
-      >
-        {options.providers.map(provider => (
-          <option key={provider.provider} value={provider.provider}>{provider.provider}</option>
-        ))}
-        {!options.providers.some(provider => provider.provider === draft.provider) && (
-          <option value={draft.provider}>{draft.provider}</option>
-        )}
-      </select>
-      <input
-        ref={modelInputRef}
-        disabled={disabled}
-        list="model-options"
-        value={draft.model}
-        onChange={event => setDraft({ ...draft, model: event.target.value })}
-        onKeyDown={event => {
-          if (event.key === 'Enter' && changed && draft.provider.trim() && draft.model.trim()) {
-            onApply({ provider: draft.provider.trim(), model: draft.model.trim() })
-          }
-        }}
-        placeholder="model"
+        value={value}
+        onChange={event => onApply(modelSelectionFromKey(event.target.value))}
         title="Model"
-      />
-      <datalist id="model-options">
-        {models.map(model => <option key={model} value={model} />)}
-      </datalist>
-      <button
-        className="secondary-button"
-        disabled={disabled || !changed || !draft.provider.trim() || !draft.model.trim()}
-        onClick={() => onApply({ provider: draft.provider.trim(), model: draft.model.trim() })}
       >
-        Apply
-      </button>
+        {!hasCurrentOption && (
+          <optgroup label="Current">
+            <option value={value}>{selection.provider}/{selection.model}</option>
+          </optgroup>
+        )}
+        {options.providers.map(provider => (
+          <optgroup key={provider.provider} label={provider.provider}>
+            {provider.models.map(model => (
+              <option key={modelSelectionKey({ provider: provider.provider, model })} value={modelSelectionKey({ provider: provider.provider, model })}>
+                {model}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
     </div>
   )
+}
+
+function modelSelectionKey(selection: ModelSelection): string {
+  return `${selection.provider}\u0000${selection.model}`
+}
+
+function modelSelectionFromKey(value: string): ModelSelection {
+  const [provider = '', model = ''] = value.split('\u0000')
+  return { provider, model }
 }
