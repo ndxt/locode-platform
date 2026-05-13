@@ -1,0 +1,41 @@
+# Web API
+
+`apps/web-api` is the lightweight backend for `apps/web`. It keeps model API keys on the server and proxies model streaming plus WebFetch helpers.
+
+## Configuration
+
+By default the server loads the repository root `.env.local`, the same file used by the cwd app. Existing process environment variables win over values in the file.
+
+Use `WEB_API_ENV_FILE` or `ENV_FILE` to point at another file:
+
+```powershell
+$env:WEB_API_ENV_FILE="C:\path\to\.env.local"
+pnpm --filter @local/claude-code-agent-web-api dev
+```
+
+Supported model variables match the cwd app:
+
+```dotenv
+AI_PROVIDER=centit
+CENTIT_BASE_URL=https://example.com/v1
+CENTIT_API_KEY=replace-me
+CENTIT_BLOCK_MODEL=your-model
+
+# Optional
+WEB_API_PORT=8787
+MODEL_MAX_TOKENS=8192
+MODEL_MAX_TOKENS_FIELD=max_tokens
+```
+
+Provider-specific variables use the uppercased provider prefix. For `AI_PROVIDER=qwen`, configure `QWEN_BASE_URL`, `QWEN_API_KEY`, and one of `QWEN_BLOCK_MODEL`, `QWEN_MODEL`, or `QWEN_MODELS`.
+
+## Start
+
+From the repository root:
+
+```powershell
+pnpm --filter @local/claude-code-agent-web-api dev
+pnpm --filter @local/claude-code-agent-web-app dev
+```
+
+The web app proxies `/api/*` to `http://127.0.0.1:8787` by default.

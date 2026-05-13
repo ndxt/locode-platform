@@ -1,3 +1,6 @@
+import { readFile } from 'node:fs/promises'
+import { dirname, isAbsolute, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { serve } from '@hono/node-server'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
@@ -18,6 +21,8 @@ const DEFAULT_MAX_CONTENT_BYTES = 10 * 1024 * 1024
 const DEFAULT_MAX_MARKDOWN_CHARS = 100_000
 const DEFAULT_TIMEOUT_MS = 60_000
 const MAX_REDIRECTS = 10
+const workspaceRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
+const loadedEnvFile = await loadEnvLocal(workspaceRoot)
 
 const app = new Hono()
 app.use('*', cors())
@@ -109,6 +114,7 @@ app.post('/api/mcp/resource', async context => {
 const port = numberEnv('WEB_API_PORT') ?? numberEnv('PORT') ?? 8787
 serve({ fetch: app.fetch, port })
 console.log(`claude web api listening on http://127.0.0.1:${port}`)
+console.log(`env file: ${loadedEnvFile ?? 'not found'}`)
 
 function resolveModelConfig(providerArg: string | undefined, modelArg: string | undefined) {
   const provider = (providerArg ?? env('AI_PROVIDER', 'openai')).trim()
@@ -333,4 +339,66 @@ function firstCsvValue(value: string | undefined): string | undefined {
 
 function errorToMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+async function loadEnvLocal(rootDir: string): Promise<string | undefined> {
+  const envFileValue = optionalEnv('WEB_API_ENV_FILE') ?? optionalEnv('ENV_FILE') ?? '.env.local'
+  const envFile = isAbsolute(envFileValue)
+    ? envFileValue
+    : resolve(rootDir, envFileValue)
+  let content: string
+  try {
+    content = await readFile(envFile, 'utf8')
+  } catch {
+    return undefined
+  }
+  for (const [key, value] of parseEnv(content)) {
+    if (process.env[key] === undefined) process.env[key] = value
+  }
+  return envFile
+}
+
+function parseEnv(content: string): Array<[string, string]> {
+  const entries: Array<[string, string]> = []
+  for (const rawLine of content.replace(/\r\n/g, '\n').split('\n')) {
+    const line = rawLine.trim()
+    if (!line || line.startsWith('#')) continue
+    const normalized = line.startsWith('export ') ? line.slice(7).trim() : line
+    const index = normalized.indexOf('=')
+    if (index <= 0) continue
+    const key = normalized.slice(0, index).trim()
+    const value = parseEnvValue(normalized.slice(index + 1).trim())
+    if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) entries.push([key, value])
+  }
+  return entries
+}
+
+function parseEnvValue(value: string): string {
+  if (value.startsWith('"')) return parseDoubleQuoted(value)
+  if (value.startsWith("'")) return parseSingleQuoted(value)
+  const commentIndex = value.indexOf(' #')
+  return (commentIndex === -1 ? value : value.slice(0, commentIndex)).trim()
+}
+
+function parseDoubleQuoted(value: string): string {
+  const end = findClosingQuote(value, '"')
+  const body = end === -1 ? value.slice(1) : value.slice(1, end)
+  return body
+    .replace(/\\n/g, '\n')
+    .replace(/\\r/g, '\r')
+    .replace(/\\t/g, '\t')
+    .replace(/\\"/g, '"')
+    .replace(/\\\\/g, '\\')
+}
+
+function parseSingleQuoted(value: string): string {
+  const end = findClosingQuote(value, "'")
+  return end === -1 ? value.slice(1) : value.slice(1, end)
+}
+
+function findClosingQuote(value: string, quote: '"' | "'"): number {
+  for (let index = 1; index < value.length; index++) {
+    if (value[index] === quote && value[index - 1] !== '\\') return index
+  }
+  return -1
 }
