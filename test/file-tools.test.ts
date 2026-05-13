@@ -46,7 +46,7 @@ describe('file tools', () => {
       )
 
       expect(result.isError).toBe(true)
-      expect(result.content).toContain('has not been read')
+      expect(result.content).toContain('partially read')
       await expect(readFile(path.join(workspace.cwd, 'a.txt'), 'utf8')).resolves.toBe('one\ntwo\nthree\n')
     } finally {
       await workspace.cleanup()

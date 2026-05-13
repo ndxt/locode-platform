@@ -20,7 +20,7 @@ type EditInput = {
 export function createEditTool(): RuntimeTool {
   return {
     name: 'Edit',
-    description: 'Performs exact string replacement in a text file. The file must be read first.',
+    description: 'Performs exact string replacement in a text file. The full file must be read first.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -49,8 +49,11 @@ export function createEditTool(): RuntimeTool {
         )
       }
       const priorRead = context.services.fileState.get(fullPath)
-      if (!priorRead || priorRead.isPartialView) {
+      if (!priorRead) {
         return toolError('File has not been read yet. Read it first before writing to it.')
+      }
+      if (priorRead.isPartialView) {
+        return toolError('File has only been partially read. Read the full file before editing it.')
       }
 
       const current = await workspace.readTextWithMetadata(fullPath)
