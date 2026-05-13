@@ -104,11 +104,17 @@ export async function runtimeAttachmentsFromFiles(
 }
 
 export async function listRuntimeAttachmentHistory(host: RuntimeHost): Promise<WebAttachmentRecord[]> {
-  const records = await host.db.attachments
-    .where('sessionId')
-    .equals(host.session.id)
-    .toArray()
-  return records.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  const records = await host.db.attachments.toArray()
+  const seen = new Set<string>()
+  return records
+    .filter(record => record.sessions.includes(host.session.id))
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .filter(record => {
+      const key = record.hash || record.id
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
 }
 
 async function seedWorkspace(workspace: IndexedDbWorkspaceAdapter): Promise<void> {

@@ -229,6 +229,15 @@ textarea {
   background: #fff6f5;
 }
 
+.danger-icon-button {
+  color: #9b3030;
+  border-color: #ead0cd;
+}
+
+.danger-icon-button:hover:not(:disabled) {
+  background: #fff6f5;
+}
+
 button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
@@ -1461,6 +1470,13 @@ button:disabled {
   flex: 0 0 auto;
 }
 
+.chat-header .chat-title-row .chat-header-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
 .chat-header .chat-model-row span {
   flex: 0 0 auto;
   color: #66736d;
@@ -1584,9 +1600,24 @@ button:disabled {
 
 .at-menu,
 .command-menu {
-  bottom: 176px;
   left: 18px;
   right: 18px;
+}
+
+.at-menu {
+  bottom: 148px;
+}
+
+.composer.has-attachments .at-menu {
+  bottom: 184px;
+}
+
+.command-menu {
+  bottom: 148px;
+}
+
+.composer.has-attachments .command-menu {
+  bottom: 184px;
 }
 
 .command-menu {

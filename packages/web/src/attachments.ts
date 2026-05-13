@@ -39,13 +39,16 @@ export function createIndexedDbAttachmentServiceFactory(
 }
 
 export async function runtimeAttachmentFromFile(file: File): Promise<RuntimeAttachment> {
+  const data = new Uint8Array(await file.arrayBuffer())
   return {
     type: file.type.startsWith('image/') ? 'image' : inferAttachmentType(file.name),
     name: file.name,
     mimeType: file.type || inferMimeType(file.name, 'file'),
-    data: new Uint8Array(await file.arrayBuffer()),
+    data,
     metadata: {
+      contentHash: await sha256Bytes(data),
       lastModified: file.lastModified,
+      size: data.byteLength,
     },
   }
 }
@@ -92,7 +95,10 @@ class IndexedDbAttachmentService implements RuntimeAttachmentService {
       const attachment = attachments[index]
       const bytes = await this.loadAttachmentBytes(attachment)
       const name = attachment.name ?? nameFromUri(attachment.uri) ?? `attachment-${index + 1}`
-      const mimeType = attachment.mimeType ?? inferMimeType(name, attachment.type)
+      const isExtractedTextAttachment = Boolean(attachment.uri && attachmentTextIdFromUri(attachment.uri))
+      const mimeType = isExtractedTextAttachment
+        ? 'text/plain'
+        : attachment.mimeType ?? inferMimeType(name, attachment.type)
       const overSingleLimit = bytes.byteLength > this.options.maxSingleBytes
       const overTotalLimit = totalBytes + bytes.byteLength > this.options.maxTotalBytesPerTurn
       totalBytes += bytes.byteLength
@@ -105,7 +111,9 @@ class IndexedDbAttachmentService implements RuntimeAttachmentService {
               ? `Attachment exceeds maxSingleBytes (${this.options.maxSingleBytes}).`
               : `Attachment exceeds maxTotalBytesPerTurn (${this.options.maxTotalBytesPerTurn}).`,
           }
-        : await extractAttachmentText(bytes, name, mimeType)
+        : isExtractedTextAttachment
+          ? decodeTextAttachment(bytes)
+          : await extractAttachmentText(bytes, name, mimeType)
 
       const record = await this.writeRecord({
         attachment,
@@ -219,10 +227,11 @@ class IndexedDbAttachmentService implements RuntimeAttachmentService {
     if (!attachment.uri) throw new Error('Attachment must include data or uri.')
     const attachmentTextId = attachmentTextIdFromUri(attachment.uri)
     if (attachmentTextId) {
-      const record = await this.db.attachments.get(attachmentTextId)
+      let record = await this.db.attachments.get(attachmentTextId)
       if (!record || !record.sessions.includes(this.input.sessionId)) {
         throw new Error(`Attachment history not found in this session: ${attachmentTextId}`)
       }
+      record = await this.ensureTextExtracted(record)
       if (!record.text) throw new Error(`Attachment history has no extracted text: ${record.name}`)
       return new TextEncoder().encode(record.text)
     }
@@ -245,6 +254,31 @@ class IndexedDbAttachmentService implements RuntimeAttachmentService {
   }): Promise<WebAttachmentRecord> {
     const hash = await sha256Bytes(input.bytes)
     const now = new Date().toISOString()
+    const existing = await this.findExistingRecordByHash(hash)
+    if (existing) {
+      const textExtracted = existing.textExtracted || input.textExtracted
+      const text = input.textExtracted ? input.text : existing.text ?? input.text
+      const extractionError = input.textExtracted ? undefined : existing.extractionError ?? input.extractionError
+      const updated: WebAttachmentRecord = {
+        ...existing,
+        type: input.attachment.type,
+        name: input.name,
+        mimeType: input.mimeType,
+        size: input.bytes.byteLength,
+        updatedAt: now,
+        sourceUri: input.attachment.uri ?? existing.sourceUri,
+        textPath: textExtracted ? existing.textPath ?? `idb://attachments/${existing.id}/text` : undefined,
+        textChars: text.length,
+        textExtracted,
+        extractionError,
+        summary: summarizeAttachmentText(text, extractionError),
+        text,
+        bytes: existing.bytes ?? new Blob([bytesToArrayBuffer(input.bytes)], { type: input.mimeType }),
+      }
+      await this.db.attachments.put(updated)
+      return updated
+    }
+
     const id = `att_${hash.replace(/[^A-Za-z0-9]/g, '').slice(0, 20)}_${Math.random().toString(36).slice(2, 8)}`
     const textPath = input.textExtracted ? `idb://attachments/${id}/text` : undefined
     const record: WebAttachmentRecord = {
@@ -270,6 +304,11 @@ class IndexedDbAttachmentService implements RuntimeAttachmentService {
     }
     await this.db.attachments.put(record)
     return record
+  }
+
+  private async findExistingRecordByHash(hash: string): Promise<WebAttachmentRecord | undefined> {
+    const records = await this.db.attachments.where('hash').equals(hash).toArray()
+    return records.find(record => record.sessions.includes(this.input.sessionId))
   }
 
   private async ensureTextExtracted(record: WebAttachmentRecord): Promise<WebAttachmentRecord> {
@@ -308,18 +347,7 @@ async function extractAttachmentText(
   mimeType: string,
 ): Promise<{ text: string; extracted: boolean; error?: string }> {
   if (isTextMime(mimeType) || isTextExtension(name)) {
-    try {
-      return {
-        text: new TextDecoder('utf-8', { fatal: false }).decode(bytes).replace(/\r\n/g, '\n'),
-        extracted: true,
-      }
-    } catch (error) {
-      return {
-        text: '',
-        extracted: false,
-        error: error instanceof Error ? error.message : String(error),
-      }
-    }
+    return decodeTextAttachment(bytes)
   }
   if (isDocx(name, mimeType)) {
     try {
@@ -347,6 +375,21 @@ async function extractAttachmentText(
     return { text: '', extracted: false, error: 'Images are attached as inline content, not extracted text.' }
   }
   return { text: '', extracted: false, error: 'Text extraction is not available for this file type in the browser adapter.' }
+}
+
+function decodeTextAttachment(bytes: Uint8Array): { text: string; extracted: boolean; error?: string } {
+  try {
+    return {
+      text: new TextDecoder('utf-8', { fatal: false }).decode(bytes).replace(/\r\n/g, '\n'),
+      extracted: true,
+    }
+  } catch (error) {
+    return {
+      text: '',
+      extracted: false,
+      error: error instanceof Error ? error.message : String(error),
+    }
+  }
 }
 
 function formatAttachmentForModel(record: WebAttachmentRecord, maxChars: number): string {

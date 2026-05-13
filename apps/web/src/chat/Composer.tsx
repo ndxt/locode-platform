@@ -150,7 +150,7 @@ export function Composer({
   }
 
   return (
-    <div className="composer">
+    <div className={attachments.length > 0 ? 'composer has-attachments' : 'composer'}>
       {attachments.length > 0 && (
         <div className="attachment-strip">
           {attachments.map((attachment, index) => (

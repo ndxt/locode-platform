@@ -1,4 +1,4 @@
-import { Bug } from 'lucide-react'
+import { Bug, Eraser } from 'lucide-react'
 import type { PermissionDecision, RuntimeAttachment } from '@local/claude-code-agent-runtime/browser'
 import { useEffect, useRef, useState } from 'react'
 import type { AtMentionMatch, AtSuggestion } from './atSuggestions.js'
@@ -29,7 +29,9 @@ export function ChatPane({
   commandPaletteTitle,
   statusItems,
   canSend,
+  canClearSessionHistory,
   onModelSelectionChange,
+  onClearSessionHistory,
   onPromptChange,
   onAtQueryChange,
   onSelectAtSuggestion,
@@ -61,7 +63,9 @@ export function ChatPane({
   commandPaletteTitle?: string
   statusItems: string[]
   canSend: boolean
+  canClearSessionHistory: boolean
   onModelSelectionChange(selection: ModelSelection): void
+  onClearSessionHistory(): void
   onPromptChange(value: string): void
   onAtQueryChange(match: AtMentionMatch | undefined): void
   onSelectAtSuggestion(suggestion: AtSuggestion, match: AtMentionMatch): void
@@ -82,9 +86,19 @@ export function ChatPane({
           <div>
             <strong>Conversation</strong>
           </div>
-          <button className="icon-button subtle-button" onClick={() => setDebugOpen(true)} title="Show raw events">
-            <Bug size={16} />
-          </button>
+          <div className="chat-header-actions">
+            <button
+              className="icon-button subtle-button danger-icon-button"
+              disabled={!canClearSessionHistory}
+              onClick={onClearSessionHistory}
+              title="Clear current session history"
+            >
+              <Eraser size={15} />
+            </button>
+            <button className="icon-button subtle-button" onClick={() => setDebugOpen(true)} title="Show raw events">
+              <Bug size={16} />
+            </button>
+          </div>
         </div>
         <div className="chat-model-row">
           <ModelSelector

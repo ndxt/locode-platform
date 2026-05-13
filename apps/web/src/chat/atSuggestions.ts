@@ -62,7 +62,11 @@ export function buildAtSuggestions(input: {
   const attachmentSuggestions = input.attachments
     .filter(record => matchesQuery([record.name, record.summary, record.mimeType], query))
     .map(historyAttachmentToSuggestion)
-  return [...currentAttachmentSuggestions, ...fileSuggestions, ...attachmentSuggestions].slice(0, maxResults)
+  return [
+    ...dedupeAttachmentSuggestions(currentAttachmentSuggestions),
+    ...fileSuggestions,
+    ...dedupeAttachmentSuggestions(attachmentSuggestions, currentAttachmentSuggestions),
+  ].slice(0, maxResults)
 }
 
 export function fileToAttachment(file: DirEntry): RuntimeAttachment {
@@ -87,6 +91,8 @@ export function historyRecordToAttachment(record: WebAttachmentRecord): RuntimeA
     metadata: {
       source: 'history',
       attachmentId: record.id,
+      contentHash: record.hash,
+      size: record.size,
     },
   }
 }
@@ -121,6 +127,35 @@ function currentAttachmentToSuggestion(attachment: RuntimeAttachment, index: num
     detail: attachment.mimeType || 'current attachment',
     attachment,
   }
+}
+
+function dedupeAttachmentSuggestions<T extends Extract<AtSuggestion, { attachment: RuntimeAttachment }>>(
+  suggestions: T[],
+  existing: Array<Extract<AtSuggestion, { attachment: RuntimeAttachment }>> = [],
+): T[] {
+  const seen = new Set(existing.map(suggestion => attachmentIdentity(suggestion.attachment)))
+  const out: T[] = []
+  for (const suggestion of suggestions) {
+    const key = attachmentIdentity(suggestion.attachment)
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(suggestion)
+  }
+  return out
+}
+
+function attachmentIdentity(attachment: RuntimeAttachment): string {
+  const metadata = attachment.metadata ?? {}
+  const hash = stringValue(metadata.contentHash) ?? stringValue(metadata.hash)
+  if (hash) return `hash:${hash}`
+  const size = typeof metadata.size === 'number' ? metadata.size : attachment.data?.byteLength ?? ''
+  return [
+    'fallback',
+    attachment.type,
+    attachment.name ?? '',
+    attachment.mimeType ?? '',
+    size,
+  ].join('\u0000')
 }
 
 function matchesQuery(values: Array<string | undefined>, query: string): boolean {

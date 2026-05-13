@@ -86,7 +86,7 @@ describe('web @ suggestions', () => {
     expect(suggestions[0]).toMatchObject({ type: 'attachment_history', label: 'notes.md' })
     expect(historyRecordToAttachment(historyRecord)).toMatchObject({
       uri: 'idb://attachments/att1/text',
-      metadata: { source: 'history', attachmentId: 'att1' },
+      metadata: { source: 'history', attachmentId: 'att1', contentHash: 'hash' },
     })
     expect(fileToAttachment({ name: 'app.ts', path: '/workspace/src/app.ts', isFile: true, isDirectory: false })).toMatchObject({
       uri: '/workspace/src/app.ts',
@@ -100,12 +100,17 @@ describe('web @ suggestions', () => {
       name: '待办事项跟踪管理系统需求描述.docx',
       mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
       data: new Uint8Array([1, 2, 3]),
-      metadata: { source: 'uploaded', lastModified: 1 },
+      metadata: { source: 'uploaded', contentHash: 'same-hash', lastModified: 1, size: 3 },
     }
 
     const suggestions = buildAtSuggestions({
       files: [],
-      attachments: [],
+      attachments: [{
+        ...historyRecord,
+        id: 'att2',
+        hash: 'same-hash',
+        name: '待办事项跟踪管理系统需求描述.docx',
+      }],
       currentAttachments: [currentAttachment],
       query: '待办',
     })

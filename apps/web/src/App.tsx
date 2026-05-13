@@ -92,6 +92,7 @@ function clamp(value: number, min: number, max: number): number {
 
 export function App() {
   const [host, setHost] = useState<RuntimeHost>()
+  const [hostGeneration, setHostGeneration] = useState(0)
   const [hostStatus, setHostStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [tree, setTree] = useState<FileNode[]>([])
   const [workspaceFiles, setWorkspaceFiles] = useState<DirEntry[]>([])
@@ -267,7 +268,7 @@ export function App() {
       void activeHost?.session.dispose()
       void activeHost?.runtime.dispose()
     }
-  }, [modelSelection.provider, modelSelection.model])
+  }, [hostGeneration, modelSelection.provider, modelSelection.model])
 
   async function restoreTabs(nextHost: RuntimeHost): Promise<boolean> {
     const paths = parseTabPaths(localStorage.getItem(OPEN_TABS_KEY))
@@ -373,7 +374,7 @@ export function App() {
     if (!files?.length) return
     try {
       const nextAttachments = await runtimeAttachmentsFromFiles(files, source)
-      setAttachments(prev => [...prev, ...nextAttachments])
+      setAttachments(prev => appendUniqueAttachments(prev, nextAttachments))
     } catch (error) {
       useAppStore.getState().addLocalSystemMessage(
         'Attachment failed',
@@ -448,6 +449,47 @@ export function App() {
     await persistConversationClearBoundary(nextHost)
   }
 
+  async function clearCurrentSessionHistory(): Promise<void> {
+    if (!host || running) return
+    const confirmed = window.confirm(
+      'Clear current session history? This removes transcript messages from IndexedDB and resets the runtime context.',
+    )
+    if (!confirmed) return
+
+    try {
+      const sessionId = host.session.id
+      const sessionRecord = await host.db.sessions.get(sessionId)
+      const metadata = { ...(sessionRecord?.metadata ?? {}) }
+      delete metadata[WEB_UI_CLEAR_AFTER_MESSAGE_ID]
+      delete metadata.webUiClearAt
+      const now = new Date().toISOString()
+      await host.db.sessions.put({
+        sessionId,
+        cwd: sessionRecord?.cwd ?? host.workspace.cwd(),
+        createdAt: sessionRecord?.createdAt ?? now,
+        updatedAt: now,
+        messageCount: 0,
+        model: modelSelection.model,
+        provider: modelSelection.provider,
+        metadata,
+        messages: [],
+      })
+      await clearSessionAttachments(host, sessionId)
+
+      setAttachments([])
+      setAttachmentHistory([])
+      setAtMatch(undefined)
+      setCommandMatch(undefined)
+      useAppStore.getState().clearConversation()
+      setHost(undefined)
+      setHostStatus('loading')
+      setLoading(true)
+      setHostGeneration(value => value + 1)
+    } catch (error) {
+      addRuntimeErrorToTimeline('Clear session failed', error)
+    }
+  }
+
   async function persistConversationClearBoundary(nextHost: RuntimeHost): Promise<void> {
     const messages = await nextHost.session.getMessages()
     const boundaryMessageId = messages.at(-1)?.id
@@ -468,17 +510,21 @@ export function App() {
   async function sendPrompt() {
     const text = prompt.trim()
     if (!text) return
-    const command = parseWebCommand(text)
-    if (command.type !== 'message') {
-      setPrompt('')
-      const result = await runWebCommand(command, createCommandRunnerContext())
-      if (result.type === 'runtime' || result.type === 'prompt') {
-        await submitToRuntime(result.input)
+    try {
+      const command = parseWebCommand(text)
+      if (command.type !== 'message') {
+        setPrompt('')
+        const result = await runWebCommand(command, createCommandRunnerContext())
+        if (result.type === 'runtime' || result.type === 'prompt') {
+          await submitToRuntime(result.input)
+        }
+        return
       }
-      return
+      setPrompt('')
+      await submitToRuntime(text)
+    } catch (error) {
+      addRuntimeErrorToTimeline('Send failed', error)
     }
-    setPrompt('')
-    await submitToRuntime(text)
   }
 
   async function submitToRuntime(text: string) {
@@ -499,10 +545,21 @@ export function App() {
           await openFile(event.filePath, host, { reload: true })
         }
       }
+    } catch (error) {
+      addRuntimeErrorToTimeline('Run failed', error)
     } finally {
       useAppStore.getState().setRunning(false)
       await refreshAttachmentHistory()
     }
+  }
+
+  function addRuntimeErrorToTimeline(title: string, error: unknown) {
+    const message = error instanceof Error ? error.message : String(error)
+    useAppStore.getState().addRuntimeEvent({
+      type: 'runtime_error',
+      message: `${title}: ${message}`,
+      error: serializeError(error),
+    })
   }
 
   function createCommandRunnerContext(): CommandRunnerContext {
@@ -788,7 +845,9 @@ export function App() {
           commandPaletteTitle={commandPaletteTitle()}
           statusItems={composerStatusItems}
           canSend={canSendPrompt()}
+          canClearSessionHistory={Boolean(host && !running && (timelineItems.length > 0 || rawEvents.length > 0))}
           onModelSelectionChange={applyModelSelection}
+          onClearSessionHistory={() => void clearCurrentSessionHistory()}
           onPromptChange={setPrompt}
           onAtQueryChange={setAtMatch}
           onSelectAtSuggestion={selectAtSuggestion}
@@ -924,7 +983,27 @@ function clearAfterMessageIdFromMetadata(metadata?: Record<string, unknown>): st
 
 function sameAttachment(left: RuntimeAttachment, right: RuntimeAttachment): boolean {
   if (left === right) return true
+  const leftHash = attachmentContentHash(left)
+  const rightHash = attachmentContentHash(right)
+  if (leftHash && rightHash) return leftHash === rightHash
   return attachmentKey(left) === attachmentKey(right)
+}
+
+function appendUniqueAttachments(
+  current: RuntimeAttachment[],
+  next: RuntimeAttachment[],
+): RuntimeAttachment[] {
+  const out = [...current]
+  for (const attachment of next) {
+    if (!out.some(existing => sameAttachment(existing, attachment))) out.push(attachment)
+  }
+  return out
+}
+
+function attachmentContentHash(attachment: RuntimeAttachment): string | undefined {
+  const metadata = attachment.metadata ?? {}
+  const hash = metadata.contentHash ?? metadata.hash
+  return typeof hash === 'string' && hash.length > 0 ? hash : undefined
 }
 
 function attachmentKey(attachment: RuntimeAttachment): string {
@@ -933,6 +1012,8 @@ function attachmentKey(attachment: RuntimeAttachment): string {
   const attachmentId = typeof metadata.attachmentId === 'string' ? metadata.attachmentId : ''
   const path = typeof metadata.path === 'string' ? metadata.path : ''
   const lastModified = typeof metadata.lastModified === 'number' ? String(metadata.lastModified) : ''
+  const contentHash = attachmentContentHash(attachment) ?? ''
+  const size = typeof metadata.size === 'number' ? String(metadata.size) : ''
   return [
     attachment.type,
     attachment.name ?? '',
@@ -941,7 +1022,33 @@ function attachmentKey(attachment: RuntimeAttachment): string {
     source,
     attachmentId,
     path,
+    contentHash,
+    size,
     lastModified,
     attachment.data?.byteLength ?? '',
   ].join('\u0000')
+}
+
+async function clearSessionAttachments(host: RuntimeHost, sessionId: string): Promise<void> {
+  const records = await host.db.attachments.toArray()
+  for (const record of records) {
+    if (!record.sessions.includes(sessionId) && record.sessionId !== sessionId) continue
+    if (record.sessionId === sessionId || record.sessions.length <= 1) {
+      await host.db.attachments.delete(record.id)
+      continue
+    }
+    await host.db.attachments.update(record.id, {
+      sessions: record.sessions.filter(id => id !== sessionId),
+      updatedAt: new Date().toISOString(),
+    })
+  }
+}
+
+function serializeError(error: unknown): unknown {
+  if (!(error instanceof Error)) return error
+  return {
+    name: error.name,
+    message: error.message,
+    stack: error.stack,
+  }
 }

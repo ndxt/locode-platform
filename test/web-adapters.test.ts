@@ -112,9 +112,16 @@ describe('web indexeddb adapters', () => {
         mimeType: 'text/plain',
         data: new TextEncoder().encode('attached alpha\nattached beta'),
       }])
+      const duplicate = await service.prepare('inspect this again', [{
+        type: 'file',
+        name: 'note.txt',
+        mimeType: 'text/plain',
+        data: new TextEncoder().encode('attached alpha\nattached beta'),
+      }])
 
       expect(prepared.text).toContain('<attachments>')
       expect(prepared.records).toHaveLength(1)
+      expect(duplicate.records[0].id).toBe(prepared.records[0].id)
       await expect(service.list()).resolves.toHaveLength(1)
       await expect(service.readText(prepared.records[0].id, { offsetLine: 2, limitLines: 1 }))
         .resolves.toMatchObject({ content: 'attached beta', startLine: 2 })
@@ -179,6 +186,13 @@ describe('web indexeddb adapters', () => {
           type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         }),
       })
+      const preparedHistory = await service.prepare('read previous upload', [{
+        type: 'document',
+        name: 'old-requirements.docx',
+        uri: 'idb://attachments/att_old_docx/text',
+      }])
+      expect(preparedHistory.text).toContain('Browser docx extraction works')
+
       await expect(service.list())
         .resolves.toEqual(expect.arrayContaining([
           expect.objectContaining({
