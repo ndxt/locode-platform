@@ -136,6 +136,7 @@ export function App() {
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const folderInputRef = useRef<HTMLInputElement | null>(null)
   const layoutRef = useRef<HTMLElement | null>(null)
+  const allowAllPermissionsRef = useRef(false)
   const timelineItems = useAppStore(state => state.timelineItems)
   const rawEvents = useAppStore(state => state.rawEvents)
   const pendingPermission = useAppStore(state => state.pendingPermission)
@@ -241,7 +242,10 @@ export function App() {
     let activeHost: RuntimeHost | undefined
     setHostStatus('loading')
     setLoading(true)
-    void createRuntimeHost(modelSelection).then(async nextHost => {
+    void createRuntimeHost({
+      ...modelSelection,
+      allowAllPermissions: () => allowAllPermissionsRef.current,
+    }).then(async nextHost => {
       if (disposed) {
         await nextHost.session.dispose()
         await nextHost.runtime.dispose()
@@ -475,11 +479,15 @@ export function App() {
         messages: [],
       })
       await clearSessionAttachments(host, sessionId)
+      await host.db.sidechains.clear()
+      await host.db.agentMetadata.clear()
 
+      setPrompt('')
       setAttachments([])
       setAttachmentHistory([])
       setAtMatch(undefined)
       setCommandMatch(undefined)
+      allowAllPermissionsRef.current = false
       useAppStore.getState().clearConversation()
       setHost(undefined)
       setHostStatus('loading')
@@ -639,8 +647,9 @@ export function App() {
     return undefined
   }
 
-  async function resolvePermission(decision: PermissionDecision) {
+  async function resolvePermission(decision: PermissionDecision, options: { allowAll?: boolean } = {}) {
     if (!host || !pendingPermission) return
+    if (options.allowAll && decision.behavior === 'allow') allowAllPermissionsRef.current = true
     await host.session.resolvePermission(pendingPermission.requestId, decision)
     useAppStore.getState().clearPermission(decision)
   }
@@ -845,7 +854,7 @@ export function App() {
           commandPaletteTitle={commandPaletteTitle()}
           statusItems={composerStatusItems}
           canSend={canSendPrompt()}
-          canClearSessionHistory={Boolean(host && !running && (timelineItems.length > 0 || rawEvents.length > 0))}
+          canClearSessionHistory={Boolean(host && !running)}
           onModelSelectionChange={applyModelSelection}
           onClearSessionHistory={() => void clearCurrentSessionHistory()}
           onPromptChange={setPrompt}
@@ -857,7 +866,7 @@ export function App() {
           onAttachFiles={(files, source) => void attachFiles(files, source)}
           onClearAttachment={clearAttachment}
           onSend={() => void sendPrompt()}
-          onResolvePermission={decision => void resolvePermission(decision)}
+          onResolvePermission={(decision, options) => void resolvePermission(decision, options)}
           onOpenFile={path => void openFile(path)}
         />
       </main>
@@ -1033,12 +1042,14 @@ async function clearSessionAttachments(host: RuntimeHost, sessionId: string): Pr
   const records = await host.db.attachments.toArray()
   for (const record of records) {
     if (!record.sessions.includes(sessionId) && record.sessionId !== sessionId) continue
-    if (record.sessionId === sessionId || record.sessions.length <= 1) {
+    const remainingSessions = record.sessions.filter(id => id !== sessionId)
+    if (remainingSessions.length === 0) {
       await host.db.attachments.delete(record.id)
       continue
     }
     await host.db.attachments.update(record.id, {
-      sessions: record.sessions.filter(id => id !== sessionId),
+      sessionId: record.sessionId === sessionId ? remainingSessions[0] : record.sessionId,
+      sessions: remainingSessions,
       updatedAt: new Date().toISOString(),
     })
   }

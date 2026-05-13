@@ -75,7 +75,7 @@ export function ChatPane({
   onAttachFiles(files: FileList | File[] | null, source?: 'uploaded' | 'pasted'): void
   onClearAttachment(index: number): void
   onSend(): void
-  onResolvePermission(decision: PermissionDecision): void
+  onResolvePermission(decision: PermissionDecision, options?: { allowAll?: boolean }): void
   onOpenFile(path: string): void
 }) {
   const [debugOpen, setDebugOpen] = useState(false)

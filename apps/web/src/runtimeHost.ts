@@ -34,6 +34,7 @@ export interface RuntimeHost {
 export interface RuntimeHostOptions {
   provider?: string
   model?: string
+  allowAllPermissions?: () => boolean
 }
 
 export async function createRuntimeHost(options: RuntimeHostOptions = {}): Promise<RuntimeHost> {
@@ -44,6 +45,7 @@ export async function createRuntimeHost(options: RuntimeHostOptions = {}): Promi
   const storage = createIndexedDbStorageAdapter({ db })
   const permissionAdapter: PermissionAdapter = {
     async decide(request) {
+      if (options.allowAllPermissions?.()) return { behavior: 'allow' }
       return {
         behavior: 'ask',
         message: request.message,

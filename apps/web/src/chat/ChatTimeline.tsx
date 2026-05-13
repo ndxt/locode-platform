@@ -49,7 +49,7 @@ export function ChatTimeline({
   items: TimelineItem[]
   running: boolean
   pendingPermission?: PermissionRequestEvent
-  onResolvePermission(decision: PermissionDecision): void
+  onResolvePermission(decision: PermissionDecision, options?: { allowAll?: boolean }): void
   onOpenFile(path: string): void
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -93,7 +93,7 @@ function TimelineItemView({
 }: {
   item: TimelineItem
   pendingPermission?: PermissionRequestEvent
-  onResolvePermission(decision: PermissionDecision): void
+  onResolvePermission(decision: PermissionDecision, options?: { allowAll?: boolean }): void
   onOpenFile(path: string): void
 }) {
   switch (item.type) {
@@ -349,7 +349,7 @@ function PermissionPanel({
 }: {
   item: Extract<TimelineItem, { type: 'permission' }>
   active: boolean
-  onResolvePermission(decision: PermissionDecision): void
+  onResolvePermission(decision: PermissionDecision, options?: { allowAll?: boolean }): void
 }) {
   return (
     <details className={active ? 'timeline-card permission-card active' : 'timeline-card permission-card'} open={active || item.status !== 'pending'}>
@@ -359,11 +359,32 @@ function PermissionPanel({
         <StatusPill status={item.status} />
       </summary>
       <p>{item.message}</p>
-      {item.preview !== undefined ? <DiffPreview preview={item.preview} /> : <pre>{formatUnknown(item.input)}</pre>}
+      {item.preview !== undefined ? (
+        <details className="permission-preview-details">
+          <summary>
+            <GitCompare size={14} />
+            <span>Show changes</span>
+            <ChevronRight size={14} className="card-chevron" />
+          </summary>
+          <DiffPreview preview={item.preview} compact />
+        </details>
+      ) : <pre>{formatUnknown(item.input)}</pre>}
       {active && (
         <div className="permission-actions">
           <button className="secondary-button" onClick={() => onResolvePermission({ behavior: 'deny', message: 'Denied by web user.' })}>Deny</button>
-          <button className="primary-button" onClick={() => onResolvePermission({ behavior: 'allow' })}>Allow</button>
+          <div className="permission-allow-split">
+            <button className="primary-button permission-allow-main" onClick={() => onResolvePermission({ behavior: 'allow' })}>Allow</button>
+            <details className="permission-allow-menu">
+              <summary className="primary-button permission-allow-toggle" title="More allow options">
+                <ChevronDown size={14} />
+              </summary>
+              <div className="permission-allow-options">
+                <button onClick={() => onResolvePermission({ behavior: 'allow' }, { allowAll: true })}>
+                  Allow all
+                </button>
+              </div>
+            </details>
+          </div>
         </div>
       )}
     </details>
