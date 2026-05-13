@@ -6,6 +6,7 @@ export interface ExampleProviderConfig {
   provider: string
   baseURL: string
   apiKey?: string
+  apiKeySource?: string
   model: string
   runtimeCwd: string
   cwd: string
@@ -31,7 +32,7 @@ const DEFAULT_EXAMPLE_MAX_TURNS = 80
 const DEFAULT_LOCAL_SELECTION_FILE = '.agent-runtime.local.json'
 
 export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig> {
-  const runtimeCwd = process.cwd()
+  const runtimeCwd = resolveRuntimeCwd()
   const args = parseArgs(process.argv.slice(2))
   if (args.help) {
     printHelp()
@@ -40,7 +41,7 @@ export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig
   if (args.newSession && args.resumeSessionId) {
     throw new Error('--new-session cannot be used with --resume.')
   }
-  const envFile = await loadEnvLocal(args.envFile)
+  const envFile = await loadEnvLocal(runtimeCwd, args.envFile)
   const localSelectionFile = resolveLocalSelectionFile(args, runtimeCwd)
   const localSelection = await loadLocalSelection(localSelectionFile)
   const provider = (args.provider ?? localSelection.provider ?? env('AI_PROVIDER', 'openai')).trim()
@@ -53,7 +54,7 @@ export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig
 
   const prefix = providerPrefix(provider)
   const baseURL = env(`${prefix}_BASE_URL`, env('OPENAI_BASE_URL', 'https://api.openai.com/v1'))
-  const apiKey = optionalEnv(`${prefix}_API_KEY`) ?? optionalEnv('OPENAI_API_KEY')
+  const apiKeyConfig = firstConfiguredEnv([`${prefix}_API_KEY`, 'OPENAI_API_KEY'])
   const model =
     args.model ??
     localSelection.models?.[provider] ??
@@ -98,7 +99,8 @@ export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig
   return {
     provider,
     baseURL,
-    apiKey,
+    apiKey: apiKeyConfig?.value,
+    apiKeySource: apiKeyConfig?.key,
     model,
     runtimeCwd,
     cwd,
@@ -138,8 +140,15 @@ interface ExampleArgs {
   help?: boolean
 }
 
-async function loadEnvLocal(envFileArg?: string): Promise<string | undefined> {
-  const envFile = path.resolve(process.cwd(), envFileArg ?? env('ENV_FILE', '.env.local'))
+function resolveRuntimeCwd(): string {
+  return path.resolve(optionalEnv('AGENT_RUNTIME_CWD') ?? process.env.INIT_CWD ?? process.cwd())
+}
+
+async function loadEnvLocal(runtimeCwd: string, envFileArg?: string): Promise<string | undefined> {
+  const envFileValue = envFileArg ?? env('ENV_FILE', '.env.local')
+  const envFile = path.isAbsolute(envFileValue)
+    ? envFileValue
+    : path.resolve(runtimeCwd, envFileValue)
   let content: string
   try {
     content = await readFile(envFile, 'utf8')
@@ -451,6 +460,14 @@ function envFromArgs(value: string | undefined, name: string, fallback: string):
 function optionalEnv(name: string): string | undefined {
   const value = process.env[name]
   return value && value.length > 0 ? value : undefined
+}
+
+function firstConfiguredEnv(keys: string[]): { key: string; value: string } | undefined {
+  for (const key of keys) {
+    const value = optionalEnv(key)
+    if (value) return { key, value }
+  }
+  return undefined
 }
 
 function booleanEnv(name: string): boolean {

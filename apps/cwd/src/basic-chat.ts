@@ -50,6 +50,8 @@ async function main(): Promise<void> {
     logger?.write('run_start', {
       provider: providerConfig.provider,
       baseURL: providerConfig.baseURL,
+      apiKeySource: providerConfig.apiKeySource,
+      apiKeyPresent: Boolean(providerConfig.apiKey),
       runtimeCwd: providerConfig.runtimeCwd,
       cwd: providerConfig.cwd,
       sessionStore: providerConfig.sessionStore,
@@ -152,6 +154,7 @@ async function main(): Promise<void> {
     console.log(`session mode: ${sessionSelection.mode}`)
     console.log(`session store: ${providerConfig.sessionStore}`)
     console.log(`model: ${providerConfig.model}`)
+    console.log(`api key: ${formatApiKeyStatus(providerConfig.apiKey, providerConfig.apiKeySource, providerConfig.provider)}`)
     console.log(`selection: ${providerConfig.localSelectionFile}`)
     if (providerConfig.localSelectionSaved) console.log('selection saved for next run')
     console.log(`max turns: ${providerConfig.maxTurns}`)
@@ -554,6 +557,15 @@ function isInsidePath(root: string, target: string): boolean {
 
 function isClosedReadlineError(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'ERR_USE_AFTER_CLOSE'
+}
+
+function formatApiKeyStatus(apiKey: string | undefined, source: string | undefined, provider: string): string {
+  const expected = `${provider.replace(/[^A-Za-z0-9]/g, '_').toUpperCase()}_API_KEY`
+  if (!apiKey) return `missing (expected ${expected} or OPENAI_API_KEY)`
+  const masked = apiKey.length <= 8
+    ? '***'
+    : `${apiKey.slice(0, 3)}...${apiKey.slice(-4)}`
+  return `${source ?? 'configured'} loaded (${masked})`
 }
 
 await main()
