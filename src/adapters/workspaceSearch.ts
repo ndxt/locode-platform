@@ -59,7 +59,6 @@ export function createWorkspaceSearch(input: {
       }
       const files = await glob(options?.include ?? '**/*', {
         cwd: base,
-        maxResults: options?.maxMatches,
         signal: options?.signal,
       })
       const matches: GrepMatch[] = []
