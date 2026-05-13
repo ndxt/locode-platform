@@ -77,9 +77,9 @@ describe('OpenAI-compatible model adapter', () => {
     expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toMatchObject({
       tool_choice: 'auto',
       stream_options: { include_usage: true },
-      temperature: 0.3,
-      top_p: 0.95,
     })
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).not.toHaveProperty('temperature')
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).not.toHaveProperty('top_p')
     expect(events.some(event => event.type === 'thinking_delta' && event.text === 'thinking ')).toBe(true)
     expect(events.some(event => event.type === 'text_delta' && event.text === 'hello ')).toBe(true)
     expect(events.filter(event => event.type === 'tool_use_delta')).toHaveLength(2)
@@ -92,7 +92,7 @@ describe('OpenAI-compatible model adapter', () => {
     vi.unstubAllGlobals()
   })
 
-  it('allows sampling parameters to override the default task settings', async () => {
+  it('sends sampling parameters when explicitly configured', async () => {
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
         const encoder = new TextEncoder()

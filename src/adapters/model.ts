@@ -9,9 +9,6 @@ import type { ModelProviderProfile } from './modelProfiles/types.js'
 import type { RuntimeContentBlock, RuntimeMessage } from '../protocol/events.js'
 import type { RuntimeToolSchema } from '../protocol/tools.js'
 
-const DEFAULT_TEMPERATURE = 0.3
-const DEFAULT_TOP_P = 0.95
-
 export interface OpenAICompatibleModelAdapterOptions {
   provider?: string
   profile?: string | ModelProviderProfile
@@ -252,8 +249,8 @@ async function fetchModelResponse(input: {
       toolChoice: resolveToolChoice(input.options, input.profile, input.request),
       maxTokens: input.options.maxTokens,
       maxTokensField: resolveMaxTokensField(input.options, input.profile),
-      temperature: resolveTemperature(input.options),
-      topP: resolveTopP(input.options),
+      temperature: input.options.temperature,
+      topP: input.options.topP,
     })
     debug(input.options, 'input', {
       requestId: input.requestId,
@@ -333,17 +330,9 @@ function buildRequestBody(
     ...(options.maxTokens !== undefined
       ? { [resolveMaxTokensField(options, profile)]: options.maxTokens }
       : {}),
-    temperature: resolveTemperature(options),
-    top_p: resolveTopP(options),
+    ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
+    ...(options.topP !== undefined ? { top_p: options.topP } : {}),
   }
-}
-
-function resolveTemperature(options: OpenAICompatibleModelAdapterOptions): number {
-  return options.temperature ?? DEFAULT_TEMPERATURE
-}
-
-function resolveTopP(options: OpenAICompatibleModelAdapterOptions): number {
-  return options.topP ?? DEFAULT_TOP_P
 }
 
 function resolveIncludeUsage(
