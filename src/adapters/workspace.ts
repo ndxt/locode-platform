@@ -9,6 +9,7 @@ import {
 } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import path from 'node:path'
+import process from 'node:process'
 import { promisify } from 'node:util'
 import { sha256Text } from '../utils/hashing.js'
 import type {
@@ -109,7 +110,7 @@ export function createNodeWorkspaceAdapter(
     cwd: () => root,
     resolvePath,
     isSamePath(a, b) {
-      return path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase()
+      return isSameWorkspacePath(a, b)
     },
     async stat(input: string): Promise<FileStat> {
       const resolved = await resolvePath(input)
@@ -235,6 +236,18 @@ export function createNodeWorkspaceAdapter(
       return limitItems(matches, options?.maxMatches)
     },
   }
+}
+
+export function isSameWorkspacePath(
+  a: string,
+  b: string,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  const left = path.resolve(a)
+  const right = path.resolve(b)
+  return platform === 'win32'
+    ? left.toLowerCase() === right.toLowerCase()
+    : left === right
 }
 
 async function tryRipgrepFiles(
