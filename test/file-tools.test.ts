@@ -23,7 +23,31 @@ describe('file tools', () => {
         numLines: 1,
       })
       const fullPath = await container.adapters.workspace.resolvePath('a.txt', workspace.cwd)
-      expect(container.fileState.get(fullPath)).toMatchObject({ offset: 2, limit: 1 })
+      expect(container.fileState.get(fullPath)).toMatchObject({
+        offset: 2,
+        limit: 1,
+        isPartialView: true,
+      })
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it('rejects edit after only a partial read', async () => {
+    const workspace = await createTempWorkspace({ 'a.txt': 'one\ntwo\nthree\n' })
+    try {
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() })
+      await runTool(createReadTool(), { file_path: 'a.txt', offset: 2, limit: 1 }, container)
+
+      const { result } = await runTool(
+        createEditTool(),
+        { file_path: 'a.txt', old_string: 'two', new_string: 'TWO' },
+        container,
+      )
+
+      expect(result.isError).toBe(true)
+      expect(result.content).toContain('has not been read')
+      await expect(readFile(path.join(workspace.cwd, 'a.txt'), 'utf8')).resolves.toBe('one\ntwo\nthree\n')
     } finally {
       await workspace.cleanup()
     }
@@ -164,6 +188,26 @@ describe('file tools', () => {
       )
       expect(overwritten.result.isError).toBeUndefined()
       await expect(readFile(path.join(workspace.cwd, 'existing.txt'), 'utf8')).resolves.toBe('after')
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it('rejects overwriting an existing file after only a partial read', async () => {
+    const workspace = await createTempWorkspace({ 'existing.txt': 'one\ntwo\nthree\n' })
+    try {
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() })
+      await runTool(createReadTool(), { file_path: 'existing.txt', offset: 1, limit: 1 }, container)
+
+      const { result } = await runTool(
+        createWriteTool(),
+        { file_path: 'existing.txt', content: 'after' },
+        container,
+      )
+
+      expect(result.isError).toBe(true)
+      expect(result.content).toContain('partially read')
+      await expect(readFile(path.join(workspace.cwd, 'existing.txt'), 'utf8')).resolves.toBe('one\ntwo\nthree\n')
     } finally {
       await workspace.cleanup()
     }

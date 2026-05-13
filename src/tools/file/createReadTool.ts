@@ -42,6 +42,7 @@ export function createReadTool(): RuntimeTool {
         version: range.version,
         offset: range.startLine,
         limit: parsed.limit,
+        isPartialView: isPartialRead(parsed, range),
       })
       yield {
         type: 'file_read',
@@ -61,4 +62,16 @@ export function createReadTool(): RuntimeTool {
       })
     },
   }
+}
+
+function isPartialRead(
+  input: ReadInput,
+  range: { numLines: number; totalLines: number; truncated?: boolean },
+): boolean {
+  return Boolean(
+    input.limit !== undefined ||
+      (input.offset ?? 1) > 1 ||
+      range.truncated === true ||
+      range.numLines < range.totalLines,
+  )
 }

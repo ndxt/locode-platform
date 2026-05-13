@@ -37,8 +37,12 @@ export function createWriteTool(): RuntimeTool {
         )
       }
       const current = await workspace.readTextWithMetadata(fullPath)
-      if (current.exists && !context.services.fileState.get(fullPath)) {
+      const priorRead = context.services.fileState.get(fullPath)
+      if (current.exists && !priorRead) {
         return toolError('File exists and has not been read yet. Read it before overwriting.')
+      }
+      if (current.exists && priorRead?.isPartialView) {
+        return toolError('File exists and has only been partially read. Read the full file before overwriting.')
       }
       const patch = structuredPatch(current.content, parsed.content)
       const mode = current.exists ? 'update' : 'create'
