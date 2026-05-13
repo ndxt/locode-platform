@@ -7,6 +7,7 @@ import { Composer } from './Composer.js'
 import { DebugEventDrawer } from './DebugEventDrawer.js'
 import type { ModelOptions, ModelSelection } from './modelOptions.js'
 import { providerModels } from './modelOptions.js'
+import type { SlashCommandMatch, SlashCommandSuggestion } from './slashCommands.js'
 import type { PermissionRequestEvent, RuntimeEventRecord, TimelineItem } from './types.js'
 
 export function ChatPane({
@@ -21,11 +22,15 @@ export function ChatPane({
   attachments,
   atQuery,
   atSuggestions,
+  slashQuery,
+  slashSuggestions,
   canSend,
   onModelSelectionChange,
   onPromptChange,
   onAtQueryChange,
   onSelectAtSuggestion,
+  onSlashQueryChange,
+  onSelectSlashSuggestion,
   onAttachFiles,
   onClearAttachment,
   onSend,
@@ -43,11 +48,15 @@ export function ChatPane({
   attachments: RuntimeAttachment[]
   atQuery?: string
   atSuggestions: AtSuggestion[]
+  slashQuery?: string
+  slashSuggestions: SlashCommandSuggestion[]
   canSend: boolean
   onModelSelectionChange(selection: ModelSelection): void
   onPromptChange(value: string): void
   onAtQueryChange(match: AtMentionMatch | undefined): void
   onSelectAtSuggestion(suggestion: AtSuggestion, match: AtMentionMatch): void
+  onSlashQueryChange(match: SlashCommandMatch | undefined): void
+  onSelectSlashSuggestion(suggestion: SlashCommandSuggestion, match: SlashCommandMatch): void
   onAttachFiles(files: FileList | null): void
   onClearAttachment(index: number): void
   onSend(): void
@@ -84,11 +93,15 @@ export function ChatPane({
         attachments={attachments}
         atQuery={atQuery}
         atSuggestions={atSuggestions}
+        slashQuery={slashQuery}
+        slashSuggestions={slashSuggestions}
         running={running}
         canSend={canSend}
         onPromptChange={onPromptChange}
         onAtQueryChange={onAtQueryChange}
         onSelectAtSuggestion={onSelectAtSuggestion}
+        onSlashQueryChange={onSlashQueryChange}
+        onSelectSlashSuggestion={onSelectSlashSuggestion}
         onAttachFiles={onAttachFiles}
         onClearAttachment={onClearAttachment}
         onSend={onSend}

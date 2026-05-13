@@ -776,6 +776,11 @@ button:disabled {
   background: #edf4ef;
 }
 
+.at-menu-item.disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .at-kind {
   grid-row: 1 / 3;
   min-width: 48px;

@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { AgentStreamEvent, PermissionDecision, RuntimeAttachment } from '@local/claude-code-agent-runtime/browser'
 import {
   appendUserTimelineItem,
+  appendLocalSystemTimelineItem,
   createRuntimeEventRecord,
   reduceTimelineEvent,
   resolveTimelinePermission,
@@ -14,6 +15,7 @@ interface AppState {
   pendingPermission?: PermissionRequestEvent
   running: boolean
   addUserMessage(text: string, attachments?: RuntimeAttachment[]): void
+  addLocalSystemMessage(title: string, detail?: string): void
   addRuntimeEvent(event: AgentStreamEvent): void
   clearPermission(decision?: PermissionDecision): void
   setRunning(running: boolean): void
@@ -26,6 +28,11 @@ export const useAppStore = create<AppState>((set, get) => ({
   addUserMessage(text, attachments = []) {
     set(state => ({
       timelineItems: appendUserTimelineItem(state.timelineItems, text, attachments),
+    }))
+  },
+  addLocalSystemMessage(title, detail) {
+    set(state => ({
+      timelineItems: appendLocalSystemTimelineItem(state.timelineItems, title, detail),
     }))
   },
   addRuntimeEvent(event) {

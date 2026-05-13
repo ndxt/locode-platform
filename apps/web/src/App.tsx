@@ -25,6 +25,15 @@ import {
   type ModelOptions,
   type ModelSelection,
 } from './chat/modelOptions.js'
+import type { SlashCommandMatch, SlashCommandSuggestion } from './chat/slashCommands.js'
+import {
+  buildSlashSuggestions,
+  formatContextUsage,
+  formatSlashHelp,
+  getLatestContextUsage,
+  insertSlashCommand,
+  parseSlashCommand,
+} from './chat/slashCommands.js'
 import { CodeEditor } from './CodeEditor.js'
 import {
   createRuntimeHost,
@@ -50,6 +59,7 @@ export function App() {
   const [prompt, setPrompt] = useState('')
   const [attachments, setAttachments] = useState<RuntimeAttachment[]>([])
   const [atMatch, setAtMatch] = useState<AtMentionMatch>()
+  const [slashMatch, setSlashMatch] = useState<SlashCommandMatch>()
   const [modelOptions, setModelOptions] = useState<ModelOptions>({
     defaultProvider: localStorage.getItem('claude-web:provider') || 'openai',
     defaultModel: localStorage.getItem('claude-web:model') || 'gpt-4.1-mini',
@@ -78,6 +88,9 @@ export function App() {
         query: atMatch.query,
       })
     : [], [attachmentHistory, atMatch, workspaceFiles])
+  const slashSuggestions: SlashCommandSuggestion[] = useMemo(() => slashMatch
+    ? buildSlashSuggestions(slashMatch.query, running)
+    : [], [running, slashMatch])
 
   const refreshTree = useCallback(async (nextHost = host) => {
     if (!nextHost) return
@@ -197,6 +210,12 @@ export function App() {
     setAtMatch(undefined)
   }
 
+  function selectSlashSuggestion(suggestion: SlashCommandSuggestion, match: SlashCommandMatch) {
+    if (suggestion.disabled) return
+    setPrompt(current => insertSlashCommand(current, match, suggestion.command))
+    setSlashMatch(undefined)
+  }
+
   async function refreshMentionSources(nextHost = host) {
     if (!nextHost) return
     setWorkspaceFiles(await nextHost.workspace.listFiles())
@@ -210,8 +229,23 @@ export function App() {
   }
 
   async function sendPrompt() {
-    if (!host || running || !prompt.trim()) return
     const text = prompt.trim()
+    if (!text) return
+    const command = parseSlashCommand(text)
+    if (command.type === 'unknown') {
+      setPrompt('')
+      useAppStore.getState().addLocalSystemMessage(
+        'Unknown command',
+        `/${command.command} is not a known command. Run /help to see available commands.`,
+      )
+      return
+    }
+    if (command.type === 'local') {
+      setPrompt('')
+      await runLocalCommand(command.command)
+      return
+    }
+    if (!host || running) return
     setPrompt('')
     const inputAttachments = attachments
     useAppStore.getState().addUserMessage(text, inputAttachments)
@@ -233,6 +267,52 @@ export function App() {
       useAppStore.getState().setRunning(false)
       await refreshAttachmentHistory()
     }
+  }
+
+  async function runLocalCommand(command: 'context' | 'compact' | 'help') {
+    if (command === 'context') {
+      useAppStore.getState().addLocalSystemMessage(
+        'Context usage',
+        formatContextUsage(getLatestContextUsage(timelineItems, rawEvents)),
+      )
+      return
+    }
+    if (command === 'help') {
+      useAppStore.getState().addLocalSystemMessage('Web commands', formatSlashHelp())
+      return
+    }
+    if (command === 'compact') {
+      if (!host) {
+        useAppStore.getState().addLocalSystemMessage('Compact unavailable', 'Runtime is not ready yet.')
+        return
+      }
+      if (running) {
+        useAppStore.getState().addLocalSystemMessage('Compact unavailable', 'Cannot compact while the agent is running.')
+        return
+      }
+      useAppStore.getState().addUserMessage('/compact')
+      try {
+        const event = await host.session.compact({ reason: 'manual' })
+        useAppStore.getState().addRuntimeEvent(event)
+      } catch (error) {
+        useAppStore.getState().addLocalSystemMessage(
+          'Compact failed',
+          error instanceof Error ? error.message : String(error),
+        )
+      }
+    }
+  }
+
+  function canSendPrompt() {
+    const text = prompt.trim()
+    if (!text) return false
+    const command = parseSlashCommand(text)
+    if (command.type === 'unknown') return true
+    if (command.type === 'local') {
+      if (command.command === 'compact') return Boolean(host && !running)
+      return true
+    }
+    return Boolean(host && !running)
   }
 
   async function resolvePermission(decision: PermissionDecision) {
@@ -313,11 +393,15 @@ export function App() {
           attachments={attachments}
           atQuery={atMatch?.query}
           atSuggestions={atSuggestions}
-          canSend={Boolean(host && !running && prompt.trim())}
+          slashQuery={slashMatch?.query}
+          slashSuggestions={slashSuggestions}
+          canSend={canSendPrompt()}
           onModelSelectionChange={applyModelSelection}
           onPromptChange={setPrompt}
           onAtQueryChange={setAtMatch}
           onSelectAtSuggestion={selectAtSuggestion}
+          onSlashQueryChange={setSlashMatch}
+          onSelectSlashSuggestion={selectSlashSuggestion}
           onAttachFiles={files => void attachFiles(files)}
           onClearAttachment={clearAttachment}
           onSend={() => void sendPrompt()}

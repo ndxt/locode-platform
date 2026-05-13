@@ -36,6 +36,25 @@ export function appendUserTimelineItem(
   ]
 }
 
+export function appendLocalSystemTimelineItem(
+  items: TimelineItem[],
+  title: string,
+  detail?: string,
+  createdAt = Date.now(),
+): TimelineItem[] {
+  return [
+    ...items,
+    {
+      type: 'system',
+      id: `local_system_${createdAt}_${randomId()}`,
+      title,
+      detail,
+      createdAt,
+      updatedAt: createdAt,
+    },
+  ]
+}
+
 export function reduceTimelineEvent(
   items: TimelineItem[],
   event: AgentStreamEvent,

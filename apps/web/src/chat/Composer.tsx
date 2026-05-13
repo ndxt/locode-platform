@@ -3,17 +3,23 @@ import type { RuntimeAttachment } from '@local/claude-code-agent-runtime/browser
 import { useEffect, useRef, useState } from 'react'
 import type { AtMentionMatch, AtSuggestion } from './atSuggestions.js'
 import { findAtMention } from './atSuggestions.js'
+import type { SlashCommandMatch, SlashCommandSuggestion } from './slashCommands.js'
+import { findSlashCommand } from './slashCommands.js'
 
 export function Composer({
   prompt,
   attachments,
   atQuery,
   atSuggestions,
+  slashQuery,
+  slashSuggestions,
   running,
   canSend,
   onPromptChange,
   onAtQueryChange,
   onSelectAtSuggestion,
+  onSlashQueryChange,
+  onSelectSlashSuggestion,
   onAttachFiles,
   onClearAttachment,
   onSend,
@@ -22,38 +28,62 @@ export function Composer({
   attachments: RuntimeAttachment[]
   atQuery?: string
   atSuggestions: AtSuggestion[]
+  slashQuery?: string
+  slashSuggestions: SlashCommandSuggestion[]
   running: boolean
   canSend: boolean
   onPromptChange(value: string): void
   onAtQueryChange(match: AtMentionMatch | undefined): void
   onSelectAtSuggestion(suggestion: AtSuggestion, match: AtMentionMatch): void
+  onSlashQueryChange(match: SlashCommandMatch | undefined): void
+  onSelectSlashSuggestion(suggestion: SlashCommandSuggestion, match: SlashCommandMatch): void
   onAttachFiles(files: FileList | null): void
   onClearAttachment(index: number): void
   onSend(): void
 }) {
   const attachInputRef = useRef<HTMLInputElement | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
-  const latestMatchRef = useRef<AtMentionMatch | undefined>(undefined)
+  const latestAtMatchRef = useRef<AtMentionMatch | undefined>(undefined)
+  const latestSlashMatchRef = useRef<SlashCommandMatch | undefined>(undefined)
   const [activeIndex, setActiveIndex] = useState(0)
-  const atMenuOpen = atQuery !== undefined
+  const slashMenuOpen = slashQuery !== undefined
+  const atMenuOpen = atQuery !== undefined && !slashMenuOpen
+  const menuSuggestions = slashMenuOpen ? slashSuggestions : atSuggestions
 
   useEffect(() => {
     setActiveIndex(0)
-  }, [atQuery])
+  }, [atQuery, slashQuery])
 
-  function syncAtQuery(value = prompt) {
+  function syncMenus(value = prompt) {
     const cursor = textareaRef.current?.selectionStart ?? value.length
-    const match = findAtMention(value, cursor)
-    latestMatchRef.current = match
-    onAtQueryChange(match)
+    const slashMatch = findSlashCommand(value, cursor)
+    latestSlashMatchRef.current = slashMatch
+    onSlashQueryChange(slashMatch)
+    if (slashMatch) {
+      latestAtMatchRef.current = undefined
+      onAtQueryChange(undefined)
+      return
+    }
+    const atMatch = findAtMention(value, cursor)
+    latestAtMatchRef.current = atMatch
+    onAtQueryChange(atMatch)
   }
 
-  function selectSuggestion(suggestion: AtSuggestion) {
-    const match = latestMatchRef.current
+  function selectAtSuggestion(suggestion: AtSuggestion) {
+    const match = latestAtMatchRef.current
     if (!match) return
     onSelectAtSuggestion(suggestion, match)
-    latestMatchRef.current = undefined
+    latestAtMatchRef.current = undefined
     onAtQueryChange(undefined)
+    requestAnimationFrame(() => textareaRef.current?.focus())
+  }
+
+  function selectSlashSuggestion(suggestion: SlashCommandSuggestion) {
+    const match = latestSlashMatchRef.current
+    if (!match || suggestion.disabled) return
+    onSelectSlashSuggestion(suggestion, match)
+    latestSlashMatchRef.current = undefined
+    onSlashQueryChange(undefined)
     requestAnimationFrame(() => textareaRef.current?.focus())
   }
 
@@ -77,15 +107,15 @@ export function Composer({
         value={prompt}
         onChange={event => {
           onPromptChange(event.target.value)
-          syncAtQuery(event.target.value)
+          syncMenus(event.target.value)
         }}
-        onClick={() => syncAtQuery()}
-        onKeyUp={() => syncAtQuery()}
+        onClick={() => syncMenus()}
+        onKeyUp={() => syncMenus()}
         onKeyDown={event => {
-          if (atMenuOpen) {
+          if (atMenuOpen || slashMenuOpen) {
             if (event.key === 'ArrowDown') {
               event.preventDefault()
-              setActiveIndex(index => Math.min(index + 1, Math.max(0, atSuggestions.length - 1)))
+              setActiveIndex(index => Math.min(index + 1, Math.max(0, menuSuggestions.length - 1)))
               return
             }
             if (event.key === 'ArrowUp') {
@@ -95,20 +125,26 @@ export function Composer({
             }
             if (event.key === 'Escape') {
               event.preventDefault()
-              latestMatchRef.current = undefined
+              latestAtMatchRef.current = undefined
+              latestSlashMatchRef.current = undefined
               onAtQueryChange(undefined)
+              onSlashQueryChange(undefined)
               return
             }
-            if (event.key === 'Enter' && atSuggestions[activeIndex]) {
+            if (event.key === 'Enter' && atMenuOpen && atSuggestions[activeIndex]) {
               event.preventDefault()
-              selectSuggestion(atSuggestions[activeIndex])
+              selectAtSuggestion(atSuggestions[activeIndex])
+              return
+            }
+            if (event.key === 'Enter' && slashMenuOpen && slashSuggestions[activeIndex]) {
+              event.preventDefault()
+              selectSlashSuggestion(slashSuggestions[activeIndex])
               return
             }
           }
           if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) onSend()
         }}
-        placeholder={running ? 'Agent is running' : 'Message'}
-        disabled={running}
+        placeholder={running ? 'Agent is running; /context is available' : 'Message'}
       />
       {atMenuOpen && (
         <div className="at-menu">
@@ -120,7 +156,7 @@ export function Composer({
               key={suggestion.id}
               onMouseDown={event => {
                 event.preventDefault()
-                selectSuggestion(suggestion)
+                selectAtSuggestion(suggestion)
               }}
             >
               <span className="at-kind">{suggestion.type === 'workspace_file' ? 'file' : 'history'}</span>
@@ -130,8 +166,31 @@ export function Composer({
           ))}
         </div>
       )}
+      {slashMenuOpen && (
+        <div className="at-menu slash-menu">
+          {slashSuggestions.length === 0 ? (
+            <div className="at-menu-empty">No / command matches</div>
+          ) : slashSuggestions.map((suggestion, index) => (
+            <button
+              className={[
+                index === activeIndex ? 'at-menu-item active' : 'at-menu-item',
+                suggestion.disabled ? 'disabled' : '',
+              ].filter(Boolean).join(' ')}
+              key={suggestion.command}
+              onMouseDown={event => {
+                event.preventDefault()
+                selectSlashSuggestion(suggestion)
+              }}
+            >
+              <span className="at-kind">{suggestion.kind}</span>
+              <span className="at-label">{suggestion.command} · {suggestion.title}</span>
+              <span className="at-detail">{suggestion.disabled ? 'Unavailable while running' : suggestion.description}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="composer-actions">
-        <span className="composer-hint">@ files and attachments · Ctrl/Cmd+Enter</span>
+        <span className="composer-hint">@ files · / commands · Ctrl/Cmd+Enter</span>
         <input ref={attachInputRef} hidden type="file" multiple onChange={event => onAttachFiles(event.target.files)} />
         <button className="icon-button" onClick={() => attachInputRef.current?.click()} title="Attach files">
           <Paperclip size={16} />
