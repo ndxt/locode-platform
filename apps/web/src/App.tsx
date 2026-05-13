@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Check,
   ChevronRight,
   FileCode2,
   Folder,
@@ -9,7 +8,6 @@ import {
   RefreshCw,
   Save,
   Search,
-  Settings,
   Upload,
 } from 'lucide-react'
 import type {
@@ -17,9 +15,23 @@ import type {
   PermissionDecision,
   RuntimeAttachment,
 } from '@local/claude-code-agent-runtime/browser'
+import type { WebAttachmentRecord } from '@local/claude-code-agent-web'
+import type { AtMentionMatch } from './chat/atSuggestions.js'
+import { buildAtSuggestions, insertAtMention, type AtSuggestion } from './chat/atSuggestions.js'
 import { ChatPane } from './chat/ChatPane.js'
+import {
+  loadModelOptions,
+  normalizeSelection,
+  type ModelOptions,
+  type ModelSelection,
+} from './chat/modelOptions.js'
 import { CodeEditor } from './CodeEditor.js'
-import { createRuntimeHost, runtimeAttachmentsFromFiles, type RuntimeHost } from './runtimeHost.js'
+import {
+  createRuntimeHost,
+  listRuntimeAttachmentHistory,
+  runtimeAttachmentsFromFiles,
+  type RuntimeHost,
+} from './runtimeHost.js'
 import { useAppStore } from './store.js'
 
 interface FileNode extends DirEntry {
@@ -28,14 +40,29 @@ interface FileNode extends DirEntry {
 
 export function App() {
   const [host, setHost] = useState<RuntimeHost>()
+  const [hostStatus, setHostStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [tree, setTree] = useState<FileNode[]>([])
+  const [workspaceFiles, setWorkspaceFiles] = useState<DirEntry[]>([])
+  const [attachmentHistory, setAttachmentHistory] = useState<WebAttachmentRecord[]>([])
   const [selectedFile, setSelectedFile] = useState<string>()
   const [editorText, setEditorText] = useState('')
   const [savedText, setSavedText] = useState('')
   const [prompt, setPrompt] = useState('')
   const [attachments, setAttachments] = useState<RuntimeAttachment[]>([])
-  const [provider, setProvider] = useState(localStorage.getItem('claude-web:provider') ?? '')
-  const [model, setModel] = useState(localStorage.getItem('claude-web:model') ?? '')
+  const [atMatch, setAtMatch] = useState<AtMentionMatch>()
+  const [modelOptions, setModelOptions] = useState<ModelOptions>({
+    defaultProvider: localStorage.getItem('claude-web:provider') || 'openai',
+    defaultModel: localStorage.getItem('claude-web:model') || 'gpt-4.1-mini',
+    providers: [{
+      provider: localStorage.getItem('claude-web:provider') || 'openai',
+      models: [localStorage.getItem('claude-web:model') || 'gpt-4.1-mini'],
+      defaultModel: localStorage.getItem('claude-web:model') || 'gpt-4.1-mini',
+    }],
+  })
+  const [modelSelection, setModelSelection] = useState<ModelSelection>({
+    provider: localStorage.getItem('claude-web:provider') || 'openai',
+    model: localStorage.getItem('claude-web:model') || 'gpt-4.1-mini',
+  })
   const [filter, setFilter] = useState('')
   const [loading, setLoading] = useState(true)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
@@ -44,10 +71,23 @@ export function App() {
   const pendingPermission = useAppStore(state => state.pendingPermission)
   const running = useAppStore(state => state.running)
   const dirty = editorText !== savedText
+  const atSuggestions: AtSuggestion[] = useMemo(() => atMatch
+    ? buildAtSuggestions({
+        files: workspaceFiles,
+        attachments: attachmentHistory,
+        query: atMatch.query,
+      })
+    : [], [attachmentHistory, atMatch, workspaceFiles])
 
   const refreshTree = useCallback(async (nextHost = host) => {
     if (!nextHost) return
     setTree(await loadTree(nextHost.workspace, nextHost.workspace.cwd()))
+    setWorkspaceFiles(await nextHost.workspace.listFiles())
+  }, [host])
+
+  const refreshAttachmentHistory = useCallback(async (nextHost = host) => {
+    if (!nextHost) return
+    setAttachmentHistory(await listRuntimeAttachmentHistory(nextHost))
   }, [host])
 
   const openFile = useCallback(async (path: string, nextHost = host) => {
@@ -61,8 +101,29 @@ export function App() {
 
   useEffect(() => {
     let disposed = false
+    void loadModelOptions().then(options => {
+      if (disposed) return
+      setModelOptions(options)
+      const hasStoredSelection = Boolean(localStorage.getItem('claude-web:provider') || localStorage.getItem('claude-web:model'))
+      if (!hasStoredSelection) {
+        const nextSelection = normalizeSelection({}, options)
+        persistModelSelection(nextSelection)
+        setModelSelection(nextSelection)
+      }
+    }).catch(error => {
+      console.warn('Failed to load model options', error)
+    })
+    return () => {
+      disposed = true
+    }
+  }, [])
+
+  useEffect(() => {
+    let disposed = false
     let activeHost: RuntimeHost | undefined
-    void createRuntimeHost().then(async nextHost => {
+    setHostStatus('loading')
+    setLoading(true)
+    void createRuntimeHost(modelSelection).then(async nextHost => {
       if (disposed) {
         await nextHost.session.dispose()
         await nextHost.runtime.dispose()
@@ -70,16 +131,24 @@ export function App() {
       }
       activeHost = nextHost
       setHost(nextHost)
+      setHostStatus('ready')
       setLoading(false)
       await refreshTree(nextHost)
+      await refreshAttachmentHistory(nextHost)
       await openFile('/workspace/README.md', nextHost)
+    }).catch(error => {
+      console.error('Failed to create runtime host', error)
+      if (!disposed) {
+        setHostStatus('error')
+        setLoading(false)
+      }
     })
     return () => {
       disposed = true
       void activeHost?.session.dispose()
       void activeHost?.runtime.dispose()
     }
-  }, [])
+  }, [modelSelection.provider, modelSelection.model])
 
   const visibleTree = useMemo(() => filterTree(tree, filter.trim().toLowerCase()), [tree, filter])
 
@@ -108,6 +177,7 @@ export function App() {
       await host.workspace.writeTextAtomic(path, await file.text(), { createDirs: true })
     }
     await refreshTree()
+    await refreshMentionSources()
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
@@ -119,6 +189,24 @@ export function App() {
 
   function clearAttachment(index: number) {
     setAttachments(prev => prev.filter((_, itemIndex) => itemIndex !== index))
+  }
+
+  function selectAtSuggestion(suggestion: AtSuggestion, match: AtMentionMatch) {
+    setPrompt(current => insertAtMention(current, match, suggestion.label))
+    setAttachments(prev => [...prev, suggestion.attachment])
+    setAtMatch(undefined)
+  }
+
+  async function refreshMentionSources(nextHost = host) {
+    if (!nextHost) return
+    setWorkspaceFiles(await nextHost.workspace.listFiles())
+    setAttachmentHistory(await listRuntimeAttachmentHistory(nextHost))
+  }
+
+  function applyModelSelection(selection: ModelSelection) {
+    const normalized = normalizeSelection(selection, modelOptions)
+    persistModelSelection(normalized)
+    setModelSelection(normalized)
   }
 
   async function sendPrompt() {
@@ -143,6 +231,7 @@ export function App() {
       }
     } finally {
       useAppStore.getState().setRunning(false)
+      await refreshAttachmentHistory()
     }
   }
 
@@ -152,14 +241,6 @@ export function App() {
     useAppStore.getState().clearPermission(decision)
   }
 
-  function applySettings() {
-    if (provider.trim()) localStorage.setItem('claude-web:provider', provider.trim())
-    else localStorage.removeItem('claude-web:provider')
-    if (model.trim()) localStorage.setItem('claude-web:model', model.trim())
-    else localStorage.removeItem('claude-web:model')
-    window.location.reload()
-  }
-
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -167,16 +248,8 @@ export function App() {
           <div className="brand-mark">CW</div>
           <div>
             <h1>Claude Web Workspace</h1>
-            <span>{host?.session.id ?? 'initializing'}</span>
+            <span>{host?.session.id ?? hostStatus}</span>
           </div>
-        </div>
-        <div className="settings-row">
-          <Settings size={16} />
-          <input value={provider} onChange={event => setProvider(event.target.value)} placeholder="provider" />
-          <input value={model} onChange={event => setModel(event.target.value)} placeholder="model" />
-          <button className="icon-button" onClick={applySettings} title="Apply model settings">
-            <Check size={16} />
-          </button>
         </div>
       </header>
 
@@ -233,10 +306,18 @@ export function App() {
           rawEvents={rawEvents}
           pendingPermission={pendingPermission}
           running={running}
+          hostStatus={hostStatus}
+          modelOptions={modelOptions}
+          modelSelection={modelSelection}
           prompt={prompt}
           attachments={attachments}
+          atQuery={atMatch?.query}
+          atSuggestions={atSuggestions}
           canSend={Boolean(host && !running && prompt.trim())}
+          onModelSelectionChange={applyModelSelection}
           onPromptChange={setPrompt}
+          onAtQueryChange={setAtMatch}
+          onSelectAtSuggestion={selectAtSuggestion}
           onAttachFiles={files => void attachFiles(files)}
           onClearAttachment={clearAttachment}
           onSend={() => void sendPrompt()}
@@ -308,4 +389,9 @@ function filterTree(nodes: FileNode[], needle: string): FileNode[] {
     if (node.name.toLowerCase().includes(needle) || node.path.toLowerCase().includes(needle)) out.push(node)
   }
   return out
+}
+
+function persistModelSelection(selection: ModelSelection) {
+  localStorage.setItem('claude-web:provider', selection.provider)
+  localStorage.setItem('claude-web:model', selection.model)
 }

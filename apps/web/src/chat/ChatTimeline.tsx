@@ -99,7 +99,11 @@ function TimelineItemView({
         <article className="timeline-message user-message">
           <div className="message-role">You</div>
           <pre>{item.text}</pre>
-          {item.attachments.length > 0 && <div className="attachment-summary">{item.attachments.length} attachments</div>}
+          {item.attachments.length > 0 && (
+            <div className="attachment-summary">
+              {item.attachments.map(attachment => attachment.name ?? attachment.uri ?? attachment.type).join(', ')}
+            </div>
+          )}
         </article>
       )
     case 'assistant':

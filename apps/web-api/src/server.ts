@@ -11,6 +11,7 @@ import {
   type RuntimeMessage,
   type WebFetchResult,
 } from '@local/claude-code-agent-runtime/node'
+import { resolveModelOptions } from './modelOptions.js'
 
 type ModelRequest = Parameters<ModelAdapter['stream']>[0]
 type ModelStreamEvent = ModelAdapter['stream'] extends (request: never) => AsyncIterable<infer Event>
@@ -28,6 +29,10 @@ const app = new Hono()
 app.use('*', cors())
 
 app.get('/api/health', context => context.json({ ok: true }))
+
+app.get('/api/model/options', context => {
+  return context.json(resolveModelOptions(process.env))
+})
 
 app.post('/api/model/stream', async context => {
   const body = await context.req.json<{

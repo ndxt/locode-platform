@@ -211,6 +211,15 @@ class IndexedDbAttachmentService implements RuntimeAttachmentService {
   private async loadAttachmentBytes(attachment: RuntimeAttachment): Promise<Uint8Array> {
     if (attachment.data) return attachment.data
     if (!attachment.uri) throw new Error('Attachment must include data or uri.')
+    const attachmentTextId = attachmentTextIdFromUri(attachment.uri)
+    if (attachmentTextId) {
+      const record = await this.db.attachments.get(attachmentTextId)
+      if (!record || !record.sessions.includes(this.input.sessionId)) {
+        throw new Error(`Attachment history not found in this session: ${attachmentTextId}`)
+      }
+      if (!record.text) throw new Error(`Attachment history has no extracted text: ${record.name}`)
+      return new TextEncoder().encode(record.text)
+    }
     if (/^https?:\/\//i.test(attachment.uri)) {
       throw new Error('URL attachments are not supported here. Use WebFetch for URLs.')
     }
@@ -384,6 +393,11 @@ function nameFromUri(uri: string | undefined): string | undefined {
   } catch {
     return basename(uri)
   }
+}
+
+function attachmentTextIdFromUri(uri: string): string | undefined {
+  const match = /^idb:\/\/attachments\/([^/]+)\/text$/i.exec(uri)
+  return match?.[1]
 }
 
 function bytesToBase64(bytes: Uint8Array): string {

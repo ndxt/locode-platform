@@ -6,6 +6,7 @@ import {
   type RuntimeAttachment,
 } from '@local/claude-code-agent-runtime/browser'
 import {
+  type ClaudeWebDatabase,
   createBrowserAgentProvider,
   createBrowserLspAdapter,
   createBrowserSkillProvider,
@@ -17,6 +18,7 @@ import {
   createProxyWebFetchServiceFactory,
   getDefaultClaudeWebDatabase,
   runtimeAttachmentFromFile,
+  type WebAttachmentRecord,
   type IndexedDbWorkspaceAdapter,
 } from '@local/claude-code-agent-web'
 
@@ -24,9 +26,17 @@ export interface RuntimeHost {
   runtime: ClaudeCodeAgentRuntime
   session: ClaudeCodeAgentSession
   workspace: IndexedDbWorkspaceAdapter
+  db: ClaudeWebDatabase
+  provider?: string
+  model?: string
 }
 
-export async function createRuntimeHost(): Promise<RuntimeHost> {
+export interface RuntimeHostOptions {
+  provider?: string
+  model?: string
+}
+
+export async function createRuntimeHost(options: RuntimeHostOptions = {}): Promise<RuntimeHost> {
   const db = getDefaultClaudeWebDatabase()
   const workspace = createIndexedDbWorkspaceAdapter({ db })
   await seedWorkspace(workspace)
@@ -44,14 +54,14 @@ export async function createRuntimeHost(): Promise<RuntimeHost> {
     },
   }
   const runtime = await createClaudeCodeAgentRuntime({
-    defaultModel: localStorage.getItem('claude-web:model') ?? undefined,
+    defaultModel: options.model,
     thinking: { mode: 'provider-blocks' },
     attachments: { enabled: true },
     webFetch: { enabled: true },
     adapters: {
       model: createProxyModelAdapter({
-        provider: localStorage.getItem('claude-web:provider') ?? undefined,
-        model: localStorage.getItem('claude-web:model') ?? undefined,
+        provider: options.provider,
+        model: options.model,
       }),
       workspace,
       permissions: permissionAdapter,
@@ -71,14 +81,30 @@ export async function createRuntimeHost(): Promise<RuntimeHost> {
     permissionMode: 'default',
     resume: true,
     metadata: {
-      provider: localStorage.getItem('claude-web:provider') ?? undefined,
+      provider: options.provider,
+      model: options.model,
     },
   })
-  return { runtime, session, workspace }
+  return { runtime, session, workspace, db, provider: options.provider, model: options.model }
 }
 
 export async function runtimeAttachmentsFromFiles(files: FileList | File[]): Promise<RuntimeAttachment[]> {
-  return Promise.all(Array.from(files).map(file => runtimeAttachmentFromFile(file)))
+  const attachments = await Promise.all(Array.from(files).map(file => runtimeAttachmentFromFile(file)))
+  return attachments.map(attachment => ({
+    ...attachment,
+    metadata: {
+      ...(attachment.metadata ?? {}),
+      source: 'uploaded',
+    },
+  }))
+}
+
+export async function listRuntimeAttachmentHistory(host: RuntimeHost): Promise<WebAttachmentRecord[]> {
+  const records = await host.db.attachments
+    .where('sessionId')
+    .equals(host.session.id)
+    .toArray()
+  return records.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
 }
 
 async function seedWorkspace(workspace: IndexedDbWorkspaceAdapter): Promise<void> {

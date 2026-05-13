@@ -276,6 +276,27 @@ button:disabled {
   gap: 2px;
 }
 
+.model-selector {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(76px, 0.7fr) minmax(120px, 1.3fr) auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.model-selector select,
+.model-selector input {
+  min-width: 0;
+  height: 30px;
+  border: 1px solid #d8d2c7;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #1d2a23;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
 .chat-header span,
 .composer-hint,
 .card-note,
@@ -637,6 +658,7 @@ button:disabled {
   border-top: 1px solid #ddd6cc;
   background: #ffffff;
   padding: 10px;
+  position: relative;
 }
 
 .composer textarea {
@@ -680,6 +702,17 @@ button:disabled {
   font-weight: 700;
 }
 
+.attachment-source {
+  height: 16px;
+  border-radius: 999px;
+  padding: 0 5px;
+  display: inline-flex;
+  align-items: center;
+  background: rgba(23, 76, 60, 0.1);
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
 .attachment-chip button {
   width: 16px;
   height: 16px;
@@ -704,6 +737,75 @@ button:disabled {
 
 .diff-preview.compact {
   max-height: 220px;
+}
+
+.at-menu {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 58px;
+  z-index: 10;
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid #d8d2c7;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 12px 36px rgba(23, 32, 27, 0.14);
+  padding: 6px;
+}
+
+.at-menu-item,
+.at-menu-empty {
+  width: 100%;
+  min-height: 34px;
+  border: 0;
+  border-radius: 6px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 8px;
+  align-items: center;
+  padding: 6px 8px;
+  background: transparent;
+  color: #26332b;
+  text-align: left;
+}
+
+.at-menu-item:hover,
+.at-menu-item.active {
+  background: #edf4ef;
+}
+
+.at-kind {
+  grid-row: 1 / 3;
+  min-width: 48px;
+  border-radius: 999px;
+  padding: 2px 6px;
+  background: #f2eee5;
+  color: #66736d;
+  font-size: 10px;
+  font-weight: 700;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.at-label,
+.at-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.at-label {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.at-detail,
+.at-menu-empty {
+  color: #66736d;
+  font-size: 12px;
 }
 
 .spin {
