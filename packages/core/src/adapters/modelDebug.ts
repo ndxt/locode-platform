@@ -29,5 +29,24 @@ export function normalizeError(error: unknown): Record<string, unknown> {
 
 function redactDebugPayload(payload: Record<string, unknown>): Record<string, unknown> {
   const { raw: _raw, ...rest } = payload
-  return rest
+  return redactDebugValue(rest) as Record<string, unknown>
+}
+
+function redactDebugValue(value: unknown): unknown {
+  if (typeof value === 'string') {
+    return value.replace(
+      /data:(image\/[A-Za-z0-9.+-]+);base64,[A-Za-z0-9+/=_-]+/g,
+      (_match, mimeType: string) => `data:${mimeType};base64,<redacted>`,
+    )
+  }
+  if (Array.isArray(value)) return value.map(redactDebugValue)
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([key, nested]) => [
+        key,
+        redactDebugValue(nested),
+      ]),
+    )
+  }
+  return value
 }

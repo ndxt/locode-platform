@@ -126,6 +126,97 @@ describe('OpenAI-compatible model adapter', () => {
     vi.unstubAllGlobals()
   })
 
+  it('sends inline image data URLs before local attachment URIs', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder()
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n'))
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+        controller.close()
+      },
+    })
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }))
+    const debugSink = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+
+    const adapter = createOpenAICompatibleModelAdapter({
+      baseURL: 'https://example.test/v1',
+      model: 'model-a',
+      debugSink,
+    })
+    for await (const _event of adapter.stream({
+      system: 'system',
+      messages: [{
+        id: 'u1',
+        role: 'user',
+        content: 'see image',
+        contentBlocks: [
+          { type: 'text', text: 'see image' },
+          {
+            type: 'image',
+            mimeType: 'image/png',
+            data: 'AQID',
+            uri: 'C:/workspace/ui.png',
+          },
+        ],
+      }],
+      tools: [],
+    })) {
+      // drain stream
+    }
+
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))
+    expect(requestBody.messages[1].content[1].image_url.url).toBe('data:image/png;base64,AQID')
+
+    const debugInput = debugSink.mock.calls.find(([label]) => label === 'input')?.[1] as any
+    expect(debugInput.body.messages[1].content[1].image_url.url).toBe('data:image/png;base64,<redacted>')
+
+    vi.unstubAllGlobals()
+  })
+
+  it('keeps remote image URLs when no inline image data is present', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder()
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n'))
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+        controller.close()
+      },
+    })
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const adapter = createOpenAICompatibleModelAdapter({
+      baseURL: 'https://example.test/v1',
+      model: 'model-a',
+    })
+    for await (const _event of adapter.stream({
+      system: 'system',
+      messages: [{
+        id: 'u1',
+        role: 'user',
+        content: 'see image',
+        contentBlocks: [
+          { type: 'text', text: 'see image' },
+          {
+            type: 'image',
+            mimeType: 'image/png',
+            data: '',
+            uri: 'https://cdn.example.test/ui.png',
+          },
+        ],
+      }],
+      tools: [],
+    })) {
+      // drain stream
+    }
+
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))
+    expect(requestBody.messages[1].content[1].image_url.url).toBe('https://cdn.example.test/ui.png')
+
+    vi.unstubAllGlobals()
+  })
+
   it('replays assistant reasoning_content for DeepSeek-compatible requests', async () => {
     const body = new ReadableStream<Uint8Array>({
       start(controller) {

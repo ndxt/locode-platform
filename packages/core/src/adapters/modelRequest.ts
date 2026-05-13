@@ -142,7 +142,9 @@ function toOpenAIContentBlocks(blocks: RuntimeContentBlock[]): unknown[] {
     return {
       type: 'image_url',
       image_url: {
-        url: block.uri ?? `data:${block.mimeType ?? 'image/png'};base64,${block.data}`,
+        url: block.data
+          ? `data:${block.mimeType ?? 'image/png'};base64,${block.data}`
+          : block.uri,
       },
     }
   })
