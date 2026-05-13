@@ -20,12 +20,19 @@ type EditInput = {
 export function createEditTool(): RuntimeTool {
   return {
     name: 'Edit',
-    description: 'Performs exact string replacement in a text file. The full file must be read first.',
+    description: [
+      'Performs exact string replacement in a text file. The full file must be read first.',
+      'Use the smallest old_string that uniquely identifies the target, usually 2-4 adjacent lines.',
+      'Avoid 10+ lines of context unless shorter text is not unique. This is not a full-file rewrite or unified diff tool.',
+    ].join(' '),
     inputSchema: {
       type: 'object',
       properties: {
         file_path: { type: 'string' },
-        old_string: { type: 'string' },
+        old_string: {
+          type: 'string',
+          description: 'Exact text to replace. Keep it minimal but unique, usually 2-4 adjacent lines.',
+        },
         new_string: { type: 'string' },
         replace_all: { type: 'boolean' },
       },

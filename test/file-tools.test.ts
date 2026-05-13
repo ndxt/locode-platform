@@ -112,6 +112,93 @@ describe('file tools', () => {
     }
   })
 
+  it('emits localized edit hunks for small replacements in larger files', async () => {
+    const content = [
+      ...Array.from({ length: 20 }, (_, index) => `before ${index + 1}`),
+      'target = old',
+      ...Array.from({ length: 20 }, (_, index) => `after ${index + 1}`),
+      '',
+    ].join('\n')
+    const workspace = await createTempWorkspace({ 'a.txt': content })
+    try {
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() })
+      await runTool(createReadTool(), { file_path: 'a.txt' }, container)
+      const { events } = await runTool(
+        createEditTool(),
+        { file_path: 'a.txt', old_string: 'target = old', new_string: 'target = new' },
+        container,
+      )
+      const preview = events.find(event => event.type === 'file_edit_preview')
+
+      expect(preview?.structuredPatch).toHaveLength(1)
+      expect(preview?.structuredPatch[0]?.lines).toEqual([
+        ' before 18',
+        ' before 19',
+        ' before 20',
+        '-target = old',
+        '+target = new',
+        ' after 1',
+        ' after 2',
+        ' after 3',
+      ])
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it('emits localized edit hunks for appending at the end of a file', async () => {
+    const content = [
+      ...Array.from({ length: 30 }, (_, index) => `line ${index + 1}`),
+      'export default app',
+      '',
+    ].join('\n')
+    const workspace = await createTempWorkspace({ 'a.txt': content })
+    try {
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() })
+      await runTool(createReadTool(), { file_path: 'a.txt' }, container)
+      const { events } = await runTool(
+        createEditTool(),
+        {
+          file_path: 'a.txt',
+          old_string: 'export default app',
+          new_string: 'export default app\nconsole.log("ready")',
+        },
+        container,
+      )
+      const preview = events.find(event => event.type === 'file_edit_preview')
+
+      expect(preview?.structuredPatch).toHaveLength(1)
+      expect(preview?.structuredPatch[0]?.lines).toEqual([
+        ' line 29',
+        ' line 30',
+        ' export default app',
+        '+console.log("ready")',
+      ])
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it('preserves ampersands and dollar signs in structured edit hunks', async () => {
+    const workspace = await createTempWorkspace({ 'a.txt': 'const value = "a & $b"\n' })
+    try {
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() })
+      await runTool(createReadTool(), { file_path: 'a.txt' }, container)
+      const { events } = await runTool(
+        createEditTool(),
+        { file_path: 'a.txt', old_string: 'const value = "a & $b"', new_string: 'const value = "a & $c"' },
+        container,
+      )
+      const preview = events.find(event => event.type === 'file_edit_preview')
+
+      expect(preview?.structuredPatch[0]?.lines).toContain('-const value = "a & $b"')
+      expect(preview?.structuredPatch[0]?.lines).toContain('+const value = "a & $c"')
+      expect(preview?.structuredPatch[0]?.lines.join('\n')).not.toContain('TOKEN')
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
   it('denies edits through event-driven permission resolution', async () => {
     const workspace = await createTempWorkspace({ 'a.txt': 'old\n' })
     try {

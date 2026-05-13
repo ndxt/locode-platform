@@ -6,8 +6,11 @@ import { toolError, toolResult } from '../types.js'
 export function createExitPlanModeTool(): RuntimeTool {
   return {
     name: 'ExitPlanMode',
-    description:
-      'Presents the current plan for user approval and exits plan mode when approved.',
+    description: [
+      'Reads the current plan file, presents it for user approval, and exits plan mode only when approved.',
+      'Use this after writing the plan file; do not pass plan content as input.',
+      'After approval, the approved plan is returned so implementation can use it as context.',
+    ].join(' '),
     inputSchema: {
       type: 'object',
       properties: {},

@@ -27,5 +27,8 @@
     "build": "tsc -p tsconfig.json",
     "check": "tsc -p tsconfig.json --noEmit",
     "check:browser": "tsc -p tsconfig.browser.json --noEmit"
+  },
+  "dependencies": {
+    "diff": "^9.0.0"
   }
 }

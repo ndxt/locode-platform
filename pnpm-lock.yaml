@@ -127,7 +127,11 @@ importers:
         specifier: ^7.2.4
         version: 7.2.4
 
-  packages/core: {}
+  packages/core:
+    dependencies:
+      diff:
+        specifier: ^9.0.0
+        version: 9.0.0
 
   packages/node:
     dependencies:
@@ -1036,6 +1040,10 @@ packages:
 
   dexie@4.4.2:
     resolution: {integrity: sha512-zMtV8q79EFE5U8FKZvt0Y/77PCU/Hr/RDxv1EDeo228L+m/HTbeN2AjoQm674rhQCX8n3ljK87lajt7UQuZfvw==}
+
+  diff@9.0.0:
+    resolution: {integrity: sha512-svtcdpS8CgJyqAjEQIXdb3OjhFVVYjzGAPO8WGCmRbrml64SPw/jJD4GoE98aR7r25A0XcgrK3F02yw9R/vhQw==}
+    engines: {node: '>=0.3.1'}
 
   dingbat-to-unicode@1.0.1:
     resolution: {integrity: sha512-98l0sW87ZT58pU4i61wa2OHwxbiYSbuxsCBozaVnYX2iCnr3bLM3fIes1/ej7h1YdOKuKt/MLs706TVnALA65w==}
@@ -2393,6 +2401,8 @@ snapshots:
       dequal: 2.0.3
 
   dexie@4.4.2: {}
+
+  diff@9.0.0: {}
 
   dingbat-to-unicode@1.0.1: {}
 

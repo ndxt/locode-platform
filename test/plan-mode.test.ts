@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { createClaudeCodeAgentRuntime } from '../packages/node/src/index.js'
 import { createNodeWorkspaceAdapter } from '../packages/node/src/adapters/workspace.js'
@@ -70,7 +70,17 @@ describe('plan mode', () => {
       const model = new ScriptedModel(async request => {
         if (request.messages.at(-1)?.content === 'already planning') {
           expect(request.system).toContain('Plan mode is active')
+          expect(request.system).toContain('This supersedes any other instruction to edit files or take implementation actions.')
+          expect(request.system).toContain('You MUST NOT make edits except to the plan file')
+          expect(request.system).toContain('The only file you may create or edit is the plan file:')
+          expect(request.system).toContain('Do not ask for plan approval in ordinary text. ExitPlanMode is the approval request.')
           expect(request.system).toContain(path.join('.agent-runtime', 'plans'))
+          expect(request.system).toContain(
+            'When plan mode is not active and the user asks you to create or modify files',
+          )
+          expect(request.system).not.toContain(
+            'When the user asks you to create or modify files, use Write/Edit tool calls',
+          )
         }
         return streamEvents([
           { type: 'message_start', messageId: 'done' },
@@ -172,10 +182,17 @@ describe('plan mode', () => {
 
   it('exits plan mode with /plan off and reminds the next model turn once', async () => {
     const workspace = await createTempWorkspace()
+    const planFilePath = path.join(workspace.cwd, '.agent-runtime', 'plans', 'plan_off_session.md')
+    const planContent = '# Plan\nManual off should not inject this.\n'
     try {
+      await mkdir(path.dirname(planFilePath), { recursive: true })
+      await writeFile(planFilePath, planContent, 'utf8')
       const model = new ScriptedModel(async request => {
         expect(request.system).toContain('You have exited plan mode')
         expect(request.system).not.toContain('Plan mode is active')
+        expect(request.system).not.toContain('Approved Plan')
+        expect(request.system).not.toContain(planContent)
+        expect(request.messages.map(message => message.content).join('\n')).not.toContain(planContent)
         return streamEvents([
           { type: 'message_start', messageId: 'after_exit' },
           { type: 'text_delta', text: 'implementing' },
@@ -189,7 +206,11 @@ describe('plan mode', () => {
           permissions: autoPermission(),
         },
       })
-      const session = await runtime.createSession({ cwd: workspace.cwd, permissionMode: 'plan' })
+      const session = await runtime.createSession({
+        cwd: workspace.cwd,
+        permissionMode: 'plan',
+        sessionId: 'plan_off_session',
+      })
       const commandEvents = await collect(session.send('/plan off'))
 
       expect(commandEvents.at(-1)).toMatchObject({
@@ -304,6 +325,12 @@ describe('plan mode', () => {
       const model = new ScriptedModel(async request => {
         if (request.messages.some(message => message.role === 'tool' && message.name === 'ExitPlanMode')) {
           expect(request.system).toContain('You have exited plan mode')
+          expect(request.system).not.toContain('Plan mode is active')
+          const exitPlanResult = request.messages.find(message =>
+            message.role === 'tool' && message.name === 'ExitPlanMode'
+          )
+          expect(exitPlanResult?.content).toContain('Approved Plan:')
+          expect(exitPlanResult?.content).toContain('# Plan\nDo the implementation.\n')
           return streamEvents([
             { type: 'message_start', messageId: 'final' },
             { type: 'text_delta', text: 'implementing' },
