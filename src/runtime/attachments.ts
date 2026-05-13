@@ -8,66 +8,35 @@ import type {
   RuntimeAttachment,
   RuntimeContentBlock,
 } from '../protocol/events.js'
+import {
+  extractAttachmentText,
+  inferMimeType,
+  isImageMime,
+  nameFromUri,
+} from './attachmentExtractors.js'
+import {
+  formatAttachmentForModel,
+  normalizeAttachmentId,
+  readJson,
+  snippetAt,
+  summarizeAttachmentText,
+} from './attachmentFormatting.js'
+import type {
+  AttachmentRecord,
+  PreparedRuntimeAttachments,
+} from './attachmentTypes.js'
 import type { AttachmentRuntimeOptions } from './types.js'
+
+export type {
+  AttachmentRecord,
+  PreparedRuntimeAttachments,
+} from './attachmentTypes.js'
 
 const DEFAULT_MAX_SINGLE_BYTES = 50 * 1024 * 1024
 const DEFAULT_MAX_TOTAL_BYTES_PER_TURN = 100 * 1024 * 1024
 const DEFAULT_MAX_MODEL_CHARS_PER_ATTACHMENT = 8_000
 const DEFAULT_MAX_MODEL_CHARS_TOTAL = 24_000
 const DEFAULT_INLINE_IMAGE_MAX_BYTES = 1_500_000
-
-const TEXT_EXTENSIONS = new Set([
-  '.cjs',
-  '.css',
-  '.csv',
-  '.cts',
-  '.html',
-  '.htm',
-  '.js',
-  '.json',
-  '.jsx',
-  '.md',
-  '.mjs',
-  '.mts',
-  '.py',
-  '.rb',
-  '.rs',
-  '.sass',
-  '.scss',
-  '.text',
-  '.toml',
-  '.ts',
-  '.tsx',
-  '.txt',
-  '.xml',
-  '.yaml',
-  '.yml',
-])
-
-export interface PreparedRuntimeAttachments {
-  text: string
-  contentBlocks?: RuntimeContentBlock[]
-  records: AttachmentRecord[]
-}
-
-export interface AttachmentRecord {
-  id: string
-  hash: string
-  type: RuntimeAttachment['type']
-  name: string
-  mimeType?: string
-  size: number
-  createdAt: string
-  updatedAt: string
-  sourceUri?: string
-  blobPath: string
-  textPath?: string
-  textChars: number
-  textExtracted: boolean
-  extractionError?: string
-  sessions: string[]
-  summary: string
-}
 
 export class RuntimeAttachmentStore {
   private readonly options: Required<AttachmentRuntimeOptions>
@@ -303,140 +272,4 @@ export class RuntimeAttachmentStore {
     if (!record) throw new Error(`Attachment not found: ${id}`)
     return record
   }
-}
-
-async function extractAttachmentText(
-  bytes: Buffer,
-  name: string,
-  mimeType?: string,
-): Promise<{ text: string; extracted: boolean; error?: string }> {
-  try {
-    const ext = path.extname(name).toLowerCase()
-    if (isTextMime(mimeType) || TEXT_EXTENSIONS.has(ext)) {
-      return { text: bytes.toString('utf8'), extracted: true }
-    }
-    if (ext === '.docx' || mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
-      const mammoth = await import('mammoth')
-      const result = await mammoth.extractRawText({ buffer: bytes })
-      return { text: result.value, extracted: true }
-    }
-    if (ext === '.doc' || mimeType === 'application/msword') {
-      const { default: WordExtractor } = await import('word-extractor')
-      const extractor = new WordExtractor()
-      const document = await extractor.extract(bytes)
-      const text = [
-        document.getBody(),
-        document.getFootnotes(),
-        document.getEndnotes(),
-        document.getHeaders({ includeFooters: false }),
-        document.getFooters(),
-        document.getAnnotations(),
-        document.getTextboxes(),
-      ]
-        .map(part => part.trim())
-        .filter(Boolean)
-        .join('\n\n')
-      return { text, extracted: true }
-    }
-    if (ext === '.pdf' || mimeType === 'application/pdf') {
-      const { PDFParse } = await import('pdf-parse')
-      const parser = new PDFParse({ data: bytes })
-      try {
-        const result = await parser.getText()
-        return { text: result.text, extracted: true }
-      } finally {
-        await parser.destroy()
-      }
-    }
-    return { text: '', extracted: false, error: 'No text extractor is available for this attachment type.' }
-  } catch (error) {
-    return {
-      text: '',
-      extracted: false,
-      error: error instanceof Error ? error.message : String(error),
-    }
-  }
-}
-
-function formatAttachmentForModel(record: AttachmentRecord, maxChars: number): string {
-  const lines = [
-    `<attachment id="${record.id}" type="${record.type}" name="${escapeAttribute(record.name)}" bytes="${record.size}"${record.mimeType ? ` mime="${escapeAttribute(record.mimeType)}"` : ''}>`,
-    `Summary: ${record.summary || '(no text summary available)'}`,
-  ]
-  if (record.textExtracted && record.textChars > 0) {
-    const excerpt = record.summary.length > maxChars
-      ? `${record.summary.slice(0, maxChars)}\n[Excerpt truncated. Use ReadAttachment with id ${record.id} for more.]`
-      : record.summary
-    lines.push('Excerpt:', excerpt)
-  } else if (record.extractionError) {
-    lines.push(`Extraction note: ${record.extractionError}`)
-  }
-  lines.push(`Use ReadAttachment/SearchAttachments with id ${record.id} if more detail is needed.`, '</attachment>')
-  return lines.join('\n')
-}
-
-function summarizeAttachmentText(text: string, error?: string): string {
-  const normalized = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim()
-  if (!normalized) return error ? `Text extraction unavailable: ${error}` : ''
-  return normalized.length > 8_000
-    ? `${normalized.slice(0, 8_000)}\n[Summary excerpt truncated.]`
-    : normalized
-}
-
-function inferMimeType(name: string, type: RuntimeAttachment['type']): string | undefined {
-  const ext = path.extname(name).toLowerCase()
-  if (ext === '.pdf') return 'application/pdf'
-  if (ext === '.doc') return 'application/msword'
-  if (ext === '.docx') return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-  if (ext === '.png') return 'image/png'
-  if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg'
-  if (ext === '.gif') return 'image/gif'
-  if (ext === '.webp') return 'image/webp'
-  if (TEXT_EXTENSIONS.has(ext)) return 'text/plain'
-  if (type === 'image') return 'image/png'
-  return undefined
-}
-
-function isTextMime(mimeType: string | undefined): boolean {
-  return Boolean(
-    mimeType?.startsWith('text/') ||
-      mimeType === 'application/json' ||
-      mimeType === 'application/xml' ||
-      mimeType === 'application/yaml',
-  )
-}
-
-function isImageMime(mimeType: string | undefined): boolean {
-  return Boolean(mimeType?.startsWith('image/'))
-}
-
-function nameFromUri(uri: string | undefined): string | undefined {
-  if (!uri) return undefined
-  try {
-    return path.basename(uri.startsWith('file://') ? fileURLToPath(uri) : uri)
-  } catch {
-    return path.basename(uri)
-  }
-}
-
-function normalizeAttachmentId(id: string): string {
-  return id.startsWith('att_') ? id : `att_${id}`
-}
-
-async function readJson<T>(filePath: string): Promise<T | undefined> {
-  try {
-    return JSON.parse(await readFile(filePath, 'utf8')) as T
-  } catch {
-    return undefined
-  }
-}
-
-function snippetAt(content: string, index: number, length: number): string {
-  const start = Math.max(0, index - 120)
-  const end = Math.min(content.length, index + length + 120)
-  return `${start > 0 ? '...' : ''}${content.slice(start, end)}${end < content.length ? '...' : ''}`
-}
-
-function escapeAttribute(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
 }
