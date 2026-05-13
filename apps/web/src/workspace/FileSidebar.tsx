@@ -1,17 +1,39 @@
 import { useState } from 'react'
 import {
-  ChevronRight,
-  FileCode2,
-  Folder,
-  FolderOpen,
-  FolderUp,
-  Plus,
-  Search,
-  Trash2,
-  Upload,
-} from 'lucide-react'
+  VscChevronRight,
+  VscCloudUpload,
+  VscFile,
+  VscFileBinary,
+  VscFileCode,
+  VscFileMedia,
+  VscFilePdf,
+  VscFileZip,
+  VscFolder,
+  VscFolderOpened,
+  VscNewFile,
+  VscNewFolder,
+  VscSearch,
+  VscSettingsGear,
+  VscSymbolFile,
+  VscTrash,
+} from 'react-icons/vsc'
+import {
+  SiCss,
+  SiGit,
+  SiHtml5,
+  SiJavascript,
+  SiJson,
+  SiMarkdown,
+  SiNpm,
+  SiPnpm,
+  SiTypescript,
+  SiVite,
+  SiVitest,
+  SiVuedotjs,
+  SiYaml,
+} from 'react-icons/si'
+import type { IconType } from 'react-icons'
 import type { DirEntry } from '@local/claude-code-agent-runtime/browser'
-import { fileBadge } from './fileMeta.js'
 
 export interface FileNode extends DirEntry {
   children?: FileNode[]
@@ -50,21 +72,21 @@ export function FileSidebar({
         <strong>Files</strong>
         <div className="header-actions compact-actions">
           <button className="icon-button" onClick={onCreateFile} title="New file">
-            <Plus size={16} />
+            <VscNewFile />
           </button>
           <button className="icon-button" onClick={onImportFiles} title="Import files">
-            <Upload size={16} />
+            <VscCloudUpload />
           </button>
           <button className="icon-button" onClick={onImportFolder} title="Import folder">
-            <FolderUp size={16} />
+            <VscNewFolder />
           </button>
           <button className="icon-button danger-button" disabled={!canClear} onClick={onClearWorkspace} title="Clear workspace">
-            <Trash2 size={16} />
+            <VscTrash />
           </button>
         </div>
       </div>
       <label className="search-box file-search">
-        <Search size={15} />
+        <VscSearch className="search-icon" />
         <input value={filter} onChange={event => onFilterChange(event.target.value)} placeholder="Filter files..." />
         <span className="kbd-hint">⌘ K</span>
       </label>
@@ -99,9 +121,9 @@ function FileTreeNode({
     return (
       <div className="tree-group">
         <button className="tree-row tree-directory" onClick={() => setOpen(prev => !prev)}>
-          <ChevronRight className={open ? 'chevron open' : 'chevron'} size={14} />
-          {open ? <FolderOpen size={16} /> : <Folder size={16} />}
-          <span>{node.name}</span>
+          <VscChevronRight className={open ? 'chevron open' : 'chevron'} />
+          <FolderIcon name={node.name} open={open} />
+          <span className="tree-label">{node.name}</span>
         </button>
         {open && <div className="tree-children">
           {(node.children ?? []).map(child => (
@@ -114,13 +136,137 @@ function FileTreeNode({
   return (
     <div className={selectedFile === node.path ? 'tree-row-wrap selected' : 'tree-row-wrap'}>
       <button className="tree-row tree-file" onClick={() => onOpen(node.path)}>
-        <FileCode2 size={14} />
-        <span className="file-badge">{fileBadge(node.path)}</span>
-        <span>{node.name}</span>
+        <FileIcon path={node.path} />
+        <span className="tree-label tree-file-name">{node.name}</span>
       </button>
       <button className="tree-row-action" onClick={() => onDelete(node.path)} title={`Delete ${node.name}`}>
-        <Trash2 size={14} />
+        <VscTrash />
       </button>
     </div>
   )
 }
+
+function FolderIcon({ name, open }: { name: string; open: boolean }) {
+  const Icon = open ? VscFolderOpened : VscFolder
+  return <Icon className={`tree-icon folder-icon ${folderIconClass(name)}`} aria-hidden="true" />
+}
+
+function FileIcon({ path }: { path: string }) {
+  const { Icon, className } = fileIcon(path)
+  return <Icon className={`tree-icon ${className}`} aria-hidden="true" />
+}
+
+function fileIcon(path: string): { Icon: IconType; className: string } {
+  const name = fileName(path)
+  const ext = fileExtension(name)
+
+  if (name === '.gitignore' || name === '.gitattributes') return { Icon: SiGit, className: 'file-icon-git' }
+  if (name.startsWith('.env')) return { Icon: VscSettingsGear, className: 'file-icon-env' }
+  if (name === 'package.json') return { Icon: SiNpm, className: 'file-icon-npm' }
+  if (name === 'pnpm-lock.yaml' || name === 'pnpm-workspace.yaml') return { Icon: SiPnpm, className: 'file-icon-pnpm' }
+  if (name.startsWith('vite.config.')) return { Icon: SiVite, className: 'file-icon-vite' }
+  if (name.startsWith('vitest.config.')) return { Icon: SiVitest, className: 'file-icon-vitest' }
+  if (name.startsWith('tsconfig')) return { Icon: SiTypescript, className: 'file-icon-typescript' }
+
+  switch (ext) {
+    case 'vue':
+      return { Icon: SiVuedotjs, className: 'file-icon-vue' }
+    case 'ts':
+    case 'tsx':
+      return { Icon: SiTypescript, className: 'file-icon-typescript' }
+    case 'js':
+    case 'jsx':
+    case 'mjs':
+    case 'cjs':
+      return { Icon: SiJavascript, className: 'file-icon-javascript' }
+    case 'json':
+      return { Icon: SiJson, className: 'file-icon-json' }
+    case 'html':
+    case 'htm':
+      return { Icon: SiHtml5, className: 'file-icon-html' }
+    case 'css':
+      return { Icon: SiCss, className: 'file-icon-css' }
+    case 'md':
+    case 'mdx':
+      return { Icon: SiMarkdown, className: 'file-icon-markdown' }
+    case 'yaml':
+    case 'yml':
+      return { Icon: SiYaml, className: 'file-icon-yaml' }
+    case 'pdf':
+      return { Icon: VscFilePdf, className: 'file-icon-pdf' }
+    case 'png':
+    case 'jpg':
+    case 'jpeg':
+    case 'gif':
+    case 'webp':
+    case 'svg':
+      return { Icon: VscFileMedia, className: 'file-icon-media' }
+    case 'zip':
+    case 'gz':
+    case 'tgz':
+    case 'rar':
+    case '7z':
+      return { Icon: VscFileZip, className: 'file-icon-archive' }
+    case 'wasm':
+    case 'bin':
+      return { Icon: VscFileBinary, className: 'file-icon-binary' }
+    case 'txt':
+      return { Icon: VscSymbolFile, className: 'file-icon-text' }
+    default:
+      return codeLikeExtensions.has(ext)
+        ? { Icon: VscFileCode, className: 'file-icon-code' }
+        : { Icon: VscFile, className: 'file-icon-default' }
+  }
+}
+
+function fileName(path: string): string {
+  return path.split('/').filter(Boolean).at(-1)?.toLowerCase() ?? path.toLowerCase()
+}
+
+function fileExtension(name: string): string {
+  const index = name.lastIndexOf('.')
+  return index <= 0 ? '' : name.slice(index + 1)
+}
+
+function folderIconClass(name: string): string {
+  switch (name.toLowerCase()) {
+    case 'src':
+    case 'source':
+      return 'folder-icon-source'
+    case 'components':
+    case 'ui':
+      return 'folder-icon-ui'
+    case 'apps':
+      return 'folder-icon-app'
+    case 'packages':
+      return 'folder-icon-package'
+    case 'dist':
+    case 'build':
+      return 'folder-icon-build'
+    case 'node_modules':
+      return 'folder-icon-node'
+    case 'test':
+    case 'tests':
+    case '__tests__':
+      return 'folder-icon-test'
+    case 'logs':
+      return 'folder-icon-log'
+    default:
+      return 'folder-icon-default'
+  }
+}
+
+const codeLikeExtensions = new Set([
+  'c',
+  'cpp',
+  'cs',
+  'go',
+  'java',
+  'kt',
+  'php',
+  'py',
+  'rb',
+  'rs',
+  'sh',
+  'sql',
+])
