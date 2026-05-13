@@ -1245,11 +1245,13 @@ button:disabled {
 .empty-editor {
   flex: 1;
   min-height: 0;
-  display: grid;
-  place-content: center;
-  gap: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   color: #7a877f;
   background: #ffffff;
+  white-space: nowrap;
 }
 
 .editor-statusbar {

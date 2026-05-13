@@ -75,6 +75,8 @@ export function Composer({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const latestAtMatchRef = useRef<AtMentionMatch | undefined>(undefined)
   const latestCommandMatchRef = useRef<CommandMatch | undefined>(undefined)
+  const dismissedAtTriggerRef = useRef<{ start: number; query: string } | undefined>(undefined)
+  const dismissedCommandTriggerRef = useRef<{ start: number; query: string } | undefined>(undefined)
   const [activeIndex, setActiveIndex] = useState(0)
   const commandMenuOpen = commandQuery !== undefined
   const atMenuOpen = atQuery !== undefined && !commandMenuOpen
@@ -85,19 +87,46 @@ export function Composer({
     setActiveIndex(0)
   }, [atQuery, commandQuery])
 
+  useEffect(() => {
+    clearDismissedTriggerIfRemoved(prompt)
+  }, [prompt])
+
   function syncMenus(value = prompt) {
     const cursor = textareaRef.current?.selectionStart ?? value.length
+    clearDismissedTriggerIfRemoved(value)
     const commandMatch = findCommandMatch(value, cursor)
     latestCommandMatchRef.current = commandMatch
-    onCommandQueryChange(commandMatch)
     if (commandMatch) {
       latestAtMatchRef.current = undefined
       onAtQueryChange(undefined)
+      onCommandQueryChange(isDismissedCommandMatch(commandMatch) ? undefined : commandMatch)
       return
     }
+    onCommandQueryChange(undefined)
     const atMatch = findAtMention(value, cursor)
     latestAtMatchRef.current = atMatch
-    onAtQueryChange(atMatch)
+    onAtQueryChange(atMatch && !isDismissedAtMatch(atMatch) ? atMatch : undefined)
+  }
+
+  function clearDismissedTriggerIfRemoved(value: string) {
+    const dismissedCommand = dismissedCommandTriggerRef.current
+    if (dismissedCommand && value[dismissedCommand.start] !== '/') {
+      dismissedCommandTriggerRef.current = undefined
+    }
+    const dismissedAt = dismissedAtTriggerRef.current
+    if (dismissedAt && value[dismissedAt.start] !== '@') {
+      dismissedAtTriggerRef.current = undefined
+    }
+  }
+
+  function isDismissedCommandMatch(match: CommandMatch) {
+    const dismissed = dismissedCommandTriggerRef.current
+    return Boolean(dismissed && dismissed.start === match.start && match.query.startsWith(dismissed.query))
+  }
+
+  function isDismissedAtMatch(match: AtMentionMatch) {
+    const dismissed = dismissedAtTriggerRef.current
+    return Boolean(dismissed && dismissed.start === match.start && match.query.startsWith(dismissed.query))
   }
 
   function selectAtSuggestion(suggestion: AtSuggestion) {
@@ -105,6 +134,7 @@ export function Composer({
     if (!match) return
     onSelectAtSuggestion(suggestion, match)
     latestAtMatchRef.current = undefined
+    dismissedAtTriggerRef.current = undefined
     onAtQueryChange(undefined)
     requestAnimationFrame(() => textareaRef.current?.focus())
   }
@@ -114,6 +144,7 @@ export function Composer({
     if (!match || suggestion.disabled) return
     onSelectCommandSuggestion(suggestion, match)
     latestCommandMatchRef.current = undefined
+    dismissedCommandTriggerRef.current = undefined
     onCommandQueryChange(undefined)
     requestAnimationFrame(() => textareaRef.current?.focus())
   }
@@ -157,6 +188,18 @@ export function Composer({
               }
               if (event.key === 'Escape') {
                 event.preventDefault()
+                if (atMenuOpen && latestAtMatchRef.current) {
+                  dismissedAtTriggerRef.current = {
+                    start: latestAtMatchRef.current.start,
+                    query: latestAtMatchRef.current.query,
+                  }
+                }
+                if (commandMenuOpen && latestCommandMatchRef.current) {
+                  dismissedCommandTriggerRef.current = {
+                    start: latestCommandMatchRef.current.start,
+                    query: latestCommandMatchRef.current.query,
+                  }
+                }
                 latestAtMatchRef.current = undefined
                 latestCommandMatchRef.current = undefined
                 onAtQueryChange(undefined)
@@ -168,17 +211,17 @@ export function Composer({
                 selectAtSuggestion(atSuggestions[activeIndex])
                 return
               }
-            if (event.key === 'Enter' && commandMenuOpen && visibleCommandSuggestions[activeIndex]) {
-              event.preventDefault()
-              selectCommandSuggestion(visibleCommandSuggestions[activeIndex])
-              return
-            }
-            if (event.key === 'Tab' && commandMenuOpen) {
-              event.preventDefault()
-              const suggestion = visibleCommandSuggestions[activeIndex]
-              if (suggestion) selectCommandSuggestion(suggestion)
-              else onCompleteCommand()
-              return
+              if (event.key === 'Enter' && commandMenuOpen && visibleCommandSuggestions[activeIndex]) {
+                event.preventDefault()
+                selectCommandSuggestion(visibleCommandSuggestions[activeIndex])
+                return
+              }
+              if (event.key === 'Tab' && commandMenuOpen) {
+                event.preventDefault()
+                const suggestion = visibleCommandSuggestions[activeIndex]
+                if (suggestion) selectCommandSuggestion(suggestion)
+                else onCompleteCommand()
+                return
               }
             }
             if (event.key === 'Tab' && commandCompletion) {
