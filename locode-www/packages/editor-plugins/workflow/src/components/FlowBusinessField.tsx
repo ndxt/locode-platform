@@ -20,6 +20,7 @@ export interface FlowBusinessFieldProps {
   source: FlowBusinessSource;
   value: unknown;
   disabled?: boolean | undefined;
+  readOnly?: boolean | undefined;
   required?: boolean | undefined;
   error?: string | undefined;
   onChange: (value: string) => void;
@@ -132,6 +133,7 @@ export function FlowBusinessField({
   source,
   value,
   disabled,
+  readOnly,
   required,
   error,
   onChange,
@@ -150,6 +152,7 @@ export function FlowBusinessField({
       label={label}
       value={value}
       disabled={disabled}
+      readOnly={readOnly}
       options={businessOptions}
       required={required}
       error={error}

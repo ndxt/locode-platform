@@ -14,12 +14,14 @@ export const FLOW_NOTICE_TYPE_OPTIONS: FlowMessageNoticeOption[] = [
 export interface FlowMessageFieldProps {
   values: Record<string, unknown>;
   disabled?: boolean | undefined;
+  readOnly?: boolean | undefined;
   onChange: (patch: Record<string, unknown>) => void;
 }
 
 export function FlowMessageField({
   values,
   disabled,
+  readOnly,
   onChange,
 }: FlowMessageFieldProps) {
   return (
@@ -28,6 +30,7 @@ export function FlowMessageField({
         label="消息通知"
         value={values.noticeType}
         disabled={disabled}
+        readOnly={readOnly}
         options={FLOW_NOTICE_TYPE_OPTIONS}
         onChange={(value) => onChange({ noticeType: value })}
       />
@@ -35,12 +38,14 @@ export function FlowMessageField({
         label="接收人"
         value={values.noticeUserExp}
         disabled={disabled}
+        readOnly={readOnly}
         onChange={(value) => onChange({ noticeUserExp: value })}
       />
       <Field
         label="消息模板"
         value={values.noticeMessage}
         disabled={disabled}
+        readOnly={readOnly}
         textarea
         onChange={(value) => onChange({ noticeMessage: value })}
       />

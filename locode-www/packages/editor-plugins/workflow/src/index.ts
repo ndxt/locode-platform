@@ -12,11 +12,12 @@ export type {
   FlowHostRoleTypePayload,
   FlowHostAdapter,
 } from './flow-host-adapter';
-export { FlowEditor } from './components/FlowEditor';
-export { FlowContextPanel } from './components/FlowContextPanel';
+export { FlowEditor } from './flow/FlowEditor';
+export { InstanceEditor } from './instance/InstanceEditor';
+export { FlowContextPanel } from './flow/FlowContextPanel';
 export { useFlowHostAdapter } from './hooks/useFlowHostAdapter';
-export { FlowNodePanel } from './components/FlowNodePanel';
-export { FlowOutlinePanel } from './components/FlowOutlinePanel';
+export { FlowNodePanel } from './flow/FlowNodePanel';
+export { FlowOutlinePanel } from './flow/FlowOutlinePanel';
 export {
   createDefaultFlowDocument,
   flowDocumentToGraph,
@@ -35,8 +36,8 @@ export type {
   BackendFlowTrans,
   BackendFlowAttrs,
 } from './flow-backend-format';
-export { validateFlowDocumentNode, validateFlowNodeProperties } from './flow-validation';
-export type { FlowValidationIssue } from './flow-validation';
+export { validateFlowDocumentNode, validateFlowNodeProperties } from './flow/flow-validation';
+export type { FlowValidationIssue } from './flow/flow-validation';
 export type {
   FlowCanvasEdge,
   FlowCanvasNode,
@@ -48,6 +49,9 @@ export type {
   FlowInstanceNodeProgressPayload,
   FlowInstanceNodeProgressResult,
   FlowInstanceNodeRecord,
+  FlowInstanceNodeRuntime,
+  FlowInstanceEdgeRuntime,
+  FlowInstanceNodeState,
   FlowOrganize,
   FlowRole,
   FlowStage,

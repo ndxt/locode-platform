@@ -15,14 +15,13 @@ import '@xyflow/react/dist/style.css';
 import { CanvasToolRail, CanvasZoomHud, type CanvasToolMode } from '@shenbi/editor-ui';
 import type { CanvasRendererHostRuntime } from '@shenbi/editor-plugin-api';
 import { createFlowCanvasNode } from '../flow-document';
-import { buildFlowMinimapModel } from '../flow-minimap';
+import { buildFlowMinimapModel } from './flow-minimap';
 import {
   buildFlowPaletteAssets,
   hasFlowNodeDragPayload,
   readFlowNodeDragPayload,
 } from '../palette';
-import type { FlowCanvasEdge, FlowCanvasNode, FlowEditorMode, FlowNodeType, FlowViewport } from '../types';
-import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
+import type { FlowCanvasEdge, FlowCanvasNode, FlowNodeType, FlowViewport } from '../types';
 import {
   FlowCanvasProvider,
   type FlowCanvasCallbacks,
@@ -252,7 +251,6 @@ export interface FlowCanvasProps {
   nodes: FlowCanvasNode[];
   edges: FlowCanvasEdge[];
   readOnly?: boolean | undefined;
-  mode?: FlowEditorMode | undefined;
   focusNodeRequest?: { nodeId: string; token: number } | undefined;
   selectedElement:
     | { kind: 'node'; id: string }
@@ -268,14 +266,12 @@ export interface FlowCanvasProps {
   onSelectElement: (
     selection: { kind: 'node'; id: string } | { kind: 'edge'; id: string } | { kind: 'document' },
   ) => void;
-  onNodeProgressOpen?: ((node: FlowCanvasNode) => void) | undefined;
 }
 
 function FlowCanvasInner({
   nodes,
   edges,
   readOnly,
-  mode = 'definition',
   focusNodeRequest,
   selectedElement,
   initialViewport,
@@ -286,7 +282,6 @@ function FlowCanvasInner({
   onEdgesChange,
   onGraphChange,
   onSelectElement,
-  onNodeProgressOpen,
 }: FlowCanvasProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const instanceRef = useRef<ReactFlowInstance<FlowCanvasNode, FlowCanvasEdge> | null>(null);
@@ -313,7 +308,6 @@ function FlowCanvasInner({
   const setActiveTool = onActiveCanvasToolChange ?? setLocalActiveTool;
   const effectivePan = isSpacePressed || activeTool === 'pan';
   const flowAssetGroups = useMemo(() => buildFlowPaletteAssets(), []);
-  const isInstanceMode = mode !== 'definition';
 
   useEffect(() => {
     nodesRef.current = nodes;
@@ -771,33 +765,17 @@ function FlowCanvasInner({
           ({
             ...edge,
             selected: selectedElement.kind === 'edge' && selectedElement.id === edge.id,
-            style: {
-              ...(edge.style ?? {}),
-              ...(edge.data?.instance?.state === 'executed'
-                ? { stroke: '#111827', strokeWidth: 2 }
-                : isInstanceMode
-                  ? { stroke: '#cbd5e1', strokeWidth: 1.5 }
-                  : {}),
-            },
           }) as FlowCanvasEdge,
       ),
-    [edges, isInstanceMode, selectedElement],
+    [edges, selectedElement],
   );
 
   const handleNodeClick = useCallback(
     (node: FlowCanvasNode) => {
       setContextMenu(null);
       onSelectElement({ kind: 'node', id: node.id });
-      if (!isInstanceMode || !node.data.instance?.progressEnabled) {
-        return;
-      }
-      const definition = FLOW_NODE_DEFINITION_BY_TYPE[node.data.nodeType];
-      if (node.data.nodeType === 'start' || node.data.nodeType === 'end' || definition.group === 'route') {
-        return;
-      }
-      onNodeProgressOpen?.(node);
     },
-    [isInstanceMode, onNodeProgressOpen, onSelectElement],
+    [onSelectElement],
   );
 
   const handleZoomIn = useCallback(() => {

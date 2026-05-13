@@ -4,11 +4,11 @@ import { SetterPanel } from '@shenbi/editor-plugin-setter';
 import type { SchemaNode } from '@shenbi/schema';
 import { FileSliders, Shield } from 'lucide-react';
 import { useFlowInspectorState, usePublishedFlowDocument } from '../flow-store';
-import { Field } from './FlowFields';
-import { FlowBusinessOptionsProvider } from './FlowBusinessField';
+import { Field } from '../components/FlowFields';
+import { FlowBusinessOptionsProvider } from '../components/FlowBusinessField';
 import { FlowConfigPanel } from './FlowConfigPanel';
-import { FlowRoleOptionsProvider } from './FlowRoleField';
-import { FlowDeadlineField } from './FlowDeadlineField';
+import { FlowRoleOptionsProvider } from '../components/FlowRoleField';
+import { FlowDeadlineField } from '../components/FlowDeadlineField';
 
 function toComponentName(type: string) {
   return `Workflow.${type.slice(0, 1).toUpperCase()}${type.slice(1)}`;
@@ -82,12 +82,14 @@ function FlowInspectorPropsContent({
           label="标签"
           value={attrs.flowTag}
           placeholder="多个标签用逗号分隔"
+          readOnly={inspectorState.readOnly}
           onChange={(value) => patchAttrs({ flowTag: value })}
         />
         <Field
           label="流程描述"
           value={attrs.flowDesc}
           textarea
+          readOnly={inspectorState.readOnly}
           onChange={(value) => patchAttrs({ flowDesc: value })}
         />
       </div>
@@ -95,6 +97,7 @@ function FlowInspectorPropsContent({
         <div className="flow-inspector__section-title">时间约束</div>
         <FlowDeadlineField
           values={attrs}
+          readOnly={inspectorState.readOnly}
           required={false}
           warningVisibility="always"
           onChange={patchAttrs}

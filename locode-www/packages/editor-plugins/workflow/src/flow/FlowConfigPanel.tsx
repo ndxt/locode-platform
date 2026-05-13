@@ -15,14 +15,14 @@ import {
   UserRoundCheck,
   X,
 } from 'lucide-react';
-import { validateFlowNodeProperties, type FlowValidationIssue } from '../flow-validation';
+import { validateFlowNodeProperties, type FlowValidationIssue } from './flow-validation';
 import type { FlowCanvasEdge, FlowCanvasNode, FlowDocumentSchema, FlowNodeType } from '../types';
 import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
-import { Field, SelectField, SuggestField } from './FlowFields';
-import { FlowBusinessField } from './FlowBusinessField';
-import { FlowRoleField } from './FlowRoleField';
-import { FlowDeadlineField } from './FlowDeadlineField';
-import { FlowMessageField } from './FlowMessageField';
+import { Field, SelectField, SuggestField } from '../components/FlowFields';
+import { FlowBusinessField } from '../components/FlowBusinessField';
+import { FlowRoleField } from '../components/FlowRoleField';
+import { FlowDeadlineField } from '../components/FlowDeadlineField';
+import { FlowMessageField } from '../components/FlowMessageField';
 
 interface FlowConfigPanelProps {
   selectedNode?: FlowCanvasNode | undefined;
@@ -231,7 +231,7 @@ export function FlowConfigPanel({
   onClose,
   variant = 'floating',
 }: FlowConfigPanelProps) {
-  const disabled = Boolean(readOnly);
+  const isReadOnly = Boolean(readOnly);
 
   if (selectedNode) {
     const nodeType = selectedNode.data.nodeType;
@@ -275,20 +275,20 @@ export function FlowConfigPanel({
           <Field
             label="节点名称"
             value={properties.nodeName}
-            disabled={disabled}
+            readOnly={isReadOnly}
             onChange={(value) => patchNode({ nodeName: value, label: value || definition.label })}
           />
           <Field
             label="节点代码"
             value={properties.nodeCode}
-            disabled={disabled}
+            readOnly={isReadOnly}
             placeholder="留空时运行时生成"
             onChange={(value) => patchNode({ nodeCode: value })}
           />
           <Field
             label="节点描述"
             value={properties.nodeDesc}
-            disabled={disabled}
+            readOnly={isReadOnly}
             textarea
             onChange={(value) => patchNode({ nodeDesc: value })}
           />
@@ -299,7 +299,7 @@ export function FlowConfigPanel({
             <FlowBusinessField
               source="page"
               value={properties.optCode}
-              disabled={disabled}
+              readOnly={isReadOnly}
               error={fieldError('optCode')}
               onChange={(value) => patchNode({ optCode: value })}
             />
@@ -307,7 +307,7 @@ export function FlowConfigPanel({
               <Field
                 label="操作参数"
                 value={properties.optParam}
-                disabled={disabled}
+                readOnly={isReadOnly}
                 textarea
                 onChange={(value) => patchNode({ optParam: value })}
               />
@@ -315,7 +315,7 @@ export function FlowConfigPanel({
             <SuggestField
               label="所属机构"
               value={properties.unitExp}
-              disabled={disabled}
+              readOnly={isReadOnly}
               options={unitExpOptions}
               placeholder="输入或选择表达式"
               onChange={(value) => patchNode({ unitExp: value })}
@@ -323,7 +323,7 @@ export function FlowConfigPanel({
             <SelectField
               label="分配方式"
               value={properties.optRunType}
-              disabled={disabled}
+              readOnly={isReadOnly}
               options={OPT_RUN_TYPE_OPTIONS}
               required
               error={fieldError('optRunType')}
@@ -340,7 +340,7 @@ export function FlowConfigPanel({
                 roleType={String(properties.roleType ?? '')}
                 roleCode={String(properties.roleCode ?? '')}
                 powerExp={String(properties.powerExp ?? '')}
-                disabled={disabled}
+                readOnly={isReadOnly}
                 roleTypeMode={optRunType === 'B' ? 'post-duty-only' : 'all'}
                 fieldError={fieldError}
                 onChange={(newRoleType, newRoleCode) =>
@@ -352,7 +352,7 @@ export function FlowConfigPanel({
             <SelectField
               label="流程阶段"
               value={properties.stageCode}
-              disabled={disabled}
+              readOnly={isReadOnly}
               options={flowStageOptions}
               onChange={(value) => patchNode({ stageCode: value })}
             />
@@ -364,7 +364,7 @@ export function FlowConfigPanel({
             <SelectField
               label="运行方式"
               value={properties.autoRunType}
-              disabled={disabled}
+              readOnly={isReadOnly}
               options={AUTO_RUN_TYPE_OPTIONS}
               required
               error={fieldError('autoRunType')}
@@ -374,7 +374,7 @@ export function FlowConfigPanel({
               <Field
                 label="脚本"
                 value={properties.optParam}
-                disabled={disabled}
+                readOnly={isReadOnly}
                 textarea
                 required
                 error={fieldError('optParam')}
@@ -385,7 +385,7 @@ export function FlowConfigPanel({
               <Field
                 label="消息代码"
                 value={properties.messageCode}
-                disabled={disabled}
+                readOnly={isReadOnly}
                 required
                 error={fieldError('messageCode')}
                 onChange={(value) => patchNode({ messageCode: value })}
@@ -395,7 +395,7 @@ export function FlowConfigPanel({
               <FlowBusinessField
                 source="api"
                 value={properties.optCode}
-                disabled={disabled}
+                readOnly={isReadOnly}
                 required
                 error={fieldError('optCode')}
                 onChange={(value) => patchNode({ optCode: value })}
@@ -405,7 +405,7 @@ export function FlowConfigPanel({
               <Field
                 label="业务 Bean"
                 value={properties.optBean}
-                disabled={disabled}
+                readOnly={isReadOnly}
                 required
                 error={fieldError('optBean')}
                 onChange={(value) => patchNode({ optBean: value })}
@@ -418,7 +418,7 @@ export function FlowConfigPanel({
               <Field
                 label="操作参数"
                 value={properties.optParam}
-                disabled={disabled}
+                readOnly={isReadOnly}
                 textarea
                 required
                 error={fieldError('optParam')}
@@ -428,7 +428,7 @@ export function FlowConfigPanel({
             <SelectField
               label="流程阶段"
               value={properties.stageCode}
-              disabled={disabled}
+              readOnly={isReadOnly}
               options={flowStageOptions}
               onChange={(value) => patchNode({ stageCode: value })}
             />
@@ -440,7 +440,7 @@ export function FlowConfigPanel({
             <SelectField
               label="同步方式"
               value={properties.nodeSyncType}
-              disabled={disabled}
+              readOnly={isReadOnly}
               options={SYNC_TYPE_OPTIONS}
               required
               error={fieldError('nodeSyncType')}
@@ -450,7 +450,7 @@ export function FlowConfigPanel({
               <Field
                 label="同步时间"
                 value={properties.syncTimeDesc}
-                disabled={disabled}
+                readOnly={isReadOnly}
                 required
                 error={fieldError('syncTimeDesc')}
                 onChange={(value) => patchNode({ syncTimeDesc: value })}
@@ -460,7 +460,7 @@ export function FlowConfigPanel({
               <Field
                 label="消息代码"
                 value={properties.messageCode}
-                disabled={disabled}
+                readOnly={isReadOnly}
                 required
                 error={fieldError('messageCode')}
                 onChange={(value) => patchNode({ messageCode: value })}
@@ -470,7 +470,7 @@ export function FlowConfigPanel({
               <Field
                 label="操作参数"
                 value={properties.optParam}
-                disabled={disabled}
+                readOnly={isReadOnly}
                 textarea
                 required
                 error={fieldError('optParam')}
@@ -486,7 +486,7 @@ export function FlowConfigPanel({
               label="子流程"
               source="flow"
               value={properties.subFlowCode}
-              disabled={disabled}
+              readOnly={isReadOnly}
               required
               error={fieldError('subFlowCode')}
               onChange={(value) => patchNode({ subFlowCode: value })}
@@ -495,7 +495,7 @@ export function FlowConfigPanel({
               <Field
                 label="操作参数"
                 value={properties.optParam}
-                disabled={disabled}
+                readOnly={isReadOnly}
                 textarea
                 required
                 error={fieldError('optParam')}
@@ -505,7 +505,7 @@ export function FlowConfigPanel({
             <SelectField
               label="流程阶段"
               value={properties.stageCode}
-              disabled={disabled}
+              readOnly={isReadOnly}
               options={flowStageOptions}
               onChange={(value) => patchNode({ stageCode: value })}
             />
@@ -519,7 +519,7 @@ export function FlowConfigPanel({
                 <SelectField
                   label="汇聚条件"
                   value={properties.convergeType}
-                  disabled={disabled}
+                  readOnly={isReadOnly}
                   options={CONVERGE_TYPE_OPTIONS}
                   required
                   error={fieldError('convergeType')}
@@ -529,7 +529,7 @@ export function FlowConfigPanel({
                   <Field
                     label="汇聚参数 X"
                     value={properties.convergeParam}
-                    disabled={disabled}
+                    readOnly={isReadOnly}
                     required
                     error={fieldError('convergeParam')}
                     onChange={(value) => patchNode({ convergeParam: value })}
@@ -542,7 +542,7 @@ export function FlowConfigPanel({
                 <SelectField
                   label="多实例类别"
                   value={properties.multiInstType}
-                  disabled={disabled}
+                  readOnly={isReadOnly}
                   options={MULTI_INST_TYPE_OPTIONS}
                   required
                   error={fieldError('multiInstType')}
@@ -552,7 +552,7 @@ export function FlowConfigPanel({
                   <SuggestField
                     label="所属机构"
                     value={properties.unitExp}
-                    disabled={disabled}
+                    readOnly={isReadOnly}
                     options={unitExpOptions}
                     placeholder="输入或选择表达式"
                     required
@@ -566,7 +566,7 @@ export function FlowConfigPanel({
                       roleType={String(properties.roleType ?? '')}
                       roleCode={String(properties.roleCode ?? '')}
                       powerExp={String(properties.powerExp ?? '')}
-                      disabled={disabled}
+                      readOnly={isReadOnly}
                       fieldError={fieldError}
                       onChange={(newRoleType, newRoleCode) =>
                         patchNode({ roleType: newRoleType, roleCode: newRoleCode, powerExp: '' })
@@ -579,7 +579,7 @@ export function FlowConfigPanel({
                   <Field
                     label="变量输入"
                     value={properties.optParam}
-                    disabled={disabled}
+                    readOnly={isReadOnly}
                     textarea
                     required
                     error={fieldError('optParam')}
@@ -595,7 +595,7 @@ export function FlowConfigPanel({
           <Section title="时间约束">
             <FlowDeadlineField
               values={properties}
-              disabled={disabled}
+              readOnly={isReadOnly}
               showLimitType
               showInherit
               fieldError={fieldError}
@@ -608,7 +608,7 @@ export function FlowConfigPanel({
           <Section title="消息设置">
             <FlowMessageField
               values={properties}
-              disabled={disabled}
+              readOnly={isReadOnly}
               onChange={patchNode}
             />
           </Section>
@@ -649,14 +649,14 @@ export function FlowConfigPanel({
           <Field
             label="流转名称"
             value={properties.transName}
-            disabled={disabled}
+            readOnly={isReadOnly}
             onChange={(value) => patchEdge({ transName: value })}
           />
           {shouldShowCondition ? (
             <Field
               label="条件表达式"
               value={properties.transCondition}
-              disabled={disabled}
+              readOnly={isReadOnly}
               textarea
               onChange={(value) => patchEdge({ transCondition: value })}
             />
@@ -664,7 +664,7 @@ export function FlowConfigPanel({
           <Field
             label="描述"
             value={properties.transDesc}
-            disabled={disabled}
+            readOnly={isReadOnly}
             textarea
             onChange={(value) => patchEdge({ transDesc: value })}
           />
@@ -673,7 +673,7 @@ export function FlowConfigPanel({
         <Section title="目标节点时间约束">
           <FlowDeadlineField
             values={properties}
-            disabled={disabled}
+            readOnly={isReadOnly}
             showLimitType
             showIgnoreLimitOption
             showExpire={false}

@@ -1,4 +1,4 @@
-import type { FlowDocumentNode, FlowNodeType } from './types';
+import type { FlowDocumentNode, FlowNodeType } from '../types';
 
 export interface FlowValidationIssue {
   field: string;

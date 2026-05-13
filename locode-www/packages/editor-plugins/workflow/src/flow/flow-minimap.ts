@@ -1,5 +1,5 @@
 import type { MinimapBounds, MinimapModel } from '@shenbi/editor-ui';
-import { FLOW_NODE_DEFINITION_BY_TYPE, type FlowCanvasNode } from './types';
+import { FLOW_NODE_DEFINITION_BY_TYPE, type FlowCanvasNode } from '../types';
 
 const DEFAULT_FLOW_NODE_WIDTH = 136;
 const DEFAULT_FLOW_NODE_HEIGHT = 58;

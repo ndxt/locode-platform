@@ -33,7 +33,6 @@ export function FlowEdge({
   });
 
   const hasLabel = typeof label === 'string' && label.trim();
-  const executed = data?.instance?.state === 'executed';
 
   const handleLabelClick = (event: React.MouseEvent) => {
     event.preventDefault();
@@ -51,10 +50,8 @@ export function FlowEdge({
           ...style,
           stroke: selected
             ? 'var(--color-primary, #2563eb)'
-            : executed
-              ? '#111827'
-              : 'var(--color-text-muted, #94a3b8)',
-          strokeWidth: selected || executed ? 2 : 1.5,
+            : 'var(--color-text-muted, #94a3b8)',
+          strokeWidth: selected ? 2 : 1.5,
           transition: 'stroke 0.2s, stroke-width 0.2s',
         }}
       />

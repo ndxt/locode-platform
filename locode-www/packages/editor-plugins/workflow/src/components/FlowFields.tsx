@@ -7,6 +7,7 @@ export interface BaseFieldProps {
   label: string;
   value: unknown;
   disabled?: boolean | undefined;
+  readOnly?: boolean | undefined;
   placeholder?: string | undefined;
   textarea?: boolean | undefined;
   required?: boolean | undefined;
@@ -18,6 +19,7 @@ export interface SelectFieldProps {
   label: string;
   value: unknown;
   disabled?: boolean | undefined;
+  readOnly?: boolean | undefined;
   options: Array<{ value: string; label: string }>;
   error?: string | undefined;
   required?: boolean | undefined;
@@ -29,6 +31,7 @@ export interface SuggestFieldProps {
   label: string;
   value: unknown;
   disabled?: boolean | undefined;
+  readOnly?: boolean | undefined;
   placeholder?: string | undefined;
   options: Array<{ value: string; label: string }>;
   error?: string | undefined;
@@ -40,6 +43,7 @@ export interface SwitchFieldProps {
   label: string;
   value: boolean | undefined;
   disabled?: boolean | undefined;
+  readOnly?: boolean | undefined;
   onChange: (value: boolean) => void;
 }
 
@@ -47,6 +51,7 @@ export function Field({
   label,
   value,
   disabled,
+  readOnly,
   placeholder,
   textarea,
   required,
@@ -66,7 +71,7 @@ export function Field({
   }, [stringValue]);
 
   React.useEffect(() => {
-    if (disabled || isComposingRef.current || draftValue === lastCommittedValueRef.current) {
+    if (disabled || readOnly || isComposingRef.current || draftValue === lastCommittedValueRef.current) {
       return undefined;
     }
     const timer = window.setTimeout(() => {
@@ -74,7 +79,7 @@ export function Field({
       onChange(draftValue);
     }, 180);
     return () => window.clearTimeout(timer);
-  }, [disabled, draftValue, onChange]);
+  }, [disabled, readOnly, draftValue, onChange]);
 
   const flushDraft = React.useCallback(() => {
     if (draftValue === lastCommittedValueRef.current) {
@@ -85,6 +90,21 @@ export function Field({
   }, [draftValue, onChange]);
 
   const controlClassName = `${textarea ? 'flow-config__textarea' : 'flow-config__input'}${error ? ' flow-config__control--invalid' : ''}`;
+
+  if (readOnly) {
+    return (
+      <label className="flow-config__field">
+        <span className="flow-config__field-label">
+          {label}
+          {required ? <span className="flow-config__field-required">*</span> : null}
+        </span>
+        <div className={textarea ? 'flow-config__readonly-textarea' : 'flow-config__readonly'}>
+          {stringValue || '-'}
+        </div>
+      </label>
+    );
+  }
+
   return (
     <label className="flow-config__field">
       <span className="flow-config__field-label">
@@ -135,8 +155,17 @@ export function SwitchField({
   label,
   value,
   disabled,
+  readOnly,
   onChange,
 }: SwitchFieldProps) {
+  if (readOnly) {
+    return (
+      <label className="flow-config__field">
+        <span className="flow-config__field-label">{label}</span>
+        <div className="flow-config__readonly">{value === true ? '开启' : '关闭'}</div>
+      </label>
+    );
+  }
   return (
     <label className="flow-config__field">
       <span className="flow-config__field-label">{label}</span>
@@ -155,6 +184,7 @@ export function SelectField({
   label,
   value,
   disabled,
+  readOnly,
   options,
   error,
   required,
@@ -167,6 +197,19 @@ export function SelectField({
     }
     return [{ value: '', label: `请选择${label}` }, ...options];
   }, [label, options, required, showRequiredEmptyOption]);
+
+  if (readOnly) {
+    const displayValue = resolvedOptions.find((opt) => opt.value === value)?.label || value || '-';
+    return (
+      <label className="flow-config__field">
+        <span className="flow-config__field-label">
+          {label}
+          {required ? <span className="flow-config__field-required">*</span> : null}
+        </span>
+        <div className="flow-config__readonly">{String(displayValue)}</div>
+      </label>
+    );
+  }
 
   return (
     <label className="flow-config__field">
@@ -196,6 +239,7 @@ export function SuggestField({
   label,
   value,
   disabled,
+  readOnly,
   placeholder,
   options,
   error,
@@ -215,7 +259,7 @@ export function SuggestField({
   }, [stringValue]);
 
   React.useEffect(() => {
-    if (disabled || isComposingRef.current || draftValue === lastCommittedValueRef.current) {
+    if (disabled || readOnly || isComposingRef.current || draftValue === lastCommittedValueRef.current) {
       return undefined;
     }
     const timer = window.setTimeout(() => {
@@ -223,7 +267,7 @@ export function SuggestField({
       onChange(draftValue);
     }, 180);
     return () => window.clearTimeout(timer);
-  }, [disabled, draftValue, onChange]);
+  }, [disabled, readOnly, draftValue, onChange]);
 
   const flushDraft = React.useCallback(() => {
     if (draftValue === lastCommittedValueRef.current) {
@@ -232,6 +276,18 @@ export function SuggestField({
     lastCommittedValueRef.current = draftValue;
     onChange(draftValue);
   }, [draftValue, onChange]);
+
+  if (readOnly) {
+    return (
+      <label className="flow-config__field">
+        <span className="flow-config__field-label">
+          {label}
+          {required ? <span className="flow-config__field-required">*</span> : null}
+        </span>
+        <div className="flow-config__readonly">{stringValue || '-'}</div>
+      </label>
+    );
+  }
 
   const menuItems = React.useMemo<NonNullable<MenuProps['items']>>(
     () =>

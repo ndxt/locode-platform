@@ -4,7 +4,7 @@ import type {
   EditorDiagnostic,
   EditorDiagnosticAnchor,
 } from '@shenbi/editor-plugin-api';
-import { isFlowDocumentSchema } from './flow-document';
+import { isFlowDocumentSchema } from '../flow-document';
 import { validateFlowDocumentNode } from './flow-validation';
 
 const FLOW_DIAGNOSTIC_PROVIDER_ID = 'shenbi.flow.validation';

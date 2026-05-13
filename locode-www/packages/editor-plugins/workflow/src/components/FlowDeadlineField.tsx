@@ -40,6 +40,7 @@ export const FLOW_CAN_IGNORE_OPTIONS: FlowTimeConstraintOption[] = [
 export interface FlowDeadlineFieldProps {
   values: Record<string, unknown>;
   disabled?: boolean | undefined;
+  readOnly?: boolean | undefined;
   showLimitType?: boolean | undefined;
   showInherit?: boolean | undefined;
   showExpire?: boolean | undefined;
@@ -58,6 +59,7 @@ function isBlank(value: unknown): boolean {
 export function FlowDeadlineField({
   values,
   disabled,
+  readOnly,
   showLimitType = false,
   showInherit = false,
   showExpire = true,
@@ -93,7 +95,7 @@ export function FlowDeadlineField({
         <SelectField
           label="期限类别"
           value={values.limitType}
-          disabled={disabled}
+          readOnly={readOnly}
           options={
             showIgnoreLimitOption
               ? [...FLOW_IGNORE_LIMIT_TYPE_OPTION, ...FLOW_LIMIT_TYPE_OPTIONS]
@@ -106,7 +108,7 @@ export function FlowDeadlineField({
         <Field
           label="期限设置"
           value={values.timeLimit}
-          disabled={disabled}
+          readOnly={readOnly}
           placeholder="如 3D4H30M"
           required={required}
           error={timeLimitError}
@@ -118,7 +120,7 @@ export function FlowDeadlineField({
           <SelectField
             label="时间继承"
             value={values.inheritType}
-            disabled={disabled}
+            readOnly={readOnly}
             options={FLOW_INHERIT_TYPE_OPTIONS}
             onChange={(value) => onChange({ inheritType: value })}
           />
@@ -126,7 +128,7 @@ export function FlowDeadlineField({
             <Field
               label="继承节点"
               value={values.inheritNodeCode}
-              disabled={disabled}
+              readOnly={readOnly}
               required={required}
               error={inheritNodeCodeError}
               onChange={(value) => onChange({ inheritNodeCode: value })}
@@ -139,7 +141,7 @@ export function FlowDeadlineField({
           <SelectField
             label="逾期处理"
             value={values.expireOpt}
-            disabled={disabled}
+            readOnly={readOnly}
             options={FLOW_EXPIRE_OPTIONS}
             onChange={(value) => onChange({ expireOpt: value })}
           />
@@ -147,7 +149,7 @@ export function FlowDeadlineField({
             <Field
               label="提前预警时间"
               value={values.warningParam}
-              disabled={disabled}
+              readOnly={readOnly}
               placeholder="如 3D4H30M"
               required
               error={warningError}
@@ -159,7 +161,7 @@ export function FlowDeadlineField({
               label="接口 API"
               source="api"
               value={values.expireCallApi}
-              disabled={disabled}
+              readOnly={readOnly}
               required
               error={expireCallApiError}
               onChange={(value) => onChange({ expireCallApi: value })}
@@ -171,7 +173,7 @@ export function FlowDeadlineField({
         <SwitchField
           label="可以忽略运行"
           value={values.canIgnore === true}
-          disabled={disabled}
+          readOnly={readOnly}
           onChange={(value) => onChange({ canIgnore: value })}
         />
       ) : null}

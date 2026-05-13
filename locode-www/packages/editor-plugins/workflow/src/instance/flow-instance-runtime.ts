@@ -1,5 +1,5 @@
-import { backendFormatToFlowDocument } from './flow-backend-format';
-import { flowDocumentToGraph, normalizeFlowDocument } from './flow-document';
+import { backendFormatToFlowDocument } from '../flow-backend-format';
+import { flowDocumentToGraph, normalizeFlowDocument } from '../flow-document';
 import type {
   FlowCanvasEdge,
   FlowCanvasNode,
@@ -10,8 +10,8 @@ import type {
   FlowInstanceNodeRecord,
   FlowInstanceNodeRuntime,
   FlowInstanceNodeState,
-} from './types';
-import { FLOW_NODE_DEFINITION_BY_TYPE } from './types';
+} from '../types';
+import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
 
 interface FlowInstanceGraphView {
   document: FlowDocumentSchema;

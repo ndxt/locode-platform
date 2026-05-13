@@ -3,16 +3,17 @@ import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-pl
 import type { CanvasToolMode } from '@shenbi/editor-ui';
 import { useDiagnosticStore } from '@shenbi/editor-ui';
 import { Network } from 'lucide-react';
-import { FlowContextPanel } from './components/FlowContextPanel';
-import { FlowEditor } from './components/FlowEditor';
+import { FlowEditor } from './flow/FlowEditor';
+import { InstanceEditor } from './instance/InstanceEditor';
 import {
   createFlowInspectorLogicTab,
   createFlowInspectorPropsTab,
-} from './components/FlowInspectorPropsTab';
-import { FlowManagementPanel } from './components/FlowManagementPanel';
-import { FlowNodePanel } from './components/FlowNodePanel';
-import { FlowOutlinePanel } from './components/FlowOutlinePanel';
-import { flowDiagnosticProvider } from './flow-diagnostics';
+} from './flow/FlowInspectorPropsTab';
+import { FlowManagementPanel } from './flow/FlowManagementPanel';
+import { FlowNodePanel } from './flow/FlowNodePanel';
+import { FlowOutlinePanel } from './flow/FlowOutlinePanel';
+import { FlowContextPanel } from './flow/FlowContextPanel';
+import { flowDiagnosticProvider } from './flow/flow-diagnostics';
 import { isFlowDocumentSchema } from './flow-document';
 import type { FlowDocumentSchema, FlowEditorMode } from './types';
 import './styles/flow.css';
@@ -110,15 +111,32 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
             const interaction = context.canvasHost.interaction;
             const content = isFlowDocumentSchema(context.content) ? context.content : undefined;
             const instanceParams = resolveFlowInstanceParams();
+            if (instanceParams.mode === 'definition') {
+              return (
+                <FlowEditor
+                  documentSchema={content as FlowDocumentSchema | undefined}
+                  fileId={context.file.id}
+                  fileName={context.file.name}
+                  pluginContext={context.environment.pluginContext}
+                  renderContext={context}
+                  readOnly={context.surface.readOnly}
+                  activeCanvasTool={interaction.activeTool as CanvasToolMode | undefined}
+                  setActiveCanvasTool={
+                    interaction.setActiveTool as ((mode: CanvasToolMode) => void) | undefined
+                  }
+                  onCanvasRuntimeReady={interaction.onRuntimeReady}
+                  documentContext={context.document}
+                />
+              );
+            }
             return (
-              <FlowEditor
+              <InstanceEditor
                 documentSchema={content as FlowDocumentSchema | undefined}
                 fileId={context.file.id}
                 fileName={context.file.name}
                 pluginContext={context.environment.pluginContext}
                 renderContext={context}
                 readOnly={context.surface.readOnly}
-                mode={instanceParams.mode}
                 flowCode={instanceParams.flowCode}
                 flowInstId={instanceParams.flowInstId}
                 activeCanvasTool={interaction.activeTool as CanvasToolMode | undefined}
