@@ -155,7 +155,6 @@ export function Composer({
         <div className="attachment-strip">
           {attachments.map((attachment, index) => (
             <span className="attachment-chip" key={`${attachment.name ?? attachment.type}_${index}`}>
-              <span className="attachment-source">{attachmentSource(attachment)}</span>
               {attachment.name ?? attachment.type}
               <button onClick={() => onClearAttachment(index)} title="Remove attachment">
                 <X size={12} />
@@ -274,9 +273,7 @@ export function Composer({
                 selectAtSuggestion(suggestion)
               }}
             >
-              <span className="at-kind">{suggestion.type === 'workspace_file' ? 'file' : 'history'}</span>
               <span className="at-label">{suggestion.label}</span>
-              <span className="at-detail">{suggestion.detail}</span>
             </button>
           ))}
         </div>
@@ -363,12 +360,4 @@ function commandIcon(suggestion: CommandSuggestion): LucideIcon {
       if (suggestion.definition.category === 'runtime') return RotateCcw
       return Slash
   }
-}
-
-function attachmentSource(attachment: RuntimeAttachment): string {
-  const source = attachment.metadata?.source
-  if (source === 'workspace') return 'file'
-  if (source === 'history') return 'history'
-  if (source === 'pasted') return 'paste'
-  return 'upload'
 }

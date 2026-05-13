@@ -10,6 +10,13 @@ export interface AtMentionMatch {
 export type AtSuggestion =
   | {
       id: string
+      type: 'current_attachment'
+      label: string
+      detail: string
+      attachment: RuntimeAttachment
+    }
+  | {
+      id: string
       type: 'workspace_file'
       label: string
       detail: string
@@ -40,18 +47,22 @@ export function insertAtMention(text: string, match: AtMentionMatch, label: stri
 export function buildAtSuggestions(input: {
   files: DirEntry[]
   attachments: WebAttachmentRecord[]
+  currentAttachments?: RuntimeAttachment[]
   query: string
   maxResults?: number
 }): AtSuggestion[] {
   const query = input.query.trim().toLowerCase()
   const maxResults = input.maxResults ?? 8
+  const currentAttachmentSuggestions = (input.currentAttachments ?? [])
+    .filter(attachment => matchesQuery([attachment.name, attachment.mimeType, stringValue(attachment.metadata?.source)], query))
+    .map(currentAttachmentToSuggestion)
   const fileSuggestions = input.files
     .filter(file => file.isFile && matchesQuery([file.name, file.path], query))
     .map(fileToSuggestion)
   const attachmentSuggestions = input.attachments
     .filter(record => matchesQuery([record.name, record.summary, record.mimeType], query))
     .map(historyAttachmentToSuggestion)
-  return [...fileSuggestions, ...attachmentSuggestions].slice(0, maxResults)
+  return [...currentAttachmentSuggestions, ...fileSuggestions, ...attachmentSuggestions].slice(0, maxResults)
 }
 
 export function fileToAttachment(file: DirEntry): RuntimeAttachment {
@@ -101,9 +112,24 @@ function historyAttachmentToSuggestion(record: WebAttachmentRecord): AtSuggestio
   }
 }
 
+function currentAttachmentToSuggestion(attachment: RuntimeAttachment, index: number): AtSuggestion {
+  const label = attachment.name ?? attachment.uri ?? `${attachment.type}-${index + 1}`
+  return {
+    id: `current:${index}:${label}`,
+    type: 'current_attachment',
+    label,
+    detail: attachment.mimeType || 'current attachment',
+    attachment,
+  }
+}
+
 function matchesQuery(values: Array<string | undefined>, query: string): boolean {
   if (!query) return true
   return values.some(value => value?.toLowerCase().includes(query))
+}
+
+function stringValue(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined
 }
 
 function inferAttachmentType(name: string): RuntimeAttachment['type'] {

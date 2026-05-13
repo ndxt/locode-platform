@@ -8,6 +8,7 @@ import {
   insertAtMention,
 } from '../apps/web/src/chat/atSuggestions.js'
 import { normalizeModelOptions } from '../apps/web/src/chat/modelOptions.js'
+import type { RuntimeAttachment } from '@local/claude-code-agent-runtime/browser'
 import type { WebAttachmentRecord } from '../packages/web/src/index.js'
 
 describe('web model options', () => {
@@ -90,6 +91,30 @@ describe('web @ suggestions', () => {
     expect(fileToAttachment({ name: 'app.ts', path: '/workspace/src/app.ts', isFile: true, isDirectory: false })).toMatchObject({
       uri: '/workspace/src/app.ts',
       metadata: { source: 'workspace', path: '/workspace/src/app.ts' },
+    })
+  })
+
+  it('includes current composer attachments in @ suggestions', () => {
+    const currentAttachment: RuntimeAttachment = {
+      type: 'document',
+      name: '待办事项跟踪管理系统需求描述.docx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      data: new Uint8Array([1, 2, 3]),
+      metadata: { source: 'uploaded', lastModified: 1 },
+    }
+
+    const suggestions = buildAtSuggestions({
+      files: [],
+      attachments: [],
+      currentAttachments: [currentAttachment],
+      query: '待办',
+    })
+
+    expect(suggestions).toHaveLength(1)
+    expect(suggestions[0]).toMatchObject({
+      type: 'current_attachment',
+      label: '待办事项跟踪管理系统需求描述.docx',
+      attachment: currentAttachment,
     })
   })
 })

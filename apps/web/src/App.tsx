@@ -149,9 +149,10 @@ export function App() {
     ? buildAtSuggestions({
         files: workspaceFiles,
         attachments: attachmentHistory,
+        currentAttachments: attachments,
         query: atMatch.query,
       })
-    : [], [attachmentHistory, atMatch, workspaceFiles])
+    : [], [attachmentHistory, atMatch, attachments, workspaceFiles])
   const commandSuggestions: CommandSuggestion[] = useMemo(() => commandMatch
     ? buildCommandSuggestions(commandMatch.query, running)
     : [], [commandMatch, running])
@@ -416,7 +417,9 @@ export function App() {
 
   function selectAtSuggestion(suggestion: AtSuggestion, match: AtMentionMatch) {
     setPrompt(current => insertAtMention(current, match, suggestion.label))
-    setAttachments(prev => [...prev, suggestion.attachment])
+    setAttachments(prev => prev.some(attachment => sameAttachment(attachment, suggestion.attachment))
+      ? prev
+      : [...prev, suggestion.attachment])
     setAtMatch(undefined)
   }
 
@@ -917,4 +920,28 @@ function readStoredActivePath(): string | undefined {
 function clearAfterMessageIdFromMetadata(metadata?: Record<string, unknown>): string | undefined {
   const value = metadata?.[WEB_UI_CLEAR_AFTER_MESSAGE_ID]
   return typeof value === 'string' && value.length > 0 ? value : undefined
+}
+
+function sameAttachment(left: RuntimeAttachment, right: RuntimeAttachment): boolean {
+  if (left === right) return true
+  return attachmentKey(left) === attachmentKey(right)
+}
+
+function attachmentKey(attachment: RuntimeAttachment): string {
+  const metadata = attachment.metadata ?? {}
+  const source = typeof metadata.source === 'string' ? metadata.source : ''
+  const attachmentId = typeof metadata.attachmentId === 'string' ? metadata.attachmentId : ''
+  const path = typeof metadata.path === 'string' ? metadata.path : ''
+  const lastModified = typeof metadata.lastModified === 'number' ? String(metadata.lastModified) : ''
+  return [
+    attachment.type,
+    attachment.name ?? '',
+    attachment.mimeType ?? '',
+    attachment.uri ?? '',
+    source,
+    attachmentId,
+    path,
+    lastModified,
+    attachment.data?.byteLength ?? '',
+  ].join('\u0000')
 }
