@@ -20,8 +20,10 @@
   "devDependencies": {
     "@local/claude-code-agent-core": "workspace:*",
     "@local/claude-code-agent-runtime": "workspace:*",
+    "@local/claude-code-agent-web": "workspace:*",
     "@types/node": "^22.10.0",
     "@types/turndown": "^5.0.6",
+    "fake-indexeddb": "^6.2.5",
     "lru-cache": "^11.3.6",
     "mammoth": "^1.12.0",
     "pdf-parse": "^2.4.5",

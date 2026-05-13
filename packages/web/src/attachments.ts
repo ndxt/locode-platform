@@ -1,0 +1,410 @@
+import type {
+  AttachmentRecord,
+  RuntimeAttachment,
+  RuntimeAttachmentService,
+  RuntimeContentBlock,
+  RuntimeServiceFactories,
+  WorkspaceAdapter,
+} from '@local/claude-code-agent-runtime/browser'
+import type { ClaudeWebDatabase } from './database.js'
+import { getDefaultClaudeWebDatabase, type WebAttachmentRecord } from './database.js'
+import { sha256Bytes } from './hash.js'
+import { basename, extension } from './path.js'
+
+type PreparedRuntimeAttachments = Awaited<ReturnType<RuntimeAttachmentService['prepare']>>
+
+const DEFAULT_MAX_SINGLE_BYTES = 50 * 1024 * 1024
+const DEFAULT_MAX_TOTAL_BYTES_PER_TURN = 100 * 1024 * 1024
+const DEFAULT_MAX_MODEL_CHARS_PER_ATTACHMENT = 8_000
+const DEFAULT_MAX_MODEL_CHARS_TOTAL = 24_000
+const DEFAULT_INLINE_IMAGE_MAX_BYTES = 1_500_000
+
+export interface IndexedDbAttachmentServiceOptions {
+  db?: ClaudeWebDatabase
+  maxSingleBytes?: number
+  maxTotalBytesPerTurn?: number
+  maxModelCharsPerAttachment?: number
+  maxModelCharsTotal?: number
+  inlineImageMaxBytes?: number
+}
+
+export function createIndexedDbAttachmentServiceFactory(
+  options: IndexedDbAttachmentServiceOptions = {},
+): NonNullable<RuntimeServiceFactories['createAttachmentService']> {
+  return input => new IndexedDbAttachmentService({
+    ...input,
+    db: options.db ?? getDefaultClaudeWebDatabase(),
+    options,
+  })
+}
+
+export async function runtimeAttachmentFromFile(file: File): Promise<RuntimeAttachment> {
+  return {
+    type: file.type.startsWith('image/') ? 'image' : inferAttachmentType(file.name),
+    name: file.name,
+    mimeType: file.type || inferMimeType(file.name, 'file'),
+    data: new Uint8Array(await file.arrayBuffer()),
+    metadata: {
+      lastModified: file.lastModified,
+    },
+  }
+}
+
+class IndexedDbAttachmentService implements RuntimeAttachmentService {
+  private readonly db: ClaudeWebDatabase
+  private readonly options: Required<IndexedDbAttachmentServiceOptions>
+
+  constructor(
+    private readonly input: {
+      sessionId: string
+      cwd: string
+      currentDirectory: string
+      workspace: WorkspaceAdapter
+      db: ClaudeWebDatabase
+      options?: IndexedDbAttachmentServiceOptions
+    },
+  ) {
+    this.db = input.db
+    this.options = {
+      db: input.db,
+      maxSingleBytes: input.options?.maxSingleBytes ?? DEFAULT_MAX_SINGLE_BYTES,
+      maxTotalBytesPerTurn: input.options?.maxTotalBytesPerTurn ?? DEFAULT_MAX_TOTAL_BYTES_PER_TURN,
+      maxModelCharsPerAttachment:
+        input.options?.maxModelCharsPerAttachment ?? DEFAULT_MAX_MODEL_CHARS_PER_ATTACHMENT,
+      maxModelCharsTotal: input.options?.maxModelCharsTotal ?? DEFAULT_MAX_MODEL_CHARS_TOTAL,
+      inlineImageMaxBytes: input.options?.inlineImageMaxBytes ?? DEFAULT_INLINE_IMAGE_MAX_BYTES,
+    }
+  }
+
+  async prepare(
+    text: string,
+    attachments: RuntimeAttachment[] | undefined,
+  ): Promise<PreparedRuntimeAttachments> {
+    if (!attachments?.length) return { text, records: [] }
+
+    let totalBytes = 0
+    let modelChars = 0
+    const records: AttachmentRecord[] = []
+    const blocks: RuntimeContentBlock[] = []
+    const sections: string[] = []
+
+    for (let index = 0; index < attachments.length; index++) {
+      const attachment = attachments[index]
+      const bytes = await this.loadAttachmentBytes(attachment)
+      const name = attachment.name ?? nameFromUri(attachment.uri) ?? `attachment-${index + 1}`
+      const mimeType = attachment.mimeType ?? inferMimeType(name, attachment.type)
+      const overSingleLimit = bytes.byteLength > this.options.maxSingleBytes
+      const overTotalLimit = totalBytes + bytes.byteLength > this.options.maxTotalBytesPerTurn
+      totalBytes += bytes.byteLength
+
+      const processed = overSingleLimit || overTotalLimit
+        ? {
+            text: '',
+            extracted: false,
+            error: overSingleLimit
+              ? `Attachment exceeds maxSingleBytes (${this.options.maxSingleBytes}).`
+              : `Attachment exceeds maxTotalBytesPerTurn (${this.options.maxTotalBytesPerTurn}).`,
+          }
+        : extractAttachmentText(bytes, name, mimeType)
+
+      const record = await this.writeRecord({
+        attachment,
+        bytes,
+        name,
+        mimeType,
+        text: processed.text,
+        textExtracted: processed.extracted,
+        extractionError: processed.error,
+      })
+      records.push(stripRecord(record))
+
+      const section = formatAttachmentForModel(record, this.options.maxModelCharsPerAttachment)
+      const remaining = this.options.maxModelCharsTotal - modelChars
+      if (remaining > 0) {
+        const visible = section.length > remaining
+          ? `${section.slice(0, remaining)}\n[Attachment summaries truncated due to per-turn budget.]`
+          : section
+        modelChars += visible.length
+        sections.push(visible)
+      }
+
+      if (isImageMime(mimeType) && bytes.byteLength <= this.options.inlineImageMaxBytes) {
+        blocks.push({
+          type: 'image',
+          mimeType,
+          data: bytesToBase64(bytes),
+          uri: attachment.uri,
+        })
+      }
+    }
+
+    const attachmentText = sections.length > 0
+      ? `${text}\n\n<attachments>\n${sections.join('\n\n')}\n</attachments>`
+      : text
+    const contentBlocks = blocks.length > 0
+      ? [{ type: 'text' as const, text: attachmentText }, ...blocks]
+      : undefined
+    return { text: attachmentText, contentBlocks, records }
+  }
+
+  async list(): Promise<AttachmentRecord[]> {
+    const records = await this.db.attachments
+      .where('sessionId')
+      .equals(this.input.sessionId)
+      .toArray()
+    return records
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .map(stripRecord)
+  }
+
+  async readText(
+    id: string,
+    options: { offsetLine?: number; limitLines?: number } = {},
+  ): Promise<{ record: AttachmentRecord; content: string; startLine: number; totalLines: number }> {
+    const record = await this.db.attachments.get(id)
+    if (!record || !record.sessions.includes(this.input.sessionId)) {
+      throw new Error(`Attachment not found in this session: ${id}`)
+    }
+    const content = record.text ?? ''
+    const lines = content.split(/\r?\n/)
+    const totalLines = content.length === 0 ? 0 : lines.length
+    const startLine = Math.max(1, options.offsetLine ?? 1)
+    const startIndex = startLine - 1
+    const endIndex = options.limitLines === undefined
+      ? lines.length
+      : startIndex + Math.max(0, options.limitLines)
+    return {
+      record: stripRecord(record),
+      content: content ? lines.slice(startIndex, endIndex).join('\n') : '',
+      startLine,
+      totalLines,
+    }
+  }
+
+  async search(
+    query: string,
+    options: { maxResults?: number } = {},
+  ): Promise<Array<{ record: AttachmentRecord; snippet: string; index: number }>> {
+    const normalized = query.trim().toLowerCase()
+    if (!normalized) return []
+    const maxResults = options.maxResults ?? 20
+    const records = await this.db.attachments
+      .where('sessionId')
+      .equals(this.input.sessionId)
+      .toArray()
+    const out: Array<{ record: AttachmentRecord; snippet: string; index: number }> = []
+    for (const record of records) {
+      const content = record.text ?? ''
+      const haystack = content.toLowerCase()
+      let from = 0
+      while (out.length < maxResults) {
+        const index = haystack.indexOf(normalized, from)
+        if (index === -1) break
+        out.push({ record: stripRecord(record), index, snippet: snippetAt(content, index, normalized.length) })
+        from = index + normalized.length
+      }
+      if (out.length >= maxResults) break
+    }
+    return out
+  }
+
+  private async loadAttachmentBytes(attachment: RuntimeAttachment): Promise<Uint8Array> {
+    if (attachment.data) return attachment.data
+    if (!attachment.uri) throw new Error('Attachment must include data or uri.')
+    if (/^https?:\/\//i.test(attachment.uri)) {
+      throw new Error('URL attachments are not supported here. Use WebFetch for URLs.')
+    }
+    const file = await this.input.workspace.readTextWithMetadata(attachment.uri)
+    if (!file.exists) throw new Error(`Attachment file not found: ${attachment.uri}`)
+    return new TextEncoder().encode(file.content)
+  }
+
+  private async writeRecord(input: {
+    attachment: RuntimeAttachment
+    bytes: Uint8Array
+    name: string
+    mimeType: string
+    text: string
+    textExtracted: boolean
+    extractionError?: string
+  }): Promise<WebAttachmentRecord> {
+    const hash = await sha256Bytes(input.bytes)
+    const now = new Date().toISOString()
+    const id = `att_${hash.replace(/[^A-Za-z0-9]/g, '').slice(0, 20)}_${Math.random().toString(36).slice(2, 8)}`
+    const textPath = input.textExtracted ? `idb://attachments/${id}/text` : undefined
+    const record: WebAttachmentRecord = {
+      id,
+      sessionId: this.input.sessionId,
+      hash,
+      type: input.attachment.type,
+      name: input.name,
+      mimeType: input.mimeType,
+      size: input.bytes.byteLength,
+      createdAt: now,
+      updatedAt: now,
+      sourceUri: input.attachment.uri,
+      blobPath: `idb://attachments/${id}/blob`,
+      textPath,
+      textChars: input.text.length,
+      textExtracted: input.textExtracted,
+      extractionError: input.extractionError,
+      sessions: [this.input.sessionId],
+      summary: summarizeAttachmentText(input.text, input.extractionError),
+      text: input.text,
+      bytes: new Blob([bytesToArrayBuffer(input.bytes)], { type: input.mimeType }),
+    }
+    await this.db.attachments.put(record)
+    return record
+  }
+}
+
+function stripRecord(record: WebAttachmentRecord): AttachmentRecord {
+  const { text: _text, bytes: _bytes, ...rest } = record
+  return rest
+}
+
+function extractAttachmentText(
+  bytes: Uint8Array,
+  name: string,
+  mimeType: string,
+): { text: string; extracted: boolean; error?: string } {
+  if (isTextMime(mimeType) || isTextExtension(name)) {
+    try {
+      return {
+        text: new TextDecoder('utf-8', { fatal: false }).decode(bytes).replace(/\r\n/g, '\n'),
+        extracted: true,
+      }
+    } catch (error) {
+      return {
+        text: '',
+        extracted: false,
+        error: error instanceof Error ? error.message : String(error),
+      }
+    }
+  }
+  if (isImageMime(mimeType)) {
+    return { text: '', extracted: false, error: 'Images are attached as inline content, not extracted text.' }
+  }
+  return { text: '', extracted: false, error: 'Text extraction is not available for this file type in the browser adapter.' }
+}
+
+function formatAttachmentForModel(record: WebAttachmentRecord, maxChars: number): string {
+  const lines = [
+    `<attachment id="${record.id}" name="${escapeXml(record.name)}" type="${record.type}" mime="${record.mimeType ?? ''}" bytes="${record.size}">`,
+  ]
+  if (record.textExtracted && record.text) {
+    const text = record.text.length > maxChars
+      ? `${record.text.slice(0, maxChars)}\n[Attachment truncated due to maxModelCharsPerAttachment.]`
+      : record.text
+    lines.push(text)
+  } else {
+    lines.push(record.extractionError ?? 'No extracted text is available.')
+  }
+  lines.push('</attachment>')
+  return lines.join('\n')
+}
+
+function summarizeAttachmentText(text: string, error?: string): string {
+  if (text.trim()) return text.replace(/\s+/g, ' ').trim().slice(0, 300)
+  return error ?? 'No extracted text.'
+}
+
+function snippetAt(content: string, index: number, length: number): string {
+  const start = Math.max(0, index - 80)
+  const end = Math.min(content.length, index + length + 80)
+  const prefix = start > 0 ? '...' : ''
+  const suffix = end < content.length ? '...' : ''
+  return `${prefix}${content.slice(start, end).replace(/\s+/g, ' ')}${suffix}`
+}
+
+function inferAttachmentType(name: string): RuntimeAttachment['type'] {
+  const ext = extension(name)
+  if (['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.svg'].includes(ext)) return 'image'
+  if (['.pdf', '.docx', '.doc', '.md', '.markdown', '.txt', '.rtf'].includes(ext)) return 'document'
+  return 'file'
+}
+
+function inferMimeType(name: string, type: RuntimeAttachment['type']): string {
+  const ext = extension(name)
+  const known: Record<string, string> = {
+    '.css': 'text/css',
+    '.csv': 'text/csv',
+    '.gif': 'image/gif',
+    '.html': 'text/html',
+    '.jpeg': 'image/jpeg',
+    '.jpg': 'image/jpeg',
+    '.js': 'text/javascript',
+    '.json': 'application/json',
+    '.md': 'text/markdown',
+    '.pdf': 'application/pdf',
+    '.png': 'image/png',
+    '.svg': 'image/svg+xml',
+    '.ts': 'text/typescript',
+    '.tsx': 'text/tsx',
+    '.txt': 'text/plain',
+    '.webp': 'image/webp',
+    '.yaml': 'text/yaml',
+    '.yml': 'text/yaml',
+  }
+  return known[ext] ?? (type === 'image' ? 'image/*' : 'application/octet-stream')
+}
+
+function isTextMime(mimeType: string): boolean {
+  return mimeType.startsWith('text/') ||
+    ['application/json', 'application/xml', 'application/yaml'].includes(mimeType)
+}
+
+function isImageMime(mimeType: string): boolean {
+  return mimeType.startsWith('image/')
+}
+
+function isTextExtension(name: string): boolean {
+  return [
+    '.css',
+    '.csv',
+    '.html',
+    '.js',
+    '.json',
+    '.jsx',
+    '.md',
+    '.mjs',
+    '.ts',
+    '.tsx',
+    '.txt',
+    '.xml',
+    '.yaml',
+    '.yml',
+  ].includes(extension(name))
+}
+
+function nameFromUri(uri: string | undefined): string | undefined {
+  if (!uri) return undefined
+  try {
+    return basename(new URL(uri).pathname)
+  } catch {
+    return basename(uri)
+  }
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = ''
+  const chunkSize = 0x8000
+  for (let index = 0; index < bytes.length; index += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + chunkSize))
+  }
+  return btoa(binary)
+}
+
+function bytesToArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const buffer = new ArrayBuffer(bytes.byteLength)
+  new Uint8Array(buffer).set(bytes)
+  return buffer
+}
+
+function escapeXml(input: string): string {
+  return input
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+}

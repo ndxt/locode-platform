@@ -1,0 +1,123 @@
+import {
+  createClaudeCodeAgentRuntime,
+  type ClaudeCodeAgentRuntime,
+  type ClaudeCodeAgentSession,
+  type PermissionAdapter,
+  type RuntimeAttachment,
+} from '@local/claude-code-agent-runtime/browser'
+import {
+  createBrowserAgentProvider,
+  createBrowserLspAdapter,
+  createBrowserSkillProvider,
+  createIndexedDbAttachmentServiceFactory,
+  createIndexedDbStorageAdapter,
+  createIndexedDbWorkspaceAdapter,
+  createProxyMcpAdapter,
+  createProxyModelAdapter,
+  createProxyWebFetchServiceFactory,
+  getDefaultClaudeWebDatabase,
+  runtimeAttachmentFromFile,
+  type IndexedDbWorkspaceAdapter,
+} from '@local/claude-code-agent-web'
+
+export interface RuntimeHost {
+  runtime: ClaudeCodeAgentRuntime
+  session: ClaudeCodeAgentSession
+  workspace: IndexedDbWorkspaceAdapter
+}
+
+export async function createRuntimeHost(): Promise<RuntimeHost> {
+  const db = getDefaultClaudeWebDatabase()
+  const workspace = createIndexedDbWorkspaceAdapter({ db })
+  await seedWorkspace(workspace)
+  const storage = createIndexedDbStorageAdapter({ db })
+  const permissionAdapter: PermissionAdapter = {
+    async decide(request) {
+      return {
+        behavior: 'ask',
+        message: request.message,
+        suggestions: [
+          { label: 'Allow', decision: { behavior: 'allow' } },
+          { label: 'Deny', decision: { behavior: 'deny', message: 'Denied by web user.' } },
+        ],
+      }
+    },
+  }
+  const runtime = await createClaudeCodeAgentRuntime({
+    defaultModel: localStorage.getItem('claude-web:model') ?? undefined,
+    thinking: { mode: 'provider-blocks' },
+    attachments: { enabled: true },
+    webFetch: { enabled: true },
+    adapters: {
+      model: createProxyModelAdapter({
+        provider: localStorage.getItem('claude-web:provider') ?? undefined,
+        model: localStorage.getItem('claude-web:model') ?? undefined,
+      }),
+      workspace,
+      permissions: permissionAdapter,
+      storage,
+      agents: createBrowserAgentProvider(),
+      skills: createBrowserSkillProvider(),
+      mcp: createProxyMcpAdapter(),
+      lsp: createBrowserLspAdapter({ workspace }),
+    },
+    services: {
+      createAttachmentService: createIndexedDbAttachmentServiceFactory({ db }),
+      createWebFetchService: createProxyWebFetchServiceFactory(),
+    },
+  })
+  const session = await runtime.createSession({
+    cwd: workspace.cwd(),
+    permissionMode: 'default',
+    resume: true,
+    metadata: {
+      provider: localStorage.getItem('claude-web:provider') ?? undefined,
+    },
+  })
+  return { runtime, session, workspace }
+}
+
+export async function runtimeAttachmentsFromFiles(files: FileList | File[]): Promise<RuntimeAttachment[]> {
+  return Promise.all(Array.from(files).map(file => runtimeAttachmentFromFile(file)))
+}
+
+async function seedWorkspace(workspace: IndexedDbWorkspaceAdapter): Promise<void> {
+  const readme = await workspace.readTextWithMetadata('/workspace/README.md')
+  if (readme.exists) return
+  await workspace.importTextFiles({
+    'README.md': [
+      '# Browser workspace',
+      '',
+      'This virtual project is stored in IndexedDB.',
+      '',
+      '- Edit files in the center pane.',
+      '- Ask the agent to read, search, edit, or write workspace files.',
+      '',
+    ].join('\n'),
+    'src/example.ts': [
+      'export function greet(name: string): string {',
+      '  return `Hello, ${name}`',
+      '}',
+      '',
+      'export const answer = 42',
+      '',
+    ].join('\n'),
+    '.claude/agents/reviewer.md': [
+      '---',
+      'name: reviewer',
+      'description: Review code changes in the browser workspace',
+      '---',
+      'You review code for correctness, regressions, and missing tests.',
+      '',
+    ].join('\n'),
+    '.claude/skills/example/SKILL.md': [
+      '---',
+      'name: example',
+      'description: Summarize the browser workspace state',
+      'userInvocable: true',
+      '---',
+      'Summarize relevant workspace files and recent tool results before answering.',
+      '',
+    ].join('\n'),
+  })
+}

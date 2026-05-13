@@ -1,0 +1,29 @@
+{
+  "name": "@local/claude-code-agent-web-app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@codemirror/lang-javascript": "^6.2.5",
+    "@codemirror/lang-markdown": "^6.5.0",
+    "@codemirror/state": "^6.6.0",
+    "@local/claude-code-agent-runtime": "workspace:*",
+    "@local/claude-code-agent-web": "workspace:*",
+    "@vitejs/plugin-react": "^6.0.1",
+    "codemirror": "^6.0.2",
+    "lucide-react": "^1.14.0",
+    "react": "^19.2.6",
+    "react-dom": "^19.2.6",
+    "vite": "^8.0.12",
+    "zustand": "^5.0.13"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3"
+  },
+  "scripts": {
+    "build": "pnpm --filter @local/claude-code-agent-web build && vite build",
+    "check": "pnpm --filter @local/claude-code-agent-web build && tsc -p tsconfig.json --noEmit",
+    "dev": "vite --host 127.0.0.1"
+  }
+}

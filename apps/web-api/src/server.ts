@@ -1,0 +1,336 @@
+import { serve } from '@hono/node-server'
+import { Hono } from 'hono'
+import { cors } from 'hono/cors'
+import TurndownService from 'turndown'
+import {
+  createOpenAICompatibleModelAdapter,
+  type ModelAdapter,
+  type RuntimeMessage,
+  type WebFetchResult,
+} from '@local/claude-code-agent-runtime/node'
+
+type ModelRequest = Parameters<ModelAdapter['stream']>[0]
+type ModelStreamEvent = ModelAdapter['stream'] extends (request: never) => AsyncIterable<infer Event>
+  ? Event
+  : never
+
+const DEFAULT_MAX_CONTENT_BYTES = 10 * 1024 * 1024
+const DEFAULT_MAX_MARKDOWN_CHARS = 100_000
+const DEFAULT_TIMEOUT_MS = 60_000
+const MAX_REDIRECTS = 10
+
+const app = new Hono()
+app.use('*', cors())
+
+app.get('/api/health', context => context.json({ ok: true }))
+
+app.post('/api/model/stream', async context => {
+  const body = await context.req.json<{
+    provider?: string
+    model?: string
+    request: Omit<ModelRequest, 'signal'>
+  }>()
+  const config = resolveModelConfig(body.provider, body.model ?? body.request.model)
+  const adapter = createOpenAICompatibleModelAdapter(config)
+  const abortController = new AbortController()
+  const encoder = new TextEncoder()
+
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      try {
+        const request: ModelRequest = {
+          ...body.request,
+          model: body.request.model ?? config.model,
+          metadata: {
+            ...(body.request.metadata ?? {}),
+            provider: config.provider,
+          },
+          signal: abortController.signal,
+        }
+        for await (const event of adapter.stream(request)) {
+          controller.enqueue(encoder.encode(`${JSON.stringify(serializeModelEvent(event))}\n`))
+        }
+      } catch (error) {
+        controller.enqueue(encoder.encode(`${JSON.stringify({
+          type: 'error',
+          error: serializeError(error),
+        })}\n`))
+      } finally {
+        controller.close()
+      }
+    },
+    cancel() {
+      abortController.abort('client disconnected')
+    },
+  })
+
+  return new Response(stream, {
+    headers: {
+      'content-type': 'application/x-ndjson; charset=utf-8',
+      'cache-control': 'no-store',
+    },
+  })
+})
+
+app.post('/api/webfetch/fetch', async context => {
+  const body = await context.req.json<{ url?: string }>()
+  if (!body.url) return context.json({ error: 'url is required' }, 400)
+  try {
+    return context.json(await fetchWebContent(body.url))
+  } catch (error) {
+    return context.json({ error: errorToMessage(error) }, 500)
+  }
+})
+
+app.post('/api/webfetch/apply', async context => {
+  const body = await context.req.json<{ prompt?: string; markdown?: string; model?: string }>()
+  if (!body.prompt) return context.json({ error: 'prompt is required' }, 400)
+  if (body.markdown === undefined) return context.json({ error: 'markdown is required' }, 400)
+  try {
+    return context.json({ text: await applyWebFetchPrompt(body.prompt, body.markdown, body.model) })
+  } catch (error) {
+    return context.json({ error: errorToMessage(error) }, 500)
+  }
+})
+
+app.get('/api/mcp/resources', context => {
+  return context.json({ resources: [] })
+})
+
+app.post('/api/mcp/resource', async context => {
+  const body = await context.req.json<{ uri?: string }>()
+  return context.json({
+    uri: body.uri,
+    resource: undefined,
+    error: 'No MCP backend is configured for web-api.',
+  }, 404)
+})
+
+const port = numberEnv('WEB_API_PORT') ?? numberEnv('PORT') ?? 8787
+serve({ fetch: app.fetch, port })
+console.log(`claude web api listening on http://127.0.0.1:${port}`)
+
+function resolveModelConfig(providerArg: string | undefined, modelArg: string | undefined) {
+  const provider = (providerArg ?? env('AI_PROVIDER', 'openai')).trim()
+  const prefix = providerPrefix(provider)
+  const model =
+    modelArg ??
+    optionalEnv(`${prefix}_BLOCK_MODEL`) ??
+    optionalEnv(`${prefix}_PLANNER_MODEL`) ??
+    optionalEnv(`${prefix}_MODEL`) ??
+    firstCsvValue(process.env[`${prefix}_MODELS`]) ??
+    optionalEnv('OPENAI_MODEL') ??
+    'gpt-4.1-mini'
+  const baseURL = env(`${prefix}_BASE_URL`, env('OPENAI_BASE_URL', 'https://api.openai.com/v1'))
+  const apiKey = firstConfiguredEnv([`${prefix}_API_KEY`, 'OPENAI_API_KEY'])?.value
+  return {
+    provider,
+    baseURL,
+    apiKey,
+    model,
+    maxTokens: optionalIntegerEnv(`${prefix}_MAX_TOKENS`) ??
+      optionalIntegerEnv('OPENAI_MAX_TOKENS') ??
+      optionalIntegerEnv('MODEL_MAX_TOKENS'),
+    maxTokensField: parseMaxTokensField(optionalEnv('MODEL_MAX_TOKENS_FIELD')),
+  }
+}
+
+async function fetchWebContent(url: string): Promise<WebFetchResult> {
+  return fetchWithRedirects(upgradeHttp(validateUrl(url)), validateUrl(url))
+}
+
+async function fetchWithRedirects(
+  url: string,
+  originalUrl: string,
+  depth = 0,
+): Promise<WebFetchResult> {
+  if (depth > MAX_REDIRECTS) throw new Error(`Too many redirects, exceeded ${MAX_REDIRECTS}.`)
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), numberEnv('WEB_FETCH_TIMEOUT_MS') ?? DEFAULT_TIMEOUT_MS)
+  try {
+    const response = await fetch(url, {
+      redirect: 'manual',
+      signal: controller.signal,
+      headers: {
+        accept: 'text/markdown, text/html, text/plain, */*',
+        'user-agent': 'claude-lib-web-api/0.1',
+      },
+    })
+
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      const location = response.headers.get('location')
+      if (!location) throw new Error('Redirect missing Location header.')
+      const redirectUrl = new URL(location, url).toString()
+      if (new URL(redirectUrl).hostname === new URL(url).hostname) {
+        return fetchWithRedirects(redirectUrl, originalUrl, depth + 1)
+      }
+      return {
+        type: 'redirect',
+        originalUrl,
+        redirectUrl,
+        status: response.status,
+        statusText: response.statusText,
+      }
+    }
+
+    if (!response.ok) throw new Error(`WebFetch failed: ${response.status} ${response.statusText}`)
+    const contentType = response.headers.get('content-type') ?? ''
+    const bytes = await readLimitedResponse(response, numberEnv('WEB_FETCH_MAX_BYTES') ?? DEFAULT_MAX_CONTENT_BYTES)
+    const rawText = Buffer.from(bytes).toString('utf8')
+    const markdown = contentType.includes('text/html')
+      ? new TurndownService().turndown(rawText)
+      : rawText
+    return {
+      type: 'content',
+      url: originalUrl,
+      finalUrl: url,
+      status: response.status,
+      statusText: response.statusText,
+      contentType,
+      bytes: bytes.byteLength,
+      markdown,
+    }
+  } finally {
+    clearTimeout(timeout)
+  }
+}
+
+async function applyWebFetchPrompt(prompt: string, markdown: string, model: string | undefined): Promise<string> {
+  const config = resolveModelConfig(undefined, model)
+  const adapter = createOpenAICompatibleModelAdapter(config)
+  const maxChars = numberEnv('WEB_FETCH_MAX_MARKDOWN_CHARS') ?? DEFAULT_MAX_MARKDOWN_CHARS
+  const truncated = markdown.length > maxChars
+    ? `${markdown.slice(0, maxChars)}\n\n[Content truncated due to length.]`
+    : markdown
+  const messages: RuntimeMessage[] = [{
+    id: 'webfetch_user',
+    role: 'user',
+    content: [
+      'Web page content:',
+      '---',
+      truncated,
+      '---',
+      '',
+      prompt,
+      '',
+      'Provide a concise response based only on the content above.',
+    ].join('\n'),
+  }]
+  let text = ''
+  for await (const event of adapter.stream({
+    model: model ?? config.model,
+    system: 'You summarize and extract information from fetched web content.',
+    messages,
+    tools: [],
+    metadata: { querySource: 'web_fetch_apply', provider: config.provider },
+  })) {
+    if (event.type === 'text_delta') text += event.text
+    if (event.type === 'error') throw event.error instanceof Error ? event.error : new Error(String(event.error))
+  }
+  return text.trim() || truncated
+}
+
+async function readLimitedResponse(response: Response, maxBytes: number): Promise<Uint8Array> {
+  if (!response.body) return new Uint8Array()
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  while (true) {
+    const { value, done } = await reader.read()
+    if (done) break
+    if (!value) continue
+    total += value.byteLength
+    if (total > maxBytes) {
+      await reader.cancel()
+      throw new Error(`WebFetch response exceeds max bytes (${maxBytes}).`)
+    }
+    chunks.push(value)
+  }
+  const out = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    out.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return out
+}
+
+function serializeModelEvent(event: ModelStreamEvent): unknown {
+  return event.type === 'error'
+    ? { type: 'error', error: serializeError(event.error) }
+    : event
+}
+
+function serializeError(error: unknown): Record<string, unknown> {
+  if (error instanceof Error) {
+    return {
+      name: error.name,
+      message: error.message,
+      stack: error.stack,
+    }
+  }
+  return { message: errorToMessage(error), value: error }
+}
+
+function validateUrl(url: string): string {
+  const parsed = new URL(url)
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('Only http and https URLs are supported.')
+  }
+  return parsed.toString()
+}
+
+function upgradeHttp(url: string): string {
+  const parsed = new URL(url)
+  if (parsed.protocol === 'http:') parsed.protocol = 'https:'
+  return parsed.toString()
+}
+
+function providerPrefix(provider: string): string {
+  return provider.replace(/[^A-Za-z0-9]/g, '_').toUpperCase()
+}
+
+function env(name: string, fallback: string): string {
+  return optionalEnv(name) ?? fallback
+}
+
+function optionalEnv(name: string): string | undefined {
+  const value = process.env[name]
+  return value && value.length > 0 ? value : undefined
+}
+
+function firstConfiguredEnv(keys: string[]): { key: string; value: string } | undefined {
+  for (const key of keys) {
+    const value = optionalEnv(key)
+    if (value) return { key, value }
+  }
+  return undefined
+}
+
+function optionalIntegerEnv(name: string): number | undefined {
+  const value = optionalEnv(name)
+  if (!value) return undefined
+  const parsed = Number(value)
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined
+}
+
+function numberEnv(name: string): number | undefined {
+  return optionalIntegerEnv(name)
+}
+
+function parseMaxTokensField(value: string | undefined): 'max_tokens' | 'max_completion_tokens' {
+  return value === 'max_completion_tokens' ? 'max_completion_tokens' : 'max_tokens'
+}
+
+function parseCsv(value: string | undefined): string[] {
+  if (!value) return []
+  return value.split(',').map(item => item.trim()).filter(Boolean)
+}
+
+function firstCsvValue(value: string | undefined): string | undefined {
+  return parseCsv(value)[0]
+}
+
+function errorToMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}

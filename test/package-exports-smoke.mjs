@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const runtimePackageName = '@local/claude-code-agent-runtime'
 const corePackageName = '@local/claude-code-agent-core'
+const webPackageName = '@local/claude-code-agent-web'
 
 const coreExports = importExportKeys(corePackageName)
 assert(coreExports.includes('createClaudeCodeAgentRuntime'))
@@ -28,6 +29,12 @@ assert(browserExports.includes('createMemoryStorageAdapter'))
 assert(!browserExports.includes('createNodeWorkspaceAdapter'))
 assert(!browserExports.includes('createLocalStorageAdapter'))
 assert(!browserExports.includes('createFileSystemAgentProvider'))
+
+const webExports = importExportKeys(webPackageName)
+assert(webExports.includes('createIndexedDbWorkspaceAdapter'))
+assert(webExports.includes('createIndexedDbStorageAdapter'))
+assert(webExports.includes('createIndexedDbAttachmentServiceFactory'))
+assert(webExports.includes('createProxyModelAdapter'))
 
 console.log('Package exports smoke passed.')
 
