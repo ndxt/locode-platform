@@ -1,5 +1,6 @@
 import type { AgentStreamEvent, PermissionDecision, RuntimeAttachment } from '@local/claude-code-agent-runtime/browser'
 import type {
+  ContextTimelineItem,
   FileChangeTimelineItem,
   PermissionTimelineItem,
   RuntimeEventRecord,
@@ -8,6 +9,7 @@ import type {
   TimelineItem,
   ToolTimelineItem,
 } from './types.js'
+import type { LatestContextUsage } from './commands/commandTypes.js'
 
 export function createRuntimeEventRecord(event: AgentStreamEvent, createdAt = Date.now()): RuntimeEventRecord {
   return {
@@ -53,6 +55,25 @@ export function appendLocalSystemTimelineItem(
       updatedAt: createdAt,
     },
   ]
+}
+
+export function appendLocalContextTimelineItem(
+  items: TimelineItem[],
+  usage: LatestContextUsage,
+  createdAt = Date.now(),
+): TimelineItem[] {
+  const item: ContextTimelineItem = {
+    type: 'context',
+    id: `local_context_${createdAt}_${randomId()}`,
+    status: usage.status,
+    messageCount: usage.messageCount,
+    inputTokensEstimate: usage.inputTokensEstimate,
+    maxInputTokens: usage.maxInputTokens,
+    mode: usage.mode,
+    createdAt,
+    updatedAt: createdAt,
+  }
+  return [...items, item]
 }
 
 export function reduceTimelineEvent(

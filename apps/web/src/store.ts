@@ -2,11 +2,13 @@ import { create } from 'zustand'
 import type { AgentStreamEvent, PermissionDecision, RuntimeAttachment } from '@local/claude-code-agent-runtime/browser'
 import {
   appendUserTimelineItem,
+  appendLocalContextTimelineItem,
   appendLocalSystemTimelineItem,
   createRuntimeEventRecord,
   reduceTimelineEvent,
   resolveTimelinePermission,
 } from './chat/timelineReducer.js'
+import type { LatestContextUsage } from './chat/commands/commandTypes.js'
 import type { PermissionRequestEvent, RuntimeEventRecord, TimelineItem } from './chat/types.js'
 
 interface AppState {
@@ -16,8 +18,10 @@ interface AppState {
   running: boolean
   addUserMessage(text: string, attachments?: RuntimeAttachment[]): void
   addLocalSystemMessage(title: string, detail?: string): void
+  addLocalContextUsage(usage: LatestContextUsage): void
   addRuntimeEvent(event: AgentStreamEvent): void
   clearPermission(decision?: PermissionDecision): void
+  clearConversation(): void
   setRunning(running: boolean): void
 }
 
@@ -33,6 +37,11 @@ export const useAppStore = create<AppState>((set, get) => ({
   addLocalSystemMessage(title, detail) {
     set(state => ({
       timelineItems: appendLocalSystemTimelineItem(state.timelineItems, title, detail),
+    }))
+  },
+  addLocalContextUsage(usage) {
+    set(state => ({
+      timelineItems: appendLocalContextTimelineItem(state.timelineItems, usage),
     }))
   },
   addRuntimeEvent(event) {
@@ -55,6 +64,14 @@ export const useAppStore = create<AppState>((set, get) => ({
         ? resolveTimelinePermission(state.timelineItems, pending.requestId, decision)
         : state.timelineItems,
     }))
+  },
+  clearConversation() {
+    set({
+      timelineItems: [],
+      rawEvents: [],
+      pendingPermission: undefined,
+      running: false,
+    })
   },
   setRunning(running) {
     set({ running })

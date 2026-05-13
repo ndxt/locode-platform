@@ -1,13 +1,13 @@
 import { Bug } from 'lucide-react'
 import type { PermissionDecision, RuntimeAttachment } from '@local/claude-code-agent-runtime/browser'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { AtMentionMatch, AtSuggestion } from './atSuggestions.js'
 import { ChatTimeline } from './ChatTimeline.js'
+import type { CommandMatch, CommandSuggestion } from './commands/commandTypes.js'
 import { Composer } from './Composer.js'
 import { DebugEventDrawer } from './DebugEventDrawer.js'
 import type { ModelOptions, ModelSelection } from './modelOptions.js'
 import { providerModels } from './modelOptions.js'
-import type { SlashCommandMatch, SlashCommandSuggestion } from './slashCommands.js'
 import type { PermissionRequestEvent, RuntimeEventRecord, TimelineItem } from './types.js'
 
 export function ChatPane({
@@ -18,19 +18,25 @@ export function ChatPane({
   hostStatus,
   modelOptions,
   modelSelection,
+  modelSelectorFocusToken,
   prompt,
   attachments,
   atQuery,
   atSuggestions,
-  slashQuery,
-  slashSuggestions,
+  commandQuery,
+  commandSuggestions,
+  commandArgumentHint,
+  commandCompletion,
+  commandPaletteTitle,
+  statusItems,
   canSend,
   onModelSelectionChange,
   onPromptChange,
   onAtQueryChange,
   onSelectAtSuggestion,
-  onSlashQueryChange,
-  onSelectSlashSuggestion,
+  onCommandQueryChange,
+  onSelectCommandSuggestion,
+  onCompleteCommand,
   onAttachFiles,
   onClearAttachment,
   onSend,
@@ -44,19 +50,25 @@ export function ChatPane({
   hostStatus: 'loading' | 'ready' | 'error'
   modelOptions: ModelOptions
   modelSelection: ModelSelection
+  modelSelectorFocusToken: number
   prompt: string
   attachments: RuntimeAttachment[]
   atQuery?: string
   atSuggestions: AtSuggestion[]
-  slashQuery?: string
-  slashSuggestions: SlashCommandSuggestion[]
+  commandQuery?: string
+  commandSuggestions: CommandSuggestion[]
+  commandArgumentHint?: string
+  commandCompletion?: string
+  commandPaletteTitle?: string
+  statusItems: string[]
   canSend: boolean
   onModelSelectionChange(selection: ModelSelection): void
   onPromptChange(value: string): void
   onAtQueryChange(match: AtMentionMatch | undefined): void
   onSelectAtSuggestion(suggestion: AtSuggestion, match: AtMentionMatch): void
-  onSlashQueryChange(match: SlashCommandMatch | undefined): void
-  onSelectSlashSuggestion(suggestion: SlashCommandSuggestion, match: SlashCommandMatch): void
+  onCommandQueryChange(match: CommandMatch | undefined): void
+  onSelectCommandSuggestion(suggestion: CommandSuggestion, match: CommandMatch): void
+  onCompleteCommand(): void
   onAttachFiles(files: FileList | null): void
   onClearAttachment(index: number): void
   onSend(): void
@@ -75,6 +87,7 @@ export function ChatPane({
           disabled={running || hostStatus === 'loading'}
           options={modelOptions}
           selection={modelSelection}
+          focusToken={modelSelectorFocusToken}
           onApply={onModelSelectionChange}
         />
         <button className="icon-button" onClick={() => setDebugOpen(true)} title="Show raw events">
@@ -93,15 +106,20 @@ export function ChatPane({
         attachments={attachments}
         atQuery={atQuery}
         atSuggestions={atSuggestions}
-        slashQuery={slashQuery}
-        slashSuggestions={slashSuggestions}
+        commandQuery={commandQuery}
+        commandSuggestions={commandSuggestions}
+        commandArgumentHint={commandArgumentHint}
+        commandCompletion={commandCompletion}
+        commandPaletteTitle={commandPaletteTitle}
+        statusItems={statusItems}
         running={running}
         canSend={canSend}
         onPromptChange={onPromptChange}
         onAtQueryChange={onAtQueryChange}
         onSelectAtSuggestion={onSelectAtSuggestion}
-        onSlashQueryChange={onSlashQueryChange}
-        onSelectSlashSuggestion={onSelectSlashSuggestion}
+        onCommandQueryChange={onCommandQueryChange}
+        onSelectCommandSuggestion={onSelectCommandSuggestion}
+        onCompleteCommand={onCompleteCommand}
         onAttachFiles={onAttachFiles}
         onClearAttachment={onClearAttachment}
         onSend={onSend}
@@ -114,21 +132,28 @@ export function ChatPane({
 function ModelSelector({
   options,
   selection,
+  focusToken,
   disabled,
   onApply,
 }: {
   options: ModelOptions
   selection: ModelSelection
+  focusToken: number
   disabled: boolean
   onApply(selection: ModelSelection): void
 }) {
   const [draft, setDraft] = useState(selection)
+  const modelInputRef = useRef<HTMLInputElement | null>(null)
   const models = providerModels(options, draft.provider)
   const changed = draft.provider.trim() !== selection.provider || draft.model.trim() !== selection.model
 
   useEffect(() => {
     setDraft(selection)
   }, [selection.provider, selection.model])
+
+  useEffect(() => {
+    if (focusToken > 0 && !disabled) modelInputRef.current?.focus()
+  }, [disabled, focusToken])
 
   return (
     <div className="model-selector">
@@ -146,6 +171,7 @@ function ModelSelector({
         )}
       </select>
       <input
+        ref={modelInputRef}
         disabled={disabled}
         list="model-options"
         value={draft.model}

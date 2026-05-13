@@ -19,21 +19,24 @@ import type { WebAttachmentRecord } from '@local/claude-code-agent-web'
 import type { AtMentionMatch } from './chat/atSuggestions.js'
 import { buildAtSuggestions, insertAtMention, type AtSuggestion } from './chat/atSuggestions.js'
 import { ChatPane } from './chat/ChatPane.js'
+import type { CommandMatch, CommandSuggestion } from './chat/commands/commandTypes.js'
+import {
+  getLatestContextUsage,
+  runWebCommand,
+  type CommandRunnerContext,
+} from './chat/commands/commandRunner.js'
+import {
+  applyCommandSuggestionText,
+  buildCommandSuggestions,
+  getCommandArgumentHint,
+  parseWebCommand,
+} from './chat/commands/commandSearch.js'
 import {
   loadModelOptions,
   normalizeSelection,
   type ModelOptions,
   type ModelSelection,
 } from './chat/modelOptions.js'
-import type { SlashCommandMatch, SlashCommandSuggestion } from './chat/slashCommands.js'
-import {
-  buildSlashSuggestions,
-  formatContextUsage,
-  formatSlashHelp,
-  getLatestContextUsage,
-  insertSlashCommand,
-  parseSlashCommand,
-} from './chat/slashCommands.js'
 import { CodeEditor } from './CodeEditor.js'
 import {
   createRuntimeHost,
@@ -59,7 +62,7 @@ export function App() {
   const [prompt, setPrompt] = useState('')
   const [attachments, setAttachments] = useState<RuntimeAttachment[]>([])
   const [atMatch, setAtMatch] = useState<AtMentionMatch>()
-  const [slashMatch, setSlashMatch] = useState<SlashCommandMatch>()
+  const [commandMatch, setCommandMatch] = useState<CommandMatch>()
   const [modelOptions, setModelOptions] = useState<ModelOptions>({
     defaultProvider: localStorage.getItem('claude-web:provider') || 'openai',
     defaultModel: localStorage.getItem('claude-web:model') || 'gpt-4.1-mini',
@@ -75,6 +78,7 @@ export function App() {
   })
   const [filter, setFilter] = useState('')
   const [loading, setLoading] = useState(true)
+  const [modelSelectorFocusToken, setModelSelectorFocusToken] = useState(0)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const timelineItems = useAppStore(state => state.timelineItems)
   const rawEvents = useAppStore(state => state.rawEvents)
@@ -88,9 +92,22 @@ export function App() {
         query: atMatch.query,
       })
     : [], [attachmentHistory, atMatch, workspaceFiles])
-  const slashSuggestions: SlashCommandSuggestion[] = useMemo(() => slashMatch
-    ? buildSlashSuggestions(slashMatch.query, running)
-    : [], [running, slashMatch])
+  const commandSuggestions: CommandSuggestion[] = useMemo(() => commandMatch
+    ? buildCommandSuggestions(commandMatch.query, running)
+    : [], [commandMatch, running])
+  const latestContextUsage = useMemo(
+    () => getLatestContextUsage(timelineItems, rawEvents),
+    [rawEvents, timelineItems],
+  )
+  const commandArgumentHint = useMemo(() => getCommandArgumentHint(prompt), [prompt])
+  const composerStatusItems = useMemo(() => buildComposerStatusItems({
+    provider: modelSelection.provider,
+    model: modelSelection.model,
+    running,
+    attachmentCount: attachments.length,
+    context: latestContextUsage,
+    commandHint: commandArgumentHint,
+  }), [attachments.length, commandArgumentHint, latestContextUsage, modelSelection.model, modelSelection.provider, running])
 
   const refreshTree = useCallback(async (nextHost = host) => {
     if (!nextHost) return
@@ -210,10 +227,10 @@ export function App() {
     setAtMatch(undefined)
   }
 
-  function selectSlashSuggestion(suggestion: SlashCommandSuggestion, match: SlashCommandMatch) {
+  function selectCommandSuggestion(suggestion: CommandSuggestion, match: CommandMatch) {
     if (suggestion.disabled) return
-    setPrompt(current => insertSlashCommand(current, match, suggestion.command))
-    setSlashMatch(undefined)
+    setPrompt(current => applyCommandSuggestionText(current, match, suggestion))
+    setCommandMatch(undefined)
   }
 
   async function refreshMentionSources(nextHost = host) {
@@ -231,22 +248,21 @@ export function App() {
   async function sendPrompt() {
     const text = prompt.trim()
     if (!text) return
-    const command = parseSlashCommand(text)
-    if (command.type === 'unknown') {
+    const command = parseWebCommand(text)
+    if (command.type !== 'message') {
       setPrompt('')
-      useAppStore.getState().addLocalSystemMessage(
-        'Unknown command',
-        `/${command.command} is not a known command. Run /help to see available commands.`,
-      )
+      const result = await runWebCommand(command, createCommandRunnerContext())
+      if (result.type === 'runtime' || result.type === 'prompt') {
+        await submitToRuntime(result.input)
+      }
       return
     }
-    if (command.type === 'local') {
-      setPrompt('')
-      await runLocalCommand(command.command)
-      return
-    }
-    if (!host || running) return
     setPrompt('')
+    await submitToRuntime(text)
+  }
+
+  async function submitToRuntime(text: string) {
+    if (!host || running) return
     const inputAttachments = attachments
     useAppStore.getState().addUserMessage(text, inputAttachments)
     useAppStore.getState().setRunning(true)
@@ -269,50 +285,82 @@ export function App() {
     }
   }
 
-  async function runLocalCommand(command: 'context' | 'compact' | 'help') {
-    if (command === 'context') {
-      useAppStore.getState().addLocalSystemMessage(
-        'Context usage',
-        formatContextUsage(getLatestContextUsage(timelineItems, rawEvents)),
-      )
-      return
-    }
-    if (command === 'help') {
-      useAppStore.getState().addLocalSystemMessage('Web commands', formatSlashHelp())
-      return
-    }
-    if (command === 'compact') {
-      if (!host) {
-        useAppStore.getState().addLocalSystemMessage('Compact unavailable', 'Runtime is not ready yet.')
-        return
-      }
-      if (running) {
-        useAppStore.getState().addLocalSystemMessage('Compact unavailable', 'Cannot compact while the agent is running.')
-        return
-      }
-      useAppStore.getState().addUserMessage('/compact')
-      try {
-        const event = await host.session.compact({ reason: 'manual' })
-        useAppStore.getState().addRuntimeEvent(event)
-      } catch (error) {
-        useAppStore.getState().addLocalSystemMessage(
-          'Compact failed',
-          error instanceof Error ? error.message : String(error),
-        )
-      }
+  function createCommandRunnerContext(): CommandRunnerContext {
+    return {
+      host,
+      hostReady: Boolean(host),
+      hostStatus,
+      sessionId: host?.session.id,
+      running,
+      provider: modelSelection.provider,
+      model: modelSelection.model,
+      modelOptions,
+      attachmentCount: attachments.length,
+      workspaceFileCount: workspaceFiles.filter(entry => !entry.isDirectory).length,
+      workspaceFiles,
+      selectedFile,
+      editorDirty: dirty,
+      latestContextUsage,
+      timelineItems,
+      rawEvents,
+      confirm: message => window.confirm(message),
+      actions: {
+        addUserMessage: useAppStore.getState().addUserMessage,
+        addLocalSystemMessage: useAppStore.getState().addLocalSystemMessage,
+        addLocalContextUsage: useAppStore.getState().addLocalContextUsage,
+        addRuntimeEvent: useAppStore.getState().addRuntimeEvent,
+        clearConversation: () => {
+          setAttachments([])
+          useAppStore.getState().clearConversation()
+        },
+        applyModelSelection,
+        openModelSelector: () => setModelSelectorFocusToken(token => token + 1),
+        openFile,
+      },
     }
   }
 
   function canSendPrompt() {
     const text = prompt.trim()
     if (!text) return false
-    const command = parseSlashCommand(text)
+    const command = parseWebCommand(text)
+    if (command.type === 'message') return Boolean(host && !running)
     if (command.type === 'unknown') return true
-    if (command.type === 'local') {
-      if (command.command === 'compact') return Boolean(host && !running)
-      return true
+    if (command.definition.runPolicy === 'idle') return Boolean(host && !running)
+    if (command.definition.kind === 'runtime' || command.definition.kind === 'prompt') return Boolean(host && !running)
+    return true
+  }
+
+  function canCompleteCommand() {
+    if (!commandMatch || commandSuggestions.length === 0) return undefined
+    return commandSuggestions.find(suggestion => !suggestion.disabled)
+  }
+
+  function completeActiveCommand() {
+    const suggestion = canCompleteCommand()
+    if (!suggestion || !commandMatch) return
+    selectCommandSuggestion(suggestion, commandMatch)
+  }
+
+  function runSelectedCommand(suggestion: CommandSuggestion, match: CommandMatch) {
+    selectCommandSuggestion(suggestion, match)
+  }
+
+  function commandCompletionLabel() {
+    const suggestion = canCompleteCommand()
+    if (!suggestion || !commandMatch?.query) return undefined
+    if (!suggestion.definition.name.startsWith(commandMatch.query.toLowerCase())) return undefined
+    return suggestion.command
+  }
+
+  function commandPaletteTitle() {
+    const suggestion = canCompleteCommand()
+    if (suggestion && commandMatch?.query) return `Tab to complete ${suggestion.command}`
+    const parsed = parseWebCommand(prompt)
+    if (parsed.type === 'known' && parsed.definition.argumentHint) {
+      return `/${parsed.definition.name} ${parsed.definition.argumentHint}`
     }
-    return Boolean(host && !running)
+    return undefined
   }
 
   async function resolvePermission(decision: PermissionDecision) {
@@ -389,19 +437,25 @@ export function App() {
           hostStatus={hostStatus}
           modelOptions={modelOptions}
           modelSelection={modelSelection}
+          modelSelectorFocusToken={modelSelectorFocusToken}
           prompt={prompt}
           attachments={attachments}
           atQuery={atMatch?.query}
           atSuggestions={atSuggestions}
-          slashQuery={slashMatch?.query}
-          slashSuggestions={slashSuggestions}
+          commandQuery={commandMatch?.query}
+          commandSuggestions={commandSuggestions}
+          commandArgumentHint={commandArgumentHint}
+          commandCompletion={commandCompletionLabel()}
+          commandPaletteTitle={commandPaletteTitle()}
+          statusItems={composerStatusItems}
           canSend={canSendPrompt()}
           onModelSelectionChange={applyModelSelection}
           onPromptChange={setPrompt}
           onAtQueryChange={setAtMatch}
           onSelectAtSuggestion={selectAtSuggestion}
-          onSlashQueryChange={setSlashMatch}
-          onSelectSlashSuggestion={selectSlashSuggestion}
+          onCommandQueryChange={setCommandMatch}
+          onSelectCommandSuggestion={runSelectedCommand}
+          onCompleteCommand={completeActiveCommand}
           onAttachFiles={files => void attachFiles(files)}
           onClearAttachment={clearAttachment}
           onSend={() => void sendPrompt()}
@@ -473,6 +527,37 @@ function filterTree(nodes: FileNode[], needle: string): FileNode[] {
     if (node.name.toLowerCase().includes(needle) || node.path.toLowerCase().includes(needle)) out.push(node)
   }
   return out
+}
+
+function buildComposerStatusItems({
+  provider,
+  model,
+  running,
+  attachmentCount,
+  context,
+  commandHint,
+}: {
+  provider: string
+  model: string
+  running: boolean
+  attachmentCount: number
+  context?: { inputTokensEstimate: number; maxInputTokens?: number; status: string }
+  commandHint?: string
+}): string[] {
+  const items = [
+    running ? 'running' : 'idle',
+    `${provider}/${model}`,
+    attachmentCount > 0 ? `${attachmentCount} attachments` : '@ files',
+    '/ commands',
+    'Ctrl/Cmd+Enter',
+  ]
+  if (context?.maxInputTokens) {
+    items.splice(2, 0, `context ${Math.round((context.inputTokensEstimate / context.maxInputTokens) * 100)}%`)
+  } else if (context) {
+    items.splice(2, 0, `context ${context.status}`)
+  }
+  if (commandHint) items.unshift(commandHint)
+  return items
 }
 
 function persistModelSelection(selection: ModelSelection) {
