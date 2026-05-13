@@ -69,7 +69,7 @@ export function ChatPane({
   onCommandQueryChange(match: CommandMatch | undefined): void
   onSelectCommandSuggestion(suggestion: CommandSuggestion, match: CommandMatch): void
   onCompleteCommand(): void
-  onAttachFiles(files: FileList | null): void
+  onAttachFiles(files: FileList | File[] | null, source?: 'uploaded' | 'pasted'): void
   onClearAttachment(index: number): void
   onSend(): void
   onResolvePermission(decision: PermissionDecision): void

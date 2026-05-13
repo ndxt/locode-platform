@@ -88,13 +88,16 @@ export async function createRuntimeHost(options: RuntimeHostOptions = {}): Promi
   return { runtime, session, workspace, db, provider: options.provider, model: options.model }
 }
 
-export async function runtimeAttachmentsFromFiles(files: FileList | File[]): Promise<RuntimeAttachment[]> {
+export async function runtimeAttachmentsFromFiles(
+  files: FileList | File[],
+  source: 'uploaded' | 'pasted' = 'uploaded',
+): Promise<RuntimeAttachment[]> {
   const attachments = await Promise.all(Array.from(files).map(file => runtimeAttachmentFromFile(file)))
   return attachments.map(attachment => ({
     ...attachment,
     metadata: {
       ...(attachment.metadata ?? {}),
-      source: 'uploaded',
+      source,
     },
   }))
 }

@@ -3,6 +3,7 @@ import type { RuntimeAttachment } from '@local/claude-code-agent-runtime/browser
 import { useEffect, useRef, useState } from 'react'
 import type { AtMentionMatch, AtSuggestion } from './atSuggestions.js'
 import { findAtMention } from './atSuggestions.js'
+import { filesFromClipboard } from './clipboardAttachments.js'
 import type { CommandMatch, CommandSuggestion } from './commands/commandTypes.js'
 import { findCommandMatch } from './commands/commandSearch.js'
 
@@ -47,7 +48,7 @@ export function Composer({
   onCommandQueryChange(match: CommandMatch | undefined): void
   onSelectCommandSuggestion(suggestion: CommandSuggestion, match: CommandMatch): void
   onCompleteCommand(): void
-  onAttachFiles(files: FileList | null): void
+  onAttachFiles(files: FileList | File[] | null, source?: 'uploaded' | 'pasted'): void
   onClearAttachment(index: number): void
   onSend(): void
 }) {
@@ -166,6 +167,12 @@ export function Composer({
           }
           if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) onSend()
         }}
+        onPaste={event => {
+          const files = filesFromClipboard(event.clipboardData)
+          if (files.length === 0) return
+          event.preventDefault()
+          onAttachFiles(files, 'pasted')
+        }}
         placeholder={running ? 'Agent is running; /context is available' : 'Message'}
       />
       {commandCompletion && !commandMenuOpen && (
@@ -226,7 +233,7 @@ export function Composer({
       <div className="composer-actions">
         <span className="composer-hint">{statusItems.join(' · ')}</span>
         {commandArgumentHint && <span className="command-arg-hint">{commandArgumentHint}</span>}
-        <input ref={attachInputRef} hidden type="file" multiple onChange={event => onAttachFiles(event.target.files)} />
+        <input ref={attachInputRef} hidden type="file" multiple onChange={event => onAttachFiles(event.target.files, 'uploaded')} />
         <button className="icon-button" onClick={() => attachInputRef.current?.click()} title="Attach files">
           <Paperclip size={16} />
         </button>
@@ -243,5 +250,6 @@ function attachmentSource(attachment: RuntimeAttachment): string {
   const source = attachment.metadata?.source
   if (source === 'workspace') return 'file'
   if (source === 'history') return 'history'
+  if (source === 'pasted') return 'paste'
   return 'upload'
 }

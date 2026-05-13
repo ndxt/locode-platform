@@ -211,10 +211,17 @@ export function App() {
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
-  async function attachFiles(files: FileList | null) {
+  async function attachFiles(files: FileList | File[] | null, source: 'uploaded' | 'pasted' = 'uploaded') {
     if (!files?.length) return
-    const nextAttachments = await runtimeAttachmentsFromFiles(files)
-    setAttachments(prev => [...prev, ...nextAttachments])
+    try {
+      const nextAttachments = await runtimeAttachmentsFromFiles(files, source)
+      setAttachments(prev => [...prev, ...nextAttachments])
+    } catch (error) {
+      useAppStore.getState().addLocalSystemMessage(
+        'Attachment failed',
+        error instanceof Error ? error.message : String(error),
+      )
+    }
   }
 
   function clearAttachment(index: number) {
