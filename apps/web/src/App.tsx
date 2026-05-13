@@ -94,6 +94,7 @@ export function App() {
   const [host, setHost] = useState<RuntimeHost>()
   const [hostGeneration, setHostGeneration] = useState(0)
   const [hostStatus, setHostStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [runStartedAt, setRunStartedAt] = useState<number | undefined>()
   const [tree, setTree] = useState<FileNode[]>([])
   const [workspaceFiles, setWorkspaceFiles] = useState<DirEntry[]>([])
   const [attachmentHistory, setAttachmentHistory] = useState<WebAttachmentRecord[]>([])
@@ -137,6 +138,7 @@ export function App() {
   const folderInputRef = useRef<HTMLInputElement | null>(null)
   const layoutRef = useRef<HTMLElement | null>(null)
   const allowAllPermissionsRef = useRef(false)
+  const stopRequestedRef = useRef(false)
   const timelineItems = useAppStore(state => state.timelineItems)
   const rawEvents = useAppStore(state => state.rawEvents)
   const pendingPermission = useAppStore(state => state.pendingPermission)
@@ -539,6 +541,8 @@ export function App() {
     if (!host || running) return
     const inputAttachments = attachments
     useAppStore.getState().addUserMessage(text, inputAttachments)
+    stopRequestedRef.current = false
+    setRunStartedAt(Date.now())
     useAppStore.getState().setRunning(true)
     try {
       const input = inputAttachments.length > 0
@@ -554,11 +558,23 @@ export function App() {
         }
       }
     } catch (error) {
-      addRuntimeErrorToTimeline('Run failed', error)
+      if (stopRequestedRef.current) {
+        useAppStore.getState().addLocalSystemMessage('Run stopped', 'Interrupted by user.')
+      } else {
+        addRuntimeErrorToTimeline('Run failed', error)
+      }
     } finally {
       useAppStore.getState().setRunning(false)
+      stopRequestedRef.current = false
+      setRunStartedAt(undefined)
       await refreshAttachmentHistory()
     }
+  }
+
+  function stopCurrentRun() {
+    if (!host || !running) return
+    stopRequestedRef.current = true
+    host.session.interrupt('Stopped by web user.')
   }
 
   function addRuntimeErrorToTimeline(title: string, error: unknown) {
@@ -839,6 +855,7 @@ export function App() {
           rawEvents={rawEvents}
           pendingPermission={pendingPermission}
           running={running}
+          runStartedAt={runStartedAt}
           hostStatus={hostStatus}
           modelOptions={modelOptions}
           modelSelection={modelSelection}
@@ -866,6 +883,7 @@ export function App() {
           onAttachFiles={(files, source) => void attachFiles(files, source)}
           onClearAttachment={clearAttachment}
           onSend={() => void sendPrompt()}
+          onStop={stopCurrentRun}
           onResolvePermission={(decision, options) => void resolvePermission(decision, options)}
           onOpenFile={path => void openFile(path)}
         />

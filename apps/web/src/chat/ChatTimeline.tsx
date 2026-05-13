@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
@@ -42,12 +42,14 @@ type TimelineBlock =
 export function ChatTimeline({
   items,
   running,
+  runStartedAt,
   pendingPermission,
   onResolvePermission,
   onOpenFile,
 }: {
   items: TimelineItem[]
   running: boolean
+  runStartedAt?: number
   pendingPermission?: PermissionRequestEvent
   onResolvePermission(decision: PermissionDecision, options?: { allowAll?: boolean }): void
   onOpenFile(path: string): void
@@ -79,7 +81,7 @@ export function ChatTimeline({
               onOpenFile={onOpenFile}
             />
           ))}
-      {running && <RunningIndicator />}
+      {running && <RunningIndicator startedAt={runStartedAt} />}
     </div>
   )
 }
@@ -414,13 +416,30 @@ function ContextUsageBar({ item }: { item: Extract<TimelineItem, { type: 'contex
   )
 }
 
-function RunningIndicator() {
+function RunningIndicator({ startedAt }: { startedAt?: number }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const interval = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(interval)
+  }, [])
+  const elapsedMs = Math.max(0, now - (startedAt ?? now))
   return (
     <div className="running-indicator">
       <Loader2 className="spin" size={15} />
       <span>Agent is working</span>
+      <span className="running-elapsed">{formatElapsed(elapsedMs)}</span>
     </div>
   )
+}
+
+function formatElapsed(ms: number): string {
+  const totalSeconds = Math.floor(ms / 1000)
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = totalSeconds % 60
+  if (minutes < 60) return `${minutes}:${seconds.toString().padStart(2, '0')}`
+  const hours = Math.floor(minutes / 60)
+  const remainingMinutes = minutes % 60
+  return `${hours}:${remainingMinutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`
 }
 
 function StatusPill({ status }: { status: string }) {

@@ -384,6 +384,19 @@ button:disabled {
   font-size: 12px;
 }
 
+.running-elapsed {
+  height: 20px;
+  border: 1px solid #d8d2c7;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8px;
+  background: #fffdf9;
+  color: #526058;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
 .empty-chat {
   min-height: 160px;
   justify-content: center;
@@ -1725,6 +1738,16 @@ button:disabled {
   height: 36px;
   border-radius: 10px;
   padding: 0;
+}
+
+.send-button.stop-button {
+  background: #9b3030;
+  border-color: #9b3030;
+}
+
+.send-button.stop-button:hover:not(:disabled) {
+  background: #842929;
+  border-color: #842929;
 }
 
 .attachment-strip {

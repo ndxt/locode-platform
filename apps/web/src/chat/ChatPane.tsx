@@ -14,6 +14,7 @@ export function ChatPane({
   rawEvents,
   pendingPermission,
   running,
+  runStartedAt,
   hostStatus,
   modelOptions,
   modelSelection,
@@ -41,6 +42,7 @@ export function ChatPane({
   onAttachFiles,
   onClearAttachment,
   onSend,
+  onStop,
   onResolvePermission,
   onOpenFile,
 }: {
@@ -48,6 +50,7 @@ export function ChatPane({
   rawEvents: RuntimeEventRecord[]
   pendingPermission?: PermissionRequestEvent
   running: boolean
+  runStartedAt?: number
   hostStatus: 'loading' | 'ready' | 'error'
   modelOptions: ModelOptions
   modelSelection: ModelSelection
@@ -75,6 +78,7 @@ export function ChatPane({
   onAttachFiles(files: FileList | File[] | null, source?: 'uploaded' | 'pasted'): void
   onClearAttachment(index: number): void
   onSend(): void
+  onStop(): void
   onResolvePermission(decision: PermissionDecision, options?: { allowAll?: boolean }): void
   onOpenFile(path: string): void
 }) {
@@ -114,6 +118,7 @@ export function ChatPane({
       <ChatTimeline
         items={items}
         running={running}
+        runStartedAt={runStartedAt}
         pendingPermission={pendingPermission}
         onResolvePermission={onResolvePermission}
         onOpenFile={onOpenFile}
@@ -140,6 +145,7 @@ export function ChatPane({
         onAttachFiles={onAttachFiles}
         onClearAttachment={onClearAttachment}
         onSend={onSend}
+        onStop={onStop}
       />
       <DebugEventDrawer events={rawEvents} open={debugOpen} onClose={() => setDebugOpen(false)} />
     </aside>

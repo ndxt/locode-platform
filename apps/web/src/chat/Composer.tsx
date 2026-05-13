@@ -14,6 +14,7 @@ import {
   RotateCcw,
   Server,
   Slash,
+  Square,
   Trash2,
   X,
 } from 'lucide-react'
@@ -48,6 +49,7 @@ export function Composer({
   onAttachFiles,
   onClearAttachment,
   onSend,
+  onStop,
 }: {
   prompt: string
   attachments: RuntimeAttachment[]
@@ -70,6 +72,7 @@ export function Composer({
   onAttachFiles(files: FileList | File[] | null, source?: 'uploaded' | 'pasted'): void
   onClearAttachment(index: number): void
   onSend(): void
+  onStop(): void
 }) {
   const attachInputRef = useRef<HTMLInputElement | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
@@ -252,8 +255,13 @@ export function Composer({
             </button>
           </div>
           <span className="composer-hint">{commandArgumentHint ?? 'Ctrl/Cmd + Enter'}</span>
-          <button className="primary-button send-button" disabled={!canSend} onClick={onSend}>
-            <Play size={17} />
+          <button
+            className={running ? 'primary-button send-button stop-button' : 'primary-button send-button'}
+            disabled={running ? false : !canSend}
+            onClick={running ? onStop : onSend}
+            title={running ? 'Stop current run' : 'Send message'}
+          >
+            {running ? <Square size={15} /> : <Play size={17} />}
           </button>
         </div>
       </div>
