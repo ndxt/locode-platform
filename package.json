@@ -56,6 +56,7 @@
     "test": "vitest run",
     "check": "tsc -p tsconfig.json --noEmit",
     "check:browser": "tsc -p tsconfig.browser.json --noEmit",
+    "test:exports": "node test/package-exports-smoke.mjs",
     "example:basic": "tsx examples/basic-chat.ts",
     "bench:model": "tsx examples/benchmark-model.ts",
     "logs": "tsx examples/show-log.ts",
