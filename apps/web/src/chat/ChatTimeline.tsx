@@ -3,7 +3,6 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
   AlertTriangle,
-  Bot,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -55,7 +54,8 @@ export function ChatTimeline({
   onOpenFile(path: string): void
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
-  const blocks = useMemo(() => buildTimelineBlocks(items), [items])
+  const renderItems = useMemo(() => items.filter(item => !isEmptyTimelineItem(item)), [items])
+  const blocks = useMemo(() => buildTimelineBlocks(renderItems), [renderItems])
   useEffect(() => {
     const element = scrollRef.current
     if (!element) return
@@ -115,9 +115,6 @@ function TimelineItemView({
     case 'assistant':
       return (
         <article className={item.streaming ? 'assistant-message streaming' : 'assistant-message'}>
-          <div className="assistant-avatar" aria-hidden="true">
-            <Bot size={16} />
-          </div>
           <div className="assistant-bubble">
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{item.text}</ReactMarkdown>
             <MessageMeta createdAt={item.createdAt} />
@@ -149,11 +146,11 @@ function TimelineItemView({
           <summary>
             <GitCompare size={15} />
             <span>{fileChangeTitle(item.mode)}</span>
-            <button className="text-button" onClick={event => {
-              event.preventDefault()
-              onOpenFile(item.filePath)
-            }}>{item.filePath}</button>
+            <span className="file-card-path">{item.filePath}</span>
           </summary>
+          <button className="text-button file-card-open" onClick={() => onOpenFile(item.filePath)}>
+            Open {item.filePath}
+          </button>
           <DiffPreview preview={item.structuredPatch} compact={item.mode !== 'edit_preview'} />
           {item.userModified && <div className="card-note">User modified content before apply.</div>}
         </details>
@@ -182,7 +179,7 @@ function TimelineItemView({
       return (
         <details className={`timeline-card subagent-card ${statusClass(item.status)}`}>
           <summary>
-            <Bot size={15} />
+            <TerminalSquare size={15} />
             {item.agentType}: {item.description}
             <StatusPill status={item.status} />
           </summary>
@@ -360,6 +357,24 @@ function PermissionPanel({
         <StatusPill status={item.status} />
       </summary>
       <p>{item.message}</p>
+      {active && (
+        <div className="permission-actions">
+          <button className="secondary-button" onClick={() => onResolvePermission({ behavior: 'deny', message: 'Denied by web user.' })}>Deny</button>
+          <div className="permission-allow-split">
+            <button className="primary-button permission-allow-main" onClick={() => onResolvePermission({ behavior: 'allow' })}>Allow</button>
+            <details className="permission-allow-menu">
+              <summary className="primary-button permission-allow-toggle" title="More allow options">
+                <ChevronDown size={14} />
+              </summary>
+              <div className="permission-allow-options">
+                <button onClick={() => onResolvePermission({ behavior: 'allow' }, { allowAll: true })}>
+                  Allow all
+                </button>
+              </div>
+            </details>
+          </div>
+        </div>
+      )}
       {item.preview !== undefined ? (
         <details className="permission-preview-details">
           <summary>
@@ -378,24 +393,6 @@ function PermissionPanel({
           </summary>
           <pre>{formatUnknown(item.input)}</pre>
         </details>
-      )}
-      {active && (
-        <div className="permission-actions">
-          <button className="secondary-button" onClick={() => onResolvePermission({ behavior: 'deny', message: 'Denied by web user.' })}>Deny</button>
-          <div className="permission-allow-split">
-            <button className="primary-button permission-allow-main" onClick={() => onResolvePermission({ behavior: 'allow' })}>Allow</button>
-            <details className="permission-allow-menu">
-              <summary className="primary-button permission-allow-toggle" title="More allow options">
-                <ChevronDown size={14} />
-              </summary>
-              <div className="permission-allow-options">
-                <button onClick={() => onResolvePermission({ behavior: 'allow' }, { allowAll: true })}>
-                  Allow all
-                </button>
-              </div>
-            </details>
-          </div>
-        </div>
       )}
     </details>
   )
@@ -434,12 +431,13 @@ function RunningIndicator({ startedAt }: { startedAt?: number }) {
 
 function formatElapsed(ms: number): string {
   const totalSeconds = Math.floor(ms / 1000)
+  if (totalSeconds < 60) return `${Math.max(1, totalSeconds)}s`
   const minutes = Math.floor(totalSeconds / 60)
   const seconds = totalSeconds % 60
-  if (minutes < 60) return `${minutes}:${seconds.toString().padStart(2, '0')}`
+  if (minutes < 60) return seconds > 0 ? `${minutes}m ${seconds}s` : `${minutes}m`
   const hours = Math.floor(minutes / 60)
   const remainingMinutes = minutes % 60
-  return `${hours}:${remainingMinutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`
+  return remainingMinutes > 0 ? `${hours}h ${remainingMinutes}m` : `${hours}h`
 }
 
 function StatusPill({ status }: { status: string }) {
@@ -452,6 +450,11 @@ function StatusIcon({ status }: { status: string }) {
   if (status === 'pending' || status === 'ask') return <HelpCircle size={14} />
   if (status === 'completed' || status === 'succeeded' || status === 'allow') return <CheckCircle2 size={14} />
   return <Circle size={14} />
+}
+
+function isEmptyTimelineItem(item: TimelineItem): boolean {
+  if (item.type === 'assistant') return item.text.trim().length === 0
+  return false
 }
 
 function MessageMeta({ createdAt }: { createdAt: number }) {
