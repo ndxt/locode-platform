@@ -5,36 +5,25 @@ import {
   FileCode2,
   Folder,
   FolderOpen,
-  Paperclip,
-  Play,
   Plus,
   RefreshCw,
   Save,
   Search,
   Settings,
   Upload,
-  X,
 } from 'lucide-react'
 import type {
-  AgentStreamEvent,
   DirEntry,
   PermissionDecision,
   RuntimeAttachment,
 } from '@local/claude-code-agent-runtime/browser'
+import { ChatPane } from './chat/ChatPane.js'
 import { CodeEditor } from './CodeEditor.js'
 import { createRuntimeHost, runtimeAttachmentsFromFiles, type RuntimeHost } from './runtimeHost.js'
-import { useAppStore, type PermissionRequestEvent, type RuntimeEventRecord } from './store.js'
+import { useAppStore } from './store.js'
 
 interface FileNode extends DirEntry {
   children?: FileNode[]
-}
-
-interface PatchHunk {
-  oldStart: number
-  oldLines: number
-  newStart: number
-  newLines: number
-  lines: string[]
 }
 
 export function App() {
@@ -50,9 +39,8 @@ export function App() {
   const [filter, setFilter] = useState('')
   const [loading, setLoading] = useState(true)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
-  const attachInputRef = useRef<HTMLInputElement | null>(null)
-  const messages = useAppStore(state => state.messages)
-  const events = useAppStore(state => state.events)
+  const timelineItems = useAppStore(state => state.timelineItems)
+  const rawEvents = useAppStore(state => state.rawEvents)
   const pendingPermission = useAppStore(state => state.pendingPermission)
   const running = useAppStore(state => state.running)
   const dirty = editorText !== savedText
@@ -125,19 +113,24 @@ export function App() {
 
   async function attachFiles(files: FileList | null) {
     if (!files?.length) return
-    setAttachments(await runtimeAttachmentsFromFiles(files))
-    if (attachInputRef.current) attachInputRef.current.value = ''
+    const nextAttachments = await runtimeAttachmentsFromFiles(files)
+    setAttachments(prev => [...prev, ...nextAttachments])
+  }
+
+  function clearAttachment(index: number) {
+    setAttachments(prev => prev.filter((_, itemIndex) => itemIndex !== index))
   }
 
   async function sendPrompt() {
     if (!host || running || !prompt.trim()) return
     const text = prompt.trim()
     setPrompt('')
-    useAppStore.getState().addUserMessage(text)
+    const inputAttachments = attachments
+    useAppStore.getState().addUserMessage(text, inputAttachments)
     useAppStore.getState().setRunning(true)
     try {
-      const input = attachments.length > 0
-        ? { text, attachments, metadata: { source: 'web' } }
+      const input = inputAttachments.length > 0
+        ? { text, attachments: inputAttachments, metadata: { source: 'web' } }
         : text
       setAttachments([])
       for await (const event of host.session.send(input)) {
@@ -156,7 +149,7 @@ export function App() {
   async function resolvePermission(decision: PermissionDecision) {
     if (!host || !pendingPermission) return
     await host.session.resolvePermission(pendingPermission.requestId, decision)
-    useAppStore.getState().clearPermission()
+    useAppStore.getState().clearPermission(decision)
   }
 
   function applySettings() {
@@ -235,51 +228,22 @@ export function App() {
           <CodeEditor path={selectedFile} value={editorText} onChange={setEditorText} />
         </section>
 
-        <aside className="chat-pane">
-          <div className="chat-messages">
-            {messages.map(message => (
-              <div className={`message ${message.role}`} key={message.id}>
-                <div className="message-role">{message.role}</div>
-                <pre>{message.text}</pre>
-              </div>
-            ))}
-          </div>
-
-          <div className="event-stream">
-            {events.map(record => <EventRow key={record.id} record={record} />)}
-          </div>
-
-          <div className="composer">
-            <textarea
-              value={prompt}
-              onChange={event => setPrompt(event.target.value)}
-              onKeyDown={event => {
-                if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) void sendPrompt()
-              }}
-              placeholder="Message"
-            />
-            <div className="composer-actions">
-              <input ref={attachInputRef} hidden type="file" multiple onChange={event => void attachFiles(event.target.files)} />
-              <button className="icon-button" onClick={() => attachInputRef.current?.click()} title="Attach files">
-                <Paperclip size={16} />
-              </button>
-              {attachments.length > 0 && <span className="attachment-count">{attachments.length}</span>}
-              <button className="primary-button" disabled={!host || running || !prompt.trim()} onClick={sendPrompt}>
-                <Play size={16} />
-                Send
-              </button>
-            </div>
-          </div>
-        </aside>
-      </main>
-
-      {pendingPermission && (
-        <PermissionModal
-          event={pendingPermission}
-          onAllow={() => void resolvePermission({ behavior: 'allow' })}
-          onDeny={() => void resolvePermission({ behavior: 'deny', message: 'Denied by web user.' })}
+        <ChatPane
+          items={timelineItems}
+          rawEvents={rawEvents}
+          pendingPermission={pendingPermission}
+          running={running}
+          prompt={prompt}
+          attachments={attachments}
+          canSend={Boolean(host && !running && prompt.trim())}
+          onPromptChange={setPrompt}
+          onAttachFiles={files => void attachFiles(files)}
+          onClearAttachment={clearAttachment}
+          onSend={() => void sendPrompt()}
+          onResolvePermission={decision => void resolvePermission(decision)}
+          onOpenFile={path => void openFile(path)}
         />
-      )}
+      </main>
     </div>
   )
 }
@@ -321,67 +285,6 @@ function FileTreeNode({
   )
 }
 
-function EventRow({ record }: { record: RuntimeEventRecord }) {
-  const event = record.event
-  return (
-    <details className={event.type === 'runtime_error' || ('isError' in event && event.isError) ? 'event-row error' : 'event-row'}>
-      <summary>{eventLabel(event)}</summary>
-      <pre>{formatEvent(event)}</pre>
-    </details>
-  )
-}
-
-function PermissionModal({
-  event,
-  onAllow,
-  onDeny,
-}: {
-  event: PermissionRequestEvent
-  onAllow(): void
-  onDeny(): void
-}) {
-  return (
-    <div className="modal-backdrop">
-      <div className="permission-modal">
-        <div className="pane-header">
-          <strong>{event.toolName}</strong>
-          <button className="icon-button" onClick={onDeny} title="Deny">
-            <X size={16} />
-          </button>
-        </div>
-        <p>{event.message}</p>
-        {event.preview ? <DiffPreview preview={event.preview} /> : <pre>{formatUnknown(event.input)}</pre>}
-        <div className="modal-actions">
-          <button className="secondary-button" onClick={onDeny}>Deny</button>
-          <button className="primary-button" onClick={onAllow}>Allow</button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function DiffPreview({ preview }: { preview: unknown }) {
-  if (Array.isArray(preview) && preview.every(isPatchHunk)) {
-    return (
-      <pre className="diff-preview">
-        {preview.flatMap(hunk => [
-          `@@ -${hunk.oldStart},${hunk.oldLines} +${hunk.newStart},${hunk.newLines} @@`,
-          ...hunk.lines,
-        ]).join('\n')}
-      </pre>
-    )
-  }
-  if (
-    preview &&
-    typeof preview === 'object' &&
-    'plan' in preview &&
-    typeof (preview as { plan?: unknown }).plan === 'string'
-  ) {
-    return <pre className="diff-preview">{(preview as { plan: string }).plan}</pre>
-  }
-  return <pre className="diff-preview">{formatUnknown(preview)}</pre>
-}
-
 async function loadTree(workspace: RuntimeHost['workspace'], path: string): Promise<FileNode[]> {
   const entries = await workspace.listDir(path)
   const nodes: FileNode[] = []
@@ -405,84 +308,4 @@ function filterTree(nodes: FileNode[], needle: string): FileNode[] {
     if (node.name.toLowerCase().includes(needle) || node.path.toLowerCase().includes(needle)) out.push(node)
   }
   return out
-}
-
-function isPatchHunk(value: unknown): value is PatchHunk {
-  return Boolean(
-    value &&
-    typeof value === 'object' &&
-    Array.isArray((value as PatchHunk).lines) &&
-    typeof (value as PatchHunk).oldStart === 'number',
-  )
-}
-
-function eventLabel(event: AgentStreamEvent): string {
-  switch (event.type) {
-    case 'session_init':
-      return `session: ${event.tools.length} tools`
-    case 'context_usage':
-      return `context: ${event.status} ~${event.inputTokensEstimate}`
-    case 'assistant_text_delta':
-      return 'assistant delta'
-    case 'assistant_message':
-      return 'assistant message'
-    case 'thinking_delta':
-      return 'thinking'
-    case 'tool_use_start':
-      return `tool: ${event.toolName}`
-    case 'tool_result':
-      return `${event.isError ? 'tool error' : 'tool result'}: ${event.toolName ?? event.toolUseId}`
-    case 'file_read':
-      return `read: ${event.filePath}`
-    case 'file_edit_preview':
-      return `edit preview: ${event.filePath}`
-    case 'file_edit_applied':
-      return `edit applied: ${event.filePath}`
-    case 'file_write_applied':
-      return `write ${event.mode}: ${event.filePath}`
-    case 'permission_request':
-      return `permission: ${event.toolName}`
-    case 'permission_resolved':
-      return `permission resolved: ${event.decision.behavior}`
-    case 'skill_start':
-      return `skill: ${event.skill}`
-    case 'skill_result':
-      return `skill result: ${event.skill}`
-    case 'subagent_start':
-      return `subagent: ${event.agentType}`
-    case 'subagent_event':
-      return `subagent event: ${event.agentId}`
-    case 'subagent_result':
-      return `subagent result: ${event.agentId}`
-    case 'compact_boundary':
-      return 'compact'
-    case 'runtime_error':
-      return `error: ${event.message}`
-    case 'result':
-      return event.isError ? 'result error' : 'result'
-    case 'tool_progress':
-    case 'tool_preview':
-    case 'task_update':
-      return event.type
-    default:
-      return assertNever(event)
-  }
-}
-
-function formatEvent(event: AgentStreamEvent): string {
-  if (event.type === 'file_edit_preview' || event.type === 'file_edit_applied' || event.type === 'file_write_applied') {
-    return event.structuredPatch.flatMap(hunk => [
-      `@@ -${hunk.oldStart},${hunk.oldLines} +${hunk.newStart},${hunk.newLines} @@`,
-      ...hunk.lines,
-    ]).join('\n')
-  }
-  return formatUnknown(event)
-}
-
-function formatUnknown(value: unknown): string {
-  return JSON.stringify(value, null, 2) ?? String(value)
-}
-
-function assertNever(value: never): never {
-  throw new Error(`Unhandled event: ${JSON.stringify(value)}`)
 }

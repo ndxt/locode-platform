@@ -1,94 +1,57 @@
 import { create } from 'zustand'
-import type { AgentStreamEvent } from '@local/claude-code-agent-runtime/browser'
-
-export type PermissionRequestEvent = Extract<AgentStreamEvent, { type: 'permission_request' }>
-
-export interface ChatMessage {
-  id: string
-  role: 'user' | 'assistant'
-  text: string
-  streaming?: boolean
-}
-
-export interface RuntimeEventRecord {
-  id: string
-  event: AgentStreamEvent
-  createdAt: number
-}
+import type { AgentStreamEvent, PermissionDecision, RuntimeAttachment } from '@local/claude-code-agent-runtime/browser'
+import {
+  appendUserTimelineItem,
+  createRuntimeEventRecord,
+  reduceTimelineEvent,
+  resolveTimelinePermission,
+} from './chat/timelineReducer.js'
+import type { PermissionRequestEvent, RuntimeEventRecord, TimelineItem } from './chat/types.js'
 
 interface AppState {
-  messages: ChatMessage[]
-  events: RuntimeEventRecord[]
+  timelineItems: TimelineItem[]
+  rawEvents: RuntimeEventRecord[]
   pendingPermission?: PermissionRequestEvent
   running: boolean
-  addUserMessage(text: string): void
+  addUserMessage(text: string, attachments?: RuntimeAttachment[]): void
   addRuntimeEvent(event: AgentStreamEvent): void
-  clearPermission(): void
+  clearPermission(decision?: PermissionDecision): void
   setRunning(running: boolean): void
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
-  messages: [],
-  events: [],
+  timelineItems: [],
+  rawEvents: [],
   running: false,
-  addUserMessage(text) {
+  addUserMessage(text, attachments = []) {
     set(state => ({
-      messages: [
-        ...state.messages,
-        { id: `user_${Date.now()}_${Math.random().toString(36).slice(2)}`, role: 'user', text },
-      ],
+      timelineItems: appendUserTimelineItem(state.timelineItems, text, attachments),
     }))
   },
   addRuntimeEvent(event) {
-    const record: RuntimeEventRecord = {
-      id: `event_${Date.now()}_${Math.random().toString(36).slice(2)}`,
-      event,
-      createdAt: Date.now(),
-    }
-    const messages = nextMessages(get().messages, event)
+    const record = createRuntimeEventRecord(event)
     set(state => ({
-      events: [...state.events, record].slice(-300),
-      messages,
-      pendingPermission: event.type === 'permission_request' ? event : state.pendingPermission,
+      rawEvents: [...state.rawEvents, record].slice(-300),
+      timelineItems: reduceTimelineEvent(state.timelineItems, event),
+      pendingPermission: event.type === 'permission_request'
+        ? event
+        : event.type === 'permission_resolved' && state.pendingPermission?.requestId === event.requestId
+          ? undefined
+          : state.pendingPermission,
     }))
   },
-  clearPermission() {
-    set({ pendingPermission: undefined })
+  clearPermission(decision) {
+    const pending = get().pendingPermission
+    set(state => ({
+      pendingPermission: undefined,
+      timelineItems: pending && decision
+        ? resolveTimelinePermission(state.timelineItems, pending.requestId, decision)
+        : state.timelineItems,
+    }))
   },
   setRunning(running) {
     set({ running })
   },
 }))
 
-function nextMessages(messages: ChatMessage[], event: AgentStreamEvent): ChatMessage[] {
-  if (event.type === 'assistant_text_delta') {
-    const existing = messages.find(message => message.id === event.messageId)
-    if (existing) {
-      return messages.map(message =>
-        message.id === event.messageId
-          ? { ...message, text: message.text + event.text, streaming: true }
-          : message,
-      )
-    }
-    return [
-      ...messages,
-      { id: event.messageId, role: 'assistant', text: event.text, streaming: true },
-    ]
-  }
-  if (event.type === 'assistant_message') {
-    const existing = messages.find(message => message.id === event.messageId)
-    if (existing) {
-      return messages.map(message =>
-        message.id === event.messageId
-          ? { ...message, text: event.text || message.text, streaming: false }
-          : message,
-      )
-    }
-    if (!event.text) return messages
-    return [...messages, { id: event.messageId, role: 'assistant', text: event.text }]
-  }
-  if (event.type === 'result') {
-    return messages.map(message => message.role === 'assistant' ? { ...message, streaming: false } : message)
-  }
-  return messages
-}
+export type { PermissionRequestEvent, RuntimeEventRecord, TimelineItem }

@@ -1,0 +1,163 @@
+import type { AgentStreamEvent, PermissionDecision, RuntimeAttachment } from '@local/claude-code-agent-runtime/browser'
+
+export type PermissionRequestEvent = Extract<AgentStreamEvent, { type: 'permission_request' }>
+export type PatchEvent = Extract<AgentStreamEvent, {
+  type: 'file_edit_preview' | 'file_edit_applied' | 'file_write_applied'
+}>
+
+export interface RuntimeEventRecord {
+  id: string
+  event: AgentStreamEvent
+  createdAt: number
+}
+
+export type TimelineItem =
+  | UserTimelineItem
+  | AssistantTimelineItem
+  | ThinkingTimelineItem
+  | ToolTimelineItem
+  | FileReadTimelineItem
+  | FileChangeTimelineItem
+  | PermissionTimelineItem
+  | SkillTimelineItem
+  | SubagentTimelineItem
+  | TaskTimelineItem
+  | ContextTimelineItem
+  | SystemTimelineItem
+  | RuntimeErrorTimelineItem
+  | ResultTimelineItem
+  | CompactTimelineItem
+
+export interface BaseTimelineItem {
+  id: string
+  createdAt: number
+  updatedAt: number
+  agentId?: string
+}
+
+export interface UserTimelineItem extends BaseTimelineItem {
+  type: 'user'
+  text: string
+  attachments: RuntimeAttachment[]
+}
+
+export interface AssistantTimelineItem extends BaseTimelineItem {
+  type: 'assistant'
+  messageId: string
+  text: string
+  streaming: boolean
+}
+
+export interface ThinkingTimelineItem extends BaseTimelineItem {
+  type: 'thinking'
+  messageId: string
+  text: string
+  redacted: boolean
+}
+
+export interface ToolTimelineItem extends BaseTimelineItem {
+  type: 'tool'
+  toolUseId: string
+  toolName: string
+  input: unknown
+  status: 'running' | 'preview' | 'waiting_permission' | 'succeeded' | 'error'
+  progress: unknown[]
+  preview?: unknown
+  result?: unknown
+  isError?: boolean
+}
+
+export interface FileReadTimelineItem extends BaseTimelineItem {
+  type: 'file_read'
+  toolUseId: string
+  filePath: string
+  startLine: number
+  numLines: number
+  totalLines: number
+  truncated?: boolean
+}
+
+export interface FileChangeTimelineItem extends BaseTimelineItem {
+  type: 'file_change'
+  toolUseId: string
+  filePath: string
+  mode: 'edit_preview' | 'edit_applied' | 'write_create' | 'write_update'
+  structuredPatch: PatchEvent['structuredPatch']
+  userModified?: boolean
+}
+
+export interface PermissionTimelineItem extends BaseTimelineItem {
+  type: 'permission'
+  requestId: string
+  toolUseId?: string
+  toolName: string
+  input: unknown
+  message: string
+  preview?: unknown
+  status: 'pending' | PermissionDecision['behavior']
+  decision?: PermissionDecision
+}
+
+export interface SkillTimelineItem extends BaseTimelineItem {
+  type: 'skill'
+  skill: string
+  args?: string
+  status: 'running' | 'succeeded' | 'error'
+  result?: unknown
+}
+
+export interface SubagentTimelineItem extends BaseTimelineItem {
+  type: 'subagent'
+  agentId: string
+  agentType: string
+  description: string
+  async: boolean
+  status: 'running' | 'succeeded' | 'error'
+  eventCount: number
+  latestEventType?: AgentStreamEvent['type']
+  result?: unknown
+}
+
+export interface TaskTimelineItem extends BaseTimelineItem {
+  type: 'task'
+  taskId: string
+  status: Extract<AgentStreamEvent, { type: 'task_update' }>['status']
+  summary?: string
+  outputFile?: string
+}
+
+export interface ContextTimelineItem extends BaseTimelineItem {
+  type: 'context'
+  status: Extract<AgentStreamEvent, { type: 'context_usage' }>['status']
+  messageCount: number
+  inputTokensEstimate: number
+  maxInputTokens?: number
+  mode: Extract<AgentStreamEvent, { type: 'context_usage' }>['mode']
+}
+
+export interface SystemTimelineItem extends BaseTimelineItem {
+  type: 'system'
+  title: string
+  detail?: string
+}
+
+export interface RuntimeErrorTimelineItem extends BaseTimelineItem {
+  type: 'runtime_error'
+  message: string
+  code?: string
+  error?: unknown
+}
+
+export interface ResultTimelineItem extends BaseTimelineItem {
+  type: 'result'
+  text: string
+  isError: boolean
+  stopReason?: string | null
+  costUsd?: number
+  errors?: string[]
+}
+
+export interface CompactTimelineItem extends BaseTimelineItem {
+  type: 'compact'
+  metadata: unknown
+}

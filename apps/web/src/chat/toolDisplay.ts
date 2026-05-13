@@ -1,0 +1,69 @@
+import { formatUnknown } from './format.js'
+import type { FileReadTimelineItem, ToolTimelineItem } from './types.js'
+
+const compactTools = new Set([
+  'Read',
+  'Grep',
+  'Glob',
+  'LS',
+  'List',
+  'MCP',
+  'mcp',
+  'WebFetch',
+])
+
+export function isCompactToolName(toolName: string): boolean {
+  return compactTools.has(toolName) ||
+    toolName.toLowerCase().includes('grep') ||
+    toolName.toLowerCase().includes('glob') ||
+    toolName.toLowerCase().includes('read') ||
+    toolName.toLowerCase().includes('list') ||
+    toolName.toLowerCase().includes('mcp')
+}
+
+export function summarizeToolInput(item: ToolTimelineItem): string {
+  const input = asRecord(item.input)
+  if (!input) return compactText(formatUnknown(item.input), 100)
+  const path = stringField(input, 'file_path') ?? stringField(input, 'path') ?? stringField(input, 'cwd')
+  const pattern = stringField(input, 'pattern') ?? stringField(input, 'query') ?? stringField(input, 'glob')
+  const url = stringField(input, 'url')
+  const command = stringField(input, 'command')
+  if (path && pattern) return `${pattern} in ${path}`
+  if (path) return path
+  if (pattern) return pattern
+  if (url) return url
+  if (command) return command
+  return compactText(formatUnknown(item.input), 100)
+}
+
+export function summarizeToolResult(item: ToolTimelineItem): string {
+  if (item.result === undefined) {
+    if (item.preview !== undefined) return compactText(formatUnknown(item.preview), 120)
+    const latestProgress = item.progress.at(-1)
+    return latestProgress === undefined ? '' : compactText(formatUnknown(latestProgress), 120)
+  }
+  return compactText(formatUnknown(item.result), 180)
+}
+
+export function summarizeFileRead(item: FileReadTimelineItem): string {
+  const endLine = item.startLine + Math.max(0, item.numLines - 1)
+  const range = item.numLines > 1 ? `${item.startLine}-${endLine}` : `${item.startLine}`
+  const suffix = item.truncated ? ' truncated' : ''
+  return `${item.filePath}:${range} of ${item.totalLines}${suffix}`
+}
+
+export function compactText(text: string, maxLength: number): string {
+  const singleLine = text.replace(/\s+/g, ' ').trim()
+  if (singleLine.length <= maxLength) return singleLine
+  return `${singleLine.slice(0, Math.max(0, maxLength - 1))}...`
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  return value as Record<string, unknown>
+}
+
+function stringField(record: Record<string, unknown>, key: string): string | undefined {
+  const value = record[key]
+  return typeof value === 'string' && value ? value : undefined
+}
