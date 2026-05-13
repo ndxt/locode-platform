@@ -53,8 +53,7 @@ export function ChatTimeline({
   onOpenFile(path: string): void
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
-  const visibleItems = useMemo(() => items.filter(isVisibleTimelineItem), [items])
-  const blocks = useMemo(() => buildTimelineBlocks(visibleItems), [visibleItems])
+  const blocks = useMemo(() => buildTimelineBlocks(items), [items])
   useEffect(() => {
     const element = scrollRef.current
     if (!element) return
@@ -144,7 +143,7 @@ function TimelineItemView({
       return <FileReadCard item={item} onOpenFile={onOpenFile} />
     case 'file_change':
       return (
-        <details className="timeline-card file-card" open={item.mode === 'edit_preview'}>
+        <details className="timeline-card file-card">
           <summary>
             <GitCompare size={15} />
             <span>{fileChangeTitle(item.mode)}</span>
@@ -264,7 +263,7 @@ function TimelineItemView({
 function ToolCallCard({ item }: { item: ToolTimelineItem }) {
   const result = summarizeToolResult(item)
   return (
-    <details className={`timeline-card tool-card ${statusClass(item.status)}`} open={item.status === 'waiting_permission' || item.status === 'error'}>
+    <details className={`timeline-card tool-card ${statusClass(item.status)}`}>
       <summary>
         <TerminalSquare size={15} />
         <span>{item.toolName}</span>
@@ -368,7 +367,16 @@ function PermissionPanel({
           </summary>
           <DiffPreview preview={item.preview} compact />
         </details>
-      ) : <pre>{formatUnknown(item.input)}</pre>}
+      ) : (
+        <details className="permission-preview-details">
+          <summary>
+            <TerminalSquare size={14} />
+            <span>Show input</span>
+            <ChevronRight size={14} className="card-chevron" />
+          </summary>
+          <pre>{formatUnknown(item.input)}</pre>
+        </details>
+      )}
       {active && (
         <div className="permission-actions">
           <button className="secondary-button" onClick={() => onResolvePermission({ behavior: 'deny', message: 'Denied by web user.' })}>Deny</button>
@@ -425,13 +433,6 @@ function StatusIcon({ status }: { status: string }) {
   if (status === 'pending' || status === 'ask') return <HelpCircle size={14} />
   if (status === 'completed' || status === 'succeeded' || status === 'allow') return <CheckCircle2 size={14} />
   return <Circle size={14} />
-}
-
-function isVisibleTimelineItem(item: TimelineItem): boolean {
-  if (item.type === 'system' && item.title === 'Session ready') return false
-  if (item.type === 'context' && !item.id.startsWith('local_context_')) return false
-  if (item.type === 'result' && !item.isError) return false
-  return true
 }
 
 function MessageMeta({ createdAt }: { createdAt: number }) {
