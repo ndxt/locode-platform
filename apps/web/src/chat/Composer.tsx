@@ -1,4 +1,23 @@
-import { AtSign, Play, Plus, Slash, X } from 'lucide-react'
+import {
+  Activity,
+  AtSign,
+  Bot,
+  Boxes,
+  FileCode2,
+  GitCompare,
+  HelpCircle,
+  Layers,
+  Maximize2,
+  MessageSquare,
+  Play,
+  Plus,
+  RotateCcw,
+  Server,
+  Slash,
+  Trash2,
+  X,
+} from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import type { RuntimeAttachment } from '@local/claude-code-agent-runtime/browser'
 import { useEffect, useRef, useState } from 'react'
 import type { AtMentionMatch, AtSuggestion } from './atSuggestions.js'
@@ -17,7 +36,7 @@ export function Composer({
   commandArgumentHint,
   commandCompletion,
   commandPaletteTitle,
-  statusItems,
+  statusItems: _statusItems,
   running,
   canSend,
   onPromptChange,
@@ -59,7 +78,8 @@ export function Composer({
   const [activeIndex, setActiveIndex] = useState(0)
   const commandMenuOpen = commandQuery !== undefined
   const atMenuOpen = atQuery !== undefined && !commandMenuOpen
-  const menuSuggestions = commandMenuOpen ? commandSuggestions : atSuggestions
+  const visibleCommandSuggestions = commandSuggestions.slice(0, 7)
+  const menuSuggestions = commandMenuOpen ? visibleCommandSuggestions : atSuggestions
 
   useEffect(() => {
     setActiveIndex(0)
@@ -148,17 +168,17 @@ export function Composer({
                 selectAtSuggestion(atSuggestions[activeIndex])
                 return
               }
-              if (event.key === 'Enter' && commandMenuOpen && commandSuggestions[activeIndex]) {
-                event.preventDefault()
-                selectCommandSuggestion(commandSuggestions[activeIndex])
-                return
-              }
-              if (event.key === 'Tab' && commandMenuOpen) {
-                event.preventDefault()
-                const suggestion = commandSuggestions[activeIndex]
-                if (suggestion) selectCommandSuggestion(suggestion)
-                else onCompleteCommand()
-                return
+            if (event.key === 'Enter' && commandMenuOpen && visibleCommandSuggestions[activeIndex]) {
+              event.preventDefault()
+              selectCommandSuggestion(visibleCommandSuggestions[activeIndex])
+              return
+            }
+            if (event.key === 'Tab' && commandMenuOpen) {
+              event.preventDefault()
+              const suggestion = visibleCommandSuggestions[activeIndex]
+              if (suggestion) selectCommandSuggestion(suggestion)
+              else onCompleteCommand()
+              return
               }
             }
             if (event.key === 'Tab' && commandCompletion) {
@@ -189,8 +209,7 @@ export function Composer({
               <Slash size={16} />
             </button>
           </div>
-          <span className="composer-hint">{statusItems.join(' · ')}</span>
-          {commandArgumentHint && <span className="command-arg-hint">{commandArgumentHint}</span>}
+          <span className="composer-hint">{commandArgumentHint ?? 'Ctrl/Cmd + Enter'}</span>
           <button className="primary-button send-button" disabled={!canSend} onClick={onSend}>
             <Play size={17} />
           </button>
@@ -221,10 +240,14 @@ export function Composer({
       )}
       {commandMenuOpen && (
         <div className="command-menu">
-          {commandPaletteTitle && <div className="command-menu-title">{commandPaletteTitle}</div>}
-          {commandSuggestions.length === 0 ? (
+          <div className="command-menu-header">
+            <strong>Slash commands</strong>
+            <span>Type to filter...</span>
+            <kbd>Esc</kbd>
+          </div>
+          {visibleCommandSuggestions.length === 0 ? (
             <div className="at-menu-empty">No / command matches</div>
-          ) : commandSuggestions.map((suggestion, index) => (
+          ) : visibleCommandSuggestions.map((suggestion, index) => (
             <button
               className={[
                 index === activeIndex ? 'command-menu-item active' : 'command-menu-item',
@@ -236,23 +259,67 @@ export function Composer({
                 selectCommandSuggestion(suggestion)
               }}
             >
+              <span className="command-icon"><CommandIcon suggestion={suggestion} /></span>
               <span className="command-name">{suggestion.command}</span>
-              <span className="command-meta">
-                <span className="command-tag">{suggestion.definition.category}</span>
-                <span className="command-tag">{suggestion.definition.kind}</span>
-                {suggestion.definition.availability === 'future' && <span className="command-tag">future</span>}
-                {suggestion.matchedAlias && <span className="command-tag">/{suggestion.matchedAlias}</span>}
-              </span>
-              <span className="command-title">{suggestion.definition.title}</span>
               <span className="command-detail">
                 {suggestion.disabled ? suggestion.disabledReason : suggestion.definition.description}
               </span>
+              {index === activeIndex && <span className="command-enter">↵</span>}
             </button>
           ))}
+          <div className="command-menu-footer">
+            <span>Use</span>
+            <kbd>↑</kbd>
+            <kbd>↓</kbd>
+            <span>to navigate</span>
+            <kbd>↵</kbd>
+            <span>to select</span>
+            <kbd>Esc</kbd>
+            <span>to close</span>
+          </div>
         </div>
       )}
     </div>
   )
+}
+
+function CommandIcon({ suggestion }: { suggestion: CommandSuggestion }) {
+  const Icon = commandIcon(suggestion)
+  return <Icon size={22} />
+}
+
+function commandIcon(suggestion: CommandSuggestion): LucideIcon {
+  switch (suggestion.definition.name) {
+    case 'clear':
+      return Trash2
+    case 'help':
+      return HelpCircle
+    case 'status':
+      return Activity
+    case 'compact':
+      return Maximize2
+    case 'context':
+      return Layers
+    case 'model':
+      return Bot
+    case 'files':
+      return FileCode2
+    case 'diff':
+      return GitCompare
+    case 'mcp':
+      return Server
+    case 'agents':
+      return Bot
+    case 'skills':
+      return Boxes
+    case 'sessions':
+      return MessageSquare
+    default:
+      if (suggestion.definition.category === 'workspace') return FileCode2
+      if (suggestion.definition.category === 'context') return Layers
+      if (suggestion.definition.category === 'runtime') return RotateCcw
+      return Slash
+  }
 }
 
 function attachmentSource(attachment: RuntimeAttachment): string {

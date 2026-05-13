@@ -1371,6 +1371,7 @@ button:disabled {
   background: linear-gradient(to top, #fbf7f1 78%, rgba(251, 247, 241, 0));
   padding: 18px;
   position: relative;
+  container-type: inline-size;
 }
 
 .composer-box {
@@ -1399,11 +1400,11 @@ button:disabled {
 
 .composer-actions {
   min-height: 48px;
-  justify-content: space-between;
+  display: flex;
+  align-items: center;
   gap: 10px;
   margin-top: 0;
   padding: 8px 10px 10px;
-  flex-wrap: nowrap;
 }
 
 .composer-tools {
@@ -1420,11 +1421,13 @@ button:disabled {
 
 .composer-hint {
   min-width: 0;
-  flex: 1;
+  margin-left: auto;
   text-align: right;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  color: #a4aaa6;
+  font-weight: 650;
 }
 
 .send-button {
@@ -1444,6 +1447,160 @@ button:disabled {
   bottom: 176px;
   left: 18px;
   right: 18px;
+}
+
+.command-menu {
+  max-height: none;
+  overflow: hidden;
+  border: 1px solid #ddd6cc;
+  border-radius: 16px;
+  padding: 0;
+  background: #ffffff;
+  box-shadow: 0 18px 50px rgba(44, 36, 24, 0.16);
+}
+
+.command-menu-header {
+  min-height: 44px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  color: #1d2a23;
+}
+
+.command-menu-header strong {
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+.command-menu-header span {
+  color: #66736d;
+  font-size: 12px;
+}
+
+.command-menu kbd {
+  min-width: 22px;
+  height: 22px;
+  border: 1px solid #dfe5df;
+  border-radius: 6px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0 5px;
+  background: #fbfcfb;
+  color: #66736d;
+  font: 650 11px/1 Inter, ui-sans-serif, system-ui, sans-serif;
+  box-shadow: 0 1px 2px rgba(23, 32, 27, 0.06);
+}
+
+.command-menu-item {
+  min-height: 44px;
+  border: 0;
+  border-radius: 0;
+  display: grid;
+  grid-template-columns: 32px 74px minmax(0, 1fr) 14px;
+  grid-template-rows: 1fr;
+  column-gap: 8px;
+  align-items: center;
+  padding: 5px 12px;
+  position: relative;
+  background: #ffffff;
+  color: #1d2a23;
+  text-align: left;
+}
+
+.command-menu-item::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 999px;
+  background: transparent;
+}
+
+.command-menu-item:hover,
+.command-menu-item.active {
+  background: #eef4f0;
+}
+
+.command-menu-item.active::before {
+  background: #0f7651;
+}
+
+.command-icon {
+  width: 28px;
+  height: 28px;
+  border: 1px solid #dfe5df;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  background: #ffffff;
+  color: #1d2a23;
+}
+
+.command-icon svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.2;
+}
+
+.command-name {
+  grid-row: auto;
+  align-self: center;
+  color: #121916;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.command-detail {
+  grid-column: auto;
+  color: #5e6862;
+  font-size: 12px;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.command-enter {
+  color: #1d2a23;
+  font-size: 15px;
+  font-weight: 700;
+  justify-self: end;
+}
+
+.command-menu-item.disabled {
+  opacity: 0.46;
+}
+
+.command-menu-footer {
+  min-height: 32px;
+  border-top: 1px solid #e7e1d8;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 12px;
+  background: #fbfcfb;
+  color: #66736d;
+  font-size: 11px;
+}
+
+.command-menu .at-menu-empty {
+  min-height: 86px;
+  display: flex;
+  align-items: center;
+  padding: 0 22px;
+}
+
+@container (max-width: 520px) {
+  .command-menu-item {
+    grid-template-columns: 30px 68px minmax(0, 1fr) 12px;
+    column-gap: 7px;
+    padding-inline: 10px;
+  }
 }
 
 @media (max-width: 1100px) {
