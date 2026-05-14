@@ -50,3 +50,26 @@ String topUnit = StringBaseOpt.castObjectToString(map.get("topUnit"));
 
 现在将 @RecordOperationLog 的  module、 method 和 topUnit() 都设置为必填（去掉 default "") 再次检查 所有的注解是否都填写了对应的内容
 如果有未填写的尝试修复，并将结果合并到 document/ai-prompt/pm/pm_log_results.md中
+
+# 宣传PPT制作
+
+请根据下面的信息，创建一个PPT，并保存在 document/propaganda/locode2.0AI.pptx 中。
+
+1. 项目的整体介绍参见 document/乐扣平台介绍.md
+2. 项目的操作手册和使用方法参见 locode-www/apps/documents/docs ， 目录下的内容非常多，请逐个目录阅读
+3. 项目的开发细节（开发指南）参见 document/help-doc 同样内容比较多
+
+制作的ppt是用来对外宣传，用于产品的推广，所以不要求包括 操作手册和开发指南中的所有内容，只需要重点介绍其重要的特点就可以了
+
+首先需要规划好宣传ppt的目录结构，然后追加合适的内容，如果发现上面提供的材料不够充分，请予以说明，不能删减必要的ppt目录，这样可以二次加工
+
+## 修订
+
+PPT中对AI能力的宣传太少，这个是locode2.0 升级的重中之重。 需要对“AI 全流程协同” 展开说明：
+平台具备以下AI能力：
+1. AI 设计能力，从需求文档收集，到需求分析，到设计文档
+2. 数据库表机构设计能力
+3. 页面设计能力，AI 先生成页面布局，再生成局部页面，分层、并行生成提高效率和准确性
+4. AI生成业务流能力，自动生成后台业务处理逻辑
+5. AI生成工作流能力。用于处理复杂的政务、审批流程
+6. AI自动测试能力，联调页面、接口、数据库和工作流
