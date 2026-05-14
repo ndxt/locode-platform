@@ -1,0 +1,66 @@
+import type { PermissionDecision, RuntimeAttachment } from '@local/claude-code-agent-runtime/browser'
+import type { PointerEvent as ReactPointerEvent } from 'react'
+import type { AtMentionMatch, AtSuggestion } from './chat/atSuggestions.js'
+import type { CommandMatch, CommandSuggestion } from './chat/commands/commandTypes.js'
+import type { ModelSelection } from './chat/modelOptions.js'
+
+export interface SubscriptionStore<TSnapshot> {
+  getSnapshot(): TSnapshot
+  subscribe(listener: () => void): () => void
+}
+
+export type WebUiEvent =
+  | { type: 'chat.clearSessionHistory' }
+  | { type: 'chat.model.select'; selection: ModelSelection }
+  | { type: 'chat.prompt.change'; value: string }
+  | { type: 'chat.atQuery.change'; match: AtMentionMatch | undefined }
+  | { type: 'chat.atSuggestion.select'; suggestion: AtSuggestion; match: AtMentionMatch }
+  | { type: 'chat.commandQuery.change'; match: CommandMatch | undefined }
+  | { type: 'chat.commandSuggestion.select'; suggestion: CommandSuggestion; match: CommandMatch }
+  | { type: 'chat.command.complete' }
+  | { type: 'chat.attachFiles'; files: FileList | File[] | null; source?: 'uploaded' | 'pasted' }
+  | { type: 'chat.attachment.clear'; index: number }
+  | { type: 'chat.send' }
+  | { type: 'chat.stop' }
+  | { type: 'permission.resolve'; decision: PermissionDecision; options?: { allowAll?: boolean } }
+  | { type: 'file.open'; path: string; options?: { pinned?: boolean; reload?: boolean; activate?: boolean } }
+  | { type: 'file.delete'; path: string }
+  | { type: 'workspace.filter.change'; value: string }
+  | { type: 'workspace.file.create' }
+  | { type: 'workspace.files.import' }
+  | { type: 'workspace.folder.import' }
+  | { type: 'workspace.clear' }
+  | { type: 'editor.save' }
+  | { type: 'editor.text.change'; value: string }
+  | { type: 'editor.status.change'; status: unknown }
+  | { type: 'editor.tab.activate'; path: string }
+  | { type: 'editor.tab.close'; path: string }
+  | { type: 'editor.tabs.closeOther'; path: string }
+  | { type: 'editor.tabs.closeAll' }
+  | { type: 'editor.tab.pin'; path: string }
+  | { type: 'editor.tab.contextMenu'; path: string; x: number; y: number }
+  | { type: 'editor.tabsOverflow.toggle' }
+  | { type: 'editor.tabsOverflow.close' }
+  | { type: 'layout.resize.start'; pane: 'sidebar' | 'chat'; event: ReactPointerEvent<HTMLDivElement> }
+
+export interface WebUiEventBus {
+  publish(event: WebUiEvent): void
+  subscribe(listener: (event: WebUiEvent) => void): () => void
+}
+
+export function createWebUiEventBus(): WebUiEventBus {
+  const listeners = new Set<(event: WebUiEvent) => void>()
+  return {
+    publish(event) {
+      for (const listener of listeners) listener(event)
+    },
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+  }
+}
+
+export type { RuntimeAttachment }

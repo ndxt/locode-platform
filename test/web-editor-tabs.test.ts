@@ -5,13 +5,15 @@ import {
   parseTabPaths,
   serializeTabPaths,
   upsertEditorTab,
-} from '../apps/web/src/workspace/editorTabs.js'
-import { fileBadge, fileLanguage, fileNameFromPath } from '../apps/web/src/workspace/fileMeta.js'
+  fileBadge,
+  fileLanguage,
+  fileNameFromPath,
+} from '../packages/web-ui/src/index.js'
 
 describe('web editor tabs', () => {
   it('creates, upserts, serializes, and parses tabs', () => {
     const first = createEditorTab('/workspace/src/app.ts')
-    expect(first).toEqual({ path: '/workspace/src/app.ts', name: 'app.ts' })
+    expect(first).toEqual({ path: '/workspace/src/app.ts', name: 'app.ts', pinned: false })
     const tabs = upsertEditorTab(upsertEditorTab([], first.path), first.path)
     expect(tabs).toEqual([first])
     expect(parseTabPaths(serializeTabPaths(tabs))).toEqual(['/workspace/src/app.ts'])

@@ -2291,6 +2291,20 @@ button:disabled {
   padding: 0 22px;
 }
 
+.virtual-timeline,
+.virtual-file-tree {
+  position: relative;
+  width: 100%;
+}
+
+.virtual-timeline-row,
+.virtual-file-tree-row {
+  left: 0;
+  position: absolute;
+  top: 0;
+  width: 100%;
+}
+
 @container (max-width: 520px) {
   .command-menu-item {
     grid-template-columns: 30px 68px minmax(0, 1fr) 12px;

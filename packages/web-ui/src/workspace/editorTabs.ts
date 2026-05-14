@@ -39,6 +39,10 @@ export function serializeTabPaths(tabs: EditorTab[]): string {
   return JSON.stringify(tabs.map(tab => ({ path: tab.path, pinned: tab.pinned })))
 }
 
+export function parseTabPaths(value: string | null): string[] {
+  return parseEditorTabs(value).map(tab => tab.path)
+}
+
 export function parseEditorTabs(value: string | null): EditorTab[] {
   if (!value) return []
   try {

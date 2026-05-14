@@ -1,0 +1,134 @@
+export {
+  ActivityRail,
+  WorkbenchLayout,
+  type WorkbenchLayoutProps,
+} from './WorkbenchLayout.js'
+
+export {
+  CodeEditor,
+  type CodeEditorStatus,
+} from './CodeEditor.js'
+
+export {
+  EditorPane,
+  type EditorPaneSnapshot,
+} from './EditorPane.js'
+
+export {
+  ChatPanel,
+  ChatPanelView,
+  type ChatSnapshot,
+} from './chat/ChatPanel.js'
+export { ChatTimeline } from './chat/ChatTimeline.js'
+export { Composer } from './chat/Composer.js'
+export { DebugEventDrawer } from './chat/DebugEventDrawer.js'
+export { DiffPreview } from './chat/DiffPreview.js'
+
+export {
+  createWebUiEventBus,
+  type SubscriptionStore,
+  type WebUiEvent,
+  type WebUiEventBus,
+} from './protocol.js'
+
+export {
+  appendLocalContextTimelineItem,
+  appendLocalSystemTimelineItem,
+  appendUserTimelineItem,
+  createRuntimeEventRecord,
+  createTimelineState,
+  hydrateTimelineState,
+  reduceTimelineEvent,
+  reduceTimelineStateEvent,
+  resolveTimelinePermission,
+  timelineItemsFromState,
+  type TimelineState,
+} from './chat/timelineReducer.js'
+export { transcriptToTimelineItems, WEB_UI_CLEAR_AFTER_MESSAGE_ID } from './chat/transcriptTimeline.js'
+export type {
+  CompactTimelineItem,
+  ContextTimelineItem,
+  FileChangeTimelineItem,
+  FileReadTimelineItem,
+  ModelSelectionView,
+  PermissionRequestEvent,
+  RuntimeErrorTimelineItem,
+  RuntimeEventRecord,
+  SystemTimelineItem,
+  TimelineItem,
+  ToolTimelineItem,
+} from './chat/types.js'
+
+export {
+  buildAtSuggestions,
+  fileToAttachment,
+  findAtMention,
+  historyRecordToAttachment,
+  insertAtMention,
+  type AtMentionMatch,
+  type AtSuggestion,
+} from './chat/atSuggestions.js'
+export {
+  buildCommandSuggestions,
+  applyCommandSuggestionText,
+  findCommandMatch,
+  formatCommandHelp,
+  getCommandArgumentHint,
+  insertCommand,
+  parseWebCommand,
+} from './chat/commands/commandSearch.js'
+export {
+  formatContextUsage,
+  formatStatus,
+  getLatestContextUsage,
+  runWebCommand,
+  type CommandRunnerActions,
+  type CommandRunnerContext,
+  type CommandRunnerHost,
+} from './chat/commands/commandRunner.js'
+export type {
+  CommandMatch,
+  CommandRunResult,
+  CommandRuntimeSnapshot,
+  CommandSuggestion,
+  LatestContextUsage,
+  ParsedWebCommand,
+} from './chat/commands/commandTypes.js'
+
+export {
+  normalizeModelOptions,
+  normalizeSelection,
+  providerModels,
+  type ModelOptions,
+  type ModelProviderOption,
+  type ModelSelection,
+} from './chat/modelOptions.js'
+
+export { filesFromClipboard } from './chat/clipboardAttachments.js'
+
+export {
+  FileIcon,
+  FileSidebar,
+  FileSidebarView,
+  collectDirectoryPaths,
+  flattenFileTree,
+  type FileNode,
+  type FileSidebarSnapshot,
+  type FlatFileTreeNode,
+} from './workspace/FileSidebar.js'
+export {
+  createEditorTab,
+  nextActivePathAfterClose,
+  parseEditorTabs,
+  parseTabPaths,
+  pinEditorTab,
+  serializeTabPaths,
+  upsertEditorTab,
+  type EditorTab,
+} from './workspace/editorTabs.js'
+export {
+  fileBadge,
+  fileExtension,
+  fileLanguage,
+  fileNameFromPath,
+} from './workspace/fileMeta.js'

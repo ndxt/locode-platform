@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { useVirtualizer } from '@tanstack/react-virtual'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -39,6 +40,8 @@ type TimelineBlock =
   | { type: 'single'; item: TimelineItem }
   | { type: 'tool_group'; id: string; items: CompactGroupItem[] }
 
+const MARKDOWN_PLUGINS = [remarkGfm]
+
 export function ChatTimeline({
   items,
   running,
@@ -57,11 +60,23 @@ export function ChatTimeline({
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const renderItems = useMemo(() => items.filter(item => !isEmptyTimelineItem(item)), [items])
   const blocks = useMemo(() => buildTimelineBlocks(renderItems), [renderItems])
+  const rowCount = blocks.length + (running ? 1 : 0)
+  const virtualizer = useVirtualizer({
+    count: rowCount,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: index => estimateTimelineBlockSize(blocks[index]),
+    getItemKey: index => {
+      const block = blocks[index]
+      if (!block) return 'running'
+      return block.type === 'tool_group' ? block.id : block.item.id
+    },
+    overscan: 8,
+  })
+
   useEffect(() => {
-    const element = scrollRef.current
-    if (!element) return
-    element.scrollTop = element.scrollHeight
-  }, [blocks.length, running])
+    if (rowCount === 0) return
+    virtualizer.scrollToIndex(rowCount - 1, { align: 'end' })
+  }, [rowCount, running, virtualizer])
 
   return (
     <div className="chat-timeline" ref={scrollRef}>
@@ -71,23 +86,43 @@ export function ChatTimeline({
           <span>Start a workspace conversation</span>
         </div>
       )}
-      {blocks.map(block => block.type === 'tool_group'
-        ? <ToolGroupCard key={block.id} items={block.items} onOpenFile={onOpenFile} />
-        : (
-            <TimelineItemView
-              key={block.item.id}
-              item={block.item}
-              pendingPermission={pendingPermission}
-              onResolvePermission={onResolvePermission}
-              onOpenFile={onOpenFile}
-            />
-          ))}
-      {running && <RunningIndicator startedAt={runStartedAt} />}
+      {rowCount > 0 && (
+        <div
+          className="virtual-timeline"
+          style={{ height: `${virtualizer.getTotalSize()}px` }}
+        >
+          {virtualizer.getVirtualItems().map(virtualRow => {
+            const block = blocks[virtualRow.index]
+            return (
+              <div
+                className="virtual-timeline-row"
+                data-index={virtualRow.index}
+                key={virtualRow.key}
+                ref={virtualizer.measureElement}
+                style={{ transform: `translateY(${virtualRow.start}px)` }}
+              >
+                {block
+                  ? block.type === 'tool_group'
+                    ? <ToolGroupCard items={block.items} onOpenFile={onOpenFile} />
+                    : (
+                        <TimelineItemView
+                          item={block.item}
+                          pendingPermission={pendingPermission}
+                          onResolvePermission={onResolvePermission}
+                          onOpenFile={onOpenFile}
+                        />
+                      )
+                  : <RunningIndicator startedAt={runStartedAt} />}
+              </div>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }
 
-function TimelineItemView({
+const TimelineItemView = memo(function TimelineItemView({
   item,
   pendingPermission,
   onResolvePermission,
@@ -117,7 +152,7 @@ function TimelineItemView({
       return (
         <article className={item.streaming ? 'assistant-message streaming' : 'assistant-message'}>
           <div className="assistant-bubble">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{item.text}</ReactMarkdown>
+            <MarkdownMessage text={item.text} />
             <MessageMeta createdAt={item.createdAt} />
           </div>
         </article>
@@ -261,7 +296,11 @@ function TimelineItemView({
     default:
       return assertNever(item)
   }
-}
+})
+
+const MarkdownMessage = memo(function MarkdownMessage({ text }: { text: string }) {
+  return <ReactMarkdown remarkPlugins={MARKDOWN_PLUGINS}>{text}</ReactMarkdown>
+})
 
 function ToolCallCard({ item }: { item: ToolTimelineItem }) {
   const result = summarizeToolResult(item)
@@ -506,6 +545,35 @@ function buildTimelineBlocks(items: TimelineItem[]): TimelineBlock[] {
   }
   flushGroup(blocks, group)
   return blocks
+}
+
+function estimateTimelineBlockSize(block: TimelineBlock | undefined): number {
+  if (!block) return 42
+  if (block.type === 'tool_group') return Math.min(320, 56 + block.items.length * 34)
+  const item = block.item
+  switch (item.type) {
+    case 'assistant':
+      return Math.min(520, Math.max(96, item.text.length / 3))
+    case 'user':
+      return Math.min(260, Math.max(72, item.text.length / 5))
+    case 'thinking':
+    case 'tool':
+    case 'file_change':
+    case 'permission':
+    case 'skill':
+    case 'subagent':
+    case 'runtime_error':
+      return 150
+    case 'file_read':
+    case 'task':
+    case 'context':
+    case 'system':
+    case 'result':
+    case 'compact':
+      return 74
+    default:
+      return assertNever(item)
+  }
 }
 
 function flushGroup(blocks: TimelineBlock[], group: CompactGroupItem[]) {

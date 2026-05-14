@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filesFromClipboard } from '../apps/web/src/chat/clipboardAttachments.js'
+import { filesFromClipboard } from '../packages/web-ui/src/index.js'
 
 describe('web clipboard attachments', () => {
   it('extracts files from clipboard files', () => {

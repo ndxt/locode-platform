@@ -1,4 +1,5 @@
-import { type CSSProperties, useState } from 'react'
+import { type CSSProperties, memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { useVirtualizer } from '@tanstack/react-virtual'
 import {
   VscChevronRight,
   VscCloudUpload,
@@ -34,12 +35,42 @@ import {
 } from 'react-icons/si'
 import type { IconType } from 'react-icons'
 import type { DirEntry } from '@local/claude-code-agent-runtime/browser'
+import type { WebUiEventBus } from '../protocol.js'
 
 export interface FileNode extends DirEntry {
   children?: FileNode[]
 }
 
-export function FileSidebar({
+export interface FileSidebarSnapshot {
+  tree: FileNode[]
+  filter: string
+  loading: boolean
+  selectedFile?: string
+  canClear: boolean
+}
+
+export interface FlatFileTreeNode {
+  node: FileNode
+  depth: number
+  open: boolean
+}
+
+export function FileSidebar({ snapshot, bus }: { snapshot: FileSidebarSnapshot; bus: WebUiEventBus }) {
+  return (
+    <FileSidebarView
+      {...snapshot}
+      onFilterChange={value => bus.publish({ type: 'workspace.filter.change', value })}
+      onCreateFile={() => bus.publish({ type: 'workspace.file.create' })}
+      onImportFiles={() => bus.publish({ type: 'workspace.files.import' })}
+      onImportFolder={() => bus.publish({ type: 'workspace.folder.import' })}
+      onClearWorkspace={() => bus.publish({ type: 'workspace.clear' })}
+      onOpenFile={(path, options) => bus.publish({ type: 'file.open', path, options })}
+      onDeleteFile={path => bus.publish({ type: 'file.delete', path })}
+    />
+  )
+}
+
+export function FileSidebarView({
   tree,
   filter,
   loading,
@@ -66,6 +97,47 @@ export function FileSidebar({
   onOpenFile(path: string, options?: { pinned?: boolean }): void
   onDeleteFile(path: string): void
 }) {
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+  const seenDirectoryPathsRef = useRef<Set<string>>(new Set())
+  const [expandedPaths, setExpandedPaths] = useState<Set<string>>(() => collectDirectoryPaths(tree))
+  const deferredFilter = useDeferredValue(filter)
+
+  useEffect(() => {
+    const directoryPaths = collectDirectoryPaths(tree)
+    setExpandedPaths(current => {
+      let changed = false
+      const next = new Set(current)
+      for (const path of directoryPaths) {
+        if (seenDirectoryPathsRef.current.has(path)) continue
+        seenDirectoryPathsRef.current.add(path)
+        next.add(path)
+        changed = true
+      }
+      return changed ? next : current
+    })
+  }, [tree])
+
+  const rows = useMemo(
+    () => flattenFileTree(tree, expandedPaths, deferredFilter),
+    [deferredFilter, expandedPaths, tree],
+  )
+  const virtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => 28,
+    getItemKey: index => rows[index]?.node.path ?? index,
+    overscan: 24,
+  })
+
+  function toggleDirectory(path: string) {
+    setExpandedPaths(current => {
+      const next = new Set(current)
+      if (next.has(path)) next.delete(path)
+      else next.add(path)
+      return next
+    })
+  }
+
   return (
     <aside className="sidebar file-sidebar">
       <div className="file-sidebar-header">
@@ -90,62 +162,63 @@ export function FileSidebar({
         <input value={filter} onChange={event => onFilterChange(event.target.value)} placeholder="Filter files..." />
         <span className="kbd-hint">⌘ K</span>
       </label>
-      <div className="file-tree">
-        {loading ? <div className="muted">Loading</div> : tree.map(node => (
-          <FileTreeNode
-            key={node.path}
-            node={node}
-            depth={0}
-            selectedFile={selectedFile}
-            onOpen={onOpenFile}
-            onDelete={onDeleteFile}
-          />
-        ))}
+      <div className="file-tree" ref={scrollRef}>
+        {loading ? <div className="muted">Loading</div> : (
+          <div className="virtual-file-tree" style={{ height: `${virtualizer.getTotalSize()}px` }}>
+            {virtualizer.getVirtualItems().map(virtualRow => {
+              const row = rows[virtualRow.index]
+              if (!row) return null
+              return (
+                <div
+                  className="virtual-file-tree-row"
+                  data-index={virtualRow.index}
+                  key={virtualRow.key}
+                  ref={virtualizer.measureElement}
+                  style={{ transform: `translateY(${virtualRow.start}px)` }}
+                >
+                  <FileTreeRow
+                    row={row}
+                    selectedFile={selectedFile}
+                    onToggleDirectory={toggleDirectory}
+                    onOpen={onOpenFile}
+                    onDelete={onDeleteFile}
+                  />
+                </div>
+              )
+            })}
+          </div>
+        )}
       </div>
     </aside>
   )
 }
 
-function FileTreeNode({
-  node,
-  depth,
+const FileTreeRow = memo(function FileTreeRow({
+  row,
   selectedFile,
+  onToggleDirectory,
   onOpen,
   onDelete,
 }: {
-  node: FileNode
-  depth: number
+  row: FlatFileTreeNode
   selectedFile?: string
+  onToggleDirectory(path: string): void
   onOpen(path: string, options?: { pinned?: boolean }): void
   onDelete(path: string): void
 }) {
-  const [open, setOpen] = useState(true)
+  const { node, depth, open } = row
   const rowStyle = { '--tree-indent': `${depth * 12}px` } as CSSProperties
   if (node.isDirectory) {
     return (
-      <div className="tree-group">
-        <div className="tree-row-wrap" style={rowStyle}>
-          <button className="tree-row tree-directory" onClick={() => setOpen(prev => !prev)}>
-            <VscChevronRight className={open ? 'chevron open' : 'chevron'} />
-            <FolderIcon name={node.name} open={open} />
-            <span className="tree-label">{node.name}</span>
-          </button>
-          <button className="tree-row-action" onClick={() => onDelete(node.path)} title={`Delete ${node.name}`}>
-            <VscTrash />
-          </button>
-        </div>
-        {open && <div className="tree-children">
-          {(node.children ?? []).map(child => (
-            <FileTreeNode
-              key={child.path}
-              node={child}
-              depth={depth + 1}
-              selectedFile={selectedFile}
-              onOpen={onOpen}
-              onDelete={onDelete}
-            />
-          ))}
-        </div>}
+      <div className="tree-row-wrap" style={rowStyle}>
+        <button className="tree-row tree-directory" onClick={() => onToggleDirectory(node.path)}>
+          <VscChevronRight className={open ? 'chevron open' : 'chevron'} />
+          <FolderIcon name={node.name} open={open} />
+          <span className="tree-label">{node.name}</span>
+        </button>
+        <button className="tree-row-action" onClick={() => onDelete(node.path)} title={`Delete ${node.name}`}>
+          <VscTrash />
+        </button>
       </div>
     )
   }
@@ -164,6 +237,58 @@ function FileTreeNode({
       </button>
     </div>
   )
+})
+
+export function collectDirectoryPaths(nodes: FileNode[]): Set<string> {
+  const out = new Set<string>()
+  for (const node of nodes) {
+    if (!node.isDirectory) continue
+    out.add(node.path)
+    for (const childPath of collectDirectoryPaths(node.children ?? [])) out.add(childPath)
+  }
+  return out
+}
+
+export function flattenFileTree(
+  nodes: FileNode[],
+  expandedPaths: ReadonlySet<string>,
+  filter = '',
+): FlatFileTreeNode[] {
+  const needle = filter.trim().toLowerCase()
+  return flattenNodes(nodes, expandedPaths, needle, 0)
+}
+
+function flattenNodes(
+  nodes: FileNode[],
+  expandedPaths: ReadonlySet<string>,
+  needle: string,
+  depth: number,
+): FlatFileTreeNode[] {
+  const rows: FlatFileTreeNode[] = []
+  for (const node of nodes) {
+    if (!node.isDirectory) {
+      if (!needle || nodeMatches(node, needle)) rows.push({ node, depth, open: false })
+      continue
+    }
+
+    if (needle) {
+      const childRows = flattenNodes(node.children ?? [], expandedPaths, needle, depth + 1)
+      if (nodeMatches(node, needle) || childRows.length > 0) {
+        rows.push({ node, depth, open: true })
+        rows.push(...childRows)
+      }
+      continue
+    }
+
+    const open = expandedPaths.has(node.path)
+    rows.push({ node, depth, open })
+    if (open) rows.push(...flattenNodes(node.children ?? [], expandedPaths, needle, depth + 1))
+  }
+  return rows
+}
+
+function nodeMatches(node: FileNode, needle: string): boolean {
+  return node.name.toLowerCase().includes(needle) || node.path.toLowerCase().includes(needle)
 }
 
 function FolderIcon({ name, open }: { name: string; open: boolean }) {

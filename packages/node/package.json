@@ -62,7 +62,7 @@
     "check": "pnpm --filter @local/claude-code-agent-core build && tsc -p tsconfig.json --noEmit",
     "check:browser": "pnpm --filter @local/claude-code-agent-core build && tsc -p tsconfig.browser.json --noEmit",
     "test": "vitest run --root ../.. --config vitest.config.ts",
-    "test:exports": "pnpm --filter @local/claude-code-agent-web build && pnpm --filter @local/claude-code-agent-core build && tsc -p tsconfig.json && node ../../test/package-exports-smoke.mjs"
+    "test:exports": "pnpm --filter @local/claude-code-agent-web-ui build && pnpm --filter @local/claude-code-agent-core build && tsc -p tsconfig.json && node ../../test/package-exports-smoke.mjs"
   },
   "engines": {
     "node": ">=18.0.0"

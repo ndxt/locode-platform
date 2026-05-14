@@ -3,6 +3,8 @@
   "references": [
     { "path": "./packages/core" },
     { "path": "./packages/node" },
+    { "path": "./packages/web" },
+    { "path": "./packages/web-ui" },
     { "path": "./apps/cwd" }
   ]
 }

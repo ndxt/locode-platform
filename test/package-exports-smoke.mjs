@@ -7,6 +7,7 @@ const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const runtimePackageName = '@local/claude-code-agent-runtime'
 const corePackageName = '@local/claude-code-agent-core'
 const webPackageName = '@local/claude-code-agent-web'
+const webUiPackageName = '@local/claude-code-agent-web-ui'
 
 const coreExports = importExportKeys(corePackageName)
 assert(coreExports.includes('createClaudeCodeAgentRuntime'))
@@ -35,6 +36,12 @@ assert(webExports.includes('createIndexedDbWorkspaceAdapter'))
 assert(webExports.includes('createIndexedDbStorageAdapter'))
 assert(webExports.includes('createIndexedDbAttachmentServiceFactory'))
 assert(webExports.includes('createProxyModelAdapter'))
+
+const webUiExports = importExportKeys(webUiPackageName)
+assert(webUiExports.includes('ChatPanel'))
+assert(webUiExports.includes('WorkbenchLayout'))
+assert(webUiExports.includes('createWebUiEventBus'))
+assert(webUiExports.includes('reduceTimelineEvent'))
 
 console.log('Package exports smoke passed.')
 

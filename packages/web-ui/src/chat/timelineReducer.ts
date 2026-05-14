@@ -11,6 +11,37 @@ import type {
 } from './types.js'
 import type { LatestContextUsage } from './commands/commandTypes.js'
 
+export interface TimelineState {
+  order: string[]
+  byId: Record<string, TimelineItem>
+}
+
+export function createTimelineState(items: TimelineItem[] = []): TimelineState {
+  return hydrateTimelineState(items)
+}
+
+export function hydrateTimelineState(items: TimelineItem[]): TimelineState {
+  const order: string[] = []
+  const byId: Record<string, TimelineItem> = {}
+  for (const item of items) {
+    if (!(item.id in byId)) order.push(item.id)
+    byId[item.id] = item
+  }
+  return { order, byId }
+}
+
+export function timelineItemsFromState(state: TimelineState): TimelineItem[] {
+  return state.order.flatMap(id => state.byId[id] ? [state.byId[id]] : [])
+}
+
+export function reduceTimelineStateEvent(
+  state: TimelineState,
+  event: AgentStreamEvent,
+  createdAt = Date.now(),
+): TimelineState {
+  return hydrateTimelineState(reduceTimelineEvent(timelineItemsFromState(state), event, createdAt))
+}
+
 export function createRuntimeEventRecord(event: AgentStreamEvent, createdAt = Date.now()): RuntimeEventRecord {
   return {
     id: `event_${createdAt}_${randomId()}`,
@@ -456,9 +487,13 @@ function upsertTool(
 
 function markToolWaitingForPermission(items: TimelineItem[], toolUseId: string | undefined, createdAt: number): TimelineItem[] {
   if (!toolUseId) return items
-  return items.map(item => item.type === 'tool' && item.toolUseId === toolUseId
-    ? { ...item, status: 'waiting_permission', updatedAt: createdAt }
-    : item)
+  const index = items.findIndex(item => item.type === 'tool' && item.toolUseId === toolUseId)
+  if (index === -1) return items
+  const item = items[index]
+  if (item.type !== 'tool') return items
+  const next = items.slice()
+  next[index] = { ...item, status: 'waiting_permission', updatedAt: createdAt }
+  return next
 }
 
 function upsertPermission(items: TimelineItem[], next: PermissionTimelineItem): TimelineItem[] {
@@ -479,9 +514,13 @@ function resolvePermissionItem(
   decision: PermissionDecision,
   createdAt: number,
 ): TimelineItem[] {
-  return items.map(item => item.type === 'permission' && item.requestId === requestId
-    ? { ...item, status: decision.behavior, decision, updatedAt: createdAt }
-    : item)
+  const index = items.findIndex(item => item.type === 'permission' && item.requestId === requestId)
+  if (index === -1) return items
+  const item = items[index]
+  if (item.type !== 'permission') return items
+  const next = items.slice()
+  next[index] = { ...item, status: decision.behavior, decision, updatedAt: createdAt }
+  return next
 }
 
 function updateAssistantStreaming(
@@ -490,9 +529,13 @@ function updateAssistantStreaming(
   streaming: boolean,
   createdAt: number,
 ): TimelineItem[] {
-  return items.map(item => item.type === 'assistant' && item.messageId === messageId
-    ? { ...item, streaming, updatedAt: createdAt }
-    : item)
+  const index = items.findIndex(item => item.type === 'assistant' && item.messageId === messageId)
+  if (index === -1) return items
+  const item = items[index]
+  if (item.type !== 'assistant') return items
+  const next = items.slice()
+  next[index] = { ...item, streaming, updatedAt: createdAt }
+  return next
 }
 
 function updateAllAssistantsStreaming(items: TimelineItem[], streaming: boolean, createdAt: number): TimelineItem[] {
@@ -509,7 +552,9 @@ function upsertById(
 ): TimelineItem[] {
   const index = items.findIndex(item => item.id === id)
   if (index === -1) return [...items, create()]
-  return items.map((item, itemIndex) => itemIndex === index ? update(item) : item)
+  const next = items.slice()
+  next[index] = update(items[index])
+  return next
 }
 
 function updateLast(
@@ -521,7 +566,9 @@ function updateLast(
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]
     if (predicate(item)) {
-      return items.map((current, itemIndex) => itemIndex === index ? update(item) : current)
+      const next = items.slice()
+      next[index] = update(item)
+      return next
     }
   }
   return fallback()

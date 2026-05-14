@@ -2,18 +2,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   buildCommandSuggestions,
   findCommandMatch,
+  formatContextUsage,
   formatCommandHelp,
+  formatStatus,
   getCommandArgumentHint,
+  getLatestContextUsage,
   insertCommand,
   parseWebCommand,
-} from '../apps/web/src/chat/commands/commandSearch.js'
-import {
-  formatContextUsage,
-  formatStatus,
-  getLatestContextUsage,
   runWebCommand,
   type CommandRunnerContext,
-} from '../apps/web/src/chat/commands/commandRunner.js'
+} from '../packages/web-ui/src/index.js'
 import { useAppStore } from '../apps/web/src/store.js'
 
 describe('web command search', () => {

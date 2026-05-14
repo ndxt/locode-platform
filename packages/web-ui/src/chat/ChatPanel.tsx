@@ -8,8 +8,55 @@ import { Composer } from './Composer.js'
 import { DebugEventDrawer } from './DebugEventDrawer.js'
 import type { ModelOptions, ModelSelection } from './modelOptions.js'
 import type { PermissionRequestEvent, RuntimeEventRecord, TimelineItem } from './types.js'
+import type { WebUiEventBus } from '../protocol.js'
 
-export function ChatPane({
+export interface ChatSnapshot {
+  items: TimelineItem[]
+  rawEvents: RuntimeEventRecord[]
+  pendingPermission?: PermissionRequestEvent
+  running: boolean
+  runStartedAt?: number
+  hostStatus: 'loading' | 'ready' | 'error'
+  modelOptions: ModelOptions
+  modelSelection: ModelSelection
+  modelSelectorFocusToken: number
+  prompt: string
+  attachments: RuntimeAttachment[]
+  atQuery?: string
+  atSuggestions: AtSuggestion[]
+  commandQuery?: string
+  commandSuggestions: CommandSuggestion[]
+  commandArgumentHint?: string
+  commandCompletion?: string
+  commandPaletteTitle?: string
+  statusItems: string[]
+  canSend: boolean
+  canClearSessionHistory: boolean
+}
+
+export function ChatPanel({ snapshot, bus }: { snapshot: ChatSnapshot; bus: WebUiEventBus }) {
+  return (
+    <ChatPanelView
+      {...snapshot}
+      onModelSelectionChange={selection => bus.publish({ type: 'chat.model.select', selection })}
+      onClearSessionHistory={() => bus.publish({ type: 'chat.clearSessionHistory' })}
+      onPromptChange={value => bus.publish({ type: 'chat.prompt.change', value })}
+      onAtQueryChange={match => bus.publish({ type: 'chat.atQuery.change', match })}
+      onSelectAtSuggestion={(suggestion, match) => bus.publish({ type: 'chat.atSuggestion.select', suggestion, match })}
+      onCommandQueryChange={match => bus.publish({ type: 'chat.commandQuery.change', match })}
+      onSelectCommandSuggestion={(suggestion, match) => bus.publish({ type: 'chat.commandSuggestion.select', suggestion, match })}
+      onCompleteCommand={() => bus.publish({ type: 'chat.command.complete' })}
+      onAttachFiles={(files, source) => bus.publish({ type: 'chat.attachFiles', files, source })}
+      onClearAttachment={index => bus.publish({ type: 'chat.attachment.clear', index })}
+      onSend={() => bus.publish({ type: 'chat.send' })}
+      onStop={() => bus.publish({ type: 'chat.stop' })}
+      onResolvePermission={(decision, options) => bus.publish({ type: 'permission.resolve', decision, options })}
+      onOpenFile={path => bus.publish({ type: 'file.open', path })}
+    />
+  )
+}
+
+export function ChatPanelView({
   items,
   rawEvents,
   pendingPermission,
@@ -45,28 +92,7 @@ export function ChatPane({
   onStop,
   onResolvePermission,
   onOpenFile,
-}: {
-  items: TimelineItem[]
-  rawEvents: RuntimeEventRecord[]
-  pendingPermission?: PermissionRequestEvent
-  running: boolean
-  runStartedAt?: number
-  hostStatus: 'loading' | 'ready' | 'error'
-  modelOptions: ModelOptions
-  modelSelection: ModelSelection
-  modelSelectorFocusToken: number
-  prompt: string
-  attachments: RuntimeAttachment[]
-  atQuery?: string
-  atSuggestions: AtSuggestion[]
-  commandQuery?: string
-  commandSuggestions: CommandSuggestion[]
-  commandArgumentHint?: string
-  commandCompletion?: string
-  commandPaletteTitle?: string
-  statusItems: string[]
-  canSend: boolean
-  canClearSessionHistory: boolean
+}: ChatSnapshot & {
   onModelSelectionChange(selection: ModelSelection): void
   onClearSessionHistory(): void
   onPromptChange(value: string): void

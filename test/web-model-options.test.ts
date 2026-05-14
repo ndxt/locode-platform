@@ -6,8 +6,8 @@ import {
   findAtMention,
   historyRecordToAttachment,
   insertAtMention,
-} from '../apps/web/src/chat/atSuggestions.js'
-import { normalizeModelOptions } from '../apps/web/src/chat/modelOptions.js'
+  normalizeModelOptions,
+} from '../packages/web-ui/src/index.js'
 import type { RuntimeAttachment } from '@local/claude-code-agent-runtime/browser'
 import type { WebAttachmentRecord } from '../packages/web/src/index.js'
 

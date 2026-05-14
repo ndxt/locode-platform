@@ -4,9 +4,9 @@ import {
   appendUserTimelineItem,
   reduceTimelineEvent,
   resolveTimelinePermission,
-} from '../apps/web/src/chat/timelineReducer.js'
-import { transcriptToTimelineItems } from '../apps/web/src/chat/transcriptTimeline.js'
-import type { TimelineItem } from '../apps/web/src/chat/types.js'
+  transcriptToTimelineItems,
+  type TimelineItem,
+} from '../packages/web-ui/src/index.js'
 
 describe('web chat timeline reducer', () => {
   it('merges assistant text deltas and final message', () => {

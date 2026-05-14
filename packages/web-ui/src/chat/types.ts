@@ -11,6 +11,11 @@ export interface RuntimeEventRecord {
   createdAt: number
 }
 
+export interface ModelSelectionView {
+  provider: string
+  model: string
+}
+
 export type TimelineItem =
   | UserTimelineItem
   | AssistantTimelineItem

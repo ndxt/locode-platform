@@ -1,5 +1,4 @@
 import type { AgentStreamEvent, DirEntry, RuntimeAttachment } from '@local/claude-code-agent-runtime/browser'
-import type { RuntimeHost } from '../../runtimeHost.js'
 import type { ModelOptions, ModelSelection } from '../modelOptions.js'
 import { normalizeSelection, providerModels } from '../modelOptions.js'
 import type { RuntimeEventRecord, TimelineItem } from '../types.js'
@@ -18,8 +17,14 @@ export interface CommandRunnerActions {
   openFile(path: string): Promise<void>
 }
 
+export interface CommandRunnerHost {
+  session: {
+    compact(options: { reason: 'manual' | 'auto' }): Promise<AgentStreamEvent>
+  }
+}
+
 export interface CommandRunnerContext extends CommandRuntimeSnapshot {
-  host?: RuntimeHost
+  host?: CommandRunnerHost
   modelOptions: ModelOptions
   workspaceFiles: DirEntry[]
   actions: CommandRunnerActions
