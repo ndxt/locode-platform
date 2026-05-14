@@ -434,6 +434,106 @@ describe('OpenAI-compatible model adapter', () => {
     vi.unstubAllGlobals()
   })
 
+  it('drops dangling assistant tool-call history before sending OpenAI-compatible requests', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder()
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n'))
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+        controller.close()
+      },
+    })
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const adapter = createOpenAICompatibleModelAdapter({
+      provider: 'deepseek',
+      baseURL: 'https://api.deepseek.com',
+      model: 'deepseek-v4-pro',
+    })
+    for await (const _event of adapter.stream({
+      system: 'system',
+      messages: [
+        { id: 'u1', role: 'user', content: 'hello' },
+        {
+          id: 'a-dangling',
+          role: 'assistant',
+          content: '',
+          toolCalls: [{ id: 'call_1', name: 'Read', input: { file_path: 'a.txt' } }],
+        },
+        { id: 'u2', role: 'user', content: 'continue' },
+      ],
+      tools: [],
+    })) {
+      // drain stream
+    }
+
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))
+    expect(requestBody.messages.map((message: any) => message.role)).toEqual([
+      'system',
+      'user',
+      'user',
+    ])
+    expect(JSON.stringify(requestBody.messages)).not.toContain('tool_calls')
+
+    vi.unstubAllGlobals()
+  })
+
+  it('drops interleaved incomplete tool-call history instead of replaying invalid tool order', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder()
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n'))
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+        controller.close()
+      },
+    })
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const adapter = createOpenAICompatibleModelAdapter({
+      provider: 'deepseek',
+      baseURL: 'https://api.deepseek.com',
+      model: 'deepseek-v4-pro',
+    })
+    for await (const _event of adapter.stream({
+      system: 'system',
+      messages: [
+        { id: 'u1', role: 'user', content: 'hello' },
+        {
+          id: 'a-tools',
+          role: 'assistant',
+          content: '',
+          toolCalls: [
+            { id: 'call_1', name: 'Skill', input: { name: 'locode' } },
+            { id: 'call_2', name: 'Read', input: { file_path: 'a.txt' } },
+          ],
+        },
+        { id: 't1', role: 'tool', content: 'skill loaded', toolCallId: 'call_1', name: 'Skill' },
+        { id: 'skill-meta', role: 'user', content: 'Skill instructions', metadata: { runtime: 'skill' } },
+        { id: 't2', role: 'tool', content: 'file result', toolCallId: 'call_2', name: 'Read' },
+      ],
+      tools: [],
+    })) {
+      // drain stream
+    }
+
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))
+    expect(requestBody.messages.map((message: any) => message.role)).toEqual([
+      'system',
+      'user',
+      'user',
+    ])
+    expect(requestBody.messages.at(-1)).toMatchObject({
+      role: 'user',
+      content: 'Skill instructions',
+    })
+    expect(JSON.stringify(requestBody.messages)).not.toContain('tool_calls')
+    expect(JSON.stringify(requestBody.messages)).not.toContain('tool_call_id')
+
+    vi.unstubAllGlobals()
+  })
+
   it('does not replay reasoning_content for Qwen-compatible profile', async () => {
     const body = new ReadableStream<Uint8Array>({
       start(controller) {

@@ -70,13 +70,26 @@ export function toOpenAIMessages(
   },
 ): unknown[] {
   const out: unknown[] = [{ role: 'system', content: system }]
-  const activeToolCallIds = new Set<string>()
 
-  for (const message of messages) {
+  for (let index = 0; index < messages.length; index += 1) {
+    const message = messages[index]
     if (message.role === 'assistant') {
       const toolCalls = (message.toolCalls ?? []).filter(call => call.id && call.name)
       const hasText = typeof message.content === 'string' && message.content.length > 0
       if (!hasText && toolCalls.length === 0) continue
+
+      const toolResultGroup = toolCalls.length > 0
+        ? collectImmediateToolResults(messages, index, toolCalls.map(call => call.id))
+        : undefined
+      if (toolCalls.length > 0 && !toolResultGroup?.complete) {
+        if (hasText) {
+          out.push({
+            role: 'assistant',
+            content: message.content,
+          })
+        }
+        continue
+      }
 
       const reasoningContent = reasoningContentFromMessage(message)
       const replayField = reasoningReplayField(message, options.profile, options.replayReasoningContent)
@@ -93,7 +106,6 @@ export function toOpenAIMessages(
       }
       if (toolCalls.length > 0) {
         openAIMessage.tool_calls = toolCalls.map(call => {
-          activeToolCallIds.add(call.id)
           return {
             id: call.id,
             type: 'function',
@@ -105,16 +117,20 @@ export function toOpenAIMessages(
         })
       }
       out.push(openAIMessage)
+      if (toolResultGroup?.complete) {
+        for (const toolMessage of toolResultGroup.messages) {
+          out.push({
+            role: 'tool',
+            tool_call_id: toolMessage.toolCallId,
+            content: toolMessage.content,
+          })
+        }
+        index = toolResultGroup.endIndex
+      }
       continue
     }
 
     if (message.role === 'tool') {
-      if (!message.toolCallId || !activeToolCallIds.has(message.toolCallId)) continue
-      out.push({
-        role: 'tool',
-        tool_call_id: message.toolCallId,
-        content: message.content,
-      })
       continue
     }
 
@@ -127,6 +143,32 @@ export function toOpenAIMessages(
   }
 
   return out
+}
+
+function collectImmediateToolResults(
+  messages: RuntimeMessage[],
+  assistantIndex: number,
+  toolCallIds: string[],
+): { complete: boolean; messages: RuntimeMessage[]; endIndex: number } {
+  const expected = new Set(toolCallIds)
+  const seen = new Set<string>()
+  const toolMessages: RuntimeMessage[] = []
+  let index = assistantIndex + 1
+
+  while (index < messages.length) {
+    const candidate = messages[index]
+    if (candidate.role !== 'tool') break
+    const id = candidate.toolCallId
+    if (!id || !expected.has(id) || seen.has(id)) break
+    seen.add(id)
+    toolMessages.push(candidate)
+    index += 1
+    if (seen.size === expected.size) {
+      return { complete: true, messages: toolMessages, endIndex: index - 1 }
+    }
+  }
+
+  return { complete: false, messages: [], endIndex: assistantIndex }
 }
 
 function resolveIncludeUsage(

@@ -198,6 +198,7 @@ export class QueryEngine {
         return assistant.text
       }
 
+      const pendingNewMessages: RuntimeMessage[] = []
       for (const toolCall of assistantToolCalls) {
         const result = yield* executeToolCall({
           toolCall,
@@ -219,8 +220,12 @@ export class QueryEngine {
           await this.refreshSkills()
         }
         if (result.newMessages?.length) {
-          this.messages.push(...cloneRuntimeMessages(result.newMessages))
+          pendingNewMessages.push(...cloneRuntimeMessages(result.newMessages))
         }
+        await this.persistTranscript()
+      }
+      if (pendingNewMessages.length > 0) {
+        this.messages.push(...pendingNewMessages)
         await this.persistTranscript()
       }
     }
