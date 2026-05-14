@@ -1,35 +1,43 @@
+import type { RuntimeMessage } from '../../protocol/events.js'
+import { randomUUID } from '../../runtime/ids.js'
 import type { RuntimeTool } from '../types.js'
 import { toolError, toolResult } from '../types.js'
 
 export function createSkillTool(): RuntimeTool {
   return {
     name: 'Skill',
-    description: 'Loads a configured skill and returns its instructions for the current conversation.',
+    description: [
+      'Loads and invokes a configured skill.',
+      'If a skill is relevant to the user request, call Skill before proceeding so its instructions enter the next model turn.',
+    ].join(' '),
     inputSchema: {
       type: 'object',
       properties: {
         name: { type: 'string' },
         skill: { type: 'string' },
+        args: { type: 'string' },
         arguments: { type: 'string' },
       },
       additionalProperties: false,
     },
     async *execute(input, context) {
-      const parsed = input as { name?: string; skill?: string; arguments?: string }
-      const name = parsed.name ?? parsed.skill
+      const parsed = input as { name?: string; skill?: string; args?: string; arguments?: string }
+      const name = normalizeSkillName(parsed.name ?? parsed.skill)
+      const args = parsed.args ?? parsed.arguments
       if (!name) return toolError('Skill failed: name is required.')
       const provider = context.services.skillsProvider
       if (!provider) return toolError('No SkillProvider configured.')
       yield {
         type: 'skill_start',
         skill: name,
-        args: parsed.arguments,
+        args,
         agentId: context.agentId,
       }
       const skill = await provider.loadSkill(name, {
         cwd: context.services.currentDirectory,
-        args: parsed.arguments,
+        args,
         workspace: context.services.workspace,
+        sessionId: context.services.sessionId,
       })
       if (!skill) {
         yield {
@@ -41,6 +49,17 @@ export function createSkillTool(): RuntimeTool {
         }
         return toolError(`Skill not found: ${name}`)
       }
+      if (skill.disableModelInvocation) {
+        const message = `Skill cannot be invoked by the model: ${name}`
+        yield {
+          type: 'skill_result',
+          skill: name,
+          result: message,
+          isError: true,
+          agentId: context.agentId,
+        }
+        return toolError(message, { skill: skillSummary(skill) })
+      }
       if (skill.context === 'fork') {
         let result = ''
         for await (const event of context.runSubagent({
@@ -48,6 +67,8 @@ export function createSkillTool(): RuntimeTool {
           description: `Run skill ${name}`,
           prompt: skill.content,
           model: skill.model,
+          allowedTools: skill.allowedTools,
+          effort: skill.effort,
           parentToolUseId: context.toolUseId,
         })) {
           yield event
@@ -56,13 +77,62 @@ export function createSkillTool(): RuntimeTool {
         yield { type: 'skill_result', skill: name, result, agentId: context.agentId }
         return toolResult(result)
       }
+      const skillMessage: RuntimeMessage = {
+        id: `skill_${randomUUID()}`,
+        role: 'user',
+        content: skill.content,
+        metadata: {
+          runtime: 'skill',
+          skill: skill.name,
+          sourceToolUseId: context.toolUseId,
+          isMeta: true,
+        },
+      }
       yield {
         type: 'skill_result',
         skill: name,
-        result: skill.content,
+        result: skill.progressMessage ?? `Skill loaded: ${skill.userFacingName ?? skill.name}`,
         agentId: context.agentId,
       }
-      return toolResult(`Skill loaded: ${name}\n\n${skill.content}`, { skill })
+      return {
+        ...toolResult(`Skill loaded: ${name}. Instructions were added to the next model turn.`, {
+          skill: skillSummary(skill),
+        }),
+        newMessages: [skillMessage],
+        contextPatch: {
+          allowedTools: skill.allowedTools,
+          model: skill.model,
+          effort: skill.effort,
+        },
+      }
     },
+  }
+}
+
+function normalizeSkillName(name: string | undefined): string | undefined {
+  const normalized = name?.trim()
+  if (!normalized) return undefined
+  return normalized.startsWith('/') ? normalized.slice(1) : normalized
+}
+
+function skillSummary(skill: {
+  name: string
+  description?: string
+  source?: string
+  loadedFrom?: string
+  allowedTools?: string[]
+  model?: string
+  effort?: unknown
+  context?: string
+}): Record<string, unknown> {
+  return {
+    name: skill.name,
+    description: skill.description,
+    source: skill.source,
+    loadedFrom: skill.loadedFrom,
+    allowedTools: skill.allowedTools,
+    model: skill.model,
+    effort: skill.effort,
+    context: skill.context,
   }
 }

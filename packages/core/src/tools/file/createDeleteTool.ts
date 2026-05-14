@@ -92,6 +92,7 @@ export function createDeleteTool(): RuntimeTool {
 
       await workspace.deleteFile(fullPath, { recursive })
       context.services.fileState.delete(fullPath)
+      await context.services.activateSkillsForPaths?.([fullPath])
       yield {
         type: 'file_delete_applied',
         toolUseId: context.toolUseId,
@@ -99,11 +100,14 @@ export function createDeleteTool(): RuntimeTool {
         recursive,
         isDirectory: current.isDirectory,
       }
-      return toolResult(`${current.isDirectory ? 'Directory' : 'File'} ${fullPath} has been deleted successfully.`, {
-        filePath: fullPath,
-        recursive,
-        isDirectory: current.isDirectory,
-      })
+      return {
+        ...toolResult(`${current.isDirectory ? 'Directory' : 'File'} ${fullPath} has been deleted successfully.`, {
+          filePath: fullPath,
+          recursive,
+          isDirectory: current.isDirectory,
+        }),
+        contextPatch: { refreshSkills: true },
+      }
     },
   }
 }

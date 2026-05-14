@@ -15,6 +15,7 @@ import { RuntimeEventBus } from './RuntimeEventBus.js'
 import { ClaudeCodeSession } from './ClaudeCodeSession.js'
 import { randomUUID } from './ids.js'
 import { resolvePlanModeOptions } from './planMode.js'
+import { listRuntimeSkills } from './skills.js'
 import type {
   ClaudeCodeAgentRuntime,
   ClaudeCodeAgentSession,
@@ -161,7 +162,9 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
       .map(skill => ({
         name: skill.name,
         description: skill.description,
+        whenToUse: skill.whenToUse,
         source: skill.source,
+        loadedFrom: skill.loadedFrom,
         userInvocable: skill.userInvocable,
       }))
   }
@@ -194,9 +197,12 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
   }
 
   private async loadSkills(cwd: string): Promise<SkillDefinition[]> {
-    return (
-      (await this.adapters.skills?.listSkills({ cwd, workspace: this.adapters.workspace })) ?? []
-    )
+    return listRuntimeSkills({
+      skills: this.adapters.skills,
+      mcp: this.adapters.mcp,
+      cwd,
+      workspace: this.adapters.workspace,
+    })
   }
 }
 

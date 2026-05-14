@@ -289,6 +289,47 @@ describe('web indexeddb adapters', () => {
       await db.delete()
     }
   })
+
+  it('loads browser workspace skills with standard frontmatter', async () => {
+    const db = testDb('skills')
+    try {
+      const workspace = createIndexedDbWorkspaceAdapter({ db })
+      await workspace.importTextFiles({
+        '.claude/skills/std/SKILL.md': [
+          '---',
+          'description: Browser standard skill',
+          'allowed-tools: [Read]',
+          'argument-hint: "<file>"',
+          'when_to_use: When browser skill parsing is needed',
+          'user-invocable: false',
+          'arguments: [target]',
+          '---',
+          'Inspect $target with $ARGUMENTS in ${CLAUDE_SESSION_ID}.',
+        ].join('\n'),
+      })
+      const provider = createBrowserSkillProvider()
+      const skills = await provider.listSkills({ cwd: workspace.cwd(), workspace })
+      expect(skills).toEqual([
+        expect.objectContaining({
+          name: 'std',
+          description: 'Browser standard skill',
+          allowedTools: ['Read'],
+          argumentHint: '<file>',
+          whenToUse: 'When browser skill parsing is needed',
+          userInvocable: false,
+        }),
+      ])
+      const loaded = await provider.loadSkill('std', {
+        cwd: workspace.cwd(),
+        workspace,
+        args: 'src/a.ts',
+        sessionId: 'web_session',
+      })
+      expect(loaded?.content).toContain('Inspect src/a.ts with src/a.ts in web_session.')
+    } finally {
+      await db.delete()
+    }
+  })
 })
 
 function testDb(name: string): ClaudeWebDatabase {

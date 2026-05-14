@@ -44,6 +44,7 @@ export function createReadTool(): RuntimeTool {
         limit: parsed.limit,
         isPartialView: isPartialRead(parsed, range),
       })
+      await context.services.activateSkillsForPaths?.([fullPath])
       yield {
         type: 'file_read',
         toolUseId: context.toolUseId,
@@ -54,12 +55,15 @@ export function createReadTool(): RuntimeTool {
         truncated: range.truncated,
       }
       const content = addLineNumbers(range.content, range.startLine)
-      return toolResult(content, {
-        filePath: fullPath,
-        startLine: range.startLine,
-        numLines: range.numLines,
-        totalLines: range.totalLines,
-      })
+      return {
+        ...toolResult(content, {
+          filePath: fullPath,
+          startLine: range.startLine,
+          numLines: range.numLines,
+          totalLines: range.totalLines,
+        }),
+        contextPatch: { refreshSkills: true },
+      }
     },
   }
 }

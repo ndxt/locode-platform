@@ -1,10 +1,14 @@
 import type { AgentStreamEvent } from '../../protocol/events.js'
+import type { PermissionDecision, ToolPermissionRequest } from '../../protocol/permissions.js'
+import type { SkillEffort } from '../../protocol/skills.js'
 import type { RuntimeToolCall } from '../../protocol/tools.js'
 import type { RuntimeContainer } from '../../runtime/RuntimeContainer.js'
+import { createRuntimeSkillProvider } from '../../runtime/skills.js'
 import type {
   RuntimeTool,
   ToolExecutionContext,
   ToolExecutionResult,
+  ToolPermissionService,
   ToolServices,
 } from '../../tools/types.js'
 import { toolError } from '../../tools/types.js'
@@ -20,6 +24,8 @@ export async function* executeToolCall(input: {
     description: string
     prompt: string
     model?: string
+    allowedTools?: string[]
+    effort?: SkillEffort
     maxTurns?: number
     parentToolUseId?: string
   }): AsyncGenerator<AgentStreamEvent, string>
@@ -85,6 +91,8 @@ export function toolResultMetadata(result: ToolExecutionResult): Record<string, 
   if (result.modelVisibleContent !== undefined && result.modelVisibleContent !== result.content) {
     metadata.modelVisibleContent = result.modelVisibleContent
   }
+  if (result.contextPatch !== undefined) metadata.contextPatch = result.contextPatch
+  if (result.newMessages?.length) metadata.newMessages = result.newMessages.length
   return Object.keys(metadata).length > 0 ? metadata : undefined
 }
 
@@ -117,12 +125,13 @@ async function* drainTool(
 }
 
 function createToolServices(container: RuntimeContainer): ToolServices {
+  const skillsProvider = createRuntimeSkillProvider(container.adapters)
   return {
     sessionId: container.sessionId,
     cwd: container.cwd,
     currentDirectory: container.currentDirectory,
     workspace: container.adapters.workspace,
-    permissionChannel: container.permissionChannel,
+    permissionChannel: createPermissionService(container),
     appState: container.appState,
     fileState: container.fileState,
     abortSignal: container.abortController.signal,
@@ -130,8 +139,46 @@ function createToolServices(container: RuntimeContainer): ToolServices {
     attachmentStore: container.attachmentStore,
     webFetch: container.webFetch,
     webFetchClient: container.webFetchClient,
-    skillsProvider: container.adapters.skills,
+    skillsProvider,
+    activateSkillsForPaths: async paths => {
+      await skillsProvider?.activateForPaths?.(paths, {
+        cwd: container.currentDirectory,
+        workspace: container.adapters.workspace,
+      })
+    },
     mcp: container.adapters.mcp,
     lsp: container.adapters.lsp,
   }
+}
+
+function createPermissionService(container: RuntimeContainer): ToolPermissionService {
+  return {
+    async *request(request: Omit<ToolPermissionRequest, 'sessionId'>) {
+      if (isAllowedByActiveSkill(request.toolName, container.appState.get().skillAllowedTools)) {
+        const decision: PermissionDecision = { behavior: 'allow' }
+        yield {
+          type: 'permission_resolved',
+          requestId: request.requestId,
+          decision,
+        }
+        return decision
+      }
+      return yield* container.permissionChannel.request(request)
+    },
+  }
+}
+
+function isAllowedByActiveSkill(toolName: string, allowedTools: string[] | undefined): boolean {
+  if (!allowedTools?.length) return false
+  const normalizedTool = normalizeToolName(toolName)
+  return allowedTools.some(allowed => {
+    const normalizedAllowed = normalizeToolName(allowed)
+    return normalizedAllowed === '*' ||
+      normalizedAllowed === normalizedTool ||
+      normalizedAllowed === `${normalizedTool}:*`
+  })
+}
+
+function normalizeToolName(value: string): string {
+  return value.trim().split(/[(:\s]/, 1)[0] ?? value.trim()
 }

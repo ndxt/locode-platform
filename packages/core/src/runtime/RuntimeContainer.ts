@@ -18,6 +18,7 @@ import { FileStateCache } from './fileState.js'
 import { PermissionChannel } from './permissionChannel.js'
 import { RuntimeAppStateStore } from './RuntimeAppState.js'
 import { RuntimeEventBus } from './RuntimeEventBus.js'
+import { createRuntimeSkillProvider } from './skills.js'
 
 export interface RuntimeContainer {
   sessionId: string
@@ -53,7 +54,7 @@ export function createToolRegistryContext(container: RuntimeContainer): ToolRegi
     attachmentStore: container.attachmentStore,
     webFetch: container.webFetch,
     webFetchClient: container.webFetchClient,
-    skillsProvider: container.adapters.skills,
+    skillsProvider: createRuntimeSkillProvider(container.adapters),
     mcp: container.adapters.mcp,
     lsp: container.adapters.lsp,
   }

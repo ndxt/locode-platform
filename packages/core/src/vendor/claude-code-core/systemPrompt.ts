@@ -21,13 +21,7 @@ export function buildSystemPrompt(input: {
       : input.agents
           .map(agent => `- ${agent.name}: ${agent.description}`)
           .join('\n')
-  const skills =
-    input.skills.length === 0
-      ? 'No skills are configured.'
-      : input.skills
-          .filter(skill => !skill.hidden)
-          .map(skill => `- ${skill.name}: ${skill.description}`)
-          .join('\n')
+  const skills = buildSkillListing(input.skills)
 
   return [
     input.agentPrompt ?? 'You are an embeddable Claude Code-style coding agent runtime.',
@@ -60,9 +54,38 @@ export function buildSystemPrompt(input: {
     '',
     'Available skills:',
     skills,
+    '',
+    'Skill rules:',
+    '- If an available skill matches the user request, invoke the Skill tool before continuing the task.',
+    '- Do not invoke skills marked as model-disabled or hidden.',
     ...planModePrompt(input),
     ...(input.memory ? ['', 'Memory and project instructions:', input.memory] : []),
   ].join('\n')
+}
+
+function buildSkillListing(skills: SkillDefinition[]): string {
+  const visible = skills.filter(skill => !skill.hidden && !skill.disableModelInvocation)
+  if (visible.length === 0) return 'No skills are configured.'
+  const budget = 8000
+  const lines: string[] = []
+  let used = 0
+  for (const skill of visible) {
+    const details = [truncate(skill.description, 250)]
+    if (skill.whenToUse) details.push(`Use when: ${truncate(skill.whenToUse, 250)}`)
+    const source = skill.source ? ` [${skill.source}]` : ''
+    const line = `- ${skill.name}${source}: ${details.filter(Boolean).join(' ')}`
+    if (used + line.length + 1 > budget) {
+      lines.push('- [Additional skills omitted due to prompt budget.]')
+      break
+    }
+    lines.push(line)
+    used += line.length + 1
+  }
+  return lines.join('\n')
+}
+
+function truncate(value: string, max: number): string {
+  return value.length <= max ? value : `${value.slice(0, Math.max(0, max - 3))}...`
 }
 
 function planModePrompt(input: {

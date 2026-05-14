@@ -5,8 +5,10 @@ import { RuntimeAppStateStore } from '../../runtime/RuntimeAppState.js'
 import { RuntimeEventBus } from '../../runtime/RuntimeEventBus.js'
 import { FileStateCache } from '../../runtime/fileState.js'
 import { randomUUID } from '../../runtime/ids.js'
+import { listRuntimeSkills } from '../../runtime/skills.js'
+import type { SkillEffort } from '../../protocol/skills.js'
 import type { CompactSessionOptions } from '../../runtime/types.js'
-import type { RuntimeTool } from '../../tools/types.js'
+import type { RuntimeTool, ToolContextPatch } from '../../tools/types.js'
 import { runModelTurn, type RunModelTurnOptions, type TurnResult } from './modelTurn.js'
 import { handlePlanSlashCommand } from './planSlashCommands.js'
 import {
@@ -212,6 +214,13 @@ export class QueryEngine {
           name: toolCall.name,
           metadata: toolResultMetadata(result),
         })
+        this.applyContextPatch(result.contextPatch)
+        if (result.contextPatch?.refreshSkills) {
+          await this.refreshSkills()
+        }
+        if (result.newMessages?.length) {
+          this.messages.push(...cloneRuntimeMessages(result.newMessages))
+        }
         await this.persistTranscript()
       }
     }
@@ -245,6 +254,8 @@ export class QueryEngine {
     description: string
     prompt: string
     model?: string
+    allowedTools?: string[]
+    effort?: SkillEffort
     maxTurns?: number
     parentToolUseId?: string
   }): AsyncGenerator<AgentStreamEvent, string> {
@@ -270,6 +281,8 @@ export class QueryEngine {
       appState: new RuntimeAppStateStore({
         permissionMode: parentMode === 'plan' ? 'plan' : definition?.permissionMode ?? parentMode,
         todos: [],
+        skillAllowedTools: input.allowedTools,
+        skillEffort: input.effort,
       }),
       eventBus: new RuntimeEventBus(),
       fileState: new FileStateCache(),
@@ -279,6 +292,7 @@ export class QueryEngine {
         parentSessionId: this.container.sessionId,
         parentAgentId: this.agentId,
         agentType: input.agentType,
+        ...(input.effort !== undefined ? { effort: input.effort } : {}),
       },
     }
     const childTools = childContainer
@@ -348,4 +362,44 @@ export class QueryEngine {
       options,
     })
   }
+
+  private applyContextPatch(patch: ToolContextPatch | undefined): void {
+    if (!patch) return
+    if (patch.model) {
+      this.container.model = patch.model
+      this.container.metadata = {
+        ...(this.container.metadata ?? {}),
+        model: patch.model,
+      }
+    }
+    if (patch.effort !== undefined) {
+      this.container.appState.set(prev => ({
+        ...prev,
+        skillEffort: patch.effort,
+      }))
+      this.container.metadata = {
+        ...(this.container.metadata ?? {}),
+        effort: patch.effort,
+      }
+    }
+    if (patch.allowedTools?.length) {
+      this.container.appState.set(prev => ({
+        ...prev,
+        skillAllowedTools: unique([...(prev.skillAllowedTools ?? []), ...patch.allowedTools!]),
+      }))
+    }
+  }
+
+  private async refreshSkills(): Promise<void> {
+    this.container.skills = await listRuntimeSkills({
+      skills: this.container.adapters.skills,
+      mcp: this.container.adapters.mcp,
+      cwd: this.container.currentDirectory,
+      workspace: this.container.adapters.workspace,
+    })
+  }
+}
+
+function unique<T>(items: T[]): T[] {
+  return [...new Set(items)]
 }

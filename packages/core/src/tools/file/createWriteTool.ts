@@ -87,6 +87,7 @@ export function createWriteTool(): RuntimeTool {
         contentHash: result.contentHash,
         version: result.version,
       })
+      await context.services.activateSkillsForPaths?.([fullPath])
       yield {
         type: 'file_write_applied',
         toolUseId: context.toolUseId,
@@ -94,10 +95,13 @@ export function createWriteTool(): RuntimeTool {
         mode,
         structuredPatch: patch,
       }
-      return toolResult(`The file ${fullPath} has been written successfully.`, {
-        filePath: fullPath,
-        structuredPatch: patch,
-      })
+      return {
+        ...toolResult(`The file ${fullPath} has been written successfully.`, {
+          filePath: fullPath,
+          structuredPatch: patch,
+        }),
+        contextPatch: { refreshSkills: true },
+      }
     },
   }
 }

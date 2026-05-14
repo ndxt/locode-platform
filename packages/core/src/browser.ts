@@ -5,6 +5,13 @@ export {
   createManualPermissionAdapter,
   createMemoryStorageAdapter,
   createToolPool,
+  buildLoadedSkillContent,
+  createLoadedSkillFromMarkdown,
+  createSkillDefinitionFromMarkdown,
+  parseSkillMarkdown,
+  skillNameFromPath,
+  slashPath,
+  substituteSkillArguments,
 } from './core.js'
 
 export type {
@@ -69,4 +76,6 @@ export type {
   LoadedSkill,
   SkillDefinition,
   SkillDefinitionView,
+  SkillContext,
+  SkillEffort,
 } from './core.js'

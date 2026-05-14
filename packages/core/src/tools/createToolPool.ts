@@ -50,7 +50,7 @@ export function createToolPool(context: ToolPoolContext): RuntimeTool[] {
   const skillsProvider = context.skillsProvider ?? context.adapters?.skills
   const mcp = context.mcp ?? context.adapters?.mcp
   const lsp = context.lsp ?? context.adapters?.lsp
-  if (skillsProvider) tools.push(createSkillTool())
+  if (skillsProvider || mcp?.listSkills || mcp?.loadSkill) tools.push(createSkillTool())
   if (mcp) tools.push(createListMcpResourcesTool(), createReadMcpResourceTool())
   if (lsp) tools.push(createLspTool())
   if (context.webFetch?.enabled && context.webFetchClient) tools.push(createWebFetchTool())

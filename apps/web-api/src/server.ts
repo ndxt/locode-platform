@@ -116,6 +116,19 @@ app.post('/api/mcp/resource', async context => {
   }, 404)
 })
 
+app.get('/api/mcp/skills', context => {
+  return context.json({ skills: [] })
+})
+
+app.post('/api/mcp/skill', async context => {
+  const body = await context.req.json<{ name?: string }>()
+  return context.json({
+    name: body.name,
+    skill: undefined,
+    error: 'No MCP skill backend is configured for web-api.',
+  }, 404)
+})
+
 const port = numberEnv('WEB_API_PORT') ?? numberEnv('PORT') ?? 8787
 serve({ fetch: app.fetch, port })
 console.log(`claude web api listening on http://127.0.0.1:${port}`)
