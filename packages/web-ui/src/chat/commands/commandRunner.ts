@@ -1,4 +1,10 @@
-import type { AgentStreamEvent, DirEntry, RuntimeAttachment } from '@local/claude-code-agent-runtime/browser'
+import type {
+  AgentStreamEvent,
+  DirEntry,
+  RuntimeAttachment,
+  SkillDefinitionView,
+  WorkspaceAdapter,
+} from '@local/claude-code-agent-runtime/browser'
 import type { ModelOptions, ModelSelection } from '../modelOptions.js'
 import { normalizeSelection, providerModels } from '../modelOptions.js'
 import type { RuntimeEventRecord, TimelineItem } from '../types.js'
@@ -21,6 +27,10 @@ export interface CommandRunnerHost {
   session: {
     compact(options: { reason: 'manual' | 'auto' }): Promise<AgentStreamEvent>
   }
+  runtime: {
+    listSkills(cwd?: string): Promise<SkillDefinitionView[]>
+  }
+  workspace: Pick<WorkspaceAdapter, 'cwd'>
 }
 
 export interface CommandRunnerContext extends CommandRuntimeSnapshot {
