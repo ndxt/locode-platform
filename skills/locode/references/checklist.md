@@ -15,11 +15,13 @@ Run this checklist before finalizing generated or repaired lowcode files.
 - Files exist only under `数据库和元数据`, `页面和接口`, and `菜单`.
 - Database files use `数据库和元数据/<数据库实例>/db.<中文描述>.md`.
 - Metadata files use `数据库和元数据/<数据库实例>/meta.<中文描述>.md`.
-- API files use `页面和接口/<菜单或业务模块路径>/api.<中文描述>.md`.
-- Page files use `页面和接口/<菜单或业务模块路径>/page.<中文描述>.md`.
+- API files use `页面和接口/<业务逻辑路径>/api.<中文描述>.md`.
+- Page files use `页面和接口/<业务逻辑路径>/page.<中文描述>.md`.
 - Menu files use `菜单/menu.<中文业务描述>.md`.
 - File names put the type prefix first and contain a Chinese description between the prefix and `.md`.
-- `页面和接口` is grouped by menu hierarchy when clear, otherwise by cohesive business module. Avoid one large parent folder when leaf menu/function folders are clearer.
+- `页面和接口` is grouped by business logic, not by menu structure.
+- The same business logic directory contains its list page, modal module pages, and related APIs.
+- Shared page modules and shared APIs are under `页面和接口/通用/<能力>/`.
 - Do not use old top-level directories `数据库`, `元数据`, `接口`, or `页面`.
 - Do not generate plain `.md` definition files.
 - Each XML attribute value is quoted.
@@ -56,9 +58,10 @@ Run this checklist before finalizing generated or repaired lowcode files.
 
 - Menus use nested `<menu>` nodes.
 - Follow detailed menu requirements when provided.
-- Without detailed requirements, use normal admin hierarchy: business domain parent, feature leaf pages.
+- Without detailed requirements, use concise admin navigation: business domain parent, primary entry pages.
 - Parent menus may omit `pageId`.
 - Leaf menus must include `pageId`.
+- Menus are navigation entries, not page/API grouping units.
 
 ## Forbidden Old Patterns
 

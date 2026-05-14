@@ -36,8 +36,8 @@ node <skill-dir>/scripts/validate_lowcode.mjs <output-root>
 - Generate only Markdown definition files under these output roots and file name patterns:
   - `数据库和元数据/<数据库实例>/db.<中文描述>.md`
   - `数据库和元数据/<数据库实例>/meta.<中文描述>.md`
-  - `页面和接口/<菜单或业务模块路径>/api.<中文描述>.md`
-  - `页面和接口/<菜单或业务模块路径>/page.<中文描述>.md`
+  - `页面和接口/<业务逻辑路径>/api.<中文描述>.md`
+  - `页面和接口/<业务逻辑路径>/page.<中文描述>.md`
   - `菜单/menu.<中文业务描述>.md`
 - Do not use the old top-level directories `数据库`, `元数据`, `接口`, or `页面`, and do not generate plain `.md` definition files.
 - File names must put the type prefix first, then a Chinese business description, then `.md`; for example `api.考勤记录列表.md`, not `attendance-record-list.api.md`.
@@ -52,8 +52,9 @@ node <skill-dir>/scripts/validate_lowcode.mjs <output-root>
 - Page-to-page composition must use `<module pageId="..." ref="..." params="..." />`.
 - Modals must use `ref`, and scripts open/close them with `modalRef.open(params)` and `modalRef.close()`.
 - List pages open add, edit, and view workflows through modals. Modal content must be implemented by reusable page modules.
-- Group `页面和接口` by menu hierarchy when menus are clear; otherwise group by cohesive business modules. Prefer leaf menu/function folders over one broad parent folder when a module contains many pages and APIs.
-- Menus use nested `<menu>` nodes. Parent menus may omit `pageId`; leaf menus must include a page `id`.
+- Group `页面和接口` by business logic. Put the list page, modal module pages, and related APIs for the same business logic in the same directory.
+- Put shared page modules and shared APIs under `页面和接口/通用/<能力>/`.
+- Menus are navigation entries, not page/API grouping units. Menus use nested `<menu>` nodes; parent menus may omit `pageId`, and leaf menus must include an entry page `id`.
 - Table row buttons bind with `onClick`; the method receives the current row as `row`.
 
 ## Validation Focus

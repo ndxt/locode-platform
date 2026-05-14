@@ -134,7 +134,7 @@ function validatePath(filePath) {
 
   if ((kind === 'api' || kind === 'page') && (top !== PAGE_API_DIR || parts.length < 3)) {
     const pattern = fileKindSpec(kind).pattern
-    issues.push(issue(filePath, `${pattern} files must be placed at ${PAGE_API_DIR}/<菜单或业务模块路径>/${pattern}.`))
+    issues.push(issue(filePath, `${pattern} files must be placed at ${PAGE_API_DIR}/<业务逻辑路径>/${pattern}.`))
   }
 
   if (kind === 'menu' && (top !== MENU_DIR || parts.length !== 2)) {
@@ -456,8 +456,8 @@ function printHelp() {
 Validates 乐扣低代码 Markdown definition files under:
   数据库和元数据/<数据库实例>/db.<中文描述>.md
   数据库和元数据/<数据库实例>/meta.<中文描述>.md
-  页面和接口/<菜单或业务模块路径>/api.<中文描述>.md
-  页面和接口/<菜单或业务模块路径>/page.<中文描述>.md
+  页面和接口/<业务逻辑路径>/api.<中文描述>.md
+  页面和接口/<业务逻辑路径>/page.<中文描述>.md
   菜单/menu.<中文业务描述>.md
 
 This validator is bundled with the locode skill and does not require Python or repository runtime changes.

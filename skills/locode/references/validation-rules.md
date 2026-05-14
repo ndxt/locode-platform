@@ -22,8 +22,8 @@ Expected file locations:
 
 - `数据库和元数据/<数据库实例>/db.<中文描述>.md`
 - `数据库和元数据/<数据库实例>/meta.<中文描述>.md`
-- `页面和接口/<菜单或业务模块路径>/api.<中文描述>.md`
-- `页面和接口/<菜单或业务模块路径>/page.<中文描述>.md`
+- `页面和接口/<业务逻辑路径>/api.<中文描述>.md`
+- `页面和接口/<业务逻辑路径>/page.<中文描述>.md`
 - `菜单/menu.<中文业务描述>.md`
 
 The old top-level directories `数据库`, `元数据`, `接口`, and `页面` are invalid.
@@ -55,8 +55,10 @@ The old top-level directories `数据库`, `元数据`, `接口`, and `页面` a
 - Do not generate business metadata, APIs, or pages for platform people, organizations, roles, permissions, workflow approval, menu management, or page management.
 - Do not recreate platform tables for users, organizations, roles, permissions, menus, pages, workflow tasks, or approvals.
 - Add, edit, and view workflows should open list-page modals and render content through reusable page modules.
-- `页面和接口` should be grouped by menu hierarchy when clear, otherwise by cohesive business module.
-- Follow detailed menu requirements when provided; otherwise use a normal admin hierarchy.
+- `页面和接口` should be grouped by business logic, not by menu structure.
+- A business logic directory should contain its list page, modal module pages, and related APIs.
+- Shared page modules and shared APIs should live under `页面和接口/通用/<能力>/`.
+- Follow detailed menu requirements when provided; otherwise use concise admin navigation.
 
 ## Forbidden Patterns
 

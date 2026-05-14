@@ -6,8 +6,8 @@ Generate only Markdown definition files under these output roots and file name p
 
 - `数据库和元数据/<数据库实例>/db.<中文描述>.md`
 - `数据库和元数据/<数据库实例>/meta.<中文描述>.md`
-- `页面和接口/<菜单或业务模块路径>/api.<中文描述>.md`
-- `页面和接口/<菜单或业务模块路径>/page.<中文描述>.md`
+- `页面和接口/<业务逻辑路径>/api.<中文描述>.md`
+- `页面和接口/<业务逻辑路径>/page.<中文描述>.md`
 - `菜单/menu.<中文业务描述>.md`
 
 Do not use the old top-level directories `数据库`, `元数据`, `接口`, or `页面`. Do not generate plain `.md` definition files.
@@ -64,13 +64,20 @@ Each table is one file under the database instance directory.
 
 `table@db` references the database `id`.
 
+## Page and API Grouping
+
+`页面和接口` is organized by business logic, not by menu structure.
+
+- Put the list page, add/edit/view modal module pages, and related APIs for the same business logic in one directory, such as `页面和接口/考勤记录/`.
+- A directory can and usually should contain multiple `page.*.md` and `api.*.md` files.
+- Put shared page modules and shared APIs under `页面和接口/通用/<能力>/`.
+- Menus only mount entry pages; they do not decide page/API directory granularity.
+
 ## API Files
 
-Path: `页面和接口/<菜单或业务模块路径>/api.<中文描述>.md`
+Path: `页面和接口/<业务逻辑路径>/api.<中文描述>.md`
 
-For `页面和接口`, mirror the menu hierarchy when menus are clear. Otherwise group by cohesive business modules. When a parent module contains many functions, prefer leaf menu/function subdirectories such as `页面和接口/考勤管理/考勤记录/` instead of putting every page and API directly under `页面和接口/考勤管理/`.
-
-Each API is one file and must declare `method`.
+Each API operation is one file and must declare `method`. A CRUD-style business logic usually has multiple API files, such as list, get, create, update, delete, and custom submit actions.
 
 - `method="get"`: query list or query one row.
 - `method="post"`: insert or custom submit.
@@ -117,7 +124,7 @@ Path: `菜单/menu.<中文业务描述>.md`
 Menu files use nested `<menu>` nodes.
 
 - If detailed requirements define the menu structure, follow them.
-- Otherwise use normal admin structure: business domain parent menu, then feature leaf menus.
+- Otherwise use a concise admin navigation structure with business domain parents and primary entry pages.
 - Parent menus may omit `pageId`.
 - Leaf menus must include `pageId`, which references the target page `id`.
 
