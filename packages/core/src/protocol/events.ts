@@ -276,5 +276,6 @@ export interface FinalResultEvent {
   stopReason?: string | null
   usage?: unknown
   costUsd?: number
+  durationMs?: number
   errors?: string[]
 }

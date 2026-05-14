@@ -267,14 +267,15 @@ const TimelineItemView = memo(function TimelineItemView({
           {item.error !== undefined && <pre>{formatUnknown(item.error)}</pre>}
         </details>
       )
-    case 'result':
+    case 'result': {
+      const summary = formatResultSummary(item)
       return (
         <article className={item.isError ? 'timeline-card result-card error' : 'timeline-card result-card'}>
           <div className="card-title">
             {item.isError ? <XCircle size={15} /> : <CheckCircle2 size={15} />}
             <span className="card-main">
               <span>{item.isError ? 'Run finished with errors' : 'Run complete'}</span>
-              {item.stopReason && <small>Stop: {item.stopReason}</small>}
+              {summary && <small>{summary}</small>}
               {typeof item.costUsd === 'number' && <small>Cost: ${item.costUsd.toFixed(4)}</small>}
             </span>
             <TimelineTime createdAt={item.createdAt} />
@@ -283,6 +284,7 @@ const TimelineItemView = memo(function TimelineItemView({
           {item.errors?.length ? <pre>{item.errors.join('\n')}</pre> : null}
         </article>
       )
+    }
     case 'compact':
       return (
         <details className="timeline-card system-card">
@@ -481,6 +483,20 @@ function formatElapsed(ms: number): string {
   const hours = Math.floor(minutes / 60)
   const remainingMinutes = minutes % 60
   return remainingMinutes > 0 ? `${hours}h ${remainingMinutes}m` : `${hours}h`
+}
+
+export function formatResultSummary(item: Extract<TimelineItem, { type: 'result' }>): string {
+  const parts: string[] = []
+  if (item.stopReason) parts.push(`Stop: ${item.stopReason}`)
+  if (typeof item.durationMs === 'number' && Number.isFinite(item.durationMs)) {
+    parts.push(`Elapsed: ${formatCompletedDuration(item.durationMs)}`)
+  }
+  return parts.join(' · ')
+}
+
+function formatCompletedDuration(ms: number): string {
+  if (ms < 1000) return '<1s'
+  return formatElapsed(ms)
 }
 
 function StatusPill({ status }: { status: string }) {

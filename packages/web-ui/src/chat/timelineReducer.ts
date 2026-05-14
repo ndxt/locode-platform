@@ -447,6 +447,7 @@ export function reduceTimelineEvent(
           isError: event.isError,
           stopReason: event.stopReason,
           costUsd: event.costUsd,
+          durationMs: event.durationMs,
           errors: event.errors,
           createdAt,
           updatedAt: createdAt,

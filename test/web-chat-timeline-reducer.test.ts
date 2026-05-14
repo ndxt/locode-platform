@@ -50,7 +50,7 @@ describe('web chat timeline reducer', () => {
         isDirectory: false,
       },
       { type: 'tool_result', toolUseId: 'tool1', toolName: 'Edit', result: 'ok' },
-      { type: 'result', sessionId: 's1', text: 'done', isError: false },
+      { type: 'result', sessionId: 's1', text: 'done', isError: false, durationMs: 291000 },
     ]
 
     for (const event of events) items = reduceTimelineEvent(items, event, 10)
@@ -61,7 +61,7 @@ describe('web chat timeline reducer', () => {
     expect(items.find(item => item.type === 'permission')).toMatchObject({ status: 'allow' })
     expect(items.find(item => item.type === 'file_change')).toMatchObject({ mode: 'edit_preview', filePath: '/workspace/src/a.ts' })
     expect(items.find(item => item.type === 'file_change' && item.filePath.endsWith('old.ts'))).toMatchObject({ mode: 'delete_file' })
-    expect(items.find(item => item.type === 'result')).toMatchObject({ text: 'done', isError: false })
+    expect(items.find(item => item.type === 'result')).toMatchObject({ text: 'done', isError: false, durationMs: 291000 })
   })
 
   it('upserts file reads, subagents, and task updates', () => {

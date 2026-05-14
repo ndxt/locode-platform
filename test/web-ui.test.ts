@@ -15,6 +15,7 @@ import {
   type FileNode,
   type WebUiEvent,
 } from '../packages/web-ui/src/index.js'
+import { formatResultSummary } from '../packages/web-ui/src/chat/ChatTimeline.js'
 
 describe('web-ui event bus', () => {
   it('publishes and unsubscribes events', () => {
@@ -162,5 +163,18 @@ describe('web-ui components', () => {
     expect(instructions).toContain('unsaved')
     expect(layout).toContain('Instructions pane')
     expect(layout).toContain('aria-pressed="true"')
+  })
+
+  it('formats result duration next to the stop reason', () => {
+    expect(formatResultSummary({
+      type: 'result',
+      id: 'result_1',
+      text: '',
+      isError: false,
+      stopReason: 'stop',
+      durationMs: 291000,
+      createdAt: 1700000000000,
+      updatedAt: 1700000000000,
+    })).toBe('Stop: stop · Elapsed: 4m 51s')
   })
 })

@@ -68,9 +68,21 @@ export class QueryEngine {
   }
 
   async *submitMessage(input: string | UserInput): AsyncGenerator<AgentStreamEvent, string> {
+    const startedAt = Date.now()
+    const makeFinalResult = (
+      text: string,
+      isError: boolean,
+      resultStopReason?: string | null,
+      resultUsage?: unknown,
+      errors?: string[],
+    ): AgentStreamEvent => finalResult(this.container.sessionId, text, isError, resultStopReason, resultUsage, {
+      errors,
+      durationMs: Math.max(0, Date.now() - startedAt),
+    })
+
     const planCommand = await handlePlanSlashCommand(input, this.container)
     if (planCommand.type === 'result') {
-      yield finalResult(this.container.sessionId, planCommand.text, false, 'command')
+      yield makeFinalResult(planCommand.text, false, 'command')
       return planCommand.text
     }
     const submittedInput = planCommand.input
@@ -104,7 +116,7 @@ export class QueryEngine {
       if (this.container.abortController.signal.aborted) {
         const reason = this.container.abortController.signal.reason
         yield runtimeError(`Interrupted${reason ? `: ${String(reason)}` : ''}`, this.agentId)
-        yield finalResult(this.container.sessionId, finalText, true, 'interrupted', usage)
+        yield makeFinalResult(finalText, true, 'interrupted', usage)
         await this.persistTranscript()
         return finalText
       }
@@ -117,7 +129,7 @@ export class QueryEngine {
         }
       } catch (error) {
         yield runtimeError(errorToMessage(error), this.agentId, error)
-        yield finalResult(this.container.sessionId, finalText, true, 'error', usage, [
+        yield makeFinalResult(finalText, true, 'error', usage, [
           errorToMessage(error),
         ])
         await this.persistTranscript()
@@ -178,7 +190,7 @@ export class QueryEngine {
 
         const message = `Model hit the output token limit ${MAX_OUTPUT_TOKENS_RECOVERY_LIMIT} times and did not finish the turn.`
         yield runtimeError(message, this.agentId)
-        yield finalResult(this.container.sessionId, assistant.text, true, stopReason, usage, [message])
+        yield makeFinalResult(assistant.text, true, stopReason, usage, [message])
         await this.persistTranscript()
         return assistant.text
       }
@@ -187,13 +199,13 @@ export class QueryEngine {
         const message =
           'Model finished with tool_calls but did not include a parseable tool call payload, even after retrying once with tool_choice=required. Enable MODEL_DEBUG=1 to inspect provider stream chunks, or use a model/provider that supports OpenAI function calling.'
         yield runtimeError(message, this.agentId)
-        yield finalResult(this.container.sessionId, assistant.text, true, stopReason, usage, [message])
+        yield makeFinalResult(assistant.text, true, stopReason, usage, [message])
         await this.persistTranscript()
         return assistant.text
       }
 
       if (assistantToolCalls.length === 0) {
-        yield finalResult(this.container.sessionId, assistant.text, false, stopReason, usage)
+        yield makeFinalResult(assistant.text, false, stopReason, usage)
         await this.persistTranscript()
         return assistant.text
       }
@@ -231,7 +243,7 @@ export class QueryEngine {
     }
 
     yield runtimeError(`Maximum agent turns reached (${this.container.maxTurns}).`, this.agentId)
-    yield finalResult(this.container.sessionId, finalText, true, 'max_turns', usage, [
+    yield makeFinalResult(finalText, true, 'max_turns', usage, [
       'Maximum agent turns reached.',
     ])
     await this.persistTranscript()

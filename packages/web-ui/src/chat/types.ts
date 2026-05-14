@@ -159,6 +159,7 @@ export interface ResultTimelineItem extends BaseTimelineItem {
   isError: boolean
   stopReason?: string | null
   costUsd?: number
+  durationMs?: number
   errors?: string[]
 }
 

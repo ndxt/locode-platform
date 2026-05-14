@@ -41,6 +41,7 @@ export function summarizeActivityDetail(value: unknown): string | undefined {
 export function formatResultError(event: Extract<AgentStreamEvent, { type: 'result' }>): string {
   const details = [
     `stopReason=${event.stopReason ?? 'unknown'}`,
+    typeof event.durationMs === 'number' ? `elapsed=${formatDuration(event.durationMs)}` : undefined,
     event.text.trim(),
     ...(event.errors ?? []),
   ].filter(Boolean)

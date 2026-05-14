@@ -12,7 +12,7 @@ export function finalResult(
   isError: boolean,
   stopReason?: string | null,
   usage?: unknown,
-  errors?: string[],
+  options: { errors?: string[]; durationMs?: number } = {},
 ): AgentStreamEvent {
   return {
     type: 'result',
@@ -21,7 +21,8 @@ export function finalResult(
     isError,
     stopReason,
     usage,
-    errors,
+    durationMs: options.durationMs,
+    errors: options.errors,
   }
 }
 

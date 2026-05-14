@@ -170,7 +170,10 @@ export async function renderEvent(
       activity.stop()
       output.ensureNewline()
       if (event.isError) console.error(`${indent}[result:error] ${formatResultError(event)}`)
-      else console.log(`${indent}[done] stopReason=${event.stopReason ?? 'unknown'}`)
+      else {
+        const elapsed = typeof event.durationMs === 'number' ? ` elapsed=${formatDuration(event.durationMs)}` : ''
+        console.log(`${indent}[done] stopReason=${event.stopReason ?? 'unknown'}${elapsed}`)
+      }
       return false
     case 'tool_progress':
     case 'tool_preview':

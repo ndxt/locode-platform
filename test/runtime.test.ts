@@ -73,6 +73,7 @@ describe('ClaudeCodeAgentRuntime', () => {
       expect(events.some(event => event.type === 'file_read')).toBe(true)
       expect(events.some(event => event.type === 'assistant_text_delta' && event.text === 'Read complete.')).toBe(true)
       expect(events.at(-1)).toMatchObject({ type: 'result', text: 'Read complete.', isError: false })
+      expect(events.at(-1)).toMatchObject({ type: 'result', durationMs: expect.any(Number) })
 
       const messages = await session.getMessages()
       expect(messages.map(message => message.role)).toEqual(['user', 'assistant', 'tool', 'assistant'])
