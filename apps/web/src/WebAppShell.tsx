@@ -91,7 +91,7 @@ interface EditorBuffer {
   lineEndings: 'LF' | 'CRLF'
 }
 
-const AGENTS_FILE_PATH = '/workspace/AGENTS.md'
+const AGENTS_FILE_PATH = '/workspace/.claude/AGENTS.md'
 
 export function WebAppShell() {
   const [host, setHost] = useState<RuntimeHost>()
@@ -477,23 +477,26 @@ export function WebAppShell() {
 
   async function clearWorkspace() {
     if (!host) return
-    const fileCount = workspaceFiles.filter(entry => !entry.isDirectory).length
+    if (!host.workspace.deleteFile) return
+    const rootEntries = await host.workspace.listDir(host.workspace.cwd())
+    const deleteEntries = rootEntries.filter(entry => entry.name !== '.claude')
+    const itemCount = deleteEntries.length
     const confirmed = window.confirm(
-      `Clear ${fileCount} workspace file${fileCount === 1 ? '' : 's'} from IndexedDB? This cannot be undone.`,
+      `Clear ${itemCount} top-level workspace item${itemCount === 1 ? '' : 's'} outside .claude from IndexedDB? This cannot be undone.`,
     )
     if (!confirmed) return
-    await host.workspace.clear()
-    setOpenTabs([])
-    setEditorBuffers({})
-    setActiveTabPath(undefined)
-    setEditorStatus({ line: 1, column: 1, language: 'Plain Text', lineEndings: 'LF' })
+    const deletedPaths = deleteEntries.map(entry => entry.path)
+    for (const entry of deleteEntries) {
+      await host.workspace.deleteFile(entry.path, { recursive: entry.isDirectory })
+    }
+    removeDeletedWorkspaceEntries(deletedPaths)
     setFilter('')
     await refreshTree()
     await refreshMentionSources()
     await host.session.refreshSkills()
     await refreshSkillList()
     await refreshInstructions(host)
-    useAppStore.getState().addLocalSystemMessage('Workspace cleared', 'All workspace files were removed from IndexedDB.')
+    useAppStore.getState().addLocalSystemMessage('Workspace cleared', 'All files outside .claude were removed from IndexedDB.')
   }
 
   async function deleteFile(path: string) {
@@ -704,6 +707,26 @@ export function WebAppShell() {
       return next
     })
     setActiveTabPath(nextActive)
+    setTabContextMenu(undefined)
+    setTabsOverflowOpen(false)
+  }
+
+  function removeDeletedWorkspaceEntries(paths: string[]) {
+    if (paths.length === 0) return
+    const remainingTabs = openTabs.filter(tab => !paths.some(path => isSameOrChildPath(tab.path, path)))
+    const nextActive = activeTabPath && remainingTabs.some(tab => tab.path === activeTabPath)
+      ? activeTabPath
+      : remainingTabs.at(-1)?.path
+    setOpenTabs(remainingTabs)
+    setEditorBuffers(prev => {
+      const next = { ...prev }
+      for (const tab of openTabs) {
+        if (paths.some(path => isSameOrChildPath(tab.path, path))) delete next[tab.path]
+      }
+      return next
+    })
+    setActiveTabPath(nextActive)
+    setEditorStatus({ line: 1, column: 1, language: 'Plain Text', lineEndings: 'LF' })
     setTabContextMenu(undefined)
     setTabsOverflowOpen(false)
   }
@@ -1241,7 +1264,7 @@ export function WebAppShell() {
               filter,
               loading,
               selectedFile,
-              canClear: Boolean(host && workspaceFiles.length > 0),
+              canClear: Boolean(host && workspaceFiles.some(entry => !isClaudeWorkspacePath(entry.path))),
             }}
           />
         )}
@@ -1346,7 +1369,15 @@ function isSkillWorkspacePath(path: string): boolean {
 
 function isInstructionsWorkspacePath(path: string): boolean {
   const normalized = path.replace(/\\/g, '/').replace(/\/+/g, '/')
-  return normalized === 'AGENTS.md' || normalized === '/workspace/AGENTS.md'
+  return normalized === '.claude/AGENTS.md' || normalized === '/workspace/.claude/AGENTS.md'
+}
+
+function isClaudeWorkspacePath(path: string): boolean {
+  const normalized = path.replace(/\\/g, '/').replace(/\/+/g, '/')
+  return normalized === '.claude' ||
+    normalized === '/workspace/.claude' ||
+    normalized.startsWith('.claude/') ||
+    normalized.startsWith('/workspace/.claude/')
 }
 
 function assertNeverWebUiEvent(event: never): never {

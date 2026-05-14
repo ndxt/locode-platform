@@ -46,7 +46,10 @@ export async function listBrowserWorkspaceInstructionFiles(input: {
 }): Promise<BrowserWorkspaceInstructionFile[]> {
   const options = normalizeOptions(input.options)
   const candidates: string[] = []
-  if (options.includeAgents) candidates.push('AGENTS.md')
+  if (options.includeAgents) {
+    candidates.push('.claude/AGENTS.md')
+    candidates.push('AGENTS.md')
+  }
   if (options.includeClaude) {
     candidates.push('CLAUDE.md')
     candidates.push('.claude/CLAUDE.md')

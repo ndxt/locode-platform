@@ -65,7 +65,7 @@ export function InstructionsSidebarView({
       </div>
       <div className="instructions-status-row">
         <span className={`instructions-status ${status}`}>{statusLabel(status)}</span>
-        <span className="instructions-path">/workspace/AGENTS.md</span>
+        <span className="instructions-path">/workspace/.claude/AGENTS.md</span>
       </div>
       {error ? (
         <div className="instructions-error">

@@ -341,6 +341,7 @@ describe('web indexeddb adapters', () => {
     try {
       const workspace = createIndexedDbWorkspaceAdapter({ db })
       await workspace.importTextFiles({
+        '.claude/AGENTS.md': 'Use dot claude AGENTS rules.\n',
         'AGENTS.md': 'Use project AGENTS rules.\n',
         'CLAUDE.md': 'Use project CLAUDE rules.\n',
         '.claude/CLAUDE.md': 'Use dot claude rules.\n',
@@ -353,6 +354,7 @@ describe('web indexeddb adapters', () => {
         workspace,
         cwd: workspace.cwd(),
       })).resolves.toEqual([
+        expect.objectContaining({ relativePath: '.claude/AGENTS.md', content: 'Use dot claude AGENTS rules.' }),
         expect.objectContaining({ relativePath: 'AGENTS.md', content: 'Use project AGENTS rules.' }),
         expect.objectContaining({ relativePath: 'CLAUDE.md', content: 'Use project CLAUDE rules.' }),
         expect.objectContaining({ relativePath: '.claude/CLAUDE.md', content: 'Use dot claude rules.' }),
@@ -361,14 +363,15 @@ describe('web indexeddb adapters', () => {
         expect.objectContaining({ relativePath: '.claude/rules/nested/c.md', content: 'Rule C.' }),
       ])
 
-      await workspace.writeTextAtomic('AGENTS.md', '0123456789abcdef', { createDirs: true })
+      await workspace.writeTextAtomic('AGENTS.md', '', { createDirs: true })
+      await workspace.writeTextAtomic('.claude/AGENTS.md', '0123456789abcdef', { createDirs: true })
       await expect(listBrowserWorkspaceInstructionFiles({
         workspace,
         cwd: workspace.cwd(),
         options: { includeClaude: false, includeRules: false, maxFileChars: 8 },
       })).resolves.toEqual([
         expect.objectContaining({
-          relativePath: 'AGENTS.md',
+          relativePath: '.claude/AGENTS.md',
           content: '01234567\n\n[Instruction file truncated due to maxFileChars=8.]',
           truncated: true,
         }),
@@ -383,7 +386,7 @@ describe('web indexeddb adapters', () => {
     try {
       const workspace = createIndexedDbWorkspaceAdapter({ db })
       await workspace.importTextFiles({
-        'AGENTS.md': '必须使用 locode skill。',
+        '.claude/AGENTS.md': '必须使用 locode skill。',
         '.claude/skills/locode/SKILL.md': [
           '---',
           'name: locode',
@@ -427,12 +430,12 @@ describe('web indexeddb adapters', () => {
       expect(firstSystem).toContain('## Web runtime platform constraints')
       expect(firstSystem).toContain('Skill bundled scripts and workspace scripts are not executable in browser-only Web mode.')
       expect(firstSystem).toContain('Do not call Agent/subagent to run `bash`, `node`, shell commands, or Skill scripts against `/workspace`.')
-      expect(firstSystem).toContain('## Project instructions: /workspace/AGENTS.md')
+      expect(firstSystem).toContain('## Project instructions: /workspace/.claude/AGENTS.md')
       expect(firstSystem).toContain('必须使用 locode skill。')
       expect(firstSystem.indexOf('## Web runtime platform constraints'))
-        .toBeLessThan(firstSystem.indexOf('## Project instructions: /workspace/AGENTS.md'))
+        .toBeLessThan(firstSystem.indexOf('## Project instructions: /workspace/.claude/AGENTS.md'))
 
-      await workspace.writeTextAtomic('AGENTS.md', '', { createDirs: true })
+      await workspace.writeTextAtomic('.claude/AGENTS.md', '', { createDirs: true })
       await collectBrowserEvents(session.send('second'))
       const secondSystem = model.requests[1]?.system ?? ''
       expect(secondSystem).toContain('## Web runtime platform constraints')

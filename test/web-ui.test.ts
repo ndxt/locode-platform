@@ -158,6 +158,7 @@ describe('web-ui components', () => {
     expect(skills).toContain('reviewer')
     expect(skills).toContain('frontmatter error')
     expect(instructions).toContain('AGENTS.md')
+    expect(instructions).toContain('/workspace/.claude/AGENTS.md')
     expect(instructions).toContain('unsaved')
     expect(layout).toContain('Instructions pane')
     expect(layout).toContain('aria-pressed="true"')

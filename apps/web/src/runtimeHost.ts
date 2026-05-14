@@ -41,8 +41,6 @@ export interface RuntimeHostOptions {
 export async function createRuntimeHost(options: RuntimeHostOptions = {}): Promise<RuntimeHost> {
   const db = getDefaultClaudeWebDatabase()
   const workspace = createIndexedDbWorkspaceAdapter({ db })
-  const shouldSeedWorkspace = !(await db.workspaces.get(workspace.workspaceId))
-  if (shouldSeedWorkspace) await seedWorkspace(workspace)
   const storage = createIndexedDbStorageAdapter({ db })
   const permissionAdapter: PermissionAdapter = {
     async decide(request) {
@@ -126,45 +124,4 @@ export async function listRuntimeAttachmentHistory(host: RuntimeHost): Promise<W
       seen.add(key)
       return true
     })
-}
-
-async function seedWorkspace(workspace: IndexedDbWorkspaceAdapter): Promise<void> {
-  const readme = await workspace.readTextWithMetadata('/workspace/README.md')
-  if (readme.exists) return
-  await workspace.importTextFiles({
-    'README.md': [
-      '# Browser workspace',
-      '',
-      'This virtual project is stored in IndexedDB.',
-      '',
-      '- Edit files in the center pane.',
-      '- Ask the agent to read, search, edit, or write workspace files.',
-      '',
-    ].join('\n'),
-    'src/example.ts': [
-      'export function greet(name: string): string {',
-      '  return `Hello, ${name}`',
-      '}',
-      '',
-      'export const answer = 42',
-      '',
-    ].join('\n'),
-    '.claude/agents/reviewer.md': [
-      '---',
-      'name: reviewer',
-      'description: Review code changes in the browser workspace',
-      '---',
-      'You review code for correctness, regressions, and missing tests.',
-      '',
-    ].join('\n'),
-    '.claude/skills/example/SKILL.md': [
-      '---',
-      'name: example',
-      'description: Summarize the browser workspace state',
-      'userInvocable: true',
-      '---',
-      'Summarize relevant workspace files and recent tool results before answering.',
-      '',
-    ].join('\n'),
-  })
 }
