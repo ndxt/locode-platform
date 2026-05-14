@@ -941,6 +941,8 @@ export function AppShell({
         id: panel.id,
         label: panel.label,
         ...(panel.order !== undefined ? { order: panel.order } : {}),
+        ...(panel.disabled !== undefined ? { disabled: panel.disabled } : {}),
+        ...(panel.disabledReason !== undefined ? { disabledReason: panel.disabledReason } : {}),
         ...(panel.badgeCount
           ? {
               badgeCount: (context: Parameters<NonNullable<typeof panel.badgeCount>>[0]) =>
@@ -1496,6 +1498,12 @@ export function AppShell({
     },
     [sidebarProps],
   );
+  const handleRequestInspectorTab = React.useCallback((tabId: string) => {
+    const requestId = quickInsertFollowupIdRef.current + 1;
+    quickInsertFollowupIdRef.current = requestId;
+    setShowInspector(true);
+    setInspectorActiveTabRequest({ tabId, requestId });
+  }, []);
   const handleSidebarStartDragComponentWithUsage = React.useCallback(
     (componentType: string, request?: CanvasRendererSidebarPointerDragRequest) => {
       if (request) {
@@ -2204,6 +2212,7 @@ export function AppShell({
           ? {}
           : { setActiveTool: setActiveCanvasTool as (mode: string) => void }),
         onRuntimeReady: handleCanvasRuntimeReady,
+        requestInspectorTab: handleRequestInspectorTab,
       },
     }),
     [
@@ -2218,6 +2227,7 @@ export function AppShell({
       handleCanvasDeselectNode,
       handleSurfacePointerSelection,
       hoveredNodeSchemaId,
+      handleRequestInspectorTab,
       pageDebugLockActive,
       onBreadcrumbHover,
       onBreadcrumbSelect,

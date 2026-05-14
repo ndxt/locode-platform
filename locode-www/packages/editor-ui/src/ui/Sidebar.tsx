@@ -140,8 +140,20 @@ export function Sidebar({
     ],
   );
   const resolvedTabs = useMemo(() => resolveSidebarTabs(tabs), [tabs]);
+  const isTabDisabled = (tab: SidebarTabContribution) => {
+    return typeof tab.disabled === 'function' ? tab.disabled(renderContext) : Boolean(tab.disabled);
+  };
+  const getTabDisabledReason = (tab: SidebarTabContribution) => {
+    return typeof tab.disabledReason === 'function'
+      ? tab.disabledReason(renderContext)
+      : tab.disabledReason;
+  };
   const activeTab = activeTabId ?? innerActiveTab;
   const setActiveTab = (nextTabId: string) => {
+    const nextTab = resolvedTabs.find((tab) => tab.id === nextTabId);
+    if (nextTab && isTabDisabled(nextTab)) {
+      return;
+    }
     if (activeTabId === undefined) {
       setInnerActiveTab(nextTabId);
     }
@@ -152,15 +164,17 @@ export function Sidebar({
     if (resolvedTabs.length === 0) {
       return;
     }
-    const hasActiveTab = resolvedTabs.some((tab) => tab.id === activeTab);
-    const fallbackTabId = resolvedTabs[0]?.id;
+    const hasActiveTab = resolvedTabs.some((tab) => tab.id === activeTab && !isTabDisabled(tab));
+    const fallbackTabId = resolvedTabs.find((tab) => !isTabDisabled(tab))?.id;
     if (!hasActiveTab && fallbackTabId) {
       setActiveTab(fallbackTabId);
     }
-  }, [activeTab, resolvedTabs, activeTabId]);
+  }, [activeTab, resolvedTabs, activeTabId, renderContext]);
 
   const activeTabDefinition =
-    resolvedTabs.find((tab) => tab.id === activeTab) ?? resolvedTabs[0] ?? undefined;
+    resolvedTabs.find((tab) => tab.id === activeTab && !isTabDisabled(tab)) ??
+    resolvedTabs.find((tab) => !isTabDisabled(tab)) ??
+    undefined;
   const allowActiveTabOverflow = Boolean(activeTabDefinition?.allowOverflow);
 
   return (
@@ -175,6 +189,8 @@ export function Sidebar({
               label={tab.label}
               badgeCount={tab.badgeCount?.(renderContext)}
               active={activeTab === tab.id}
+              disabled={isTabDisabled(tab)}
+              disabledReason={getTabDisabledReason(tab)}
               onClick={() => setActiveTab(tab.id)}
             />
           ))}
@@ -201,19 +217,27 @@ function TabItem({
   label,
   active,
   badgeCount,
+  disabled,
+  disabledReason,
   onClick,
 }: {
   label: string;
   active: boolean;
   badgeCount?: number | undefined;
+  disabled?: boolean | undefined;
+  disabledReason?: string | undefined;
   onClick: () => void;
 }) {
   return (
     <div
-      onClick={onClick}
+      role="button"
+      aria-disabled={disabled}
+      title={disabled ? disabledReason : undefined}
+      onClick={disabled ? undefined : onClick}
       className={`
-        flex-1 h-full flex items-center justify-center text-[10px] font-bold uppercase tracking-wider cursor-pointer border-b-2 transition-colors mx-0.5
-        ${active ? 'border-primary text-text-primary bg-bg-sidebar' : 'border-transparent text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar'}
+        flex-1 h-full flex items-center justify-center text-[10px] font-bold uppercase tracking-wider border-b-2 transition-colors mx-0.5
+        ${disabled ? 'cursor-not-allowed border-transparent text-text-secondary/35' : 'cursor-pointer'}
+        ${active && !disabled ? 'border-primary text-text-primary bg-bg-sidebar' : disabled ? '' : 'border-transparent text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar'}
       `}
     >
       <div className="flex items-center gap-1.5">

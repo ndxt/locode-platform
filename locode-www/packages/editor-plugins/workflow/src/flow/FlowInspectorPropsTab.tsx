@@ -1,14 +1,24 @@
-import React from 'react';
+﻿import React from 'react';
 import { type InspectorTabContribution, type PluginContext } from '@shenbi/editor-plugin-api';
 import { SetterPanel } from '@shenbi/editor-plugin-setter';
 import type { SchemaNode } from '@shenbi/schema';
-import { FileSliders, Shield } from 'lucide-react';
-import { useFlowInspectorState, usePublishedFlowDocument } from '../flow-store';
+import { Activity, FileSliders, Shield } from 'lucide-react';
+import {
+  getFlowInspectorState,
+  subscribeFlowStore,
+  useFlowInspectorState,
+  usePublishedFlowDocument,
+} from '../flow-store';
 import { Field } from '../components/FlowFields';
 import { FlowBusinessOptionsProvider } from '../components/FlowBusinessField';
 import { FlowConfigPanel } from './FlowConfigPanel';
 import { FlowRoleOptionsProvider } from '../components/FlowRoleField';
 import { FlowDeadlineField } from '../components/FlowDeadlineField';
+import { FlowNodeProgressPanel } from '../instance/FlowNodeProgressPanel';
+
+const noopAttrsChange = () => undefined;
+const noopNodePropertiesChange = () => undefined;
+const noopEdgePropertiesChange = () => undefined;
 
 function toComponentName(type: string) {
   return `Workflow.${type.slice(0, 1).toUpperCase()}${type.slice(1)}`;
@@ -25,15 +35,15 @@ function FlowInspectorPropsContent({
   const attrs = document?.attrs ?? {};
   const patchAttrs = inspectorState.onAttrsChange;
 
-  if (inspectorState.selectedNode && inspectorState.onNodePropertiesChange) {
+  if (inspectorState.selectedNode) {
     return (
       <FlowRoleOptionsProvider pluginContext={pluginContext} document={document}>
         <FlowConfigPanel
           selectedNode={inspectorState.selectedNode}
           document={document}
           unitExpressionOptions={inspectorState.unitExpressionOptions}
-          readOnly={inspectorState.readOnly}
-          onNodePropertiesChange={inspectorState.onNodePropertiesChange}
+          readOnly={inspectorState.readOnly || !inspectorState.onNodePropertiesChange}
+          onNodePropertiesChange={inspectorState.onNodePropertiesChange ?? noopNodePropertiesChange}
           onEdgePropertiesChange={inspectorState.onEdgePropertiesChange ?? (() => undefined)}
           variant="inspector"
         />
@@ -41,23 +51,23 @@ function FlowInspectorPropsContent({
     );
   }
 
-  if (inspectorState.selectedEdge && inspectorState.onEdgePropertiesChange) {
+  if (inspectorState.selectedEdge) {
     return (
       <FlowRoleOptionsProvider pluginContext={pluginContext} document={document}>
         <FlowConfigPanel
           selectedEdge={inspectorState.selectedEdge}
           document={document}
           unitExpressionOptions={inspectorState.unitExpressionOptions}
-          readOnly={inspectorState.readOnly}
-          onNodePropertiesChange={inspectorState.onNodePropertiesChange ?? (() => undefined)}
-          onEdgePropertiesChange={inspectorState.onEdgePropertiesChange}
+          readOnly={inspectorState.readOnly || !inspectorState.onEdgePropertiesChange}
+          onNodePropertiesChange={inspectorState.onNodePropertiesChange ?? noopNodePropertiesChange}
+          onEdgePropertiesChange={inspectorState.onEdgePropertiesChange ?? noopEdgePropertiesChange}
           variant="inspector"
         />
       </FlowRoleOptionsProvider>
     );
   }
 
-  if (!document || !patchAttrs) {
+  if (!document) {
     return (
       <div className="flow-inspector">
         <div className="flow-inspector__empty">打开流程文件后显示流程属性。</div>
@@ -82,28 +92,41 @@ function FlowInspectorPropsContent({
           label="标签"
           value={attrs.flowTag}
           placeholder="多个标签用逗号分隔"
-          readOnly={inspectorState.readOnly}
-          onChange={(value) => patchAttrs({ flowTag: value })}
+          readOnly={inspectorState.readOnly || !patchAttrs}
+          onChange={(value) => (patchAttrs ?? noopAttrsChange)({ flowTag: value })}
         />
         <Field
           label="流程描述"
           value={attrs.flowDesc}
           textarea
-          readOnly={inspectorState.readOnly}
-          onChange={(value) => patchAttrs({ flowDesc: value })}
+          readOnly={inspectorState.readOnly || !patchAttrs}
+          onChange={(value) => (patchAttrs ?? noopAttrsChange)({ flowDesc: value })}
         />
       </div>
       <div className="flow-inspector__section">
         <div className="flow-inspector__section-title">时间约束</div>
         <FlowDeadlineField
           values={attrs}
-          readOnly={inspectorState.readOnly}
+          readOnly={inspectorState.readOnly || !patchAttrs}
           required={false}
           warningVisibility="always"
-          onChange={patchAttrs}
+          onChange={patchAttrs ?? noopAttrsChange}
         />
       </div>
     </div>
+  );
+}
+
+function FlowInspectorProgressContent() {
+  const inspectorState = useFlowInspectorState();
+  return (
+    <FlowNodeProgressPanel
+      node={inspectorState.progressNode ?? inspectorState.selectedNode}
+      records={inspectorState.progressRecords}
+      loading={inspectorState.progressLoading}
+      error={inspectorState.progressError}
+      flowInstId={inspectorState.flowInstId}
+    />
   );
 }
 
@@ -157,6 +180,22 @@ export function createFlowInspectorPropsTab(): InspectorTabContribution {
         <FlowInspectorPropsContent pluginContext={context.environment?.pluginContext} />
       </FlowBusinessOptionsProvider>
     ),
+  };
+}
+
+export function createFlowInspectorProgressTab(): InspectorTabContribution {
+  return {
+    id: 'flow-progress',
+    label: '进度',
+    icon: Activity,
+    fileTypes: ['flow'],
+    order: 20,
+    shouldRender: () => {
+      const mode = getFlowInspectorState().mode;
+      return mode === 'instance-edit' || mode === 'instance-preview';
+    },
+    subscribe: subscribeFlowStore,
+    render: () => <FlowInspectorProgressContent />,
   };
 }
 

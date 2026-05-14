@@ -119,7 +119,10 @@ function InstanceCanvasInner({
         return;
       }
       const filteredChanges = changes.filter((change) => {
-        return change.type !== 'remove' || Boolean(nodesRef.current.find((item) => item.id === change.id));
+        return (
+          change.type !== 'remove' ||
+          Boolean(nodesRef.current.find((item) => item.id === change.id))
+        );
       });
       const nextNodes = applyNodeChanges(filteredChanges, nodesRef.current);
       nodesRef.current = nextNodes;
@@ -167,9 +170,6 @@ function InstanceCanvasInner({
   const handleNodeClick = useCallback(
     (node: FlowCanvasNode) => {
       onSelectElement({ kind: 'node', id: node.id });
-      if (!node.data.instance?.progressEnabled) {
-        return;
-      }
       onNodeProgressOpen?.(node);
     },
     [onNodeProgressOpen, onSelectElement],
@@ -365,8 +365,7 @@ function InstanceCanvasInner({
         minZoom={0.2}
         maxZoom={2}
         proOptions={{ hideAttribution: true }}
-      >
-      </ReactFlow>
+      ></ReactFlow>
     </div>
   );
 }

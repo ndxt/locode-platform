@@ -159,6 +159,8 @@ interface LabeledRenderContribution<TContext> extends OrderedContribution {
   label: string;
   icon?: React.ComponentType<ActivityBarItemIconProps>;
   allowOverflow?: boolean;
+  disabled?: boolean | ((context: TContext) => boolean);
+  disabledReason?: string | ((context: TContext) => string | undefined);
   badgeCount?: (context: TContext) => number | undefined;
   render: (context: TContext) => React.ReactNode;
 }
@@ -325,6 +327,7 @@ interface CanvasRendererInteractionContext {
   activeTool?: string | undefined;
   setActiveTool?: ((mode: string) => void) | undefined;
   onRuntimeReady?: ((runtime: CanvasRendererHostRuntime | null) => void) | undefined;
+  requestInspectorTab?: ((tabId: string) => void) | undefined;
 }
 
 export interface CanvasRendererHostContext {
