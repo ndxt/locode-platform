@@ -14,13 +14,13 @@ Use this skill to generate or review 乐扣低代码 application definition file
 3. For pages, forms, tables, buttons, modals, modules, page methods, or parameter passing, read `references/page-dsl.md`.
 4. For concrete file examples, read `references/examples.md`.
 5. Before finalizing, check `references/checklist.md`.
-6. After creating or editing lowcode files, run:
+6. Validate the generated files with the bundled skill validator when Node execution is available:
 
 ```bash
-python scripts/validate_lowcode.py <output-root>
+node <skill-dir>/scripts/validate_lowcode.mjs <output-root>
 ```
 
-If validation fails, fix the generated files and rerun the validator.
+If script execution is unavailable, especially in browser-only Web mode, do not require a host command or global slash command. Manually validate with `references/checklist.md` and `references/validation-rules.md`.
 
 ## Hard Rules
 
@@ -37,4 +37,4 @@ If validation fails, fix the generated files and rerun the validator.
 
 ## Validation Focus
 
-Treat the validator as a quality gate, not a replacement for reading the references. The validator catches common structural mistakes, while the references define the intended design and examples.
+Treat the bundled validator as a quality gate, not a replacement for reading the references. The validator catches common structural mistakes, while the references define the intended design and examples. Locode validation must remain skill-local: do not add Locode-specific commands, exports, or runtime code to the host application.

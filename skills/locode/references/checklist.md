@@ -39,10 +39,10 @@ Run this checklist before finalizing generated or repaired lowcode files.
 
 ## Final Step
 
-Run:
+When Node execution is available, run the validator bundled with this skill:
 
 ```bash
-python scripts/validate_lowcode.py <output-root>
+node <skill-dir>/scripts/validate_lowcode.mjs <output-root>
 ```
 
-Fix every reported error before finalizing.
+When script execution is unavailable, apply this checklist and `validation-rules.md` manually. Do not depend on a Locode-specific host command in Web mode. Fix every reported or discovered error before finalizing.

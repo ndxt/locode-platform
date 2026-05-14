@@ -8,12 +8,13 @@ Use this index to load only the reference files needed for the current task.
 - Read `page-dsl.md` for pages, form/table binding, events, modal behavior, module references, page methods, and parameter passing.
 - Read `examples.md` when generating new files or when unsure about exact XML shape.
 - Read `checklist.md` before finalizing generated files or reviewing existing files.
+- Read `validation-rules.md` when script execution is unavailable or when interpreting validator failures.
 
 ## Fast Path
 
 - Full application generation: read `core-spec.md`, `page-dsl.md`, `examples.md`, then `checklist.md`.
 - Page-only change: read `page-dsl.md`, then `examples.md` if a concrete pattern is needed.
-- Review or repair task: read the relevant spec file plus `checklist.md`, then run `scripts/validate_lowcode.py <output-root>`.
+- Review or repair task: read the relevant spec file plus `checklist.md`, then use the bundled skill validator when Node execution is available.
 
 ## Source of Truth
 
