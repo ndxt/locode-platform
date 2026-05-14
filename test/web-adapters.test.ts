@@ -9,18 +9,21 @@ import {
   createBrowserAgentProvider,
   createBrowserLspAdapter,
   createBrowserSkillProvider,
+  createBrowserWorkspaceMemoryServiceFactory,
   createIndexedDbAttachmentServiceFactory,
   createIndexedDbStorageAdapter,
   createIndexedDbWorkspaceAdapter,
   createProxyMcpAdapter,
   createProxyWebFetchServiceFactory,
   importBrowserSkillZip,
+  listBrowserWorkspaceInstructionFiles,
   listBrowserWorkspaceSkills,
 } from '../packages/web/src/index.js'
 import {
   browserAutoPermission,
   browserStreamEvents,
   collectBrowserEvents,
+  ScriptedBrowserModel,
 } from './browserHarness.js'
 
 describe('web indexeddb adapters', () => {
@@ -328,6 +331,108 @@ describe('web indexeddb adapters', () => {
         sessionId: 'web_session',
       })
       expect(loaded?.content).toContain('Inspect src/a.ts with src/a.ts in web_session.')
+    } finally {
+      await db.delete()
+    }
+  })
+
+  it('lists browser workspace instruction files in stable order with truncation', async () => {
+    const db = testDb('workspace-instructions-list')
+    try {
+      const workspace = createIndexedDbWorkspaceAdapter({ db })
+      await workspace.importTextFiles({
+        'AGENTS.md': 'Use project AGENTS rules.\n',
+        'CLAUDE.md': 'Use project CLAUDE rules.\n',
+        '.claude/CLAUDE.md': 'Use dot claude rules.\n',
+        '.claude/rules/b.md': 'Rule B.\n',
+        '.claude/rules/a.md': 'Rule A.\n',
+        '.claude/rules/nested/c.md': 'Rule C.\n',
+      })
+
+      await expect(listBrowserWorkspaceInstructionFiles({
+        workspace,
+        cwd: workspace.cwd(),
+      })).resolves.toEqual([
+        expect.objectContaining({ relativePath: 'AGENTS.md', content: 'Use project AGENTS rules.' }),
+        expect.objectContaining({ relativePath: 'CLAUDE.md', content: 'Use project CLAUDE rules.' }),
+        expect.objectContaining({ relativePath: '.claude/CLAUDE.md', content: 'Use dot claude rules.' }),
+        expect.objectContaining({ relativePath: '.claude/rules/a.md', content: 'Rule A.' }),
+        expect.objectContaining({ relativePath: '.claude/rules/b.md', content: 'Rule B.' }),
+        expect.objectContaining({ relativePath: '.claude/rules/nested/c.md', content: 'Rule C.' }),
+      ])
+
+      await workspace.writeTextAtomic('AGENTS.md', '0123456789abcdef', { createDirs: true })
+      await expect(listBrowserWorkspaceInstructionFiles({
+        workspace,
+        cwd: workspace.cwd(),
+        options: { includeClaude: false, includeRules: false, maxFileChars: 8 },
+      })).resolves.toEqual([
+        expect.objectContaining({
+          relativePath: 'AGENTS.md',
+          content: '01234567\n\n[Instruction file truncated due to maxFileChars=8.]',
+          truncated: true,
+        }),
+      ])
+    } finally {
+      await db.delete()
+    }
+  })
+
+  it('injects browser workspace instructions into every model turn', async () => {
+    const db = testDb('workspace-instructions-runtime')
+    try {
+      const workspace = createIndexedDbWorkspaceAdapter({ db })
+      await workspace.importTextFiles({
+        'AGENTS.md': '必须使用 locode skill。',
+        '.claude/skills/locode/SKILL.md': [
+          '---',
+          'name: locode',
+          'description: Generate lowcode definition files',
+          '---',
+          'Follow the lowcode generation workflow.',
+        ].join('\n'),
+      })
+      const model = new ScriptedBrowserModel(async () =>
+        browserStreamEvents([
+          { type: 'message_start', messageId: 'done' },
+          { type: 'text_delta', text: 'ok' },
+          { type: 'message_stop', stopReason: 'stop' },
+        ]),
+      )
+      const runtime = await createClaudeCodeAgentRuntime({
+        memory: {
+          enabled: true,
+          includeProject: true,
+          includeRules: true,
+          includeUser: false,
+          includeLocal: false,
+        },
+        adapters: {
+          model,
+          workspace,
+          permissions: browserAutoPermission(),
+          storage: createIndexedDbStorageAdapter({ db }),
+          skills: createBrowserSkillProvider(),
+          mcp: createProxyMcpAdapter(),
+        },
+        services: {
+          createMemoryService: createBrowserWorkspaceMemoryServiceFactory(),
+        },
+      })
+      const session = await runtime.createSession({ cwd: workspace.cwd(), sessionId: 'web_memory' })
+
+      await collectBrowserEvents(session.send('first'))
+      expect(model.requests[0]?.system).toContain('Available skills:\n- locode')
+      expect(model.requests[0]?.system).toContain('## Project instructions: /workspace/AGENTS.md')
+      expect(model.requests[0]?.system).toContain('必须使用 locode skill。')
+
+      await workspace.writeTextAtomic('AGENTS.md', '', { createDirs: true })
+      await collectBrowserEvents(session.send('second'))
+      expect(model.requests[1]?.system).not.toContain('必须使用 locode skill。')
+      expect(model.requests[1]?.system).not.toContain('Project instructions')
+
+      await session.dispose()
+      await runtime.dispose()
     } finally {
       await db.delete()
     }

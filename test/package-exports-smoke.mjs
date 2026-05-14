@@ -38,6 +38,8 @@ assert(webExports.includes('createIndexedDbAttachmentServiceFactory'))
 assert(webExports.includes('createProxyModelAdapter'))
 assert(webExports.includes('listBrowserWorkspaceSkills'))
 assert(webExports.includes('importBrowserSkillZip'))
+assert(webExports.includes('createBrowserWorkspaceMemoryServiceFactory'))
+assert(webExports.includes('listBrowserWorkspaceInstructionFiles'))
 
 const webUiExports = importExportKeys(webUiPackageName)
 assert(webUiExports.includes('ChatPanel'))

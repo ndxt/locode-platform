@@ -10,6 +10,7 @@ import {
   createBrowserAgentProvider,
   createBrowserLspAdapter,
   createBrowserSkillProvider,
+  createBrowserWorkspaceMemoryServiceFactory,
   createIndexedDbAttachmentServiceFactory,
   createIndexedDbStorageAdapter,
   createIndexedDbWorkspaceAdapter,
@@ -60,6 +61,13 @@ export async function createRuntimeHost(options: RuntimeHostOptions = {}): Promi
     defaultModel: options.model,
     thinking: { mode: 'provider-blocks' },
     attachments: { enabled: true },
+    memory: {
+      enabled: true,
+      includeProject: true,
+      includeRules: true,
+      includeUser: false,
+      includeLocal: false,
+    },
     webFetch: { enabled: true },
     adapters: {
       model: createProxyModelAdapter({
@@ -76,6 +84,7 @@ export async function createRuntimeHost(options: RuntimeHostOptions = {}): Promi
     },
     services: {
       createAttachmentService: createIndexedDbAttachmentServiceFactory({ db }),
+      createMemoryService: createBrowserWorkspaceMemoryServiceFactory(),
       createWebFetchService: createProxyWebFetchServiceFactory(),
     },
   })

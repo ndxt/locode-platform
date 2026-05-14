@@ -30,6 +30,13 @@ export {
 } from './attachments.js'
 
 export {
+  createBrowserWorkspaceMemoryServiceFactory,
+  listBrowserWorkspaceInstructionFiles,
+  type BrowserWorkspaceInstructionFile,
+  type BrowserWorkspaceMemoryOptions,
+} from './memory.js'
+
+export {
   createBrowserAgentProvider,
   createBrowserSkillProvider,
 } from './providers.js'
