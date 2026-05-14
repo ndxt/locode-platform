@@ -25,6 +25,25 @@
   box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
 }
 
+.flow-instance-mode-badge {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  z-index: 18;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid rgba(37, 99, 235, 0.24);
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.1);
+  color: var(--color-primary, #2563eb);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 7px 11px;
+  pointer-events: none;
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.08);
+}
+
 .flow-canvas {
   position: relative;
   flex: 1;
@@ -1375,101 +1394,116 @@
   opacity: 0.5;
 }
 
-.flow-progress-modal {
-  position: fixed;
-  inset: 0;
-  z-index: 1200;
-}
-
-.flow-progress-modal__backdrop {
-  position: absolute;
-  inset: 0;
-  background: rgba(15, 23, 42, 0.48);
-}
-
-.flow-progress-modal__panel {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: min(520px, calc(100vw - 48px));
-  max-height: min(680px, calc(100vh - 64px));
-  transform: translate(-50%, -50%);
+.flow-progress-panel {
   display: flex;
+  min-height: 100%;
   flex-direction: column;
-  overflow: hidden;
-  border-radius: 4px;
   background: var(--color-bg-panel, #fff);
-  box-shadow: 0 22px 60px rgba(15, 23, 42, 0.28);
   color: var(--color-text-primary, #142033);
 }
 
-.flow-progress-modal__header {
+.flow-progress-panel__header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
+  gap: 10px;
   border-bottom: 1px solid var(--color-border-ide, #dbe3ef);
-  padding: 18px 22px;
+  padding: 14px 16px;
 }
 
-.flow-progress-modal__header h3 {
-  margin: 0;
-  font-size: 16px;
+.flow-progress-panel__title {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.flow-progress-panel__subtitle {
+  margin-top: 4px;
+  color: var(--color-text-secondary, #64748b);
+  font-size: 11px;
+  line-height: 1.45;
+  word-break: break-all;
+}
+
+.flow-progress-panel__state {
+  flex-shrink: 0;
+  border: 1px solid var(--color-border-ide, #dbe3ef);
+  border-radius: 999px;
+  background: var(--color-bg-sidebar, #f8fafc);
+  color: var(--color-text-secondary, #64748b);
+  font-size: 11px;
   font-weight: 600;
-}
-
-.flow-progress-modal__header button {
-  border: 0;
-  background: transparent;
-  color: var(--color-text-muted, #94a3b8);
-  cursor: pointer;
-  font-size: 28px;
   line-height: 1;
+  padding: 5px 8px;
 }
 
-.flow-progress-modal__body {
+.flow-progress-panel__state--waiting {
+  border-color: rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.12);
+  color: #b45309;
+}
+
+.flow-progress-panel__state--complete {
+  border-color: rgba(34, 197, 94, 0.35);
+  background: rgba(34, 197, 94, 0.12);
+  color: #15803d;
+}
+
+.flow-progress-panel__state--suspend {
+  border-color: rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.12);
+  color: #b91c1c;
+}
+
+.flow-progress-panel__body {
+  flex: 1;
+  min-height: 0;
   overflow: auto;
-  padding: 20px 24px;
+  padding: 14px 16px;
 }
 
-.flow-progress-modal__record {
-  padding: 0 0 16px;
-  margin-bottom: 16px;
+.flow-progress-panel__record {
+  padding: 0 0 14px;
+  margin-bottom: 14px;
   border-bottom: 1px solid var(--color-border-ide, #dbe3ef);
 }
 
-.flow-progress-modal__record:last-child {
+.flow-progress-panel__record:last-child {
   margin-bottom: 0;
   border-bottom: 0;
 }
 
-.flow-progress-modal__record dl {
+.flow-progress-panel__record dl {
   display: grid;
-  grid-template-columns: 120px minmax(0, 1fr);
-  gap: 10px 14px;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 8px 10px;
   margin: 0;
-  font-size: 14px;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
-.flow-progress-modal__record dt {
+.flow-progress-panel__record dt {
   color: var(--color-text-secondary, #64748b);
   font-weight: 500;
   text-align: right;
 }
 
-.flow-progress-modal__record dd {
+.flow-progress-panel__record dd {
   min-width: 0;
   margin: 0;
   word-break: break-all;
 }
 
-.flow-progress-modal__empty,
-.flow-progress-modal__error {
-  padding: 32px 12px;
+.flow-progress-panel__empty,
+.flow-progress-panel__error {
+  padding: 36px 12px;
   color: var(--color-text-secondary, #64748b);
+  font-size: 12px;
+  line-height: 1.6;
   text-align: center;
 }
 
-.flow-progress-modal__error {
+.flow-progress-panel__error {
   color: #ef4444;
 }
 

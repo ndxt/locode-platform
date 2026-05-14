@@ -12,9 +12,10 @@ import {
   publishFlowSelection,
   setFlowInspectorState,
   useFlowFocusRequest,
+  useFlowProgressRequest,
   type FlowSelection,
 } from '../flow-store';
-import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS, createFlowHostAdapter } from '../flow-host-adapter';
+import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
 import {
   buildFlowInstanceGraphView,
   buildFlowInstanceNodeProgressResult,
@@ -24,10 +25,10 @@ import type {
   FlowCanvasEdge,
   FlowCanvasNode,
   FlowDocumentSchema,
+  FlowEditorMode,
   FlowInstanceNodeRecord,
 } from '../types';
 import { InstanceCanvas } from './InstanceCanvas';
-import { FlowNodeProgressModal } from './FlowNodeProgressModal';
 import '../styles/flow.css';
 
 export interface InstanceEditorProps {
@@ -39,6 +40,7 @@ export interface InstanceEditorProps {
   readOnly?: boolean | undefined;
   flowCode?: string | undefined;
   flowInstId?: string | undefined;
+  mode?: FlowEditorMode | undefined;
   activeCanvasTool?: CanvasToolMode | undefined;
   setActiveCanvasTool?: ((mode: CanvasToolMode) => void) | undefined;
   onCanvasRuntimeReady?: ((runtime: CanvasRendererHostRuntime | null) => void) | undefined;
@@ -54,13 +56,13 @@ export function InstanceEditor({
   readOnly,
   flowCode,
   flowInstId,
+  mode = 'instance-preview',
   activeCanvasTool,
   setActiveCanvasTool,
   onCanvasRuntimeReady,
   documentContext,
 }: InstanceEditorProps) {
   const effectiveReadOnly = readOnly ?? true;
-  const flowAdapter = renderContext ? createFlowHostAdapter(renderContext) : undefined;
   const [nodes, setNodes] = useState<FlowCanvasNode[]>([]);
   const [edges, setEdges] = useState<FlowCanvasEdge[]>([]);
   const [selectedElement, setSelectedElement] = useState<FlowSelection>({ kind: 'document' });
@@ -69,7 +71,7 @@ export function InstanceEditor({
     Map<string, FlowInstanceNodeRecord[]>
   >(() => new Map());
   const [instanceLoadError, setInstanceLoadError] = useState<string | undefined>();
-  const [progressModal, setProgressModal] = useState<{
+  const [progressPanel, setProgressPanel] = useState<{
     node: FlowCanvasNode;
     records: FlowInstanceNodeRecord[];
     loading: boolean;
@@ -140,12 +142,21 @@ export function InstanceEditor({
           edges: [],
         };
         const view = buildFlowInstanceGraphView(result, fallbackDoc as FlowDocumentSchema);
-        setInstanceDocument(view.document);
+        const nextDocument: FlowDocumentSchema = {
+          ...view.document,
+          attrs: {
+            ...view.document.attrs,
+            editorMode: 'instance',
+            workflowMode: mode,
+            flowInstId: flowInstId.trim(),
+          },
+        };
+        setInstanceDocument(nextDocument);
         setInstanceProgressRecords(view.progressRecordsByNodeId);
         setNodes(view.nodes);
         setEdges(view.edges);
         setSelectedElement({ kind: 'document' });
-        publishFlowDocument(fileId ?? view.document.id, view.document);
+        publishFlowDocument(fileId ?? nextDocument.id, nextDocument);
         documentContextRef.current?.markDirty(false);
         documentContextRef.current?.reportUndoRedoState({ canUndo: false, canRedo: false });
       } catch (error) {
@@ -153,7 +164,8 @@ export function InstanceEditor({
           return;
         }
         instanceLoadSignatureRef.current = undefined;
-        const message = error instanceof Error && error.message ? error.message : '流程实例加载失败';
+        const message =
+          error instanceof Error && error.message ? error.message : '流程实例加载失败';
         setInstanceLoadError(message);
       }
     };
@@ -185,19 +197,35 @@ export function InstanceEditor({
       selectedNode,
       selectedEdge,
       readOnly: effectiveReadOnly,
+      mode,
+      flowInstId,
+      progressNode: progressPanel?.node ?? selectedNode,
+      progressRecords: progressPanel?.records ?? selectedNode?.data.instance?.records,
+      progressLoading: progressPanel?.loading,
+      progressError: progressPanel?.error,
     });
     return () => clearFlowInspectorState(flowStoreKey);
-  }, [flowStoreKey, activeDocument, selectedNode, selectedEdge, effectiveReadOnly]);
+  }, [
+    flowStoreKey,
+    activeDocument,
+    selectedNode,
+    selectedEdge,
+    effectiveReadOnly,
+    flowInstId,
+    mode,
+    progressPanel,
+  ]);
 
   const handleOpenNodeProgress = useCallback(
     (node: FlowCanvasNode) => {
       const records = node.data.instance?.records ?? instanceProgressRecords.get(node.id) ?? [];
-      setProgressModal({ node, records, loading: false });
+      setProgressPanel({ node, records, loading: false });
+      renderContext?.canvasHost.interaction.requestInspectorTab?.('flow-progress');
       const nodeInstId = records[0]?.nodeInstId;
       if (!flowInstId?.trim() || !nodeInstId) {
         return;
       }
-      setProgressModal({ node, records, loading: true });
+      setProgressPanel({ node, records, loading: true });
       void executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.getNodeProgress, {
         flowInstId: flowInstId.trim(),
         nodeId: node.id,
@@ -208,10 +236,14 @@ export function InstanceEditor({
           const nextRecords = progress.records.length
             ? filterNodeProgressRecords(progress.records, node.id, nodeInstId)
             : records;
-          setProgressModal({ node, records: nextRecords.length ? nextRecords : records, loading: false });
+          setProgressPanel({
+            node,
+            records: nextRecords.length ? nextRecords : records,
+            loading: false,
+          });
         })
         .catch((error) => {
-          setProgressModal({
+          setProgressPanel({
             node,
             records,
             loading: false,
@@ -223,7 +255,9 @@ export function InstanceEditor({
   );
 
   const focusRequest = useFlowFocusRequest(flowStoreKey);
+  const progressRequest = useFlowProgressRequest(flowStoreKey);
   const lastFocusRequestTokenRef = useRef<number | undefined>(undefined);
+  const lastProgressRequestTokenRef = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     if (!focusRequest || lastFocusRequestTokenRef.current === focusRequest.token) {
@@ -234,6 +268,18 @@ export function InstanceEditor({
       setSelectedElement({ kind: 'node', id: focusRequest.nodeId });
     }
   }, [focusRequest]);
+
+  useEffect(() => {
+    if (!progressRequest || lastProgressRequestTokenRef.current === progressRequest.token) {
+      return;
+    }
+    lastProgressRequestTokenRef.current = progressRequest.token;
+    const node = nodesRef.current.find((item) => item.id === progressRequest.nodeId);
+    if (node) {
+      setSelectedElement({ kind: 'node', id: node.id });
+      handleOpenNodeProgress(node);
+    }
+  }, [handleOpenNodeProgress, progressRequest]);
 
   return (
     <div className="flow-editor">
@@ -252,16 +298,8 @@ export function InstanceEditor({
         onSelectElement={setSelectedElement}
         onNodeProgressOpen={handleOpenNodeProgress}
       />
+      <div className="flow-instance-mode-badge">流程实例模式</div>
       {instanceLoadError ? <div className="flow-instance-error">{instanceLoadError}</div> : null}
-      {progressModal ? (
-        <FlowNodeProgressModal
-          node={progressModal.node}
-          records={progressModal.records}
-          loading={progressModal.loading}
-          error={progressModal.error}
-          onClose={() => setProgressModal(null)}
-        />
-      ) : null}
     </div>
   );
 }

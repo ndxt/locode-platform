@@ -6,6 +6,7 @@ import { Network } from 'lucide-react';
 import { FlowEditor } from './flow/FlowEditor';
 import { InstanceEditor } from './instance/InstanceEditor';
 import {
+  createFlowInspectorProgressTab,
   createFlowInspectorLogicTab,
   createFlowInspectorPropsTab,
 } from './flow/FlowInspectorPropsTab';
@@ -48,7 +49,17 @@ function getFlowOutlineBadgeCount(fileId?: string): number {
     return 0;
   }
   const diagnostics = useDiagnosticStore.getState().getFileDiagnostics(fileId);
-  return diagnostics.filter((diagnostic) => diagnostic.level === 'error' && diagnostic.anchors?.nodeId).length;
+  return diagnostics.filter(
+    (diagnostic) => diagnostic.level === 'error' && diagnostic.anchors?.nodeId,
+  ).length;
+}
+
+function isFlowInstanceMode(): boolean {
+  return resolveFlowInstanceParams().mode !== 'definition';
+}
+
+function getFlowComponentDisabledReason(): string | undefined {
+  return isFlowInstanceMode() ? '流程实例模式下不可新增组件' : undefined;
 }
 
 export function createFlowManagementPlugin(): EditorPluginManifest {
@@ -81,6 +92,8 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
           fileTypes: ['flow'],
           defaultActive: true,
           order: 10,
+          disabled: isFlowInstanceMode,
+          disabledReason: getFlowComponentDisabledReason,
           render: (context) => <FlowNodePanel context={context} />,
         },
         {
@@ -99,7 +112,11 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
           render: (context) => <FlowContextPanel context={context} />,
         },
       ],
-      inspectorTabs: [createFlowInspectorPropsTab(), createFlowInspectorLogicTab()],
+      inspectorTabs: [
+        createFlowInspectorPropsTab(),
+        createFlowInspectorProgressTab(),
+        createFlowInspectorLogicTab(),
+      ],
       diagnosticProviders: [flowDiagnosticProvider],
       canvasRenderers: [
         {
@@ -137,6 +154,7 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
                 pluginContext={context.environment.pluginContext}
                 renderContext={context}
                 readOnly={context.surface.readOnly}
+                mode={instanceParams.mode}
                 flowCode={instanceParams.flowCode}
                 flowInstId={instanceParams.flowInstId}
                 activeCanvasTool={interaction.activeTool as CanvasToolMode | undefined}

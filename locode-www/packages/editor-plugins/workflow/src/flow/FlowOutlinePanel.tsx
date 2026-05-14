@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import {
   requestFlowNodeFocus,
+  requestFlowNodeProgress,
   usePublishedFlowDocument,
   usePublishedFlowSelection,
 } from '../flow-store';
@@ -40,6 +41,7 @@ export function FlowOutlinePanel({ context }: { context: SidebarTabRenderContext
   const fileId = context.file?.id;
   const document = usePublishedFlowDocument(fileId);
   const selection = usePublishedFlowSelection(fileId);
+  const isInstanceMode = document?.attrs?.editorMode === 'instance';
   const connectedNodeIds = useMemo(() => {
     const ids = new Set<string>();
     for (const edge of document?.edges ?? []) {
@@ -82,7 +84,11 @@ export function FlowOutlinePanel({ context }: { context: SidebarTabRenderContext
               className={`flow-outline__row${isSelected ? ' flow-outline__row--selected' : ''}${issueCount > 0 ? ' flow-outline__row--error' : ''}${isOrphan && issueCount === 0 ? ' flow-outline__row--warning' : ''}`}
               title={warningText ?? label}
               aria-pressed={isSelected}
-              onClick={() => requestFlowNodeFocus(fileId, node.id)}
+              onClick={() =>
+                isInstanceMode
+                  ? requestFlowNodeProgress(fileId, node.id)
+                  : requestFlowNodeFocus(fileId, node.id)
+              }
             >
               <span className="flow-outline__icon">
                 <Icon size={14} />
@@ -93,7 +99,9 @@ export function FlowOutlinePanel({ context }: { context: SidebarTabRenderContext
               </span>
               {issueCount > 0 ? (
                 <span className="flow-outline__badge">{issueCount > 99 ? '99+' : issueCount}</span>
-              ) : warningText ? <CircleAlert className="flow-outline__warning" size={13} /> : null}
+              ) : warningText ? (
+                <CircleAlert className="flow-outline__warning" size={13} />
+              ) : null}
             </button>
           );
         })}

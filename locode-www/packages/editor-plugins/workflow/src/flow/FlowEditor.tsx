@@ -21,13 +21,14 @@ import {
   useFlowFocusRequest,
   type FlowSelection,
 } from '../flow-store';
-import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS, createFlowHostAdapter, type FlowHostAdapter } from '../flow-host-adapter';
+import {
+  executeFlowHostCommand,
+  FLOW_HOST_COMMAND_IDS,
+  createFlowHostAdapter,
+  type FlowHostAdapter,
+} from '../flow-host-adapter';
 import { useFlowHistory } from './useFlowHistory';
-import type {
-  FlowCanvasEdge,
-  FlowCanvasNode,
-  FlowDocumentSchema,
-} from '../types';
+import type { FlowCanvasEdge, FlowCanvasNode, FlowDocumentSchema } from '../types';
 import { FlowCanvas } from './FlowCanvas';
 import '../styles/flow.css';
 
@@ -281,7 +282,8 @@ export function FlowEditor({
         };
         return {
           ...edge,
-          label: typeof nextProperties.transName === 'string' ? nextProperties.transName : edge.label,
+          label:
+            typeof nextProperties.transName === 'string' ? nextProperties.transName : edge.label,
           data: {
             properties: nextProperties,
           },
@@ -423,6 +425,7 @@ export function FlowEditor({
       selectedEdge,
       unitExpressionOptions,
       readOnly: effectiveReadOnly,
+      mode: 'definition',
       onAttrsChange: handleAttrsChange,
       onNodePropertiesChange: handleNodePropertiesChange,
       onEdgePropertiesChange: handleEdgePropertiesChange,

@@ -1,5 +1,11 @@
 import { useSyncExternalStore } from 'react';
-import type { FlowCanvasEdge, FlowCanvasNode, FlowDocumentSchema } from './types';
+import type {
+  FlowCanvasEdge,
+  FlowCanvasNode,
+  FlowDocumentSchema,
+  FlowEditorMode,
+  FlowInstanceNodeRecord,
+} from './types';
 
 export type FlowSelection =
   | { kind: 'node'; id: string }
@@ -10,6 +16,7 @@ interface FlowStoreSnapshot {
   documents: Map<string, FlowDocumentSchema>;
   selections: Map<string, FlowSelection>;
   focusRequests: Map<string, FlowFocusRequest>;
+  progressRequests: Map<string, FlowProgressRequest>;
   inspectorState: FlowInspectorState;
 }
 
@@ -17,6 +24,7 @@ const store: FlowStoreSnapshot = {
   documents: new Map(),
   selections: new Map(),
   focusRequests: new Map(),
+  progressRequests: new Map(),
   inspectorState: {},
 };
 
@@ -30,6 +38,11 @@ export interface FlowFocusRequest {
   token: number;
 }
 
+export interface FlowProgressRequest {
+  nodeId: string;
+  token: number;
+}
+
 export interface FlowInspectorState {
   fileId?: string | undefined;
   document?: FlowDocumentSchema | undefined;
@@ -37,6 +50,12 @@ export interface FlowInspectorState {
   selectedEdge?: FlowCanvasEdge | undefined;
   unitExpressionOptions?: Array<{ value: string; label: string }> | undefined;
   readOnly?: boolean | undefined;
+  mode?: FlowEditorMode | undefined;
+  flowInstId?: string | undefined;
+  progressNode?: FlowCanvasNode | undefined;
+  progressRecords?: FlowInstanceNodeRecord[] | undefined;
+  progressLoading?: boolean | undefined;
+  progressError?: string | undefined;
   onAttrsChange?: ((patch: Record<string, unknown>) => void) | undefined;
   onNodePropertiesChange?: ((nodeId: string, patch: Record<string, unknown>) => void) | undefined;
   onEdgePropertiesChange?: ((edgeId: string, patch: Record<string, unknown>) => void) | undefined;
@@ -90,6 +109,22 @@ export function requestFlowNodeFocus(fileId: string | undefined, nodeId: string)
   emitChange();
 }
 
+export function requestFlowNodeProgress(fileId: string | undefined, nodeId: string): void {
+  if (!fileId || !nodeId) {
+    return;
+  }
+  store.selections.set(fileId, { kind: 'node', id: nodeId });
+  store.focusRequests.set(fileId, {
+    nodeId,
+    token: (focusRequestSeq += 1),
+  });
+  store.progressRequests.set(fileId, {
+    nodeId,
+    token: focusRequestSeq,
+  });
+  emitChange();
+}
+
 export function setFlowInspectorState(nextState: FlowInspectorState): void {
   store.inspectorState = nextState;
   emitChange();
@@ -135,6 +170,16 @@ export function useFlowFocusRequest(fileId: string | undefined): FlowFocusReques
   return useSyncExternalStore(
     subscribe,
     () => (fileId ? store.focusRequests.get(fileId) : undefined),
+    () => undefined,
+  );
+}
+
+export function useFlowProgressRequest(
+  fileId: string | undefined,
+): FlowProgressRequest | undefined {
+  return useSyncExternalStore(
+    subscribe,
+    () => (fileId ? store.progressRequests.get(fileId) : undefined),
     () => undefined,
   );
 }
