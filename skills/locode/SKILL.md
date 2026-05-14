@@ -33,7 +33,15 @@ node <skill-dir>/scripts/validate_lowcode.mjs <output-root>
 
 ## Hard Rules
 
-- Generate only Markdown definition files under these directories: `数据库`, `元数据`, `接口`, `页面`, `菜单`.
+- Generate only Markdown definition files under these output roots and suffixes:
+  - `数据库和元数据/<数据库实例>/*.db.md`
+  - `数据库和元数据/<数据库实例>/*.meta.md`
+  - `页面和接口/<业务模块路径>/*.api.md`
+  - `页面和接口/<业务模块路径>/*.page.md`
+  - `菜单/*.menu.md`
+- Do not use the old top-level directories `数据库`, `元数据`, `接口`, or `页面`, and do not generate plain `.md` definition files.
+- The platform already includes people, organizations, roles, permissions, workflow approval, menu management, page management, their tables, and their admin pages. Do not generate business metadata, APIs, or pages for those built-in capabilities.
+- It is still valid to generate business application menu mount files under `菜单/*.menu.md`.
 - Do not generate runtime code, frontend code, backend code, README files, or extra documentation unless the user explicitly asks for them.
 - Every cross-file reference must use an 8-character `id`; never use file names, `name`, `label`, or business codes as references.
 - XML attributes must always have quoted values, for example `required="true"` rather than `required`.
@@ -42,8 +50,10 @@ node <skill-dir>/scripts/validate_lowcode.mjs <output-root>
 - Use `remove(...)` for DELETE APIs; never write `delete(...)` in page scripts.
 - Page-to-page composition must use `<module pageId="..." ref="..." params="..." />`.
 - Modals must use `ref`, and scripts open/close them with `modalRef.open(params)` and `modalRef.close()`.
+- List pages open add, edit, and view workflows through modals. Modal content must be implemented by reusable page modules.
+- Menus use nested `<menu>` nodes. Parent menus may omit `pageId`; leaf menus must include a page `id`.
 - Table row buttons bind with `onClick`; the method receives the current row as `row`.
 
 ## Validation Focus
 
-Treat the bundled validator as a quality gate, not a replacement for reading the references. The validator catches common structural mistakes, while the references define the intended design and examples. Locode validation must remain skill-local: do not add Locode-specific commands, exports, or runtime code to the host application.
+Treat the bundled validator as a quality gate, not a replacement for reading the references. The validator catches common structural mistakes, while the references define intended design, platform built-in boundaries, page reuse patterns, and examples. Locode validation must remain skill-local: do not add Locode-specific commands, exports, or runtime code to the host application.

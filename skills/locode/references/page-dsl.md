@@ -2,7 +2,7 @@
 
 ## Page Files
 
-Root directory: `页面`
+Path: `页面和接口/<业务模块路径>/*.page.md`
 
 Each page is one file. A page can be opened by a menu or embedded in another page through `module`.
 
@@ -72,17 +72,23 @@ Database fields may remain snake_case:
 
 Use `<params>` to declare external page inputs. The `load` method is called automatically when present and receives declared page params.
 
+For reusable add/edit/view modules, prefer `mode` plus the entity id. Use `mode="create"` for add, `mode="edit"` for update, and `mode="view"` for read-only display.
+
 ```xml
 <params>
-    <param name="userId" type="string" required="true" />
+    <param name="mode" type="string" required="true" />
+    <param name="userId" type="string" />
 </params>
 <methods>
     <method name="load">
         <params>
-            <param name="userId" type="string" required="true" />
+            <param name="mode" type="string" required="true" />
+            <param name="userId" type="string" />
         </params>
         <script>
-            user = get("d5e6f7a8", { userId });
+            if (mode !== "create") {
+                user = get("d5e6f7a8", { userId });
+            }
         </script>
     </method>
 </methods>
@@ -118,18 +124,20 @@ For buttons inside `table.column`, the platform passes the current row as the fi
     </params>
     <script>
         userId = row.userId;
-        editModal.open({ userId });
+        editModal.open({ mode: "edit", userId });
     </script>
 </method>
 ```
 
-## Modals
+## Modals and Reuse
 
-Every modal must define `ref`.
+List pages own search forms, tables, row actions, and modal containers. Add, edit, and view workflows should open modals.
+
+Modal content must be implemented by reusable page modules:
 
 ```xml
 <modal ref="editModal" title="用户" ok="submitEdit">
-    <module ref="userFormModule" pageId="a7b8c9d0" params="{ userId }" />
+    <module ref="userFormModule" pageId="a7b8c9d0" params="{ mode, userId }" />
 </modal>
 ```
 
@@ -137,12 +145,12 @@ Scripts open and close modals through the `ref`:
 
 ```xml
 <script>
-    editModal.open({ userId });
+    editModal.open({ mode: "edit", userId });
     editModal.close();
 </script>
 ```
 
-`ok` binds the modal confirmation button to a current-page method.
+`ok` binds the modal confirmation button to a current-page method. View-only modals may omit `ok`.
 
 ## Modules
 

@@ -2,15 +2,25 @@
 
 ## File Types
 
-Generate only Markdown definition files under these root directories:
+Generate only Markdown definition files under these output roots and suffixes:
 
-- `数据库`
-- `元数据`
-- `接口`
-- `页面`
-- `菜单`
+- `数据库和元数据/<数据库实例>/*.db.md`
+- `数据库和元数据/<数据库实例>/*.meta.md`
+- `页面和接口/<业务模块路径>/*.api.md`
+- `页面和接口/<业务模块路径>/*.page.md`
+- `菜单/*.menu.md`
+
+Do not use the old top-level directories `数据库`, `元数据`, `接口`, or `页面`. Do not generate plain `.md` definition files.
 
 Do not generate runtime source code, frontend code, backend code, migrations, READMEs, or unrelated helper files unless the user explicitly requests them.
+
+## Platform Built-ins
+
+The platform already includes people, organizations, roles, permissions, workflow approval, menu management, page management, their tables, and their admin pages.
+
+- Do not generate business metadata, APIs, or pages for these built-in capabilities.
+- Do not recreate platform tables for users, organizations, roles, permissions, menus, pages, workflow tasks, or approvals.
+- It is valid to generate business application menus under `菜单/*.menu.md` so the generated pages can be mounted in the platform menu tree.
 
 ## IDs and References
 
@@ -23,9 +33,9 @@ Do not generate runtime source code, frontend code, backend code, migrations, RE
 
 ## Database Files
 
-Root directory: `数据库`
+Path: `数据库和元数据/<数据库实例>/*.db.md`
 
-Each database is one file. File name should be readable, usually the database instance name.
+Each database is one file. File name should be readable and end with `.db.md`.
 
 ```xml
 <db id="a1b2c3d4" name="OA" label="人力资源系统" />
@@ -33,9 +43,9 @@ Each database is one file. File name should be readable, usually the database in
 
 ## Metadata Files
 
-Root directory: `元数据`
+Path: `数据库和元数据/<数据库实例>/*.meta.md`
 
-Each table is one file.
+Each table is one file under the database instance directory.
 
 ```xml
 <table id="b2c3d4e5" name="USERS" label="用户" db="a1b2c3d4">
@@ -48,7 +58,7 @@ Each table is one file.
 
 ## API Files
 
-Root directory: `接口`
+Path: `页面和接口/<业务模块路径>/*.api.md`
 
 Each API is one file and must declare `method`.
 
@@ -92,10 +102,17 @@ Page scripts call APIs by `id`:
 
 ## Menu Files
 
-Root directory: `菜单`
+Path: `菜单/*.menu.md`
 
-Menu items mount pages through `pageId`, which must be the target page `id`.
+Menu files use nested `<menu>` nodes.
+
+- If detailed requirements define the menu structure, follow them.
+- Otherwise use normal admin structure: business domain parent menu, then feature leaf menus.
+- Parent menus may omit `pageId`.
+- Leaf menus must include `pageId`, which references the target page `id`.
 
 ```xml
-<menu id="d0e1f2a3" name="userMenu" label="用户管理" pageId="c9d0e1f2" />
+<menu id="d0e1f2a3" name="systemBusiness" label="业务管理">
+    <menu id="e0f1a2b3" name="userMenu" label="用户管理" pageId="c9d0e1f2" />
+</menu>
 ```

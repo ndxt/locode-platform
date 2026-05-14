@@ -2,9 +2,29 @@
 
 Use these examples as canonical shapes. Replace ids with new unique 8-character values for each generated application.
 
+## Database and Metadata
+
+File: `数据库和元数据/OA/OA.db.md`
+
+```xml
+<db id="a1b2c3d4" name="OA" label="人力资源系统" />
+```
+
+File: `数据库和元数据/OA/users.meta.md`
+
+```xml
+<table id="b2c3d4e5" name="USERS" label="用户" db="a1b2c3d4">
+    <column name="user_id" label="用户ID" type="String" primary="true" />
+    <column name="user_name" label="用户姓名" type="String" notNull="true" />
+    <column name="user_phone" label="用户电话" type="String" />
+</table>
+```
+
+Do not generate these user tables for platform account management. This example represents business-domain users only when the requirement explicitly needs such a business entity.
+
 ## API Examples
 
-Query list:
+File: `页面和接口/用户管理/user-list.api.md`
 
 ```xml
 <api id="c3d4e5f6" name="userList" label="用户列表" method="get">
@@ -18,7 +38,34 @@ Query list:
 </api>
 ```
 
-Update:
+File: `页面和接口/用户管理/user-get.api.md`
+
+```xml
+<api id="d5e6f7a8" name="userGet" label="用户详情" method="get">
+    <params>
+        <param name="userId" type="string" required="true" />
+    </params>
+    <begin />
+    <meta id="e6f7a8b9" table="b2c3d4e5" type="get" params="params" />
+    <end result="e6f7a8b9" />
+</api>
+```
+
+File: `页面和接口/用户管理/user-create.api.md`
+
+```xml
+<api id="f6a7b8c9" name="userCreate" label="新增用户" method="post">
+    <params>
+        <param name="userName" type="string" required="true" />
+        <param name="userPhone" type="string" />
+    </params>
+    <begin />
+    <meta id="a7b8c9d1" table="b2c3d4e5" type="insert" params="params" />
+    <end result="a7b8c9d1" />
+</api>
+```
+
+File: `页面和接口/用户管理/user-update.api.md`
 
 ```xml
 <api id="e7f8a9b0" name="userUpdate" label="更新用户" method="put">
@@ -32,7 +79,7 @@ Update:
 </api>
 ```
 
-Delete:
+File: `页面和接口/用户管理/user-delete.api.md`
 
 ```xml
 <api id="f9a0b1c2" name="userDelete" label="删除用户" method="delete">
@@ -45,7 +92,9 @@ Delete:
 </api>
 ```
 
-## Form Page
+## Reusable Form Page
+
+File: `页面和接口/用户管理/user-form.page.md`
 
 ```xml
 <page id="a7b8c9d0" name="userForm" label="用户表单">
@@ -62,21 +111,29 @@ Delete:
         </container>
     </body>
     <params>
-        <param name="userId" type="string" required="true" />
+        <param name="mode" type="string" required="true" />
+        <param name="userId" type="string" />
     </params>
     <methods>
         <method name="load">
             <params>
-                <param name="userId" type="string" required="true" />
+                <param name="mode" type="string" required="true" />
+                <param name="userId" type="string" />
             </params>
             <script>
-                user = get("d5e6f7a8", { userId });
+                if (mode !== "create") {
+                    user = get("d5e6f7a8", { userId });
+                }
             </script>
         </method>
         <method name="submit">
             <script>
                 userForm.validate();
-                put("e7f8a9b0", user);
+                if (mode === "create") {
+                    post("f6a7b8c9", user);
+                } else {
+                    put("e7f8a9b0", user);
+                }
             </script>
         </method>
     </methods>
@@ -84,6 +141,8 @@ Delete:
 ```
 
 ## List Page With Modal Modules
+
+File: `页面和接口/用户管理/user-list.page.md`
 
 ```xml
 <page id="c9d0e1f2" name="userList" label="用户管理">
@@ -95,16 +154,18 @@ Delete:
                 </form.item>
             </form>
             <button name="search" label="搜索" onClick="search" />
+            <button name="add" label="新增" onClick="openAdd" />
             <table datasource="users">
                 <table.column name="userId" label="用户ID" />
                 <table.column name="userName" label="用户姓名" />
                 <table.column name="action" label="操作">
+                    <button name="view" label="查看" onClick="openView" />
                     <button name="edit" label="编辑" onClick="openEdit" />
                     <button name="delete" label="删除" onClick="deleteUser" />
                 </table.column>
             </table>
-            <modal ref="editModal" title="用户" ok="submitEdit">
-                <module ref="userFormModule" pageId="a7b8c9d0" params="{ userId }" />
+            <modal ref="userModal" title="用户" ok="submitUser">
+                <module ref="userFormModule" pageId="a7b8c9d0" params="{ mode, userId }" />
             </modal>
         </container>
     </body>
@@ -119,19 +180,37 @@ Delete:
                 users = get("c3d4e5f6", query);
             </script>
         </method>
+        <method name="openAdd">
+            <script>
+                mode = "create";
+                userId = null;
+                userModal.open({ mode, userId });
+            </script>
+        </method>
+        <method name="openView">
+            <params>
+                <param name="row" type="object" required="true" />
+            </params>
+            <script>
+                mode = "view";
+                userId = row.userId;
+                userModal.open({ mode, userId });
+            </script>
+        </method>
         <method name="openEdit">
             <params>
                 <param name="row" type="object" required="true" />
             </params>
             <script>
+                mode = "edit";
                 userId = row.userId;
-                editModal.open({ userId });
+                userModal.open({ mode, userId });
             </script>
         </method>
-        <method name="submitEdit">
+        <method name="submitUser">
             <script>
                 userFormModule.submit();
-                editModal.close();
+                userModal.close();
                 search();
             </script>
         </method>
@@ -146,4 +225,14 @@ Delete:
         </method>
     </methods>
 </page>
+```
+
+## Menu Tree
+
+File: `菜单/business.menu.md`
+
+```xml
+<menu id="d0e1f2a3" name="businessManage" label="业务管理">
+    <menu id="e0f1a2b3" name="userManage" label="用户管理" pageId="c9d0e1f2" />
+</menu>
 ```

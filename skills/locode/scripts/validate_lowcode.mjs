@@ -4,10 +4,22 @@ import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 
-const ALLOWED_DIRS = new Set(['数据库', '元数据', '接口', '页面', '菜单'])
+const DATABASE_META_DIR = '数据库和元数据'
+const PAGE_API_DIR = '页面和接口'
+const MENU_DIR = '菜单'
+const ALLOWED_DIRS = new Set([DATABASE_META_DIR, PAGE_API_DIR, MENU_DIR])
+const OLD_DIRS = new Set(['数据库', '元数据', '接口', '页面'])
+const FILE_KINDS = [
+  { suffix: '.db.md', kind: 'db' },
+  { suffix: '.meta.md', kind: 'metadata' },
+  { suffix: '.api.md', kind: 'api' },
+  { suffix: '.page.md', kind: 'page' },
+  { suffix: '.menu.md', kind: 'menu' },
+]
 const ID_RE = /^[A-Za-z0-9]{8}$/
 const XML_BLOCK_RE = /```(?:xml)?\s*([\s\S]*?)```/gi
 const START_TAG_RE = /<(?![!?/])\s*([A-Za-z_][\w:.-]*)([^<>]*)>/g
+const MENU_TAG_RE = /<\s*(\/?)\s*menu\b([^<>]*?)(\/?)\s*>/gi
 const API_CALL_RE = /\b(get|post|put|remove)\s*\(\s*(["'])(.*?)\2/g
 const BUSINESS_REF_RE = /(["'])([A-Z][A-Z0-9]*_[A-Z0-9_]+)\1/g
 const FORBIDDEN_PATTERNS = [
@@ -99,21 +111,40 @@ function validatePath(filePath) {
   if (parts.length === 0) return [issue(filePath, 'File path is empty.')]
 
   const issues = []
-  if (!ALLOWED_DIRS.has(parts[0])) {
-    issues.push(issue(filePath, 'File must be inside one of 数据库, 元数据, 接口, 页面, or 菜单.'))
+  const top = parts[0]
+  const kind = detectFileKind(normalized)
+
+  if (OLD_DIRS.has(top)) {
+    issues.push(issue(filePath, `Old top-level directory '${top}' is invalid; use ${DATABASE_META_DIR}, ${PAGE_API_DIR}, or ${MENU_DIR}.`))
+  } else if (!ALLOWED_DIRS.has(top)) {
+    issues.push(issue(filePath, `File must be inside ${DATABASE_META_DIR}, ${PAGE_API_DIR}, or ${MENU_DIR}.`))
   }
-  if (parts.length > 2) {
-    issues.push(issue(filePath, 'Nested directories are not supported.'))
+
+  if (!kind) {
+    issues.push(issue(filePath, 'Generated definition files must use .db.md, .meta.md, .api.md, .page.md, or .menu.md.'))
+    return issues
   }
-  if (!normalized.endsWith('.md')) {
-    issues.push(issue(filePath, 'Generated definition files must use .md.'))
+
+  if ((kind === 'db' || kind === 'metadata') && (top !== DATABASE_META_DIR || parts.length !== 3)) {
+    const suffix = kind === 'db' ? '.db.md' : '.meta.md'
+    issues.push(issue(filePath, `${suffix} files must be placed at ${DATABASE_META_DIR}/<数据库实例>/*${suffix}.`))
   }
+
+  if ((kind === 'api' || kind === 'page') && (top !== PAGE_API_DIR || parts.length < 3)) {
+    const suffix = kind === 'api' ? '.api.md' : '.page.md'
+    issues.push(issue(filePath, `${suffix} files must be placed at ${PAGE_API_DIR}/<业务模块路径>/*${suffix}.`))
+  }
+
+  if (kind === 'menu' && (top !== MENU_DIR || parts.length !== 2)) {
+    issues.push(issue(filePath, `.menu.md files must be placed directly under ${MENU_DIR}.`))
+  }
+
   return issues
 }
 
 function validateFile(file) {
   const issues = []
-  const category = slashPath(file.path).replace(/^\/+/, '').split('/').filter(Boolean)[0]
+  const kind = detectFileKind(file.path)
 
   for (const { pattern, message } of FORBIDDEN_PATTERNS) {
     if (pattern.test(file.content)) issues.push(issue(file.path, message))
@@ -146,7 +177,7 @@ function validateFile(file) {
       return
     }
     issues.push(...validateIds(label, tags))
-    issues.push(...validateCategory(category, label, tags))
+    issues.push(...validateCategory(kind, label, tags, block))
   })
 
   return issues
@@ -247,20 +278,20 @@ function validateIds(filePath, tags) {
   return issues
 }
 
-function validateCategory(category, filePath, tags) {
+function validateCategory(kind, filePath, tags, block) {
   const root = tags[0]
   if (!root) return []
-  switch (category) {
-    case '数据库':
+  switch (kind) {
+    case 'db':
       return validateRoot(filePath, root, 'db')
-    case '元数据':
+    case 'metadata':
       return validateMetadata(filePath, root)
-    case '接口':
+    case 'api':
       return validateApi(filePath, root, tags)
-    case '页面':
+    case 'page':
       return validatePage(filePath, root, tags)
-    case '菜单':
-      return validateMenu(filePath, root)
+    case 'menu':
+      return validateMenu(filePath, root, block)
     default:
       return []
   }
@@ -314,12 +345,72 @@ function validatePage(filePath, root, tags) {
   return issues
 }
 
-function validateMenu(filePath, root) {
+function validateMenu(filePath, root, block) {
   const issues = validateRoot(filePath, root, 'menu')
-  if (root.name === 'menu' && !root.attributes.pageId) {
-    issues.push(issue(filePath, '<menu> must include pageId.'))
+  if (root.name !== 'menu') return issues
+
+  const parsed = parseMenuTree(filePath, block)
+  issues.push(...parsed.issues)
+  for (const node of flattenMenuNodes(parsed.nodes)) {
+    if (!node.attributes.id) {
+      issues.push(issue(filePath, '<menu> must include id.'))
+    }
+    if (node.children.length === 0 && !node.attributes.pageId) {
+      const name = node.attributes.name ? ` name='${node.attributes.name}'` : ''
+      issues.push(issue(filePath, `<menu${name}> is a leaf menu and must include pageId.`))
+    }
   }
   return issues
+}
+
+function parseMenuTree(filePath, block) {
+  const issues = []
+  const nodes = []
+  const stack = []
+  const sanitized = removeScriptBodies(block)
+
+  for (const match of sanitized.matchAll(MENU_TAG_RE)) {
+    const closing = match[1] === '/'
+    const rawAttributes = match[2] ?? ''
+    const selfClosing = match[3] === '/' || /\/\s*$/.test(rawAttributes)
+
+    if (closing) {
+      if (stack.length === 0) {
+        issues.push(issue(filePath, 'Unexpected closing </menu> tag.'))
+      } else {
+        stack.pop()
+      }
+      continue
+    }
+
+    const node = {
+      attributes: parseAttributes(rawAttributes),
+      children: [],
+    }
+    const parent = stack[stack.length - 1]
+    if (parent) parent.children.push(node)
+    else nodes.push(node)
+    if (!selfClosing) stack.push(node)
+  }
+
+  if (stack.length > 0) {
+    issues.push(issue(filePath, 'Unclosed <menu> tag.'))
+  }
+  return { nodes, issues }
+}
+
+function flattenMenuNodes(nodes) {
+  const out = []
+  for (const node of nodes) {
+    out.push(node)
+    out.push(...flattenMenuNodes(node.children))
+  }
+  return out
+}
+
+function detectFileKind(filePath) {
+  const normalized = slashPath(filePath)
+  return FILE_KINDS.find(item => normalized.endsWith(item.suffix))?.kind
 }
 
 function removeScriptBodies(block) {
@@ -342,7 +433,11 @@ function printHelp() {
   console.log(`Usage: node skills/locode/scripts/validate_lowcode.mjs <output-root>
 
 Validates 乐扣低代码 Markdown definition files under:
-  数据库, 元数据, 接口, 页面, 菜单
+  数据库和元数据/<数据库实例>/*.db.md
+  数据库和元数据/<数据库实例>/*.meta.md
+  页面和接口/<业务模块路径>/*.api.md
+  页面和接口/<业务模块路径>/*.page.md
+  菜单/*.menu.md
 
 This validator is bundled with the locode skill and does not require Python or repository runtime changes.
 It reads a real local filesystem directory. It cannot read Web/IndexedDB virtual workspaces such as /workspace.

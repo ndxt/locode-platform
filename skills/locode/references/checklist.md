@@ -12,11 +12,23 @@ Run this checklist before finalizing generated or repaired lowcode files.
 
 ## Required Structure
 
-- Files exist only under `数据库`, `元数据`, `接口`, `页面`, and `菜单`.
-- Every file is Markdown (`.md`).
+- Files exist only under `数据库和元数据`, `页面和接口`, and `菜单`.
+- Database files use `数据库和元数据/<数据库实例>/*.db.md`.
+- Metadata files use `数据库和元数据/<数据库实例>/*.meta.md`.
+- API files use `页面和接口/<业务模块路径>/*.api.md`.
+- Page files use `页面和接口/<业务模块路径>/*.page.md`.
+- Menu files use `菜单/*.menu.md`.
+- Do not use old top-level directories `数据库`, `元数据`, `接口`, or `页面`.
+- Do not generate plain `.md` definition files.
 - Each XML attribute value is quoted.
 - Every `id` value is 8 characters.
 - Cross-file attributes such as `db`, `table`, `result`, and `pageId` use 8-character ids.
+
+## Built-in Platform Checks
+
+- Do not generate business metadata, APIs, or pages for platform people, organizations, roles, permissions, workflow approval, menu management, or page management.
+- Do not recreate platform tables for users, organizations, roles, permissions, menus, pages, workflow tasks, or approvals.
+- Business application menu mount files under `菜单/*.menu.md` are allowed.
 
 ## API Checks
 
@@ -30,15 +42,27 @@ Run this checklist before finalizing generated or repaired lowcode files.
 - Pages bind data with `datasource`, not standalone `source`.
 - Buttons use `onClick`.
 - Table row button methods declare `row` when they use current-row data.
+- Add, edit, and view actions open modals from the list page.
 - Every modal has `ref`.
 - Modal scripts use `modalRef.open(params)` and `modalRef.close()`.
+- Modal content is implemented with reusable `<module pageId="..." ref="..." params="..." />`.
 - Every module uses `pageId`, `ref`, and `params`.
 - No page uses `moduleId`.
 - Parent pages call child page methods through the module `ref`, for example `userFormModule.submit()`.
 
+## Menu Checks
+
+- Menus use nested `<menu>` nodes.
+- Follow detailed menu requirements when provided.
+- Without detailed requirements, use normal admin hierarchy: business domain parent, feature leaf pages.
+- Parent menus may omit `pageId`.
+- Leaf menus must include `pageId`.
+
 ## Forbidden Old Patterns
 
 - `USER_GET`, `USER_EDIT`, or any quoted all-caps underscore business reference.
+- old directories `数据库`, `元数据`, `接口`, `页面`
+- plain `.md` definition files
 - `moduleId`
 - `fetch(`
 - `delete(`

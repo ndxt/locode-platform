@@ -4,8 +4,8 @@ Use this index to load only the reference files needed for the current task.
 
 ## Routing
 
-- Read `core-spec.md` for database, metadata, API, menu, ids, directories, and file naming.
-- Read `page-dsl.md` for pages, form/table binding, events, modal behavior, module references, page methods, and parameter passing.
+- Read `core-spec.md` for output directories, file suffixes, platform built-in boundaries, database, metadata, API, menu, ids, and file naming.
+- Read `page-dsl.md` for pages, form/table binding, events, modal behavior, module references, reusable form/detail pages, page methods, and parameter passing.
 - Read `examples.md` when generating new files or when unsure about exact XML shape.
 - Read `checklist.md` before finalizing generated files or reviewing existing files.
 - Read `validation-rules.md` when script execution is unavailable or when interpreting validator failures.
@@ -19,4 +19,4 @@ Use this index to load only the reference files needed for the current task.
 
 ## Source of Truth
 
-The detailed rules are derived from `prompts/lowcode.md`. Prefer these reference files during Skill execution because they are split for faster loading and more reliable generation.
+Prefer these reference files during Skill execution because they are split for faster loading and reliable generation. They define the current Locode output contract used by the bundled validator.
