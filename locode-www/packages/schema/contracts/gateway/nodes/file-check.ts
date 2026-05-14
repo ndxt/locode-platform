@@ -9,11 +9,13 @@ export const fileCheckProps: ContractProps = [
   })),
   propEntry(
     'checkType', enumProp(
-      '检查类型：fileSize(文件大小) | xmlSchema(XML Schema) | imageSize(图片尺寸)',
+      '检查类型：fileSize(文件大小) | xmlSchema(XML Schema) | imageSize(图片尺寸) |txtTemplate（Txt文件模版) | readability（文件可读性）',
       [
         enumOption('fileSize', '文件大小'),
         enumOption('xmlSchema', 'XML Schema'),
         enumOption('imageSize', '图片尺寸'),
+        enumOption('txtTemplate', 'Txt文件模版'),
+        enumOption('readability', '文件可读性'),
       ],
       { setter: 'enum' },
     ),
@@ -30,6 +32,12 @@ export const fileCheckProps: ContractProps = [
     'schemaFile', fileProp('Schema 文件ID，用于 xmlSchema', {
       setter: typedValueSetter({ valueKinds: ['fileId', 'filePath', 'variable'] }),
       dependsOn: { field: 'checkType', value: 'xmlSchema' },
+    }),
+  ),
+  propEntry(
+    'templateFile', fileProp('Txt Template 文件，用于 txtTemplate', {
+      setter: typedValueSetter({ valueKinds: ['fileId', 'filePath', 'variable'] }),
+      dependsOn: { field: 'checkType', value: 'txtTemplate' },
     }),
   ),
 ];
