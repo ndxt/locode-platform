@@ -1,0 +1,7 @@
+interface:
+  display_name: "Locode"
+  short_description: "生成和校验乐扣低代码定义文件"
+  default_prompt: "Use $locode to create or review 乐扣低代码 definition files."
+
+policy:
+  allow_implicit_invocation: true
