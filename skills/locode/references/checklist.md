@@ -13,11 +13,13 @@ Run this checklist before finalizing generated or repaired lowcode files.
 ## Required Structure
 
 - Files exist only under `数据库和元数据`, `页面和接口`, and `菜单`.
-- Database files use `数据库和元数据/<数据库实例>/*.db.md`.
-- Metadata files use `数据库和元数据/<数据库实例>/*.meta.md`.
-- API files use `页面和接口/<业务模块路径>/*.api.md`.
-- Page files use `页面和接口/<业务模块路径>/*.page.md`.
-- Menu files use `菜单/*.menu.md`.
+- Database files use `数据库和元数据/<数据库实例>/db.<中文描述>.md`.
+- Metadata files use `数据库和元数据/<数据库实例>/meta.<中文描述>.md`.
+- API files use `页面和接口/<菜单或业务模块路径>/api.<中文描述>.md`.
+- Page files use `页面和接口/<菜单或业务模块路径>/page.<中文描述>.md`.
+- Menu files use `菜单/menu.<中文业务描述>.md`.
+- File names put the type prefix first and contain a Chinese description between the prefix and `.md`.
+- `页面和接口` is grouped by menu hierarchy when clear, otherwise by cohesive business module. Avoid one large parent folder when leaf menu/function folders are clearer.
 - Do not use old top-level directories `数据库`, `元数据`, `接口`, or `页面`.
 - Do not generate plain `.md` definition files.
 - Each XML attribute value is quoted.
@@ -28,7 +30,7 @@ Run this checklist before finalizing generated or repaired lowcode files.
 
 - Do not generate business metadata, APIs, or pages for platform people, organizations, roles, permissions, workflow approval, menu management, or page management.
 - Do not recreate platform tables for users, organizations, roles, permissions, menus, pages, workflow tasks, or approvals.
-- Business application menu mount files under `菜单/*.menu.md` are allowed.
+- Business application menu mount files under `菜单/menu.<中文业务描述>.md` are allowed.
 
 ## API Checks
 
@@ -62,7 +64,7 @@ Run this checklist before finalizing generated or repaired lowcode files.
 
 - `USER_GET`, `USER_EDIT`, or any quoted all-caps underscore business reference.
 - old directories `数据库`, `元数据`, `接口`, `页面`
-- plain `.md` definition files
+- plain `.md` definition files or old suffix names such as `attendance.menu.md`, `attendance.db.md`, `attendance.meta.md`, `attendance.page.md`, and `attendance.api.md`
 - `moduleId`
 - `fetch(`
 - `delete(`

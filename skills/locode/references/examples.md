@@ -4,13 +4,13 @@ Use these examples as canonical shapes. Replace ids with new unique 8-character 
 
 ## Database and Metadata
 
-File: `数据库和元数据/OA/OA.db.md`
+File: `数据库和元数据/OA/db.人力资源系统.md`
 
 ```xml
 <db id="a1b2c3d4" name="OA" label="人力资源系统" />
 ```
 
-File: `数据库和元数据/OA/users.meta.md`
+File: `数据库和元数据/OA/meta.业务用户.md`
 
 ```xml
 <table id="b2c3d4e5" name="USERS" label="用户" db="a1b2c3d4">
@@ -24,7 +24,7 @@ Do not generate these user tables for platform account management. This example 
 
 ## API Examples
 
-File: `页面和接口/用户管理/user-list.api.md`
+File: `页面和接口/用户管理/业务用户/api.业务用户列表.md`
 
 ```xml
 <api id="c3d4e5f6" name="userList" label="用户列表" method="get">
@@ -38,7 +38,7 @@ File: `页面和接口/用户管理/user-list.api.md`
 </api>
 ```
 
-File: `页面和接口/用户管理/user-get.api.md`
+File: `页面和接口/用户管理/业务用户/api.业务用户详情.md`
 
 ```xml
 <api id="d5e6f7a8" name="userGet" label="用户详情" method="get">
@@ -51,7 +51,7 @@ File: `页面和接口/用户管理/user-get.api.md`
 </api>
 ```
 
-File: `页面和接口/用户管理/user-create.api.md`
+File: `页面和接口/用户管理/业务用户/api.新增业务用户.md`
 
 ```xml
 <api id="f6a7b8c9" name="userCreate" label="新增用户" method="post">
@@ -65,7 +65,7 @@ File: `页面和接口/用户管理/user-create.api.md`
 </api>
 ```
 
-File: `页面和接口/用户管理/user-update.api.md`
+File: `页面和接口/用户管理/业务用户/api.更新业务用户.md`
 
 ```xml
 <api id="e7f8a9b0" name="userUpdate" label="更新用户" method="put">
@@ -79,7 +79,7 @@ File: `页面和接口/用户管理/user-update.api.md`
 </api>
 ```
 
-File: `页面和接口/用户管理/user-delete.api.md`
+File: `页面和接口/用户管理/业务用户/api.删除业务用户.md`
 
 ```xml
 <api id="f9a0b1c2" name="userDelete" label="删除用户" method="delete">
@@ -94,7 +94,7 @@ File: `页面和接口/用户管理/user-delete.api.md`
 
 ## Reusable Form Page
 
-File: `页面和接口/用户管理/user-form.page.md`
+File: `页面和接口/用户管理/业务用户/page.业务用户表单.md`
 
 ```xml
 <page id="a7b8c9d0" name="userForm" label="用户表单">
@@ -142,7 +142,7 @@ File: `页面和接口/用户管理/user-form.page.md`
 
 ## List Page With Modal Modules
 
-File: `页面和接口/用户管理/user-list.page.md`
+File: `页面和接口/用户管理/业务用户/page.业务用户管理.md`
 
 ```xml
 <page id="c9d0e1f2" name="userList" label="用户管理">
@@ -229,7 +229,7 @@ File: `页面和接口/用户管理/user-list.page.md`
 
 ## Menu Tree
 
-File: `菜单/business.menu.md`
+File: `菜单/menu.业务管理.md`
 
 ```xml
 <menu id="d0e1f2a3" name="businessManage" label="业务管理">

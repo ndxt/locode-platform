@@ -10,13 +10,14 @@ const MENU_DIR = '菜单'
 const ALLOWED_DIRS = new Set([DATABASE_META_DIR, PAGE_API_DIR, MENU_DIR])
 const OLD_DIRS = new Set(['数据库', '元数据', '接口', '页面'])
 const FILE_KINDS = [
-  { suffix: '.db.md', kind: 'db' },
-  { suffix: '.meta.md', kind: 'metadata' },
-  { suffix: '.api.md', kind: 'api' },
-  { suffix: '.page.md', kind: 'page' },
-  { suffix: '.menu.md', kind: 'menu' },
+  { prefix: 'db.', pattern: 'db.<中文描述>.md', kind: 'db' },
+  { prefix: 'meta.', pattern: 'meta.<中文描述>.md', kind: 'metadata' },
+  { prefix: 'api.', pattern: 'api.<中文描述>.md', kind: 'api' },
+  { prefix: 'page.', pattern: 'page.<中文描述>.md', kind: 'page' },
+  { prefix: 'menu.', pattern: 'menu.<中文业务描述>.md', kind: 'menu' },
 ]
 const ID_RE = /^[A-Za-z0-9]{8}$/
+const HAN_RE = /\p{Script=Han}/u
 const XML_BLOCK_RE = /```(?:xml)?\s*([\s\S]*?)```/gi
 const START_TAG_RE = /<(?![!?/])\s*([A-Za-z_][\w:.-]*)([^<>]*)>/g
 const MENU_TAG_RE = /<\s*(\/?)\s*menu\b([^<>]*?)(\/?)\s*>/gi
@@ -121,22 +122,23 @@ function validatePath(filePath) {
   }
 
   if (!kind) {
-    issues.push(issue(filePath, 'Generated definition files must use .db.md, .meta.md, .api.md, .page.md, or .menu.md.'))
+    issues.push(issue(filePath, 'Generated definition files must use db.<中文描述>.md, meta.<中文描述>.md, api.<中文描述>.md, page.<中文描述>.md, or menu.<中文业务描述>.md.'))
     return issues
   }
+  issues.push(...validateFileName(filePath, kind))
 
   if ((kind === 'db' || kind === 'metadata') && (top !== DATABASE_META_DIR || parts.length !== 3)) {
-    const suffix = kind === 'db' ? '.db.md' : '.meta.md'
-    issues.push(issue(filePath, `${suffix} files must be placed at ${DATABASE_META_DIR}/<数据库实例>/*${suffix}.`))
+    const pattern = fileKindSpec(kind).pattern
+    issues.push(issue(filePath, `${pattern} files must be placed at ${DATABASE_META_DIR}/<数据库实例>/${pattern}.`))
   }
 
   if ((kind === 'api' || kind === 'page') && (top !== PAGE_API_DIR || parts.length < 3)) {
-    const suffix = kind === 'api' ? '.api.md' : '.page.md'
-    issues.push(issue(filePath, `${suffix} files must be placed at ${PAGE_API_DIR}/<业务模块路径>/*${suffix}.`))
+    const pattern = fileKindSpec(kind).pattern
+    issues.push(issue(filePath, `${pattern} files must be placed at ${PAGE_API_DIR}/<菜单或业务模块路径>/${pattern}.`))
   }
 
   if (kind === 'menu' && (top !== MENU_DIR || parts.length !== 2)) {
-    issues.push(issue(filePath, `.menu.md files must be placed directly under ${MENU_DIR}.`))
+    issues.push(issue(filePath, `menu.<中文业务描述>.md files must be placed directly under ${MENU_DIR}.`))
   }
 
   return issues
@@ -409,8 +411,27 @@ function flattenMenuNodes(nodes) {
 }
 
 function detectFileKind(filePath) {
-  const normalized = slashPath(filePath)
-  return FILE_KINDS.find(item => normalized.endsWith(item.suffix))?.kind
+  const baseName = slashPath(filePath).split('/').filter(Boolean).pop() ?? ''
+  return FILE_KINDS.find(item => baseName.startsWith(item.prefix) && baseName.endsWith('.md'))?.kind
+}
+
+function validateFileName(filePath, kind) {
+  const issues = []
+  const spec = fileKindSpec(kind)
+  const baseName = slashPath(filePath).split('/').filter(Boolean).pop() ?? ''
+  const description = baseName.slice(spec.prefix.length, -'.md'.length)
+  if (!description) {
+    issues.push(issue(filePath, `File name must use ${spec.pattern} with a Chinese description.`))
+    return issues
+  }
+  if (!HAN_RE.test(description)) {
+    issues.push(issue(filePath, `File name description '${description}' must contain Chinese text.`))
+  }
+  return issues
+}
+
+function fileKindSpec(kind) {
+  return FILE_KINDS.find(item => item.kind === kind)
 }
 
 function removeScriptBodies(block) {
@@ -433,11 +454,11 @@ function printHelp() {
   console.log(`Usage: node skills/locode/scripts/validate_lowcode.mjs <output-root>
 
 Validates 乐扣低代码 Markdown definition files under:
-  数据库和元数据/<数据库实例>/*.db.md
-  数据库和元数据/<数据库实例>/*.meta.md
-  页面和接口/<业务模块路径>/*.api.md
-  页面和接口/<业务模块路径>/*.page.md
-  菜单/*.menu.md
+  数据库和元数据/<数据库实例>/db.<中文描述>.md
+  数据库和元数据/<数据库实例>/meta.<中文描述>.md
+  页面和接口/<菜单或业务模块路径>/api.<中文描述>.md
+  页面和接口/<菜单或业务模块路径>/page.<中文描述>.md
+  菜单/menu.<中文业务描述>.md
 
 This validator is bundled with the locode skill and does not require Python or repository runtime changes.
 It reads a real local filesystem directory. It cannot read Web/IndexedDB virtual workspaces such as /workspace.

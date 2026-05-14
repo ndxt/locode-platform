@@ -20,17 +20,18 @@ The validator checks generated Markdown definition files under a Locode output r
 
 Expected file locations:
 
-- `数据库和元数据/<数据库实例>/*.db.md`
-- `数据库和元数据/<数据库实例>/*.meta.md`
-- `页面和接口/<业务模块路径>/*.api.md`
-- `页面和接口/<业务模块路径>/*.page.md`
-- `菜单/*.menu.md`
+- `数据库和元数据/<数据库实例>/db.<中文描述>.md`
+- `数据库和元数据/<数据库实例>/meta.<中文描述>.md`
+- `页面和接口/<菜单或业务模块路径>/api.<中文描述>.md`
+- `页面和接口/<菜单或业务模块路径>/page.<中文描述>.md`
+- `菜单/menu.<中文业务描述>.md`
 
 The old top-level directories `数据库`, `元数据`, `接口`, and `页面` are invalid.
 
 ## Machine-Checked Rules
 
-- Files must use `.db.md`, `.meta.md`, `.api.md`, `.page.md`, or `.menu.md` according to their directory.
+- Files must use `db.<中文描述>.md`, `meta.<中文描述>.md`, `api.<中文描述>.md`, `page.<中文描述>.md`, or `menu.<中文业务描述>.md` according to their directory.
+- The file name description between the prefix and `.md` must contain Chinese text.
 - XML attributes must have quoted values.
 - Root definition tags `<db>`, `<table>`, `<api>`, `<page>`, and `<menu>` must include `id`.
 - `id` values must be 8 characters.
@@ -54,13 +55,14 @@ The old top-level directories `数据库`, `元数据`, `接口`, and `页面` a
 - Do not generate business metadata, APIs, or pages for platform people, organizations, roles, permissions, workflow approval, menu management, or page management.
 - Do not recreate platform tables for users, organizations, roles, permissions, menus, pages, workflow tasks, or approvals.
 - Add, edit, and view workflows should open list-page modals and render content through reusable page modules.
+- `页面和接口` should be grouped by menu hierarchy when clear, otherwise by cohesive business module.
 - Follow detailed menu requirements when provided; otherwise use a normal admin hierarchy.
 
 ## Forbidden Patterns
 
 - Quoted all-caps underscore business references such as `"USER_GET"` or `"USER_EDIT"`.
 - old directories `数据库`, `元数据`, `接口`, `页面`
-- plain `.md` definition files
+- plain `.md` definition files or old suffix names such as `attendance.menu.md`, `attendance.db.md`, `attendance.meta.md`, `attendance.page.md`, and `attendance.api.md`
 - `moduleId`
 - `fetch(`
 - `delete(`

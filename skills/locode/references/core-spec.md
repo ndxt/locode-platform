@@ -2,15 +2,23 @@
 
 ## File Types
 
-Generate only Markdown definition files under these output roots and suffixes:
+Generate only Markdown definition files under these output roots and file name patterns:
 
-- `数据库和元数据/<数据库实例>/*.db.md`
-- `数据库和元数据/<数据库实例>/*.meta.md`
-- `页面和接口/<业务模块路径>/*.api.md`
-- `页面和接口/<业务模块路径>/*.page.md`
-- `菜单/*.menu.md`
+- `数据库和元数据/<数据库实例>/db.<中文描述>.md`
+- `数据库和元数据/<数据库实例>/meta.<中文描述>.md`
+- `页面和接口/<菜单或业务模块路径>/api.<中文描述>.md`
+- `页面和接口/<菜单或业务模块路径>/page.<中文描述>.md`
+- `菜单/menu.<中文业务描述>.md`
 
 Do not use the old top-level directories `数据库`, `元数据`, `接口`, or `页面`. Do not generate plain `.md` definition files.
+
+File names must put the type prefix first, then a Chinese business description, then `.md`. Examples:
+
+- `db.考勤系统.md`
+- `meta.考勤记录.md`
+- `api.考勤记录列表.md`
+- `page.考勤记录管理.md`
+- `menu.考勤管理.md`
 
 Do not generate runtime source code, frontend code, backend code, migrations, READMEs, or unrelated helper files unless the user explicitly requests them.
 
@@ -20,7 +28,7 @@ The platform already includes people, organizations, roles, permissions, workflo
 
 - Do not generate business metadata, APIs, or pages for these built-in capabilities.
 - Do not recreate platform tables for users, organizations, roles, permissions, menus, pages, workflow tasks, or approvals.
-- It is valid to generate business application menus under `菜单/*.menu.md` so the generated pages can be mounted in the platform menu tree.
+- It is valid to generate business application menus under `菜单/menu.<中文业务描述>.md` so the generated pages can be mounted in the platform menu tree.
 
 ## IDs and References
 
@@ -33,9 +41,9 @@ The platform already includes people, organizations, roles, permissions, workflo
 
 ## Database Files
 
-Path: `数据库和元数据/<数据库实例>/*.db.md`
+Path: `数据库和元数据/<数据库实例>/db.<中文描述>.md`
 
-Each database is one file. File name should be readable and end with `.db.md`.
+Each database is one file. File name should start with `db.` and use a Chinese description.
 
 ```xml
 <db id="a1b2c3d4" name="OA" label="人力资源系统" />
@@ -43,7 +51,7 @@ Each database is one file. File name should be readable and end with `.db.md`.
 
 ## Metadata Files
 
-Path: `数据库和元数据/<数据库实例>/*.meta.md`
+Path: `数据库和元数据/<数据库实例>/meta.<中文描述>.md`
 
 Each table is one file under the database instance directory.
 
@@ -58,7 +66,9 @@ Each table is one file under the database instance directory.
 
 ## API Files
 
-Path: `页面和接口/<业务模块路径>/*.api.md`
+Path: `页面和接口/<菜单或业务模块路径>/api.<中文描述>.md`
+
+For `页面和接口`, mirror the menu hierarchy when menus are clear. Otherwise group by cohesive business modules. When a parent module contains many functions, prefer leaf menu/function subdirectories such as `页面和接口/考勤管理/考勤记录/` instead of putting every page and API directly under `页面和接口/考勤管理/`.
 
 Each API is one file and must declare `method`.
 
@@ -102,7 +112,7 @@ Page scripts call APIs by `id`:
 
 ## Menu Files
 
-Path: `菜单/*.menu.md`
+Path: `菜单/menu.<中文业务描述>.md`
 
 Menu files use nested `<menu>` nodes.
 

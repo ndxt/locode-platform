@@ -2,9 +2,11 @@
 
 ## Page Files
 
-Path: `页面和接口/<业务模块路径>/*.page.md`
+Path: `页面和接口/<菜单或业务模块路径>/page.<中文描述>.md`
 
 Each page is one file. A page can be opened by a menu or embedded in another page through `module`.
+
+Group page and API files by menu hierarchy when a menu structure is known. For example, put attendance record list/form pages and their APIs under `页面和接口/考勤管理/考勤记录/`. If there is no menu structure yet, group by cohesive business module.
 
 ```xml
 <page id="c9d0e1f2" name="userList" label="用户管理">
