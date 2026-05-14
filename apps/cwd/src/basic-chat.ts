@@ -179,6 +179,16 @@ async function main(): Promise<void> {
         }
         if (!input) continue
         if (input === '/exit' || input === '/quit') break
+        if (input === '/skills') {
+          await printSkills(runtime, providerConfig.cwd)
+          continue
+        }
+        const skillSlash = await resolveSkillSlashInput(input, runtime, providerConfig.cwd)
+        if (skillSlash.blocked) {
+          console.log(skillSlash.message)
+          continue
+        }
+        input = skillSlash.input
 
         const preparedInput = await prepareAttachmentInput(input, providerConfig.cwd)
         for (const message of preparedInput.messages) console.log(message)
@@ -256,6 +266,53 @@ async function main(): Promise<void> {
   } finally {
     logger?.write('run_end', {})
     await logger?.close()
+  }
+}
+
+async function printSkills(
+  runtime: Awaited<ReturnType<typeof createClaudeCodeAgentRuntime>>,
+  cwd: string,
+): Promise<void> {
+  const skills = await runtime.listSkills(cwd)
+  if (skills.length === 0) {
+    console.log('No skills are configured.')
+    return
+  }
+  for (const skill of skills) {
+    const invocable = skill.userInvocable === false ? 'model-only' : 'slash'
+    const when = skill.whenToUse ? ` | ${skill.whenToUse}` : ''
+    console.log(`/${skill.name} [${invocable}] - ${skill.description}${when}`)
+  }
+}
+
+async function resolveSkillSlashInput(
+  input: string,
+  runtime: Awaited<ReturnType<typeof createClaudeCodeAgentRuntime>>,
+  cwd: string,
+): Promise<{ input: string; blocked: boolean; message: string }> {
+  if (!input.startsWith('/') || input.includes('\n')) {
+    return { input, blocked: false, message: '' }
+  }
+  const [token, ...rest] = input.slice(1).split(/\s+/)
+  const name = token?.trim()
+  if (!name) return { input, blocked: false, message: '' }
+  const skills = await runtime.listSkills(cwd)
+  const skill = skills.find(candidate => candidate.name === name)
+  if (!skill) return { input, blocked: false, message: '' }
+  if (skill.userInvocable === false) {
+    return {
+      input,
+      blocked: true,
+      message: `[skill] /${name} is model-only and cannot be invoked directly.`,
+    }
+  }
+  const args = rest.join(' ').trim()
+  return {
+    input: args
+      ? `Invoke the /${name} skill with these arguments: ${args}`
+      : `Invoke the /${name} skill.`,
+    blocked: false,
+    message: '',
   }
 }
 

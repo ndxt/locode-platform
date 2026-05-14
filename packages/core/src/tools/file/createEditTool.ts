@@ -136,6 +136,7 @@ export function createEditTool(): RuntimeTool {
         contentHash: result.contentHash,
         version: result.version,
       })
+      await context.services.activateSkillsForPaths?.([fullPath])
       yield {
         type: 'file_edit_applied',
         toolUseId: context.toolUseId,
@@ -143,11 +144,14 @@ export function createEditTool(): RuntimeTool {
         structuredPatch: patch,
         userModified: commit.userModified,
       }
-      return toolResult(`The file ${fullPath} has been updated successfully.`, {
-        filePath: fullPath,
-        structuredPatch: patch,
-        userModified: commit.userModified,
-      })
+      return {
+        ...toolResult(`The file ${fullPath} has been updated successfully.`, {
+          filePath: fullPath,
+          structuredPatch: patch,
+          userModified: commit.userModified,
+        }),
+        contextPatch: { refreshSkills: true },
+      }
     },
   }
 }

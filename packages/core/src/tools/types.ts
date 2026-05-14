@@ -1,4 +1,6 @@
 import type { AgentStreamEvent } from '../protocol/events.js'
+import type { RuntimeMessage } from '../protocol/events.js'
+import type { SkillEffort } from '../protocol/skills.js'
 import type { RuntimeToolSchema } from '../protocol/tools.js'
 import type {
   LspAdapter,
@@ -25,6 +27,15 @@ export interface ToolExecutionResult {
   data?: unknown
   modelVisibleContent?: string
   fullResult?: unknown
+  newMessages?: RuntimeMessage[]
+  contextPatch?: ToolContextPatch
+}
+
+export interface ToolContextPatch {
+  allowedTools?: string[]
+  model?: string
+  effort?: SkillEffort
+  refreshSkills?: boolean
 }
 
 export interface ToolExecutionContext {
@@ -36,6 +47,8 @@ export interface ToolExecutionContext {
     description: string
     prompt: string
     model?: string
+    allowedTools?: string[]
+    effort?: SkillEffort
     maxTurns?: number
     parentToolUseId?: string
   }): AsyncGenerator<AgentStreamEvent, string>
@@ -73,6 +86,7 @@ export interface ToolServices {
   webFetch?: WebFetchRuntimeOptions
   webFetchClient?: RuntimeWebFetchService
   skillsProvider?: SkillProvider
+  activateSkillsForPaths?(paths: string[]): Promise<void>
   mcp?: McpAdapter
   lsp?: LspAdapter
 }

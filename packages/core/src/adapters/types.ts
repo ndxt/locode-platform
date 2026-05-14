@@ -198,8 +198,13 @@ export interface SkillProvider {
   listSkills(context: { cwd: string; workspace: WorkspaceAdapter }): Promise<SkillDefinition[]>
   loadSkill(
     name: string,
-    context: { cwd: string; args?: string; workspace: WorkspaceAdapter },
+    context: { cwd: string; args?: string; workspace: WorkspaceAdapter; sessionId?: string },
   ): Promise<LoadedSkill | undefined>
+  activateForPaths?(
+    paths: string[],
+    context: { cwd: string; workspace: WorkspaceAdapter },
+  ): Promise<void>
+  clearCache?(): void
 }
 
 export interface McpResource {
@@ -213,6 +218,11 @@ export interface McpResource {
 export interface McpAdapter {
   listResources(options?: { server?: string }): Promise<McpResource[]>
   readResource(uri: string, options?: { server?: string }): Promise<unknown>
+  listSkills?(context: { cwd: string; workspace: WorkspaceAdapter }): Promise<SkillDefinition[]>
+  loadSkill?(
+    name: string,
+    context: { cwd: string; args?: string; workspace: WorkspaceAdapter; sessionId?: string },
+  ): Promise<LoadedSkill | undefined>
 }
 
 export interface LspDiagnostic {

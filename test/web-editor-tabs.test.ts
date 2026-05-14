@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   createEditorTab,
   nextActivePathAfterClose,
-  parseTabPaths,
+  parseEditorTabs,
   serializeTabPaths,
   upsertEditorTab,
   fileBadge,
@@ -16,7 +16,7 @@ describe('web editor tabs', () => {
     expect(first).toEqual({ path: '/workspace/src/app.ts', name: 'app.ts', pinned: false })
     const tabs = upsertEditorTab(upsertEditorTab([], first.path), first.path)
     expect(tabs).toEqual([first])
-    expect(parseTabPaths(serializeTabPaths(tabs))).toEqual(['/workspace/src/app.ts'])
+    expect(parseEditorTabs(serializeTabPaths(tabs))).toEqual([first])
   })
 
   it('chooses the next active tab when closing', () => {

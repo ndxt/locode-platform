@@ -3,6 +3,7 @@ export { createNodeWorkspaceAdapter } from './adapters/workspace.js'
 export { createLocalStorageAdapter } from './adapters/storage.js'
 export { createFileSystemAgentProvider } from './providers/fileSystemAgentProvider.js'
 export { createFileSystemSkillProvider } from './providers/fileSystemSkillProvider.js'
+export type { FileSystemSkillProviderOptions } from './providers/fileSystemSkillProvider.js'
 
 export {
   createManualPermissionAdapter,

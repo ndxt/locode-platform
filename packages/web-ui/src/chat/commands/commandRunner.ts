@@ -64,8 +64,7 @@ export async function runWebCommand(
       return { type: 'handled' }
     case 'workspace':
     case 'local':
-      await runLocalCommand(definition.name, args, context)
-      return { type: 'handled' }
+      return await runLocalCommand(definition.name, args, context) ?? { type: 'handled' }
     default:
       return assertNever(definition.kind)
   }
@@ -129,7 +128,11 @@ export function formatStatus(snapshot: CommandRuntimeSnapshot): string {
   ].join('\n')
 }
 
-async function runLocalCommand(name: string, args: string, context: CommandRunnerContext): Promise<void> {
+async function runLocalCommand(
+  name: string,
+  args: string,
+  context: CommandRunnerContext,
+): Promise<CommandRunResult | void> {
   switch (name) {
     case 'help':
       context.actions.addLocalSystemMessage('Web commands', formatCommandHelp())
@@ -162,8 +165,52 @@ async function runLocalCommand(name: string, args: string, context: CommandRunne
     case 'diff':
       runDiffCommand(context)
       return
+    case 'skills':
+      return await runSkillsCommand(args, context)
     default:
       context.actions.addLocalSystemMessage('Command not implemented', `/${name} is registered but has no Web runner yet.`)
+  }
+}
+
+async function runSkillsCommand(
+  args: string,
+  context: CommandRunnerContext,
+): Promise<CommandRunResult | void> {
+  if (!context.host) {
+    context.actions.addLocalSystemMessage('Skills unavailable', 'Runtime is not ready yet.')
+    return
+  }
+  const skills = await context.host.runtime.listSkills(context.host.workspace.cwd())
+  const trimmed = args.trim()
+  if (!trimmed) {
+    context.actions.addLocalSystemMessage(
+      'Skills',
+      skills.length
+        ? skills.map(skill => {
+          const invocable = skill.userInvocable === false ? 'model-only' : 'slash'
+          const when = skill.whenToUse ? ` | ${skill.whenToUse}` : ''
+          return `/${skill.name} [${invocable}] - ${skill.description}${when}`
+        }).join('\n')
+        : 'No skills are configured.',
+    )
+    return
+  }
+  const [name, ...rest] = trimmed.split(/\s+/)
+  const skill = skills.find(candidate => candidate.name === name)
+  if (!skill) {
+    context.actions.addLocalSystemMessage('Skill not found', `/${name ?? ''} is not configured in this workspace.`)
+    return
+  }
+  if (skill.userInvocable === false) {
+    context.actions.addLocalSystemMessage('Skill not invocable', `/${skill.name} is model-only and cannot be invoked directly.`)
+    return
+  }
+  const skillArgs = rest.join(' ').trim()
+  return {
+    type: 'prompt',
+    input: skillArgs
+      ? `Invoke the /${skill.name} skill with these arguments: ${skillArgs}`
+      : `Invoke the /${skill.name} skill.`,
   }
 }
 

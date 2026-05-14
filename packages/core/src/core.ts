@@ -4,6 +4,15 @@ export { resolveModelProviderProfile } from './adapters/modelProfiles/registry.j
 export { createManualPermissionAdapter } from './adapters/permissions.js'
 export { createMemoryStorageAdapter } from './adapters/memoryStorage.js'
 export { createToolPool } from './tools/createToolPool.js'
+export {
+  buildLoadedSkillContent,
+  createLoadedSkillFromMarkdown,
+  createSkillDefinitionFromMarkdown,
+  parseSkillMarkdown,
+  skillNameFromPath,
+  slashPath,
+  substituteSkillArguments,
+} from './skills/skillMarkdown.js'
 
 export type {
   ClaudeCodeAgentRuntime,
@@ -48,6 +57,8 @@ export type {
   LoadedSkill,
   SkillDefinition,
   SkillDefinitionView,
+  SkillContext,
+  SkillEffort,
 } from './protocol/skills.js'
 
 export type {
