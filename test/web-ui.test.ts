@@ -7,6 +7,7 @@ import {
   createWebUiEventBus,
   FileSidebar,
   flattenFileTree,
+  InstructionsSidebar,
   reduceTimelineStateEvent,
   SkillSidebar,
   timelineItemsFromState,
@@ -23,12 +24,17 @@ describe('web-ui event bus', () => {
 
     bus.publish({ type: 'chat.send' })
     bus.publish({ type: 'activity.select', activity: 'skills' })
+    bus.publish({ type: 'instructions.change', value: 'Always use a workspace Skill.' })
     unsubscribe()
     bus.publish({ type: 'chat.stop' })
 
-    expect(listener).toHaveBeenCalledTimes(2)
+    expect(listener).toHaveBeenCalledTimes(3)
     expect(listener).toHaveBeenCalledWith({ type: 'chat.send' } satisfies WebUiEvent)
     expect(listener).toHaveBeenCalledWith({ type: 'activity.select', activity: 'skills' } satisfies WebUiEvent)
+    expect(listener).toHaveBeenCalledWith({
+      type: 'instructions.change',
+      value: 'Always use a workspace Skill.',
+    } satisfies WebUiEvent)
   })
 })
 
@@ -74,7 +80,7 @@ describe('web-ui file tree flattening', () => {
 })
 
 describe('web-ui components', () => {
-  it('renders ChatPanel, FileSidebar, SkillSidebar, and WorkbenchLayout without app-private imports', () => {
+  it('renders ChatPanel, FileSidebar, SkillSidebar, InstructionsSidebar, and WorkbenchLayout without app-private imports', () => {
     const bus = createWebUiEventBus()
     const chat = renderToString(React.createElement(ChatPanel, {
       bus,
@@ -128,13 +134,21 @@ describe('web-ui components', () => {
         importing: false,
       },
     }))
+    const instructions = renderToString(React.createElement(InstructionsSidebar, {
+      bus,
+      snapshot: {
+        content: 'Always use the locode Skill for lowcode definitions.',
+        status: 'dirty',
+      },
+    }))
     const layout = renderToString(React.createElement(WorkbenchLayout, {
       layoutRef: React.createRef<HTMLElement>(),
       layoutStyle: {},
-      activeActivity: 'skills',
+      activeActivity: 'instructions',
       bus,
       fileSidebar: React.createElement('aside', null, 'Files pane'),
       skillSidebar: React.createElement('aside', null, 'Skills pane'),
+      instructionsSidebar: React.createElement('aside', null, 'Instructions pane'),
       editorPane: React.createElement('section', null, 'Editor'),
       chatPanel: React.createElement('section', null, 'Chat'),
     }))
@@ -143,7 +157,9 @@ describe('web-ui components', () => {
     expect(files).toContain('Files')
     expect(skills).toContain('reviewer')
     expect(skills).toContain('frontmatter error')
-    expect(layout).toContain('Skills pane')
+    expect(instructions).toContain('AGENTS.md')
+    expect(instructions).toContain('unsaved')
+    expect(layout).toContain('Instructions pane')
     expect(layout).toContain('aria-pressed="true"')
   })
 })

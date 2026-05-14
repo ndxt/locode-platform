@@ -7,6 +7,17 @@ description: Use this skill when creating, reviewing, repairing, or completing �
 
 Use this skill to generate or review 乐扣低代码 application definition files. Keep the main context lean: read only the references needed for the current task, then validate the generated output.
 
+## Environment Rule
+
+Before validating, decide whether the output root is a real local filesystem path.
+
+- In Web/browser-only/IndexedDB workspaces, or when the output path is the virtual `/workspace`, never run `bash`, `node`, or the bundled validator against that path.
+- Do not call Agent/subagent only to run the validator.
+- In Web mode, validate inline: read `references/checklist.md` and `references/validation-rules.md`, inspect the generated files available in the workspace/context, and report `Validation: manual Web check completed` with every issue found, or state that no issues were found.
+- Only in cwd/local mode where Node can access the real filesystem output root, run `node <skill-dir>/scripts/validate_lowcode.mjs <output-root>`. If it passes, report `Validation: script passed`.
+- If unsure whether Node can access the output root, treat it as Web mode and do the manual check.
+- Do not require a Locode-specific host command or global slash command in any mode.
+
 ## Workflow
 
 1. Read `references/index.md` first to choose the smallest relevant reference set.
@@ -14,13 +25,11 @@ Use this skill to generate or review 乐扣低代码 application definition file
 3. For pages, forms, tables, buttons, modals, modules, page methods, or parameter passing, read `references/page-dsl.md`.
 4. For concrete file examples, read `references/examples.md`.
 5. Before finalizing, check `references/checklist.md`.
-6. Validate the generated files with the bundled skill validator when Node execution is available:
+6. Validate according to the Environment Rule. Run the bundled validator only for cwd/local output roots that Node can read:
 
 ```bash
 node <skill-dir>/scripts/validate_lowcode.mjs <output-root>
 ```
-
-If script execution is unavailable, especially in browser-only Web mode, do not require a host command or global slash command. Manually validate with `references/checklist.md` and `references/validation-rules.md`.
 
 ## Hard Rules
 

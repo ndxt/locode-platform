@@ -23,6 +23,7 @@ import {
   fileNameFromPath,
   getCommandArgumentHint,
   getLatestContextUsage,
+  InstructionsSidebar,
   insertAtMention,
   normalizeSelection,
   parseWebCommand,
@@ -42,6 +43,7 @@ import {
   type CommandSuggestion,
   type EditorTab,
   type FileNode,
+  type InstructionFileStatus,
   type ModelOptions,
   type ModelSelection,
   type SkillSidebarItem,
@@ -89,6 +91,8 @@ interface EditorBuffer {
   lineEndings: 'LF' | 'CRLF'
 }
 
+const AGENTS_FILE_PATH = '/workspace/AGENTS.md'
+
 export function WebAppShell() {
   const [host, setHost] = useState<RuntimeHost>()
   const [hostGeneration, setHostGeneration] = useState(0)
@@ -133,6 +137,11 @@ export function WebAppShell() {
   const [skillsLoading, setSkillsLoading] = useState(true)
   const [skillImporting, setSkillImporting] = useState(false)
   const [skillsError, setSkillsError] = useState<string>()
+  const [instructionsContent, setInstructionsContent] = useState('')
+  const [instructionsSavedContent, setInstructionsSavedContent] = useState('')
+  const [instructionsExists, setInstructionsExists] = useState(false)
+  const [instructionsStatus, setInstructionsStatus] = useState<InstructionFileStatus>('missing')
+  const [instructionsError, setInstructionsError] = useState<string>()
   const [modelSelectorFocusToken, setModelSelectorFocusToken] = useState(0)
   const [sidebarWidth, setSidebarWidth] = useState(() =>
     readStoredNumber(SIDEBAR_WIDTH_KEY, 340, SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH),
@@ -214,6 +223,29 @@ export function WebAppShell() {
       setSkillsError(error instanceof Error ? error.message : String(error))
     } finally {
       setSkillsLoading(false)
+    }
+  }, [host])
+
+  const refreshInstructions = useCallback(async (nextHost = host) => {
+    if (!nextHost) return
+    try {
+      const source = await nextHost.workspace.readTextWithMetadata(AGENTS_FILE_PATH)
+      if (!source.exists) {
+        setInstructionsContent('')
+        setInstructionsSavedContent('')
+        setInstructionsExists(false)
+        setInstructionsStatus('missing')
+        setInstructionsError(undefined)
+        return
+      }
+      setInstructionsContent(source.content)
+      setInstructionsSavedContent(source.content)
+      setInstructionsExists(true)
+      setInstructionsStatus('saved')
+      setInstructionsError(undefined)
+    } catch (error) {
+      setInstructionsStatus('error')
+      setInstructionsError(error instanceof Error ? error.message : String(error))
     }
   }, [host])
 
@@ -322,6 +354,7 @@ export function WebAppShell() {
       setLoading(false)
       await refreshTree(nextHost)
       await refreshSkillList(nextHost)
+      await refreshInstructions(nextHost)
       await refreshAttachmentHistory(nextHost)
       await restoreConversation(nextHost)
       const restored = await restoreTabs(nextHost)
@@ -332,6 +365,8 @@ export function WebAppShell() {
         setHostStatus('error')
         setLoading(false)
         setSkillsLoading(false)
+        setInstructionsStatus('error')
+        setInstructionsError(error instanceof Error ? error.message : String(error))
       }
     })
     return () => {
@@ -389,6 +424,14 @@ export function WebAppShell() {
       },
     }))
     await refreshTree()
+    if (isInstructionsWorkspacePath(activeTabPath)) {
+      setInstructionsContent(activeBuffer.content)
+      setInstructionsSavedContent(activeBuffer.content)
+      setInstructionsExists(true)
+      setInstructionsStatus('saved')
+      setInstructionsError(undefined)
+      await refreshMentionSources()
+    }
     if (isSkillWorkspacePath(activeTabPath)) {
       await host.session.refreshSkills()
       await refreshSkillList()
@@ -402,6 +445,7 @@ export function WebAppShell() {
     const path = await host.workspace.resolvePath(name, host.workspace.cwd())
     await host.workspace.writeTextAtomic(path, '', { createDirs: true })
     await refreshTree()
+    if (isInstructionsWorkspacePath(path)) await refreshInstructions(host)
     if (isSkillWorkspacePath(path)) {
       await host.session.refreshSkills()
       await refreshSkillList()
@@ -412,14 +456,17 @@ export function WebAppShell() {
   async function importFiles(files: FileList | null) {
     if (!host || !files?.length) return
     let importedSkillFiles = false
+    let importedInstructionsFile = false
     for (const file of Array.from(files)) {
       const webkitPath = (file as File & { webkitRelativePath?: string }).webkitRelativePath
       const path = webkitPath || file.name
       await host.workspace.writeTextAtomic(path, await file.text(), { createDirs: true })
       importedSkillFiles ||= isSkillWorkspacePath(path)
+      importedInstructionsFile ||= isInstructionsWorkspacePath(path)
     }
     await refreshTree()
     await refreshMentionSources()
+    if (importedInstructionsFile) await refreshInstructions(host)
     if (importedSkillFiles) {
       await host.session.refreshSkills()
       await refreshSkillList()
@@ -445,6 +492,7 @@ export function WebAppShell() {
     await refreshMentionSources()
     await host.session.refreshSkills()
     await refreshSkillList()
+    await refreshInstructions(host)
     useAppStore.getState().addLocalSystemMessage('Workspace cleared', 'All workspace files were removed from IndexedDB.')
   }
 
@@ -461,6 +509,7 @@ export function WebAppShell() {
     removeDeletedTabs(path, isDirectory)
     await refreshTree()
     await refreshMentionSources()
+    if (isInstructionsWorkspacePath(path)) await refreshInstructions(host)
     if (isSkillWorkspacePath(path)) {
       await host.session.refreshSkills()
       await refreshSkillList()
@@ -521,6 +570,87 @@ export function WebAppShell() {
     useAppStore.getState().addLocalSystemMessage('Skill deleted', `${name} was removed from the workspace.`)
   }
 
+  function updateInstructionsDraft(value: string) {
+    setInstructionsContent(value)
+    setInstructionsError(undefined)
+    setInstructionsStatus(value === instructionsSavedContent ? (instructionsExists ? 'saved' : 'missing') : 'dirty')
+  }
+
+  async function refreshInstructionsFromUser() {
+    if (instructionsStatus === 'dirty') {
+      const confirmed = window.confirm('Discard unsaved AGENTS.md changes and reload from the workspace?')
+      if (!confirmed) return
+    }
+    await refreshInstructions()
+  }
+
+  async function saveInstructions(nextHost = host): Promise<boolean> {
+    if (!nextHost) return false
+    const path = await nextHost.workspace.resolvePath(AGENTS_FILE_PATH, nextHost.workspace.cwd())
+    const openBuffer = editorBuffers[path]
+    if (
+      openBuffer &&
+      openBuffer.content !== openBuffer.savedContent &&
+      openBuffer.content !== instructionsContent
+    ) {
+      const confirmed = window.confirm('AGENTS.md is open with unsaved editor changes. Overwrite them with the sidebar content?')
+      if (!confirmed) return false
+    }
+
+    setInstructionsStatus('saving')
+    setInstructionsError(undefined)
+    try {
+      await nextHost.workspace.writeTextAtomic(path, instructionsContent, {
+        createDirs: true,
+        lineEndings: openBuffer?.lineEndings ?? 'LF',
+      })
+      setInstructionsSavedContent(instructionsContent)
+      setInstructionsExists(true)
+      setInstructionsStatus('saved')
+      setInstructionsError(undefined)
+      if (openBuffer) {
+        setEditorBuffers(prev => ({
+          ...prev,
+          [path]: {
+            ...openBuffer,
+            content: instructionsContent,
+            savedContent: instructionsContent,
+          },
+        }))
+      }
+      await refreshTree(nextHost)
+      await refreshMentionSources(nextHost)
+      return true
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      setInstructionsStatus('error')
+      setInstructionsError(message)
+      useAppStore.getState().addLocalSystemMessage('AGENTS.md save failed', message)
+      return false
+    }
+  }
+
+  async function openInstructions() {
+    if (!host) return
+    if (instructionsStatus === 'dirty') {
+      const confirmed = window.confirm('Save AGENTS.md before opening it in the editor?')
+      if (!confirmed) return
+      const saved = await saveInstructions(host)
+      if (!saved) return
+    } else if (!instructionsExists) {
+      const path = await host.workspace.resolvePath(AGENTS_FILE_PATH, host.workspace.cwd())
+      await host.workspace.writeTextAtomic(path, '', { createDirs: true })
+      setInstructionsContent('')
+      setInstructionsSavedContent('')
+      setInstructionsExists(true)
+      setInstructionsStatus('saved')
+      setInstructionsError(undefined)
+      await refreshTree(host)
+      await refreshMentionSources(host)
+    }
+    await openFile(AGENTS_FILE_PATH, host, { reload: true, pinned: true })
+  }
+
   async function attachFiles(files: FileList | File[] | null, source: 'uploaded' | 'pasted' = 'uploaded') {
     if (!files?.length) return
     try {
@@ -548,6 +678,7 @@ export function WebAppShell() {
         content: value,
       },
     }))
+    if (isInstructionsWorkspacePath(activeTabPath)) updateInstructionsDraft(value)
   }
 
   function closeTab(path: string) {
@@ -760,6 +891,7 @@ export function WebAppShell() {
         if (event.type === 'file_read') await openFile(event.filePath)
         if (event.type === 'file_edit_applied' || event.type === 'file_write_applied') {
           await refreshTree()
+          if (isInstructionsWorkspacePath(event.filePath)) await refreshInstructions(host)
           if (isSkillWorkspacePath(event.filePath)) await refreshSkillList()
           await openFile(event.filePath, host, { reload: true })
         }
@@ -767,6 +899,7 @@ export function WebAppShell() {
           await refreshTree()
           removeDeletedTabs(event.filePath, event.isDirectory)
           await refreshMentionSources()
+          if (isInstructionsWorkspacePath(event.filePath)) await refreshInstructions(host)
           if (isSkillWorkspacePath(event.filePath)) await refreshSkillList()
         }
       }
@@ -968,6 +1101,18 @@ export function WebAppShell() {
       case 'skills.open':
         await openFile(event.path, host, { reload: true, pinned: true })
         return
+      case 'instructions.refresh':
+        await refreshInstructionsFromUser()
+        return
+      case 'instructions.change':
+        updateInstructionsDraft(event.value)
+        return
+      case 'instructions.save':
+        await saveInstructions()
+        return
+      case 'instructions.open':
+        await openInstructions()
+        return
       case 'editor.save':
         await saveFile()
         return
@@ -1113,6 +1258,16 @@ export function WebAppShell() {
             }}
           />
         )}
+        instructionsSidebar={(
+          <InstructionsSidebar
+            bus={bus}
+            snapshot={{
+              content: instructionsContent,
+              status: instructionsStatus,
+              error: instructionsError,
+            }}
+          />
+        )}
         editorPane={(
           <EditorPane
             bus={bus}
@@ -1187,6 +1342,11 @@ function isSkillWorkspacePath(path: string): boolean {
     normalized.startsWith('/workspace/.claude/') ||
     normalized.startsWith('.claude/skills/') ||
     normalized.includes('/.claude/skills/')
+}
+
+function isInstructionsWorkspacePath(path: string): boolean {
+  const normalized = path.replace(/\\/g, '/').replace(/\/+/g, '/')
+  return normalized === 'AGENTS.md' || normalized === '/workspace/AGENTS.md'
 }
 
 function assertNeverWebUiEvent(event: never): never {

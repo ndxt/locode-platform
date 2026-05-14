@@ -14,7 +14,8 @@ Use this index to load only the reference files needed for the current task.
 
 - Full application generation: read `core-spec.md`, `page-dsl.md`, `examples.md`, then `checklist.md`.
 - Page-only change: read `page-dsl.md`, then `examples.md` if a concrete pattern is needed.
-- Review or repair task: read the relevant spec file plus `checklist.md`, then use the bundled skill validator when Node execution is available.
+- Review or repair task: first decide the execution mode. In Web/browser-only or virtual `/workspace` mode, read the relevant spec file plus `checklist.md` and `validation-rules.md`, then validate manually inline. In cwd/local mode with a real filesystem output root, use the bundled validator after the checklist.
+- Validator-only requests: do not call Agent/subagent. In Web mode, perform manual validation inline; in cwd/local mode, run the bundled validator only if Node can read the real output root.
 
 ## Source of Truth
 

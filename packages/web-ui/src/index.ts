@@ -124,6 +124,12 @@ export {
   type SkillSidebarSnapshot,
 } from './workspace/SkillSidebar.js'
 export {
+  InstructionsSidebar,
+  InstructionsSidebarView,
+  type InstructionFileStatus,
+  type InstructionsSidebarSnapshot,
+} from './workspace/InstructionsSidebar.js'
+export {
   createEditorTab,
   nextActivePathAfterClose,
   parseEditorTabs,

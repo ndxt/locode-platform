@@ -345,5 +345,6 @@ Validates 乐扣低代码 Markdown definition files under:
   数据库, 元数据, 接口, 页面, 菜单
 
 This validator is bundled with the locode skill and does not require Python or repository runtime changes.
+It reads a real local filesystem directory. It cannot read Web/IndexedDB virtual workspaces such as /workspace.
 `)
 }

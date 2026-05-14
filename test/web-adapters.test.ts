@@ -422,14 +422,22 @@ describe('web indexeddb adapters', () => {
       const session = await runtime.createSession({ cwd: workspace.cwd(), sessionId: 'web_memory' })
 
       await collectBrowserEvents(session.send('first'))
-      expect(model.requests[0]?.system).toContain('Available skills:\n- locode')
-      expect(model.requests[0]?.system).toContain('## Project instructions: /workspace/AGENTS.md')
-      expect(model.requests[0]?.system).toContain('必须使用 locode skill。')
+      const firstSystem = model.requests[0]?.system ?? ''
+      expect(firstSystem).toContain('Available skills:\n- locode')
+      expect(firstSystem).toContain('## Web runtime platform constraints')
+      expect(firstSystem).toContain('Skill bundled scripts and workspace scripts are not executable in browser-only Web mode.')
+      expect(firstSystem).toContain('Do not call Agent/subagent to run `bash`, `node`, shell commands, or Skill scripts against `/workspace`.')
+      expect(firstSystem).toContain('## Project instructions: /workspace/AGENTS.md')
+      expect(firstSystem).toContain('必须使用 locode skill。')
+      expect(firstSystem.indexOf('## Web runtime platform constraints'))
+        .toBeLessThan(firstSystem.indexOf('## Project instructions: /workspace/AGENTS.md'))
 
       await workspace.writeTextAtomic('AGENTS.md', '', { createDirs: true })
       await collectBrowserEvents(session.send('second'))
-      expect(model.requests[1]?.system).not.toContain('必须使用 locode skill。')
-      expect(model.requests[1]?.system).not.toContain('Project instructions')
+      const secondSystem = model.requests[1]?.system ?? ''
+      expect(secondSystem).toContain('## Web runtime platform constraints')
+      expect(secondSystem).not.toContain('必须使用 locode skill。')
+      expect(secondSystem).not.toContain('Project instructions')
 
       await session.dispose()
       await runtime.dispose()

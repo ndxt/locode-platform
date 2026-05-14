@@ -45,6 +45,7 @@ const webUiExports = importExportKeys(webUiPackageName)
 assert(webUiExports.includes('ChatPanel'))
 assert(webUiExports.includes('WorkbenchLayout'))
 assert(webUiExports.includes('SkillSidebar'))
+assert(webUiExports.includes('InstructionsSidebar'))
 assert(webUiExports.includes('createWebUiEventBus'))
 assert(webUiExports.includes('reduceTimelineEvent'))
 

@@ -2,6 +2,14 @@
 
 Use these rules to interpret bundled validator output or to manually validate files when script execution is unavailable.
 
+## Execution Modes
+
+- Web/browser-only/IndexedDB workspaces and virtual `/workspace` paths cannot be validated by local `node` scripts.
+- In Web mode, do not run `bash`, `node`, or `scripts/validate_lowcode.mjs`; do not call Agent/subagent only to run validation.
+- In Web mode, inspect available generated files directly and apply these rules manually. Report `Validation: manual Web check completed` plus all issues found, or explicitly say no issues were found.
+- In cwd/local mode where Node can read the real output root, the bundled validator may be used. Report `Validation: script passed` only after it exits successfully.
+- Do not require a Locode-specific host command or global slash command.
+
 ## Inputs
 
 The validator checks generated Markdown definition files under a Locode output root. It expects only these top-level directories:

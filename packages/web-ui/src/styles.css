@@ -1582,6 +1582,109 @@ button:disabled {
   color: #7a877f;
 }
 
+.instructions-sidebar {
+  background: #fbfcfb;
+  display: flex;
+  flex-direction: column;
+}
+
+.instructions-status-row {
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px 8px;
+}
+
+.instructions-status {
+  height: 19px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  background: #edf4f6;
+  color: #31505c;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.instructions-status.missing {
+  background: #fff6df;
+  color: #8a5a11;
+}
+
+.instructions-status.dirty {
+  background: #fff0df;
+  color: #965816;
+}
+
+.instructions-status.saving {
+  background: #e6f1fb;
+  color: #226195;
+}
+
+.instructions-status.error {
+  background: #fff0ef;
+  color: #a73535;
+}
+
+.instructions-path {
+  min-width: 0;
+  color: #6f7b74;
+  font-size: 11px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.instructions-error {
+  margin: 0 8px 8px;
+  border-radius: 6px;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px;
+  background: #fff6f5;
+  color: #9b3030;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.instructions-error svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  margin-top: 1px;
+}
+
+.instructions-editor {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0 8px 8px;
+  border: 1px solid #d7dde2;
+  border-radius: 6px;
+  padding: 9px;
+  background: #ffffff;
+  color: #1f2a31;
+  font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+  font-size: 12.5px;
+  line-height: 1.45;
+  resize: none;
+}
+
+.instructions-editor:focus {
+  outline: none;
+  border-color: #0e639c;
+  box-shadow: 0 0 0 1px rgba(14, 99, 156, 0.18);
+}
+
+.instructions-editor:disabled {
+  opacity: 0.72;
+}
+
 .tree-row-wrap {
   min-height: 22px;
   display: grid;

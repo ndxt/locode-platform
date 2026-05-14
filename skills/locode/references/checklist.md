@@ -2,6 +2,14 @@
 
 Run this checklist before finalizing generated or repaired lowcode files.
 
+## Validation Mode
+
+- Web/browser-only/IndexedDB workspaces, including virtual `/workspace` paths: do not run `bash`, `node`, or `scripts/validate_lowcode.mjs`.
+- Do not call Agent/subagent only to run the validator.
+- In Web mode, validate manually with this checklist and `validation-rules.md`, then report `Validation: manual Web check completed` and list every issue found, or state that no issues were found.
+- cwd/local mode with a real filesystem output root: run `node <skill-dir>/scripts/validate_lowcode.mjs <output-root>` after this checklist. If it passes, report `Validation: script passed`.
+- Do not ask for or depend on a Locode-specific host command, global slash command, or `/workspace` local script path.
+
 ## Required Structure
 
 - Files exist only under `数据库`, `元数据`, `接口`, `页面`, and `菜单`.
@@ -39,10 +47,10 @@ Run this checklist before finalizing generated or repaired lowcode files.
 
 ## Final Step
 
-When Node execution is available, run the validator bundled with this skill:
+For cwd/local mode only, when Node can access the real output directory, run the validator bundled with this skill:
 
 ```bash
 node <skill-dir>/scripts/validate_lowcode.mjs <output-root>
 ```
 
-When script execution is unavailable, apply this checklist and `validation-rules.md` manually. Do not depend on a Locode-specific host command in Web mode. Fix every reported or discovered error before finalizing.
+For Web/browser-only mode, do not run the script. Apply this checklist and `validation-rules.md` manually. Fix every reported or discovered error before finalizing.

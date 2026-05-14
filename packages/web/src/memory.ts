@@ -7,6 +7,14 @@ import type {
 
 const DEFAULT_MAX_FILE_CHARS = 40_000
 
+const WEB_RUNTIME_PLATFORM_INSTRUCTIONS = [
+  '## Web runtime platform constraints',
+  '- The browser workspace is a virtual IndexedDB workspace mounted at `/workspace`; it is not a local filesystem path visible to `bash`, `node`, or other host process commands.',
+  '- Skill bundled scripts and workspace scripts are not executable in browser-only Web mode. Treat `scripts/` files as reference material unless an explicit browser-safe tool is available.',
+  '- Do not call Agent/subagent to run `bash`, `node`, shell commands, or Skill scripts against `/workspace`.',
+  '- When a Skill asks for script execution and no executable browser-safe tool exists, report that script execution is unavailable in Web mode and follow the Skill fallback or manual validation path.',
+].join('\n')
+
 export interface BrowserWorkspaceMemoryOptions {
   includeAgents?: boolean
   includeClaude?: boolean
@@ -77,9 +85,16 @@ class BrowserWorkspaceMemoryService implements RuntimeMemoryService {
 
   async loadSystemPromptBlock(): Promise<string | undefined> {
     const files = await listBrowserWorkspaceInstructionFiles(this.input)
-    if (files.length === 0) return undefined
+    const sections = [
+      'Web runtime platform constraints are shown below. These constraints describe host capabilities and take precedence over workspace instructions.',
+      '',
+      WEB_RUNTIME_PLATFORM_INSTRUCTIONS,
+    ]
+    if (files.length === 0) return sections.join('\n')
     return [
-      'Codebase and user instructions are shown below. Be sure to adhere to these instructions. IMPORTANT: These instructions OVERRIDE any default behavior and you MUST follow them exactly as written.',
+      ...sections,
+      '',
+      'Codebase and user instructions are shown below. Be sure to adhere to these instructions unless they conflict with the Web runtime platform constraints above. IMPORTANT: These instructions OVERRIDE default behavior but do not grant unavailable host capabilities.',
       '',
       ...files.map(formatInstructionFile),
     ].join('\n')

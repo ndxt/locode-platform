@@ -9,7 +9,7 @@ export interface SubscriptionStore<TSnapshot> {
   subscribe(listener: () => void): () => void
 }
 
-export type ActivityPane = 'files' | 'skills'
+export type ActivityPane = 'files' | 'skills' | 'instructions'
 
 export type WebUiEvent =
   | { type: 'activity.select'; activity: ActivityPane }
@@ -38,6 +38,10 @@ export type WebUiEvent =
   | { type: 'skills.importZip' }
   | { type: 'skills.delete'; path: string; isDirectory: boolean; name: string }
   | { type: 'skills.open'; path: string }
+  | { type: 'instructions.refresh' }
+  | { type: 'instructions.change'; value: string }
+  | { type: 'instructions.save' }
+  | { type: 'instructions.open' }
   | { type: 'editor.save' }
   | { type: 'editor.text.change'; value: string }
   | { type: 'editor.status.change'; status: unknown }
