@@ -9,7 +9,10 @@ export interface SubscriptionStore<TSnapshot> {
   subscribe(listener: () => void): () => void
 }
 
+export type ActivityPane = 'files' | 'skills'
+
 export type WebUiEvent =
+  | { type: 'activity.select'; activity: ActivityPane }
   | { type: 'chat.clearSessionHistory' }
   | { type: 'chat.model.select'; selection: ModelSelection }
   | { type: 'chat.prompt.change'; value: string }
@@ -30,6 +33,11 @@ export type WebUiEvent =
   | { type: 'workspace.files.import' }
   | { type: 'workspace.folder.import' }
   | { type: 'workspace.clear' }
+  | { type: 'skills.filter.change'; value: string }
+  | { type: 'skills.refresh' }
+  | { type: 'skills.importZip' }
+  | { type: 'skills.delete'; path: string; isDirectory: boolean; name: string }
+  | { type: 'skills.open'; path: string }
   | { type: 'editor.save' }
   | { type: 'editor.text.change'; value: string }
   | { type: 'editor.status.change'; status: unknown }

@@ -28,10 +28,12 @@ import {
   parseWebCommand,
   pinEditorTab,
   runWebCommand,
+  SkillSidebar,
   transcriptToTimelineItems,
   upsertEditorTab,
   WEB_UI_CLEAR_AFTER_MESSAGE_ID,
   WorkbenchLayout,
+  type ActivityPane,
   type AtMentionMatch,
   type AtSuggestion,
   type CodeEditorStatus,
@@ -42,6 +44,7 @@ import {
   type FileNode,
   type ModelOptions,
   type ModelSelection,
+  type SkillSidebarItem,
   type WebUiEvent,
 } from '@local/claude-code-agent-web-ui'
 import {
@@ -50,6 +53,12 @@ import {
   runtimeAttachmentsFromFiles,
   type RuntimeHost,
 } from './runtimeHost.js'
+import {
+  importBrowserSkillZip,
+  listBrowserWorkspaceSkills,
+  type BrowserSkillZipImportResult,
+  type BrowserWorkspaceSkill,
+} from '@local/claude-code-agent-web'
 import { useAppStore } from './store.js'
 import { loadModelOptions } from './modelOptions.js'
 import {
@@ -118,6 +127,12 @@ export function WebAppShell() {
   })
   const [filter, setFilter] = useState('')
   const [loading, setLoading] = useState(true)
+  const [activeActivity, setActiveActivity] = useState<ActivityPane>('files')
+  const [workspaceSkills, setWorkspaceSkills] = useState<BrowserWorkspaceSkill[]>([])
+  const [skillFilter, setSkillFilter] = useState('')
+  const [skillsLoading, setSkillsLoading] = useState(true)
+  const [skillImporting, setSkillImporting] = useState(false)
+  const [skillsError, setSkillsError] = useState<string>()
   const [modelSelectorFocusToken, setModelSelectorFocusToken] = useState(0)
   const [sidebarWidth, setSidebarWidth] = useState(() =>
     readStoredNumber(SIDEBAR_WIDTH_KEY, 340, SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH),
@@ -128,6 +143,7 @@ export function WebAppShell() {
   const [resizingPane, setResizingPane] = useState<'sidebar' | 'chat'>()
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const folderInputRef = useRef<HTMLInputElement | null>(null)
+  const skillZipInputRef = useRef<HTMLInputElement | null>(null)
   const layoutRef = useRef<HTMLElement | null>(null)
   const allowAllPermissionsRef = useRef(false)
   const stopRequestedRef = useRef(false)
@@ -141,6 +157,7 @@ export function WebAppShell() {
   const editorText = activeBuffer?.content ?? ''
   const savedText = activeBuffer?.savedContent ?? ''
   const dirty = activeBuffer ? editorText !== savedText : false
+  const skillItems: SkillSidebarItem[] = workspaceSkills
   const { visibleTabs, overflowTabs } = useMemo(
     () => partitionVisibleTabs(openTabs, activeTabPath, VISIBLE_TAB_LIMIT),
     [activeTabPath, openTabs],
@@ -182,6 +199,22 @@ export function WebAppShell() {
     if (!nextHost) return
     setTree(await loadTree(nextHost.workspace, nextHost.workspace.cwd()))
     setWorkspaceFiles(await nextHost.workspace.listFiles())
+  }, [host])
+
+  const refreshSkillList = useCallback(async (nextHost = host) => {
+    if (!nextHost) return
+    setSkillsLoading(true)
+    try {
+      setWorkspaceSkills(await listBrowserWorkspaceSkills({
+        workspace: nextHost.workspace,
+        cwd: nextHost.workspace.cwd(),
+      }))
+      setSkillsError(undefined)
+    } catch (error) {
+      setSkillsError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setSkillsLoading(false)
+    }
   }, [host])
 
   const refreshAttachmentHistory = useCallback(async (nextHost = host) => {
@@ -288,6 +321,7 @@ export function WebAppShell() {
       setHostStatus('ready')
       setLoading(false)
       await refreshTree(nextHost)
+      await refreshSkillList(nextHost)
       await refreshAttachmentHistory(nextHost)
       await restoreConversation(nextHost)
       const restored = await restoreTabs(nextHost)
@@ -297,6 +331,7 @@ export function WebAppShell() {
       if (!disposed) {
         setHostStatus('error')
         setLoading(false)
+        setSkillsLoading(false)
       }
     })
     return () => {
@@ -354,6 +389,10 @@ export function WebAppShell() {
       },
     }))
     await refreshTree()
+    if (isSkillWorkspacePath(activeTabPath)) {
+      await host.session.refreshSkills()
+      await refreshSkillList()
+    }
   }
 
   async function createFile() {
@@ -363,18 +402,28 @@ export function WebAppShell() {
     const path = await host.workspace.resolvePath(name, host.workspace.cwd())
     await host.workspace.writeTextAtomic(path, '', { createDirs: true })
     await refreshTree()
+    if (isSkillWorkspacePath(path)) {
+      await host.session.refreshSkills()
+      await refreshSkillList()
+    }
     await openFile(path, host, { reload: true, pinned: true })
   }
 
   async function importFiles(files: FileList | null) {
     if (!host || !files?.length) return
+    let importedSkillFiles = false
     for (const file of Array.from(files)) {
       const webkitPath = (file as File & { webkitRelativePath?: string }).webkitRelativePath
       const path = webkitPath || file.name
       await host.workspace.writeTextAtomic(path, await file.text(), { createDirs: true })
+      importedSkillFiles ||= isSkillWorkspacePath(path)
     }
     await refreshTree()
     await refreshMentionSources()
+    if (importedSkillFiles) {
+      await host.session.refreshSkills()
+      await refreshSkillList()
+    }
     if (fileInputRef.current) fileInputRef.current.value = ''
     if (folderInputRef.current) folderInputRef.current.value = ''
   }
@@ -394,6 +443,8 @@ export function WebAppShell() {
     setFilter('')
     await refreshTree()
     await refreshMentionSources()
+    await host.session.refreshSkills()
+    await refreshSkillList()
     useAppStore.getState().addLocalSystemMessage('Workspace cleared', 'All workspace files were removed from IndexedDB.')
   }
 
@@ -410,6 +461,64 @@ export function WebAppShell() {
     removeDeletedTabs(path, isDirectory)
     await refreshTree()
     await refreshMentionSources()
+    if (isSkillWorkspacePath(path)) {
+      await host.session.refreshSkills()
+      await refreshSkillList()
+    }
+  }
+
+  async function importSkillZip(files: FileList | null) {
+    if (!host || !files?.length) return
+    const file = files[0]
+    setSkillImporting(true)
+    setSkillsError(undefined)
+    try {
+      let result: BrowserSkillZipImportResult
+      try {
+        result = await importBrowserSkillZip({
+          workspace: host.workspace,
+          cwd: host.workspace.cwd(),
+          file,
+        })
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        if (!message.startsWith('Skill already exists:')) throw error
+        const confirmed = window.confirm(`${message}\n\nOverwrite this Skill?`)
+        if (!confirmed) return
+        result = await importBrowserSkillZip({
+          workspace: host.workspace,
+          cwd: host.workspace.cwd(),
+          file,
+          overwrite: true,
+        })
+      }
+      setActiveActivity('skills')
+      await refreshAfterSkillMutation(host)
+      useAppStore.getState().addLocalSystemMessage(
+        'Skill imported',
+        `${result.skill.name} was imported to ${result.targetRoot}.`,
+      )
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      setSkillsError(message)
+      useAppStore.getState().addLocalSystemMessage('Skill import failed', message)
+    } finally {
+      setSkillImporting(false)
+      if (skillZipInputRef.current) skillZipInputRef.current.value = ''
+    }
+  }
+
+  async function deleteSkill(path: string, isDirectory: boolean, name: string) {
+    if (!host || !host.workspace.deleteFile) return
+    const affectedTabs = openTabs
+      .filter(tab => isDirectory ? isSameOrChildPath(tab.path, path) : tab.path === path)
+      .map(tab => tab.path)
+    if (!window.confirm(`Delete Skill "${name}" from the browser workspace? This cannot be undone.`)) return
+    if (affectedTabs.length > 0 && !confirmCloseTabs(affectedTabs)) return
+    await host.workspace.deleteFile(path, { recursive: isDirectory })
+    removeDeletedTabs(path, isDirectory)
+    await refreshAfterSkillMutation(host)
+    useAppStore.getState().addLocalSystemMessage('Skill deleted', `${name} was removed from the workspace.`)
   }
 
   async function attachFiles(files: FileList | File[] | null, source: 'uploaded' | 'pasted' = 'uploaded') {
@@ -531,6 +640,14 @@ export function WebAppShell() {
     setAttachmentHistory(await listRuntimeAttachmentHistory(nextHost))
   }
 
+  async function refreshAfterSkillMutation(nextHost = host) {
+    if (!nextHost) return
+    await nextHost.session.refreshSkills()
+    await refreshTree(nextHost)
+    await refreshMentionSources(nextHost)
+    await refreshSkillList(nextHost)
+  }
+
   function applyModelSelection(selection: ModelSelection) {
     const normalized = normalizeSelection(selection, modelOptions)
     persistModelSelection(normalized)
@@ -643,12 +760,14 @@ export function WebAppShell() {
         if (event.type === 'file_read') await openFile(event.filePath)
         if (event.type === 'file_edit_applied' || event.type === 'file_write_applied') {
           await refreshTree()
+          if (isSkillWorkspacePath(event.filePath)) await refreshSkillList()
           await openFile(event.filePath, host, { reload: true })
         }
         if (event.type === 'file_delete_applied') {
           await refreshTree()
           removeDeletedTabs(event.filePath, event.isDirectory)
           await refreshMentionSources()
+          if (isSkillWorkspacePath(event.filePath)) await refreshSkillList()
         }
       }
     } catch (error) {
@@ -810,6 +929,9 @@ export function WebAppShell() {
       case 'permission.resolve':
         await resolvePermission(event.decision, event.options)
         return
+      case 'activity.select':
+        setActiveActivity(event.activity)
+        return
       case 'file.open':
         await openFile(event.path, host, event.options)
         return
@@ -830,6 +952,21 @@ export function WebAppShell() {
         return
       case 'workspace.clear':
         await clearWorkspace()
+        return
+      case 'skills.filter.change':
+        setSkillFilter(event.value)
+        return
+      case 'skills.refresh':
+        await refreshSkillList()
+        return
+      case 'skills.importZip':
+        skillZipInputRef.current?.click()
+        return
+      case 'skills.delete':
+        await deleteSkill(event.path, event.isDirectory, event.name)
+        return
+      case 'skills.open':
+        await openFile(event.path, host, { reload: true, pinned: true })
         return
       case 'editor.save':
         await saveFile()
@@ -938,10 +1075,18 @@ export function WebAppShell() {
 
       <input ref={fileInputRef} hidden type="file" multiple onChange={event => void importFiles(event.target.files)} />
       <input ref={folderInputRef} hidden type="file" multiple onChange={event => void importFiles(event.target.files)} />
+      <input
+        ref={skillZipInputRef}
+        hidden
+        type="file"
+        accept=".zip,application/zip,application/x-zip-compressed"
+        onChange={event => void importSkillZip(event.target.files)}
+      />
       <WorkbenchLayout
         layoutRef={layoutRef}
         layoutStyle={layoutStyle}
         resizingPane={resizingPane}
+        activeActivity={activeActivity}
         bus={bus}
         fileSidebar={(
           <FileSidebar
@@ -952,6 +1097,19 @@ export function WebAppShell() {
               loading,
               selectedFile,
               canClear: Boolean(host && workspaceFiles.length > 0),
+            }}
+          />
+        )}
+        skillSidebar={(
+          <SkillSidebar
+            bus={bus}
+            snapshot={{
+              skills: skillItems,
+              filter: skillFilter,
+              loading: skillsLoading,
+              importing: skillImporting,
+              error: skillsError,
+              selectedPath: activeTabPath,
             }}
           />
         )}
@@ -1017,6 +1175,18 @@ function serializeError(error: unknown): unknown {
     message: error.message,
     stack: error.stack,
   }
+}
+
+function isSkillWorkspacePath(path: string): boolean {
+  const normalized = path.replace(/\\/g, '/')
+  return normalized === '.claude' ||
+    normalized === '/workspace/.claude' ||
+    normalized === '.claude/skills' ||
+    normalized === '/workspace/.claude/skills' ||
+    normalized.startsWith('.claude/') ||
+    normalized.startsWith('/workspace/.claude/') ||
+    normalized.startsWith('.claude/skills/') ||
+    normalized.includes('/.claude/skills/')
 }
 
 function assertNeverWebUiEvent(event: never): never {

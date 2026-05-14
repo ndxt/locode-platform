@@ -356,7 +356,7 @@ async function extractAttachmentText(
       const result = await mammoth.extractRawText({
         arrayBuffer,
         buffer: arrayBuffer,
-      })
+      } as unknown as Parameters<typeof mammoth.extractRawText>[0])
       const text = result.value.replace(/\r\n/g, '\n')
       return {
         text,

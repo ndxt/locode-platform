@@ -26,6 +26,7 @@ export { DiffPreview } from './chat/DiffPreview.js'
 
 export {
   createWebUiEventBus,
+  type ActivityPane,
   type SubscriptionStore,
   type WebUiEvent,
   type WebUiEventBus,
@@ -116,6 +117,12 @@ export {
   type FileSidebarSnapshot,
   type FlatFileTreeNode,
 } from './workspace/FileSidebar.js'
+export {
+  SkillSidebar,
+  SkillSidebarView,
+  type SkillSidebarItem,
+  type SkillSidebarSnapshot,
+} from './workspace/SkillSidebar.js'
 export {
   createEditorTab,
   nextActivePathAfterClose,

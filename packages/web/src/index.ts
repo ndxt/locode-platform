@@ -35,6 +35,13 @@ export {
 } from './providers.js'
 
 export {
+  importBrowserSkillZip,
+  listBrowserWorkspaceSkills,
+  type BrowserSkillZipImportResult,
+  type BrowserWorkspaceSkill,
+} from './skills.js'
+
+export {
   createProxyModelAdapter,
   type ProxyModelAdapterOptions,
 } from './proxyModel.js'

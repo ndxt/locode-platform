@@ -8,7 +8,9 @@ import {
   FileSidebar,
   flattenFileTree,
   reduceTimelineStateEvent,
+  SkillSidebar,
   timelineItemsFromState,
+  WorkbenchLayout,
   type FileNode,
   type WebUiEvent,
 } from '../packages/web-ui/src/index.js'
@@ -20,11 +22,13 @@ describe('web-ui event bus', () => {
     const unsubscribe = bus.subscribe(listener)
 
     bus.publish({ type: 'chat.send' })
+    bus.publish({ type: 'activity.select', activity: 'skills' })
     unsubscribe()
     bus.publish({ type: 'chat.stop' })
 
-    expect(listener).toHaveBeenCalledTimes(1)
+    expect(listener).toHaveBeenCalledTimes(2)
     expect(listener).toHaveBeenCalledWith({ type: 'chat.send' } satisfies WebUiEvent)
+    expect(listener).toHaveBeenCalledWith({ type: 'activity.select', activity: 'skills' } satisfies WebUiEvent)
   })
 })
 
@@ -70,7 +74,7 @@ describe('web-ui file tree flattening', () => {
 })
 
 describe('web-ui components', () => {
-  it('renders ChatPanel and FileSidebar without app-private imports', () => {
+  it('renders ChatPanel, FileSidebar, SkillSidebar, and WorkbenchLayout without app-private imports', () => {
     const bus = createWebUiEventBus()
     const chat = renderToString(React.createElement(ChatPanel, {
       bus,
@@ -104,8 +108,42 @@ describe('web-ui components', () => {
         canClear: false,
       },
     }))
+    const skills = renderToString(React.createElement(SkillSidebar, {
+      bus,
+      snapshot: {
+        skills: [{
+          name: 'reviewer',
+          description: 'Review workspace files',
+          relativePath: '.claude/skills/reviewer/SKILL.md',
+          skillFilePath: '/workspace/.claude/skills/reviewer/SKILL.md',
+          deletePath: '/workspace/.claude/skills/reviewer',
+          deleteIsDirectory: true,
+          hidden: true,
+          userInvocable: false,
+          paths: ['src/**'],
+          frontmatterErrors: ['Invalid frontmatter line 1: nope'],
+        }],
+        filter: '',
+        loading: false,
+        importing: false,
+      },
+    }))
+    const layout = renderToString(React.createElement(WorkbenchLayout, {
+      layoutRef: React.createRef<HTMLElement>(),
+      layoutStyle: {},
+      activeActivity: 'skills',
+      bus,
+      fileSidebar: React.createElement('aside', null, 'Files pane'),
+      skillSidebar: React.createElement('aside', null, 'Skills pane'),
+      editorPane: React.createElement('section', null, 'Editor'),
+      chatPanel: React.createElement('section', null, 'Chat'),
+    }))
 
     expect(chat).toContain('Conversation')
     expect(files).toContain('Files')
+    expect(skills).toContain('reviewer')
+    expect(skills).toContain('frontmatter error')
+    expect(layout).toContain('Skills pane')
+    expect(layout).toContain('aria-pressed="true"')
   })
 })

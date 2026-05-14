@@ -390,7 +390,7 @@ export class QueryEngine {
     }
   }
 
-  private async refreshSkills(): Promise<void> {
+  async refreshSkills(): Promise<void> {
     this.container.skills = await listRuntimeSkills({
       skills: this.container.adapters.skills,
       mcp: this.container.adapters.mcp,

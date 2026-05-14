@@ -6,7 +6,6 @@ import type {
 } from '@local/claude-code-agent-runtime/browser'
 import {
   createLoadedSkillFromMarkdown,
-  createSkillDefinitionFromMarkdown,
   slashPath,
 } from '@local/claude-code-agent-runtime/browser'
 import {
@@ -16,6 +15,7 @@ import {
   stringField,
 } from './frontmatter.js'
 import { basename, dirname } from './path.js'
+import { listBrowserWorkspaceSkills } from './skills.js'
 
 export function createBrowserAgentProvider(): AgentDefinitionProvider {
   return {
@@ -90,34 +90,15 @@ async function listSkillFiles({
 activatedPathSkills: Set<string>,
 includeInactive = false,
 ): Promise<SkillDefinition[]> {
-  const direct = await workspace.glob('.claude/skills/*.md', { cwd })
-  const nested = await workspace.glob('.claude/skills/*/SKILL.md', { cwd })
   const skills: SkillDefinition[] = []
-  for (const file of [...direct, ...nested]) {
-    const fullPath = await workspace.resolvePath(file, cwd)
-    const source = await workspace.readTextWithMetadata(fullPath)
-    if (!source.exists) continue
-    const skillRoot = slashPath(fullPath).endsWith('/SKILL.md') ? dirname(fullPath) : dirname(fullPath)
-    const definition = createSkillDefinitionFromMarkdown(source.content, {
-      filePath: fullPath,
-      relativePath: file,
-      nameHint: skillNameFromPath(file),
-      skillRoot,
-      loadedFrom: fullPath,
-      source: 'project',
-    })
+  for (const skill of await listBrowserWorkspaceSkills({ workspace, cwd })) {
+    const definition = skill.definition
     if (!includeInactive && definition.paths?.length && !activatedPathSkills.has(definition.name)) {
       continue
     }
     skills.push(definition)
   }
   return dedupeByName(skills)
-}
-
-function skillNameFromPath(file: string): string {
-  const normalized = file.replace(/\\/g, '/')
-  if (normalized.endsWith('/SKILL.md')) return basename(dirname(normalized))
-  return basename(normalized, '.md')
 }
 
 function firstSentence(text: string): string {

@@ -36,10 +36,13 @@ assert(webExports.includes('createIndexedDbWorkspaceAdapter'))
 assert(webExports.includes('createIndexedDbStorageAdapter'))
 assert(webExports.includes('createIndexedDbAttachmentServiceFactory'))
 assert(webExports.includes('createProxyModelAdapter'))
+assert(webExports.includes('listBrowserWorkspaceSkills'))
+assert(webExports.includes('importBrowserSkillZip'))
 
 const webUiExports = importExportKeys(webUiPackageName)
 assert(webUiExports.includes('ChatPanel'))
 assert(webUiExports.includes('WorkbenchLayout'))
+assert(webUiExports.includes('SkillSidebar'))
 assert(webUiExports.includes('createWebUiEventBus'))
 assert(webUiExports.includes('reduceTimelineEvent'))
 

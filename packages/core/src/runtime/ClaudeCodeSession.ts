@@ -90,6 +90,11 @@ export class ClaudeCodeSession implements ClaudeCodeAgentSession {
     return this.engine.getMessages()
   }
 
+  async refreshSkills(): Promise<void> {
+    this.assertActive()
+    await this.engine.refreshSkills()
+  }
+
   async resolvePermission(requestId: string, decision: PermissionDecision): Promise<void> {
     this.assertActive()
     await this.container.permissionChannel.resolve(requestId, decision)

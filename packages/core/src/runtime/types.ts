@@ -113,6 +113,7 @@ export interface ClaudeCodeAgentSession {
   compact(options?: CompactSessionOptions): Promise<AgentStreamEvent>
   interrupt(reason?: string): void
   getMessages(): Promise<RuntimeMessage[]>
+  refreshSkills(): Promise<void>
   resolvePermission(requestId: string, decision: PermissionDecision): Promise<void>
   dispose(): Promise<void>
 }

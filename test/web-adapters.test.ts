@@ -14,6 +14,8 @@ import {
   createIndexedDbWorkspaceAdapter,
   createProxyMcpAdapter,
   createProxyWebFetchServiceFactory,
+  importBrowserSkillZip,
+  listBrowserWorkspaceSkills,
 } from '../packages/web/src/index.js'
 import {
   browserAutoPermission,
@@ -330,6 +332,225 @@ describe('web indexeddb adapters', () => {
       await db.delete()
     }
   })
+
+  it('lists all browser workspace skills for management', async () => {
+    const db = testDb('skill-management-list')
+    try {
+      const workspace = createIndexedDbWorkspaceAdapter({ db })
+      await workspace.importTextFiles({
+        '.claude/skills/hidden/SKILL.md': [
+          '---',
+          'name: hidden',
+          'description: Hidden skill',
+          'hidden: true',
+          '---',
+          'Hidden body.',
+        ].join('\n'),
+        '.claude/skills/model-only/SKILL.md': [
+          '---',
+          'name: model-only',
+          'description: Model only skill',
+          'user-invocable: false',
+          '---',
+          'Model-only body.',
+        ].join('\n'),
+        '.claude/skills/path-triggered/SKILL.md': [
+          '---',
+          'name: path-triggered',
+          'description: Path triggered skill',
+          'paths: ["src/**"]',
+          '---',
+          'Path body.',
+        ].join('\n'),
+        '.claude/skills/bad/SKILL.md': [
+          '---',
+          'name bad',
+          '---',
+          'Bad frontmatter body.',
+        ].join('\n'),
+        '.claude/skills/single.md': [
+          '---',
+          'name: single',
+          'description: Single file skill',
+          '---',
+          'Single body.',
+        ].join('\n'),
+      })
+
+      const skills = await listBrowserWorkspaceSkills({ workspace, cwd: workspace.cwd() })
+      expect(skills.map(skill => skill.name)).toEqual([
+        'bad',
+        'hidden',
+        'model-only',
+        'path-triggered',
+        'single',
+      ])
+      expect(skills.find(skill => skill.name === 'hidden')).toMatchObject({ hidden: true })
+      expect(skills.find(skill => skill.name === 'model-only')).toMatchObject({ userInvocable: false })
+      expect(skills.find(skill => skill.name === 'path-triggered')?.paths).toEqual(['src/**'])
+      expect(skills.find(skill => skill.name === 'bad')?.frontmatterErrors).toEqual([
+        'Invalid frontmatter line 1: name bad',
+      ])
+      expect(skills.find(skill => skill.name === 'single')).toMatchObject({
+        kind: 'file',
+        deleteIsDirectory: false,
+      })
+    } finally {
+      await db.delete()
+    }
+  })
+
+  it('imports and deletes single Skill zip files', async () => {
+    const db = testDb('skill-management-import')
+    try {
+      const workspace = createIndexedDbWorkspaceAdapter({ db })
+      const rootResult = await importBrowserSkillZip({
+        workspace,
+        cwd: workspace.cwd(),
+        file: zipBlob('root.zip', [
+          { name: 'SKILL.md', content: '---\nname: root-skill\ndescription: Root skill\n---\nRoot body.\n' },
+          { name: 'references/guide.md', content: '# Guide\n' },
+        ]),
+      })
+      expect(rootResult.skill).toMatchObject({
+        name: 'root-skill',
+        kind: 'directory',
+        deleteIsDirectory: true,
+      })
+      await expect(workspace.readTextWithMetadata('.claude/skills/root-skill/references/guide.md'))
+        .resolves.toMatchObject({ exists: true, content: '# Guide\n' })
+
+      const nestedResult = await importBrowserSkillZip({
+        workspace,
+        cwd: workspace.cwd(),
+        file: zipBlob('nested.zip', [
+          { name: 'packed/SKILL.md', content: '---\nname: nested-skill\ndescription: Nested skill\n---\nNested body.\n' },
+          { name: 'packed/scripts/run.ts', content: 'export const ok = true\n' },
+        ]),
+      })
+      expect(nestedResult.skill.name).toBe('nested-skill')
+      await expect(workspace.readTextWithMetadata('.claude/skills/nested-skill/scripts/run.ts'))
+        .resolves.toMatchObject({ exists: true })
+
+      await workspace.deleteFile!(nestedResult.skill.deletePath, { recursive: nestedResult.skill.deleteIsDirectory })
+      await expect(listBrowserWorkspaceSkills({ workspace, cwd: workspace.cwd() }))
+        .resolves.not.toEqual(expect.arrayContaining([
+          expect.objectContaining({ name: 'nested-skill' }),
+        ]))
+    } finally {
+      await db.delete()
+    }
+  })
+
+  it('rejects invalid Skill zip imports with clear errors', async () => {
+    const db = testDb('skill-management-invalid-import')
+    try {
+      const workspace = createIndexedDbWorkspaceAdapter({ db })
+      await expect(importBrowserSkillZip({
+        workspace,
+        cwd: workspace.cwd(),
+        file: zipBlob('missing.zip', [{ name: 'README.md', content: '# Missing\n' }]),
+      })).rejects.toThrow(/missing SKILL\.md/)
+      await expect(importBrowserSkillZip({
+        workspace,
+        cwd: workspace.cwd(),
+        file: zipBlob('multi.zip', [
+          { name: 'a/SKILL.md', content: '---\nname: a\n---\n' },
+          { name: 'b/SKILL.md', content: '---\nname: b\n---\n' },
+        ]),
+      })).rejects.toThrow(/exactly one Skill/)
+      await expect(importBrowserSkillZip({
+        workspace,
+        cwd: workspace.cwd(),
+        file: zipBlob('unsafe.zip', [{ name: '../SKILL.md', content: '---\nname: unsafe\n---\n' }]),
+      })).rejects.toThrow(/Unsafe Skill zip path/)
+      await expect(importBrowserSkillZip({
+        workspace,
+        cwd: workspace.cwd(),
+        file: zipBlob('binary.zip', [
+          { name: 'SKILL.md', content: '---\nname: binary\n---\n' },
+          { name: 'assets/logo.png', content: 'not a png' },
+        ]),
+      })).rejects.toThrow(/Unsupported Skill zip file type/)
+
+      await importBrowserSkillZip({
+        workspace,
+        cwd: workspace.cwd(),
+        file: zipBlob('duplicate.zip', [{ name: 'SKILL.md', content: '---\nname: duplicate\n---\n' }]),
+      })
+      await expect(importBrowserSkillZip({
+        workspace,
+        cwd: workspace.cwd(),
+        file: zipBlob('duplicate.zip', [{ name: 'SKILL.md', content: '---\nname: duplicate\n---\nChanged.\n' }]),
+      })).rejects.toThrow(/Skill already exists/)
+      await expect(importBrowserSkillZip({
+        workspace,
+        cwd: workspace.cwd(),
+        file: zipBlob('duplicate.zip', [{ name: 'SKILL.md', content: '---\nname: duplicate\n---\nChanged.\n' }]),
+        overwrite: true,
+      })).resolves.toMatchObject({ overwritten: true })
+      await expect(workspace.readTextWithMetadata('.claude/skills/duplicate/SKILL.md'))
+        .resolves.toMatchObject({ content: '---\nname: duplicate\n---\nChanged.\n' })
+    } finally {
+      await db.delete()
+    }
+  })
+
+  it('refreshes current session skills on demand', async () => {
+    const db = testDb('skill-session-refresh')
+    try {
+      const workspace = createIndexedDbWorkspaceAdapter({ db })
+      await workspace.importTextFiles({
+        '.claude/skills/old/SKILL.md': '---\nname: old\ndescription: Old skill\n---\nOld body.\n',
+      })
+      const model: ModelAdapter = {
+        async *stream() {
+          yield* browserStreamEvents([
+            { type: 'message_start', messageId: 'done' },
+            { type: 'text_delta', text: 'ok' },
+            { type: 'message_stop', stopReason: 'stop' },
+          ])
+        },
+      }
+      const runtime = await createClaudeCodeAgentRuntime({
+        adapters: {
+          model,
+          workspace,
+          permissions: browserAutoPermission(),
+          storage: createIndexedDbStorageAdapter({ db }),
+          skills: createBrowserSkillProvider(),
+          mcp: createProxyMcpAdapter(),
+        },
+      })
+      const session = await runtime.createSession({ cwd: workspace.cwd(), sessionId: 'refresh' })
+      const before = await collectBrowserEvents(session.send('before'))
+      expect(before[0]).toMatchObject({
+        type: 'session_init',
+        skills: [expect.objectContaining({ name: 'old' })],
+      })
+
+      await workspace.writeTextAtomic('.claude/skills/new/SKILL.md', [
+        '---',
+        'name: new',
+        'description: New skill',
+        '---',
+        'New body.',
+      ].join('\n'), { createDirs: true })
+      await session.refreshSkills()
+      const after = await collectBrowserEvents(session.send('after'))
+      expect(after[0]).toMatchObject({
+        type: 'session_init',
+        skills: expect.arrayContaining([
+          expect.objectContaining({ name: 'old' }),
+          expect.objectContaining({ name: 'new' }),
+        ]),
+      })
+      await session.dispose()
+      await runtime.dispose()
+    } finally {
+      await db.delete()
+    }
+  })
 })
 
 function testDb(name: string): ClaudeWebDatabase {
@@ -370,6 +591,10 @@ function createMinimalDocxBytes(text: string): Uint8Array {
       ].join(''),
     },
   ])
+}
+
+function zipBlob(name: string, files: Array<{ name: string; content: string }>): Blob & { name: string } {
+  return Object.assign(new Blob([createZipBytes(files)], { type: 'application/zip' }), { name })
 }
 
 function createZipBytes(files: Array<{ name: string; content: string }>): Uint8Array {
