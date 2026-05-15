@@ -1,6 +1,6 @@
 import { Input } from 'antd';
+import { MonacoEditor } from '@shenbi/expression-dialog';
 import Modal from './Modal';
-import MonacoEditor from './MonacoEditor';
 import type { CodeEditorProps } from './types';
 
 export default function CodeEditor({

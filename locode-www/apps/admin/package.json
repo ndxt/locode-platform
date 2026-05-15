@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@ant-design/icons": "^6.1.0",
+    "@shenbi/expression-dialog": "workspace:*",
     "@stomp/stompjs": "^7.3.0",
     "antd": "^6.3.0",
     "axios": "^1.13.2",
@@ -20,7 +21,6 @@
     "dayjs": "^1.11.19",
     "js-base64": "^3.7.8",
     "lodash": "^4.17.21",
-    "monaco-editor": "^0.38.0",
     "qs": "^6.14.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
