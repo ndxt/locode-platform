@@ -60,6 +60,11 @@ export function App() {
     onLogout: previewShellProps.onLogout,
     onCreateProject: previewShellProps.onCreateProject,
     backendApplications: previewShellProps.backendApplications,
+    locodeDatabaseHost: {
+      ...(projectBootstrap.projectId ? { applicationId: projectBootstrap.projectId } : {}),
+      ...(previewShellProps.resolvedTopUnit ? { topUnit: previewShellProps.resolvedTopUnit } : {}),
+      ...(auth.state.user?.userCode ? { userCode: auth.state.user.userCode } : {}),
+    },
     documentsUrl: resolveDocumentsUrl(),
   } satisfies React.ComponentProps<typeof PreviewShellApp>;
 

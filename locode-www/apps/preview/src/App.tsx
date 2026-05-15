@@ -13,6 +13,10 @@ import {
 } from '@shenbi/editor-core';
 import type { GatewayExecutor } from '@shenbi/engine';
 import {
+  EXPRESSION_DIALOG_HOST_COMMAND_IDS,
+  setExpressionCalculateHostCommandExecutor,
+} from '@shenbi/expression-dialog';
+import {
   AppShell,
   createWorkspacePersistenceService,
   LocalWorkspacePersistenceAdapter,
@@ -80,6 +84,7 @@ import type { LocodeApplicationListItem } from '../../locode-shell/src/locode/ap
 import { getAccessToken, LocodeApiClient } from '../../locode-shell/src/locode/client';
 import {
   createLocodeDatabaseResourceApi,
+  type LocodeExpressionCalculateInput,
   type LocodeDatabaseResourceApi,
 } from '../../locode-shell/src/locode/database-resources';
 import {
@@ -1048,10 +1053,19 @@ export function PreviewShellApp({
           : executeBaseCommand('file.saveSchema', payload),
       'shell.ensureCurrentTab': workspaceState.ensureCurrentShellTab,
       'workspace.resetDocument': handleResetWorkspace,
+      [EXPRESSION_DIALOG_HOST_COMMAND_IDS.calculate]: (payload) =>
+        locodeDatabaseApi?.calculateExpression(payload as LocodeExpressionCalculateInput),
       ...locodeDatabaseCommandHandlers,
       ...locodeFlowCommandHandlers,
     },
   });
+
+  useEffect(() => {
+    setExpressionCalculateHostCommandExecutor(executeAppCommand);
+    return () => {
+      setExpressionCalculateHostCommandExecutor(undefined);
+    };
+  }, [executeAppCommand]);
 
   const pluginContext = usePluginContext({
     schema: activeSchema,

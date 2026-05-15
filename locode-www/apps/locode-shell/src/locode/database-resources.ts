@@ -950,6 +950,17 @@ export interface SyncLocodeDatabaseMetadataInput {
   tableNames: string[];
 }
 
+export interface LocodeExpressionCalculateVariable {
+  key?: string;
+  name?: string;
+  value?: string;
+}
+
+export interface LocodeExpressionCalculateInput {
+  value: string;
+  variables: LocodeExpressionCalculateVariable[];
+}
+
 export interface LocodeDatabaseResourceApi {
   listResources: (input: { applicationId: string }) => Promise<DatabaseResourceSummary[]>;
   listAllResources: (input: { topUnit: string }) => Promise<DatabaseResourceSummary[]>;
@@ -968,6 +979,7 @@ export interface LocodeDatabaseResourceApi {
   unbindResource: (input: { applicationId: string; resourceId: string }) => Promise<void>;
   deleteResource: (input: { resourceId: string }) => Promise<void>;
   readTableData: (input: DatabaseTableDataReadInput) => Promise<DatabaseTableDataReadResult>;
+  calculateExpression: (input: LocodeExpressionCalculateInput) => Promise<string | undefined>;
   syncTables: (input: SyncLocodeDatabaseMetadataInput) => Promise<void>;
   readPhysicalSchema: (
     resource: DatabaseResourceSummary,
@@ -1270,6 +1282,31 @@ export async function readLocodeDatabaseTableData(
     pageSize: (pageDesc && pickNumber(pageDesc, ['pageSize'])) ?? pageSize,
     ...(total !== undefined ? { total } : {}),
   };
+}
+
+export async function calculateLocodeExpression(
+  client: LocodeApiClient,
+  input: LocodeExpressionCalculateInput,
+): Promise<string | undefined> {
+  const params = Array.isArray(input.variables)
+    ? input.variables.reduce<Record<string, string>>((data, item) => {
+        const key = String(item.key ?? item.name ?? '').trim();
+        if (key) {
+          data[key] = String(item.value ?? '');
+        }
+        return data;
+      }, {})
+    : {};
+
+  const result = await client.request<unknown>('/res/check/testFormula', {
+    method: 'POST',
+    body: {
+      formula: input.value,
+      params,
+    },
+  });
+
+  return `计算结果：${result ?? '暂无结果'}`;
 }
 
 export async function syncLocodeDatabaseMetadataTables(
@@ -1711,6 +1748,7 @@ export function createLocodeDatabaseResourceApi(
     unbindResource: (input) => unbindLocodeDatabaseResource(client, input),
     deleteResource: (input) => deleteLocodeDatabaseResource(client, input),
     readTableData: (input) => readLocodeDatabaseTableData(client, input),
+    calculateExpression: (input) => calculateLocodeExpression(client, input),
     syncTables: (input) => syncLocodeDatabaseMetadataTables(client, input),
     readPhysicalSchema: (resource, options) =>
       readLocodeDatabasePhysicalSchema(client, resource, options),

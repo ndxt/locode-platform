@@ -4,7 +4,12 @@ export { MonacoEditor } from './MonacoEditor';
 export { ExpressionMonacoEditor } from './ExpressionMonacoEditor';
 export { ExpressionDialog } from './ExpressionDialog';
 export { expressionFunctionGroups } from './expression-functions';
-export { setExpressionCalculateService, defaultExpressionCalculate } from './calculate-service';
+export {
+  EXPRESSION_DIALOG_HOST_COMMAND_IDS,
+  setExpressionCalculateHostCommandExecutor,
+  setExpressionCalculateService,
+  defaultExpressionCalculate,
+} from './calculate-service';
 export type {
   ExpressionCustomFunctionGroup,
   ExpressionDialogCalculatePayload,

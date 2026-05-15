@@ -32,6 +32,7 @@
     "@shenbi/editor-plugin-permission": "workspace:*",
     "@shenbi/editor-plugin-shadow-docs-viewer": "workspace:*",
     "@shenbi/engine": "workspace:*",
+    "@shenbi/expression-dialog": "workspace:*",
     "@shenbi/i18n": "workspace:*",
     "@shenbi/schema": "workspace:*",
     "antd": "^6.3.0",

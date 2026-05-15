@@ -1,12 +1,17 @@
 import type { ExpressionDialogCalculatePayload, ExpressionDialogCalculateResult } from './types';
 
-const DEFAULT_FORMULA_API_PATH = '/apis/res/check/testFormula';
+export const EXPRESSION_DIALOG_HOST_COMMAND_IDS = {
+  calculate: 'locode.expression.calculate',
+} as const;
 
 type CalculateExecutor = (
   payload: ExpressionDialogCalculatePayload,
 ) => ExpressionDialogCalculateResult | Promise<ExpressionDialogCalculateResult>;
 
+type HostCommandExecutor = (commandId: string, payload?: unknown) => unknown | Promise<unknown>;
+
 let executor: CalculateExecutor | undefined;
+let hostCommandExecutor: HostCommandExecutor | undefined;
 
 export function setExpressionCalculateService(fn: CalculateExecutor | undefined): void {
   executor = fn;
@@ -16,29 +21,20 @@ export function getExpressionCalculateService(): CalculateExecutor | undefined {
   return executor;
 }
 
+export function setExpressionCalculateHostCommandExecutor(
+  fn: HostCommandExecutor | undefined,
+): void {
+  hostCommandExecutor = fn;
+}
+
 export async function defaultExpressionCalculate(
   payload: ExpressionDialogCalculatePayload,
 ): Promise<ExpressionDialogCalculateResult> {
-  const { value, variables } = payload;
-  const params = Array.isArray(variables)
-    ? variables.reduce<Record<string, string>>((data, item) => {
-        const key = String(item.key ?? item.name ?? '').trim();
-        if (key) {
-          data[key] = String(item.value ?? '');
-        }
-        return data;
-      }, {})
-    : {};
-
-  const response = await fetch(DEFAULT_FORMULA_API_PATH, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ formula: value, params }),
-  });
-
-  const result = (await response.json()) as { code?: number; data?: unknown };
-  return result?.code === 0
-    ? `计算结果：${result.data ?? '暂无结果'}`
-    : undefined;
+  if (!hostCommandExecutor) {
+    return undefined;
+  }
+  return (await hostCommandExecutor(
+    EXPRESSION_DIALOG_HOST_COMMAND_IDS.calculate,
+    payload,
+  )) as ExpressionDialogCalculateResult;
 }
