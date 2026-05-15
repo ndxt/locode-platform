@@ -112,7 +112,7 @@ export default function SetFieldList({ formData }: SetFieldListProps) {
 
   return (
     <>
-      <div style={{ marginBottom: 10 }}>
+      <div style={{ marginBottom: 10, display: 'flex' }}>
         <Space.Compact>
           <Button className="green" size="small" onClick={() => add(1)}>
             新建
@@ -128,7 +128,7 @@ export default function SetFieldList({ formData }: SetFieldListProps) {
           </Dropdown>
         </Space.Compact>
         <Modal title="从SQL导入字段" width={800} submit={addFromSql} close={handleClose}>
-          <Button key="trigger" className="orange" size="small" style={{ marginLeft: 10 }}>
+          <Button key="trigger" className="orange" size="small" style={{ marginLeft: 5 }}>
             从SQL导入字段
           </Button>
           <MonacoEditor value={sqlValue} language="sql" onChange={setSqlValue} />

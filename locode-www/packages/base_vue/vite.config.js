@@ -25,20 +25,20 @@ export default defineConfig(({ mode }) => ({
     port: 8888,
     strictPort: false,
     proxy: {
-      '/apis/ws/info': {
-        target: 'http://192.168.133.23:8080', // 杨
-        ws: true,
-        changeOrigin: true,
-        rewrite: (path) => path.replace('/apis/ws/info', '/apis/ws'),
-      },
-      '/apis/ws': {
-        target: 'http://192.168.133.23:8080', // 杨
-        ws: true,
-        changeOrigin: true,
-      },
+      // '/apis/ws/info': {
+      //   target: 'http://192.168.133.23:8080', // 杨
+      //   ws: true,
+      //   changeOrigin: true,
+      //   rewrite: (path) => path.replace('/apis/ws/info', '/apis/ws'),
+      // },
+      // '/apis/ws': {
+      //   target: 'http://192.168.133.23:8080', // 杨
+      //   ws: true,
+      //   changeOrigin: true,
+      // },
       '/apis': {
-        // target: 'http://192.168.134.250:31175',
-        target: 'http://192.168.133.23:8080', // 杨
+        target: 'http://192.168.134.250:30659',
+        // target: 'http://192.168.133.23:8080', // 杨
         changeOrigin: true,
       },
       '/locode/api': {

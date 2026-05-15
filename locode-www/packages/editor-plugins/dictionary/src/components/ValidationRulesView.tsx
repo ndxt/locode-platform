@@ -612,15 +612,6 @@ export function ValidationRulesView() {
                     >
                       {ruleDraft!.expression || '请输入脚本'}
                     </button>
-                    <Button
-                      size="small"
-                      type="primary"
-                      ghost
-                      icon={<Pencil size={13} />}
-                      onClick={() => setExpressionDialogOpen(true)}
-                    >
-                      编辑脚本
-                    </Button>
                   </div>
                 ) : (
                   <pre>{activeRule.expression}</pre>
@@ -714,6 +705,7 @@ export function ValidationRulesView() {
         open={expressionDialogOpen && isEditing && Boolean(ruleDraft)}
         value={ruleDraft?.expression ?? ''}
         variables={ruleDraft?.params ?? []}
+        variableValueEditable
         onCancel={() => setExpressionDialogOpen(false)}
         onConfirm={(expression) => {
           updateRuleDraft({ expression });

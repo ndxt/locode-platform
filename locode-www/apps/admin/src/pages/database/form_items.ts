@@ -43,7 +43,7 @@ export const setDatabaseItems = (changeType: (value: unknown) => void): FormItem
     label: 'URL',
     type: 'Input',
     validate: true,
-    attrs: { className: 'full-width', labelCol: { span: 2 } },
+    attrs: { className: 'full-width', labelCol: { span: 3 } },
   },
   { key: 'username', label: '用户', type: 'Input' },
   { key: 'password', label: '密码', type: 'InputPassword' },
@@ -51,7 +51,7 @@ export const setDatabaseItems = (changeType: (value: unknown) => void): FormItem
     key: 'serviceDesc',
     label: '描述',
     type: 'Textarea',
-    attrs: { className: 'full-width', labelCol: { span: 2 } },
+    attrs: { className: 'full-width', labelCol: { span: 3 } },
     property: { rows: 3 },
   },
 ];

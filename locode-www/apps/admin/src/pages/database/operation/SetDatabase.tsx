@@ -115,7 +115,7 @@ export default function SetDatabase({ row, onOk }: SetDatabaseProps) {
         className="inline_form"
         items={setDatabaseItems(changeType)}
         data={formData}
-        labelCol={{ span: 5 }}
+        labelCol={{ span: 6 }}
         onChange={setFormData}
       >
         <Input

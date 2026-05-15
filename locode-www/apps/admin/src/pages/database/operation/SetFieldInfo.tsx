@@ -13,6 +13,47 @@ import type {
 } from '../types';
 import SetExpression from './SetExpression';
 
+function isMetadataRecord(value: unknown): value is MetadataRecord {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+
+function parseMetadataRecord(value: unknown): MetadataRecord {
+  if (!value) return {};
+  if (isMetadataRecord(value)) return { ...value };
+  if (typeof value !== 'string') return {};
+
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    return isMetadataRecord(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function buildEmptyRuleParams(ruleParamDesc: unknown): MetadataRecord {
+  const params = parseMetadataRecord(ruleParamDesc);
+  return Object.keys(params).reduce((result, key) => {
+    result[key] = '';
+    return result;
+  }, {} as MetadataRecord);
+}
+
+function appendRuleParamValues(data: MetadataRecord): MetadataRecord {
+  const checkRuleParams = parseMetadataRecord(data.checkRuleParams);
+  if (!Object.keys(checkRuleParams).length) return { ...data, checkRuleParams };
+
+  const nextData: MetadataRecord = { ...data, checkRuleParams };
+  Object.keys(checkRuleParams).forEach((key) => {
+    nextData[key] = checkRuleParams[key];
+  });
+  return nextData;
+}
+
+function getRuleOption(option: unknown): MetadataRecord {
+  const selectedOption = Array.isArray(option) ? option[0] : option;
+  return isMetadataRecord(selectedOption) ? selectedOption : {};
+}
+
 export default function SetFieldInfo({
   parent,
   row,
@@ -24,7 +65,7 @@ export default function SetFieldInfo({
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState<MetadataRecord>({});
   const ruleParamsItems = useMemo(() => {
-    const params = (formData.checkRuleParams ?? {}) as MetadataRecord;
+    const params = parseMetadataRecord(formData.checkRuleParams);
     return Object.keys(params).map((key) => ({
       key,
       label: key,
@@ -32,29 +73,37 @@ export default function SetFieldInfo({
     }));
   }, [formData]);
 
-  const onRuleChange = (_value: unknown, option: MetadataRecord = {}): void => {
-    let ruleParamDesc = option.ruleParamDesc;
-    if (typeof ruleParamDesc === 'string') {
-      ruleParamDesc = JSON.parse(ruleParamDesc);
-    }
-    const checkRuleParams = Object.keys((ruleParamDesc ?? {}) as MetadataRecord).reduce(
-      (result, key) => {
-        result[key] = '';
-        return result;
-      },
-      {} as MetadataRecord,
-    );
-    setFormData((prev) => ({ ...prev, checkRuleParams }));
+  const onRuleChange = (...args: unknown[]): void => {
+    const [nextFormData, selectedValue, selectedOption] = args;
+    const ruleOption = getRuleOption(selectedOption ?? selectedValue);
+    const checkRuleParams = buildEmptyRuleParams(ruleOption.ruleParamDesc);
+
+    setFormData((prev) => {
+      const prevRuleParams = parseMetadataRecord(prev.checkRuleParams);
+      const baseData: MetadataRecord = isMetadataRecord(nextFormData)
+        ? { ...prev, ...nextFormData }
+        : { ...prev, checkRuleId: nextFormData };
+
+      Object.keys(prevRuleParams).forEach((key) => {
+        delete baseData[key];
+      });
+      Object.keys(checkRuleParams).forEach((key) => {
+        baseData[key] = checkRuleParams[key];
+      });
+
+      return { ...baseData, checkRuleParams };
+    });
   };
 
   const submit = async (): Promise<boolean> => {
-    await formRef.current?.validate();
-    const nextData = { ...formData };
-    const checkRuleParams = (nextData.checkRuleParams ?? {}) as MetadataRecord;
+    const values = (await formRef.current?.validate()) ?? {};
+    const nextData = { ...formData, ...values };
+    const checkRuleParams = parseMetadataRecord(nextData.checkRuleParams);
     Object.keys(checkRuleParams).forEach((key) => {
       checkRuleParams[key] = nextData[key];
       delete nextData[key];
     });
+    nextData.checkRuleParams = checkRuleParams;
 
     setLoading(true);
     const response = useBatch
@@ -89,13 +138,13 @@ export default function SetFieldInfo({
     if (row) {
       Object.assign(nextData, row);
     }
-    setFormData(nextData);
+    setFormData(appendRuleParamValues(nextData));
     read();
   };
 
   const handleClose = (): void => {
-  formRef.current?.reset();
-  setLoading(false);
+    formRef.current?.reset();
+    setLoading(false);
   };
 
   return (
@@ -161,6 +210,7 @@ function AutoCreateRuleContent({ formData, onChange }: FieldInfoSlotProps) {
           { value: 'A', label: '总是生成' },
         ]}
         onChange={(value) => onChange({ ...formData, autoCreateCondition: value })}
+        style={{ minWidth: 'auto' }}
       />
     </Space.Compact>
   );
