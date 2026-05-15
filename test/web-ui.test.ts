@@ -228,6 +228,7 @@ describe('web-ui components', () => {
     }))
 
     expect(chat).toContain('Conversation')
+    expect(chat).toContain('openai/gpt-test')
     expect(files).toContain('Files')
     expect(skills).toContain('reviewer')
     expect(skills).toContain('frontmatter error')

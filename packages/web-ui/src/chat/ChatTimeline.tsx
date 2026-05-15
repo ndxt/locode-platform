@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import {
   AlertTriangle,
+  ArrowDown,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -62,6 +63,8 @@ export function ChatTimeline({
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const followTailRef = useRef(true)
   const scrollFrameRef = useRef<number | undefined>(undefined)
+  const [nearBottom, setNearBottom] = useState(true)
+  const [canScrollToBottom, setCanScrollToBottom] = useState(false)
   const renderItems = useMemo(() => items.filter(item => !isEmptyTimelineItem(item)), [items])
   const blocks = useMemo(() => buildTimelineBlocks(renderItems), [renderItems])
   const rowCount = blocks.length + (running ? 1 : 0)
@@ -89,58 +92,81 @@ export function ChatTimeline({
       scrollFrameRef.current = undefined
       if (!followTailRef.current) return
       virtualizer.scrollToIndex(rowCount - 1, { align: 'end' })
+      setNearBottom(true)
     })
   }, [blocks, rowCount, running, virtualizer])
 
   function syncFollowTail() {
     const scrollElement = scrollRef.current
     if (!scrollElement) return
-    followTailRef.current = isNearBottom(
+    const nextNearBottom = isNearBottom(
       scrollElement.scrollHeight,
       scrollElement.scrollTop,
       scrollElement.clientHeight,
     )
+    followTailRef.current = nextNearBottom
+    setNearBottom(nextNearBottom)
+    setCanScrollToBottom(scrollElement.scrollHeight > scrollElement.clientHeight + FOLLOW_TAIL_THRESHOLD_PX)
+  }
+
+  function scrollToBottom() {
+    if (rowCount === 0) return
+    followTailRef.current = true
+    setNearBottom(true)
+    cancelScheduledScroll(scrollFrameRef)
+    scrollFrameRef.current = window.requestAnimationFrame(() => {
+      scrollFrameRef.current = undefined
+      virtualizer.scrollToIndex(rowCount - 1, { align: 'end' })
+    })
   }
 
   return (
-    <div className="chat-timeline" ref={scrollRef} onScroll={syncFollowTail}>
-      {blocks.length === 0 && (
-        <div className="empty-chat">
-          <MessageSquare size={20} />
-          <span>Start a workspace conversation</span>
-        </div>
-      )}
-      {rowCount > 0 && (
-        <div
-          className="virtual-timeline"
-          style={{ height: `${virtualizer.getTotalSize()}px` }}
-        >
-          {virtualizer.getVirtualItems().map(virtualRow => {
-            const block = blocks[virtualRow.index]
-            return (
-              <div
-                className="virtual-timeline-row"
-                data-index={virtualRow.index}
-                key={virtualRow.key}
-                ref={virtualizer.measureElement}
-                style={{ transform: `translateY(${virtualRow.start}px)` }}
-              >
-                {block
-                  ? block.type === 'tool_group'
-                    ? <ToolGroupCard items={block.items} onOpenFile={onOpenFile} />
-                    : (
-                        <TimelineItemView
-                          item={block.item}
-                          pendingPermission={pendingPermission}
-                          onResolvePermission={onResolvePermission}
-                          onOpenFile={onOpenFile}
-                        />
-                      )
-                  : <RunningIndicator startedAt={runStartedAt} />}
-              </div>
-            )
-          })}
-        </div>
+    <div className="chat-timeline-shell">
+      <div className="chat-timeline" ref={scrollRef} onScroll={syncFollowTail}>
+        {blocks.length === 0 && (
+          <div className="empty-chat">
+            <MessageSquare size={20} />
+            <span>Start a workspace conversation</span>
+          </div>
+        )}
+        {rowCount > 0 && (
+          <div
+            className="virtual-timeline"
+            style={{ height: `${virtualizer.getTotalSize()}px` }}
+          >
+            {virtualizer.getVirtualItems().map(virtualRow => {
+              const block = blocks[virtualRow.index]
+              return (
+                <div
+                  className="virtual-timeline-row"
+                  data-index={virtualRow.index}
+                  key={virtualRow.key}
+                  ref={virtualizer.measureElement}
+                  style={{ transform: `translateY(${virtualRow.start}px)` }}
+                >
+                  {block
+                    ? block.type === 'tool_group'
+                      ? <ToolGroupCard items={block.items} onOpenFile={onOpenFile} />
+                      : (
+                          <TimelineItemView
+                            item={block.item}
+                            pendingPermission={pendingPermission}
+                            onResolvePermission={onResolvePermission}
+                            onOpenFile={onOpenFile}
+                          />
+                        )
+                    : <RunningIndicator startedAt={runStartedAt} />}
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+      {rowCount > 0 && canScrollToBottom && !nearBottom && (
+        <button className="scroll-to-bottom-button" type="button" onClick={scrollToBottom}>
+          <ArrowDown size={15} />
+          <span>Scroll to bottom</span>
+        </button>
       )}
     </div>
   )
