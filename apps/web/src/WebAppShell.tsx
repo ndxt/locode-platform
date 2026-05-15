@@ -42,6 +42,7 @@ import {
   type CommandMatch,
   type CommandSuggestion,
   type EditorTab,
+  type FileOpenOptions,
   type FileNode,
   type InstructionFileStatus,
   type ModelOptions,
@@ -91,6 +92,11 @@ interface EditorBuffer {
   lineEndings: 'LF' | 'CRLF'
 }
 
+interface FileRevealRequest {
+  path: string
+  token: number
+}
+
 const AGENTS_FILE_PATH = '/workspace/.claude/AGENTS.md'
 
 export function WebAppShell() {
@@ -103,7 +109,7 @@ export function WebAppShell() {
   const [attachmentHistory, setAttachmentHistory] = useState<WebAttachmentRecord[]>([])
   const [openTabs, setOpenTabs] = useState<EditorTab[]>(() => readStoredTabs())
   const [activeTabPath, setActiveTabPath] = useState<string | undefined>(() => readStoredActivePath())
-  const [fileRevealToken, setFileRevealToken] = useState(0)
+  const [fileRevealRequest, setFileRevealRequest] = useState<FileRevealRequest>()
   const [tabContextMenu, setTabContextMenu] = useState<{ path: string; x: number; y: number }>()
   const [tabsOverflowOpen, setTabsOverflowOpen] = useState(false)
   const [editorBuffers, setEditorBuffers] = useState<Record<string, EditorBuffer>>({})
@@ -258,7 +264,7 @@ export function WebAppShell() {
   const openFile = useCallback(async (
     path: string,
     nextHost = host,
-    options: { reload?: boolean; activate?: boolean; pinned?: boolean } = {},
+    options: FileOpenOptions = {},
   ): Promise<boolean> => {
     if (!nextHost) return false
     const loaded = await loadEditorFile(nextHost, path)
@@ -278,7 +284,12 @@ export function WebAppShell() {
     })
     if (options.activate !== false) {
       setActiveTabPath(loaded.path)
-      setFileRevealToken(token => token + 1)
+      if (options.revealInFileTree) {
+        setFileRevealRequest(current => ({
+          path: loaded.path,
+          token: (current?.token ?? 0) + 1,
+        }))
+      }
     }
     return true
   }, [host])
@@ -915,12 +926,12 @@ export function WebAppShell() {
       setAttachments([])
       for await (const event of host.session.send(input)) {
         useAppStore.getState().addRuntimeEvent(event)
-        if (event.type === 'file_read') await openFile(event.filePath)
+        if (event.type === 'file_read') await openFile(event.filePath, host, { revealInFileTree: true })
         if (event.type === 'file_edit_applied' || event.type === 'file_write_applied') {
           await refreshTree()
           if (isInstructionsWorkspacePath(event.filePath)) await refreshInstructions(host)
           if (isSkillWorkspacePath(event.filePath)) await refreshSkillList()
-          await openFile(event.filePath, host, { reload: true })
+          await openFile(event.filePath, host, { reload: true, revealInFileTree: true })
         }
         if (event.type === 'file_delete_applied') {
           await refreshTree()
@@ -1268,7 +1279,8 @@ export function WebAppShell() {
               filter,
               loading,
               selectedFile,
-              revealToken: fileRevealToken,
+              revealFile: fileRevealRequest?.path,
+              revealToken: fileRevealRequest?.token,
               canClear: Boolean(host && workspaceFiles.some(entry => !isClaudeWorkspacePath(entry.path))),
             }}
           />

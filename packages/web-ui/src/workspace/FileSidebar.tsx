@@ -46,6 +46,7 @@ export interface FileSidebarSnapshot {
   filter: string
   loading: boolean
   selectedFile?: string
+  revealFile?: string
   revealToken?: number
   canClear: boolean
 }
@@ -76,6 +77,7 @@ export function FileSidebarView({
   filter,
   loading,
   selectedFile,
+  revealFile,
   revealToken,
   canClear,
   onFilterChange,
@@ -90,6 +92,7 @@ export function FileSidebarView({
   filter: string
   loading: boolean
   selectedFile?: string
+  revealFile?: string
   revealToken?: number
   canClear: boolean
   onFilterChange(value: string): void
@@ -102,6 +105,7 @@ export function FileSidebarView({
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const seenDirectoryPathsRef = useRef<Set<string>>(new Set())
+  const pendingRevealTokenRef = useRef<number | undefined>(undefined)
   const [expandedPaths, setExpandedPaths] = useState<Set<string>>(() => collectDirectoryPaths(tree))
   const deferredFilter = useDeferredValue(filter)
 
@@ -133,8 +137,9 @@ export function FileSidebarView({
   })
 
   useEffect(() => {
-    if (!selectedFile) return
-    const ancestorPaths = collectAncestorDirectoryPathsForFile(tree, selectedFile)
+    if (!revealFile || revealToken === undefined) return
+    pendingRevealTokenRef.current = revealToken
+    const ancestorPaths = collectAncestorDirectoryPathsForFile(tree, revealFile)
     if (ancestorPaths.length === 0) return
     setExpandedPaths(current => {
       let changed = false
@@ -146,14 +151,20 @@ export function FileSidebarView({
       }
       return changed ? next : current
     })
-  }, [revealToken, selectedFile, tree])
+  }, [revealFile, revealToken, tree])
 
   useEffect(() => {
-    if (!selectedFile) return
-    const selectedIndex = rows.findIndex(row => normalizeTreePath(row.node.path) === normalizeTreePath(selectedFile))
-    if (selectedIndex === -1) return
+    if (!revealFile || revealToken === undefined || pendingRevealTokenRef.current !== revealToken) return
+    const selectedIndex = rows.findIndex(row => normalizeTreePath(row.node.path) === normalizeTreePath(revealFile))
+    if (selectedIndex === -1) {
+      const waitingForExpansion = collectAncestorDirectoryPathsForFile(tree, revealFile)
+        .some(path => !expandedPaths.has(path))
+      if (!waitingForExpansion) pendingRevealTokenRef.current = undefined
+      return
+    }
     virtualizer.scrollToIndex(selectedIndex, { align: 'center' })
-  }, [revealToken, rows, selectedFile, virtualizer])
+    pendingRevealTokenRef.current = undefined
+  }, [expandedPaths, revealFile, revealToken, rows, tree, virtualizer])
 
   function toggleDirectory(path: string) {
     setExpandedPaths(current => {

@@ -51,7 +51,7 @@ export function ChatPanel({ snapshot, bus }: { snapshot: ChatSnapshot; bus: WebU
       onSend={() => bus.publish({ type: 'chat.send' })}
       onStop={() => bus.publish({ type: 'chat.stop' })}
       onResolvePermission={(decision, options) => bus.publish({ type: 'permission.resolve', decision, options })}
-      onOpenFile={path => bus.publish({ type: 'file.open', path })}
+      onOpenFile={path => bus.publish({ type: 'file.open', path, options: { revealInFileTree: true } })}
     />
   )
 }

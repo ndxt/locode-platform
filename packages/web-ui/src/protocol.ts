@@ -11,6 +11,13 @@ export interface SubscriptionStore<TSnapshot> {
 
 export type ActivityPane = 'files' | 'skills' | 'instructions'
 
+export interface FileOpenOptions {
+  pinned?: boolean
+  reload?: boolean
+  activate?: boolean
+  revealInFileTree?: boolean
+}
+
 export type WebUiEvent =
   | { type: 'activity.select'; activity: ActivityPane }
   | { type: 'chat.clearSessionHistory' }
@@ -26,7 +33,7 @@ export type WebUiEvent =
   | { type: 'chat.send' }
   | { type: 'chat.stop' }
   | { type: 'permission.resolve'; decision: PermissionDecision; options?: { allowAll?: boolean } }
-  | { type: 'file.open'; path: string; options?: { pinned?: boolean; reload?: boolean; activate?: boolean } }
+  | { type: 'file.open'; path: string; options?: FileOpenOptions }
   | { type: 'file.delete'; path: string }
   | { type: 'workspace.filter.change'; value: string }
   | { type: 'workspace.file.create' }

@@ -29,15 +29,21 @@ describe('web-ui event bus', () => {
     bus.publish({ type: 'chat.send' })
     bus.publish({ type: 'activity.select', activity: 'skills' })
     bus.publish({ type: 'instructions.change', value: 'Always use a workspace Skill.' })
+    bus.publish({ type: 'file.open', path: '/workspace/src/app.ts', options: { revealInFileTree: true } })
     unsubscribe()
     bus.publish({ type: 'chat.stop' })
 
-    expect(listener).toHaveBeenCalledTimes(3)
+    expect(listener).toHaveBeenCalledTimes(4)
     expect(listener).toHaveBeenCalledWith({ type: 'chat.send' } satisfies WebUiEvent)
     expect(listener).toHaveBeenCalledWith({ type: 'activity.select', activity: 'skills' } satisfies WebUiEvent)
     expect(listener).toHaveBeenCalledWith({
       type: 'instructions.change',
       value: 'Always use a workspace Skill.',
+    } satisfies WebUiEvent)
+    expect(listener).toHaveBeenCalledWith({
+      type: 'file.open',
+      path: '/workspace/src/app.ts',
+      options: { revealInFileTree: true },
     } satisfies WebUiEvent)
   })
 })
