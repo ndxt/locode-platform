@@ -3,7 +3,6 @@ package net.locode.platform.dde.engine.bizopt.file;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.CollectionsOpt;
-import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.VariableFormula;
 import com.centit.support.file.FileIOOpt;
 import com.centit.support.file.FileType;
@@ -18,7 +17,6 @@ import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
 import net.locode.platform.file.service.FileManager;
-import net.locode.platform.framework.common.HttpReceiveJSON;
 import net.locode.platform.framework.common.ResponseData;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -78,27 +76,27 @@ public class CheckFileOperation implements BizOperation {
 
         FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, dataOptContext.getOptApiInfo().getApplicationId(), "file");
         if (fileDataSet == null) {
-            return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_NOT_FOUND,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"file"}, dataOptContext.getLocale()));
         }
         String checkType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "checkType", "fileSize");
-        ResponseData responseData = null;
         try {
+            FileCheckResult checkResult;
             switch (checkType) {
                 case "fileSize":
-                    responseData = checkFileSize(bizOptNode, varTrans, fileDataSet, dataOptContext);
+                    checkResult = checkFileSize(bizOptNode, varTrans, fileDataSet, dataOptContext);
                     break;
                 case "xmlSchema":
-                    responseData = checkXMLSchema(bizOptNode, varTrans, fileDataSet, dataOptContext);
+                    checkResult = checkXMLSchema(bizOptNode, varTrans, fileDataSet, dataOptContext);
                     break;
                 case "imageSize":
-                    responseData = checkImageSize(bizOptNode, varTrans, fileDataSet, dataOptContext);
+                    checkResult = checkImageSize(bizOptNode, varTrans, fileDataSet, dataOptContext);
                     break;
                 case "txtTemplate":
-                    responseData = checkTxtTemplate(bizOptNode, varTrans, fileDataSet, dataOptContext);
+                    checkResult = checkTxtTemplate(bizOptNode, varTrans, fileDataSet, dataOptContext);
                     break;
                 case "readability":
-                    responseData = checkReadability(fileDataSet, dataOptContext);
+                    checkResult = checkReadability(fileDataSet, dataOptContext);
                     break;
                 default:
                     logger.error("Unknown check type: {}", checkType);
@@ -106,15 +104,8 @@ public class CheckFileOperation implements BizOperation {
                             ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                             messageSource.getMessage("error.701.unknown_check_type", new String[]{checkType}, dataOptContext.getLocale()));
             }
-
-            if (responseData == null) {
-                return BizOptUtil.createResponseData(0, 1, 500,
-                        messageSource.getMessage("dde.611.unknown_file_check_operation", null, dataOptContext.getLocale()));
-            }
-
-            bizModel.putDataSet(bizOptNode.getId(), responseData);
-            return responseData;
-
+            bizModel.putDataSet(bizOptNode.getId(), checkResult);
+            return checkResult.toResponseData();
         } catch (Exception e) {
             logger.error("Failed to check file: {}", fileDataSet.getFileName(), e);
             return BizOptUtil.createResponseData(0, 1,
@@ -122,101 +113,109 @@ public class CheckFileOperation implements BizOperation {
         }
     }
 
-    private ResponseData checkFileSize(OptNode bizOptNode, BizModelJSONTransform varTrans,
-                                         FileDataSet fileDataSet, DataOptContext dataOptContext) {
+    private FileCheckResult checkFileSize(OptNode bizOptNode, BizModelJSONTransform varTrans,
+                                          FileDataSet fileDataSet, DataOptContext dataOptContext) {
         String fileSizeExpr = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "ruleExpr", null);
         if (fileSizeExpr == null) {
-            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    "ruleExpr parameter is required for fileSize");
+            return FileCheckResult.fail("fileSize", fileDataSet.getFileName(),
+                    "ruleExpr parameter is required for fileSize", null);
         }
-
+        long fileSize = fileDataSet.getFileSize();
+        FileCheckResult.FileSizeDetail detail = new FileCheckResult.FileSizeDetail(fileSize, fileSizeExpr);
         try {
-            Object res = VariableFormula.calculate(fileSizeExpr,
-                    CollectionsOpt.createHashMap("fileSize", fileDataSet.getFileSize()));
-
+            Object res = VariableFormula.calculate(fileSizeExpr, CollectionsOpt.createHashMap("fileSize", fileSize));
             if (BooleanBaseOpt.castObjectToBoolean(res, false)) {
-                return ResponseData.makeSuccessResponse();
+                return FileCheckResult.pass("fileSize", fileDataSet.getFileName(),
+                        messageSource.getMessage("dde.611.file_size_check_passed", null, dataOptContext.getLocale()), detail);
             } else {
-                return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR,
+                return FileCheckResult.fail("fileSize", fileDataSet.getFileName(),
                         messageSource.getMessage("dde.611.file_size_not_match",
-                                new Object[]{fileDataSet.getFileSize(), fileSizeExpr}, dataOptContext.getLocale()));
+                                new Object[]{fileSize, fileSizeExpr}, dataOptContext.getLocale()), detail);
             }
         } catch (Exception e) {
             logger.error("Failed to evaluate file size expression: {}", fileSizeExpr, e);
-            return ResponseData.makeErrorMessage(ResponseData.ERROR_PROCESS_FAILED,
+            return FileCheckResult.fail("fileSize", fileDataSet.getFileName(),
                     messageSource.getMessage("dde.611.rule_expr_calc_failed",
-                            new Object[]{e.getMessage()}, dataOptContext.getLocale()));
+                            new Object[]{e.getMessage()}, dataOptContext.getLocale()), detail);
         }
     }
 
-    private ResponseData checkXMLSchema(OptNode bizOptNode, BizModelJSONTransform varTrans,
-                                        FileDataSet fileDataSet, DataOptContext dataOptContext) {
-        FileDataSet schemaFile = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, dataOptContext.getOptApiInfo().getApplicationId(), "schemaFile");
+    private FileCheckResult checkXMLSchema(OptNode bizOptNode, BizModelJSONTransform varTrans,
+                                           FileDataSet fileDataSet, DataOptContext dataOptContext) {
+        FileDataSet schemaFile = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager,
+                dataOptContext.getOptApiInfo().getApplicationId(), "schemaFile");
         if (schemaFile == null) {
-            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    messageSource.getMessage("error.701.field_is_blank", new String[]{"schemaFile"}, dataOptContext.getLocale()));
+            return FileCheckResult.fail("xmlSchema", fileDataSet.getFileName(),
+                    messageSource.getMessage("error.701.field_is_blank", new String[]{"schemaFile"},
+                            dataOptContext.getLocale()), null);
         }
-
         try (InputStream inputStreamXsd = schemaFile.getFileInputStream()) {
             if (inputStreamXsd == null) {
-                return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                        "Schema file not found: schemaFile");
+                return FileCheckResult.fail("xmlSchema", fileDataSet.getFileName(),
+                        "Schema file not found: schemaFile", null);
             }
             try (InputStream fileInputStream = fileDataSet.getFileInputStream()) {
                 JSONObject jsonObj = XMLSchemaValidationUtil.validate(inputStreamXsd, fileInputStream);
-                return HttpReceiveJSON.valueOf(jsonObj).toResponseData();
+                int code = jsonObj.getIntValue("code", 0);
+                String msg = jsonObj.getString("message");
+                if (code == 0) {
+                    return FileCheckResult.pass("xmlSchema", fileDataSet.getFileName(),
+                            msg != null ? msg : "XML Schema 验证通过", jsonObj);
+                } else {
+                    return FileCheckResult.fail("xmlSchema", fileDataSet.getFileName(),
+                            msg != null ? msg : "XML Schema 验证失败", jsonObj);
+                }
             }
         } catch (Exception e) {
             logger.error("Failed to validate XML schema for file: {}", fileDataSet.getFileName(), e);
-            return ResponseData.makeErrorMessage(ResponseData.ERROR_PROCESS_FAILED,
+            return FileCheckResult.fail("xmlSchema", fileDataSet.getFileName(),
                     messageSource.getMessage("dde.611.xml_schema_validate_failed",
-                            new Object[]{e.getMessage()}, dataOptContext.getLocale()));
+                            new Object[]{e.getMessage()}, dataOptContext.getLocale()), null);
         }
     }
 
-    private ResponseData checkImageSize(OptNode bizOptNode, BizModelJSONTransform varTrans,
-                                         FileDataSet fileDataSet, DataOptContext dataOptContext) {
+    private FileCheckResult checkImageSize(OptNode bizOptNode, BizModelJSONTransform varTrans,
+                                           FileDataSet fileDataSet, DataOptContext dataOptContext) {
         String imageSizeExpr = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "ruleExpr", null);
         if (imageSizeExpr == null) {
-            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    "ruleExpr parameter is required for imageSize");
+            return FileCheckResult.fail("imageSize", fileDataSet.getFileName(),
+                    "ruleExpr parameter is required for imageSize", null);
         }
-
         try (InputStream inputStream = fileDataSet.getFileInputStream()) {
             ImageInfo imageInfo = getImageInfo(inputStream);
             if (imageInfo == null) {
-                return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR,
-                        messageSource.getMessage("dde.611.cannot_read_image_info", null, dataOptContext.getLocale()));
+                return FileCheckResult.fail("imageSize", fileDataSet.getFileName(),
+                        messageSource.getMessage("dde.611.cannot_read_image_info", null, dataOptContext.getLocale()), null);
             }
-
+            FileCheckResult.ImageSizeDetail detail = new FileCheckResult.ImageSizeDetail(
+                    imageInfo.width, imageInfo.height, imageInfo.dpi, imageSizeExpr);
             Object res = VariableFormula.calculate(imageSizeExpr, CollectionsOpt.createHashMap(
                     "width", imageInfo.width, "height", imageInfo.height, "dpi", imageInfo.dpi));
-
             if (BooleanBaseOpt.castObjectToBoolean(res, false)) {
-                return ResponseData.makeSuccessResponse();
+                return FileCheckResult.pass("imageSize", fileDataSet.getFileName(),
+                        messageSource.getMessage("dde.611.image_size_check_passed", null, dataOptContext.getLocale()), detail);
             } else {
-                return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR,
+                return FileCheckResult.fail("imageSize", fileDataSet.getFileName(),
                         messageSource.getMessage("dde.611.image_size_not_match",
                                 new Object[]{imageInfo.width, imageInfo.height, imageInfo.dpi, imageSizeExpr},
-                                dataOptContext.getLocale()));
+                                dataOptContext.getLocale()), detail);
             }
         } catch (Exception e) {
             logger.error("Failed to check image size for file: {}", fileDataSet.getFileName(), e);
-            return ResponseData.makeErrorMessage(ResponseData.ERROR_PROCESS_FAILED,
+            return FileCheckResult.fail("imageSize", fileDataSet.getFileName(),
                     messageSource.getMessage("dde.611.image_size_check_failed",
-                            new Object[]{e.getMessage()}, dataOptContext.getLocale()));
+                            new Object[]{e.getMessage()}, dataOptContext.getLocale()), null);
         }
     }
 
-    private ResponseData checkTxtTemplate(OptNode bizOptNode, BizModelJSONTransform varTrans,
-                                          FileDataSet fileDataSet, DataOptContext dataOptContext) {
+    private FileCheckResult checkTxtTemplate(OptNode bizOptNode, BizModelJSONTransform varTrans,
+                                             FileDataSet fileDataSet, DataOptContext dataOptContext) {
         FileDataSet templateFile = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager,
                 dataOptContext.getOptApiInfo().getApplicationId(), "templateFile");
         if (templateFile == null) {
-            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    messageSource.getMessage("error.701.field_is_blank", new String[]{"templateFile"}, dataOptContext.getLocale()));
+            return FileCheckResult.fail("txtTemplate", fileDataSet.getFileName(),
+                    messageSource.getMessage("error.701.field_is_blank", new String[]{"templateFile"}, dataOptContext.getLocale()), null);
         }
-
         try (InputStream templateStream = templateFile.getFileInputStream();
              InputStream fileStream = fileDataSet.getFileInputStream()) {
             TxtTemplate.CompareResult result = TxtTemplate.compareWithTemplate(
@@ -224,66 +223,53 @@ public class CheckFileOperation implements BizOperation {
                     FileIOOpt.readStringFromInputStream(fileStream)
             );
             if (result.isMatch()) {
-                return ResponseData.makeSuccessResponse(result.getMessage());
+                return FileCheckResult.pass("txtTemplate", fileDataSet.getFileName(), result.getMessage(), result);
             } else {
-                return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR, result.toString());
+                return FileCheckResult.fail("txtTemplate", fileDataSet.getFileName(), result.toString(), result);
             }
         } catch (Exception e) {
             logger.error("Failed to check txt template for file: {}", fileDataSet.getFileName(), e);
-            return ResponseData.makeErrorMessage(ResponseData.ERROR_PROCESS_FAILED,
+            return FileCheckResult.fail("txtTemplate", fileDataSet.getFileName(),
                     messageSource.getMessage("dde.611.txt_template_check_failed",
-                            new Object[]{e.getMessage()}, dataOptContext.getLocale()));
+                            new Object[]{e.getMessage()}, dataOptContext.getLocale()), null);
         }
     }
 
-    private ResponseData checkReadability(FileDataSet fileDataSet, DataOptContext dataOptContext) {
+    private FileCheckResult checkReadability(FileDataSet fileDataSet, DataOptContext dataOptContext) {
         String extName = FileType.getFileExtName(fileDataSet.getFileName());
         try (InputStream inputStream = fileDataSet.getFileInputStream()) {
-            return checkFileReadability(inputStream, extName);
+            return checkFileReadability(inputStream, extName, fileDataSet.getFileName());
         } catch (Exception e) {
             logger.error("Failed to check readability for file: {}", fileDataSet.getFileName(), e);
-            return ResponseData.makeErrorMessage(ResponseData.ERROR_PROCESS_FAILED,
+            return FileCheckResult.fail("readability", fileDataSet.getFileName(),
                     messageSource.getMessage("dde.611.readability_check_failed",
-                            new Object[]{e.getMessage()}, dataOptContext.getLocale()));
+                            new Object[]{e.getMessage()}, dataOptContext.getLocale()), extName);
         }
     }
 
-    private ResponseData checkFileReadability(InputStream inputStream, String extName) throws Exception {
+    private FileCheckResult checkFileReadability(InputStream inputStream, String extName, String fileName) throws Exception {
         byte[] data = readAllBytes(inputStream);
         if (data.length == 0) {
-            return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR, "文件为空");
+            return FileCheckResult.fail("readability", fileName, "文件为空", extName);
         }
         if (extName == null) {
             extName = "";
         }
-        switch (extName.toLowerCase()) {
-            case "pdf":
-                return checkPdfReadability(data);
-            case "jpg":
-            case "jpeg":
-                return checkJpegReadability(data);
-            case "png":
-                return checkPngReadability(data);
-            case "gif":
-                return checkGifReadability(data);
-            case "bmp":
-                return checkBmpReadability(data);
-            case "tiff":
-            case "tif":
-                return checkTiffReadability(data);
-            case "xml":
-                return checkXmlReadability(data);
-            case "ofd":
-                return checkOfdReadability(data);
-            case "doc":
-            case "xls":
-                return checkOleReadability(data);
-            case "docx":
-            case "xlsx":
-                return checkZipOfficeReadability(data);
-            default:
-                return ResponseData.makeSuccessResponse("未知文件类型，基础可读");
-        }
+        String format = extName.toLowerCase();
+        return switch (format) {
+            case "pdf" -> checkPdfReadability(data, fileName);
+            case "jpg", "jpeg" -> checkJpegReadability(data, fileName);
+            case "png" -> checkPngReadability(data, fileName);
+            case "gif" -> checkGifReadability(data, fileName);
+            case "bmp" -> checkBmpReadability(data, fileName);
+            case "tiff", "tif" -> checkTiffReadability(data, fileName);
+            case "xml" -> checkXmlReadability(data, fileName);
+            case "ofd" -> checkOfdReadability(data, fileName);
+            case "doc", "xls" -> checkOleReadability(data, fileName);
+            case "docx", "xlsx" -> checkZipOfficeReadability(data, fileName);
+            default -> FileCheckResult.pass("readability", fileName,
+                    "未知文件类型，基础可读", extName);
+        };
     }
 
     private static byte[] readAllBytes(InputStream is) throws Exception {
@@ -296,107 +282,107 @@ public class CheckFileOperation implements BizOperation {
         return bos.toByteArray();
     }
 
-    private static ResponseData checkPdfReadability(byte[] data) {
+    private static FileCheckResult checkPdfReadability(byte[] data, String fileName) {
         if (data.length < 5) {
-            return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR, "PDF文件过小");
+            return FileCheckResult.fail("readability", fileName, "PDF文件过小", "PDF");
         }
         String header = new String(data, 0, 5);
         if (!"%PDF-".equals(header)) {
-            return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR, "PDF文件头损坏");
+            return FileCheckResult.fail("readability", fileName, "PDF文件头损坏", "PDF");
         }
         int tailStart = Math.max(0, data.length - 1024);
         String tail = new String(data, tailStart, data.length - tailStart);
         if (!tail.contains("%%EOF")) {
-            return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR, "PDF文件结尾标记缺失");
+            return FileCheckResult.fail("readability", fileName, "PDF文件结尾标记缺失", "PDF");
         }
         if (!tail.contains("startxref")) {
-            return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR, "PDF交叉引用表缺失");
+            return FileCheckResult.fail("readability", fileName, "PDF交叉引用表缺失", "PDF");
         }
-        return ResponseData.makeSuccessResponse("PDF文件可正常读取");
+        return FileCheckResult.pass("readability", fileName, "PDF文件可正常读取", "PDF");
     }
 
-    private static ResponseData checkJpegReadability(byte[] data) {
+    private static FileCheckResult checkJpegReadability(byte[] data, String fileName) {
         if (data.length < 4) {
-            return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR, "JPEG文件过小");
+            return FileCheckResult.fail("readability", fileName, "JPEG文件过小", "JPEG");
         }
         if ((data[0] & 0xFF) != 0xFF || (data[1] & 0xFF) != 0xD8 || (data[2] & 0xFF) != 0xFF) {
-            return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR, "JPEG文件头标识损坏");
+            return FileCheckResult.fail("readability", fileName, "JPEG文件头标识损坏", "JPEG");
         }
         if ((data[data.length - 2] & 0xFF) != 0xFF || (data[data.length - 1] & 0xFF) != 0xD9) {
-            return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR, "JPEG文件结尾标识损坏");
+            return FileCheckResult.fail("readability", fileName, "JPEG文件结尾标识损坏", "JPEG");
         }
-        return ResponseData.makeSuccessResponse("JPEG文件可正常读取");
+        return FileCheckResult.pass("readability", fileName, "JPEG文件可正常读取", "JPEG");
     }
 
-    private static ResponseData checkPngReadability(byte[] data) {
+    private static FileCheckResult checkPngReadability(byte[] data, String fileName) {
         if (data.length < 8) {
-            return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR, "PNG文件过小");
+            return FileCheckResult.fail("readability", fileName, "PNG文件过小", "PNG");
         }
         int[] pngMagic = {0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
         for (int i = 0; i < 8; i++) {
             if ((data[i] & 0xFF) != pngMagic[i]) {
-                return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR, "PNG文件头标识损坏");
+                return FileCheckResult.fail("readability", fileName, "PNG文件头标识损坏", "PNG");
             }
         }
         int offset = data.length - 8;
         if (data[offset] != 0x49 || data[offset + 1] != 0x45 || data[offset + 2] != 0x4E || data[offset + 3] != 0x44) {
-            return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR, "PNG文件结尾标识损坏");
+            return FileCheckResult.fail("readability", fileName, "PNG文件结尾标识损坏", "PNG");
         }
-        return ResponseData.makeSuccessResponse("PNG文件可正常读取");
+        return FileCheckResult.pass("readability", fileName, "PNG文件可正常读取", "PNG");
     }
 
-    private static ResponseData checkGifReadability(byte[] data) {
+    private static FileCheckResult checkGifReadability(byte[] data, String fileName) {
         if (data.length < 6) {
-            return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR, "GIF文件过小");
+            return FileCheckResult.fail("readability", fileName, "GIF文件过小", "GIF");
         }
         String header = new String(data, 0, 6);
         if (!"GIF87a".equals(header) && !"GIF89a".equals(header)) {
-            return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR, "GIF文件头标识损坏");
+            return FileCheckResult.fail("readability", fileName, "GIF文件头标识损坏", "GIF");
         }
         if (data[data.length - 1] != 0x3B) {
-            return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR, "GIF文件结尾标识损坏");
+            return FileCheckResult.fail("readability", fileName, "GIF文件结尾标识损坏", "GIF");
         }
-        return ResponseData.makeSuccessResponse("GIF文件可正常读取");
+        return FileCheckResult.pass("readability", fileName, "GIF文件可正常读取", "GIF");
     }
 
-    private static ResponseData checkBmpReadability(byte[] data) {
+    private static FileCheckResult checkBmpReadability(byte[] data, String fileName) {
         if (data.length < 6) {
-            return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR, "BMP文件过小");
+            return FileCheckResult.fail("readability", fileName, "BMP文件过小", "BMP");
         }
         if (data[0] != 0x42 || data[1] != 0x4D) {
-            return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR, "BMP文件头标识损坏");
+            return FileCheckResult.fail("readability", fileName, "BMP文件头标识损坏", "BMP");
         }
         int declaredSize = (data[5] & 0xFF) << 24 | (data[4] & 0xFF) << 16
                 | (data[3] & 0xFF) << 8 | (data[2] & 0xFF);
         if (declaredSize > 0 && declaredSize != data.length) {
-            return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR, "BMP声明大小与实际不符");
+            return FileCheckResult.fail("readability", fileName, "BMP声明大小与实际不符", "BMP");
         }
-        return ResponseData.makeSuccessResponse("BMP文件可正常读取");
+        return FileCheckResult.pass("readability", fileName, "BMP文件可正常读取", "BMP");
     }
 
-    private static ResponseData checkTiffReadability(byte[] data) {
+    private static FileCheckResult checkTiffReadability(byte[] data, String fileName) {
         if (data.length < 4) {
-            return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR, "TIFF文件过小");
+            return FileCheckResult.fail("readability", fileName, "TIFF文件过小", "TIFF");
         }
         boolean le = data[0] == 0x49 && data[1] == 0x49;
         boolean be = data[0] == 0x4D && data[1] == 0x4D;
         if (!le && !be) {
-            return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR, "TIFF文件头标识损坏");
+            return FileCheckResult.fail("readability", fileName, "TIFF文件头标识损坏", "TIFF");
         }
         int magic = le
                 ? (data[3] & 0xFF) << 8 | (data[2] & 0xFF)
                 : (data[2] & 0xFF) << 8 | (data[3] & 0xFF);
         if (magic != 42) {
-            return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR, "TIFF魔数校验失败");
+            return FileCheckResult.fail("readability", fileName, "TIFF魔数校验失败", "TIFF");
         }
-        return ResponseData.makeSuccessResponse("TIFF文件可正常读取");
+        return FileCheckResult.pass("readability", fileName, "TIFF文件可正常读取", "TIFF");
     }
 
-    private static ResponseData checkXmlReadability(byte[] data) {
+    private static FileCheckResult checkXmlReadability(byte[] data, String fileName) {
         try {
             String content = new String(data, StandardCharsets.UTF_8).trim();
             if (!content.startsWith("<")) {
-                return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR, "XML缺少起始标签");
+                return FileCheckResult.fail("readability", fileName, "XML缺少起始标签", "XML");
             }
             DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
             factory.setNamespaceAware(false);
@@ -404,17 +390,16 @@ public class CheckFileOperation implements BizOperation {
             factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
             factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
             factory.newDocumentBuilder().parse(new ByteArrayInputStream(data));
-            return ResponseData.makeSuccessResponse("XML文件可正常解析");
+            return FileCheckResult.pass("readability", fileName, "XML文件可正常解析", "XML");
         } catch (org.xml.sax.SAXParseException e) {
-            return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR,
-                    "XML格式错误(行" + e.getLineNumber() + "): " + e.getMessage());
+            return FileCheckResult.fail("readability", fileName,
+                    "XML格式错误(行" + e.getLineNumber() + "): " + e.getMessage(), "XML");
         } catch (Exception e) {
-            return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR,
-                    "XML解析异常: " + e.getMessage());
+            return FileCheckResult.fail("readability", fileName, "XML解析异常: " + e.getMessage(), "XML");
         }
     }
 
-    private static ResponseData checkOfdReadability(byte[] data) {
+    private static FileCheckResult checkOfdReadability(byte[] data, String fileName) {
         try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(data))) {
             boolean hasEntry = false;
             boolean hasDocRoot = false;
@@ -428,21 +413,20 @@ public class CheckFileOperation implements BizOperation {
                 zis.closeEntry();
             }
             if (!hasEntry) {
-                return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR, "OFD文件为空ZIP包");
+                return FileCheckResult.fail("readability", fileName, "OFD文件为空ZIP包", "OFD");
             }
             if (!hasDocRoot) {
-                return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR, "OFD缺少OFD.xml入口文件");
+                return FileCheckResult.fail("readability", fileName, "OFD缺少OFD.xml入口文件", "OFD");
             }
-            return ResponseData.makeSuccessResponse("OFD文件可正常读取");
+            return FileCheckResult.pass("readability", fileName, "OFD文件可正常读取", "OFD");
         } catch (Exception e) {
-            return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR,
-                    "OFD解析异常: " + e.getMessage());
+            return FileCheckResult.fail("readability", fileName, "OFD解析异常: " + e.getMessage(), "OFD");
         }
     }
 
-    private static ResponseData checkOleReadability(byte[] data) {
+    private static FileCheckResult checkOleReadability(byte[] data, String fileName) {
         if (data.length < 8) {
-            return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR, "Office文件过小");
+            return FileCheckResult.fail("readability", fileName, "Office文件过小", "OLE");
         }
         long oleMagic = 0xE11AB1A1E011CFD0L;
         long fileMagic = ((long)(data[0] & 0xFF))
@@ -454,12 +438,12 @@ public class CheckFileOperation implements BizOperation {
                 | ((long)(data[6] & 0xFF) << 48)
                 | ((long)(data[7] & 0xFF) << 56);
         if (fileMagic != oleMagic) {
-            return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR, "OLE文件头标识损坏");
+            return FileCheckResult.fail("readability", fileName, "OLE文件头标识损坏", "OLE");
         }
-        return ResponseData.makeSuccessResponse("Office文件可正常读取");
+        return FileCheckResult.pass("readability", fileName, "Office文件可正常读取", "OLE");
     }
 
-    private static ResponseData checkZipOfficeReadability(byte[] data) {
+    private static FileCheckResult checkZipOfficeReadability(byte[] data, String fileName) {
         try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(data))) {
             boolean hasContentTypes = false;
             ZipEntry entry;
@@ -470,13 +454,11 @@ public class CheckFileOperation implements BizOperation {
                 zis.closeEntry();
             }
             if (!hasContentTypes) {
-                return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR,
-                        "Office文件缺少[Content_Types].xml");
+                return FileCheckResult.fail("readability", fileName, "Office文件缺少[Content_Types].xml", "OOXML");
             }
-            return ResponseData.makeSuccessResponse("Office文件可正常读取");
+            return FileCheckResult.pass("readability", fileName, "Office文件可正常读取", "OOXML");
         } catch (Exception e) {
-            return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR,
-                    "Office解析异常: " + e.getMessage());
+            return FileCheckResult.fail("readability", fileName, "Office解析异常: " + e.getMessage(), "OOXML");
         }
     }
 
