@@ -29,8 +29,9 @@ interface AppState {
 }
 
 export const useAppStore = create<AppState>((set, get) => {
+  const THINKING_DELTA_FLUSH_MS = 250
   let pendingDeltaEvents: AgentStreamEvent[] = []
-  let pendingDeltaFlush: ReturnType<typeof scheduleFrame> | undefined
+  let pendingDeltaFlush: ScheduledFlush | undefined
 
   function applyRuntimeEvents(events: AgentStreamEvent[]) {
     set(state => {
@@ -54,11 +55,22 @@ export const useAppStore = create<AppState>((set, get) => {
   }
 
   function flushPendingDeltaEvents() {
+    pendingDeltaFlush?.cancel()
+    pendingDeltaFlush = undefined
     if (pendingDeltaEvents.length === 0) return
     const events = pendingDeltaEvents
     pendingDeltaEvents = []
-    pendingDeltaFlush = undefined
     applyRuntimeEvents(events)
+  }
+
+  function schedulePendingDeltaFlush(event: AgentStreamEvent) {
+    if (event.type === 'assistant_text_delta') {
+      if (pendingDeltaFlush?.mode === 'frame') return
+      pendingDeltaFlush?.cancel()
+      pendingDeltaFlush = scheduleFrame(flushPendingDeltaEvents)
+      return
+    }
+    pendingDeltaFlush ??= scheduleTimeout(flushPendingDeltaEvents, THINKING_DELTA_FLUSH_MS)
   }
 
   function enqueueRuntimeEvent(event: AgentStreamEvent) {
@@ -68,7 +80,7 @@ export const useAppStore = create<AppState>((set, get) => {
       return
     }
     pendingDeltaEvents.push(event)
-    pendingDeltaFlush ??= scheduleFrame(flushPendingDeltaEvents)
+    schedulePendingDeltaFlush(event)
   }
 
   return {
@@ -135,11 +147,21 @@ export const useAppStore = create<AppState>((set, get) => {
 
 export type { PermissionRequestEvent, RuntimeEventRecord, TimelineItem }
 
-function scheduleFrame(callback: () => void): { cancel(): void } {
+interface ScheduledFlush {
+  mode: 'frame' | 'timeout'
+  cancel(): void
+}
+
+function scheduleFrame(callback: () => void): ScheduledFlush {
   if (typeof requestAnimationFrame === 'function' && typeof cancelAnimationFrame === 'function') {
     const handle = requestAnimationFrame(callback)
-    return { cancel: () => cancelAnimationFrame(handle) }
+    return { mode: 'frame', cancel: () => cancelAnimationFrame(handle) }
   }
   const handle = setTimeout(callback, 16)
-  return { cancel: () => clearTimeout(handle) }
+  return { mode: 'frame', cancel: () => clearTimeout(handle) }
+}
+
+function scheduleTimeout(callback: () => void, delayMs: number): ScheduledFlush {
+  const handle = setTimeout(callback, delayMs)
+  return { mode: 'timeout', cancel: () => clearTimeout(handle) }
 }

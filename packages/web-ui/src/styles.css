@@ -482,9 +482,18 @@ button:disabled {
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  overflow-anchor: none;
   padding: 10px 12px;
   display: flex;
   flex-direction: column;
+}
+
+.chat-timeline-list {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .scroll-to-bottom-button {
@@ -2695,13 +2704,11 @@ button:disabled {
   padding: 0 22px;
 }
 
-.virtual-timeline,
 .virtual-file-tree {
   position: relative;
   width: 100%;
 }
 
-.virtual-timeline-row,
 .virtual-file-tree-row {
   left: 0;
   position: absolute;

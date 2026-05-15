@@ -1,7 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { useVirtualizer } from '@tanstack/react-virtual'
 import {
   AlertTriangle,
   ArrowDown,
@@ -42,8 +41,9 @@ type TimelineBlock =
   | { type: 'tool_group'; id: string; items: CompactGroupItem[] }
 
 const MARKDOWN_PLUGINS = [remarkGfm]
-const TIMELINE_ROW_GAP = 8
 const FOLLOW_TAIL_THRESHOLD_PX = 48
+const SCROLL_CHECK_THROTTLE_MS = 80
+const USER_SCROLL_UP_THRESHOLD_PX = 2
 
 export function ChatTimeline({
   items,
@@ -61,68 +61,117 @@ export function ChatTimeline({
   onOpenFile(path: string): void
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
-  const followTailRef = useRef(true)
+  const followingTailRef = useRef(true)
   const scrollFrameRef = useRef<number | undefined>(undefined)
-  const [nearBottom, setNearBottom] = useState(true)
+  const scrollFollowUpFrameRef = useRef<number | undefined>(undefined)
+  const scrollCheckTimeoutRef = useRef<number | undefined>(undefined)
+  const pendingScrollCheckProgrammaticRef = useRef(true)
+  const lastScrollTopRef = useRef<number | undefined>(undefined)
+  const programmaticScrollRef = useRef(false)
+  const programmaticReleaseFrameRef = useRef<number | undefined>(undefined)
+  const [followingTail, setFollowingTailState] = useState(true)
   const [canScrollToBottom, setCanScrollToBottom] = useState(false)
   const renderItems = useMemo(() => items.filter(item => !isEmptyTimelineItem(item)), [items])
   const blocks = useMemo(() => buildTimelineBlocks(renderItems), [renderItems])
+  const autoFollowSignature = useMemo(
+    () => buildTimelineAutoFollowSignature(renderItems, running),
+    [renderItems, running],
+  )
   const rowCount = blocks.length + (running ? 1 : 0)
-  const virtualizer = useVirtualizer({
-    count: rowCount,
-    getScrollElement: () => scrollRef.current,
-    estimateSize: index => estimateTimelineBlockSize(blocks[index]),
-    getItemKey: index => {
-      const block = blocks[index]
-      if (!block) return 'running'
-      return block.type === 'tool_group' ? block.id : block.item.id
-    },
-    gap: TIMELINE_ROW_GAP,
-    overscan: 8,
-  })
 
   useEffect(() => {
-    return () => cancelScheduledScroll(scrollFrameRef)
+    return () => {
+      cancelScheduledScroll(scrollFrameRef, scrollFollowUpFrameRef)
+      cancelScheduledProgrammaticRelease(programmaticReleaseFrameRef)
+      cancelScheduledScrollCheck(scrollCheckTimeoutRef)
+    }
   }, [])
 
   useEffect(() => {
-    if (rowCount === 0 || !followTailRef.current) return
-    cancelScheduledScroll(scrollFrameRef)
-    scrollFrameRef.current = window.requestAnimationFrame(() => {
-      scrollFrameRef.current = undefined
-      if (!followTailRef.current) return
-      virtualizer.scrollToIndex(rowCount - 1, { align: 'end' })
-      setNearBottom(true)
-    })
-  }, [blocks, rowCount, running, virtualizer])
+    if (rowCount === 0) {
+      updateTailFollowState(true)
+      return
+    }
+    if (followingTailRef.current) scheduleStickToBottom()
+    else updateTailFollowState(false)
+  }, [autoFollowSignature, rowCount])
 
-  function syncFollowTail() {
+  function setFollowingTail(next: boolean) {
+    followingTailRef.current = next
+    setFollowingTailState(next)
+  }
+
+  function updateTailFollowState(programmatic: boolean) {
     const scrollElement = scrollRef.current
     if (!scrollElement) return
-    const nextNearBottom = isNearBottom(
-      scrollElement.scrollHeight,
-      scrollElement.scrollTop,
-      scrollElement.clientHeight,
-    )
-    followTailRef.current = nextNearBottom
-    setNearBottom(nextNearBottom)
-    setCanScrollToBottom(scrollElement.scrollHeight > scrollElement.clientHeight + FOLLOW_TAIL_THRESHOLD_PX)
+    const next = getNextTailFollowState({
+      followingTail: followingTailRef.current,
+      previousScrollTop: lastScrollTopRef.current,
+      scrollTop: scrollElement.scrollTop,
+      scrollHeight: scrollElement.scrollHeight,
+      clientHeight: scrollElement.clientHeight,
+      programmatic,
+    })
+    lastScrollTopRef.current = next.scrollTop
+    setFollowingTail(next.followingTail)
+    setCanScrollToBottom(next.canScrollToBottom)
+  }
+
+  function scheduleTailFollowCheck(programmatic: boolean) {
+    pendingScrollCheckProgrammaticRef.current = scrollCheckTimeoutRef.current === undefined
+      ? programmatic
+      : pendingScrollCheckProgrammaticRef.current && programmatic
+    if (scrollCheckTimeoutRef.current !== undefined) return
+    scrollCheckTimeoutRef.current = window.setTimeout(() => {
+      scrollCheckTimeoutRef.current = undefined
+      updateTailFollowState(pendingScrollCheckProgrammaticRef.current)
+      pendingScrollCheckProgrammaticRef.current = true
+    }, SCROLL_CHECK_THROTTLE_MS)
+  }
+
+  function markProgrammaticScroll() {
+    programmaticScrollRef.current = true
+    cancelScheduledProgrammaticRelease(programmaticReleaseFrameRef)
+    programmaticReleaseFrameRef.current = window.requestAnimationFrame(() => {
+      programmaticReleaseFrameRef.current = undefined
+      programmaticScrollRef.current = false
+    })
+  }
+
+  function stickToBottom() {
+    const scrollElement = scrollRef.current
+    if (!scrollElement) return
+    markProgrammaticScroll()
+    scrollElement.scrollTop = scrollElement.scrollHeight
+    updateTailFollowState(true)
+  }
+
+  function scheduleStickToBottom() {
+    cancelScheduledScroll(scrollFrameRef, scrollFollowUpFrameRef)
+    scrollFrameRef.current = window.requestAnimationFrame(() => {
+      scrollFrameRef.current = undefined
+      if (!followingTailRef.current) return
+      stickToBottom()
+      scrollFollowUpFrameRef.current = window.requestAnimationFrame(() => {
+        scrollFollowUpFrameRef.current = undefined
+        if (followingTailRef.current) stickToBottom()
+      })
+    })
+  }
+
+  function handleTimelineScroll() {
+    scheduleTailFollowCheck(programmaticScrollRef.current)
   }
 
   function scrollToBottom() {
     if (rowCount === 0) return
-    followTailRef.current = true
-    setNearBottom(true)
-    cancelScheduledScroll(scrollFrameRef)
-    scrollFrameRef.current = window.requestAnimationFrame(() => {
-      scrollFrameRef.current = undefined
-      virtualizer.scrollToIndex(rowCount - 1, { align: 'end' })
-    })
+    setFollowingTail(true)
+    scheduleStickToBottom()
   }
 
   return (
     <div className="chat-timeline-shell">
-      <div className="chat-timeline" ref={scrollRef} onScroll={syncFollowTail}>
+      <div className="chat-timeline" ref={scrollRef} onScroll={handleTimelineScroll}>
         {blocks.length === 0 && (
           <div className="empty-chat">
             <MessageSquare size={20} />
@@ -130,39 +179,23 @@ export function ChatTimeline({
           </div>
         )}
         {rowCount > 0 && (
-          <div
-            className="virtual-timeline"
-            style={{ height: `${virtualizer.getTotalSize()}px` }}
-          >
-            {virtualizer.getVirtualItems().map(virtualRow => {
-              const block = blocks[virtualRow.index]
-              return (
-                <div
-                  className="virtual-timeline-row"
-                  data-index={virtualRow.index}
-                  key={virtualRow.key}
-                  ref={virtualizer.measureElement}
-                  style={{ transform: `translateY(${virtualRow.start}px)` }}
-                >
-                  {block
-                    ? block.type === 'tool_group'
-                      ? <ToolGroupCard items={block.items} onOpenFile={onOpenFile} />
-                      : (
-                          <TimelineItemView
-                            item={block.item}
-                            pendingPermission={pendingPermission}
-                            onResolvePermission={onResolvePermission}
-                            onOpenFile={onOpenFile}
-                          />
-                        )
-                    : <RunningIndicator startedAt={runStartedAt} />}
-                </div>
-              )
-            })}
+          <div className="chat-timeline-list">
+            {blocks.map(block => block.type === 'tool_group'
+              ? <ToolGroupCard key={block.id} items={block.items} onOpenFile={onOpenFile} />
+              : (
+                  <TimelineItemView
+                    key={block.item.id}
+                    item={block.item}
+                    pendingPermission={pendingPermission}
+                    onResolvePermission={onResolvePermission}
+                    onOpenFile={onOpenFile}
+                  />
+                ))}
+            {running && <RunningIndicator startedAt={runStartedAt} />}
           </div>
         )}
       </div>
-      {rowCount > 0 && canScrollToBottom && !nearBottom && (
+      {rowCount > 0 && canScrollToBottom && !followingTail && (
         <button className="scroll-to-bottom-button" type="button" onClick={scrollToBottom}>
           <ArrowDown size={15} />
           <span>Scroll to bottom</span>
@@ -172,10 +205,30 @@ export function ChatTimeline({
   )
 }
 
-function cancelScheduledScroll(scrollFrameRef: { current: number | undefined }) {
-  if (scrollFrameRef.current === undefined) return
-  window.cancelAnimationFrame(scrollFrameRef.current)
-  scrollFrameRef.current = undefined
+function cancelScheduledScroll(
+  scrollFrameRef: { current: number | undefined },
+  scrollFollowUpFrameRef: { current: number | undefined },
+) {
+  if (scrollFrameRef.current !== undefined) {
+    window.cancelAnimationFrame(scrollFrameRef.current)
+    scrollFrameRef.current = undefined
+  }
+  if (scrollFollowUpFrameRef.current !== undefined) {
+    window.cancelAnimationFrame(scrollFollowUpFrameRef.current)
+    scrollFollowUpFrameRef.current = undefined
+  }
+}
+
+function cancelScheduledProgrammaticRelease(programmaticReleaseFrameRef: { current: number | undefined }) {
+  if (programmaticReleaseFrameRef.current === undefined) return
+  window.cancelAnimationFrame(programmaticReleaseFrameRef.current)
+  programmaticReleaseFrameRef.current = undefined
+}
+
+function cancelScheduledScrollCheck(scrollCheckTimeoutRef: { current: number | undefined }) {
+  if (scrollCheckTimeoutRef.current === undefined) return
+  window.clearTimeout(scrollCheckTimeoutRef.current)
+  scrollCheckTimeoutRef.current = undefined
 }
 
 export function isNearBottom(
@@ -185,6 +238,51 @@ export function isNearBottom(
   threshold = FOLLOW_TAIL_THRESHOLD_PX,
 ): boolean {
   return scrollHeight - scrollTop - clientHeight <= threshold
+}
+
+export interface TailFollowInput {
+  followingTail: boolean
+  previousScrollTop?: number
+  scrollTop: number
+  scrollHeight: number
+  clientHeight: number
+  programmatic?: boolean
+  nearBottomThreshold?: number
+  userScrollUpThreshold?: number
+}
+
+export interface TailFollowState {
+  followingTail: boolean
+  nearBottom: boolean
+  canScrollToBottom: boolean
+  scrollTop: number
+}
+
+export function getNextTailFollowState({
+  followingTail,
+  previousScrollTop,
+  scrollTop,
+  scrollHeight,
+  clientHeight,
+  programmatic = false,
+  nearBottomThreshold = FOLLOW_TAIL_THRESHOLD_PX,
+  userScrollUpThreshold = USER_SCROLL_UP_THRESHOLD_PX,
+}: TailFollowInput): TailFollowState {
+  const nearBottom = isNearBottom(scrollHeight, scrollTop, clientHeight, nearBottomThreshold)
+  const canScrollToBottom = scrollHeight > clientHeight + nearBottomThreshold
+  const userScrolledUp = previousScrollTop !== undefined && scrollTop < previousScrollTop - userScrollUpThreshold
+  let nextFollowingTail = followingTail
+  if (nearBottom) {
+    nextFollowingTail = true
+  } else if (!programmatic && userScrolledUp) {
+    nextFollowingTail = false
+  }
+  return {
+    followingTail: nextFollowingTail,
+    nearBottom,
+    canScrollToBottom,
+    scrollTop,
+  }
 }
 
 const TimelineItemView = memo(function TimelineItemView({
@@ -223,20 +321,7 @@ const TimelineItemView = memo(function TimelineItemView({
         </article>
       )
     case 'thinking':
-      return (
-        <details className="thinking-card">
-          <summary>
-            <Lightbulb size={15} />
-            <span className="card-main">
-              <span>Thinking</span>
-              {item.redacted && <small>redacted</small>}
-            </span>
-            <ChevronRight size={15} className="card-chevron" />
-          </summary>
-          <pre>{item.redacted && !item.text ? 'Thinking content was redacted by the provider.' : item.text}</pre>
-          <MessageMeta createdAt={item.createdAt} />
-        </details>
-      )
+      return <ThinkingCard item={item} />
     case 'tool':
       return <ToolCallCard item={item} />
     case 'file_read':
@@ -367,6 +452,28 @@ const TimelineItemView = memo(function TimelineItemView({
 
 const MarkdownMessage = memo(function MarkdownMessage({ text }: { text: string }) {
   return <ReactMarkdown remarkPlugins={MARKDOWN_PLUGINS}>{text}</ReactMarkdown>
+})
+
+const ThinkingCard = memo(function ThinkingCard({ item }: { item: Extract<TimelineItem, { type: 'thinking' }> }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <details className="thinking-card" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+      <summary>
+        <Lightbulb size={15} />
+        <span className="card-main">
+          <span>Thinking</span>
+          {item.redacted && <small>redacted</small>}
+        </span>
+        <ChevronRight size={15} className="card-chevron" />
+      </summary>
+      {open && (
+        <>
+          <pre>{item.redacted && !item.text ? 'Thinking content was redacted by the provider.' : item.text}</pre>
+          <MessageMeta createdAt={item.createdAt} />
+        </>
+      )}
+    </details>
+  )
 })
 
 function ToolCallCard({ item }: { item: ToolTimelineItem }) {
@@ -628,30 +735,48 @@ function buildTimelineBlocks(items: TimelineItem[]): TimelineBlock[] {
   return blocks
 }
 
-function estimateTimelineBlockSize(block: TimelineBlock | undefined): number {
-  if (!block) return 42
-  if (block.type === 'tool_group') return Math.min(320, 56 + block.items.length * 34)
-  const item = block.item
+export function buildTimelineAutoFollowSignature(items: TimelineItem[], running: boolean): string {
+  const blocks = buildTimelineBlocks(items.filter(item => !isEmptyTimelineItem(item)))
+  return [
+    running ? 'running' : 'idle',
+    ...blocks.map(block => block.type === 'tool_group'
+      ? `group:${block.id}:${block.items.map(timelineItemAutoFollowSignature).join(',')}`
+      : timelineItemAutoFollowSignature(block.item)),
+  ].join('|')
+}
+
+function timelineItemAutoFollowSignature(item: TimelineItem): string {
   switch (item.type) {
     case 'assistant':
-      return Math.min(520, Math.max(96, item.text.length / 3))
-    case 'user':
-      return Math.min(260, Math.max(72, item.text.length / 5))
+      return `assistant:${item.id}:${item.text.length}:${item.streaming ? 1 : 0}`
     case 'thinking':
+      return `thinking:${item.id}:${item.redacted ? 1 : 0}`
+    case 'user':
+      return `user:${item.id}:${item.text.length}:${item.attachments.length}`
     case 'tool':
-    case 'file_change':
-    case 'permission':
-    case 'skill':
-    case 'subagent':
-    case 'runtime_error':
-      return 150
+      return `tool:${item.id}:${item.toolName}:${item.status}:${item.progress.length}:${item.preview === undefined ? 0 : 1}:${item.result === undefined ? 0 : 1}:${item.isError ? 1 : 0}`
     case 'file_read':
+      return `file_read:${item.id}:${item.filePath}:${item.startLine}:${item.numLines}:${item.totalLines}:${item.truncated ? 1 : 0}`
+    case 'file_change':
+      return `file_change:${item.id}:${item.mode}:${item.filePath}:${item.userModified ? 1 : 0}:${item.structuredPatch?.length ?? 0}`
+    case 'permission':
+      return `permission:${item.id}:${item.status}:${item.toolName}:${item.message.length}:${item.preview === undefined ? 0 : 1}`
+    case 'skill':
+      return `skill:${item.id}:${item.skill}:${item.status}:${item.args?.length ?? 0}:${item.result === undefined ? 0 : 1}`
+    case 'subagent':
+      return `subagent:${item.id}:${item.status}:${item.eventCount}:${item.latestEventType ?? ''}:${item.result === undefined ? 0 : 1}`
     case 'task':
+      return `task:${item.id}:${item.status}:${item.summary?.length ?? 0}:${item.outputFile ?? ''}`
     case 'context':
+      return `context:${item.id}:${item.status}:${item.inputTokensEstimate}:${item.maxInputTokens ?? ''}`
     case 'system':
+      return `system:${item.id}:${item.title.length}:${item.detail?.length ?? 0}`
+    case 'runtime_error':
+      return `runtime_error:${item.id}:${item.message.length}:${item.code ?? ''}:${item.error === undefined ? 0 : 1}`
     case 'result':
+      return `result:${item.id}:${item.isError ? 1 : 0}:${item.stopReason ?? ''}:${item.durationMs ?? ''}:${item.errors?.length ?? 0}`
     case 'compact':
-      return 74
+      return `compact:${item.id}`
     default:
       return assertNever(item)
   }

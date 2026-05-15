@@ -18,7 +18,12 @@ import {
   type TimelineItem,
   type WebUiEvent,
 } from '../packages/web-ui/src/index.js'
-import { formatResultSummary, isNearBottom } from '../packages/web-ui/src/chat/ChatTimeline.js'
+import {
+  buildTimelineAutoFollowSignature,
+  formatResultSummary,
+  getNextTailFollowState,
+  isNearBottom,
+} from '../packages/web-ui/src/chat/ChatTimeline.js'
 
 describe('web-ui event bus', () => {
   it('publishes and unsubscribes events', () => {
@@ -66,7 +71,67 @@ describe('web-ui chat timeline', () => {
     expect(isNearBottom(1000, 500, 400)).toBe(false)
   })
 
-  it('renders the virtualized timeline shell for a non-empty running timeline', () => {
+  it('keeps following tail when content grows without user scrolling upward', () => {
+    expect(getNextTailFollowState({
+      followingTail: true,
+      previousScrollTop: 500,
+      scrollTop: 500,
+      scrollHeight: 1200,
+      clientHeight: 400,
+    }).followingTail).toBe(true)
+  })
+
+  it('stops following tail after a user scrolls upward beyond the threshold', () => {
+    expect(getNextTailFollowState({
+      followingTail: true,
+      previousScrollTop: 600,
+      scrollTop: 597,
+      scrollHeight: 1200,
+      clientHeight: 400,
+    }).followingTail).toBe(false)
+  })
+
+  it('restores following tail when the viewport returns to the bottom', () => {
+    expect(getNextTailFollowState({
+      followingTail: false,
+      previousScrollTop: 500,
+      scrollTop: 552,
+      scrollHeight: 1000,
+      clientHeight: 400,
+    }).followingTail).toBe(true)
+  })
+
+  it('keeps auto-follow stable for hidden thinking text updates', () => {
+    const base = [{
+      type: 'thinking',
+      id: 'thinking_1',
+      messageId: 'm1',
+      text: 'first chunk',
+      redacted: false,
+      createdAt: 1700000000000,
+      updatedAt: 1700000000000,
+    }] satisfies TimelineItem[]
+    const updated = [{ ...base[0], text: 'first chunk plus more hidden thinking text' }] satisfies TimelineItem[]
+
+    expect(buildTimelineAutoFollowSignature(updated, true)).toBe(buildTimelineAutoFollowSignature(base, true))
+  })
+
+  it('changes auto-follow when visible assistant text grows', () => {
+    const base = [{
+      type: 'assistant',
+      id: 'assistant_1',
+      messageId: 'm1',
+      text: 'hello',
+      streaming: true,
+      createdAt: 1700000000000,
+      updatedAt: 1700000000000,
+    }] satisfies TimelineItem[]
+    const updated = [{ ...base[0], text: 'hello world' }] satisfies TimelineItem[]
+
+    expect(buildTimelineAutoFollowSignature(updated, true)).not.toBe(buildTimelineAutoFollowSignature(base, true))
+  })
+
+  it('renders the timeline list for a non-empty running timeline', () => {
     const items = [{
       type: 'assistant',
       id: 'assistant_1',
@@ -85,7 +150,28 @@ describe('web-ui chat timeline', () => {
     }))
 
     expect(timeline).toContain('chat-timeline')
-    expect(timeline).toContain('virtual-timeline')
+    expect(timeline).toContain('chat-timeline-list')
+  })
+
+  it('omits collapsed thinking body text during SSR', () => {
+    const items = [{
+      type: 'thinking',
+      id: 'thinking_1',
+      messageId: 'm1',
+      text: 'hidden thinking stream',
+      redacted: false,
+      createdAt: 1700000000000,
+      updatedAt: 1700000000000,
+    }] satisfies TimelineItem[]
+    const timeline = renderToString(React.createElement(ChatTimeline, {
+      items,
+      running: false,
+      onResolvePermission: vi.fn(),
+      onOpenFile: vi.fn(),
+    }))
+
+    expect(timeline).toContain('chat-timeline-list')
+    expect(timeline).not.toContain('hidden thinking stream')
   })
 })
 
