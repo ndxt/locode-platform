@@ -111,6 +111,7 @@ export {
   FileIcon,
   FileSidebar,
   FileSidebarView,
+  collectAncestorDirectoryPathsForFile,
   collectDirectoryPaths,
   flattenFileTree,
   type FileNode,

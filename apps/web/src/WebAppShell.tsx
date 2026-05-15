@@ -103,6 +103,7 @@ export function WebAppShell() {
   const [attachmentHistory, setAttachmentHistory] = useState<WebAttachmentRecord[]>([])
   const [openTabs, setOpenTabs] = useState<EditorTab[]>(() => readStoredTabs())
   const [activeTabPath, setActiveTabPath] = useState<string | undefined>(() => readStoredActivePath())
+  const [fileRevealToken, setFileRevealToken] = useState(0)
   const [tabContextMenu, setTabContextMenu] = useState<{ path: string; x: number; y: number }>()
   const [tabsOverflowOpen, setTabsOverflowOpen] = useState(false)
   const [editorBuffers, setEditorBuffers] = useState<Record<string, EditorBuffer>>({})
@@ -275,7 +276,10 @@ export function WebAppShell() {
         },
       }
     })
-    if (options.activate !== false) setActiveTabPath(loaded.path)
+    if (options.activate !== false) {
+      setActiveTabPath(loaded.path)
+      setFileRevealToken(token => token + 1)
+    }
     return true
   }, [host])
 
@@ -1264,6 +1268,7 @@ export function WebAppShell() {
               filter,
               loading,
               selectedFile,
+              revealToken: fileRevealToken,
               canClear: Boolean(host && workspaceFiles.some(entry => !isClaudeWorkspacePath(entry.path))),
             }}
           />

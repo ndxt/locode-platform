@@ -3,6 +3,7 @@ import { renderToString } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import {
   ChatPanel,
+  collectAncestorDirectoryPathsForFile,
   createTimelineState,
   createWebUiEventBus,
   FileSidebar,
@@ -77,6 +78,41 @@ describe('web-ui file tree flattening', () => {
       '/workspace/src',
       '/workspace/src/README.md',
     ])
+  })
+
+  it('collects ancestor directories for a selected file', () => {
+    const deepTree: FileNode[] = [
+      {
+        name: 'src',
+        path: '/workspace/src',
+        isFile: false,
+        isDirectory: true,
+        children: [
+          {
+            name: 'components',
+            path: '/workspace/src/components',
+            isFile: false,
+            isDirectory: true,
+            children: [
+              {
+                name: 'Button.tsx',
+                path: '/workspace/src/components/Button.tsx',
+                isFile: true,
+                isDirectory: false,
+              },
+            ],
+          },
+        ],
+      },
+      { name: 'README.md', path: '/workspace/README.md', isFile: true, isDirectory: false },
+    ]
+
+    expect(collectAncestorDirectoryPathsForFile(deepTree, '/workspace/src/components/Button.tsx')).toEqual([
+      '/workspace/src',
+      '/workspace/src/components',
+    ])
+    expect(collectAncestorDirectoryPathsForFile(deepTree, '/workspace/README.md')).toEqual([])
+    expect(collectAncestorDirectoryPathsForFile(deepTree, '/workspace/missing.ts')).toEqual([])
   })
 })
 

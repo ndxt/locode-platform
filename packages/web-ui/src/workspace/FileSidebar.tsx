@@ -46,6 +46,7 @@ export interface FileSidebarSnapshot {
   filter: string
   loading: boolean
   selectedFile?: string
+  revealToken?: number
   canClear: boolean
 }
 
@@ -75,6 +76,7 @@ export function FileSidebarView({
   filter,
   loading,
   selectedFile,
+  revealToken,
   canClear,
   onFilterChange,
   onCreateFile,
@@ -88,6 +90,7 @@ export function FileSidebarView({
   filter: string
   loading: boolean
   selectedFile?: string
+  revealToken?: number
   canClear: boolean
   onFilterChange(value: string): void
   onCreateFile(): void
@@ -128,6 +131,29 @@ export function FileSidebarView({
     getItemKey: index => rows[index]?.node.path ?? index,
     overscan: 24,
   })
+
+  useEffect(() => {
+    if (!selectedFile) return
+    const ancestorPaths = collectAncestorDirectoryPathsForFile(tree, selectedFile)
+    if (ancestorPaths.length === 0) return
+    setExpandedPaths(current => {
+      let changed = false
+      const next = new Set(current)
+      for (const path of ancestorPaths) {
+        if (next.has(path)) continue
+        next.add(path)
+        changed = true
+      }
+      return changed ? next : current
+    })
+  }, [revealToken, selectedFile, tree])
+
+  useEffect(() => {
+    if (!selectedFile) return
+    const selectedIndex = rows.findIndex(row => normalizeTreePath(row.node.path) === normalizeTreePath(selectedFile))
+    if (selectedIndex === -1) return
+    virtualizer.scrollToIndex(selectedIndex, { align: 'center' })
+  }, [revealToken, rows, selectedFile, virtualizer])
 
   function toggleDirectory(path: string) {
     setExpandedPaths(current => {
@@ -249,6 +275,26 @@ export function collectDirectoryPaths(nodes: FileNode[]): Set<string> {
   return out
 }
 
+export function collectAncestorDirectoryPathsForFile(nodes: FileNode[], filePath: string): string[] {
+  const targetPath = normalizeTreePath(filePath)
+
+  function walk(currentNodes: FileNode[], ancestorPaths: string[]): string[] | undefined {
+    for (const node of currentNodes) {
+      if (!node.isDirectory) {
+        if (normalizeTreePath(node.path) === targetPath) return ancestorPaths
+        continue
+      }
+
+      const childAncestorPaths = [...ancestorPaths, node.path]
+      const match = walk(node.children ?? [], childAncestorPaths)
+      if (match) return match
+    }
+    return undefined
+  }
+
+  return walk(nodes, []) ?? []
+}
+
 export function flattenFileTree(
   nodes: FileNode[],
   expandedPaths: ReadonlySet<string>,
@@ -289,6 +335,10 @@ function flattenNodes(
 
 function nodeMatches(node: FileNode, needle: string): boolean {
   return node.name.toLowerCase().includes(needle) || node.path.toLowerCase().includes(needle)
+}
+
+function normalizeTreePath(path: string): string {
+  return path.replace(/\\/g, '/').replace(/\/+/g, '/').replace(/\/+$/g, '')
 }
 
 function FolderIcon({ name, open }: { name: string; open: boolean }) {
