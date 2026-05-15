@@ -2,6 +2,7 @@ import React from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import {
+  ChatTimeline,
   ChatPanel,
   collectAncestorDirectoryPathsForFile,
   createTimelineState,
@@ -14,9 +15,10 @@ import {
   timelineItemsFromState,
   WorkbenchLayout,
   type FileNode,
+  type TimelineItem,
   type WebUiEvent,
 } from '../packages/web-ui/src/index.js'
-import { formatResultSummary } from '../packages/web-ui/src/chat/ChatTimeline.js'
+import { formatResultSummary, isNearBottom } from '../packages/web-ui/src/chat/ChatTimeline.js'
 
 describe('web-ui event bus', () => {
   it('publishes and unsubscribes events', () => {
@@ -49,6 +51,35 @@ describe('web-ui timeline state helpers', () => {
     expect(state.order).toEqual(['assistant_m1'])
     expect(state.byId.assistant_m1).toMatchObject({ type: 'assistant', text: 'hello' })
     expect(timelineItemsFromState(state)).toHaveLength(1)
+  })
+})
+
+describe('web-ui chat timeline', () => {
+  it('detects whether the scroll viewport is near the bottom', () => {
+    expect(isNearBottom(1000, 552, 400)).toBe(true)
+    expect(isNearBottom(1000, 500, 400)).toBe(false)
+  })
+
+  it('renders the virtualized timeline shell for a non-empty running timeline', () => {
+    const items = [{
+      type: 'assistant',
+      id: 'assistant_1',
+      messageId: 'm1',
+      text: '正在处理文件。',
+      streaming: false,
+      createdAt: 1700000000000,
+      updatedAt: 1700000000000,
+    }] satisfies TimelineItem[]
+    const timeline = renderToString(React.createElement(ChatTimeline, {
+      items,
+      running: true,
+      runStartedAt: 1700000000000,
+      onResolvePermission: vi.fn(),
+      onOpenFile: vi.fn(),
+    }))
+
+    expect(timeline).toContain('chat-timeline')
+    expect(timeline).toContain('virtual-timeline')
   })
 })
 

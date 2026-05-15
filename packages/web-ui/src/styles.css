@@ -372,7 +372,6 @@ button:disabled {
   padding: 10px 12px;
   display: flex;
   flex-direction: column;
-  gap: 7px;
 }
 
 .empty-chat,
@@ -2283,7 +2282,6 @@ button:disabled {
 
 .chat-timeline {
   padding: 10px 12px;
-  gap: 6px;
 }
 
 .timeline-card {

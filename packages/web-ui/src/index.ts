@@ -19,7 +19,7 @@ export {
   ChatPanelView,
   type ChatSnapshot,
 } from './chat/ChatPanel.js'
-export { ChatTimeline } from './chat/ChatTimeline.js'
+export { ChatTimeline, isNearBottom } from './chat/ChatTimeline.js'
 export { Composer } from './chat/Composer.js'
 export { DebugEventDrawer } from './chat/DebugEventDrawer.js'
 export { DiffPreview } from './chat/DiffPreview.js'

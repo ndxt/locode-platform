@@ -41,6 +41,8 @@ type TimelineBlock =
   | { type: 'tool_group'; id: string; items: CompactGroupItem[] }
 
 const MARKDOWN_PLUGINS = [remarkGfm]
+const TIMELINE_ROW_GAP = 8
+const FOLLOW_TAIL_THRESHOLD_PX = 48
 
 export function ChatTimeline({
   items,
@@ -58,6 +60,8 @@ export function ChatTimeline({
   onOpenFile(path: string): void
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
+  const followTailRef = useRef(true)
+  const scrollFrameRef = useRef<number | undefined>(undefined)
   const renderItems = useMemo(() => items.filter(item => !isEmptyTimelineItem(item)), [items])
   const blocks = useMemo(() => buildTimelineBlocks(renderItems), [renderItems])
   const rowCount = blocks.length + (running ? 1 : 0)
@@ -70,16 +74,36 @@ export function ChatTimeline({
       if (!block) return 'running'
       return block.type === 'tool_group' ? block.id : block.item.id
     },
+    gap: TIMELINE_ROW_GAP,
     overscan: 8,
   })
 
   useEffect(() => {
-    if (rowCount === 0) return
-    virtualizer.scrollToIndex(rowCount - 1, { align: 'end' })
-  }, [rowCount, running, virtualizer])
+    return () => cancelScheduledScroll(scrollFrameRef)
+  }, [])
+
+  useEffect(() => {
+    if (rowCount === 0 || !followTailRef.current) return
+    cancelScheduledScroll(scrollFrameRef)
+    scrollFrameRef.current = window.requestAnimationFrame(() => {
+      scrollFrameRef.current = undefined
+      if (!followTailRef.current) return
+      virtualizer.scrollToIndex(rowCount - 1, { align: 'end' })
+    })
+  }, [blocks, rowCount, running, virtualizer])
+
+  function syncFollowTail() {
+    const scrollElement = scrollRef.current
+    if (!scrollElement) return
+    followTailRef.current = isNearBottom(
+      scrollElement.scrollHeight,
+      scrollElement.scrollTop,
+      scrollElement.clientHeight,
+    )
+  }
 
   return (
-    <div className="chat-timeline" ref={scrollRef}>
+    <div className="chat-timeline" ref={scrollRef} onScroll={syncFollowTail}>
       {blocks.length === 0 && (
         <div className="empty-chat">
           <MessageSquare size={20} />
@@ -120,6 +144,21 @@ export function ChatTimeline({
       )}
     </div>
   )
+}
+
+function cancelScheduledScroll(scrollFrameRef: { current: number | undefined }) {
+  if (scrollFrameRef.current === undefined) return
+  window.cancelAnimationFrame(scrollFrameRef.current)
+  scrollFrameRef.current = undefined
+}
+
+export function isNearBottom(
+  scrollHeight: number,
+  scrollTop: number,
+  clientHeight: number,
+  threshold = FOLLOW_TAIL_THRESHOLD_PX,
+): boolean {
+  return scrollHeight - scrollTop - clientHeight <= threshold
 }
 
 const TimelineItemView = memo(function TimelineItemView({
