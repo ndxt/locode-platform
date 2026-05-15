@@ -65,7 +65,10 @@ export default function GetTable({ database }: GetTableProps) {
 
   const afterOpen = (read: () => void): void => {
     read();
-    window.setTimeout(() => void reload(), 0);
+  };
+
+  const handleOpenChange = (open: boolean): void => {
+    if (open) void reload();
   };
 
   return (
@@ -74,6 +77,7 @@ export default function GetTable({ database }: GetTableProps) {
       wrapClassName="full-modal"
       footer={false}
       after={afterOpen}
+      afterOpenChange={handleOpenChange}
       styles={{ body: { display: 'flex', flexDirection: 'column', height: 'calc(100vh - 120px)' } }}
     >
       <Tooltip key="trigger" title="元数据">

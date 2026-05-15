@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { ExpressionDialog } from '@shenbi/expression-dialog';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { cloneValidationRules } from '../mock-data';
 import type {
@@ -25,7 +26,6 @@ import type {
   ValidationRuleParameter,
 } from '../types';
 import { DictionarySplitPane } from './DictionarySplitPane';
-import { ValidationExpressionDialog } from './ValidationExpressionDialog';
 
 const VALIDATION_RULE_CATEGORIES: ValidationRuleCategory[] = [
   '业务类型',
@@ -710,7 +710,7 @@ export function ValidationRulesView() {
           )}
         </div>
       </DictionarySplitPane>
-      <ValidationExpressionDialog
+      <ExpressionDialog
         open={expressionDialogOpen && isEditing && Boolean(ruleDraft)}
         value={ruleDraft?.expression ?? ''}
         variables={ruleDraft?.params ?? []}

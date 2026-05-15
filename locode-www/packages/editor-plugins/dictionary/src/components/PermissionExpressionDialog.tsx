@@ -1,4 +1,6 @@
 import { Button, Input, Modal } from 'antd';
+import { ExpressionMonacoEditor } from '@shenbi/expression-dialog';
+import type { ExpressionMonacoEditorHandle } from '@shenbi/expression-dialog';
 import {
   BriefcaseBusiness,
   Building2,
@@ -22,8 +24,6 @@ import type {
   PermissionReferenceKind,
 } from '../types';
 import { PermissionReferencePicker } from './PermissionReferencePicker';
-import { ValidationExpressionMonacoEditor } from './ValidationExpressionMonacoEditor';
-import type { ValidationExpressionMonacoEditorHandle } from './ValidationExpressionMonacoEditor';
 
 interface PermissionExpressionDialogProps {
   open: boolean;
@@ -115,7 +115,7 @@ export function PermissionExpressionDialog({
   const [selectedReferences, setSelectedReferences] = useState<PermissionReferenceItem[]>([]);
   const [pickerKind, setPickerKind] = useState<PermissionReferenceKind | null>(null);
   const [previewVersion, setPreviewVersion] = useState(0);
-  const editorRef = useRef<ValidationExpressionMonacoEditorHandle>(null);
+  const editorRef = useRef<ExpressionMonacoEditorHandle>(null);
 
   useEffect(() => {
     if (!open || !value) {
@@ -209,11 +209,12 @@ export function PermissionExpressionDialog({
                   <em>*</em> 表达式
                 </span>
                 <div className="dictionary-permission-expression__editor-shell">
-                  <ValidationExpressionMonacoEditor
+                  <ExpressionMonacoEditor
                     ref={editorRef}
                     value={draft.expression}
                     onChange={(expression) => updateDraft({ expression })}
                     height={138}
+                    className="dictionary-expression-monaco"
                   />
                   <div className="dictionary-permission-expression__editor-footer">
                     <span

@@ -18,6 +18,7 @@ export interface PaletteItem {
   color?: string | undefined;
   draggable?: boolean | undefined;
   insertable?: boolean | undefined;
+  readOnly?: boolean | undefined;
   children?: PaletteItem[] | undefined;
   extra?: Record<string, unknown> | undefined;
   dragPayload: PaletteDragPayload;
@@ -44,6 +45,7 @@ export interface PaletteAsset {
   dragPayload: PaletteDragPayload;
   draggable?: boolean | undefined;
   insertable?: boolean | undefined;
+  readOnly?: boolean | undefined;
   visibility?: PaletteAssetVisibility | undefined;
   children?: PaletteAsset[] | undefined;
   /** Extra metadata consumed by specific renderers (e.g. gateway canvas) */
@@ -60,10 +62,7 @@ function isAssetVisible(asset: PaletteAsset, insertKind: PaletteAssetInsertKind)
   return asset.visibility?.[insertKind] ?? true;
 }
 
-function filterAsset(
-  asset: PaletteAsset,
-  insertKind: PaletteAssetInsertKind,
-): PaletteAsset | null {
+function filterAsset(asset: PaletteAsset, insertKind: PaletteAssetInsertKind): PaletteAsset | null {
   if (!isAssetVisible(asset, insertKind)) {
     return null;
   }
@@ -99,6 +98,7 @@ function mapAssetToItem(
     ...(asset.color ? { color: asset.color } : {}),
     ...(asset.draggable !== undefined ? { draggable: asset.draggable } : {}),
     ...(asset.insertable !== undefined ? { insertable: asset.insertable } : {}),
+    ...(asset.readOnly !== undefined ? { readOnly: asset.readOnly } : {}),
     ...(asset.extra ? { extra: asset.extra } : {}),
     ...(children && children.length > 0 ? { children } : {}),
     dragPayload: asset.dragPayload,

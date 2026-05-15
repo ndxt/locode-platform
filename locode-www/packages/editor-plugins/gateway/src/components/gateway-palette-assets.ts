@@ -91,6 +91,7 @@ function buildLoopGroupAsset(groupId: string, groupName: string): PaletteAsset {
     },
     draggable: false,
     insertable: false,
+    readOnly: true,
     visibility: {
       sidebar: true,
       'quick-insert': true,

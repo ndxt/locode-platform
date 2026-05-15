@@ -1,87 +1,20 @@
-import * as monaco from 'monaco-editor';
-import editorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker';
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
+import {
+  EXPRESSION_LANGUAGE_ID,
+  monaco,
+  setupExpressionLanguage,
+  setupMonacoWorkers,
+} from './monaco-environment';
+import type { ExpressionMonacoEditorHandle, ExpressionMonacoEditorProps } from './types';
 
-const EXPRESSION_LANGUAGE_ID = 'validation-expression';
-
-interface MonacoWorkerEnvironment {
-  getWorker(_: unknown, label: string): Worker;
-}
-
-export interface ValidationExpressionMonacoEditorHandle {
-  insertText: (text: string, cursorOffset?: number) => void;
-  focus: () => void;
-}
-
-interface ValidationExpressionMonacoEditorProps {
-  value: string;
-  onChange: (value: string) => void;
-  height?: number;
-  readonly?: boolean;
-  className?: string;
-}
-
-let monacoWorkersReady = false;
-let expressionLanguageReady = false;
-
-function setupMonacoWorkers(): void {
-  if (monacoWorkersReady) {
-    return;
-  }
-
-  const target = globalThis as unknown as { MonacoEnvironment?: MonacoWorkerEnvironment };
-  target.MonacoEnvironment = {
-    getWorker() {
-      return new editorWorker();
-    },
-  };
-  monacoWorkersReady = true;
-}
-
-function setupExpressionLanguage(): void {
-  if (expressionLanguageReady) {
-    return;
-  }
-
-  if (!monaco.languages.getLanguages().some((language) => language.id === EXPRESSION_LANGUAGE_ID)) {
-    monaco.languages.register({ id: EXPRESSION_LANGUAGE_ID });
-  }
-
-  monaco.languages.setMonarchTokensProvider(EXPRESSION_LANGUAGE_ID, {
-    tokenizer: {
-      root: [
-        [/\b(?:and|or|not|true|false)\b/, 'keyword'],
-        [/[a-zA-Z_$][\w$]*(?=\s*\()/, 'function'],
-        [/[a-zA-Z_$][\w$]*/, 'variable'],
-        [/\d+(?:\.\d+)?/, 'number'],
-        [/".*?"/, 'string'],
-        [/'.*?'/, 'string'],
-        [/[+\-*/=<>!]+/, 'operator'],
-      ],
-    },
-  });
-  monaco.languages.setLanguageConfiguration(EXPRESSION_LANGUAGE_ID, {
-    brackets: [
-      ['(', ')'],
-      ['[', ']'],
-    ],
-    autoClosingPairs: [
-      { open: '(', close: ')' },
-      { open: '[', close: ']' },
-      { open: '"', close: '"' },
-      { open: "'", close: "'" },
-    ],
-  });
-  expressionLanguageReady = true;
-}
-
-export const ValidationExpressionMonacoEditor = forwardRef<
-  ValidationExpressionMonacoEditorHandle,
-  ValidationExpressionMonacoEditorProps
->(function ValidationExpressionMonacoEditor(
-  { value, onChange, height = 220, readonly = false, className = '' },
+export const ExpressionMonacoEditor = forwardRef<
+  ExpressionMonacoEditorHandle,
+  ExpressionMonacoEditorProps
+>(function ExpressionMonacoEditor(
+  { value, onChange, height = 220, readonly = false, readOnly, className = '' },
   ref,
 ) {
+  const resolvedReadOnly = readOnly ?? readonly;
   const containerRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const onChangeRef = useRef(onChange);
@@ -96,13 +29,13 @@ export const ValidationExpressionMonacoEditor = forwardRef<
     setupMonacoWorkers();
     setupExpressionLanguage();
     if (!containerRef.current || editorRef.current) {
-      return;
+      return undefined;
     }
 
     const editor = monaco.editor.create(containerRef.current, {
       value,
       language: EXPRESSION_LANGUAGE_ID,
-      readOnly: readonly,
+      readOnly: resolvedReadOnly,
       theme: 'vs',
       automaticLayout: true,
       fontSize: 14,
@@ -136,8 +69,8 @@ export const ValidationExpressionMonacoEditor = forwardRef<
   }, [value]);
 
   useEffect(() => {
-    editorRef.current?.updateOptions({ readOnly: readonly });
-  }, [readonly]);
+    editorRef.current?.updateOptions({ readOnly: resolvedReadOnly });
+  }, [resolvedReadOnly]);
 
   useImperativeHandle(
     ref,
@@ -166,7 +99,7 @@ export const ValidationExpressionMonacoEditor = forwardRef<
           column: range.startColumn,
         });
 
-        editor.executeEdits('validation-expression-editor', [
+        editor.executeEdits('expression-dialog-editor', [
           {
             range,
             text,
@@ -184,8 +117,9 @@ export const ValidationExpressionMonacoEditor = forwardRef<
   return (
     <div
       ref={containerRef}
-      className={`dictionary-expression-monaco ${className}`.trim()}
+      className={`expression-dialog-monaco ${className}`.trim()}
       style={editorStyle}
     />
   );
 });
+

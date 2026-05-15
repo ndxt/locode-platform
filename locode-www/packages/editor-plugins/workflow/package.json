@@ -15,6 +15,7 @@
     "@shenbi/engine": "workspace:*",
     "@shenbi/editor-core": "workspace:*",
     "@shenbi/editor-plugin-api": "workspace:*",
+    "@shenbi/expression-dialog": "workspace:*",
     "@shenbi/editor-plugin-setter": "workspace:*",
     "@shenbi/editor-ui": "workspace:*",
     "@shenbi/i18n": "workspace:*",

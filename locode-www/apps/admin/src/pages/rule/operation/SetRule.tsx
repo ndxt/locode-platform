@@ -146,9 +146,9 @@ export default function SetRule({ row, readonly = false, onOk }: SetRuleProps) {
   );
 
   const handleClose = (): void => {
-  formRef.current?.reset();
-  setFormData({ paramsTemp: [], ruleFormula: '' });
-  setLoading(false);
+    formRef.current?.reset();
+    setFormData({ paramsTemp: [], ruleFormula: '' });
+    setLoading(false);
   };
 
   return (
@@ -207,17 +207,15 @@ function RuleParams({ params, readonly = false, onAdd, onChange, onRemove }: Rul
       </div>
       {params.map((item, index) => (
         <Space key={`${item.key}-${index}`} className="rule_params__row" align="center">
-          <Space.Compact className="rule_params__input">
-            <Button size="small" disabled>
-              名称
-            </Button>
-            <Input
-              size="small"
-              value={item.name}
-              disabled={readonly}
-              onChange={(event) => onChange(index, { name: event.target.value })}
-            />
-          </Space.Compact>
+          <span style={{ color: '#878787' }}>名称:</span>
+          <Input
+            size="small"
+            value={item.name}
+            disabled={readonly}
+            onChange={(event) => onChange(index, { name: event.target.value })}
+            style={{ width: 220 }}
+          />
+          <span style={{ color: '#878787', marginLeft: 59 }}>类型:</span>
           <DictSelect
             catalogCode="fieldType"
             size="small"

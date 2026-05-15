@@ -203,31 +203,3 @@ export type CodeEditorProps = {
   style?: CSSProperties;
   onChange?: (value: string) => void;
 };
-
-export type ExpressionVariable = {
-  key: string;
-  name?: string;
-  type?: string;
-  value?: string;
-  [key: string]: unknown;
-};
-
-export type ExpressionFunctionItem = {
-  key: string;
-  title: string;
-  label: string;
-  info?: string;
-};
-
-export type ExpressionFunctionGroup = {
-  key: string;
-  title: string;
-  children: ExpressionFunctionItem[];
-};
-
-export type ExpressionProps = {
-  value?: string;
-  readonly?: boolean;
-  params?: ExpressionVariable[];
-  onChange?: (value: string) => void;
-};

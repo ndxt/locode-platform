@@ -1,6 +1,7 @@
 import { Input } from 'antd';
-import { useMemo, useState } from 'react';
-import { Expression, Modal } from '@/components';
+import { useMemo } from 'react';
+import { ExpressionDialog } from '@shenbi/expression-dialog';
+import { ruleApi } from '@/api';
 import type { RuleSetExpressionProps } from '../types';
 
 export default function SetExpression({
@@ -9,7 +10,6 @@ export default function SetExpression({
   params = [],
   onChange,
 }: RuleSetExpressionProps) {
-  const [formula, setFormula] = useState('');
   const variables = useMemo(
     () => [
       {
@@ -27,30 +27,34 @@ export default function SetExpression({
 
   if (readonly) return <span>{value}</span>;
 
-  const afterOpen = (read: () => void): void => {
-    setFormula(value || '');
-    read();
-  };
-
   return (
-    <Modal
-      title="规则表达式"
-      width={800}
-      styles={{ body: { display: 'flex', minHeight: 400, maxHeight: 600 } }}
-      after={afterOpen}
-      submit={() => {
-        onChange?.(formula);
-        return true;
+    <ExpressionDialog
+      value={value}
+      variables={variables}
+      variableValueEditable
+      trigger={({ value: triggerValue, openDialog }) => (
+        <Input.TextArea
+          value={triggerValue}
+          readOnly
+          rows={3}
+          onClick={openDialog}
+        />
+      )}
+      onConfirm={(formula) => onChange?.(formula)}
+      onCalculate={async ({ value: formula, variables: draftVariables }) => {
+        const response = await ruleApi.test({
+          formula,
+          params: draftVariables.reduce<Record<string, string>>((data, item) => {
+            const key = String(item.key ?? item.name ?? '').trim();
+            if (key) {
+              data[key] = String(item.value ?? '');
+            }
+            return data;
+          }, {}),
+        });
+        const payload = response?.data as { code?: number; data?: unknown } | undefined;
+        return payload?.code === 0 ? `计算结果：${payload.data ?? '暂无结果'}` : undefined;
       }}
-    >
-      <Input.TextArea
-        key="trigger"
-        value={value}
-        readOnly
-        rows={3}
-        style={{ width: 470, margin: '0 -5px' }}
-      />
-      <Expression value={formula} params={variables} onChange={setFormula} />
-    </Modal>
+    />
   );
 }

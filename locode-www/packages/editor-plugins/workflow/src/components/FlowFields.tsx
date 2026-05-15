@@ -1,6 +1,7 @@
 import React from 'react';
 import { Button, Dropdown, Input, Switch } from 'antd';
 import type { MenuProps } from 'antd';
+import { ExpressionDialog } from '@shenbi/expression-dialog';
 import { ChevronDown } from 'lucide-react';
 
 export interface BaseFieldProps {
@@ -112,21 +113,37 @@ export function Field({
         {required ? <span className="flow-config__field-required">*</span> : null}
       </span>
       {textarea ? (
-        <textarea
+        <ExpressionDialog
           value={draftValue}
           disabled={disabled}
+          readOnly={readOnly}
           placeholder={placeholder}
-          className={controlClassName}
-          aria-invalid={Boolean(error)}
-          onBlur={flushDraft}
-          onChange={(event) => setDraftValue(event.target.value)}
-          onCompositionStart={() => {
-            isComposingRef.current = true;
+          onChange={(nextValue) => {
+            setDraftValue(nextValue);
+            if (nextValue !== lastCommittedValueRef.current) {
+              lastCommittedValueRef.current = nextValue;
+              onChange(nextValue);
+            }
           }}
-          onCompositionEnd={(event) => {
-            isComposingRef.current = false;
-            setDraftValue(event.currentTarget.value);
-          }}
+          trigger={({ value: triggerValue, openDialog }) => (
+            <textarea
+              value={triggerValue}
+              disabled={disabled}
+              placeholder={placeholder}
+              className={controlClassName}
+              aria-invalid={Boolean(error)}
+              onBlur={flushDraft}
+              onClick={openDialog}
+              onChange={(event) => setDraftValue(event.target.value)}
+              onCompositionStart={() => {
+                isComposingRef.current = true;
+              }}
+              onCompositionEnd={(event) => {
+                isComposingRef.current = false;
+                setDraftValue(event.currentTarget.value);
+              }}
+            />
+          )}
         />
       ) : (
         <input

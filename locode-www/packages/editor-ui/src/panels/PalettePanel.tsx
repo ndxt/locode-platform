@@ -219,6 +219,10 @@ function canInsertItem(item: PaletteItem): boolean {
   return item.insertable !== false;
 }
 
+function isReadOnlyPaletteItem(item: PaletteItem): boolean {
+  return item.readOnly === true;
+}
+
 function getPaletteItemTitle(item: PaletteItem): string | undefined {
   return item.description || item.name;
 }
@@ -443,6 +447,8 @@ const GridPaletteItem = React.memo(function GridPaletteItem({
   const suppressNextClickRef = useRef(false);
   const useNativeDrag = shouldUseNativePaletteDrag(onStartPointerDrag);
   const isRouteNode = isPaletteRouteNode(item);
+  const readOnly = isReadOnlyPaletteItem(item);
+  const insertable = canInsertItem(item);
 
   return (
     <div
@@ -490,7 +496,7 @@ const GridPaletteItem = React.memo(function GridPaletteItem({
         }}
         className={`flex flex-col items-center justify-center h-full min-h-[72px] w-full p-2 rounded-md transition-colors group/card ${
           active ? 'bg-primary/10 text-primary' : 'bg-transparent hover:bg-text-primary/5'
-        } ${canInsertItem(item) ? 'cursor-pointer active:scale-95' : 'cursor-not-allowed opacity-45 grayscale'}`}
+        } ${insertable ? 'cursor-pointer active:scale-95' : readOnly ? 'cursor-default' : 'cursor-not-allowed opacity-45 grayscale'}`}
       >
         <div
           className={`relative transition-colors mb-2 ${
@@ -555,6 +561,8 @@ const ListPaletteItem = React.memo(function ListPaletteItem({
   const suppressNextClickRef = useRef(false);
   const useNativeDrag = shouldUseNativePaletteDrag(onStartPointerDrag);
   const isRouteNode = isPaletteRouteNode(item);
+  const readOnly = isReadOnlyPaletteItem(item);
+  const insertable = canInsertItem(item);
 
   return (
     <div
@@ -591,7 +599,11 @@ const ListPaletteItem = React.memo(function ListPaletteItem({
         }
       }}
       className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors border border-transparent hover:border-border-ide/50 hover:bg-text-primary/5 ${
-        canInsertItem(item) ? 'cursor-pointer active:scale-[0.99]' : 'cursor-not-allowed opacity-45 grayscale'
+        insertable
+          ? 'cursor-pointer active:scale-[0.99]'
+          : readOnly
+            ? 'cursor-default'
+            : 'cursor-not-allowed opacity-45 grayscale'
       }`}
     >
       <div

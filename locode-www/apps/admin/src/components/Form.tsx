@@ -9,6 +9,7 @@ import {
   Select,
   Switch,
 } from 'antd';
+import { ExpressionDialog as Expression, MonacoEditor } from '@shenbi/expression-dialog';
 import {
   Children,
   forwardRef,
@@ -22,10 +23,8 @@ import {
 import CodeEditor from './CodeEditor';
 import DictListSelect from './DictListSelect';
 import DictSelect from './DictSelect';
-import Expression from './Expression';
 import IconSelect from './IconSelect';
 import ModuleSelect from './ModuleSelect';
-import MonacoEditor from './MonacoEditor';
 import PageSelect from './PageSelect';
 import ResourceSelect from './ResourceSelect';
 import RoleSelect from './RoleSelect';

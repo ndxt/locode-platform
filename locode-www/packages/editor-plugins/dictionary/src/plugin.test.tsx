@@ -19,13 +19,70 @@ vi.mock('antd', async () => {
   };
 });
 
-vi.mock('./components/ValidationExpressionMonacoEditor', async () => {
+vi.mock('@shenbi/expression-dialog', async () => {
   const React = await vi.importActual<typeof import('react')>('react');
   return {
-    ValidationExpressionMonacoEditor: React.forwardRef<
+    ExpressionDialog: ({
+      open,
+      value,
+      variables = [],
+      onCancel,
+      onConfirm,
+    }: {
+      open: boolean;
+      value: string;
+      variables?: Array<{ name?: string; key?: string }>;
+      onCancel: () => void;
+      onConfirm: (value: string) => void;
+    }) => {
+      const [draft, setDraft] = React.useState(value);
+      React.useEffect(() => {
+        if (open) {
+          setDraft(value);
+        }
+      }, [open, value]);
+      if (!open) {
+        return null;
+      }
+      const append = (text: string) => setDraft((previous) => `${previous}${text}`);
+      return (
+        <div className="dictionary-expression-modal">
+          <h2>规则表达式</h2>
+          <textarea
+            aria-label="规则表达式编辑器"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+          <button type="button" title="插入 and" onClick={() => append(' and ')}>
+            and
+          </button>
+          <button type="button">数值计算</button>
+          <button type="button">字符串计算</button>
+          <button type="button" onClick={() => append('strlen()')}>
+            strlen
+          </button>
+          <button type="button">变量</button>
+          {variables.map((variable, index) => {
+            const variableName = variable.name ?? variable.key ?? String(index);
+            return (
+              <button key={`${variableName}-${index}`} type="button" onClick={() => append(variableName)}>
+                {variableName}
+              </button>
+            );
+          })}
+          <button type="button" onClick={onCancel}>
+            取消
+          </button>
+          <button type="button" onClick={() => onConfirm(draft)}>
+            确定
+          </button>
+        </div>
+      );
+    },
+    ExpressionMonacoEditor: React.forwardRef<
       { focus: () => void; insertText: (text: string) => void },
       { value: string; onChange: (value: string) => void }
-    >(function MockValidationExpressionMonacoEditor({ value, onChange }, ref) {
+    >(function MockExpressionMonacoEditor({ value, onChange }, ref) {
       React.useImperativeHandle(
         ref,
         () => ({
