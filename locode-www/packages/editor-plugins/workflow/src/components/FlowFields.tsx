@@ -2,7 +2,29 @@ import React from 'react';
 import { Button, Dropdown, Input, Switch } from 'antd';
 import type { MenuProps } from 'antd';
 import { ExpressionDialog } from '@shenbi/expression-dialog';
+import type { ExpressionVariable } from '@shenbi/expression-dialog';
 import { ChevronDown } from 'lucide-react';
+import { flowExpressionFunctions } from './flow-expression-functions';
+
+const FLOW_CUSTOM_FUNCTION_GROUPS = [
+  { title: '流程接口调用', items: flowExpressionFunctions },
+];
+
+const FlowExpressionVariablesContext = React.createContext<ExpressionVariable[]>([]);
+
+export function FlowExpressionVariablesProvider({
+  variables,
+  children,
+}: {
+  variables: ExpressionVariable[];
+  children: React.ReactNode;
+}) {
+  return (
+    <FlowExpressionVariablesContext.Provider value={variables}>
+      {children}
+    </FlowExpressionVariablesContext.Provider>
+  );
+}
 
 export interface BaseFieldProps {
   label: string;
@@ -11,6 +33,7 @@ export interface BaseFieldProps {
   readOnly?: boolean | undefined;
   placeholder?: string | undefined;
   textarea?: boolean | undefined;
+  expression?: boolean | undefined;
   required?: boolean | undefined;
   error?: string | undefined;
   onChange: (value: string) => void;
@@ -55,11 +78,13 @@ export function Field({
   readOnly,
   placeholder,
   textarea,
+  expression,
   required,
   error,
   onChange,
 }: BaseFieldProps) {
   const stringValue = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+  const expressionVariables = React.useContext(FlowExpressionVariablesContext);
   const [draftValue, setDraftValue] = React.useState(stringValue);
   const isComposingRef = React.useRef(false);
   const lastCommittedValueRef = React.useRef(stringValue);
@@ -112,12 +137,17 @@ export function Field({
         {label}
         {required ? <span className="flow-config__field-required">*</span> : null}
       </span>
-      {textarea ? (
+      {textarea && expression ? (
         <ExpressionDialog
           value={draftValue}
           disabled={disabled}
           readOnly={readOnly}
           placeholder={placeholder}
+          variables={expressionVariables.length > 0 ? expressionVariables : undefined}
+          customFunctionGroups={FLOW_CUSTOM_FUNCTION_GROUPS}
+          includeDefaultCheckValue={false}
+          variableValueEditable
+          variableValuePlaceholder="请输入"
           onChange={(nextValue) => {
             setDraftValue(nextValue);
             if (nextValue !== lastCommittedValueRef.current) {
@@ -144,6 +174,24 @@ export function Field({
               }}
             />
           )}
+        />
+      ) : textarea ? (
+        <textarea
+          value={draftValue}
+          disabled={disabled}
+          readOnly={readOnly}
+          placeholder={placeholder}
+          className={controlClassName}
+          aria-invalid={Boolean(error)}
+          onBlur={flushDraft}
+          onChange={(event) => setDraftValue(event.target.value)}
+          onCompositionStart={() => {
+            isComposingRef.current = true;
+          }}
+          onCompositionEnd={(event) => {
+            isComposingRef.current = false;
+            setDraftValue(event.currentTarget.value);
+          }}
         />
       ) : (
         <input

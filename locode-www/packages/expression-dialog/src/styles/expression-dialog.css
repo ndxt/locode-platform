@@ -74,16 +74,40 @@
 .dictionary-expression-modal .ant-modal-footer {
   flex: 0 0 auto;
   margin-top: 14px;
+  padding: 0;
+}
+
+.dictionary-expression-modal-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dictionary-expression-modal-footer__buttons {
   display: flex;
   justify-content: flex-end;
   gap: 12px;
 }
 
-.dictionary-expression-modal .ant-modal-footer .ant-btn {
-  min-width: 108px;
+.dictionary-expression-modal-footer .ant-btn {
+  min-width: 80px;
   height: 38px;
   border-radius: 8px;
   font-size: 14px;
+}
+
+.dictionary-expression-modal .ant-modal-footer .dictionary-expression-footer-calculate {
+  border-color: #8b5cf6;
+  color: #6d28d9;
+  background: #f5f3ff;
+}
+
+.dictionary-expression-modal
+  .ant-modal-footer
+  .dictionary-expression-footer-calculate:not(:disabled):hover {
+  border-color: #7c3aed;
+  color: #5b21b6;
+  background: #ede9fe;
 }
 
 .dictionary-expression-dialog__title {
@@ -221,6 +245,11 @@
 
 .dictionary-expression-calculate-result {
   flex: 0 0 auto;
+  margin: 0;
+}
+
+.dictionary-expression-calculate-result .ant-alert {
+  margin-bottom: 0;
 }
 
 .dictionary-expression-tabs {
@@ -237,7 +266,7 @@
 
 .dictionary-expression-tabs .ant-tabs-nav {
   flex: 0 0 auto;
-  margin-bottom: 0;
+  margin-bottom: 10px;
 }
 
 .dictionary-expression-tabs .ant-tabs-content-holder,
@@ -264,8 +293,7 @@
   min-height: 0;
   border: 1px solid var(--border-ide, #dbe3ef);
   border-radius: 8px;
-  display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
+  display: flex;
   overflow: hidden;
 }
 
@@ -276,9 +304,11 @@
   display: flex;
   flex-direction: column;
   overflow: auto;
+  flex: auto;
 }
 
 .dictionary-expression-helper__groups {
+  flex: 1;
   border-right: 1px solid var(--border-ide, #dbe3ef);
 }
 
@@ -332,7 +362,6 @@
 .dictionary-expression-helper__group:hover,
 .dictionary-expression-helper__group--active,
 .dictionary-expression-helper__item:hover,
-.dictionary-expression-helper__item--active,
 .dictionary-expression-variable-list__item:hover {
   color: var(--primary, #2563eb);
   background: var(--primary-bg, #eff6ff);
@@ -378,6 +407,12 @@
   padding: 12px;
   background: var(--bg-panel, #fff);
   overflow: auto;
+  flex: 3;
+}
+
+.dictionary-expression-helper__detail--full {
+  border-left: none;
+  border-right: none;
 }
 
 .dictionary-expression-helper__detail strong {
@@ -464,35 +499,36 @@
 .dictionary-expression-variable-list {
   height: 100%;
   min-height: 0;
-  border: 1px solid var(--border-ide, #dbe3ef);
-  border-radius: 8px;
+  padding: 5px;
   display: flex;
   flex-direction: column;
   overflow: hidden auto;
 }
 
 .dictionary-expression-variable-list__item {
-  height: 40px;
+  min-height: 32px;
   padding: 0 12px;
   display: grid;
-  grid-template-columns: 18px minmax(120px, 1fr) minmax(120px, 0.8fr);
+  grid-template-columns: 18px minmax(120px, 1fr) minmax(120px, 0.9fr);
   align-items: center;
   flex: 1;
+  min-width: 0;
 }
 
 .dictionary-expression-variable-list__editable-item {
   display: flex;
   align-items: center;
-  border-bottom: 1px solid var(--border-ide, #dbe3ef);
+  overflow: hidden;
 }
 
 .dictionary-expression-variable-list__editable-item .dictionary-expression-variable-list__item {
   border-bottom: 0;
+  border-radius: 6px;
 }
 
 .dictionary-expression-variable-list__editable-item .ant-input {
   flex: 1;
-      margin: 0 10px;
+  margin: 0 5px;
 }
 
 .expression-dialog-empty {

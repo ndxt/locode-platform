@@ -13,6 +13,11 @@ export interface ExpressionFunctionGroup {
   children: ExpressionFunctionItem[];
 }
 
+export interface ExpressionCustomFunctionGroup {
+  title: string;
+  items: ExpressionFunctionItem[];
+}
+
 export interface ExpressionVariable {
   id?: string | undefined;
   key?: string | undefined;
@@ -44,6 +49,7 @@ export interface ExpressionDialogProps {
   variables?: ExpressionVariable[] | undefined;
   params?: ExpressionVariable[] | undefined;
   functionGroups?: ExpressionFunctionGroup[] | undefined;
+  customFunctionGroups?: ExpressionCustomFunctionGroup[] | undefined;
   operators?: string[] | undefined;
   variableValueEditable?: boolean | undefined;
   variableValuePlaceholder?: string | undefined;
@@ -70,6 +76,7 @@ export interface ExpressionDialogProps {
   calculateTitle?: string | undefined;
   functionTabLabel?: string | undefined;
   variableTabLabel?: string | undefined;
+  includeDefaultCheckValue?: boolean | undefined;
   emptyVariablesText?: ReactNode | undefined;
   emptyFunctionTitle?: ReactNode | undefined;
   emptyFunctionDescription?: ReactNode | undefined;

@@ -16,9 +16,20 @@ import {
   X,
 } from 'lucide-react';
 import { validateFlowNodeProperties, type FlowValidationIssue } from './flow-validation';
-import type { FlowCanvasEdge, FlowCanvasNode, FlowDocumentSchema, FlowNodeType } from '../types';
+import type {
+  FlowCanvasEdge,
+  FlowCanvasNode,
+  FlowDocumentSchema,
+  FlowNodeType,
+  FlowVariable,
+} from '../types';
 import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
-import { Field, SelectField, SuggestField } from '../components/FlowFields';
+import {
+  Field,
+  FlowExpressionVariablesProvider,
+  SelectField,
+  SuggestField,
+} from '../components/FlowFields';
 import { FlowBusinessField } from '../components/FlowBusinessField';
 import { FlowRoleField } from '../components/FlowRoleField';
 import { FlowDeadlineField } from '../components/FlowDeadlineField';
@@ -79,6 +90,11 @@ const MULTI_INST_TYPE_OPTIONS = [
   { value: 'U', label: '按照人员' },
   { value: 'V', label: '按照变量' },
 ];
+
+const FLOW_VARIABLE_TYPE_LABELS: Record<string, string> = {
+  S: '单值',
+  E: '集合',
+};
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -141,6 +157,86 @@ function buildFlowStageOptions(document: FlowDocumentSchema | undefined) {
     .filter((option): option is { value: string; label: string } => option !== null);
 
   return [{ value: '', label: '请选择阶段' }, ...options];
+}
+
+type FlowExprVar = {
+  key: string;
+  name: string;
+  label: string;
+  type: string;
+  value: string;
+  insertText: string;
+};
+
+function buildFlowExpressionVariables(variables: FlowVariable[] | undefined, document: FlowDocumentSchema | undefined): FlowExprVar[] {
+  const result: FlowExprVar[] = [];
+
+  // 1. 流程变量
+  for (const variable of variables ?? []) {
+    const varName = typeof variable.varName === 'string' ? variable.varName.trim() : '';
+    if (!varName) continue;
+    const varDesc = typeof variable.varDesc === 'string' ? variable.varDesc.trim() : '';
+    const varType = typeof variable.varType === 'string' ? variable.varType.trim() : '';
+    const defaultValue =
+      variable.defaultValue === undefined || variable.defaultValue === null
+        ? ''
+        : String(variable.defaultValue);
+    result.push({
+      key: varName,
+      name: varDesc || varName,
+      label: varDesc || varName,
+      type: varName,
+      value: defaultValue,
+      insertText: varName,
+    });
+  }
+
+  // 2. 流程阶段
+  for (const stage of document?.stages ?? []) {
+    const stageCode = typeof stage.stageCode === 'string' ? stage.stageCode.trim() : '';
+    if (!stageCode) continue;
+    const stageName = typeof stage.stageName === 'string' ? stage.stageName.trim() : '';
+    result.push({
+      key: stageCode,
+      name: stageName || stageCode,
+      label: stageName || stageCode,
+      type: stageCode,
+      value: '',
+      insertText: stageCode,
+    });
+  }
+
+  // 3. 办件角色
+  for (const role of document?.roles ?? []) {
+    const roleCode = typeof role.roleCode === 'string' ? role.roleCode.trim() : '';
+    if (!roleCode) continue;
+    const roleName = typeof role.roleName === 'string' ? role.roleName.trim() : '';
+    result.push({
+      key: roleCode,
+      name: roleName || roleCode,
+      label: roleName || roleCode,
+      type: roleCode,
+      value: '',
+      insertText: roleCode,
+    });
+  }
+
+  // 4. 组织角色
+  for (const org of document?.organizes ?? []) {
+    const roleCode = typeof org.roleCode === 'string' ? org.roleCode.trim() : '';
+    if (!roleCode) continue;
+    const roleName = typeof org.roleName === 'string' ? org.roleName.trim() : '';
+    result.push({
+      key: roleCode,
+      name: roleName || roleCode,
+      label: roleName || roleCode,
+      type: roleCode,
+      value: '',
+      insertText: roleCode,
+    });
+  }
+
+  return result;
 }
 
 function getFlowNodeMetaLabel(
@@ -232,6 +328,10 @@ export function FlowConfigPanel({
   variant = 'floating',
 }: FlowConfigPanelProps) {
   const isReadOnly = Boolean(readOnly);
+  const expressionVariables = React.useMemo(
+    () => buildFlowExpressionVariables(document?.variables, document),
+    [document],
+  );
 
   if (selectedNode) {
     const nodeType = selectedNode.data.nodeType;
@@ -371,15 +471,18 @@ export function FlowConfigPanel({
               onChange={(value) => patchNode({ autoRunType: value })}
             />
             {autoRunType === 'S' ? (
-              <Field
-                label="脚本"
-                value={properties.optParam}
-                readOnly={isReadOnly}
-                textarea
-                required
-                error={fieldError('optParam')}
-                onChange={(value) => patchNode({ optParam: value })}
-              />
+              <FlowExpressionVariablesProvider variables={expressionVariables}>
+                <Field
+                  label="脚本"
+                  value={properties.optParam}
+                  readOnly={isReadOnly}
+                  textarea
+                  expression
+                  required
+                  error={fieldError('optParam')}
+                  onChange={(value) => patchNode({ optParam: value })}
+                />
+              </FlowExpressionVariablesProvider>
             ) : null}
             {autoRunType === 'M' ? (
               <Field
@@ -412,9 +515,9 @@ export function FlowConfigPanel({
               />
             ) : null}
             {autoRunType &&
-            autoRunType !== 'N' &&
-            autoRunType !== 'S' &&
-            (autoRunType !== 'C' || hasBusinessOperation(properties.optCode)) ? (
+              autoRunType !== 'N' &&
+              autoRunType !== 'S' &&
+              (autoRunType !== 'C' || hasBusinessOperation(properties.optCode)) ? (
               <Field
                 label="操作参数"
                 value={properties.optParam}

@@ -1,10 +1,9 @@
-import { Alert, Button, Input, Modal, Tabs } from 'antd';
+import { Alert, Button, Input, Modal, Tabs, Tooltip } from 'antd';
 import {
   CalendarDays,
   CheckCircle2,
   ChevronRight,
   List,
-  Play,
   SquareAsterisk,
   SquareSigma,
   Star,
@@ -15,7 +14,9 @@ import type { LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { expressionFunctionGroups as defaultExpressionFunctionGroups } from './expression-functions';
 import { ExpressionMonacoEditor } from './ExpressionMonacoEditor';
+import { getExpressionCalculateService, defaultExpressionCalculate } from './calculate-service';
 import type {
+  ExpressionCustomFunctionGroup,
   ExpressionDialogCalculateResult,
   ExpressionDialogProps,
   ExpressionFunctionGroup,
@@ -45,6 +46,14 @@ const DEFAULT_EXPRESSION_OPERATORS = [
   '[',
   ']',
 ];
+
+const DEFAULT_CHECK_VARIABLE: ExpressionVariable = {
+  key: 'checkValue',
+  name: '校验值',
+  type: 'checkValue',
+  value: '',
+  insertText: 'checkValue',
+};
 
 const FUNCTION_GROUP_META: Record<string, { icon: LucideIcon; tone: string }> = {
   数值计算: { icon: SquareSigma, tone: 'blue' },
@@ -81,17 +90,76 @@ function getVariableDisplayName(variable: ExpressionVariable): string {
   return String(variable.name ?? variable.label ?? variable.key ?? variable.insertText ?? '').trim();
 }
 
-function normalizeVariables(variables: ExpressionVariable[]): ExpressionVariable[] {
-  return variables
+function normalizeCallableName(value: string): string {
+  return value.trim().replace(/\(\)$/, '');
+}
+
+function isCheckValueVariable(variable: ExpressionVariable): boolean {
+  return [variable.key, variable.insertText, variable.name, variable.label].some(
+    (value) => normalizeCallableName(String(value ?? '')) === DEFAULT_CHECK_VARIABLE.key,
+  );
+}
+
+function normalizeVariables(
+  variables: ExpressionVariable[],
+  includeDefaultCheckValue: boolean,
+): ExpressionVariable[] {
+  const normalizedVariables = variables
     .map((variable) => ({ ...variable }))
     .filter((variable) => getVariableInsertText(variable) || getVariableDisplayName(variable));
+
+  if (!includeDefaultCheckValue || normalizedVariables.some(isCheckValueVariable)) {
+    return normalizedVariables;
+  }
+
+  return [{ ...DEFAULT_CHECK_VARIABLE }, ...normalizedVariables];
+}
+
+function getVariableCallableName(variable: ExpressionVariable): string {
+  return normalizeCallableName(getVariableInsertText(variable) || getVariableDisplayName(variable));
+}
+
+function getVariableCallInsert(variable: ExpressionVariable): { text: string; cursorOffset: number } {
+  const callableName = getVariableCallableName(variable);
+  if (callableName.endsWith('()')) {
+    return { text: callableName, cursorOffset: callableName.length - 1 };
+  }
+  return { text: `${callableName}()`, cursorOffset: callableName.length + 1 };
 }
 
 function renderCalculateResult(result: ExpressionDialogCalculateResult) {
   if (typeof result === 'string' || typeof result === 'number') {
-    return <Alert type="info" message={result} />;
+    return <Alert type="info" title={result} />;
   }
   return result ?? null;
+}
+
+function buildCustomGroupTabItems(
+  group: ExpressionCustomFunctionGroup,
+  onInsert: (item: ExpressionFunctionItem) => void,
+): React.ReactNode {
+  return (
+    <div className="dictionary-expression-helper">
+      <div className="dictionary-expression-helper__detail dictionary-expression-helper__detail--full">
+        <div className="dictionary-expression-helper__items">
+          {group.items.map((item) => (
+            <Tooltip key={item.key} title={item.info} placement="top">
+              <button
+                type="button"
+                className="dictionary-expression-helper__item"
+                onClick={() => onInsert(item)}
+              >
+                <strong>{item.label}</strong>
+                <span>
+                  {getFunctionSummary(item)}（{item.label}）
+                </span>
+              </button>
+            </Tooltip>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function ExpressionDialog({
@@ -100,6 +168,7 @@ export function ExpressionDialog({
   variables,
   params,
   functionGroups = defaultExpressionFunctionGroups,
+  customFunctionGroups,
   operators = DEFAULT_EXPRESSION_OPERATORS,
   variableValueEditable = false,
   variableValuePlaceholder = '请输入',
@@ -126,6 +195,7 @@ export function ExpressionDialog({
   calculateTitle = '当前版本暂不执行计算预览',
   functionTabLabel = '函数',
   variableTabLabel = '变量',
+  includeDefaultCheckValue = true,
   emptyVariablesText = '暂无可用变量，请先填写参数名称。',
   emptyFunctionTitle = '请选择函数查看说明与示例',
   emptyFunctionDescription = '在左侧选择函数，查看函数说明、参数及使用示例，将函数插入到表达式中。',
@@ -143,18 +213,24 @@ export function ExpressionDialog({
   const currentValue = controlledValue ? value : internalValue;
   const [internalOpen, setInternalOpen] = useState(defaultOpen);
   const visible = open ?? internalOpen;
+  const customVariables = variables ?? params;
+  const showVariableTab = customVariables !== undefined;
   const [draftValue, setDraftValue] = useState(currentValue ?? '');
   const [draftVariables, setDraftVariables] = useState<ExpressionVariable[]>(() =>
-    normalizeVariables(variables ?? params ?? []),
+    normalizeVariables(customVariables ?? [], includeDefaultCheckValue),
   );
   const [activeGroupKey, setActiveGroupKey] = useState('');
-  const [selectedFunction, setSelectedFunction] = useState<ExpressionFunctionItem | null>(null);
+  const [selectedCustomFunction, setSelectedCustomFunction] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [calculating, setCalculating] = useState(false);
   const [calculateResult, setCalculateResult] = useState<ExpressionDialogCalculateResult>();
   const editorRef = useRef<ExpressionMonacoEditorHandle>(null);
 
   const activeGroup = functionGroups.find((group) => group.key === activeGroupKey) ?? null;
+  const hasCustomGroups = customFunctionGroups && customFunctionGroups.length > 0;
+  const allCustomItems = hasCustomGroups
+    ? customFunctionGroups.flatMap((g) => g.items)
+    : [];
 
   const setVisible = (nextOpen: boolean) => {
     if (open === undefined) {
@@ -168,11 +244,11 @@ export function ExpressionDialog({
       return;
     }
     setDraftValue(currentValue ?? '');
-    setDraftVariables(normalizeVariables(variables ?? params ?? []));
-    setSelectedFunction(null);
+    setDraftVariables(normalizeVariables(customVariables ?? [], includeDefaultCheckValue));
+    setSelectedCustomFunction(null);
     setActiveGroupKey('');
     setCalculateResult(undefined);
-  }, [visible, currentValue, variables, params]);
+  }, [visible, currentValue, customVariables, includeDefaultCheckValue]);
 
   const updateDraftValue = (nextValue: string) => {
     setDraftValue(nextValue);
@@ -185,7 +261,21 @@ export function ExpressionDialog({
 
   const insertFunction = (item: ExpressionFunctionItem) => {
     const insertValue = `${item.label}()`;
-    setSelectedFunction(item);
+    insertText(insertValue, item.label.length + 1);
+  };
+
+  const insertVariable = (variable: ExpressionVariable) => {
+    const insertValue = getVariableCallableName(variable);
+    if (!insertValue) {
+      return;
+    }
+    const variableInsert = getVariableCallInsert(variable);
+    insertText(variableInsert.text, variableInsert.cursorOffset);
+  };
+
+  const insertCustomFunction = (item: ExpressionFunctionItem) => {
+    const insertValue = `${item.label}()`;
+    setSelectedCustomFunction(item.key);
     insertText(insertValue, item.label.length + 1);
   };
 
@@ -226,12 +316,10 @@ export function ExpressionDialog({
   };
 
   const handleCalculate = async () => {
-    if (!onCalculate) {
-      return;
-    }
+    const calculateFn = onCalculate ?? getExpressionCalculateService() ?? defaultExpressionCalculate;
     setCalculating(true);
     try {
-      setCalculateResult(await onCalculate({ value: draftValue, variables: draftVariables }));
+      setCalculateResult(await calculateFn({ value: draftValue, variables: draftVariables }));
     } finally {
       setCalculating(false);
     }
@@ -247,13 +335,9 @@ export function ExpressionDialog({
             <button
               key={group.key}
               type="button"
-              className={`dictionary-expression-helper__group ${
-                group.key === activeGroup?.key ? 'dictionary-expression-helper__group--active' : ''
-              }`}
-              onClick={() => {
-                setActiveGroupKey(group.key);
-                setSelectedFunction(null);
-              }}
+              className={`dictionary-expression-helper__group ${group.key === activeGroup?.key ? 'dictionary-expression-helper__group--active' : ''
+                }`}
+              onClick={() => { setActiveGroupKey(group.key); }}
             >
               <span
                 className={`dictionary-expression-helper__group-icon dictionary-expression-helper__group-icon--${meta.tone}`}
@@ -270,23 +354,18 @@ export function ExpressionDialog({
         {activeGroup ? (
           <div className="dictionary-expression-helper__items">
             {activeGroup.children.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                className={`dictionary-expression-helper__item ${
-                  selectedFunction?.key === item.key
-                    ? 'dictionary-expression-helper__item--active'
-                    : ''
-                }`}
-                title={item.info}
-                onClick={() => insertFunction(item)}
-              >
-                <strong>{item.label}</strong>
-                <span>
-                  {getFunctionSummary(item)}（{item.label}）
-                </span>
-                {selectedFunction?.key === item.key ? <p>{item.info}</p> : null}
-              </button>
+              <Tooltip key={item.key} title={item.info} placement="top">
+                <button
+                  type="button"
+                  className="dictionary-expression-helper__item"
+                  onClick={() => insertFunction(item)}
+                >
+                  <strong>{item.label}</strong>
+                  <span>
+                    {getFunctionSummary(item)}（{item.label}）
+                  </span>
+                </button>
+              </Tooltip>
             ))}
           </div>
         ) : (
@@ -309,17 +388,18 @@ export function ExpressionDialog({
     <div className="dictionary-expression-variable-list">
       {draftVariables.length > 0 ? (
         draftVariables.map((variable, index) => {
-          const insertValue = getVariableInsertText(variable);
+          const insertValue = getVariableCallableName(variable);
           const displayName = getVariableDisplayName(variable) || insertValue;
           const variableKey = String(variable.id ?? variable.key ?? variable.name ?? index);
           const typeText = String(variable.type ?? '未选择类型');
+          const variableInsert = getVariableCallInsert(variable);
           const itemButton = (
             <button
               key={variableKey}
               type="button"
               className="dictionary-expression-variable-list__item"
-              title={`插入变量 ${insertValue || displayName}`}
-              onClick={() => insertText(insertValue || displayName)}
+              title={`插入变量 ${variableInsert.text}`}
+              onClick={() => insertVariable(variable)}
             >
               <Variable size={14} />
               <strong>{displayName}</strong>
@@ -398,14 +478,33 @@ export function ExpressionDialog({
         open={visible}
         confirmLoading={confirming}
         onCancel={handleCancel}
-        footer={[
-          <Button key="cancel" onClick={handleCancel}>
-            {cancelText}
-          </Button>,
-          <Button key="confirm" type="primary" loading={confirming} onClick={() => void handleConfirm()}>
-            {confirmText}
-          </Button>,
-        ]}
+        footer={
+          <div className="dictionary-expression-modal-footer">
+            {calculateResult !== undefined ? (
+              <div className="dictionary-expression-calculate-result">
+                {renderCalculateResult(calculateResult)}
+              </div>
+            ) : null}
+            <div className="dictionary-expression-modal-footer__buttons">
+              <Button onClick={handleCancel}>
+                {cancelText}
+              </Button>
+              {showCalculate && (
+                <Button
+                  className="dictionary-expression-footer-calculate"
+                  title={calculateTitle}
+                  loading={calculating}
+                  onClick={() => void handleCalculate()}
+                >
+                  {calculateText}
+                </Button>
+              )}
+              <Button type="primary" loading={confirming} onClick={() => void handleConfirm()}>
+                {confirmText}
+              </Button>
+            </div>
+          </div>
+        }
       >
         <div className="dictionary-expression-dialog">
           <div className="dictionary-expression-builder">
@@ -431,18 +530,6 @@ export function ExpressionDialog({
                 <span className="dictionary-expression-editor-status__shortcut">
                   Ctrl + Enter 换行
                 </span>
-                {showCalculate ? (
-                  <Button
-                    type="primary"
-                    size="large"
-                    icon={<Play size={16} fill="currentColor" />}
-                    title={calculateTitle}
-                    loading={calculating}
-                    onClick={() => void handleCalculate()}
-                  >
-                    {calculateText}
-                  </Button>
-                ) : null}
               </div>
             </div>
             <div className="dictionary-expression-operators" aria-label="表达式运算符">
@@ -458,11 +545,6 @@ export function ExpressionDialog({
               ))}
             </div>
           </div>
-          {calculateResult !== undefined ? (
-            <div className="dictionary-expression-calculate-result">
-              {renderCalculateResult(calculateResult)}
-            </div>
-          ) : null}
           <Tabs
             className="dictionary-expression-tabs"
             items={[
@@ -471,11 +553,26 @@ export function ExpressionDialog({
                 label: functionTabLabel,
                 children: functionPanel,
               },
-              {
-                key: 'variables',
-                label: variableTabLabel,
-                children: variablePanel,
-              },
+              ...(hasCustomGroups
+                ? customFunctionGroups!.map((group) => ({
+                  key: group.title,
+                  label: group.title,
+                  children: buildCustomGroupTabItems(
+                    group,
+                    insertCustomFunction,
+                    selectedCustomFunction,
+                  ),
+                }))
+                : []),
+              ...(showVariableTab
+                ? [
+                  {
+                    key: 'variables',
+                    label: variableTabLabel,
+                    children: variablePanel,
+                  },
+                ]
+                : []),
             ]}
           />
         </div>
