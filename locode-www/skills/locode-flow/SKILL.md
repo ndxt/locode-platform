@@ -24,7 +24,7 @@ Before validating, decide whether the output root is a real local filesystem pat
 
 ## ID Generation
 
-After this skill loads, use the declarative tool `skill_locode-flow_generate_locode_id` once for each generated workflow document id. Keep a task-local key-to-id map for generated ids. Do not generate workflow document ids with Node scripts or model-invented values.
+After this skill loads, use the declarative tool `skill_locode-flow_generate_locode_id` with `count` set to the number of required workflow document ids. The tool returns an id array; map the ids to task-local keys in order. Do not generate workflow document ids with Node scripts or model-invented values.
 
 ## Workflow
 

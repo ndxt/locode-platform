@@ -19,7 +19,7 @@ Before validating, decide whether the output root is a real local filesystem pat
 
 ## ID Generation
 
-After this skill loads, use the declarative tool `skill_locode-page_generate_locode_id` once for each required page document id. Keep a task-local key-to-id map for generated ids. Do not generate page document ids with Node scripts or model-invented values.
+After this skill loads, use the declarative tool `skill_locode-page_generate_locode_id` with `count` set to the number of required page document ids. The tool returns an id array; map the ids to task-local keys in order. Do not generate page document ids with Node scripts or model-invented values.
 
 ## Workflow
 
@@ -28,7 +28,7 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 3. Read `references/components/index.md` before choosing page components.
 4. After choosing components, read only the matching component contract files listed in `references/components/index.md`; do not load every component contract at once.
 5. Use `locode-flow` before writing non-trivial `methods`, `watchers`, `lifecycle`, or datasource callback ActionChains.
-6. Generate page document ids with the declarative id tool, one call per id, then record the resulting key map.
+6. Generate page document ids with the declarative id tool in one batch by passing `count`, then record the resulting key map.
 7. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
 8. Before finalizing, check `references/checklist.md`.
 9. Validate according to the Environment Rule.

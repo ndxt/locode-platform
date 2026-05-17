@@ -19,13 +19,13 @@ Before validating, decide whether the output root is a real local filesystem pat
 
 ## ID Generation
 
-After this skill loads, use the declarative tool `skill_locode-menu_generate_locode_id` once for each required menu document id. Keep a task-local key-to-id map for generated ids. Do not generate menu document ids with Node scripts or model-invented values.
+After this skill loads, use the declarative tool `skill_locode-menu_generate_locode_id` with `count` set to the number of required menu document ids. The tool returns an id array; map the ids to task-local keys in order. Do not generate menu document ids with Node scripts or model-invented values.
 
 ## Workflow
 
 1. Read `references/menu-contract.md` before writing or reviewing menu JSON.
 2. Read `references/menu-patterns.md` before choosing parent/child layout, route, component, or permission keys.
-3. Generate menu document ids with the declarative id tool, one call per id, then record the resulting key map.
+3. Generate menu document ids with the declarative id tool in one batch by passing `count`, then record the resulting key map.
 4. Read `references/examples/attendance-menu.menu.json` for compact JSON shape when needed.
 5. Before finalizing, check `references/checklist.md`.
 6. Validate according to the Environment Rule.

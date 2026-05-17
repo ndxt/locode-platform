@@ -19,13 +19,13 @@ Before validating, decide whether the output root is a real local filesystem pat
 
 ## ID Generation
 
-After this skill loads, use the declarative tool `skill_locode-db_generate_locode_id` once for each required DB document id or table node id. Keep a task-local key-to-id map for generated ids. Do not generate DB metadata ids with Node scripts or model-invented values.
+After this skill loads, use the declarative tool `skill_locode-db_generate_locode_id` with `count` set to the number of required DB document ids and table node ids. The tool returns an id array; map the ids to task-local keys in order. Do not generate DB metadata ids with Node scripts or model-invented values.
 
 ## Workflow
 
 1. Read `references/db-document-schema.md` before writing or reviewing a `.db` metadata document.
 2. Read `references/metadata-patterns.md` before deciding business tables, primary keys, relations, or Gateway metadata node usage.
-3. Generate DB document and table node ids with the declarative id tool, one call per id, then record the resulting key map.
+3. Generate DB document and table node ids with the declarative id tool in one batch by passing `count`, then record the resulting key map.
 4. Read `references/examples/attendance-approval.db.json` for compact JSON shape when needed.
 5. Before finalizing, check `references/checklist.md`.
 6. Validate according to the Environment Rule.

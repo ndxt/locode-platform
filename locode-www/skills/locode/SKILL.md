@@ -19,13 +19,13 @@ Before validating, decide whether the output root is a real local filesystem pat
 
 ## ID Generation
 
-After this skill loads, use the declarative tool `skill_locode_generate_locode_id` once for each required DB/menu/page/API/flow document id or DB table node id. Keep a task-local key-to-id map for generated ids. Do not generate Locode document ids with Node scripts or model-invented values.
+After this skill loads, use the declarative tool `skill_locode_generate_locode_id` with `count` set to the number of required DB/menu/page/API/flow document ids and DB table node ids. The tool returns an id array; map the ids to task-local keys in order. Do not generate Locode document ids with Node scripts or model-invented values.
 
 ## Workflow
 
 1. Read `references/file-relationships.md` before creating or reviewing more than one Locode JSON file.
 2. Read `references/naming.md` before choosing folders, file names, or document ids.
-   Generate DB/menu/page/API/flow and table ids with the declarative id tool, one call per id, then record the resulting key map.
+   Generate DB/menu/page/API/flow and table ids with the declarative id tool in one batch by passing `count`, then record the resulting key map.
 3. Unless the user explicitly rejects metadata, use the `locode-db` skill for business storage metadata.
 4. Unless the user explicitly rejects menus, use the `locode-menu` skill for visible business entry menus.
 5. For page body, dialogs, Model nesting, state, or component events, use the `locode-page` skill.
