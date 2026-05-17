@@ -6,6 +6,7 @@ import {
   ChatPanel,
   collectAncestorDirectoryPathsForFile,
   collectAncestorDirectoryPathsForPath,
+  collectDefaultExpandedDirectoryPaths,
   createTimelineState,
   createWebUiEventBus,
   FileSidebar,
@@ -420,6 +421,43 @@ describe('web-ui file tree flattening', () => {
       '/workspace/src',
       '/workspace/src/README.md',
     ])
+  })
+
+  it('defaults to expanding only top-level directories', () => {
+    const deepTree: FileNode[] = [
+      {
+        name: 'src',
+        path: '/workspace/src',
+        isFile: false,
+        isDirectory: true,
+        children: [
+          {
+            name: 'components',
+            path: '/workspace/src/components',
+            isFile: false,
+            isDirectory: true,
+            children: [],
+          },
+        ],
+      },
+      {
+        name: '.claude',
+        path: '/workspace/.claude',
+        isFile: false,
+        isDirectory: true,
+        children: [
+          {
+            name: 'skills',
+            path: '/workspace/.claude/skills',
+            isFile: false,
+            isDirectory: true,
+            children: [],
+          },
+        ],
+      },
+    ]
+
+    expect([...collectDefaultExpandedDirectoryPaths(deepTree)]).toEqual(['/workspace/src'])
   })
 
   it('collects ancestor directories for a selected file', () => {

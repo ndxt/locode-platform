@@ -106,14 +106,14 @@ export function FileSidebarView({
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const seenDirectoryPathsRef = useRef<Set<string>>(new Set())
   const pendingRevealTokenRef = useRef<number | undefined>(undefined)
-  const [expandedPaths, setExpandedPaths] = useState<Set<string>>(() => collectDirectoryPaths(tree))
+  const [expandedPaths, setExpandedPaths] = useState<Set<string>>(() => collectDefaultExpandedDirectoryPaths(tree))
   const deferredFilter = useDeferredValue(filter)
 
   useEffect(() => {
     const directoryPaths = collectDirectoryPaths(tree)
     const firstDirectorySnapshot = seenDirectoryPathsRef.current.size === 0 && directoryPaths.size > 0
     for (const path of directoryPaths) seenDirectoryPathsRef.current.add(path)
-    if (firstDirectorySnapshot) setExpandedPaths(new Set(directoryPaths))
+    if (firstDirectorySnapshot) setExpandedPaths(collectDefaultExpandedDirectoryPaths(tree))
   }, [tree])
 
   const rows = useMemo(
@@ -276,6 +276,12 @@ export function collectDirectoryPaths(nodes: FileNode[]): Set<string> {
     for (const childPath of collectDirectoryPaths(node.children ?? [])) out.add(childPath)
   }
   return out
+}
+
+export function collectDefaultExpandedDirectoryPaths(nodes: FileNode[]): Set<string> {
+  return new Set(nodes
+    .filter(node => node.isDirectory && !node.name.startsWith('.'))
+    .map(node => node.path))
 }
 
 export function collectAncestorDirectoryPathsForFile(nodes: FileNode[], filePath: string): string[] {
