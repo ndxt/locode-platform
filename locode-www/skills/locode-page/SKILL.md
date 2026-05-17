@@ -23,14 +23,17 @@ Before validating, decide whether the output root is a real local filesystem pat
 2. Read `references/page-patterns.md` before choosing list, form, or detail page behavior.
 3. Read `references/components/index.md` before choosing page components.
 4. After choosing components, read only the matching component contract files listed in `references/components/index.md`; do not load every component contract at once.
-5. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
-6. Before finalizing, check `references/checklist.md`.
-7. Validate according to the Environment Rule.
+5. In local cwd mode, generate page document ids with `node scripts/generate-locode-id.mjs --map list,form,detail`.
+6. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
+7. Before finalizing, check `references/checklist.md`.
+8. Validate according to the Environment Rule.
 
 ## Hard Rules
 
 - Generate JSON page definitions only; do not generate React, Vue, backend, runtime, README, or extra documentation unless explicitly requested.
 - Use `id`, `name`, `state`, `params`, `methods`, `watchers`, `lifecycle`, `body`, and `dialogs` according to the page role.
+- Page document ids and static `Model.props.fileId` / `callGateway.gatewayFileId` references must be 8-character lowercase hex short UUIDs.
+- In local cwd mode, use `scripts/generate-locode-id.mjs` instead of inventing page document ids in model text.
 - List pages own table query state and open add/edit/detail modules through dialogs.
 - Form pages own submit logic and save API calls.
 - Detail pages own read-only loading logic.
@@ -39,6 +42,7 @@ Before validating, decide whether the output root is a real local filesystem pat
 - Pass dialog payload into nested pages through `Model.props.params`.
 - Keep table row buttons calling page methods instead of embedding gateway calls directly in every button.
 - Keep generated component ids stable and unique within the page.
+- Component ids are page-local and do not use the 8-character document id rule.
 - Use progressive disclosure for component contracts: read the component index first, then read only the contracts for components actually used in the page.
 
 ## Reference Index
@@ -52,6 +56,7 @@ Before validating, decide whether the output root is a real local filesystem pat
 - `references/examples/list-modal-page.json`: list page with Modal/Drawer nested pages.
 - `references/examples/form-page.json`: form page with load and submit.
 - `references/examples/detail-drawer-page.json`: detail page loaded by id.
+- `scripts/generate-locode-id.mjs`: local helper for generating keyed maps or checking 8-character page/API document ids.
 
 ## Validation
 

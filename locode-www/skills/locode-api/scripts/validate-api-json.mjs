@@ -4,6 +4,7 @@ import path from 'node:path';
 
 const root = process.argv[2];
 const errors = [];
+const LOCODE_ID_PATTERN = /^[0-9a-f]{8}$/;
 
 if (!root) {
   console.error('Usage: node validate-api-json.mjs <output-root>');
@@ -40,13 +41,23 @@ function isObject(value) {
   return value && typeof value === 'object' && !Array.isArray(value);
 }
 
+function validateLocodeId(filePath, label, value) {
+  if (typeof value !== 'string' || !value.trim()) {
+    errors.push(`${filePath}: ${label} must be a string`);
+    return;
+  }
+  if (!LOCODE_ID_PATTERN.test(value)) {
+    errors.push(`${filePath}: ${label} must be an 8-character lowercase hex id`);
+  }
+}
+
 function validateApi(filePath, doc) {
   if (!isObject(doc)) {
     errors.push(`${filePath}: api must be a JSON object`);
     return;
   }
   if (doc.type !== 'api-gateway') errors.push(`${filePath}: type must be "api-gateway"`);
-  if (typeof doc.id !== 'string' || !doc.id.trim()) errors.push(`${filePath}: missing string id`);
+  validateLocodeId(filePath, 'API id', doc.id);
   if (typeof doc.name !== 'string' || !doc.name.trim()) errors.push(`${filePath}: missing string name`);
   if (!Array.isArray(doc.nodes)) errors.push(`${filePath}: nodes must be an array`);
   if (!Array.isArray(doc.edges)) errors.push(`${filePath}: edges must be an array`);
@@ -109,6 +120,7 @@ function validateApi(filePath, doc) {
 
 const files = walkJsonFiles(rootPath);
 let apiCount = 0;
+const apiIds = new Map();
 
 for (const file of files) {
   const doc = readJson(file);
@@ -117,6 +129,14 @@ for (const file of files) {
   if (!looksLikeApi) continue;
   apiCount += 1;
   validateApi(file, doc);
+  if (typeof doc.id === 'string' && doc.id.trim()) {
+    const firstFile = apiIds.get(doc.id);
+    if (firstFile) {
+      errors.push(`${file}: duplicate API id "${doc.id}" already used by ${firstFile}`);
+    } else {
+      apiIds.set(doc.id, file);
+    }
+  }
 }
 
 if (apiCount === 0) errors.push(`${rootPath}: no api-gateway JSON files found`);

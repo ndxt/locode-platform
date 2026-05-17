@@ -1,5 +1,5 @@
 {
-  "id": "attendance-approval-detail",
+  "id": "c3a9e460",
   "name": "考勤审批详情",
   "params": {
     "id": { "type": "string", "description": "审批单ID" }
@@ -15,7 +15,7 @@
         { "type": "setState", "key": "loading", "value": true },
         {
           "type": "callGateway",
-          "gatewayFileId": "attendance-approval-get",
+        "gatewayFileId": "4d8c2e5f",
           "params": "{{ { id: params.id } }}",
           "onSuccess": [
             { "type": "setState", "key": "detail", "value": "{{ response }}" }

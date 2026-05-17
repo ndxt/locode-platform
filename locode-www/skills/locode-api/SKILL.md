@@ -23,9 +23,10 @@ Before validating, decide whether the output root is a real local filesystem pat
 2. Read `references/api-patterns.md` before choosing query, detail, save, or delete behavior.
 3. Read `references/nodes/index.md` before choosing Gateway nodes.
 4. After choosing nodes, read only the matching node contract files listed in `references/nodes/index.md`; do not load every Gateway node contract at once.
-5. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
-6. Before finalizing, check `references/checklist.md`.
-7. Validate according to the Environment Rule.
+5. In local cwd mode, generate API document ids with `node scripts/generate-locode-id.mjs --map query,get,save,delete`.
+6. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
+7. Before finalizing, check `references/checklist.md`.
+8. Validate according to the Environment Rule.
 
 ## Hard Rules
 
@@ -43,7 +44,9 @@ Before validating, decide whether the output root is a real local filesystem pat
 - For create and update without special requirements, prefer `update` with `updateType: "merge"` so one save API can handle both operations.
 - For cross-table queries or non-trivial joins, prefer the `sql-query` node.
 - The most common business API nodes should be `query`, `update`, and `sql-query`; use other nodes only when the workflow needs their contract.
-- Keep API ids stable because pages call them with `callGateway.gatewayFileId`.
+- Keep API document ids stable 8-character lowercase hex short UUIDs because pages call them with `callGateway.gatewayFileId`.
+- In local cwd mode, use `scripts/generate-locode-id.mjs` instead of inventing API document ids in model text.
+- Gateway node ids and edge ids are graph-local ids; keep them unique and contract-compatible, but they do not use the 8-character document id rule.
 - Use progressive disclosure for Gateway node contracts: read the node index first, then read only the contracts for nodes actually used in the API.
 - Node `kind`, `config` props, ports, and max-instance limits must follow the selected node contract.
 
@@ -59,6 +62,7 @@ Before validating, decide whether the output root is a real local filesystem pat
 - `references/examples/get.api.json`: detail API.
 - `references/examples/save.api.json`: save API.
 - `references/examples/delete.api.json`: delete API.
+- `scripts/generate-locode-id.mjs`: local helper for generating keyed maps or checking 8-character API document ids.
 
 ## Validation
 

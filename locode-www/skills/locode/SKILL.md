@@ -21,6 +21,7 @@ Before validating, decide whether the output root is a real local filesystem pat
 
 1. Read `references/file-relationships.md` before creating or reviewing more than one Locode JSON file.
 2. Read `references/naming.md` before choosing folders, file names, page ids, or api ids.
+   In local cwd mode, generate page/API document ids with `node scripts/generate-locode-id.mjs --map list,form,detail,query,get,save,delete`.
 3. For page body, dialogs, Model nesting, state, methods, or events, use the `locode-page` skill.
 4. For Gateway API nodes, edges, request params, or response shape, use the `locode-api` skill.
 5. For a compact working example, read `references/examples/attendance-approval/`.
@@ -41,7 +42,10 @@ Before validating, decide whether the output root is a real local filesystem pat
 - Page actions may call APIs only through `callGateway`; keep direct fetch-style actions out of Locode JSON output unless a user explicitly asks for lower-level fetch.
 - `callGateway.gatewayFileId` must point to an API document id in the same generated business set.
 - `Model.props.fileId` must point to a page document id in the same generated business set.
-- Use stable ids: lowercase letters, digits, and hyphens for page/api ids, with the business prefix first.
+- Page/API document ids must be stable 8-character lowercase hex short UUIDs such as `82e4a1c9`; do not use semantic slugs as JSON ids.
+- Business meaning belongs in the folder name, file name, and `name`, while references use the 8-character document id.
+- The 8-character document id rule does not apply to component ids, method names, Gateway node ids, or edge ids.
+- In local cwd mode, use `scripts/generate-locode-id.mjs` instead of inventing document ids in model text.
 - For page component selection, use the `locode-page` component index first; after choosing components, read only the matching component contract files.
 - For API node selection, use the `locode-api` Gateway node index first; after choosing nodes, read only the matching node contract files.
 
@@ -52,6 +56,7 @@ Before validating, decide whether the output root is a real local filesystem pat
 - `references/checklist.md`: final review checklist.
 - `references/validation-rules.md`: manual and script validation rules.
 - `references/examples/attendance-approval/`: compact page/API relationship example.
+- `scripts/generate-locode-id.mjs`: local helper for generating keyed maps or checking 8-character page/API document ids.
 
 ## Validation
 

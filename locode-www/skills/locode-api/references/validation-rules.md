@@ -15,6 +15,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - API must be an object.
 - API must include `type: "api-gateway"`.
 - API must include string `id` and `name`.
+- API document `id` must be a unique 8-character lowercase hex id in the checked output root.
 - API must include `nodes` and `edges` arrays.
 - API must include a `start` node and an `end` node.
 - `start.config.httpMethod` must be `GET`, `POST`, `PUT`, `PATCH`, or `DELETE`.

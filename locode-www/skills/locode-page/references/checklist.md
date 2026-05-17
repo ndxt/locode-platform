@@ -2,7 +2,8 @@
 
 Use this checklist before finalizing page JSON.
 
-- Page has stable `id` and user-facing `name`.
+- Page has stable 8-character lowercase hex `id` and user-facing `name`.
+- Static `Model.props.fileId` and `callGateway.gatewayFileId` references use 8-character lowercase hex ids.
 - Page has `body` as an object or array.
 - Component choices were made from `references/components/index.md`.
 - Detailed component contracts were read only for the components actually used.

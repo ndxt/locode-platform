@@ -4,6 +4,7 @@ import path from 'node:path';
 
 const root = process.argv[2];
 const errors = [];
+const LOCODE_ID_PATTERN = /^[0-9a-f]{8}$/;
 
 if (!root) {
   console.error('Usage: node validate-locode-json.mjs <output-root>');
@@ -40,6 +41,21 @@ function isObject(value) {
   return value && typeof value === 'object' && !Array.isArray(value);
 }
 
+function isDynamicRef(value) {
+  return typeof value === 'string' && value.includes('{{');
+}
+
+function validateLocodeId(filePath, label, value, { allowDynamic = false } = {}) {
+  if (typeof value !== 'string' || !value.trim()) {
+    errors.push(`${filePath}: ${label} must be a string`);
+    return;
+  }
+  if (allowDynamic && isDynamicRef(value)) return;
+  if (!LOCODE_ID_PATTERN.test(value)) {
+    errors.push(`${filePath}: ${label} must be an 8-character lowercase hex id`);
+  }
+}
+
 function visit(value, callback) {
   if (Array.isArray(value)) {
     for (const item of value) visit(item, callback);
@@ -68,7 +84,7 @@ function findModels(doc) {
 
 function validateApi(filePath, doc) {
   if (doc.type !== 'api-gateway') errors.push(`${filePath}: API type must be "api-gateway"`);
-  if (typeof doc.id !== 'string' || !doc.id.trim()) errors.push(`${filePath}: API missing string id`);
+  validateLocodeId(filePath, 'API id', doc.id);
   if (typeof doc.name !== 'string' || !doc.name.trim()) errors.push(`${filePath}: API missing string name`);
   if (!Array.isArray(doc.nodes)) errors.push(`${filePath}: API nodes must be an array`);
   if (!Array.isArray(doc.edges)) errors.push(`${filePath}: API edges must be an array`);
@@ -96,18 +112,18 @@ function validateApi(filePath, doc) {
 }
 
 function validatePage(filePath, doc) {
-  if (typeof doc.id !== 'string' || !doc.id.trim()) errors.push(`${filePath}: page missing string id`);
+  validateLocodeId(filePath, 'page id', doc.id);
   if (typeof doc.name !== 'string' || !doc.name.trim()) errors.push(`${filePath}: page missing string name`);
   if (!('body' in doc)) errors.push(`${filePath}: page missing body`);
   if (doc.dialogs !== undefined && !Array.isArray(doc.dialogs)) errors.push(`${filePath}: dialogs must be an array`);
   for (const action of findActions(doc, 'callGateway')) {
-    if (typeof action.gatewayFileId !== 'string' || !action.gatewayFileId.trim()) {
-      errors.push(`${filePath}: callGateway action must include string gatewayFileId`);
-    }
+    validateLocodeId(filePath, 'callGateway.gatewayFileId', action.gatewayFileId, { allowDynamic: true });
   }
   for (const model of findModels(doc)) {
-    if (!isObject(model.props) || typeof model.props.fileId !== 'string' || !model.props.fileId.trim()) {
+    if (!isObject(model.props)) {
       errors.push(`${filePath}: Model component must include props.fileId`);
+    } else {
+      validateLocodeId(filePath, 'Model.props.fileId', model.props.fileId, { allowDynamic: true });
     }
   }
 }
@@ -137,17 +153,28 @@ if (apis.length === 0) errors.push(`${rootPath}: no api-gateway JSON files found
 
 const apiIds = new Set(apis.map(api => api.doc.id).filter(Boolean));
 const pageIds = new Set(pages.map(page => page.doc.id).filter(Boolean));
+const documentIds = new Map();
+
+for (const { file, doc } of [...pages, ...apis]) {
+  if (typeof doc.id !== 'string' || !doc.id.trim()) continue;
+  const firstFile = documentIds.get(doc.id);
+  if (firstFile) {
+    errors.push(`${file}: duplicate document id "${doc.id}" already used by ${firstFile}`);
+  } else {
+    documentIds.set(doc.id, file);
+  }
+}
 
 for (const page of pages) {
   for (const action of findActions(page.doc, 'callGateway')) {
     const ref = action.gatewayFileId;
-    if (typeof ref === 'string' && !ref.includes('{{') && !apiIds.has(ref)) {
+    if (typeof ref === 'string' && !isDynamicRef(ref) && !apiIds.has(ref)) {
       errors.push(`${page.file}: callGateway.gatewayFileId "${ref}" does not match any API id`);
     }
   }
   for (const model of findModels(page.doc)) {
     const ref = model.props?.fileId;
-    if (typeof ref === 'string' && !ref.includes('{{') && !pageIds.has(ref)) {
+    if (typeof ref === 'string' && !isDynamicRef(ref) && !pageIds.has(ref)) {
       errors.push(`${page.file}: Model.props.fileId "${ref}" does not match any page id`);
     }
   }

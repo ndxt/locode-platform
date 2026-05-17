@@ -4,6 +4,7 @@ import path from 'node:path';
 
 const root = process.argv[2];
 const errors = [];
+const LOCODE_ID_PATTERN = /^[0-9a-f]{8}$/;
 
 if (!root) {
   console.error('Usage: node validate-page-json.mjs <output-root>');
@@ -38,6 +39,21 @@ function readJson(filePath) {
 
 function isObject(value) {
   return value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isDynamicRef(value) {
+  return typeof value === 'string' && value.includes('{{');
+}
+
+function validateLocodeId(filePath, label, value, { allowDynamic = false } = {}) {
+  if (typeof value !== 'string' || !value.trim()) {
+    errors.push(`${filePath}: ${label} must be a string`);
+    return;
+  }
+  if (allowDynamic && isDynamicRef(value)) return;
+  if (!LOCODE_ID_PATTERN.test(value)) {
+    errors.push(`${filePath}: ${label} must be an 8-character lowercase hex id`);
+  }
 }
 
 function visit(value, callback) {
@@ -80,7 +96,7 @@ function validatePage(filePath, doc) {
     return;
   }
   if (doc.type === 'api-gateway') return;
-  if (typeof doc.id !== 'string' || !doc.id.trim()) errors.push(`${filePath}: missing string id`);
+  validateLocodeId(filePath, 'page id', doc.id);
   if (typeof doc.name !== 'string' || !doc.name.trim()) errors.push(`${filePath}: missing string name`);
   if (!('body' in doc)) errors.push(`${filePath}: missing body`);
   if (doc.dialogs !== undefined && !Array.isArray(doc.dialogs)) {
@@ -94,14 +110,14 @@ function validatePage(filePath, doc) {
   }
 
   for (const action of findActions(doc, 'callGateway')) {
-    if (typeof action.gatewayFileId !== 'string' || !action.gatewayFileId.trim()) {
-      errors.push(`${filePath}: callGateway action must include string gatewayFileId`);
-    }
+    validateLocodeId(filePath, 'callGateway.gatewayFileId', action.gatewayFileId, { allowDynamic: true });
   }
 
   for (const model of findComponents(doc, 'Model')) {
-    if (!isObject(model.props) || typeof model.props.fileId !== 'string' || !model.props.fileId.trim()) {
+    if (!isObject(model.props)) {
       errors.push(`${filePath}: Model component must include props.fileId`);
+    } else {
+      validateLocodeId(filePath, 'Model.props.fileId', model.props.fileId, { allowDynamic: true });
     }
   }
 
@@ -143,6 +159,7 @@ function validatePage(filePath, doc) {
 
 const files = walkJsonFiles(rootPath);
 let pageCount = 0;
+const pageIds = new Map();
 
 for (const file of files) {
   const doc = readJson(file);
@@ -151,6 +168,14 @@ for (const file of files) {
   if (isObject(doc) && ('body' in doc || 'methods' in doc || 'dialogs' in doc)) {
     pageCount += 1;
     validatePage(file, doc);
+    if (typeof doc.id === 'string' && doc.id.trim()) {
+      const firstFile = pageIds.get(doc.id);
+      if (firstFile) {
+        errors.push(`${file}: duplicate page id "${doc.id}" already used by ${firstFile}`);
+      } else {
+        pageIds.set(doc.id, file);
+      }
+    }
   }
 }
 

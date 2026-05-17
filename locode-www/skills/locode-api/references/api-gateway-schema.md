@@ -6,7 +6,7 @@ Use this reference before writing or reviewing a Gateway API JSON document.
 
 An API document is a JSON object:
 
-- `id`: stable API id used by page `callGateway.gatewayFileId`.
+- `id`: stable 8-character lowercase hex API id used by page `callGateway.gatewayFileId`.
 - `name`: user-facing API name.
 - `type`: must be `api-gateway`.
 - `params`: optional request parameter descriptions.

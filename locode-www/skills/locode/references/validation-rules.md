@@ -13,6 +13,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 
 - Page documents must be JSON objects with `id`, `name`, and `body`.
 - API documents must be JSON objects with `id`, `name`, `type: "api-gateway"`, `nodes`, and `edges`.
+- Page/API document ids and static `Model.props.fileId` / `callGateway.gatewayFileId` references must be unique 8-character lowercase hex ids.
 - API nodes must include one `start` node and one `end` node.
 - API edges must reference existing node ids.
 - `start.config.httpMethod` must be a valid HTTP method.

@@ -32,20 +32,22 @@ If the surrounding project already uses English slugs, keep the same business gr
 
 ## Document IDs
 
-- Use lowercase letters, digits, and hyphens.
-- Put the business slug first.
-- Use role suffixes: `-list`, `-form`, `-detail`, `-query`, `-get`, `-save`, `-delete`.
-- Keep ids stable because pages reference APIs and nested pages by id.
+- Use an 8-character lowercase hex short UUID: `/^[0-9a-f]{8}$/`.
+- Generate ids in local cwd mode with `node <skill-dir>/scripts/generate-locode-id.mjs --map list,form,detail,query,get,save,delete`.
+- For one-off ids, use `node <skill-dir>/scripts/generate-locode-id.mjs [count]`.
+- To check manually supplied ids, use `node <skill-dir>/scripts/generate-locode-id.mjs --check <id> [id...]`.
+- In Web/browser-only mode, do not run the script; create or inspect ids manually against the same 8-character lowercase hex pattern.
+- Do not put business slugs, role suffixes, uppercase letters, or hyphens in JSON document ids.
+- Keep ids unique within the generated output root and stable after creation because pages reference APIs and nested pages by id.
+- Business meaning belongs in folder names, file names, API paths, and `name`.
+- This rule applies to page/API document ids and their references only. Component ids, method names, Gateway node ids, and edge ids follow their own contract/readability rules.
 
 Examples:
 
-- `user-list`
-- `user-form`
-- `user-detail`
-- `user-query`
-- `user-get`
-- `user-save`
-- `user-delete`
+- `82e4a1c9`
+- `5b7d2f10`
+- `c3a9e460`
+- `9f1b6a72`
 
 ## Page Methods
 

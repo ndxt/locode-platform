@@ -1,5 +1,5 @@
 {
-  "id": "attendance-approval-list",
+  "id": "82e4a1c9",
   "name": "考勤审批列表",
   "state": {
     "loading": { "type": "boolean", "default": false },
@@ -17,7 +17,7 @@
         { "type": "setState", "key": "loading", "value": true },
         {
           "type": "callGateway",
-          "gatewayFileId": "attendance-approval-query",
+        "gatewayFileId": "9f1b6a72",
           "params": "{{ Object.assign({}, state.pagination, state.filterValues) }}",
           "onSuccess": [
             { "type": "setState", "key": "tableData", "value": "{{ response.objList || [] }}" },
@@ -60,7 +60,7 @@
           "onOk": [
             {
               "type": "callGateway",
-              "gatewayFileId": "attendance-approval-delete",
+        "gatewayFileId": "6c5f8d20",
               "data": "{{ { id: params.record.id } }}",
               "onSuccess": [
                 { "type": "message", "level": "success", "content": "删除成功" },
@@ -122,7 +122,7 @@
           "id": "model-attendance-form",
           "component": "Model",
           "props": {
-            "fileId": "attendance-approval-form",
+          "fileId": "5b7d2f10",
             "params": "{{ state.__dialogPayloads?.['attendance-form'] || {} }}"
           }
         }
@@ -141,7 +141,7 @@
           "id": "model-attendance-detail",
           "component": "Model",
           "props": {
-            "fileId": "attendance-approval-detail",
+          "fileId": "c3a9e460",
             "params": "{{ state.__dialogPayloads?.['attendance-detail'] || {} }}"
           }
         }
