@@ -3,6 +3,11 @@ import type { ModelProviderProfile } from './modelProfiles/types.js'
 import type { RuntimeContentBlock, RuntimeMessage } from '../protocol/events.js'
 import type { RuntimeToolSchema } from '../protocol/tools.js'
 import type { OpenAICompatibleModelAdapterOptions } from './model.js'
+import {
+  applyChatWebSearchOptions,
+  resolveWebSearchConfig,
+  type ResolvedWebSearchConfig,
+} from './modelWebSearch.js'
 
 export function buildRequestBody(
   options: OpenAICompatibleModelAdapterOptions,
@@ -12,7 +17,7 @@ export function buildRequestBody(
   messages: unknown[],
   tools: unknown[],
 ): Record<string, unknown> {
-  return {
+  const body = {
     model,
     stream: true,
     ...(resolveIncludeUsage(options, profile) === false
@@ -28,6 +33,48 @@ export function buildRequestBody(
       : {}),
     ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
     ...(options.topP !== undefined ? { top_p: options.topP } : {}),
+  }
+  return applyChatWebSearchOptions(
+    body,
+    resolveWebSearchConfig({
+      options: options.webSearch,
+      profile,
+      model,
+      baseURL: options.baseURL,
+    }),
+  )
+}
+
+export function buildResponsesRequestBody(
+  options: OpenAICompatibleModelAdapterOptions,
+  profile: ModelProviderProfile,
+  request: ModelRequest,
+  model: string,
+  input: unknown[],
+  tools: unknown[],
+  webSearch: ResolvedWebSearchConfig,
+): Record<string, unknown> {
+  return {
+    model,
+    stream: true,
+    input,
+    tools: [{ type: 'web_search' }, ...tools],
+    ...(options.maxTokens !== undefined ? { max_output_tokens: options.maxTokens } : {}),
+    ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
+    ...(options.topP !== undefined ? { top_p: options.topP } : {}),
+    ...(request.toolChoice ?? options.toolChoice ?? profile.request?.toolChoice
+      ? { tool_choice: request.toolChoice ?? options.toolChoice ?? profile.request?.toolChoice }
+      : {}),
+    ...(webSearch.forcedSearch !== undefined || webSearch.searchOptions
+      ? {
+          search_options: {
+            ...(webSearch.searchOptions ?? {}),
+            ...(webSearch.forcedSearch !== undefined
+              ? { forced_search: webSearch.forcedSearch }
+              : {}),
+          },
+        }
+      : {}),
   }
 }
 
@@ -58,6 +105,15 @@ export function toOpenAITool(tool: RuntimeToolSchema): unknown {
       description: tool.description,
       parameters: tool.inputSchema,
     },
+  }
+}
+
+export function toOpenAIResponsesTool(tool: RuntimeToolSchema): unknown {
+  return {
+    type: 'function',
+    name: tool.name,
+    description: tool.description,
+    parameters: tool.inputSchema,
   }
 }
 

@@ -41,6 +41,19 @@ export function mergeProfiles(
         override.reasoning?.outputFields ??
         base.reasoning?.outputFields,
     },
+    webSearch: {
+      ...(base.webSearch ?? {}),
+      ...(override.webSearch ?? {}),
+      chatEnableSearchModelPatterns:
+        override.webSearch?.chatEnableSearchModelPatterns ??
+        base.webSearch?.chatEnableSearchModelPatterns,
+      responsesWebSearchModelPatterns:
+        override.webSearch?.responsesWebSearchModelPatterns ??
+        base.webSearch?.responsesWebSearchModelPatterns,
+      autoBaseURLPatterns:
+        override.webSearch?.autoBaseURLPatterns ??
+        base.webSearch?.autoBaseURLPatterns,
+    },
   }
 }
 

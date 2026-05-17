@@ -66,6 +66,10 @@ function appendUserMessage(items: TimelineItem[], message: RuntimeMessage, creat
 }
 
 function appendAssistantMessage(items: TimelineItem[], message: RuntimeMessage, createdAt: number): void {
+  for (const webSearch of webSearchesFromMetadata(message.metadata)) {
+    items.push(webSearchItemFromMetadata(webSearch, createdAt))
+  }
+
   if (message.content.trim()) {
     items.push({
       type: 'assistant',
@@ -234,6 +238,68 @@ function numberValue(value: unknown): number | undefined {
 
 function attachmentTypeValue(value: unknown): RuntimeAttachment['type'] | undefined {
   return value === 'image' || value === 'file' || value === 'document' ? value : undefined
+}
+
+type TranscriptWebSearch = {
+  id: string
+  provider?: string
+  query?: string
+  resultCount?: number
+  sources?: Array<{ title?: string; url: string; snippet?: string; siteName?: string; index?: number }>
+}
+
+function webSearchesFromMetadata(metadata: RuntimeMessage['metadata']): TranscriptWebSearch[] {
+  const raw = metadata?.webSearches
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap(item => {
+    const record = objectValue(item)
+    const id = stringValue(record?.id)
+    if (!id) return []
+    const sources = Array.isArray(record?.sources)
+      ? record.sources.flatMap(source => {
+          const sourceRecord = objectValue(source)
+          const url = stringValue(sourceRecord?.url)
+          if (!url) return []
+          return [{
+            url,
+            title: stringValue(sourceRecord?.title),
+            snippet: stringValue(sourceRecord?.snippet),
+            siteName: stringValue(sourceRecord?.siteName),
+            index: numberValue(sourceRecord?.index),
+          }]
+        })
+      : undefined
+    return [{
+      id,
+      provider: stringValue(record?.provider),
+      query: stringValue(record?.query),
+      resultCount: numberValue(record?.resultCount),
+      sources,
+    }]
+  })
+}
+
+function webSearchItemFromMetadata(webSearch: TranscriptWebSearch, createdAt: number): ToolTimelineItem {
+  return {
+    type: 'tool',
+    id: `history_tool_${webSearch.id}`,
+    toolUseId: webSearch.id,
+    toolName: 'WebSearch',
+    input: {
+      ...(webSearch.query ? { query: webSearch.query } : {}),
+      ...(webSearch.provider ? { provider: webSearch.provider } : {}),
+    },
+    status: 'succeeded',
+    progress: [],
+    result: {
+      ...(webSearch.query ? { query: webSearch.query } : {}),
+      ...(webSearch.provider ? { provider: webSearch.provider } : {}),
+      resultCount: webSearch.resultCount ?? webSearch.sources?.length ?? 0,
+      sources: webSearch.sources ?? [],
+    },
+    createdAt,
+    updatedAt: createdAt,
+  }
 }
 
 function structuredPatchValue(

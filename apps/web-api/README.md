@@ -25,9 +25,13 @@ CENTIT_BLOCK_MODEL=your-model
 WEB_API_PORT=8787
 MODEL_MAX_TOKENS=8192
 MODEL_MAX_TOKENS_FIELD=max_tokens
+MODEL_WEB_SEARCH=auto
+MODEL_WEB_SEARCH_OPTIONS={"enable_source":true}
 ```
 
 Provider-specific variables use the uppercased provider prefix. For `AI_PROVIDER=qwen`, configure `QWEN_BASE_URL`, `QWEN_API_KEY`, and one of `QWEN_BLOCK_MODEL`, `QWEN_MODEL`, or `QWEN_MODELS`.
+
+Provider-specific web search variables use the same prefix, for example `QWEN_WEB_SEARCH=responses_web_search` or `DEEPSEEK_WEB_SEARCH=chat_enable_search`. `MODEL_WEB_SEARCH_FORCE=1` maps to provider `forced_search` when supported.
 
 ## Start
 

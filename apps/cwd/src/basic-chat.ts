@@ -109,6 +109,7 @@ async function main(): Promise<void> {
           model: providerConfig.model,
           maxTokens: providerConfig.maxTokens,
           maxTokensField: providerConfig.maxTokensField,
+          webSearch: providerConfig.webSearch,
           debug: providerConfig.debugModelStream,
           debugRaw: providerConfig.debugModelStreamRaw,
           debugSinkRaw: providerConfig.logModelStreamRaw,
@@ -131,6 +132,10 @@ async function main(): Promise<void> {
       resume: sessionSelection.resume,
       metadata: {
         provider: providerConfig.provider,
+        webSearch: providerConfig.webSearch ? {
+          enabled: true,
+          mode: providerConfig.webSearch.mode,
+        } : undefined,
       },
     })
     logger?.write('session_start', {
@@ -160,6 +165,9 @@ async function main(): Promise<void> {
     console.log(`max turns: ${providerConfig.maxTurns}`)
     if (providerConfig.maxTokens) {
       console.log(`max tokens: ${providerConfig.maxTokens} (${providerConfig.maxTokensField})`)
+    }
+    if (providerConfig.webSearch) {
+      console.log(`web search: ${providerConfig.webSearch.mode ?? 'auto'}`)
     }
     if (providerConfig.logFile) console.log(`log: ${providerConfig.logFile}`)
     if (providerConfig.logModelStreamRaw) console.log('model log raw: enabled')

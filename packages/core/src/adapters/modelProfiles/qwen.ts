@@ -11,4 +11,9 @@ export const qwenProfile: ModelProviderProfile = {
     outputFields: ['reasoning_content', 'reasoning', 'thinking'],
     replay: 'never',
   },
+  webSearch: {
+    chatEnableSearchModelPatterns: [/^qwen3\.5-plus/i],
+    responsesWebSearchModelPatterns: [/^qwen3\.6-plus/i],
+    autoBaseURLPatterns: [/dashscope/i, /aliyuncs/i],
+  },
 }

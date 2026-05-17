@@ -64,6 +64,12 @@ export async function renderEvent(
       return false
     case 'tool_use_start':
       activity.clear()
+      if (event.toolName === 'WebSearch') {
+        const summary = summarizeWebSearchInput(event.input)
+        console.log(`\n${indent}[web_search] ${summary}`)
+        activity.start('Searching the web', summary)
+        return false
+      }
       console.log(`\n${indent}[tool] ${event.toolName} ${JSON.stringify(event.input)}`)
       activity.start(`Running ${event.toolName}`, summarizeActivityDetail(event.input))
       return false
@@ -134,6 +140,11 @@ export async function renderEvent(
       return false
     case 'tool_result':
       activity.clear()
+      if (event.toolName === 'WebSearch') {
+        console.log(`${indent}[web_search_result] ${summarizeWebSearchResult(event.result)}`)
+        activity.start('Waiting for model')
+        return false
+      }
       if (event.isError) console.log(`${indent}[tool_error] ${String(event.result)}`)
       else console.log(`${indent}[tool_result] ${summarizeToolResult(event.result)}`)
       activity.start('Waiting for model')
@@ -194,6 +205,16 @@ export async function renderEvent(
       }
       return false
     case 'tool_progress':
+      activity.clear()
+      if (event.toolName === 'WebSearch') {
+        const summary = summarizeWebSearchProgress(event.progress)
+        console.log(`${indent}[web_search] ${summary}`)
+        activity.start('Searching the web', summary)
+        return false
+      }
+      console.log(`${indent}[${event.type}] ${JSON.stringify(event)}`)
+      activity.start('Working')
+      return false
     case 'tool_preview':
     case 'task_update':
       activity.clear()
@@ -382,6 +403,48 @@ function formatParallelSubagentCount(): string {
 
 function assertNever(value: never): never {
   throw new Error(`Unhandled event: ${JSON.stringify(value)}`)
+}
+
+function summarizeWebSearchInput(value: unknown): string {
+  const record = objectValue(value)
+  return stringField(record, 'query') ?? 'web search'
+}
+
+function summarizeWebSearchProgress(value: unknown): string {
+  const record = objectValue(value)
+  const query = stringField(record, 'query')
+  const resultCount = numberField(record, 'resultCount')
+  const type = stringField(record, 'type')
+  if (type === 'search_results_received' && resultCount !== undefined) {
+    return query ? `found ${resultCount} results for "${query}"` : `found ${resultCount} results`
+  }
+  return query ? `searching: ${query}` : 'searching the web'
+}
+
+function summarizeWebSearchResult(value: unknown): string {
+  const record = objectValue(value)
+  const query = stringField(record, 'query')
+  const resultCount = numberField(record, 'resultCount')
+  if (resultCount !== undefined) {
+    return query ? `found ${resultCount} results for "${query}"` : `found ${resultCount} results`
+  }
+  return 'completed'
+}
+
+function objectValue(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : undefined
+}
+
+function stringField(record: Record<string, unknown> | undefined, key: string): string | undefined {
+  const value = record?.[key]
+  return typeof value === 'string' && value ? value : undefined
+}
+
+function numberField(record: Record<string, unknown> | undefined, key: string): number | undefined {
+  const value = record?.[key]
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }
 
 function isThinkingEvent(event: AgentStreamEvent): boolean {

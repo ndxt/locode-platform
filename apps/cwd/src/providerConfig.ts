@@ -21,10 +21,20 @@ export interface ExampleProviderConfig {
   maxTurns: number
   maxTokens?: number
   maxTokensField?: 'max_tokens' | 'max_completion_tokens'
+  webSearch?: ExampleWebSearchConfig
   logModelStreamRaw: boolean
   allowAllPermissions: boolean
   debugModelStream: boolean
   debugModelStreamRaw: boolean
+}
+
+export type ExampleWebSearchMode = 'auto' | 'chat_enable_search' | 'responses_web_search'
+
+export interface ExampleWebSearchConfig {
+  enabled: boolean
+  mode?: ExampleWebSearchMode
+  forcedSearch?: boolean
+  searchOptions?: Record<string, unknown>
 }
 
 const DEFAULT_EXAMPLE_MAX_TOKENS = 8192
@@ -95,6 +105,7 @@ export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig
     ?? optionalIntegerEnv('MODEL_MAX_TOKENS')
     ?? DEFAULT_EXAMPLE_MAX_TOKENS
   const maxTurns = args.maxTurns ?? optionalIntegerEnv('AGENT_MAX_TURNS') ?? DEFAULT_EXAMPLE_MAX_TURNS
+  const webSearch = resolveWebSearchConfig(prefix)
 
   return {
     provider,
@@ -115,6 +126,7 @@ export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig
     maxTurns,
     maxTokens,
     maxTokensField: parseMaxTokensField(optionalEnv('MODEL_MAX_TOKENS_FIELD')),
+    webSearch,
     logModelStreamRaw: booleanEnv('MODEL_LOG_RAW') || booleanEnv('DEBUG_MODEL_LOG_RAW'),
     allowAllPermissions: Boolean(args.allowAll) || booleanEnv('AGENT_ALLOW_ALL'),
     debugModelStream: booleanEnv('MODEL_DEBUG') || booleanEnv('DEBUG_MODEL_STREAM'),
@@ -322,6 +334,12 @@ Environment:
                         Model output token limit. Defaults to ${DEFAULT_EXAMPLE_MAX_TOKENS}.
   MODEL_MAX_TOKENS_FIELD
                         max_tokens or max_completion_tokens. Defaults to max_tokens.
+  MODEL_WEB_SEARCH      off, auto, chat_enable_search, or responses_web_search.
+                        Can be overridden by <PROVIDER>_WEB_SEARCH.
+  MODEL_WEB_SEARCH_FORCE
+                        Set forced_search for providers that support it.
+  MODEL_WEB_SEARCH_OPTIONS
+                        JSON object merged into search_options.
   MODEL_LOG_RAW=1       Include raw provider stream chunks in the JSONL log file.
   AGENT_ALLOW_ALL=1     Allow all permission requests for this process.
 `)
@@ -478,6 +496,59 @@ function booleanEnv(name: string): boolean {
 function falseEnv(name: string): boolean {
   const value = optionalEnv(name)?.toLowerCase()
   return value === '0' || value === 'false' || value === 'no' || value === 'off'
+}
+
+function optionalBooleanEnv(name: string): boolean | undefined {
+  if (booleanEnv(name)) return true
+  if (falseEnv(name)) return false
+  return undefined
+}
+
+function resolveWebSearchConfig(prefix: string): ExampleWebSearchConfig | undefined {
+  const modeValue = optionalEnv(`${prefix}_WEB_SEARCH`) ?? optionalEnv('MODEL_WEB_SEARCH')
+  if (!modeValue || isOffValue(modeValue)) return undefined
+  const mode = parseWebSearchMode(modeValue)
+  const forcedSearch =
+    optionalBooleanEnv(`${prefix}_WEB_SEARCH_FORCE`) ??
+    optionalBooleanEnv('MODEL_WEB_SEARCH_FORCE')
+  const searchOptions =
+    parseJsonObjectEnv(`${prefix}_WEB_SEARCH_OPTIONS`) ??
+    parseJsonObjectEnv('MODEL_WEB_SEARCH_OPTIONS')
+  return {
+    enabled: true,
+    ...(mode ? { mode } : {}),
+    ...(forcedSearch !== undefined ? { forcedSearch } : {}),
+    ...(searchOptions ? { searchOptions } : {}),
+  }
+}
+
+function parseWebSearchMode(value: string): ExampleWebSearchMode | undefined {
+  const normalized = value.trim().toLowerCase()
+  if (normalized === '1' || normalized === 'true' || normalized === 'yes' || normalized === 'on') return 'auto'
+  if (normalized === 'auto' || normalized === 'chat_enable_search' || normalized === 'responses_web_search') {
+    return normalized
+  }
+  throw new Error('MODEL_WEB_SEARCH must be off, auto, chat_enable_search, or responses_web_search.')
+}
+
+function isOffValue(value: string): boolean {
+  const normalized = value.trim().toLowerCase()
+  return normalized === '0' || normalized === 'false' || normalized === 'no' || normalized === 'off'
+}
+
+function parseJsonObjectEnv(name: string): Record<string, unknown> | undefined {
+  const value = optionalEnv(name)
+  if (!value) return undefined
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(value)
+  } catch (error) {
+    throw new Error(`${name} must be a JSON object: ${error instanceof Error ? error.message : String(error)}`)
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(`${name} must be a JSON object.`)
+  }
+  return parsed as Record<string, unknown>
 }
 
 function optionalIntegerEnv(name: string): number | undefined {

@@ -768,6 +768,23 @@ button:disabled {
   font-weight: 700;
 }
 
+.web-search-sources {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.web-search-sources a {
+  min-width: 0;
+  color: #245f91;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.web-search-sources a:hover {
+  text-decoration: underline;
+}
+
 .tool-card,
 .tool-group-card,
 .file-card,

@@ -690,4 +690,246 @@ describe('OpenAI-compatible model adapter', () => {
 
     vi.unstubAllGlobals()
   })
+
+  it('injects DashScope Chat Completions web search options for qwen3.5-plus', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder()
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n'))
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+        controller.close()
+      },
+    })
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const adapter = createOpenAICompatibleModelAdapter({
+      provider: 'qwen',
+      baseURL: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+      model: 'qwen3.5-plus',
+      webSearch: {
+        enabled: true,
+        mode: 'auto',
+        forcedSearch: false,
+        searchOptions: { enable_source: true },
+      },
+    })
+    for await (const _event of adapter.stream({
+      system: 'system',
+      messages: [],
+      tools: [],
+    })) {
+      // drain stream
+    }
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions',
+      expect.objectContaining({ method: 'POST' }),
+    )
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))
+    expect(requestBody).toMatchObject({
+      enable_search: true,
+      search_options: { enable_source: true, forced_search: false },
+    })
+    expect(requestBody.messages[0].content).toContain('Web Search rules:')
+
+    vi.unstubAllGlobals()
+  })
+
+  it('enables DeepSeek V4 web search only for DashScope-compatible auto mode', async () => {
+    const responseBody = () => new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder()
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n'))
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+        controller.close()
+      },
+    })
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(responseBody(), { status: 200 }))
+      .mockResolvedValueOnce(new Response(responseBody(), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const official = createOpenAICompatibleModelAdapter({
+      provider: 'deepseek',
+      baseURL: 'https://api.deepseek.com',
+      model: 'deepseek-v4-pro',
+      webSearch: { enabled: true, mode: 'auto' },
+    })
+    for await (const _event of official.stream({ system: 'system', messages: [], tools: [] })) {
+      // drain stream
+    }
+
+    const dashscope = createOpenAICompatibleModelAdapter({
+      provider: 'deepseek',
+      baseURL: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+      model: 'deepseek-v4-pro',
+      webSearch: { enabled: true, mode: 'auto' },
+    })
+    for await (const _event of dashscope.stream({ system: 'system', messages: [], tools: [] })) {
+      // drain stream
+    }
+
+    const officialBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))
+    const dashscopeBody = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body))
+    expect(officialBody).not.toHaveProperty('enable_search')
+    expect(dashscopeBody).toMatchObject({ enable_search: true })
+
+    vi.unstubAllGlobals()
+  })
+
+  it('uses Responses API web_search tool for qwen3.6-plus auto mode', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder()
+        const frames = [
+          { type: 'response.output_item.added', item: { id: 'ws_1', type: 'web_search_call', action: { query: 'current president France' } } },
+          { type: 'response.output_item.done', item: { id: 'ws_1', type: 'web_search_call', results: [{ title: 'Result', url: 'https://example.test/result' }] } },
+          { type: 'response.output_text.delta', delta: 'Emmanuel Macron' },
+          { type: 'response.completed', response: { status: 'completed', usage: { input_tokens: 1, output_tokens: 2, total_tokens: 3 } } },
+        ]
+        for (const frame of frames) controller.enqueue(encoder.encode(`data: ${JSON.stringify(frame)}\n\n`))
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+        controller.close()
+      },
+    })
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const adapter = createOpenAICompatibleModelAdapter({
+      provider: 'qwen',
+      baseURL: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+      model: 'qwen3.6-plus',
+      webSearch: { enabled: true, mode: 'auto' },
+    })
+    const events = []
+    for await (const event of adapter.stream({
+      system: 'system',
+      messages: [],
+      tools: [{
+        name: 'Read',
+        description: 'read',
+        inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      }],
+    })) {
+      events.push(event)
+    }
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://dashscope.aliyuncs.com/compatible-mode/v1/responses',
+      expect.objectContaining({ method: 'POST' }),
+    )
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))
+    expect(requestBody.tools).toEqual([
+      { type: 'web_search' },
+      {
+        type: 'function',
+        name: 'Read',
+        description: 'read',
+        parameters: { type: 'object', properties: {}, additionalProperties: false },
+      },
+    ])
+    expect(events.some(event => event.type === 'web_search_start' && event.query === 'current president France')).toBe(true)
+    expect(events.some(event => event.type === 'web_search_end' && event.resultCount === 1)).toBe(true)
+    expect(events.some(event => event.type === 'text_delta' && event.text === 'Emmanuel Macron')).toBe(true)
+
+    vi.unstubAllGlobals()
+  })
+
+  it('maps Responses thinking, text, and function tool call deltas', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder()
+        const frames = [
+          { type: 'response.reasoning.delta', delta: 'plan ' },
+          { type: 'response.output_text.delta', delta: 'reading' },
+          { type: 'response.output_item.added', output_index: 0, item: { id: 'call_1', type: 'function_call', name: 'Read' } },
+          { type: 'response.function_call_arguments.delta', output_index: 0, item_id: 'call_1', delta: '{"file_path":"' },
+          { type: 'response.function_call_arguments.delta', output_index: 0, item_id: 'call_1', delta: 'a.txt"}' },
+          { type: 'response.output_item.done', output_index: 0, item: { id: 'call_1', type: 'function_call', name: 'Read' } },
+          { type: 'response.completed', response: { status: 'completed' } },
+        ]
+        for (const frame of frames) controller.enqueue(encoder.encode(`data: ${JSON.stringify(frame)}\n\n`))
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+        controller.close()
+      },
+    })
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const adapter = createOpenAICompatibleModelAdapter({
+      provider: 'qwen',
+      baseURL: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+      model: 'qwen3.6-plus',
+      webSearch: { enabled: true, mode: 'responses_web_search' },
+    })
+    const events = []
+    for await (const event of adapter.stream({
+      system: 'system',
+      messages: [],
+      tools: [{
+        name: 'Read',
+        description: 'read',
+        inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      }],
+      thinking: { mode: 'provider-blocks' },
+    })) {
+      events.push(event)
+    }
+
+    expect(events.some(event => event.type === 'thinking_delta' && event.text === 'plan ')).toBe(true)
+    expect(events.some(event => event.type === 'text_delta' && event.text === 'reading')).toBe(true)
+    expect(events.some(event => event.type === 'tool_use_delta' && event.name === 'Read')).toBe(true)
+    expect(events
+      .filter(event => event.type === 'tool_use_delta')
+      .map(event => event.inputDelta)
+      .filter(Boolean)
+      .join('')).toBe('{"file_path":"a.txt"}')
+    expect(events.at(-1)).toMatchObject({ type: 'message_stop', stopReason: 'stop' })
+
+    vi.unstubAllGlobals()
+  })
+
+  it('maps Chat Completions search_info chunks to web search events', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder()
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify({
+          choices: [{
+            delta: {
+              search_info: {
+                search_results: [
+                  { title: 'Source A', url: 'https://example.test/a' },
+                  { title: 'Source B', url: 'https://example.test/b' },
+                ],
+              },
+            },
+          }],
+        })}\n\n`))
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n'))
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+        controller.close()
+      },
+    })
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const adapter = createOpenAICompatibleModelAdapter({
+      provider: 'qwen',
+      baseURL: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+      model: 'qwen3.5-plus',
+      webSearch: { enabled: true, mode: 'auto' },
+    })
+    const events = []
+    for await (const event of adapter.stream({ system: 'system', messages: [], tools: [] })) {
+      events.push(event)
+    }
+
+    expect(events.some(event => event.type === 'web_search_start')).toBe(true)
+    expect(events.some(event => event.type === 'web_search_progress' && event.resultCount === 2)).toBe(true)
+    expect(events.some(event => event.type === 'web_search_end' && event.sources?.[0]?.url === 'https://example.test/a')).toBe(true)
+
+    vi.unstubAllGlobals()
+  })
 })

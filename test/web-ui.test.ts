@@ -170,6 +170,36 @@ describe('web-ui chat timeline', () => {
     expect(timeline).toContain('chat-timeline-list')
   })
 
+  it('renders WebSearch status and source links', () => {
+    const items = [{
+      type: 'tool',
+      id: 'tool_websearch',
+      toolUseId: 'websearch_1',
+      toolName: 'WebSearch',
+      input: { query: 'latest qwen docs' },
+      status: 'succeeded',
+      progress: [],
+      result: {
+        query: 'latest qwen docs',
+        resultCount: 1,
+        sources: [{ title: 'Qwen docs', url: 'https://example.test/qwen' }],
+      },
+      createdAt: 1700000000000,
+      updatedAt: 1700000000000,
+    }] satisfies TimelineItem[]
+    const timeline = renderToString(React.createElement(ChatTimeline, {
+      items,
+      running: false,
+      onResolvePermission: vi.fn(),
+      onOpenFile: vi.fn(),
+    }))
+
+    expect(timeline).toContain('WebSearch')
+    expect(timeline).toContain('Found 1 result')
+    expect(timeline).toContain('Qwen docs')
+    expect(timeline).toContain('href="https://example.test/qwen"')
+  })
+
   it('renders AskUserQuestion permission UI without generic allow controls', () => {
     const input = {
       questions: [{

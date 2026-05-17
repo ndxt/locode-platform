@@ -19,6 +19,9 @@ export async function fetchModelResponse(input: {
   signal: AbortSignal
   model: string
   setModel(model: string): void
+  buildRequestBody?: (model: string) => Record<string, unknown>
+  debugToolChoice?: unknown
+  debugMaxTokensField?: string
 }): Promise<{ type: 'ok'; response: Response } | { type: 'error'; error: Error }> {
   const maxRetries = Math.max(0, input.options.maxRetries ?? 0)
   const retryStatusCodes = new Set(
@@ -31,14 +34,16 @@ export async function fetchModelResponse(input: {
   let attempt = 0
 
   while (true) {
-    const requestBody = buildRequestBody(
-      input.options,
-      input.profile,
-      input.request,
-      model,
-      input.messages,
-      input.tools,
-    )
+    const requestBody = input.buildRequestBody
+      ? input.buildRequestBody(model)
+      : buildRequestBody(
+          input.options,
+          input.profile,
+          input.request,
+          model,
+          input.messages,
+          input.tools,
+        )
     debug(input.options, 'request', {
       requestId: input.requestId,
       url: input.url,
@@ -47,9 +52,9 @@ export async function fetchModelResponse(input: {
       attempt,
       messageCount: input.request.messages.length,
       toolCount: input.request.tools.length,
-      toolChoice: resolveToolChoice(input.options, input.profile, input.request),
+      toolChoice: input.debugToolChoice ?? resolveToolChoice(input.options, input.profile, input.request),
       maxTokens: input.options.maxTokens,
-      maxTokensField: resolveMaxTokensField(input.options, input.profile),
+      maxTokensField: input.debugMaxTokensField ?? resolveMaxTokensField(input.options, input.profile),
       temperature: input.options.temperature,
       topP: input.options.topP,
     })

@@ -2,6 +2,8 @@ export type MaxTokensField = 'max_tokens' | 'max_completion_tokens'
 
 export type ReasoningReplayMode = 'never' | 'always' | 'assistant_tool_calls'
 
+export type ProviderWebSearchMode = 'chat_enable_search' | 'responses_web_search'
+
 export interface ModelProviderProfile {
   id: string
   match?: {
@@ -20,6 +22,11 @@ export interface ModelProviderProfile {
     replayField?: string
     replay?: ReasoningReplayMode
     replayEmptyToolCallReasoning?: boolean
+  }
+  webSearch?: {
+    chatEnableSearchModelPatterns?: RegExp[]
+    responsesWebSearchModelPatterns?: RegExp[]
+    autoBaseURLPatterns?: RegExp[]
   }
 }
 

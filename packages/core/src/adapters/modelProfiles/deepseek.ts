@@ -12,4 +12,8 @@ export const deepSeekProfile: ModelProviderProfile = {
     replayField: 'reasoning_content',
     replay: 'assistant_tool_calls',
   },
+  webSearch: {
+    chatEnableSearchModelPatterns: [/^deepseek-v4-(pro|flash)$/i],
+    autoBaseURLPatterns: [/dashscope/i, /aliyuncs/i],
+  },
 }

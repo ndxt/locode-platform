@@ -64,6 +64,42 @@ describe('web chat timeline reducer', () => {
     expect(items.find(item => item.type === 'result')).toMatchObject({ text: 'done', isError: false, durationMs: 291000 })
   })
 
+  it('tracks provider-native WebSearch as a tool lifecycle', () => {
+    let items: TimelineItem[] = []
+    const events: AgentStreamEvent[] = [
+      { type: 'tool_use_start', toolUseId: 'websearch_1', toolName: 'WebSearch', input: { query: 'latest qwen docs' } },
+      {
+        type: 'tool_progress',
+        toolUseId: 'websearch_1',
+        toolName: 'WebSearch',
+        progress: {
+          type: 'search_results_received',
+          query: 'latest qwen docs',
+          resultCount: 1,
+          sources: [{ title: 'Qwen docs', url: 'https://example.test/qwen' }],
+        },
+      },
+      {
+        type: 'tool_result',
+        toolUseId: 'websearch_1',
+        toolName: 'WebSearch',
+        result: {
+          query: 'latest qwen docs',
+          resultCount: 1,
+          sources: [{ title: 'Qwen docs', url: 'https://example.test/qwen' }],
+        },
+      },
+    ]
+
+    for (const event of events) items = reduceTimelineEvent(items, event, 10)
+
+    expect(items.find(item => item.type === 'tool')).toMatchObject({
+      toolName: 'WebSearch',
+      status: 'succeeded',
+      result: expect.objectContaining({ resultCount: 1 }),
+    })
+  })
+
   it('upserts file reads, subagents, and task updates', () => {
     let items: TimelineItem[] = []
     items = reduceTimelineEvent(items, {
@@ -316,5 +352,31 @@ describe('web chat timeline reducer', () => {
       filePath: '/workspace/a.ts',
       mode: 'edit_applied',
     })
+  })
+
+  it('restores WebSearch cards from assistant metadata', () => {
+    const items = transcriptToTimelineItems([
+      {
+        id: 'a1',
+        role: 'assistant',
+        content: 'answer with sources',
+        metadata: {
+          webSearches: [{
+            id: 'websearch_1',
+            query: 'latest qwen docs',
+            resultCount: 1,
+            sources: [{ title: 'Qwen docs', url: 'https://example.test/qwen' }],
+          }],
+        },
+      },
+    ])
+
+    expect(items[0]).toMatchObject({
+      type: 'tool',
+      toolName: 'WebSearch',
+      status: 'succeeded',
+      result: expect.objectContaining({ resultCount: 1 }),
+    })
+    expect(items[1]).toMatchObject({ type: 'assistant', text: 'answer with sources' })
   })
 })

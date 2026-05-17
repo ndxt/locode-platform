@@ -109,14 +109,21 @@ export type {
   LspDiagnostic,
   LspSymbol,
   TelemetryAdapter,
+  WebSearchSource,
 } from './adapters/types.js'
 
 export type {
   ModelProviderProfile,
   ModelProviderProfileInput,
   MaxTokensField,
+  ProviderWebSearchMode,
   ReasoningReplayMode,
 } from './adapters/modelProfiles/types.js'
+
+export type {
+  OpenAICompatibleWebSearchMode,
+  OpenAICompatibleWebSearchOptions,
+} from './adapters/modelWebSearch.js'
 
 export type {
   PermissionDecision,

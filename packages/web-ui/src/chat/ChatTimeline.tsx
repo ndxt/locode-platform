@@ -18,6 +18,7 @@ import {
   ListChecks,
   Loader2,
   MessageSquare,
+  Search,
   ShieldQuestion,
   Sparkles,
   TerminalSquare,
@@ -486,6 +487,7 @@ const ThinkingCard = memo(function ThinkingCard({ item }: { item: Extract<Timeli
 })
 
 function ToolCallCard({ item }: { item: ToolTimelineItem }) {
+  if (item.toolName === 'WebSearch') return <WebSearchCard item={item} />
   const result = summarizeToolResult(item)
   return (
     <details className={`timeline-card tool-card ${statusClass(item.status)}`}>
@@ -500,6 +502,46 @@ function ToolCallCard({ item }: { item: ToolTimelineItem }) {
         {item.progress.length > 0 && <><span>Progress</span><pre>{formatUnknown(item.progress.at(-1))}</pre></>}
         {item.preview !== undefined && <><span>Preview</span><pre>{formatUnknown(item.preview)}</pre></>}
         {result && <><span>Result</span><pre>{result}</pre></>}
+      </div>
+    </details>
+  )
+}
+
+function WebSearchCard({ item }: { item: ToolTimelineItem }) {
+  const result = asRecord(item.result)
+  const latestProgress = asRecord(item.progress.at(-1))
+  const input = asRecord(item.input)
+  const query = stringField(result, 'query') ?? stringField(latestProgress, 'query') ?? stringField(input, 'query')
+  const resultCount = numberField(result, 'resultCount') ?? numberField(latestProgress, 'resultCount')
+  const resultSources = sourceList(result?.sources) ?? []
+  const progressSources = sourceList(latestProgress?.sources) ?? []
+  const sources = resultSources.length > 0 ? resultSources : progressSources
+  const statusText = item.status === 'running'
+    ? query ? `Searching: ${query}` : 'Searching the web'
+    : resultCount !== undefined
+      ? `Found ${resultCount} result${resultCount === 1 ? '' : 's'}`
+      : 'Web search completed'
+  return (
+    <details className={`timeline-card tool-card web-search-card ${statusClass(item.status)}`} open={item.status === 'running'}>
+      <summary>
+        <Search size={15} />
+        <span>WebSearch</span>
+        <span className="tool-summary">{query ?? statusText}</span>
+        <StatusPill status={item.status} />
+      </summary>
+      <div className="card-grid">
+        {query && <><span>Query</span><pre>{query}</pre></>}
+        <span>Status</span><pre>{statusText}</pre>
+        {sources.length > 0 && <>
+          <span>Sources</span>
+          <div className="web-search-sources">
+            {sources.map(source => (
+              <a key={source.url} href={source.url} target="_blank" rel="noreferrer">
+                {source.title || source.url}
+              </a>
+            ))}
+          </div>
+        </>}
       </div>
     </details>
   )
@@ -752,6 +794,32 @@ function formatTimelineTime(createdAt: number): string {
     minute: '2-digit',
     hour12: false,
   }).format(new Date(createdAt))
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : undefined
+}
+
+function stringField(record: Record<string, unknown> | undefined, key: string): string | undefined {
+  const value = record?.[key]
+  return typeof value === 'string' && value ? value : undefined
+}
+
+function numberField(record: Record<string, unknown> | undefined, key: string): number | undefined {
+  const value = record?.[key]
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+}
+
+function sourceList(value: unknown): Array<{ title?: string; url: string }> | undefined {
+  if (!Array.isArray(value)) return undefined
+  return value.flatMap(item => {
+    const record = asRecord(item)
+    const url = stringField(record, 'url')
+    if (!url) return []
+    return [{ url, title: stringField(record, 'title') }]
+  })
 }
 
 function buildTimelineBlocks(items: TimelineItem[]): TimelineBlock[] {

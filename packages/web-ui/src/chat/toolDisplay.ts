@@ -23,6 +23,10 @@ export function isCompactToolName(toolName: string): boolean {
 }
 
 export function summarizeToolInput(item: ToolTimelineItem): string {
+  if (item.toolName === 'WebSearch') {
+    const input = asRecord(item.input)
+    return stringField(input, 'query') ?? 'web search'
+  }
   const input = asRecord(item.input)
   if (!input) return compactText(formatUnknown(item.input), 100)
   const path = stringField(input, 'file_path') ?? stringField(input, 'path') ?? stringField(input, 'cwd')
@@ -38,6 +42,15 @@ export function summarizeToolInput(item: ToolTimelineItem): string {
 }
 
 export function summarizeToolResult(item: ToolTimelineItem): string {
+  if (item.toolName === 'WebSearch') {
+    const result = asRecord(item.result)
+    const progress = asRecord(item.progress.at(-1))
+    const resultCount = numberField(result, 'resultCount') ?? numberField(progress, 'resultCount')
+    const query = stringField(result, 'query') ?? stringField(progress, 'query')
+    if (resultCount !== undefined && query) return `found ${resultCount} results for "${query}"`
+    if (resultCount !== undefined) return `found ${resultCount} results`
+    return 'searching the web'
+  }
   if (item.result === undefined) {
     if (item.preview !== undefined) return compactText(formatUnknown(item.preview), 120)
     const latestProgress = item.progress.at(-1)
@@ -64,7 +77,13 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value as Record<string, unknown>
 }
 
-function stringField(record: Record<string, unknown>, key: string): string | undefined {
+function stringField(record: Record<string, unknown> | undefined, key: string): string | undefined {
+  if (!record) return undefined
   const value = record[key]
   return typeof value === 'string' && value ? value : undefined
+}
+
+function numberField(record: Record<string, unknown> | undefined, key: string): number | undefined {
+  const value = record?.[key]
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }

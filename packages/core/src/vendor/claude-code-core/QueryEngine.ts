@@ -167,6 +167,7 @@ export class QueryEngine {
             stopReason: assistant.stopReason,
             usage: assistant.usage,
             ...(assistant.reasoning ? { reasoningContent: assistant.reasoning } : {}),
+            ...(assistant.webSearches?.length ? { webSearches: assistant.webSearches } : {}),
             ...(outputLimitHit && assistant.toolCalls.length > 0
               ? { droppedToolCallsDueToOutputLimit: assistant.toolCalls.length }
               : {}),

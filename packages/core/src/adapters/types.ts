@@ -31,6 +31,14 @@ export interface ModelRequest {
   metadata?: Record<string, unknown>
 }
 
+export interface WebSearchSource {
+  title?: string
+  url: string
+  snippet?: string
+  siteName?: string
+  index?: number
+}
+
 export type ModelStreamEvent =
   | { type: 'message_start'; messageId: string; raw?: unknown }
   | { type: 'text_delta'; text: string; raw?: unknown }
@@ -41,6 +49,29 @@ export type ModelStreamEvent =
       toolUseId?: string
       name?: string
       inputDelta?: string
+      raw?: unknown
+    }
+  | {
+      type: 'web_search_start'
+      webSearchId: string
+      query?: string
+      provider?: string
+      raw?: unknown
+    }
+  | {
+      type: 'web_search_progress'
+      webSearchId: string
+      query?: string
+      resultCount?: number
+      sources?: WebSearchSource[]
+      raw?: unknown
+    }
+  | {
+      type: 'web_search_end'
+      webSearchId: string
+      query?: string
+      resultCount?: number
+      sources?: WebSearchSource[]
       raw?: unknown
     }
   | {

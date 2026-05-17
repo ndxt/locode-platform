@@ -1,4 +1,4 @@
-import type { ModelStreamEvent } from '../../adapters/types.js'
+import type { ModelStreamEvent, WebSearchSource } from '../../adapters/types.js'
 import type { AgentStreamEvent, RuntimeMessage } from '../../protocol/events.js'
 import type { RuntimeToolCall } from '../../protocol/tools.js'
 import type { RuntimeContainer } from '../../runtime/RuntimeContainer.js'
@@ -23,11 +23,30 @@ type ToolAccumulator = {
   inputText: string
 }
 
+type WebSearchAccumulator = {
+  id: string
+  provider?: string
+  query?: string
+  resultCount?: number
+  sources: WebSearchSource[]
+  started: boolean
+  ended: boolean
+}
+
+export type TurnWebSearch = {
+  id: string
+  provider?: string
+  query?: string
+  resultCount?: number
+  sources?: WebSearchSource[]
+}
+
 export type TurnResult = {
   messageId: string
   text: string
   reasoning?: string
   toolCalls: RuntimeToolCall[]
+  webSearches?: TurnWebSearch[]
   stopReason?: string | null
   usage?: unknown
 }
@@ -71,6 +90,7 @@ export async function* runModelTurn(input: {
     container.appState.set(prev => ({ ...prev, planModeExitNotice: undefined }))
   }
   const toolAccumulators = new Map<string, ToolAccumulator>()
+  const webSearchAccumulators = new Map<string, WebSearchAccumulator>()
   let messageId = createMessageId('assistant')
   let text = ''
   let reasoning = ''
@@ -173,6 +193,85 @@ export async function* runModelTurn(input: {
       toolAccumulators.set(key, accumulator)
       continue
     }
+    if (event.type === 'web_search_start') {
+      const accumulator = upsertWebSearch(webSearchAccumulators, event.webSearchId, {
+        provider: event.provider,
+        query: event.query,
+      })
+      if (!accumulator.started) {
+        accumulator.started = true
+        yield {
+          type: 'tool_use_start',
+          toolUseId: accumulator.id,
+          toolName: 'WebSearch',
+          input: webSearchInput(accumulator),
+          agentId,
+        }
+      }
+      continue
+    }
+    if (event.type === 'web_search_progress') {
+      const accumulator = upsertWebSearch(webSearchAccumulators, event.webSearchId, {
+        query: event.query,
+        resultCount: event.resultCount,
+        sources: event.sources,
+      })
+      if (!accumulator.started) {
+        accumulator.started = true
+        yield {
+          type: 'tool_use_start',
+          toolUseId: accumulator.id,
+          toolName: 'WebSearch',
+          input: webSearchInput(accumulator),
+          agentId,
+        }
+      }
+      yield {
+        type: 'tool_progress',
+        toolUseId: accumulator.id,
+        toolName: 'WebSearch',
+        progress: webSearchProgress(accumulator),
+        agentId,
+      }
+      if (accumulator.ended) {
+        yield {
+          type: 'tool_result',
+          toolUseId: accumulator.id,
+          toolName: 'WebSearch',
+          result: webSearchResult(accumulator),
+          agentId,
+        }
+      }
+      continue
+    }
+    if (event.type === 'web_search_end') {
+      const accumulator = upsertWebSearch(webSearchAccumulators, event.webSearchId, {
+        query: event.query,
+        resultCount: event.resultCount,
+        sources: event.sources,
+      })
+      if (!accumulator.started) {
+        accumulator.started = true
+        yield {
+          type: 'tool_use_start',
+          toolUseId: accumulator.id,
+          toolName: 'WebSearch',
+          input: webSearchInput(accumulator),
+          agentId,
+        }
+      }
+      if (!accumulator.ended) {
+        accumulator.ended = true
+        yield {
+          type: 'tool_result',
+          toolUseId: accumulator.id,
+          toolName: 'WebSearch',
+          result: webSearchResult(accumulator),
+          agentId,
+        }
+      }
+      continue
+    }
     if (event.type === 'message_stop') {
       stopReason = event.stopReason
       usage = event.usage
@@ -192,6 +291,7 @@ export async function* runModelTurn(input: {
     stopReason,
     usage,
     toolCalls: parseToolCalls(toolAccumulators),
+    webSearches: webSearchResults(webSearchAccumulators),
   }
 }
 
@@ -218,4 +318,80 @@ function parseToolCalls(accumulators: Map<string, ToolAccumulator>): RuntimeTool
 
 function toolKey(event: Extract<ModelStreamEvent, { type: 'tool_use_delta' }>): string {
   return event.index === undefined ? (event.toolUseId ?? 'index:0') : `index:${event.index}`
+}
+
+function upsertWebSearch(
+  accumulators: Map<string, WebSearchAccumulator>,
+  id: string,
+  update: {
+    provider?: string
+    query?: string
+    resultCount?: number
+    sources?: WebSearchSource[]
+  },
+): WebSearchAccumulator {
+  const accumulator = accumulators.get(id) ?? {
+    id,
+    sources: [],
+    started: false,
+    ended: false,
+  }
+  if (update.provider) accumulator.provider = update.provider
+  if (update.query) accumulator.query = update.query
+  if (update.resultCount !== undefined) accumulator.resultCount = update.resultCount
+  if (update.sources?.length) {
+    const seen = new Set(accumulator.sources.map(source => source.url))
+    for (const source of update.sources) {
+      if (seen.has(source.url)) continue
+      seen.add(source.url)
+      accumulator.sources.push(source)
+    }
+    accumulator.resultCount = update.resultCount ?? accumulator.sources.length
+  }
+  accumulators.set(id, accumulator)
+  return accumulator
+}
+
+function webSearchInput(accumulator: WebSearchAccumulator): Record<string, unknown> {
+  return {
+    ...(accumulator.query ? { query: accumulator.query } : {}),
+    ...(accumulator.provider ? { provider: accumulator.provider } : {}),
+  }
+}
+
+function webSearchProgress(accumulator: WebSearchAccumulator): Record<string, unknown> {
+  if (accumulator.sources.length > 0 || accumulator.resultCount !== undefined) {
+    return {
+      type: 'search_results_received',
+      ...(accumulator.query ? { query: accumulator.query } : {}),
+      resultCount: accumulator.resultCount ?? accumulator.sources.length,
+      sources: accumulator.sources,
+    }
+  }
+  return {
+    type: 'query_update',
+    ...(accumulator.query ? { query: accumulator.query } : {}),
+  }
+}
+
+function webSearchResult(accumulator: WebSearchAccumulator): Record<string, unknown> {
+  return {
+    ...(accumulator.query ? { query: accumulator.query } : {}),
+    ...(accumulator.provider ? { provider: accumulator.provider } : {}),
+    resultCount: accumulator.resultCount ?? accumulator.sources.length,
+    sources: accumulator.sources,
+  }
+}
+
+function webSearchResults(accumulators: Map<string, WebSearchAccumulator>): TurnWebSearch[] | undefined {
+  const results = [...accumulators.values()]
+    .filter(accumulator => accumulator.started || accumulator.sources.length > 0)
+    .map(accumulator => ({
+      id: accumulator.id,
+      ...(accumulator.provider ? { provider: accumulator.provider } : {}),
+      ...(accumulator.query ? { query: accumulator.query } : {}),
+      resultCount: accumulator.resultCount ?? accumulator.sources.length,
+      ...(accumulator.sources.length > 0 ? { sources: accumulator.sources } : {}),
+    }))
+  return results.length > 0 ? results : undefined
 }

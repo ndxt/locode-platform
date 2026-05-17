@@ -147,6 +147,7 @@ function resolveModelConfig(providerArg: string | undefined, modelArg: string | 
     'gpt-4.1-mini'
   const baseURL = env(`${prefix}_BASE_URL`, env('OPENAI_BASE_URL', 'https://api.openai.com/v1'))
   const apiKey = firstConfiguredEnv([`${prefix}_API_KEY`, 'OPENAI_API_KEY'])?.value
+  const webSearch = resolveWebSearchConfig(prefix)
   return {
     provider,
     baseURL,
@@ -156,6 +157,7 @@ function resolveModelConfig(providerArg: string | undefined, modelArg: string | 
       optionalIntegerEnv('OPENAI_MAX_TOKENS') ??
       optionalIntegerEnv('MODEL_MAX_TOKENS'),
     maxTokensField: parseMaxTokensField(optionalEnv('MODEL_MAX_TOKENS_FIELD')),
+    webSearch,
   }
 }
 
@@ -340,6 +342,76 @@ function optionalIntegerEnv(name: string): number | undefined {
 
 function numberEnv(name: string): number | undefined {
   return optionalIntegerEnv(name)
+}
+
+function booleanEnv(name: string): boolean {
+  const value = optionalEnv(name)?.toLowerCase()
+  return value === '1' || value === 'true' || value === 'yes' || value === 'on'
+}
+
+function falseEnv(name: string): boolean {
+  const value = optionalEnv(name)?.toLowerCase()
+  return value === '0' || value === 'false' || value === 'no' || value === 'off'
+}
+
+function optionalBooleanEnv(name: string): boolean | undefined {
+  if (booleanEnv(name)) return true
+  if (falseEnv(name)) return false
+  return undefined
+}
+
+function resolveWebSearchConfig(prefix: string):
+  | {
+      enabled: boolean
+      mode?: 'auto' | 'chat_enable_search' | 'responses_web_search'
+      forcedSearch?: boolean
+      searchOptions?: Record<string, unknown>
+    }
+  | undefined {
+  const modeValue = optionalEnv(`${prefix}_WEB_SEARCH`) ?? optionalEnv('MODEL_WEB_SEARCH')
+  if (!modeValue || isOffValue(modeValue)) return undefined
+  const mode = parseWebSearchMode(modeValue)
+  const forcedSearch =
+    optionalBooleanEnv(`${prefix}_WEB_SEARCH_FORCE`) ??
+    optionalBooleanEnv('MODEL_WEB_SEARCH_FORCE')
+  const searchOptions =
+    parseJsonObjectEnv(`${prefix}_WEB_SEARCH_OPTIONS`) ??
+    parseJsonObjectEnv('MODEL_WEB_SEARCH_OPTIONS')
+  return {
+    enabled: true,
+    ...(mode ? { mode } : {}),
+    ...(forcedSearch !== undefined ? { forcedSearch } : {}),
+    ...(searchOptions ? { searchOptions } : {}),
+  }
+}
+
+function parseWebSearchMode(value: string): 'auto' | 'chat_enable_search' | 'responses_web_search' | undefined {
+  const normalized = value.trim().toLowerCase()
+  if (normalized === '1' || normalized === 'true' || normalized === 'yes' || normalized === 'on') return 'auto'
+  if (normalized === 'auto' || normalized === 'chat_enable_search' || normalized === 'responses_web_search') {
+    return normalized
+  }
+  throw new Error('MODEL_WEB_SEARCH must be off, auto, chat_enable_search, or responses_web_search.')
+}
+
+function isOffValue(value: string): boolean {
+  const normalized = value.trim().toLowerCase()
+  return normalized === '0' || normalized === 'false' || normalized === 'no' || normalized === 'off'
+}
+
+function parseJsonObjectEnv(name: string): Record<string, unknown> | undefined {
+  const value = optionalEnv(name)
+  if (!value) return undefined
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(value)
+  } catch (error) {
+    throw new Error(`${name} must be a JSON object: ${error instanceof Error ? error.message : String(error)}`)
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(`${name} must be a JSON object.`)
+  }
+  return parsed as Record<string, unknown>
 }
 
 function parseMaxTokensField(value: string | undefined): 'max_tokens' | 'max_completion_tokens' {
