@@ -57,16 +57,18 @@ export function createBrowserSkillProvider(): SkillProvider {
       if (!definition || typeof sourcePath !== 'string') return undefined
       const source = await context.workspace.readTextWithMetadata(sourcePath)
       if (!source.exists) return undefined
-      return createLoadedSkillFromMarkdown(source.content, {
+      const loaded = createLoadedSkillFromMarkdown(source.content, {
         filePath: sourcePath,
         relativePath: stringMetadata(definition, 'relativePath'),
         nameHint: definition.name,
         skillRoot: definition.skillRoot,
         loadedFrom: definition.loadedFrom,
         source: definition.source,
+        tools: definition.tools,
         args: context.args,
         sessionId: context.sessionId,
       })
+      return loaded
     },
     async activateForPaths(paths, context) {
       const allSkills = await listSkillFiles(context, activatedPathSkills, true)

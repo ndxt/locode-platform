@@ -10,10 +10,46 @@ export type SkillEffort =
   | 'max'
   | number
 
+export type SkillToolRunnerKind = 'randomId' | 'uuidV4' | 'hashId' | 'stringTransform'
+
+export type SkillToolRunnerDefinition =
+  | {
+      kind: 'randomId'
+      length?: number
+      alphabet?: string
+    }
+  | {
+      kind: 'uuidV4'
+    }
+  | {
+      kind: 'hashId'
+      length?: number
+    }
+  | {
+      kind: 'stringTransform'
+      transform: 'camel' | 'pascal' | 'snake' | 'kebab' | 'upper' | 'lower'
+    }
+
+export interface SkillToolDefinition {
+  skillName: string
+  name: string
+  description: string
+  inputSchema: {
+    type: 'object'
+    properties?: Record<string, unknown>
+    required?: string[]
+    additionalProperties?: boolean
+    [key: string]: unknown
+  }
+  runner: SkillToolRunnerDefinition
+  source?: string
+}
+
 export interface SkillDefinition {
   name: string
   description: string
   allowedTools?: string[]
+  tools?: SkillToolDefinition[]
   argumentHint?: string
   whenToUse?: string
   model?: string

@@ -50,6 +50,7 @@ export interface RuntimeContainer {
 }
 
 export function createToolRegistryContext(container: RuntimeContainer): ToolRegistryContext {
+  const appState = container.appState.get()
   return {
     planMode: container.planMode,
     attachments: container.attachments,
@@ -60,5 +61,6 @@ export function createToolRegistryContext(container: RuntimeContainer): ToolRegi
     mcp: container.adapters.mcp,
     lsp: container.adapters.lsp,
     subagents: container.subagents,
+    activeSkillTools: appState.activeSkillTools,
   }
 }

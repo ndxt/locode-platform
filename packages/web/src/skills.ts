@@ -1,6 +1,11 @@
-import type { SkillDefinition, WorkspaceAdapter } from '@local/claude-code-agent-runtime/browser'
+import type {
+  SkillDefinition,
+  SkillToolDefinition,
+  WorkspaceAdapter,
+} from '@local/claude-code-agent-runtime/browser'
 import {
   createSkillDefinitionFromMarkdown,
+  createSkillToolDefinitionFromManifest,
   parseSkillMarkdown,
   slashPath,
 } from '@local/claude-code-agent-runtime/browser'
@@ -43,6 +48,7 @@ export interface BrowserWorkspaceSkill {
   disableModelInvocation?: boolean
   paths?: string[]
   frontmatterErrors: string[]
+  skillToolErrors: string[]
   relativePath: string
   skillRoot: string
   skillFilePath: string
@@ -81,27 +87,68 @@ export async function listBrowserWorkspaceSkills(input: {
       loadedFrom: fullPath,
       source: 'project',
     })
+    const skillTools = isDirectorySkill
+      ? await loadBrowserSkillToolDefinitions({
+          workspace,
+          skillRoot,
+          skillName: definition.name,
+        })
+      : { tools: [], errors: [] }
+    const enrichedDefinition: SkillDefinition = {
+      ...definition,
+      ...(skillTools.tools.length ? { tools: skillTools.tools } : {}),
+      metadata: {
+        ...(definition.metadata ?? {}),
+        ...(skillTools.errors.length ? { skillToolErrors: skillTools.errors } : {}),
+      },
+    }
     skills.push({
-      name: definition.name,
-      description: definition.description,
-      whenToUse: definition.whenToUse,
-      source: definition.source,
-      loadedFrom: definition.loadedFrom,
-      userInvocable: definition.userInvocable,
-      hidden: definition.hidden,
-      disableModelInvocation: definition.disableModelInvocation,
-      paths: definition.paths,
-      frontmatterErrors: arrayMetadata(definition, 'frontmatterErrors'),
+      name: enrichedDefinition.name,
+      description: enrichedDefinition.description,
+      whenToUse: enrichedDefinition.whenToUse,
+      source: enrichedDefinition.source,
+      loadedFrom: enrichedDefinition.loadedFrom,
+      userInvocable: enrichedDefinition.userInvocable,
+      hidden: enrichedDefinition.hidden,
+      disableModelInvocation: enrichedDefinition.disableModelInvocation,
+      paths: enrichedDefinition.paths,
+      frontmatterErrors: arrayMetadata(enrichedDefinition, 'frontmatterErrors'),
+      skillToolErrors: arrayMetadata(enrichedDefinition, 'skillToolErrors'),
       relativePath,
       skillRoot,
       skillFilePath: fullPath,
       deletePath: isDirectorySkill ? skillRoot : fullPath,
       deleteIsDirectory: isDirectorySkill,
       kind: isDirectorySkill ? 'directory' : 'file',
-      definition,
+      definition: enrichedDefinition,
     })
   }
   return skills
+}
+
+async function loadBrowserSkillToolDefinitions(input: {
+  workspace: WorkspaceAdapter
+  skillRoot: string
+  skillName: string
+}): Promise<{ tools: SkillToolDefinition[]; errors: string[] }> {
+  const { workspace, skillRoot, skillName } = input
+  const tools: SkillToolDefinition[] = []
+  const errors: string[] = []
+  const files = await workspace.glob('tools/*.tool.json', { cwd: skillRoot })
+  for (const file of files.sort((a, b) => a.localeCompare(b))) {
+    const fullPath = await workspace.resolvePath(file, skillRoot)
+    const source = await workspace.readTextWithMetadata(fullPath)
+    if (!source.exists) continue
+    try {
+      tools.push(createSkillToolDefinitionFromManifest(source.content, {
+        skillName,
+        source: fullPath,
+      }))
+    } catch (error) {
+      errors.push(`${fullPath}: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+  return { tools, errors }
 }
 
 export async function importBrowserSkillZip(input: {

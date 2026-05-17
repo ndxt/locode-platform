@@ -29,6 +29,11 @@ export {
   slashPath,
   substituteSkillArguments,
 } from './skills/skillMarkdown.js'
+export {
+  SKILL_TOOL_MANIFEST_SCHEMA,
+  createSkillToolDefinitionFromManifest,
+  skillToolRuntimeName,
+} from './skills/skillToolManifest.js'
 
 export type {
   ClaudeCodeAgentRuntime,
@@ -76,6 +81,9 @@ export type {
   SkillDefinitionView,
   SkillContext,
   SkillEffort,
+  SkillToolDefinition,
+  SkillToolRunnerDefinition,
+  SkillToolRunnerKind,
 } from './protocol/skills.js'
 
 export type {

@@ -24,6 +24,7 @@ export interface SkillSidebarItem {
   disableModelInvocation?: boolean
   paths?: string[]
   frontmatterErrors?: string[]
+  skillToolErrors?: string[]
 }
 
 export interface SkillSidebarSnapshot {
@@ -206,6 +207,14 @@ function skillBadges(skill: SkillSidebarItem): Array<{
     badges.push({
       label: 'frontmatter error',
       title: skill.frontmatterErrors.join('\n'),
+      className: 'skill-badge-error',
+      icon: <VscError aria-hidden="true" />,
+    })
+  }
+  if (skill.skillToolErrors?.length) {
+    badges.push({
+      label: 'tool error',
+      title: skill.skillToolErrors.join('\n'),
       className: 'skill-badge-error',
       icon: <VscError aria-hidden="true" />,
     })

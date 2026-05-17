@@ -101,6 +101,7 @@ export function createSkillTool(): RuntimeTool {
         newMessages: [skillMessage],
         contextPatch: {
           allowedTools: skill.allowedTools,
+          activeSkillTools: skill.tools,
           model: skill.model,
           effort: skill.effort,
         },
@@ -121,6 +122,7 @@ function skillSummary(skill: {
   source?: string
   loadedFrom?: string
   allowedTools?: string[]
+  tools?: unknown[]
   model?: string
   effort?: unknown
   context?: string
@@ -131,6 +133,7 @@ function skillSummary(skill: {
     source: skill.source,
     loadedFrom: skill.loadedFrom,
     allowedTools: skill.allowedTools,
+    tools: skill.tools,
     model: skill.model,
     effort: skill.effort,
     context: skill.context,

@@ -10,11 +10,14 @@ export {
   createMemoryStorageAdapter,
   createOpenAICompatibleModelAdapter,
   createToolPool,
+  createSkillToolDefinitionFromManifest,
+  SKILL_TOOL_MANIFEST_SCHEMA,
   ASK_USER_QUESTION_TOOL_CHIP_WIDTH,
   ASK_USER_QUESTION_TOOL_NAME,
   isAskUserQuestionInput,
   parseAskUserQuestionInput,
   resolveModelProviderProfile,
+  skillToolRuntimeName,
 } from '@local/claude-code-agent-core'
 
 export type {
@@ -56,6 +59,9 @@ export type {
   RuntimeServiceFactories,
   RuntimeTool,
   SkillProvider,
+  SkillToolDefinition,
+  SkillToolRunnerDefinition,
+  SkillToolRunnerKind,
   StorageAdapter,
   StoredSessionSummary,
   TelemetryAdapter,

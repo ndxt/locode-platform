@@ -1,6 +1,6 @@
 import type { AgentStreamEvent } from '../protocol/events.js'
 import type { RuntimeMessage } from '../protocol/events.js'
-import type { SkillEffort } from '../protocol/skills.js'
+import type { SkillEffort, SkillToolDefinition } from '../protocol/skills.js'
 import type { RuntimeToolSchema } from '../protocol/tools.js'
 import type {
   LspAdapter,
@@ -34,6 +34,7 @@ export interface ToolExecutionResult {
 
 export interface ToolContextPatch {
   allowedTools?: string[]
+  activeSkillTools?: SkillToolDefinition[]
   model?: string
   effort?: SkillEffort
   refreshSkills?: boolean
@@ -103,6 +104,7 @@ export interface ToolRegistryContext {
   mcp?: McpAdapter
   lsp?: LspAdapter
   subagents?: SubagentRuntimeOptions
+  activeSkillTools?: SkillToolDefinition[]
 }
 
 export interface RuntimeTool extends RuntimeToolSchema {

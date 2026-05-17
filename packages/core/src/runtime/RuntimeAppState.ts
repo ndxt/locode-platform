@@ -1,5 +1,5 @@
 import type { PermissionMode } from '../protocol/agents.js'
-import type { SkillEffort } from '../protocol/skills.js'
+import type { SkillEffort, SkillToolDefinition } from '../protocol/skills.js'
 
 export interface RuntimeAppState {
   permissionMode: PermissionMode
@@ -10,6 +10,7 @@ export interface RuntimeAppState {
   }
   todos: Array<{ content: string; status: string }>
   skillAllowedTools?: string[]
+  activeSkillTools?: SkillToolDefinition[]
   skillEffort?: SkillEffort
 }
 

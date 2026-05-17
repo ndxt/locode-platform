@@ -12,8 +12,11 @@ export {
   buildLoadedSkillContent,
   createLoadedSkillFromMarkdown,
   createSkillDefinitionFromMarkdown,
+  createSkillToolDefinitionFromManifest,
   parseSkillMarkdown,
+  SKILL_TOOL_MANIFEST_SCHEMA,
   skillNameFromPath,
+  skillToolRuntimeName,
   slashPath,
   substituteSkillArguments,
 } from './core.js'
@@ -89,4 +92,7 @@ export type {
   SkillDefinitionView,
   SkillContext,
   SkillEffort,
+  SkillToolDefinition,
+  SkillToolRunnerDefinition,
+  SkillToolRunnerKind,
 } from './core.js'

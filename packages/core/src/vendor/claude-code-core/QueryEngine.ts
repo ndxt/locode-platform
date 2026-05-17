@@ -7,7 +7,8 @@ import { RuntimeEventBus } from '../../runtime/RuntimeEventBus.js'
 import { FileStateCache } from '../../runtime/fileState.js'
 import { randomUUID } from '../../runtime/ids.js'
 import { listRuntimeSkills } from '../../runtime/skills.js'
-import type { SkillEffort } from '../../protocol/skills.js'
+import type { SkillEffort, SkillToolDefinition } from '../../protocol/skills.js'
+import { skillToolRuntimeName } from '../../skills/skillToolManifest.js'
 import type { CompactSessionOptions } from '../../runtime/types.js'
 import type { RuntimeTool, ToolContextPatch, ToolExecutionResult } from '../../tools/types.js'
 import { runModelTurn, type RunModelTurnOptions, type TurnResult } from './modelTurn.js'
@@ -57,7 +58,7 @@ export interface QueryEngineOptions {
 
 export class QueryEngine {
   private readonly container: RuntimeContainer
-  private readonly tools: RuntimeTool[]
+  private tools: RuntimeTool[]
   private readonly messages: RuntimeMessage[]
   private readonly agentId?: string
   private readonly parentToolUseId?: string
@@ -427,6 +428,9 @@ export class QueryEngine {
         metadata: toolResultMetadata(result),
       })
       this.applyContextPatch(result.contextPatch)
+      if (result.contextPatch?.activeSkillTools?.length) {
+        this.refreshToolPool()
+      }
       if (result.contextPatch?.refreshSkills) {
         await this.refreshSkills()
       }
@@ -486,6 +490,19 @@ export class QueryEngine {
         skillAllowedTools: unique([...(prev.skillAllowedTools ?? []), ...patch.allowedTools!]),
       }))
     }
+    if (patch.activeSkillTools?.length) {
+      this.container.appState.set(prev => ({
+        ...prev,
+        activeSkillTools: uniqueSkillTools([
+          ...(prev.activeSkillTools ?? []),
+          ...patch.activeSkillTools!,
+        ]),
+      }))
+    }
+  }
+
+  private refreshToolPool(): void {
+    this.tools = this.container.createToolsForSession(createToolRegistryContext(this.container))
   }
 
   async refreshSkills(): Promise<void> {
@@ -528,4 +545,16 @@ function isAgentToolCall(toolCall: RuntimeToolCall): boolean {
 
 function unique<T>(items: T[]): T[] {
   return [...new Set(items)]
+}
+
+function uniqueSkillTools(items: SkillToolDefinition[]): SkillToolDefinition[] {
+  const seen = new Set<string>()
+  const out: SkillToolDefinition[] = []
+  for (const item of items) {
+    const name = skillToolRuntimeName(item.skillName, item.name)
+    if (seen.has(name)) continue
+    seen.add(name)
+    out.push(item)
+  }
+  return out
 }

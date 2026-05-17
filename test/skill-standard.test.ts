@@ -1,14 +1,26 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { createLoadedSkillFromMarkdown } from '../packages/core/src/core.js'
+import {
+  createLoadedSkillFromMarkdown,
+  createSkillToolDefinitionFromManifest,
+  skillToolRuntimeName,
+} from '../packages/core/src/core.js'
+import { createDeclaredSkillTool } from '../packages/core/src/tools/skill/createDeclaredSkillTool.js'
 import type { ModelStreamEvent, PermissionAdapter } from '../packages/core/src/adapters/types.js'
 import type { ToolPermissionRequest } from '../packages/core/src/protocol/permissions.js'
 import { createClaudeCodeAgentRuntime } from '../packages/node/src/index.js'
 import { createNodeWorkspaceAdapter } from '../packages/node/src/adapters/workspace.js'
 import { createMemoryStorageAdapter } from '../packages/node/src/adapters/storage.js'
 import { createFileSystemSkillProvider } from '../packages/node/src/providers/fileSystemSkillProvider.js'
-import { collect, createTempWorkspace, ScriptedModel, streamEvents } from './helpers.js'
+import {
+  collect,
+  createTempWorkspace,
+  createTestContainer,
+  runTool,
+  ScriptedModel,
+  streamEvents,
+} from './helpers.js'
 
 function skillToolCall(id: string, input: Record<string, unknown>): ModelStreamEvent[] {
   return [
@@ -24,7 +36,139 @@ function skillToolCall(id: string, input: Record<string, unknown>): ModelStreamE
   ]
 }
 
+function modelToolCall(id: string, name: string, input: Record<string, unknown>): ModelStreamEvent[] {
+  return [
+    { type: 'message_start', messageId: `${id}_assistant` },
+    {
+      type: 'tool_use_delta',
+      index: 0,
+      toolUseId: id,
+      name,
+      inputDelta: JSON.stringify(input),
+    },
+    { type: 'message_stop', stopReason: 'tool_calls' },
+  ]
+}
+
 describe('standard Skill support', () => {
+  it('parses declarative Skill tool manifests', () => {
+    const tool = createSkillToolDefinitionFromManifest(JSON.stringify({
+      schema: 'claude-web-skill-tool/v1',
+      name: 'generate_locode_id',
+      description: 'Generate a Locode id.',
+      inputSchema: {
+        type: 'object',
+        properties: {},
+        additionalProperties: false,
+      },
+      runner: {
+        kind: 'randomId',
+        length: 8,
+        alphabet: 'lowernum',
+      },
+    }), {
+      skillName: 'locode',
+      source: '/workspace/.claude/skills/locode/tools/id.tool.json',
+    })
+
+    expect(tool).toMatchObject({
+      skillName: 'locode',
+      name: 'generate_locode_id',
+      runner: {
+        kind: 'randomId',
+        length: 8,
+        alphabet: 'lowernum',
+      },
+    })
+    expect(skillToolRuntimeName(tool.skillName, tool.name)).toBe('skill_locode_generate_locode_id')
+    expect(() => createSkillToolDefinitionFromManifest(JSON.stringify({
+      schema: 'unknown',
+      name: 'bad',
+      description: 'Bad',
+      inputSchema: { type: 'object' },
+      runner: { kind: 'randomId' },
+    }), { skillName: 'locode' })).toThrow(/Unsupported Skill tool schema/)
+    expect(() => createSkillToolDefinitionFromManifest(JSON.stringify({
+      schema: 'claude-web-skill-tool/v1',
+      name: 'bad name',
+      description: 'Bad',
+      inputSchema: { type: 'object' },
+      runner: { kind: 'randomId' },
+    }), { skillName: 'locode' })).toThrow(/Skill tool name/)
+    expect(() => createSkillToolDefinitionFromManifest(JSON.stringify({
+      schema: 'claude-web-skill-tool/v1',
+      name: 'bad_runner',
+      description: 'Bad',
+      inputSchema: { type: 'object' },
+      runner: { kind: 'shell' },
+    }), { skillName: 'locode' })).toThrow(/Unsupported Skill tool runner/)
+    expect(() => createSkillToolDefinitionFromManifest(JSON.stringify({
+      schema: 'claude-web-skill-tool/v1',
+      name: 'bad_schema',
+      description: 'Bad',
+      inputSchema: { type: 'string' },
+      runner: { kind: 'randomId' },
+    }), { skillName: 'locode' })).toThrow(/inputSchema.type/)
+  })
+
+  it('runs built-in declarative Skill tool runners', async () => {
+    const workspace = await createTempWorkspace()
+    try {
+      const container = createTestContainer({ cwd: workspace.cwd })
+      const uuidTool = createDeclaredSkillTool(createSkillToolDefinitionFromManifest(JSON.stringify({
+        schema: 'claude-web-skill-tool/v1',
+        name: 'uuid',
+        description: 'Generate UUID.',
+        inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+        runner: { kind: 'uuidV4' },
+      }), { skillName: 'std' }))
+      const hashTool = createDeclaredSkillTool(createSkillToolDefinitionFromManifest(JSON.stringify({
+        schema: 'claude-web-skill-tool/v1',
+        name: 'hash',
+        description: 'Hash value.',
+        inputSchema: {
+          type: 'object',
+          properties: { value: { type: 'string' } },
+          required: ['value'],
+          additionalProperties: false,
+        },
+        runner: { kind: 'hashId', length: 10 },
+      }), { skillName: 'std' }))
+      const transformTool = createDeclaredSkillTool(createSkillToolDefinitionFromManifest(JSON.stringify({
+        schema: 'claude-web-skill-tool/v1',
+        name: 'snake',
+        description: 'Snake case value.',
+        inputSchema: {
+          type: 'object',
+          properties: { value: { type: 'string' } },
+          required: ['value'],
+          additionalProperties: false,
+        },
+        runner: { kind: 'stringTransform', transform: 'snake' },
+      }), { skillName: 'std' }))
+
+      await expect(runTool(uuidTool, {}, container)).resolves.toMatchObject({
+        result: {
+          data: { uuid: expect.stringMatching(/^[0-9a-f-]{36}$/) },
+        },
+      })
+      await expect(runTool(hashTool, { value: 'stable value' }, container)).resolves.toMatchObject({
+        result: {
+          content: expect.stringMatching(/^[0-9a-f]{10}$/),
+          data: { id: expect.stringMatching(/^[0-9a-f]{10}$/) },
+        },
+      })
+      await expect(runTool(transformTool, { value: 'Hello worldValue' }, container)).resolves.toMatchObject({
+        result: {
+          content: 'hello_world_value',
+          data: { result: 'hello_world_value' },
+        },
+      })
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
   it('parses standard frontmatter and expands skill arguments', () => {
     const skill = createLoadedSkillFromMarkdown([
       '---',
@@ -172,6 +316,73 @@ describe('standard Skill support', () => {
     }
   })
 
+  it('activates declarative Skill tools after the Skill is loaded', async () => {
+    const workspace = await createTempWorkspace()
+    const runtimeToolName = 'skill_locode_generate_locode_id'
+    try {
+      await writeSkill(workspace.cwd, 'locode', [
+        '---',
+        'description: Locode skill',
+        '---',
+        'Use the Skill-local ID generator for Locode ids.',
+      ].join('\n'))
+      await writeSkillTool(workspace.cwd, 'locode', 'id', JSON.stringify({
+        schema: 'claude-web-skill-tool/v1',
+        name: 'generate_locode_id',
+        description: 'Generate an 8-character lowercase alphanumeric Locode id.',
+        inputSchema: {
+          type: 'object',
+          properties: {},
+          additionalProperties: false,
+        },
+        runner: {
+          kind: 'randomId',
+          length: 8,
+          alphabet: 'lowernum',
+        },
+      }))
+      let turn = 0
+      let generatedId = ''
+      const model = new ScriptedModel(async request => {
+        turn += 1
+        if (turn === 1) {
+          expect(request.tools.map(tool => tool.name)).not.toContain(runtimeToolName)
+          return streamEvents(skillToolCall('skill_locode', { skill: 'locode' }))
+        }
+        if (turn === 2) {
+          expect(request.tools.map(tool => tool.name)).toContain(runtimeToolName)
+          return streamEvents(modelToolCall('generated_id', runtimeToolName, {}))
+        }
+        const idMessage = request.messages.find(message => message.toolCallId === 'generated_id')
+        generatedId = idMessage?.content ?? ''
+        expect(generatedId).toMatch(/^[a-z0-9]{8}$/)
+        expect(request.tools.map(tool => tool.name)).toContain(runtimeToolName)
+        return streamEvents([
+          { type: 'message_start', messageId: 'done_with_id' },
+          { type: 'text_delta', text: `id=${generatedId}` },
+          { type: 'message_stop', stopReason: 'stop' },
+        ])
+      })
+      const runtime = await createClaudeCodeAgentRuntime({
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: { async decide() { return { behavior: 'allow' } } },
+          skills: createFileSystemSkillProvider({ includeUser: false }),
+        },
+      })
+      const session = await runtime.createSession({ cwd: workspace.cwd })
+      const events = await collect(session.send('use locode id tool'))
+
+      expect(events.some(event => event.type === 'tool_use_start' && event.toolName === runtimeToolName)).toBe(true)
+      expect(events.at(-1)).toMatchObject({ type: 'result', text: `id=${generatedId}`, isError: false })
+      await session.dispose()
+      await runtime.dispose()
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
   it('rejects skills marked disable-model-invocation', async () => {
     const workspace = await createTempWorkspace()
     try {
@@ -226,4 +437,10 @@ async function writeSkill(cwd: string, name: string, content: string): Promise<v
   const dir = path.join(cwd, '.claude', 'skills', name)
   await mkdir(dir, { recursive: true })
   await writeFile(path.join(dir, 'SKILL.md'), content, 'utf8')
+}
+
+async function writeSkillTool(cwd: string, skillName: string, toolName: string, content: string): Promise<void> {
+  const dir = path.join(cwd, '.claude', 'skills', skillName, 'tools')
+  await mkdir(dir, { recursive: true })
+  await writeFile(path.join(dir, `${toolName}.tool.json`), content, 'utf8')
 }

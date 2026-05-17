@@ -320,6 +320,20 @@ describe('web indexeddb adapters', () => {
           '---',
           'Inspect $target with $ARGUMENTS in ${CLAUDE_SESSION_ID}.',
         ].join('\n'),
+        '.claude/skills/std/tools/id.tool.json': JSON.stringify({
+          schema: 'claude-web-skill-tool/v1',
+          name: 'generate_id',
+          description: 'Generate an id.',
+          inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+          runner: { kind: 'randomId', length: 8, alphabet: 'lowernum' },
+        }),
+        '.claude/skills/std/tools/bad.tool.json': JSON.stringify({
+          schema: 'claude-web-skill-tool/v1',
+          name: 'bad tool',
+          description: 'Bad tool.',
+          inputSchema: { type: 'object' },
+          runner: { kind: 'randomId' },
+        }),
       })
       const provider = createBrowserSkillProvider()
       const skills = await provider.listSkills({ cwd: workspace.cwd(), workspace })
@@ -331,7 +345,17 @@ describe('web indexeddb adapters', () => {
           argumentHint: '<file>',
           whenToUse: 'When browser skill parsing is needed',
           userInvocable: false,
+          tools: [
+            expect.objectContaining({
+              skillName: 'std',
+              name: 'generate_id',
+              runner: expect.objectContaining({ kind: 'randomId', length: 8 }),
+            }),
+          ],
         }),
+      ])
+      expect(skills[0]?.metadata?.skillToolErrors).toEqual([
+        expect.stringContaining('Skill tool name'),
       ])
       const loaded = await provider.loadSkill('std', {
         cwd: workspace.cwd(),
@@ -340,6 +364,7 @@ describe('web indexeddb adapters', () => {
         sessionId: 'web_session',
       })
       expect(loaded?.content).toContain('Inspect src/a.ts with src/a.ts in web_session.')
+      expect(loaded?.tools?.map(tool => tool.name)).toEqual(['generate_id'])
     } finally {
       await db.delete()
     }

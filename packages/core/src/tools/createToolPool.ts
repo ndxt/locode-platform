@@ -23,6 +23,7 @@ import { createWebFetchTool } from './web/createWebFetchTool.js'
 import { createEnterPlanModeTool } from './plan/createEnterPlanModeTool.js'
 import { createExitPlanModeTool } from './plan/createExitPlanModeTool.js'
 import { createAskUserQuestionTool } from './user/createAskUserQuestionTool.js'
+import { createDeclaredSkillTool } from './skill/createDeclaredSkillTool.js'
 
 type ToolPoolContext = ToolRegistryContext & {
   adapters?: {
@@ -55,6 +56,9 @@ export function createToolPool(context: ToolPoolContext): RuntimeTool[] {
   const mcp = context.mcp ?? context.adapters?.mcp
   const lsp = context.lsp ?? context.adapters?.lsp
   if (skillsProvider || mcp?.listSkills || mcp?.loadSkill) tools.push(createSkillTool())
+  if (context.activeSkillTools?.length) {
+    tools.push(...context.activeSkillTools.map(tool => createDeclaredSkillTool(tool)))
+  }
   if (mcp) tools.push(createListMcpResourcesTool(), createReadMcpResourceTool())
   if (lsp) tools.push(createLspTool())
   if (context.webFetch?.enabled && context.webFetchClient) tools.push(createWebFetchTool())

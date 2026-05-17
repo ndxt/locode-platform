@@ -1,9 +1,15 @@
 import os from 'node:os'
 import path from 'node:path'
-import type { SkillDefinition, SkillProvider, WorkspaceAdapter } from '@local/claude-code-agent-core'
+import type {
+  SkillDefinition,
+  SkillProvider,
+  SkillToolDefinition,
+  WorkspaceAdapter,
+} from '@local/claude-code-agent-core'
 import {
   createLoadedSkillFromMarkdown,
   createSkillDefinitionFromMarkdown,
+  createSkillToolDefinitionFromManifest,
   slashPath,
 } from '@local/claude-code-agent-core'
 
@@ -65,16 +71,18 @@ export function createFileSystemSkillProvider(
       if (!definition || typeof sourcePath !== 'string') return undefined
       const source = await context.workspace.readTextWithMetadata(sourcePath)
       if (!source.exists) return undefined
-      return createLoadedSkillFromMarkdown(source.content, {
+      const loaded = createLoadedSkillFromMarkdown(source.content, {
         filePath: sourcePath,
         relativePath: stringMetadata(definition, 'relativePath'),
         nameHint: definition.name,
         skillRoot: definition.skillRoot,
         loadedFrom: definition.loadedFrom,
         source: definition.source,
+        tools: definition.tools,
         args: context.args,
         sessionId: context.sessionId,
       })
+      return loaded
     },
     async activateForPaths(paths, context) {
       await discoverNestedSkillDirs(paths, context, dynamicSkillDirs)
@@ -150,18 +158,56 @@ async function scanSkillRoot(
     const skillPath = path.join(entry.path, 'SKILL.md')
     const source = await context.workspace.readTextWithMetadata(skillPath)
     if (!source.exists) continue
-    skills.push(createSkillDefinition(source.content, {
+    const definition = createSkillDefinition(source.content, {
       filePath: skillPath,
       root,
       context,
       nameHint: entry.name,
       skillRoot: entry.path,
-    }))
+    })
+    const skillTools = await loadFileSystemSkillToolDefinitions({
+      workspace: context.workspace,
+      skillRoot: entry.path,
+      skillName: definition.name,
+    })
+    skills.push({
+      ...definition,
+      ...(skillTools.tools.length ? { tools: skillTools.tools } : {}),
+      metadata: {
+        ...(definition.metadata ?? {}),
+        ...(skillTools.errors.length ? { skillToolErrors: skillTools.errors } : {}),
+      },
+    })
   }
   if (options.includeCompatFlatFiles !== false) {
     skills.push(...await scanFlatMarkdown(root, '*.md', context))
   }
   return skills
+}
+
+async function loadFileSystemSkillToolDefinitions(input: {
+  workspace: WorkspaceAdapter
+  skillRoot: string
+  skillName: string
+}): Promise<{ tools: SkillToolDefinition[]; errors: string[] }> {
+  const { workspace, skillRoot, skillName } = input
+  const tools: SkillToolDefinition[] = []
+  const errors: string[] = []
+  const files = await workspace.glob('tools/*.tool.json', { cwd: skillRoot })
+  for (const file of files.sort((a, b) => a.localeCompare(b))) {
+    const fullPath = await workspace.resolvePath(file, skillRoot)
+    const source = await workspace.readTextWithMetadata(fullPath)
+    if (!source.exists) continue
+    try {
+      tools.push(createSkillToolDefinitionFromManifest(source.content, {
+        skillName,
+        source: fullPath,
+      }))
+    } catch (error) {
+      errors.push(`${fullPath}: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+  return { tools, errors }
 }
 
 async function scanFlatMarkdown(

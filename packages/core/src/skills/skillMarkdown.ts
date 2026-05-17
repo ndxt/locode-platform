@@ -1,4 +1,9 @@
-import type { LoadedSkill, SkillDefinition, SkillEffort } from '../protocol/skills.js'
+import type {
+  LoadedSkill,
+  SkillDefinition,
+  SkillEffort,
+  SkillToolDefinition,
+} from '../protocol/skills.js'
 
 export interface FrontmatterParseResult {
   data: Record<string, unknown>
@@ -13,6 +18,7 @@ export interface SkillMarkdownOptions {
   skillRoot?: string
   loadedFrom?: string
   source?: string
+  tools?: SkillToolDefinition[]
 }
 
 export interface LoadSkillMarkdownOptions extends SkillMarkdownOptions {
@@ -52,6 +58,7 @@ export function createSkillDefinitionFromMarkdown(
     name,
     description,
     allowedTools: stringArrayField(field(parsed.data, 'allowed-tools', 'allowedTools')),
+    tools: options.tools,
     argumentHint: stringField(field(parsed.data, 'argument-hint', 'argumentHint')),
     whenToUse: stringField(field(parsed.data, 'when_to_use', 'whenToUse')),
     model: stringField(field(parsed.data, 'model')),
