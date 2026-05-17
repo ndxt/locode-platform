@@ -14,6 +14,17 @@ Do not generate business metadata, pages, or APIs for these system capabilities:
 
 These capabilities are already integrated by Locode. Use them directly when a business definition needs user, organization, role, permission, or approval data. Only create files for a custom business extension when the user explicitly asks for that extension.
 
+## Approval Workflow Boundary
+
+Create workflow-related business files only when the requested business process explicitly needs approval. Do not add workflow files for ordinary CRUD, list, form, or detail pages.
+
+When approval is required, the business folder must include:
+
+- A todo list page for pending approval tasks.
+- An approval handling page for approve/reject or submit approval actions.
+- Any business list/form/detail pages needed by the same capability.
+- Gateway API files only when custom business approval operations are required; otherwise use the integrated approval/workflow capabilities.
+
 ## Business Folder Shape
 
 Group files by business logic. A folder is a business capability such as `用户`, `考勤审批`, or `合同管理`.

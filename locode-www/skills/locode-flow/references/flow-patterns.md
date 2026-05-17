@@ -1,0 +1,52 @@
+# Locode Flow Patterns
+
+Use this reference before choosing the workflow shape.
+
+## List Query
+
+- Method name: `query`.
+- Set `loading` before the async call.
+- Use `callGateway` with the query API id.
+- In `onSuccess`, write table rows and pagination state.
+- Clear `loading` in `finally`.
+- Use `tryCatch` when several actions must be cleaned up together.
+
+## Load Detail
+
+- Method name: `loadDetail` or `fetchDetail`.
+- Accept `params.id` from the page or method call.
+- Call the detail API with `callGateway`.
+- In `onSuccess`, write `formData` or `detailData`.
+- For detail pages, use a watcher on `params.id` with `immediate: true`.
+
+## Submit
+
+- Validate the form first with `validate`.
+- Put Gateway save inside `validate.onSuccess`.
+- Send `request.body` data through `callGateway.data`.
+- Show success message, close the dialog or call parent refresh as needed.
+- Wrap async steps with `tryCatch` and clear `submitting` in `finally`.
+
+## Delete
+
+- Start with `confirm`.
+- Put delete Gateway call in `confirm.onOk`.
+- Use request body `{ id: ... }` or `{ ids: ... }`.
+- On success, show a message and call `query`.
+
+## Dialog Open/Close
+
+- Use `modal` for Modal and `drawer` for Drawer.
+- The `id` must match the target Modal/Drawer component id.
+- Pass payload with `payload` and let the nested `Model` page receive it through params.
+
+## Branch And Loop
+
+- Use `condition` when a flow has a real `then` / `else` split.
+- Use `loop` only for array iteration, and name `itemKey` / `indexKey` when nested expressions need readable names.
+- Use `batch` when a nested group should be treated as one logical step.
+- Use `debounce` / `throttle` for high-frequency events such as search inputs or resize-like triggers.
+
+## Gateway Workflow Operations
+
+`create-flow`, `submit-flow`, `task-list`, `task-manager`, `flow-runtime`, `flow-dispatch`, `flow-status`, and `flow-script` are Gateway API nodes, not page Action nodes. For those, switch to `locode-api`, read `references/nodes/index.md`, then open the matching `gateway-workflow` node contract file.

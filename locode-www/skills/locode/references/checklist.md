@@ -5,6 +5,8 @@ Use this checklist before finalizing Locode JSON definition output.
 - Files are grouped by business logic.
 - Every page/API document id is an 8-character lowercase hex short UUID.
 - Output does not recreate built-in users, organizations, roles, permissions, or approval/workflow capabilities.
+- Workflow-related business files are created only when the user requested approval.
+- Approval workflow output includes a todo list page and an approval handling page.
 - The business folder contains the list page, form page, detail page, and related APIs needed by the requested workflow.
 - List page owns query, filters, pagination, table data, and row action methods.
 - List page opens add/edit through `Modal` and detail through `Drawer` or read-only `Modal`.

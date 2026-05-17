@@ -24,6 +24,8 @@ Use these rules to interpret bundled validator output or to manually validate fi
 ## Cross-File Rules
 
 - Do not generate metadata, pages, or APIs for built-in users, organizations, roles, permissions, approval metadata, or approval APIs.
+- Workflow-related business files should appear only for explicit approval requirements.
+- If approval workflow files are generated, the same business output should include a todo list page and an approval handling page.
 - Each `callGateway.gatewayFileId` should resolve to an API document id in the same generated output root.
 - Each `Model.props.fileId` should resolve to a page document id in the same generated output root.
 - A business list page should reference its form/detail pages through dialogs, not inline duplicate form/detail structures.

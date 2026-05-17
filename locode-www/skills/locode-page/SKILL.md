@@ -1,11 +1,11 @@
 ---
 name: locode-page
-description: Creates, reviews, and validates Locode PageSchema JSON files when Codex needs list pages, form pages, detail pages, dialogs, nested Model components, page state, methods, or callGateway actions.
+description: Creates, reviews, and validates Locode PageSchema JSON files when Codex needs list pages, form pages, detail pages, dialogs, nested Model components, page state, or page layout definitions.
 ---
 
 # Locode Page
 
-Use this skill for concrete Locode page JSON files. Keep page-specific rules here; use `locode` for cross-file organization and `locode-api` for Gateway API JSON.
+Use this skill for concrete Locode page JSON files. Keep page-specific layout rules here; use `locode` for cross-file organization, `locode-flow` for page methods/action chains, and `locode-api` for Gateway API JSON.
 
 ## Environment Rule
 
@@ -23,10 +23,11 @@ Before validating, decide whether the output root is a real local filesystem pat
 2. Read `references/page-patterns.md` before choosing list, form, or detail page behavior.
 3. Read `references/components/index.md` before choosing page components.
 4. After choosing components, read only the matching component contract files listed in `references/components/index.md`; do not load every component contract at once.
-5. In local cwd mode, generate page document ids with `node scripts/generate-locode-id.mjs --map list,form,detail`.
-6. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
-7. Before finalizing, check `references/checklist.md`.
-8. Validate according to the Environment Rule.
+5. Use `locode-flow` before writing non-trivial `methods`, `watchers`, `lifecycle`, or datasource callback ActionChains.
+6. In local cwd mode, generate page document ids with `node scripts/generate-locode-id.mjs --map list,form,detail`.
+7. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
+8. Before finalizing, check `references/checklist.md`.
+9. Validate according to the Environment Rule.
 
 ## Hard Rules
 
