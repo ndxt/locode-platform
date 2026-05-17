@@ -13,7 +13,7 @@ Use this checklist before finalizing Gateway API JSON.
 - `start.config.path` starts with `/`.
 - Every edge references existing source and target node ids.
 - Single-table APIs have a corresponding `locode-db` metadata table.
-- Metadata `query`/`update` nodes use `config.tableId` from that metadata table.
+- Metadata `query`/`update` nodes use `config.tableId` from that metadata table node, and generated table ids are 8-character lowercase hex values.
 - Single-table list/detail APIs use `query` unless a special requirement says otherwise.
 - Single-table create/update/delete APIs use `update`; create/update defaults to `updateType: "merge"` when possible.
 - Cross-table or join queries use `sql-query`.

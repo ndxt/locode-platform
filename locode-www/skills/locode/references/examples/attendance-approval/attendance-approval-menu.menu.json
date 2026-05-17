@@ -36,11 +36,29 @@
           "externalUrl": "",
           "openMode": "internal",
           "remark": "考勤审批列表入口"
+        },
+        {
+          "id": "attendance-approval-todo",
+          "parentId": "attendance",
+          "name": "考勤审批待办",
+          "order": 2,
+          "status": "enabled",
+          "route": "/attendance/approval/todo",
+          "component": "a6d4f210",
+          "permission": "attendance:approval:todo",
+          "icon": "icon-task",
+          "visible": true,
+          "cache": true,
+          "external": false,
+          "externalUrl": "",
+          "openMode": "internal",
+          "remark": "考勤审批待办入口"
         }
       ]
     }
   ],
   "menuRoleGrants": [
-    { "menuId": "attendance-approval", "roleIds": ["role-public"] }
+    { "menuId": "attendance-approval", "roleIds": ["role-public"] },
+    { "menuId": "attendance-approval-todo", "roleIds": ["role-public"] }
   ]
 }

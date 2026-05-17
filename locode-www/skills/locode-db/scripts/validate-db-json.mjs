@@ -122,6 +122,9 @@ function validateDb(filePath, doc) {
       errors.push(`${filePath}: table node missing string id`);
       continue;
     }
+    if (!LOCODE_ID_PATTERN.test(node.id)) {
+      errors.push(`${filePath}: table node id "${node.id}" must be an 8-character lowercase hex id`);
+    }
     if (nodeIds.has(node.id)) errors.push(`${filePath}: duplicate table node id "${node.id}"`);
     nodeIds.add(node.id);
     if (node.type !== 'table') errors.push(`${filePath}: node ${node.id} type must be "table"`);

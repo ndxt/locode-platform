@@ -9,7 +9,7 @@ The runtime document is `DatabaseERDocument`:
 - `id`: DB document id. In generated Locode output, use an 8-character lowercase hex id.
 - `name`: database metadata document name.
 - `databaseType`: optional; use `generic`, `mysql`, `oracle`, `postgresql`, or `sqlserver`.
-- `nodes`: table graph nodes.
+- `nodes`: table graph nodes; generated table node ids use the same 8-character lowercase hex rule.
 - `edges`: relation graph edges.
 - `groups`: table groups shown in the ER sidebar.
 - `templateVersion`: optional marker such as `locode-db-v1`.
@@ -23,7 +23,7 @@ Each table is a React Flow node:
 
 ```json
 {
-  "id": "table-attendance-approval",
+  "id": "7a3e9b24",
   "type": "table",
   "position": { "x": 80, "y": 80 },
   "data": {
@@ -36,7 +36,7 @@ Each table is a React Flow node:
 
 Required fields:
 
-- `id`: graph-local table node id, usually `table-<business-slug>`.
+- `id`: table node id; generated Locode output must use an 8-character lowercase hex id such as `7a3e9b24`.
 - `type`: always `table`.
 - `position`: object with numeric `x` and `y`.
 - `data.tableName`: physical metadata table name.
@@ -72,8 +72,8 @@ Use relation edges only for real table relationships:
 {
   "id": "edge-approval-applicant",
   "type": "relation",
-  "source": "table-user-ref",
-  "target": "table-attendance-approval",
+  "source": "1f2a3b4c",
+  "target": "7a3e9b24",
   "sourceHandle": "source-USER_ID",
   "targetHandle": "target-APPLICANT_ID",
   "data": { "relationType": "1:N" }

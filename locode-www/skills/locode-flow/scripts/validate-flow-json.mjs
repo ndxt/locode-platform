@@ -44,6 +44,22 @@ const CONTRACTS = {
   emit: { required: ['event'], subChains: [] },
 };
 
+const WORKFLOW_NODE_DEFINITIONS = {
+  start: { nodeType: 'A' },
+  commonly: { nodeType: 'C' },
+  auto: { nodeType: 'D' },
+  child: { nodeType: 'S' },
+  synchro: { nodeType: 'E' },
+  end: { nodeType: 'F' },
+  branch: { nodeType: 'R', routerType: 'D' },
+  parallel: { nodeType: 'R', routerType: 'H' },
+  instance: { nodeType: 'R', routerType: 'G' },
+  converge: { nodeType: 'R', routerType: 'E' },
+  youli: { nodeType: 'R', routerType: 'R' },
+};
+
+const WORKFLOW_NODE_TYPES = new Set(Object.keys(WORKFLOW_NODE_DEFINITIONS));
+
 function walkJsonFiles(dir) {
   if (!fs.existsSync(dir)) return [];
   const entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -72,6 +88,10 @@ function isObject(value) {
   return value && typeof value === 'object' && !Array.isArray(value);
 }
 
+function isBlank(value) {
+  return typeof value !== 'string' || value.trim().length === 0;
+}
+
 function isDynamicRef(value) {
   return typeof value === 'string' && value.includes('{{');
 }
@@ -84,6 +104,16 @@ function validateGatewayFileId(filePath, actionPath, value) {
   if (isDynamicRef(value)) return;
   if (!LOCODE_ID_PATTERN.test(value)) {
     errors.push(`${filePath}: ${actionPath}.gatewayFileId must be an 8-character lowercase hex id`);
+  }
+}
+
+function validateLocodeId(filePath, label, value) {
+  if (typeof value !== 'string' || !value.trim()) {
+    errors.push(`${filePath}: ${label} must be a string`);
+    return;
+  }
+  if (!LOCODE_ID_PATTERN.test(value)) {
+    errors.push(`${filePath}: ${label} must be an 8-character lowercase hex id`);
   }
 }
 
@@ -130,6 +160,200 @@ function validateActionChain(filePath, chain, actionPath) {
       validateActionChain(filePath, action[subChainName], `${currentPath}.${subChainName}`);
     }
   }
+}
+
+function looksLikeFlowDocument(filePath, doc) {
+  return filePath.endsWith('.flow.json') || (isObject(doc) && doc.type === 'workflow-flow');
+}
+
+function validateRoleAssignment(filePath, nodePath, properties) {
+  const roleType = typeof properties.roleType === 'string' ? properties.roleType.trim() : '';
+  if (!roleType) {
+    errors.push(`${filePath}: ${nodePath}.properties.roleType is required`);
+    return;
+  }
+  if (roleType === 'NO') return;
+  if (roleType === 'EN') {
+    if (isBlank(properties.powerExp)) {
+      errors.push(`${filePath}: ${nodePath}.properties.powerExp is required when roleType is EN`);
+    }
+    return;
+  }
+  if (isBlank(properties.roleCode)) {
+    errors.push(`${filePath}: ${nodePath}.properties.roleCode is required when roleType is ${roleType}`);
+  }
+}
+
+function validateDeadlineProperties(filePath, nodePath, properties) {
+  if (properties.limitType !== 'N' && isBlank(properties.timeLimit)) {
+    errors.push(`${filePath}: ${nodePath}.properties.timeLimit is required when limitType is not N`);
+  }
+  if (properties.inheritType === '2' && isBlank(properties.inheritNodeCode)) {
+    errors.push(`${filePath}: ${nodePath}.properties.inheritNodeCode is required when inheritType is 2`);
+  }
+  if (!properties.expireOpt || properties.expireOpt === 'O') return;
+  if (isBlank(properties.warningParam)) {
+    errors.push(`${filePath}: ${nodePath}.properties.warningParam is required when expireOpt is not O`);
+  }
+  if (properties.expireOpt === 'A' && isBlank(properties.expireCallApi)) {
+    errors.push(`${filePath}: ${nodePath}.properties.expireCallApi is required when expireOpt is A`);
+  }
+}
+
+function validateWorkflowNodeProperties(filePath, nodePath, type, properties) {
+  if (type === 'commonly') {
+    if (isBlank(properties.optCode)) errors.push(`${filePath}: ${nodePath}.properties.optCode is required`);
+    if (isBlank(properties.optRunType)) errors.push(`${filePath}: ${nodePath}.properties.optRunType is required`);
+    validateRoleAssignment(filePath, nodePath, properties);
+    validateDeadlineProperties(filePath, nodePath, properties);
+  }
+
+  if (type === 'auto') {
+    if (isBlank(properties.autoRunType)) errors.push(`${filePath}: ${nodePath}.properties.autoRunType is required`);
+    if (properties.autoRunType === 'M' && isBlank(properties.messageCode)) {
+      errors.push(`${filePath}: ${nodePath}.properties.messageCode is required when autoRunType is M`);
+    }
+    if (properties.autoRunType === 'C' && isBlank(properties.optCode)) {
+      errors.push(`${filePath}: ${nodePath}.properties.optCode is required when autoRunType is C`);
+    }
+    if (properties.autoRunType === 'B' && isBlank(properties.optBean)) {
+      errors.push(`${filePath}: ${nodePath}.properties.optBean is required when autoRunType is B`);
+    }
+    if (properties.autoRunType === 'S' && isBlank(properties.optParam)) {
+      errors.push(`${filePath}: ${nodePath}.properties.optParam is required when autoRunType is S`);
+    }
+    if (
+      properties.autoRunType !== 'N' &&
+      properties.autoRunType !== 'S' &&
+      (properties.autoRunType !== 'C' || !isBlank(properties.optCode)) &&
+      isBlank(properties.optParam)
+    ) {
+      errors.push(`${filePath}: ${nodePath}.properties.optParam is required for selected autoRunType`);
+    }
+  }
+
+  if (type === 'child') {
+    if (isBlank(properties.subFlowCode)) errors.push(`${filePath}: ${nodePath}.properties.subFlowCode is required`);
+    if (!isBlank(properties.subFlowCode) && isBlank(properties.optParam)) {
+      errors.push(`${filePath}: ${nodePath}.properties.optParam is required when subFlowCode is set`);
+    }
+    validateDeadlineProperties(filePath, nodePath, properties);
+  }
+
+  if (type === 'synchro') {
+    if (isBlank(properties.nodeSyncType)) {
+      errors.push(`${filePath}: ${nodePath}.properties.nodeSyncType is required`);
+    }
+    if (properties.nodeSyncType === 'T' && isBlank(properties.syncTimeDesc)) {
+      errors.push(`${filePath}: ${nodePath}.properties.syncTimeDesc is required when nodeSyncType is T`);
+    }
+    if (properties.nodeSyncType === 'M' && isBlank(properties.messageCode)) {
+      errors.push(`${filePath}: ${nodePath}.properties.messageCode is required when nodeSyncType is M`);
+    }
+    if (isBlank(properties.optParam)) {
+      errors.push(`${filePath}: ${nodePath}.properties.optParam is required for synchro nodes`);
+    }
+  }
+
+  if (type === 'instance') {
+    if (isBlank(properties.multiInstType)) {
+      errors.push(`${filePath}: ${nodePath}.properties.multiInstType is required`);
+      return;
+    }
+    if ((properties.multiInstType === 'D' || properties.multiInstType === 'U') && isBlank(properties.unitExp)) {
+      errors.push(`${filePath}: ${nodePath}.properties.unitExp is required for multiInstType ${properties.multiInstType}`);
+    }
+    if (properties.multiInstType === 'U') validateRoleAssignment(filePath, nodePath, properties);
+    if (properties.multiInstType === 'V' && isBlank(properties.optParam)) {
+      errors.push(`${filePath}: ${nodePath}.properties.optParam is required when multiInstType is V`);
+    }
+  }
+
+  if (type === 'converge') {
+    if (isBlank(properties.convergeType)) {
+      errors.push(`${filePath}: ${nodePath}.properties.convergeType is required`);
+    }
+    if (properties.convergeType && properties.convergeType !== 'A' && isBlank(properties.convergeParam)) {
+      errors.push(`${filePath}: ${nodePath}.properties.convergeParam is required when convergeType is not A`);
+    }
+  }
+}
+
+function validateFlowDocument(filePath, doc) {
+  if (!isObject(doc)) {
+    errors.push(`${filePath}: workflow-flow document must be an object`);
+    return;
+  }
+  validateLocodeId(filePath, 'workflow-flow.id', doc.id);
+  if (doc.type !== 'workflow-flow') errors.push(`${filePath}: workflow-flow type must be "workflow-flow"`);
+  if (typeof doc.name !== 'string' || !doc.name.trim()) errors.push(`${filePath}: workflow-flow missing string name`);
+  if (!isObject(doc.attrs)) errors.push(`${filePath}: workflow-flow attrs must be an object`);
+  if (!Array.isArray(doc.nodes)) errors.push(`${filePath}: workflow-flow nodes must be an array`);
+  if (!Array.isArray(doc.edges)) errors.push(`${filePath}: workflow-flow edges must be an array`);
+  if (!Array.isArray(doc.nodes) || !Array.isArray(doc.edges)) return;
+
+  const nodeIds = new Set();
+  let startCount = 0;
+  let endCount = 0;
+
+  doc.nodes.forEach((node, index) => {
+    const nodePath = `nodes[${index}]`;
+    if (!isObject(node)) {
+      errors.push(`${filePath}: ${nodePath} must be an object`);
+      return;
+    }
+    if (typeof node.id !== 'string' || !node.id.trim()) {
+      errors.push(`${filePath}: ${nodePath}.id must be a string`);
+    } else if (nodeIds.has(node.id)) {
+      errors.push(`${filePath}: duplicate workflow node id "${node.id}"`);
+    } else {
+      nodeIds.add(node.id);
+    }
+    if (!WORKFLOW_NODE_TYPES.has(node.type)) {
+      errors.push(`${filePath}: ${nodePath}.type "${node.type}" is not a known workflow node`);
+      return;
+    }
+    if (node.type === 'start') startCount += 1;
+    if (node.type === 'end') endCount += 1;
+    if (typeof node.x !== 'number' || typeof node.y !== 'number') {
+      errors.push(`${filePath}: ${nodePath}.x and ${nodePath}.y must be numbers`);
+    }
+    if (!isObject(node.properties)) {
+      errors.push(`${filePath}: ${nodePath}.properties must be an object`);
+      return;
+    }
+
+    const definition = WORKFLOW_NODE_DEFINITIONS[node.type];
+    if (node.properties.nodeType !== definition.nodeType) {
+      errors.push(`${filePath}: ${nodePath}.properties.nodeType must be "${definition.nodeType}" for ${node.type}`);
+    }
+    if (definition.routerType && node.properties.routerType !== definition.routerType) {
+      errors.push(`${filePath}: ${nodePath}.properties.routerType must be "${definition.routerType}" for ${node.type}`);
+    }
+    validateWorkflowNodeProperties(filePath, nodePath, node.type, node.properties);
+  });
+
+  if (startCount !== 1) errors.push(`${filePath}: workflow-flow must include exactly one start node`);
+  if (endCount < 1) errors.push(`${filePath}: workflow-flow must include at least one end node`);
+
+  doc.edges.forEach((edge, index) => {
+    const edgePath = `edges[${index}]`;
+    if (!isObject(edge)) {
+      errors.push(`${filePath}: ${edgePath} must be an object`);
+      return;
+    }
+    if (typeof edge.id !== 'string' || !edge.id.trim()) errors.push(`${filePath}: ${edgePath}.id must be a string`);
+    if (typeof edge.startNodeId !== 'string' || !edge.startNodeId.trim()) {
+      errors.push(`${filePath}: ${edgePath}.startNodeId must be a string`);
+    } else if (!nodeIds.has(edge.startNodeId)) {
+      errors.push(`${filePath}: ${edgePath}.startNodeId "${edge.startNodeId}" does not match any node`);
+    }
+    if (typeof edge.endNodeId !== 'string' || !edge.endNodeId.trim()) {
+      errors.push(`${filePath}: ${edgePath}.endNodeId must be a string`);
+    } else if (!nodeIds.has(edge.endNodeId)) {
+      errors.push(`${filePath}: ${edgePath}.endNodeId "${edge.endNodeId}" does not match any node`);
+    }
+  });
 }
 
 function collectFlowChains(doc) {
@@ -185,10 +409,16 @@ function collectFlowChains(doc) {
 
 const files = walkJsonFiles(rootPath);
 let flowCount = 0;
+let workflowDocumentCount = 0;
 
 for (const file of files) {
   const doc = readJson(file);
   if (doc === null) continue;
+  if (looksLikeFlowDocument(file, doc)) {
+    workflowDocumentCount += 1;
+    validateFlowDocument(file, doc);
+    continue;
+  }
   const chains = collectFlowChains(doc);
   flowCount += chains.length;
   for (const { path: chainPath, chain } of chains) {
@@ -196,7 +426,9 @@ for (const file of files) {
   }
 }
 
-if (flowCount === 0) errors.push(`${rootPath}: no Locode ActionChain flows found`);
+if (flowCount === 0 && workflowDocumentCount === 0) {
+  errors.push(`${rootPath}: no Locode ActionChain flows or workflow-flow documents found`);
+}
 
 if (errors.length > 0) {
   console.error('Validation failed:');

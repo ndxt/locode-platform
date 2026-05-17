@@ -50,3 +50,12 @@ Use this reference before choosing the workflow shape.
 ## Gateway Workflow Operations
 
 `create-flow`, `submit-flow`, `task-list`, `task-manager`, `flow-runtime`, `flow-dispatch`, `flow-status`, and `flow-script` are Gateway API nodes, not page Action nodes. For those, switch to `locode-api`, read `references/nodes/index.md`, then open the matching `gateway-workflow` node contract file.
+
+## Approval Workflow Files
+
+When the user asks for approval, create a standalone `.flow.json` document in addition to page ActionChains. Use `approval-flow-patterns.md` for the required business file set and `flow-document-schema.md` for the persisted document shape.
+
+- Keep page methods as ActionChain arrays.
+- Keep approval process topology in `.flow.json` `nodes` and `edges`.
+- The approval handling page is referenced from the workflow `commonly` node through `properties.optCode`.
+- Ask for approver role or permission expression when it is not given.

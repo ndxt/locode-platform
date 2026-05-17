@@ -1,0 +1,90 @@
+{
+  "id": "a6d4f210",
+  "name": "考勤审批待办",
+  "state": {
+    "loading": { "type": "boolean", "default": false },
+    "taskList": { "type": "array", "default": [] },
+    "pagination": {
+      "type": "object",
+      "default": { "current": 1, "pageSize": 20, "total": 0 }
+    }
+  },
+  "methods": {
+    "queryTodo": {
+      "params": [],
+      "body": [
+        { "type": "setState", "key": "loading", "value": true },
+        {
+          "type": "callGateway",
+          "gatewayFileId": "{{ context.integratedWorkflowTaskListGatewayId }}",
+          "params": "{{ state.pagination }}",
+          "onSuccess": [
+            { "type": "setState", "key": "taskList", "value": "{{ response.objList || [] }}" },
+            { "type": "setState", "key": "pagination", "value": "{{ response.pageDesc || state.pagination }}" }
+          ],
+          "onFinally": [
+            { "type": "setState", "key": "loading", "value": false }
+          ]
+        }
+      ]
+    },
+    "handleOpenApproval": {
+      "params": ["record"],
+      "body": [
+        {
+          "type": "drawer",
+          "id": "attendance-approval-handle",
+          "open": true,
+          "payload": "{{ { taskId: params.record.taskId, businessId: params.record.businessId } }}"
+        }
+      ]
+    }
+  },
+  "lifecycle": {
+    "onMount": [
+      { "type": "callMethod", "name": "queryTodo" }
+    ]
+  },
+  "body": {
+    "id": "root",
+    "component": "Container",
+    "children": [
+      {
+        "id": "todo-table",
+        "component": "Table",
+        "props": {
+          "rowKey": "taskId",
+          "loading": "{{ state.loading }}",
+          "dataSource": "{{ state.taskList }}",
+          "pagination": "{{ state.pagination }}",
+          "columns": [
+            { "title": "业务名称", "dataIndex": "businessName" },
+            { "title": "提交人", "dataIndex": "submitterName" },
+            { "title": "到达时间", "dataIndex": "createTime" }
+          ]
+        }
+      }
+    ]
+  },
+  "dialogs": [
+    {
+      "id": "attendance-approval-handle",
+      "component": "Drawer",
+      "props": {
+        "title": "考勤审批处理",
+        "open": "{{ state.__drawer_attendance_approval_handle || false }}",
+        "width": 760
+      },
+      "children": [
+        {
+          "id": "model-attendance-approval-handle",
+          "component": "Model",
+          "props": {
+            "fileId": "6e3d9a21",
+            "params": "{{ state.__dialogPayloads?.['attendance-approval-handle'] || {} }}"
+          }
+        }
+      ]
+    }
+  ]
+}

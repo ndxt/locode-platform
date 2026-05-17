@@ -14,7 +14,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - DB documents are JSON objects, usually stored as `.db.json` in generated output.
 - DB document ids must match `/^[0-9a-f]{8}$/`.
 - `nodes`, `edges`, and `groups` must be arrays.
-- Table nodes must have `id`, `type: "table"`, numeric `position.x`, numeric `position.y`, and `data.tableName`.
+- Table nodes must have an 8-character lowercase hex `id`, `type: "table"`, numeric `position.x`, numeric `position.y`, and `data.tableName`.
 - `data.columns` must be a non-empty array.
 - Each column must have non-empty `name` and `type`.
 - Each table should have at least one primary key column with `isPrimaryKey: true` and `notNull: true`.

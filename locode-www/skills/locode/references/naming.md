@@ -15,6 +15,9 @@ Prefer readable business names with a type suffix:
 - `<业务>列表.page.json`
 - `<业务>表单.page.json`
 - `<业务>详情.page.json`
+- `<业务>待办.page.json`
+- `<业务>审批处理.page.json`
+- `<业务>流程.flow.json`
 - `<业务>元数据.db.json`
 - `<业务>菜单.menu.json`
 - `<业务>查询.api.json`
@@ -27,6 +30,9 @@ If the surrounding project already uses English slugs, keep the same business gr
 - `<business>-list.page.json`
 - `<business>-form.page.json`
 - `<business>-detail.page.json`
+- `<business>-todo.page.json`
+- `<business>-approve.page.json`
+- `<business>-flow.flow.json`
 - `<business>-metadata.db.json`
 - `<business>-menu.menu.json`
 - `<business>-query.api.json`
@@ -37,14 +43,14 @@ If the surrounding project already uses English slugs, keep the same business gr
 ## Document IDs
 
 - Use an 8-character lowercase hex short UUID: `/^[0-9a-f]{8}$/`.
-- Generate ids in local cwd mode with `node <skill-dir>/scripts/generate-locode-id.mjs --map db,menu,list,form,detail,query,get,save,delete`.
+- Generate ids in local cwd mode with `node <skill-dir>/scripts/generate-locode-id.mjs --map db,table,menu,list,form,detail,todo,approve,flow,query,get,save,delete`.
 - For one-off ids, use `node <skill-dir>/scripts/generate-locode-id.mjs [count]`.
 - To check manually supplied ids, use `node <skill-dir>/scripts/generate-locode-id.mjs --check <id> [id...]`.
 - In Web/browser-only mode, do not run the script; create or inspect ids manually against the same 8-character lowercase hex pattern.
 - Do not put business slugs, role suffixes, uppercase letters, or hyphens in JSON document ids.
 - Keep ids unique within the generated output root and stable after creation because pages reference APIs and nested pages by id.
 - Business meaning belongs in folder names, file names, API paths, and `name`.
-- This rule applies to page/API/DB/menu document ids and their references only. Component ids, menu item ids, DB table node ids, method names, Gateway node ids, and edge ids follow their own contract/readability rules.
+- This rule applies to page/API/DB/menu/flow document ids, DB table node ids, `query.config.tableId`, `update.config.tableId`, and their references. Component ids, menu item ids, method names, Gateway node ids, workflow graph node ids, and edge ids follow their own contract/readability rules.
 
 Examples:
 
@@ -52,6 +58,7 @@ Examples:
 - `5b7d2f10`
 - `c3a9e460`
 - `9f1b6a72`
+- `7a3e9b24`
 
 ## Page Methods
 
@@ -60,6 +67,8 @@ Use these method names unless the user gives existing names:
 - List page: `query`, `handleSearch`, `handleReset`, `handleTableChange`, `handleOpenForm`, `handleEditRow`, `handleViewDetail`, `handleDeleteRow`.
 - Form page: `loadDetail`, `handleSubmit`, `handleReset`, `handleCancel`.
 - Detail page: `fetchDetail`.
+- Todo page: `queryTodo`, `handleOpenApproval`, `handleViewBusiness`.
+- Approval handling page: `loadTask`, `handleApprove`, `handleReject`, `handleSubmitApproval`.
 
 ## API Paths
 

@@ -22,7 +22,7 @@ The `query` node contract defines list/detail selection, pagination, and cascade
 
 ## Metadata First
 
-For ordinary single-table CRUD, create or reuse `locode-db` metadata before writing the API. The `query` and `update` node `tableId` must correspond to that metadata table. Use SQL nodes only for cross-table joins, aggregation, or logic that metadata nodes cannot express.
+For ordinary single-table CRUD, create or reuse `locode-db` metadata before writing the API. The `query` and `update` node `tableId` must correspond to that metadata table node id, and generated table ids are 8-character lowercase hex values. Use SQL nodes only for cross-table joins, aggregation, or logic that metadata nodes cannot express.
 
 ## Query API
 

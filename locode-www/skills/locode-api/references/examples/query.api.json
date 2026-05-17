@@ -22,7 +22,7 @@
       "label": "元数据列表查询",
       "position": { "x": 380, "y": 250 },
       "config": {
-        "tableId": "table-attendance-approval",
+        "tableId": "7a3e9b24",
         "queryType": "list",
         "queryParams": {
           "EMPLOYEE_NAME_like": "{{ request.query.employeeName }}",

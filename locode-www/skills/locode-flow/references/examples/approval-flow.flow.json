@@ -1,0 +1,76 @@
+{
+  "id": "4f8a91c2",
+  "name": "考勤审批流程",
+  "type": "workflow-flow",
+  "attrs": {
+    "flowName": "考勤审批流程",
+    "flowTag": "attendance-approval",
+    "expireOpt": "O",
+    "flowDesc": "一段式考勤审批流程"
+  },
+  "nodes": [
+    {
+      "id": "node-start",
+      "type": "start",
+      "x": 80,
+      "y": 120,
+      "properties": {
+        "nodeName": "开始",
+        "nodeType": "A"
+      }
+    },
+    {
+      "id": "node-approve",
+      "type": "commonly",
+      "x": 360,
+      "y": 120,
+      "properties": {
+        "nodeName": "审批处理",
+        "nodeType": "C",
+        "noticeType": "N",
+        "type": "commonly",
+        "limitType": "N",
+        "expireOpt": "O",
+        "optCode": "6e3d9a21",
+        "optRunType": "A",
+        "roleType": "EN",
+        "powerExp": "hasRole('attendance-approver')"
+      }
+    },
+    {
+      "id": "node-end",
+      "type": "end",
+      "x": 640,
+      "y": 120,
+      "properties": {
+        "nodeName": "结束",
+        "nodeType": "F"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge-start-approve",
+      "startNodeId": "node-start",
+      "endNodeId": "node-approve",
+      "type": "customLine",
+      "properties": {
+        "transName": "提交审批"
+      }
+    },
+    {
+      "id": "edge-approve-end",
+      "startNodeId": "node-approve",
+      "endNodeId": "node-end",
+      "type": "customLine",
+      "properties": {
+        "transName": "审批完成"
+      }
+    }
+  ],
+  "variables": [],
+  "stages": [],
+  "roles": [],
+  "organizes": [],
+  "viewport": { "x": 0, "y": 0, "zoom": 1 }
+}

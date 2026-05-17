@@ -10,7 +10,7 @@ Do not generate business metadata, pages, menus, or APIs for these system capabi
 - Organizations and units.
 - Roles.
 - Permissions.
-- Approval/workflow runtime metadata and approval APIs.
+- Approval/workflow runtime metadata and built-in approval APIs.
 
 These capabilities are already integrated by Locode. Use them directly when a business definition needs user, organization, role, permission, or approval data. Only create files for a custom business extension when the user explicitly asks for that extension.
 
@@ -22,6 +22,7 @@ When approval is required, the business folder must include:
 
 - A todo list page for pending approval tasks.
 - An approval handling page for approve/reject or submit approval actions.
+- A standalone `<业务>流程.flow.json` workflow definition.
 - Any business list/form/detail pages needed by the same capability.
 - Gateway API files only when custom business approval operations are required; otherwise use the integrated approval/workflow capabilities.
 
@@ -49,6 +50,9 @@ Recommended folder contents:
 - Detail API: called by form/detail pages when loading an existing record.
 - Save API: called by the form page.
 - Delete API: called by the list page after confirmation.
+- Approval workflow file: required only for approval processes.
+- Todo page: visible entry for pending approval tasks.
+- Approval handling page: opened from todo/list and referenced by `.flow` interaction nodes.
 
 Example:
 
@@ -59,6 +63,9 @@ Example:
   考勤列表.page.json
   考勤表单.page.json
   考勤详情.page.json
+  考勤待办.page.json
+  考勤审批处理.page.json
+  考勤流程.flow.json
   考勤查询.api.json
   考勤详情.api.json
   考勤保存.api.json
@@ -74,15 +81,20 @@ Example:
 - API documents own request parsing, gateway node flow, and returned data shape.
 - DB metadata owns table/column definitions and relations.
 - Menu JSON owns visible navigation entries and menu permission keys.
+- Workflow `.flow.json` owns approval process topology, node assignment, and transitions.
+- Todo page owns pending approval task query and opens the approval handling page.
+- Approval handling page owns approval detail display and approve/reject user interaction.
 
 ## Reference Rules
 
 - Page to API: use `callGateway.gatewayFileId` with the target API document `id`.
 - Page to page: use a `Model` component with `props.fileId` equal to the target page document `id`.
-- API to metadata: use Gateway `query`/`update` node `config.tableId` equal to the intended metadata table id.
+- API to metadata: use Gateway `query`/`update` node `config.tableId` equal to the intended metadata table node `id`; generated table node ids must be 8-character lowercase hex ids.
 - Menu to page: use menu `component` equal to the page file option value; in generated JSON, prefer the page document id when no filePath convention is provided.
+- Flow to approval page: use `.flow` `commonly.properties.optCode` equal to the approval handling page id or workspace file option value.
 - List to form: open a `Modal`, store the selected row or empty payload, and render the form page through `Model`.
 - List to detail: open a `Drawer` or read-only `Modal`, store the selected row, and render the detail page through `Model`.
+- Todo to approval handling: open a `Modal` or `Drawer`, pass task/business ids, and render the approval handling page through `Model`.
 - Form to list refresh: the form should expose success through its own method behavior. The containing list may refresh after dialog close if the runtime supports parent callbacks.
 
 ## Common Flow
@@ -97,3 +109,6 @@ Example:
 8. Form page `loadDetail` calls the detail API when `params.id` exists.
 9. Form page `handleSubmit(values)` calls the save API.
 10. Delete action confirms first, then calls the delete API and refreshes the list.
+11. Approval-only: `.flow` defines `start -> commonly -> end` or the requested process topology.
+12. Approval-only: todo page lists pending tasks and opens the approval handling page.
+13. Approval-only: `.flow` `commonly.properties.optCode` references the approval handling page.

@@ -16,7 +16,7 @@
       "label": "元数据合并保存",
       "position": { "x": 380, "y": 250 },
       "config": {
-        "tableId": "table-attendance-approval",
+        "tableId": "7a3e9b24",
         "updateType": "merge",
         "data": { "__type__": "template", "value": "{{ request.body }}" },
         "withChildrenDeep": 0,

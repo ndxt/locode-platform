@@ -21,7 +21,7 @@ Before validating, decide whether the output root is a real local filesystem pat
 
 1. Read `references/file-relationships.md` before creating or reviewing more than one Locode JSON file.
 2. Read `references/naming.md` before choosing folders, file names, or document ids.
-   In local cwd mode, generate DB/menu/page/API document ids with `node scripts/generate-locode-id.mjs --map db,menu,list,form,detail,query,get,save,delete`.
+   In local cwd mode, generate DB/menu/page/API/flow and table ids with `node scripts/generate-locode-id.mjs --map db,table,menu,list,form,detail,todo,approve,flow,query,get,save,delete`.
 3. Unless the user explicitly rejects metadata, use the `locode-db` skill for business storage metadata.
 4. Unless the user explicitly rejects menus, use the `locode-menu` skill for visible business entry menus.
 5. For page body, dialogs, Model nesting, state, or component events, use the `locode-page` skill.
@@ -38,12 +38,14 @@ Before validating, decide whether the output root is a real local filesystem pat
 - Unless the user explicitly rejects menu creation, create menu JSON for visible business entry pages.
 - Do not create metadata, pages, or APIs for system users, organizations, roles, or permissions; these capabilities are already integrated and can be used directly.
 - Do not create menu entries for built-in users, organizations, roles, or permissions unless the user explicitly asks to customize the built-in permission center.
-- Do not create approval/workflow metadata or approval APIs unless the user explicitly asks for a custom business approval extension; approval capabilities are already integrated by the system.
+- Do not create built-in approval/workflow runtime metadata or built-in approval APIs unless the user explicitly asks for a custom business approval extension; approval capabilities are already integrated by the system.
 - Create workflow-related business files only when the user explicitly needs approval. Ordinary CRUD, list, form, and detail workflows do not require workflow files.
-- When an approval workflow is required, the generated business set must include a todo list page and an approval handling page.
+- When an approval workflow is required, the generated business set must include a todo list page, an approval handling page, and a standalone `<业务>流程.flow.json` document.
 - When an approval workflow is required, create a menu entry for the todo/list entry page; keep the approval handling page nested or hidden unless direct navigation is requested.
+- In approval `.flow` documents, the interaction node must reference the approval handling page through `commonly.properties.optCode`.
 - Group files by business logic, not by menu structure or technical layer. A business folder should contain the list page, modal module pages, detail pages, and related API files for that business capability.
 - Prefer this business grouping pattern: `考勤/考勤元数据.db.json`, `考勤/考勤菜单.menu.json`, `考勤/考勤列表.page.json`, `考勤/考勤表单.page.json`, `考勤/考勤详情.page.json`, `考勤/考勤查询.api.json`, `考勤/考勤保存.api.json`, `考勤/考勤删除.api.json`.
+- For approval, extend the same folder with `考勤待办.page.json`, `考勤审批处理.page.json`, and `考勤流程.flow.json`.
 - Menu entries target visible list, todo, or dashboard pages; form/detail pages opened through Modal/Drawer should not get separate visible menus unless explicitly requested.
 - A list page opens add/edit workflows through a `Modal` and opens detail through a `Drawer` or read-only `Modal`.
 - Modal/Drawer content must be a nested `Model` component whose `props.fileId` points to the form or detail page id.
@@ -52,13 +54,14 @@ Before validating, decide whether the output root is a real local filesystem pat
 - Page actions may call APIs only through `callGateway`; keep direct fetch-style actions out of Locode JSON output unless a user explicitly asks for lower-level fetch.
 - `callGateway.gatewayFileId` must point to an API document id in the same generated business set.
 - `Model.props.fileId` must point to a page document id in the same generated business set.
-- Page/API document ids must be stable 8-character lowercase hex short UUIDs such as `82e4a1c9`; do not use semantic slugs as JSON ids.
-- DB/menu document ids use the same stable 8-character lowercase hex rule. Menu item ids and DB table node ids are graph/domain-local ids and do not use this document-id rule.
+- Page/API/flow document ids must be stable 8-character lowercase hex short UUIDs such as `82e4a1c9`; do not use semantic slugs as JSON ids.
+- DB/menu document ids and DB table node ids use the same stable 8-character lowercase hex rule. Menu item ids are graph/domain-local ids and do not use this document-id rule.
 - Business meaning belongs in the folder name, file name, and `name`, while references use the 8-character document id.
-- The 8-character document id rule does not apply to component ids, method names, Gateway node ids, or edge ids.
+- The 8-character id rule does not apply to component ids, method names, Gateway node ids, workflow graph node ids, menu item ids, or edge ids.
 - In local cwd mode, use `scripts/generate-locode-id.mjs` instead of inventing document ids in model text.
 - For page component selection, use the `locode-page` component index first; after choosing components, read only the matching component contract files.
-- For workflow/action selection, use the `locode-flow` Action node index first; after choosing actions, read only the matching action contract files.
+- For page workflow/action selection, use the `locode-flow` Action node index first; after choosing actions, read only the matching action contract files.
+- For approval `.flow` topology, use the `locode-flow` workflow node index and read only the selected workflow node group contracts.
 - For API node selection, use the `locode-api` Gateway node index first; after choosing nodes, read only the matching node contract files.
 - For single-table Gateway APIs, create or reuse `locode-db` metadata first, then use `query`/`update` metadata nodes.
 
@@ -68,7 +71,7 @@ Before validating, decide whether the output root is a real local filesystem pat
 - `references/naming.md`: business-folder, file-name, id, and method-name conventions.
 - `references/checklist.md`: final review checklist.
 - `references/validation-rules.md`: manual and script validation rules.
-- `references/examples/attendance-approval/`: compact DB/menu/page/API relationship example.
+- `references/examples/attendance-approval/`: compact DB/menu/page/API/flow relationship example.
 - `scripts/generate-locode-id.mjs`: local helper for generating keyed maps or checking 8-character Locode document ids.
 
 ## Validation

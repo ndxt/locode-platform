@@ -8,6 +8,19 @@ const LOCODE_ID_PATTERN = /^[0-9a-f]{8}$/;
 const RELATION_TYPES = new Set(['1:1', '1:N', 'N:1', 'N:N']);
 const MENU_STATUSES = new Set(['enabled', 'hidden']);
 const MENU_OPEN_MODES = new Set(['internal', 'new-tab']);
+const WORKFLOW_NODE_DEFINITIONS = {
+  start: { nodeType: 'A' },
+  commonly: { nodeType: 'C' },
+  auto: { nodeType: 'D' },
+  child: { nodeType: 'S' },
+  synchro: { nodeType: 'E' },
+  end: { nodeType: 'F' },
+  branch: { nodeType: 'R', routerType: 'D' },
+  parallel: { nodeType: 'R', routerType: 'H' },
+  instance: { nodeType: 'R', routerType: 'G' },
+  converge: { nodeType: 'R', routerType: 'E' },
+  youli: { nodeType: 'R', routerType: 'R' },
+};
 
 if (!root) {
   console.error('Usage: node validate-locode-json.mjs <output-root>');
@@ -42,6 +55,10 @@ function readJson(filePath) {
 
 function isObject(value) {
   return value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isBlank(value) {
+  return typeof value !== 'string' || value.trim().length === 0;
 }
 
 function isDynamicRef(value) {
@@ -112,6 +129,15 @@ function validateApi(filePath, doc) {
     if (!nodeIds.has(edge.source)) errors.push(`${filePath}: edge ${edge.id ?? '<unknown>'} has missing source ${edge.source}`);
     if (!nodeIds.has(edge.target)) errors.push(`${filePath}: edge ${edge.id ?? '<unknown>'} has missing target ${edge.target}`);
   }
+  for (const node of doc.nodes) {
+    if (node?.kind !== 'query' && node?.kind !== 'update') continue;
+    const tableId = node.config?.tableId;
+    if (typeof tableId !== 'string' || !tableId.trim()) {
+      errors.push(`${filePath}: ${node.kind} node ${node.id ?? '<unknown>'} must include config.tableId`);
+    } else if (!LOCODE_ID_PATTERN.test(tableId)) {
+      errors.push(`${filePath}: ${node.kind} node ${node.id ?? '<unknown>'} config.tableId must be an 8-character lowercase hex metadata table id`);
+    }
+  }
 }
 
 function validatePage(filePath, doc) {
@@ -127,6 +153,86 @@ function validatePage(filePath, doc) {
       errors.push(`${filePath}: Model component must include props.fileId`);
     } else {
       validateLocodeId(filePath, 'Model.props.fileId', model.props.fileId, { allowDynamic: true });
+    }
+  }
+}
+
+function looksLikeFlowDocument(filePath, doc) {
+  if (!isObject(doc)) return false;
+  return filePath.endsWith('.flow.json') || doc.type === 'workflow-flow';
+}
+
+function validateFlow(filePath, doc) {
+  validateLocodeId(filePath, 'flow document id', doc.id);
+  if (typeof doc.name !== 'string' || !doc.name.trim()) errors.push(`${filePath}: flow document missing string name`);
+  if (doc.type !== 'workflow-flow') errors.push(`${filePath}: flow document type must be "workflow-flow"`);
+  if (!isObject(doc.attrs)) errors.push(`${filePath}: flow attrs must be an object`);
+  if (!Array.isArray(doc.nodes)) errors.push(`${filePath}: flow nodes must be an array`);
+  if (!Array.isArray(doc.edges)) errors.push(`${filePath}: flow edges must be an array`);
+  if (!Array.isArray(doc.nodes) || !Array.isArray(doc.edges)) return;
+
+  const nodeIds = new Set();
+  let startCount = 0;
+  let endCount = 0;
+  for (const [index, node] of doc.nodes.entries()) {
+    const nodeLabel = `flow nodes[${index}]`;
+    if (!isObject(node)) {
+      errors.push(`${filePath}: ${nodeLabel} must be an object`);
+      continue;
+    }
+    if (typeof node.id !== 'string' || !node.id.trim()) {
+      errors.push(`${filePath}: ${nodeLabel}.id must be a string`);
+    } else if (nodeIds.has(node.id)) {
+      errors.push(`${filePath}: duplicate flow node id "${node.id}"`);
+    } else {
+      nodeIds.add(node.id);
+    }
+    const definition = WORKFLOW_NODE_DEFINITIONS[node.type];
+    if (!definition) {
+      errors.push(`${filePath}: ${nodeLabel}.type "${node.type}" is not a known workflow node`);
+      continue;
+    }
+    if (node.type === 'start') startCount += 1;
+    if (node.type === 'end') endCount += 1;
+    if (typeof node.x !== 'number' || typeof node.y !== 'number') {
+      errors.push(`${filePath}: ${nodeLabel}.x and ${nodeLabel}.y must be numbers`);
+    }
+    if (!isObject(node.properties)) {
+      errors.push(`${filePath}: ${nodeLabel}.properties must be an object`);
+      continue;
+    }
+    if (node.properties.nodeType !== definition.nodeType) {
+      errors.push(`${filePath}: ${nodeLabel}.properties.nodeType must be "${definition.nodeType}"`);
+    }
+    if (definition.routerType && node.properties.routerType !== definition.routerType) {
+      errors.push(`${filePath}: ${nodeLabel}.properties.routerType must be "${definition.routerType}"`);
+    }
+    if (node.type === 'commonly') {
+      if (isBlank(node.properties.optCode)) errors.push(`${filePath}: ${nodeLabel}.properties.optCode is required`);
+      if (isBlank(node.properties.optRunType)) errors.push(`${filePath}: ${nodeLabel}.properties.optRunType is required`);
+      const roleType = typeof node.properties.roleType === 'string' ? node.properties.roleType.trim() : '';
+      if (!roleType) {
+        errors.push(`${filePath}: ${nodeLabel}.properties.roleType is required`);
+      } else if (roleType === 'EN' && isBlank(node.properties.powerExp)) {
+        errors.push(`${filePath}: ${nodeLabel}.properties.powerExp is required when roleType is EN`);
+      } else if (roleType !== 'NO' && roleType !== 'EN' && isBlank(node.properties.roleCode)) {
+        errors.push(`${filePath}: ${nodeLabel}.properties.roleCode is required when roleType is ${roleType}`);
+      }
+    }
+  }
+  if (startCount !== 1) errors.push(`${filePath}: flow document must include exactly one start node`);
+  if (endCount < 1) errors.push(`${filePath}: flow document must include at least one end node`);
+  for (const [index, edge] of doc.edges.entries()) {
+    const edgeLabel = `flow edges[${index}]`;
+    if (!isObject(edge)) {
+      errors.push(`${filePath}: ${edgeLabel} must be an object`);
+      continue;
+    }
+    if (!nodeIds.has(edge.startNodeId)) {
+      errors.push(`${filePath}: ${edgeLabel}.startNodeId "${edge.startNodeId}" does not match any flow node`);
+    }
+    if (!nodeIds.has(edge.endNodeId)) {
+      errors.push(`${filePath}: ${edgeLabel}.endNodeId "${edge.endNodeId}" does not match any flow node`);
     }
   }
 }
@@ -156,6 +262,9 @@ function validateDb(filePath, doc) {
     if (typeof node.id !== 'string' || !node.id.trim()) {
       errors.push(`${filePath}: DB table node missing string id`);
       continue;
+    }
+    if (!LOCODE_ID_PATTERN.test(node.id)) {
+      errors.push(`${filePath}: DB table node id "${node.id}" must be an 8-character lowercase hex id`);
     }
     if (nodeIds.has(node.id)) errors.push(`${filePath}: duplicate DB table node id "${node.id}"`);
     nodeIds.add(node.id);
@@ -278,6 +387,7 @@ const pages = [];
 const apis = [];
 const dbs = [];
 const menus = [];
+const flows = [];
 
 for (const file of files) {
   const doc = readJson(file);
@@ -287,6 +397,8 @@ for (const file of files) {
   }
   if (looksLikeMenuDocument(file, doc)) {
     menus.push({ file, doc });
+  } else if (looksLikeFlowDocument(file, doc)) {
+    flows.push({ file, doc });
   } else if (looksLikeDbDocument(file, doc)) {
     dbs.push({ file, doc });
   } else if (doc.type === 'api-gateway' || file.endsWith('.api.json')) {
@@ -300,21 +412,38 @@ for (const api of apis) validateApi(api.file, api.doc);
 for (const page of pages) validatePage(page.file, page.doc);
 for (const db of dbs) validateDb(db.file, db.doc);
 for (const menu of menus) validateMenu(menu.file, menu.doc);
+for (const flow of flows) validateFlow(flow.file, flow.doc);
 
 if (pages.length === 0) errors.push(`${rootPath}: no page JSON files found`);
-if (apis.length === 0) errors.push(`${rootPath}: no api-gateway JSON files found`);
 
 const apiIds = new Set(apis.map(api => api.doc.id).filter(Boolean));
 const pageIds = new Set(pages.map(page => page.doc.id).filter(Boolean));
+const tableIds = new Set(dbs.flatMap(db => (Array.isArray(db.doc.nodes) ? db.doc.nodes : [])
+  .filter(node => isObject(node) && node.type === 'table' && typeof node.id === 'string')
+  .map(node => node.id)));
 const documentIds = new Map();
 
-for (const { file, doc } of [...pages, ...apis, ...dbs, ...menus]) {
+for (const { file, doc } of [...pages, ...apis, ...dbs, ...menus, ...flows]) {
   if (typeof doc.id !== 'string' || !doc.id.trim()) continue;
   const firstFile = documentIds.get(doc.id);
   if (firstFile) {
     errors.push(`${file}: duplicate document id "${doc.id}" already used by ${firstFile}`);
   } else {
     documentIds.set(doc.id, file);
+  }
+}
+
+const flowApprovalPageRefs = new Set();
+for (const flow of flows) {
+  for (const node of flow.doc.nodes ?? []) {
+    if (node?.type !== 'commonly') continue;
+    const optCode = node.properties?.optCode;
+    if (typeof optCode === 'string' && LOCODE_ID_PATTERN.test(optCode)) {
+      flowApprovalPageRefs.add(optCode);
+      if (!pageIds.has(optCode)) {
+        errors.push(`${flow.file}: commonly.properties.optCode "${optCode}" does not match any page id`);
+      }
+    }
   }
 }
 
@@ -331,6 +460,27 @@ for (const page of pages) {
       errors.push(`${page.file}: Model.props.fileId "${ref}" does not match any page id`);
     }
   }
+}
+
+for (const api of apis) {
+  for (const node of api.doc.nodes ?? []) {
+    if (node?.kind !== 'query' && node?.kind !== 'update') continue;
+    const tableId = node.config?.tableId;
+    if (typeof tableId === 'string' && LOCODE_ID_PATTERN.test(tableId) && tableIds.size > 0 && !tableIds.has(tableId)) {
+      errors.push(`${api.file}: ${node.kind} node ${node.id ?? '<unknown>'} config.tableId "${tableId}" does not match any DB table node id`);
+    }
+  }
+}
+
+if (flows.length > 0) {
+  const hasTodoPage = pages.some(({ file, doc }) => /待办|todo/i.test(path.basename(file)) || /待办|todo/i.test(doc.name ?? ''));
+  const hasApprovalHandlingPage = pages.some(({ file, doc }) =>
+    /审批处理|approve|approval-handle|handling/i.test(path.basename(file))
+    || /审批处理|审批办理|approve|approval/i.test(doc.name ?? '')
+    || flowApprovalPageRefs.has(doc.id),
+  );
+  if (!hasTodoPage) errors.push(`${rootPath}: approval workflow output must include a todo page`);
+  if (!hasApprovalHandlingPage) errors.push(`${rootPath}: approval workflow output must include an approval handling page`);
 }
 
 for (const menu of menus) {

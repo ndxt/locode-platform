@@ -7,7 +7,7 @@ Use this checklist before finalizing DB metadata JSON.
 - DB document id is an 8-character lowercase hex id.
 - File uses a clear suffix such as `<业务>元数据.db.json`.
 - Top-level object has `id`, `name`, `databaseType`, `nodes`, `edges`, and `groups`.
-- Every table node has `type: "table"`, `position`, `data.tableName`, and `data.columns`.
+- Every table node has an 8-character lowercase hex `id`, `type: "table"`, `position`, `data.tableName`, and `data.columns`.
 - Every table has a not-null primary key column.
 - Every column has `name` and `type`.
 - Column labels and comments explain business meaning.

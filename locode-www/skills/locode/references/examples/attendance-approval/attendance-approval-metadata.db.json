@@ -4,7 +4,7 @@
   "databaseType": "mysql",
   "nodes": [
     {
-      "id": "table-attendance-approval",
+      "id": "7a3e9b24",
       "type": "table",
       "position": { "x": 80, "y": 80 },
       "data": {

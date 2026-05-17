@@ -42,7 +42,7 @@ Before validating, decide whether the output root is a real local filesystem pat
 - Save APIs should read `request.body` and return the saved object or result.
 - Delete APIs should read `request.body.id` or `request.body.ids` and return delete result metadata.
 - For single-table list/detail/create/update/delete APIs, prefer metadata nodes: `query` for list/detail and `update` for create/update/delete.
-- Do not invent `query.config.tableId` or `update.config.tableId`; it must correspond to an existing or generated metadata table from `locode-db`.
+- Do not invent `query.config.tableId` or `update.config.tableId`; it must be the 8-character lowercase hex id of an existing or generated metadata table node from `locode-db`.
 - For create and update without special requirements, prefer `update` with `updateType: "merge"` so one save API can handle both operations.
 - For cross-table queries or non-trivial joins, prefer the `sql-query` node.
 - The most common business API nodes should be `query`, `update`, and `sql-query`; use other nodes only when the workflow needs their contract.

@@ -1,6 +1,6 @@
 # Locode Flow Schema
 
-Use this reference before writing or reviewing a Locode workflow.
+Use this reference before writing or reviewing PageSchema ActionChain workflow.
 
 ## Persisted Locations
 
@@ -11,7 +11,7 @@ Locode page workflows are `ActionChain` arrays embedded in PageSchema:
 - `watchers[].handler`: reactive workflow triggered by `watch`, `sourcePath`, or `methodName`.
 - `dataSources.<name>.onSuccess`, `onError`, `onFinally`: datasource callback workflow.
 
-Do not create a standalone runtime flow format unless an existing project convention explicitly requires it. If a standalone fragment is useful for generation or review, use:
+Do not use this ActionChain schema for standalone approval `.flow.json` documents. For approval/workflow files, switch to `flow-document-schema.md`. If a standalone ActionChain fragment is useful for generation or review, use:
 
 ```json
 {

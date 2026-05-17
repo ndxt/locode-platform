@@ -19,7 +19,7 @@
       "label": "元数据详情查询",
       "position": { "x": 380, "y": 250 },
       "config": {
-        "tableId": "table-attendance-approval",
+        "tableId": "7a3e9b24",
         "queryType": "get",
         "withChildrenDeep": 1,
         "queryParams": {

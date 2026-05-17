@@ -20,12 +20,12 @@ Approval business tables are created only for custom business data. Do not recre
 
 For one business table, generate metadata first, then use Gateway metadata nodes:
 
-- List query: `query` node with `queryType: "list"`, `tableId` equal to the metadata table id, pagination enabled.
+- List query: `query` node with `queryType: "list"`, `tableId` equal to the 8-character metadata table node id, pagination enabled.
 - Detail query: `query` node with `queryType: "get"` and `queryParams` mapped from request id.
 - Save: `update` node with `updateType: "merge"` unless separate create/update behavior is required.
 - Delete: `update` node with `updateType: "delete"` or `softDelete` when the business requires logical delete.
 
-The `tableId` used by Gateway nodes comes from metadata table options. For generated files, make the table node `id` stable and reuse that value as the intended metadata table id.
+The `tableId` used by Gateway nodes comes from metadata table options. For generated files, make the table node `id` a stable 8-character lowercase hex id and reuse that value as the intended metadata table id.
 
 ## Cross-Table Behavior
 
@@ -36,7 +36,7 @@ Use metadata relations and `query.withChildrenDeep` / `update.withChildrenDeep` 
 - Use one `.db.json` document per business capability unless the user asks for a shared DB resource layout.
 - Use uppercase snake case for physical table and column names when no existing project style is provided.
 - Use Chinese `fieldLabelName` and `comment` for generated Chinese business output.
-- Keep graph-local node ids readable (`table-attendance-approval`) and document ids as 8-character lowercase hex.
+- Keep table business meaning in `data.tableName`, `fieldLabelName`, comments, and file names. Generated table node ids and document ids are both 8-character lowercase hex.
 
 ## Page/API Relationship
 

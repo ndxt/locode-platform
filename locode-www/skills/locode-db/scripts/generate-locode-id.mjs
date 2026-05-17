@@ -8,6 +8,7 @@ function usage() {
   console.error('Usage: node scripts/generate-locode-id.mjs [count]');
   console.error('       node scripts/generate-locode-id.mjs --map <key[,key...]|key...>');
   console.error('       node scripts/generate-locode-id.mjs --check <id> [id...]');
+  console.error('Example: node scripts/generate-locode-id.mjs --map db,table');
 }
 
 function generateIds(count) {

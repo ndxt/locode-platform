@@ -21,7 +21,7 @@ Before validating, decide whether the output root is a real local filesystem pat
 
 1. Read `references/db-document-schema.md` before writing or reviewing a `.db` metadata document.
 2. Read `references/metadata-patterns.md` before deciding business tables, primary keys, relations, or Gateway metadata node usage.
-3. In local cwd mode, generate DB document ids with `node scripts/generate-locode-id.mjs --map db`.
+3. In local cwd mode, generate DB document and table node ids with `node scripts/generate-locode-id.mjs --map db,table`.
 4. Read `references/examples/attendance-approval.db.json` for compact JSON shape when needed.
 5. Before finalizing, check `references/checklist.md`.
 6. Validate according to the Environment Rule.
@@ -33,7 +33,7 @@ Before validating, decide whether the output root is a real local filesystem pat
 - Do not create metadata for users, organizations, roles, permissions, or approval/workflow runtime; these are already integrated.
 - Use a deliverable file suffix such as `<业务>元数据.db.json`; the runtime file type is `db`.
 - The top-level document must follow `DatabaseERDocument`: `id`, `name`, `databaseType`, `nodes`, `edges`, `groups`, optional `templateVersion`, and optional `viewport`.
-- DB document `id` must be a stable 8-character lowercase hex short UUID.
+- DB document `id` and every table node `id` must be stable 8-character lowercase hex short UUIDs.
 - Each table must be a node with `type: "table"`, `position`, and `data.tableName`.
 - Each table must declare `data.columns`; each column must include `name` and `type`.
 - Every business table should have at least one primary key column with `isPrimaryKey: true` and `notNull: true`.
@@ -49,7 +49,7 @@ Before validating, decide whether the output root is a real local filesystem pat
 - `references/checklist.md`: DB metadata review checklist.
 - `references/validation-rules.md`: manual and script validation rules.
 - `references/examples/attendance-approval.db.json`: compact metadata example.
-- `scripts/generate-locode-id.mjs`: local helper for generating or checking 8-character DB document ids.
+- `scripts/generate-locode-id.mjs`: local helper for generating or checking 8-character DB document and table node ids.
 
 ## Validation
 
