@@ -1315,6 +1315,15 @@ button:disabled {
   background: #f3efe7;
 }
 
+.compact-tool-row.has-detail {
+  min-height: 42px;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: center;
+  row-gap: 2px;
+}
+
 .file-read-row {
   cursor: default;
 }
@@ -1327,6 +1336,15 @@ button:disabled {
 .compact-tool-row span {
   color: #66736d;
   font-size: 11px;
+}
+
+.compact-tool-error {
+  grid-column: 2 / -1;
+  min-width: 0;
+  color: #9b3030;
+  font-size: 11px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 
 .tool-group-list {

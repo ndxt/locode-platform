@@ -519,11 +519,17 @@ function ToolGroupCard({ items }: { items: CompactGroupItem[] }) {
 }
 
 function CompactToolRow({ item }: { item: ToolTimelineItem }) {
+  const inputSummary = summarizeToolInput(item)
+  const errorSummary = item.status === 'error' ? summarizeToolResult(item) : ''
   return (
-    <div className={`compact-tool-row ${statusClass(item.status)}`}>
+    <div
+      className={`compact-tool-row ${statusClass(item.status)}${errorSummary ? ' has-detail' : ''}`}
+      title={errorSummary || inputSummary}
+    >
       <StatusIcon status={item.status} />
       <strong>{item.toolName}</strong>
-      <span>{summarizeToolInput(item)}</span>
+      <span>{inputSummary}</span>
+      {errorSummary && <small className="compact-tool-error">{errorSummary}</small>}
     </div>
   )
 }

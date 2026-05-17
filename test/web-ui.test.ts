@@ -270,6 +270,47 @@ describe('web-ui chat timeline', () => {
     expect(timeline).not.toContain('<button')
   })
 
+  it('shows compact workspace operation error details', () => {
+    const items = [
+      {
+        type: 'tool',
+        id: 'tool_read_error',
+        toolUseId: 'read_error',
+        toolName: 'Read',
+        input: { file_path: '/workspace/missing.md' },
+        status: 'error',
+        progress: [],
+        result: 'File does not exist.',
+        isError: true,
+        createdAt: 1700000000000,
+        updatedAt: 1700000000000,
+      },
+      {
+        type: 'tool',
+        id: 'tool_glob_ok',
+        toolUseId: 'glob_ok',
+        toolName: 'Glob',
+        input: { pattern: '**/*.md', path: '/workspace' },
+        status: 'succeeded',
+        progress: [],
+        result: ['README.md'],
+        createdAt: 1700000000001,
+        updatedAt: 1700000000001,
+      },
+    ] satisfies TimelineItem[]
+    const timeline = renderToString(React.createElement(ChatTimeline, {
+      items,
+      running: false,
+      onResolvePermission: vi.fn(),
+      onOpenFile: vi.fn(),
+    }))
+
+    expect(timeline).toContain('status-pill error')
+    expect(timeline).toContain('errors')
+    expect(timeline).toContain('/workspace/missing.md')
+    expect(timeline).toContain('File does not exist.')
+  })
+
   it('omits collapsed thinking body text during SSR', () => {
     const items = [{
       type: 'thinking',
