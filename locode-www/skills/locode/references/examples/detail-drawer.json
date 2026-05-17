@@ -1,0 +1,71 @@
+{
+  "id": "c3a9e460",
+  "name": "考勤审批详情",
+  "params": {
+    "id": { "type": "string", "description": "审批单ID" }
+  },
+  "state": {
+    "loading": { "type": "boolean", "default": false },
+    "detail": { "type": "object", "default": {} }
+  },
+  "methods": {
+    "fetchDetail": {
+      "params": [],
+      "body": [
+        { "type": "setState", "key": "loading", "value": true },
+        {
+          "type": "callGateway",
+          "gatewayFileId": "4d8c2e5f",
+          "params": "{{ { id: params.id } }}",
+          "onSuccess": [
+            { "type": "setState", "key": "detail", "value": "{{ response }}" }
+          ],
+          "onFinally": [
+            { "type": "setState", "key": "loading", "value": false }
+          ]
+        }
+      ]
+    }
+  },
+  "watchers": [
+    {
+      "watch": "params.id",
+      "immediate": true,
+      "handler": [
+        { "type": "callMethod", "name": "fetchDetail" }
+      ]
+    }
+  ],
+  "body": {
+    "id": "root",
+    "component": "Container",
+    "children": [
+      {
+        "id": "detail-spin",
+        "component": "Spin",
+        "props": { "spinning": "{{ state.loading }}" },
+        "children": [
+          {
+            "id": "detail",
+            "component": "Descriptions",
+            "props": { "bordered": true, "column": 2 },
+            "children": [
+              {
+                "id": "employee-name",
+                "component": "Descriptions.Item",
+                "props": { "label": "员工姓名" },
+                "children": "{{ state.detail.employeeName }}"
+              },
+              {
+                "id": "approval-status",
+                "component": "Descriptions.Item",
+                "props": { "label": "审批状态" },
+                "children": "{{ state.detail.approvalStatus }}"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "id": "82e4a1c9",
+  "name": "考勤审批列表",
+  "state": {
+    "loading": { "type": "boolean", "default": false },
+    "tableData": { "type": "array", "default": [] },
+    "pagination": {
+      "type": "object",
+      "default": { "current": 1, "pageSize": 20, "total": 0 }
+    },
+    "filterValues": { "type": "object", "default": {} }
+  },
+  "methods": {
+    "query": {
+      "params": [],
+      "body": [
+        { "type": "setState", "key": "loading", "value": true },
+        {
+          "type": "callGateway",
+          "gatewayFileId": "9f1b6a72",
+          "params": "{{ Object.assign({}, state.pagination, state.filterValues) }}",
+          "onSuccess": [
+            { "type": "setState", "key": "tableData", "value": "{{ response.objList || [] }}" },
+            { "type": "setState", "key": "pagination", "value": "{{ response.pageDesc || state.pagination }}" }
+          ],
+          "onFinally": [
+            { "type": "setState", "key": "loading", "value": false }
+          ]
+        }
+      ]
+    },
+    "handleOpenForm": {
+      "params": [],
+      "body": [
+        { "type": "modal", "id": "attendance-form", "open": true, "payload": {} }
+      ]
+    },
+    "handleEditRow": {
+      "params": ["record"],
+      "body": [
+        { "type": "modal", "id": "attendance-form", "open": true, "payload": "{{ { id: params.record.id } }}" }
+      ]
+    },
+    "handleViewDetail": {
+      "params": ["record"],
+      "body": [
+        { "type": "drawer", "id": "attendance-detail", "open": true, "payload": "{{ { id: params.record.id } }}" }
+      ]
+    }
+  },
+  "lifecycle": {
+    "onMount": [
+      { "type": "callMethod", "name": "query" }
+    ]
+  },
+  "body": {
+    "id": "root",
+    "component": "Container",
+    "children": [
+      {
+        "id": "btn-add",
+        "component": "Button",
+        "props": { "type": "primary" },
+        "events": {
+          "onClick": [
+            { "type": "callMethod", "name": "handleOpenForm" }
+          ]
+        },
+        "children": "新增"
+      },
+      {
+        "id": "table",
+        "component": "Table",
+        "props": {
+          "rowKey": "id",
+          "loading": "{{ state.loading }}",
+          "dataSource": "{{ state.tableData }}",
+          "pagination": "{{ state.pagination }}",
+          "columns": [
+            { "title": "员工", "dataIndex": "employeeName" },
+            { "title": "状态", "dataIndex": "approvalStatus" }
+          ]
+        }
+      }
+    ]
+  }
+}
