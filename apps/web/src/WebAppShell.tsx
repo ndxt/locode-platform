@@ -935,6 +935,8 @@ export function WebAppShell() {
       setAttachments([])
       for await (const event of host.session.send(input)) {
         useAppStore.getState().addRuntimeEvent(event)
+        if (event.type === 'permission_request') setRunStartedAt(undefined)
+        if (event.type === 'permission_resolved') setRunStartedAt(Date.now())
         if (shouldOpenRuntimeEventFile(event)) {
           await refreshTree()
           if (isInstructionsWorkspacePath(event.filePath)) await refreshInstructions(host)
@@ -1059,6 +1061,7 @@ export function WebAppShell() {
     if (!host || !pendingPermission) return
     if (options.allowAll && decision.behavior === 'allow') allowAllPermissionsRef.current = true
     await host.session.resolvePermission(pendingPermission.requestId, decision)
+    setRunStartedAt(Date.now())
     useAppStore.getState().clearPermission(decision)
   }
 

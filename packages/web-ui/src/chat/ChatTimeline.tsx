@@ -75,11 +75,12 @@ export function ChatTimeline({
   const [canScrollToBottom, setCanScrollToBottom] = useState(false)
   const renderItems = useMemo(() => items.filter(item => !isEmptyTimelineItem(item)), [items])
   const blocks = useMemo(() => buildTimelineBlocks(renderItems), [renderItems])
+  const working = running && !pendingPermission
   const autoFollowSignature = useMemo(
-    () => buildTimelineAutoFollowSignature(renderItems, running),
-    [renderItems, running],
+    () => buildTimelineAutoFollowSignature(renderItems, working),
+    [renderItems, working],
   )
-  const rowCount = blocks.length + (running ? 1 : 0)
+  const rowCount = blocks.length + (working ? 1 : 0)
 
   useEffect(() => {
     return () => {
@@ -193,7 +194,7 @@ export function ChatTimeline({
                     onOpenFile={onOpenFile}
                   />
                 ))}
-            {running && <RunningIndicator startedAt={runStartedAt} />}
+            {working && <RunningIndicator startedAt={runStartedAt} />}
           </div>
         )}
       </div>

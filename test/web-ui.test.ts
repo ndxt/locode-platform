@@ -204,6 +204,48 @@ describe('web-ui chat timeline', () => {
     expect(timeline).not.toContain('Allow all')
   })
 
+  it('hides the running timer while a permission request is waiting', () => {
+    const input = {
+      questions: [{
+        question: 'Which option?',
+        header: 'Choice',
+        options: [
+          { label: 'A', description: 'First option.' },
+          { label: 'B', description: 'Second option.' },
+        ],
+      }],
+    }
+    const items = [{
+      type: 'permission',
+      id: 'permission_waiting',
+      requestId: 'permission_waiting',
+      toolName: 'AskUserQuestion',
+      input,
+      message: 'Answer questions?',
+      status: 'pending',
+      createdAt: 1700000000000,
+      updatedAt: 1700000000000,
+    }] satisfies TimelineItem[]
+    const pendingPermission = {
+      type: 'permission_request',
+      requestId: 'permission_waiting',
+      toolName: 'AskUserQuestion',
+      input,
+      message: 'Answer questions?',
+    } satisfies PermissionRequestEvent
+    const timeline = renderToString(React.createElement(ChatTimeline, {
+      items,
+      running: true,
+      runStartedAt: 1700000000000,
+      pendingPermission,
+      onResolvePermission: vi.fn(),
+      onOpenFile: vi.fn(),
+    }))
+
+    expect(timeline).toContain('Which option?')
+    expect(timeline).not.toContain('Agent is working')
+  })
+
   it('renders file read timeline items without opening controls', () => {
     const items = [{
       type: 'file_read',
