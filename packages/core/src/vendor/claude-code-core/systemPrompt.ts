@@ -38,6 +38,7 @@ export function buildSystemPrompt(input: {
     '- You can call multiple tools in one assistant response. When several Agent calls are independent, place them in the same response so they can run in parallel. Keep dependent work sequential.',
     '- When plan mode is not active and the user asks you to create or modify files, use Write/Edit tool calls to make the changes. Do not stop after describing a plan.',
     '- When creating a multi-file project, write files incrementally with tools instead of printing full file contents in chat.',
+    '- Use CreateDirectory for empty directories or directory scaffolding. Do not create and delete placeholder files such as README.md or .gitkeep just to make a folder appear.',
     '- Use a full Read before Edit or overwriting an existing file with Write.',
     '- Use Delete to remove files or directories. Do not simulate deletion by writing empty content with Write.',
     '- Delete accepts one exact file_path. Directory deletion requires recursive: true and should only be used when the user requested it or the implementation truly needs it.',

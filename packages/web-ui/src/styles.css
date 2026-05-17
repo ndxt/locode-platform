@@ -778,6 +778,44 @@ button:disabled {
   background: #fffdf9;
 }
 
+.subagent-card {
+  position: relative;
+  margin-left: 22px;
+  border-color: #d7e2dc;
+  background: #fbfdfb;
+}
+
+.subagent-card::before {
+  content: "";
+  position: absolute;
+  left: -14px;
+  top: -8px;
+  bottom: 10px;
+  width: 10px;
+  border-left: 1px solid #b7c8be;
+  border-bottom: 1px solid #b7c8be;
+  border-bottom-left-radius: 6px;
+}
+
+.subagent-label {
+  flex: 0 0 auto;
+  height: 18px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  background: #edf4f6;
+  color: #31505c;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.subagent-title {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
 .permission-card {
   border-color: #d8b45c;
   background: #fff8e6;

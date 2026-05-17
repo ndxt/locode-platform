@@ -134,6 +134,7 @@ export interface WorkspaceAdapter {
     },
   ): Promise<{ mtimeMs?: number; contentHash?: string; version?: string }>
   listDir(path: string): Promise<DirEntry[]>
+  createDirectory?(path: string, options?: { recursive?: boolean }): Promise<void>
   glob(pattern: string, options?: { cwd?: string; maxResults?: number; signal?: AbortSignal }): Promise<string[]>
   grep(
     pattern: string,

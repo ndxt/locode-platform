@@ -5,6 +5,7 @@ import {
   ChatTimeline,
   ChatPanel,
   collectAncestorDirectoryPathsForFile,
+  collectAncestorDirectoryPathsForPath,
   createTimelineState,
   createWebUiEventBus,
   FileSidebar,
@@ -362,6 +363,8 @@ describe('web-ui chat timeline', () => {
     }))
 
     expect(timeline).toContain('page-worker')
+    expect(timeline).toContain('Subagent')
+    expect(timeline).toContain('subagent-card')
     expect(timeline).toContain('Generate page')
     expect(timeline).toContain('Running Read')
     expect(timeline).toContain('api-worker')
@@ -449,6 +452,9 @@ describe('web-ui file tree flattening', () => {
     expect(collectAncestorDirectoryPathsForFile(deepTree, '/workspace/src/components/Button.tsx')).toEqual([
       '/workspace/src',
       '/workspace/src/components',
+    ])
+    expect(collectAncestorDirectoryPathsForPath(deepTree, '/workspace/src/components')).toEqual([
+      '/workspace/src',
     ])
     expect(collectAncestorDirectoryPathsForFile(deepTree, '/workspace/README.md')).toEqual([])
     expect(collectAncestorDirectoryPathsForFile(deepTree, '/workspace/missing.ts')).toEqual([])

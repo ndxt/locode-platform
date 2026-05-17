@@ -308,6 +308,16 @@ export function reduceTimelineEvent(
         createdAt,
         updatedAt: createdAt,
       })
+    case 'directory_create_applied':
+      return upsertFileChange(items, {
+        type: 'file_change',
+        id: `file_change_${event.toolUseId}`,
+        toolUseId: event.toolUseId,
+        filePath: event.path,
+        mode: 'create_directory',
+        createdAt,
+        updatedAt: createdAt,
+      })
     case 'skill_start':
       return [
         ...items,
@@ -350,6 +360,7 @@ export function reduceTimelineEvent(
         agentType: event.agentType,
         description: event.description,
         async: event.async,
+        parentToolUseId: event.parentToolUseId,
         status: 'running',
         eventCount: 0,
         latestActivity: 'Started',
@@ -361,6 +372,7 @@ export function reduceTimelineEvent(
             ...item,
             status: 'running',
             latestActivity: 'Started',
+            parentToolUseId: event.parentToolUseId ?? item.parentToolUseId,
             startedAt: item.startedAt ?? createdAt,
             completedAt: undefined,
             durationMs: undefined,
@@ -368,7 +380,6 @@ export function reduceTimelineEvent(
           }
         : item)
     case 'subagent_event':
-      const latestActivity = describeSubagentActivity(event.event)
       return upsertById(items, `subagent_${event.agentId}`, () => ({
         type: 'subagent',
         id: `subagent_${event.agentId}`,
@@ -379,7 +390,7 @@ export function reduceTimelineEvent(
         status: 'running',
         eventCount: 1,
         latestEventType: event.event.type,
-        latestActivity,
+        latestActivity: describeSubagentActivity(event.event),
         startedAt: createdAt,
         createdAt,
         updatedAt: createdAt,
@@ -388,7 +399,7 @@ export function reduceTimelineEvent(
             ...item,
             eventCount: item.eventCount + 1,
             latestEventType: event.event.type,
-            latestActivity,
+            latestActivity: describeSubagentActivity(event.event, item.latestActivity),
             updatedAt: createdAt,
           }
         : item)
@@ -600,13 +611,15 @@ function randomId(): string {
   return Math.random().toString(36).slice(2)
 }
 
-function describeSubagentActivity(event: AgentStreamEvent): string {
+function describeSubagentActivity(event: AgentStreamEvent, previous?: string): string | undefined {
   switch (event.type) {
+    case 'context_usage':
+      return previous
     case 'assistant_text_delta':
     case 'assistant_message':
       return 'Responding'
     case 'thinking_delta':
-      return 'Thinking'
+      return previous ?? 'Thinking'
     case 'tool_use_start':
       return `Running ${event.toolName}`
     case 'tool_progress':
@@ -628,6 +641,8 @@ function describeSubagentActivity(event: AgentStreamEvent): string {
       return `Wrote ${event.filePath}`
     case 'file_delete_applied':
       return `Deleted ${event.filePath}`
+    case 'directory_create_applied':
+      return `Created directory ${event.path}`
     case 'runtime_error':
       return 'Runtime error'
     case 'result':

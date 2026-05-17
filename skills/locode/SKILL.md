@@ -65,6 +65,7 @@ Do not delegate overlapping writes to multiple sub-agents. If two definitions sh
 - List pages open add, edit, and view workflows through modals. Modal content must be implemented by reusable page modules.
 - Group `页面和接口` by business logic. Put the list page, modal module pages, and related APIs for the same business logic in the same directory.
 - Put shared page modules and shared APIs under `页面和接口/通用/<能力>/`.
+- Use `CreateDirectory` when an empty business directory is needed. Do not create temporary placeholder files only to make directories appear.
 - Menus are navigation entries, not page/API grouping units. Menus use nested `<menu>` nodes; parent menus may omit `pageId`, and leaf menus must include an entry page `id`.
 - Table row buttons bind with `onClick`; the method receives the current row as `row`.
 

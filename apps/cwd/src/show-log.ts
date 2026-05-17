@@ -371,6 +371,8 @@ function formatRuntimeEvent(record: LogRecord): string | undefined {
       return `[${record.ts}] ${indent}file_write_applied ${event.mode} ${event.filePath}`
     case 'file_delete_applied':
       return `[${record.ts}] ${indent}file_delete_applied ${event.isDirectory ? 'directory' : 'file'} ${event.filePath}`
+    case 'directory_create_applied':
+      return `[${record.ts}] ${indent}directory_create_applied ${event.path}`
     case 'subagent_start':
       return `[${record.ts}] ${indent}subagent_start ${event.agentType} ${event.description ?? ''}`
     case 'subagent_result':

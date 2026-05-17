@@ -104,7 +104,7 @@ type RuntimeFileOpenEvent = Extract<AgentStreamEvent, {
   type: 'file_edit_applied' | 'file_write_applied'
 }>
 type RuntimeFileChangeEvent = Extract<AgentStreamEvent, {
-  type: 'file_edit_applied' | 'file_write_applied' | 'file_delete_applied'
+  type: 'file_edit_applied' | 'file_write_applied' | 'file_delete_applied' | 'directory_create_applied'
 }>
 
 export function shouldOpenRuntimeEventFile(event: AgentStreamEvent): event is RuntimeFileOpenEvent {
@@ -120,7 +120,12 @@ export function runtimeFileChangeEvents(event: AgentStreamEvent): RuntimeFileCha
 function isRuntimeFileChangeEvent(event: AgentStreamEvent): event is RuntimeFileChangeEvent {
   return event.type === 'file_edit_applied' ||
     event.type === 'file_write_applied' ||
-    event.type === 'file_delete_applied'
+    event.type === 'file_delete_applied' ||
+    event.type === 'directory_create_applied'
+}
+
+function runtimeFileChangePath(event: RuntimeFileChangeEvent): string {
+  return event.type === 'directory_create_applied' ? event.path : event.filePath
 }
 
 export function WebAppShell() {
@@ -190,6 +195,12 @@ export function WebAppShell() {
   const stopRequestedRef = useRef(false)
   const runStartedAtRef = useRef<number | undefined>(undefined)
   const runElapsedOffsetMsRef = useRef(0)
+  const hostRef = useRef<RuntimeHost | undefined>(undefined)
+  const workspaceRefreshTimerRef = useRef<number | undefined>(undefined)
+  const workspaceRefreshInFlightRef = useRef(false)
+  const workspaceRefreshPromiseRef = useRef<Promise<void> | undefined>(undefined)
+  const workspaceRefreshDirtyRef = useRef(false)
+  const pendingWorkspaceChangesRef = useRef<RuntimeFileChangeEvent[]>([])
   const bus = useMemo(() => createWebUiEventBus(), [])
   const timelineItems = useAppStore(state => state.timelineItems)
   const rawEvents = useAppStore(state => state.rawEvents)
@@ -287,6 +298,17 @@ export function WebAppShell() {
     if (!nextHost) return
     setAttachmentHistory(await listRuntimeAttachmentHistory(nextHost))
   }, [host])
+
+  useEffect(() => {
+    hostRef.current = host
+  }, [host])
+
+  useEffect(() => () => {
+    if (workspaceRefreshTimerRef.current !== undefined) {
+      window.clearTimeout(workspaceRefreshTimerRef.current)
+      workspaceRefreshTimerRef.current = undefined
+    }
+  }, [])
 
   const openFile = useCallback(async (
     path: string,
@@ -735,22 +757,24 @@ export function WebAppShell() {
   }
 
   function removeDeletedTabs(path: string, isDirectory: boolean) {
-    const remainingTabs = openTabs.filter(tab => !(isDirectory ? isSameOrChildPath(tab.path, path) : tab.path === path))
-    if (remainingTabs.length === openTabs.length) return
-    const nextActive = activeTabPath && remainingTabs.some(tab => tab.path === activeTabPath)
-      ? activeTabPath
-      : remainingTabs.at(-1)?.path
-    setOpenTabs(remainingTabs)
+    const shouldRemove = (candidate: string) => isDirectory ? isSameOrChildPath(candidate, path) : candidate === path
+    setOpenTabs(currentTabs => {
+      const remainingTabs = currentTabs.filter(tab => !shouldRemove(tab.path))
+      if (remainingTabs.length === currentTabs.length) return currentTabs
+      setActiveTabPath(current => current && remainingTabs.some(tab => tab.path === current)
+        ? current
+        : remainingTabs.at(-1)?.path)
+      setTabContextMenu(undefined)
+      setTabsOverflowOpen(false)
+      return remainingTabs
+    })
     setEditorBuffers(prev => {
+      const removedPaths = Object.keys(prev).filter(shouldRemove)
+      if (removedPaths.length === 0) return prev
       const next = { ...prev }
-      for (const tab of openTabs) {
-        if (isDirectory ? isSameOrChildPath(tab.path, path) : tab.path === path) delete next[tab.path]
-      }
+      for (const removedPath of removedPaths) delete next[removedPath]
       return next
     })
-    setActiveTabPath(nextActive)
-    setTabContextMenu(undefined)
-    setTabsOverflowOpen(false)
   }
 
   function removeDeletedWorkspaceEntries(paths: string[]) {
@@ -834,6 +858,68 @@ export function WebAppShell() {
     if (!nextHost) return
     setWorkspaceFiles(await nextHost.workspace.listFiles())
     setAttachmentHistory(await listRuntimeAttachmentHistory(nextHost))
+  }
+
+  function queueWorkspaceRefresh(changes: RuntimeFileChangeEvent[]) {
+    pendingWorkspaceChangesRef.current.push(...changes)
+    workspaceRefreshDirtyRef.current = true
+    scheduleWorkspaceRefresh()
+  }
+
+  function scheduleWorkspaceRefresh(delayMs = 120) {
+    if (workspaceRefreshTimerRef.current !== undefined) return
+    workspaceRefreshTimerRef.current = window.setTimeout(() => {
+      workspaceRefreshTimerRef.current = undefined
+      void flushWorkspaceRefresh()
+    }, delayMs)
+  }
+
+  async function flushWorkspaceRefresh(nextHost = hostRef.current) {
+    if (workspaceRefreshTimerRef.current !== undefined) {
+      window.clearTimeout(workspaceRefreshTimerRef.current)
+      workspaceRefreshTimerRef.current = undefined
+    }
+    if (workspaceRefreshInFlightRef.current) {
+      workspaceRefreshDirtyRef.current = true
+      await workspaceRefreshPromiseRef.current
+      if (pendingWorkspaceChangesRef.current.length > 0 || workspaceRefreshDirtyRef.current) {
+        await flushWorkspaceRefresh(nextHost)
+      }
+      return
+    }
+    const changes = pendingWorkspaceChangesRef.current.splice(0)
+    if (!workspaceRefreshDirtyRef.current && changes.length === 0) return
+    workspaceRefreshDirtyRef.current = false
+    if (!nextHost) return
+
+    workspaceRefreshInFlightRef.current = true
+    workspaceRefreshPromiseRef.current = (async () => {
+      await refreshTree(nextHost)
+      await refreshMentionSources(nextHost)
+      const shouldRefreshInstructions = changes.some(change => isInstructionsWorkspacePath(runtimeFileChangePath(change)))
+      const shouldRefreshSkills = changes.some(change => isSkillWorkspacePath(runtimeFileChangePath(change)))
+      if (shouldRefreshInstructions) await refreshInstructions(nextHost)
+      if (shouldRefreshSkills) await refreshSkillList(nextHost)
+      for (const fileEvent of changes) {
+        if (fileEvent.type === 'file_delete_applied') removeDeletedTabs(fileEvent.filePath, fileEvent.isDirectory)
+      }
+      const revealChange = changes.find(change => change.type !== 'file_delete_applied')
+      if (revealChange) {
+        setFileRevealRequest(current => ({
+          path: runtimeFileChangePath(revealChange),
+          token: (current?.token ?? 0) + 1,
+        }))
+      }
+    })()
+    try {
+      await workspaceRefreshPromiseRef.current
+    } finally {
+      workspaceRefreshInFlightRef.current = false
+      workspaceRefreshPromiseRef.current = undefined
+      if (pendingWorkspaceChangesRef.current.length > 0 || workspaceRefreshDirtyRef.current) {
+        scheduleWorkspaceRefresh(0)
+      }
+    }
   }
 
   async function refreshAfterSkillMutation(nextHost = host) {
@@ -957,13 +1043,7 @@ export function WebAppShell() {
         if (event.type === 'permission_resolved') resumeRunTimer()
         const fileChangeEvents = runtimeFileChangeEvents(event)
         if (fileChangeEvents.length > 0) {
-          await refreshTree()
-          await refreshMentionSources()
-          for (const fileEvent of fileChangeEvents) {
-            if (isInstructionsWorkspacePath(fileEvent.filePath)) await refreshInstructions(host)
-            if (isSkillWorkspacePath(fileEvent.filePath)) await refreshSkillList()
-            if (fileEvent.type === 'file_delete_applied') removeDeletedTabs(fileEvent.filePath, fileEvent.isDirectory)
-          }
+          queueWorkspaceRefresh(fileChangeEvents)
           if (shouldOpenRuntimeEventFile(event)) {
             await openFile(event.filePath, host, { reload: true, revealInFileTree: true })
           }
@@ -979,6 +1059,7 @@ export function WebAppShell() {
       useAppStore.getState().setRunning(false)
       stopRequestedRef.current = false
       stopRunTimer()
+      await flushWorkspaceRefresh(host)
       await refreshAttachmentHistory()
     }
   }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { createDirectoryTool } from '../packages/core/src/tools/file/createDirectoryTool.js'
 import { createDeleteTool } from '../packages/core/src/tools/file/createDeleteTool.js'
 import { createReadTool } from '../packages/core/src/tools/file/createReadTool.js'
 import { createEditTool } from '../packages/core/src/tools/file/createEditTool.js'
@@ -276,6 +277,83 @@ describe('file tools', () => {
       )
       expect(overwritten.result.isError).toBeUndefined()
       await expect(readFile(path.join(workspace.cwd, 'existing.txt'), 'utf8')).resolves.toBe('after')
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it('creates empty directories after permission approval', async () => {
+    const workspace = await createTempWorkspace()
+    try {
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() })
+      const { events, result } = await runTool(
+        createDirectoryTool(),
+        { path: 'empty/nested' },
+        container,
+      )
+
+      expect(result.isError).toBeUndefined()
+      expect(events.map(event => event.type)).toEqual([
+        'permission_request',
+        'permission_resolved',
+        'directory_create_applied',
+      ])
+      expect(events[0]).toMatchObject({
+        type: 'permission_request',
+        toolName: 'CreateDirectory',
+        message: expect.stringContaining('Create directory'),
+      })
+      expect((await stat(path.join(workspace.cwd, 'empty', 'nested'))).isDirectory()).toBe(true)
+
+      const repeated = await runTool(
+        createDirectoryTool(),
+        { path: 'empty/nested' },
+        container,
+      )
+      expect(repeated.result.isError).toBeUndefined()
+      expect(repeated.result.content).toContain('already exists')
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it('rejects directory creation in plan mode', async () => {
+    const workspace = await createTempWorkspace()
+    try {
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() })
+      container.appState.set(prev => ({ ...prev, permissionMode: 'plan' }))
+
+      const { result } = await runTool(
+        createDirectoryTool(),
+        { path: 'planned-directory' },
+        container,
+      )
+
+      expect(result.isError).toBe(true)
+      expect(result.content).toContain('Plan mode')
+      await expect(stat(path.join(workspace.cwd, 'planned-directory'))).rejects.toThrow()
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it('reports unsupported workspace adapters for directory creation', async () => {
+    const workspace = await createTempWorkspace()
+    try {
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() })
+      container.adapters.workspace = {
+        ...container.adapters.workspace,
+        createDirectory: undefined,
+      }
+
+      const { result } = await runTool(
+        createDirectoryTool(),
+        { path: 'unsupported' },
+        container,
+      )
+
+      expect(result.isError).toBe(true)
+      expect(result.content).toContain('does not support creating directories')
     } finally {
       await workspace.cleanup()
     }

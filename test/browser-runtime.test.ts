@@ -62,7 +62,7 @@ describe('browser-safe core runtime', () => {
 
     expect(events[0]).toMatchObject({
       type: 'session_init',
-      tools: expect.arrayContaining(['Read', 'Write', 'Delete']),
+      tools: expect.arrayContaining(['Read', 'Write', 'CreateDirectory', 'Delete']),
     })
     expect(events.some(event => event.type === 'file_read')).toBe(true)
     expect(events.some(event => event.type === 'file_write_applied')).toBe(true)
@@ -71,6 +71,45 @@ describe('browser-safe core runtime', () => {
       exists: true,
       content: 'created from browser workspace',
     })
+  })
+
+  it('creates directories through browser-safe runtime tool calls', async () => {
+    const workspace = createMemoryWorkspaceAdapter()
+    const model = new ScriptedBrowserModel(async request => {
+      if (request.messages.some(message => message.role === 'tool')) {
+        return browserStreamEvents([
+          { type: 'message_start', messageId: 'done' },
+          { type: 'text_delta', text: 'created directory' },
+          { type: 'message_stop', stopReason: 'stop' },
+        ])
+      }
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'mkdir' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'mkdir_empty',
+          name: 'CreateDirectory',
+          inputDelta: '{"path":"empty/nested"}',
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ])
+    })
+    const runtime = await createClaudeCodeAgentRuntime({
+      adapters: {
+        model,
+        workspace,
+        permissions: browserAutoPermission(),
+        storage: createMemoryStorageAdapter(),
+      },
+    })
+    const session = await runtime.createSession({ cwd: workspace.cwd(), sessionId: 'browser_mkdir' })
+    const events = await collectBrowserEvents(session.send('create empty directory'))
+
+    expect(events.some(event => event.type === 'permission_request' && event.toolName === 'CreateDirectory')).toBe(true)
+    expect(events.some(event => event.type === 'directory_create_applied' && event.path === '/workspace/empty/nested')).toBe(true)
+    await expect(workspace.stat('/workspace/empty/nested'))
+      .resolves.toMatchObject({ exists: true, isDirectory: true })
   })
 
   it('deletes files through browser-safe runtime tool calls', async () => {

@@ -10,6 +10,7 @@ import {
   Circle,
   Clock3,
   FileCode2,
+  FolderPlus,
   GitCompare,
   HelpCircle,
   Layers,
@@ -333,14 +334,15 @@ const TimelineItemView = memo(function TimelineItemView({
       return <FileReadCard item={item} />
     case 'file_change':
       const isDelete = item.mode === 'delete_file' || item.mode === 'delete_directory'
+      const isDirectoryCreate = item.mode === 'create_directory'
       return (
         <details className="timeline-card file-card">
           <summary>
-            {isDelete ? <Trash2 size={15} /> : <GitCompare size={15} />}
+            {isDelete ? <Trash2 size={15} /> : isDirectoryCreate ? <FolderPlus size={15} /> : <GitCompare size={15} />}
             <span>{fileChangeTitle(item.mode)}</span>
             <span className="file-card-path">{item.filePath}</span>
           </summary>
-          {!isDelete && (
+          {!isDelete && !isDirectoryCreate && (
             <button className="text-button file-card-open" onClick={() => onOpenFile(item.filePath)}>
               Open {item.filePath}
             </button>
@@ -374,7 +376,8 @@ const TimelineItemView = memo(function TimelineItemView({
         <details className={`timeline-card subagent-card ${statusClass(item.status)}`} open={item.status === 'running' || item.status === 'error'}>
           <summary>
             {item.status === 'running' ? <Loader2 className="spin" size={15} /> : <TerminalSquare size={15} />}
-            {item.agentType}: {item.description}
+            <span className="subagent-label">Subagent</span>
+            <span className="subagent-title">{item.agentType}: {item.description}</span>
             <StatusPill status={item.status} />
           </summary>
           <div className="card-grid">
@@ -841,6 +844,8 @@ function fileChangeTitle(mode: Extract<TimelineItem, { type: 'file_change' }>['m
       return 'File deleted'
     case 'delete_directory':
       return 'Directory deleted'
+    case 'create_directory':
+      return 'Directory created'
     default:
       return assertNever(mode)
   }

@@ -69,10 +69,12 @@ export function createMemoryWorkspaceAdapter(
 ): WorkspaceAdapter {
   const normalizedRoot = normalizeAbsolutePath(root)
   const store = new Map<string, MemoryFile>()
+  const directories = new Set<string>([normalizedRoot])
   let clock = 1
 
   for (const [file, content] of Object.entries(files)) {
     const fullPath = resolvePathSync(file, normalizedRoot)
+    ensureDirectorySet(dirname(fullPath), directories, normalizedRoot)
     store.set(fullPath, createMemoryFile(content, clock++))
   }
 
@@ -97,7 +99,7 @@ export function createMemoryWorkspaceAdapter(
           version: file.version,
         }
       }
-      if (isDirectoryPath(fullPath, store)) {
+      if (directories.has(fullPath) || isDirectoryPath(fullPath, store)) {
         return {
           exists: true,
           isFile: false,
@@ -176,6 +178,7 @@ export function createMemoryWorkspaceAdapter(
       const lineEndings = options.lineEndings ?? existing?.lineEndings ?? 'LF'
       const storedContent = lineEndings === 'CRLF' ? content.replace(/\n/g, '\r\n') : content
       const file = createMemoryFile(storedContent, clock++, lineEndings)
+      if (options.createDirs) ensureDirectorySet(dirname(fullPath), directories, normalizedRoot)
       store.set(fullPath, file)
       return {
         mtimeMs: file.mtimeMs,
@@ -186,6 +189,13 @@ export function createMemoryWorkspaceAdapter(
     async listDir(input) {
       const fullPath = trimTrailingSlash(resolvePathSync(input, normalizedRoot))
       const entries = new Map<string, { path: string; isFile: boolean; isDirectory: boolean }>()
+      for (const directoryPath of directories) {
+        if (directoryPath === fullPath || directoryPath === normalizedRoot) continue
+        const parent = dirname(directoryPath)
+        if (parent === fullPath) {
+          entries.set(basename(directoryPath), { path: directoryPath, isFile: false, isDirectory: true })
+        }
+      }
       for (const filePath of store.keys()) {
         if (filePath === fullPath) continue
         const parent = dirname(filePath)
@@ -210,6 +220,19 @@ export function createMemoryWorkspaceAdapter(
         isFile: entry.isFile,
         isDirectory: entry.isDirectory,
       }))
+    },
+    async createDirectory(input, options) {
+      const fullPath = trimTrailingSlash(resolvePathSync(input, normalizedRoot))
+      if (store.has(fullPath)) throw new Error(`EEXIST: file exists at ${fullPath}`)
+      if (options?.recursive === true) {
+        ensureDirectorySet(fullPath, directories, normalizedRoot)
+        return
+      }
+      const parent = dirname(fullPath)
+      if (!directories.has(parent) && !isDirectoryPath(parent, store)) {
+        throw new Error(`ENOENT: parent directory does not exist ${parent}`)
+      }
+      directories.add(fullPath)
     },
     async glob(pattern, options) {
       const base = resolvePathSync(options?.cwd ?? normalizedRoot, normalizedRoot)
@@ -246,13 +269,16 @@ export function createMemoryWorkspaceAdapter(
         store.delete(fullPath)
         return
       }
-      if (!isDirectoryPath(fullPath, store)) return
+      if (!directories.has(fullPath) && !isDirectoryPath(fullPath, store)) return
       if (options?.recursive !== true) {
         throw new Error(`EISDIR: cannot delete directory without recursive: ${fullPath}`)
       }
       const prefix = `${trimTrailingSlash(fullPath)}/`
       for (const filePath of [...store.keys()]) {
         if (filePath.startsWith(prefix)) store.delete(filePath)
+      }
+      for (const directoryPath of [...directories]) {
+        if (directoryPath === fullPath || directoryPath.startsWith(prefix)) directories.delete(directoryPath)
       }
     },
   }
@@ -333,6 +359,17 @@ function isDirectoryPath(input: string, store: Map<string, MemoryFile>): boolean
     if (filePath.startsWith(directory)) return true
   }
   return false
+}
+
+function ensureDirectorySet(path: string, directories: Set<string>, root: string): void {
+  let current = trimTrailingSlash(normalizeAbsolutePath(path))
+  const stack: string[] = []
+  while (current !== '/' && current.startsWith(root)) {
+    stack.unshift(current)
+    if (current === root) break
+    current = dirname(current)
+  }
+  for (const directory of stack) directories.add(directory)
 }
 
 function globToRegExp(pattern: string): RegExp {

@@ -3,6 +3,7 @@ import type { FileReadTimelineItem, ToolTimelineItem } from './types.js'
 
 const compactTools = new Set([
   'Read',
+  'CreateDirectory',
   'Grep',
   'Glob',
   'LS',

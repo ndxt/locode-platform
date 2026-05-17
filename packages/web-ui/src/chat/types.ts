@@ -86,7 +86,7 @@ export interface FileChangeTimelineItem extends BaseTimelineItem {
   type: 'file_change'
   toolUseId: string
   filePath: string
-  mode: 'edit_preview' | 'edit_applied' | 'write_create' | 'write_update' | 'delete_file' | 'delete_directory'
+  mode: 'edit_preview' | 'edit_applied' | 'write_create' | 'write_update' | 'delete_file' | 'delete_directory' | 'create_directory'
   structuredPatch?: PatchEvent['structuredPatch']
   userModified?: boolean
 }
@@ -117,6 +117,7 @@ export interface SubagentTimelineItem extends BaseTimelineItem {
   agentType: string
   description: string
   async: boolean
+  parentToolUseId?: string
   status: 'running' | 'succeeded' | 'error'
   eventCount: number
   latestEventType?: AgentStreamEvent['type']

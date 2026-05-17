@@ -27,7 +27,7 @@ export function createWorkspaceFileIO(
   resolvePath: ResolvePath,
 ): Pick<
   WorkspaceAdapter,
-  'stat' | 'readTextRange' | 'readTextWithMetadata' | 'writeTextAtomic' | 'listDir' | 'deleteFile'
+  'stat' | 'readTextRange' | 'readTextWithMetadata' | 'writeTextAtomic' | 'listDir' | 'createDirectory' | 'deleteFile'
 > {
   async function readTextWithMetadata(input: string): Promise<WorkspaceTextFile> {
     const resolved = await resolvePath(input)
@@ -148,6 +148,10 @@ export function createWorkspaceFileIO(
           isDirectory: entry.isDirectory(),
         }),
       )
+    },
+    async createDirectory(input, options) {
+      const resolved = await resolvePath(input)
+      await mkdir(resolved, { recursive: options?.recursive === true })
     },
     async deleteFile(input, options) {
       const resolved = await resolvePath(input)

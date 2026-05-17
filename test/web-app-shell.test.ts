@@ -40,4 +40,20 @@ describe('web app runtime event handling', () => {
     expect(shouldOpenRuntimeEventFile(event)).toBe(false)
     expect(runtimeFileChangeEvents(event)).toEqual([event.event])
   })
+
+  it('refreshes directories created inside subagents without opening files', () => {
+    const event = {
+      type: 'subagent_event',
+      agentId: 'agent_1',
+      event: {
+        type: 'directory_create_applied',
+        toolUseId: 'mkdir_1',
+        path: '/workspace/generated',
+        recursive: true,
+      },
+    } satisfies AgentStreamEvent
+
+    expect(shouldOpenRuntimeEventFile(event)).toBe(false)
+    expect(runtimeFileChangeEvents(event)).toEqual([event.event])
+  })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { createClaudeCodeAgentRuntime } from '../packages/node/src/index.js'
 import type { ModelStreamEvent } from '../packages/core/src/adapters/types.js'
@@ -110,7 +110,7 @@ describe('ClaudeCodeAgentRuntime', () => {
       expect(events[0]?.type).toBe('session_init')
       expect(events[0]).toMatchObject({
         type: 'session_init',
-        tools: expect.arrayContaining(['Read', 'Write', 'Delete']),
+        tools: expect.arrayContaining(['Read', 'Write', 'CreateDirectory', 'Delete']),
       })
       expect(events.some(event => event.type === 'tool_use_start' && event.toolName === 'Read')).toBe(true)
       expect(events.some(event => event.type === 'file_read')).toBe(true)
@@ -905,6 +905,47 @@ describe('ClaudeCodeAgentRuntime', () => {
       expect(events.some(event => event.type === 'permission_request' && event.toolName === 'Write')).toBe(true)
       expect(events.some(event => event.type === 'file_write_applied')).toBe(true)
       await expect(readFile(path.join(workspace.cwd, 'created.txt'), 'utf8')).resolves.toBe('hello')
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it('creates directories through model tool calls after permission approval', async () => {
+    const workspace = await createTempWorkspace()
+    try {
+      const model = new ScriptedModel(async request => {
+        if (request.messages.some(message => message.role === 'tool')) {
+          return streamEvents([
+            { type: 'message_start', messageId: 'done' },
+            { type: 'text_delta', text: 'directory created' },
+            { type: 'message_stop', stopReason: 'stop' },
+          ])
+        }
+        return streamEvents([
+          { type: 'message_start', messageId: 'mkdir' },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: 'tool_mkdir',
+            name: 'CreateDirectory',
+            inputDelta: '{"path":"empty/nested"}',
+          },
+          { type: 'message_stop', stopReason: 'tool_calls' },
+        ])
+      })
+      const runtime = await createClaudeCodeAgentRuntime({
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+        },
+      })
+      const session = await runtime.createSession({ cwd: workspace.cwd })
+      const events = await collect(session.send('create directory'))
+
+      expect(events.some(event => event.type === 'permission_request' && event.toolName === 'CreateDirectory')).toBe(true)
+      expect(events.some(event => event.type === 'directory_create_applied')).toBe(true)
+      expect((await stat(path.join(workspace.cwd, 'empty', 'nested'))).isDirectory()).toBe(true)
     } finally {
       await workspace.cleanup()
     }

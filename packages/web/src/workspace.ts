@@ -299,6 +299,29 @@ export function createIndexedDbWorkspaceAdapter(
       }
       return [...byName.values()].sort(compareDirEntries)
     },
+    async createDirectory(input, createOptions) {
+      const fullPath = trimTrailingSlash(resolveWorkspacePath(input, root, root))
+      await ensureWorkspace()
+      if (fullPath === root) return
+
+      const existingEntry = await getEntry(fullPath)
+      if (existingEntry?.kind === 'file') throw new Error(`EEXIST: file exists at ${fullPath}`)
+      if (existingEntry?.kind === 'directory') return
+
+      const recursive = createOptions?.recursive === true
+      const parentPath = dirname(fullPath)
+      const parentInfo = await adapter.stat(parentPath)
+      if (!recursive) {
+        if (!parentInfo.exists) throw new Error(`ENOENT: parent directory does not exist ${parentPath}`)
+        if (!parentInfo.isDirectory) throw new Error(`ENOTDIR: parent path is not a directory ${parentPath}`)
+      } else {
+        await ensureParentDirectories(fullPath)
+      }
+
+      await putDirectory(fullPath)
+      const workspace = await db.workspaces.get(workspaceId)
+      if (workspace) await db.workspaces.put({ ...workspace, updatedAt: new Date().toISOString() })
+    },
     async glob(pattern, options) {
       const base = trimTrailingSlash(resolveWorkspacePath(options?.cwd ?? root, root, root))
       const re = globToRegExp(pattern)

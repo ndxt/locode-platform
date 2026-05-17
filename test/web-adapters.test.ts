@@ -33,9 +33,17 @@ describe('web indexeddb adapters', () => {
       const workspace = createIndexedDbWorkspaceAdapter({ db })
       await workspace.writeTextAtomic('src/a.ts', 'alpha\nbeta\n', { createDirs: true })
       await workspace.writeTextAtomic('src/nested/b.ts', 'gamma\nalpha\n', { createDirs: true })
+      expect(workspace.createDirectory).toBeDefined()
+      await workspace.createDirectory!('empty/nested', { recursive: true })
 
       await expect(workspace.readTextRange('src/a.ts', { offsetLine: 2, limitLines: 1 }))
         .resolves.toMatchObject({ content: 'beta', startLine: 2, numLines: 1 })
+      await expect(workspace.stat('/workspace/empty/nested'))
+        .resolves.toMatchObject({ exists: true, isDirectory: true, isFile: false })
+      await expect(workspace.listDir('/workspace/empty/nested'))
+        .resolves.toEqual([])
+      await expect(workspace.listDir('/workspace/empty'))
+        .resolves.toEqual([expect.objectContaining({ name: 'nested', isDirectory: true })])
       await expect(workspace.listDir('/workspace/src'))
         .resolves.toEqual(expect.arrayContaining([
           expect.objectContaining({ name: 'a.ts', isFile: true }),
@@ -271,6 +279,7 @@ describe('web indexeddb adapters', () => {
           'Read',
           'Edit',
           'Write',
+          'CreateDirectory',
           'Glob',
           'Grep',
           'TodoWrite',

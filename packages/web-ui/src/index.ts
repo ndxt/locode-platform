@@ -118,6 +118,7 @@ export {
   FileSidebar,
   FileSidebarView,
   collectAncestorDirectoryPathsForFile,
+  collectAncestorDirectoryPathsForPath,
   collectDirectoryPaths,
   flattenFileTree,
   type FileNode,

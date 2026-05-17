@@ -163,6 +163,58 @@ describe('web chat timeline reducer', () => {
     })
   })
 
+  it('tracks directory creation cards and keeps meaningful subagent activity', () => {
+    let items: TimelineItem[] = []
+    items = reduceTimelineEvent(items, {
+      type: 'directory_create_applied',
+      toolUseId: 'mkdir_1',
+      path: '/workspace/empty',
+      recursive: true,
+    }, 10)
+    items = reduceTimelineEvent(items, {
+      type: 'subagent_start',
+      agentId: 'agent_dir',
+      agentType: 'general-purpose',
+      description: 'Create directories',
+      async: false,
+      parentToolUseId: 'agent_parent',
+    }, 11)
+    items = reduceTimelineEvent(items, {
+      type: 'subagent_event',
+      agentId: 'agent_dir',
+      event: {
+        type: 'directory_create_applied',
+        toolUseId: 'mkdir_child',
+        path: '/workspace/child',
+        recursive: true,
+      },
+    }, 12)
+    items = reduceTimelineEvent(items, {
+      type: 'subagent_event',
+      agentId: 'agent_dir',
+      event: {
+        type: 'context_usage',
+        sessionId: 's1',
+        messageCount: 1,
+        bodyChars: 10,
+        toolResultChars: 0,
+        inputTokensEstimate: 10,
+        status: 'ok',
+        mode: 'observe',
+      },
+    }, 13)
+
+    expect(items.find(item => item.type === 'file_change')).toMatchObject({
+      mode: 'create_directory',
+      filePath: '/workspace/empty',
+    })
+    expect(items.find(item => item.type === 'subagent')).toMatchObject({
+      parentToolUseId: 'agent_parent',
+      latestActivity: 'Created directory /workspace/child',
+      eventCount: 2,
+    })
+  })
+
   it('restores user and assistant messages from transcript history', () => {
     const items = transcriptToTimelineItems([
       {

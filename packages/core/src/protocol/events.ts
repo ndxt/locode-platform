@@ -54,6 +54,7 @@ export type AgentStreamEvent =
   | FileEditAppliedEvent
   | FileWriteAppliedEvent
   | FileDeleteAppliedEvent
+  | DirectoryCreateAppliedEvent
   | SkillStartEvent
   | SkillResultEvent
   | SubagentStartEvent
@@ -208,6 +209,13 @@ export interface FileDeleteAppliedEvent {
   filePath: string
   recursive: boolean
   isDirectory: boolean
+}
+
+export interface DirectoryCreateAppliedEvent {
+  type: 'directory_create_applied'
+  toolUseId: string
+  path: string
+  recursive: boolean
 }
 
 export interface SkillStartEvent {

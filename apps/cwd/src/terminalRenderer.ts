@@ -95,6 +95,11 @@ export async function renderEvent(
       console.log(`${indent}[delete_applied] ${event.isDirectory ? 'directory' : 'file'} ${event.filePath}`)
       activity.update('Delete applied', event.filePath)
       return false
+    case 'directory_create_applied':
+      activity.clear()
+      console.log(`${indent}[directory_create_applied] ${event.path}`)
+      activity.update('Directory created', event.path)
+      return false
     case 'permission_request':
       activity.stop()
       console.log(`\n${indent}[permission] ${event.message}`)

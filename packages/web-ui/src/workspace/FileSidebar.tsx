@@ -111,17 +111,9 @@ export function FileSidebarView({
 
   useEffect(() => {
     const directoryPaths = collectDirectoryPaths(tree)
-    setExpandedPaths(current => {
-      let changed = false
-      const next = new Set(current)
-      for (const path of directoryPaths) {
-        if (seenDirectoryPathsRef.current.has(path)) continue
-        seenDirectoryPathsRef.current.add(path)
-        next.add(path)
-        changed = true
-      }
-      return changed ? next : current
-    })
+    const firstDirectorySnapshot = seenDirectoryPathsRef.current.size === 0 && directoryPaths.size > 0
+    for (const path of directoryPaths) seenDirectoryPathsRef.current.add(path)
+    if (firstDirectorySnapshot) setExpandedPaths(new Set(directoryPaths))
   }, [tree])
 
   const rows = useMemo(
@@ -139,7 +131,7 @@ export function FileSidebarView({
   useEffect(() => {
     if (!revealFile || revealToken === undefined) return
     pendingRevealTokenRef.current = revealToken
-    const ancestorPaths = collectAncestorDirectoryPathsForFile(tree, revealFile)
+    const ancestorPaths = collectAncestorDirectoryPathsForPath(tree, revealFile)
     if (ancestorPaths.length === 0) return
     setExpandedPaths(current => {
       let changed = false
@@ -157,7 +149,7 @@ export function FileSidebarView({
     if (!revealFile || revealToken === undefined || pendingRevealTokenRef.current !== revealToken) return
     const selectedIndex = rows.findIndex(row => normalizeTreePath(row.node.path) === normalizeTreePath(revealFile))
     if (selectedIndex === -1) {
-      const waitingForExpansion = collectAncestorDirectoryPathsForFile(tree, revealFile)
+      const waitingForExpansion = collectAncestorDirectoryPathsForPath(tree, revealFile)
         .some(path => !expandedPaths.has(path))
       if (!waitingForExpansion) pendingRevealTokenRef.current = undefined
       return
@@ -287,12 +279,16 @@ export function collectDirectoryPaths(nodes: FileNode[]): Set<string> {
 }
 
 export function collectAncestorDirectoryPathsForFile(nodes: FileNode[], filePath: string): string[] {
-  const targetPath = normalizeTreePath(filePath)
+  return collectAncestorDirectoryPathsForPath(nodes, filePath)
+}
+
+export function collectAncestorDirectoryPathsForPath(nodes: FileNode[], target: string): string[] {
+  const targetPath = normalizeTreePath(target)
 
   function walk(currentNodes: FileNode[], ancestorPaths: string[]): string[] | undefined {
     for (const node of currentNodes) {
+      if (normalizeTreePath(node.path) === targetPath) return ancestorPaths
       if (!node.isDirectory) {
-        if (normalizeTreePath(node.path) === targetPath) return ancestorPaths
         continue
       }
 
