@@ -1,0 +1,61 @@
+---
+name: locode-api
+description: Creates, reviews, and validates Locode api-gateway JSON files when Codex needs Gateway API documents, nodes, edges, request params, query/detail/save/delete flows, or page callGateway targets.
+---
+
+# Locode API
+
+Use this skill for concrete Locode Gateway API JSON files. Keep API-specific rules here; use `locode` for cross-file organization and `locode-page` for page JSON.
+
+## Environment Rule
+
+Before validating, decide whether the output root is a real local filesystem path.
+
+- In Web/browser-only/IndexedDB workspaces, or when the output path is the virtual `/workspace`, never run `bash`, `node`, or bundled validator scripts against that path.
+- Do not call Agent/subagent only to run validation.
+- In Web mode, validate inline: read `references/checklist.md` and `references/validation-rules.md`, inspect the generated files available in the workspace/context, and report `Validation: manual Web check completed` with every issue found, or state that no issues were found.
+- Only in cwd/local mode where Node can access the real filesystem output root, run `node <skill-dir>/scripts/validate-api-json.mjs <output-root>`. If it passes, report `Validation: script passed`.
+- If unsure whether Node can access the output root, treat it as Web mode and do the manual check.
+
+## Workflow
+
+1. Read `references/api-gateway-schema.md` before writing a Gateway API document.
+2. Read `references/api-patterns.md` before choosing query, detail, save, or delete behavior.
+3. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
+4. Before finalizing, check `references/checklist.md`.
+5. Validate according to the Environment Rule.
+
+## Hard Rules
+
+- Generate JSON API definitions only; do not generate backend controllers, SQL migrations, runtime code, README, or extra documentation unless explicitly requested.
+- Every API document must use `type: "api-gateway"`.
+- Every API must include one `start` node and one `end` node.
+- `start.config.httpMethod` must be uppercase and match the operation.
+- `start.config.path` must be a stable route path beginning with `/`.
+- Every edge `source` and `target` must reference an existing node id.
+- Query APIs should return `{ objList, pageDesc }`.
+- Detail APIs should accept `params.id` or query id and return one object.
+- Save APIs should read `request.body` and return the saved object or result.
+- Delete APIs should read `request.body.id` or `request.body.ids` and return delete result metadata.
+- Keep API ids stable because pages call them with `callGateway.gatewayFileId`.
+
+## Reference Index
+
+- `references/api-gateway-schema.md`: Gateway top-level fields, node basics, and edge basics.
+- `references/api-patterns.md`: query/detail/save/delete API patterns.
+- `references/checklist.md`: API review checklist.
+- `references/validation-rules.md`: manual and script validation rules.
+- `references/examples/query.api.json`: list query API.
+- `references/examples/get.api.json`: detail API.
+- `references/examples/save.api.json`: save API.
+- `references/examples/delete.api.json`: delete API.
+
+## Validation
+
+Treat the bundled validator as a quality gate, not a replacement for reading the references. In local cwd mode, run:
+
+```bash
+node <skill-dir>/scripts/validate-api-json.mjs <output-root>
+```
+
+Report `Validation: script passed` only after the script exits successfully. In Web mode, report `Validation: manual Web check completed`.

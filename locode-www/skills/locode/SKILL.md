@@ -1,0 +1,60 @@
+---
+name: locode
+description: Creates, reviews, and validates Locode JSON definition workspaces when Codex needs overall file relationships, business-folder organization, page-to-api references, or coordination between Locode page and api-gateway files.
+---
+
+# Locode
+
+Use this skill as the overall Locode JSON definition guide. Keep the main context lean: read only the references needed for the current task, then validate the generated output.
+
+## Environment Rule
+
+Before validating, decide whether the output root is a real local filesystem path.
+
+- In Web/browser-only/IndexedDB workspaces, or when the output path is the virtual `/workspace`, never run `bash`, `node`, or bundled validator scripts against that path.
+- Do not call Agent/subagent only to run validation.
+- In Web mode, validate inline: read `references/checklist.md` and `references/validation-rules.md`, inspect the generated files available in the workspace/context, and report `Validation: manual Web check completed` with every issue found, or state that no issues were found.
+- Only in cwd/local mode where Node can access the real filesystem output root, run `node <skill-dir>/scripts/validate-locode-json.mjs <output-root>`. If it passes, report `Validation: script passed`.
+- If unsure whether Node can access the output root, treat it as Web mode and do the manual check.
+
+## Workflow
+
+1. Read `references/file-relationships.md` before creating or reviewing more than one Locode JSON file.
+2. Read `references/naming.md` before choosing folders, file names, page ids, or api ids.
+3. For page body, dialogs, Model nesting, state, methods, or events, use the `locode-page` skill.
+4. For Gateway API nodes, edges, request params, or response shape, use the `locode-api` skill.
+5. For a compact working example, read `references/examples/attendance-approval/`.
+6. Before finalizing, check `references/checklist.md`.
+7. Validate according to the Environment Rule.
+
+## Hard Rules
+
+- Generate Locode JSON definition files only; do not generate frontend code, backend code, runtime code, README files, or extra documentation unless the user explicitly asks for them.
+- Group files by business logic, not by menu structure or technical layer. A business folder should contain the list page, modal module pages, detail pages, and related API files for that business capability.
+- Prefer this business grouping pattern: `用户/用户列表.page.json`, `用户/用户表单.page.json`, `用户/用户详情.page.json`, `用户/用户查询.api.json`, `用户/用户保存.api.json`, `用户/用户删除.api.json`.
+- A list page opens add/edit workflows through a `Modal` and opens detail through a `Drawer` or read-only `Modal`.
+- Modal/Drawer content must be a nested `Model` component whose `props.fileId` points to the form or detail page id.
+- Form pages own their submit logic and call the save API through `callGateway`.
+- Detail pages own their load logic and call the detail API through `callGateway`.
+- Page actions may call APIs only through `callGateway`; keep direct fetch-style actions out of Locode JSON output unless a user explicitly asks for lower-level fetch.
+- `callGateway.gatewayFileId` must point to an API document id in the same generated business set.
+- `Model.props.fileId` must point to a page document id in the same generated business set.
+- Use stable ids: lowercase letters, digits, and hyphens for page/api ids, with the business prefix first.
+
+## Reference Index
+
+- `references/file-relationships.md`: cross-file ownership, page-to-page, and page-to-api rules.
+- `references/naming.md`: business-folder, file-name, id, and method-name conventions.
+- `references/checklist.md`: final review checklist.
+- `references/validation-rules.md`: manual and script validation rules.
+- `references/examples/attendance-approval/`: compact page/API relationship example.
+
+## Validation
+
+Treat the bundled validator as a quality gate, not a replacement for reading the references. In local cwd mode, run:
+
+```bash
+node <skill-dir>/scripts/validate-locode-json.mjs <output-root>
+```
+
+Report `Validation: script passed` only after the script exits successfully. In Web mode, report `Validation: manual Web check completed`.

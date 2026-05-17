@@ -1,0 +1,49 @@
+{
+  "id": "attendance-approval-query",
+  "name": "获取考勤审批列表",
+  "type": "api-gateway",
+  "nodes": [
+    {
+      "id": "node-start",
+      "kind": "start",
+      "label": "开始",
+      "position": { "x": 100, "y": 250 },
+      "config": { "httpMethod": "GET", "path": "/attendance/approval/list" }
+    },
+    {
+      "id": "node-data",
+      "kind": "data-definition",
+      "label": "示例数据",
+      "position": { "x": 360, "y": 250 },
+      "config": {
+        "variableName": "allRecords",
+        "value": [
+          { "id": "ATT-001", "employeeName": "张三", "approvalStatus": "pending" },
+          { "id": "ATT-002", "employeeName": "李四", "approvalStatus": "approved" }
+        ]
+      }
+    },
+    {
+      "id": "node-script",
+      "kind": "script",
+      "label": "分页筛选",
+      "position": { "x": 620, "y": 250 },
+      "config": {
+        "variableName": "queryResult",
+        "code": "var query = request.query || {}; var current = parseInt(query.current) || 1; var pageSize = parseInt(query.pageSize) || 20; var objList = allRecords; return { objList: objList, pageDesc: { current: current, pageSize: pageSize, total: objList.length } };"
+      }
+    },
+    {
+      "id": "node-end",
+      "kind": "end",
+      "label": "返回结果",
+      "position": { "x": 880, "y": 250 },
+      "config": { "resultType": "data", "resultDataName": "queryResult" }
+    }
+  ],
+  "edges": [
+    { "id": "edge-start-data", "source": "node-start", "target": "node-data" },
+    { "id": "edge-data-script", "source": "node-data", "target": "node-script" },
+    { "id": "edge-script-end", "source": "node-script", "target": "node-end" }
+  ]
+}

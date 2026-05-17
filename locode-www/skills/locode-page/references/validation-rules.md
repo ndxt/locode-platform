@@ -1,0 +1,29 @@
+# Locode Page Validation Rules
+
+Use these rules to interpret bundled validator output or to manually validate files when script execution is unavailable.
+
+## Execution Modes
+
+- Web/browser-only/IndexedDB workspaces and virtual `/workspace` paths cannot be validated by local `node` scripts.
+- In Web mode, do not run `bash`, `node`, or bundled scripts; do not call Agent/subagent only to run validation.
+- In Web mode, inspect visible files directly and apply these rules manually. Report `Validation: manual Web check completed` plus every issue found, or explicitly say no issues were found.
+- In cwd/local mode where Node can read the real filesystem output root, the bundled validator may be used. Report `Validation: script passed` only after it exits successfully.
+
+## Machine-Checked Rules
+
+- Page JSON must parse.
+- Page must be an object.
+- Page must not use `type: "api-gateway"`.
+- Page must include string `id` and `name`.
+- Page must include `body`.
+- `methods.*.body` must be an array.
+- `dialogs`, when present, must be an array.
+- `callGateway` actions must include a string `gatewayFileId`.
+- `Model` components must include string `props.fileId`.
+- List pages should have `query`, a table data state, and dialogs for nested form/detail pages.
+- Form pages should have `handleSubmit`.
+- Detail pages should have `params.id` and a detail loading method.
+
+## Known Limits
+
+The validator checks page structure and common workflow conventions. It does not prove visual layout quality, component contract completeness, or API availability.

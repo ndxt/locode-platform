@@ -1,0 +1,45 @@
+# Locode PageSchema
+
+Use this reference before writing or reviewing a page JSON document.
+
+## Top-Level Shape
+
+A page document is a JSON object. Common fields:
+
+- `id`: stable page id used by `Model.props.fileId`.
+- `name`: user-facing page name.
+- `state`: page-local state fields with `type` and `default`.
+- `params`: values passed from parent pages, usually through `Model.props.params`.
+- `methods`: named action chains for query, submit, open dialog, and row actions.
+- `watchers`: reactive handlers, often used by detail pages to reload on `params.id`.
+- `lifecycle`: page lifecycle actions such as `onMount`.
+- `body`: root component or component array.
+- `dialogs`: Modal/Drawer definitions for nested page composition.
+
+## Action Basics
+
+- Use `setState` to update local state.
+- Use `callMethod` to reuse a page method.
+- Use `callGateway` to invoke a Gateway API document.
+- Use `modal` and `drawer` actions to open or close dialogs.
+- Use `confirm` before destructive actions.
+- Use `message` for success, warning, and error feedback.
+- Use `tryCatch` when a method has loading state and error handling.
+
+## Component Basics
+
+- `body` should start with a layout component such as `Container`, `Space`, `Row`, or `Col`.
+- Use `Form` and `Form.Item` for editable forms.
+- Use `Table` for list pages and keep row actions in method calls.
+- Use `Descriptions` for detail pages.
+- Use `Modal` or `Drawer` in `dialogs` for nested workflows.
+- Use `Model` only to embed another page by `props.fileId`.
+
+## Expressions
+
+- Template expressions use `{{ ... }}`.
+- Read page state with `state.<key>`.
+- Read incoming params with `params.<key>`.
+- Read method params with `params.<name>`.
+- Read gateway response inside `onSuccess` with `response`.
+- Read gateway errors inside `onError` with `error`.

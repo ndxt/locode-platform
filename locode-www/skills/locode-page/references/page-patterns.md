@@ -1,0 +1,59 @@
+# Locode Page Patterns
+
+Use this reference when deciding the page role and interaction pattern.
+
+## List Page
+
+Use a list page as the business entry.
+
+Required behavior:
+
+- Maintain `loading`, `tableData`, `pagination`, and `filterValues`.
+- Method `query` calls the query API and writes `tableData` plus `pagination`.
+- Method `handleSearch(values)` writes filters, resets page number, then calls `query`.
+- Method `handleReset` clears filters and calls `query`.
+- Method `handleTableChange` writes pagination/sorter and calls `query`.
+- Add button calls `handleOpenForm`.
+- Edit row button calls `handleEditRow(record)`.
+- View row button calls `handleViewDetail(record)`.
+- Delete row button confirms, then calls the delete API.
+
+Dialog composition:
+
+- `dialogs` contains a `Modal` for form page composition.
+- `dialogs` contains a `Drawer` or read-only `Modal` for detail page composition.
+- Each dialog renders `component: "Model"`.
+- `Model.props.fileId` references the form/detail page `id`.
+- `Model.props.params` passes the dialog payload, usually an id.
+
+## Form Page
+
+Use a form page as a reusable add/edit module.
+
+Required behavior:
+
+- Accept `params.id` for edit mode.
+- Maintain `loading`, `submitting`, `isEdit`, `recordId`, and `formValues`.
+- Method `loadDetail` calls the detail API when `recordId` exists.
+- Method `handleSubmit(values)` calls the save API.
+- `Form.events.onFinish` calls `handleSubmit`.
+- Success feedback should be inside the form page.
+
+## Detail Page
+
+Use a detail page as a reusable read-only module.
+
+Required behavior:
+
+- Accept `params.id`.
+- Maintain `loading` and `detail`.
+- Method `fetchDetail` calls the detail API.
+- A watcher on `params.id` or `lifecycle.onMount` loads detail.
+- Use `Descriptions`, read-only `Form`, or display components.
+
+## Anti-Patterns
+
+- Do not duplicate full form fields directly inside the list page dialog when a reusable form page exists.
+- Do not call save APIs directly from list page add/edit buttons.
+- Do not put row-specific API calls in every table button when a page method can centralize the logic.
+- Do not reference pages by file name when `Model.props.fileId` should use a page id.

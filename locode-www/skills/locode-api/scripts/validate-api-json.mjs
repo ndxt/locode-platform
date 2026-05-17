@@ -1,0 +1,130 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+import path from 'node:path';
+
+const root = process.argv[2];
+const errors = [];
+
+if (!root) {
+  console.error('Usage: node validate-api-json.mjs <output-root>');
+  process.exit(1);
+}
+
+const rootPath = path.resolve(root);
+
+function walkJsonFiles(dir) {
+  if (!fs.existsSync(dir)) return [];
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  const files = [];
+  for (const entry of entries) {
+    if (entry.name.startsWith('.') || ['node_modules', 'dist', 'build', 'coverage'].includes(entry.name)) {
+      continue;
+    }
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) files.push(...walkJsonFiles(fullPath));
+    if (entry.isFile() && entry.name.endsWith('.json')) files.push(fullPath);
+  }
+  return files;
+}
+
+function readJson(filePath) {
+  try {
+    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch (error) {
+    errors.push(`${filePath}: JSON parse failed: ${error.message}`);
+    return null;
+  }
+}
+
+function isObject(value) {
+  return value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function validateApi(filePath, doc) {
+  if (!isObject(doc)) {
+    errors.push(`${filePath}: api must be a JSON object`);
+    return;
+  }
+  if (doc.type !== 'api-gateway') errors.push(`${filePath}: type must be "api-gateway"`);
+  if (typeof doc.id !== 'string' || !doc.id.trim()) errors.push(`${filePath}: missing string id`);
+  if (typeof doc.name !== 'string' || !doc.name.trim()) errors.push(`${filePath}: missing string name`);
+  if (!Array.isArray(doc.nodes)) errors.push(`${filePath}: nodes must be an array`);
+  if (!Array.isArray(doc.edges)) errors.push(`${filePath}: edges must be an array`);
+  if (!Array.isArray(doc.nodes) || !Array.isArray(doc.edges)) return;
+
+  const nodeIds = new Set();
+  for (const node of doc.nodes) {
+    if (!isObject(node) || typeof node.id !== 'string' || !node.id.trim()) {
+      errors.push(`${filePath}: every node must include string id`);
+      continue;
+    }
+    if (nodeIds.has(node.id)) errors.push(`${filePath}: duplicate node id ${node.id}`);
+    nodeIds.add(node.id);
+    if (node.kind === 'script') {
+      if (!isObject(node.config) || typeof node.config.variableName !== 'string' || typeof node.config.code !== 'string') {
+        errors.push(`${filePath}: script node ${node.id} must include config.variableName and config.code`);
+      }
+    }
+  }
+
+  const startNode = doc.nodes.find(node => node.kind === 'start');
+  const endNode = doc.nodes.find(node => node.kind === 'end');
+  if (!startNode) errors.push(`${filePath}: missing start node`);
+  if (!endNode) errors.push(`${filePath}: missing end node`);
+
+  if (startNode) {
+    const method = startNode.config?.httpMethod;
+    const routePath = startNode.config?.path;
+    if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+      errors.push(`${filePath}: start.config.httpMethod must be GET, POST, PUT, PATCH, or DELETE`);
+    }
+    if (typeof routePath !== 'string' || !routePath.startsWith('/')) {
+      errors.push(`${filePath}: start.config.path must start with /`);
+    }
+  }
+
+  for (const edge of doc.edges) {
+    if (!isObject(edge) || typeof edge.source !== 'string' || typeof edge.target !== 'string') {
+      errors.push(`${filePath}: every edge must include source and target`);
+      continue;
+    }
+    if (!nodeIds.has(edge.source)) errors.push(`${filePath}: edge ${edge.id ?? '<unknown>'} has missing source ${edge.source}`);
+    if (!nodeIds.has(edge.target)) errors.push(`${filePath}: edge ${edge.id ?? '<unknown>'} has missing target ${edge.target}`);
+  }
+
+  const text = JSON.stringify(doc);
+  const routePath = startNode?.config?.path ?? '';
+  const roleText = `${doc.id} ${doc.name} ${routePath}`.toLowerCase();
+  const isQuery = roleText.includes('query') || roleText.includes('list') || roleText.includes('查询') || roleText.includes('列表');
+  const isSave = roleText.includes('save') || roleText.includes('保存');
+  const isDelete = roleText.includes('delete') || roleText.includes('删除');
+
+  if (isQuery && (!text.includes('objList') || !text.includes('pageDesc'))) {
+    errors.push(`${filePath}: query/list API should return objList and pageDesc`);
+  }
+  if ((isSave || isDelete) && startNode?.config?.httpMethod === 'GET') {
+    errors.push(`${filePath}: save/delete API should not use GET`);
+  }
+}
+
+const files = walkJsonFiles(rootPath);
+let apiCount = 0;
+
+for (const file of files) {
+  const doc = readJson(file);
+  if (!doc) continue;
+  const looksLikeApi = isObject(doc) && (doc.type === 'api-gateway' || file.endsWith('.api.json'));
+  if (!looksLikeApi) continue;
+  apiCount += 1;
+  validateApi(file, doc);
+}
+
+if (apiCount === 0) errors.push(`${rootPath}: no api-gateway JSON files found`);
+
+if (errors.length > 0) {
+  console.error('Validation failed:');
+  for (const error of errors) console.error(`- ${error}`);
+  process.exit(1);
+}
+
+console.log('Validation: script passed');

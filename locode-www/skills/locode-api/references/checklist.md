@@ -1,0 +1,18 @@
+# Locode API Checklist
+
+Use this checklist before finalizing Gateway API JSON.
+
+- API has stable `id` and user-facing `name`.
+- `type` is exactly `api-gateway`.
+- `nodes` and `edges` are arrays.
+- One `start` node exists.
+- One `end` node exists.
+- `start.config.httpMethod` is valid and uppercase.
+- `start.config.path` starts with `/`.
+- Every edge references existing source and target node ids.
+- Script nodes have `config.variableName` and `config.code`.
+- Query API returns `objList` and `pageDesc`.
+- Detail API accepts or derives an `id`.
+- Save API reads `request.body`.
+- Delete API reads `request.body.id` or `request.body.ids`.
+- Output is JSON only unless the user asked for other artifacts.

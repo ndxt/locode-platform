@@ -1,0 +1,38 @@
+{
+  "id": "attendance-approval-get",
+  "name": "获取考勤审批详情",
+  "type": "api-gateway",
+  "params": {
+    "id": { "type": "string", "description": "审批单ID" }
+  },
+  "nodes": [
+    {
+      "id": "node-start",
+      "kind": "start",
+      "label": "开始",
+      "position": { "x": 100, "y": 250 },
+      "config": { "httpMethod": "GET", "path": "/attendance/approval/detail" }
+    },
+    {
+      "id": "node-script",
+      "kind": "script",
+      "label": "查询详情",
+      "position": { "x": 400, "y": 250 },
+      "config": {
+        "variableName": "detail",
+        "code": "var query = request.query || {}; return { id: query.id || 'ATT-001', employeeName: '张三', approvalStatus: 'pending' };"
+      }
+    },
+    {
+      "id": "node-end",
+      "kind": "end",
+      "label": "返回结果",
+      "position": { "x": 700, "y": 250 },
+      "config": { "resultType": "data", "resultDataName": "detail" }
+    }
+  ],
+  "edges": [
+    { "id": "edge-start-script", "source": "node-start", "target": "node-script" },
+    { "id": "edge-script-end", "source": "node-script", "target": "node-end" }
+  ]
+}

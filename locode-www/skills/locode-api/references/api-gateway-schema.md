@@ -1,0 +1,41 @@
+# Locode API Gateway Schema
+
+Use this reference before writing or reviewing a Gateway API JSON document.
+
+## Top-Level Shape
+
+An API document is a JSON object:
+
+- `id`: stable API id used by page `callGateway.gatewayFileId`.
+- `name`: user-facing API name.
+- `type`: must be `api-gateway`.
+- `params`: optional request parameter descriptions.
+- `nodes`: ordered Gateway nodes.
+- `edges`: connections between node handles.
+
+## Required Nodes
+
+Every API must include:
+
+- `start`: declares `config.httpMethod` and `config.path`.
+- `end`: declares the returned data through `config.resultType` and `config.resultDataName`.
+
+Common processing nodes:
+
+- `data-definition`: defines mock or fixed data while designing.
+- `script`: transforms `request.query`, `request.body`, or previous variables.
+- `query`, `update`, `sql-query`, `sql-write`: use when the business API should bind real metadata or database logic.
+
+## Edge Rules
+
+- Each edge has `id`, `source`, `target`, and optional handles.
+- `source` and `target` must be existing node ids.
+- Connect request/data flow from `start` through processing nodes to `end`.
+- Keep ids readable, for example `edge-start-script`.
+
+## Request Access
+
+- GET query params: `request.query`.
+- POST body params: `request.body`.
+- Detail id: read from `request.query.id` or a normalized params object.
+- Mutation data: read from `request.body`.

@@ -1,0 +1,29 @@
+# Locode API Validation Rules
+
+Use these rules to interpret bundled validator output or to manually validate files when script execution is unavailable.
+
+## Execution Modes
+
+- Web/browser-only/IndexedDB workspaces and virtual `/workspace` paths cannot be validated by local `node` scripts.
+- In Web mode, do not run `bash`, `node`, or bundled scripts; do not call Agent/subagent only to run validation.
+- In Web mode, inspect visible files directly and apply these rules manually. Report `Validation: manual Web check completed` plus every issue found, or explicitly say no issues were found.
+- In cwd/local mode where Node can read the real filesystem output root, the bundled validator may be used. Report `Validation: script passed` only after it exits successfully.
+
+## Machine-Checked Rules
+
+- API JSON must parse.
+- API must be an object.
+- API must include `type: "api-gateway"`.
+- API must include string `id` and `name`.
+- API must include `nodes` and `edges` arrays.
+- API must include a `start` node and an `end` node.
+- `start.config.httpMethod` must be `GET`, `POST`, `PUT`, `PATCH`, or `DELETE`.
+- `start.config.path` must start with `/`.
+- Every edge `source` and `target` must reference an existing node id.
+- `script` nodes must include `config.variableName` and `config.code`.
+- Query/list APIs should return `objList` and `pageDesc`.
+- Save/delete APIs should not use `GET`.
+
+## Known Limits
+
+The validator checks structure and common conventions. It does not prove database correctness, real persistence, authorization, or full business completeness.

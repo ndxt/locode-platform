@@ -1,0 +1,59 @@
+---
+name: locode-page
+description: Creates, reviews, and validates Locode PageSchema JSON files when Codex needs list pages, form pages, detail pages, dialogs, nested Model components, page state, methods, or callGateway actions.
+---
+
+# Locode Page
+
+Use this skill for concrete Locode page JSON files. Keep page-specific rules here; use `locode` for cross-file organization and `locode-api` for Gateway API JSON.
+
+## Environment Rule
+
+Before validating, decide whether the output root is a real local filesystem path.
+
+- In Web/browser-only/IndexedDB workspaces, or when the output path is the virtual `/workspace`, never run `bash`, `node`, or bundled validator scripts against that path.
+- Do not call Agent/subagent only to run validation.
+- In Web mode, validate inline: read `references/checklist.md` and `references/validation-rules.md`, inspect the generated files available in the workspace/context, and report `Validation: manual Web check completed` with every issue found, or state that no issues were found.
+- Only in cwd/local mode where Node can access the real filesystem output root, run `node <skill-dir>/scripts/validate-page-json.mjs <output-root>`. If it passes, report `Validation: script passed`.
+- If unsure whether Node can access the output root, treat it as Web mode and do the manual check.
+
+## Workflow
+
+1. Read `references/page-schema.md` before writing a page JSON top-level structure.
+2. Read `references/page-patterns.md` before choosing list, form, or detail page behavior.
+3. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
+4. Before finalizing, check `references/checklist.md`.
+5. Validate according to the Environment Rule.
+
+## Hard Rules
+
+- Generate JSON page definitions only; do not generate React, Vue, backend, runtime, README, or extra documentation unless explicitly requested.
+- Use `id`, `name`, `state`, `params`, `methods`, `watchers`, `lifecycle`, `body`, and `dialogs` according to the page role.
+- List pages own table query state and open add/edit/detail modules through dialogs.
+- Form pages own submit logic and save API calls.
+- Detail pages own read-only loading logic.
+- Use `callGateway` for API calls; do not use direct fetch-style actions unless explicitly requested.
+- Use `Model` inside `Modal` or `Drawer` to embed a form or detail page.
+- Pass dialog payload into nested pages through `Model.props.params`.
+- Keep table row buttons calling page methods instead of embedding gateway calls directly in every button.
+- Keep generated component ids stable and unique within the page.
+
+## Reference Index
+
+- `references/page-schema.md`: PageSchema top-level fields and action basics.
+- `references/page-patterns.md`: list/form/detail page patterns and dialog composition.
+- `references/checklist.md`: page review checklist.
+- `references/validation-rules.md`: manual and script validation rules.
+- `references/examples/list-modal-page.json`: list page with Modal/Drawer nested pages.
+- `references/examples/form-page.json`: form page with load and submit.
+- `references/examples/detail-drawer-page.json`: detail page loaded by id.
+
+## Validation
+
+Treat the bundled validator as a quality gate, not a replacement for reading the references. In local cwd mode, run:
+
+```bash
+node <skill-dir>/scripts/validate-page-json.mjs <output-root>
+```
+
+Report `Validation: script passed` only after the script exits successfully. In Web mode, report `Validation: manual Web check completed`.
