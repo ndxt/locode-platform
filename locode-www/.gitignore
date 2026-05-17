@@ -13,6 +13,7 @@ test-results
 .ai-debug/
 pnpm-lock.yaml
 lowcode-agent/
+skills/*.zip
 
 # Build artifacts
 *.d.ts
