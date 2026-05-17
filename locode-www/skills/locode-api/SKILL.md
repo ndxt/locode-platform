@@ -17,6 +17,10 @@ Before validating, decide whether the output root is a real local filesystem pat
 - Only in cwd/local mode where Node can access the real filesystem output root, run `node <skill-dir>/scripts/validate-api-json.mjs <output-root>`. If it passes, report `Validation: script passed`.
 - If unsure whether Node can access the output root, treat it as Web mode and do the manual check.
 
+## ID Generation
+
+After this skill loads, use the declarative tool `skill_locode-api_generate_locode_id` once for each required API document id. Keep a task-local key-to-id map for generated ids. Do not generate API document ids with Node scripts or model-invented values.
+
 ## Workflow
 
 1. Read `references/api-gateway-schema.md` before writing a Gateway API document.
@@ -24,7 +28,7 @@ Before validating, decide whether the output root is a real local filesystem pat
 3. For single-table CRUD, make sure `locode-db` metadata exists or is generated first, then use metadata `query`/`update` nodes.
 4. Read `references/nodes/index.md` before choosing Gateway nodes.
 5. After choosing nodes, read only the matching node contract files listed in `references/nodes/index.md`; do not load every Gateway node contract at once.
-6. In local cwd mode, generate API document ids with `node scripts/generate-locode-id.mjs --map query,get,save,delete`.
+6. Generate API document ids with the declarative id tool, one call per id, then record the resulting key map.
 7. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
 8. Before finalizing, check `references/checklist.md`.
 9. Validate according to the Environment Rule.
@@ -47,7 +51,7 @@ Before validating, decide whether the output root is a real local filesystem pat
 - For cross-table queries or non-trivial joins, prefer the `sql-query` node.
 - The most common business API nodes should be `query`, `update`, and `sql-query`; use other nodes only when the workflow needs their contract.
 - Keep API document ids stable 8-character lowercase hex short UUIDs because pages call them with `callGateway.gatewayFileId`.
-- In local cwd mode, use `scripts/generate-locode-id.mjs` instead of inventing API document ids in model text.
+- Use the declarative id tool instead of inventing API document ids in model text.
 - Gateway node ids and edge ids are graph-local ids; keep them unique and contract-compatible, but they do not use the 8-character document id rule.
 - Use progressive disclosure for Gateway node contracts: read the node index first, then read only the contracts for nodes actually used in the API.
 - Node `kind`, `config` props, ports, and max-instance limits must follow the selected node contract.
@@ -64,7 +68,7 @@ Before validating, decide whether the output root is a real local filesystem pat
 - `references/examples/get.api.json`: detail API.
 - `references/examples/save.api.json`: save API.
 - `references/examples/delete.api.json`: delete API.
-- `scripts/generate-locode-id.mjs`: local helper for generating keyed maps or checking 8-character API document ids.
+- `tools/generate_locode_id.tool.json`: Web Skill declarative tool for 8-character lowercase hex API document ids.
 
 ## Validation
 

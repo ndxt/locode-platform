@@ -17,11 +17,15 @@ Before validating, decide whether the output root is a real local filesystem pat
 - Only in cwd/local mode where Node can access the real filesystem output root, run `node <skill-dir>/scripts/validate-locode-json.mjs <output-root>`. If it passes, report `Validation: script passed`.
 - If unsure whether Node can access the output root, treat it as Web mode and do the manual check.
 
+## ID Generation
+
+After this skill loads, use the declarative tool `skill_locode_generate_locode_id` once for each required DB/menu/page/API/flow document id or DB table node id. Keep a task-local key-to-id map for generated ids. Do not generate Locode document ids with Node scripts or model-invented values.
+
 ## Workflow
 
 1. Read `references/file-relationships.md` before creating or reviewing more than one Locode JSON file.
 2. Read `references/naming.md` before choosing folders, file names, or document ids.
-   In local cwd mode, generate DB/menu/page/API/flow and table ids with `node scripts/generate-locode-id.mjs --map db,table,menu,list,form,detail,todo,approve,flow,query,get,save,delete`.
+   Generate DB/menu/page/API/flow and table ids with the declarative id tool, one call per id, then record the resulting key map.
 3. Unless the user explicitly rejects metadata, use the `locode-db` skill for business storage metadata.
 4. Unless the user explicitly rejects menus, use the `locode-menu` skill for visible business entry menus.
 5. For page body, dialogs, Model nesting, state, or component events, use the `locode-page` skill.
@@ -58,7 +62,7 @@ Before validating, decide whether the output root is a real local filesystem pat
 - DB/menu document ids and DB table node ids use the same stable 8-character lowercase hex rule. Menu item ids are graph/domain-local ids and do not use this document-id rule.
 - Business meaning belongs in the folder name, file name, and `name`, while references use the 8-character document id.
 - The 8-character id rule does not apply to component ids, method names, Gateway node ids, workflow graph node ids, menu item ids, or edge ids.
-- In local cwd mode, use `scripts/generate-locode-id.mjs` instead of inventing document ids in model text.
+- Use the declarative id tool instead of inventing document ids in model text.
 - For page component selection, use the `locode-page` component index first; after choosing components, read only the matching component contract files.
 - For page workflow/action selection, use the `locode-flow` Action node index first; after choosing actions, read only the matching action contract files.
 - For approval `.flow` topology, use the `locode-flow` workflow node index and read only the selected workflow node group contracts.
@@ -72,7 +76,7 @@ Before validating, decide whether the output root is a real local filesystem pat
 - `references/checklist.md`: final review checklist.
 - `references/validation-rules.md`: manual and script validation rules.
 - `references/examples/attendance-approval/`: compact DB/menu/page/API/flow relationship example.
-- `scripts/generate-locode-id.mjs`: local helper for generating keyed maps or checking 8-character Locode document ids.
+- `tools/generate_locode_id.tool.json`: Web Skill declarative tool for 8-character lowercase hex Locode ids.
 
 ## Validation
 

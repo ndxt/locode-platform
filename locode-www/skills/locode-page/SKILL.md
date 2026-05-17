@@ -17,6 +17,10 @@ Before validating, decide whether the output root is a real local filesystem pat
 - Only in cwd/local mode where Node can access the real filesystem output root, run `node <skill-dir>/scripts/validate-page-json.mjs <output-root>`. If it passes, report `Validation: script passed`.
 - If unsure whether Node can access the output root, treat it as Web mode and do the manual check.
 
+## ID Generation
+
+After this skill loads, use the declarative tool `skill_locode-page_generate_locode_id` once for each required page document id. Keep a task-local key-to-id map for generated ids. Do not generate page document ids with Node scripts or model-invented values.
+
 ## Workflow
 
 1. Read `references/page-schema.md` before writing a page JSON top-level structure.
@@ -24,7 +28,7 @@ Before validating, decide whether the output root is a real local filesystem pat
 3. Read `references/components/index.md` before choosing page components.
 4. After choosing components, read only the matching component contract files listed in `references/components/index.md`; do not load every component contract at once.
 5. Use `locode-flow` before writing non-trivial `methods`, `watchers`, `lifecycle`, or datasource callback ActionChains.
-6. In local cwd mode, generate page document ids with `node scripts/generate-locode-id.mjs --map list,form,detail`.
+6. Generate page document ids with the declarative id tool, one call per id, then record the resulting key map.
 7. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
 8. Before finalizing, check `references/checklist.md`.
 9. Validate according to the Environment Rule.
@@ -34,7 +38,7 @@ Before validating, decide whether the output root is a real local filesystem pat
 - Generate JSON page definitions only; do not generate React, Vue, backend, runtime, README, or extra documentation unless explicitly requested.
 - Use `id`, `name`, `state`, `params`, `methods`, `watchers`, `lifecycle`, `body`, and `dialogs` according to the page role.
 - Page document ids and static `Model.props.fileId` / `callGateway.gatewayFileId` references must be 8-character lowercase hex short UUIDs.
-- In local cwd mode, use `scripts/generate-locode-id.mjs` instead of inventing page document ids in model text.
+- Use the declarative id tool instead of inventing page document ids in model text.
 - List pages own table query state and open add/edit/detail modules through dialogs.
 - Form pages own submit logic and save API calls.
 - Detail pages own read-only loading logic.
@@ -57,7 +61,7 @@ Before validating, decide whether the output root is a real local filesystem pat
 - `references/examples/list-modal-page.json`: list page with Modal/Drawer nested pages.
 - `references/examples/form-page.json`: form page with load and submit.
 - `references/examples/detail-drawer-page.json`: detail page loaded by id.
-- `scripts/generate-locode-id.mjs`: local helper for generating keyed maps or checking 8-character page/API document ids.
+- `tools/generate_locode_id.tool.json`: Web Skill declarative tool for 8-character lowercase hex page document ids.
 
 ## Validation
 

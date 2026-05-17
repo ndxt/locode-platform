@@ -43,10 +43,9 @@ If the surrounding project already uses English slugs, keep the same business gr
 ## Document IDs
 
 - Use an 8-character lowercase hex short UUID: `/^[0-9a-f]{8}$/`.
-- Generate ids in local cwd mode with `node <skill-dir>/scripts/generate-locode-id.mjs --map db,table,menu,list,form,detail,todo,approve,flow,query,get,save,delete`.
-- For one-off ids, use `node <skill-dir>/scripts/generate-locode-id.mjs [count]`.
-- To check manually supplied ids, use `node <skill-dir>/scripts/generate-locode-id.mjs --check <id> [id...]`.
-- In Web/browser-only mode, do not run the script; create or inspect ids manually against the same 8-character lowercase hex pattern.
+- Generate ids with the active skill's declarative `generate_locode_id` tool; after the skill loads, the runtime tool name follows `skill_<skill-name>_generate_locode_id`.
+- Call the declarative id tool once per required id, then record a key-to-id map such as `db`, `table`, `menu`, `list`, `form`, `detail`, `todo`, `approve`, `flow`, `query`, `get`, `save`, and `delete`.
+- Check manually supplied ids against the same 8-character lowercase hex pattern before using them.
 - Do not put business slugs, role suffixes, uppercase letters, or hyphens in JSON document ids.
 - Keep ids unique within the generated output root and stable after creation because pages reference APIs and nested pages by id.
 - Business meaning belongs in folder names, file names, API paths, and `name`.

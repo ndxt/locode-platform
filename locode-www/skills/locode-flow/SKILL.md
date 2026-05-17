@@ -22,6 +22,10 @@ Before validating, decide whether the output root is a real local filesystem pat
 - Only in cwd/local mode where Node can access the real filesystem output root, run `node <skill-dir>/scripts/validate-flow-json.mjs <output-root>`. If it passes, report `Validation: script passed`.
 - If unsure whether Node can access the output root, treat it as Web mode and do the manual check.
 
+## ID Generation
+
+After this skill loads, use the declarative tool `skill_locode-flow_generate_locode_id` once for each generated workflow document id. Keep a task-local key-to-id map for generated ids. Do not generate workflow document ids with Node scripts or model-invented values.
+
 ## Workflow
 
 1. For page methods, lifecycle hooks, watchers, datasource callbacks, or ActionChain fragments, read `references/flow-schema.md`.
@@ -40,6 +44,7 @@ Before validating, decide whether the output root is a real local filesystem pat
 - Local files must use the `.flow.json` suffix. Web/IndexedDB file creation must set `fileType: "flow"`.
 - Standalone workflow documents must use top-level `type: "workflow-flow"`.
 - Generated `.flow` document ids must be stable 8-character lowercase hex ids. When importing an existing backend `flowCode`, preserve the existing code if the surrounding project already depends on it.
+- Use the declarative id tool instead of inventing generated `.flow` document ids in model text.
 - The minimal approval workflow is `start -> commonly -> end`.
 - In approval `.flow` documents, the `commonly` interaction node must set `properties.optCode` to the approval handling page id or the workspace file option value for that page.
 - `commonly.properties.optRunType` and `commonly.properties.roleType` are required. If the user did not specify the approver role, permission expression, or assignment rule, ask for that before generating the approval `.flow`.
@@ -74,6 +79,7 @@ Before validating, decide whether the output root is a real local filesystem pat
 - `references/examples/submit-flow.json`: form validation and submit workflow.
 - `references/examples/delete-flow.json`: confirm and delete workflow.
 - `references/examples/approval-flow.flow.json`: minimal approval workflow-flow document.
+- `tools/generate_locode_id.tool.json`: Web Skill declarative tool for 8-character lowercase hex workflow document ids.
 
 ## Validation
 

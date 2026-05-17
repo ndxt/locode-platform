@@ -1,0 +1,15 @@
+{
+  "schema": "claude-web-skill-tool/v1",
+  "name": "generate_locode_id",
+  "description": "Generate an 8-character lowercase hexadecimal Locode menu document id.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "runner": {
+    "kind": "randomId",
+    "length": 8,
+    "alphabet": "hex"
+  }
+}

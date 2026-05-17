@@ -17,11 +17,15 @@ Before validating, decide whether the output root is a real local filesystem pat
 - Only in cwd/local mode where Node can access the real filesystem output root, run `node <skill-dir>/scripts/validate-menu-json.mjs <output-root>`. If it passes, report `Validation: script passed`.
 - If unsure whether Node can access the output root, treat it as Web mode and do the manual check.
 
+## ID Generation
+
+After this skill loads, use the declarative tool `skill_locode-menu_generate_locode_id` once for each required menu document id. Keep a task-local key-to-id map for generated ids. Do not generate menu document ids with Node scripts or model-invented values.
+
 ## Workflow
 
 1. Read `references/menu-contract.md` before writing or reviewing menu JSON.
 2. Read `references/menu-patterns.md` before choosing parent/child layout, route, component, or permission keys.
-3. In local cwd mode, generate menu document ids with `node scripts/generate-locode-id.mjs --map menu`.
+3. Generate menu document ids with the declarative id tool, one call per id, then record the resulting key map.
 4. Read `references/examples/attendance-menu.menu.json` for compact JSON shape when needed.
 5. Before finalizing, check `references/checklist.md`.
 6. Validate according to the Environment Rule.
@@ -47,7 +51,7 @@ Before validating, decide whether the output root is a real local filesystem pat
 - `references/checklist.md`: menu review checklist.
 - `references/validation-rules.md`: manual and script validation rules.
 - `references/examples/attendance-menu.menu.json`: compact menu example.
-- `scripts/generate-locode-id.mjs`: local helper for generating or checking 8-character menu document ids.
+- `tools/generate_locode_id.tool.json`: Web Skill declarative tool for 8-character lowercase hex menu document ids.
 
 ## Validation
 

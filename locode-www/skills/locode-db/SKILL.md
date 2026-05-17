@@ -17,11 +17,15 @@ Before validating, decide whether the output root is a real local filesystem pat
 - Only in cwd/local mode where Node can access the real filesystem output root, run `node <skill-dir>/scripts/validate-db-json.mjs <output-root>`. If it passes, report `Validation: script passed`.
 - If unsure whether Node can access the output root, treat it as Web mode and do the manual check.
 
+## ID Generation
+
+After this skill loads, use the declarative tool `skill_locode-db_generate_locode_id` once for each required DB document id or table node id. Keep a task-local key-to-id map for generated ids. Do not generate DB metadata ids with Node scripts or model-invented values.
+
 ## Workflow
 
 1. Read `references/db-document-schema.md` before writing or reviewing a `.db` metadata document.
 2. Read `references/metadata-patterns.md` before deciding business tables, primary keys, relations, or Gateway metadata node usage.
-3. In local cwd mode, generate DB document and table node ids with `node scripts/generate-locode-id.mjs --map db,table`.
+3. Generate DB document and table node ids with the declarative id tool, one call per id, then record the resulting key map.
 4. Read `references/examples/attendance-approval.db.json` for compact JSON shape when needed.
 5. Before finalizing, check `references/checklist.md`.
 6. Validate according to the Environment Rule.
@@ -49,7 +53,7 @@ Before validating, decide whether the output root is a real local filesystem pat
 - `references/checklist.md`: DB metadata review checklist.
 - `references/validation-rules.md`: manual and script validation rules.
 - `references/examples/attendance-approval.db.json`: compact metadata example.
-- `scripts/generate-locode-id.mjs`: local helper for generating or checking 8-character DB document and table node ids.
+- `tools/generate_locode_id.tool.json`: Web Skill declarative tool for 8-character lowercase hex DB document and table node ids.
 
 ## Validation
 
