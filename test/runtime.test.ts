@@ -402,6 +402,52 @@ describe('ClaudeCodeAgentRuntime', () => {
     }
   })
 
+  it('emits readable Read errors in tool result events', async () => {
+    const workspace = await createTempWorkspace()
+    try {
+      const model = new ScriptedModel(async request => {
+        if (request.messages.some(message => message.role === 'tool')) {
+          return streamEvents([
+            { type: 'message_start', messageId: 'done' },
+            { type: 'text_delta', text: 'done' },
+            { type: 'message_stop', stopReason: 'stop' },
+          ])
+        }
+        return streamEvents([
+          { type: 'message_start', messageId: 'read_missing' },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: 'read_missing',
+            name: 'Read',
+            inputDelta: '{"file_path":"missing.txt"}',
+          },
+          { type: 'message_stop', stopReason: 'tool_calls' },
+        ])
+      })
+      const runtime = await createClaudeCodeAgentRuntime({
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+          storage: createMemoryStorageAdapter(),
+        },
+      })
+      const session = await runtime.createSession({ cwd: workspace.cwd })
+      const events = await collect(session.send('read missing'))
+      const toolResult = events.find(event => event.type === 'tool_result' && event.toolName === 'Read')
+
+      expect(toolResult).toBeDefined()
+      if (!toolResult || toolResult.type !== 'tool_result') throw new Error('missing tool result')
+      expect(toolResult.isError).toBe(true)
+      expect(typeof toolResult.result).toBe('string')
+      expect(String(toolResult.result)).toContain('missing.txt')
+      expect(String(toolResult.result)).not.toBe('{}')
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
   it('exposes MCP and LSP tools when adapters are configured', async () => {
     const workspace = await createTempWorkspace()
     try {

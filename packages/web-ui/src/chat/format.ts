@@ -79,8 +79,14 @@ export function formatPatch(patch: PatchHunk[]): string {
 export function formatUnknown(value: unknown): string {
   if (typeof value === 'string') return value
   if (value === undefined) return ''
+  if (value instanceof Error) return value.message || value.name
   try {
-    return JSON.stringify(value, null, 2) ?? String(value)
+    const formatted = JSON.stringify(value, null, 2)
+    if (formatted === '{}') {
+      const fallback = String(value)
+      if (fallback && fallback !== '[object Object]') return fallback
+    }
+    return formatted ?? String(value)
   } catch {
     return String(value)
   }

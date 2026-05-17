@@ -286,7 +286,7 @@ describe('web-ui chat timeline', () => {
         input: { file_path: '/workspace/missing.md' },
         status: 'error',
         progress: [],
-        result: 'File does not exist.',
+        result: new Error('File does not exist.'),
         isError: true,
         createdAt: 1700000000000,
         updatedAt: 1700000000000,
@@ -315,6 +315,7 @@ describe('web-ui chat timeline', () => {
     expect(timeline).toContain('errors')
     expect(timeline).toContain('/workspace/missing.md')
     expect(timeline).toContain('File does not exist.')
+    expect(timeline).not.toContain('>{}</pre>')
   })
 
   it('omits collapsed thinking body text during SSR', () => {

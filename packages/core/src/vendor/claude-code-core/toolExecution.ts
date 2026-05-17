@@ -67,12 +67,15 @@ export async function* executeToolCall(input: {
     result = toolError(errorToMessage(error), error)
   }
   const modelContent = applyToolResultBudget(result, container.context?.toolResultBudget)
+  const eventResult = result.isError || modelContent.truncated
+    ? result.content
+    : result.data ?? result.content
 
   yield {
     type: 'tool_result',
     toolUseId: toolCall.id,
     toolName: toolCall.name,
-    result: modelContent.truncated ? result.content : result.data ?? result.content,
+    result: eventResult,
     isError: result.isError,
     agentId,
   }
