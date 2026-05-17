@@ -5,6 +5,7 @@ import {
   type ClaudeCodeAgentSession,
   type PermissionAdapter,
   type RuntimeAttachment,
+  type ThinkingRuntimeOptions,
 } from '@local/claude-code-agent-runtime/browser'
 import {
   type ClaudeWebDatabase,
@@ -37,6 +38,7 @@ export interface RuntimeHostOptions {
   provider?: string
   model?: string
   subagentsEnabled?: boolean
+  thinking?: ThinkingRuntimeOptions
   allowAllPermissions?: () => boolean
 }
 
@@ -61,7 +63,7 @@ export async function createRuntimeHost(options: RuntimeHostOptions = {}): Promi
   }
   const runtime = await createClaudeCodeAgentRuntime({
     defaultModel: options.model,
-    thinking: { mode: 'provider-blocks' },
+    thinking: options.thinking ?? { mode: 'provider-blocks' },
     attachments: { enabled: true },
     memory: {
       enabled: true,
@@ -99,6 +101,7 @@ export async function createRuntimeHost(options: RuntimeHostOptions = {}): Promi
       provider: options.provider,
       model: options.model,
       subagentsEnabled: options.subagentsEnabled,
+      thinking: options.thinking,
     },
   })
   return { runtime, session, workspace, db, provider: options.provider, model: options.model }

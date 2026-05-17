@@ -2708,6 +2708,7 @@ button:disabled {
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
 }
 
@@ -2750,7 +2751,8 @@ button:disabled {
 
 .chat-header .model-selector {
   width: auto;
-  flex: 1;
+  min-width: 200px;
+  flex: 1 1 220px;
 }
 
 .chat-header .model-selector-trigger {
@@ -2760,7 +2762,17 @@ button:disabled {
   padding: 0 10px;
 }
 
-.subagents-toggle {
+.chat-runtime-controls {
+  min-width: 0;
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.runtime-toggle {
   height: 30px;
   min-width: 106px;
   border: 1px solid #d8d2c7;
@@ -2777,18 +2789,18 @@ button:disabled {
   font-weight: 750;
 }
 
-.subagents-toggle:disabled {
+.runtime-toggle:disabled {
   cursor: not-allowed;
   opacity: 0.68;
 }
 
-.subagents-toggle.enabled {
+.runtime-toggle.enabled {
   border-color: #9bb7a4;
   background: #eef6f1;
   color: #174c3c;
 }
 
-.subagents-toggle i {
+.runtime-toggle i {
   width: 28px;
   height: 16px;
   border-radius: 999px;
@@ -2797,12 +2809,12 @@ button:disabled {
   flex: 0 0 auto;
 }
 
-.subagents-toggle span {
+.runtime-toggle span {
   color: inherit;
   font-size: inherit;
 }
 
-.subagents-toggle i::after {
+.runtime-toggle i::after {
   content: "";
   position: absolute;
   top: 2px;
@@ -2815,12 +2827,50 @@ button:disabled {
   transition: transform 120ms ease;
 }
 
-.subagents-toggle.enabled i {
+.runtime-toggle.enabled i {
   background: #3d7e56;
 }
 
-.subagents-toggle.enabled i::after {
+.runtime-toggle.enabled i::after {
   transform: translateX(12px);
+}
+
+.thinking-effort-control {
+  height: 30px;
+  width: 86px;
+  border: 1px solid #d8d2c7;
+  border-radius: 8px;
+  padding: 2px;
+  display: inline-grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: #ffffff;
+}
+
+.thinking-effort-control button {
+  min-width: 0;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  padding: 0;
+  background: transparent;
+  color: #66736d;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.thinking-effort-control button.selected {
+  background: #e6f1ea;
+  color: #174c3c;
+}
+
+.thinking-effort-control button:disabled {
+  cursor: not-allowed;
+  opacity: 0.56;
+}
+
+.chat-event-count {
+  flex: 0 0 auto;
 }
 
 .chat-timeline {

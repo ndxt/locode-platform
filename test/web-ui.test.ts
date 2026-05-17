@@ -68,6 +68,24 @@ describe('web-ui event bus', () => {
       enabled: true,
     } satisfies WebUiEvent)
   })
+
+  it('publishes thinking control events', () => {
+    const bus = createWebUiEventBus()
+    const listener = vi.fn()
+    bus.subscribe(listener)
+
+    bus.publish({ type: 'chat.thinking.toggle', enabled: false })
+    bus.publish({ type: 'chat.thinkingEffort.select', effort: 'high' })
+
+    expect(listener).toHaveBeenCalledWith({
+      type: 'chat.thinking.toggle',
+      enabled: false,
+    } satisfies WebUiEvent)
+    expect(listener).toHaveBeenCalledWith({
+      type: 'chat.thinkingEffort.select',
+      effort: 'high',
+    } satisfies WebUiEvent)
+  })
 })
 
 describe('web-ui timeline state helpers', () => {
@@ -560,6 +578,8 @@ describe('web-ui components', () => {
         modelSelection: { provider: 'openai', model: 'gpt-test' },
         modelSelectorFocusToken: 0,
         subagentsEnabled: false,
+        thinkingEnabled: true,
+        thinkingEffort: 'medium',
         prompt: '',
         attachments: [],
         atSuggestions: [],
@@ -622,6 +642,8 @@ describe('web-ui components', () => {
     expect(chat).toContain('role="switch"')
     expect(chat).toContain('aria-checked="false"')
     expect(chat).toContain('Subagents')
+    expect(chat).toContain('Think')
+    expect(chat).toContain('aria-pressed="true"')
     expect(files).toContain('Files')
     expect(skills).toContain('reviewer')
     expect(skills).toContain('frontmatter error')

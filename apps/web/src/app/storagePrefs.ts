@@ -3,6 +3,7 @@ import {
   serializeTabPaths,
   type EditorTab,
   type ModelSelection,
+  type ThinkingEffortOption,
 } from '@local/claude-code-agent-web-ui'
 
 export const SIDEBAR_WIDTH_KEY = 'claude-web:layout:sidebar-width'
@@ -10,6 +11,8 @@ export const CHAT_WIDTH_KEY = 'claude-web:layout:chat-width'
 export const OPEN_TABS_KEY = 'claude-web:layout:open-tabs'
 export const ACTIVE_TAB_KEY = 'claude-web:layout:active-tab'
 export const SUBAGENTS_ENABLED_KEY = 'claude-web:runtime:subagents-enabled'
+export const THINKING_ENABLED_KEY = 'claude-web:runtime:thinking-enabled'
+export const THINKING_EFFORT_KEY = 'claude-web:runtime:thinking-effort'
 export const SIDEBAR_MIN_WIDTH = 220
 export const SIDEBAR_MAX_WIDTH = 560
 export const CHAT_MIN_WIDTH = 420
@@ -39,6 +42,24 @@ export function readStoredSubagentsEnabled(): boolean {
 
 export function persistSubagentsEnabled(enabled: boolean) {
   localStorage.setItem(SUBAGENTS_ENABLED_KEY, String(enabled))
+}
+
+export function readStoredThinkingEnabled(): boolean {
+  const value = localStorage.getItem(THINKING_ENABLED_KEY)
+  return value === null ? true : value === 'true'
+}
+
+export function persistThinkingEnabled(enabled: boolean) {
+  localStorage.setItem(THINKING_ENABLED_KEY, String(enabled))
+}
+
+export function readStoredThinkingEffort(): ThinkingEffortOption {
+  const value = localStorage.getItem(THINKING_EFFORT_KEY)
+  return value === 'low' || value === 'medium' || value === 'high' ? value : 'medium'
+}
+
+export function persistThinkingEffort(effort: ThinkingEffortOption) {
+  localStorage.setItem(THINKING_EFFORT_KEY, effort)
 }
 
 export function persistOpenTabs(tabs: EditorTab[], activeTabPath: string | undefined) {

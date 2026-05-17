@@ -8,7 +8,7 @@ import { Composer } from './Composer.js'
 import { DebugEventDrawer } from './DebugEventDrawer.js'
 import type { ModelOptions, ModelSelection } from './modelOptions.js'
 import type { PermissionRequestEvent, RuntimeEventRecord, TimelineItem } from './types.js'
-import type { WebUiEventBus } from '../protocol.js'
+import type { ThinkingEffortOption, WebUiEventBus } from '../protocol.js'
 
 export interface ChatSnapshot {
   items: TimelineItem[]
@@ -22,6 +22,8 @@ export interface ChatSnapshot {
   modelSelection: ModelSelection
   modelSelectorFocusToken: number
   subagentsEnabled: boolean
+  thinkingEnabled: boolean
+  thinkingEffort: ThinkingEffortOption
   prompt: string
   attachments: RuntimeAttachment[]
   atQuery?: string
@@ -42,6 +44,8 @@ export function ChatPanel({ snapshot, bus }: { snapshot: ChatSnapshot; bus: WebU
       {...snapshot}
       onModelSelectionChange={selection => bus.publish({ type: 'chat.model.select', selection })}
       onSubagentsEnabledChange={enabled => bus.publish({ type: 'chat.subagents.toggle', enabled })}
+      onThinkingEnabledChange={enabled => bus.publish({ type: 'chat.thinking.toggle', enabled })}
+      onThinkingEffortChange={effort => bus.publish({ type: 'chat.thinkingEffort.select', effort })}
       onClearSessionHistory={() => bus.publish({ type: 'chat.clearSessionHistory' })}
       onPromptChange={value => bus.publish({ type: 'chat.prompt.change', value })}
       onAtQueryChange={match => bus.publish({ type: 'chat.atQuery.change', match })}
@@ -71,6 +75,8 @@ export function ChatPanelView({
   modelSelection,
   modelSelectorFocusToken,
   subagentsEnabled,
+  thinkingEnabled,
+  thinkingEffort,
   prompt,
   attachments,
   atQuery,
@@ -85,6 +91,8 @@ export function ChatPanelView({
   canClearSessionHistory,
   onModelSelectionChange,
   onSubagentsEnabledChange,
+  onThinkingEnabledChange,
+  onThinkingEffortChange,
   onClearSessionHistory,
   onPromptChange,
   onAtQueryChange,
@@ -101,6 +109,8 @@ export function ChatPanelView({
 }: ChatSnapshot & {
   onModelSelectionChange(selection: ModelSelection): void
   onSubagentsEnabledChange(enabled: boolean): void
+  onThinkingEnabledChange(enabled: boolean): void
+  onThinkingEffortChange(effort: ThinkingEffortOption): void
   onClearSessionHistory(): void
   onPromptChange(value: string): void
   onAtQueryChange(match: AtMentionMatch | undefined): void
@@ -145,19 +155,28 @@ export function ChatPanelView({
             focusToken={modelSelectorFocusToken}
             onApply={onModelSelectionChange}
           />
-          <button
-            type="button"
-            className={subagentsEnabled ? 'subagents-toggle enabled' : 'subagents-toggle'}
-            role="switch"
-            aria-checked={subagentsEnabled}
-            disabled={running || hostStatus === 'loading'}
-            onClick={() => onSubagentsEnabledChange(!subagentsEnabled)}
-            title="Allow subagents"
-          >
-            <span>Subagents</span>
-            <i aria-hidden="true" />
-          </button>
-          <span>{hostStatus === 'ready' ? `${rawEvents.length} events` : hostStatus}</span>
+          <div className="chat-runtime-controls">
+            <SwitchButton
+              label="Subagents"
+              enabled={subagentsEnabled}
+              disabled={running || hostStatus === 'loading'}
+              title="Allow subagents"
+              onToggle={() => onSubagentsEnabledChange(!subagentsEnabled)}
+            />
+            <ThinkingEffortControl
+              value={thinkingEffort}
+              disabled={!thinkingEnabled || running || hostStatus === 'loading'}
+              onChange={onThinkingEffortChange}
+            />
+            <SwitchButton
+              label="Think"
+              enabled={thinkingEnabled}
+              disabled={running || hostStatus === 'loading'}
+              title="Use provider-native thinking"
+              onToggle={() => onThinkingEnabledChange(!thinkingEnabled)}
+            />
+            <span className="chat-event-count">{hostStatus === 'ready' ? `${rawEvents.length} events` : hostStatus}</span>
+          </div>
         </div>
       </div>
       <ChatTimeline
@@ -195,6 +214,69 @@ export function ChatPanelView({
       />
       <DebugEventDrawer events={rawEvents} open={debugOpen} onClose={() => setDebugOpen(false)} />
     </aside>
+  )
+}
+
+const THINKING_EFFORT_OPTIONS: Array<{ value: ThinkingEffortOption; label: string }> = [
+  { value: 'high', label: '高' },
+  { value: 'medium', label: '中' },
+  { value: 'low', label: '低' },
+]
+
+function ThinkingEffortControl({
+  value,
+  disabled,
+  onChange,
+}: {
+  value: ThinkingEffortOption
+  disabled: boolean
+  onChange(value: ThinkingEffortOption): void
+}) {
+  return (
+    <div className="thinking-effort-control" role="group" aria-label="Thinking effort">
+      {THINKING_EFFORT_OPTIONS.map(option => (
+        <button
+          key={option.value}
+          type="button"
+          className={option.value === value ? 'selected' : undefined}
+          aria-pressed={option.value === value}
+          disabled={disabled}
+          onClick={() => onChange(option.value)}
+          title={`Thinking effort: ${option.value}`}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function SwitchButton({
+  label,
+  enabled,
+  disabled,
+  title,
+  onToggle,
+}: {
+  label: string
+  enabled: boolean
+  disabled: boolean
+  title: string
+  onToggle(): void
+}) {
+  return (
+    <button
+      type="button"
+      className={enabled ? 'runtime-toggle enabled' : 'runtime-toggle'}
+      role="switch"
+      aria-checked={enabled}
+      disabled={disabled}
+      onClick={onToggle}
+      title={title}
+    >
+      <span>{label}</span>
+      <i aria-hidden="true" />
+    </button>
   )
 }
 

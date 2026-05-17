@@ -10,6 +10,7 @@ import type {
   DirEntry,
   PermissionDecision,
   RuntimeAttachment,
+  ThinkingRuntimeOptions,
 } from '@local/claude-code-agent-runtime/browser'
 import type { WebAttachmentRecord } from '@local/claude-code-agent-web'
 import {
@@ -49,6 +50,7 @@ import {
   type ModelOptions,
   type ModelSelection,
   type SkillSidebarItem,
+  type ThinkingEffortOption,
   type WebUiEvent,
 } from '@local/claude-code-agent-web-ui'
 import {
@@ -78,9 +80,13 @@ import {
   persistModelSelection,
   persistOpenTabs,
   persistSubagentsEnabled,
+  persistThinkingEffort,
+  persistThinkingEnabled,
   readStoredActivePath,
   readStoredNumber,
   readStoredSubagentsEnabled,
+  readStoredThinkingEffort,
+  readStoredThinkingEnabled,
   readStoredTabs,
 } from './app/storagePrefs.js'
 import { appendUniqueAttachments, clearSessionAttachments, sameAttachment } from './app/attachments.js'
@@ -171,6 +177,8 @@ export function WebAppShell() {
     model: localStorage.getItem('claude-web:model') || 'gpt-4.1-mini',
   })
   const [subagentsEnabled, setSubagentsEnabled] = useState(() => readStoredSubagentsEnabled())
+  const [thinkingEnabled, setThinkingEnabled] = useState(() => readStoredThinkingEnabled())
+  const [thinkingEffort, setThinkingEffort] = useState<ThinkingEffortOption>(() => readStoredThinkingEffort())
   const [filter, setFilter] = useState('')
   const [loading, setLoading] = useState(true)
   const [activeActivity, setActiveActivity] = useState<ActivityPane>('files')
@@ -411,6 +419,7 @@ export function WebAppShell() {
     void createRuntimeHost({
       ...modelSelection,
       subagentsEnabled,
+      thinking: resolveThinkingOptions(thinkingEnabled, thinkingEffort),
       allowAllPermissions: () => allowAllPermissionsRef.current,
     }).then(async nextHost => {
       if (disposed) {
@@ -444,7 +453,14 @@ export function WebAppShell() {
       void activeHost?.session.dispose()
       void activeHost?.runtime.dispose()
     }
-  }, [hostGeneration, modelSelection.provider, modelSelection.model, subagentsEnabled])
+  }, [
+    hostGeneration,
+    modelSelection.provider,
+    modelSelection.model,
+    subagentsEnabled,
+    thinkingEnabled,
+    thinkingEffort,
+  ])
 
   async function restoreTabs(nextHost: RuntimeHost): Promise<boolean> {
     const storedTabs = readStoredTabs()
@@ -939,6 +955,16 @@ export function WebAppShell() {
     setSubagentsEnabled(enabled)
   }
 
+  function applyThinkingEnabled(enabled: boolean) {
+    persistThinkingEnabled(enabled)
+    setThinkingEnabled(enabled)
+  }
+
+  function applyThinkingEffort(effort: ThinkingEffortOption) {
+    persistThinkingEffort(effort)
+    setThinkingEffort(effort)
+  }
+
   async function clearVisibleConversation(nextHost = host): Promise<void> {
     setAttachments([])
     useAppStore.getState().clearConversation()
@@ -1214,6 +1240,12 @@ export function WebAppShell() {
       case 'chat.subagents.toggle':
         applySubagentsEnabled(event.enabled)
         return
+      case 'chat.thinking.toggle':
+        applyThinkingEnabled(event.enabled)
+        return
+      case 'chat.thinkingEffort.select':
+        applyThinkingEffort(event.effort)
+        return
       case 'chat.prompt.change':
         setPrompt(event.value)
         return
@@ -1488,6 +1520,8 @@ export function WebAppShell() {
               modelSelection,
               modelSelectorFocusToken,
               subagentsEnabled,
+              thinkingEnabled,
+              thinkingEffort,
               prompt,
               attachments,
               atQuery: atMatch?.query,
@@ -1547,6 +1581,24 @@ function formatSkillImportFailures(summary: SkillZipBatchImportResult): string {
 function clearAfterMessageIdFromMetadata(metadata?: Record<string, unknown>): string | undefined {
   const value = metadata?.[WEB_UI_CLEAR_AFTER_MESSAGE_ID]
   return typeof value === 'string' && value.length > 0 ? value : undefined
+}
+
+function resolveThinkingOptions(
+  enabled: boolean,
+  effort: ThinkingEffortOption,
+): ThinkingRuntimeOptions {
+  if (!enabled) {
+    return {
+      mode: 'none',
+      enabled: false,
+      type: 'disabled',
+    }
+  }
+  return {
+    mode: 'provider-blocks',
+    enabled: true,
+    effort,
+  }
 }
 
 function serializeError(error: unknown): unknown {

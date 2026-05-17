@@ -34,6 +34,7 @@ export {
   type ActivityPane,
   type FileOpenOptions,
   type SubscriptionStore,
+  type ThinkingEffortOption,
   type WebUiEvent,
   type WebUiEventBus,
 } from './protocol.js'

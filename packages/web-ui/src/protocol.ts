@@ -10,6 +10,7 @@ export interface SubscriptionStore<TSnapshot> {
 }
 
 export type ActivityPane = 'files' | 'skills' | 'instructions'
+export type ThinkingEffortOption = 'low' | 'medium' | 'high'
 
 export interface FileOpenOptions {
   pinned?: boolean
@@ -23,6 +24,8 @@ export type WebUiEvent =
   | { type: 'chat.clearSessionHistory' }
   | { type: 'chat.model.select'; selection: ModelSelection }
   | { type: 'chat.subagents.toggle'; enabled: boolean }
+  | { type: 'chat.thinking.toggle'; enabled: boolean }
+  | { type: 'chat.thinkingEffort.select'; effort: ThinkingEffortOption }
   | { type: 'chat.prompt.change'; value: string }
   | { type: 'chat.atQuery.change'; match: AtMentionMatch | undefined }
   | { type: 'chat.atSuggestion.select'; suggestion: AtSuggestion; match: AtMentionMatch }
