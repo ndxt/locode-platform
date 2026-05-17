@@ -21,6 +21,7 @@ import { createTodoWriteTool } from './todo/createTodoWriteTool.js'
 import { createWebFetchTool } from './web/createWebFetchTool.js'
 import { createEnterPlanModeTool } from './plan/createEnterPlanModeTool.js'
 import { createExitPlanModeTool } from './plan/createExitPlanModeTool.js'
+import { createAskUserQuestionTool } from './user/createAskUserQuestionTool.js'
 
 type ToolPoolContext = ToolRegistryContext & {
   adapters?: {
@@ -39,6 +40,7 @@ export function createToolPool(context: ToolPoolContext): RuntimeTool[] {
     createGlobTool(),
     createGrepTool(),
     createTodoWriteTool(),
+    createAskUserQuestionTool(),
     createAgentTool(),
   ]
   if (context.planMode.enabled) {

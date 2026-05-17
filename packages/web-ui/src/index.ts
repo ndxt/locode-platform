@@ -20,6 +20,11 @@ export {
   type ChatSnapshot,
 } from './chat/ChatPanel.js'
 export { ChatTimeline, isNearBottom } from './chat/ChatTimeline.js'
+export {
+  AskUserQuestionPanel,
+  buildAskUserQuestionClarificationMessage,
+  buildAskUserQuestionUpdatedInput,
+} from './chat/AskUserQuestionPanel.js'
 export { Composer } from './chat/Composer.js'
 export { DebugEventDrawer } from './chat/DebugEventDrawer.js'
 export { DiffPreview } from './chat/DiffPreview.js'

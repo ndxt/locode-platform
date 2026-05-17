@@ -10,12 +10,22 @@ export {
   createMemoryStorageAdapter,
   createOpenAICompatibleModelAdapter,
   createToolPool,
+  ASK_USER_QUESTION_TOOL_CHIP_WIDTH,
+  ASK_USER_QUESTION_TOOL_NAME,
+  isAskUserQuestionInput,
+  parseAskUserQuestionInput,
   resolveModelProviderProfile,
 } from '@local/claude-code-agent-core'
 
 export type {
   AgentDefinitionProvider,
   AgentStreamEvent,
+  AskUserQuestion,
+  AskUserQuestionAnnotation,
+  AskUserQuestionInput,
+  AskUserQuestionOption,
+  AskUserQuestionOutput,
+  AskUserQuestionParseResult,
   AttachmentRecord,
   ClaudeCodeAgentRuntime,
   ClaudeCodeAgentSession,

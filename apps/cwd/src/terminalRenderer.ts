@@ -1,10 +1,11 @@
 import process from 'node:process'
 import type { createInterface } from 'node:readline/promises'
+import { ASK_USER_QUESTION_TOOL_NAME } from '@local/claude-code-agent-runtime'
 import type {
   AgentStreamEvent,
   ClaudeCodeAgentSession,
 } from '@local/claude-code-agent-runtime'
-import { askPermissionDecision, type PermissionPromptState } from './permissionPrompt.js'
+import { askPermissionDecision, askUserQuestionDecision, type PermissionPromptState } from './permissionPrompt.js'
 import type { JsonlLogger } from './jsonlLogger.js'
 import {
   formatDuration,
@@ -96,7 +97,15 @@ export async function renderEvent(
       activity.stop()
       console.log(`\n${indent}[permission] ${event.message}`)
       if (event.preview) console.log(formatPreview(event.preview, indent))
-      if (permissionState.allowAll) {
+      if (event.toolName === ASK_USER_QUESTION_TOOL_NAME) {
+        const decision = await askUserQuestionDecision(rl, event.input)
+        logger?.write('permission_user_question', {
+          requestId: event.requestId,
+          toolName: event.toolName,
+          decision,
+        })
+        await session.resolvePermission(event.requestId, decision)
+      } else if (permissionState.allowAll) {
         console.log(`${indent}[permission] auto-allow`)
         logger?.write('permission_auto_allow', {
           requestId: event.requestId,

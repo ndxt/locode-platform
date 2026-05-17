@@ -5,6 +5,22 @@ export { createManualPermissionAdapter } from './adapters/permissions.js'
 export { createMemoryStorageAdapter } from './adapters/memoryStorage.js'
 export { createToolPool } from './tools/createToolPool.js'
 export {
+  ASK_USER_QUESTION_TOOL_CHIP_WIDTH,
+  ASK_USER_QUESTION_TOOL_NAME,
+  isAskUserQuestionInput,
+  parseAskUserQuestionInput,
+} from './protocol/userQuestions.js'
+
+export type {
+  AskUserQuestion,
+  AskUserQuestionAnnotation,
+  AskUserQuestionInput,
+  AskUserQuestionOption,
+  AskUserQuestionOutput,
+  AskUserQuestionParseResult,
+} from './protocol/userQuestions.js'
+
+export {
   buildLoadedSkillContent,
   createLoadedSkillFromMarkdown,
   createSkillDefinitionFromMarkdown,

@@ -154,7 +154,7 @@ function createToolServices(container: RuntimeContainer): ToolServices {
 function createPermissionService(container: RuntimeContainer): ToolPermissionService {
   return {
     async *request(request: Omit<ToolPermissionRequest, 'sessionId'>) {
-      if (isAllowedByActiveSkill(request.toolName, container.appState.get().skillAllowedTools)) {
+      if (!request.forceAsk && isAllowedByActiveSkill(request.toolName, container.appState.get().skillAllowedTools)) {
         const decision: PermissionDecision = { behavior: 'allow' }
         yield {
           type: 'permission_resolved',

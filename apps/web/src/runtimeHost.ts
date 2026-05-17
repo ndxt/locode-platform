@@ -1,5 +1,6 @@
 import {
   createClaudeCodeAgentRuntime,
+  ASK_USER_QUESTION_TOOL_NAME,
   type ClaudeCodeAgentRuntime,
   type ClaudeCodeAgentSession,
   type PermissionAdapter,
@@ -44,7 +45,9 @@ export async function createRuntimeHost(options: RuntimeHostOptions = {}): Promi
   const storage = createIndexedDbStorageAdapter({ db })
   const permissionAdapter: PermissionAdapter = {
     async decide(request) {
-      if (options.allowAllPermissions?.()) return { behavior: 'allow' }
+      if (request.toolName !== ASK_USER_QUESTION_TOOL_NAME && options.allowAllPermissions?.()) {
+        return { behavior: 'allow' }
+      }
       return {
         behavior: 'ask',
         message: request.message,

@@ -15,6 +15,7 @@ import {
   timelineItemsFromState,
   WorkbenchLayout,
   type FileNode,
+  type PermissionRequestEvent,
   type TimelineItem,
   type WebUiEvent,
 } from '../packages/web-ui/src/index.js'
@@ -151,6 +152,56 @@ describe('web-ui chat timeline', () => {
 
     expect(timeline).toContain('chat-timeline')
     expect(timeline).toContain('chat-timeline-list')
+  })
+
+  it('renders AskUserQuestion permission UI without generic allow controls', () => {
+    const input = {
+      questions: [{
+        question: 'Which API surface should be added?',
+        header: 'API',
+        options: [
+          {
+            label: 'Core contract (Recommended)',
+            description: 'Add a browser-safe protocol and reuse it in apps.',
+          },
+          {
+            label: 'UI-only',
+            description: 'Handle the question only inside the web app.',
+          },
+        ],
+      }],
+    }
+    const items = [{
+      type: 'permission',
+      id: 'permission_ask',
+      requestId: 'ask_1',
+      toolName: 'AskUserQuestion',
+      input,
+      message: 'Answer questions?',
+      status: 'pending',
+      createdAt: 1700000000000,
+      updatedAt: 1700000000000,
+    }] satisfies TimelineItem[]
+    const pendingPermission = {
+      type: 'permission_request',
+      requestId: 'ask_1',
+      toolName: 'AskUserQuestion',
+      input,
+      message: 'Answer questions?',
+    } satisfies PermissionRequestEvent
+    const timeline = renderToString(React.createElement(ChatTimeline, {
+      items,
+      running: false,
+      pendingPermission,
+      onResolvePermission: vi.fn(),
+      onOpenFile: vi.fn(),
+    }))
+
+    expect(timeline).toContain('Which API surface should be added?')
+    expect(timeline).toContain('Core contract (Recommended)')
+    expect(timeline).toContain('Other')
+    expect(timeline).toContain('Submit answers')
+    expect(timeline).not.toContain('Allow all')
   })
 
   it('omits collapsed thinking body text during SSR', () => {

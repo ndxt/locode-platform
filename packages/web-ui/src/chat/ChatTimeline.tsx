@@ -23,7 +23,9 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-react'
+import { ASK_USER_QUESTION_TOOL_NAME } from '@local/claude-code-agent-runtime/browser'
 import type { PermissionDecision } from '@local/claude-code-agent-runtime/browser'
+import { AskUserQuestionPanel } from './AskUserQuestionPanel.js'
 import { DiffPreview } from './DiffPreview.js'
 import { formatUnknown } from './format.js'
 import { compactText, isCompactToolName, summarizeFileRead, summarizeToolInput, summarizeToolResult } from './toolDisplay.js'
@@ -566,6 +568,7 @@ function PermissionPanel({
   active: boolean
   onResolvePermission(decision: PermissionDecision, options?: { allowAll?: boolean }): void
 }) {
+  const isUserQuestion = item.toolName === ASK_USER_QUESTION_TOOL_NAME
   return (
     <details className={active ? 'timeline-card permission-card active' : 'timeline-card permission-card'} open={active || item.status !== 'pending'}>
       <summary>
@@ -574,42 +577,53 @@ function PermissionPanel({
         <StatusPill status={item.status} />
       </summary>
       <p>{item.message}</p>
-      {active && (
-        <div className="permission-actions">
-          <button className="secondary-button" onClick={() => onResolvePermission({ behavior: 'deny', message: 'Denied by web user.' })}>Deny</button>
-          <div className="permission-allow-split">
-            <button className="primary-button permission-allow-main" onClick={() => onResolvePermission({ behavior: 'allow' })}>Allow</button>
-            <details className="permission-allow-menu">
-              <summary className="primary-button permission-allow-toggle" title="More allow options">
-                <ChevronDown size={14} />
-              </summary>
-              <div className="permission-allow-options">
-                <button onClick={() => onResolvePermission({ behavior: 'allow' }, { allowAll: true })}>
-                  Allow all
-                </button>
-              </div>
-            </details>
-          </div>
-        </div>
-      )}
-      {item.preview !== undefined ? (
-        <details className="permission-preview-details">
-          <summary>
-            <GitCompare size={14} />
-            <span>Show changes</span>
-            <ChevronRight size={14} className="card-chevron" />
-          </summary>
-          <DiffPreview preview={item.preview} compact />
-        </details>
+      {isUserQuestion ? (
+        <AskUserQuestionPanel
+          input={item.input}
+          active={active}
+          decision={item.decision}
+          onResolvePermission={decision => onResolvePermission(decision)}
+        />
       ) : (
-        <details className="permission-preview-details">
-          <summary>
-            <TerminalSquare size={14} />
-            <span>Show input</span>
-            <ChevronRight size={14} className="card-chevron" />
-          </summary>
-          <pre>{formatUnknown(item.input)}</pre>
-        </details>
+        <>
+          {active && (
+            <div className="permission-actions">
+              <button className="secondary-button" onClick={() => onResolvePermission({ behavior: 'deny', message: 'Denied by web user.' })}>Deny</button>
+              <div className="permission-allow-split">
+                <button className="primary-button permission-allow-main" onClick={() => onResolvePermission({ behavior: 'allow' })}>Allow</button>
+                <details className="permission-allow-menu">
+                  <summary className="primary-button permission-allow-toggle" title="More allow options">
+                    <ChevronDown size={14} />
+                  </summary>
+                  <div className="permission-allow-options">
+                    <button onClick={() => onResolvePermission({ behavior: 'allow' }, { allowAll: true })}>
+                      Allow all
+                    </button>
+                  </div>
+                </details>
+              </div>
+            </div>
+          )}
+          {item.preview !== undefined ? (
+            <details className="permission-preview-details">
+              <summary>
+                <GitCompare size={14} />
+                <span>Show changes</span>
+                <ChevronRight size={14} className="card-chevron" />
+              </summary>
+              <DiffPreview preview={item.preview} compact />
+            </details>
+          ) : (
+            <details className="permission-preview-details">
+              <summary>
+                <TerminalSquare size={14} />
+                <span>Show input</span>
+                <ChevronRight size={14} className="card-chevron" />
+              </summary>
+              <pre>{formatUnknown(item.input)}</pre>
+            </details>
+          )}
+        </>
       )}
     </details>
   )

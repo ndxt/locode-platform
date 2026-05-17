@@ -22,7 +22,9 @@ export class PermissionChannel {
       ...request,
       sessionId: this.sessionId,
     }
-    const initialDecision = await this.adapter.decide(fullRequest)
+    const initialDecision: PermissionDecision = fullRequest.forceAsk
+      ? { behavior: 'ask', message: fullRequest.message }
+      : await this.adapter.decide(fullRequest)
     const decisionPromise =
       initialDecision.behavior === 'ask'
         ? this.waitForDecision(fullRequest.requestId)

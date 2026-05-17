@@ -3,6 +3,9 @@ import {
   createManualPermissionAdapter,
   createMemoryStorageAdapter,
   createOpenAICompatibleModelAdapter,
+  ASK_USER_QUESTION_TOOL_NAME,
+  parseAskUserQuestionInput,
+  type AskUserQuestionInput,
   resolveModelProviderProfile,
   type AgentStreamEvent,
   type CreateRuntimeOptions,
@@ -24,6 +27,8 @@ void createClaudeCodeAgentRuntime
 void createManualPermissionAdapter
 void createMemoryStorageAdapter
 void createOpenAICompatibleModelAdapter
+void ASK_USER_QUESTION_TOOL_NAME
+void parseAskUserQuestionInput
 void resolveModelProviderProfile
 void createNodeWorkspaceAdapter
 
@@ -39,6 +44,7 @@ type RecommendedBrowserApi = {
   message: RuntimeMessage
   event: AgentStreamEvent
   decision: PermissionDecision
+  askUserQuestion: AskUserQuestionInput
 }
 
 const api: RecommendedBrowserApi | undefined = undefined
