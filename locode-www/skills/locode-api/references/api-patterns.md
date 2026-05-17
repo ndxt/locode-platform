@@ -20,6 +20,10 @@ Before writing node `config`, read the matching node contract:
 
 The `query` node contract defines list/detail selection, pagination, and cascade depth fields. The `update` node contract defines `new`, `update`, `delete`, `merge`, `softDelete`, and `updateWithVersion`. The `sql-query` node contract defines SQL text, parameters, paging, and page info return.
 
+## Metadata First
+
+For ordinary single-table CRUD, create or reuse `locode-db` metadata before writing the API. The `query` and `update` node `tableId` must correspond to that metadata table. Use SQL nodes only for cross-table joins, aggregation, or logic that metadata nodes cannot express.
+
 ## Query API
 
 Use for list pages.

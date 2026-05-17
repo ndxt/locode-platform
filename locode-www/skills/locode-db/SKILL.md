@@ -1,0 +1,62 @@
+---
+name: locode-db
+description: Creates, reviews, and validates Locode database metadata JSON definitions when Codex needs .db ER documents, metadata table structures, columns, database resources, or single-table CRUD metadata used by Gateway query/update nodes.
+---
+
+# Locode DB
+
+Use this skill for Locode database metadata JSON. Keep cross-file coordination in `locode`, page JSON in `locode-page`, and Gateway node flow in `locode-api`.
+
+## Environment Rule
+
+Before validating, decide whether the output root is a real local filesystem path.
+
+- In Web/browser-only/IndexedDB workspaces, or when the output path is the virtual `/workspace`, never run `bash`, `node`, or bundled validator scripts against that path.
+- Do not call Agent/subagent only to run validation.
+- In Web mode, validate inline: read `references/checklist.md` and `references/validation-rules.md`, inspect the generated files available in the workspace/context, and report `Validation: manual Web check completed` with every issue found, or state that no issues were found.
+- Only in cwd/local mode where Node can access the real filesystem output root, run `node <skill-dir>/scripts/validate-db-json.mjs <output-root>`. If it passes, report `Validation: script passed`.
+- If unsure whether Node can access the output root, treat it as Web mode and do the manual check.
+
+## Workflow
+
+1. Read `references/db-document-schema.md` before writing or reviewing a `.db` metadata document.
+2. Read `references/metadata-patterns.md` before deciding business tables, primary keys, relations, or Gateway metadata node usage.
+3. In local cwd mode, generate DB document ids with `node scripts/generate-locode-id.mjs --map db`.
+4. Read `references/examples/attendance-approval.db.json` for compact JSON shape when needed.
+5. Before finalizing, check `references/checklist.md`.
+6. Validate according to the Environment Rule.
+
+## Hard Rules
+
+- Generate Locode metadata JSON definitions only; do not generate SQL migrations, backend code, runtime code, README files, or extra documentation unless the user explicitly asks.
+- Unless the user explicitly rejects metadata creation, create DB metadata for every non-built-in business entity that needs storage or single-table CRUD.
+- Do not create metadata for users, organizations, roles, permissions, or approval/workflow runtime; these are already integrated.
+- Use a deliverable file suffix such as `<业务>元数据.db.json`; the runtime file type is `db`.
+- The top-level document must follow `DatabaseERDocument`: `id`, `name`, `databaseType`, `nodes`, `edges`, `groups`, optional `templateVersion`, and optional `viewport`.
+- DB document `id` must be a stable 8-character lowercase hex short UUID.
+- Each table must be a node with `type: "table"`, `position`, and `data.tableName`.
+- Each table must declare `data.columns`; each column must include `name` and `type`.
+- Every business table should have at least one primary key column with `isPrimaryKey: true` and `notNull: true`.
+- Use `fieldLabelName` and `comment` for business-readable meaning; keep physical names stable and code-friendly.
+- Use relation edges only when a real table relationship is required; every edge endpoint must reference an existing table node.
+- For ordinary single-table list/detail/create/update/delete APIs, pair this metadata with `locode-api` `query` and `update` nodes instead of hand-writing SQL.
+- For create/update without special requirements, prefer one save API with `update.updateType: "merge"`.
+
+## Reference Index
+
+- `references/db-document-schema.md`: DatabaseERDocument, table node, column, group, and relation edge contracts.
+- `references/metadata-patterns.md`: default metadata generation rules and Gateway metadata node relationship.
+- `references/checklist.md`: DB metadata review checklist.
+- `references/validation-rules.md`: manual and script validation rules.
+- `references/examples/attendance-approval.db.json`: compact metadata example.
+- `scripts/generate-locode-id.mjs`: local helper for generating or checking 8-character DB document ids.
+
+## Validation
+
+Treat the bundled validator as a quality gate, not a replacement for reading the references. In local cwd mode, run:
+
+```bash
+node <skill-dir>/scripts/validate-db-json.mjs <output-root>
+```
+
+Report `Validation: script passed` only after the script exits successfully. In Web mode, report `Validation: manual Web check completed`.

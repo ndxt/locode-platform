@@ -21,12 +21,13 @@ Before validating, decide whether the output root is a real local filesystem pat
 
 1. Read `references/api-gateway-schema.md` before writing a Gateway API document.
 2. Read `references/api-patterns.md` before choosing query, detail, save, or delete behavior.
-3. Read `references/nodes/index.md` before choosing Gateway nodes.
-4. After choosing nodes, read only the matching node contract files listed in `references/nodes/index.md`; do not load every Gateway node contract at once.
-5. In local cwd mode, generate API document ids with `node scripts/generate-locode-id.mjs --map query,get,save,delete`.
-6. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
-7. Before finalizing, check `references/checklist.md`.
-8. Validate according to the Environment Rule.
+3. For single-table CRUD, make sure `locode-db` metadata exists or is generated first, then use metadata `query`/`update` nodes.
+4. Read `references/nodes/index.md` before choosing Gateway nodes.
+5. After choosing nodes, read only the matching node contract files listed in `references/nodes/index.md`; do not load every Gateway node contract at once.
+6. In local cwd mode, generate API document ids with `node scripts/generate-locode-id.mjs --map query,get,save,delete`.
+7. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
+8. Before finalizing, check `references/checklist.md`.
+9. Validate according to the Environment Rule.
 
 ## Hard Rules
 
@@ -41,6 +42,7 @@ Before validating, decide whether the output root is a real local filesystem pat
 - Save APIs should read `request.body` and return the saved object or result.
 - Delete APIs should read `request.body.id` or `request.body.ids` and return delete result metadata.
 - For single-table list/detail/create/update/delete APIs, prefer metadata nodes: `query` for list/detail and `update` for create/update/delete.
+- Do not invent `query.config.tableId` or `update.config.tableId`; it must correspond to an existing or generated metadata table from `locode-db`.
 - For create and update without special requirements, prefer `update` with `updateType: "merge"` so one save API can handle both operations.
 - For cross-table queries or non-trivial joins, prefer the `sql-query` node.
 - The most common business API nodes should be `query`, `update`, and `sql-query`; use other nodes only when the workflow needs their contract.

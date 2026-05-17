@@ -76,6 +76,11 @@ function validateApi(filePath, doc) {
         errors.push(`${filePath}: script node ${node.id} must include config.variableName and config.code`);
       }
     }
+    if (node.kind === 'query' || node.kind === 'update') {
+      if (!isObject(node.config) || typeof node.config.tableId !== 'string' || !node.config.tableId.trim()) {
+        errors.push(`${filePath}: ${node.kind} node ${node.id} must include config.tableId`);
+      }
+    }
   }
 
   const startNode = doc.nodes.find(node => node.kind === 'start');
@@ -109,8 +114,13 @@ function validateApi(filePath, doc) {
   const isQuery = roleText.includes('query') || roleText.includes('list') || roleText.includes('查询') || roleText.includes('列表');
   const isSave = roleText.includes('save') || roleText.includes('保存');
   const isDelete = roleText.includes('delete') || roleText.includes('删除');
+  const hasMetadataListQuery = doc.nodes.some(node => (
+    node.kind === 'query'
+    && node.config?.queryType === 'list'
+    && node.config?.isReturnPageInfo !== false
+  ));
 
-  if (isQuery && (!text.includes('objList') || !text.includes('pageDesc'))) {
+  if (isQuery && !hasMetadataListQuery && (!text.includes('objList') || !text.includes('pageDesc'))) {
     errors.push(`${filePath}: query/list API should return objList and pageDesc`);
   }
   if ((isSave || isDelete) && startNode?.config?.httpMethod === 'GET') {

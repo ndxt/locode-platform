@@ -2,6 +2,12 @@
   "id": "9f1b6a72",
   "name": "获取考勤审批列表",
   "type": "api-gateway",
+  "params": {
+    "employeeName": { "type": "string", "description": "员工姓名" },
+    "approvalStatus": { "type": "string", "description": "审批状态" },
+    "pageNo": { "type": "number", "description": "页码" },
+    "pageSize": { "type": "number", "description": "每页数量" }
+  },
   "nodes": [
     {
       "id": "node-start",
@@ -11,39 +17,49 @@
       "config": { "httpMethod": "GET", "path": "/attendance/approval/list" }
     },
     {
-      "id": "node-data",
-      "kind": "data-definition",
-      "label": "示例数据",
-      "position": { "x": 360, "y": 250 },
+      "id": "node-query",
+      "kind": "query",
+      "label": "元数据列表查询",
+      "position": { "x": 380, "y": 250 },
       "config": {
-        "variableName": "allRecords",
-        "value": [
-          { "id": "ATT-001", "employeeName": "张三", "approvalStatus": "pending" },
-          { "id": "ATT-002", "employeeName": "李四", "approvalStatus": "approved" }
-        ]
-      }
-    },
-    {
-      "id": "node-script",
-      "kind": "script",
-      "label": "分页筛选",
-      "position": { "x": 620, "y": 250 },
-      "config": {
-        "variableName": "queryResult",
-        "code": "var query = request.query || {}; var current = parseInt(query.current) || 1; var pageSize = parseInt(query.pageSize) || 20; var objList = allRecords; return { objList: objList, pageDesc: { current: current, pageSize: pageSize, total: objList.length } };"
+        "tableId": "table-attendance-approval",
+        "queryType": "list",
+        "queryParams": {
+          "EMPLOYEE_NAME_like": "{{ request.query.employeeName }}",
+          "APPROVAL_STATUS_eq": "{{ request.query.approvalStatus }}"
+        },
+        "isAppendRequestParams": false,
+        "pageNo": "{{ request.query.pageNo || request.query.current || 1 }}",
+        "pageSize": "{{ request.query.pageSize || 20 }}",
+        "isReturnPageInfo": true,
+        "name": "查询考勤审批列表"
       }
     },
     {
       "id": "node-end",
       "kind": "end",
       "label": "返回结果",
-      "position": { "x": 880, "y": 250 },
-      "config": { "resultType": "data", "resultDataName": "queryResult" }
+      "position": { "x": 660, "y": 250 },
+      "config": {
+        "resultType": "data",
+        "returnData": { "__type__": "variable", "value": "node-query.result" }
+      }
     }
   ],
   "edges": [
-    { "id": "edge-start-data", "source": "node-start", "target": "node-data" },
-    { "id": "edge-data-script", "source": "node-data", "target": "node-script" },
-    { "id": "edge-script-end", "source": "node-script", "target": "node-end" }
+    {
+      "id": "edge-start-query",
+      "source": "node-start",
+      "sourceHandle": "request",
+      "target": "node-query",
+      "targetHandle": "params"
+    },
+    {
+      "id": "edge-query-end",
+      "source": "node-query",
+      "sourceHandle": "result",
+      "target": "node-end",
+      "targetHandle": "result"
+    }
   ]
 }

@@ -15,6 +15,8 @@ Prefer readable business names with a type suffix:
 - `<业务>列表.page.json`
 - `<业务>表单.page.json`
 - `<业务>详情.page.json`
+- `<业务>元数据.db.json`
+- `<业务>菜单.menu.json`
 - `<业务>查询.api.json`
 - `<业务>详情.api.json`
 - `<业务>保存.api.json`
@@ -25,6 +27,8 @@ If the surrounding project already uses English slugs, keep the same business gr
 - `<business>-list.page.json`
 - `<business>-form.page.json`
 - `<business>-detail.page.json`
+- `<business>-metadata.db.json`
+- `<business>-menu.menu.json`
 - `<business>-query.api.json`
 - `<business>-get.api.json`
 - `<business>-save.api.json`
@@ -33,14 +37,14 @@ If the surrounding project already uses English slugs, keep the same business gr
 ## Document IDs
 
 - Use an 8-character lowercase hex short UUID: `/^[0-9a-f]{8}$/`.
-- Generate ids in local cwd mode with `node <skill-dir>/scripts/generate-locode-id.mjs --map list,form,detail,query,get,save,delete`.
+- Generate ids in local cwd mode with `node <skill-dir>/scripts/generate-locode-id.mjs --map db,menu,list,form,detail,query,get,save,delete`.
 - For one-off ids, use `node <skill-dir>/scripts/generate-locode-id.mjs [count]`.
 - To check manually supplied ids, use `node <skill-dir>/scripts/generate-locode-id.mjs --check <id> [id...]`.
 - In Web/browser-only mode, do not run the script; create or inspect ids manually against the same 8-character lowercase hex pattern.
 - Do not put business slugs, role suffixes, uppercase letters, or hyphens in JSON document ids.
 - Keep ids unique within the generated output root and stable after creation because pages reference APIs and nested pages by id.
 - Business meaning belongs in folder names, file names, API paths, and `name`.
-- This rule applies to page/API document ids and their references only. Component ids, method names, Gateway node ids, and edge ids follow their own contract/readability rules.
+- This rule applies to page/API/DB/menu document ids and their references only. Component ids, menu item ids, DB table node ids, method names, Gateway node ids, and edge ids follow their own contract/readability rules.
 
 Examples:
 

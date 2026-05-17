@@ -22,6 +22,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - `start.config.path` must start with `/`.
 - Every edge `source` and `target` must reference an existing node id.
 - `script` nodes must include `config.variableName` and `config.code`.
+- `query` and `update` metadata nodes must include `config.tableId`.
 - Query/list APIs should return `objList` and `pageDesc`.
 - Save/delete APIs should not use `GET`.
 - Node `kind`, `config`, and handle ids should follow the selected contract under `references/nodes/`.

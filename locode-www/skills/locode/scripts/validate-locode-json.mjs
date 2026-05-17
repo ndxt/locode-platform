@@ -5,6 +5,9 @@ import path from 'node:path';
 const root = process.argv[2];
 const errors = [];
 const LOCODE_ID_PATTERN = /^[0-9a-f]{8}$/;
+const RELATION_TYPES = new Set(['1:1', '1:N', 'N:1', 'N:N']);
+const MENU_STATUSES = new Set(['enabled', 'hidden']);
+const MENU_OPEN_MODES = new Set(['internal', 'new-tab']);
 
 if (!root) {
   console.error('Usage: node validate-locode-json.mjs <output-root>');
@@ -128,9 +131,153 @@ function validatePage(filePath, doc) {
   }
 }
 
+function looksLikeDbDocument(filePath, doc) {
+  if (!isObject(doc)) return false;
+  if (filePath.endsWith('.db.json')) return true;
+  return Array.isArray(doc.nodes)
+    && doc.nodes.some(node => isObject(node) && node.type === 'table' && isObject(node.data));
+}
+
+function validateDb(filePath, doc) {
+  validateLocodeId(filePath, 'DB document id', doc.id);
+  if (typeof doc.name !== 'string' || !doc.name.trim()) errors.push(`${filePath}: DB document missing string name`);
+  if (!Array.isArray(doc.nodes)) errors.push(`${filePath}: DB nodes must be an array`);
+  if (!Array.isArray(doc.edges)) errors.push(`${filePath}: DB edges must be an array`);
+  if (!Array.isArray(doc.groups)) errors.push(`${filePath}: DB groups must be an array`);
+  if (!Array.isArray(doc.nodes) || !Array.isArray(doc.edges)) return;
+
+  const nodeIds = new Set();
+  const groupIds = new Set(Array.isArray(doc.groups) ? doc.groups.map(group => group?.id).filter(Boolean) : []);
+  for (const node of doc.nodes) {
+    if (!isObject(node)) {
+      errors.push(`${filePath}: DB node must be an object`);
+      continue;
+    }
+    if (typeof node.id !== 'string' || !node.id.trim()) {
+      errors.push(`${filePath}: DB table node missing string id`);
+      continue;
+    }
+    if (nodeIds.has(node.id)) errors.push(`${filePath}: duplicate DB table node id "${node.id}"`);
+    nodeIds.add(node.id);
+    if (node.type !== 'table') errors.push(`${filePath}: DB node ${node.id} type must be "table"`);
+    if (!isObject(node.position) || typeof node.position.x !== 'number' || typeof node.position.y !== 'number') {
+      errors.push(`${filePath}: DB node ${node.id}.position must include numeric x and y`);
+    }
+    if (!isObject(node.data)) {
+      errors.push(`${filePath}: DB node ${node.id} missing data object`);
+      continue;
+    }
+    if (typeof node.data.tableName !== 'string' || !node.data.tableName.trim()) {
+      errors.push(`${filePath}: DB node ${node.id} missing data.tableName`);
+    }
+    if (node.data.groupId !== undefined && !groupIds.has(node.data.groupId)) {
+      errors.push(`${filePath}: DB node ${node.id} groupId "${node.data.groupId}" does not match any group`);
+    }
+    if (!Array.isArray(node.data.columns) || node.data.columns.length === 0) {
+      errors.push(`${filePath}: DB node ${node.id} data.columns must be a non-empty array`);
+      continue;
+    }
+    const primaryKeys = node.data.columns.filter(column => isObject(column) && column.isPrimaryKey === true);
+    if (primaryKeys.length === 0) errors.push(`${filePath}: DB node ${node.id} should declare a primary key column`);
+    for (const column of node.data.columns) {
+      if (!isObject(column)) {
+        errors.push(`${filePath}: DB node ${node.id} column must be an object`);
+        continue;
+      }
+      if (typeof column.name !== 'string' || !column.name.trim()) {
+        errors.push(`${filePath}: DB node ${node.id} column missing string name`);
+      }
+      if (typeof column.type !== 'string' || !column.type.trim()) {
+        errors.push(`${filePath}: DB node ${node.id} column ${column.name ?? '<unknown>'} missing string type`);
+      }
+      if (column.isPrimaryKey === true && column.notNull !== true) {
+        errors.push(`${filePath}: DB node ${node.id} primary key ${column.name ?? '<unknown>'} must set notNull: true`);
+      }
+    }
+  }
+  for (const edge of doc.edges) {
+    if (!isObject(edge)) {
+      errors.push(`${filePath}: DB edge must be an object`);
+      continue;
+    }
+    if (!nodeIds.has(edge.source)) errors.push(`${filePath}: DB edge ${edge.id ?? '<unknown>'} has missing source ${edge.source}`);
+    if (!nodeIds.has(edge.target)) errors.push(`${filePath}: DB edge ${edge.id ?? '<unknown>'} has missing target ${edge.target}`);
+    if (edge.data?.relationType !== undefined && !RELATION_TYPES.has(edge.data.relationType)) {
+      errors.push(`${filePath}: DB edge ${edge.id ?? '<unknown>'} relationType is invalid`);
+    }
+  }
+}
+
+function looksLikeMenuDocument(filePath, doc) {
+  if (!isObject(doc)) return false;
+  return filePath.endsWith('.menu.json') || doc.type === 'permission-menu' || Array.isArray(doc.menus);
+}
+
+function flattenMenus(items) {
+  return items.flatMap(item => [item, ...(Array.isArray(item?.children) ? flattenMenus(item.children) : [])]);
+}
+
+function validateMenuItem(filePath, item, parentId, ids) {
+  if (!isObject(item)) {
+    errors.push(`${filePath}: menu item must be an object`);
+    return;
+  }
+  if (typeof item.id !== 'string' || !item.id.trim()) {
+    errors.push(`${filePath}: menu item missing string id`);
+  } else if (ids.has(item.id)) {
+    errors.push(`${filePath}: duplicate menu item id "${item.id}"`);
+  } else {
+    ids.add(item.id);
+  }
+  if (item.parentId !== parentId) {
+    errors.push(`${filePath}: menu ${item.id ?? '<unknown>'} parentId must be ${parentId === null ? 'null' : `"${parentId}"`}`);
+  }
+  if (typeof item.name !== 'string' || !item.name.trim()) errors.push(`${filePath}: menu ${item.id ?? '<unknown>'} missing string name`);
+  if (typeof item.order !== 'number') errors.push(`${filePath}: menu ${item.id ?? '<unknown>'}.order must be a number`);
+  if (!MENU_STATUSES.has(item.status)) errors.push(`${filePath}: menu ${item.id ?? '<unknown>'}.status is invalid`);
+  if (typeof item.route !== 'string' || !item.route.startsWith('/')) errors.push(`${filePath}: menu ${item.id ?? '<unknown>'}.route must start with /`);
+  if (typeof item.component !== 'string') errors.push(`${filePath}: menu ${item.id ?? '<unknown>'}.component must be a string`);
+  if (typeof item.permission !== 'string') errors.push(`${filePath}: menu ${item.id ?? '<unknown>'}.permission must be a string`);
+  if (typeof item.visible !== 'boolean') errors.push(`${filePath}: menu ${item.id ?? '<unknown>'}.visible must be boolean`);
+  if (typeof item.cache !== 'boolean') errors.push(`${filePath}: menu ${item.id ?? '<unknown>'}.cache must be boolean`);
+  if (typeof item.external !== 'boolean') errors.push(`${filePath}: menu ${item.id ?? '<unknown>'}.external must be boolean`);
+  if (!MENU_OPEN_MODES.has(item.openMode)) errors.push(`${filePath}: menu ${item.id ?? '<unknown>'}.openMode is invalid`);
+  if (item.status === 'enabled' && item.visible !== true) errors.push(`${filePath}: menu ${item.id ?? '<unknown>'} enabled status must use visible: true`);
+  if (item.status === 'hidden' && item.visible !== false) errors.push(`${filePath}: menu ${item.id ?? '<unknown>'} hidden status must use visible: false`);
+  const hasChildren = Array.isArray(item.children) && item.children.length > 0;
+  if (!hasChildren && item.external !== true && item.visible === true && typeof item.component === 'string' && !item.component.trim()) {
+    errors.push(`${filePath}: visible internal leaf menu ${item.id ?? '<unknown>'} must reference a component/page file`);
+  }
+  if (Array.isArray(item.children)) {
+    for (const child of item.children) validateMenuItem(filePath, child, item.id, ids);
+  }
+}
+
+function validateMenu(filePath, doc) {
+  validateLocodeId(filePath, 'menu document id', doc.id);
+  if (typeof doc.name !== 'string' || !doc.name.trim()) errors.push(`${filePath}: menu document missing string name`);
+  if (doc.type !== 'permission-menu') errors.push(`${filePath}: menu document type must be "permission-menu"`);
+  if (!Array.isArray(doc.menus) || doc.menus.length === 0) {
+    errors.push(`${filePath}: menus must be a non-empty array`);
+    return;
+  }
+  const ids = new Set();
+  for (const item of doc.menus) validateMenuItem(filePath, item, null, ids);
+  const knownIds = new Set(flattenMenus(doc.menus).map(item => item.id).filter(Boolean));
+  if (Array.isArray(doc.menuRoleGrants)) {
+    for (const grant of doc.menuRoleGrants) {
+      if (!knownIds.has(grant?.menuId)) {
+        errors.push(`${filePath}: menuRoleGrant.menuId "${grant?.menuId}" does not match any menu id`);
+      }
+    }
+  }
+}
+
 const files = walkJsonFiles(rootPath);
 const pages = [];
 const apis = [];
+const dbs = [];
+const menus = [];
 
 for (const file of files) {
   const doc = readJson(file);
@@ -138,7 +285,11 @@ for (const file of files) {
     if (doc !== null) errors.push(`${file}: JSON document must be an object`);
     continue;
   }
-  if (doc.type === 'api-gateway' || file.endsWith('.api.json')) {
+  if (looksLikeMenuDocument(file, doc)) {
+    menus.push({ file, doc });
+  } else if (looksLikeDbDocument(file, doc)) {
+    dbs.push({ file, doc });
+  } else if (doc.type === 'api-gateway' || file.endsWith('.api.json')) {
     apis.push({ file, doc });
   } else if ('body' in doc || 'methods' in doc || 'dialogs' in doc) {
     pages.push({ file, doc });
@@ -147,6 +298,8 @@ for (const file of files) {
 
 for (const api of apis) validateApi(api.file, api.doc);
 for (const page of pages) validatePage(page.file, page.doc);
+for (const db of dbs) validateDb(db.file, db.doc);
+for (const menu of menus) validateMenu(menu.file, menu.doc);
 
 if (pages.length === 0) errors.push(`${rootPath}: no page JSON files found`);
 if (apis.length === 0) errors.push(`${rootPath}: no api-gateway JSON files found`);
@@ -155,7 +308,7 @@ const apiIds = new Set(apis.map(api => api.doc.id).filter(Boolean));
 const pageIds = new Set(pages.map(page => page.doc.id).filter(Boolean));
 const documentIds = new Map();
 
-for (const { file, doc } of [...pages, ...apis]) {
+for (const { file, doc } of [...pages, ...apis, ...dbs, ...menus]) {
   if (typeof doc.id !== 'string' || !doc.id.trim()) continue;
   const firstFile = documentIds.get(doc.id);
   if (firstFile) {
@@ -176,6 +329,23 @@ for (const page of pages) {
     const ref = model.props?.fileId;
     if (typeof ref === 'string' && !isDynamicRef(ref) && !pageIds.has(ref)) {
       errors.push(`${page.file}: Model.props.fileId "${ref}" does not match any page id`);
+    }
+  }
+}
+
+for (const menu of menus) {
+  for (const item of flattenMenus(menu.doc.menus ?? [])) {
+    const hasChildren = Array.isArray(item.children) && item.children.length > 0;
+    const component = item.component;
+    if (
+      !hasChildren
+      && item.visible === true
+      && item.external !== true
+      && typeof component === 'string'
+      && LOCODE_ID_PATTERN.test(component)
+      && !pageIds.has(component)
+    ) {
+      errors.push(`${menu.file}: menu ${item.id ?? '<unknown>'} component "${component}" does not match any page id`);
     }
   }
 }
