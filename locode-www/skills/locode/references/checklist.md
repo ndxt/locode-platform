@@ -3,6 +3,7 @@
 Use this checklist before finalizing Locode JSON definition output.
 
 - Files are grouped by business logic.
+- Output does not recreate built-in users, organizations, roles, permissions, or approval/workflow capabilities.
 - The business folder contains the list page, form page, detail page, and related APIs needed by the requested workflow.
 - List page owns query, filters, pagination, table data, and row action methods.
 - List page opens add/edit through `Modal` and detail through `Drawer` or read-only `Modal`.

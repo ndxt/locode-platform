@@ -39,6 +39,10 @@ Before validating, decide whether the output root is a real local filesystem pat
 - Detail APIs should accept `params.id` or query id and return one object.
 - Save APIs should read `request.body` and return the saved object or result.
 - Delete APIs should read `request.body.id` or `request.body.ids` and return delete result metadata.
+- For single-table list/detail/create/update/delete APIs, prefer metadata nodes: `query` for list/detail and `update` for create/update/delete.
+- For create and update without special requirements, prefer `update` with `updateType: "merge"` so one save API can handle both operations.
+- For cross-table queries or non-trivial joins, prefer the `sql-query` node.
+- The most common business API nodes should be `query`, `update`, and `sql-query`; use other nodes only when the workflow needs their contract.
 - Keep API ids stable because pages call them with `callGateway.gatewayFileId`.
 - Use progressive disclosure for Gateway node contracts: read the node index first, then read only the contracts for nodes actually used in the API.
 - Node `kind`, `config` props, ports, and max-instance limits must follow the selected node contract.

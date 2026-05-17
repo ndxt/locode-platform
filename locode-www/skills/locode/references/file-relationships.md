@@ -2,6 +2,18 @@
 
 Use this reference when a task creates or reviews multiple Locode JSON files.
 
+## Built-In Capability Boundary
+
+Do not generate business metadata, pages, or APIs for these system capabilities:
+
+- Users and user management.
+- Organizations and units.
+- Roles.
+- Permissions.
+- Approval/workflow runtime metadata and approval APIs.
+
+These capabilities are already integrated by Locode. Use them directly when a business definition needs user, organization, role, permission, or approval data. Only create files for a custom business extension when the user explicitly asks for that extension.
+
 ## Business Folder Shape
 
 Group files by business logic. A folder is a business capability such as `用户`, `考勤审批`, or `合同管理`.

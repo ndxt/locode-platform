@@ -30,6 +30,8 @@ Before validating, decide whether the output root is a real local filesystem pat
 ## Hard Rules
 
 - Generate Locode JSON definition files only; do not generate frontend code, backend code, runtime code, README files, or extra documentation unless the user explicitly asks for them.
+- Do not create metadata, pages, or APIs for system users, organizations, roles, or permissions; these capabilities are already integrated and can be used directly.
+- Do not create approval/workflow metadata or approval APIs unless the user explicitly asks for a custom business approval extension; approval capabilities are already integrated by the system.
 - Group files by business logic, not by menu structure or technical layer. A business folder should contain the list page, modal module pages, detail pages, and related API files for that business capability.
 - Prefer this business grouping pattern: `用户/用户列表.page.json`, `用户/用户表单.page.json`, `用户/用户详情.page.json`, `用户/用户查询.api.json`, `用户/用户保存.api.json`, `用户/用户删除.api.json`.
 - A list page opens add/edit workflows through a `Modal` and opens detail through a `Drawer` or read-only `Modal`.

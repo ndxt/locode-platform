@@ -12,6 +12,9 @@ Use this checklist before finalizing Gateway API JSON.
 - `start.config.httpMethod` is valid and uppercase.
 - `start.config.path` starts with `/`.
 - Every edge references existing source and target node ids.
+- Single-table list/detail APIs use `query` unless a special requirement says otherwise.
+- Single-table create/update/delete APIs use `update`; create/update defaults to `updateType: "merge"` when possible.
+- Cross-table or join queries use `sql-query`.
 - Script nodes have `config.variableName` and `config.code`.
 - Query API returns `objList` and `pageDesc`.
 - Detail API accepts or derives an `id`.

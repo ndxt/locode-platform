@@ -22,6 +22,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 
 ## Cross-File Rules
 
+- Do not generate metadata, pages, or APIs for built-in users, organizations, roles, permissions, approval metadata, or approval APIs.
 - Each `callGateway.gatewayFileId` should resolve to an API document id in the same generated output root.
 - Each `Model.props.fileId` should resolve to a page document id in the same generated output root.
 - A business list page should reference its form/detail pages through dialogs, not inline duplicate form/detail structures.
