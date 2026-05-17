@@ -120,6 +120,10 @@ export interface SubagentTimelineItem extends BaseTimelineItem {
   status: 'running' | 'succeeded' | 'error'
   eventCount: number
   latestEventType?: AgentStreamEvent['type']
+  latestActivity?: string
+  startedAt: number
+  completedAt?: number
+  durationMs?: number
   result?: unknown
 }
 

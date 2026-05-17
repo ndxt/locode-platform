@@ -1,5 +1,6 @@
 import type { AgentDefinition } from '../../protocol/agents.js'
 import type { AgentStreamEvent, RuntimeMessage, UserInput } from '../../protocol/events.js'
+import type { RuntimeToolCall } from '../../protocol/tools.js'
 import { createToolRegistryContext, type RuntimeContainer } from '../../runtime/RuntimeContainer.js'
 import { RuntimeAppStateStore } from '../../runtime/RuntimeAppState.js'
 import { RuntimeEventBus } from '../../runtime/RuntimeEventBus.js'
@@ -8,7 +9,7 @@ import { randomUUID } from '../../runtime/ids.js'
 import { listRuntimeSkills } from '../../runtime/skills.js'
 import type { SkillEffort } from '../../protocol/skills.js'
 import type { CompactSessionOptions } from '../../runtime/types.js'
-import type { RuntimeTool, ToolContextPatch } from '../../tools/types.js'
+import type { RuntimeTool, ToolContextPatch, ToolExecutionResult } from '../../tools/types.js'
 import { runModelTurn, type RunModelTurnOptions, type TurnResult } from './modelTurn.js'
 import { handlePlanSlashCommand } from './planSlashCommands.js'
 import {
@@ -30,6 +31,20 @@ import {
 import { executeToolCall, toolResultMetadata } from './toolExecution.js'
 
 const MAX_OUTPUT_TOKENS_RECOVERY_LIMIT = 3
+const AGENT_TOOL_NAME = 'Agent'
+const MAX_PARALLEL_AGENT_TOOL_CALLS = 4
+
+type ExecutedToolCall = {
+  toolCall: RuntimeToolCall
+  result: ToolExecutionResult
+}
+
+type ActiveToolCallRunner = {
+  index: number
+  toolCall: RuntimeToolCall
+  iterator: AsyncGenerator<AgentStreamEvent, ToolExecutionResult>
+  next: Promise<IteratorResult<AgentStreamEvent, ToolExecutionResult>>
+}
 
 export interface QueryEngineOptions {
   container: RuntimeContainer
@@ -211,31 +226,7 @@ export class QueryEngine {
       }
 
       const pendingNewMessages: RuntimeMessage[] = []
-      for (const toolCall of assistantToolCalls) {
-        const result = yield* executeToolCall({
-          toolCall,
-          tools: this.visibleTools(),
-          container: this.container,
-          agentId: this.agentId,
-          runSubagent: subagentInput => this.runSubagent(subagentInput),
-        })
-        this.messages.push({
-          id: createMessageId('tool'),
-          role: 'tool',
-          content: result.content,
-          toolCallId: toolCall.id,
-          name: toolCall.name,
-          metadata: toolResultMetadata(result),
-        })
-        this.applyContextPatch(result.contextPatch)
-        if (result.contextPatch?.refreshSkills) {
-          await this.refreshSkills()
-        }
-        if (result.newMessages?.length) {
-          pendingNewMessages.push(...cloneRuntimeMessages(result.newMessages))
-        }
-        await this.persistTranscript()
-      }
+      yield* this.executeToolCallBatches(assistantToolCalls, pendingNewMessages)
       if (pendingNewMessages.length > 0) {
         this.messages.push(...pendingNewMessages)
         await this.persistTranscript()
@@ -356,6 +347,96 @@ export class QueryEngine {
     return this.tools.filter(tool => toolAllowedForAgent(tool.name, definition))
   }
 
+  private async *executeToolCallBatches(
+    toolCalls: RuntimeToolCall[],
+    pendingNewMessages: RuntimeMessage[],
+  ): AsyncGenerator<AgentStreamEvent, void> {
+    for (const batch of partitionToolCalls(toolCalls)) {
+      const executed = yield* this.executeToolCallBatch(batch)
+      await this.recordToolResults(executed, pendingNewMessages)
+    }
+  }
+
+  private async *executeToolCallBatch(
+    toolCalls: RuntimeToolCall[],
+  ): AsyncGenerator<AgentStreamEvent, ExecutedToolCall[]> {
+    if (toolCalls.length === 1) {
+      const toolCall = toolCalls[0]!
+      const result = yield* this.executeSingleToolCall(toolCall)
+      return [{ toolCall, result }]
+    }
+    return yield* this.executeParallelToolCalls(toolCalls)
+  }
+
+  private executeSingleToolCall(
+    toolCall: RuntimeToolCall,
+  ): AsyncGenerator<AgentStreamEvent, ToolExecutionResult> {
+    return executeToolCall({
+      toolCall,
+      tools: this.visibleTools(),
+      container: this.container,
+      agentId: this.agentId,
+      runSubagent: subagentInput => this.runSubagent(subagentInput),
+    })
+  }
+
+  private async *executeParallelToolCalls(
+    toolCalls: RuntimeToolCall[],
+  ): AsyncGenerator<AgentStreamEvent, ExecutedToolCall[]> {
+    const runners: ActiveToolCallRunner[] = toolCalls.map((toolCall, index) => {
+      const iterator = this.executeSingleToolCall(toolCall)
+      return {
+        index,
+        toolCall,
+        iterator,
+        next: iterator.next(),
+      }
+    })
+    const results: Array<ToolExecutionResult | undefined> = new Array(toolCalls.length)
+
+    while (runners.length > 0) {
+      const { runner, step } = await Promise.race(
+        runners.map(runner => runner.next.then(step => ({ runner, step }))),
+      )
+      if (step.done) {
+        results[runner.index] = step.value
+        runners.splice(runners.indexOf(runner), 1)
+        continue
+      }
+      runner.next = runner.iterator.next()
+      yield step.value
+    }
+
+    return toolCalls.map((toolCall, index) => ({
+      toolCall,
+      result: results[index]!,
+    }))
+  }
+
+  private async recordToolResults(
+    executed: ExecutedToolCall[],
+    pendingNewMessages: RuntimeMessage[],
+  ): Promise<void> {
+    for (const { toolCall, result } of executed) {
+      this.messages.push({
+        id: createMessageId('tool'),
+        role: 'tool',
+        content: result.content,
+        toolCallId: toolCall.id,
+        name: toolCall.name,
+        metadata: toolResultMetadata(result),
+      })
+      this.applyContextPatch(result.contextPatch)
+      if (result.contextPatch?.refreshSkills) {
+        await this.refreshSkills()
+      }
+      if (result.newMessages?.length) {
+        pendingNewMessages.push(...cloneRuntimeMessages(result.newMessages))
+      }
+    }
+    await this.persistTranscript()
+  }
+
   private needsRequiredToolChoiceRetry(assistant: TurnResult): boolean {
     return assistant.toolCalls.length === 0 && isToolStopReason(assistant.stopReason)
   }
@@ -415,6 +496,34 @@ export class QueryEngine {
       workspace: this.container.adapters.workspace,
     })
   }
+}
+
+function partitionToolCalls(toolCalls: RuntimeToolCall[]): RuntimeToolCall[][] {
+  const batches: RuntimeToolCall[][] = []
+  let agentBatch: RuntimeToolCall[] = []
+
+  for (const toolCall of toolCalls) {
+    if (isAgentToolCall(toolCall)) {
+      agentBatch.push(toolCall)
+      if (agentBatch.length >= MAX_PARALLEL_AGENT_TOOL_CALLS) {
+        batches.push(agentBatch)
+        agentBatch = []
+      }
+      continue
+    }
+    if (agentBatch.length > 0) {
+      batches.push(agentBatch)
+      agentBatch = []
+    }
+    batches.push([toolCall])
+  }
+
+  if (agentBatch.length > 0) batches.push(agentBatch)
+  return batches
+}
+
+function isAgentToolCall(toolCall: RuntimeToolCall): boolean {
+  return toolCall.name === AGENT_TOOL_NAME
 }
 
 function unique<T>(items: T[]): T[] {

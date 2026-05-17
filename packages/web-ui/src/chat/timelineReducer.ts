@@ -352,12 +352,23 @@ export function reduceTimelineEvent(
         async: event.async,
         status: 'running',
         eventCount: 0,
+        latestActivity: 'Started',
+        startedAt: createdAt,
         createdAt,
         updatedAt: createdAt,
       }), item => item.type === 'subagent'
-        ? { ...item, status: 'running', updatedAt: createdAt }
+        ? {
+            ...item,
+            status: 'running',
+            latestActivity: 'Started',
+            startedAt: item.startedAt ?? createdAt,
+            completedAt: undefined,
+            durationMs: undefined,
+            updatedAt: createdAt,
+          }
         : item)
     case 'subagent_event':
+      const latestActivity = describeSubagentActivity(event.event)
       return upsertById(items, `subagent_${event.agentId}`, () => ({
         type: 'subagent',
         id: `subagent_${event.agentId}`,
@@ -368,6 +379,8 @@ export function reduceTimelineEvent(
         status: 'running',
         eventCount: 1,
         latestEventType: event.event.type,
+        latestActivity,
+        startedAt: createdAt,
         createdAt,
         updatedAt: createdAt,
       }), item => item.type === 'subagent'
@@ -375,6 +388,7 @@ export function reduceTimelineEvent(
             ...item,
             eventCount: item.eventCount + 1,
             latestEventType: event.event.type,
+            latestActivity,
             updatedAt: createdAt,
           }
         : item)
@@ -388,6 +402,10 @@ export function reduceTimelineEvent(
         async: false,
         status: event.isError ? 'error' : 'succeeded',
         eventCount: 0,
+        latestActivity: event.isError ? 'Failed' : 'Completed',
+        startedAt: createdAt,
+        completedAt: createdAt,
+        durationMs: 0,
         result: event.result,
         createdAt,
         updatedAt: createdAt,
@@ -395,6 +413,9 @@ export function reduceTimelineEvent(
         ? {
             ...item,
             status: event.isError ? 'error' : 'succeeded',
+            latestActivity: event.isError ? 'Failed' : 'Completed',
+            completedAt: createdAt,
+            durationMs: Math.max(0, createdAt - item.startedAt),
             result: event.result,
             updatedAt: createdAt,
           } as SubagentTimelineItem
@@ -577,6 +598,43 @@ function updateLast(
 
 function randomId(): string {
   return Math.random().toString(36).slice(2)
+}
+
+function describeSubagentActivity(event: AgentStreamEvent): string {
+  switch (event.type) {
+    case 'assistant_text_delta':
+    case 'assistant_message':
+      return 'Responding'
+    case 'thinking_delta':
+      return 'Thinking'
+    case 'tool_use_start':
+      return `Running ${event.toolName}`
+    case 'tool_progress':
+      return event.toolName ? `Running ${event.toolName}` : 'Tool progress'
+    case 'tool_preview':
+      return `Previewing ${event.toolName}`
+    case 'tool_result':
+      return `${event.toolName ?? 'Tool'} ${event.isError ? 'failed' : 'completed'}`
+    case 'permission_request':
+      return `Waiting for ${event.toolName} permission`
+    case 'permission_resolved':
+      return `Permission ${event.decision.behavior}`
+    case 'file_read':
+      return `Read ${event.filePath}`
+    case 'file_edit_preview':
+      return `Editing ${event.filePath}`
+    case 'file_edit_applied':
+    case 'file_write_applied':
+      return `Wrote ${event.filePath}`
+    case 'file_delete_applied':
+      return `Deleted ${event.filePath}`
+    case 'runtime_error':
+      return 'Runtime error'
+    case 'result':
+      return event.isError ? 'Failed' : 'Completed'
+    default:
+      return event.type.replaceAll('_', ' ')
+  }
 }
 
 function assertNever(value: never): never {

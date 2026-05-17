@@ -16,6 +16,8 @@ import {
   trimForConsole,
 } from './terminalFormat.js'
 
+const activeSubagents = new Set<string>()
+
 export async function renderEvent(
   event: AgentStreamEvent,
   session: ClaudeCodeAgentSession,
@@ -143,9 +145,10 @@ export async function renderEvent(
       activity.start('Waiting for model')
       return false
     case 'subagent_start':
+      activeSubagents.add(event.agentId)
       activity.clear()
-      console.log(`${indent}[subagent] ${event.agentType}: ${event.description}`)
-      activity.start(`Subagent ${event.agentType}`, event.description)
+      console.log(`${indent}[subagent] ${event.agentType}: ${event.description}${formatParallelSubagentCount()}`)
+      activity.start(`Subagent ${event.agentType}`, `${event.description}${formatParallelSubagentCount()}`)
       return false
     case 'subagent_event':
       activity.update('Subagent running')
@@ -161,8 +164,9 @@ export async function renderEvent(
         logger,
       )
     case 'subagent_result':
+      activeSubagents.delete(event.agentId)
       activity.clear()
-      console.log(`${indent}[subagent_result] ${String(event.result)}`)
+      console.log(`${indent}[subagent_result] ${event.isError ? 'error ' : ''}${String(event.result)}${formatParallelSubagentCount()}`)
       activity.start('Waiting for model')
       return false
     case 'compact_boundary':
@@ -365,6 +369,10 @@ function joinThinkingLines(previous: string, next: string): string {
   if (/^[,.;:!?，。；：！？、）)\]}]/.test(next)) return `${previous}${next}`
   if (/[(（[{]$/.test(previous)) return `${previous}${next}`
   return `${previous} ${next}`
+}
+
+function formatParallelSubagentCount(): string {
+  return activeSubagents.size > 1 ? ` (parallel active: ${activeSubagents.size})` : ''
 }
 
 function assertNever(value: never): never {

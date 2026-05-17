@@ -318,6 +318,57 @@ describe('web-ui chat timeline', () => {
     expect(timeline).not.toContain('>{}</pre>')
   })
 
+  it('renders subagent cards with activity and elapsed summaries', () => {
+    const items = [
+      {
+        type: 'subagent',
+        id: 'subagent_page',
+        agentId: 'agent_page',
+        agentType: 'page-worker',
+        description: 'Generate page',
+        async: false,
+        status: 'running',
+        eventCount: 2,
+        latestEventType: 'tool_use_start',
+        latestActivity: 'Running Read',
+        startedAt: 1700000000000,
+        createdAt: 1700000000000,
+        updatedAt: 1700000000100,
+      },
+      {
+        type: 'subagent',
+        id: 'subagent_api',
+        agentId: 'agent_api',
+        agentType: 'api-worker',
+        description: 'Generate API',
+        async: false,
+        status: 'succeeded',
+        eventCount: 3,
+        latestEventType: 'result',
+        latestActivity: 'Completed',
+        startedAt: 1700000000000,
+        completedAt: 1700000042000,
+        durationMs: 42000,
+        result: 'api done',
+        createdAt: 1700000000000,
+        updatedAt: 1700000042000,
+      },
+    ] satisfies TimelineItem[]
+    const timeline = renderToString(React.createElement(ChatTimeline, {
+      items,
+      running: false,
+      onResolvePermission: vi.fn(),
+      onOpenFile: vi.fn(),
+    }))
+
+    expect(timeline).toContain('page-worker')
+    expect(timeline).toContain('Generate page')
+    expect(timeline).toContain('Running Read')
+    expect(timeline).toContain('api-worker')
+    expect(timeline).toContain('42s')
+    expect(timeline).toContain('api done')
+  })
+
   it('omits collapsed thinking body text during SSR', () => {
     const items = [{
       type: 'thinking',

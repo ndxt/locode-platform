@@ -31,6 +31,17 @@ Before validating, decide whether the output root is a real local filesystem pat
 node <skill-dir>/scripts/validate_lowcode.mjs <output-root>
 ```
 
+## Parallel Agent Workflow
+
+For full application generation with multiple independent business modules, keep the main agent responsible for coordination:
+
+1. Plan the complete file list, directory ownership, and all cross-file 8-character ids before delegating.
+2. Launch independent Agent calls in the same assistant response when page/API/database/menu work can be split without overlapping files.
+3. Tell each sub-agent exactly which files or directories it owns, which ids it must use, and which files it must not modify.
+4. After sub-agents finish, the main agent must read the generated files, reconcile cross-file references, and run the validation workflow.
+
+Do not delegate overlapping writes to multiple sub-agents. If two definitions share ids or page/API references, assign one agent to own the shared contract or keep that part in the main agent.
+
 ## Hard Rules
 
 - Generate only Markdown definition files under these output roots and file name patterns:

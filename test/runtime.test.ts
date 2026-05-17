@@ -23,6 +23,49 @@ function todoToolCallEvents(turn: number): ModelStreamEvent[] {
   ]
 }
 
+function deferred<T = void>(): {
+  promise: Promise<T>
+  resolve(value: T): void
+  reject(error: unknown): void
+} {
+  let settled = false
+  let resolvePromise!: (value: T) => void
+  let rejectPromise!: (error: unknown) => void
+  const promise = new Promise<T>((resolve, reject) => {
+    resolvePromise = resolve
+    rejectPromise = reject
+  })
+  return {
+    promise,
+    resolve(value: T) {
+      if (settled) return
+      settled = true
+      resolvePromise(value)
+    },
+    reject(error: unknown) {
+      if (settled) return
+      settled = true
+      rejectPromise(error)
+    },
+  }
+}
+
+async function waitFor(predicate: () => boolean, message: string, timeoutMs = 500): Promise<void> {
+  const startedAt = Date.now()
+  while (Date.now() - startedAt < timeoutMs) {
+    if (predicate()) return
+    await new Promise(resolve => setTimeout(resolve, 5))
+  }
+  throw new Error(message)
+}
+
+function waitForAbort(signal: AbortSignal | undefined, label: string): Promise<never> {
+  if (signal?.aborted) return Promise.reject(new Error(`aborted ${label}`))
+  return new Promise((_resolve, reject) => {
+    signal?.addEventListener('abort', () => reject(new Error(`aborted ${label}`)), { once: true })
+  })
+}
+
 describe('ClaudeCodeAgentRuntime', () => {
   it('creates a session, streams tool events, and keeps multi-turn history', async () => {
     const workspace = await createTempWorkspace({ 'note.txt': 'alpha\nbeta\n' })
@@ -594,6 +637,232 @@ describe('ClaudeCodeAgentRuntime', () => {
       expect(events.some(event => event.type === 'subagent_event')).toBe(true)
       expect(events.some(event => event.type === 'subagent_result' && event.result === 'child done')).toBe(true)
       expect(events.at(-1)).toMatchObject({ type: 'result', text: 'parent done', isError: false })
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it('runs consecutive Agent tool calls in parallel and records tool messages in call order', async () => {
+    const workspace = await createTempWorkspace()
+    const firstRelease = deferred()
+    const secondRelease = deferred()
+    const childStarts: string[] = []
+    try {
+      const model = new ScriptedModel(async request => {
+        const lastMessage = request.messages.at(-1)
+        const prompt = typeof lastMessage?.content === 'string' ? lastMessage.content : ''
+        if (request.metadata?.agentType === 'general-purpose') {
+          return (async function* (): AsyncIterable<ModelStreamEvent> {
+            const label = prompt.includes('first') ? 'first' : 'second'
+            childStarts.push(label)
+            await (label === 'first' ? firstRelease.promise : secondRelease.promise)
+            yield { type: 'message_start', messageId: `child_${label}` }
+            yield { type: 'text_delta', text: `${label} done` }
+            yield { type: 'message_stop', stopReason: 'stop' }
+          })()
+        }
+        if (request.messages.some(message => message.role === 'tool')) {
+          return streamEvents([
+            { type: 'message_start', messageId: 'parent_final' },
+            { type: 'text_delta', text: 'parent done' },
+            { type: 'message_stop', stopReason: 'stop' },
+          ])
+        }
+        return streamEvents([
+          { type: 'message_start', messageId: 'parent_tools' },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: 'agent_first',
+            name: 'Agent',
+            inputDelta:
+              '{"subagent_type":"general-purpose","description":"first task","prompt":"do first work"}',
+          },
+          {
+            type: 'tool_use_delta',
+            index: 1,
+            toolUseId: 'agent_second',
+            name: 'Agent',
+            inputDelta:
+              '{"subagent_type":"general-purpose","description":"second task","prompt":"do second work"}',
+          },
+          { type: 'message_stop', stopReason: 'tool_calls' },
+        ])
+      })
+      const runtime = await createClaudeCodeAgentRuntime({
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+          storage: createMemoryStorageAdapter(),
+        },
+      })
+      const session = await runtime.createSession({ cwd: workspace.cwd })
+      const sendPromise = collect(session.send('delegate twice'))
+      let waitError: unknown
+      try {
+        await waitFor(() => childStarts.length === 2, 'second child did not start while first child was still running')
+      } catch (error) {
+        waitError = error
+      } finally {
+        firstRelease.resolve(undefined)
+        secondRelease.resolve(undefined)
+      }
+      const events = await sendPromise
+      if (waitError) throw waitError
+
+      const subagentStartIndexes = events.flatMap((event, index) =>
+        event.type === 'subagent_start' ? [index] : [])
+      const firstSubagentResultIndex = events.findIndex(event => event.type === 'subagent_result')
+      expect(subagentStartIndexes).toHaveLength(2)
+      expect(Math.max(...subagentStartIndexes)).toBeLessThan(firstSubagentResultIndex)
+      expect(events.filter(event => event.type === 'subagent_result')).toHaveLength(2)
+
+      const toolMessages = (await session.getMessages()).filter(message => message.role === 'tool')
+      expect(toolMessages.map(message => message.toolCallId)).toEqual(['agent_first', 'agent_second'])
+      expect(toolMessages.map(message => message.name)).toEqual(['Agent', 'Agent'])
+      expect(events.at(-1)).toMatchObject({ type: 'result', text: 'parent done', isError: false })
+    } finally {
+      firstRelease.resolve(undefined)
+      secondRelease.resolve(undefined)
+      await workspace.cleanup()
+    }
+  })
+
+  it('does not parallelize Agent calls across non-Agent tool calls', async () => {
+    const workspace = await createTempWorkspace({ 'note.txt': 'alpha\n' })
+    try {
+      const model = new ScriptedModel(async request => {
+        const lastMessage = request.messages.at(-1)
+        const prompt = typeof lastMessage?.content === 'string' ? lastMessage.content : ''
+        if (request.metadata?.agentType === 'general-purpose') {
+          return streamEvents([
+            { type: 'message_start', messageId: `child_${prompt.includes('first') ? 'first' : 'second'}` },
+            { type: 'text_delta', text: prompt.includes('first') ? 'first done' : 'second done' },
+            { type: 'message_stop', stopReason: 'stop' },
+          ])
+        }
+        if (request.messages.some(message => message.role === 'tool')) {
+          return streamEvents([
+            { type: 'message_start', messageId: 'parent_final' },
+            { type: 'text_delta', text: 'done' },
+            { type: 'message_stop', stopReason: 'stop' },
+          ])
+        }
+        return streamEvents([
+          { type: 'message_start', messageId: 'parent_tools' },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: 'agent_first',
+            name: 'Agent',
+            inputDelta:
+              '{"subagent_type":"general-purpose","description":"first task","prompt":"do first work"}',
+          },
+          {
+            type: 'tool_use_delta',
+            index: 1,
+            toolUseId: 'read_between',
+            name: 'Read',
+            inputDelta: '{"file_path":"note.txt"}',
+          },
+          {
+            type: 'tool_use_delta',
+            index: 2,
+            toolUseId: 'agent_second',
+            name: 'Agent',
+            inputDelta:
+              '{"subagent_type":"general-purpose","description":"second task","prompt":"do second work"}',
+          },
+          { type: 'message_stop', stopReason: 'tool_calls' },
+        ])
+      })
+      const runtime = await createClaudeCodeAgentRuntime({
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+          storage: createMemoryStorageAdapter(),
+        },
+      })
+      const session = await runtime.createSession({ cwd: workspace.cwd })
+      const events = await collect(session.send('delegate around read'))
+
+      const firstResultIndex = events.findIndex(event => event.type === 'subagent_result')
+      const readIndex = events.findIndex(event => event.type === 'file_read' && event.toolUseId === 'read_between')
+      const secondStartIndex = events.findIndex(event =>
+        event.type === 'subagent_start' && event.parentToolUseId === 'agent_second')
+      expect(firstResultIndex).toBeGreaterThan(-1)
+      expect(readIndex).toBeGreaterThan(firstResultIndex)
+      expect(secondStartIndex).toBeGreaterThan(readIndex)
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it('interrupts parallel Agent calls and marks their results as errors', async () => {
+    const workspace = await createTempWorkspace()
+    const childStarts: string[] = []
+    try {
+      const model = new ScriptedModel(async request => {
+        const lastMessage = request.messages.at(-1)
+        const prompt = typeof lastMessage?.content === 'string' ? lastMessage.content : ''
+        if (request.metadata?.agentType === 'general-purpose') {
+          return (async function* (): AsyncIterable<ModelStreamEvent> {
+            const label = prompt.includes('first') ? 'first' : 'second'
+            childStarts.push(label)
+            yield { type: 'message_start', messageId: `child_${label}` }
+            await waitForAbort(request.signal, label)
+          })()
+        }
+        return streamEvents([
+          { type: 'message_start', messageId: 'parent_tools' },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: 'agent_first',
+            name: 'Agent',
+            inputDelta:
+              '{"subagent_type":"general-purpose","description":"first task","prompt":"do first work"}',
+          },
+          {
+            type: 'tool_use_delta',
+            index: 1,
+            toolUseId: 'agent_second',
+            name: 'Agent',
+            inputDelta:
+              '{"subagent_type":"general-purpose","description":"second task","prompt":"do second work"}',
+          },
+          { type: 'message_stop', stopReason: 'tool_calls' },
+        ])
+      })
+      const runtime = await createClaudeCodeAgentRuntime({
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+          storage: createMemoryStorageAdapter(),
+        },
+      })
+      const session = await runtime.createSession({ cwd: workspace.cwd })
+      const sendPromise = collect(session.send('delegate and stop'))
+      let waitError: unknown
+      try {
+        await waitFor(() => childStarts.length === 2, 'parallel children did not both start before interrupt')
+      } catch (error) {
+        waitError = error
+      }
+      session.interrupt('test interrupt')
+      const events = await sendPromise
+      if (waitError) throw waitError
+
+      const subagentResults = events.filter(event => event.type === 'subagent_result')
+      const agentToolResults = events.filter(event => event.type === 'tool_result' && event.toolName === 'Agent')
+      expect(subagentResults).toHaveLength(2)
+      expect(subagentResults.every(event => event.type === 'subagent_result' && event.isError)).toBe(true)
+      expect(agentToolResults).toHaveLength(2)
+      expect(agentToolResults.every(event => event.type === 'tool_result' && event.isError)).toBe(true)
+      expect(events.at(-1)).toMatchObject({ type: 'result', isError: true, stopReason: 'interrupted' })
     } finally {
       await workspace.cleanup()
     }

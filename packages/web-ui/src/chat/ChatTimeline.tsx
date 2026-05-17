@@ -371,17 +371,18 @@ const TimelineItemView = memo(function TimelineItemView({
       )
     case 'subagent':
       return (
-        <details className={`timeline-card subagent-card ${statusClass(item.status)}`}>
+        <details className={`timeline-card subagent-card ${statusClass(item.status)}`} open={item.status === 'running' || item.status === 'error'}>
           <summary>
-            <TerminalSquare size={15} />
+            {item.status === 'running' ? <Loader2 className="spin" size={15} /> : <TerminalSquare size={15} />}
             {item.agentType}: {item.description}
             <StatusPill status={item.status} />
           </summary>
           <div className="card-grid">
             <span>Events</span><strong>{item.eventCount}</strong>
-            {item.latestEventType && <><span>Latest</span><strong>{item.latestEventType}</strong></>}
+            {item.latestActivity && <><span>Latest</span><strong title={item.latestEventType}>{compactText(item.latestActivity, 120)}</strong></>}
+            {typeof item.durationMs === 'number' && <><span>Elapsed</span><strong>{formatCompletedDuration(item.durationMs)}</strong></>}
           </div>
-          {item.result !== undefined && <pre>{formatUnknown(item.result)}</pre>}
+          {item.result !== undefined && <pre>{compactText(formatUnknown(item.result), 1200)}</pre>}
         </details>
       )
     case 'task':

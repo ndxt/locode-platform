@@ -105,8 +105,62 @@ describe('web chat timeline reducer', () => {
     }, 6)
 
     expect(items.filter(item => item.type === 'file_read')).toHaveLength(1)
-    expect(items.find(item => item.type === 'subagent')).toMatchObject({ status: 'succeeded', eventCount: 1 })
+    expect(items.find(item => item.type === 'subagent')).toMatchObject({
+      status: 'succeeded',
+      eventCount: 1,
+      latestActivity: 'Completed',
+      startedAt: 2,
+      completedAt: 4,
+      durationMs: 2,
+    })
     expect(items.find(item => item.type === 'task')).toMatchObject({ status: 'completed', summary: 'Finished' })
+  })
+
+  it('keeps parallel subagents as separate running cards', () => {
+    let items: TimelineItem[] = []
+    items = reduceTimelineEvent(items, {
+      type: 'subagent_start',
+      agentId: 'agent_a',
+      agentType: 'page-worker',
+      description: 'Generate page',
+      async: false,
+    }, 10)
+    items = reduceTimelineEvent(items, {
+      type: 'subagent_start',
+      agentId: 'agent_b',
+      agentType: 'api-worker',
+      description: 'Generate API',
+      async: false,
+    }, 11)
+    items = reduceTimelineEvent(items, {
+      type: 'subagent_event',
+      agentId: 'agent_a',
+      event: { type: 'tool_use_start', toolUseId: 'read_a', toolName: 'Read', input: {} },
+    }, 12)
+    items = reduceTimelineEvent(items, {
+      type: 'subagent_event',
+      agentId: 'agent_b',
+      event: { type: 'tool_result', toolUseId: 'write_b', toolName: 'Write', result: 'ok' },
+    }, 13)
+    items = reduceTimelineEvent(items, {
+      type: 'subagent_result',
+      agentId: 'agent_a',
+      result: 'page done',
+    }, 20)
+
+    const subagents = items.filter(item => item.type === 'subagent')
+    expect(subagents).toHaveLength(2)
+    expect(subagents.find(item => item.agentId === 'agent_a')).toMatchObject({
+      status: 'succeeded',
+      latestActivity: 'Completed',
+      eventCount: 1,
+      durationMs: 10,
+    })
+    expect(subagents.find(item => item.agentId === 'agent_b')).toMatchObject({
+      status: 'running',
+      latestActivity: 'Write completed',
+      eventCount: 1,
+    })
   })
 
   it('restores user and assistant messages from transcript history', () => {

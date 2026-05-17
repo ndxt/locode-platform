@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { shouldOpenRuntimeEventFile } from '../apps/web/src/WebAppShell.js'
+import { runtimeFileChangeEvents, shouldOpenRuntimeEventFile } from '../apps/web/src/WebAppShell.js'
 import type { AgentStreamEvent } from '../packages/core/src/browser.js'
 
 describe('web app runtime event handling', () => {
@@ -22,5 +22,22 @@ describe('web app runtime event handling', () => {
       mode: 'update',
       structuredPatch: [],
     } satisfies AgentStreamEvent)).toBe(true)
+  })
+
+  it('refreshes but does not auto-open files changed inside subagents', () => {
+    const event = {
+      type: 'subagent_event',
+      agentId: 'agent_1',
+      event: {
+        type: 'file_write_applied',
+        toolUseId: 'write_1',
+        filePath: '/workspace/src/generated.ts',
+        mode: 'create',
+        structuredPatch: [],
+      },
+    } satisfies AgentStreamEvent
+
+    expect(shouldOpenRuntimeEventFile(event)).toBe(false)
+    expect(runtimeFileChangeEvents(event)).toEqual([event.event])
   })
 })

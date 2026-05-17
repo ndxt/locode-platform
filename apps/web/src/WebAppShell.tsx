@@ -103,9 +103,24 @@ const AGENTS_FILE_PATH = '/workspace/.claude/AGENTS.md'
 type RuntimeFileOpenEvent = Extract<AgentStreamEvent, {
   type: 'file_edit_applied' | 'file_write_applied'
 }>
+type RuntimeFileChangeEvent = Extract<AgentStreamEvent, {
+  type: 'file_edit_applied' | 'file_write_applied' | 'file_delete_applied'
+}>
 
 export function shouldOpenRuntimeEventFile(event: AgentStreamEvent): event is RuntimeFileOpenEvent {
   return event.type === 'file_edit_applied' || event.type === 'file_write_applied'
+}
+
+export function runtimeFileChangeEvents(event: AgentStreamEvent): RuntimeFileChangeEvent[] {
+  if (isRuntimeFileChangeEvent(event)) return [event]
+  if (event.type === 'subagent_event') return runtimeFileChangeEvents(event.event)
+  return []
+}
+
+function isRuntimeFileChangeEvent(event: AgentStreamEvent): event is RuntimeFileChangeEvent {
+  return event.type === 'file_edit_applied' ||
+    event.type === 'file_write_applied' ||
+    event.type === 'file_delete_applied'
 }
 
 export function WebAppShell() {
@@ -940,18 +955,18 @@ export function WebAppShell() {
         useAppStore.getState().addRuntimeEvent(event)
         if (event.type === 'permission_request') pauseRunTimer()
         if (event.type === 'permission_resolved') resumeRunTimer()
-        if (shouldOpenRuntimeEventFile(event)) {
+        const fileChangeEvents = runtimeFileChangeEvents(event)
+        if (fileChangeEvents.length > 0) {
           await refreshTree()
-          if (isInstructionsWorkspacePath(event.filePath)) await refreshInstructions(host)
-          if (isSkillWorkspacePath(event.filePath)) await refreshSkillList()
-          await openFile(event.filePath, host, { reload: true, revealInFileTree: true })
-        }
-        if (event.type === 'file_delete_applied') {
-          await refreshTree()
-          removeDeletedTabs(event.filePath, event.isDirectory)
           await refreshMentionSources()
-          if (isInstructionsWorkspacePath(event.filePath)) await refreshInstructions(host)
-          if (isSkillWorkspacePath(event.filePath)) await refreshSkillList()
+          for (const fileEvent of fileChangeEvents) {
+            if (isInstructionsWorkspacePath(fileEvent.filePath)) await refreshInstructions(host)
+            if (isSkillWorkspacePath(fileEvent.filePath)) await refreshSkillList()
+            if (fileEvent.type === 'file_delete_applied') removeDeletedTabs(fileEvent.filePath, fileEvent.isDirectory)
+          }
+          if (shouldOpenRuntimeEventFile(event)) {
+            await openFile(event.filePath, host, { reload: true, revealInFileTree: true })
+          }
         }
       }
     } catch (error) {
