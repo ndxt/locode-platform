@@ -4,6 +4,12 @@ export { createLocalStorageAdapter } from './adapters/storage.js'
 export { createFileSystemAgentProvider } from './providers/fileSystemAgentProvider.js'
 export { createFileSystemSkillProvider } from './providers/fileSystemSkillProvider.js'
 export type { FileSystemSkillProviderOptions } from './providers/fileSystemSkillProvider.js'
+export {
+  extractAttachmentText,
+  inferMimeType as inferAttachmentMimeType,
+  isImageMime as isAttachmentImageMime,
+  nameFromUri as attachmentNameFromUri,
+} from './runtime/attachmentExtractors.js'
 
 export {
   createManualPermissionAdapter,

@@ -88,7 +88,10 @@ export async function createRuntimeHost(options: RuntimeHostOptions = {}): Promi
       lsp: createBrowserLspAdapter({ workspace }),
     },
     services: {
-      createAttachmentService: createIndexedDbAttachmentServiceFactory({ db }),
+      createAttachmentService: createIndexedDbAttachmentServiceFactory({
+        db,
+        serverExtractionEndpoint: '/api/attachments/extract-text',
+      }),
       createMemoryService: createBrowserWorkspaceMemoryServiceFactory(),
       createWebFetchService: createProxyWebFetchServiceFactory(),
     },

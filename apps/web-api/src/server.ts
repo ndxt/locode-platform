@@ -7,6 +7,7 @@ import { cors } from 'hono/cors'
 import TurndownService from 'turndown'
 import {
   createModelAdapter,
+  extractAttachmentText,
   type ModelAdapter,
   type RuntimeMessage,
   type ThinkingRuntimeOptions,
@@ -21,12 +22,13 @@ type ModelStreamEvent = ModelAdapter['stream'] extends (request: never) => Async
 
 const DEFAULT_MAX_CONTENT_BYTES = 10 * 1024 * 1024
 const DEFAULT_MAX_MARKDOWN_CHARS = 100_000
+const DEFAULT_MAX_ATTACHMENT_EXTRACT_BYTES = 50 * 1024 * 1024
 const DEFAULT_TIMEOUT_MS = 60_000
 const MAX_REDIRECTS = 10
 const workspaceRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 const loadedEnvFile = await loadEnvLocal(workspaceRoot)
 
-const app = new Hono()
+export const app = new Hono()
 app.use('*', cors())
 
 app.get('/api/health', context => context.json({ ok: true }))
@@ -105,6 +107,29 @@ app.post('/api/webfetch/apply', async context => {
   }
 })
 
+app.post('/api/attachments/extract-text', async context => {
+  const name = context.req.query('name')?.trim()
+  if (!name) return context.json({ error: 'name is required' }, 400)
+
+  const contentLengthHeader = context.req.header('content-length')
+  const contentLength = contentLengthHeader ? Number(contentLengthHeader) : undefined
+  if (contentLength !== undefined && Number.isFinite(contentLength) && contentLength > DEFAULT_MAX_ATTACHMENT_EXTRACT_BYTES) {
+    return context.json({ error: `Attachment exceeds max extraction bytes (${DEFAULT_MAX_ATTACHMENT_EXTRACT_BYTES}).` }, 413)
+  }
+
+  try {
+    const bytes = Buffer.from(await context.req.arrayBuffer())
+    if (bytes.byteLength > DEFAULT_MAX_ATTACHMENT_EXTRACT_BYTES) {
+      return context.json({ error: `Attachment exceeds max extraction bytes (${DEFAULT_MAX_ATTACHMENT_EXTRACT_BYTES}).` }, 413)
+    }
+    const mimeType = context.req.query('mimeType') || undefined
+    const result = await extractAttachmentText(bytes, name, mimeType)
+    return context.json(result)
+  } catch (error) {
+    return context.json({ text: '', extracted: false, error: errorToMessage(error) }, 500)
+  }
+})
+
 app.get('/api/mcp/resources', context => {
   return context.json({ resources: [] })
 })
@@ -131,10 +156,12 @@ app.post('/api/mcp/skill', async context => {
   }, 404)
 })
 
-const port = numberEnv('WEB_API_PORT') ?? numberEnv('PORT') ?? 8787
-serve({ fetch: app.fetch, port })
-console.log(`claude web api listening on http://127.0.0.1:${port}`)
-console.log(`env file: ${loadedEnvFile ?? 'not found'}`)
+if (isMainModule()) {
+  const port = numberEnv('WEB_API_PORT') ?? numberEnv('PORT') ?? 8787
+  serve({ fetch: app.fetch, port })
+  console.log(`claude web api listening on http://127.0.0.1:${port}`)
+  console.log(`env file: ${loadedEnvFile ?? 'not found'}`)
+}
 
 function resolveModelConfig(providerArg: string | undefined, modelArg: string | undefined) {
   const provider = (providerArg ?? env('AI_PROVIDER', 'openai')).trim()
@@ -549,6 +576,11 @@ function firstCsvValue(value: string | undefined): string | undefined {
 
 function errorToMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+function isMainModule(): boolean {
+  const entry = process.argv[1]
+  return Boolean(entry && resolve(entry) === fileURLToPath(import.meta.url))
 }
 
 async function loadEnvLocal(rootDir: string): Promise<string | undefined> {

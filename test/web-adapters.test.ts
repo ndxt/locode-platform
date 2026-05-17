@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   createClaudeCodeAgentRuntime,
   type ModelAdapter,
@@ -156,9 +156,14 @@ describe('web indexeddb adapters', () => {
 
   it('extracts docx text through the browser attachment service', async () => {
     const db = testDb('docx-attachments')
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockRejectedValue(new Error('docx extraction should not call the server endpoint'))
     try {
       const workspace = createIndexedDbWorkspaceAdapter({ db })
-      const service = await createIndexedDbAttachmentServiceFactory({ db })({
+      const service = await createIndexedDbAttachmentServiceFactory({
+        db,
+        serverExtractionEndpoint: '/api/attachments/extract-text',
+      })({
         sessionId: 's1',
         cwd: workspace.cwd(),
         currentDirectory: workspace.cwd(),
@@ -180,6 +185,7 @@ describe('web indexeddb adapters', () => {
         textExtracted: true,
         textChars: expect.any(Number),
       })
+      expect(fetchMock).not.toHaveBeenCalled()
       await expect(service.readText(prepared.records[0].id))
         .resolves.toMatchObject({
           content: expect.stringContaining('Browser docx extraction works'),
@@ -234,6 +240,139 @@ describe('web indexeddb adapters', () => {
           textPath: 'idb://attachments/att_old_docx/text',
         })
     } finally {
+      fetchMock.mockRestore()
+      await db.delete()
+    }
+  })
+
+  it('extracts doc text through the configured server endpoint', async () => {
+    const db = testDb('doc-attachments')
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockImplementation(async () =>
+        new Response(JSON.stringify({
+          text: 'Legacy doc extraction works',
+          extracted: true,
+        }), {
+          headers: { 'content-type': 'application/json' },
+        }))
+    try {
+      const workspace = createIndexedDbWorkspaceAdapter({ db })
+      const service = await createIndexedDbAttachmentServiceFactory({
+        db,
+        serverExtractionEndpoint: '/api/attachments/extract-text',
+      })({
+        sessionId: 's1',
+        cwd: workspace.cwd(),
+        currentDirectory: workspace.cwd(),
+        workspace,
+      })
+
+      const prepared = await service.prepare('read this document', [{
+        type: 'document',
+        name: 'requirements.doc',
+        mimeType: 'application/msword',
+        data: new Uint8Array([1, 2, 3]),
+      }])
+
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      const [url, init] = fetchMock.mock.calls[0]
+      expect(String(url)).toContain('/api/attachments/extract-text')
+      expect(String(url)).toContain('name=requirements.doc')
+      expect(String(url)).toContain('mimeType=application%2Fmsword')
+      expect(init).toMatchObject({
+        method: 'POST',
+        headers: { 'content-type': 'application/octet-stream' },
+      })
+      expect(prepared.text).toContain('Legacy doc extraction works')
+      expect(prepared.records[0]).toMatchObject({
+        name: 'requirements.doc',
+        textExtracted: true,
+        textChars: expect.any(Number),
+      })
+      await expect(service.readText(prepared.records[0].id))
+        .resolves.toMatchObject({
+          content: 'Legacy doc extraction works',
+          startLine: 1,
+        })
+      await expect(service.search('Legacy')).resolves.toEqual([
+        expect.objectContaining({ index: expect.any(Number) }),
+      ])
+
+      const now = new Date().toISOString()
+      await db.attachments.put({
+        id: 'att_old_doc',
+        sessionId: 's1',
+        hash: 'old-doc-hash',
+        type: 'document',
+        name: 'old-requirements.doc',
+        mimeType: 'application/msword',
+        size: 2,
+        createdAt: now,
+        updatedAt: now,
+        blobPath: 'idb://attachments/att_old_doc/blob',
+        textChars: 0,
+        textExtracted: false,
+        extractionError: 'Text extraction is not available for this file type in the browser adapter.',
+        sessions: ['s1'],
+        summary: 'No extracted text.',
+        bytes: new Blob([new Uint8Array([4, 5])], { type: 'application/msword' }),
+      })
+      fetchMock.mockClear()
+      await expect(service.readText('att_old_doc'))
+        .resolves.toMatchObject({
+          content: 'Legacy doc extraction works',
+          startLine: 1,
+        })
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      await expect(db.attachments.get('att_old_doc'))
+        .resolves.toMatchObject({
+          textExtracted: true,
+          textChars: expect.any(Number),
+          textPath: 'idb://attachments/att_old_doc/text',
+        })
+    } finally {
+      fetchMock.mockRestore()
+      await db.delete()
+    }
+  })
+
+  it('keeps doc extraction errors readable when the server endpoint fails', async () => {
+    const db = testDb('doc-attachment-errors')
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockImplementation(async () =>
+        new Response(JSON.stringify({ error: 'server unavailable' }), {
+          status: 500,
+          statusText: 'Internal Server Error',
+          headers: { 'content-type': 'application/json' },
+        }))
+    try {
+      const workspace = createIndexedDbWorkspaceAdapter({ db })
+      const service = await createIndexedDbAttachmentServiceFactory({
+        db,
+        serverExtractionEndpoint: '/api/attachments/extract-text',
+      })({
+        sessionId: 's1',
+        cwd: workspace.cwd(),
+        currentDirectory: workspace.cwd(),
+        workspace,
+      })
+
+      const prepared = await service.prepare('read this document', [{
+        type: 'document',
+        name: 'broken.doc',
+        mimeType: 'application/msword',
+        data: new Uint8Array([1, 2, 3]),
+      }])
+
+      expect(prepared.records[0]).toMatchObject({
+        textExtracted: false,
+        extractionError: 'Server text extraction failed (500): server unavailable',
+      })
+      expect(prepared.text).toContain('Server text extraction failed (500): server unavailable')
+      await expect(service.readText(prepared.records[0].id))
+        .resolves.toMatchObject({ content: '' })
+    } finally {
+      fetchMock.mockRestore()
       await db.delete()
     }
   })

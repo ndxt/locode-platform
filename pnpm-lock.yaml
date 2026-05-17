@@ -138,6 +138,9 @@ importers:
       turndown:
         specifier: ^7.2.4
         version: 7.2.4
+      word-extractor:
+        specifier: ^1.0.4
+        version: 1.0.4
 
   packages/core:
     dependencies:

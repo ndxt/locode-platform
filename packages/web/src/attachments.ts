@@ -26,6 +26,7 @@ export interface IndexedDbAttachmentServiceOptions {
   maxModelCharsPerAttachment?: number
   maxModelCharsTotal?: number
   inlineImageMaxBytes?: number
+  serverExtractionEndpoint?: string | false
 }
 
 export function createIndexedDbAttachmentServiceFactory(
@@ -76,6 +77,7 @@ class IndexedDbAttachmentService implements RuntimeAttachmentService {
         input.options?.maxModelCharsPerAttachment ?? DEFAULT_MAX_MODEL_CHARS_PER_ATTACHMENT,
       maxModelCharsTotal: input.options?.maxModelCharsTotal ?? DEFAULT_MAX_MODEL_CHARS_TOTAL,
       inlineImageMaxBytes: input.options?.inlineImageMaxBytes ?? DEFAULT_INLINE_IMAGE_MAX_BYTES,
+      serverExtractionEndpoint: input.options?.serverExtractionEndpoint ?? false,
     }
   }
 
@@ -113,7 +115,7 @@ class IndexedDbAttachmentService implements RuntimeAttachmentService {
           }
         : isExtractedTextAttachment
           ? decodeTextAttachment(bytes)
-          : await extractAttachmentText(bytes, name, mimeType)
+          : await this.extractAttachmentText(bytes, name, mimeType)
 
       const record = await this.writeRecord({
         attachment,
@@ -312,12 +314,21 @@ class IndexedDbAttachmentService implements RuntimeAttachmentService {
   }
 
   private async ensureTextExtracted(record: WebAttachmentRecord): Promise<WebAttachmentRecord> {
-    if (record.textExtracted || record.text || !record.bytes || !canExtractAttachmentText(record.name, record.mimeType)) {
+    if (
+      record.textExtracted ||
+      record.text ||
+      !record.bytes ||
+      !canExtractAttachmentText(
+        record.name,
+        record.mimeType,
+        hasServerExtractionEndpoint(this.options.serverExtractionEndpoint),
+      )
+    ) {
       return record
     }
     const mimeType = record.mimeType ?? inferMimeType(record.name, record.type)
     const bytes = new Uint8Array(await record.bytes.arrayBuffer())
-    const processed = await extractAttachmentText(bytes, record.name, mimeType)
+    const processed = await this.extractAttachmentText(bytes, record.name, mimeType)
     if (!processed.extracted && processed.error === record.extractionError) return record
 
     const updated: WebAttachmentRecord = {
@@ -334,6 +345,14 @@ class IndexedDbAttachmentService implements RuntimeAttachmentService {
     await this.db.attachments.put(updated)
     return updated
   }
+
+  private async extractAttachmentText(
+    bytes: Uint8Array,
+    name: string,
+    mimeType: string,
+  ): Promise<{ text: string; extracted: boolean; error?: string }> {
+    return extractAttachmentText(bytes, name, mimeType, this.options.serverExtractionEndpoint)
+  }
 }
 
 function stripRecord(record: WebAttachmentRecord): AttachmentRecord {
@@ -345,6 +364,7 @@ async function extractAttachmentText(
   bytes: Uint8Array,
   name: string,
   mimeType: string,
+  serverExtractionEndpoint: string | false,
 ): Promise<{ text: string; extracted: boolean; error?: string }> {
   if (isTextMime(mimeType) || isTextExtension(name)) {
     return decodeTextAttachment(bytes)
@@ -371,10 +391,83 @@ async function extractAttachmentText(
       }
     }
   }
+  if (isDoc(name, mimeType)) {
+    if (hasServerExtractionEndpoint(serverExtractionEndpoint)) {
+      return extractAttachmentTextFromServer(bytes, name, mimeType, serverExtractionEndpoint)
+    }
+    return {
+      text: '',
+      extracted: false,
+      error: 'Text extraction for .doc attachments requires the web-api extraction endpoint.',
+    }
+  }
   if (isImageMime(mimeType)) {
     return { text: '', extracted: false, error: 'Images are attached as inline content, not extracted text.' }
   }
   return { text: '', extracted: false, error: 'Text extraction is not available for this file type in the browser adapter.' }
+}
+
+async function extractAttachmentTextFromServer(
+  bytes: Uint8Array,
+  name: string,
+  mimeType: string,
+  endpoint: string,
+): Promise<{ text: string; extracted: boolean; error?: string }> {
+  try {
+    const response = await fetch(buildServerExtractionUrl(endpoint, name, mimeType), {
+      method: 'POST',
+      headers: { 'content-type': 'application/octet-stream' },
+      body: bytesToArrayBuffer(bytes),
+    })
+    const payload = await readExtractionResponse(response)
+    if (!response.ok) {
+      const message = payload.error || response.statusText || `HTTP ${response.status}`
+      return {
+        text: '',
+        extracted: false,
+        error: `Server text extraction failed (${response.status}): ${message}`,
+      }
+    }
+    return {
+      text: payload.text.replace(/\r\n/g, '\n'),
+      extracted: payload.extracted,
+      error: payload.error,
+    }
+  } catch (error) {
+    return {
+      text: '',
+      extracted: false,
+      error: `Server text extraction failed: ${error instanceof Error ? error.message : String(error)}`,
+    }
+  }
+}
+
+async function readExtractionResponse(
+  response: Response,
+): Promise<{ text: string; extracted: boolean; error?: string }> {
+  const contentType = response.headers.get('content-type') ?? ''
+  if (!contentType.includes('application/json')) {
+    return { text: '', extracted: false, error: await response.text() }
+  }
+  const payload = await response.json() as unknown
+  if (!payload || typeof payload !== 'object') {
+    return { text: '', extracted: false, error: 'Server text extraction returned an invalid response.' }
+  }
+  const record = payload as Record<string, unknown>
+  const text = typeof record.text === 'string' ? record.text : ''
+  const extracted = typeof record.extracted === 'boolean'
+    ? record.extracted
+    : text.trim().length > 0
+  const error = typeof record.error === 'string' ? record.error : undefined
+  return { text, extracted, error }
+}
+
+function buildServerExtractionUrl(endpoint: string, name: string, mimeType: string): string {
+  const base = typeof window === 'undefined' ? 'http://localhost/' : window.location.href
+  const url = new URL(endpoint, base)
+  url.searchParams.set('name', name)
+  if (mimeType) url.searchParams.set('mimeType', mimeType)
+  return url.toString()
 }
 
 function decodeTextAttachment(bytes: Uint8Array): { text: string; extracted: boolean; error?: string } {
@@ -464,14 +557,29 @@ function isImageMime(mimeType: string): boolean {
   return mimeType.startsWith('image/')
 }
 
-function canExtractAttachmentText(name: string, mimeType: string | undefined): boolean {
+function canExtractAttachmentText(
+  name: string,
+  mimeType: string | undefined,
+  serverExtractionEnabled: boolean,
+): boolean {
   const normalizedMimeType = mimeType ?? ''
-  return isTextMime(normalizedMimeType) || isTextExtension(name) || isDocx(name, normalizedMimeType)
+  return isTextMime(normalizedMimeType) ||
+    isTextExtension(name) ||
+    isDocx(name, normalizedMimeType) ||
+    (serverExtractionEnabled && isDoc(name, normalizedMimeType))
 }
 
 function isDocx(name: string, mimeType: string): boolean {
   return extension(name) === '.docx' ||
     mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+}
+
+function isDoc(name: string, mimeType: string): boolean {
+  return extension(name) === '.doc' || mimeType === 'application/msword'
+}
+
+function hasServerExtractionEndpoint(endpoint: string | false): endpoint is string {
+  return typeof endpoint === 'string' && endpoint.trim().length > 0
 }
 
 function isTextExtension(name: string): boolean {
