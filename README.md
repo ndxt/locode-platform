@@ -45,6 +45,7 @@ Node 专用能力也可以显式从 `@local/claude-code-agent-runtime/node` 导�
 
 - `ToolRegistry`、`RuntimeTool`、`ToolExecutionContext`、`ToolServices` 和 `createToolPool` 用于宿主插入或替换工具装配逻辑。它们是公开的 advanced API，但比基础 runtime/adapters 更靠近内部执行协议；升级时宿主需要关注 changelog。
 - `RuntimeServiceFactories`、`RuntimeAttachmentService`、`RuntimeMemoryService` 和 `RuntimeWebFetchService` 用于替换附件、memory、WebFetch 实现。浏览器宿主可以用这些接口接入自己的服务，但本库不会在浏览器入口内置 OPFS/IndexedDB/远程 workspace 实现。
+- `createSkillToolDefinitionFromManifest`、`SKILL_TOOL_MANIFEST_SCHEMA`、`skillToolRuntimeName` 和 `SkillToolDefinition` 系列类型用于 Skill provider 解析声明式 Skill 工具。它们从 `./browser`、`./core` 和 `./node` 显式导出，可在 Node 或浏览器宿主中复用。
 - 未从 `./browser` / `./core` / `./node` 显式导出的源码文件都视为内部实现，不应直接 import。
 
 ### 可选 Node 能力依赖
@@ -105,6 +106,7 @@ Node 专用能力也可以显式从 `@local/claude-code-agent-runtime/node` 导�
 - 默认 browser-safe 工具：`Read`、`Edit`、`Write`、`Glob`、`Grep`、`TodoWrite`、`Agent`。
 - 计划模式默认启用时还会注册：`EnterPlanMode`、`ExitPlanMode`，并支持聊天输入 `/plan`、`/plan <prompt>`、`/plan off`。
 - `Skill` 只有配置 `adapters.skills` 才注册。
+- 目录型 Skill 声明的 `tools/*.tool.json` 不会在会话启动时暴露；模型先成功加载对应 Skill 后，这些声明式工具才会加入后续模型回合。
 - `ListMcpResources` / `ReadMcpResource` 只有配置 `adapters.mcp` 才注册。
 - `LSP` 只有配置 `adapters.lsp` 才注册。
 - `ListAttachments` / `ReadAttachment` / `SearchAttachments` 只有 `attachments.enabled=true` 且提供附件 service 才注册。
@@ -526,7 +528,49 @@ MVP 中暂不启用：
 .claude/skills/*/SKILL.md
 ```
 
-两类 provider 都支持简单 frontmatter，可填写 `name`、`description`、`tools`、`model`、`context` 和 `agent` 等字段。
+两类 provider 都支持简单 frontmatter，可填写 `name`、`description`、`allowed-tools`、`model`、`context` 和 `agent` 等字段。
+
+### 声明式 Skill 工具
+
+目录型 Skills 还可以声明小型 browser-safe 工具，适合 ID 生成、UUID、稳定哈希和字符串命名转换等不需要 IO、网络、DOM 或第三方包导入的能力。只有 `.claude/skills/<skill-name>/SKILL.md` 这种目录型 Skill 支持声明式工具；平铺的 `.claude/skills/<skill>.md` 在 v1 中不支持。
+
+```text
+.claude/skills/<skill-name>/
+  SKILL.md
+  tools/
+    <tool-name>.tool.json
+```
+
+每个 `tools/*.tool.json` 使用固定 manifest：
+
+```json
+{
+  "schema": "claude-web-skill-tool/v1",
+  "name": "generate_locode_id",
+  "description": "Generate an 8-character lowercase alphanumeric Locode id.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "runner": {
+    "kind": "randomId",
+    "length": 8,
+    "alphabet": "lowernum"
+  }
+}
+```
+
+`name` 必须匹配 `^[A-Za-z][A-Za-z0-9_-]{0,63}$`。运行时工具名为 `skill_<skill-name>_<name>`，例如 `skill_locode_generate_locode_id`，最终长度不能超过 64 个字符。Skill 工具不是 `SKILL.md` frontmatter 的 `tools` 字段，而是由 provider 读取 manifest 后写入 `SkillDefinition.tools`。
+
+内置 runner：
+
+- `randomId`：返回 `{ id: string }`；支持 `length` 1 到 128，以及 `alphabet`。内置 alphabet 名称为 `lowernum`、`hex`、`alpha`、`alnum`，也可以传自定义字符集。
+- `uuidV4`：返回 `{ uuid: string }`。
+- `hashId`：读取输入对象里的字符串字段 `value`，用 SHA-256 生成稳定哈希并返回 `{ id: string }`；支持 `length` 1 到 128。
+- `stringTransform`：读取输入对象里的字符串字段 `value` 并返回 `{ result: string }`；`transform` 支持 `camel`、`pascal`、`snake`、`kebab`、`upper`、`lower`。
+
+声明式工具的激活是按会话延迟发生的：模型第一次调用 `Skill` 并成功加载拥有者 Skill 后，运行时才刷新工具池，把这些工具提供给后续模型回合。无效 manifest 会被跳过，错误记录在 `metadata.skillToolErrors`；Web Skill 侧栏会把这些错误显示为 `tool error` badge，Skill 本身仍可加载。
 
 ## MVP 边界
 
