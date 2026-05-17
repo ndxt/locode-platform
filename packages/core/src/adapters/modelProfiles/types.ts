@@ -4,6 +4,25 @@ export type ReasoningReplayMode = 'never' | 'always' | 'assistant_tool_calls'
 
 export type ProviderWebSearchMode = 'chat_enable_search' | 'responses_web_search'
 
+export type ProviderChatThinkingMode = 'enable_thinking' | 'deepseek_thinking'
+export type ProviderResponsesThinkingMode = 'reasoning_effort'
+
+export interface ProviderChatThinkingConfig {
+  mode: ProviderChatThinkingMode
+  modelPatterns?: RegExp[]
+  baseURLPatterns?: RegExp[]
+  supportsBudget?: boolean
+  maxBudgetTokens?: number
+  effortLevels?: readonly string[]
+}
+
+export interface ProviderResponsesThinkingConfig {
+  mode: ProviderResponsesThinkingMode
+  modelPatterns?: RegExp[]
+  baseURLPatterns?: RegExp[]
+  effortLevels?: readonly string[]
+}
+
 export interface ModelProviderProfile {
   id: string
   match?: {
@@ -27,6 +46,10 @@ export interface ModelProviderProfile {
     chatEnableSearchModelPatterns?: RegExp[]
     responsesWebSearchModelPatterns?: RegExp[]
     autoBaseURLPatterns?: RegExp[]
+  }
+  thinking?: {
+    chat?: ProviderChatThinkingConfig[]
+    responses?: ProviderResponsesThinkingConfig[]
   }
 }
 

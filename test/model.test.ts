@@ -738,6 +738,48 @@ describe('OpenAI-compatible model adapter', () => {
     vi.unstubAllGlobals()
   })
 
+  it('injects Qwen Chat Completions thinking budget only on supported profiles', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder()
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n'))
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+        controller.close()
+      },
+    })
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const adapter = createOpenAICompatibleModelAdapter({
+      provider: 'qwen',
+      baseURL: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+      model: 'qwen3.5-plus',
+      webSearch: { enabled: true, mode: 'auto' },
+    })
+    for await (const _event of adapter.stream({
+      system: 'system',
+      messages: [],
+      tools: [],
+      thinking: {
+        mode: 'provider-blocks',
+        enabled: true,
+        type: 'enabled',
+        budgetTokens: 1024,
+      },
+    })) {
+      // drain stream
+    }
+
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))
+    expect(requestBody).toMatchObject({
+      enable_search: true,
+      enable_thinking: true,
+      thinking_budget: 1024,
+    })
+
+    vi.unstubAllGlobals()
+  })
+
   it('enables DeepSeek V4 web search only for DashScope-compatible auto mode', async () => {
     const responseBody = () => new ReadableStream<Uint8Array>({
       start(controller) {
@@ -777,6 +819,171 @@ describe('OpenAI-compatible model adapter', () => {
     const dashscopeBody = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body))
     expect(officialBody).not.toHaveProperty('enable_search')
     expect(dashscopeBody).toMatchObject({ enable_search: true })
+
+    vi.unstubAllGlobals()
+  })
+
+  it('uses Qwen Responses reasoning.effort and does not send thinking_budget', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder()
+        controller.enqueue(encoder.encode('data: {"type":"response.completed","response":{"status":"completed"}}\n\n'))
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+        controller.close()
+      },
+    })
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const adapter = createOpenAICompatibleModelAdapter({
+      provider: 'qwen',
+      baseURL: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+      model: 'qwen3.6-plus',
+      webSearch: { enabled: true, mode: 'auto' },
+    })
+    for await (const _event of adapter.stream({
+      system: 'system',
+      messages: [],
+      tools: [],
+      thinking: {
+        mode: 'provider-blocks',
+        enabled: true,
+        budgetTokens: 1024,
+        effort: 'max',
+      },
+    })) {
+      // drain stream
+    }
+
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))
+    expect(requestBody).toMatchObject({
+      reasoning: { effort: 'high' },
+    })
+    expect(requestBody).not.toHaveProperty('enable_thinking')
+    expect(requestBody).not.toHaveProperty('thinking_budget')
+
+    vi.unstubAllGlobals()
+  })
+
+  it('maps DeepSeek V4 official OpenAI-compatible thinking controls', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder()
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n'))
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+        controller.close()
+      },
+    })
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const adapter = createOpenAICompatibleModelAdapter({
+      provider: 'deepseek',
+      baseURL: 'https://api.deepseek.com',
+      model: 'deepseek-v4-pro',
+    })
+    for await (const _event of adapter.stream({
+      system: 'system',
+      messages: [],
+      tools: [],
+      thinking: {
+        mode: 'provider-blocks',
+        enabled: true,
+        effort: 'max',
+      },
+    })) {
+      // drain stream
+    }
+
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))
+    expect(requestBody).toMatchObject({
+      thinking: { type: 'enabled' },
+      reasoning_effort: 'max',
+    })
+    expect(requestBody).not.toHaveProperty('enable_thinking')
+    expect(requestBody).not.toHaveProperty('thinking_budget')
+
+    vi.unstubAllGlobals()
+  })
+
+  it('maps OpenCode-hosted DeepSeek V4 thinking controls without web search params', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder()
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n'))
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+        controller.close()
+      },
+    })
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const adapter = createOpenAICompatibleModelAdapter({
+      provider: 'opencode',
+      baseURL: 'https://opencode.ai/zen/go/v1',
+      model: 'deepseek-v4-flash',
+    })
+    for await (const _event of adapter.stream({
+      system: 'system',
+      messages: [],
+      tools: [],
+      thinking: {
+        mode: 'provider-blocks',
+        enabled: true,
+        effort: 'low',
+      },
+    })) {
+      // drain stream
+    }
+
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))
+    expect(requestBody).toMatchObject({
+      thinking: { type: 'enabled' },
+      reasoning_effort: 'high',
+    })
+    expect(requestBody).not.toHaveProperty('enable_search')
+    expect(requestBody).not.toHaveProperty('thinking_budget')
+
+    vi.unstubAllGlobals()
+  })
+
+  it('does not inject provider-native thinking controls for generic OpenAI-compatible models', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder()
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n'))
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+        controller.close()
+      },
+    })
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const adapter = createOpenAICompatibleModelAdapter({
+      provider: 'openai',
+      baseURL: 'https://api.openai.com/v1',
+      model: 'gpt-4.1-mini',
+    })
+    for await (const _event of adapter.stream({
+      system: 'system',
+      messages: [],
+      tools: [],
+      thinking: {
+        mode: 'provider-blocks',
+        enabled: true,
+        budgetTokens: 1024,
+        effort: 'high',
+      },
+    })) {
+      // drain stream
+    }
+
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))
+    expect(requestBody).not.toHaveProperty('enable_thinking')
+    expect(requestBody).not.toHaveProperty('thinking_budget')
+    expect(requestBody).not.toHaveProperty('thinking')
+    expect(requestBody).not.toHaveProperty('reasoning_effort')
+    expect(requestBody).not.toHaveProperty('reasoning')
 
     vi.unstubAllGlobals()
   })
@@ -1101,6 +1308,89 @@ describe('Anthropic-compatible model adapter', () => {
     expect(events.some(event => event.type === 'web_search_start' && event.query === 'today nba scores')).toBe(true)
     expect(events.some(event => event.type === 'web_search_progress' && event.resultCount === 1)).toBe(true)
     expect(events.some(event => event.type === 'web_search_end' && event.sources?.[0]?.url === 'https://example.test/nba')).toBe(true)
+
+    vi.unstubAllGlobals()
+  })
+
+  it('sends Anthropic effort as output_config with the effort beta header', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder()
+        for (const frame of [
+          { type: 'message_start', message: { id: 'msg_1' } },
+          { type: 'message_delta', delta: { stop_reason: 'end_turn' } },
+          { type: 'message_stop' },
+        ]) {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(frame)}\n\n`))
+        }
+        controller.close()
+      },
+    })
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const adapter = createAnthropicCompatibleModelAdapter({
+      provider: 'anthropic',
+      baseURL: 'https://api.anthropic.com',
+      model: 'claude-sonnet-4-6',
+      anthropicBeta: 'existing-beta',
+    })
+    for await (const _event of adapter.stream({
+      system: 'system',
+      messages: [],
+      tools: [],
+      thinking: { mode: 'provider-blocks', effort: 'max' },
+    })) {
+      // drain stream
+    }
+
+    const request = fetchMock.mock.calls[0]?.[1]
+    const requestBody = JSON.parse(String(request?.body))
+    expect(requestBody.output_config).toEqual({ effort: 'high' })
+    expect((request?.headers as Record<string, string>)['anthropic-beta']).toBe('existing-beta,effort-2025-11-24')
+
+    vi.unstubAllGlobals()
+  })
+
+  it('sends explicit Anthropic thinking budget when configured', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder()
+        for (const frame of [
+          { type: 'message_start', message: { id: 'msg_1' } },
+          { type: 'message_delta', delta: { stop_reason: 'end_turn' } },
+          { type: 'message_stop' },
+        ]) {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(frame)}\n\n`))
+        }
+        controller.close()
+      },
+    })
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const adapter = createAnthropicCompatibleModelAdapter({
+      provider: 'anthropic',
+      baseURL: 'https://api.anthropic.com',
+      model: 'claude-sonnet-4-20250514',
+      maxTokens: 4096,
+    })
+    for await (const _event of adapter.stream({
+      system: 'system',
+      messages: [],
+      tools: [],
+      thinking: {
+        mode: 'provider-blocks',
+        enabled: true,
+        type: 'enabled',
+        budgetTokens: 5000,
+      },
+    })) {
+      // drain stream
+    }
+
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))
+    expect(requestBody.thinking).toEqual({ type: 'enabled', budget_tokens: 4095 })
 
     vi.unstubAllGlobals()
   })

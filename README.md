@@ -288,6 +288,9 @@ ANTHROPIC_API_FORMAT=anthropic
 ANTHROPIC_BASE_URL=https://api.anthropic.com
 ANTHROPIC_API_KEY=replace-me
 ANTHROPIC_BLOCK_MODEL=claude-sonnet-4-20250514
+# Provider-native thinking controls.
+# MODEL_THINKING_EFFORT=medium
+# MAX_THINKING_TOKENS=4096
 
 AGENT_CWD=C:\path\to\workspace
 AGENT_MAX_TURNS=80
@@ -347,6 +350,8 @@ pnpm run example:basic
 `OPENAI_BASE_URL` 默认值为 `https://api.openai.com/v1`。必须提供供应商专用模型或 `OPENAI_MODEL`。对于不需要认证的本地供应商，可以省略 API key。
 
 供应商默认使用 OpenAI-compatible wire format。若要接入 Anthropic Messages API 或 Anthropic-compatible 网关，设置 `<PROVIDER>_API_FORMAT=anthropic` 或 `MODEL_API_FORMAT=anthropic`。Anthropic 格式下默认 base URL 为 `https://api.anthropic.com`，API key 会从 `<PROVIDER>_API_KEY` 或 `ANTHROPIC_API_KEY` 读取。
+
+Provider-native thinking 可通过 `MODEL_THINKING=auto|enabled|off`、`MODEL_THINKING_EFFORT=low|medium|high|max` 和 `<PROVIDER>_*` 前缀变量控制；`CLAUDE_CODE_EFFORT_LEVEL` 作为兼容别名也会被读取。Anthropic 格式发送 `output_config.effort`，并自动附加 `effort-2025-11-24` beta header；`max` 在非 Opus 4.6/4.7 模型上会降级为 `high`。OpenAI-compatible 格式按 profile 分流：Qwen Chat/DashScope 发送 `enable_thinking` 和可选 `thinking_budget`，Qwen Responses 发送 `reasoning.effort`，DeepSeek V4 官方 OpenAI 格式发送 `thinking.type` 和 `reasoning_effort`。`MAX_THINKING_TOKENS`、`MODEL_MAX_THINKING_TOKENS` 或 `<PROVIDER>_MAX_THINKING_TOKENS` 只会在支持显式 budget 的路径上作为 thinking token 上限；值为 `0` 表示禁用 provider thinking。
 
 基础示例会在每次请求中发送模型输出 token 上限。如果未设置供应商专用值，则默认使用 `8192`。可通过 `<PROVIDER>_MAX_TOKENS`、`OPENAI_MAX_TOKENS` 或 `MODEL_MAX_TOKENS` 覆盖；如果你的 OpenAI 兼容供应商要求使用 `max_completion_tokens` 而不是 `max_tokens`，请设置 `MODEL_MAX_TOKENS_FIELD=max_completion_tokens`。
 

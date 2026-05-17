@@ -54,6 +54,16 @@ export function mergeProfiles(
         override.webSearch?.autoBaseURLPatterns ??
         base.webSearch?.autoBaseURLPatterns,
     },
+    thinking: {
+      ...(base.thinking ?? {}),
+      ...(override.thinking ?? {}),
+      chat:
+        override.thinking?.chat ??
+        base.thinking?.chat,
+      responses:
+        override.thinking?.responses ??
+        base.thinking?.responses,
+    },
   }
 }
 

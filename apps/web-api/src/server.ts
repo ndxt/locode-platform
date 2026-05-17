@@ -9,6 +9,7 @@ import {
   createModelAdapter,
   type ModelAdapter,
   type RuntimeMessage,
+  type ThinkingRuntimeOptions,
   type WebFetchResult,
 } from '@local/claude-code-agent-runtime/node'
 import { resolveModelOptions } from './modelOptions.js'
@@ -51,6 +52,7 @@ app.post('/api/model/stream', async context => {
         const request: ModelRequest = {
           ...body.request,
           model: body.request.model ?? config.model,
+          thinking: mergeThinkingConfig(config.thinking, body.request.thinking),
           metadata: {
             ...(body.request.metadata ?? {}),
             provider: config.provider,
@@ -162,6 +164,7 @@ function resolveModelConfig(providerArg: string | undefined, modelArg: string | 
       : [`${prefix}_API_KEY`, 'OPENAI_API_KEY'],
   )?.value
   const webSearch = resolveWebSearchConfig(prefix)
+  const thinking = resolveThinkingConfig(prefix)
   return {
     apiFormat,
     provider,
@@ -173,7 +176,26 @@ function resolveModelConfig(providerArg: string | undefined, modelArg: string | 
       optionalIntegerEnv('MODEL_MAX_TOKENS'),
     maxTokensField: parseMaxTokensField(optionalEnv('MODEL_MAX_TOKENS_FIELD')),
     webSearch,
+    thinking,
   }
+}
+
+function mergeThinkingConfig(
+  configured: ThinkingRuntimeOptions | undefined,
+  request: ThinkingRuntimeOptions | undefined,
+): ThinkingRuntimeOptions | undefined {
+  if (!configured) return request
+  if (!request) return configured
+  return hasThinkingRequestControl(request)
+    ? { ...configured, ...request }
+    : { ...request, ...configured }
+}
+
+function hasThinkingRequestControl(value: ThinkingRuntimeOptions): boolean {
+  return value.enabled !== undefined ||
+    value.type !== undefined ||
+    value.budgetTokens !== undefined ||
+    value.effort !== undefined
 }
 
 async function fetchWebContent(url: string): Promise<WebFetchResult> {
@@ -355,6 +377,16 @@ function optionalIntegerEnv(name: string): number | undefined {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined
 }
 
+function optionalNonNegativeIntegerEnv(name: string): number | undefined {
+  const value = optionalEnv(name)
+  if (!value) return undefined
+  const parsed = Number(value)
+  if (!Number.isInteger(parsed) || parsed < 0) {
+    throw new Error(`${name} must be a non-negative integer.`)
+  }
+  return parsed
+}
+
 function numberEnv(name: string): number | undefined {
   return optionalIntegerEnv(name)
 }
@@ -398,6 +430,72 @@ function resolveWebSearchConfig(prefix: string):
     ...(forcedSearch !== undefined ? { forcedSearch } : {}),
     ...(searchOptions ? { searchOptions } : {}),
   }
+}
+
+function resolveThinkingConfig(prefix: string): ThinkingRuntimeOptions | undefined {
+  const modeConfig = parseThinkingConfigValue(
+    optionalEnv(`${prefix}_THINKING`) ?? optionalEnv('MODEL_THINKING'),
+  )
+  const effort = parseThinkingEffort(
+    optionalEnv(`${prefix}_THINKING_EFFORT`) ??
+      optionalEnv('MODEL_THINKING_EFFORT') ??
+      optionalEnv('CLAUDE_CODE_EFFORT_LEVEL'),
+  )
+  const budgetTokens =
+    optionalNonNegativeIntegerEnv(`${prefix}_MAX_THINKING_TOKENS`) ??
+    optionalNonNegativeIntegerEnv(`${prefix}_THINKING_BUDGET_TOKENS`) ??
+    optionalNonNegativeIntegerEnv('MODEL_MAX_THINKING_TOKENS') ??
+    optionalNonNegativeIntegerEnv('MODEL_THINKING_BUDGET_TOKENS') ??
+    optionalNonNegativeIntegerEnv('MAX_THINKING_TOKENS')
+  const config: ThinkingRuntimeOptions = { ...modeConfig }
+  if (effort) config.effort = effort
+  if (budgetTokens !== undefined) {
+    if (budgetTokens === 0) {
+      config.mode = 'none'
+      config.enabled = false
+      config.type = 'disabled'
+    } else {
+      config.mode ??= 'provider-blocks'
+      config.enabled = true
+      config.type = 'enabled'
+      config.budgetTokens = budgetTokens
+    }
+  }
+  return Object.keys(config).length > 0 ? config : undefined
+}
+
+function parseThinkingConfigValue(value: string | undefined): ThinkingRuntimeOptions {
+  if (!value) return {}
+  const normalized = value.trim().toLowerCase()
+  if (normalized === '0' || normalized === 'false' || normalized === 'no' ||
+    normalized === 'off' || normalized === 'none' || normalized === 'disabled') {
+    return { mode: 'none', enabled: false, type: 'disabled' }
+  }
+  if (normalized === 'status') return { mode: 'status' }
+  if (normalized === '1' || normalized === 'true' || normalized === 'yes' ||
+    normalized === 'on' || normalized === 'provider-blocks' || normalized === 'blocks') {
+    return { mode: 'provider-blocks' }
+  }
+  if (normalized === 'auto') {
+    return { mode: 'provider-blocks', enabled: true }
+  }
+  if (normalized === 'adaptive') {
+    return { mode: 'provider-blocks', enabled: true, type: 'adaptive' }
+  }
+  if (normalized === 'enabled' || normalized === 'budget') {
+    return { mode: 'provider-blocks', enabled: true, type: 'enabled' }
+  }
+  throw new Error('MODEL_THINKING must be off, status, provider-blocks, auto, adaptive, or enabled.')
+}
+
+function parseThinkingEffort(value: string | undefined): ThinkingRuntimeOptions['effort'] | undefined {
+  if (!value) return undefined
+  const normalized = value.trim().toLowerCase()
+  if (normalized === 'unset' || normalized === 'auto' || isOffValue(normalized)) return undefined
+  if (normalized === 'low' || normalized === 'medium' || normalized === 'high' || normalized === 'max') {
+    return normalized
+  }
+  throw new Error('MODEL_THINKING_EFFORT must be low, medium, high, max, auto, or off.')
 }
 
 function parseWebSearchMode(value: string): 'auto' | 'chat_enable_search' | 'responses_web_search' | undefined {

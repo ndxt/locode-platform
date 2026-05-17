@@ -23,6 +23,7 @@ export interface ExampleProviderConfig {
   maxTokens?: number
   maxTokensField?: 'max_tokens' | 'max_completion_tokens'
   webSearch?: ExampleWebSearchConfig
+  thinking?: ExampleThinkingConfig
   logModelStreamRaw: boolean
   allowAllPermissions: boolean
   debugModelStream: boolean
@@ -31,12 +32,23 @@ export interface ExampleProviderConfig {
 
 export type ExampleWebSearchMode = 'auto' | 'chat_enable_search' | 'responses_web_search'
 export type ExampleModelApiFormat = 'openai' | 'anthropic'
+export type ExampleThinkingEffort = 'low' | 'medium' | 'high' | 'max'
+export type ExampleThinkingMode = 'none' | 'status' | 'provider-blocks'
+export type ExampleThinkingRequestType = 'adaptive' | 'enabled' | 'disabled'
 
 export interface ExampleWebSearchConfig {
   enabled: boolean
   mode?: ExampleWebSearchMode
   forcedSearch?: boolean
   searchOptions?: Record<string, unknown>
+}
+
+export interface ExampleThinkingConfig {
+  mode?: ExampleThinkingMode
+  enabled?: boolean
+  type?: ExampleThinkingRequestType
+  budgetTokens?: number
+  effort?: ExampleThinkingEffort
 }
 
 const DEFAULT_EXAMPLE_MAX_TOKENS = 8192
@@ -123,6 +135,7 @@ export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig
     ?? DEFAULT_EXAMPLE_MAX_TOKENS
   const maxTurns = args.maxTurns ?? optionalIntegerEnv('AGENT_MAX_TURNS') ?? DEFAULT_EXAMPLE_MAX_TURNS
   const webSearch = resolveWebSearchConfig(prefix)
+  const thinking = resolveThinkingConfig(prefix)
 
   return {
     provider,
@@ -145,6 +158,7 @@ export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig
     maxTokens,
     maxTokensField: parseMaxTokensField(optionalEnv('MODEL_MAX_TOKENS_FIELD')),
     webSearch,
+    thinking,
     logModelStreamRaw: booleanEnv('MODEL_LOG_RAW') || booleanEnv('DEBUG_MODEL_LOG_RAW'),
     allowAllPermissions: Boolean(args.allowAll) || booleanEnv('AGENT_ALLOW_ALL'),
     debugModelStream: booleanEnv('MODEL_DEBUG') || booleanEnv('DEBUG_MODEL_STREAM'),
@@ -360,6 +374,13 @@ Environment:
                         Set forced_search for providers that support it.
   MODEL_WEB_SEARCH_OPTIONS
                         JSON object merged into search_options.
+  MODEL_THINKING        off, status, provider-blocks, auto, adaptive, or enabled.
+                        Can be overridden by <PROVIDER>_THINKING.
+  MODEL_THINKING_EFFORT low, medium, high, max, auto, or off.
+                        Can be overridden by <PROVIDER>_THINKING_EFFORT.
+                        CLAUDE_CODE_EFFORT_LEVEL is also accepted.
+  MAX_THINKING_TOKENS   Anthropic-compatible explicit thinking budget.
+                        Set to 0 to disable provider thinking.
   MODEL_LOG_RAW=1       Include raw provider stream chunks in the JSONL log file.
   AGENT_ALLOW_ALL=1     Allow all permission requests for this process.
 `)
@@ -542,6 +563,72 @@ function resolveWebSearchConfig(prefix: string): ExampleWebSearchConfig | undefi
   }
 }
 
+function resolveThinkingConfig(prefix: string): ExampleThinkingConfig | undefined {
+  const modeConfig = parseThinkingConfigValue(
+    optionalEnv(`${prefix}_THINKING`) ?? optionalEnv('MODEL_THINKING'),
+  )
+  const effort = parseThinkingEffort(
+    optionalEnv(`${prefix}_THINKING_EFFORT`) ??
+      optionalEnv('MODEL_THINKING_EFFORT') ??
+      optionalEnv('CLAUDE_CODE_EFFORT_LEVEL'),
+  )
+  const budgetTokens =
+    optionalNonNegativeIntegerEnv(`${prefix}_MAX_THINKING_TOKENS`) ??
+    optionalNonNegativeIntegerEnv(`${prefix}_THINKING_BUDGET_TOKENS`) ??
+    optionalNonNegativeIntegerEnv('MODEL_MAX_THINKING_TOKENS') ??
+    optionalNonNegativeIntegerEnv('MODEL_THINKING_BUDGET_TOKENS') ??
+    optionalNonNegativeIntegerEnv('MAX_THINKING_TOKENS')
+  const config: ExampleThinkingConfig = { ...modeConfig }
+  if (effort) config.effort = effort
+  if (budgetTokens !== undefined) {
+    if (budgetTokens === 0) {
+      config.mode = 'none'
+      config.enabled = false
+      config.type = 'disabled'
+    } else {
+      config.mode ??= 'provider-blocks'
+      config.enabled = true
+      config.type = 'enabled'
+      config.budgetTokens = budgetTokens
+    }
+  }
+  return Object.keys(config).length > 0 ? config : undefined
+}
+
+function parseThinkingConfigValue(value: string | undefined): ExampleThinkingConfig {
+  if (!value) return {}
+  const normalized = value.trim().toLowerCase()
+  if (normalized === '0' || normalized === 'false' || normalized === 'no' ||
+    normalized === 'off' || normalized === 'none' || normalized === 'disabled') {
+    return { mode: 'none', enabled: false, type: 'disabled' }
+  }
+  if (normalized === 'status') return { mode: 'status' }
+  if (normalized === '1' || normalized === 'true' || normalized === 'yes' ||
+    normalized === 'on' || normalized === 'provider-blocks' || normalized === 'blocks') {
+    return { mode: 'provider-blocks' }
+  }
+  if (normalized === 'auto') {
+    return { mode: 'provider-blocks', enabled: true }
+  }
+  if (normalized === 'adaptive') {
+    return { mode: 'provider-blocks', enabled: true, type: 'adaptive' }
+  }
+  if (normalized === 'enabled' || normalized === 'budget') {
+    return { mode: 'provider-blocks', enabled: true, type: 'enabled' }
+  }
+  throw new Error('MODEL_THINKING must be off, status, provider-blocks, auto, adaptive, or enabled.')
+}
+
+function parseThinkingEffort(value: string | undefined): ExampleThinkingEffort | undefined {
+  if (!value) return undefined
+  const normalized = value.trim().toLowerCase()
+  if (normalized === 'unset' || normalized === 'auto' || isOffValue(normalized)) return undefined
+  if (normalized === 'low' || normalized === 'medium' || normalized === 'high' || normalized === 'max') {
+    return normalized
+  }
+  throw new Error('MODEL_THINKING_EFFORT must be low, medium, high, max, auto, or off.')
+}
+
 function parseWebSearchMode(value: string): ExampleWebSearchMode | undefined {
   const normalized = value.trim().toLowerCase()
   if (normalized === '1' || normalized === 'true' || normalized === 'yes' || normalized === 'on') return 'auto'
@@ -575,6 +662,16 @@ function optionalIntegerEnv(name: string): number | undefined {
   const value = optionalEnv(name)
   if (!value) return undefined
   return parsePositiveInteger(value, name)
+}
+
+function optionalNonNegativeIntegerEnv(name: string): number | undefined {
+  const value = optionalEnv(name)
+  if (!value) return undefined
+  const parsed = Number(value)
+  if (!Number.isInteger(parsed) || parsed < 0) {
+    throw new Error(`${name} must be a non-negative integer.`)
+  }
+  return parsed
 }
 
 function parsePositiveInteger(value: string, label: string): number {

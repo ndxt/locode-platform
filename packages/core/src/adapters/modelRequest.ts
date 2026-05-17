@@ -8,6 +8,10 @@ import {
   resolveWebSearchConfig,
   type ResolvedWebSearchConfig,
 } from './modelWebSearch.js'
+import {
+  applyChatThinkingOptions,
+  applyResponsesThinkingOptions,
+} from './modelThinking.js'
 
 export function buildRequestBody(
   options: OpenAICompatibleModelAdapterOptions,
@@ -34,7 +38,7 @@ export function buildRequestBody(
     ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
     ...(options.topP !== undefined ? { top_p: options.topP } : {}),
   }
-  return applyChatWebSearchOptions(
+  const withWebSearch = applyChatWebSearchOptions(
     body,
     resolveWebSearchConfig({
       options: options.webSearch,
@@ -43,6 +47,12 @@ export function buildRequestBody(
       baseURL: options.baseURL,
     }),
   )
+  return applyChatThinkingOptions(withWebSearch, {
+    profile,
+    request,
+    model,
+    baseURL: options.baseURL,
+  })
 }
 
 export function buildResponsesRequestBody(
@@ -54,7 +64,7 @@ export function buildResponsesRequestBody(
   tools: unknown[],
   webSearch: ResolvedWebSearchConfig,
 ): Record<string, unknown> {
-  return {
+  const body = {
     model,
     stream: true,
     input,
@@ -76,6 +86,12 @@ export function buildResponsesRequestBody(
         }
       : {}),
   }
+  return applyResponsesThinkingOptions(body, {
+    profile,
+    request,
+    model,
+    baseURL: options.baseURL,
+  })
 }
 
 export function resolveMaxTokensField(

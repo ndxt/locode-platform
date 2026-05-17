@@ -65,6 +65,7 @@ async function main(): Promise<void> {
       maxTurns: providerConfig.maxTurns,
       maxTokens: providerConfig.maxTokens,
       maxTokensField: providerConfig.maxTokensField,
+      thinking: providerConfig.thinking,
       logModelStreamRaw: providerConfig.logModelStreamRaw,
       allowAllPermissions: providerConfig.allowAllPermissions,
     })
@@ -97,7 +98,7 @@ async function main(): Promise<void> {
     const runtime = await createClaudeCodeAgentRuntime({
       defaultModel: providerConfig.model,
       maxTurns: providerConfig.maxTurns,
-      thinking: { mode: 'provider-blocks' },
+      thinking: { mode: 'provider-blocks', ...providerConfig.thinking },
       attachments: {
         enabled: true,
         cacheDir: path.join(providerConfig.runtimeCwd, '.agent-runtime', 'attachments'),
@@ -139,6 +140,7 @@ async function main(): Promise<void> {
           enabled: true,
           mode: providerConfig.webSearch.mode,
         } : undefined,
+        thinking: providerConfig.thinking,
       },
     })
     logger?.write('session_start', {
@@ -177,6 +179,12 @@ async function main(): Promise<void> {
     }
     if (providerConfig.webSearch) {
       console.log(`web search: ${providerConfig.webSearch.mode ?? 'auto'}`)
+    }
+    if (providerConfig.thinking?.effort) {
+      console.log(`thinking effort: ${providerConfig.thinking.effort}`)
+    }
+    if (providerConfig.thinking?.budgetTokens !== undefined) {
+      console.log(`thinking budget: ${providerConfig.thinking.budgetTokens}`)
     }
     if (providerConfig.logFile) console.log(`log: ${providerConfig.logFile}`)
     if (providerConfig.logModelStreamRaw) console.log('model log raw: enabled')

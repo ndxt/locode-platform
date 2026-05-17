@@ -16,8 +16,15 @@ export interface RuntimeAdapters {
   telemetry?: TelemetryAdapter
 }
 
+export type ModelThinkingEffort = 'low' | 'medium' | 'high' | 'max'
+export type ModelThinkingRequestType = 'adaptive' | 'enabled' | 'disabled'
+
 export interface ThinkingRuntimeOptions {
   mode?: 'none' | 'status' | 'provider-blocks'
+  enabled?: boolean
+  type?: ModelThinkingRequestType
+  budgetTokens?: number
+  effort?: ModelThinkingEffort
 }
 
 export interface ModelRequest {

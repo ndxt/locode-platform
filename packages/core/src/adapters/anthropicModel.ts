@@ -67,6 +67,7 @@ type AnthropicStreamState = {
 const DEFAULT_ANTHROPIC_BASE_URL = 'https://api.anthropic.com'
 const DEFAULT_ANTHROPIC_VERSION = '2023-06-01'
 const DEFAULT_ANTHROPIC_MAX_TOKENS = 8192
+const EFFORT_BETA_HEADER = 'effort-2025-11-24'
 
 export function createAnthropicCompatibleModelAdapter(
   options: AnthropicCompatibleModelAdapterOptions,
@@ -173,6 +174,9 @@ export function buildAnthropicRequestBody(
     ...webSearchTools,
     ...request.tools.map(toAnthropicTool),
   ]
+  const maxTokens = options.maxTokens ?? DEFAULT_ANTHROPIC_MAX_TOKENS
+  const thinking = anthropicThinkingConfig(request, model, maxTokens)
+  const effort = anthropicEffortConfig(request, model)
   return {
     model,
     stream: true,
@@ -181,7 +185,9 @@ export function buildAnthropicRequestBody(
       webSearchTools.length > 0 ? { mode: 'responses_web_search' } : undefined,
     ),
     messages: toAnthropicMessages(request.messages),
-    max_tokens: options.maxTokens ?? DEFAULT_ANTHROPIC_MAX_TOKENS,
+    max_tokens: maxTokens,
+    ...(thinking ? { thinking } : {}),
+    ...(effort ? { output_config: { effort } } : {}),
     ...(tools.length > 0 ? { tools } : {}),
     ...(tools.length > 0 ? { tool_choice: toAnthropicToolChoice(request.toolChoice ?? options.toolChoice) } : {}),
     ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
@@ -301,6 +307,86 @@ function toAnthropicToolChoice(value: unknown): unknown {
   if (value === 'required') return { type: 'any' }
   if (value === 'auto' || value === undefined || value === null) return { type: 'auto' }
   return value
+}
+
+function anthropicThinkingConfig(
+  request: ModelRequest,
+  model: string,
+  maxTokens: number,
+): Record<string, unknown> | undefined {
+  const options = request.thinking
+  if (!options) return undefined
+  if (options.enabled === false || options.type === 'disabled') return undefined
+  if (!modelSupportsAnthropicThinking(model)) return undefined
+
+  if (options.type === 'adaptive') {
+    return modelSupportsAnthropicAdaptiveThinking(model) ? { type: 'adaptive' } : undefined
+  }
+
+  if (options.type === 'enabled' || options.budgetTokens !== undefined) {
+    const budgetTokens = clampThinkingBudget(options.budgetTokens ?? maxTokens - 1, maxTokens)
+    return budgetTokens > 0
+      ? { type: 'enabled', budget_tokens: budgetTokens }
+      : undefined
+  }
+
+  if (options.enabled === true) {
+    if (modelSupportsAnthropicAdaptiveThinking(model)) return { type: 'adaptive' }
+    const budgetTokens = clampThinkingBudget(maxTokens - 1, maxTokens)
+    return budgetTokens > 0
+      ? { type: 'enabled', budget_tokens: budgetTokens }
+      : undefined
+  }
+
+  return undefined
+}
+
+function anthropicEffortConfig(request: ModelRequest, model: string): string | undefined {
+  const effort = request.thinking?.effort
+  if (!effort || request.thinking?.enabled === false || request.thinking?.type === 'disabled') {
+    return undefined
+  }
+  if (!modelSupportsAnthropicEffort(model)) return undefined
+  if (effort === 'max' && !modelSupportsAnthropicMaxEffort(model)) return 'high'
+  return effort
+}
+
+function clampThinkingBudget(value: number, maxTokens: number): number {
+  if (!Number.isFinite(value)) return 0
+  return Math.max(0, Math.min(Math.floor(value), maxTokens - 1))
+}
+
+function modelSupportsAnthropicThinking(model: string): boolean {
+  const normalized = normalizeModelName(model)
+  if (normalized.includes('claude-3-')) return false
+  return normalized.includes('sonnet-4') ||
+    normalized.includes('opus-4') ||
+    normalized.includes('haiku-4-5')
+}
+
+function modelSupportsAnthropicAdaptiveThinking(model: string): boolean {
+  const normalized = normalizeModelName(model)
+  return normalized.includes('sonnet-4-6') ||
+    normalized.includes('opus-4-6') ||
+    normalized.includes('sonnet-4-7') ||
+    normalized.includes('opus-4-7')
+}
+
+function modelSupportsAnthropicEffort(model: string): boolean {
+  const normalized = normalizeModelName(model)
+  return normalized.includes('sonnet-4-6') ||
+    normalized.includes('opus-4-6') ||
+    normalized.includes('sonnet-4-7') ||
+    normalized.includes('opus-4-7')
+}
+
+function modelSupportsAnthropicMaxEffort(model: string): boolean {
+  const normalized = normalizeModelName(model)
+  return normalized.includes('opus-4-6') || normalized.includes('opus-4-7')
+}
+
+function normalizeModelName(model: string): string {
+  return model.toLowerCase().replace(/[_.]/g, '-')
 }
 
 function anthropicWebSearchTools(options: ModelNativeWebSearchOptions | undefined): unknown[] {
@@ -525,7 +611,7 @@ async function fetchAnthropicResponse(input: {
         headers: {
           'content-type': 'application/json',
           'anthropic-version': input.options.anthropicVersion ?? DEFAULT_ANTHROPIC_VERSION,
-          ...(input.options.anthropicBeta ? { 'anthropic-beta': betaHeader(input.options.anthropicBeta) } : {}),
+          ...anthropicBetaHeader(input.options, input.request, model),
           ...(input.options.apiKey ? { 'x-api-key': input.options.apiKey } : {}),
           ...input.options.headers,
         },
@@ -574,8 +660,20 @@ function anthropicMessagesUrl(baseURL = DEFAULT_ANTHROPIC_BASE_URL): string {
   return `${normalized}/v1/messages`
 }
 
-function betaHeader(value: string | string[]): string {
-  return Array.isArray(value) ? value.join(',') : value
+function anthropicBetaHeader(
+  options: AnthropicCompatibleModelAdapterOptions,
+  request: ModelRequest,
+  model: string,
+): Record<string, string> {
+  const values = betaHeaderValues(options.anthropicBeta)
+  if (anthropicEffortConfig(request, model)) values.push(EFFORT_BETA_HEADER)
+  const unique = [...new Set(values.map(value => value.trim()).filter(Boolean))]
+  return unique.length > 0 ? { 'anthropic-beta': unique.join(',') } : {}
+}
+
+function betaHeaderValues(value: string | string[] | undefined): string[] {
+  if (!value) return []
+  return Array.isArray(value) ? value : value.split(',')
 }
 
 function modelRequestError(status: number, body: string): Error {
