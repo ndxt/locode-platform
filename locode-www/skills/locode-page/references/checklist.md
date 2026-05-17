@@ -4,6 +4,8 @@ Use this checklist before finalizing page JSON.
 
 - Page has stable `id` and user-facing `name`.
 - Page has `body` as an object or array.
+- Component choices were made from `references/components/index.md`.
+- Detailed component contracts were read only for the components actually used.
 - State fields have useful defaults.
 - Methods use action chains and avoid duplicated inline logic.
 - `callGateway` actions include `gatewayFileId`.

@@ -40,6 +40,7 @@ Before validating, decide whether the output root is a real local filesystem pat
 - `callGateway.gatewayFileId` must point to an API document id in the same generated business set.
 - `Model.props.fileId` must point to a page document id in the same generated business set.
 - Use stable ids: lowercase letters, digits, and hyphens for page/api ids, with the business prefix first.
+- For page component selection, use the `locode-page` component index first; after choosing components, read only the matching component contract files.
 
 ## Reference Index
 

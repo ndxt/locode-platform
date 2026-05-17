@@ -21,9 +21,11 @@ Before validating, decide whether the output root is a real local filesystem pat
 
 1. Read `references/page-schema.md` before writing a page JSON top-level structure.
 2. Read `references/page-patterns.md` before choosing list, form, or detail page behavior.
-3. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
-4. Before finalizing, check `references/checklist.md`.
-5. Validate according to the Environment Rule.
+3. Read `references/components/index.md` before choosing page components.
+4. After choosing components, read only the matching component contract files listed in `references/components/index.md`; do not load every component contract at once.
+5. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
+6. Before finalizing, check `references/checklist.md`.
+7. Validate according to the Environment Rule.
 
 ## Hard Rules
 
@@ -37,11 +39,14 @@ Before validating, decide whether the output root is a real local filesystem pat
 - Pass dialog payload into nested pages through `Model.props.params`.
 - Keep table row buttons calling page methods instead of embedding gateway calls directly in every button.
 - Keep generated component ids stable and unique within the page.
+- Use progressive disclosure for component contracts: read the component index first, then read only the contracts for components actually used in the page.
 
 ## Reference Index
 
 - `references/page-schema.md`: PageSchema top-level fields and action basics.
 - `references/page-patterns.md`: list/form/detail page patterns and dialog composition.
+- `references/components/index.md`: lightweight page component index generated from `packages/schema/contracts/page`.
+- `references/components/<category>/<component>.md`: detailed contract for one selected component.
 - `references/checklist.md`: page review checklist.
 - `references/validation-rules.md`: manual and script validation rules.
 - `references/examples/list-modal-page.json`: list page with Modal/Drawer nested pages.
