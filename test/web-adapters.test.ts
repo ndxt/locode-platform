@@ -25,6 +25,7 @@ import {
   collectBrowserEvents,
   ScriptedBrowserModel,
 } from './browserHarness.js'
+import { importSkillZipFiles } from '../apps/web/src/app/skillImports.js'
 
 describe('web indexeddb adapters', () => {
   it('stores, lists, searches, and protects workspace text files', async () => {
@@ -587,6 +588,68 @@ describe('web indexeddb adapters', () => {
         .resolves.not.toEqual(expect.arrayContaining([
           expect.objectContaining({ name: 'nested-skill' }),
         ]))
+    } finally {
+      await db.delete()
+    }
+  })
+
+  it('imports multiple Skill zip files with per-file results', async () => {
+    const db = testDb('skill-management-batch-import')
+    try {
+      const workspace = createIndexedDbWorkspaceAdapter({ db })
+      await importBrowserSkillZip({
+        workspace,
+        cwd: workspace.cwd(),
+        file: zipBlob('duplicate.zip', [
+          { name: 'SKILL.md', content: '---\nname: duplicate\ndescription: Original\n---\nOriginal.\n' },
+        ]),
+      })
+
+      const confirmRequests: string[] = []
+      const summary = await importSkillZipFiles({
+        workspace,
+        cwd: workspace.cwd(),
+        files: [
+          zipBlob('alpha.zip', [
+            { name: 'SKILL.md', content: '---\nname: alpha\ndescription: Alpha\n---\nAlpha.\n' },
+          ]),
+          zipBlob('duplicate.zip', [
+            { name: 'SKILL.md', content: '---\nname: duplicate\ndescription: Changed\n---\nChanged.\n' },
+          ]),
+          zipBlob('missing.zip', [{ name: 'README.md', content: '# Missing\n' }]),
+        ],
+        confirmOverwrite({ fileName }) {
+          confirmRequests.push(fileName)
+          return false
+        },
+      })
+
+      expect(summary.imported.map(item => item.result.skill.name)).toEqual(['alpha'])
+      expect(summary.skipped.map(item => item.fileName)).toEqual(['duplicate.zip'])
+      expect(summary.failed).toEqual([
+        expect.objectContaining({
+          fileName: 'missing.zip',
+          message: expect.stringMatching(/missing SKILL\.md/),
+        }),
+      ])
+      expect(confirmRequests).toEqual(['duplicate.zip'])
+      await expect(workspace.readTextWithMetadata('.claude/skills/duplicate/SKILL.md'))
+        .resolves.toMatchObject({ content: '---\nname: duplicate\ndescription: Original\n---\nOriginal.\n' })
+
+      const overwriteSummary = await importSkillZipFiles({
+        workspace,
+        cwd: workspace.cwd(),
+        files: [
+          zipBlob('duplicate.zip', [
+            { name: 'SKILL.md', content: '---\nname: duplicate\ndescription: Changed\n---\nChanged.\n' },
+          ]),
+        ],
+        confirmOverwrite: () => true,
+      })
+      expect(overwriteSummary.imported).toHaveLength(1)
+      expect(overwriteSummary.imported[0]?.result.overwritten).toBe(true)
+      await expect(workspace.readTextWithMetadata('.claude/skills/duplicate/SKILL.md'))
+        .resolves.toMatchObject({ content: '---\nname: duplicate\ndescription: Changed\n---\nChanged.\n' })
     } finally {
       await db.delete()
     }

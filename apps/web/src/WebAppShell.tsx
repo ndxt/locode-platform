@@ -58,9 +58,7 @@ import {
   type RuntimeHost,
 } from './runtimeHost.js'
 import {
-  importBrowserSkillZip,
   listBrowserWorkspaceSkills,
-  type BrowserSkillZipImportResult,
   type BrowserWorkspaceSkill,
 } from '@local/claude-code-agent-web'
 import { useAppStore } from './store.js'
@@ -88,6 +86,10 @@ import {
 import { appendUniqueAttachments, clearSessionAttachments, sameAttachment } from './app/attachments.js'
 import { isSameOrChildPath, loadEditorFile, loadTree } from './app/workspaceFiles.js'
 import { buildComposerStatusItems, partitionVisibleTabs } from './app/viewModels.js'
+import {
+  importSkillZipFiles,
+  type SkillZipBatchImportResult,
+} from './app/skillImports.js'
 
 interface EditorBuffer {
   content: string
@@ -589,34 +591,26 @@ export function WebAppShell() {
 
   async function importSkillZip(files: FileList | null) {
     if (!host || !files?.length) return
-    const file = files[0]
+    const selectedFiles = Array.from(files)
     setSkillImporting(true)
     setSkillsError(undefined)
     try {
-      let result: BrowserSkillZipImportResult
-      try {
-        result = await importBrowserSkillZip({
-          workspace: host.workspace,
-          cwd: host.workspace.cwd(),
-          file,
-        })
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
-        if (!message.startsWith('Skill already exists:')) throw error
-        const confirmed = window.confirm(`${message}\n\nOverwrite this Skill?`)
-        if (!confirmed) return
-        result = await importBrowserSkillZip({
-          workspace: host.workspace,
-          cwd: host.workspace.cwd(),
-          file,
-          overwrite: true,
-        })
+      const summary = await importSkillZipFiles({
+        workspace: host.workspace,
+        cwd: host.workspace.cwd(),
+        files: selectedFiles,
+        confirmOverwrite: ({ fileName, message }) => window.confirm(
+          `${fileName}: ${message}\n\nOverwrite this Skill?`,
+        ),
+      })
+      if (summary.imported.length > 0) {
+        setActiveActivity('skills')
+        await refreshAfterSkillMutation(host)
       }
-      setActiveActivity('skills')
-      await refreshAfterSkillMutation(host)
+      if (summary.failed.length > 0) setSkillsError(formatSkillImportFailures(summary))
       useAppStore.getState().addLocalSystemMessage(
-        'Skill imported',
-        `${result.skill.name} was imported to ${result.targetRoot}.`,
+        skillImportSummaryTitle(summary),
+        skillImportSummaryDetail(summary),
       )
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
@@ -1416,6 +1410,7 @@ export function WebAppShell() {
         hidden
         type="file"
         accept=".zip,application/zip,application/x-zip-compressed"
+        multiple
         onChange={event => void importSkillZip(event.target.files)}
       />
       <WorkbenchLayout
@@ -1511,6 +1506,42 @@ export function WebAppShell() {
       />
     </div>
   )
+}
+
+function skillImportSummaryTitle(summary: SkillZipBatchImportResult): string {
+  if (summary.imported.length > 0 && summary.failed.length > 0) return 'Skill import completed with errors'
+  if (summary.imported.length > 1) return 'Skills imported'
+  if (summary.imported.length === 1) return 'Skill imported'
+  if (summary.failed.length > 0) return 'Skill import failed'
+  if (summary.skipped.length > 0) return 'Skill import skipped'
+  return 'No Skill zips selected'
+}
+
+function skillImportSummaryDetail(summary: SkillZipBatchImportResult): string {
+  if (summary.imported.length === 1 && summary.skipped.length === 0 && summary.failed.length === 0) {
+    const imported = summary.imported[0]!
+    return `${imported.result.skill.name} was imported to ${imported.result.targetRoot}.`
+  }
+
+  const lines: string[] = []
+  if (summary.imported.length > 0) {
+    lines.push(`Imported ${summary.imported.length}: ${summary.imported
+      .map(item => item.result.skill.name)
+      .join(', ')}.`)
+  }
+  if (summary.skipped.length > 0) {
+    lines.push(`Skipped ${summary.skipped.length}: ${summary.skipped.map(item => item.fileName).join(', ')}.`)
+  }
+  if (summary.failed.length > 0) {
+    lines.push(`Failed ${summary.failed.length}: ${summary.failed
+      .map(item => `${item.fileName}: ${item.message}`)
+      .join('; ')}.`)
+  }
+  return lines.join('\n')
+}
+
+function formatSkillImportFailures(summary: SkillZipBatchImportResult): string {
+  return summary.failed.map(item => `${item.fileName}: ${item.message}`).join('\n')
 }
 
 function clearAfterMessageIdFromMetadata(metadata?: Record<string, unknown>): string | undefined {
