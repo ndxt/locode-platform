@@ -183,7 +183,7 @@ export function ChatTimeline({
         {rowCount > 0 && (
           <div className="chat-timeline-list">
             {blocks.map(block => block.type === 'tool_group'
-              ? <ToolGroupCard key={block.id} items={block.items} onOpenFile={onOpenFile} />
+              ? <ToolGroupCard key={block.id} items={block.items} />
               : (
                   <TimelineItemView
                     key={block.item.id}
@@ -327,7 +327,7 @@ const TimelineItemView = memo(function TimelineItemView({
     case 'tool':
       return <ToolCallCard item={item} />
     case 'file_read':
-      return <FileReadCard item={item} onOpenFile={onOpenFile} />
+      return <FileReadCard item={item} />
     case 'file_change':
       const isDelete = item.mode === 'delete_file' || item.mode === 'delete_directory'
       return (
@@ -498,7 +498,7 @@ function ToolCallCard({ item }: { item: ToolTimelineItem }) {
   )
 }
 
-function ToolGroupCard({ items, onOpenFile }: { items: CompactGroupItem[]; onOpenFile(path: string): void }) {
+function ToolGroupCard({ items }: { items: CompactGroupItem[] }) {
   const running = items.some(item => item.type === 'tool' && ['running', 'preview', 'waiting_permission'].includes(item.status))
   const errors = items.filter(item => item.type === 'tool' && item.status === 'error').length
   return (
@@ -510,7 +510,7 @@ function ToolGroupCard({ items, onOpenFile }: { items: CompactGroupItem[]; onOpe
       </summary>
       <div className="tool-group-list">
         {items.map(item => item.type === 'file_read'
-          ? <FileReadCard key={item.id} item={item} onOpenFile={onOpenFile} compact />
+          ? <FileReadCard key={item.id} item={item} compact />
           : <CompactToolRow key={item.id} item={item} />)}
       </div>
     </details>
@@ -529,20 +529,18 @@ function CompactToolRow({ item }: { item: ToolTimelineItem }) {
 
 function FileReadCard({
   item,
-  onOpenFile,
   compact = false,
 }: {
   item: FileReadTimelineItem
-  onOpenFile(path: string): void
   compact?: boolean
 }) {
   if (compact) {
     return (
-      <button className="compact-tool-row file-read-row" onClick={() => onOpenFile(item.filePath)}>
+      <div className="compact-tool-row file-read-row">
         <FileCode2 size={14} />
         <strong>Read</strong>
         <span>{summarizeFileRead(item)}</span>
-      </button>
+      </div>
     )
   }
   return (
@@ -552,9 +550,9 @@ function FileReadCard({
         <span>Read file</span>
         {item.truncated && <span className="status-pill warning">truncated</span>}
       </div>
-      <button className="text-button" onClick={() => onOpenFile(item.filePath)}>
+      <div className="file-read-path">
         {summarizeFileRead(item)}
-      </button>
+      </div>
     </article>
   )
 }

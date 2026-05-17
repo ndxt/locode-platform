@@ -6,6 +6,7 @@ import {
   UserCircle,
 } from 'lucide-react'
 import type {
+  AgentStreamEvent,
   DirEntry,
   PermissionDecision,
   RuntimeAttachment,
@@ -98,6 +99,14 @@ interface FileRevealRequest {
 }
 
 const AGENTS_FILE_PATH = '/workspace/.claude/AGENTS.md'
+
+type RuntimeFileOpenEvent = Extract<AgentStreamEvent, {
+  type: 'file_edit_applied' | 'file_write_applied'
+}>
+
+export function shouldOpenRuntimeEventFile(event: AgentStreamEvent): event is RuntimeFileOpenEvent {
+  return event.type === 'file_edit_applied' || event.type === 'file_write_applied'
+}
 
 export function WebAppShell() {
   const [host, setHost] = useState<RuntimeHost>()
@@ -926,8 +935,7 @@ export function WebAppShell() {
       setAttachments([])
       for await (const event of host.session.send(input)) {
         useAppStore.getState().addRuntimeEvent(event)
-        if (event.type === 'file_read') await openFile(event.filePath, host, { revealInFileTree: true })
-        if (event.type === 'file_edit_applied' || event.type === 'file_write_applied') {
+        if (shouldOpenRuntimeEventFile(event)) {
           await refreshTree()
           if (isInstructionsWorkspacePath(event.filePath)) await refreshInstructions(host)
           if (isSkillWorkspacePath(event.filePath)) await refreshSkillList()

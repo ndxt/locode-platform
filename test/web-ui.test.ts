@@ -204,6 +204,30 @@ describe('web-ui chat timeline', () => {
     expect(timeline).not.toContain('Allow all')
   })
 
+  it('renders file read timeline items without opening controls', () => {
+    const items = [{
+      type: 'file_read',
+      id: 'file_read_1',
+      toolUseId: 'read_1',
+      filePath: '/workspace/src/example.ts',
+      startLine: 1,
+      numLines: 20,
+      totalLines: 20,
+      createdAt: 1700000000000,
+      updatedAt: 1700000000000,
+    }] satisfies TimelineItem[]
+    const timeline = renderToString(React.createElement(ChatTimeline, {
+      items,
+      running: false,
+      onResolvePermission: vi.fn(),
+      onOpenFile: vi.fn(),
+    }))
+
+    expect(timeline).toContain('Read file')
+    expect(timeline).toContain('/workspace/src/example.ts')
+    expect(timeline).not.toContain('<button')
+  })
+
   it('omits collapsed thinking body text during SSR', () => {
     const items = [{
       type: 'thinking',

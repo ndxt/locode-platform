@@ -787,6 +787,15 @@ button:disabled {
   box-shadow: 0 0 0 2px rgba(216, 180, 92, 0.24);
 }
 
+.file-read-path {
+  min-width: 0;
+  margin-top: 8px;
+  color: #174c3c;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .permission-actions {
   display: flex;
   justify-content: flex-end;
@@ -1304,6 +1313,10 @@ button:disabled {
 
 .compact-tool-row:hover {
   background: #f3efe7;
+}
+
+.file-read-row {
+  cursor: default;
 }
 
 .compact-tool-row strong {
