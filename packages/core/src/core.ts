@@ -1,4 +1,6 @@
 export { createClaudeCodeAgentRuntime } from './runtime/createRuntime.js'
+export { createAnthropicCompatibleModelAdapter } from './adapters/anthropicModel.js'
+export { createModelAdapter } from './adapters/modelFactory.js'
 export { createOpenAICompatibleModelAdapter } from './adapters/model.js'
 export { resolveModelProviderProfile } from './adapters/modelProfiles/registry.js'
 export { createManualPermissionAdapter } from './adapters/permissions.js'
@@ -121,8 +123,22 @@ export type {
 } from './adapters/modelProfiles/types.js'
 
 export type {
+  OpenAICompatibleModelAdapterOptions,
+} from './adapters/model.js'
+
+export type {
+  ModelApiFormat,
+  CreateModelAdapterOptions,
+} from './adapters/modelFactory.js'
+
+export type {
+  AnthropicCompatibleModelAdapterOptions,
+} from './adapters/anthropicModel.js'
+
+export type {
   OpenAICompatibleWebSearchMode,
   OpenAICompatibleWebSearchOptions,
+  ModelNativeWebSearchOptions,
 } from './adapters/modelWebSearch.js'
 
 export type {

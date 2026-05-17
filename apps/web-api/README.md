@@ -25,11 +25,20 @@ CENTIT_BLOCK_MODEL=your-model
 WEB_API_PORT=8787
 MODEL_MAX_TOKENS=8192
 MODEL_MAX_TOKENS_FIELD=max_tokens
+MODEL_API_FORMAT=openai
 MODEL_WEB_SEARCH=auto
 MODEL_WEB_SEARCH_OPTIONS={"enable_source":true}
+
+# Anthropic-compatible providers
+ANTHROPIC_API_FORMAT=anthropic
+ANTHROPIC_BASE_URL=https://api.anthropic.com
+ANTHROPIC_API_KEY=replace-me
+ANTHROPIC_BLOCK_MODEL=claude-sonnet-4-20250514
 ```
 
 Provider-specific variables use the uppercased provider prefix. For `AI_PROVIDER=qwen`, configure `QWEN_BASE_URL`, `QWEN_API_KEY`, and one of `QWEN_BLOCK_MODEL`, `QWEN_MODEL`, or `QWEN_MODELS`.
+
+Provider-specific API format variables use the same prefix, for example `ANTHROPIC_API_FORMAT=anthropic`. If omitted, providers use OpenAI-compatible format.
 
 Provider-specific web search variables use the same prefix, for example `QWEN_WEB_SEARCH=responses_web_search` or `DEEPSEEK_WEB_SEARCH=chat_enable_search`. `MODEL_WEB_SEARCH_FORCE=1` maps to provider `forced_search` when supported.
 

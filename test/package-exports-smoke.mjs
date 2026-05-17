@@ -11,6 +11,8 @@ const webUiPackageName = '@local/claude-code-agent-web-ui'
 
 const coreExports = importExportKeys(corePackageName)
 assert(coreExports.includes('createClaudeCodeAgentRuntime'))
+assert(coreExports.includes('createAnthropicCompatibleModelAdapter'))
+assert(coreExports.includes('createModelAdapter'))
 assert(coreExports.includes('createOpenAICompatibleModelAdapter'))
 assert(!coreExports.includes('createNodeWorkspaceAdapter'))
 assert(!coreExports.includes('createLocalStorageAdapter'))
@@ -20,6 +22,7 @@ assertImportFails(`${corePackageName}/tools/createToolPool`)
 assertImportFails(`${corePackageName}/runtime/ClaudeCodeRuntime`)
 
 const nodeExports = importExportKeys(runtimePackageName)
+assert(nodeExports.includes('createModelAdapter'))
 assert(nodeExports.includes('createNodeWorkspaceAdapter'))
 assert(nodeExports.includes('createLocalStorageAdapter'))
 assert(nodeExports.includes('createFileSystemAgentProvider'))

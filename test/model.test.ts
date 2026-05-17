@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
+import { createAnthropicCompatibleModelAdapter } from '../packages/core/src/adapters/anthropicModel.js'
+import { createModelAdapter } from '../packages/core/src/adapters/modelFactory.js'
 import { createOpenAICompatibleModelAdapter } from '../packages/core/src/adapters/model.js'
 
 describe('OpenAI-compatible model adapter', () => {
@@ -929,6 +931,176 @@ describe('OpenAI-compatible model adapter', () => {
     expect(events.some(event => event.type === 'web_search_start')).toBe(true)
     expect(events.some(event => event.type === 'web_search_progress' && event.resultCount === 2)).toBe(true)
     expect(events.some(event => event.type === 'web_search_end' && event.sources?.[0]?.url === 'https://example.test/a')).toBe(true)
+
+    vi.unstubAllGlobals()
+  })
+})
+
+describe('Anthropic-compatible model adapter', () => {
+  it('builds Messages API requests and maps streaming text, thinking, and tool use', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder()
+        const frames = [
+          { type: 'message_start', message: { id: 'msg_1', usage: { input_tokens: 10, output_tokens: 0 } } },
+          { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'plan ' } },
+          { type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'reading' } },
+          { type: 'content_block_start', index: 2, content_block: { type: 'tool_use', id: 'toolu_1', name: 'Read', input: {} } },
+          { type: 'content_block_delta', index: 2, delta: { type: 'input_json_delta', partial_json: '{"file_path":"' } },
+          { type: 'content_block_delta', index: 2, delta: { type: 'input_json_delta', partial_json: 'a.txt"}' } },
+          { type: 'message_delta', delta: { stop_reason: 'tool_use' }, usage: { input_tokens: 10, output_tokens: 8 } },
+          { type: 'message_stop' },
+        ]
+        for (const frame of frames) controller.enqueue(encoder.encode(`data: ${JSON.stringify(frame)}\n\n`))
+        controller.close()
+      },
+    })
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const adapter = createAnthropicCompatibleModelAdapter({
+      provider: 'anthropic',
+      baseURL: 'https://api.anthropic.com',
+      apiKey: 'key',
+      model: 'claude-sonnet-4-20250514',
+      maxTokens: 2048,
+    })
+    const events = []
+    for await (const event of adapter.stream({
+      system: 'system prompt',
+      messages: [
+        { id: 'u1', role: 'user', content: 'inspect' },
+        {
+          id: 'a1',
+          role: 'assistant',
+          content: 'I will read.',
+          toolCalls: [{ id: 'call_1', name: 'Read', input: { file_path: 'old.txt' } }],
+        },
+        { id: 't1', role: 'tool', content: 'old file', toolCallId: 'call_1', name: 'Read' },
+      ],
+      tools: [{
+        name: 'Read',
+        description: 'read',
+        inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      }],
+      thinking: { mode: 'provider-blocks' },
+    })) {
+      events.push(event)
+    }
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.anthropic.com/v1/messages',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({
+          'x-api-key': 'key',
+          'anthropic-version': '2023-06-01',
+        }),
+      }),
+    )
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))
+    expect(requestBody).toMatchObject({
+      model: 'claude-sonnet-4-20250514',
+      stream: true,
+      system: 'system prompt',
+      max_tokens: 2048,
+      tool_choice: { type: 'auto' },
+      tools: [{
+        name: 'Read',
+        description: 'read',
+        input_schema: { type: 'object', properties: {}, additionalProperties: false },
+      }],
+    })
+    expect(requestBody.messages[1]).toMatchObject({
+      role: 'assistant',
+      content: [
+        { type: 'text', text: 'I will read.' },
+        { type: 'tool_use', id: 'call_1', name: 'Read', input: { file_path: 'old.txt' } },
+      ],
+    })
+    expect(requestBody.messages[2]).toMatchObject({
+      role: 'user',
+      content: [{ type: 'tool_result', tool_use_id: 'call_1', content: 'old file' }],
+    })
+    expect(events.some(event => event.type === 'thinking_delta' && event.text === 'plan ')).toBe(true)
+    expect(events.some(event => event.type === 'text_delta' && event.text === 'reading')).toBe(true)
+    expect(events.some(event => event.type === 'tool_use_delta' && event.name === 'Read')).toBe(true)
+    expect(events
+      .filter(event => event.type === 'tool_use_delta')
+      .map(event => event.inputDelta)
+      .filter(Boolean)
+      .join('')).toBe('{"file_path":"a.txt"}')
+    expect(events.at(-1)).toMatchObject({
+      type: 'message_stop',
+      stopReason: 'tool_use',
+      usage: { input_tokens: 10, output_tokens: 8 },
+    })
+
+    vi.unstubAllGlobals()
+  })
+
+  it('maps Anthropic native web search to WebSearch stream events', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder()
+        const frames = [
+          { type: 'message_start', message: { id: 'msg_1' } },
+          {
+            type: 'content_block_start',
+            index: 0,
+            content_block: {
+              type: 'server_tool_use',
+              id: 'srv_1',
+              name: 'web_search',
+              input: { query: 'today nba scores' },
+            },
+          },
+          {
+            type: 'content_block_start',
+            index: 1,
+            content_block: {
+              type: 'web_search_tool_result',
+              tool_use_id: 'srv_1',
+              content: [{ type: 'web_search_result', title: 'NBA scores', url: 'https://example.test/nba' }],
+            },
+          },
+          { type: 'content_block_delta', index: 2, delta: { type: 'text_delta', text: 'latest scores' } },
+          { type: 'message_delta', delta: { stop_reason: 'end_turn' } },
+          { type: 'message_stop' },
+        ]
+        for (const frame of frames) controller.enqueue(encoder.encode(`data: ${JSON.stringify(frame)}\n\n`))
+        controller.close()
+      },
+    })
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const adapter = createModelAdapter({
+      apiFormat: 'anthropic',
+      provider: 'anthropic',
+      model: 'claude-sonnet-4-20250514',
+      webSearch: {
+        enabled: true,
+        mode: 'auto',
+        searchOptions: { max_uses: 3, allowed_domains: ['nba.com'] },
+      },
+    })
+    const events = []
+    for await (const event of adapter.stream({ system: 'system', messages: [], tools: [] })) {
+      events.push(event)
+    }
+
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))
+    expect(requestBody.tools).toEqual([{
+      type: 'web_search_20250305',
+      name: 'web_search',
+      max_uses: 3,
+      allowed_domains: ['nba.com'],
+    }])
+    expect(requestBody.system).toContain('Web Search rules:')
+    expect(events.some(event => event.type === 'web_search_start' && event.query === 'today nba scores')).toBe(true)
+    expect(events.some(event => event.type === 'web_search_progress' && event.resultCount === 1)).toBe(true)
+    expect(events.some(event => event.type === 'web_search_end' && event.sources?.[0]?.url === 'https://example.test/nba')).toBe(true)
 
     vi.unstubAllGlobals()
   })

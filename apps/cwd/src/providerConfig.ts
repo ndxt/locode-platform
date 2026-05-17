@@ -4,6 +4,7 @@ import process from 'node:process'
 
 export interface ExampleProviderConfig {
   provider: string
+  apiFormat: ExampleModelApiFormat
   baseURL: string
   apiKey?: string
   apiKeySource?: string
@@ -29,6 +30,7 @@ export interface ExampleProviderConfig {
 }
 
 export type ExampleWebSearchMode = 'auto' | 'chat_enable_search' | 'responses_web_search'
+export type ExampleModelApiFormat = 'openai' | 'anthropic'
 
 export interface ExampleWebSearchConfig {
   enabled: boolean
@@ -63,8 +65,23 @@ export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig
   }
 
   const prefix = providerPrefix(provider)
-  const baseURL = env(`${prefix}_BASE_URL`, env('OPENAI_BASE_URL', 'https://api.openai.com/v1'))
-  const apiKeyConfig = firstConfiguredEnv([`${prefix}_API_KEY`, 'OPENAI_API_KEY'])
+  const apiFormat = parseModelApiFormat(
+    optionalEnv(`${prefix}_API_FORMAT`) ?? optionalEnv('MODEL_API_FORMAT'),
+  )
+  const baseURL = env(
+    `${prefix}_BASE_URL`,
+    apiFormat === 'anthropic'
+      ? env('ANTHROPIC_BASE_URL', 'https://api.anthropic.com')
+      : env('OPENAI_BASE_URL', 'https://api.openai.com/v1'),
+  )
+  const apiKeyConfig = firstConfiguredEnv(
+    apiFormat === 'anthropic'
+      ? [`${prefix}_API_KEY`, 'ANTHROPIC_API_KEY']
+      : [`${prefix}_API_KEY`, 'OPENAI_API_KEY'],
+  )
+  const defaultModel = apiFormat === 'anthropic'
+    ? 'claude-sonnet-4-20250514'
+    : optionalEnv('OPENAI_MODEL')
   const model =
     args.model ??
     localSelection.models?.[provider] ??
@@ -72,7 +89,7 @@ export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig
     optionalEnv(`${prefix}_PLANNER_MODEL`) ??
     optionalEnv(`${prefix}_MODEL`) ??
     firstCsvValue(process.env[`${prefix}_MODELS`]) ??
-    optionalEnv('OPENAI_MODEL')
+    defaultModel
 
   if (!model) {
     const modelKeys = [
@@ -80,7 +97,7 @@ export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig
       `${prefix}_PLANNER_MODEL`,
       `${prefix}_MODEL`,
       `${prefix}_MODELS`,
-      'OPENAI_MODEL',
+      ...(apiFormat === 'anthropic' ? [] : ['OPENAI_MODEL']),
     ].filter((key, index, keys) => keys.indexOf(key) === index)
     throw new Error(
       [
@@ -109,6 +126,7 @@ export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig
 
   return {
     provider,
+    apiFormat,
     baseURL,
     apiKey: apiKeyConfig?.value,
     apiKeySource: apiKeyConfig?.key,
@@ -320,8 +338,10 @@ Environment:
                         Defaults to ./agent-workspace.
   AI_PROVIDER           Provider key, for example centit.
                         Overridden by saved local selection or --provider.
-  <PROVIDER>_BASE_URL   OpenAI-compatible base URL.
+  <PROVIDER>_BASE_URL   Provider base URL.
   <PROVIDER>_API_KEY    Provider API key.
+  <PROVIDER>_API_FORMAT or MODEL_API_FORMAT
+                        openai or anthropic. Defaults to openai.
   <PROVIDER>_BLOCK_MODEL or <PROVIDER>_MODELS
                         Model selection, overridden by saved local selection or --model.
   AGENT_SELECTION_FILE  Override local provider/model selection file.
@@ -569,6 +589,13 @@ function parseMaxTokensField(value: string | undefined): 'max_tokens' | 'max_com
   if (!value) return 'max_tokens'
   if (value === 'max_tokens' || value === 'max_completion_tokens') return value
   throw new Error('MODEL_MAX_TOKENS_FIELD must be max_tokens or max_completion_tokens.')
+}
+
+function parseModelApiFormat(value: string | undefined): ExampleModelApiFormat {
+  if (!value) return 'openai'
+  const normalized = value.trim().toLowerCase()
+  if (normalized === 'openai' || normalized === 'anthropic') return normalized
+  throw new Error('MODEL_API_FORMAT must be openai or anthropic.')
 }
 
 function parseCsv(value: string | undefined): string[] {

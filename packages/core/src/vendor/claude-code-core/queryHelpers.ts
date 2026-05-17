@@ -40,7 +40,7 @@ export function errorToMessage(error: unknown): string {
 }
 
 export function isToolStopReason(stopReason?: string | null): boolean {
-  return stopReason === 'tool_calls' || stopReason === 'function_call'
+  return stopReason === 'tool_calls' || stopReason === 'function_call' || stopReason === 'tool_use'
 }
 
 export function isOutputTokenLimitStopReason(stopReason?: string | null): boolean {

@@ -36,6 +36,22 @@ describe('web model options', () => {
     })
   })
 
+  it('uses the Anthropic fallback model when the provider API format is anthropic', () => {
+    const options = resolveModelOptions({
+      AI_PROVIDERS: 'anthropic',
+      AI_PROVIDER: 'anthropic',
+      ANTHROPIC_API_FORMAT: 'anthropic',
+    })
+
+    expect(options.defaultProvider).toBe('anthropic')
+    expect(options.defaultModel).toBe('claude-sonnet-4-20250514')
+    expect(options.providers).toEqual([{
+      provider: 'anthropic',
+      models: ['claude-sonnet-4-20250514'],
+      defaultModel: 'claude-sonnet-4-20250514',
+    }])
+  })
+
   it('normalizes unknown frontend payloads', () => {
     expect(normalizeModelOptions({
       defaultProvider: 'custom',

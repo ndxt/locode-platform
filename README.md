@@ -214,7 +214,7 @@ for await (const event of session.send('/plan 先阅读代码并制定修改计�
 import {
   createClaudeCodeAgentRuntime,
   createNodeWorkspaceAdapter,
-  createOpenAICompatibleModelAdapter,
+  createModelAdapter,
   createFileSystemAgentProvider,
   createFileSystemSkillProvider,
   createLocalStorageAdapter,
@@ -224,7 +224,8 @@ const runtime = await createClaudeCodeAgentRuntime({
   defaultModel: 'your-model',
   thinking: { mode: 'provider-blocks' },
   adapters: {
-    model: createOpenAICompatibleModelAdapter({
+    model: createModelAdapter({
+      apiFormat: 'openai',
       baseURL: 'https://your-provider.example/v1',
       apiKey: process.env.OPENAI_API_KEY,
       model: 'your-model',
@@ -267,7 +268,7 @@ for await (const event of session.send('Read package.json and summarize it')) {
 在项目根目录创建 `.env.local`：
 
 ```dotenv
-AI_PROVIDERS=centit,deepseek,qwen,ofox,tencent,n1n
+AI_PROVIDERS=centit,deepseek,qwen,anthropic,ofox,tencent,n1n
 AI_PROVIDER=centit
 
 CENTIT_BASE_URL=https://cloud.centit.com/locode/api/llvm
@@ -282,6 +283,11 @@ QWEN_API_KEY=replace-me
 QWEN_PLANNER_MODEL=qwen3.6-plus
 QWEN_BLOCK_MODEL=qwen3.6-plus
 QWEN_MODELS=qwen3.6-plus,qwen3.5-plus,glm-5,glm-4.7,kimi-k2.5,MiniMax-M2.5
+
+ANTHROPIC_API_FORMAT=anthropic
+ANTHROPIC_BASE_URL=https://api.anthropic.com
+ANTHROPIC_API_KEY=replace-me
+ANTHROPIC_BLOCK_MODEL=claude-sonnet-4-20250514
 
 AGENT_CWD=C:\path\to\workspace
 AGENT_MAX_TURNS=80
@@ -340,9 +346,11 @@ pnpm run example:basic
 
 `OPENAI_BASE_URL` 默认值为 `https://api.openai.com/v1`。必须提供供应商专用模型或 `OPENAI_MODEL`。对于不需要认证的本地供应商，可以省略 API key。
 
+供应商默认使用 OpenAI-compatible wire format。若要接入 Anthropic Messages API 或 Anthropic-compatible 网关，设置 `<PROVIDER>_API_FORMAT=anthropic` 或 `MODEL_API_FORMAT=anthropic`。Anthropic 格式下默认 base URL 为 `https://api.anthropic.com`，API key 会从 `<PROVIDER>_API_KEY` 或 `ANTHROPIC_API_KEY` 读取。
+
 基础示例会在每次请求中发送模型输出 token 上限。如果未设置供应商专用值，则默认使用 `8192`。可通过 `<PROVIDER>_MAX_TOKENS`、`OPENAI_MAX_TOKENS` 或 `MODEL_MAX_TOKENS` 覆盖；如果你的 OpenAI 兼容供应商要求使用 `max_completion_tokens` 而不是 `max_tokens`，请设置 `MODEL_MAX_TOKENS_FIELD=max_completion_tokens`。
 
-模型原生联网搜索可通过 `MODEL_WEB_SEARCH=auto` 开启，或用 `<PROVIDER>_WEB_SEARCH` 覆盖单个供应商。当前自动映射支持 `qwen3.6-plus` 走 Responses API `web_search` 工具，`qwen3.5-plus` 走 Chat Completions `enable_search`，DashScope/百炼兼容地址上的 `deepseek-v4-pro` 和 `deepseek-v4-flash` 走 `enable_search`。可用 `MODEL_WEB_SEARCH_FORCE=1` 映射 `forced_search`，用 `MODEL_WEB_SEARCH_OPTIONS='{"enable_source":true}'` 合并到 `search_options`。
+模型原生联网搜索可通过 `MODEL_WEB_SEARCH=auto` 开启，或用 `<PROVIDER>_WEB_SEARCH` 覆盖单个供应商。当前自动映射支持 `qwen3.6-plus` 走 Responses API `web_search` 工具，`qwen3.5-plus` 走 Chat Completions `enable_search`，DashScope/百炼兼容地址上的 `deepseek-v4-pro` 和 `deepseek-v4-flash` 走 `enable_search`；Anthropic 格式下会添加 `web_search_20250305` server tool。可用 `MODEL_WEB_SEARCH_FORCE=1` 映射 OpenAI 兼容供应商的 `forced_search`，用 `MODEL_WEB_SEARCH_OPTIONS` 合并搜索选项；Anthropic 支持 `max_uses`、`allowed_domains`、`blocked_domains` 和 `user_location`。
 
 Core runtime 默认 Agent 循环上限为 `80` 轮，可通过 runtime 或 session 的 `maxTurns` 覆盖。基础示例也使用 `80` 轮默认值，因为部分 OpenAI 兼容模型每次模型响应只会发出一个工具调用。对于大型文件生成任务，可通过 `--max-turns 120` 或 `AGENT_MAX_TURNS=120` 提高上限。
 
@@ -387,7 +395,7 @@ MVP 事件协议刻意设计为便于 UI 集成：
 
 ### ModelAdapter
 
-`createOpenAICompatibleModelAdapter` 面向 Chat Completions 流式接口：
+`createOpenAICompatibleModelAdapter` 面向 Chat Completions 流式接口，`createModelAdapter({ apiFormat })` 可在 OpenAI-compatible 和 Anthropic Messages wire format 之间切换：
 
 - 将运行时工具转换为 `tools: [{ type: "function" }]`。
 - 将 `delta.content` 作为 `assistant_text_delta` 流式输出。
@@ -408,6 +416,8 @@ createOpenAICompatibleModelAdapter({
 Profiles 集中处理请求和流式响应差异，例如 `stream_options`、`max_tokens` 字段名、推理字段名，以及是否必须重放先前的 `reasoning_content`。DeepSeek 会借此为工具调用历史重放助手的 `reasoning_content`；Qwen 则仅将推理内容用于显示，不会重放。
 
 如果你的供应商返回不兼容的流式片段，请直接实现 `ModelAdapter` 并产出 `ModelStreamEvent`。
+
+Anthropic 格式会调用 `/v1/messages`，将运行时工具转换为 Anthropic `tools`，并把 `tool_use` / `tool_result` 内容块转换回运行时的工具循环事件。`content_block_delta` 的 `text_delta`、`input_json_delta` 和 `thinking_delta` 会分别映射到 `text_delta`、`tool_use_delta` 和 `thinking_delta`。
 
 ### WorkspaceAdapter
 

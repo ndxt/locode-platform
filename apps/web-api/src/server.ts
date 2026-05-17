@@ -6,7 +6,7 @@ import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import TurndownService from 'turndown'
 import {
-  createOpenAICompatibleModelAdapter,
+  createModelAdapter,
   type ModelAdapter,
   type RuntimeMessage,
   type WebFetchResult,
@@ -41,7 +41,7 @@ app.post('/api/model/stream', async context => {
     request: Omit<ModelRequest, 'signal'>
   }>()
   const config = resolveModelConfig(body.provider, body.model ?? body.request.model)
-  const adapter = createOpenAICompatibleModelAdapter(config)
+  const adapter = createModelAdapter(config)
   const abortController = new AbortController()
   const encoder = new TextEncoder()
 
@@ -137,18 +137,33 @@ console.log(`env file: ${loadedEnvFile ?? 'not found'}`)
 function resolveModelConfig(providerArg: string | undefined, modelArg: string | undefined) {
   const provider = (providerArg ?? env('AI_PROVIDER', 'openai')).trim()
   const prefix = providerPrefix(provider)
+  const apiFormat = parseModelApiFormat(
+    optionalEnv(`${prefix}_API_FORMAT`) ?? optionalEnv('MODEL_API_FORMAT'),
+  )
+  const defaultModel = apiFormat === 'anthropic'
+    ? 'claude-sonnet-4-20250514'
+    : optionalEnv('OPENAI_MODEL') ?? 'gpt-4.1-mini'
   const model =
     modelArg ??
     optionalEnv(`${prefix}_BLOCK_MODEL`) ??
     optionalEnv(`${prefix}_PLANNER_MODEL`) ??
     optionalEnv(`${prefix}_MODEL`) ??
     firstCsvValue(process.env[`${prefix}_MODELS`]) ??
-    optionalEnv('OPENAI_MODEL') ??
-    'gpt-4.1-mini'
-  const baseURL = env(`${prefix}_BASE_URL`, env('OPENAI_BASE_URL', 'https://api.openai.com/v1'))
-  const apiKey = firstConfiguredEnv([`${prefix}_API_KEY`, 'OPENAI_API_KEY'])?.value
+    defaultModel
+  const baseURL = env(
+    `${prefix}_BASE_URL`,
+    apiFormat === 'anthropic'
+      ? env('ANTHROPIC_BASE_URL', 'https://api.anthropic.com')
+      : env('OPENAI_BASE_URL', 'https://api.openai.com/v1'),
+  )
+  const apiKey = firstConfiguredEnv(
+    apiFormat === 'anthropic'
+      ? [`${prefix}_API_KEY`, 'ANTHROPIC_API_KEY']
+      : [`${prefix}_API_KEY`, 'OPENAI_API_KEY'],
+  )?.value
   const webSearch = resolveWebSearchConfig(prefix)
   return {
+    apiFormat,
     provider,
     baseURL,
     apiKey,
@@ -223,7 +238,7 @@ async function fetchWithRedirects(
 
 async function applyWebFetchPrompt(prompt: string, markdown: string, model: string | undefined): Promise<string> {
   const config = resolveModelConfig(undefined, model)
-  const adapter = createOpenAICompatibleModelAdapter(config)
+  const adapter = createModelAdapter(config)
   const maxChars = numberEnv('WEB_FETCH_MAX_MARKDOWN_CHARS') ?? DEFAULT_MAX_MARKDOWN_CHARS
   const truncated = markdown.length > maxChars
     ? `${markdown.slice(0, maxChars)}\n\n[Content truncated due to length.]`
@@ -416,6 +431,13 @@ function parseJsonObjectEnv(name: string): Record<string, unknown> | undefined {
 
 function parseMaxTokensField(value: string | undefined): 'max_tokens' | 'max_completion_tokens' {
   return value === 'max_completion_tokens' ? 'max_completion_tokens' : 'max_tokens'
+}
+
+function parseModelApiFormat(value: string | undefined): 'openai' | 'anthropic' {
+  if (!value) return 'openai'
+  const normalized = value.trim().toLowerCase()
+  if (normalized === 'openai' || normalized === 'anthropic') return normalized
+  throw new Error('MODEL_API_FORMAT must be openai or anthropic.')
 }
 
 function parseCsv(value: string | undefined): string[] {

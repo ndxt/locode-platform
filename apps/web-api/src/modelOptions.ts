@@ -25,6 +25,8 @@ export function resolveModelOptions(env: Record<string, string | undefined>): Mo
 
 function resolveProviderOption(env: Record<string, string | undefined>, provider: string): ModelProviderOption {
   const prefix = providerPrefix(provider)
+  const apiFormat = (clean(env[`${prefix}_API_FORMAT`]) ?? clean(env.MODEL_API_FORMAT))?.toLowerCase()
+  const fallbackModel = apiFormat === 'anthropic' ? 'claude-sonnet-4-20250514' : 'gpt-4.1-mini'
   const providerModels = unique([
     clean(env[`${prefix}_BLOCK_MODEL`]),
     clean(env[`${prefix}_PLANNER_MODEL`]),
@@ -32,7 +34,7 @@ function resolveProviderOption(env: Record<string, string | undefined>, provider
     ...parseCsv(env[`${prefix}_MODELS`]),
     provider === 'openai' ? clean(env.OPENAI_MODEL) : undefined,
   ])
-  const models = providerModels.length > 0 ? providerModels : ['gpt-4.1-mini']
+  const models = providerModels.length > 0 ? providerModels : [fallbackModel]
   return {
     provider,
     models,

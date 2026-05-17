@@ -10,6 +10,7 @@ export interface ProxyMcpAdapterOptions {
   readEndpoint?: string
   listSkillsEndpoint?: string
   loadSkillEndpoint?: string
+  enableSkills?: boolean
   headers?: Record<string, string>
 }
 
@@ -18,7 +19,7 @@ export function createProxyMcpAdapter(options: ProxyMcpAdapterOptions = {}): Mcp
   const readEndpoint = options.readEndpoint ?? '/api/mcp/resource'
   const listSkillsEndpoint = options.listSkillsEndpoint ?? '/api/mcp/skills'
   const loadSkillEndpoint = options.loadSkillEndpoint ?? '/api/mcp/skill'
-  return {
+  const adapter: McpAdapter = {
     async listResources(input = {}) {
       const url = new URL(listEndpoint, globalThis.location?.origin ?? 'http://localhost')
       if (input.server) url.searchParams.set('server', input.server)
@@ -42,36 +43,38 @@ export function createProxyMcpAdapter(options: ProxyMcpAdapterOptions = {}): Mcp
       const payload = await response.json() as { resource?: unknown }
       return payload.resource
     },
-    async listSkills(input) {
-      const url = new URL(listSkillsEndpoint, globalThis.location?.origin ?? 'http://localhost')
-      if (input.cwd) url.searchParams.set('cwd', input.cwd)
-      const response = await fetch(toFetchTarget(url, listSkillsEndpoint), {
-        headers: options.headers,
-      })
-      if (!response.ok) throw new Error(`MCP skill list proxy failed: ${response.status} ${response.statusText}`)
-      const payload = await response.json() as { skills?: SkillDefinition[] }
-      return payload.skills ?? []
-    },
-    async loadSkill(name, input) {
-      const response = await fetch(loadSkillEndpoint, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          ...(options.headers ?? {}),
-        },
-        body: JSON.stringify({
-          name,
-          cwd: input.cwd,
-          args: input.args,
-          sessionId: input.sessionId,
-        }),
-      })
-      if (response.status === 404) return undefined
-      if (!response.ok) throw new Error(`MCP skill load proxy failed: ${response.status} ${response.statusText}`)
-      const payload = await response.json() as { skill?: LoadedSkill }
-      return payload.skill
-    },
   }
+  if (options.enableSkills === false) return adapter
+  adapter.listSkills = async input => {
+    const url = new URL(listSkillsEndpoint, globalThis.location?.origin ?? 'http://localhost')
+    if (input.cwd) url.searchParams.set('cwd', input.cwd)
+    const response = await fetch(toFetchTarget(url, listSkillsEndpoint), {
+      headers: options.headers,
+    })
+    if (!response.ok) throw new Error(`MCP skill list proxy failed: ${response.status} ${response.statusText}`)
+    const payload = await response.json() as { skills?: SkillDefinition[] }
+    return payload.skills ?? []
+  }
+  adapter.loadSkill = async (name, input) => {
+    const response = await fetch(loadSkillEndpoint, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(options.headers ?? {}),
+      },
+      body: JSON.stringify({
+        name,
+        cwd: input.cwd,
+        args: input.args,
+        sessionId: input.sessionId,
+      }),
+    })
+    if (response.status === 404) return undefined
+    if (!response.ok) throw new Error(`MCP skill load proxy failed: ${response.status} ${response.statusText}`)
+    const payload = await response.json() as { skill?: LoadedSkill }
+    return payload.skill
+  }
+  return adapter
 }
 
 function toFetchTarget(url: URL, configured: string): string {

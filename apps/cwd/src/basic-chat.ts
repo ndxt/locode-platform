@@ -8,7 +8,7 @@ import {
   createFileSystemSkillProvider,
   createLocalStorageAdapter,
   createNodeWorkspaceAdapter,
-  createOpenAICompatibleModelAdapter,
+  createModelAdapter,
   type PermissionAdapter,
   type RuntimeAttachment,
   type StorageAdapter,
@@ -49,6 +49,7 @@ async function main(): Promise<void> {
     const storage = createLocalStorageAdapter({ rootDir: providerConfig.sessionStore })
     logger?.write('run_start', {
       provider: providerConfig.provider,
+      apiFormat: providerConfig.apiFormat,
       baseURL: providerConfig.baseURL,
       apiKeySource: providerConfig.apiKeySource,
       apiKeyPresent: Boolean(providerConfig.apiKey),
@@ -102,7 +103,8 @@ async function main(): Promise<void> {
         cacheDir: path.join(providerConfig.runtimeCwd, '.agent-runtime', 'attachments'),
       },
       adapters: {
-        model: createOpenAICompatibleModelAdapter({
+        model: createModelAdapter({
+          apiFormat: providerConfig.apiFormat,
           provider: providerConfig.provider,
           baseURL: providerConfig.baseURL,
           apiKey: providerConfig.apiKey,
@@ -132,6 +134,7 @@ async function main(): Promise<void> {
       resume: sessionSelection.resume,
       metadata: {
         provider: providerConfig.provider,
+        apiFormat: providerConfig.apiFormat,
         webSearch: providerConfig.webSearch ? {
           enabled: true,
           mode: providerConfig.webSearch.mode,
@@ -152,6 +155,7 @@ async function main(): Promise<void> {
     console.log('Claude Code Agent Runtime basic chat')
     if (providerConfig.envFile) console.log(`env: ${providerConfig.envFile}`)
     console.log(`provider: ${providerConfig.provider}`)
+    console.log(`api format: ${providerConfig.apiFormat}`)
     console.log(`baseURL: ${providerConfig.baseURL}`)
     console.log(`runtime dir: ${providerConfig.runtimeCwd}`)
     console.log(`workspace cwd: ${providerConfig.cwd}`)
@@ -159,7 +163,12 @@ async function main(): Promise<void> {
     console.log(`session mode: ${sessionSelection.mode}`)
     console.log(`session store: ${providerConfig.sessionStore}`)
     console.log(`model: ${providerConfig.model}`)
-    console.log(`api key: ${formatApiKeyStatus(providerConfig.apiKey, providerConfig.apiKeySource, providerConfig.provider)}`)
+    console.log(`api key: ${formatApiKeyStatus(
+      providerConfig.apiKey,
+      providerConfig.apiKeySource,
+      providerConfig.provider,
+      providerConfig.apiFormat,
+    )}`)
     console.log(`selection: ${providerConfig.localSelectionFile}`)
     if (providerConfig.localSelectionSaved) console.log('selection saved for next run')
     console.log(`max turns: ${providerConfig.maxTurns}`)
@@ -624,9 +633,15 @@ function isClosedReadlineError(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'ERR_USE_AFTER_CLOSE'
 }
 
-function formatApiKeyStatus(apiKey: string | undefined, source: string | undefined, provider: string): string {
+function formatApiKeyStatus(
+  apiKey: string | undefined,
+  source: string | undefined,
+  provider: string,
+  apiFormat: 'openai' | 'anthropic',
+): string {
   const expected = `${provider.replace(/[^A-Za-z0-9]/g, '_').toUpperCase()}_API_KEY`
-  if (!apiKey) return `missing (expected ${expected} or OPENAI_API_KEY)`
+  const fallback = apiFormat === 'anthropic' ? 'ANTHROPIC_API_KEY' : 'OPENAI_API_KEY'
+  if (!apiKey) return `missing (expected ${expected} or ${fallback})`
   const masked = apiKey.length <= 8
     ? '***'
     : `${apiKey.slice(0, 3)}...${apiKey.slice(-4)}`

@@ -82,7 +82,7 @@ export async function createRuntimeHost(options: RuntimeHostOptions = {}): Promi
       storage,
       agents: createBrowserAgentProvider(),
       skills: createBrowserSkillProvider(),
-      mcp: createProxyMcpAdapter(),
+      mcp: createProxyMcpAdapter({ enableSkills: false }),
       lsp: createBrowserLspAdapter({ workspace }),
     },
     services: {

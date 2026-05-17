@@ -1,7 +1,12 @@
-import type { OpenAICompatibleModelAdapterOptions } from './model.js'
+export interface ModelDebugOptions {
+  debug?: boolean
+  debugRaw?: boolean
+  debugSink?: (label: string, payload: Record<string, unknown>) => void
+  debugSinkRaw?: boolean
+}
 
 export function debug(
-  options: OpenAICompatibleModelAdapterOptions,
+  options: ModelDebugOptions,
   label: string,
   payload: Record<string, unknown>,
 ): void {

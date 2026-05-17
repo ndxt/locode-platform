@@ -305,6 +305,15 @@ describe('web indexeddb adapters', () => {
     }
   })
 
+  it('can disable MCP skill proxy methods while keeping MCP resources', () => {
+    const mcp = createProxyMcpAdapter({ enableSkills: false })
+
+    expect(mcp.listResources).toBeDefined()
+    expect(mcp.readResource).toBeDefined()
+    expect(mcp.listSkills).toBeUndefined()
+    expect(mcp.loadSkill).toBeUndefined()
+  })
+
   it('loads browser workspace skills with standard frontmatter', async () => {
     const db = testDb('skills')
     try {

@@ -6,12 +6,14 @@ export type OpenAICompatibleWebSearchMode =
   | 'chat_enable_search'
   | 'responses_web_search'
 
-export interface OpenAICompatibleWebSearchOptions {
+export interface ModelNativeWebSearchOptions {
   enabled?: boolean
   mode?: OpenAICompatibleWebSearchMode
   forcedSearch?: boolean
   searchOptions?: Record<string, unknown>
 }
+
+export interface OpenAICompatibleWebSearchOptions extends ModelNativeWebSearchOptions {}
 
 export interface ResolvedWebSearchConfig {
   mode: ProviderWebSearchMode
