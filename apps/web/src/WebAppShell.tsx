@@ -113,6 +113,7 @@ export function WebAppShell() {
   const [hostGeneration, setHostGeneration] = useState(0)
   const [hostStatus, setHostStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [runStartedAt, setRunStartedAt] = useState<number | undefined>()
+  const [runElapsedOffsetMs, setRunElapsedOffsetMs] = useState(0)
   const [tree, setTree] = useState<FileNode[]>([])
   const [workspaceFiles, setWorkspaceFiles] = useState<DirEntry[]>([])
   const [attachmentHistory, setAttachmentHistory] = useState<WebAttachmentRecord[]>([])
@@ -172,6 +173,8 @@ export function WebAppShell() {
   const layoutRef = useRef<HTMLElement | null>(null)
   const allowAllPermissionsRef = useRef(false)
   const stopRequestedRef = useRef(false)
+  const runStartedAtRef = useRef<number | undefined>(undefined)
+  const runElapsedOffsetMsRef = useRef(0)
   const bus = useMemo(() => createWebUiEventBus(), [])
   const timelineItems = useAppStore(state => state.timelineItems)
   const rawEvents = useAppStore(state => state.rawEvents)
@@ -926,7 +929,7 @@ export function WebAppShell() {
     const inputAttachments = attachments
     useAppStore.getState().addUserMessage(text, inputAttachments)
     stopRequestedRef.current = false
-    setRunStartedAt(Date.now())
+    startRunTimer()
     useAppStore.getState().setRunning(true)
     try {
       const input = inputAttachments.length > 0
@@ -935,8 +938,8 @@ export function WebAppShell() {
       setAttachments([])
       for await (const event of host.session.send(input)) {
         useAppStore.getState().addRuntimeEvent(event)
-        if (event.type === 'permission_request') setRunStartedAt(undefined)
-        if (event.type === 'permission_resolved') setRunStartedAt(Date.now())
+        if (event.type === 'permission_request') pauseRunTimer()
+        if (event.type === 'permission_resolved') resumeRunTimer()
         if (shouldOpenRuntimeEventFile(event)) {
           await refreshTree()
           if (isInstructionsWorkspacePath(event.filePath)) await refreshInstructions(host)
@@ -960,7 +963,7 @@ export function WebAppShell() {
     } finally {
       useAppStore.getState().setRunning(false)
       stopRequestedRef.current = false
-      setRunStartedAt(undefined)
+      stopRunTimer()
       await refreshAttachmentHistory()
     }
   }
@@ -1061,8 +1064,39 @@ export function WebAppShell() {
     if (!host || !pendingPermission) return
     if (options.allowAll && decision.behavior === 'allow') allowAllPermissionsRef.current = true
     await host.session.resolvePermission(pendingPermission.requestId, decision)
-    setRunStartedAt(Date.now())
+    resumeRunTimer()
     useAppStore.getState().clearPermission(decision)
+  }
+
+  function startRunTimer(now = Date.now()) {
+    runElapsedOffsetMsRef.current = 0
+    runStartedAtRef.current = now
+    setRunElapsedOffsetMs(0)
+    setRunStartedAt(now)
+  }
+
+  function pauseRunTimer(now = Date.now()) {
+    const startedAt = runStartedAtRef.current
+    if (startedAt !== undefined) {
+      const elapsed = runElapsedOffsetMsRef.current + Math.max(0, now - startedAt)
+      runElapsedOffsetMsRef.current = elapsed
+      setRunElapsedOffsetMs(elapsed)
+    }
+    runStartedAtRef.current = undefined
+    setRunStartedAt(undefined)
+  }
+
+  function resumeRunTimer(now = Date.now()) {
+    if (runStartedAtRef.current !== undefined) return
+    runStartedAtRef.current = now
+    setRunStartedAt(now)
+  }
+
+  function stopRunTimer() {
+    runElapsedOffsetMsRef.current = 0
+    runStartedAtRef.current = undefined
+    setRunElapsedOffsetMs(0)
+    setRunStartedAt(undefined)
   }
 
   function startFolderImport() {
@@ -1345,6 +1379,7 @@ export function WebAppShell() {
               pendingPermission,
               running,
               runStartedAt,
+              runElapsedOffsetMs,
               hostStatus,
               modelOptions,
               modelSelection,

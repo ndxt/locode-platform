@@ -51,6 +51,7 @@ export function ChatTimeline({
   items,
   running,
   runStartedAt,
+  runElapsedOffsetMs = 0,
   pendingPermission,
   onResolvePermission,
   onOpenFile,
@@ -58,6 +59,7 @@ export function ChatTimeline({
   items: TimelineItem[]
   running: boolean
   runStartedAt?: number
+  runElapsedOffsetMs?: number
   pendingPermission?: PermissionRequestEvent
   onResolvePermission(decision: PermissionDecision, options?: { allowAll?: boolean }): void
   onOpenFile(path: string): void
@@ -194,7 +196,7 @@ export function ChatTimeline({
                     onOpenFile={onOpenFile}
                   />
                 ))}
-            {working && <RunningIndicator startedAt={runStartedAt} />}
+            {working && <RunningIndicator startedAt={runStartedAt} elapsedOffsetMs={runElapsedOffsetMs} />}
           </div>
         )}
       </div>
@@ -649,13 +651,19 @@ function ContextUsageBar({ item }: { item: Extract<TimelineItem, { type: 'contex
   )
 }
 
-function RunningIndicator({ startedAt }: { startedAt?: number }) {
+function RunningIndicator({
+  startedAt,
+  elapsedOffsetMs = 0,
+}: {
+  startedAt?: number
+  elapsedOffsetMs?: number
+}) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const interval = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(interval)
   }, [])
-  const elapsedMs = Math.max(0, now - (startedAt ?? now))
+  const elapsedMs = getRunningElapsedMs(startedAt, now, elapsedOffsetMs)
   return (
     <div className="running-indicator">
       <Loader2 className="spin" size={15} />
@@ -663,6 +671,10 @@ function RunningIndicator({ startedAt }: { startedAt?: number }) {
       <span className="running-elapsed">{formatElapsed(elapsedMs)}</span>
     </div>
   )
+}
+
+export function getRunningElapsedMs(startedAt: number | undefined, now: number, elapsedOffsetMs = 0): number {
+  return Math.max(0, elapsedOffsetMs + (startedAt === undefined ? 0 : now - startedAt))
 }
 
 function formatElapsed(ms: number): string {

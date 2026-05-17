@@ -16,6 +16,7 @@ export interface ChatSnapshot {
   pendingPermission?: PermissionRequestEvent
   running: boolean
   runStartedAt?: number
+  runElapsedOffsetMs?: number
   hostStatus: 'loading' | 'ready' | 'error'
   modelOptions: ModelOptions
   modelSelection: ModelSelection
@@ -62,6 +63,7 @@ export function ChatPanelView({
   pendingPermission,
   running,
   runStartedAt,
+  runElapsedOffsetMs,
   hostStatus,
   modelOptions,
   modelSelection,
@@ -145,6 +147,7 @@ export function ChatPanelView({
         items={items}
         running={running}
         runStartedAt={runStartedAt}
+        runElapsedOffsetMs={runElapsedOffsetMs}
         pendingPermission={pendingPermission}
         onResolvePermission={onResolvePermission}
         onOpenFile={onOpenFile}

@@ -22,6 +22,7 @@ import {
 import {
   buildTimelineAutoFollowSignature,
   formatResultSummary,
+  getRunningElapsedMs,
   getNextTailFollowState,
   isNearBottom,
 } from '../packages/web-ui/src/chat/ChatTimeline.js'
@@ -244,6 +245,11 @@ describe('web-ui chat timeline', () => {
 
     expect(timeline).toContain('Which option?')
     expect(timeline).not.toContain('Agent is working')
+  })
+
+  it('adds resumed run time to the elapsed timer offset', () => {
+    expect(getRunningElapsedMs(1_000, 3_500, 4_000)).toBe(6_500)
+    expect(getRunningElapsedMs(undefined, 3_500, 4_000)).toBe(4_000)
   })
 
   it('renders file read timeline items without opening controls', () => {
