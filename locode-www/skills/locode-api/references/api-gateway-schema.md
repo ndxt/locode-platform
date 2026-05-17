@@ -26,6 +26,8 @@ Common processing nodes:
 - `script`: transforms `request.query`, `request.body`, or previous variables.
 - `query`, `update`, `sql-query`, `sql-write`: use when the business API should bind real metadata or database logic.
 
+Read `references/nodes/index.md` before choosing processing nodes. After choosing a node kind, read that node's contract file and make its `config` follow the listed props, port ids, and max-instance limits.
+
 ## Edge Rules
 
 - Each edge has `id`, `source`, `target`, and optional handles.

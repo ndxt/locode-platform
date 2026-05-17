@@ -1,0 +1,29 @@
+# 文件保存
+
+Source: `packages/schema/contracts/gateway`
+
+- componentType: `Gateway.FileSave`
+- kind: `file-save`
+- nodeType: `file-save`
+- category: `gateway-file`
+- description: 保存文件
+
+## Config Props
+
+- `fileInfo`: object; default={"__type__":"fileId","value":""}; setter=file - 文件数据对象，包含文件内容和元信息
+- `name`: string; default= - 节点名称，用于生成后台节点 name。
+- `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
+- `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。
+- `logLevel`: enum; default=info; enum=error | info | debug; setter=enum - 节点日志级别：error|info|debug，默认info。
+
+## Ports
+
+### Inputs
+
+- `file`: 文件; any
+- `content`: 内容; any
+
+### Outputs
+
+- `result`: 结果; object
+

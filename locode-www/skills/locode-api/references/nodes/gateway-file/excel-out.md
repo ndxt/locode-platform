@@ -1,0 +1,38 @@
+# Excel 输出
+
+Source: `packages/schema/contracts/gateway`
+
+- componentType: `Gateway.ExcelOut`
+- kind: `excel-out`
+- nodeType: `excel-out`
+- category: `gateway-file`
+- description: 写入 Excel 文件
+
+## Config Props
+
+- `data`: object; required; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 数据集名.变量名
+- `optType`: enum; default=blank; enum=blank | append | template | jxls; setter=enum - 导出方式
+- `fileName`: string; required; setter=typedValue, valueKinds=constant|template; dependsOn={"field":"optType","op":"ne","value":"append"} - excel文件名
+- `templateFile`: object; required; default={"__type__":"fileId","value":""}; setter=typedValue, valueKinds=fileId|filePath|variable; dependsOn={"any":[{"field":"optType","value":"template"},{"field":"optType","value":"jxls"}]} - 模版文件
+- `excelFile`: object; required; default={"__type__":"fileId","value":""}; setter=typedValue, valueKinds=fileId|filePath|variable; dependsOn={"field":"optType","value":"append"} - 现有excel文件
+- `mergeCellColumnRange`: string; dependsOn={"field":"optType","op":"ne","value":"append"} - 合并单元格列范围 2,3, AA-AC 支持枚举和范围设置， 0 和 空表示没有合并的列
+- `sheetName`: string; required; default=Sheet1"; setter=typedValue, valueKinds=constant|variable; dependsOn={"any":[{"field":"optType","value":"template"},{"field":"optType","value":"append"}]} - sheetName （文字）或者 sheetIndex（数字）
+- `asTemplate`: boolean; default=false; dependsOn={"field":"optType","value":"append"} - 是否作为模版
+- `beginRow`: number; default=0; dependsOn={"any":[{"field":"optType","value":"template"},{"field":"asTemplate","op":"truthy"}]} - 开始行
+- `columnFieldMap`: object; default={}; setter=mapTable, valueKinds=constant|template; dependsOn={"field":"headerInRow","op":"ne","value":"jxls"} - 列字段映射
+- `toPdf`: boolean; default=false - true | false 文件是否转换为pdf
+- `name`: string; default= - 节点名称，用于生成后台节点 name。
+- `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
+- `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。
+- `logLevel`: enum; default=info; enum=error | info | debug; setter=enum - 节点日志级别：error|info|debug，默认info。
+
+## Ports
+
+### Inputs
+
+- `data`: 数据; array
+
+### Outputs
+
+- `file`: 文件; any
+

@@ -1,0 +1,38 @@
+# 元数据查询
+
+Source: `packages/schema/contracts/gateway`
+
+- componentType: `Gateway.Query`
+- kind: `query`
+- nodeType: `query`
+- category: `gateway-database`
+- description: 根据元数据对象查询，支持单个对象查询和列表查询
+
+## Config Props
+
+- `tableId`: string; required; default=; setter=commandEnum, command=locode.database.listMetadataTableOptions - 元数据表ID, 必填
+- `queryType`: enum; default=get; enum=get | list; setter=enum - 查询类别：get|list，默认get
+- `withChildrenDeep`: number; default=1; dependsOn={"field":"queryType","value":"get"} - 级联查询深度，仅 queryType=get 时有效，默认1
+- `queryParams`: object; default={}; setter=mapTable, valueKinds=constant|template - 这个是过滤条件；key为带查询语义后缀的字段名，value或者template为对应的过滤参数
+- `isAppendRequestParams`: boolean; default=false - 是否将 HTTP 请求参数追加到查询条件，默认false
+- `pageNo`: number; default=1; setter=typedValue, valueKinds=constant|template|variable; dependsOn={"field":"queryType","value":"list"} - 页码，默认1
+- `pageSize`: number; default=20; setter=typedValue, valueKinds=constant|template|variable; dependsOn={"field":"queryType","value":"list"} - 每页数量，默认20
+- `isReturnPageInfo`: boolean; default=true; dependsOn={"field":"queryType","value":"list"} - 是否返回分页数据，仅 queryType=list 时有效，默认false
+- `desensitize`: boolean; default=false - 结果是否脱敏处理，默认false
+- `mapTableHorizontalExample`: object; default={}; setter=mapTable, valueKinds=constant|template - mapTable 水平布局示例，回写为 key/value 对象 MAP
+- `mapTableTableExample`: object; default={}; setter=mapTable, valueKinds=constant|template - mapTable 表格布局示例，回写为 key/value 对象 MAP
+- `name`: string; default= - 节点名称，用于生成后台节点 name。
+- `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
+- `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。
+- `logLevel`: enum; default=info; enum=error | info | debug; setter=enum - 节点日志级别：error|info|debug，默认info。
+
+## Ports
+
+### Inputs
+
+- `params`: 查询参数; object
+
+### Outputs
+
+- `result`: 查询结果; any
+

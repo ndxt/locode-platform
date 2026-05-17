@@ -41,6 +41,7 @@ Before validating, decide whether the output root is a real local filesystem pat
 - `Model.props.fileId` must point to a page document id in the same generated business set.
 - Use stable ids: lowercase letters, digits, and hyphens for page/api ids, with the business prefix first.
 - For page component selection, use the `locode-page` component index first; after choosing components, read only the matching component contract files.
+- For API node selection, use the `locode-api` Gateway node index first; after choosing nodes, read only the matching node contract files.
 
 ## Reference Index
 

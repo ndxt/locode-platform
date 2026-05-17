@@ -21,9 +21,11 @@ Before validating, decide whether the output root is a real local filesystem pat
 
 1. Read `references/api-gateway-schema.md` before writing a Gateway API document.
 2. Read `references/api-patterns.md` before choosing query, detail, save, or delete behavior.
-3. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
-4. Before finalizing, check `references/checklist.md`.
-5. Validate according to the Environment Rule.
+3. Read `references/nodes/index.md` before choosing Gateway nodes.
+4. After choosing nodes, read only the matching node contract files listed in `references/nodes/index.md`; do not load every Gateway node contract at once.
+5. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
+6. Before finalizing, check `references/checklist.md`.
+7. Validate according to the Environment Rule.
 
 ## Hard Rules
 
@@ -38,11 +40,15 @@ Before validating, decide whether the output root is a real local filesystem pat
 - Save APIs should read `request.body` and return the saved object or result.
 - Delete APIs should read `request.body.id` or `request.body.ids` and return delete result metadata.
 - Keep API ids stable because pages call them with `callGateway.gatewayFileId`.
+- Use progressive disclosure for Gateway node contracts: read the node index first, then read only the contracts for nodes actually used in the API.
+- Node `kind`, `config` props, ports, and max-instance limits must follow the selected node contract.
 
 ## Reference Index
 
 - `references/api-gateway-schema.md`: Gateway top-level fields, node basics, and edge basics.
 - `references/api-patterns.md`: query/detail/save/delete API patterns.
+- `references/nodes/index.md`: lightweight Gateway node index generated from `packages/schema/contracts/gateway`.
+- `references/nodes/<category>/<kind>.md`: detailed contract for one selected Gateway node kind.
 - `references/checklist.md`: API review checklist.
 - `references/validation-rules.md`: manual and script validation rules.
 - `references/examples/query.api.json`: list query API.

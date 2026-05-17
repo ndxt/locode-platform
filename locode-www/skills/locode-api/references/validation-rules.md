@@ -23,6 +23,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - `script` nodes must include `config.variableName` and `config.code`.
 - Query/list APIs should return `objList` and `pageDesc`.
 - Save/delete APIs should not use `GET`.
+- Node `kind`, `config`, and handle ids should follow the selected contract under `references/nodes/`.
 
 ## Known Limits
 

@@ -1,0 +1,30 @@
+# 数据比较
+
+Source: `packages/schema/contracts/gateway`
+
+- componentType: `Gateway.Compare`
+- kind: `compare`
+- nodeType: `compare`
+- category: `gateway-data-proc`
+- description: 比较两个数据集之间的变化
+
+## Config Props
+
+- `data`: string; expression; default=; setter=expression - 第一个对象,变量表达式
+- `data2`: string; expression; default=; setter=expression - 第二个对象,变量表达式
+- `name`: string; default= - 节点名称，用于生成后台节点 name。
+- `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
+- `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。
+- `logLevel`: enum; default=info; enum=error | info | debug; setter=enum - 节点日志级别：error|info|debug，默认info。
+
+## Ports
+
+### Inputs
+
+- `old`: 旧数据集; array
+- `new`: 新数据集; array
+
+### Outputs
+
+- `output`: 比较结果; object
+

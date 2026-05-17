@@ -1,0 +1,30 @@
+# FTP 下载
+
+Source: `packages/schema/contracts/gateway`
+
+- componentType: `Gateway.FtpDownload`
+- kind: `ftp-download`
+- nodeType: `ftp-download`
+- category: `gateway-file`
+- description: 从 FTP 下载文件
+
+## Config Props
+
+- `ftpServerId`: string; required; setter=commandEnum, command=locode.database.listBoundResourceOptions - FTP 服务器资源ID
+- `filePath`: string; expression; default=/; setter=expression - FTP 服务器上的文件路径，默认为根目录 /
+- `fileName`: string; expression; default=; setter=expression - 要下载的文件名
+- `name`: string; default= - 节点名称，用于生成后台节点 name。
+- `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
+- `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。
+- `logLevel`: enum; default=info; enum=error | info | debug; setter=enum - 节点日志级别：error|info|debug，默认info。
+
+## Ports
+
+### Inputs
+
+- `path`: 路径; string
+
+### Outputs
+
+- `file`: 文件; any
+
