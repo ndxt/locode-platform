@@ -43,8 +43,8 @@ export function createToolPool(context: ToolPoolContext): RuntimeTool[] {
     createGrepTool(),
     createTodoWriteTool(),
     createAskUserQuestionTool(),
-    createAgentTool(),
   ]
+  if (context.subagents?.enabled !== false) tools.push(createAgentTool())
   if (context.planMode.enabled) {
     tools.push(createEnterPlanModeTool(), createExitPlanModeTool())
   }

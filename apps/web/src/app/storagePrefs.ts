@@ -9,6 +9,7 @@ export const SIDEBAR_WIDTH_KEY = 'claude-web:layout:sidebar-width'
 export const CHAT_WIDTH_KEY = 'claude-web:layout:chat-width'
 export const OPEN_TABS_KEY = 'claude-web:layout:open-tabs'
 export const ACTIVE_TAB_KEY = 'claude-web:layout:active-tab'
+export const SUBAGENTS_ENABLED_KEY = 'claude-web:runtime:subagents-enabled'
 export const SIDEBAR_MIN_WIDTH = 220
 export const SIDEBAR_MAX_WIDTH = 560
 export const CHAT_MIN_WIDTH = 420
@@ -30,6 +31,14 @@ export function clamp(value: number, min: number, max: number): number {
 export function persistModelSelection(selection: ModelSelection) {
   localStorage.setItem('claude-web:provider', selection.provider)
   localStorage.setItem('claude-web:model', selection.model)
+}
+
+export function readStoredSubagentsEnabled(): boolean {
+  return localStorage.getItem(SUBAGENTS_ENABLED_KEY) === 'true'
+}
+
+export function persistSubagentsEnabled(enabled: boolean) {
+  localStorage.setItem(SUBAGENTS_ENABLED_KEY, String(enabled))
 }
 
 export function persistOpenTabs(tabs: EditorTab[], activeTabPath: string | undefined) {

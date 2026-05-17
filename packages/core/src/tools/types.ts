@@ -14,6 +14,7 @@ import type { PermissionDecision, ToolPermissionRequest } from '../protocol/perm
 import type {
   AttachmentRuntimeOptions,
   ResolvedPlanModeRuntimeOptions,
+  SubagentRuntimeOptions,
   WebFetchRuntimeOptions,
 } from '../runtime/types.js'
 import type {
@@ -89,6 +90,7 @@ export interface ToolServices {
   activateSkillsForPaths?(paths: string[]): Promise<void>
   mcp?: McpAdapter
   lsp?: LspAdapter
+  subagents?: SubagentRuntimeOptions
 }
 
 export interface ToolRegistryContext {
@@ -100,6 +102,7 @@ export interface ToolRegistryContext {
   skillsProvider?: SkillProvider
   mcp?: McpAdapter
   lsp?: LspAdapter
+  subagents?: SubagentRuntimeOptions
 }
 
 export interface RuntimeTool extends RuntimeToolSchema {

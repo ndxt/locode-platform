@@ -21,6 +21,7 @@ export interface ChatSnapshot {
   modelOptions: ModelOptions
   modelSelection: ModelSelection
   modelSelectorFocusToken: number
+  subagentsEnabled: boolean
   prompt: string
   attachments: RuntimeAttachment[]
   atQuery?: string
@@ -40,6 +41,7 @@ export function ChatPanel({ snapshot, bus }: { snapshot: ChatSnapshot; bus: WebU
     <ChatPanelView
       {...snapshot}
       onModelSelectionChange={selection => bus.publish({ type: 'chat.model.select', selection })}
+      onSubagentsEnabledChange={enabled => bus.publish({ type: 'chat.subagents.toggle', enabled })}
       onClearSessionHistory={() => bus.publish({ type: 'chat.clearSessionHistory' })}
       onPromptChange={value => bus.publish({ type: 'chat.prompt.change', value })}
       onAtQueryChange={match => bus.publish({ type: 'chat.atQuery.change', match })}
@@ -68,6 +70,7 @@ export function ChatPanelView({
   modelOptions,
   modelSelection,
   modelSelectorFocusToken,
+  subagentsEnabled,
   prompt,
   attachments,
   atQuery,
@@ -81,6 +84,7 @@ export function ChatPanelView({
   canSend,
   canClearSessionHistory,
   onModelSelectionChange,
+  onSubagentsEnabledChange,
   onClearSessionHistory,
   onPromptChange,
   onAtQueryChange,
@@ -96,6 +100,7 @@ export function ChatPanelView({
   onOpenFile,
 }: ChatSnapshot & {
   onModelSelectionChange(selection: ModelSelection): void
+  onSubagentsEnabledChange(enabled: boolean): void
   onClearSessionHistory(): void
   onPromptChange(value: string): void
   onAtQueryChange(match: AtMentionMatch | undefined): void
@@ -140,6 +145,18 @@ export function ChatPanelView({
             focusToken={modelSelectorFocusToken}
             onApply={onModelSelectionChange}
           />
+          <button
+            type="button"
+            className={subagentsEnabled ? 'subagents-toggle enabled' : 'subagents-toggle'}
+            role="switch"
+            aria-checked={subagentsEnabled}
+            disabled={running || hostStatus === 'loading'}
+            onClick={() => onSubagentsEnabledChange(!subagentsEnabled)}
+            title="Allow subagents"
+          >
+            <span>Subagents</span>
+            <i aria-hidden="true" />
+          </button>
           <span>{hostStatus === 'ready' ? `${rawEvents.length} events` : hostStatus}</span>
         </div>
       </div>

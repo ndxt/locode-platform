@@ -79,8 +79,10 @@ import {
   clamp,
   persistModelSelection,
   persistOpenTabs,
+  persistSubagentsEnabled,
   readStoredActivePath,
   readStoredNumber,
+  readStoredSubagentsEnabled,
   readStoredTabs,
 } from './app/storagePrefs.js'
 import { appendUniqueAttachments, clearSessionAttachments, sameAttachment } from './app/attachments.js'
@@ -166,6 +168,7 @@ export function WebAppShell() {
     provider: localStorage.getItem('claude-web:provider') || 'openai',
     model: localStorage.getItem('claude-web:model') || 'gpt-4.1-mini',
   })
+  const [subagentsEnabled, setSubagentsEnabled] = useState(() => readStoredSubagentsEnabled())
   const [filter, setFilter] = useState('')
   const [loading, setLoading] = useState(true)
   const [activeActivity, setActiveActivity] = useState<ActivityPane>('files')
@@ -405,6 +408,7 @@ export function WebAppShell() {
     setLoading(true)
     void createRuntimeHost({
       ...modelSelection,
+      subagentsEnabled,
       allowAllPermissions: () => allowAllPermissionsRef.current,
     }).then(async nextHost => {
       if (disposed) {
@@ -438,7 +442,7 @@ export function WebAppShell() {
       void activeHost?.session.dispose()
       void activeHost?.runtime.dispose()
     }
-  }, [hostGeneration, modelSelection.provider, modelSelection.model])
+  }, [hostGeneration, modelSelection.provider, modelSelection.model, subagentsEnabled])
 
   async function restoreTabs(nextHost: RuntimeHost): Promise<boolean> {
     const storedTabs = readStoredTabs()
@@ -936,6 +940,11 @@ export function WebAppShell() {
     setModelSelection(normalized)
   }
 
+  function applySubagentsEnabled(enabled: boolean) {
+    persistSubagentsEnabled(enabled)
+    setSubagentsEnabled(enabled)
+  }
+
   async function clearVisibleConversation(nextHost = host): Promise<void> {
     setAttachments([])
     useAppStore.getState().clearConversation()
@@ -1207,6 +1216,9 @@ export function WebAppShell() {
         return
       case 'chat.model.select':
         applyModelSelection(event.selection)
+        return
+      case 'chat.subagents.toggle':
+        applySubagentsEnabled(event.enabled)
         return
       case 'chat.prompt.change':
         setPrompt(event.value)
@@ -1480,6 +1492,7 @@ export function WebAppShell() {
               modelOptions,
               modelSelection,
               modelSelectorFocusToken,
+              subagentsEnabled,
               prompt,
               attachments,
               atQuery: atMatch?.query,

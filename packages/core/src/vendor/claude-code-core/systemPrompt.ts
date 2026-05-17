@@ -15,8 +15,11 @@ export function buildSystemPrompt(input: {
   planMode?: ResolvedPlanModeRuntimeOptions
 }): string {
   const toolNames = input.tools.map(tool => tool.name).join(', ')
+  const hasAgentTool = input.tools.some(tool => tool.name === 'Agent')
   const agents =
-    input.agents.length === 0
+    !hasAgentTool
+      ? 'Subagents are disabled for this session.'
+      : input.agents.length === 0
       ? 'No sub-agents are configured.'
       : input.agents
           .map(agent => `- ${agent.name}: ${agent.description}`)
@@ -35,7 +38,9 @@ export function buildSystemPrompt(input: {
     '- Keep code identifiers, API names, file paths, commands, and framework names in their technically correct form.',
     '',
     'Tool rules:',
-    '- You can call multiple tools in one assistant response. When several Agent calls are independent, place them in the same response so they can run in parallel. Keep dependent work sequential.',
+    hasAgentTool
+      ? '- You can call multiple tools in one assistant response. When several Agent calls are independent, place them in the same response so they can run in parallel. Keep dependent work sequential.'
+      : '- Subagents are disabled for this session. Do not try to delegate to sub-agents or describe work as being handled by sub-agents.',
     '- When plan mode is not active and the user asks you to create or modify files, use Write/Edit tool calls to make the changes. Do not stop after describing a plan.',
     '- When creating a multi-file project, write files incrementally with tools instead of printing full file contents in chat.',
     '- Use CreateDirectory for empty directories or directory scaffolding. Do not create and delete placeholder files such as README.md or .gitkeep just to make a folder appear.',
@@ -50,7 +55,11 @@ export function buildSystemPrompt(input: {
     '- Diff and structured patches are only used for previews and results.',
     '- Do not claim a write happened until the corresponding tool reports success.',
     '- Prefer the smallest sufficient tool call for the task.',
-    '- Parallel Agent calls are useful for independent page, API, research, and validation work. Give each sub-agent explicit file or directory ownership so two agents do not write the same file.',
+    ...(hasAgentTool
+      ? [
+          '- Parallel Agent calls are useful for independent page, API, research, and validation work. Give each sub-agent explicit file or directory ownership so two agents do not write the same file.',
+        ]
+      : []),
     '',
     'Available sub-agents:',
     agents,

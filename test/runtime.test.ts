@@ -127,6 +127,45 @@ describe('ClaudeCodeAgentRuntime', () => {
     }
   })
 
+  it('can disable subagents for a runtime', async () => {
+    const workspace = await createTempWorkspace()
+    try {
+      const model = new ScriptedModel(async () =>
+        streamEvents([
+          { type: 'message_start', messageId: 'subagents_disabled' },
+          { type: 'text_delta', text: 'subagents disabled' },
+          { type: 'message_stop', stopReason: 'stop' },
+        ]),
+      )
+      const runtime = await createClaudeCodeAgentRuntime({
+        subagents: { enabled: false },
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+          storage: createMemoryStorageAdapter(),
+        },
+      })
+
+      await expect(runtime.listAgents(workspace.cwd)).resolves.toEqual([])
+      const session = await runtime.createSession({ cwd: workspace.cwd })
+      const events = await collect(session.send('hello'))
+      const initEvent = events[0]
+      const firstRequest = model.requests[0]
+
+      if (initEvent?.type !== 'session_init') throw new Error('missing session_init')
+      if (!firstRequest) throw new Error('missing model request')
+      expect(initEvent.agents).toEqual([])
+      expect(initEvent.tools).not.toContain('Agent')
+      expect(firstRequest.tools.map(tool => tool.name)).not.toContain('Agent')
+      expect(firstRequest.system).toContain('Subagents are disabled for this session.')
+      expect(firstRequest.system).not.toContain('Parallel Agent calls are useful')
+      expect(events.at(-1)).toMatchObject({ type: 'result', text: 'subagents disabled', isError: false })
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
   it('uses an 80 turn default so longer sequential tool loops can complete', async () => {
     const workspace = await createTempWorkspace()
     try {

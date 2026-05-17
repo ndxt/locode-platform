@@ -65,6 +65,10 @@ export interface PlanModeRuntimeOptions {
   plansDirectory?: string
 }
 
+export interface SubagentRuntimeOptions {
+  enabled?: boolean
+}
+
 export interface ResolvedPlanModeRuntimeOptions {
   enabled: boolean
   plansDirectory: string
@@ -85,6 +89,7 @@ export interface CreateRuntimeOptions {
   memory?: MemoryRuntimeOptions
   webFetch?: WebFetchRuntimeOptions
   planMode?: PlanModeRuntimeOptions
+  subagents?: SubagentRuntimeOptions
 }
 
 export interface CreateSessionOptions {

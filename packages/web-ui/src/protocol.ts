@@ -22,6 +22,7 @@ export type WebUiEvent =
   | { type: 'activity.select'; activity: ActivityPane }
   | { type: 'chat.clearSessionHistory' }
   | { type: 'chat.model.select'; selection: ModelSelection }
+  | { type: 'chat.subagents.toggle'; enabled: boolean }
   | { type: 'chat.prompt.change'; value: string }
   | { type: 'chat.atQuery.change'; match: AtMentionMatch | undefined }
   | { type: 'chat.atSuggestion.select'; suggestion: AtSuggestion; match: AtMentionMatch }

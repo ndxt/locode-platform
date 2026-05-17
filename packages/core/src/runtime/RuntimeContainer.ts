@@ -6,6 +6,7 @@ import type {
   ContextRuntimeOptions,
   MemoryRuntimeOptions,
   ResolvedPlanModeRuntimeOptions,
+  SubagentRuntimeOptions,
   WebFetchRuntimeOptions,
 } from './types.js'
 import type {
@@ -41,6 +42,7 @@ export interface RuntimeContainer {
   webFetch?: WebFetchRuntimeOptions
   webFetchClient?: RuntimeWebFetchService
   planMode: ResolvedPlanModeRuntimeOptions
+  subagents?: SubagentRuntimeOptions
   agents: AgentDefinition[]
   skills: SkillDefinition[]
   createToolsForSession: (context: ToolRegistryContext) => RuntimeTool[]
@@ -57,5 +59,6 @@ export function createToolRegistryContext(container: RuntimeContainer): ToolRegi
     skillsProvider: createRuntimeSkillProvider(container.adapters),
     mcp: container.adapters.mcp,
     lsp: container.adapters.lsp,
+    subagents: container.subagents,
   }
 }

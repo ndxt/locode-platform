@@ -33,6 +33,7 @@ export type {
   MemoryRuntimeOptions,
   WebFetchRuntimeOptions,
   PlanModeRuntimeOptions,
+  SubagentRuntimeOptions,
   RuntimeServiceFactories,
   RuntimeAttachmentService,
   RuntimeMemoryService,

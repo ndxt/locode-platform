@@ -43,6 +43,7 @@ export type {
   MemoryRuntimeOptions,
   WebFetchRuntimeOptions,
   PlanModeRuntimeOptions,
+  SubagentRuntimeOptions,
 } from './runtime/types.js'
 
 export type {

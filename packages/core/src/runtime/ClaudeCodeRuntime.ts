@@ -38,6 +38,7 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
   private readonly memory: CreateRuntimeOptions['memory']
   private readonly webFetch: CreateRuntimeOptions['webFetch']
   private readonly planMode: CreateRuntimeOptions['planMode']
+  private readonly subagents: CreateRuntimeOptions['subagents']
   private readonly serviceFactories: RuntimeServiceFactories
   private readonly toolRegistry: ToolRegistry
 
@@ -58,6 +59,7 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
     this.memory = options.memory
     this.webFetch = options.webFetch
     this.planMode = options.planMode
+    this.subagents = options.subagents
     this.serviceFactories = options.services ?? {}
     this.toolRegistry = options.toolRegistry ?? { createTools: createToolPool }
   }
@@ -66,7 +68,7 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
     let sessionId = options.sessionId
     const currentDirectory = options.currentDirectory ?? options.cwd
     const permissionMode = options.permissionMode ?? this.defaultPermissionMode
-    const agents = await this.loadAgents(currentDirectory)
+    const agents = this.subagents?.enabled === false ? [] : await this.loadAgents(currentDirectory)
     const skills = await this.loadSkills(currentDirectory)
     let initialMessages: Awaited<ReturnType<NonNullable<RuntimeAdapters['storage']>['readTranscript']>> | undefined
 
@@ -104,6 +106,7 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
       context: this.context,
       attachments: this.attachments,
       planMode,
+      subagents: this.subagents,
       agents,
       skills,
       createToolsForSession: context => this.toolRegistry.createTools(context),
@@ -146,6 +149,7 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
   }
 
   async listAgents(cwd = this.adapters.workspace.cwd()): Promise<AgentDefinitionView[]> {
+    if (this.subagents?.enabled === false) return []
     const agents = await this.loadAgents(cwd)
     return agents.map(agent => ({
       name: agent.name,

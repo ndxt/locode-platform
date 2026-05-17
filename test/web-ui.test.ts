@@ -55,6 +55,19 @@ describe('web-ui event bus', () => {
       options: { revealInFileTree: true },
     } satisfies WebUiEvent)
   })
+
+  it('publishes the subagents toggle event', () => {
+    const bus = createWebUiEventBus()
+    const listener = vi.fn()
+    bus.subscribe(listener)
+
+    bus.publish({ type: 'chat.subagents.toggle', enabled: true })
+
+    expect(listener).toHaveBeenCalledWith({
+      type: 'chat.subagents.toggle',
+      enabled: true,
+    } satisfies WebUiEvent)
+  })
 })
 
 describe('web-ui timeline state helpers', () => {
@@ -516,6 +529,7 @@ describe('web-ui components', () => {
         },
         modelSelection: { provider: 'openai', model: 'gpt-test' },
         modelSelectorFocusToken: 0,
+        subagentsEnabled: false,
         prompt: '',
         attachments: [],
         atSuggestions: [],
@@ -575,6 +589,9 @@ describe('web-ui components', () => {
 
     expect(chat).toContain('Conversation')
     expect(chat).toContain('openai/gpt-test')
+    expect(chat).toContain('role="switch"')
+    expect(chat).toContain('aria-checked="false"')
+    expect(chat).toContain('Subagents')
     expect(files).toContain('Files')
     expect(skills).toContain('reviewer')
     expect(skills).toContain('frontmatter error')

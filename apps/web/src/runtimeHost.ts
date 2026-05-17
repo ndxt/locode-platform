@@ -36,6 +36,7 @@ export interface RuntimeHost {
 export interface RuntimeHostOptions {
   provider?: string
   model?: string
+  subagentsEnabled?: boolean
   allowAllPermissions?: () => boolean
 }
 
@@ -70,6 +71,7 @@ export async function createRuntimeHost(options: RuntimeHostOptions = {}): Promi
       includeLocal: false,
     },
     webFetch: { enabled: true },
+    subagents: { enabled: options.subagentsEnabled === true },
     adapters: {
       model: createProxyModelAdapter({
         provider: options.provider,
@@ -96,6 +98,7 @@ export async function createRuntimeHost(options: RuntimeHostOptions = {}): Promi
     metadata: {
       provider: options.provider,
       model: options.model,
+      subagentsEnabled: options.subagentsEnabled,
     },
   })
   return { runtime, session, workspace, db, provider: options.provider, model: options.model }
