@@ -21,7 +21,6 @@ import net.locode.platform.workflow.commons.FlowOptParamOptions;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
 import net.locode.platform.workflow.dao.FlowVariableDao;
 import net.locode.platform.workflow.po.*;
-import net.locode.platform.workflow.service.FlowEngine;
 import net.locode.platform.workflow.service.FlowInstManager;
 import org.apache.commons.lang3.StringUtils;
 
@@ -96,11 +95,11 @@ public abstract class FlowOptUtils {
 
     }
 
-    public static void setNewNodeInstTimeLimit(NodeInstance nodeInst, String timeLimit,
-                                               FlowInstance flowInst, NodeInstance preNodeInst,
-                                               FlowInfo flowInfo, NodeInfo node,
-                                               FlowVariableTranslate varTrans,
-                                               WorkCalendarManager workDayManager) {
+    public static void calcNodeInstTimeLimit(NodeInstance nodeInst, String timeLimit,
+                                             FlowInstance flowInst, NodeInstance preNodeInst,
+                                             FlowInfo flowInfo, NodeInfo node,
+                                             FlowVariableTranslate varTrans,
+                                             WorkCalendarManager workDayManager) {
         String tlt = timeLimit;
         if(StringUtils.isNotBlank(tlt)) {
             if (tlt.startsWith("ref:")) {
@@ -204,12 +203,12 @@ public abstract class FlowOptUtils {
                     // 是否需要重复预警
                     // nodeInst.setTimerStatus(sameInst.getTimerStatus());
                 } else {
-                    setNewNodeInstTimeLimit(nodeInst, timeLimit,
+                    calcNodeInstTimeLimit(nodeInst, timeLimit,
                         flowInst, preNodeInst, flowInfo, node, varTrans, workDayManager);
                 }
             } else if (NodeInfo.TIME_LIMIT_TYPE_FIX.equals(timeLimitType)) {
                 //nodeInst.setTimeLimit( new DateTimeSpan(timeLimit).toNumber() );
-                setNewNodeInstTimeLimit(nodeInst, timeLimit,
+                calcNodeInstTimeLimit(nodeInst, timeLimit,
                     flowInst, preNodeInst, flowInfo, node, varTrans, workDayManager);
             }
         } else {

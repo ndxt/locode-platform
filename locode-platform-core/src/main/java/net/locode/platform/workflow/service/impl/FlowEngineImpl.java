@@ -1816,6 +1816,11 @@ public class FlowEngineImpl implements FlowEngine {
         nextNodeInst.setLastUpdateTime(updateTime);
         nextNodeInst.setCreateTime(updateTime);
 
+        FlowInfo flowInfo = flowInfoDao.getFlowDefineById(flowInst.getFlowCode(), flowInst.getFlowVersion());
+        FlowVariableTranslate varTrans = FlowOptUtils.createVariableTranslate(
+                nextNodeInst, flowInstanceDao, flowInst, flowVariableDao, flowInstManager, CreateFlowOptions.create());
+        FlowOptUtils.calcNodeInstTimeLimit(nextNodeInst, nodedef.getTimeLimit(),
+                flowInst, null, flowInfo, nodedef, varTrans, workCalendarManager);
         flowInst.addNodeInstance(nextNodeInst);
         flowInstanceDao.updateObject(flowInst);
         nodeInstanceDao.saveNewObject(nextNodeInst);

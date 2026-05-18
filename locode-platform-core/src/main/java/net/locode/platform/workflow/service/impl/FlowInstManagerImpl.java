@@ -431,7 +431,7 @@ public class FlowInstManagerImpl implements FlowInstManager {
         if(flowInst == null) return 1;
         Date today = DatetimeOpt.currentUtilDate();
         FlowVariableTranslate varTrans = FlowOptUtils.createVariableTranslate(
-                null, flowInstanceDao, flowInst, flowVariableDao, this, FlowOptParamOptions.create());
+                nodeInst, flowInstanceDao, flowInst, flowVariableDao, this, FlowOptParamOptions.create());
         nodeInst.setDeadlineTime(FlowOptUtils.calcTimeLimit(varTrans,
                 topUnit, today, timeLimit, workDayManager, false));
         nodeInst.setWarningTime(FlowOptUtils.calcTimeLimit(varTrans, topUnit,
