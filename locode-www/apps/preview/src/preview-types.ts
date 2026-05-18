@@ -1,4 +1,4 @@
-import type { EditorStateSnapshot } from '@shenbi/editor-core';
+import type { EditorStateSnapshot, VirtualFileSystemAdapter } from '@shenbi/editor-core';
 import type { EditorPluginManifest } from '@shenbi/editor-plugin-api';
 import type { PageSchema } from '@shenbi/schema';
 import type {
@@ -104,6 +104,12 @@ export interface PreviewPluginFactoryContext {
   project: PreviewProjectState;
   workspace: PreviewWorkspaceState;
   canvas: PreviewCanvasState;
+  vfs: VirtualFileSystemAdapter;
+  locode?: {
+    applicationId?: string;
+    topUnit?: string;
+    userCode?: string;
+  };
   services: PreviewServiceContainer;
   commands: {
     executeAppCommand: (commandId: string, payload?: unknown) => Promise<unknown>;

@@ -14,8 +14,11 @@ import { databaseErPlugin } from '@shenbi/editor-plugin-database-er';
 import { createDictionaryPlugin } from '@shenbi/editor-plugin-dictionary';
 import { createPermissionPlugin } from '@shenbi/editor-plugin-permission';
 import { createPageCanvasPlugin } from '@shenbi/editor-plugin-page-canvas';
+import { createLocodeAgentPlugin } from '@local/claude-code-agent-locode-bridge';
 import { createGitLabSyncPlugin } from '../../../packages/editor-plugins/gitlab-sync/src';
 import type { PreviewPluginFactoryContext, PreviewPluginRegistration } from './preview-types';
+import '../../../vendor/claude-lib/packages/web-ui/src/styles.css';
+import '../../../vendor/claude-lib/packages/locode-bridge/src/styles.css';
 
 function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
   return defineEditorPlugin({
@@ -194,6 +197,41 @@ function createGitLabSyncManifest(context: PreviewPluginFactoryContext) {
   });
 }
 
+function createLocodeAgentManifest(context: PreviewPluginFactoryContext) {
+  return createLocodeAgentPlugin({
+    vfs: context.vfs,
+    getProjectId: () =>
+      context.project.activeProjectId ??
+      context.project.activeProjectConfig?.vfsProjectId ??
+      context.locode?.applicationId,
+    getProjectName: () => context.project.activeProjectConfig?.projectName,
+    getLocodeContext: () => ({
+      applicationId:
+        context.locode?.applicationId ??
+        context.project.activeProjectConfig?.applicationId ??
+        context.project.activeProjectId ??
+        undefined,
+      topUnit: context.locode?.topUnit,
+      userCode: context.locode?.userCode,
+    }),
+    getActiveFile: () => {
+      const activeTabId = context.workspace.tabSnapshot.activeTabId;
+      const tab = context.workspace.tabSnapshot.tabs.find((item) => item.fileId === activeTabId);
+      if (!tab || tab.kind !== 'file') return undefined;
+      return {
+        fileId: tab.fileId,
+        fileName: tab.fileName,
+        fileType: tab.fileType,
+        filePath: tab.filePath,
+        isDirty: tab.isDirty,
+      };
+    },
+    isWorkspaceReady: () =>
+      context.workspace.vfsInitialized && !context.workspace.vfsInitializationFailed,
+    refreshWorkspace: () => context.workspace.refreshFsTree(),
+  });
+}
+
 export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
   {
     id: 'preview.workspace',
@@ -248,6 +286,12 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     order: 57,
     when: (context) => context.featureFlags.shellMode,
     create: () => createPermissionPlugin(),
+  },
+  {
+    id: 'local.claude-code-agent.locode',
+    order: 58,
+    when: (context) => context.featureFlags.shellMode,
+    create: createLocodeAgentManifest,
   },
   {
     id: 'shenbi.plugin.page-canvas',

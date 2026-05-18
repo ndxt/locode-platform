@@ -1,0 +1,65 @@
+import React from 'react'
+import { Bot } from 'lucide-react'
+import type { VirtualFileSystemAdapter } from '@shenbi/editor-core'
+import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-plugin-api'
+import { LocodeAgentPanel } from './LocodeAgentPanel.js'
+
+export interface LocodeAgentContext {
+  applicationId?: string | undefined
+  topUnit?: string | undefined
+  userCode?: string | undefined
+}
+
+export interface LocodeAgentActiveFile {
+  fileId?: string | undefined
+  fileName?: string | undefined
+  filePath?: string | undefined
+  fileType?: string | undefined
+  isDirty?: boolean | undefined
+}
+
+export interface CreateLocodeAgentPluginOptions {
+  vfs: VirtualFileSystemAdapter
+  getProjectId: () => string | undefined
+  getProjectName?: (() => string | undefined) | undefined
+  getLocodeContext?: (() => LocodeAgentContext | undefined) | undefined
+  getActiveFile?: (() => LocodeAgentActiveFile | undefined) | undefined
+  isWorkspaceReady?: (() => boolean) | undefined
+  refreshWorkspace?: (() => void) | undefined
+}
+
+export function createLocodeAgentPlugin(
+  options: CreateLocodeAgentPluginOptions,
+): EditorPluginManifest {
+  return defineEditorPlugin({
+    id: 'local.claude-code-agent.locode',
+    name: 'Locode AI Agents',
+    contributes: {
+      auxiliaryPanels: [
+        {
+          id: 'locode-ai-agents',
+          label: 'AI Agents',
+          order: 10,
+          defaultOpen: false,
+          defaultWidth: 420,
+          titleBarButton: {
+            icon: Bot,
+            title: 'AI Agents',
+          },
+          render: (pluginContext) => (
+            <LocodeAgentPanel options={options} pluginContext={pluginContext} />
+          ),
+        },
+      ],
+      commands: [
+        {
+          id: 'locode.aiAgents.focus',
+          title: 'Focus AI Agents',
+          category: 'AI Agents',
+          description: 'Open the AI Agents assistant panel.',
+          execute: () => undefined,
+        },
+      ],
+    },
+  })
+}

@@ -16,6 +16,10 @@ export default defineConfig(({ command }) => ({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/apis\/locode/, '/api'),
       },
+      '/api/agent': {
+        target: process.env.WEB_API_ORIGIN ?? 'http://127.0.0.1:8787',
+        changeOrigin: true,
+      },
       // '/apis/locode': {
       //   target: 'http://192.168.134.250:30659',
       //   changeOrigin: true,
@@ -92,6 +96,42 @@ export default defineConfig(({ command }) => ({
       '@shenbi/editor-plugin-page-canvas': path.resolve(
         __dirname,
         '../../packages/editor-plugins/page-canvas/src/index.ts',
+      ),
+      'monaco-editor': path.resolve(
+        __dirname,
+        '../../packages/expression-dialog/node_modules/monaco-editor',
+      ),
+      '@local/claude-code-agent-core/browser': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/core/src/browser.ts',
+      ),
+      '@local/claude-code-agent-core': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/core/src/index.ts',
+      ),
+      '@local/claude-code-agent-runtime/browser': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/node/src/browser.ts',
+      ),
+      '@local/claude-code-agent-runtime': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/node/src/browser.ts',
+      ),
+      '@local/claude-code-agent-web-ui/styles.css': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/web-ui/src/styles.css',
+      ),
+      '@local/claude-code-agent-web-ui': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/web-ui/src/index.ts',
+      ),
+      '@local/claude-code-agent-web': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/web/src/index.ts',
+      ),
+      '@local/claude-code-agent-locode-bridge': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/locode-bridge/src/index.ts',
       ),
     },
   },

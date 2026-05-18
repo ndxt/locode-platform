@@ -1,0 +1,746 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type {
+  AgentStreamEvent,
+  PermissionDecision,
+  RuntimeAttachment,
+  ThinkingRuntimeOptions,
+} from '@local/claude-code-agent-runtime/browser'
+import type { PluginContext } from '@shenbi/editor-plugin-api'
+import {
+  ChatPanel,
+  appendLocalContextTimelineItem,
+  appendLocalSystemTimelineItem,
+  appendUserTimelineItem,
+  applyCommandSuggestionText,
+  buildAtSuggestions,
+  buildCommandSuggestions,
+  createRuntimeEventRecord,
+  createWebUiEventBus,
+  findAtMention,
+  findCommandMatch,
+  formatContextUsage,
+  getCommandArgumentHint,
+  getLatestContextUsage,
+  insertAtMention,
+  modelContextForSelection,
+  normalizeModelOptions,
+  normalizeSelection,
+  parseWebCommand,
+  reduceTimelineEvent,
+  resolveTimelinePermission,
+  runWebCommand,
+  transcriptToTimelineItems,
+  type AtMentionMatch,
+  type AtSuggestion,
+  type ChatSessionSummary,
+  type CommandMatch,
+  type CommandSuggestion,
+  type LatestContextUsage,
+  type ModelOptions,
+  type ModelSelection,
+  type PermissionRequestEvent,
+  type RuntimeEventRecord,
+  type TimelineItem,
+  type WebUiEvent,
+} from '@local/claude-code-agent-web-ui'
+import type { WebAttachmentRecord, WebSessionRecord } from '@local/claude-code-agent-web'
+import { createLocodeWorkspaceAdapter, type LocodeWorkspaceAdapter } from './locodeWorkspaceAdapter.js'
+import {
+  createLocodeRuntimeHost,
+  listRuntimeAttachmentHistory,
+  runtimeAttachmentsFromFiles,
+  type LocodeRuntimeHost,
+} from './runtimeHost.js'
+import {
+  permissionScopeForTool,
+  shouldAutoAllowPermission,
+  type LocodePermissionScope,
+} from './permissions.js'
+import type { CreateLocodeAgentPluginOptions } from './plugin.js'
+
+const DEFAULT_MODEL_OPTIONS = normalizeModelOptions({})
+const TITLE_METADATA_KEY = 'locodeAgentTitle'
+const DEFAULT_THINKING_EFFORT = 'medium'
+
+export interface LocodeAgentPanelProps {
+  options: CreateLocodeAgentPluginOptions
+  pluginContext: PluginContext
+}
+
+export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelProps) {
+  const bus = useMemo(() => createWebUiEventBus(), [])
+  const projectId = options.getProjectId()
+  const workspaceReady = options.isWorkspaceReady?.() ?? true
+  const allowedPermissionScopesRef = useRef<Set<LocodePermissionScope>>(new Set())
+  const hostRef = useRef<LocodeRuntimeHost | undefined>(undefined)
+  const stopRequestedRef = useRef(false)
+  const [host, setHost] = useState<LocodeRuntimeHost>()
+  const [hostStatus, setHostStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [modelOptions, setModelOptions] = useState<ModelOptions>(DEFAULT_MODEL_OPTIONS)
+  const [modelSelection, setModelSelection] = useState<ModelSelection>(() =>
+    normalizeSelection({}, DEFAULT_MODEL_OPTIONS),
+  )
+  const [modelSelectorFocusToken, setModelSelectorFocusToken] = useState(0)
+  const [subagentsEnabled, setSubagentsEnabled] = useState(true)
+  const [thinkingEnabled, setThinkingEnabled] = useState(true)
+  const [thinkingEffort, setThinkingEffort] =
+    useState<'low' | 'medium' | 'high'>(DEFAULT_THINKING_EFFORT)
+  const [prompt, setPrompt] = useState('')
+  const [attachments, setAttachments] = useState<RuntimeAttachment[]>([])
+  const [attachmentHistory, setAttachmentHistory] = useState<WebAttachmentRecord[]>([])
+  const [workspaceFiles, setWorkspaceFiles] = useState<
+    Awaited<ReturnType<LocodeWorkspaceAdapter['listFiles']>>
+  >([])
+  const [timelineItems, setTimelineItems] = useState<TimelineItem[]>([])
+  const [rawEvents, setRawEvents] = useState<RuntimeEventRecord[]>([])
+  const [pendingPermission, setPendingPermission] = useState<PermissionRequestEvent>()
+  const [running, setRunning] = useState(false)
+  const [runStartedAt, setRunStartedAt] = useState<number>()
+  const [runElapsedOffsetMs, setRunElapsedOffsetMs] = useState(0)
+  const [sessions, setSessions] = useState<ChatSessionSummary[]>([])
+  const [sessionTarget, setSessionTarget] = useState<{ sessionId?: string; resume?: boolean }>({})
+
+  hostRef.current = host
+
+  const workspace = useMemo(() => {
+    if (!projectId) return undefined
+    return createLocodeWorkspaceAdapter({
+      projectId,
+      vfs: options.vfs,
+      onDidChange: () => options.refreshWorkspace?.(),
+    })
+  }, [options, projectId])
+
+  const activeFilePath = useMemo(() => {
+    const activeFile = options.getActiveFile?.()
+    return activeFile?.filePath ?? activeFile?.fileName
+  }, [options])
+
+  const latestContextUsage = useMemo(
+    () => getLatestContextUsage(timelineItems, rawEvents),
+    [rawEvents, timelineItems],
+  )
+  const atMatch = useMemo(() => findAtMention(prompt, prompt.length), [prompt])
+  const commandMatch = useMemo(() => findCommandMatch(prompt, prompt.length), [prompt])
+  const atSuggestions = useMemo(
+    () =>
+      atMatch
+        ? buildAtSuggestions({
+            files: workspaceFiles,
+            attachments: attachmentHistory,
+            currentAttachments: attachments,
+            query: atMatch.query,
+          })
+        : [],
+    [atMatch, attachmentHistory, attachments, workspaceFiles],
+  )
+  const commandSuggestions = useMemo(
+    () => (commandMatch ? buildCommandSuggestions(commandMatch.query, running) : []),
+    [commandMatch, running],
+  )
+
+  useEffect(() => {
+    let disposed = false
+    void loadModelOptions('/api/agent/model/options')
+      .then((options) => {
+        if (disposed) return
+        setModelOptions(options)
+        setModelSelection((current) => normalizeSelection(current, options))
+      })
+      .catch((error) => {
+        appendLocalSystemMessageToState(setTimelineItems, 'Model options unavailable', errorToMessage(error))
+      })
+    return () => {
+      disposed = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!projectId || !workspaceReady || !workspace) {
+      setHostStatus('loading')
+      return
+    }
+    let disposed = false
+    let createdHost: LocodeRuntimeHost | undefined
+    setHostStatus('loading')
+    setHost(undefined)
+    setPendingPermission(undefined)
+    setRunning(false)
+    void createLocodeRuntimeHost({
+      projectId,
+      workspace,
+      provider: modelSelection.provider,
+      model: modelSelection.model,
+      sessionId: sessionTarget.sessionId,
+      resume: sessionTarget.resume ?? true,
+      subagentsEnabled,
+      thinking: resolveThinkingOptions(thinkingEnabled, thinkingEffort),
+      context: runtimeContextOptions(modelOptions, modelSelection),
+      metadata: {
+        ...options.getLocodeContext?.(),
+        projectName: options.getProjectName?.(),
+      },
+      allowAllPermissions: (request) =>
+        shouldAutoAllowPermission(allowedPermissionScopesRef.current, request),
+    })
+      .then(async (nextHost) => {
+        if (disposed) {
+          await nextHost.session.dispose()
+          await nextHost.runtime.dispose()
+          return
+        }
+        createdHost = nextHost
+        setHost(nextHost)
+        setHostStatus('ready')
+        await Promise.all([
+          refreshWorkspaceFiles(nextHost),
+          refreshAttachmentHistory(nextHost),
+          refreshSessions(nextHost),
+          restoreConversation(nextHost),
+        ])
+      })
+      .catch((error) => {
+        if (!disposed) {
+          setHostStatus('error')
+          appendLocalSystemMessageToState(setTimelineItems, 'Agent runtime failed', errorToMessage(error))
+        }
+      })
+    return () => {
+      disposed = true
+      void createdHost?.session.dispose()
+      void createdHost?.runtime.dispose()
+    }
+  }, [
+    modelOptions,
+    modelSelection.model,
+    modelSelection.provider,
+    options,
+    projectId,
+    sessionTarget,
+    subagentsEnabled,
+    thinkingEffort,
+    thinkingEnabled,
+    workspace,
+    workspaceReady,
+  ])
+
+  useEffect(() => {
+    return bus.subscribe((event) => {
+      void handleWebUiEvent(event)
+    })
+  })
+
+  async function refreshWorkspaceFiles(nextHost = hostRef.current) {
+    if (!nextHost) return
+    setWorkspaceFiles(await nextHost.workspace.listFiles())
+  }
+
+  async function refreshAttachmentHistory(nextHost = hostRef.current) {
+    if (!nextHost) return
+    setAttachmentHistory(await listRuntimeAttachmentHistory(nextHost))
+  }
+
+  async function refreshSessions(nextHost = hostRef.current) {
+    if (!nextHost) return
+    const records = await nextHost.db.sessions.toArray()
+    setSessions(
+      records
+        .filter((record) => record.metadata?.locodeProjectId === nextHost.projectId)
+        .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+        .map((record) => ({
+          sessionId: record.sessionId,
+          title: titleFromSessionRecord(record),
+          updatedAt: record.updatedAt,
+          messageCount: record.messageCount,
+          active: record.sessionId === nextHost.session.id,
+        })),
+    )
+  }
+
+  async function restoreConversation(nextHost: LocodeRuntimeHost) {
+    const messages = await nextHost.session.getMessages()
+    setTimelineItems(transcriptToTimelineItems(messages))
+    setRawEvents([])
+    setPendingPermission(undefined)
+  }
+
+  async function handleWebUiEvent(event: WebUiEvent) {
+    switch (event.type) {
+      case 'chat.prompt.change':
+        setPrompt(event.value)
+        return
+      case 'chat.model.select':
+        setModelSelection(normalizeSelection(event.selection, modelOptions))
+        return
+      case 'chat.subagents.toggle':
+        setSubagentsEnabled(event.enabled)
+        return
+      case 'chat.thinking.toggle':
+        setThinkingEnabled(event.enabled)
+        return
+      case 'chat.thinkingEffort.select':
+        setThinkingEffort(event.effort)
+        return
+      case 'chat.attachFiles':
+        await attachFiles(event.files, event.source)
+        return
+      case 'chat.attachment.clear':
+        setAttachments((current) => current.filter((_item, index) => index !== event.index))
+        return
+      case 'chat.atSuggestion.select':
+        selectAtSuggestion(event.suggestion, event.match)
+        return
+      case 'chat.commandSuggestion.select':
+        selectCommandSuggestion(event.suggestion, event.match)
+        return
+      case 'chat.command.complete':
+        completeCommand()
+        return
+      case 'chat.send':
+        await sendPrompt()
+        return
+      case 'chat.stop':
+        stopCurrentRun()
+        return
+      case 'permission.resolve':
+        await resolvePermission(event.decision, event.options)
+        return
+      case 'chat.session.new':
+        await createNewSession()
+        return
+      case 'chat.session.select':
+        setSessionTarget({ sessionId: event.sessionId, resume: true })
+        return
+      case 'chat.session.rename':
+        await renameSession(event.sessionId, event.title)
+        return
+      case 'chat.session.delete':
+        await deleteSession(event.sessionId)
+        return
+      case 'chat.clearSessionHistory':
+        await clearSessionHistory()
+        return
+      case 'file.open':
+        await openWorkspaceFile(event.path)
+        return
+      default:
+        return
+    }
+  }
+
+  async function attachFiles(files: FileList | File[] | null, source: 'uploaded' | 'pasted' = 'uploaded') {
+    if (!files || files.length === 0) return
+    const nextAttachments = await runtimeAttachmentsFromFiles(files, source)
+    setAttachments((current) => [...current, ...nextAttachments])
+  }
+
+  function selectAtSuggestion(suggestion: AtSuggestion, match: AtMentionMatch) {
+    setPrompt((current) => insertAtMention(current, match, suggestion.label))
+    setAttachments((current) => [...current, suggestion.attachment])
+  }
+
+  function selectCommandSuggestion(suggestion: CommandSuggestion, match: CommandMatch) {
+    if (suggestion.disabled) return
+    setPrompt((current) => applyCommandSuggestionText(current, match, suggestion))
+  }
+
+  function completeCommand() {
+    if (!commandMatch) return
+    const suggestion = commandSuggestions.find((item) => !item.disabled)
+    if (suggestion) selectCommandSuggestion(suggestion, commandMatch)
+  }
+
+  async function sendPrompt() {
+    const text = prompt.trim()
+    if (!text) return
+    try {
+      const command = parseWebCommand(text)
+      if (command.type !== 'message') {
+        setPrompt('')
+        const result = await runWebCommand(command, createCommandRunnerContext())
+        if (result.type === 'runtime' || result.type === 'prompt') {
+          await submitToRuntime(result.input)
+        }
+        return
+      }
+      setPrompt('')
+      await submitToRuntime(text)
+    } catch (error) {
+      addRuntimeError('Send failed', error)
+    }
+  }
+
+  async function submitToRuntime(text: string) {
+    const nextHost = hostRef.current
+    if (!nextHost || running) return
+    const inputAttachments = attachments
+    setAttachments([])
+    setTimelineItems((current) => appendUserTimelineItem(current, text, inputAttachments))
+    setRunning(true)
+    setRunStartedAt(Date.now())
+    setRunElapsedOffsetMs(0)
+    stopRequestedRef.current = false
+    try {
+      const inputText = buildLocodePrompt(text, options, pluginContext)
+      const input =
+        inputAttachments.length > 0
+          ? { text: inputText, attachments: inputAttachments, metadata: { source: 'locode' } }
+          : { text: inputText, metadata: { source: 'locode' } }
+      for await (const event of nextHost.session.send(input)) {
+        addRuntimeEvent(event)
+        if (event.type === 'permission_request') setRunStartedAt(undefined)
+        if (event.type === 'permission_resolved') setRunStartedAt(Date.now())
+        if (isWorkspaceChangeEvent(event)) {
+          await refreshWorkspaceFiles(nextHost)
+          options.refreshWorkspace?.()
+        }
+      }
+    } catch (error) {
+      if (stopRequestedRef.current) {
+        appendLocalSystemMessageToState(setTimelineItems, 'Run stopped', 'Interrupted by user.')
+      } else {
+        addRuntimeError('Run failed', error)
+      }
+    } finally {
+      setRunning(false)
+      setRunStartedAt(undefined)
+      stopRequestedRef.current = false
+      await refreshAttachmentHistory(nextHost)
+      await refreshSessions(nextHost)
+    }
+  }
+
+  function addRuntimeEvent(event: AgentStreamEvent) {
+    const record = createRuntimeEventRecord(event)
+    setRawEvents((current) => [...current, record].slice(-300))
+    setTimelineItems((current) => reduceTimelineEvent(current, event))
+    setPendingPermission((current) => {
+      if (event.type === 'permission_request') return event
+      if (event.type === 'permission_resolved' && current?.requestId === event.requestId) return undefined
+      return current
+    })
+  }
+
+  function addRuntimeError(title: string, error: unknown) {
+    addRuntimeEvent({
+      type: 'runtime_error',
+      message: `${title}: ${errorToMessage(error)}`,
+      error: serializeError(error),
+    })
+  }
+
+  async function resolvePermission(
+    decision: PermissionDecision,
+    options: { allowAll?: boolean } = {},
+  ) {
+    const nextHost = hostRef.current
+    if (!nextHost || !pendingPermission) return
+    if (options.allowAll && decision.behavior === 'allow') {
+      allowedPermissionScopesRef.current.add(permissionScopeForTool(pendingPermission.toolName))
+    }
+    await nextHost.session.resolvePermission(pendingPermission.requestId, decision)
+    setTimelineItems((current) =>
+      decision ? resolveTimelinePermission(current, pendingPermission.requestId, decision) : current,
+    )
+    setPendingPermission(undefined)
+    setRunStartedAt(Date.now())
+  }
+
+  function stopCurrentRun() {
+    const nextHost = hostRef.current
+    if (!nextHost || !running) return
+    stopRequestedRef.current = true
+    nextHost.session.interrupt('Stopped by user.')
+  }
+
+  async function createNewSession() {
+    setSessionTarget({ sessionId: undefined, resume: false })
+    setTimelineItems([])
+    setRawEvents([])
+    setPendingPermission(undefined)
+  }
+
+  async function renameSession(sessionId: string, title: string) {
+    const nextHost = hostRef.current
+    if (!nextHost) return
+    const record = await nextHost.db.sessions.get(sessionId)
+    if (!record) return
+    await nextHost.db.sessions.update(sessionId, {
+      updatedAt: new Date().toISOString(),
+      metadata: {
+        ...(record.metadata ?? {}),
+        [TITLE_METADATA_KEY]: title,
+      },
+    })
+    await refreshSessions(nextHost)
+  }
+
+  async function deleteSession(sessionId: string) {
+    const nextHost = hostRef.current
+    if (!nextHost) return
+    await nextHost.db.sessions.delete(sessionId)
+    await nextHost.db.sidechains.where('sessionId').equals(sessionId).delete()
+    await nextHost.db.agentMetadata.where('sessionId').equals(sessionId).delete()
+    if (nextHost.session.id === sessionId) {
+      await createNewSession()
+      return
+    }
+    await refreshSessions(nextHost)
+  }
+
+  async function clearSessionHistory() {
+    const nextHost = hostRef.current
+    if (!nextHost) return
+    await nextHost.db.sessions.update(nextHost.session.id, {
+      updatedAt: new Date().toISOString(),
+      messageCount: 0,
+      messages: [],
+    })
+    setTimelineItems([])
+    setRawEvents([])
+    setPendingPermission(undefined)
+    await refreshSessions(nextHost)
+  }
+
+  async function openWorkspaceFile(path: string) {
+    const nextHost = hostRef.current
+    if (!nextHost) return
+    const fileId = await nextHost.workspace.fileIdForPath(path)
+    if (!fileId) {
+      appendLocalSystemMessageToState(setTimelineItems, 'Open file failed', `File not found: ${path}`)
+      return
+    }
+    await pluginContext.commands?.execute?.('tab.open', { fileId })
+  }
+
+  function createCommandRunnerContext() {
+    const nextHost = hostRef.current
+    return {
+      host: nextHost,
+      hostReady: Boolean(nextHost),
+      hostStatus,
+      sessionId: nextHost?.session.id,
+      running,
+      provider: modelSelection.provider,
+      model: modelSelection.model,
+      modelOptions,
+      attachmentCount: attachments.length,
+      workspaceFileCount: workspaceFiles.length,
+      workspaceFiles,
+      selectedFile: activeFilePath,
+      editorDirty: Boolean(options.getActiveFile?.()?.isDirty),
+      latestContextUsage,
+      timelineItems,
+      rawEvents,
+      confirm: (message: string) => window.confirm(message),
+      actions: {
+        addUserMessage: (text: string, files?: RuntimeAttachment[]) =>
+          setTimelineItems((current) => appendUserTimelineItem(current, text, files)),
+        addLocalSystemMessage: (title: string, detail?: string) =>
+          appendLocalSystemMessageToState(setTimelineItems, title, detail),
+        addLocalContextUsage: (usage: LatestContextUsage) =>
+          setTimelineItems((current) => appendLocalContextTimelineItem(current, usage)),
+        addRuntimeEvent,
+        clearConversation: () => {
+          setTimelineItems([])
+          setRawEvents([])
+          setPendingPermission(undefined)
+        },
+        applyModelSelection: (selection: ModelSelection) =>
+          setModelSelection(normalizeSelection(selection, modelOptions)),
+        openModelSelector: () => setModelSelectorFocusToken((value) => value + 1),
+        openFile: openWorkspaceFile,
+      },
+    }
+  }
+
+  const canSend = useMemo(() => {
+    const text = prompt.trim()
+    if (!text) return false
+    const parsed = parseWebCommand(text)
+    if (parsed.type === 'message') return Boolean(host && !running)
+    if (parsed.type === 'unknown') return true
+    if (parsed.definition.runPolicy === 'idle') return Boolean(host && !running)
+    return true
+  }, [host, prompt, running])
+
+  const contextUsage = latestContextUsage
+    ? {
+        status: latestContextUsage.status,
+        messageCount: latestContextUsage.messageCount,
+        inputTokensEstimate: latestContextUsage.inputTokensEstimate,
+        maxInputTokens: latestContextUsage.maxInputTokens,
+        warnAt: latestContextUsage.warnAt,
+        compactAt: latestContextUsage.compactAt,
+        blockAt: latestContextUsage.blockAt,
+        mode: latestContextUsage.mode,
+      }
+    : undefined
+
+  if (!projectId) {
+    return <AgentPanelPlaceholder title="AI Agents" detail="Open or create a Locode project first." />
+  }
+
+  return (
+    <div className="locode-agent-panel">
+      <ChatPanel
+        bus={bus}
+        snapshot={{
+          items: timelineItems,
+          rawEvents,
+          pendingPermission,
+          running,
+          runStartedAt,
+          runElapsedOffsetMs,
+          hostStatus,
+          modelOptions,
+          modelSelection,
+          modelSelectorFocusToken,
+          subagentsEnabled,
+          thinkingEnabled,
+          thinkingEffort,
+          prompt,
+          attachments,
+          atQuery: atMatch?.query,
+          atSuggestions,
+          commandQuery: commandMatch?.query,
+          commandSuggestions,
+          commandArgumentHint: getCommandArgumentHint(prompt),
+          commandCompletion: commandMatch
+            ? commandSuggestions.find((item) => !item.disabled)?.command
+            : undefined,
+          commandPaletteTitle: commandMatch
+            ? commandSuggestions.find((item) => !item.disabled)?.command
+            : undefined,
+          statusItems: [
+            options.getProjectName?.() ?? projectId,
+            `${workspaceFiles.length} files`,
+            latestContextUsage ? formatContextUsage(latestContextUsage).split('\n')[1] ?? '' : '',
+          ].filter(Boolean),
+          contextUsage,
+          canSend,
+          canClearSessionHistory: timelineItems.length > 0,
+          currentSessionId: host?.session.id,
+          currentSessionTitle: host ? titleFromSessionId(host.session.id, sessions) : 'New session',
+          sessions,
+          canManageSessions: Boolean(host),
+        }}
+      />
+    </div>
+  )
+}
+
+function AgentPanelPlaceholder({ title, detail }: { title: string; detail: string }) {
+  return (
+    <div className="locode-agent-panel locode-agent-panel--placeholder">
+      <div>
+        <div className="locode-agent-panel__placeholder-title">{title}</div>
+        <div className="locode-agent-panel__placeholder-detail">{detail}</div>
+      </div>
+    </div>
+  )
+}
+
+async function loadModelOptions(endpoint: string): Promise<ModelOptions> {
+  const response = await fetch(endpoint)
+  if (!response.ok) throw new Error(`Failed to load model options: ${response.status}`)
+  return normalizeModelOptions(await response.json())
+}
+
+function resolveThinkingOptions(
+  enabled: boolean,
+  effort: 'low' | 'medium' | 'high',
+): ThinkingRuntimeOptions {
+  return enabled
+    ? { mode: 'provider-blocks', enabled: true, effort }
+    : { mode: 'none', enabled: false, type: 'disabled' }
+}
+
+function runtimeContextOptions(options: ModelOptions, selection: ModelSelection) {
+  const context = modelContextForSelection(options, selection)
+  if (!context?.contextWindowTokens) return undefined
+  const maxInputTokens = context.contextWindowTokens - (context.outputReserveTokens ?? 0)
+  return {
+    maxInputTokens,
+    warnAt: Math.floor(maxInputTokens * 0.75),
+    compactAt: Math.max(0, maxInputTokens - (context.autoCompactBufferTokens ?? 13_000)),
+    mode: 'observe' as const,
+  }
+}
+
+function buildLocodePrompt(
+  userText: string,
+  options: CreateLocodeAgentPluginOptions,
+  pluginContext: PluginContext,
+): string {
+  const locode = options.getLocodeContext?.()
+  const activeFile = options.getActiveFile?.()
+  const selectedNodeId = pluginContext.selection?.getSelectedNodeId?.()
+  const selectedNode = pluginContext.selection?.getSelectedNode?.()
+  const contextLines = [
+    '<locode-context>',
+    locode?.applicationId ? `applicationId: ${locode.applicationId}` : undefined,
+    locode?.topUnit ? `topUnit: ${locode.topUnit}` : undefined,
+    locode?.userCode ? `userCode: ${locode.userCode}` : undefined,
+    options.getProjectName?.() ? `projectName: ${options.getProjectName?.()}` : undefined,
+    activeFile?.fileId ? `activeFileId: ${activeFile.fileId}` : undefined,
+    activeFile?.fileName ? `activeFileName: ${activeFile.fileName}` : undefined,
+    activeFile?.filePath ? `activeFilePath: ${activeFile.filePath}` : undefined,
+    activeFile?.fileType ? `activeFileType: ${activeFile.fileType}` : undefined,
+    selectedNodeId ? `selectedNodeId: ${selectedNodeId}` : undefined,
+    selectedNode && typeof selectedNode === 'object' && 'type' in selectedNode
+      ? `selectedNodeType: ${String((selectedNode as { type?: unknown }).type ?? '')}`
+      : undefined,
+    '</locode-context>',
+  ].filter(Boolean)
+  return `${contextLines.join('\n')}\n\n${userText}`
+}
+
+function titleFromSessionId(sessionId: string, sessions: ChatSessionSummary[]): string {
+  return sessions.find((session) => session.sessionId === sessionId)?.title ?? 'Current session'
+}
+
+function titleFromSessionRecord(record: WebSessionRecord): string {
+  const metadataTitle = record.metadata?.[TITLE_METADATA_KEY]
+  if (typeof metadataTitle === 'string' && metadataTitle.trim()) return metadataTitle.trim()
+  if (record.firstPrompt?.trim()) return trimTitle(record.firstPrompt)
+  if (record.lastPrompt?.trim()) return trimTitle(record.lastPrompt)
+  return `Session ${record.sessionId.slice(0, 8)}`
+}
+
+function trimTitle(value: string): string {
+  const normalized = value.replace(/\s+/g, ' ').trim()
+  return normalized.length > 42 ? `${normalized.slice(0, 39)}...` : normalized
+}
+
+function appendLocalSystemMessageToState(
+  setItems: React.Dispatch<React.SetStateAction<TimelineItem[]>>,
+  title: string,
+  detail?: string,
+) {
+  setItems((current) => appendLocalSystemTimelineItem(current, title, detail))
+}
+
+function isWorkspaceChangeEvent(event: AgentStreamEvent): boolean {
+  return (
+    event.type === 'file_edit_applied' ||
+    event.type === 'file_write_applied' ||
+    event.type === 'file_delete_applied' ||
+    event.type === 'directory_create_applied'
+  )
+}
+
+function serializeError(error: unknown): Record<string, unknown> {
+  if (error instanceof Error) {
+    return {
+      name: error.name,
+      message: error.message,
+      stack: error.stack,
+    }
+  }
+  return { message: errorToMessage(error), value: error }
+}
+
+function errorToMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}

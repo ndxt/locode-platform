@@ -37,7 +37,10 @@
         "packages/expression-dialog/src/index.ts"
       ],
       "@shenbi/editor-plugin-permission": ["packages/editor-plugins/permission/src/index.ts"],
-      "@shenbi/expression-input": ["packages/expression-input/src/index.ts"]
+      "@shenbi/expression-input": ["packages/expression-input/src/index.ts"],
+      "@local/claude-code-agent-locode-bridge": [
+        "types/claude-locode-bridge.d.ts"
+      ]
     }
   },
   "exclude": ["node_modules", "dist", "coverage"]

@@ -90,5 +90,8 @@
     "word-extractor": {
       "optional": true
     }
+  },
+  "devDependencies": {
+    "@types/turndown": "^5.0.6"
   }
 }

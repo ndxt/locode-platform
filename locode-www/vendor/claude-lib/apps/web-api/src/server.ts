@@ -1,12 +1,15 @@
 import { readFile } from 'node:fs/promises'
-import { dirname, isAbsolute, resolve } from 'node:path'
+import { delimiter, dirname, isAbsolute, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { serve } from '@hono/node-server'
 import { Hono } from 'hono'
+import type { Context } from 'hono'
 import { cors } from 'hono/cors'
 import TurndownService from 'turndown'
 import {
+  createFileSystemSkillProvider,
   createModelAdapter,
+  createNodeWorkspaceAdapter,
   extractAttachmentText,
   type ModelAdapter,
   type RuntimeMessage,
@@ -27,6 +30,14 @@ const DEFAULT_TIMEOUT_MS = 60_000
 const MAX_REDIRECTS = 10
 const workspaceRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 const loadedEnvFile = await loadEnvLocal(workspaceRoot)
+const agentSkillDirs = resolveAgentSkillDirs()
+const agentSkillWorkspace = createNodeWorkspaceAdapter(resolveSkillWorkspaceRoot(agentSkillDirs))
+const agentSkillProvider = createFileSystemSkillProvider({
+  includeUser: false,
+  includeProjectParents: false,
+  additionalSkillDirs: [],
+  managedSkillDirs: agentSkillDirs,
+})
 
 export const app = new Hono()
 app.use('*', cors())
@@ -156,11 +167,176 @@ app.post('/api/mcp/skill', async context => {
   }, 404)
 })
 
+app.get('/api/agent/health', context => context.json({
+  ok: true,
+  skills: {
+    dirs: agentSkillDirs,
+    cwd: agentSkillWorkspace.cwd(),
+  },
+}))
+
+app.get('/api/agent/model/options', context => {
+  return context.json(resolveModelOptions(process.env))
+})
+
+app.post('/api/agent/model/stream', streamModelResponse)
+
+app.post('/api/agent/webfetch/fetch', async context => {
+  const body = await context.req.json<{ url?: string }>()
+  if (!body.url) return context.json({ error: 'url is required' }, 400)
+  try {
+    return context.json(await fetchWebContent(body.url))
+  } catch (error) {
+    return context.json({ error: errorToMessage(error) }, 500)
+  }
+})
+
+app.post('/api/agent/webfetch/apply', async context => {
+  const body = await context.req.json<{ prompt?: string; markdown?: string; model?: string }>()
+  if (!body.prompt) return context.json({ error: 'prompt is required' }, 400)
+  if (body.markdown === undefined) return context.json({ error: 'markdown is required' }, 400)
+  try {
+    return context.json({ text: await applyWebFetchPrompt(body.prompt, body.markdown, body.model) })
+  } catch (error) {
+    return context.json({ error: errorToMessage(error) }, 500)
+  }
+})
+
+app.post('/api/agent/attachments/extract-text', extractAttachmentResponse)
+
+app.get('/api/agent/mcp/resources', context => {
+  return context.json({ resources: [] })
+})
+
+app.post('/api/agent/mcp/resource', async context => {
+  const body = await context.req.json<{ uri?: string }>()
+  return context.json({
+    uri: body.uri,
+    resource: undefined,
+    error: 'No MCP resource backend is configured for web-api.',
+  }, 404)
+})
+
+app.get('/api/agent/mcp/skills', listAgentSkillsResponse)
+
+app.post('/api/agent/mcp/skill', loadAgentSkillResponse)
+
 if (isMainModule()) {
   const port = numberEnv('WEB_API_PORT') ?? numberEnv('PORT') ?? 8787
   serve({ fetch: app.fetch, port })
   console.log(`claude web api listening on http://127.0.0.1:${port}`)
   console.log(`env file: ${loadedEnvFile ?? 'not found'}`)
+  console.log(`agent skill dirs: ${agentSkillDirs.length ? agentSkillDirs.join(delimiter) : '(none)'}`)
+}
+
+async function streamModelResponse(context: Context) {
+  const body = await context.req.json<{
+    provider?: string
+    model?: string
+    request: Omit<ModelRequest, 'signal'>
+  }>()
+  const config = resolveModelConfig(body.provider, body.model ?? body.request.model)
+  const adapter = createModelAdapter(config)
+  const abortController = new AbortController()
+  const encoder = new TextEncoder()
+
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      try {
+        const request: ModelRequest = {
+          ...body.request,
+          model: body.request.model ?? config.model,
+          thinking: mergeThinkingConfig(config.thinking, body.request.thinking),
+          metadata: {
+            ...(body.request.metadata ?? {}),
+            provider: config.provider,
+          },
+          signal: abortController.signal,
+        }
+        for await (const event of adapter.stream(request)) {
+          controller.enqueue(encoder.encode(`${JSON.stringify(serializeModelEvent(event))}\n`))
+        }
+      } catch (error) {
+        controller.enqueue(encoder.encode(`${JSON.stringify({
+          type: 'error',
+          error: serializeError(error),
+        })}\n`))
+      } finally {
+        controller.close()
+      }
+    },
+    cancel() {
+      abortController.abort('client disconnected')
+    },
+  })
+
+  return new Response(stream, {
+    headers: {
+      'content-type': 'application/x-ndjson; charset=utf-8',
+      'cache-control': 'no-store',
+    },
+  })
+}
+
+async function extractAttachmentResponse(context: Context) {
+  const name = context.req.query('name')?.trim()
+  if (!name) return context.json({ error: 'name is required' }, 400)
+
+  const contentLengthHeader = context.req.header('content-length')
+  const contentLength = contentLengthHeader ? Number(contentLengthHeader) : undefined
+  if (contentLength !== undefined && Number.isFinite(contentLength) && contentLength > DEFAULT_MAX_ATTACHMENT_EXTRACT_BYTES) {
+    return context.json({ error: `Attachment exceeds max extraction bytes (${DEFAULT_MAX_ATTACHMENT_EXTRACT_BYTES}).` }, 413)
+  }
+
+  try {
+    const bytes = Buffer.from(await context.req.arrayBuffer())
+    if (bytes.byteLength > DEFAULT_MAX_ATTACHMENT_EXTRACT_BYTES) {
+      return context.json({ error: `Attachment exceeds max extraction bytes (${DEFAULT_MAX_ATTACHMENT_EXTRACT_BYTES}).` }, 413)
+    }
+    const mimeType = context.req.query('mimeType') || undefined
+    const result = await extractAttachmentText(bytes, name, mimeType)
+    return context.json(result)
+  } catch (error) {
+    return context.json({ text: '', extracted: false, error: errorToMessage(error) }, 500)
+  }
+}
+
+async function listAgentSkillsResponse(context: Context) {
+  try {
+    const cwd = context.req.query('cwd') || agentSkillWorkspace.cwd()
+    const skills = await agentSkillProvider.listSkills({ cwd, workspace: agentSkillWorkspace })
+    return context.json({ skills })
+  } catch (error) {
+    return context.json({ skills: [], error: errorToMessage(error) }, 500)
+  }
+}
+
+async function loadAgentSkillResponse(context: Context) {
+  const body = await context.req.json<{
+    name?: string
+    cwd?: string
+    args?: string
+    sessionId?: string
+  }>()
+  if (!body.name) return context.json({ error: 'name is required' }, 400)
+  try {
+    const skill = await agentSkillProvider.loadSkill(body.name, {
+      cwd: body.cwd || agentSkillWorkspace.cwd(),
+      workspace: agentSkillWorkspace,
+      args: body.args,
+      sessionId: body.sessionId,
+    })
+    if (!skill) {
+      return context.json({
+        name: body.name,
+        skill: undefined,
+        error: 'Skill not found.',
+      }, 404)
+    }
+    return context.json({ name: body.name, skill })
+  } catch (error) {
+    return context.json({ name: body.name, skill: undefined, error: errorToMessage(error) }, 500)
+  }
 }
 
 function resolveModelConfig(providerArg: string | undefined, modelArg: string | undefined) {
@@ -572,6 +748,21 @@ function parseCsv(value: string | undefined): string[] {
 
 function firstCsvValue(value: string | undefined): string | undefined {
   return parseCsv(value)[0]
+}
+
+function resolveAgentSkillDirs(): string[] {
+  const configured = parsePathList(
+    optionalEnv('AGENT_SKILL_DIRS') ?? optionalEnv('CLAUDE_SKILL_DIRS'),
+  )
+  return configured.length > 0 ? configured.map(dir => resolve(dir)) : [resolve('/skills')]
+}
+
+function resolveSkillWorkspaceRoot(dirs: string[]): string {
+  return dirs[0] ?? resolve('/skills')
+}
+
+function parsePathList(value: string | undefined): string[] {
+  return value?.split(delimiter).map(item => item.trim()).filter(Boolean) ?? []
 }
 
 function errorToMessage(error: unknown): string {

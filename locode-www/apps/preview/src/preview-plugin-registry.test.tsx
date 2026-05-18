@@ -141,6 +141,7 @@ function createContext(appMode: 'shell' | 'scenarios'): PreviewPluginFactoryCont
     project,
     workspace,
     canvas,
+    vfs: {} as any,
     services,
     commands: {
       executeAppCommand: vi.fn(async () => undefined),
@@ -205,6 +206,7 @@ describe('preview-plugin-registry', () => {
       'shenbi.plugin.database-er',
       'shenbi.plugin.dictionary',
       'shenbi.plugin.permission',
+      'local.claude-code-agent.locode',
       'shenbi.plugin.page-canvas',
       'shenbi.plugin.files',
       'shenbi.plugin.files.commands',
@@ -222,6 +224,7 @@ describe('preview-plugin-registry', () => {
       'database-er',
       'dictionary',
       'permission',
+      'local.claude-code-agent.locode',
       'shenbi.plugin.page-canvas',
       'shenbi.plugin.files',
       'shenbi.plugin.files.commands',
