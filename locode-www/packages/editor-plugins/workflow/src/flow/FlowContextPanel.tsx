@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
-import { message, Popconfirm } from 'antd';
+import { message, Popconfirm, Table } from 'antd';
+import type { ColumnsType } from 'antd/es/table';
 import {
   ChevronDown,
   ChevronRight,
@@ -20,6 +21,15 @@ import {
 } from '../flow-store';
 import { useFlowHostAdapter } from '../hooks/useFlowHostAdapter';
 import type { FlowDocumentSchema, FlowOrganize, FlowRole, FlowStage, FlowVariable } from '../types';
+import {
+  buildBusinessOptions,
+  queryBusinessOptions,
+} from '../components/FlowBusinessField';
+import {
+  invalidateFlowContextSnapshot,
+  loadFlowContextSnapshot,
+  type FlowContextSnapshot,
+} from './flow-context-data';
 
 type FlowContextKey = 'variables' | 'stages' | 'roles' | 'organizes';
 type FlowContextRow = FlowVariable | FlowStage | FlowRole | FlowOrganize;
@@ -38,6 +48,7 @@ interface FieldConfig {
   required?: boolean | undefined;
   options?: Array<{ value: string; label: string }> | undefined;
   placeholder?: string | undefined;
+  source?: 'api' | undefined;
 }
 
 interface SectionConfig {
@@ -54,6 +65,18 @@ interface EditorState {
   index?: number | undefined;
   draft: FlowContextRow;
   error?: string | undefined;
+}
+
+function getVisibleFields(section: SectionConfig, draft: FlowContextRow): FieldConfig[] {
+  if (section.key !== 'stages') return section.fields;
+  const expireOpt = String(draft.expireOpt ?? 'O');
+  const showWarning = expireOpt !== 'O';
+  const showApi = expireOpt === 'A';
+  return section.fields.filter((field) => {
+    if (field.key === 'warningParam' && !showWarning) return false;
+    if (field.key === 'expireCallApi' && !showApi) return false;
+    return true;
+  });
 }
 
 const VAR_TYPE_OPTIONS = [
@@ -110,21 +133,29 @@ const CONTEXT_SECTIONS: SectionConfig[] = [
     rowKey: 'stageCode',
     columns: [
       { key: 'stageName', title: '名称' },
-      { key: 'timeLimit', title: '时间限制' },
+      { key: 'timeLimit', title: '期限设置' },
       {
         key: 'expireOpt',
-        title: '超时操作',
-        render: (value) => OPTION_LABELS[String(value ?? '')] ?? '',
+        title: '逾期处理',
+        render: (value) => {
+          const map: Record<string, string> = { O: '不处理', N: '仅通知', C: '强制提交', E: '终止流程', A: '调用 API' };
+          return map[String(value ?? '')] ?? '';
+        },
       },
     ],
     fields: [
       { key: 'stageCode', label: '代码', required: true, placeholder: '阶段代码' },
       { key: 'stageName', label: '名称', required: true, placeholder: '阶段名称' },
-      { key: 'timeLimit', label: '时间限制', placeholder: '如 3D4H30M' },
-      { key: 'expireOpt', label: '超时操作', type: 'select', options: EXPIRE_OPTIONS },
       { key: 'stageOrder', label: '顺序', type: 'number' },
-      { key: 'expireCallApi', label: '超时调用 API' },
-      { key: 'warningParam', label: '预警参数', placeholder: '如 1D' },
+      { key: 'timeLimit', label: '期限设置', placeholder: '如 3D4H30M' },
+      {
+        key: 'expireOpt',
+        label: '逾期处理',
+        type: 'select',
+        options: EXPIRE_OPTIONS,
+      },
+      { key: 'warningParam', label: '提前预警时间', placeholder: '如 3D4H30M', required: true },
+      { key: 'expireCallApi', label: '接口 API', source: 'api', required: true },
     ],
     createDefault: (nextIndex) => ({
       stageCode: '',
@@ -230,6 +261,84 @@ function buildRequiredEmptyLabel(label: string): string {
   return `请选择${label}`;
 }
 
+function pickContextRows(snapshot: FlowContextSnapshot, key: FlowContextKey): FlowContextRow[] {
+  return snapshot[key].map((row) => ({ ...row })) as FlowContextRow[];
+}
+
+function buildTableColumns(
+  section: SectionConfig,
+  rows: FlowContextRow[],
+  canEdit: boolean,
+  startEdit: (section: SectionConfig, row: FlowContextRow, index: number) => void,
+  removeRow: (section: SectionConfig, index: number) => void,
+): ColumnsType<FlowContextRow> {
+  const dataColumns = section.columns.map((column) => {
+    const col: ColumnsType<FlowContextRow>[number] = {
+      title: column.title,
+      dataIndex: column.key,
+      ellipsis: true,
+    };
+    if (column.className) {
+      col.className = column.className;
+    }
+    if (column.render) {
+      col.render = (value: unknown, row: FlowContextRow) => column.render!(value, row);
+    } else {
+      col.render = (value: unknown) => getCellText(value);
+    }
+    return col;
+  });
+
+  const operationColumn: ColumnsType<FlowContextRow>[number] = {
+    title: '操作',
+    key: '_operation',
+    className: 'flow-context__operation-head',
+    render: (_: unknown, row: FlowContextRow) => {
+      const rowIndex = rows.indexOf(row);
+      return (
+        <div className="flow-context__operation-cell">
+          <div className="flow-context__operation-actions">
+            <button
+              type="button"
+              className="flow-context__icon-button"
+              title="编辑"
+              disabled={!canEdit}
+              onClick={() => startEdit(section, row, rowIndex)}
+            >
+              <Edit3 size={13} />
+            </button>
+            <Popconfirm
+              title={`确定删除${section.title}「${
+                getCellText(row[section.rowKey]) ||
+                getCellText(row[section.columns[0]?.key ?? '']) ||
+                section.title
+              }」吗？`}
+              okText="删除"
+              cancelText="取消"
+              okButtonProps={{ danger: true, size: 'small' }}
+              cancelButtonProps={{ size: 'small' }}
+              placement="left"
+              disabled={!canEdit}
+              onConfirm={() => removeRow(section, rowIndex)}
+            >
+              <button
+                type="button"
+                className="flow-context__icon-button flow-context__icon-button--danger"
+                title="删除"
+                disabled={!canEdit}
+              >
+                <Trash2 size={13} />
+              </button>
+            </Popconfirm>
+          </div>
+        </div>
+      );
+    },
+  };
+
+  return [...dataColumns, operationColumn];
+}
+
 export function FlowContextPanel({ context }: { context: SidebarTabRenderContext }) {
   const fileId = context.file?.id;
   const document = usePublishedFlowDocument(fileId);
@@ -281,6 +390,19 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
 
   const canEdit = Boolean(moduleId) && canEditDocument;
 
+  const publishContextRows = useCallback(
+    (key: FlowContextKey, rows: FlowContextRow[]) => {
+      setLocalData((prev) => ({ ...prev, [key]: rows }));
+      if (fileId && document) {
+        publishFlowDocument(fileId, {
+          ...(getPublishedFlowDocument(fileId) ?? document),
+          [key]: rows,
+        } as FlowDocumentSchema);
+      }
+    },
+    [document, fileId],
+  );
+
   const loadSectionData = useCallback(
     async (key: FlowContextKey) => {
       if (!moduleId) {
@@ -303,18 +425,42 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
             rows = (await listOrganizes()) as FlowContextRow[];
             break;
         }
-        setLocalData((prev) => ({ ...prev, [key]: rows }));
-        if (fileId && document) {
-          publishFlowDocument(fileId, {
-            ...(getPublishedFlowDocument(fileId) ?? document),
-            [key]: rows,
-          } as FlowDocumentSchema);
-        }
+        publishContextRows(key, rows);
       } catch (error) {
         message.error(`加载${CONTEXT_SECTIONS.find((s) => s.key === key)?.title}失败`);
       }
     },
-    [moduleId, listVariables, listStages, listRoles, listOrganizes, fileId, document],
+    [moduleId, listVariables, listStages, listRoles, listOrganizes, publishContextRows],
+  );
+
+  const loadAllContextData = useCallback(
+    async (force = false) => {
+      if (!moduleId) {
+        return;
+      }
+      try {
+        const snapshot = await loadFlowContextSnapshot(pluginContext, { force });
+        if (!snapshot) {
+          return;
+        }
+        const nextData = {
+          variables: pickContextRows(snapshot, 'variables'),
+          stages: pickContextRows(snapshot, 'stages'),
+          roles: pickContextRows(snapshot, 'roles'),
+          organizes: pickContextRows(snapshot, 'organizes'),
+        };
+        setLocalData(nextData);
+        if (fileId && document) {
+          publishFlowDocument(fileId, {
+            ...(getPublishedFlowDocument(fileId) ?? document),
+            ...nextData,
+          } as FlowDocumentSchema);
+        }
+      } catch (error) {
+        message.error('加载流程上下文失败');
+      }
+    },
+    [document, fileId, moduleId, pluginContext],
   );
 
   useEffect(() => {
@@ -328,13 +474,8 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
     }
     loadedRef.current = true;
 
-    void Promise.all([
-      loadSectionData('variables'),
-      loadSectionData('stages'),
-      loadSectionData('roles'),
-      loadSectionData('organizes'),
-    ]);
-  }, [document, moduleId, loadSectionData, refreshKeys]);
+    void loadAllContextData();
+  }, [document, moduleId, loadAllContextData, refreshKeys]);
 
   useEffect(() => {
     if (!document || !moduleId) {
@@ -362,6 +503,11 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
   const sectionRows = useMemo(() => {
     return localData;
   }, [localData]);
+
+  const apiOptions = useMemo(() => {
+    const options = queryBusinessOptions(pluginContext, 'api', undefined, undefined);
+    return buildBusinessOptions(options, '', 'api');
+  }, [pluginContext]);
 
   const toggleSection = (key: FlowContextKey) => {
     setExpandedKeys((current) => {
@@ -396,8 +542,9 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
           await Promise.all(rows.map((row) => updateOrganize(row as FlowOrganize)));
           break;
       }
+      invalidateFlowContextSnapshot(moduleId);
       message.success('保存成功');
-      setLocalData((prev) => ({ ...prev, [key]: rows }));
+      publishContextRows(key, rows);
     } catch (error) {
       message.error('保存失败');
     }
@@ -442,14 +589,9 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
           break;
       }
       message.success('删除成功');
+      invalidateFlowContextSnapshot(moduleId);
       const nextRows = currentRows.filter((_, rowIndex) => rowIndex !== index);
-      setLocalData((prev) => ({ ...prev, [section.key]: nextRows }));
-      if (fileId && document) {
-        publishFlowDocument(fileId, {
-          ...(getPublishedFlowDocument(fileId) ?? document),
-          [section.key]: nextRows,
-        } as FlowDocumentSchema);
-      }
+      publishContextRows(section.key, nextRows);
       setRefreshKeys((prev) => ({ ...prev, [section.key]: prev[section.key] + 1 }));
     } catch (error) {
       message.error('删除失败');
@@ -501,6 +643,7 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
         }
         message.success('新增成功');
       }
+      invalidateFlowContextSnapshot(moduleId);
       setEditor(null);
       setRefreshKeys((prev) => ({ ...prev, [editor.section.key]: prev[editor.section.key] + 1 }));
     } catch (error) {
@@ -570,80 +713,22 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
             </div>
             {expanded ? (
               <div className="flow-context__table-wrap">
-                <table className="flow-context__table">
-                  <thead>
-                    <tr>
-                      {section.columns.map((column) => (
-                        <th key={column.key}>{column.title}</th>
-                      ))}
-                      <th className="flow-context__operation-head">操作</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.length > 0 ? (
-                      rows.map((row, rowIndex) => {
-                        const key =
-                          getCellText(row[section.rowKey]) || `${section.key}-${rowIndex}`;
-                        return (
-                          <tr key={key}>
-                            {section.columns.map((column) => (
-                              <td key={column.key} className={column.className}>
-                                {column.render
-                                  ? column.render(row[column.key], row)
-                                  : getCellText(row[column.key])}
-                              </td>
-                            ))}
-                            <td className="flow-context__operation-cell">
-                              <div className="flow-context__operation-actions">
-                                <button
-                                  type="button"
-                                  className="flow-context__icon-button"
-                                  title="编辑"
-                                  disabled={!canEdit}
-                                  onClick={() => startEdit(section, row, rowIndex)}
-                                >
-                                  <Edit3 size={13} />
-                                </button>
-                                <Popconfirm
-                                  title={`确定删除${section.title}「${
-                                    getCellText(row[section.rowKey]) ||
-                                    getCellText(row[section.columns[0]?.key ?? '']) ||
-                                    section.title
-                                  }」吗？`}
-                                  okText="删除"
-                                  cancelText="取消"
-                                  okButtonProps={{ danger: true, size: 'small' }}
-                                  cancelButtonProps={{ size: 'small' }}
-                                  placement="left"
-                                  disabled={!canEdit}
-                                  onConfirm={() => removeRow(section, rowIndex)}
-                                >
-                                  <button
-                                    type="button"
-                                    className="flow-context__icon-button flow-context__icon-button--danger"
-                                    title="删除"
-                                    disabled={!canEdit}
-                                  >
-                                    <Trash2 size={13} />
-                                  </button>
-                                </Popconfirm>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })
-                    ) : (
-                      <tr>
-                        <td colSpan={section.columns.length + 1}>
-                          <div className="flow-context__empty">
-                            <Inbox size={34} />
-                            <span>暂无数据</span>
-                          </div>
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
+                <Table<FlowContextRow>
+                  className="flow-context__table"
+                  rowKey={(row) => getCellText(row[section.rowKey]) || `${section.key}-${rows.indexOf(row)}`}
+                  columns={buildTableColumns(section, rows, canEdit, startEdit, removeRow)}
+                  dataSource={rows}
+                  pagination={false}
+                  locale={{
+                    emptyText: (
+                      <div className="flow-context__empty">
+                        <Inbox size={34} />
+                        <span>暂无数据</span>
+                      </div>
+                    )
+                  }}
+                  size="small"
+                />
               </div>
             ) : null}
           </section>
@@ -661,8 +746,9 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
                 <X size={14} />
               </button>
             </div>
+
             <div className="flow-context-modal__body">
-              {editor.section.fields.map((field) => {
+              {getVisibleFields(editor.section, editor.draft).map((field) => {
                 const value = editor.draft[field.key];
                 const stringValue =
                   typeof value === 'string' || typeof value === 'number' ? String(value) : '';
@@ -693,6 +779,27 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
                           <option value="">{buildRequiredEmptyLabel(field.label)}</option>
                         ) : null}
                         {(field.options ?? []).map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    ) : field.source === 'api' ? (
+                      <select
+                        value={stringValue}
+                        disabled={!canEdit}
+                        onChange={(event) =>
+                          setEditor({
+                            ...editor,
+                            error: undefined,
+                            draft: {
+                              ...editor.draft,
+                              [field.key]: event.target.value,
+                            },
+                          })
+                        }
+                      >
+                        {apiOptions.map((option) => (
                           <option key={option.value} value={option.value}>
                             {option.label}
                           </option>

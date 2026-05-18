@@ -69,7 +69,7 @@ function normalizeBusinessOption(
   };
 }
 
-function queryBusinessOptions(
+export function queryBusinessOptions(
   pluginContext: PluginContext | undefined,
   source: FlowBusinessSource,
   currentFlowId: string | undefined,
@@ -91,7 +91,7 @@ function queryBusinessOptions(
     .filter((option) => source !== 'flow' || !excludedFlowIds.has(option.value));
 }
 
-function buildBusinessOptions(
+export function buildBusinessOptions(
   options: FlowBusinessOption[] | undefined,
   currentValue: unknown,
   source: FlowBusinessSource,

@@ -176,7 +176,7 @@ public class FlowEngineImpl implements FlowEngine {
         String flowInstId = StringUtils.isBlank(options.getFlowInstId()) ?
                 UuidOpt.getUuidAsString32() : options.getFlowInstId();
 
-        FlowInstance flowInst = FlowOptUtils.createFlowInst(options.getTopUnit(),
+        FlowInstance flowInst = FlowOptUtils.createFlowInst(varTrans, options.getTopUnit(),
                 options.getUnitCode(), options.getUserCode(), wf, flowInstId, options.getTimeLimitStr(),
                 workCalendarManager);
         if (options.getModuleId() != null) {
@@ -208,10 +208,6 @@ public class FlowEngineImpl implements FlowEngine {
         flowInst.setFlowOptTag(options.getFlowOptTag());
 
         flowInstanceDao.saveNewObject(flowInst);
-        // ----------- 创建 流程 实例 结束
-        for (FlowStage flowStageInstance : flowInst.getFlowStages()) {
-            flowStageDao.saveNewObject(flowStageInstance);
-        }
         //----------- 创建 流程阶段实例
         saveValueAndRoleInOptions(flowInstId, flowToken, options);
         //生成首节点实例编号
@@ -221,7 +217,7 @@ public class FlowEngineImpl implements FlowEngine {
                     getI18nMessage("workflow.653.first_node_not_found", options.getClientLocale()));
         }
         FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
-                null, flowInstanceDao, flowInst, flowVariableDao, this, flowInstManager, options);
+                null, flowInstanceDao, flowInst, flowVariableDao, flowInstManager, options);
         flowVarTrans.setFlowVarTrans(varTrans);
 
         List<String> nodeInsts = submitToNextNode(node, flowToken, flowInst, wf,
@@ -835,13 +831,15 @@ public class FlowEngineImpl implements FlowEngine {
             stageInst.setBeginTime(today);
             // 第一次进入阶段
             FlowStageDefine stageInfo = flowStageDefineDao.getStageDefineById(flowInfo.getModuleId(), nextOptNode.getStageCode());
+            stageInst.setStageCode(stageInfo.getStageCode());
+            stageInst.setModuleId(flowInfo.getModuleId());
             if (NodeInfo.TIME_EXPIRE_OPT_NONE.equals(stageInfo.getExpireOpt()) || StringUtils.isBlank(stageInfo.getTimeLimit())) {
                 stageInst.setTimerStatus(FlowWarning.TIMER_STATUS_NO_LIMIT);
             } else { //
                 stageInst.setTimerStatus(FlowWarning.TIMER_STATUS_RUN);
-                stageInst.setDeadlineTime(FlowOptUtils.calcTimeLimit(
+                stageInst.setDeadlineTime(FlowOptUtils.calcTimeLimit(varTrans,
                         flowInst.getTopUnit(), today, stageInfo.getTimeLimit(), workCalendarManager, false));
-                stageInst.setWarningTime(FlowOptUtils.calcTimeLimit(flowInst.getTopUnit(),
+                stageInst.setWarningTime(FlowOptUtils.calcTimeLimit(varTrans, flowInst.getTopUnit(),
                         stageInst.getDeadlineTime(), stageInfo.getWarningParam(), workCalendarManager, true));
             }
             stageInst.setLastUpdateTime(today);
@@ -945,7 +943,7 @@ public class FlowEngineImpl implements FlowEngine {
                 // 设置时间
                 nodeInst.setTimerStatus(FlowWarning.TIMER_STATUS_SYNC);
                 //TODO 通过变量获取同步节点的同步时间
-                Date deadlineTime = FlowOptUtils.calcTimeLimit(
+                Date deadlineTime = FlowOptUtils.calcTimeLimit(varTrans,
                         options.getTopUnit(), DatetimeOpt.currentUtilDate(), nextOptNode.getTimeLimit(), workCalendarManager, false);
                 nodeInst.setDeadlineTime(deadlineTime);
                 nodeInst.setWarningTime(deadlineTime);
@@ -1325,7 +1323,7 @@ public class FlowEngineImpl implements FlowEngine {
             nodeInstanceDao.updateObject(nodeInst);
         }
         FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
-                nodeInst, flowInstanceDao, flowInst, flowVariableDao, this, flowInstManager, options);
+                nodeInst, flowInstanceDao, flowInst, flowVariableDao, flowInstManager, options);
         flowVarTrans.setFlowVarTrans(varTrans);
         String nextNodeId = nodeTran.getEndNodeId();
         nextNodeInsts = submitToNextNode(
@@ -1818,6 +1816,11 @@ public class FlowEngineImpl implements FlowEngine {
         nextNodeInst.setLastUpdateTime(updateTime);
         nextNodeInst.setCreateTime(updateTime);
 
+        FlowInfo flowInfo = flowInfoDao.getFlowDefineById(flowInst.getFlowCode(), flowInst.getFlowVersion());
+        FlowVariableTranslate varTrans = FlowOptUtils.createVariableTranslate(
+                nextNodeInst, flowInstanceDao, flowInst, flowVariableDao, flowInstManager, CreateFlowOptions.create());
+        FlowOptUtils.calcNodeInstTimeLimit(nextNodeInst, nodedef.getTimeLimit(),
+                flowInst, null, flowInfo, nodedef, varTrans, workCalendarManager);
         flowInst.addNodeInstance(nextNodeInst);
         flowInstanceDao.updateObject(flowInst);
         nodeInstanceDao.saveNewObject(nextNodeInst);
@@ -1892,7 +1895,7 @@ public class FlowEngineImpl implements FlowEngine {
                 nextNodes.add(nextNode);
             } else if (NodeInfo.NODE_TYPE_ROUTE.equals(nextNode.getNodeType())) {
                 FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
-                        nodeInst, flowInstanceDao, flowInst, flowVariableDao, this, flowInstManager, null);
+                        nodeInst, flowInstanceDao, flowInst, flowVariableDao, flowInstManager, null);
                 // 分支节点的条件
                 VariableTranslate varTrans = new ObjectTranslate(
                         CollectionsOpt.unionTwoMap(options.getVariables(), options.getGlobalVariables()));
@@ -1921,7 +1924,7 @@ public class FlowEngineImpl implements FlowEngine {
         //判断是否为子流程 A:一般 B:抢先机制 C:多人操作 S:子流程
         if (!NodeInfo.NODE_TYPE_SUBFLOW.equals(nextNode.getNodeType())) {
             FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
-                    nodeInst, flowInstanceDao, flowInst, flowVariableDao, this, flowInstManager, null);
+                    nodeInst, flowInstanceDao, flowInst, flowVariableDao, flowInstManager, null);
             VariableTranslate varTrans = new ObjectTranslate(
                     CollectionsOpt.unionTwoMap(options.getVariables(), options.getGlobalVariables()));
             flowVarTrans.setFlowVarTrans(varTrans);

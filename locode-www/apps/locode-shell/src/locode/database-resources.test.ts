@@ -11,6 +11,7 @@ import {
   listLocodeDatabaseResources,
   readLocodeDatabaseMetadataTableSchema,
   readLocodeDatabaseTableData,
+  calculateLocodeExpression,
   readLocodeDatabaseDraftSchema,
   readLocodeDatabaseMetadataSchema,
   readLocodeDatabasePhysicalSchema,
@@ -935,6 +936,34 @@ describe('database resources adapters', () => {
     expect((client.request as ReturnType<typeof vi.fn>).mock.calls[0]?.[1]?.body).toMatchObject({
       serviceId: 'svc-9',
       password: 'cipher:gwCHZmD+XZckUyzNjGDjAg==',
+    });
+  });
+
+  it('posts expression calculations with normalized variables', async () => {
+    const client = {
+      request: vi.fn(async () => 3),
+    } as unknown as LocodeApiClient;
+
+    await expect(
+      calculateLocodeExpression(client, {
+        value: 'sum(a, b)',
+        variables: [
+          { key: 'a', value: '1' },
+          { name: 'b', value: '2' },
+          { key: ' ', value: 'ignored' },
+        ],
+      }),
+    ).resolves.toBe('计算结果：3');
+
+    expect(client.request).toHaveBeenCalledWith('/res/check/testFormula', {
+      method: 'POST',
+      body: {
+        formula: 'sum(a, b)',
+        params: {
+          a: '1',
+          b: '2',
+        },
+      },
     });
   });
 

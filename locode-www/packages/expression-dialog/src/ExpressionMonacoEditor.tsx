@@ -6,6 +6,7 @@ import {
   setupMonacoWorkers,
 } from './monaco-environment';
 import type { ExpressionMonacoEditorHandle, ExpressionMonacoEditorProps } from './types';
+import { useMonacoTheme } from './useMonacoTheme';
 
 export const ExpressionMonacoEditor = forwardRef<
   ExpressionMonacoEditorHandle,
@@ -15,6 +16,7 @@ export const ExpressionMonacoEditor = forwardRef<
   ref,
 ) {
   const resolvedReadOnly = readOnly ?? readonly;
+  const resolvedTheme = useMonacoTheme();
   const containerRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const onChangeRef = useRef(onChange);
@@ -36,7 +38,7 @@ export const ExpressionMonacoEditor = forwardRef<
       value,
       language: EXPRESSION_LANGUAGE_ID,
       readOnly: resolvedReadOnly,
-      theme: 'vs',
+      theme: resolvedTheme,
       automaticLayout: true,
       fontSize: 14,
       lineHeight: 22,
@@ -71,6 +73,10 @@ export const ExpressionMonacoEditor = forwardRef<
   useEffect(() => {
     editorRef.current?.updateOptions({ readOnly: resolvedReadOnly });
   }, [resolvedReadOnly]);
+
+  useEffect(() => {
+    monaco.editor.setTheme(resolvedTheme);
+  }, [resolvedTheme]);
 
   useImperativeHandle(
     ref,
@@ -122,4 +128,3 @@ export const ExpressionMonacoEditor = forwardRef<
     />
   );
 });
-

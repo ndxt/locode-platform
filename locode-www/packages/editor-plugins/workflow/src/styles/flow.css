@@ -1167,36 +1167,48 @@
   width: 100%;
   border-collapse: collapse;
   font-size: 11px;
-  table-layout: fixed;
 }
 
-.flow-context__table th,
-.flow-context__table td {
-  border-bottom: 1px solid var(--color-border-ide, #dbe3ef);
-  min-width: 0;
-  padding: 7px 6px;
-  text-align: left;
-  vertical-align: middle;
+/* antd Table overrides — flow-context__table IS the ant-table-wrapper */
+.flow-context__table.ant-table-wrapper {
+  font-size: 11px;
+  padding: 0;
+  margin: 0;
 }
 
-.flow-context__table th {
+.flow-context__table .ant-table {
+  font-size: 11px;
+}
+
+.flow-context__table .ant-table-thead > tr > th {
+  padding: 7px 6px !important;
+  color: var(--color-text-primary, var(--text-primary, #142033)) !important;
+  font-weight: 600 !important;
+  font-size: 11px !important;
+  border-bottom: 1px solid var(--color-border-ide, #dbe3ef) !important;
   overflow: hidden;
-  background: transparent;
-  color: var(--color-text-primary, var(--text-primary, #142033));
-  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.flow-context__table td {
+.flow-context__table .ant-table-tbody > tr > td {
+  padding: 7px 6px !important;
+  border-bottom: 1px solid var(--color-border-ide, #dbe3ef) !important;
+  color: var(--color-text-secondary, var(--text-secondary, #64748b)) !important;
+  font-size: 12px !important;
   overflow: hidden;
-  color: var(--color-text-secondary, var(--text-secondary, #64748b));
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.flow-context__table tr:last-child td {
-  border-bottom: none;
+.flow-context__table .ant-table-tbody > tr:last-child > td {
+  border-bottom: none !important;
+}
+
+.flow-context__table .ant-table-cell {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .flow-context__cell--number {
@@ -1346,7 +1358,8 @@
   font: inherit;
   font-size: 13px;
   outline: none;
-  padding: 7px 8px;
+  padding: 0 8px;
+  height: 28px;
 }
 
 .flow-context-modal__field input:focus,

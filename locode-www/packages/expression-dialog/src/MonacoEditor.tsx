@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
 import { monaco, setupMonacoWorkers } from './monaco-environment';
 import type { MonacoEditorHandle, MonacoEditorProps } from './types';
+import { useMonacoTheme } from './useMonacoTheme';
 
 export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(function MonacoEditor(
   {
@@ -11,12 +12,13 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
     height = 260,
     className = '',
     style,
-    theme = 'vs',
+    theme,
     onChange,
   },
   ref,
 ) {
   const resolvedReadOnly = readOnly ?? readonly;
+  const resolvedTheme = useMonacoTheme(theme);
   const containerRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const onChangeRef = useRef(onChange);
@@ -43,7 +45,7 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
       value,
       language,
       readOnly: resolvedReadOnly,
-      theme,
+      theme: resolvedTheme,
       automaticLayout: true,
       fontSize: 13,
       lineNumbers: 'on',
@@ -85,8 +87,8 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
   }, [resolvedReadOnly]);
 
   useEffect(() => {
-    monaco.editor.setTheme(theme);
-  }, [theme]);
+    monaco.editor.setTheme(resolvedTheme);
+  }, [resolvedTheme]);
 
   useImperativeHandle(
     ref,

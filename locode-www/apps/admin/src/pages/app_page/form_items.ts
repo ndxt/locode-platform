@@ -156,16 +156,29 @@ export const developFlowItems = {
   setFlowStageItems: [
     { key: 'stageCode', label: '代码', type: 'Input', validate: true },
     { key: 'stageName', label: '名称', type: 'Input' },
-    { key: 'timeLimit', label: '时间限制', type: 'Input' },
-    { key: 'expireOpt', label: '超时操作', type: 'Input' },
     {
       key: 'stageOrder',
       label: '顺序',
       type: 'InputNumber',
       property: { style: { width: '100%' }, min: 0 },
     },
-    { key: 'expireCallApi', label: '超时调用API', type: 'Input' },
-    { key: 'warningParam', label: '预警参数', type: 'Input' },
+    { key: 'timeLimit', label: '期限设置', type: 'Input', property: { placeholder: '如 3D4H30M' } },
+    {
+      key: 'expireOpt',
+      label: '逾期处理',
+      type: 'Select',
+      property: {
+        options: [
+          { label: '不处理', value: 'O' },
+          { label: '仅通知', value: 'N' },
+          { label: '强制提交', value: 'C' },
+          { label: '终止流程', value: 'E' },
+          { label: '调用API', value: 'A' },
+        ],
+      },
+    },
+    { key: 'warningParam', label: '提前预警时间', type: 'Input' },
+    { key: 'expireCallApi', label: '接口 API', type: 'Input' },
   ] as FormItemConfig[],
   setFlowRoleItems: [
     { key: 'roleCode', label: '代码', type: 'Input', validate: true },

@@ -24,6 +24,18 @@ export default function App() {
   );
 
   useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('theme-dark', themeDark);
+    root.classList.toggle('theme-light', !themeDark);
+    root.dataset.theme = themeDark ? 'dark' : 'light';
+
+    return () => {
+      root.classList.remove('theme-dark', 'theme-light');
+      delete root.dataset.theme;
+    };
+  }, [themeDark]);
+
+  useEffect(() => {
     ConfigProvider.config({
       theme: themeConfig,
       holderRender: (children) => (

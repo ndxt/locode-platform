@@ -5,6 +5,7 @@ import {
   FLOW_HOST_COMMAND_IDS,
   type FlowHostContext,
 } from '../flow-host-adapter';
+import { loadFlowModuleContext } from '../flow/flow-context-data';
 import type { FlowOrganize, FlowRole, FlowStage, FlowVariable } from '../types';
 
 type SectionKey = 'variables' | 'stages' | 'roles' | 'organizes';
@@ -24,11 +25,11 @@ export function useFlowHostAdapter(pluginContext?: PluginContext) {
       setModuleContext({ disabledReason: '当前宿主未提供流程管理命令能力' });
       return undefined;
     }
-    const nextContext = await executeFlowHostCommand(
-      pluginContext,
-      FLOW_HOST_COMMAND_IDS.getModuleContext,
-      undefined,
-    );
+    const nextContext = await loadFlowModuleContext(pluginContext);
+    if (!nextContext) {
+      setModuleContext({ disabledReason: '当前宿主未提供流程管理命令能力' });
+      return undefined;
+    }
     setModuleContext(nextContext);
     return nextContext;
   }, [pluginContext]);

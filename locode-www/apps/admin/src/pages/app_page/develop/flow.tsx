@@ -317,7 +317,6 @@ function FlowOperation({
         <>
           <SetFlow row={row} onOk={() => void onReload()} />
           <CopyChunk type="flow" row={row} onOk={() => void onReload()} />
-          <GetFlowInstance row={row} />
           <GetFlowVersion row={row} />
           <Popconfirm
             title={`发布（${name}）？`}
@@ -330,6 +329,7 @@ function FlowOperation({
           </Popconfirm>
         </>
       ) : null}
+      <GetFlowInstance row={row} />
       <Tooltip title={state === 'D' ? '启用' : '禁用'}>
         {state === 'D' ? (
           <CheckCircleOutlined className="green" onClick={() => void onEnable(row)} />
