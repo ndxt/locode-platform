@@ -1,5 +1,6 @@
 import { Button, message } from 'antd';
 import dayjs from 'dayjs';
+import type { ConfigType } from 'dayjs';
 import { useRef, useState } from 'react';
 import { powerApi } from '@/api';
 import { type FormRef, Form, Modal } from '@/components';
@@ -14,13 +15,13 @@ export default function SetUserRole({ user, onOk }: SetUserRoleProps) {
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState<Record<string, unknown>>({ topUnit });
   const disabledDate = (current: unknown): boolean =>
-    !!current && dayjs(current).isBefore(dayjs().startOf('day'));
+    !!current && dayjs(current as ConfigType).isBefore(dayjs().startOf('day'));
 
   const submit = async (): Promise<boolean> => {
     try {
       setLoading(true);
       const values = (await formRef.current?.validate()) ?? {};
-      const date = (values.date ?? formData.date ?? []) as unknown[];
+      const date = (values.date ?? formData.date ?? []) as ConfigType[];
       const [obtainDate, secedeDate] = date;
       const response = await powerApi.addUserRole({
         ...formData,

@@ -28,7 +28,6 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
-      '@shenbi/ai-contracts': path.resolve(__dirname, '../../packages/ai-contracts/src/index.ts'),
       '@shenbi/editor-core': path.resolve(__dirname, '../../packages/editor-core/src/index.ts'),
       '@shenbi/editor-plugin-api': path.resolve(
         __dirname,
@@ -53,14 +52,6 @@ export default defineConfig({
       '@shenbi/expression-input': path.resolve(
         __dirname,
         '../../packages/expression-input/src/index.ts',
-      ),
-      '@shenbi/editor-plugin-ai-chat': path.resolve(
-        __dirname,
-        '../../packages/editor-plugins/ai-chat/src/index.ts',
-      ),
-      '@shenbi/editor-plugin-ai-chat-agent': path.resolve(
-        __dirname,
-        '../../packages/editor-plugins/ai-chat-agent/src/index.ts',
       ),
       '@shenbi/editor-plugin-database-er': path.resolve(
         __dirname,

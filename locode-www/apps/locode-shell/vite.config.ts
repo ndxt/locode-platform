@@ -3,10 +3,8 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { aiAgentDebugLogPlugin } from '../../scripts/ai-agent-debug-log-plugin';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(__dirname, '../..');
 
 export default defineConfig(({ command }) => ({
   base: command === 'build' ? '/locode/shell/' : '/',
@@ -21,15 +19,10 @@ export default defineConfig(({ command }) => ({
       },
     },
   },
-  plugins: [
-    react(),
-    tailwindcss(),
-    aiAgentDebugLogPlugin(path.join(repoRoot, '.ai-debug', 'agent-turns')),
-  ],
+  plugins: [react(), tailwindcss()],
   appType: 'spa',
   resolve: {
     alias: {
-      '@shenbi/ai-contracts': path.resolve(__dirname, '../../packages/ai-contracts/src/index.ts'),
       '@shenbi/editor-core': path.resolve(__dirname, '../../packages/editor-core/src/index.ts'),
       '@shenbi/editor-plugin-api': path.resolve(
         __dirname,
@@ -54,14 +47,6 @@ export default defineConfig(({ command }) => ({
       '@shenbi/expression-input': path.resolve(
         __dirname,
         '../../packages/expression-input/src/index.ts',
-      ),
-      '@shenbi/editor-plugin-ai-chat': path.resolve(
-        __dirname,
-        '../../packages/editor-plugins/ai-chat/src/index.ts',
-      ),
-      '@shenbi/editor-plugin-ai-chat-agent': path.resolve(
-        __dirname,
-        '../../packages/editor-plugins/ai-chat-agent/src/index.ts',
       ),
       '@shenbi/editor-plugin-shadow-docs-viewer': path.resolve(
         __dirname,

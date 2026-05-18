@@ -120,6 +120,13 @@ export const taskManagerProps: ContractProps = [
       dependsOn: { field: 'taskType', value: 'createRelegate' },
     }),
   ),
+  propEntry(
+    'relegateStatus',
+    textProp('委托状态（createRelegate）', {
+      setter: typedValueSetter({valueKinds: ['constant', 'template']}),
+      dependsOn: { field: 'taskType', value: 'createRelegate' },
+    }),
+  ),
 
   propEntry(
     'grantDesc',

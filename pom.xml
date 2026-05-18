@@ -17,15 +17,12 @@
     <modules>
         <module>locode-platform-adaptor</module>
         <module>locode-platform-core</module>
-        <module>locode-ai-support</module>
     </modules>
 
     <properties>
         <maven.compiler.source>17</maven.compiler.source>
         <maven.compiler.target>17</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <spring-ai-alibaba-agent.version>1.1.0.0</spring-ai-alibaba-agent.version>
-        <spring-ai-alibaba.version>1.1.2.0</spring-ai-alibaba.version>
         <lombok.version>1.18.30</lombok.version>
         <mysql.version>8.0.33</mysql.version>
         <fastjson.version>2.0.59</fastjson.version>

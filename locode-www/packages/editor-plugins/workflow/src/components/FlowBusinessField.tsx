@@ -1,5 +1,5 @@
 ﻿import React from 'react';
-import type { PluginContext } from '@shenbi/editor-plugin-api';
+import { getPluginStorageAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import { SelectField } from './FlowFields';
 
 type FlowBusinessSource = 'page' | 'api' | 'flow';
@@ -81,7 +81,9 @@ function queryBusinessOptions(
       .map((value) => value.trim()),
   );
 
-  return (pluginContext?.filesystem?.queryFileOptions?.(source) ?? [])
+  const filesystem = pluginContext ? getPluginStorageAccess(pluginContext).filesystem : undefined;
+
+  return (filesystem?.queryFileOptions?.(source) ?? [])
     .map((option: unknown) => normalizeBusinessOption(option, source))
     .filter(
       (option): option is FlowBusinessOption => Boolean(option?.value) && Boolean(option?.label),

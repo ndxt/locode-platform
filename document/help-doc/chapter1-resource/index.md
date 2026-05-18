@@ -27,5 +27,5 @@
 - 服务层（Manager）：`locode-platform-core/src/main/java/net/locode/platform/resource/service/`
 - 控制器（Controller）：`locode-platform-core/src/main/java/net/locode/platform/resource/controller/`
 - 校验工具：`locode-platform-core/src/main/java/net/locode/platform/resource/utils/DataCheckResult.java`
-- 内置函数定义：`locode-ai-support/src/main/resources/prompt/funcDesc.md`
-- 权限表达式语法：`locode-ai-support/src/main/resources/prompt/roleFormula.md`
+- 校验规则说明：`document/help-doc/chapter1-resource/1.3-check-rule.md`
+- 权限表达式语法：`document/help-doc/chapter1-resource/1.4-role-formula.md`

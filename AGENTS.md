@@ -60,7 +60,6 @@ locode-platform/
 ├── locode-background-apis/     # Main Spring Boot REST API app
 ├── locode-platform-core/       # Core business logic library
 ├── locode-platform-adaptor/    # Low-level adapters (DB, Redis, etc.)
-├── locode-ai-support/          # AI module (Spring AI Alibaba / DashScope)
 ├── locode-timed-task-agent/    # Standalone scheduled-task Spring Boot app
 ├── locode-file-backup/         # File backup module
 ├── locode-www/                 # Frontend monorepo (pnpm workspaces)

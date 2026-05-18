@@ -223,17 +223,17 @@ describe('AppShell', () => {
     window.localStorage.clear();
     const plugins = [
       defineEditorPlugin({
-        id: 'plugin.ai-width',
-        name: 'AI Width Plugin',
+        id: 'plugin.tool-width',
+        name: 'Tool Width Plugin',
         contributes: {
           auxiliaryPanels: [
             {
-              id: 'plugin-ai-width',
-              label: 'PluginAIWidth',
+              id: 'plugin-tool-width',
+              label: 'PluginToolWidth',
               order: 99,
               defaultOpen: true,
               defaultWidth: 300,
-              render: () => <div>Plugin AI Width Panel</div>,
+              render: () => <div>Plugin Tool Width Panel</div>,
             },
           ],
         },
@@ -246,7 +246,7 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    const firstPanel = screen.getByText('Plugin AI Width Panel').closest('div[style]');
+    const firstPanel = screen.getByText('Plugin Tool Width Panel').closest('div[style]');
     expect(firstPanel).not.toBeNull();
     expect(firstPanel).toHaveStyle({ width: '300px' });
 
@@ -268,7 +268,7 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    const secondPanel = screen.getByText('Plugin AI Width Panel').closest('div[style]');
+    const secondPanel = screen.getByText('Plugin Tool Width Panel').closest('div[style]');
     expect(secondPanel).not.toBeNull();
     await waitFor(() => {
       expect(secondPanel).toHaveStyle({ width: '400px' });
@@ -1270,10 +1270,10 @@ describe('AppShell', () => {
           ],
           auxiliaryPanels: [
             {
-              id: 'plugin-ai',
-              label: 'PluginAI',
+              id: 'plugin-helper',
+              label: 'PluginHelper',
               order: 99,
-              render: () => <div>Plugin AI Panel</div>,
+              render: () => <div>Plugin Helper Panel</div>,
             },
           ],
         },
@@ -1293,8 +1293,8 @@ describe('AppShell', () => {
     expect(screen.getByText('Plugin Debug Panel')).toBeInTheDocument();
 
     expect(screen.getByLabelText('Demo')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Toggle AI Assistant|切换 AI 助手/ }));
-    expect(screen.getByText('Plugin AI Panel')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Toggle Assistant Panel|切换助手面板/ }));
+    expect(screen.getByText('Plugin Helper Panel')).toBeInTheDocument();
   });
 
   it('会为带 titleBarButton 的辅助面板渲染多个助手按钮并支持切换', async () => {

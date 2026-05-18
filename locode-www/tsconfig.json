@@ -16,9 +16,7 @@
     "types": ["node"],
     "baseUrl": ".",
     "paths": {
-      "@shenbi/ai-contracts": ["packages/ai-contracts/src/index.ts"],
       "@shenbi/schema": ["packages/schema/types/index.ts"],
-      "@shenbi/ai-agents": ["packages/ai-agents/src/index.ts"],
       "@shenbi/engine": ["packages/engine/src/index.ts"],
       "@shenbi/editor-core": ["packages/editor-core/src/index.ts"],
       "@shenbi/i18n": ["packages/i18n/src/index.ts"],
@@ -30,8 +28,6 @@
       ],
       "@shenbi/editor-plugin-gitlab-sync": ["packages/editor-plugins/gitlab-sync/src/index.ts"],
       "@shenbi/editor-plugin-setter": ["packages/editor-plugins/setter/src/index.ts"],
-      "@shenbi/editor-plugin-ai-chat": ["packages/editor-plugins/ai-chat/src/index.ts"],
-      "@shenbi/editor-plugin-ai-chat-agent": ["packages/editor-plugins/ai-chat-agent/src/index.ts"],
       "@shenbi/editor-plugin-shadow-docs-viewer": [
         "packages/editor-plugins/shadow-docs-viewer/src/index.ts"
       ],

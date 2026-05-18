@@ -349,7 +349,7 @@
     "toggleFileContextSidebar": "切换组件侧边栏",
     "toggleConsole": "切换控制台",
     "toggleInspector": "切换检查器",
-    "toggleAiAssistant": "切换 AI 助手",
+    "toggleAssistantPanel": "切换助手面板",
     "openCommandPalette": "打开命令面板",
     "restoreLayout": "恢复布局",
     "maximizeCenterArea": "最大化中心区域",
@@ -420,7 +420,7 @@
   },
   "emptyWorkspace": {
     "title": "无文件打开",
-    "description": "请从左侧文件树中选择文件进行编辑，或通过 AI 对话创建新页面。"
+    "description": "请从左侧文件树中选择文件进行编辑，或创建新页面。"
   },
   "pagePanel": {
     "title": "页面数据",

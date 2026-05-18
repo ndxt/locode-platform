@@ -2,7 +2,7 @@ import React, { useCallback } from 'react';
 import { useExecutionStore } from '../store/executionStore';
 import { usePageDebugStore } from '../store/pageDebugStore';
 
-import { ArrowDown, ArrowUp, Copy, Trash2, Sparkles, Settings } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, Trash2, Settings } from 'lucide-react';
 import {
   type CanvasRendererContribution,
   type CanvasRendererMatchContext,
@@ -35,7 +35,6 @@ import { Sidebar } from './Sidebar';
 import { WorkbenchToolbar } from './WorkbenchToolbar';
 import { EditorTabs } from './EditorTabs';
 import { Inspector } from './Inspector';
-import { AIPanel, type AIPanelProps } from './AIPanel';
 import { CommandPalette, type CommandPaletteItem } from './CommandPalette';
 import { ContextMenuOverlay, type ContextMenuItem } from './ContextMenuOverlay';
 import { Console } from './Console';
@@ -116,7 +115,6 @@ interface AppShellProps {
   activityBarProps?: ActivityBarProps;
   sidebarProps?: SidebarProps;
   inspectorProps?: InspectorProps;
-  aiPanelProps?: AIPanelProps;
   plugins?: EditorPluginManifest[];
   pluginContext?: PluginContext;
   persistenceAdapter?: WorkspacePersistenceAdapter;
@@ -424,7 +422,6 @@ export function AppShell({
   activityBarProps,
   sidebarProps,
   inspectorProps,
-  aiPanelProps,
   plugins,
   pluginContext,
   persistenceAdapter,
@@ -592,9 +589,9 @@ export function AppShell({
     setSize: setFileContextPanelSize,
   } = useResize(256, 180, 600);
   const {
-    size: aiPanelSize,
-    startResize: startAIPanelResize,
-    setSize: setAIPanelSize,
+    size: auxiliaryPanelSize,
+    startResize: startAuxiliaryPanelResize,
+    setSize: setAuxiliaryPanelSize,
   } = useResize(300, 200, 800);
   const {
     size: consoleSize,
@@ -1035,23 +1032,13 @@ export function AppShell({
     primaryPanels,
   ]);
   const canToggleFileContextPanel = Boolean(activeEditorTab) && fileContextTabs.length > 0;
-  const auxiliaryPanels = React.useMemo(() => {
-    const panels = [...pluginContributes.auxiliaryPanels];
-    if (aiPanelProps) {
-      panels.push({
-        id: 'legacy.ai-assistant',
-        label: 'AI Assistant',
-        order: 1000,
-        defaultWidth: 300,
-        titleBarButton: {
-          icon: Sparkles,
-          title: 'AI Assistant',
-        },
-        render: (panelContext) => <AIPanel {...aiPanelProps} pluginContext={panelContext} />,
-      });
-    }
-    return panels.sort((left, right) => (left.order ?? 0) - (right.order ?? 0));
-  }, [aiPanelProps, pluginContributes.auxiliaryPanels]);
+  const auxiliaryPanels = React.useMemo(
+    () =>
+      [...pluginContributes.auxiliaryPanels].sort(
+        (left, right) => (left.order ?? 0) - (right.order ?? 0),
+      ),
+    [pluginContributes.auxiliaryPanels],
+  );
   const activeAuxiliaryPanel = React.useMemo(
     () =>
       auxiliaryPanels.find((panel) => panel.id === activeAuxiliaryPanelId) ?? auxiliaryPanels[0],
@@ -1081,7 +1068,7 @@ export function AppShell({
         })),
     [auxiliaryPanels],
   );
-  const assistantPanelSize = aiPanelSize;
+  const assistantPanelSize = auxiliaryPanelSize;
   const hostCommands = React.useMemo(
     () =>
       createHostCommandRegistry({
@@ -1643,7 +1630,7 @@ export function AppShell({
           setInspectorSize(nextState.inspectorSize);
         }
         if (nextState.assistantPanelSize !== undefined) {
-          setAIPanelSize(nextState.assistantPanelSize);
+          setAuxiliaryPanelSize(nextState.assistantPanelSize);
         }
         if (nextState.consoleSize !== undefined) {
           setConsoleSize(nextState.consoleSize);
@@ -1676,7 +1663,7 @@ export function AppShell({
     };
   }, [
     persistence,
-    setAIPanelSize,
+    setAuxiliaryPanelSize,
     setConsoleSize,
     setFileContextPanelSize,
     setInspectorSize,
@@ -1700,7 +1687,7 @@ export function AppShell({
         sidebarSize,
         fileContextPanelSize,
         inspectorSize,
-        assistantPanelSize: aiPanelSize,
+        assistantPanelSize: auxiliaryPanelSize,
         consoleSize,
         panelSidecarSizes,
         ...(activeAuxiliaryPanelId ? { activeAuxiliaryPanelId } : {}),
@@ -1710,7 +1697,7 @@ export function AppShell({
     activeFileContextTabId,
     activePrimaryPanelId,
     activeAuxiliaryPanelId,
-    aiPanelSize,
+    auxiliaryPanelSize,
     consoleSize,
     fileContextPanelSize,
     layoutHydrated,
@@ -1763,8 +1750,8 @@ export function AppShell({
     if (loadedLayoutState?.assistantPanelSize !== undefined) {
       return;
     }
-    setAIPanelSize(activeAuxiliaryPanel.defaultWidth ?? 300);
-  }, [activeAuxiliaryPanel, loadedLayoutState?.assistantPanelSize, setAIPanelSize]);
+    setAuxiliaryPanelSize(activeAuxiliaryPanel.defaultWidth ?? 300);
+  }, [activeAuxiliaryPanel, loadedLayoutState?.assistantPanelSize, setAuxiliaryPanelSize]);
 
   React.useEffect(() => {
     const cleanups: EditorPluginCleanup[] = [];
@@ -3028,7 +3015,7 @@ export function AppShell({
               >
                 <div
                   className="absolute left-0 top-0 bottom-0 w-1 -ml-[2px] cursor-col-resize hover:bg-primary z-20 transition-colors"
-                  onMouseDown={(e) => startAIPanelResize(e, 'horizontal', true)}
+                  onMouseDown={(e) => startAuxiliaryPanelResize(e, 'horizontal', true)}
                 />
                 {activeAuxiliaryPanel.render(resolvedPluginContext)}
               </div>

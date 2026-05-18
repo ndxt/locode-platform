@@ -26,10 +26,6 @@ export default defineConfig({
         '../editor-plugins/setter/src/index.ts',
       ),
       '@shenbi/expression-input': path.resolve(__dirname, '../expression-input/src/index.ts'),
-      '@shenbi/editor-plugin-ai-chat': path.resolve(
-        __dirname,
-        '../editor-plugins/ai-chat/src/index.ts',
-      ),
       '@shenbi/schema': path.resolve(__dirname, '../schema/types/index.ts'),
     },
   },

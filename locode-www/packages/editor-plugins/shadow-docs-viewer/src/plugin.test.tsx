@@ -74,7 +74,9 @@ describe('createShadowDocsViewerPlugin', () => {
     expect(screen.getByText('页面 Shadow Docs')).toBeInTheDocument();
     expect(screen.getByText('opportunityList.page.json.txt')).toBeInTheDocument();
     expect(
-      screen.getByText('这是 AI 生成的页面 shadow docs，目前没有专用可视化编辑器，可先查看 JSON 内容或继续通过 AI Agent 修改。'),
+      screen.getByText(
+        '这是页面 shadow docs，目前没有专用可视化编辑器，可先查看 JSON 内容或在对应编辑器中继续调整。',
+      ),
     ).toBeInTheDocument();
     expect(screen.getByText(/"route": "\/opportunity\/list"/)).toBeInTheDocument();
     expect(screen.getByText(/"opportunityName"/)).toBeInTheDocument();

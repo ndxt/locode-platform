@@ -16,7 +16,6 @@ import type {
   FSNodeMetadata,
   VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
-import { MockAIClient, resetAIClient, setAIClient } from '@shenbi/editor-plugin-ai-chat';
 import {
   PreviewShellApp,
   canSchemaNodeAcceptCanvasChildren,
@@ -51,20 +50,6 @@ const { messageMock, notificationMock } = vi.hoisted(() => ({
   },
 }));
 
-const fetchMock = vi.hoisted(() => vi.fn());
-const AI_INPUT_PLACEHOLDER =
-  /输入调试提示词，Enter 发送，Shift\+Enter 换行|Enter debug prompt, Enter to send, Shift\+Enter for new line/i;
-const CLEAR_CHAT_BUTTON = /^(清空|Clear)$/;
-const PRESET_MENU_BUTTON = /^(常用覆盖场景|Common Scenarios)$/;
-const WORKSPACE_OVERVIEW_BUTTON = /^(工作台总览|Workspace Overview)$/;
-const HISTORY_BUTTON = /^(历史输入|History)$/;
-const AI_ASSISTANT_BUTTON = /^AI Assistant$/;
-const WORKSPACE_OVERVIEW_PROMPT =
-  '生成一个复杂工作台首页，包含筛选区、指标卡、趋势图、表格列表、右侧详情抽屉和顶部快捷操作，重点覆盖卡片、表格、Tabs、Drawer、Form、按钮和响应式布局组合。';
-const WORKSPACE_OVERVIEW_PROMPT_EN =
-  'Generate a complex workspace homepage with filter area, KPI cards, trend charts, table list, right detail drawer, and top quick actions. Focus on covering Card, Table, Tabs, Drawer, Form, Button, and responsive layout combinations.';
-const WORKSPACE_OVERVIEW_HISTORY_ENTRY =
-  /生成一个复杂工作台首页|Generate a complex workspace homepage/i;
 const TEST_PROJECT_ID = 'preview-test-project';
 const TEST_PAGE_ID = 'user-management.page.json';
 
@@ -613,40 +598,20 @@ describe('preview/App integration', () => {
     });
   }
 
-  async function openAIChatPanel(user: ReturnType<typeof userEvent.setup>) {
-    if (!screen.queryByRole('button', { name: CLEAR_CHAT_BUTTON })) {
-      await user.click(screen.getByRole('button', { name: AI_ASSISTANT_BUTTON }));
-    }
-    await screen.findByRole('button', { name: CLEAR_CHAT_BUTTON });
-  }
-
   beforeEach(() => {
     vi.clearAllMocks();
     window.history.replaceState(null, '', '/?mode=scenarios');
     window.localStorage.clear();
     clearShellModeFlag();
-    fetchMock.mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        success: true,
-        data: [
-          { id: 'GLM-4.7', name: 'GLM-4.7' },
-          { id: 'GLM-4.6', name: 'GLM-4.6' },
-        ],
-      }),
-    } satisfies Partial<Response>);
-    vi.stubGlobal('fetch', fetchMock);
     vi.stubGlobal('ResizeObserver', ResizeObserverMock as unknown as typeof ResizeObserver);
     vi.stubGlobal('indexedDB', {});
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
       configurable: true,
       value: vi.fn(),
     });
-    setAIClient(new MockAIClient());
   });
 
   afterEach(() => {
-    resetAIClient();
     vi.unstubAllGlobals();
     clearShellModeFlag();
   });
@@ -704,7 +669,6 @@ describe('preview/App integration', () => {
     expect(screen.getByRole('button', { name: /导入 JSON|Import JSON/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /导出 JSON|Export JSON/i })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /清除本地数据库/i }).length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: AI_ASSISTANT_BUTTON })).toBeInTheDocument();
   });
 
   it('编辑器：Delete 会删除当前选中的节点', async () => {
@@ -720,135 +684,6 @@ describe('preview/App integration', () => {
       expect(screen.queryByRole('button', { name: '新增用户' })).not.toBeInTheDocument();
     });
   });
-
-  it('AI 面板：面板开关和模型选择可从本地恢复', async () => {
-    const user = userEvent.setup();
-    const firstRender = renderPreviewShellApp();
-
-    await waitFor(() => {
-      expect(screen.getByText('用户管理', { selector: 'header' })).toBeInTheDocument();
-    });
-
-    await openAIChatPanel(user);
-
-    await user.selectOptions(screen.getByLabelText('Planner'), 'GLM-4.6');
-    await user.selectOptions(screen.getByLabelText('Block'), 'GLM-4.6');
-
-    firstRender.unmount();
-
-    renderPreviewShellApp();
-
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: CLEAR_CHAT_BUTTON })).toBeInTheDocument();
-    });
-    await waitFor(() => {
-      expect(screen.getByLabelText('Planner')).toHaveValue('GLM-4.6');
-      expect(screen.getByLabelText('Block')).toHaveValue('GLM-4.6');
-    });
-  });
-
-  it('AI 面板：常用覆盖场景和历史输入可回填到输入框', async () => {
-    const user = userEvent.setup();
-    await renderAppAndWaitFirstPage();
-
-    await openAIChatPanel(user);
-
-    const input = await screen.findByPlaceholderText(AI_INPUT_PLACEHOLDER);
-    await user.click(screen.getByRole('button', { name: PRESET_MENU_BUTTON }));
-    await user.click(screen.getByRole('button', { name: WORKSPACE_OVERVIEW_BUTTON }));
-    expect([WORKSPACE_OVERVIEW_PROMPT, WORKSPACE_OVERVIEW_PROMPT_EN]).toContain(
-      (input as HTMLTextAreaElement).value,
-    );
-
-    await user.type(input, '{enter}');
-
-    await waitFor(
-      () => {
-        expect(screen.getByRole('button', { name: CLEAR_CHAT_BUTTON })).toBeEnabled();
-      },
-      { timeout: 9000 },
-    );
-
-    await user.click(screen.getByRole('button', { name: HISTORY_BUTTON }));
-    await user.click(screen.getByRole('button', { name: WORKSPACE_OVERVIEW_HISTORY_ENTRY }));
-    await waitFor(() => {
-      expect([WORKSPACE_OVERVIEW_PROMPT, WORKSPACE_OVERVIEW_PROMPT_EN]).toContain(
-        (input as HTMLTextAreaElement).value,
-      );
-    });
-  }, 12000);
-
-  it('AI 面板：通过 skeleton 热替换并更新画布', async () => {
-    const user = userEvent.setup();
-    await renderAppAndWaitFirstPage();
-
-    await openAIChatPanel(user);
-    const input = await screen.findByPlaceholderText(AI_INPUT_PLACEHOLDER);
-    await user.type(input, '生成演示页面{enter}');
-
-    await waitFor(
-      () => {
-        expect(screen.getByText('页面头部', { selector: 'header' })).toBeInTheDocument();
-        expect(screen.getByText('欢迎使用 Plan B 布局生成')).toBeInTheDocument();
-        expect(screen.getByText('右侧说明区', { selector: 'header' })).toBeInTheDocument();
-      },
-      { timeout: 9000 },
-    );
-  }, 12000);
-
-  it('AI 面板：清空会重置聊天记录', async () => {
-    const user = userEvent.setup();
-    await renderAppAndWaitFirstPage();
-
-    await openAIChatPanel(user);
-    const input = await screen.findByPlaceholderText(AI_INPUT_PLACEHOLDER);
-    await user.type(input, '生成演示页面{enter}');
-
-    await waitFor(
-      () => {
-        expect(screen.getByText('页面头部', { selector: 'header' })).toBeInTheDocument();
-        expect(screen.getByText('右侧说明区', { selector: 'header' })).toBeInTheDocument();
-      },
-      { timeout: 9000 },
-    );
-
-    await user.click(screen.getByRole('button', { name: CLEAR_CHAT_BUTTON }));
-
-    await waitFor(() => {
-      expect(screen.queryByText('生成完成')).toBeNull();
-      expect(screen.queryByText('欢迎使用 Plan B 布局生成')).toBeNull();
-    });
-  }, 12000);
-
-  it('AI 面板：清空会重置当前画布', async () => {
-    const user = userEvent.setup();
-    await renderAppAndWaitFirstPage();
-
-    await openAIChatPanel(user);
-    const input = await screen.findByPlaceholderText(AI_INPUT_PLACEHOLDER);
-    await user.type(input, '生成演示页面{enter}');
-
-    await waitFor(
-      () => {
-        expect(screen.getByText('页面头部', { selector: 'header' })).toBeInTheDocument();
-      },
-      { timeout: 9000 },
-    );
-
-    await waitFor(
-      () => {
-        expect(screen.getByRole('button', { name: CLEAR_CHAT_BUTTON })).toBeEnabled();
-      },
-      { timeout: 9000 },
-    );
-
-    await user.click(screen.getByRole('button', { name: CLEAR_CHAT_BUTTON }));
-
-    await waitFor(() => {
-      expect(screen.queryByText('页面头部', { selector: 'header' })).toBeNull();
-      expect(screen.queryByText('欢迎使用 Plan B 布局生成')).toBeNull();
-    });
-  }, 12000);
 
   it('编辑器：Events 面板展示事件方法绑定', async () => {
     const user = userEvent.setup();

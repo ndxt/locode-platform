@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-This is a low-code platform (LoCode) under development by Centit, designed to provide AI-integrated capabilities for business application development. The project aims to refactor existing low-code platform architecture with modern technologies and AI integration.
+This is a low-code platform (LoCode) under development by Centit, designed for business application development. The project aims to refactor existing low-code platform architecture with modern technologies.
 
 The project consists of:
 - **Backend (Java)**: Multi-module Maven project with Spring Boot applications
@@ -97,7 +97,7 @@ pnpm gen
 ### API Documentation
 - Application runs on port 8080 with context path `/apis`
 - Swagger UI: `http://localhost:8080/apis/swagger-ui.html`
-- API docs are grouped by module (系统服务、平台与应用、基础服务、文件服务、资源与元数据、页面管理、数据处理引擎DDE、工作流引擎、项目管理、AI服务)
+- API docs are grouped by module (系统服务、平台与应用、基础服务、文件服务、资源与元数据、页面管理、数据处理引擎DDE、工作流引擎、项目管理)
 
 ## Project Structure
 
@@ -105,7 +105,6 @@ pnpm gen
 locode-platform/
 ├── locode-background-apis/     # 主Spring Boot应用 (REST API服务)
 │   ├── src/main/java/net/locode/platform/
-│   │   ├── ai/                # AI服务模块 (聊天、设计、Agent、Text2SQL)
 │   │   ├── application/       # 应用管理模块
 │   │   ├── config/             # Spring Boot配置和主启动类
 │   │   ├── dde/                # 动态数据引擎 (DDE) - 业务逻辑编排
@@ -140,14 +139,6 @@ locode-platform/
 │   │   ├── framework/          # 框架适配器
 │   │   └── ...                 # 其他适配器
 │
-├── locode-ai-support/          # AI支持模块 (Spring AI Alibaba集成)
-│   ├── src/main/java/net/locode/platform/ai/
-│   │   ├── config/             # AI模块配置
-│   │   ├── controller/         # AI接口控制器
-│   │   ├── dto/                # AI数据传输对象
-│   │   ├── service/            # AI服务 (聊天、设计、Agent、Text2SQL)
-│   │   └── utils/              # AI工具类
-│
 ├── locode-timed-task-agent/    # 定时任务代理 (独立Spring Boot应用)
 │   ├── src/main/java/net/locode/platform/timedtask/
 │   └── pom.xml
@@ -179,9 +170,6 @@ locode-platform/
 locode-background-apis
 ├── locode-platform-core
 │   └── locode-platform-adaptor
-└── locode-ai-support
-    └── locode-platform-core
-        └── locode-platform-adaptor
 
 locode-timed-task-agent
 └── locode-platform-core
@@ -206,13 +194,7 @@ locode-timed-task-agent
    - Resource definition and management
    - Metadata handling
 
-4. **AI Support Layer** (`net.locode.platform.ai`)
-   - AI chat interface with DashScope integration
-   - AI-assisted design and development
-   - DDE Agent framework for business automation
-   - Text2SQL for natural language database queries
-
-5. **Runtime Layer** (DDE Engine)
+4. **Runtime Layer** (DDE Engine)
    - Dynamic execution engine
    - Business logic runtime
 
@@ -276,13 +258,6 @@ locode-timed-task-agent
 - **开发任务**: DevelopTaskInfo - 项目管理功能
 - **帮助文档**: HelpDoc, HelpDocManager - 文档管理
 
-#### 10. **AI Module** (`net.locode.platform.ai`)
-- **AI聊天**: AiChatManager - 与阿里云通义千问的对话接口
-- **AI设计**: AiDesignManager - AI辅助设计和开发
-- **DDE Agent**: DdeAgentManager - 业务操作自动化Agent
-- **Text2SQL**: Text2SqlManager - 自然语言转SQL查询
-- **提示词管理**: AIPromptController - AI提示词管理
-
 ### Code Architecture Layers
 
 项目采用标准的分层架构模式，每个业务模块都按照以下结构组织：
@@ -345,7 +320,6 @@ locode-timed-task-agent
 
 - **Multi-tenant Architecture**: Support for tenant isolation
 - **Session Management**: Redis-based distributed session storage
-- **AI Integration**: Built-in AI service integration for automated operations
 - **Modular Design**: Clear separation between framework, application, and business layers
 - **Internationalization**: Built-in i18n support
 
@@ -359,13 +333,6 @@ locode-timed-task-agent
 ### Redis Configuration
 - Used for session storage and caching
 - Configuration in `application.yaml` under `framework.cache-redis` and `framework.session-redis`
-
-### AI Service Integration
-- **Spring AI Alibaba** with DashScope (通义千问)
-- Uses model `qwen-max` for chat operations
-- Configuration in `application.yaml` under `spring.ai.dashscope`
-- Environment variable: `ALIYUN_AI_SECRET_KEY` for API key
-- Features: Chat, Design Assistant, DDE Agent, Text2SQL
 
 ### External Service Integrations
 - **Aliyun SMS**: SMS verification service
@@ -383,7 +350,6 @@ locode-timed-task-agent
 2. Use the framework layer for core functionality
 3. Implement business logic in appropriate domain packages (system, resource, dde, etc.)
 4. Add configuration to `application.yaml` if needed
-5. For AI-related features, use the `locode-ai-support` module
 
 ### Adding New Frontend Features
 1. The frontend uses pnpm workspaces with multiple packages
@@ -394,7 +360,6 @@ locode-timed-task-agent
 
 ### Module Dependency Notes
 - When adding dependencies to `locode-platform-core`, they will be available to all dependent modules
-- `locode-ai-support` should only contain AI-specific logic and Spring AI Alibaba integration
 - Shared utilities should go in `locode-platform-core`
 - Framework-level integrations (like database connections, Redis) belong in `locode-platform-adaptor`
 
@@ -411,16 +376,6 @@ locode-timed-task-agent
 - Refer to `document/platform/PlatformApis.md` for API structure
 - API documentation is grouped by module in Swagger UI
 
-### AI Integration
-- The `locode-ai-support` module provides AI services using Spring AI Alibaba
-- Main AI services:
-  - `AiChatManager`: Chat with Qwen (通义千问) model
-  - `AiDesignManager`: AI-assisted design and development
-  - `DdeAgentManager`: DDE (Data Engine) Agent for business automation
-  - `Text2SqlManager`: Natural language to SQL conversion
-- Controllers are in `locode-background-apis/src/main/java/net/locode/platform/ai/controller/`
-- AI API key should be set as environment variable `ALIYUN_AI_SECRET_KEY`
-
 ## Important Files
 
 ### Backend
@@ -428,7 +383,6 @@ locode-timed-task-agent
 - `locode-background-apis/src/main/resources/application.yaml` - Core API configuration
 - `locode-timed-task-agent/src/main/java/net/locode/platform/timedtask/` - Timed task agent application
 - `locode-platform-core/` - Core business logic library
-- `locode-ai-support/src/main/java/net/locode/platform/ai/` - AI services implementation
 - `document/platform/` - Platform API and session documentation
 - `document/system/` - System documentation
 - `document/dde/` - DDE component specifications

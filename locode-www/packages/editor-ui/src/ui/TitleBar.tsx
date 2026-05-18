@@ -506,7 +506,7 @@ export function TitleBar({
             </>
           ) : (
             <TooltipButton
-              label={t('titleBar.toggleAiAssistant')}
+              label={t('titleBar.toggleAssistantPanel')}
               onClick={() => onToggleAssistantPanel('')}
               className={`p-1 rounded transition-colors ${showAssistantPanel ? 'bg-bg-activity-bar text-primary' : 'text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar'}`}
             >

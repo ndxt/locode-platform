@@ -1043,6 +1043,7 @@ describe('createAndBindLocodeDatabaseResourceWorkflow', () => {
         pageNo: 1,
         pageSize: 20,
       })),
+      calculateExpression: vi.fn(async (input) => input.value),
       readPhysicalSchema: vi.fn(async () => ({
         id: 'svc-1',
         name: '本地 PostgreSQL',

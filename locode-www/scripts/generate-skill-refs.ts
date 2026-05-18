@@ -166,7 +166,7 @@ function generateExamplesAppendix(): string {
     lines.push('| Tree Management | `apps/preview/src/schemas/tree-management-skeleton.ts` |');
     lines.push('| Descriptions | `apps/preview/src/schemas/descriptions-skeleton.ts` |');
     lines.push('| Nine Grid | `apps/preview/src/schemas/nine-grid-skeleton.ts` |');
-    lines.push('| Zone Examples | `apps/ai-api/src/runtime/component-catalog.ts` |');
+    lines.push('| Gateway Contracts | `packages/schema/contracts/gateway-contracts.ts` |');
 
     return lines.join('\n');
 }

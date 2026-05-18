@@ -70,7 +70,7 @@ interface ContractPropCondition {
 
 ## 3. 示例一：Gateway.SqlQuery
 
-`Gateway.SqlQuery` 对应后端模板 `locode-ai-support/src/main/resources/template/nodeCallParams/sqlQuery.json`。它是最典型的 API 节点条件显隐场景。
+`Gateway.SqlQuery` 对应迁移后的节点参数 fixture `packages/schema/contracts/gateway/fixtures/nodeCallParams/sqlQuery.json`。它是最典型的 API 节点条件显隐场景。
 
 推荐字段说明：
 
@@ -205,7 +205,7 @@ const sqlQueryProps = {
 | 条件依赖类型 | `packages/schema/types/contract.ts` | 增加 `ContractPropDependsOn`、`resetOnHidden`，并兼容旧的 `setter.dependsOn`。 |
 | AntD / 页面组件契约 | `packages/schema/contracts/page/*` | Button、Input、Form.Item、Table 等普通组件按领域归档，根同名旧路径已删除。 |
 | Gateway/API 节点契约 | `packages/schema/contracts/gateway/` | Gateway 节点属性、端口、默认值、`dependsOn` 按节点领域归档，根同名旧路径已删除。 |
-| Gateway 后端模板对齐 | `../locode-ai-support/src/main/resources/template/nodeCallParams/*.json` | 确认字段名、默认值和业务语义，前端合约不要臆造后端不存在的字段。 |
+| Gateway 节点参数 fixture 对齐 | `packages/schema/contracts/gateway/fixtures/nodeCallParams/*.json` | 确认字段名、默认值和业务语义，前端合约不要臆造不存在的字段。 |
 | Setter 渲染实现 | `packages/editor-plugins/setter/src/SetterPanel.tsx` | 普通属性 `entries.map` 和结构化字段 `columns.map` 都要过滤隐藏字段。 |
 | Setter 测试 | `packages/editor-plugins/setter/src/SetterPanel.test.tsx` | 覆盖顶层字段、`objectList` 行内字段、隐藏后 reset 策略。 |
 | Gateway 配置面板 | `packages/editor-plugins/gateway/src/components/GatewayConfigPanel.tsx` | 只保留 Gateway 专属兼容和保存兜底，不再写 UI 显隐规则。 |

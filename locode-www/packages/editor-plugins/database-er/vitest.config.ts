@@ -8,7 +8,6 @@ export default defineConfig({
   resolve: {
     alias: {
       '@shenbi/editor-plugin-api': path.resolve(__dirname, '../api/src/index.ts'),
-      '@shenbi/editor-plugin-ai-chat': path.resolve(__dirname, '../ai-chat/src/index.ts'),
       '@shenbi/editor-plugin-files': path.resolve(__dirname, '../files/src/index.ts'),
       '@shenbi/editor-plugin-logic-flow': path.resolve(__dirname, '../logic-flow/src/index.ts'),
       '@shenbi/editor-plugin-page-canvas': path.resolve(__dirname, '../page-canvas/src/index.ts'),

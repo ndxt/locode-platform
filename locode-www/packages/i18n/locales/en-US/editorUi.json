@@ -349,7 +349,7 @@
     "toggleFileContextSidebar": "Toggle Components Sidebar",
     "toggleConsole": "Toggle Console",
     "toggleInspector": "Toggle Inspector",
-    "toggleAiAssistant": "Toggle AI Assistant",
+    "toggleAssistantPanel": "Toggle Assistant Panel",
     "openCommandPalette": "Open Command Palette",
     "restoreLayout": "Restore Layout",
     "maximizeCenterArea": "Maximize Center Area",
@@ -420,7 +420,7 @@
   },
   "emptyWorkspace": {
     "title": "No file open",
-    "description": "Open an existing file from the tree, create a new page or gateway file, or start an AI conversation to generate pages."
+    "description": "Open an existing file from the tree, create a new page or gateway file."
   },
   "pagePanel": {
     "title": "Page Data",

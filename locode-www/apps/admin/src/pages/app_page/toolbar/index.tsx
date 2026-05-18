@@ -9,7 +9,6 @@ import { FloatButton } from 'antd';
 import { useRef } from 'react';
 import { appApi } from '@/api';
 import { useStore } from '@/store';
-import AI from './AI';
 import File from './File';
 import Help from './Help';
 import Info from './Info';
@@ -20,7 +19,6 @@ export default function Toolbar() {
   const infoRef = useRef<ToolbarPanelRef>(null);
   const fileRef = useRef<ToolbarPanelRef>(null);
   const helpRef = useRef<ToolbarPanelRef>(null);
-  const aiRef = useRef<ToolbarPanelRef>(null);
   const appInfo = useStore((state) => state.appInfo);
 
   return (
@@ -55,7 +53,6 @@ export default function Toolbar() {
       <Info ref={infoRef} />
       <File ref={fileRef} />
       <Help ref={helpRef} />
-      <AI ref={aiRef} />
     </>
   );
 }

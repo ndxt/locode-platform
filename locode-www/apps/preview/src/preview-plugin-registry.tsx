@@ -1,4 +1,3 @@
-import { builtinContracts } from '@shenbi/schema';
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
 import {
   createFilesHostCommandsPlugin,
@@ -6,8 +5,6 @@ import {
   getEnabledHostPluginRegistrationIds,
   resolveHostPluginRegistrations,
 } from '@shenbi/editor-ui';
-import { createAIChatPlugin } from '@shenbi/editor-plugin-ai-chat';
-import { createAIChatAgentPlugin } from '@shenbi/editor-plugin-ai-chat-agent';
 import { createShadowDocsViewerPlugin } from '@shenbi/editor-plugin-shadow-docs-viewer';
 import { type CreateFilesPluginOptions } from '@shenbi/editor-plugin-files';
 import { createSetterPlugin } from '@shenbi/editor-plugin-setter';
@@ -215,25 +212,6 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     order: 30,
     when: () => true,
     create: createPreviewSetterPlugin,
-  },
-  {
-    id: 'shenbi.plugin.ai-chat',
-    order: 40,
-    when: () => true,
-    create: () =>
-      createAIChatPlugin({
-        defaultWidth: 300,
-        getAvailableComponents: () => builtinContracts,
-      }),
-  },
-  {
-    id: 'shenbi.plugin.ai-chat-agent',
-    order: 45,
-    when: () => true,
-    create: () =>
-      createAIChatAgentPlugin({
-        defaultWidth: 300,
-      }),
   },
   {
     id: 'shenbi.plugin.gateway',
