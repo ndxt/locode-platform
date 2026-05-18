@@ -149,6 +149,7 @@ interface AppShellProps {
   onCloseAllTabs?: (() => void) | undefined;
   onCloseSavedTabs?: (() => void) | undefined;
   onMoveTab?: ((fromIndex: number, toIndex: number) => void) | undefined;
+  onPinTab?: ((fileId: string) => void) | undefined;
   /** Called when a non-page canvas renderer changes dirty state (for TabManager integration) */
   onCanvasDocumentDirtyChange?: ((fileId: string, dirty: boolean) => void) | undefined;
   /** Called when a non-page canvas renderer updates its document schema. */
@@ -475,6 +476,7 @@ export function AppShell({
   onCloseAllTabs,
   onCloseSavedTabs,
   onMoveTab,
+  onPinTab,
   onCanvasDocumentDirtyChange,
   onCanvasDocumentSchemaChange,
   onCanvasDocumentUndoRedoStateChange,
@@ -2886,6 +2888,7 @@ export function AppShell({
             onCloseAllTabs={onCloseAllTabs}
             onCloseSavedTabs={onCloseSavedTabs}
             onMoveTab={onMoveTab}
+            onPinTab={onPinTab}
             workbenchIconByViewId={workbenchIconByViewId}
           />
           {shouldShowWorkbenchToolbar ? (

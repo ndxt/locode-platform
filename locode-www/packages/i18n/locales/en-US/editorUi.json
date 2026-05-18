@@ -378,6 +378,7 @@
   "editorTabs": {
     "unsaved": "Unsaved",
     "unsavedTooltip": "Unsaved (Ctrl+S to save)",
+    "previewTooltip": "Preview, double-click to keep open",
     "saving": "Saving...",
     "close": "Close",
     "closeOthers": "Close Others",

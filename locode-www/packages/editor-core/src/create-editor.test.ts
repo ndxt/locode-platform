@@ -428,6 +428,7 @@ describe('createEditor', () => {
     expect(editor.commands.has('tab.closeSaved')).toBe(true);
     expect(editor.commands.has('tab.save')).toBe(true);
     expect(editor.commands.has('tab.syncState')).toBe(true);
+    expect(editor.commands.has('tab.pin')).toBe(true);
     expect(editor.commands.has('workbench.openView')).toBe(true);
   });
 
@@ -565,6 +566,114 @@ describe('createEditor', () => {
     expect(editor.state.getSchema().name).toBe('page-active');
     expect(opened).toHaveBeenCalledWith({ fileId: backgroundNode.id });
     expect(activated).not.toHaveBeenCalledWith({ fileId: backgroundNode.id });
+  });
+
+  it('replaces the clean preview tab on default tab.open', async () => {
+    const initial = createSchema('page-preview-a');
+    const vfs = createMemoryVFS(initial);
+    const tabManager = new TabManager();
+    const editor = createEditor({
+      initialSchema: initial,
+      tabManager,
+      vfs,
+      projectId: 'project-1',
+    });
+    const secondNode = await vfs.createFile(
+      'project-1',
+      null,
+      'preview-b',
+      'page',
+      createSchema('page-preview-b'),
+    );
+    const closed = vi.fn();
+    editor.eventBus.on('tab:closed', closed);
+
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    await editor.commands.execute('tab.open', { fileId: secondNode.id });
+
+    expect(tabManager.getTabs().map((tab) => tab.fileId)).toEqual([secondNode.id]);
+    expect(tabManager.getTab(secondNode.id)).toMatchObject({ isPreview: true });
+    expect(editor.state.getCurrentFileId()).toBe(secondNode.id);
+    expect(closed).toHaveBeenCalledWith({ fileId: 'demo' });
+    expect(editor.sessions.getSession('demo')).toBeUndefined();
+  });
+
+  it('keeps pinned tabs when opening a preview tab', async () => {
+    const initial = createSchema('page-pinned-a');
+    const vfs = createMemoryVFS(initial);
+    const tabManager = new TabManager();
+    const editor = createEditor({
+      initialSchema: initial,
+      tabManager,
+      vfs,
+      projectId: 'project-1',
+    });
+    const secondNode = await vfs.createFile(
+      'project-1',
+      null,
+      'preview-b',
+      'page',
+      createSchema('page-preview-b'),
+    );
+
+    await editor.commands.execute('tab.open', { fileId: 'demo', preview: false });
+    await editor.commands.execute('tab.open', { fileId: secondNode.id });
+
+    expect(tabManager.getTabs().map((tab) => tab.fileId)).toEqual(['demo', secondNode.id]);
+    expect(tabManager.getTab('demo')).toMatchObject({ isPreview: false });
+    expect(tabManager.getTab(secondNode.id)).toMatchObject({ isPreview: true });
+  });
+
+  it('tab.pin prevents a preview tab from being replaced', async () => {
+    const initial = createSchema('page-preview-a');
+    const vfs = createMemoryVFS(initial);
+    const tabManager = new TabManager();
+    const editor = createEditor({
+      initialSchema: initial,
+      tabManager,
+      vfs,
+      projectId: 'project-1',
+    });
+    const secondNode = await vfs.createFile(
+      'project-1',
+      null,
+      'preview-b',
+      'page',
+      createSchema('page-preview-b'),
+    );
+
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    await editor.commands.execute('tab.pin');
+    await editor.commands.execute('tab.open', { fileId: secondNode.id });
+
+    expect(tabManager.getTabs().map((tab) => tab.fileId)).toEqual(['demo', secondNode.id]);
+    expect(tabManager.getTab('demo')).toMatchObject({ isPreview: false });
+  });
+
+  it('dirty preview tabs are automatically pinned before opening another file', async () => {
+    const initial = createSchema('page-preview-a');
+    const vfs = createMemoryVFS(initial);
+    const tabManager = new TabManager();
+    const editor = createEditor({
+      initialSchema: initial,
+      tabManager,
+      vfs,
+      projectId: 'project-1',
+    });
+    const secondNode = await vfs.createFile(
+      'project-1',
+      null,
+      'preview-b',
+      'page',
+      createSchema('page-preview-b'),
+    );
+
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    await editor.commands.execute('schema.replace', { schema: createSchema('page-preview-a-dirty') });
+    await editor.commands.execute('tab.open', { fileId: secondNode.id });
+
+    expect(tabManager.getTabs().map((tab) => tab.fileId)).toEqual(['demo', secondNode.id]);
+    expect(tabManager.getTab('demo')).toMatchObject({ isDirty: true, isPreview: false });
   });
 
   it('uses VFS-backed file commands when VFS is configured', async () => {
@@ -713,8 +822,8 @@ describe('createEditor', () => {
       projectId: 'project-1',
     });
 
-    await editor.commands.execute('tab.open', { fileId: 'demo' });
-    await editor.commands.execute('tab.open', { fileId: dirtyTabNode.id });
+    await editor.commands.execute('tab.open', { fileId: 'demo', preview: false });
+    await editor.commands.execute('tab.open', { fileId: dirtyTabNode.id, preview: false });
     // Set selectedNodeId on the active editor state for this tab
     editor.state.setSelectedNodeId('dirty-node');
     // Mark as dirty via syncState
@@ -762,9 +871,9 @@ describe('createEditor', () => {
       createSchema('page-b'),
     );
 
-    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    await editor.commands.execute('tab.open', { fileId: 'demo', preview: false });
     editor.state.setSelectedNodeId('node-a');
-    await editor.commands.execute('tab.open', { fileId: secondNode.id });
+    await editor.commands.execute('tab.open', { fileId: secondNode.id, preview: false });
     editor.state.setSelectedNodeId('node-b');
 
     await editor.commands.execute('tab.activate', { fileId: 'demo' });
@@ -791,8 +900,8 @@ describe('createEditor', () => {
       createSchema('page-b'),
     );
 
-    await editor.commands.execute('tab.open', { fileId: 'demo' });
-    await editor.commands.execute('tab.open', { fileId: secondNode.id });
+    await editor.commands.execute('tab.open', { fileId: 'demo', preview: false });
+    await editor.commands.execute('tab.open', { fileId: secondNode.id, preview: false });
     await editor.commands.execute('tab.activate', { fileId: 'demo' });
     const stateChanged = vi.fn();
     editor.eventBus.on('tab:stateChanged', stateChanged);
@@ -815,6 +924,7 @@ describe('createEditor', () => {
     expect(stateChanged).toHaveBeenCalledWith({
       fileId: secondNode.id,
       isDirty: false,
+      isPreview: false,
       isGenerating: true,
       readOnlyReason: 'AI 正在生成此页面',
       generationUpdatedAt: 123,
@@ -1195,9 +1305,9 @@ describe('createEditor', () => {
       projectId: 'project-1',
     });
 
-    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    await editor.commands.execute('tab.open', { fileId: 'demo', preview: false });
     editor.state.setSelectedNodeId('selection-a');
-    await editor.commands.execute('tab.open', { fileId: 'file-page-b' });
+    await editor.commands.execute('tab.open', { fileId: 'file-page-b', preview: false });
     editor.state.setSelectedNodeId('selection-b');
 
     // Switch back to tab A
@@ -1227,8 +1337,8 @@ describe('createEditor', () => {
       projectId: 'project-1',
     });
 
-    await editor.commands.execute('tab.open', { fileId: 'demo' });
-    await editor.commands.execute('tab.open', { fileId: 'file-page-beta' });
+    await editor.commands.execute('tab.open', { fileId: 'demo', preview: false });
+    await editor.commands.execute('tab.open', { fileId: 'file-page-beta', preview: false });
 
     // Collect all intermediate TabManager snapshots during activation
     const snapshots: { activeTabId: string | undefined }[] = [];

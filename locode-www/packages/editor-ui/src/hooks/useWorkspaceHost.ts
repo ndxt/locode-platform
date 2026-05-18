@@ -155,6 +155,7 @@ export interface WorkspaceHostState {
   handleCloseAllTabs: () => void;
   handleCloseSavedTabs: () => void;
   handleMoveTab: (fromIndex: number, toIndex: number) => void;
+  handlePinTab: (fileId: string) => void;
   handleOpenFileFromTree: (fileId: string) => void;
   handleCreateFile: (parentId: string | null, name: string, fileType: string) => void;
   handleCreateDirectory: (parentId: string | null, name: string) => void;
@@ -639,6 +640,10 @@ export function useWorkspaceHost({
     tabManager.moveTab(fromIndex, toIndex);
   }, [tabManager]);
 
+  const handlePinTab = useCallback((fileId: string) => {
+    void fileEditor.commands.execute('tab.pin', { fileId });
+  }, [fileEditor.commands]);
+
   const handleOpenFileFromTree = useCallback((fileId: string) => {
     void fileEditor.commands.execute('tab.open', { fileId });
   }, [fileEditor.commands]);
@@ -872,6 +877,7 @@ export function useWorkspaceHost({
     handleCloseAllTabs,
     handleCloseSavedTabs,
     handleMoveTab,
+    handlePinTab,
     handleOpenFileFromTree,
     handleCreateFile,
     handleCreateDirectory,

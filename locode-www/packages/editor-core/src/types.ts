@@ -43,6 +43,7 @@ export interface EditorEventMap {
   'tab:stateChanged': {
     fileId: string;
     isDirty: boolean;
+    isPreview?: boolean;
     isGenerating?: boolean;
     readOnlyReason?: string;
     generationUpdatedAt?: number;

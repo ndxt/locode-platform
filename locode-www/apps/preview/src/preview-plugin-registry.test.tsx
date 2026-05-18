@@ -52,6 +52,7 @@ function createContext(appMode: 'shell' | 'scenarios'): PreviewPluginFactoryCont
     handleCloseAllTabs: vi.fn(),
     handleCloseSavedTabs: vi.fn(),
     handleMoveTab: vi.fn(),
+    handlePinTab: vi.fn(),
     handleOpenFileFromTree: vi.fn(),
     handleCreateFile: vi.fn(),
     handleCreateDirectory: vi.fn(),

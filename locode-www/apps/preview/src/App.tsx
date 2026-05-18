@@ -1246,6 +1246,7 @@ export function PreviewShellApp({
         onCloseAllTabs={workspaceState.handleCloseAllTabs}
         onCloseSavedTabs={workspaceState.handleCloseSavedTabs}
         onMoveTab={workspaceState.handleMoveTab}
+        onPinTab={workspaceState.handlePinTab}
         onOpenRuntimePage={handleOpenRuntimePage}
         onCanvasDocumentDirtyChange={useCallback(
           (fileId: string, dirty: boolean) => {

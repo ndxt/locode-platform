@@ -378,6 +378,7 @@
   "editorTabs": {
     "unsaved": "未保存",
     "unsavedTooltip": "未保存 (Ctrl+S 保存)",
+    "previewTooltip": "预览，双击固定",
     "saving": "保存中...",
     "close": "关闭",
     "closeOthers": "关闭其他",
