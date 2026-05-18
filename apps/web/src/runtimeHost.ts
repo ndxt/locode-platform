@@ -37,6 +37,8 @@ export interface RuntimeHost {
 export interface RuntimeHostOptions {
   provider?: string
   model?: string
+  sessionId?: string
+  resume?: boolean
   subagentsEnabled?: boolean
   thinking?: ThinkingRuntimeOptions
   allowAllPermissions?: () => boolean
@@ -99,7 +101,8 @@ export async function createRuntimeHost(options: RuntimeHostOptions = {}): Promi
   const session = await runtime.createSession({
     cwd: workspace.cwd(),
     permissionMode: 'default',
-    resume: true,
+    sessionId: options.sessionId,
+    resume: options.resume ?? true,
     metadata: {
       provider: options.provider,
       model: options.model,

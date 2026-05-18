@@ -18,6 +18,7 @@ export {
   ChatPanel,
   ChatPanelView,
   type ChatSnapshot,
+  type ChatSessionSummary,
 } from './chat/ChatPanel.js'
 export { ChatTimeline, isNearBottom } from './chat/ChatTimeline.js'
 export {

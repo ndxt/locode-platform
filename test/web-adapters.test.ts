@@ -116,6 +116,32 @@ describe('web indexeddb adapters', () => {
     }
   })
 
+  it('stores sidechain and agent metadata with session ids', async () => {
+    const db = testDb('storage-sidechains')
+    try {
+      const storage = createIndexedDbStorageAdapter({ db })
+      await storage.appendSidechainTranscript(
+        'agent-a',
+        [{ id: 'u1', role: 'user', content: 'delegate' }],
+        null,
+        's1',
+      )
+      await storage.writeAgentMetadata('agent-a', { kind: 'worker' }, 's1')
+
+      await expect(db.sidechains.get('agent-a')).resolves.toMatchObject({
+        agentId: 'agent-a',
+        sessionId: 's1',
+      })
+      await expect(db.agentMetadata.get('agent-a')).resolves.toMatchObject({
+        agentId: 'agent-a',
+        sessionId: 's1',
+        metadata: { kind: 'worker' },
+      })
+    } finally {
+      await db.delete()
+    }
+  })
+
   it('prepares, lists, reads, and searches browser attachments', async () => {
     const db = testDb('attachments')
     try {

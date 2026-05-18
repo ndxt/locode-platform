@@ -334,6 +334,7 @@ export class QueryEngine {
       agentId,
       childEngine.getMessages(),
       this.agentId ?? null,
+      this.container.sessionId,
     )
     yield {
       type: 'subagent_result',

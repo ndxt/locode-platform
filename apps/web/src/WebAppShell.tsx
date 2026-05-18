@@ -9,6 +9,7 @@ import type {
   AgentStreamEvent,
   DirEntry,
   PermissionDecision,
+  RuntimeMessage,
   RuntimeAttachment,
   ThinkingRuntimeOptions,
 } from '@local/claude-code-agent-runtime/browser'
@@ -47,6 +48,7 @@ import {
   type FileOpenOptions,
   type FileNode,
   type InstructionFileStatus,
+  type ChatSessionSummary,
   type ModelOptions,
   type ModelSelection,
   type SkillSidebarItem,
@@ -90,6 +92,15 @@ import {
   readStoredTabs,
 } from './app/storagePrefs.js'
 import { appendUniqueAttachments, clearSessionAttachments, sameAttachment } from './app/attachments.js'
+import {
+  fallbackSessionTitle,
+  sanitizeGeneratedTitle,
+  sessionRecordsToSummaries,
+  titleSourceFromRecord,
+  WEB_UI_TITLE_METADATA,
+  WEB_UI_TITLE_SOURCE_METADATA,
+  type WebUiTitleSource,
+} from './app/sessions.js'
 import { isSameOrChildPath, loadEditorFile, loadTree } from './app/workspaceFiles.js'
 import { buildComposerStatusItems, partitionVisibleTabs } from './app/viewModels.js'
 import {
@@ -142,6 +153,7 @@ export function WebAppShell() {
   const [host, setHost] = useState<RuntimeHost>()
   const [hostGeneration, setHostGeneration] = useState(0)
   const [hostStatus, setHostStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [sessions, setSessions] = useState<ChatSessionSummary[]>([])
   const [runStartedAt, setRunStartedAt] = useState<number | undefined>()
   const [runElapsedOffsetMs, setRunElapsedOffsetMs] = useState(0)
   const [tree, setTree] = useState<FileNode[]>([])
@@ -206,6 +218,7 @@ export function WebAppShell() {
   const layoutRef = useRef<HTMLElement | null>(null)
   const allowAllPermissionsRef = useRef(false)
   const stopRequestedRef = useRef(false)
+  const sessionTargetRef = useRef<{ sessionId?: string; resume: boolean }>({ resume: true })
   const runStartedAtRef = useRef<number | undefined>(undefined)
   const runElapsedOffsetMsRef = useRef(0)
   const hostRef = useRef<RuntimeHost | undefined>(undefined)
@@ -219,6 +232,7 @@ export function WebAppShell() {
   const rawEvents = useAppStore(state => state.rawEvents)
   const pendingPermission = useAppStore(state => state.pendingPermission)
   const running = useAppStore(state => state.running)
+  const currentSessionTitle = sessions.find(session => session.active)?.title ?? 'New session'
   const activeBuffer = activeTabPath ? editorBuffers[activeTabPath] : undefined
   const selectedFile = activeTabPath
   const editorText = activeBuffer?.content ?? ''
@@ -414,10 +428,13 @@ export function WebAppShell() {
   useEffect(() => {
     let disposed = false
     let activeHost: RuntimeHost | undefined
+    const sessionTarget = sessionTargetRef.current
     setHostStatus('loading')
     setLoading(true)
     void createRuntimeHost({
       ...modelSelection,
+      sessionId: sessionTarget.sessionId,
+      resume: sessionTarget.resume,
       subagentsEnabled,
       thinking: resolveThinkingOptions(thinkingEnabled, thinkingEffort),
       allowAllPermissions: () => allowAllPermissionsRef.current,
@@ -428,6 +445,8 @@ export function WebAppShell() {
         return
       }
       activeHost = nextHost
+      sessionTargetRef.current = { sessionId: nextHost.session.id, resume: true }
+      await ensureSessionRecord(nextHost)
       setHost(nextHost)
       setHostStatus('ready')
       setLoading(false)
@@ -435,6 +454,7 @@ export function WebAppShell() {
       await refreshSkillList(nextHost)
       await refreshInstructions(nextHost)
       await refreshAttachmentHistory(nextHost)
+      await refreshSessionList(nextHost)
       await restoreConversation(nextHost)
       const restored = await restoreTabs(nextHost)
       if (!restored) await openFile('/workspace/README.md', nextHost, { reload: true })
@@ -494,6 +514,36 @@ export function WebAppShell() {
       clearAfterMessageId: clearAfterMessageIdFromMetadata(sessionRecord?.metadata),
     })
     useAppStore.getState().hydrateConversation(timelineItems)
+  }
+
+  async function ensureSessionRecord(nextHost: RuntimeHost): Promise<void> {
+    const sessionId = nextHost.session.id
+    const existing = await nextHost.db.sessions.get(sessionId)
+    if (existing) return
+    const now = new Date().toISOString()
+    await nextHost.db.sessions.put({
+      sessionId,
+      cwd: nextHost.workspace.cwd(),
+      createdAt: now,
+      updatedAt: now,
+      messageCount: 0,
+      model: nextHost.model,
+      provider: nextHost.provider,
+      metadata: {
+        provider: nextHost.provider,
+        model: nextHost.model,
+      },
+      messages: [],
+    })
+  }
+
+  async function refreshSessionList(nextHost = host): Promise<void> {
+    if (!nextHost) {
+      setSessions([])
+      return
+    }
+    const records = await nextHost.db.sessions.toArray()
+    setSessions(sessionRecordsToSummaries(records, nextHost.workspace.cwd(), nextHost.session.id))
   }
 
   async function saveFile() {
@@ -965,6 +1015,72 @@ export function WebAppShell() {
     setThinkingEffort(effort)
   }
 
+  function prepareSessionHostReload(target: { sessionId?: string; resume: boolean }) {
+    sessionTargetRef.current = target
+    setPrompt('')
+    setAttachments([])
+    setAtMatch(undefined)
+    setCommandMatch(undefined)
+    setAttachmentHistory([])
+    allowAllPermissionsRef.current = false
+    useAppStore.getState().clearConversation()
+    setHost(undefined)
+    setHostStatus('loading')
+    setLoading(true)
+    setHostGeneration(value => value + 1)
+  }
+
+  async function createNewSession(): Promise<void> {
+    if (running) return
+    prepareSessionHostReload({ resume: false })
+  }
+
+  async function selectSession(sessionId: string): Promise<void> {
+    if (running || host?.session.id === sessionId) return
+    prepareSessionHostReload({ sessionId, resume: true })
+  }
+
+  async function renameSession(sessionId: string, title: string): Promise<void> {
+    if (!host || running) return
+    const nextTitle = title.trim()
+    if (!nextTitle) return
+    const record = await host.db.sessions.get(sessionId)
+    if (!record) return
+    await host.db.sessions.update(sessionId, {
+      updatedAt: new Date().toISOString(),
+      metadata: {
+        ...(record.metadata ?? {}),
+        [WEB_UI_TITLE_METADATA]: nextTitle,
+        [WEB_UI_TITLE_SOURCE_METADATA]: 'user',
+      },
+    })
+    await refreshSessionList(host)
+  }
+
+  async function deleteSession(sessionId: string): Promise<void> {
+    if (!host || running) return
+    const record = await host.db.sessions.get(sessionId)
+    const title = record ? sessionRecordsToSummaries([record], host.workspace.cwd(), sessionId)[0]?.title : sessionId
+    const confirmed = window.confirm(`Delete session "${title ?? sessionId}"? This removes its local transcript.`)
+    if (!confirmed) return
+
+    await host.db.sessions.delete(sessionId)
+    await clearSessionAttachments(host, sessionId)
+    await clearSessionScopedRuntimeData(host, sessionId)
+
+    if (sessionId !== host.session.id) {
+      await refreshSessionList(host)
+      return
+    }
+
+    const remaining = sessionRecordsToSummaries(await host.db.sessions.toArray(), host.workspace.cwd(), undefined)
+    prepareSessionHostReload(
+      remaining[0]
+        ? { sessionId: remaining[0].sessionId, resume: true }
+        : { resume: false },
+    )
+  }
+
   async function clearVisibleConversation(nextHost = host): Promise<void> {
     setAttachments([])
     useAppStore.getState().clearConversation()
@@ -998,8 +1114,7 @@ export function WebAppShell() {
         messages: [],
       })
       await clearSessionAttachments(host, sessionId)
-      await host.db.sidechains.clear()
-      await host.db.agentMetadata.clear()
+      await clearSessionScopedRuntimeData(host, sessionId)
 
       setPrompt('')
       setAttachments([])
@@ -1012,9 +1127,15 @@ export function WebAppShell() {
       setHostStatus('loading')
       setLoading(true)
       setHostGeneration(value => value + 1)
+      await refreshSessionList(host)
     } catch (error) {
       addRuntimeErrorToTimeline('Clear session failed', error)
     }
+  }
+
+  async function clearSessionScopedRuntimeData(nextHost: RuntimeHost, sessionId: string): Promise<void> {
+    await nextHost.db.sidechains.where('sessionId').equals(sessionId).delete()
+    await nextHost.db.agentMetadata.where('sessionId').equals(sessionId).delete()
   }
 
   async function persistConversationClearBoundary(nextHost: RuntimeHost): Promise<void> {
@@ -1057,10 +1178,12 @@ export function WebAppShell() {
   async function submitToRuntime(text: string) {
     if (!host || running) return
     const inputAttachments = attachments
+    const shouldGenerateTitle = await shouldGenerateSessionTitle(host)
     useAppStore.getState().addUserMessage(text, inputAttachments)
     stopRequestedRef.current = false
     startRunTimer()
     useAppStore.getState().setRunning(true)
+    let completedWithoutError = false
     try {
       const input = inputAttachments.length > 0
         ? { text, attachments: inputAttachments, metadata: { source: 'web' } }
@@ -1068,6 +1191,7 @@ export function WebAppShell() {
       setAttachments([])
       for await (const event of host.session.send(input)) {
         useAppStore.getState().addRuntimeEvent(event)
+        if (event.type === 'result') completedWithoutError = !event.isError
         if (event.type === 'permission_request') pauseRunTimer()
         if (event.type === 'permission_resolved') resumeRunTimer()
         const fileChangeEvents = runtimeFileChangeEvents(event)
@@ -1077,6 +1201,9 @@ export function WebAppShell() {
             await openFile(event.filePath, host, { reload: true, revealInFileTree: true })
           }
         }
+      }
+      if (shouldGenerateTitle && completedWithoutError) {
+        await generateAndPersistSessionTitle(host, text)
       }
     } catch (error) {
       if (stopRequestedRef.current) {
@@ -1090,7 +1217,52 @@ export function WebAppShell() {
       stopRunTimer()
       await flushWorkspaceRefresh(host)
       await refreshAttachmentHistory()
+      await refreshSessionList()
     }
+  }
+
+  async function shouldGenerateSessionTitle(nextHost: RuntimeHost): Promise<boolean> {
+    const record = await nextHost.db.sessions.get(nextHost.session.id)
+    if (record && titleSourceFromRecord(record)) return false
+    return (await nextHost.session.getMessages()).length === 0
+  }
+
+  async function generateAndPersistSessionTitle(nextHost: RuntimeHost, userText: string): Promise<void> {
+    let title = fallbackSessionTitle(userText)
+    let source: WebUiTitleSource = 'fallback'
+    try {
+      const generated = await requestGeneratedSessionTitle({
+        provider: modelSelection.provider,
+        model: modelSelection.model,
+        userText,
+        messages: await nextHost.session.getMessages(),
+      })
+      if (generated) {
+        title = generated
+        source = 'ai'
+      }
+    } catch {
+      source = 'fallback'
+    }
+    await persistSessionTitle(nextHost, nextHost.session.id, title, source)
+  }
+
+  async function persistSessionTitle(
+    nextHost: RuntimeHost,
+    sessionId: string,
+    title: string,
+    source: WebUiTitleSource,
+  ): Promise<void> {
+    const record = await nextHost.db.sessions.get(sessionId)
+    if (!record || titleSourceFromRecord(record) === 'user') return
+    await nextHost.db.sessions.update(sessionId, {
+      updatedAt: new Date().toISOString(),
+      metadata: {
+        ...(record.metadata ?? {}),
+        [WEB_UI_TITLE_METADATA]: title,
+        [WEB_UI_TITLE_SOURCE_METADATA]: source,
+      },
+    })
   }
 
   function stopCurrentRun() {
@@ -1233,6 +1405,18 @@ export function WebAppShell() {
     switch (event.type) {
       case 'chat.clearSessionHistory':
         await clearCurrentSessionHistory()
+        return
+      case 'chat.session.new':
+        await createNewSession()
+        return
+      case 'chat.session.select':
+        await selectSession(event.sessionId)
+        return
+      case 'chat.session.rename':
+        await renameSession(event.sessionId, event.title)
+        return
+      case 'chat.session.delete':
+        await deleteSession(event.sessionId)
         return
       case 'chat.model.select':
         applyModelSelection(event.selection)
@@ -1534,6 +1718,10 @@ export function WebAppShell() {
               statusItems: composerStatusItems,
               canSend: canSendPrompt(),
               canClearSessionHistory: Boolean(host && !running),
+              currentSessionId: host?.session.id,
+              currentSessionTitle,
+              sessions,
+              canManageSessions: Boolean(host && !running),
             }}
           />
         )}
@@ -1599,6 +1787,84 @@ function resolveThinkingOptions(
     enabled: true,
     effort,
   }
+}
+
+async function requestGeneratedSessionTitle(input: {
+  provider: string
+  model: string
+  userText: string
+  messages: RuntimeMessage[]
+}): Promise<string | undefined> {
+  const assistantText = input.messages.find(message => message.role === 'assistant')?.content ?? ''
+  const response = await fetch('/api/model/stream', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      provider: input.provider,
+      model: input.model,
+      request: {
+        model: input.model,
+        system: [
+          'You create concise chat session titles.',
+          'Return only one short title, no quotes, no punctuation-only response.',
+          'Use the same language as the user when possible.',
+        ].join(' '),
+        messages: [{
+          id: 'session_title_user',
+          role: 'user',
+          content: [
+            'Create a concise title for this conversation.',
+            'Keep it under 40 characters.',
+            '',
+            'User first message:',
+            input.userText.slice(0, 1200),
+            '',
+            'Assistant first response:',
+            assistantText.slice(0, 1200),
+          ].join('\n'),
+        }],
+        tools: [],
+        thinking: { mode: 'none', enabled: false, type: 'disabled' },
+        metadata: { querySource: 'web_session_title' },
+      },
+    }),
+  })
+  if (!response.ok || !response.body) {
+    throw new Error(`Title generation failed: ${response.status} ${response.statusText}`)
+  }
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let text = ''
+  while (true) {
+    const { value, done } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    let newline = buffer.indexOf('\n')
+    while (newline !== -1) {
+      const line = buffer.slice(0, newline).trim()
+      buffer = buffer.slice(newline + 1)
+      if (line) text += titleTextFromModelEvent(line)
+      newline = buffer.indexOf('\n')
+    }
+  }
+  buffer += decoder.decode()
+  if (buffer.trim()) text += titleTextFromModelEvent(buffer.trim())
+  return sanitizeGeneratedTitle(text)
+}
+
+function titleTextFromModelEvent(line: string): string {
+  const event = JSON.parse(line) as { type?: string; text?: unknown; error?: unknown }
+  if (event.type === 'error') throw new Error(errorMessage(event.error))
+  return event.type === 'text_delta' && typeof event.text === 'string' ? event.text : ''
+}
+
+function errorMessage(value: unknown): string {
+  if (!value) return 'Unknown error'
+  if (typeof value === 'string') return value
+  if (typeof value === 'object' && 'message' in value) return String((value as { message: unknown }).message)
+  return JSON.stringify(value)
 }
 
 function serializeError(error: unknown): unknown {

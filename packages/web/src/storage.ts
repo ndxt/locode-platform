@@ -57,10 +57,11 @@ export function createIndexedDbStorageAdapter(
     async getLatestSession(options = {}) {
       return (await listSessions(options))[0]
     },
-    async appendSidechainTranscript(agentId, messages, parentUuid) {
+    async appendSidechainTranscript(agentId, messages, parentUuid, sessionId) {
       const existing = await db.sidechains.get(agentId)
       await db.sidechains.put({
         agentId,
+        sessionId,
         parentUuid,
         updatedAt: new Date().toISOString(),
         messages: [
@@ -73,9 +74,10 @@ export function createIndexedDbStorageAdapter(
       const record = await db.sidechains.get(agentId)
       return cloneMessages((record?.messages ?? []).filter(isRuntimeMessage))
     },
-    async writeAgentMetadata(agentId, metadata) {
+    async writeAgentMetadata(agentId, metadata, sessionId) {
       await db.agentMetadata.put({
         agentId,
+        sessionId,
         updatedAt: new Date().toISOString(),
         metadata: { ...metadata },
       })

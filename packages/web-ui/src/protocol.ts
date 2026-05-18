@@ -22,6 +22,10 @@ export interface FileOpenOptions {
 export type WebUiEvent =
   | { type: 'activity.select'; activity: ActivityPane }
   | { type: 'chat.clearSessionHistory' }
+  | { type: 'chat.session.new' }
+  | { type: 'chat.session.select'; sessionId: string }
+  | { type: 'chat.session.rename'; sessionId: string; title: string }
+  | { type: 'chat.session.delete'; sessionId: string }
   | { type: 'chat.model.select'; selection: ModelSelection }
   | { type: 'chat.subagents.toggle'; enabled: boolean }
   | { type: 'chat.thinking.toggle'; enabled: boolean }

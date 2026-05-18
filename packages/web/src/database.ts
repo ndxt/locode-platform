@@ -49,6 +49,7 @@ export interface WebSessionRecord {
 
 export interface WebSidechainRecord {
   agentId: string
+  sessionId?: string
   parentUuid?: string | null
   updatedAt: string
   messages: unknown[]
@@ -56,6 +57,7 @@ export interface WebSidechainRecord {
 
 export interface WebAgentMetadataRecord {
   agentId: string
+  sessionId?: string
   updatedAt: string
   metadata: Record<string, unknown>
 }
@@ -100,6 +102,15 @@ export class ClaudeWebDatabase extends Dexie {
       sessions: 'sessionId, cwd, updatedAt, [cwd+updatedAt]',
       sidechains: 'agentId, updatedAt',
       agentMetadata: 'agentId, updatedAt',
+      attachments: 'id, sessionId, hash, updatedAt, [sessionId+updatedAt]',
+    })
+    this.version(2).stores({
+      workspaces: 'id, root, updatedAt',
+      entries: 'key, workspaceId, path, parentPath, kind, updatedAt, [workspaceId+path]',
+      blobs: 'key, workspaceId, path',
+      sessions: 'sessionId, cwd, updatedAt, [cwd+updatedAt]',
+      sidechains: 'agentId, sessionId, updatedAt',
+      agentMetadata: 'agentId, sessionId, updatedAt',
       attachments: 'id, sessionId, hash, updatedAt, [sessionId+updatedAt]',
     })
   }

@@ -223,9 +223,10 @@ export interface StorageAdapter {
     agentId: string,
     messages: RuntimeMessage[],
     parentUuid?: string | null,
+    sessionId?: string,
   ): Promise<void>
   readSidechainTranscript(agentId: string): Promise<RuntimeMessage[]>
-  writeAgentMetadata(agentId: string, metadata: Record<string, unknown>): Promise<void>
+  writeAgentMetadata(agentId: string, metadata: Record<string, unknown>, sessionId?: string): Promise<void>
   readAgentMetadata(agentId: string): Promise<Record<string, unknown> | undefined>
 }
 

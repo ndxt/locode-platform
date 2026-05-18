@@ -587,6 +587,16 @@ describe('web-ui components', () => {
         statusItems: [],
         canSend: false,
         canClearSessionHistory: true,
+        currentSessionId: 's1',
+        currentSessionTitle: 'Workspace setup',
+        sessions: [{
+          sessionId: 's1',
+          title: 'Workspace setup',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+          messageCount: 2,
+          active: true,
+        }],
+        canManageSessions: true,
       },
     }))
     const files = renderToString(React.createElement(FileSidebar, {
@@ -637,7 +647,9 @@ describe('web-ui components', () => {
       chatPanel: React.createElement('section', null, 'Chat'),
     }))
 
-    expect(chat).toContain('Conversation')
+    expect(chat).toContain('Workspace setup')
+    expect(chat).toContain('New session')
+    expect(chat).toContain('Session history')
     expect(chat).toContain('openai/gpt-test')
     expect(chat).toContain('role="switch"')
     expect(chat).toContain('aria-checked="false"')
