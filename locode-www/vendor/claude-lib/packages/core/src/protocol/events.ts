@@ -1,0 +1,289 @@
+import type { AgentDefinitionView, PermissionMode } from './agents.js'
+import type { PermissionDecision, PermissionSuggestion } from './permissions.js'
+import type { RuntimeToolCall, StructuredPatchHunk } from './tools.js'
+import type { SkillDefinitionView } from './skills.js'
+
+export interface RuntimeAttachment {
+  type: 'image' | 'file' | 'document'
+  name?: string
+  mimeType?: string
+  data?: Uint8Array
+  uri?: string
+  metadata?: Record<string, unknown>
+}
+
+export type RuntimeContentBlock =
+  | { type: 'text'; text: string }
+  | { type: 'image'; mimeType?: string; data: string; uri?: string }
+
+export type UserInput =
+  | string
+  | {
+      text: string
+      attachments?: RuntimeAttachment[]
+      metadata?: Record<string, unknown>
+    }
+
+export type RuntimeMessageRole = 'system' | 'user' | 'assistant' | 'tool'
+
+export interface RuntimeMessage {
+  id: string
+  role: RuntimeMessageRole
+  content: string
+  contentBlocks?: RuntimeContentBlock[]
+  toolCalls?: RuntimeToolCall[]
+  toolCallId?: string
+  name?: string
+  metadata?: Record<string, unknown>
+}
+
+export type AgentStreamEvent =
+  | SessionInitEvent
+  | ContextUsageEvent
+  | AssistantTextDeltaEvent
+  | AssistantMessageEvent
+  | ThinkingDeltaEvent
+  | ToolUseStartEvent
+  | ToolProgressEvent
+  | ToolResultEvent
+  | ToolPreviewEvent
+  | PermissionRequestEvent
+  | PermissionResolvedEvent
+  | FileReadEvent
+  | FileEditPreviewEvent
+  | FileEditAppliedEvent
+  | FileWriteAppliedEvent
+  | FileDeleteAppliedEvent
+  | DirectoryCreateAppliedEvent
+  | SkillStartEvent
+  | SkillResultEvent
+  | SubagentStartEvent
+  | SubagentEvent
+  | SubagentResultEvent
+  | TaskUpdateEvent
+  | CompactBoundaryEvent
+  | RuntimeErrorEvent
+  | FinalResultEvent
+
+export interface SessionInitEvent {
+  type: 'session_init'
+  sessionId: string
+  model?: string
+  tools: string[]
+  agents: AgentDefinitionView[]
+  skills: SkillDefinitionView[]
+  permissionMode: PermissionMode
+}
+
+export interface ContextUsageEvent {
+  type: 'context_usage'
+  sessionId: string
+  messageCount: number
+  bodyChars: number
+  toolResultChars: number
+  inputTokensEstimate: number
+  maxInputTokens?: number
+  warnAt?: number
+  compactAt?: number
+  blockAt?: number
+  status: 'ok' | 'warning' | 'compact' | 'blocked'
+  mode: 'observe' | 'compact' | 'block'
+  compacted?: boolean
+  agentId?: string
+}
+
+export interface AssistantTextDeltaEvent {
+  type: 'assistant_text_delta'
+  messageId: string
+  text: string
+  agentId?: string
+  parentToolUseId?: string
+}
+
+export interface AssistantMessageEvent {
+  type: 'assistant_message'
+  messageId: string
+  text: string
+  content: unknown[]
+  agentId?: string
+}
+
+export interface ThinkingDeltaEvent {
+  type: 'thinking_delta'
+  messageId: string
+  text?: string
+  redacted?: boolean
+  agentId?: string
+}
+
+export interface ToolUseStartEvent {
+  type: 'tool_use_start'
+  toolUseId: string
+  toolName: string
+  input: unknown
+  agentId?: string
+}
+
+export interface ToolProgressEvent {
+  type: 'tool_progress'
+  toolUseId: string
+  toolName?: string
+  progress: unknown
+  agentId?: string
+}
+
+export interface ToolResultEvent {
+  type: 'tool_result'
+  toolUseId: string
+  toolName?: string
+  result: unknown
+  isError?: boolean
+  agentId?: string
+}
+
+export interface ToolPreviewEvent {
+  type: 'tool_preview'
+  toolUseId: string
+  toolName: string
+  preview: unknown
+  agentId?: string
+}
+
+export interface PermissionRequestEvent {
+  type: 'permission_request'
+  requestId: string
+  toolUseId?: string
+  toolName: string
+  input: unknown
+  message: string
+  preview?: unknown
+  suggestions?: PermissionSuggestion[]
+  agentId?: string
+}
+
+export interface PermissionResolvedEvent {
+  type: 'permission_resolved'
+  requestId: string
+  decision: PermissionDecision
+}
+
+export interface FileReadEvent {
+  type: 'file_read'
+  toolUseId: string
+  filePath: string
+  startLine: number
+  numLines: number
+  totalLines: number
+  truncated?: boolean
+}
+
+export interface FileEditPreviewEvent {
+  type: 'file_edit_preview'
+  toolUseId: string
+  filePath: string
+  oldString: string
+  newString: string
+  replaceAll: boolean
+  structuredPatch: StructuredPatchHunk[]
+}
+
+export interface FileEditAppliedEvent {
+  type: 'file_edit_applied'
+  toolUseId: string
+  filePath: string
+  structuredPatch: StructuredPatchHunk[]
+  userModified: boolean
+}
+
+export interface FileWriteAppliedEvent {
+  type: 'file_write_applied'
+  toolUseId: string
+  filePath: string
+  mode: 'create' | 'update'
+  structuredPatch: StructuredPatchHunk[]
+}
+
+export interface FileDeleteAppliedEvent {
+  type: 'file_delete_applied'
+  toolUseId: string
+  filePath: string
+  recursive: boolean
+  isDirectory: boolean
+}
+
+export interface DirectoryCreateAppliedEvent {
+  type: 'directory_create_applied'
+  toolUseId: string
+  path: string
+  recursive: boolean
+}
+
+export interface SkillStartEvent {
+  type: 'skill_start'
+  skill: string
+  args?: string
+  agentId?: string
+}
+
+export interface SkillResultEvent {
+  type: 'skill_result'
+  skill: string
+  result: unknown
+  isError?: boolean
+  agentId?: string
+}
+
+export interface SubagentStartEvent {
+  type: 'subagent_start'
+  agentId: string
+  agentType: string
+  description: string
+  async: boolean
+  parentToolUseId?: string
+}
+
+export interface SubagentEvent {
+  type: 'subagent_event'
+  agentId: string
+  event: AgentStreamEvent
+}
+
+export interface SubagentResultEvent {
+  type: 'subagent_result'
+  agentId: string
+  result: unknown
+  isError?: boolean
+}
+
+export interface TaskUpdateEvent {
+  type: 'task_update'
+  taskId: string
+  status: 'running' | 'completed' | 'failed' | 'killed'
+  summary?: string
+  outputFile?: string
+}
+
+export interface CompactBoundaryEvent {
+  type: 'compact_boundary'
+  metadata: unknown
+}
+
+export interface RuntimeErrorEvent {
+  type: 'runtime_error'
+  message: string
+  code?: string
+  error?: unknown
+  agentId?: string
+}
+
+export interface FinalResultEvent {
+  type: 'result'
+  sessionId: string
+  text: string
+  isError: boolean
+  stopReason?: string | null
+  usage?: unknown
+  costUsd?: number
+  durationMs?: number
+  errors?: string[]
+}

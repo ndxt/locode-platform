@@ -1,0 +1,127 @@
+import type { AgentStreamEvent } from '../protocol/events.js'
+import type { RuntimeMessage } from '../protocol/events.js'
+import type { SkillEffort, SkillToolDefinition } from '../protocol/skills.js'
+import type { RuntimeToolSchema } from '../protocol/tools.js'
+import type {
+  LspAdapter,
+  McpAdapter,
+  SkillProvider,
+  WorkspaceAdapter,
+} from '../adapters/types.js'
+import type { RuntimeAppState } from '../runtime/RuntimeAppState.js'
+import type { ReadFileStateEntry } from '../runtime/fileState.js'
+import type { PermissionDecision, ToolPermissionRequest } from '../protocol/permissions.js'
+import type {
+  AttachmentRuntimeOptions,
+  ResolvedPlanModeRuntimeOptions,
+  SubagentRuntimeOptions,
+  WebFetchRuntimeOptions,
+} from '../runtime/types.js'
+import type {
+  RuntimeAttachmentService,
+  RuntimeWebFetchService,
+} from '../runtime/services.js'
+
+export interface ToolExecutionResult {
+  content: string
+  isError?: boolean
+  data?: unknown
+  modelVisibleContent?: string
+  fullResult?: unknown
+  newMessages?: RuntimeMessage[]
+  contextPatch?: ToolContextPatch
+}
+
+export interface ToolContextPatch {
+  allowedTools?: string[]
+  activeSkillTools?: SkillToolDefinition[]
+  model?: string
+  effort?: SkillEffort
+  refreshSkills?: boolean
+}
+
+export interface ToolExecutionContext {
+  services: ToolServices
+  toolUseId: string
+  agentId?: string
+  runSubagent(input: {
+    agentType: string
+    description: string
+    prompt: string
+    model?: string
+    allowedTools?: string[]
+    effort?: SkillEffort
+    maxTurns?: number
+    parentToolUseId?: string
+  }): AsyncGenerator<AgentStreamEvent, string>
+}
+
+export interface ToolPermissionService {
+  request(
+    request: Omit<ToolPermissionRequest, 'sessionId'>,
+  ): AsyncGenerator<AgentStreamEvent, PermissionDecision>
+}
+
+export interface ToolStateStore<TState> {
+  get(): TState
+  set(updater: TState | ((prev: TState) => TState)): void
+}
+
+export interface ToolFileStateStore {
+  get(path: string): ReadFileStateEntry | undefined
+  set(path: string, state: ReadFileStateEntry): void
+  delete(path: string): void
+  clear(): void
+}
+
+export interface ToolServices {
+  sessionId: string
+  cwd: string
+  currentDirectory: string
+  workspace: WorkspaceAdapter
+  permissionChannel: ToolPermissionService
+  appState: ToolStateStore<RuntimeAppState>
+  fileState: ToolFileStateStore
+  abortSignal: AbortSignal
+  planMode: ResolvedPlanModeRuntimeOptions
+  attachmentStore?: RuntimeAttachmentService
+  webFetch?: WebFetchRuntimeOptions
+  webFetchClient?: RuntimeWebFetchService
+  skillsProvider?: SkillProvider
+  activateSkillsForPaths?(paths: string[]): Promise<void>
+  mcp?: McpAdapter
+  lsp?: LspAdapter
+  subagents?: SubagentRuntimeOptions
+}
+
+export interface ToolRegistryContext {
+  planMode: ResolvedPlanModeRuntimeOptions
+  attachments?: AttachmentRuntimeOptions
+  attachmentStore?: RuntimeAttachmentService
+  webFetch?: WebFetchRuntimeOptions
+  webFetchClient?: RuntimeWebFetchService
+  skillsProvider?: SkillProvider
+  mcp?: McpAdapter
+  lsp?: LspAdapter
+  subagents?: SubagentRuntimeOptions
+  activeSkillTools?: SkillToolDefinition[]
+}
+
+export interface RuntimeTool extends RuntimeToolSchema {
+  execute(
+    input: unknown,
+    context: ToolExecutionContext,
+  ): AsyncGenerator<AgentStreamEvent, ToolExecutionResult>
+}
+
+export interface ToolRegistry {
+  createTools(context: ToolRegistryContext): RuntimeTool[]
+}
+
+export function toolResult(content: string, data?: unknown): ToolExecutionResult {
+  return { content, data }
+}
+
+export function toolError(content: string, data?: unknown): ToolExecutionResult {
+  return { content, isError: true, data }
+}

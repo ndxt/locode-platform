@@ -1,0 +1,40 @@
+{
+  "name": "claude-code-agent-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.1.0",
+  "scripts": {
+    "build": "pnpm -r --if-present build",
+    "test": "pnpm --filter @local/claude-code-agent-runtime test",
+    "check": "pnpm -r --if-present check",
+    "check:browser": "pnpm --filter @local/claude-code-agent-core check:browser && pnpm --filter @local/claude-code-agent-runtime check:browser",
+    "test:exports": "pnpm --filter @local/claude-code-agent-runtime test:exports",
+    "test:pack": "pnpm -r build && node test/package-pack-smoke.mjs",
+    "web:dev": "pnpm --filter @local/claude-code-agent-web-ui build && pnpm --parallel --filter @local/claude-code-agent-web-api --filter @local/claude-code-agent-web-app dev",
+    "example:basic": "pnpm --filter @local/claude-code-agent-cwd example:basic",
+    "bench:model": "pnpm --filter @local/claude-code-agent-cwd bench:model",
+    "logs": "pnpm --filter @local/claude-code-agent-cwd logs",
+    "logs:latest": "pnpm --filter @local/claude-code-agent-cwd logs:latest",
+    "clean:local": "pnpm --filter @local/claude-code-agent-cwd clean:local"
+  },
+  "devDependencies": {
+    "@local/claude-code-agent-core": "workspace:*",
+    "@local/claude-code-agent-runtime": "workspace:*",
+    "@local/claude-code-agent-web": "workspace:*",
+    "@local/claude-code-agent-web-ui": "workspace:*",
+    "@types/node": "^22.10.0",
+    "@types/turndown": "^5.0.6",
+    "fake-indexeddb": "^6.2.5",
+    "lru-cache": "^11.3.6",
+    "mammoth": "^1.12.0",
+    "pdf-parse": "^2.4.5",
+    "react": "^19.2.6",
+    "react-dom": "^19.2.6",
+    "turndown": "^7.2.4",
+    "tsx": "^4.21.0",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8",
+    "word-extractor": "^1.0.4"
+  }
+}

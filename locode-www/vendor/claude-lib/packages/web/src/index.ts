@@ -1,0 +1,83 @@
+export {
+  ClaudeWebDatabase,
+  getDefaultClaudeWebDatabase,
+  type WebAgentMetadataRecord,
+  type WebAttachmentRecord,
+  type WebBlobRecord,
+  type WebSessionRecord,
+  type WebSidechainRecord,
+  type WebWorkspaceEntryRecord,
+  type WebWorkspaceRecord,
+} from './database.js'
+
+export {
+  createIndexedDbWorkspaceAdapter,
+  entryKey,
+  type IndexedDbWorkspaceAdapter,
+  type IndexedDbWorkspaceAdapterOptions,
+} from './workspace.js'
+
+export {
+  createIndexedDbStorageAdapter,
+  type IndexedDbStorageAdapter,
+  type IndexedDbStorageAdapterOptions,
+} from './storage.js'
+
+export {
+  createIndexedDbAttachmentServiceFactory,
+  runtimeAttachmentFromFile,
+  type IndexedDbAttachmentServiceOptions,
+} from './attachments.js'
+
+export {
+  createBrowserWorkspaceMemoryServiceFactory,
+  listBrowserWorkspaceInstructionFiles,
+  type BrowserWorkspaceInstructionFile,
+  type BrowserWorkspaceMemoryOptions,
+} from './memory.js'
+
+export {
+  createBrowserAgentProvider,
+  createBrowserSkillProvider,
+} from './providers.js'
+
+export {
+  importBrowserSkillZip,
+  listBrowserWorkspaceSkills,
+  type BrowserSkillZipImportResult,
+  type BrowserWorkspaceSkill,
+} from './skills.js'
+
+export {
+  createProxyModelAdapter,
+  type ProxyModelAdapterOptions,
+} from './proxyModel.js'
+
+export {
+  createProxyWebFetchServiceFactory,
+  type ProxyWebFetchServiceOptions,
+} from './proxyWebFetch.js'
+
+export {
+  createProxyMcpAdapter,
+  type ProxyMcpAdapterOptions,
+} from './proxyMcp.js'
+
+export {
+  createBrowserLspAdapter,
+  type BrowserLspAdapterOptions,
+} from './lsp.js'
+
+export {
+  basename,
+  dirname,
+  ensureInsideRoot,
+  extension,
+  isSameWorkspacePath,
+  joinPath,
+  normalizeAbsolutePath,
+  normalizeRoot,
+  relativePath,
+  resolveWorkspacePath,
+  trimTrailingSlash,
+} from './path.js'

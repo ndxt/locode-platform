@@ -1,0 +1,94 @@
+import { CheckCircle2, ChevronRight, Circle, Clock3, HelpCircle, XCircle } from 'lucide-react'
+import { compactText } from './toolDisplay.js'
+import type { TimelineItem } from './types.js'
+
+export function MessageMeta({ createdAt }: { createdAt: number }) {
+  const time = formatTimelineTime(createdAt)
+  if (!time) return null
+  return (
+    <div className="message-meta">
+      <span>{time}</span>
+    </div>
+  )
+}
+
+export function TimelineTime({ createdAt }: { createdAt: number }) {
+  const time = formatTimelineTime(createdAt)
+  return time ? <span className="timeline-time">{time}</span> : null
+}
+
+export function StatusPill({ status }: { status: string }) {
+  if (['succeeded', 'completed', 'allow'].includes(status)) {
+    return (
+      <span className="status-pill success icon-only" aria-label={statusLabel(status)} title={statusLabel(status)}>
+        <CheckCircle2 size={14} />
+      </span>
+    )
+  }
+  return <span className={`status-pill ${statusClass(status)}`}>{statusLabel(status)}</span>
+}
+
+export function StatusIcon({ status }: { status: string }) {
+  if (status === 'running' || status === 'preview' || status === 'waiting_permission') return <Clock3 size={14} />
+  if (status === 'error' || status === 'failed' || status === 'deny') return <XCircle size={14} />
+  if (status === 'pending' || status === 'ask') return <HelpCircle size={14} />
+  if (status === 'completed' || status === 'succeeded' || status === 'allow') return <CheckCircle2 size={14} />
+  return <Circle size={14} />
+}
+
+export function CardChevron() {
+  return <ChevronRight size={15} className="card-chevron" />
+}
+
+export function getRunningElapsedMs(startedAt: number | undefined, now: number, elapsedOffsetMs = 0): number {
+  return Math.max(0, elapsedOffsetMs + (startedAt === undefined ? 0 : now - startedAt))
+}
+
+export function formatResultSummary(item: Extract<TimelineItem, { type: 'result' }>): string {
+  const parts: string[] = []
+  if (item.stopReason) parts.push(`Stop: ${item.stopReason}`)
+  if (typeof item.durationMs === 'number' && Number.isFinite(item.durationMs)) {
+    parts.push(`Elapsed: ${formatCompletedDuration(item.durationMs)}`)
+  }
+  return parts.join(' · ')
+}
+
+export function formatCompletedDuration(ms: number): string {
+  if (ms < 1000) return '<1s'
+  return formatElapsed(ms)
+}
+
+export function formatElapsed(ms: number): string {
+  const totalSeconds = Math.floor(ms / 1000)
+  if (totalSeconds < 60) return `${Math.max(1, totalSeconds)}s`
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = totalSeconds % 60
+  if (minutes < 60) return seconds > 0 ? `${minutes}m ${seconds}s` : `${minutes}m`
+  const hours = Math.floor(minutes / 60)
+  const remainingMinutes = minutes % 60
+  return remainingMinutes > 0 ? `${hours}h ${remainingMinutes}m` : `${hours}h`
+}
+
+export function statusClass(status: string): string {
+  if (['error', 'failed', 'deny'].includes(status)) return 'error'
+  if (['waiting_permission', 'pending', 'ask', 'preview'].includes(status)) return 'warning'
+  if (['succeeded', 'completed', 'allow'].includes(status)) return 'success'
+  return 'neutral'
+}
+
+export function assertNever(value: never): never {
+  throw new Error(`Unhandled value: ${JSON.stringify(value)}`)
+}
+
+function formatTimelineTime(createdAt: number): string {
+  if (!Number.isFinite(createdAt) || createdAt < 946684800000) return ''
+  return new Intl.DateTimeFormat(undefined, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(new Date(createdAt))
+}
+
+function statusLabel(status: string): string {
+  return compactText(status.replaceAll('_', ' '), 28)
+}

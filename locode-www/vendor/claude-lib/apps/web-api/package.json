@@ -1,0 +1,19 @@
+{
+  "name": "@local/claude-code-agent-web-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@hono/node-server": "^2.0.2",
+    "@local/claude-code-agent-runtime": "workspace:*",
+    "hono": "^4.12.18",
+    "turndown": "^7.2.4",
+    "word-extractor": "^1.0.4"
+  },
+  "scripts": {
+    "build": "pnpm --filter @local/claude-code-agent-runtime build && tsc -p tsconfig.json",
+    "check": "pnpm --filter @local/claude-code-agent-runtime build && tsc -p tsconfig.json --noEmit",
+    "dev": "tsx src/server.ts",
+    "start": "node dist/server.js"
+  }
+}
