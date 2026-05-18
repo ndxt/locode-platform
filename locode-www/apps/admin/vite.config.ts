@@ -12,6 +12,7 @@ export default defineConfig(({ mode }) => ({
   },
   optimizeDeps: {
     include: ['sockjs-client', '@stomp/stompjs'],
+    exclude: ['monaco-editor'],
   },
   base: mode === 'cloud' ? '/locode/v2' : mode === 'production' || mode === 'testline' ? '/' : '',
   resolve: {

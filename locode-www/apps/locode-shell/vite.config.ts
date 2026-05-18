@@ -25,6 +25,9 @@ export default defineConfig(({ command }) => ({
   },
   plugins: [react(), tailwindcss()],
   appType: 'spa',
+  optimizeDeps: {
+    exclude: ['monaco-editor'],
+  },
   resolve: {
     alias: {
       '@shenbi/editor-core': path.resolve(__dirname, '../../packages/editor-core/src/index.ts'),
