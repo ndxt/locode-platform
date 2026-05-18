@@ -58,17 +58,7 @@ public abstract class FlowOptUtils {
         if (StringUtils.isNotBlank(timeLimitStr)) {
             timeLimit = timeLimitStr;
         }
-
         flowInst.setTimerStatus(FlowWarning.TIMER_STATUS_NO_LIMIT);
-        // 创建 环节实例 TODO 这个逻辑不对，当节点进入阶段时再创建，否则会创建很多不必要的阶段
-        /*for (FlowStage wfStage : wf.getFlowStages()) {
-            FlowStage stageInst = flowInst.newFlowStage();
-            stageInst.setFlowInstId(flowInstId);
-            stageInst.setStageCode(wfStage.getStageCode());
-            stageInst.setStageId(wfStage.getStageId());
-            stageInst.setTimerStatus(FlowWarning.TIMER_STATUS_NOT_BEGIN);
-            flowInst.addFlowStage(stageInst);
-        }*/
 
         if (StringUtils.isNotBlank(timeLimit) && !NodeInfo.TIME_EXPIRE_OPT_NONE.equals(wf.getExpireOpt())) {
             // 不计时F 、计时T(有期限)、暂停P  忽略(无期限) F

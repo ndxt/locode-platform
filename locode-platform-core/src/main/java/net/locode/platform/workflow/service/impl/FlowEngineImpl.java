@@ -208,10 +208,6 @@ public class FlowEngineImpl implements FlowEngine {
         flowInst.setFlowOptTag(options.getFlowOptTag());
 
         flowInstanceDao.saveNewObject(flowInst);
-        // ----------- 创建 流程 实例 结束
-        for (FlowStage flowStageInstance : flowInst.getFlowStages()) {
-            flowStageDao.saveNewObject(flowStageInstance);
-        }
         //----------- 创建 流程阶段实例
         saveValueAndRoleInOptions(flowInstId, flowToken, options);
         //生成首节点实例编号
@@ -835,6 +831,7 @@ public class FlowEngineImpl implements FlowEngine {
             stageInst.setBeginTime(today);
             // 第一次进入阶段
             FlowStageDefine stageInfo = flowStageDefineDao.getStageDefineById(flowInfo.getModuleId(), nextOptNode.getStageCode());
+            stageInst.setStageCode(stageInfo.getStageCode());
             if (NodeInfo.TIME_EXPIRE_OPT_NONE.equals(stageInfo.getExpireOpt()) || StringUtils.isBlank(stageInfo.getTimeLimit())) {
                 stageInst.setTimerStatus(FlowWarning.TIMER_STATUS_NO_LIMIT);
             } else { //
