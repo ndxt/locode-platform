@@ -38,6 +38,7 @@ const agentSkillWorkspace = createNodeWorkspaceAdapter(resolveSkillWorkspaceRoot
 const agentSkillProvider = createFileSystemSkillProvider({
   includeUser: false,
   includeProjectParents: false,
+  includeCompatFlatFiles: false,
   additionalSkillDirs: [],
   managedSkillDirs: agentSkillDirs,
 })
@@ -238,6 +239,7 @@ if (isMainModule()) {
   console.log(`env file: ${loadedEnvFile ?? 'not found'}`)
   console.log(`agent skill dirs: ${agentSkillDirs.length ? agentSkillDirs.join(delimiter) : '(none)'}`)
   console.log(`agent instruction files: ${agentInstructionFiles.join(delimiter)}`)
+  await logStartupAgentSkills()
 }
 
 async function streamModelResponse(context: Context) {
@@ -319,6 +321,19 @@ async function listAgentSkillsResponse(context: Context) {
     return context.json({ skills })
   } catch (error) {
     return context.json({ skills: [], error: errorToMessage(error) }, 500)
+  }
+}
+
+async function logStartupAgentSkills(): Promise<void> {
+  try {
+    const skills = await agentSkillProvider.listSkills({
+      cwd: agentSkillWorkspace.cwd(),
+      workspace: agentSkillWorkspace,
+    })
+    const names = skills.map(skill => skill.name).filter(Boolean)
+    console.log(`agent skills loaded: ${skills.length}${names.length ? ` (${names.join(', ')})` : ''}`)
+  } catch (error) {
+    console.log(`agent skills loaded: failed (${errorToMessage(error)})`)
   }
 }
 
