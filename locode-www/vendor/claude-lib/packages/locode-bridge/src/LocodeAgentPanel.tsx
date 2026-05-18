@@ -44,7 +44,10 @@ import {
   type WebUiEvent,
 } from '@local/claude-code-agent-web-ui'
 import type { WebAttachmentRecord, WebSessionRecord } from '@local/claude-code-agent-web'
-import { createLocodeWorkspaceAdapter, type LocodeWorkspaceAdapter } from './locodeWorkspaceAdapter.js'
+import {
+  createLocodeWorkspaceAdapter,
+  type LocodeWorkspaceAdapter,
+} from './locodeWorkspaceAdapter.js'
 import {
   createLocodeRuntimeHost,
   listRuntimeAttachmentHistory,
@@ -65,6 +68,25 @@ const AGENT_PREFERENCES_NAMESPACE = 'ai-agents'
 const AGENT_RUNTIME_PREFERENCES_KEY = 'runtime-preferences'
 
 type ThinkingEffort = 'low' | 'medium' | 'high'
+
+function debugAgentPreferences(message: string, details: Record<string, unknown>): void {
+  if (typeof console === 'undefined' || !isLocodePersistenceDebugEnabled()) return
+  console.info(`[LocodeAgentPreferences] ${message}`, details)
+}
+
+function warnAgentPreferences(message: string, details: Record<string, unknown>): void {
+  if (typeof console === 'undefined') return
+  console.warn(`[LocodeAgentPreferences] ${message}`, details)
+}
+
+function isLocodePersistenceDebugEnabled(): boolean {
+  if (typeof localStorage === 'undefined') return false
+  try {
+    return localStorage.getItem('locode.persistenceDebug') === '1'
+  } catch {
+    return false
+  }
+}
 
 interface AgentRuntimePreferences {
   modelSelection?: Partial<ModelSelection>
@@ -173,13 +195,23 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     void loadModelOptions('/api/agent/model/options')
       .then((options) => {
         if (disposed) return
+        debugAgentPreferences('model options loaded', {
+          projectId,
+          defaultSelection: normalizeSelection({}, options),
+          providerCount: options.providers.length,
+        })
         setModelOptions(options)
         setModelOptionsLoaded(true)
       })
       .catch((error) => {
         if (disposed) return
+        warnAgentPreferences('model options load failed', { projectId, error })
         setModelOptionsLoaded(true)
-        appendLocalSystemMessageToState(setTimelineItems, 'Model options unavailable', errorToMessage(error))
+        appendLocalSystemMessageToState(
+          setTimelineItems,
+          'Model options unavailable',
+          errorToMessage(error),
+        )
       })
     return () => {
       disposed = true
@@ -190,6 +222,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     let disposed = false
     const persistence = pluginContext.persistence
     if (!persistence) {
+      debugAgentPreferences('load skipped: persistence unavailable', { projectId })
       setPreferencesLoaded(true)
       return
     }
@@ -197,11 +230,18 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       .getJSON<AgentRuntimePreferences>(AGENT_PREFERENCES_NAMESPACE, AGENT_RUNTIME_PREFERENCES_KEY)
       .then((preferences) => {
         if (disposed) return
-        setStoredPreferences(normalizeAgentRuntimePreferences(preferences))
+        const normalizedPreferences = normalizeAgentRuntimePreferences(preferences)
+        debugAgentPreferences('loaded preferences', {
+          projectId,
+          raw: preferences,
+          normalized: normalizedPreferences,
+        })
+        setStoredPreferences(normalizedPreferences)
         setPreferencesLoaded(true)
       })
-      .catch(() => {
+      .catch((error) => {
         if (disposed) return
+        warnAgentPreferences('load preferences failed', { projectId, error })
         setPreferencesLoaded(true)
       })
     return () => {
@@ -211,7 +251,18 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
 
   useEffect(() => {
     if (!modelOptionsLoaded || !preferencesLoaded || runtimePreferencesReady) return
-    const normalizedSelection = normalizeSelection(storedPreferences?.modelSelection ?? {}, modelOptions)
+    const normalizedSelection = normalizeSelection(
+      storedPreferences?.modelSelection ?? {},
+      modelOptions,
+    )
+    debugAgentPreferences('apply preferences', {
+      projectId,
+      storedPreferences,
+      normalizedSelection,
+      subagentsEnabled: storedPreferences?.subagentsEnabled ?? false,
+      thinkingEnabled: storedPreferences?.thinkingEnabled ?? true,
+      thinkingEffort: storedPreferences?.thinkingEffort ?? DEFAULT_THINKING_EFFORT,
+    })
     setModelSelection(normalizedSelection)
     setSubagentsEnabled(storedPreferences?.subagentsEnabled ?? false)
     setThinkingEnabled(storedPreferences?.thinkingEnabled ?? true)
@@ -227,14 +278,15 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
 
   useEffect(() => {
     if (!runtimePreferencesReady) return
-    void pluginContext.persistence
-      ?.setJSON<AgentRuntimePreferences>(AGENT_PREFERENCES_NAMESPACE, AGENT_RUNTIME_PREFERENCES_KEY, {
+    persistRuntimePreferences(
+      {
         modelSelection,
         subagentsEnabled,
         thinkingEnabled,
         thinkingEffort,
-      })
-      .catch(() => undefined)
+      },
+      'state-effect',
+    )
   }, [
     modelSelection,
     pluginContext.persistence,
@@ -321,7 +373,11 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       .catch((error) => {
         if (!disposed) {
           setHostStatus('error')
-          appendLocalSystemMessageToState(setTimelineItems, 'Agent runtime failed', errorToMessage(error))
+          appendLocalSystemMessageToState(
+            setTimelineItems,
+            'Agent runtime failed',
+            errorToMessage(error),
+          )
         }
       })
     return () => {
@@ -380,22 +436,103 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     setPendingPermission(undefined)
   }
 
+  function persistRuntimePreferences(patch: AgentRuntimePreferences, reason: string) {
+    const nextPreferences: AgentRuntimePreferences = {
+      modelSelection,
+      subagentsEnabled,
+      thinkingEnabled,
+      thinkingEffort,
+      ...patch,
+    }
+    const persistence = pluginContextRef.current.persistence
+    if (!persistence) {
+      debugAgentPreferences('save skipped: persistence unavailable', {
+        projectId,
+        reason,
+        preferences: nextPreferences,
+      })
+      return
+    }
+    debugAgentPreferences('save preferences requested', {
+      projectId,
+      reason,
+      preferences: nextPreferences,
+    })
+    void persistence
+      .setJSON<AgentRuntimePreferences>(
+        AGENT_PREFERENCES_NAMESPACE,
+        AGENT_RUNTIME_PREFERENCES_KEY,
+        nextPreferences,
+      )
+      .then(() => {
+        debugAgentPreferences('save preferences succeeded', {
+          projectId,
+          reason,
+          preferences: nextPreferences,
+        })
+      })
+      .catch((error) => {
+        warnAgentPreferences('save preferences failed', {
+          projectId,
+          reason,
+          preferences: nextPreferences,
+          error,
+        })
+      })
+  }
+
   async function handleWebUiEvent(event: WebUiEvent) {
     switch (event.type) {
       case 'chat.prompt.change':
         setPrompt(event.value)
         return
       case 'chat.model.select':
-        setModelSelection(normalizeSelection(event.selection, modelOptions))
+        {
+          const nextSelection = normalizeSelection(event.selection, modelOptions)
+          debugAgentPreferences('event model select', {
+            projectId,
+            selection: event.selection,
+            normalizedSelection: nextSelection,
+            runtimePreferencesReady,
+          })
+          setModelSelection(nextSelection)
+          if (runtimePreferencesReady) {
+            persistRuntimePreferences({ modelSelection: nextSelection }, 'model-select')
+          }
+        }
         return
       case 'chat.subagents.toggle':
+        debugAgentPreferences('event subagents toggle', {
+          projectId,
+          enabled: event.enabled,
+          runtimePreferencesReady,
+        })
         setSubagentsEnabled(event.enabled)
+        if (runtimePreferencesReady) {
+          persistRuntimePreferences({ subagentsEnabled: event.enabled }, 'subagents-toggle')
+        }
         return
       case 'chat.thinking.toggle':
+        debugAgentPreferences('event thinking toggle', {
+          projectId,
+          enabled: event.enabled,
+          runtimePreferencesReady,
+        })
         setThinkingEnabled(event.enabled)
+        if (runtimePreferencesReady) {
+          persistRuntimePreferences({ thinkingEnabled: event.enabled }, 'thinking-toggle')
+        }
         return
       case 'chat.thinkingEffort.select':
+        debugAgentPreferences('event thinking effort select', {
+          projectId,
+          effort: event.effort,
+          runtimePreferencesReady,
+        })
         setThinkingEffort(event.effort)
+        if (runtimePreferencesReady) {
+          persistRuntimePreferences({ thinkingEffort: event.effort }, 'thinking-effort-select')
+        }
         return
       case 'chat.attachFiles':
         await attachFiles(event.files, event.source)
@@ -444,7 +581,10 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     }
   }
 
-  async function attachFiles(files: FileList | File[] | null, source: 'uploaded' | 'pasted' = 'uploaded') {
+  async function attachFiles(
+    files: FileList | File[] | null,
+    source: 'uploaded' | 'pasted' = 'uploaded',
+  ) {
     if (!files || files.length === 0) return
     const nextAttachments = await runtimeAttachmentsFromFiles(files, source)
     setAttachments((current) => [...current, ...nextAttachments])
@@ -532,7 +672,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     setTimelineItems((current) => reduceTimelineEvent(current, event))
     setPendingPermission((current) => {
       if (event.type === 'permission_request') return event
-      if (event.type === 'permission_resolved' && current?.requestId === event.requestId) return undefined
+      if (event.type === 'permission_resolved' && current?.requestId === event.requestId)
+        return undefined
       return current
     })
   }
@@ -556,7 +697,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     }
     await nextHost.session.resolvePermission(pendingPermission.requestId, decision)
     setTimelineItems((current) =>
-      decision ? resolveTimelinePermission(current, pendingPermission.requestId, decision) : current,
+      decision
+        ? resolveTimelinePermission(current, pendingPermission.requestId, decision)
+        : current,
     )
     setPendingPermission(undefined)
     setRunStartedAt(Date.now())
@@ -623,7 +766,11 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     if (!nextHost) return
     const fileId = await nextHost.workspace.fileIdForPath(path)
     if (!fileId) {
-      appendLocalSystemMessageToState(setTimelineItems, 'Open file failed', `File not found: ${path}`)
+      appendLocalSystemMessageToState(
+        setTimelineItems,
+        'Open file failed',
+        `File not found: ${path}`,
+      )
       return
     }
     await pluginContext.commands?.execute?.('tab.open', { fileId })
@@ -694,7 +841,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     : undefined
 
   if (!projectId) {
-    return <AgentPanelPlaceholder title="AI Agents" detail="Open or create a Locode project first." />
+    return (
+      <AgentPanelPlaceholder title="AI Agents" detail="Open or create a Locode project first." />
+    )
   }
 
   return (
@@ -731,7 +880,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           statusItems: [
             options.getProjectName?.() ?? projectId,
             `${workspaceFiles.length} files`,
-            latestContextUsage ? formatContextUsage(latestContextUsage).split('\n')[1] ?? '' : '',
+            latestContextUsage ? (formatContextUsage(latestContextUsage).split('\n')[1] ?? '') : '',
           ].filter(Boolean),
           contextUsage,
           canSend,
@@ -774,7 +923,9 @@ function normalizeAgentRuntimePreferences(
     ...(typeof value.subagentsEnabled === 'boolean'
       ? { subagentsEnabled: value.subagentsEnabled }
       : {}),
-    ...(typeof value.thinkingEnabled === 'boolean' ? { thinkingEnabled: value.thinkingEnabled } : {}),
+    ...(typeof value.thinkingEnabled === 'boolean'
+      ? { thinkingEnabled: value.thinkingEnabled }
+      : {}),
     ...(isThinkingEffort(value.thinkingEffort) ? { thinkingEffort: value.thinkingEffort } : {}),
   }
 }
@@ -783,18 +934,20 @@ function isThinkingEffort(value: unknown): value is ThinkingEffort {
   return value === 'low' || value === 'medium' || value === 'high'
 }
 
-function appliedRuntimeConfigEquals(left: AppliedRuntimeConfig, right: AppliedRuntimeConfig): boolean {
-  return left.modelSelection.provider === right.modelSelection.provider &&
+function appliedRuntimeConfigEquals(
+  left: AppliedRuntimeConfig,
+  right: AppliedRuntimeConfig,
+): boolean {
+  return (
+    left.modelSelection.provider === right.modelSelection.provider &&
     left.modelSelection.model === right.modelSelection.model &&
     left.subagentsEnabled === right.subagentsEnabled &&
     left.thinkingEnabled === right.thinkingEnabled &&
     left.thinkingEffort === right.thinkingEffort
+  )
 }
 
-function resolveThinkingOptions(
-  enabled: boolean,
-  effort: ThinkingEffort,
-): ThinkingRuntimeOptions {
+function resolveThinkingOptions(enabled: boolean, effort: ThinkingEffort): ThinkingRuntimeOptions {
   return enabled
     ? { mode: 'provider-blocks', enabled: true, effort }
     : { mode: 'none', enabled: false, type: 'disabled' }

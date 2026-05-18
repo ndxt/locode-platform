@@ -231,6 +231,31 @@ const EMPTY_WORKSPACE_SHORTCUTS = [
   { id: 'showAssistantPanel', keybinding: 'Mod+Shift+A' },
 ] as const;
 
+function debugAppShellPersistence(message: string, details: Record<string, unknown>): void {
+  if (typeof console === 'undefined' || !isLocodePersistenceDebugEnabled()) {
+    return;
+  }
+  console.info(`[AppShellPersistence] ${message}`, details);
+}
+
+function warnAppShellPersistence(message: string, details: Record<string, unknown>): void {
+  if (typeof console === 'undefined') {
+    return;
+  }
+  console.warn(`[AppShellPersistence] ${message}`, details);
+}
+
+function isLocodePersistenceDebugEnabled(): boolean {
+  if (typeof localStorage === 'undefined') {
+    return false;
+  }
+  try {
+    return localStorage.getItem('locode.persistenceDebug') === '1';
+  } catch {
+    return false;
+  }
+}
+
 function isApplePlatform() {
   if (typeof navigator === 'undefined') {
     return false;
@@ -1601,6 +1626,11 @@ export function AppShell({
         }
 
         const nextState = storedLayoutState ?? {};
+        debugAppShellPersistence('hydrate', {
+          workspaceId,
+          layout: nextState,
+          preferences: storedPreferences,
+        });
         setLoadedLayoutState(nextState);
         setShowSidebar(nextState.showSidebar ?? true);
         setShowInspector(nextState.showInspector ?? true);
@@ -1646,8 +1676,9 @@ export function AppShell({
           await changeLanguage(nextLocale);
         }
       })
-      .catch(() => {
+      .catch((error) => {
         if (!cancelled) {
+          warnAppShellPersistence('hydrate failed', { workspaceId, error });
           setLoadedLayoutState({});
         }
       })
@@ -1668,6 +1699,7 @@ export function AppShell({
     setFileContextPanelSize,
     setInspectorSize,
     setSidebarSize,
+    workspaceId,
   ]);
 
   React.useEffect(() => {
@@ -1675,24 +1707,32 @@ export function AppShell({
       return;
     }
 
+    const nextLayoutState = {
+      showSidebar,
+      showInspector,
+      showConsole,
+      activePrimaryPanelId,
+      showFileContextPanel,
+      activeFileContextTabId,
+      showAssistantPanel,
+      sidebarSize,
+      fileContextPanelSize,
+      inspectorSize,
+      assistantPanelSize: auxiliaryPanelSize,
+      consoleSize,
+      panelSidecarSizes,
+      ...(activeAuxiliaryPanelId ? { activeAuxiliaryPanelId } : {}),
+    };
+
     void persistence
-      .setJSON(WORKSPACE_LAYOUT_NAMESPACE, WORKSPACE_WORKBENCH_KEY, {
-        showSidebar,
-        showInspector,
-        showConsole,
-        activePrimaryPanelId,
-        showFileContextPanel,
-        activeFileContextTabId,
-        showAssistantPanel,
-        sidebarSize,
-        fileContextPanelSize,
-        inspectorSize,
-        assistantPanelSize: auxiliaryPanelSize,
-        consoleSize,
-        panelSidecarSizes,
-        ...(activeAuxiliaryPanelId ? { activeAuxiliaryPanelId } : {}),
+      .setJSON(WORKSPACE_LAYOUT_NAMESPACE, WORKSPACE_WORKBENCH_KEY, nextLayoutState)
+      .then(() => {
+        debugAppShellPersistence('save layout', {
+          workspaceId,
+          layout: nextLayoutState,
+        });
       })
-      .catch(() => undefined);
+      .catch((error) => warnAppShellPersistence('save layout failed', { workspaceId, error }));
   }, [
     activeFileContextTabId,
     activePrimaryPanelId,
@@ -1710,6 +1750,7 @@ export function AppShell({
     showSidebar,
     inspectorSize,
     sidebarSize,
+    workspaceId,
   ]);
 
   React.useEffect(() => {
@@ -1722,8 +1763,14 @@ export function AppShell({
         theme,
         locale: currentLocale,
       })
-      .catch(() => undefined);
-  }, [currentLocale, persistence, preferencesHydrated, theme]);
+      .then(() => {
+        debugAppShellPersistence('save preferences', {
+          workspaceId,
+          preferences: { theme, locale: currentLocale },
+        });
+      })
+      .catch((error) => warnAppShellPersistence('save preferences failed', { workspaceId, error }));
+  }, [currentLocale, persistence, preferencesHydrated, theme, workspaceId]);
 
   React.useEffect(() => {
     if (auxiliaryPanels.length === 0) {
@@ -2627,15 +2674,25 @@ export function AppShell({
       }
 
       if (showAssistantPanel && activeAuxiliaryPanelId === nextPanelId) {
+        debugAppShellPersistence('toggle assistant panel', {
+          workspaceId,
+          panelId: nextPanelId,
+          showAssistantPanel: false,
+        });
         setShowAssistantPanel(false);
         return;
       }
 
+      debugAppShellPersistence('toggle assistant panel', {
+        workspaceId,
+        panelId: nextPanelId,
+        showAssistantPanel: true,
+      });
       setActiveAuxiliaryPanelId(nextPanelId);
       setShowAssistantPanel(true);
       setIsMaximized(false);
     },
-    [activeAuxiliaryPanelId, auxiliaryPanels, showAssistantPanel],
+    [activeAuxiliaryPanelId, auxiliaryPanels, showAssistantPanel, workspaceId],
   );
   const resolvedDocumentsUrl = documentsUrl ?? '/documents/';
   const handleOpenDocuments = React.useCallback(() => {
