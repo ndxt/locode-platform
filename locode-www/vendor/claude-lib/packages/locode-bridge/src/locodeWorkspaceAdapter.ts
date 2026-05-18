@@ -14,6 +14,8 @@ import type {
 
 const WORKSPACE_ROOT = '/workspace'
 const DEFAULT_MAX_BYTES = 256 * 1024
+const SKILL_RESOURCE_PREFIX = 'skill://'
+const SKILL_RESOURCE_SERVER = 'locode-skills'
 
 const FILE_SUFFIXES: Array<{ suffix: string; fileType: FileType }> = [
   { suffix: '.page.json', fileType: 'page' },
@@ -60,6 +62,7 @@ export function createLocodeWorkspaceAdapter({
   }
 
   async function readTextWithMetadata(path: string) {
+    if (isSkillResourceUri(path)) return readSkillResourceWithMetadata(path)
     const fullPath = resolveWorkspacePath(path, workspaceRoot, workspaceRoot)
     const node = await findNodeByWorkspacePath(fullPath)
     if (!node || node.type !== 'file') {
@@ -69,6 +72,8 @@ export function createLocodeWorkspaceAdapter({
         encoding: 'utf8' as WorkspaceTextEncoding,
         lineEndings: 'LF' as const,
         mtimeMs: 0,
+        contentHash: hashText(''),
+        version: 'missing',
       }
     }
     const content = await vfs.readFile(projectId, node.id)
@@ -116,12 +121,25 @@ export function createLocodeWorkspaceAdapter({
   const adapter: LocodeWorkspaceAdapter = {
     cwd: () => workspaceRoot,
     async resolvePath(input, cwd = workspaceRoot) {
+      if (isSkillResourceUri(input)) return input
       return resolveWorkspacePath(input, cwd, workspaceRoot)
     },
     isSamePath(a, b) {
+      if (isSkillResourceUri(a) || isSkillResourceUri(b)) return a === b
       return normalizeWorkspacePath(a, workspaceRoot) === normalizeWorkspacePath(b, workspaceRoot)
     },
     async stat(path): Promise<FileStat> {
+      if (isSkillResourceUri(path)) {
+        const file = await readSkillResourceWithMetadata(path)
+        return {
+          exists: file.exists,
+          isFile: file.exists,
+          isDirectory: false,
+          size: file.exists ? byteLength(file.content) : 0,
+          mtimeMs: file.mtimeMs,
+          version: file.version,
+        }
+      }
       const fullPath = resolveWorkspacePath(path, workspaceRoot, workspaceRoot)
       if (fullPath === workspaceRoot) {
         return { exists: true, isFile: false, isDirectory: true, size: 0 }
@@ -172,6 +190,7 @@ export function createLocodeWorkspaceAdapter({
     },
     readTextWithMetadata,
     async writeTextAtomic(path, content, options) {
+      if (isSkillResourceUri(path)) throw new Error('Skill resources are read-only.')
       const fullPath = resolveWorkspacePath(path, workspaceRoot, workspaceRoot)
       const nodePath = toNodePath(fullPath, workspaceRoot)
       if (!nodePath) throw new Error('Cannot write the workspace root.')
@@ -239,6 +258,7 @@ export function createLocodeWorkspaceAdapter({
       })).sort(compareDirEntries)
     },
     async createDirectory(path, options) {
+      if (isSkillResourceUri(path)) throw new Error('Skill resources are read-only.')
       const fullPath = resolveWorkspacePath(path, workspaceRoot, workspaceRoot)
       if (fullPath === workspaceRoot) return
       await ensureDirectoryPath(toNodePath(fullPath, workspaceRoot), options?.recursive === true)
@@ -276,6 +296,7 @@ export function createLocodeWorkspaceAdapter({
       return limitItems(matches, options?.maxMatches)
     },
     async deleteFile(path, options) {
+      if (isSkillResourceUri(path)) throw new Error('Skill resources are read-only.')
       const fullPath = resolveWorkspacePath(path, workspaceRoot, workspaceRoot)
       if (fullPath === workspaceRoot) throw new Error('Cannot delete the workspace root.')
       const node = await findNodeByWorkspacePath(fullPath)
@@ -309,6 +330,52 @@ export function createLocodeWorkspaceAdapter({
   }
 
   return adapter
+}
+
+async function readSkillResourceWithMetadata(uri: string) {
+  const response = await fetch('/api/agent/mcp/resource', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ uri, server: SKILL_RESOURCE_SERVER }),
+  })
+  if (response.status === 400 || response.status === 404) {
+    return emptyTextFile()
+  }
+  if (!response.ok) {
+    throw new Error(`Failed to read skill resource ${uri}: ${response.status} ${response.statusText}`)
+  }
+  const payload = await response.json() as { resource?: unknown; error?: string }
+  const content = typeof payload.resource === 'string'
+    ? payload.resource
+    : payload.resource === undefined
+      ? ''
+      : JSON.stringify(payload.resource, null, 2)
+  if (!content && payload.error) return emptyTextFile()
+  return {
+    exists: true,
+    content,
+    encoding: 'utf8' as WorkspaceTextEncoding,
+    lineEndings: 'LF' as const,
+    mtimeMs: 0,
+    contentHash: hashText(content),
+    version: `skill:${hashText(content)}`,
+  }
+}
+
+function emptyTextFile() {
+  return {
+    exists: false,
+    content: '',
+    encoding: 'utf8' as WorkspaceTextEncoding,
+    lineEndings: 'LF' as const,
+    mtimeMs: 0,
+    contentHash: hashText(''),
+    version: 'missing',
+  }
+}
+
+function isSkillResourceUri(path: string): boolean {
+  return path.startsWith(SKILL_RESOURCE_PREFIX)
 }
 
 function stringifyFileContent(content: FileContent): string {

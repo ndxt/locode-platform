@@ -65,11 +65,17 @@ export function modelContextForSelection(
 }
 
 export function normalizeSelection(selection: Partial<ModelSelection>, options: ModelOptions): ModelSelection {
-  const provider = selection.provider?.trim() || options.defaultProvider
+  const requestedProvider = selection.provider?.trim()
+  const provider = requestedProvider && providerModels(options, requestedProvider).length > 0
+    ? requestedProvider
+    : options.defaultProvider
   const models = providerModels(options, provider)
+  const requestedModel = selection.model?.trim()
   return {
     provider,
-    model: selection.model?.trim() || models[0] || options.defaultModel,
+    model: requestedModel && models.includes(requestedModel)
+      ? requestedModel
+      : models[0] || options.defaultModel,
   }
 }
 

@@ -12,6 +12,7 @@ import {
   createModelAdapter,
   createNodeWorkspaceAdapter,
   extractAttachmentText,
+  type McpResource,
   type ModelAdapter,
   type RuntimeMessage,
   type ThinkingRuntimeOptions,
@@ -19,6 +20,9 @@ import {
 } from '@local/claude-code-agent-runtime/node'
 import { resolveModelOptions } from './modelOptions.js'
 
+type AgentSkillProvider = ReturnType<typeof createFileSystemSkillProvider>
+type SkillDefinition = Awaited<ReturnType<AgentSkillProvider['listSkills']>>[number]
+type LoadedSkill = NonNullable<Awaited<ReturnType<AgentSkillProvider['loadSkill']>>>
 type ModelRequest = Parameters<ModelAdapter['stream']>[0]
 type ModelStreamEvent = ModelAdapter['stream'] extends (request: never) => AsyncIterable<infer Event>
   ? Event
@@ -30,6 +34,8 @@ const DEFAULT_MAX_ATTACHMENT_EXTRACT_BYTES = 50 * 1024 * 1024
 const DEFAULT_MAX_INSTRUCTION_CHARS = 100_000
 const DEFAULT_TIMEOUT_MS = 60_000
 const MAX_REDIRECTS = 10
+const LOCODE_SKILLS_MCP_SERVER = 'locode-skills'
+const SKILL_RESOURCE_PREFIX = 'skill://'
 const loadedEnvFile = await loadEnvLocal(process.cwd())
 const locodeWwwRoot = resolveLocodeWwwRoot(process.cwd())
 const agentSkillDirs = resolveAgentSkillDirs()
@@ -215,18 +221,9 @@ app.post('/api/agent/webfetch/apply', async context => {
 
 app.post('/api/agent/attachments/extract-text', extractAttachmentResponse)
 
-app.get('/api/agent/mcp/resources', context => {
-  return context.json({ resources: [] })
-})
+app.get('/api/agent/mcp/resources', listAgentMcpResourcesResponse)
 
-app.post('/api/agent/mcp/resource', async context => {
-  const body = await context.req.json<{ uri?: string }>()
-  return context.json({
-    uri: body.uri,
-    resource: undefined,
-    error: 'No MCP resource backend is configured for web-api.',
-  }, 404)
-})
+app.post('/api/agent/mcp/resource', readAgentMcpResourceResponse)
 
 app.get('/api/agent/mcp/skills', listAgentSkillsResponse)
 
@@ -318,9 +315,59 @@ async function listAgentSkillsResponse(context: Context) {
   try {
     const cwd = context.req.query('cwd') || agentSkillWorkspace.cwd()
     const skills = await agentSkillProvider.listSkills({ cwd, workspace: agentSkillWorkspace })
-    return context.json({ skills })
+    return context.json({ skills: skills.map(sanitizeSkillDefinition) })
   } catch (error) {
     return context.json({ skills: [], error: errorToMessage(error) }, 500)
+  }
+}
+
+async function listAgentMcpResourcesResponse(context: Context) {
+  const server = context.req.query('server')?.trim()
+  if (server && server !== LOCODE_SKILLS_MCP_SERVER) return context.json({ resources: [] })
+  try {
+    return context.json({ resources: await listSkillReferenceResources() })
+  } catch (error) {
+    return context.json({ resources: [], error: errorToMessage(error) }, 500)
+  }
+}
+
+async function readAgentMcpResourceResponse(context: Context) {
+  const body = await context.req.json<{ uri?: string; server?: string }>()
+  if (body.server && body.server !== LOCODE_SKILLS_MCP_SERVER) {
+    return context.json({
+      uri: body.uri,
+      resource: undefined,
+      error: `Unsupported MCP server: ${body.server}`,
+    }, 404)
+  }
+  const resource = parseSkillResourceUri(body.uri)
+  if (!resource) {
+    return context.json({
+      uri: body.uri,
+      resource: undefined,
+      error: 'Invalid skill resource URI.',
+    }, 400)
+  }
+  try {
+    const resolved = await resolveSkillResourcePath(resource)
+    if (!resolved) {
+      return context.json({
+        uri: body.uri,
+        resource: undefined,
+        error: 'Skill resource not found.',
+      }, 404)
+    }
+    const source = await agentSkillWorkspace.readTextWithMetadata(resolved.filePath)
+    if (!source.exists) {
+      return context.json({
+        uri: body.uri,
+        resource: undefined,
+        error: 'Skill resource not found.',
+      }, 404)
+    }
+    return context.json({ uri: body.uri, resource: source.content })
+  } catch (error) {
+    return context.json({ uri: body.uri, resource: undefined, error: errorToMessage(error) }, 500)
   }
 }
 
@@ -359,7 +406,7 @@ async function loadAgentSkillResponse(context: Context) {
         error: 'Skill not found.',
       }, 404)
     }
-    return context.json({ name: body.name, skill })
+    return context.json({ name: body.name, skill: sanitizeLoadedSkill(skill) })
   } catch (error) {
     return context.json({ name: body.name, skill: undefined, error: errorToMessage(error) }, 500)
   }
@@ -390,6 +437,193 @@ async function listAgentInstructionsResponse(context: Context) {
     })
   }
   return context.json({ instructions })
+}
+
+async function listSkillReferenceResources(): Promise<McpResource[]> {
+  const skills = await agentSkillProvider.listSkills({
+    cwd: agentSkillWorkspace.cwd(),
+    workspace: agentSkillWorkspace,
+  })
+  const resources: McpResource[] = []
+  for (const skill of skills) {
+    if (!skill.skillRoot) continue
+    const files = await agentSkillWorkspace.glob('references/**/*', { cwd: skill.skillRoot })
+    for (const file of files.sort((a, b) => a.localeCompare(b))) {
+      const filePath = resolve(skill.skillRoot, file)
+      const stat = await agentSkillWorkspace.stat(filePath)
+      if (!stat.exists || !stat.isFile) continue
+      resources.push({
+        uri: skillResourceUri(skill.name, file),
+        name: `${skill.name}/${file}`,
+        description: `Skill ${skill.name} reference: ${file}`,
+        mimeType: mimeTypeForSkillResource(file),
+        server: LOCODE_SKILLS_MCP_SERVER,
+      })
+    }
+  }
+  return resources
+}
+
+async function resolveSkillResourcePath(resource: {
+  skillName: string
+  relativePath: string
+}): Promise<{ filePath: string; skill: SkillDefinition } | undefined> {
+  const skills = await agentSkillProvider.listSkills({
+    cwd: agentSkillWorkspace.cwd(),
+    workspace: agentSkillWorkspace,
+  })
+  const skill = skills.find(item => item.name === resource.skillName)
+  if (!skill?.skillRoot) return undefined
+  const filePath = resolve(skill.skillRoot, resource.relativePath)
+  if (!isInsideOrSame(skill.skillRoot, filePath)) return undefined
+  const stat = await agentSkillWorkspace.stat(filePath)
+  if (!stat.exists || !stat.isFile) return undefined
+  return { filePath, skill }
+}
+
+function sanitizeSkillDefinition(skill: SkillDefinition): SkillDefinition {
+  return {
+    ...skill,
+    skillRoot: skillRootResourceUri(skill.name),
+    loadedFrom: resourceUriForSkillPath(skill, skill.loadedFrom) ?? skill.loadedFrom,
+    tools: skill.tools?.map(tool => ({
+      ...tool,
+      source: resourceUriForSkillPath(skill, tool.source) ?? tool.source,
+    })),
+    metadata: sanitizeSkillMetadata(skill),
+  }
+}
+
+function sanitizeLoadedSkill(skill: LoadedSkill): LoadedSkill {
+  const definition = sanitizeSkillDefinition(skill)
+  return {
+    ...skill,
+    ...definition,
+    content: sanitizeLoadedSkillContent(skill),
+    files: skill.files?.map(file => ({
+      ...file,
+      path: resourceUriForSkillPath(skill, file.path) ?? file.path,
+      uri: resourceUriForSkillPath(skill, file.uri) ?? file.uri,
+    })),
+  }
+}
+
+function sanitizeSkillMetadata(skill: SkillDefinition): Record<string, unknown> | undefined {
+  if (!skill.metadata) return undefined
+  const metadata: Record<string, unknown> = { ...skill.metadata }
+  const originalPath = stringValue(metadata.path)
+  const pathUri = resourceUriForSkillPath(skill, originalPath)
+  if (pathUri) metadata.path = pathUri
+  if ('sourceRoot' in metadata) metadata.sourceRoot = skillRootResourceUri(skill.name)
+  const relativePath = originalPath ? relativeSkillResourcePath(skill, originalPath) : undefined
+  if (relativePath) metadata.relativePath = relativePath
+  return metadata
+}
+
+function sanitizeLoadedSkillContent(skill: LoadedSkill): string {
+  const content = replaceLocalSkillPaths(
+    skill.content.replace(/^Base directory for this skill: .+\n\n/, ''),
+    skill,
+  )
+  return [
+    `Base directory for this skill: ${skillRootResourceUri(skill.name)}`,
+    'Sidecar skill files are exposed as MCP resources, not files in `/workspace`.',
+    `Read bundled references with ReadMcpResource using ${skillResourceUri(skill.name, 'references/...')}.`,
+    `If using Read as a compatibility fallback, pass a ${SKILL_RESOURCE_PREFIX}<skill>/<path> URI and never use a local filesystem path.`,
+    '',
+    content,
+  ].join('\n')
+}
+
+function replaceLocalSkillPaths(content: string, skill: SkillDefinition): string {
+  if (!skill.skillRoot) return content
+  let out = content
+  const localRoots = [
+    skill.skillRoot,
+    toPosixPath(skill.skillRoot),
+  ].filter(Boolean)
+  for (const localRoot of Array.from(new Set(localRoots))) {
+    out = out.split(localRoot).join(skillResourceBaseUri(skill.name))
+  }
+  return out
+}
+
+function resourceUriForSkillPath(skill: SkillDefinition, value: string | undefined): string | undefined {
+  if (!value) return undefined
+  if (value.startsWith(SKILL_RESOURCE_PREFIX)) return value
+  const relativePath = relativeSkillResourcePath(skill, value)
+  return relativePath === undefined ? undefined : skillResourceUri(skill.name, relativePath)
+}
+
+function relativeSkillResourcePath(skill: SkillDefinition, value: string): string | undefined {
+  if (!skill.skillRoot) return undefined
+  const resolved = resolve(value)
+  if (!isInsideOrSame(skill.skillRoot, resolved)) return undefined
+  const rel = toPosixPath(relative(skill.skillRoot, resolved))
+  return rel || ''
+}
+
+function parseSkillResourceUri(uri: string | undefined): {
+  skillName: string
+  relativePath: string
+} | undefined {
+  if (!uri?.startsWith(SKILL_RESOURCE_PREFIX)) return undefined
+  const rest = uri.slice(SKILL_RESOURCE_PREFIX.length)
+  const slashIndex = rest.indexOf('/')
+  if (slashIndex <= 0) return undefined
+  const skillName = safeDecodeURIComponent(rest.slice(0, slashIndex))?.trim()
+  const decodedPath = safeDecodeURIComponent(rest.slice(slashIndex + 1))
+  const relativePath = decodedPath ? normalizeSkillResourcePath(decodedPath) : undefined
+  if (!skillName || !relativePath) return undefined
+  return { skillName, relativePath }
+}
+
+function safeDecodeURIComponent(value: string): string | undefined {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return undefined
+  }
+}
+
+function normalizeSkillResourcePath(input: string): string | undefined {
+  const normalized = toPosixPath(input).replace(/^\/+/, '')
+  if (!normalized || normalized.includes('\0') || /^[A-Za-z]:/.test(normalized)) return undefined
+  const parts = normalized.split('/')
+  if (parts.some(part => !part || part === '.' || part === '..')) return undefined
+  return parts.join('/')
+}
+
+function skillResourceUri(skillName: string, relativePath: string): string {
+  const normalized = normalizeSkillResourcePath(relativePath) ?? ''
+  return normalized
+    ? `${skillResourceBaseUri(skillName)}/${normalized}`
+    : skillRootResourceUri(skillName)
+}
+
+function skillResourceBaseUri(skillName: string): string {
+  return `${SKILL_RESOURCE_PREFIX}${encodeURIComponent(skillName)}`
+}
+
+function skillRootResourceUri(skillName: string): string {
+  return `${skillResourceBaseUri(skillName)}/`
+}
+
+function mimeTypeForSkillResource(path: string): string {
+  const normalized = path.toLowerCase()
+  if (normalized.endsWith('.md')) return 'text/markdown'
+  if (normalized.endsWith('.json')) return 'application/json'
+  if (normalized.endsWith('.txt')) return 'text/plain'
+  return 'text/plain'
+}
+
+function isInsideOrSame(root: string, candidate: string): boolean {
+  const rel = relative(resolve(root), resolve(candidate))
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
+}
+
+function stringValue(value: unknown): string | undefined {
+  return typeof value === 'string' && value ? value : undefined
 }
 
 function resolveModelConfig(providerArg: string | undefined, modelArg: string | undefined) {
