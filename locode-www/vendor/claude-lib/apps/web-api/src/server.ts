@@ -18,6 +18,10 @@ import {
   type WebFetchResult,
 } from '@local/claude-code-agent-runtime/node'
 import { resolveModelOptions } from './modelOptions.js'
+import {
+  buildSessionTitleMessages,
+  sanitizeGeneratedSessionTitle,
+} from './sessionTitle.js'
 import { createWebSkillRegistry } from './webSkillRegistry.js'
 
 type AgentSkillProvider = ReturnType<typeof createFileSystemSkillProvider>
@@ -226,6 +230,8 @@ app.get('/api/agent/model/options', context => {
 
 app.post('/api/agent/model/stream', streamModelResponse)
 
+app.post('/api/agent/session/title', generateAgentSessionTitleResponse)
+
 app.post('/api/agent/webfetch/fetch', async context => {
   const body = await context.req.json<{ url?: string }>()
   if (!body.url) return context.json({ error: 'url is required' }, 400)
@@ -318,6 +324,54 @@ async function streamModelResponse(context: Context) {
       'cache-control': 'no-store',
     },
   })
+}
+
+async function generateAgentSessionTitleResponse(context: Context) {
+  const body = await context.req.json<{
+    prompt?: string
+    provider?: string
+    model?: string
+  }>()
+  const prompt = body.prompt?.replace(/\s+/g, ' ').trim()
+  if (!prompt) return context.json({ title: '' })
+
+  try {
+    const title = await generateAgentSessionTitle({
+      prompt,
+      provider: body.provider,
+      model: body.model,
+    })
+    return context.json({ title })
+  } catch (error) {
+    return context.json({ title: '', error: errorToMessage(error) }, 500)
+  }
+}
+
+async function generateAgentSessionTitle(input: {
+  prompt: string
+  provider?: string
+  model?: string
+}): Promise<string> {
+  const config = resolveModelConfig(input.provider, input.model)
+  const adapter = createModelAdapter(config)
+  let text = ''
+  for await (const event of adapter.stream({
+    model: input.model ?? config.model,
+    system: 'You generate concise chat session titles. Return only the title text.',
+    messages: buildSessionTitleMessages(input.prompt),
+    tools: [],
+    thinking: { mode: 'none', enabled: false, type: 'disabled' },
+    metadata: {
+      querySource: 'agent_session_title',
+      provider: config.provider,
+    },
+  })) {
+    if (event.type === 'text_delta') text += event.text
+    if (event.type === 'error') {
+      throw event.error instanceof Error ? event.error : new Error(String(event.error))
+    }
+  }
+  return sanitizeGeneratedSessionTitle(text)
 }
 
 async function extractAttachmentResponse(context: Context) {

@@ -63,6 +63,9 @@ import type { CreateLocodeAgentPluginOptions } from './plugin.js'
 
 const DEFAULT_MODEL_OPTIONS = normalizeModelOptions({})
 const TITLE_METADATA_KEY = 'locodeAgentTitle'
+const TITLE_SOURCE_METADATA_KEY = 'locodeAgentTitleSource'
+const TITLE_PROMPT_HASH_METADATA_KEY = 'locodeAgentTitlePromptHash'
+const SESSION_TITLE_ENDPOINT = '/api/agent/session/title'
 const DEFAULT_THINKING_EFFORT = 'medium'
 const AGENT_PREFERENCES_NAMESPACE = 'ai-agents'
 const AGENT_RUNTIME_PREFERENCES_KEY = 'runtime-preferences'
@@ -77,6 +80,16 @@ function debugAgentPreferences(message: string, details: Record<string, unknown>
 function warnAgentPreferences(message: string, details: Record<string, unknown>): void {
   if (typeof console === 'undefined') return
   console.warn(`[LocodeAgentPreferences] ${message}`, details)
+}
+
+function debugAgentTitle(message: string, details: Record<string, unknown>): void {
+  if (typeof console === 'undefined' || !isLocodePersistenceDebugEnabled()) return
+  console.info(`[LocodeAgentTitle] ${message}`, details)
+}
+
+function warnAgentTitle(message: string, details: Record<string, unknown>): void {
+  if (typeof console === 'undefined') return
+  console.warn(`[LocodeAgentTitle] ${message}`, details)
 }
 
 function isLocodePersistenceDebugEnabled(): boolean {
@@ -116,6 +129,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   const allowedPermissionScopesRef = useRef<Set<LocodePermissionScope>>(new Set())
   const hostRef = useRef<LocodeRuntimeHost | undefined>(undefined)
   const stopRequestedRef = useRef(false)
+  const runActiveStartedAtRef = useRef<number | undefined>(undefined)
+  const runElapsedOffsetMsRef = useRef(0)
   const [host, setHost] = useState<LocodeRuntimeHost>()
   const [hostStatus, setHostStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [modelOptions, setModelOptions] = useState<ModelOptions>(DEFAULT_MODEL_OPTIONS)
@@ -334,6 +349,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     setHost(undefined)
     setPendingPermission(undefined)
     setRunning(false)
+    clearRunTimer()
     void createLocodeRuntimeHost({
       projectId,
       workspace,
@@ -479,6 +495,90 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           error,
         })
       })
+  }
+
+  function startRunTimer() {
+    const now = Date.now()
+    runActiveStartedAtRef.current = now
+    runElapsedOffsetMsRef.current = 0
+    setRunStartedAt(now)
+    setRunElapsedOffsetMs(0)
+  }
+
+  function pauseRunTimer() {
+    const activeStartedAt = runActiveStartedAtRef.current
+    if (activeStartedAt === undefined) return
+    const elapsedMs = runElapsedOffsetMsRef.current + Math.max(0, Date.now() - activeStartedAt)
+    runActiveStartedAtRef.current = undefined
+    runElapsedOffsetMsRef.current = elapsedMs
+    setRunElapsedOffsetMs(elapsedMs)
+    setRunStartedAt(undefined)
+  }
+
+  function resumeRunTimer() {
+    if (runActiveStartedAtRef.current !== undefined) return
+    const now = Date.now()
+    runActiveStartedAtRef.current = now
+    setRunElapsedOffsetMs(runElapsedOffsetMsRef.current)
+    setRunStartedAt(now)
+  }
+
+  function clearRunTimer() {
+    runActiveStartedAtRef.current = undefined
+    runElapsedOffsetMsRef.current = 0
+    setRunStartedAt(undefined)
+    setRunElapsedOffsetMs(0)
+  }
+
+  async function maybeGenerateSessionTitle(
+    nextHost: LocodeRuntimeHost,
+    userPrompt: string,
+    selection: ModelSelection,
+  ) {
+    const sessionId = nextHost.session.id
+    const promptHash = hashSessionTitlePrompt(userPrompt)
+    try {
+      const record = await nextHost.db.sessions.get(sessionId)
+      if (!record || !canRequestAutoSessionTitle(record, promptHash)) return
+      debugAgentTitle('request title', {
+        projectId: nextHost.projectId,
+        sessionId,
+        provider: selection.provider,
+        model: selection.model,
+      })
+      const title = await requestGeneratedSessionTitle({
+        prompt: userPrompt,
+        provider: selection.provider,
+        model: selection.model,
+      })
+      if (!title) return
+      const latest = await nextHost.db.sessions.get(sessionId)
+      if (!latest || !canApplyAutoSessionTitle(latest, promptHash)) return
+      await nextHost.db.sessions.update(sessionId, {
+        updatedAt: new Date().toISOString(),
+        metadata: {
+          ...(latest.metadata ?? {}),
+          [TITLE_METADATA_KEY]: title,
+          [TITLE_SOURCE_METADATA_KEY]: 'auto',
+          [TITLE_PROMPT_HASH_METADATA_KEY]: promptHash,
+        },
+      })
+      const currentHost = hostRef.current
+      if (currentHost?.projectId === nextHost.projectId) {
+        await refreshSessions(currentHost)
+      }
+      debugAgentTitle('title applied', {
+        projectId: nextHost.projectId,
+        sessionId,
+        title,
+      })
+    } catch (error) {
+      warnAgentTitle('title generation failed', {
+        projectId: nextHost.projectId,
+        sessionId,
+        error,
+      })
+    }
   }
 
   async function handleWebUiEvent(event: WebUiEvent) {
@@ -633,9 +733,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     setAttachments([])
     setTimelineItems((current) => appendUserTimelineItem(current, text, inputAttachments))
     setRunning(true)
-    setRunStartedAt(Date.now())
-    setRunElapsedOffsetMs(0)
+    startRunTimer()
     stopRequestedRef.current = false
+    void maybeGenerateSessionTitle(nextHost, text, modelSelection)
     try {
       const inputText = buildLocodePrompt(text, optionsRef.current, pluginContextRef.current)
       const input =
@@ -644,8 +744,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           : { text: inputText, metadata: { source: 'locode' } }
       for await (const event of nextHost.session.send(input)) {
         addRuntimeEvent(event)
-        if (event.type === 'permission_request') setRunStartedAt(undefined)
-        if (event.type === 'permission_resolved') setRunStartedAt(Date.now())
+        if (event.type === 'permission_request') pauseRunTimer()
+        if (event.type === 'permission_resolved') resumeRunTimer()
         if (isWorkspaceChangeEvent(event)) {
           await refreshWorkspaceFiles(nextHost)
           optionsRef.current.refreshWorkspace?.()
@@ -659,7 +759,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       }
     } finally {
       setRunning(false)
-      setRunStartedAt(undefined)
+      clearRunTimer()
       stopRequestedRef.current = false
       await refreshAttachmentHistory(nextHost)
       await refreshSessions(nextHost)
@@ -702,7 +802,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         : current,
     )
     setPendingPermission(undefined)
-    setRunStartedAt(Date.now())
+    resumeRunTimer()
   }
 
   function stopCurrentRun() {
@@ -717,6 +817,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     setTimelineItems([])
     setRawEvents([])
     setPendingPermission(undefined)
+    clearRunTimer()
   }
 
   async function renameSession(sessionId: string, title: string) {
@@ -730,6 +831,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       metadata: {
         ...(record.metadata ?? {}),
         [TITLE_METADATA_KEY]: nextTitle,
+        [TITLE_SOURCE_METADATA_KEY]: 'manual',
       },
     })
     await refreshSessions(nextHost)
@@ -759,6 +861,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     setTimelineItems([])
     setRawEvents([])
     setPendingPermission(undefined)
+    clearRunTimer()
     await refreshSessions(nextHost)
   }
 
@@ -1000,8 +1103,7 @@ function titleFromSessionId(sessionId: string, sessions: ChatSessionSummary[]): 
 
 function titleFromSessionRecord(record: WebSessionRecord): string {
   const metadataTitle = record.metadata?.[TITLE_METADATA_KEY]
-  if (typeof metadataTitle === 'string') return trimTitle(metadataTitle)
-  return titleFromPrompt(record.firstPrompt) ?? titleFromPrompt(record.lastPrompt) ?? ''
+  return normalizeStoredSessionTitle(metadataTitle)
 }
 
 function trimTitle(value: string): string {
@@ -1009,20 +1111,70 @@ function trimTitle(value: string): string {
   return normalized.length > 42 ? `${normalized.slice(0, 39)}...` : normalized
 }
 
-function titleFromPrompt(value: string | undefined): string | undefined {
-  if (!value) return undefined
+function normalizeStoredSessionTitle(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  if (/^\s*<locode-context>/i.test(value) || /^session[_-]/i.test(value.trim())) return ''
   const withoutLocodeContext = value.replace(/<locode-context>[\s\S]*?<\/locode-context>/g, '')
-  const firstLine = withoutLocodeContext
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .find(Boolean)
-  if (!firstLine) return undefined
-  const firstSentence = firstLine.split(/[。！？.!?；;]/)[0]?.trim() || firstLine
-  const summarized = firstSentence.replace(
-    /^(请|帮我|帮忙|我想|我要|我需要|需要|创建|生成|实现|做一个|做个|搭建|设计)\s*/u,
-    '',
-  )
-  return trimTitle(summarized || firstSentence)
+  return trimTitle(withoutLocodeContext)
+}
+
+function canRequestAutoSessionTitle(record: WebSessionRecord, promptHash: string): boolean {
+  if (sessionTitleSource(record) === 'manual') return false
+  if (normalizeStoredSessionTitle(record.metadata?.[TITLE_METADATA_KEY])) return false
+  if (record.metadata?.[TITLE_PROMPT_HASH_METADATA_KEY] === promptHash) return false
+  return !record.firstPrompt && record.messageCount === 0 && record.messages.length === 0
+}
+
+function canApplyAutoSessionTitle(record: WebSessionRecord, promptHash: string): boolean {
+  if (sessionTitleSource(record) === 'manual') return false
+  if (normalizeStoredSessionTitle(record.metadata?.[TITLE_METADATA_KEY])) return false
+  const firstPromptHash = record.firstPrompt
+    ? hashSessionTitlePrompt(stripLocodeContext(record.firstPrompt))
+    : undefined
+  return !firstPromptHash || firstPromptHash === promptHash
+}
+
+function sessionTitleSource(record: WebSessionRecord): 'auto' | 'manual' | undefined {
+  const value = record.metadata?.[TITLE_SOURCE_METADATA_KEY]
+  return value === 'auto' || value === 'manual' ? value : undefined
+}
+
+async function requestGeneratedSessionTitle(input: {
+  prompt: string
+  provider?: string
+  model?: string
+}): Promise<string> {
+  const response = await fetch(SESSION_TITLE_ENDPOINT, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+  const payload = (await response.json().catch(() => ({}))) as {
+    title?: unknown
+    error?: unknown
+  }
+  if (!response.ok) {
+    throw new Error(
+      typeof payload.error === 'string'
+        ? payload.error
+        : `Session title request failed: ${response.status}`,
+    )
+  }
+  return normalizeStoredSessionTitle(payload.title)
+}
+
+function hashSessionTitlePrompt(value: string): string {
+  const normalized = stripLocodeContext(value).replace(/\s+/g, ' ').trim()
+  let hash = 0x811c9dc5
+  for (let index = 0; index < normalized.length; index += 1) {
+    hash ^= normalized.charCodeAt(index)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return (hash >>> 0).toString(36)
+}
+
+function stripLocodeContext(value: string): string {
+  return value.replace(/<locode-context>[\s\S]*?<\/locode-context>/g, '').trim()
 }
 
 function appendLocalSystemMessageToState(
