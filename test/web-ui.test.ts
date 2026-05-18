@@ -268,6 +268,44 @@ describe('web-ui chat timeline', () => {
     expect(timeline).not.toContain('Allow all')
   })
 
+  it('labels write and delete allow-all permissions separately', () => {
+    const renderPermission = (toolName: 'Write' | 'Delete') => {
+      const items = [{
+        type: 'permission',
+        id: `permission_${toolName}`,
+        requestId: `permission_${toolName}`,
+        toolName,
+        input: { filePath: '/workspace/example.txt' },
+        message: `${toolName} file?`,
+        status: 'pending',
+        createdAt: 1700000000000,
+        updatedAt: 1700000000000,
+      }] satisfies TimelineItem[]
+      const pendingPermission = {
+        type: 'permission_request',
+        requestId: `permission_${toolName}`,
+        toolName,
+        input: { filePath: '/workspace/example.txt' },
+        message: `${toolName} file?`,
+      } satisfies PermissionRequestEvent
+      return renderToString(React.createElement(ChatTimeline, {
+        items,
+        running: false,
+        pendingPermission,
+        onResolvePermission: vi.fn(),
+        onOpenFile: vi.fn(),
+      }))
+    }
+
+    const writeTimeline = renderPermission('Write')
+    expect(writeTimeline).toContain('Allow all creates/edits')
+    expect(writeTimeline).not.toContain('Allow all deletes')
+
+    const deleteTimeline = renderPermission('Delete')
+    expect(deleteTimeline).toContain('Allow all deletes')
+    expect(deleteTimeline).not.toContain('Allow all creates/edits')
+  })
+
   it('hides the running timer while a permission request is waiting', () => {
     const input = {
       questions: [{

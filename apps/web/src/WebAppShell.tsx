@@ -107,6 +107,7 @@ import {
   importSkillZipFiles,
   type SkillZipBatchImportResult,
 } from './app/skillImports.js'
+import { permissionScopeForTool, shouldAutoAllowPermission } from './app/permissions.js'
 
 interface EditorBuffer {
   content: string
@@ -216,7 +217,7 @@ export function WebAppShell() {
   const folderInputRef = useRef<HTMLInputElement | null>(null)
   const skillZipInputRef = useRef<HTMLInputElement | null>(null)
   const layoutRef = useRef<HTMLElement | null>(null)
-  const allowAllPermissionsRef = useRef(false)
+  const allowedPermissionScopesRef = useRef<Set<string>>(new Set())
   const stopRequestedRef = useRef(false)
   const sessionTargetRef = useRef<{ sessionId?: string; resume: boolean }>({ resume: true })
   const runStartedAtRef = useRef<number | undefined>(undefined)
@@ -437,7 +438,7 @@ export function WebAppShell() {
       resume: sessionTarget.resume,
       subagentsEnabled,
       thinking: resolveThinkingOptions(thinkingEnabled, thinkingEffort),
-      allowAllPermissions: () => allowAllPermissionsRef.current,
+      allowAllPermissions: request => shouldAutoAllowPermission(allowedPermissionScopesRef.current, request),
     }).then(async nextHost => {
       if (disposed) {
         await nextHost.session.dispose()
@@ -1022,7 +1023,7 @@ export function WebAppShell() {
     setAtMatch(undefined)
     setCommandMatch(undefined)
     setAttachmentHistory([])
-    allowAllPermissionsRef.current = false
+    allowedPermissionScopesRef.current.clear()
     useAppStore.getState().clearConversation()
     setHost(undefined)
     setHostStatus('loading')
@@ -1121,7 +1122,7 @@ export function WebAppShell() {
       setAttachmentHistory([])
       setAtMatch(undefined)
       setCommandMatch(undefined)
-      allowAllPermissionsRef.current = false
+      allowedPermissionScopesRef.current.clear()
       useAppStore.getState().clearConversation()
       setHost(undefined)
       setHostStatus('loading')
@@ -1359,7 +1360,9 @@ export function WebAppShell() {
 
   async function resolvePermission(decision: PermissionDecision, options: { allowAll?: boolean } = {}) {
     if (!host || !pendingPermission) return
-    if (options.allowAll && decision.behavior === 'allow') allowAllPermissionsRef.current = true
+    if (options.allowAll && decision.behavior === 'allow') {
+      allowedPermissionScopesRef.current.add(permissionScopeForTool(pendingPermission.toolName))
+    }
     await host.session.resolvePermission(pendingPermission.requestId, decision)
     resumeRunTimer()
     useAppStore.getState().clearPermission(decision)

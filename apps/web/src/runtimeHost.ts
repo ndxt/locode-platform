@@ -5,6 +5,7 @@ import {
   type ClaudeCodeAgentSession,
   type PermissionAdapter,
   type RuntimeAttachment,
+  type ToolPermissionRequest,
   type ThinkingRuntimeOptions,
 } from '@local/claude-code-agent-runtime/browser'
 import {
@@ -41,7 +42,7 @@ export interface RuntimeHostOptions {
   resume?: boolean
   subagentsEnabled?: boolean
   thinking?: ThinkingRuntimeOptions
-  allowAllPermissions?: () => boolean
+  allowAllPermissions?: (request: ToolPermissionRequest) => boolean
 }
 
 export async function createRuntimeHost(options: RuntimeHostOptions = {}): Promise<RuntimeHost> {
@@ -50,7 +51,7 @@ export async function createRuntimeHost(options: RuntimeHostOptions = {}): Promi
   const storage = createIndexedDbStorageAdapter({ db })
   const permissionAdapter: PermissionAdapter = {
     async decide(request) {
-      if (request.toolName !== ASK_USER_QUESTION_TOOL_NAME && options.allowAllPermissions?.()) {
+      if (request.toolName !== ASK_USER_QUESTION_TOOL_NAME && options.allowAllPermissions?.(request)) {
         return { behavior: 'allow' }
       }
       return {

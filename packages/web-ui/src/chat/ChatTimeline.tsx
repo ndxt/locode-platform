@@ -650,7 +650,7 @@ function PermissionPanel({
                   </summary>
                   <div className="permission-allow-options">
                     <button onClick={() => onResolvePermission({ behavior: 'allow' }, { allowAll: true })}>
-                      Allow all
+                      {allowAllLabel(item.toolName)}
                     </button>
                   </div>
                 </details>
@@ -680,6 +680,14 @@ function PermissionPanel({
       )}
     </details>
   )
+}
+
+function allowAllLabel(toolName: string): string {
+  if (toolName === 'Delete') return 'Allow all deletes'
+  if (toolName === 'Write' || toolName === 'Edit' || toolName === 'CreateDirectory') {
+    return 'Allow all creates/edits'
+  }
+  return `Allow all ${toolName}`
 }
 
 function ContextUsageBar({ item }: { item: Extract<TimelineItem, { type: 'context' }> }) {
