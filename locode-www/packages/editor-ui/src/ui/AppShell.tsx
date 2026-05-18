@@ -3008,19 +3008,6 @@ export function AppShell({
               )}
             </div>
 
-            {showAssistantPanel && activeAuxiliaryPanel ? (
-              <div
-                style={{ width: assistantPanelSize }}
-                className="relative shrink-0 flex flex-col h-full border-r border-border-ide"
-              >
-                <div
-                  className="absolute left-0 top-0 bottom-0 w-1 -ml-[2px] cursor-col-resize hover:bg-primary z-20 transition-colors"
-                  onMouseDown={(e) => startAuxiliaryPanelResize(e, 'horizontal', true)}
-                />
-                {activeAuxiliaryPanel.render(resolvedPluginContext)}
-              </div>
-            ) : null}
-
             {showInspector && hasVisibleInspectorTabs && (
               <div
                 style={{ width: inspectorSize }}
@@ -3046,6 +3033,19 @@ export function AppShell({
                 />
               </div>
             )}
+
+            {showAssistantPanel && activeAuxiliaryPanel ? (
+              <div
+                style={{ width: assistantPanelSize }}
+                className="relative shrink-0 flex flex-col h-full border-l border-border-ide"
+              >
+                <div
+                  className="absolute left-0 top-0 bottom-0 w-1 -ml-[2px] cursor-col-resize hover:bg-primary z-20 transition-colors"
+                  onMouseDown={(e) => startAuxiliaryPanelResize(e, 'horizontal', true)}
+                />
+                {activeAuxiliaryPanel.render(resolvedPluginContext)}
+              </div>
+            ) : null}
           </div>
         </div>
       </div>
