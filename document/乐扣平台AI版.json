@@ -612,7 +612,7 @@
         {
           "info": {
             "tableId": "kpEYZd8BQi2PgEgavBv2XA",
-            "tableName": "f_flow_variable_instance",
+            "tableName": "f_flow_variable",
             "tableLabelName": "流程变量实例"
           },
           "extends": {
@@ -1186,8 +1186,8 @@
         },
         {
           "info": {
-            "relationsName": "f_flow_variable_instance - f_flow_instance",
-            "parentTable": "f_flow_variable_instance",
+            "relationsName": "f_flow_variable - f_flow_instance",
+            "parentTable": "f_flow_variable",
             "chileTable": "f_flow_instance",
             "relationsDesc": "",
             "referenceColumns": [
@@ -1214,10 +1214,10 @@
             },
             "properties": {
               "parentId": "kpEYZd8BQi2PgEgavBv2XA",
-              "parentTable": "f_flow_variable_instance",
+              "parentTable": "f_flow_variable",
               "chileId": "EUKRl2pRR-y92ItVtSwk1g",
               "chileTable": "f_flow_instance",
-              "relationsName": "f_flow_variable_instance - f_flow_instance",
+              "relationsName": "f_flow_variable - f_flow_instance",
               "relationsDesc": "",
               "referenceColumns": [
                 {
@@ -1234,7 +1234,7 @@
             "text": {
               "x": 478,
               "y": 916,
-              "value": "f_flow_variable_instance - f_flow_instance"
+              "value": "f_flow_variable - f_flow_instance"
             },
             "pointsList": [
               {
@@ -8944,7 +8944,7 @@
       "tableInfo": {
         "tableId": "kpEYZd8BQi2PgEgavBv2XA",
         "tableType": "T",
-        "tableName": "f_flow_variable_instance",
+        "tableName": "f_flow_variable",
         "tableLabelName": "流程变量实例"
       }
     },

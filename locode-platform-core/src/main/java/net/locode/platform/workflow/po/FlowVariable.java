@@ -14,7 +14,7 @@ import java.util.List;
 
 @Data
 @Entity
-@Table(name = "f_flow_variable_instance")
+@Table(name = "f_flow_variable")
 @Schema(title = "流程变量实例")
 public class FlowVariable {
 
