@@ -3,7 +3,6 @@ package net.locode.platform.dde.engine.bizopt.file;
 import com.alibaba.fastjson2.annotation.JSONField;
 import lombok.Getter;
 import net.locode.platform.framework.common.ResponseData;
-import net.locode.platform.framework.common.ResponseSingleData;
 
 /**
  * 文件检查结果，统一封装 fileSize / xmlSchema / imageSize / txtTemplate / readability 各类检查的结构化输出
@@ -55,18 +54,11 @@ public class FileCheckResult {
      */
     @JSONField(serialize = false)
     public ResponseData toResponseData() {
-        if (passed) {
-            ResponseSingleData resp = new ResponseSingleData(message);
-            resp.setData(this);
-            return resp;
-        } else {
-            return ResponseData.makeErrorMessageWithData(
-                    this, ResponseData.ERROR_POSTCONDITION_FAILED, message);
-        }
+        return ResponseData.makeErrorMessageWithData(
+                this, passed ? ResponseData.RESULT_OK : ResponseData.ERROR_POSTCONDITION_FAILED, message);
     }
 
     // ---- 内部 detail 类 ----
-
     @Getter
     public static class FileSizeDetail {
         private final long fileSize;
