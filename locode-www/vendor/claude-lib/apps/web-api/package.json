@@ -14,10 +14,11 @@
     "build": "pnpm --filter @local/claude-code-agent-runtime build && tsc -p tsconfig.json",
     "check": "pnpm --filter @local/claude-code-agent-runtime build && tsc -p tsconfig.json --noEmit",
     "type-check": "pnpm run check",
-    "dev": "pnpm --filter @local/claude-code-agent-runtime build && tsx src/server.ts",
+    "dev": "pnpm --filter @local/claude-code-agent-runtime build && pnpm exec tsx src/server.ts",
     "start": "node dist/server.js"
   },
   "devDependencies": {
-    "@types/turndown": "^5.0.6"
+    "@types/turndown": "^5.0.6",
+    "tsx": "^4.21.0"
   }
 }
