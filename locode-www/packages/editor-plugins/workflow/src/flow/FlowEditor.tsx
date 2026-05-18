@@ -15,6 +15,7 @@ import {
 } from '../flow-document';
 import {
   clearFlowInspectorState,
+  getPublishedFlowDocument,
   publishFlowDocument,
   publishFlowSelection,
   setFlowInspectorState,
@@ -29,6 +30,7 @@ import {
 } from '../flow-host-adapter';
 import { useFlowHistory } from './useFlowHistory';
 import type { FlowCanvasEdge, FlowCanvasNode, FlowDocumentSchema } from '../types';
+import { loadFlowContextSnapshot } from './flow-context-data';
 import { FlowCanvas } from './FlowCanvas';
 import '../styles/flow.css';
 
@@ -50,6 +52,19 @@ function stripVolatileFlowFields(document: FlowDocumentSchema): FlowDocumentSche
     organizes: document.organizes ?? [],
     ...(document.viewport ? { viewport: document.viewport } : {}),
   };
+}
+
+function mergeFlowContext(
+  document: FlowDocumentSchema,
+  context: Pick<FlowDocumentSchema, 'variables' | 'stages' | 'roles' | 'organizes'>,
+): FlowDocumentSchema {
+  return stripVolatileFlowFields({
+    ...document,
+    variables: context.variables ?? [],
+    stages: context.stages ?? [],
+    roles: context.roles ?? [],
+    organizes: context.organizes ?? [],
+  });
 }
 
 export interface FlowEditorProps {
@@ -105,25 +120,35 @@ export function FlowEditor({
   const [nodes, setNodes] = useState(initialGraph.nodes);
   const [edges, setEdges] = useState(initialGraph.edges);
   const [selectedElement, setSelectedElement] = useState<FlowSelection>({ kind: 'document' });
+  const flowStoreKey = fileId ?? history.document.id;
   const nodesRef = useRef(nodes);
   const edgesRef = useRef(edges);
   const historyDocumentRef = useRef(history.document);
+  const historyDirtyRef = useRef(history.isDirty);
   const lastLocalDocumentRef = useRef<FlowDocumentSchema | null>(null);
   const currentFileIdRef = useRef(fileId ?? documentSchema?.id);
   const pluginContextRef = useRef(pluginContext);
-  const documentContextRef = useRef(documentContext);
+  const replaceRemoteSnapshotRef = useRef(history.replaceRemoteSnapshot);
+  const remoteContextRef = useRef<Pick<
+    FlowDocumentSchema,
+    'variables' | 'stages' | 'roles' | 'organizes'
+  > | null>(null);
 
   useEffect(() => {
     pluginContextRef.current = pluginContext;
   }, [pluginContext]);
 
   useEffect(() => {
-    documentContextRef.current = documentContext;
-  }, [documentContext]);
+    replaceRemoteSnapshotRef.current = history.replaceRemoteSnapshot;
+  }, [history.replaceRemoteSnapshot]);
 
   useEffect(() => {
     historyDocumentRef.current = history.document;
   }, [history.document]);
+
+  useEffect(() => {
+    historyDirtyRef.current = history.isDirty;
+  }, [history.isDirty]);
 
   useEffect(() => {
     nodesRef.current = nodes;
@@ -192,23 +217,56 @@ export function FlowEditor({
       nextEdges: FlowCanvasEdge[],
       nextAttrs: Record<string, unknown>,
       nextContext: FlowDocumentSchema = history.document,
-    ) =>
-      stripVolatileFlowFields(
+    ) => {
+      const publishedContext = getPublishedFlowDocument(flowStoreKey);
+      const contextSource = publishedContext ?? remoteContextRef.current ?? nextContext;
+      return stripVolatileFlowFields(
         flowGraphToDocument({
           id: fileId ?? history.document.id,
           name: fileName ?? history.document.name,
           attrs: nextAttrs,
           nodes: nextNodes,
           edges: nextEdges,
-          variables: nextContext.variables,
-          stages: nextContext.stages,
-          roles: nextContext.roles,
-          organizes: nextContext.organizes,
+          variables: contextSource.variables,
+          stages: contextSource.stages,
+          roles: contextSource.roles,
+          organizes: contextSource.organizes,
           ...(history.document.viewport ? { viewport: history.document.viewport } : {}),
         }),
-      ),
-    [fileId, fileName, history.document],
+      );
+    },
+    [fileId, fileName, flowStoreKey, history.document],
   );
+
+  useEffect(() => {
+    remoteContextRef.current = null;
+  }, [flowStoreKey]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!pluginContext?.commands?.execute) {
+      return undefined;
+    }
+
+    void loadFlowContextSnapshot(pluginContext)
+      .then((nextContext) => {
+        if (cancelled || !nextContext) {
+          return;
+        }
+        remoteContextRef.current = nextContext;
+        const nextDocument = mergeFlowContext(historyDocumentRef.current, nextContext);
+        if (!historyDirtyRef.current) {
+          lastLocalDocumentRef.current = nextDocument;
+          replaceRemoteSnapshotRef.current(nextDocument);
+        }
+        publishFlowDocument(flowStoreKey, nextDocument);
+      })
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [flowStoreKey, pluginContext]);
 
   const persistDocument = useCallback(
     (nextDocument: FlowDocumentSchema) => {
@@ -377,7 +435,6 @@ export function FlowEditor({
     selectedElement.kind === 'edge'
       ? edges.find((edge) => edge.id === selectedElement.id)
       : undefined;
-  const flowStoreKey = fileId ?? history.document.id;
   const [unitExpressionOptions, setUnitExpressionOptions] = useState<
     Array<{ value: string; label: string }>
   >([]);

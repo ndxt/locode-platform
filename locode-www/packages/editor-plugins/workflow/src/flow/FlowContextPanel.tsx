@@ -20,6 +20,11 @@ import {
 } from '../flow-store';
 import { useFlowHostAdapter } from '../hooks/useFlowHostAdapter';
 import type { FlowDocumentSchema, FlowOrganize, FlowRole, FlowStage, FlowVariable } from '../types';
+import {
+  invalidateFlowContextSnapshot,
+  loadFlowContextSnapshot,
+  type FlowContextSnapshot,
+} from './flow-context-data';
 
 type FlowContextKey = 'variables' | 'stages' | 'roles' | 'organizes';
 type FlowContextRow = FlowVariable | FlowStage | FlowRole | FlowOrganize;
@@ -230,6 +235,10 @@ function buildRequiredEmptyLabel(label: string): string {
   return `请选择${label}`;
 }
 
+function pickContextRows(snapshot: FlowContextSnapshot, key: FlowContextKey): FlowContextRow[] {
+  return snapshot[key].map((row) => ({ ...row })) as FlowContextRow[];
+}
+
 export function FlowContextPanel({ context }: { context: SidebarTabRenderContext }) {
   const fileId = context.file?.id;
   const document = usePublishedFlowDocument(fileId);
@@ -281,6 +290,19 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
 
   const canEdit = Boolean(moduleId) && canEditDocument;
 
+  const publishContextRows = useCallback(
+    (key: FlowContextKey, rows: FlowContextRow[]) => {
+      setLocalData((prev) => ({ ...prev, [key]: rows }));
+      if (fileId && document) {
+        publishFlowDocument(fileId, {
+          ...(getPublishedFlowDocument(fileId) ?? document),
+          [key]: rows,
+        } as FlowDocumentSchema);
+      }
+    },
+    [document, fileId],
+  );
+
   const loadSectionData = useCallback(
     async (key: FlowContextKey) => {
       if (!moduleId) {
@@ -303,18 +325,42 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
             rows = (await listOrganizes()) as FlowContextRow[];
             break;
         }
-        setLocalData((prev) => ({ ...prev, [key]: rows }));
-        if (fileId && document) {
-          publishFlowDocument(fileId, {
-            ...(getPublishedFlowDocument(fileId) ?? document),
-            [key]: rows,
-          } as FlowDocumentSchema);
-        }
+        publishContextRows(key, rows);
       } catch (error) {
         message.error(`加载${CONTEXT_SECTIONS.find((s) => s.key === key)?.title}失败`);
       }
     },
-    [moduleId, listVariables, listStages, listRoles, listOrganizes, fileId, document],
+    [moduleId, listVariables, listStages, listRoles, listOrganizes, publishContextRows],
+  );
+
+  const loadAllContextData = useCallback(
+    async (force = false) => {
+      if (!moduleId) {
+        return;
+      }
+      try {
+        const snapshot = await loadFlowContextSnapshot(pluginContext, { force });
+        if (!snapshot) {
+          return;
+        }
+        const nextData = {
+          variables: pickContextRows(snapshot, 'variables'),
+          stages: pickContextRows(snapshot, 'stages'),
+          roles: pickContextRows(snapshot, 'roles'),
+          organizes: pickContextRows(snapshot, 'organizes'),
+        };
+        setLocalData(nextData);
+        if (fileId && document) {
+          publishFlowDocument(fileId, {
+            ...(getPublishedFlowDocument(fileId) ?? document),
+            ...nextData,
+          } as FlowDocumentSchema);
+        }
+      } catch (error) {
+        message.error('加载流程上下文失败');
+      }
+    },
+    [document, fileId, moduleId, pluginContext],
   );
 
   useEffect(() => {
@@ -328,13 +374,8 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
     }
     loadedRef.current = true;
 
-    void Promise.all([
-      loadSectionData('variables'),
-      loadSectionData('stages'),
-      loadSectionData('roles'),
-      loadSectionData('organizes'),
-    ]);
-  }, [document, moduleId, loadSectionData, refreshKeys]);
+    void loadAllContextData();
+  }, [document, moduleId, loadAllContextData, refreshKeys]);
 
   useEffect(() => {
     if (!document || !moduleId) {
@@ -396,8 +437,9 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
           await Promise.all(rows.map((row) => updateOrganize(row as FlowOrganize)));
           break;
       }
+      invalidateFlowContextSnapshot(moduleId);
       message.success('保存成功');
-      setLocalData((prev) => ({ ...prev, [key]: rows }));
+      publishContextRows(key, rows);
     } catch (error) {
       message.error('保存失败');
     }
@@ -442,14 +484,9 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
           break;
       }
       message.success('删除成功');
+      invalidateFlowContextSnapshot(moduleId);
       const nextRows = currentRows.filter((_, rowIndex) => rowIndex !== index);
-      setLocalData((prev) => ({ ...prev, [section.key]: nextRows }));
-      if (fileId && document) {
-        publishFlowDocument(fileId, {
-          ...(getPublishedFlowDocument(fileId) ?? document),
-          [section.key]: nextRows,
-        } as FlowDocumentSchema);
-      }
+      publishContextRows(section.key, nextRows);
       setRefreshKeys((prev) => ({ ...prev, [section.key]: prev[section.key] + 1 }));
     } catch (error) {
       message.error('删除失败');
@@ -501,6 +538,7 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
         }
         message.success('新增成功');
       }
+      invalidateFlowContextSnapshot(moduleId);
       setEditor(null);
       setRefreshKeys((prev) => ({ ...prev, [editor.section.key]: prev[editor.section.key] + 1 }));
     } catch (error) {

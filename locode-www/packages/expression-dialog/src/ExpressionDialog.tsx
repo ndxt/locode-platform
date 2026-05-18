@@ -137,6 +137,7 @@ function renderCalculateResult(result: ExpressionDialogCalculateResult) {
 function buildCustomGroupTabItems(
   group: ExpressionCustomFunctionGroup,
   onInsert: (item: ExpressionFunctionItem) => void,
+  selectedKey: string | null,
 ): React.ReactNode {
   return (
     <div className="dictionary-expression-helper">
@@ -146,7 +147,9 @@ function buildCustomGroupTabItems(
             <Tooltip key={item.key} title={item.info} placement="top">
               <button
                 type="button"
-                className="dictionary-expression-helper__item"
+                className={`dictionary-expression-helper__item ${
+                  item.key === selectedKey ? 'dictionary-expression-helper__item--active' : ''
+                }`}
                 onClick={() => onInsert(item)}
               >
                 <strong>{item.label}</strong>

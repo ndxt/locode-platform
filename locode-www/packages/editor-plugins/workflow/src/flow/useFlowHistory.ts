@@ -15,6 +15,7 @@ export interface FlowHistoryState {
   canUndo: boolean;
   canRedo: boolean;
   pushState: (document: FlowDocumentSchema) => void;
+  replaceRemoteSnapshot: (document: FlowDocumentSchema) => void;
   undo: () => FlowDocumentSchema | undefined;
   redo: () => FlowDocumentSchema | undefined;
   markSaved: () => void;
@@ -67,6 +68,19 @@ export function useFlowHistory(
       history.push(nextDocument);
       setDocument(nextDocument);
       setIsDirty(true);
+      syncFlags();
+      persistCache();
+    },
+    [persistCache, syncFlags],
+  );
+
+  const replaceRemoteSnapshot = useCallback(
+    (nextDocument: FlowDocumentSchema) => {
+      const history = historyRef.current!;
+      history.replaceCurrent(nextDocument);
+      savedSnapshotRef.current = nextDocument;
+      setDocument(nextDocument);
+      setIsDirty(false);
       syncFlags();
       persistCache();
     },
@@ -131,11 +145,23 @@ export function useFlowHistory(
       canUndo,
       canRedo,
       pushState,
+      replaceRemoteSnapshot,
       undo,
       redo,
       markSaved,
       reset,
     }),
-    [canRedo, canUndo, document, isDirty, markSaved, pushState, redo, reset, undo],
+    [
+      canRedo,
+      canUndo,
+      document,
+      isDirty,
+      markSaved,
+      pushState,
+      redo,
+      replaceRemoteSnapshot,
+      reset,
+      undo,
+    ],
   );
 }
