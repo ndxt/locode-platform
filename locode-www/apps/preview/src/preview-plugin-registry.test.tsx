@@ -311,5 +311,41 @@ describe('preview-plugin-registry', () => {
       instanceId: menuNode.id,
       params: { fileId: menuNode.id },
     });
+    expect(execute).toHaveBeenCalledWith('workbench.openPrimaryPanel', {
+      panelId: 'permission',
+    });
+  });
+
+  it('engine.openResource 打开流程资源时切到流程管理面板', async () => {
+    const context = createContext('shell');
+    const flowNode: FSNodeMetadata = {
+      id: 'flow-1',
+      name: '考勤审批流程',
+      type: 'file',
+      fileType: 'flow',
+      parentId: null,
+      path: '/考勤审批/考勤审批流程.flow.json',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    context.vfs = {
+      getNode: vi.fn(async () => flowNode),
+      listTree: vi.fn(async () => [flowNode]),
+    } as any;
+    const command = resolvePreviewPlugins(context)
+      .find((manifest) => manifest.id === 'preview.workspace')
+      ?.contributes?.commands?.find((item) => item.id === 'engine.openResource');
+    const execute = vi.fn(async () => undefined);
+
+    const result = await command?.execute?.({ commands: { execute } } as any, {
+      fileId: flowNode.id,
+    });
+
+    expect(result).toEqual({ opened: true, fileId: flowNode.id, fileType: 'flow' });
+    expect(execute).toHaveBeenCalledWith('files.revealNode', { nodeId: flowNode.id });
+    expect(execute).toHaveBeenCalledWith('tab.open', { fileId: flowNode.id, preview: true });
+    expect(execute).toHaveBeenCalledWith('workbench.openPrimaryPanel', {
+      panelId: 'workflow',
+    });
   });
 });

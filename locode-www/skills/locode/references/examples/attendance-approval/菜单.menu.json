@@ -1,6 +1,6 @@
 {
   "id": "9b2c7d4e",
-  "name": "考勤审批菜单",
+  "name": "菜单",
   "type": "permission-menu",
   "menus": [
     {
@@ -24,7 +24,7 @@
           "id": "attendance-approval",
           "parentId": "attendance",
           "name": "考勤审批",
-          "order": 1,
+          "order": 10,
           "status": "enabled",
           "route": "/attendance/approval",
           "component": "82e4a1c9",
@@ -41,7 +41,7 @@
           "id": "attendance-approval-todo",
           "parentId": "attendance",
           "name": "考勤审批待办",
-          "order": 2,
+          "order": 20,
           "status": "enabled",
           "route": "/attendance/approval/todo",
           "component": "a6d4f210",
@@ -57,8 +57,5 @@
       ]
     }
   ],
-  "menuRoleGrants": [
-    { "menuId": "attendance-approval", "roleIds": ["role-public"] },
-    { "menuId": "attendance-approval-todo", "roleIds": ["role-public"] }
-  ]
+  "menuRoleGrants": []
 }

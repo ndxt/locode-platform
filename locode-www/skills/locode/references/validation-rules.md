@@ -31,10 +31,11 @@ Use these rules to interpret bundled validator output or to manually validate fi
 ## Cross-File Rules
 
 - Generated files should be grouped under business capability folders. Root technical-layer folders such as `api/`, `pages/`, `flow/`, `menu/`, or `db/` are invalid unless the user explicitly requested that layout.
-- A generated page and the APIs, metadata, menu, or flow documents that belong to the same capability should be in the same business folder.
-- Do not generate metadata, pages, or APIs for built-in users, organizations, roles, permissions, approval metadata, or approval APIs.
-- Do not generate menu entries for built-in users, organizations, roles, or permissions.
-- Create DB metadata and menu JSON by default unless the user explicitly rejects them.
+- A generated page and the APIs, metadata, or flow documents that belong to the same capability should be in the same business folder.
+- The application menu should be a single root `菜单.menu.json` document. Per-business menu files are invalid unless the user explicitly requested them.
+- Do not generate metadata, pages, or APIs for built-in employees/personnel/users, organizations/units, roles, permissions, approval metadata, or approval APIs.
+- Do not generate menu entries for built-in employees/personnel/users, organizations/units, roles, or permissions.
+- Create DB metadata by default for custom stored business data, and create one root menu document by default unless the user explicitly rejects menus.
 - Workflow-related business files should appear only for explicit approval requirements.
 - If approval workflow files are generated, the same business output should include a todo list page, an approval handling page, and a `.flow.json` workflow document.
 - Approval `.flow` `commonly.properties.optCode` should resolve to the approval handling page id or the workspace file option value.

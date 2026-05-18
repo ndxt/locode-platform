@@ -1,6 +1,6 @@
 {
   "id": "9b2c7d4e",
-  "name": "考勤审批菜单",
+  "name": "菜单",
   "type": "permission-menu",
   "menus": [
     {
@@ -21,26 +21,58 @@
       "remark": "考勤业务入口",
       "children": [
         {
-          "id": "attendance-approval",
+          "id": "attendance-request",
           "parentId": "attendance",
-          "name": "考勤审批",
-          "order": 1,
+          "name": "考勤申请",
+          "order": 10,
           "status": "enabled",
-          "route": "/attendance/approval",
+          "route": "/attendance/request",
           "component": "82e4a1c9",
-          "permission": "attendance:approval:list",
+          "permission": "attendance:request:list",
           "icon": "icon-menu",
           "visible": true,
           "cache": true,
           "external": false,
           "externalUrl": "",
           "openMode": "internal",
-          "remark": "考勤审批列表入口"
+          "remark": "考勤申请列表入口"
+        },
+        {
+          "id": "attendance-approval-todo",
+          "parentId": "attendance",
+          "name": "考勤审批待办",
+          "order": 20,
+          "status": "enabled",
+          "route": "/attendance/approval/todo",
+          "component": "a6d4f210",
+          "permission": "attendance:approval:todo",
+          "icon": "icon-task",
+          "visible": true,
+          "cache": true,
+          "external": false,
+          "externalUrl": "",
+          "openMode": "internal",
+          "remark": "考勤审批待办入口"
+        },
+        {
+          "id": "attendance-record",
+          "parentId": "attendance",
+          "name": "考勤记录",
+          "order": 30,
+          "status": "enabled",
+          "route": "/attendance/records",
+          "component": "3f2d8a91",
+          "permission": "attendance:record:list",
+          "icon": "icon-menu",
+          "visible": true,
+          "cache": true,
+          "external": false,
+          "externalUrl": "",
+          "openMode": "internal",
+          "remark": "考勤记录列表入口"
         }
       ]
     }
   ],
-  "menuRoleGrants": [
-    { "menuId": "attendance-approval", "roleIds": ["role-public"] }
-  ]
+  "menuRoleGrants": []
 }

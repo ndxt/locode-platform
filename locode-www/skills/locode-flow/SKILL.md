@@ -40,7 +40,7 @@ After this skill loads, use the declarative tool `skill_locode-flow_generate_loc
 ## Hard Rules
 
 - Generate Locode JSON definitions, `.flow.json` documents, or ActionChain fragments only; do not generate React, Vue, backend, runtime, README, or extra documentation unless explicitly requested.
-- Write standalone workflow `.flow.json` files inside the owning business capability folder alongside the related pages, APIs, metadata, and menu files. Do not write generated flows under a root `flow/` folder unless the user explicitly requested a technical-layer layout.
+- Write standalone workflow `.flow.json` files inside the owning business capability folder alongside the related pages, APIs, and metadata. Do not write generated flows under a root `flow/` folder unless the user explicitly requested a technical-layer layout.
 - When the user explicitly says approval, workflow approval, pending approval, todo approval, or an equivalent approval process, generate a standalone `<业务>流程.flow.json` document.
 - Local files must use the `.flow.json` suffix. Web/IndexedDB file creation must set `fileType: "flow"`.
 - Standalone workflow documents must use top-level `type: "workflow-flow"`.
@@ -51,6 +51,7 @@ After this skill loads, use the declarative tool `skill_locode-flow_generate_loc
 - `commonly.properties.optRunType` and `commonly.properties.roleType` are required. If the user did not specify the approver role, permission expression, or assignment rule, ask for that before generating the approval `.flow`.
 - Use `roleType: "NO"` only when the user explicitly says the approval node should not set a role.
 - Do not create approval/workflow engine metadata or built-in approval APIs; the system already integrates approval/workflow runtime capabilities. For custom Gateway workflow operation APIs, use `locode-api` and its `gateway-workflow` node contracts.
+- Do not create a menu entry or `.menu.json` file for the workflow definition itself. `.flow.json` files are design-time workflow editor resources opened by the workflow panel/canvas. Business menus should point to visible todo/list/handling entry pages only.
 - Every action node must use a `type` listed in `references/nodes/index.md`.
 - Every action node config field and nested ActionChain must follow its selected node contract.
 - Keep ActionChains as arrays. Do not invent graph-style `nodes` / `edges` for page logic flows.

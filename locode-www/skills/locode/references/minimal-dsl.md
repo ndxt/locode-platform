@@ -4,25 +4,27 @@ Use this as the first reference for ordinary Locode generation. It defines the s
 
 ## Business Set
 
-A Locode business set is a group of JSON definition files in one business folder.
+A Locode business set is a group of JSON definition files for custom business capabilities.
 
 - `.db.json`: business metadata tables and table node ids.
-- `.menu.json`: visible navigation entries and permission keys.
+- `菜单.menu.json`: one application-level permission menu document for visible navigation entries and permission keys.
 - `.page.json`: list, form, detail, todo, or approval handling pages.
 - `.api.json`: Gateway APIs called by pages.
 - `.flow.json`: workflow topology, only for explicit approval processes.
 
-Use one folder per business capability. Do not split a normal capability into separate `pages/` and `apis/` folders unless the user asks for that layout.
+Use one folder per custom business capability. Do not split a normal capability into separate `pages/` and `apis/` folders unless the user asks for that layout.
 
-For a full business system, first identify the business capabilities, then create one folder for each capability. Example capability folders for an attendance system are `员工/`, `考勤申请/`, `考勤审批/`, `考勤记录/`, and `考勤设置/`.
+For a full business system, first identify the custom business capabilities, then create one folder for each capability. Example capability folders for an attendance system are `考勤申请/`, `考勤审批/`, `考勤记录/`, and `考勤设置/`.
 
-Do not create root technical-layer folders such as `api/`, `pages/`, `flow/`, `menu/`, or `db/` for generated deliverables. Those names describe file types, not business ownership. Put a capability's pages, APIs, metadata, menu, and flow files together under the same business folder.
+Do not create default folders or files for built-in employees/personnel/users, organizations/units, roles, or permissions. Use reference fields such as applicant, approver, user code, employee name, organization code, or role code when business data needs them.
+
+Do not create root technical-layer folders such as `api/`, `pages/`, `flow/`, `menu/`, or `db/` for generated deliverables. Those names describe file types, not business ownership. Put a capability's pages, APIs, metadata, and flow files together under the same business folder. Put the single application menu document at the workspace root as `菜单.menu.json`.
 
 ## Ids
 
-- DB/menu/page/API/flow document ids and DB table node ids are 8-character lowercase hex ids.
+- DB/page/API/flow document ids, the single menu document id, and DB table node ids are 8-character lowercase hex ids.
 - Generate ids with `skill_locode_generate_locode_id` and `count`.
-- Keep a key-to-id map such as `db`, `table`, `menu`, `list`, `form`, `detail`, `query`, `get`, `save`, and `delete`.
+- Keep a key-to-id map such as `menu`, `db`, `table`, `list`, `form`, `detail`, `query`, `get`, `save`, and `delete`.
 - Component ids, menu item ids, method names, Gateway node ids, workflow node ids, and edge ids are readable local ids, not 8-character document ids.
 
 ## Ordinary CRUD Shape
@@ -30,9 +32,8 @@ Do not create root technical-layer folders such as `api/`, `pages/`, `flow/`, `m
 For a normal stored business entity, generate these files unless the user narrows the scope:
 
 ```text
-<业务能力>/
+  <业务能力>/
   <业务能力>元数据.db.json
-  <业务能力>菜单.menu.json
   <业务能力>列表.page.json
   <业务能力>表单.page.json
   <业务能力>详情.page.json
@@ -40,11 +41,14 @@ For a normal stored business entity, generate these files unless the user narrow
   <业务能力>详情.api.json
   <业务能力>保存.api.json
   <业务能力>删除.api.json
+菜单.menu.json
 ```
 
 Only add `<业务能力>流程.flow.json`, `<业务能力>待办.page.json`, and `<业务能力>审批处理.page.json` when the user explicitly asks for approval.
 
 For multi-capability systems, repeat this shape per business folder instead of collecting all `.api.json` files under one `api/` folder and all `.page.json` files under one `pages/` folder.
+
+For menus, do not repeat the shape per business folder. Maintain one root `菜单.menu.json` that contains all visible business entries.
 
 ## Cross-File References
 

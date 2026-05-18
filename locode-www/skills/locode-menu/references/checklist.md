@@ -2,8 +2,9 @@
 
 Use this checklist before finalizing menu JSON.
 
-- Menu JSON was created unless the user explicitly rejected menu creation.
-- Output does not recreate built-in user, organization, role, or permission menus.
+- A single root `菜单.menu.json` was created unless the user explicitly rejected menu creation.
+- Output does not create per-business menu files such as `考勤申请菜单.menu.json` or `员工菜单.menu.json`.
+- Output does not recreate built-in employee/user, organization, role, or permission menus.
 - Menu document id is an 8-character lowercase hex id.
 - Document uses `type: "permission-menu"` and contains `menus`.
 - Every menu item has all required `PermissionMenuItem` fields.
@@ -12,7 +13,8 @@ Use this checklist before finalizing menu JSON.
 - `permission` is a stable colon-delimited key.
 - `status` and `visible` are consistent.
 - Form/detail pages opened through `Modal`/`Drawer` do not get visible menu entries.
-- Approval workflow output has a todo/list menu entry when approval is required.
+- Approval workflow output has a todo/list business menu entry when approval is required, but no menu entry for the `.flow.json` definition file.
 - Menu item ids are unique across the tree.
 - `parentId` values match actual parent item ids.
-- `menuRoleGrants.menuId` values reference existing menu item ids.
+- `menuRoleGrants` is empty unless the user explicitly asked for role authorization.
+- If `menuRoleGrants` is used, every `menuRoleGrants.menuId` references an existing menu item id.

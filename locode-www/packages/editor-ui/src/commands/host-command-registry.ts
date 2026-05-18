@@ -189,6 +189,24 @@ export function createHostCommandRegistry(
       },
     },
     {
+      id: 'workbench.openPrimaryPanel',
+      title: 'Open Primary Panel',
+      category: t('hostCommands.category.workbench'),
+      aliases: ['open sidebar panel', 'show primary panel'],
+      keywords: ['sidebar', 'panel', 'activity', 'workbench'],
+      description: 'Open a primary sidebar panel by id.',
+      priority: 60,
+      execute: (payload) => {
+        const record = isRecord(payload) ? payload : {};
+        const panelId = typeof record.panelId === 'string' ? record.panelId.trim() : '';
+        if (!panelId || !options.openPrimaryPanel) {
+          return { opened: false };
+        }
+        options.openPrimaryPanel(panelId);
+        return { opened: true, panelId };
+      },
+    },
+    {
       id: 'layout.toggleSidebar',
       title: t('hostCommands.toggleSidebar'),
       category: t('hostCommands.category.layout'),

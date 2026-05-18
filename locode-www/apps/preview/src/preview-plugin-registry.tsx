@@ -101,12 +101,20 @@ function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
                 instanceId: node.id,
                 params: { fileId: node.id },
               });
+              await pluginContext.commands?.execute?.('workbench.openPrimaryPanel', {
+                panelId: 'permission',
+              });
               return { opened: true, fileId: node.id, fileType };
             }
             if (fileType && FILE_TAB_TYPES.has(fileType)) {
               const preview =
                 isRecord(payload) && typeof payload.preview === 'boolean' ? payload.preview : true;
               await pluginContext.commands?.execute?.('tab.open', { fileId: node.id, preview });
+              if (fileType === 'flow' && shouldReveal) {
+                await pluginContext.commands?.execute?.('workbench.openPrimaryPanel', {
+                  panelId: 'workflow',
+                });
+              }
               return { opened: true, fileId: node.id, fileType };
             }
             return { opened: false, fileId: node.id, fileType, reason: 'unsupported-file-type' };

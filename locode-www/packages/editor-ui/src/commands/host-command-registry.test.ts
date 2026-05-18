@@ -54,4 +54,15 @@ describe('host-command-registry', () => {
     expect(openPrimaryPanel).toHaveBeenCalledWith('files');
     expect(revealNodeInExplorer).toHaveBeenCalledWith('file-1');
   });
+
+  it('workbench.openPrimaryPanel opens the requested primary panel', () => {
+    const openPrimaryPanel = vi.fn();
+    const commands = createHostCommandRegistry(createOptions({ openPrimaryPanel }));
+    const command = commands.find((item) => item.id === 'workbench.openPrimaryPanel');
+
+    const result = command?.execute({ panelId: 'workflow' });
+
+    expect(result).toEqual({ opened: true, panelId: 'workflow' });
+    expect(openPrimaryPanel).toHaveBeenCalledWith('workflow');
+  });
 });

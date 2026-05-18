@@ -8,13 +8,13 @@ When the user asks for a Locode business capability, create metadata by default 
 
 Skip metadata for built-in capabilities:
 
-- Users and user management.
-- Organizations and units.
-- Roles.
-- Permissions.
+- Employees, personnel, users, and user management.
+- Organizations, units, and departments.
+- Roles and role management.
+- Permissions and permission management.
 - Approval/workflow runtime metadata.
 
-Approval business tables are created only for custom business data. Do not recreate the integrated approval runtime tables or approval APIs.
+Approval business tables are created only for custom business data. Do not recreate the integrated approval runtime tables or approval APIs. When a business table needs applicant, approver, employee, organization, role, or permission data, store only reference fields such as code/id/name snapshots; do not create master-data tables for those built-ins.
 
 ## Single-Table CRUD
 

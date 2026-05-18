@@ -36,7 +36,7 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 ## Hard Rules
 
 - Generate JSON API definitions only; do not generate backend controllers, SQL migrations, runtime code, README, or extra documentation unless explicitly requested.
-- Write each API file inside the owning business capability folder alongside the pages, metadata, menu, and flow files that use it. Do not write generated APIs under a root `api/` folder unless the user explicitly requested a technical-layer layout.
+- Write each API file inside the owning business capability folder alongside the pages, metadata, and flow files that use it. Do not write generated APIs under a root `api/` folder unless the user explicitly requested a technical-layer layout. Visible navigation belongs in the single root `菜单.menu.json`.
 - Every API document must use `type: "api-gateway"`.
 - Every API must include one `start` node and one `end` node.
 - `start.config.httpMethod` must be uppercase and match the operation.
