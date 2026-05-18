@@ -49,11 +49,14 @@ export const developFlowVariableColumns = [
 export const developFlowStageColumns = [
   { title: '名称', dataIndex: 'stageName' },
   { title: '代码', dataIndex: 'stageCode' },
-  { title: '时间限制', dataIndex: 'timeLimit' },
-  { title: '超时操作', dataIndex: 'expireOpt' },
   { title: '顺序', dataIndex: 'stageOrder', align: 'center' },
-  { title: '超时API', dataIndex: 'expireCallApi' },
-  { title: '预警参数', dataIndex: 'warningParam' },
+  { title: '期限设置', dataIndex: 'timeLimit' },
+  { title: '逾期处理', dataIndex: 'expireOpt', render: (value: string) => {
+    const map: Record<string, string> = { O: '不处理', N: '仅通知', C: '强制提交', E: '终止流程', A: '调用API' };
+    return map[String(value)] ?? value;
+  }},
+  { title: '提前预警时间', dataIndex: 'warningParam' },
+  { title: '接口 API', dataIndex: 'expireCallApi' },
   { title: '操作', dataIndex: 'operation', width: 80 },
 ];
 

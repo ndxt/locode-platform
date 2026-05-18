@@ -92,6 +92,19 @@ function createApiNode(): FSNodeMetadata {
   };
 }
 
+function createFlowNode(): FSNodeMetadata {
+  return {
+    id: 'flow-1',
+    name: 'Flow 1',
+    type: 'file',
+    fileType: 'flow',
+    parentId: null,
+    path: '/Flow 1.flow.json',
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+}
+
 function createDbNode(): FSNodeMetadata {
   return {
     id: 'db-1',
@@ -102,6 +115,44 @@ function createDbNode(): FSNodeMetadata {
     path: '/测试MySQL.db.json',
     createdAt: Date.now(),
     updatedAt: Date.now(),
+  };
+}
+
+function createFlowSchema(name: string): FileContent {
+  return {
+    id: 'flow-local-1',
+    name,
+    type: 'workflow-flow',
+    attrs: {
+      flowName: name,
+      expireOpt: 'O',
+      flowDesc: '',
+    },
+    nodes: [
+      {
+        id: 'start-1',
+        type: 'start',
+        x: 120,
+        y: 120,
+        properties: {
+          nodeName: '开始',
+        },
+      },
+      {
+        id: 'end-1',
+        type: 'end',
+        x: 120,
+        y: 420,
+        properties: {
+          nodeName: '结束',
+        },
+      },
+    ],
+    edges: [],
+    variables: [],
+    stages: [],
+    roles: [],
+    organizes: [],
   };
 }
 
@@ -409,6 +460,46 @@ describe('LocodeSyncedVfsAdapter', () => {
     expect(ensureLocodeFileModuleMock).not.toHaveBeenCalled();
     expect(saveLocodeDraftLinkMock).not.toHaveBeenCalled();
     expect(client.request).not.toHaveBeenCalled();
+  });
+
+  it('creates workflow drafts without sending a client-generated flowCode', async () => {
+    const node = createFlowNode();
+    const baseVfs = createBaseVfs(node);
+    const client = {
+      request: vi.fn(async () => undefined),
+      requestPlatform: vi.fn(async () => ({ flowCode: 'remote-flow-1' })),
+    };
+    const content = createFlowSchema('Flow 1');
+
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+
+    await adapter.createFile('app-1', null, 'Flow 1', 'flow', content);
+
+    expect(client.requestPlatform).toHaveBeenNthCalledWith(
+      1,
+      '/flow/define/draft',
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.not.objectContaining({
+          flowCode: expect.anything(),
+        }),
+      }),
+    );
+    expect(client.requestPlatform).toHaveBeenNthCalledWith(2, '/flow/define/publish/remote-flow-1', {
+      method: 'POST',
+    });
+    expect(client.request).not.toHaveBeenCalled();
+    expect(saveLocodeDraftLinkMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        fileId: 'flow-1',
+        remoteId: 'remote-flow-1',
+        lastPublishedDigest: createDraftDigest(node, content),
+      }),
+    );
   });
 
   it('uses the db document name as the visible node name for editor tabs', async () => {

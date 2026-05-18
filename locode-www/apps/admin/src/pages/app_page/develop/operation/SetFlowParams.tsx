@@ -4,8 +4,19 @@ import { useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { flowModuleApi } from '@/api';
 import { type FormRef, Form, Modal } from '@/components';
+import type { FormItemConfig } from '@/components/types';
 import { developFlowItems } from '../../form_items';
 import type { FlowParamMode, FlowParamType, SetFlowParamsProps } from '../../types';
+
+function filterStageItems(items: FormItemConfig[], expireOpt: string): (FormItemConfig | false | null)[] {
+  const showWarning = ['N', 'C', 'E', 'A'].includes(expireOpt);
+  const showApi = expireOpt === 'A';
+  return items.map((item) => {
+    if (item.key === 'warningParam' && !showWarning) return false;
+    if (item.key === 'expireCallApi' && !showApi) return false;
+    return item;
+  });
+}
 
 export default function SetFlowParams({ type, row, onOk }: SetFlowParamsProps) {
   const formRef = useRef<FormRef>(null);
@@ -48,6 +59,14 @@ export default function SetFlowParams({ type, row, onOk }: SetFlowParamsProps) {
     [],
   );
   const currentMode = mode[type];
+
+  const visibleItems = useMemo(() => {
+    if (type === 'stage') {
+      const expireOpt = String(formData.expireOpt ?? '');
+      return filterStageItems(currentMode.items, expireOpt);
+    }
+    return currentMode.items;
+  }, [type, formData.expireOpt, currentMode.items]);
 
   const submit = async (): Promise<boolean> => {
     try {
@@ -95,7 +114,7 @@ export default function SetFlowParams({ type, row, onOk }: SetFlowParamsProps) {
       )}
       <Form
         ref={formRef}
-        items={currentMode.items}
+        items={visibleItems}
         data={formData}
         disabled={loading}
         labelCol={currentMode.labelCol}

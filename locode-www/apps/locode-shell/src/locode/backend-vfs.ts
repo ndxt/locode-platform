@@ -774,7 +774,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
         apis: await this.client.request(`/dde/info/draft/module/${module.moduleId}`, {
           query: { pageNo: 1, pageSize: 500 },
         }),
-        flows: await this.client.request(`/flow/define/draft/module/${module.moduleId}`, {
+        flows: await this.client.request(`/flow/define/module/${module.moduleId}/map`, {
           query: { pageNo: 1, pageSize: 500 },
         }),
       })),
