@@ -169,7 +169,11 @@ function extractFileIdFromArgs(args: unknown): string {
   return args.fileId.trim();
 }
 
-function extractTabOpenArgs(args: unknown): { fileId: string; activate: boolean; preview: boolean } {
+function extractTabOpenArgs(args: unknown): {
+  fileId: string;
+  activate: boolean;
+  preview: boolean;
+} {
   if (!isRecord(args) || typeof args.fileId !== 'string' || args.fileId.trim().length === 0) {
     throw new Error(
       'tab.open expects args: { fileId: string, activate?: boolean, preview?: boolean }',
@@ -183,10 +187,7 @@ function extractTabOpenArgs(args: unknown): { fileId: string; activate: boolean;
       'tab.open expects args: { fileId: string, activate?: boolean, preview?: boolean }',
     );
   }
-  if (
-    Object.prototype.hasOwnProperty.call(args, 'preview') &&
-    typeof args.preview !== 'boolean'
-  ) {
+  if (Object.prototype.hasOwnProperty.call(args, 'preview') && typeof args.preview !== 'boolean') {
     throw new Error(
       'tab.open expects args: { fileId: string, activate?: boolean, preview?: boolean }',
     );
@@ -981,6 +982,16 @@ function createDefaultFlowContent(name: string): Record<string, unknown> {
   };
 }
 
+function createDefaultMenuContent(name: string): Record<string, unknown> {
+  return {
+    id: (Date.now() >>> 0).toString(16).padStart(8, '0'),
+    name,
+    type: 'permission-menu',
+    menus: [],
+    menuRoleGrants: [],
+  };
+}
+
 function registerVFSCommands(
   commands: CommandManager,
   eventBus: EventBus<EditorEventMap>,
@@ -1004,7 +1015,9 @@ function registerVFSCommands(
           ? createDefaultApiContent(args.name)
           : fileType === 'flow'
             ? createDefaultFlowContent(args.name)
-            : createRootContainerPageSchema({ id: 'page', name: args.name });
+            : fileType === 'menu'
+              ? createDefaultMenuContent(args.name)
+              : createRootContainerPageSchema({ id: 'page', name: args.name });
       const node = await vfs.createFile(projectId, parentId, args.name, fileType, content);
       eventBus.emit('fs:nodeCreated', { node });
       eventBus.emit('fs:treeChanged', undefined);

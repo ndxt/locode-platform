@@ -635,10 +635,10 @@ function TreeNodeItem({
   const showCreateInput = isDir && isExpanded && creating?.parentId === node.id;
 
   useEffect(() => {
-    if (isActive && rowRef.current) {
+    if ((isActive || isFocused) && rowRef.current) {
       rowRef.current.scrollIntoView({ block: 'nearest' });
     }
-  }, [isActive]);
+  }, [isActive, isFocused]);
 
   useEffect(() => {
     if (isRenaming) {

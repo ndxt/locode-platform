@@ -18,20 +18,19 @@ function stripJsonExtension(fileName?: string): string | undefined {
   if (trimmed.length === 0) {
     return undefined;
   }
-  return trimmed.replace(/\.(page|api|flow|db|dict)\.json$/i, '').replace(/\.json$/i, '');
+  return trimmed.replace(/\.(page|api|flow|db|dict|menu)\.json$/i, '').replace(/\.json$/i, '');
 }
 
 function sanitizeFileNameBase(value?: string): string {
-  return (value ?? 'schema')
-    .trim()
-    .replace(/[\\/:*?"<>|]+/g, '-')
-    .replace(/\s+/g, '-') || 'schema';
+  return (
+    (value ?? 'schema')
+      .trim()
+      .replace(/[\\/:*?"<>|]+/g, '-')
+      .replace(/\s+/g, '-') || 'schema'
+  );
 }
 
-function resolveDocumentName(
-  content: unknown,
-  fallbackFileName?: string,
-): string | undefined {
+function resolveDocumentName(content: unknown, fallbackFileName?: string): string | undefined {
   if (isRecord(content) && typeof content.name === 'string' && content.name.trim().length > 0) {
     return content.name.trim();
   }
@@ -40,11 +39,13 @@ function resolveDocumentName(
 
 type PreviewTranslator = (...args: any[]) => string;
 
-type ExportFileTab = {
-  fileId: string;
-  fileType: FileType;
-  fileName?: string | undefined;
-} | undefined;
+type ExportFileTab =
+  | {
+      fileId: string;
+      fileType: FileType;
+      fileName?: string | undefined;
+    }
+  | undefined;
 
 type SessionReader = Pick<DocumentSessionManager, 'getSession'>;
 
@@ -54,10 +55,10 @@ export function createPreviewJsonImportHandlers(
   return {
     api: ({ parsedContent }) => {
       if (
-        !isRecord(parsedContent)
-        || parsedContent.type !== 'api-gateway'
-        || !Array.isArray(parsedContent.nodes)
-        || !Array.isArray(parsedContent.edges)
+        !isRecord(parsedContent) ||
+        parsedContent.type !== 'api-gateway' ||
+        !Array.isArray(parsedContent.nodes) ||
+        !Array.isArray(parsedContent.edges)
       ) {
         throw new WorkspaceHostImportValidationError(previewT('import.invalidJSON'));
       }
@@ -65,9 +66,9 @@ export function createPreviewJsonImportHandlers(
     },
     db: ({ parsedContent }) => {
       if (
-        !isRecord(parsedContent)
-        || !Array.isArray(parsedContent.nodes)
-        || !Array.isArray(parsedContent.edges)
+        !isRecord(parsedContent) ||
+        !Array.isArray(parsedContent.nodes) ||
+        !Array.isArray(parsedContent.edges)
       ) {
         throw new WorkspaceHostImportValidationError(previewT('import.invalidDbDocument'));
       }
@@ -86,10 +87,10 @@ export function resolvePreviewJsonExportPayload(args: {
 
   if (!activeFileTab || activeFileTab.fileType === 'page') {
     const fileNameBase = sanitizeFileNameBase(
-      resolveDocumentName(activeSchema, activeFileTab?.fileName)
-      ?? shellSchemaName
-      ?? activeSchema.name
-      ?? 'schema',
+      resolveDocumentName(activeSchema, activeFileTab?.fileName) ??
+        shellSchemaName ??
+        activeSchema.name ??
+        'schema',
     );
     return {
       content: activeSchema,

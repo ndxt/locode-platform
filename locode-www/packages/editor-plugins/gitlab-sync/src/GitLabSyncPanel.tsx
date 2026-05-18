@@ -68,7 +68,14 @@ type PanelState =
 // Display helpers
 // ---------------------------------------------------------------------------
 
-const KNOWN_EXTENSIONS = ['.page.json', '.api.json', '.flow.json', '.db.json', '.dict.json'];
+const KNOWN_EXTENSIONS = [
+  '.page.json',
+  '.api.json',
+  '.flow.json',
+  '.db.json',
+  '.dict.json',
+  '.menu.json',
+];
 
 function displayName(path: string): string {
   const fileName = path.split('/').pop() ?? path;
@@ -111,105 +118,206 @@ const color = {
 
 const S = {
   panel: {
-    display: 'flex', flexDirection: 'column' as const, height: '100%',
-    fontSize: 13, color: color.text, background: color.bg, fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+    display: 'flex',
+    flexDirection: 'column' as const,
+    height: '100%',
+    fontSize: 13,
+    color: color.text,
+    background: color.bg,
+    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
   },
   // Header
   header: {
-    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-    padding: '8px 12px', borderBottom: `1px solid ${color.border}`, background: color.bgPanel,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: '8px 12px',
+    borderBottom: `1px solid ${color.border}`,
+    background: color.bgPanel,
     minHeight: 36,
   },
   headerLeft: {
-    display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1,
+    display: 'flex',
+    alignItems: 'center',
+    gap: 6,
+    minWidth: 0,
+    flex: 1,
   },
   headerRight: {
-    display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0,
+    display: 'flex',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 0,
   },
   projectLabel: {
-    fontSize: 12, fontWeight: 600, color: color.textBright,
-    overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' as const,
+    fontSize: 12,
+    fontWeight: 600,
+    color: color.textBright,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap' as const,
   },
   branchBadge: {
-    display: 'inline-flex', alignItems: 'center', gap: 3,
-    fontSize: 11, color: color.textDim, background: color.bgInput,
-    padding: '1px 6px', borderRadius: 3, flexShrink: 0,
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 3,
+    fontSize: 11,
+    color: color.textDim,
+    background: color.bgInput,
+    padding: '1px 6px',
+    borderRadius: 3,
+    flexShrink: 0,
   },
   avatar: { width: 20, height: 20, borderRadius: '50%' },
   userName: { fontSize: 11, color: color.textDim },
   // Action bar
   actionBar: {
-    display: 'flex', alignItems: 'center', gap: 4, padding: '6px 12px',
+    display: 'flex',
+    alignItems: 'center',
+    gap: 4,
+    padding: '6px 12px',
     borderBottom: `1px solid ${color.border}`,
   },
   iconBtn: (active?: boolean): React.CSSProperties => ({
-    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-    padding: 4, borderRadius: 4, border: 'none', cursor: 'pointer',
-    background: active ? color.bgHover : 'transparent', color: color.textDim,
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 4,
+    borderRadius: 4,
+    border: 'none',
+    cursor: 'pointer',
+    background: active ? color.bgHover : 'transparent',
+    color: color.textDim,
     transition: 'all 0.15s',
   }),
   // Commit section
   commitSection: {
-    padding: '8px 12px', borderBottom: `1px solid ${color.border}`,
+    padding: '8px 12px',
+    borderBottom: `1px solid ${color.border}`,
   },
   commitInput: {
-    width: '100%', padding: '6px 8px', borderRadius: 4,
-    border: `1px solid ${color.borderLight}`, background: color.bgInput,
-    color: color.text, fontSize: 12, outline: 'none', boxSizing: 'border-box' as const,
-    resize: 'none' as const, fontFamily: 'inherit',
+    width: '100%',
+    padding: '6px 8px',
+    borderRadius: 4,
+    border: `1px solid ${color.borderLight}`,
+    background: color.bgInput,
+    color: color.text,
+    fontSize: 12,
+    outline: 'none',
+    boxSizing: 'border-box' as const,
+    resize: 'none' as const,
+    fontFamily: 'inherit',
   },
   pushBtn: {
-    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-    width: '100%', padding: '6px 12px', borderRadius: 4,
-    border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 600,
-    background: color.accent, color: '#fff', marginTop: 6,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    width: '100%',
+    padding: '6px 12px',
+    borderRadius: 4,
+    border: 'none',
+    cursor: 'pointer',
+    fontSize: 12,
+    fontWeight: 600,
+    background: color.accent,
+    color: '#fff',
+    marginTop: 6,
     transition: 'background 0.15s',
   },
   // Changes section
   sectionHeader: {
-    display: 'flex', alignItems: 'center', gap: 4, padding: '5px 12px',
-    cursor: 'pointer', userSelect: 'none' as const, fontSize: 11, fontWeight: 600,
-    textTransform: 'uppercase' as const, color: color.textDim,
+    display: 'flex',
+    alignItems: 'center',
+    gap: 4,
+    padding: '5px 12px',
+    cursor: 'pointer',
+    userSelect: 'none' as const,
+    fontSize: 11,
+    fontWeight: 600,
+    textTransform: 'uppercase' as const,
+    color: color.textDim,
     letterSpacing: '0.3px',
   },
   changesBadge: {
-    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-    minWidth: 18, height: 18, borderRadius: 9, fontSize: 10, fontWeight: 600,
-    background: color.accent, color: '#fff', marginLeft: 'auto',
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    fontSize: 10,
+    fontWeight: 600,
+    background: color.accent,
+    color: '#fff',
+    marginLeft: 'auto',
   },
   fileRow: (isSelected: boolean): React.CSSProperties => ({
-    display: 'flex', alignItems: 'center', gap: 6, padding: '2px 12px 2px 24px',
-    cursor: 'pointer', fontSize: 12,
+    display: 'flex',
+    alignItems: 'center',
+    gap: 6,
+    padding: '2px 12px 2px 24px',
+    cursor: 'pointer',
+    fontSize: 12,
     background: isSelected ? color.bgHover : 'transparent',
     transition: 'background 0.1s',
   }),
   statusLetter: (status: string): React.CSSProperties => ({
-    width: 16, textAlign: 'center' as const, fontSize: 11, fontWeight: 700,
+    width: 16,
+    textAlign: 'center' as const,
+    fontSize: 11,
+    fontWeight: 700,
     color: status === 'added' ? color.green : status === 'modified' ? color.yellow : color.red,
     flexShrink: 0,
   }),
   empty: {
-    padding: '24px 12px', textAlign: 'center' as const, color: color.textDim, fontSize: 12,
+    padding: '24px 12px',
+    textAlign: 'center' as const,
+    color: color.textDim,
+    fontSize: 12,
   },
   // Login / picker
   loginSection: {
-    display: 'flex', flexDirection: 'column' as const, alignItems: 'center',
-    justifyContent: 'center', flex: 1, gap: 12, padding: 24,
+    display: 'flex',
+    flexDirection: 'column' as const,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flex: 1,
+    gap: 12,
+    padding: 24,
   },
   btn: (primary?: boolean): React.CSSProperties => ({
-    display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 14px',
-    borderRadius: 4, fontSize: 12, border: 'none', cursor: 'pointer',
-    background: primary ? color.accent : color.bgInput, color: primary ? '#fff' : color.text,
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 6,
+    padding: '6px 14px',
+    borderRadius: 4,
+    fontSize: 12,
+    border: 'none',
+    cursor: 'pointer',
+    background: primary ? color.accent : color.bgInput,
+    color: primary ? '#fff' : color.text,
     transition: 'background 0.15s',
   }),
   input: {
-    width: '100%', padding: '5px 8px', borderRadius: 4,
-    border: `1px solid ${color.borderLight}`, background: color.bgInput,
-    color: color.text, fontSize: 12, outline: 'none', boxSizing: 'border-box' as const,
+    width: '100%',
+    padding: '5px 8px',
+    borderRadius: 4,
+    border: `1px solid ${color.borderLight}`,
+    background: color.bgInput,
+    color: color.text,
+    fontSize: 12,
+    outline: 'none',
+    boxSizing: 'border-box' as const,
   },
   projectItem: {
-    display: 'flex', alignItems: 'center', gap: 8, padding: '6px 12px',
-    cursor: 'pointer', transition: 'background 0.1s', fontSize: 12,
+    display: 'flex',
+    alignItems: 'center',
+    gap: 8,
+    padding: '6px 12px',
+    cursor: 'pointer',
+    transition: 'background 0.1s',
+    fontSize: 12,
   },
   progressBar: { height: 2, background: color.accent, transition: 'width 0.3s', borderRadius: 1 },
 };
@@ -265,27 +373,31 @@ export function GitLabSyncPanel({
   useEffect(() => {
     let cancelled = false;
 
-    client.getAuthStatus()
+    client
+      .getAuthStatus()
       .then((status) => {
         if (cancelled) return;
         if (status.authenticated && status.user) {
           const user = status.user;
           if (activeProjectId) {
-            client.getProject(activeProjectId).then((project) => {
-              if (cancelled) return;
-              setDiffs([]);
-              setSelectedPaths(new Set());
-              autoRefreshedRef.current = '';
-              setState({
-                kind: 'synced',
-                user,
-                project,
-                branch: activeBranch ?? (project.default_branch || 'main'),
+            client
+              .getProject(activeProjectId)
+              .then((project) => {
+                if (cancelled) return;
+                setDiffs([]);
+                setSelectedPaths(new Set());
+                autoRefreshedRef.current = '';
+                setState({
+                  kind: 'synced',
+                  user,
+                  project,
+                  branch: activeBranch ?? (project.default_branch || 'main'),
+                });
+              })
+              .catch(() => {
+                if (cancelled) return;
+                setState({ kind: 'project-picker', user, groupId: status.defaultGroupId ?? 0 });
               });
-            }).catch(() => {
-              if (cancelled) return;
-              setState({ kind: 'project-picker', user, groupId: status.defaultGroupId ?? 0 });
-            });
             return;
           }
           setState({ kind: 'project-picker', user, groupId: status.defaultGroupId ?? 0 });
@@ -306,7 +418,8 @@ export function GitLabSyncPanel({
   useEffect(() => {
     if (state.kind !== 'project-picker') return;
     if (!state.groupId) return;
-    client.listGroupProjects(state.groupId, projectSearch || undefined)
+    client
+      .listGroupProjects(state.groupId, projectSearch || undefined)
       .then(setProjects)
       .catch(() => setProjects([]));
   }, [state.kind, state.kind === 'project-picker' ? state.groupId : 0, projectSearch]);
@@ -336,18 +449,25 @@ export function GitLabSyncPanel({
   }, []);
 
   // ── Select / Create project ──
-  const handleSelectProject = useCallback((project: client.GitLabProject) => {
-    if (state.kind !== 'project-picker') return;
-    const branch = project.default_branch || 'main';
-    onSelectProject?.(project);
-    setState({ kind: 'synced', user: state.user, project, branch });
-  }, [onSelectProject, state]);
+  const handleSelectProject = useCallback(
+    (project: client.GitLabProject) => {
+      if (state.kind !== 'project-picker') return;
+      const branch = project.default_branch || 'main';
+      onSelectProject?.(project);
+      setState({ kind: 'synced', user: state.user, project, branch });
+    },
+    [onSelectProject, state],
+  );
 
   const handleCreateProject = useCallback(async () => {
     if (state.kind !== 'project-picker' || !newProjectSlug.trim()) return;
     setIsBusy(true);
     try {
-      const project = await client.createProject(newProjectSlug.trim(), state.groupId, newProjectName.trim() || undefined);
+      const project = await client.createProject(
+        newProjectSlug.trim(),
+        state.groupId,
+        newProjectName.trim() || undefined,
+      );
       setShowCreateProject(false);
       setNewProjectName('');
       setNewProjectSlug('');
@@ -373,7 +493,9 @@ export function GitLabSyncPanel({
       saveShaCache(state.project.id, state.branch, remoteTree);
       const diffResult = computeDiffBySha(localShas, remoteTree);
       setDiffs(diffResult);
-      setSelectedPaths(new Set(diffResult.filter((d) => d.status !== 'deleted').map((d) => d.path)));
+      setSelectedPaths(
+        new Set(diffResult.filter((d) => d.status !== 'deleted').map((d) => d.path)),
+      );
       setStatusMsg(diffResult.length === 0 ? '✓ 已同步' : '');
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : 'Diff failed');
@@ -390,20 +512,36 @@ export function GitLabSyncPanel({
     autoRefreshedRef.current = key;
     const timer = setTimeout(() => void handleRefreshDiff(), 300);
     return () => clearTimeout(timer);
-  }, [state.kind, state.kind === 'synced' ? state.project.id : 0, state.kind === 'synced' ? state.branch : '', handleRefreshDiff]);
+  }, [
+    state.kind,
+    state.kind === 'synced' ? state.project.id : 0,
+    state.kind === 'synced' ? state.branch : '',
+    handleRefreshDiff,
+  ]);
 
   // ── Push ──
   const handlePush = useCallback(async () => {
     if (state.kind !== 'synced') return;
-    if (!commitMessage.trim()) { setStatusMsg('请输入提交信息'); return; }
+    if (!commitMessage.trim()) {
+      setStatusMsg('请输入提交信息');
+      return;
+    }
     const selectedDiffs = diffs.filter((d) => selectedPaths.has(d.path));
-    if (selectedDiffs.length === 0) { setStatusMsg('没有选中的文件'); return; }
+    if (selectedDiffs.length === 0) {
+      setStatusMsg('没有选中的文件');
+      return;
+    }
     setIsBusy(true);
     setStatusMsg('正在推送...');
     try {
       const { diffToCommitActions, clearShaCache } = await import('./diff-utils');
       const actions = diffToCommitActions(selectedDiffs, localFilesRef.current, true);
-      const result = await client.pushCommit(state.project.id, state.branch, commitMessage.trim(), actions);
+      const result = await client.pushCommit(
+        state.project.id,
+        state.branch,
+        commitMessage.trim(),
+        actions,
+      );
       setStatusMsg(`✓ ${result.short_id}`);
       setCommitMessage('');
       setDiffs([]);
@@ -422,7 +560,8 @@ export function GitLabSyncPanel({
     setIsBusy(true);
     setStatusMsg('分析变更...');
     try {
-      const { computeLocalShas, decodeBase64, runWithConcurrency, saveShaCache } = await import('./diff-utils');
+      const { computeLocalShas, decodeBase64, runWithConcurrency, saveShaCache } =
+        await import('./diff-utils');
       const localFiles = await getLocalFiles();
       const localShas = await computeLocalShas(localFiles);
       const remoteTree = await client.getTree(state.project.id, state.branch);
@@ -473,7 +612,8 @@ export function GitLabSyncPanel({
   const togglePath = useCallback((path: string) => {
     setSelectedPaths((prev) => {
       const next = new Set(prev);
-      if (next.has(path)) next.delete(path); else next.add(path);
+      if (next.has(path)) next.delete(path);
+      else next.add(path);
       return next;
     });
   }, []);
@@ -490,7 +630,11 @@ export function GitLabSyncPanel({
     setSelectedPaths(new Set());
     client.getAuthStatus().then((status) => {
       if (status.authenticated && status.user) {
-        setState({ kind: 'project-picker', user: status.user, groupId: status.defaultGroupId ?? 0 });
+        setState({
+          kind: 'project-picker',
+          user: status.user,
+          groupId: status.defaultGroupId ?? 0,
+        });
       }
     });
   }, [state]);
@@ -501,7 +645,9 @@ export function GitLabSyncPanel({
   if (state.kind === 'loading') {
     return (
       <div style={S.panel}>
-        <div style={S.empty}><Loader2 size={18} style={{ animation: 'spin 1s linear infinite' }} /></div>
+        <div style={S.empty}>
+          <Loader2 size={18} style={{ animation: 'spin 1s linear infinite' }} />
+        </div>
       </div>
     );
   }
@@ -514,7 +660,14 @@ export function GitLabSyncPanel({
           <FolderGit2 size={28} style={{ color: color.accent }} />
           {activeProjectId && projectName ? (
             <>
-              <div style={{ fontSize: 13, color: color.textBright, textAlign: 'center', fontWeight: 500 }}>
+              <div
+                style={{
+                  fontSize: 13,
+                  color: color.textBright,
+                  textAlign: 'center',
+                  fontWeight: 500,
+                }}
+              >
                 {projectName}
               </div>
               <div style={{ fontSize: 11, color: color.textDim, textAlign: 'center' }}>
@@ -522,7 +675,9 @@ export function GitLabSyncPanel({
               </div>
             </>
           ) : (
-            <div style={{ fontSize: 13, color: color.textDim, textAlign: 'center' }}>连接 GitLab 同步代码</div>
+            <div style={{ fontSize: 13, color: color.textDim, textAlign: 'center' }}>
+              连接 GitLab 同步代码
+            </div>
           )}
           <div style={{ width: '100%', maxWidth: 200 }}>
             <input
@@ -531,7 +686,10 @@ export function GitLabSyncPanel({
               value={instanceUrl}
               onChange={(e) => setInstanceUrl(e.target.value)}
             />
-            <button style={{ ...S.btn(true), width: '100%', justifyContent: 'center' }} onClick={handleLogin}>
+            <button
+              style={{ ...S.btn(true), width: '100%', justifyContent: 'center' }}
+              onClick={handleLogin}
+            >
               <LogIn size={14} /> 登录
             </button>
           </div>
@@ -552,7 +710,9 @@ export function GitLabSyncPanel({
           <div style={S.headerRight}>
             <img src={state.user.avatarUrl} alt="" style={S.avatar} />
             <span style={S.userName}>{state.user.username}</span>
-            <button style={S.iconBtn()} onClick={handleLogout} title="登出"><LogOut size={13} /></button>
+            <button style={S.iconBtn()} onClick={handleLogout} title="登出">
+              <LogOut size={13} />
+            </button>
           </div>
         </div>
         <div style={{ padding: '8px 12px' }}>
@@ -577,10 +737,16 @@ export function GitLabSyncPanel({
                   placeholder="英文标识 (slug)"
                   value={newProjectSlug}
                   onChange={(e) => setNewProjectSlug(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') void handleCreateProject(); }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void handleCreateProject();
+                  }}
                   autoFocus
                 />
-                <button style={S.btn(true)} onClick={() => void handleCreateProject()} disabled={isBusy || !newProjectSlug.trim()}>
+                <button
+                  style={S.btn(true)}
+                  onClick={() => void handleCreateProject()}
+                  disabled={isBusy || !newProjectSlug.trim()}
+                >
                   <Check size={13} />
                 </button>
               </div>
@@ -589,7 +755,9 @@ export function GitLabSyncPanel({
                 placeholder="中文显示名 (可选)"
                 value={newProjectName}
                 onChange={(e) => setNewProjectName(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') void handleCreateProject(); }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void handleCreateProject();
+                }}
               />
             </div>
           )}
@@ -600,13 +768,36 @@ export function GitLabSyncPanel({
               key={p.id}
               style={S.projectItem}
               onClick={() => handleSelectProject(p)}
-              onMouseEnter={(e) => { (e.currentTarget as HTMLDivElement).style.background = color.bgHover; }}
-              onMouseLeave={(e) => { (e.currentTarget as HTMLDivElement).style.background = 'transparent'; }}
+              onMouseEnter={(e) => {
+                (e.currentTarget as HTMLDivElement).style.background = color.bgHover;
+              }}
+              onMouseLeave={(e) => {
+                (e.currentTarget as HTMLDivElement).style.background = 'transparent';
+              }}
             >
               <FolderGit2 size={14} style={{ color: color.accent, flexShrink: 0 }} />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: color.textBright }}>{p.name}</div>
-                <div style={{ fontSize: 10, color: color.textDim, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.path_with_namespace}</div>
+                <div
+                  style={{
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                    color: color.textBright,
+                  }}
+                >
+                  {p.name}
+                </div>
+                <div
+                  style={{
+                    fontSize: 10,
+                    color: color.textDim,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {p.path_with_namespace}
+                </div>
               </div>
             </div>
           ))}
@@ -619,7 +810,10 @@ export function GitLabSyncPanel({
   if (state.kind === 'error') {
     return (
       <div style={S.panel}>
-        <div style={S.empty}><AlertCircle size={18} style={{ color: color.red }} /><div>{state.message}</div></div>
+        <div style={S.empty}>
+          <AlertCircle size={18} style={{ color: color.red }} />
+          <div>{state.message}</div>
+        </div>
       </div>
     );
   }
@@ -628,13 +822,18 @@ export function GitLabSyncPanel({
   const selectedCount = selectedPaths.size;
   const statusIcon = (status: string) => {
     switch (status) {
-      case 'added': return <FilePlus2 size={14} style={{ color: color.green }} />;
-      case 'modified': return <FileEdit size={14} style={{ color: color.yellow }} />;
-      case 'deleted': return <FileX2 size={14} style={{ color: color.red }} />;
-      default: return null;
+      case 'added':
+        return <FilePlus2 size={14} style={{ color: color.green }} />;
+      case 'modified':
+        return <FileEdit size={14} style={{ color: color.yellow }} />;
+      case 'deleted':
+        return <FileX2 size={14} style={{ color: color.red }} />;
+      default:
+        return null;
     }
   };
-  const statusLetter = (status: string) => status === 'added' ? 'A' : status === 'modified' ? 'M' : 'D';
+  const statusLetter = (status: string) =>
+    status === 'added' ? 'A' : status === 'modified' ? 'M' : 'D';
 
   return (
     <div style={S.panel}>
@@ -645,8 +844,12 @@ export function GitLabSyncPanel({
           onClick={() => void handleRefreshDiff()}
           disabled={isBusy}
           title="刷新差异"
-          onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.color = color.textBright; }}
-          onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.color = color.textDim; }}
+          onMouseEnter={(e) => {
+            (e.currentTarget as HTMLElement).style.color = color.textBright;
+          }}
+          onMouseLeave={(e) => {
+            (e.currentTarget as HTMLElement).style.color = color.textDim;
+          }}
         >
           <RefreshCw size={14} />
         </button>
@@ -655,8 +858,12 @@ export function GitLabSyncPanel({
           onClick={() => void handlePull()}
           disabled={isBusy}
           title="拉取远程变更"
-          onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.color = color.textBright; }}
-          onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.color = color.textDim; }}
+          onMouseEnter={(e) => {
+            (e.currentTarget as HTMLElement).style.color = color.textBright;
+          }}
+          onMouseLeave={(e) => {
+            (e.currentTarget as HTMLElement).style.color = color.textDim;
+          }}
         >
           <Download size={14} />
         </button>
@@ -665,8 +872,12 @@ export function GitLabSyncPanel({
             style={S.iconBtn()}
             onClick={onUnbindProject}
             title="解绑 GitLab 远程仓库"
-            onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.color = color.red; }}
-            onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.color = color.textDim; }}
+            onMouseEnter={(e) => {
+              (e.currentTarget as HTMLElement).style.color = color.red;
+            }}
+            onMouseLeave={(e) => {
+              (e.currentTarget as HTMLElement).style.color = color.textDim;
+            }}
           >
             <Unlink2 size={14} />
           </button>
@@ -674,10 +885,19 @@ export function GitLabSyncPanel({
         <div style={{ flex: 1 }} />
         {/* Status */}
         {(statusMsg || isBusy) && (
-          <div style={{
-            fontSize: 11, display: 'flex', alignItems: 'center', gap: 4,
-            color: statusMsg.startsWith('✓') ? color.green : statusMsg.includes('失败') || statusMsg.includes('Failed') ? color.red : color.textDim,
-          }}>
+          <div
+            style={{
+              fontSize: 11,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+              color: statusMsg.startsWith('✓')
+                ? color.green
+                : statusMsg.includes('失败') || statusMsg.includes('Failed')
+                  ? color.red
+                  : color.textDim,
+            }}
+          >
             {isBusy && <Loader2 size={12} style={{ animation: 'spin 1s linear infinite' }} />}
             {statusMsg}
           </div>
@@ -692,14 +912,20 @@ export function GitLabSyncPanel({
             placeholder="提交信息 (Ctrl+Enter 推送)"
             value={commitMessage}
             onChange={(e) => setCommitMessage(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void handlePush(); } }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                void handlePush();
+              }
+            }}
             rows={1}
           />
           <button
             style={{
               ...S.pushBtn,
               opacity: !commitMessage.trim() || selectedCount === 0 ? 0.5 : 1,
-              cursor: !commitMessage.trim() || selectedCount === 0 || isBusy ? 'not-allowed' : 'pointer',
+              cursor:
+                !commitMessage.trim() || selectedCount === 0 || isBusy ? 'not-allowed' : 'pointer',
             }}
             onClick={() => void handlePush()}
             disabled={isBusy || !commitMessage.trim() || selectedCount === 0}
@@ -713,17 +939,17 @@ export function GitLabSyncPanel({
       {/* ── Changes section ── */}
       {diffs.length > 0 && (
         <>
-          <div
-            style={S.sectionHeader}
-            onClick={() => setChangesExpanded(!changesExpanded)}
-          >
+          <div style={S.sectionHeader} onClick={() => setChangesExpanded(!changesExpanded)}>
             {changesExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
             <span>变更</span>
             <span style={S.changesBadge}>{diffs.length}</span>
             <div style={{ flex: 1 }} />
             <button
               style={{ ...S.iconBtn(), padding: 2, fontSize: 10 }}
-              onClick={(e) => { e.stopPropagation(); toggleAll(); }}
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleAll();
+              }}
               title={selectedPaths.size === diffs.length ? '全不选' : '全选'}
             >
               {selectedPaths.size === diffs.length ? '✓ 全选' : '☐ 全选'}
@@ -738,8 +964,14 @@ export function GitLabSyncPanel({
                     key={d.path}
                     style={S.fileRow(selectedPaths.has(d.path))}
                     onClick={() => togglePath(d.path)}
-                    onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = color.bgHover; }}
-                    onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = selectedPaths.has(d.path) ? color.bgHover : 'transparent'; }}
+                    onMouseEnter={(e) => {
+                      (e.currentTarget as HTMLElement).style.background = color.bgHover;
+                    }}
+                    onMouseLeave={(e) => {
+                      (e.currentTarget as HTMLElement).style.background = selectedPaths.has(d.path)
+                        ? color.bgHover
+                        : 'transparent';
+                    }}
                   >
                     <input
                       type="checkbox"
@@ -749,10 +981,22 @@ export function GitLabSyncPanel({
                       style={{ accentColor: color.accent, margin: 0 }}
                     />
                     {statusIcon(d.status)}
-                    <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={d.path}>
+                    <span
+                      style={{
+                        flex: 1,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                      title={d.path}
+                    >
                       {displayName(d.path)}
                     </span>
-                    {dir && <span style={{ fontSize: 10, color: color.textDim, flexShrink: 0 }}>{dir}</span>}
+                    {dir && (
+                      <span style={{ fontSize: 10, color: color.textDim, flexShrink: 0 }}>
+                        {dir}
+                      </span>
+                    )}
                     <span style={S.statusLetter(d.status)}>{statusLetter(d.status)}</span>
                   </div>
                 );
@@ -764,14 +1008,32 @@ export function GitLabSyncPanel({
 
       {/* Empty state */}
       {diffs.length === 0 && !isBusy && !statusMsg && (
-        <div style={{ ...S.empty, flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+        <div
+          style={{
+            ...S.empty,
+            flex: 1,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+          }}
+        >
           <Check size={20} style={{ color: color.green }} />
           <span>暂无变更</span>
         </div>
       )}
 
       {diffs.length === 0 && !isBusy && statusMsg && (
-        <div style={{ ...S.empty, flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div
+          style={{
+            ...S.empty,
+            flex: 1,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
           {statusMsg}
         </div>
       )}

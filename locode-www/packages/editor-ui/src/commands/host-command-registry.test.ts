@@ -1,0 +1,57 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  createHostCommandRegistry,
+  type HostCommandRegistryOptions,
+} from './host-command-registry';
+
+function createOptions(
+  overrides: Partial<HostCommandRegistryOptions> = {},
+): HostCommandRegistryOptions {
+  return {
+    pluginContext: undefined,
+    showSidebar: false,
+    showFileContextPanel: false,
+    hasFileContextPanel: false,
+    showInspector: true,
+    showConsole: true,
+    hasAssistantPanel: false,
+    showAssistantPanel: false,
+    isMaximized: false,
+    setShowSidebar: vi.fn(),
+    setShowFileContextPanel: vi.fn(),
+    setShowInspector: vi.fn(),
+    setShowConsole: vi.fn(),
+    setShowAssistantPanel: vi.fn(),
+    setShowCommandPalette: vi.fn(),
+    toggleMaximize: vi.fn(),
+    zoomCanvasIn: vi.fn(),
+    zoomCanvasOut: vi.fn(),
+    resetCanvasZoom: vi.fn(),
+    fitCanvasToViewport: vi.fn(),
+    centerCanvasStage: vi.fn(),
+    focusCanvasSelection: vi.fn(),
+    activeCanvasTool: 'select',
+    setActiveCanvasTool: vi.fn(),
+    hasCanvasSelection: false,
+    canvasScale: 1,
+    t: (key) => key,
+    ...overrides,
+  };
+}
+
+describe('host-command-registry', () => {
+  it('files.revealNode opens the files panel and focuses the node', () => {
+    const openPrimaryPanel = vi.fn();
+    const revealNodeInExplorer = vi.fn();
+    const commands = createHostCommandRegistry(
+      createOptions({ openPrimaryPanel, revealNodeInExplorer }),
+    );
+    const command = commands.find((item) => item.id === 'files.revealNode');
+
+    const result = command?.execute({ fileId: 'file-1' });
+
+    expect(result).toEqual({ revealed: true });
+    expect(openPrimaryPanel).toHaveBeenCalledWith('files');
+    expect(revealNodeInExplorer).toHaveBeenCalledWith('file-1');
+  });
+});

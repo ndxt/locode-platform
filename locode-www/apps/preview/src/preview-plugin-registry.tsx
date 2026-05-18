@@ -1,4 +1,5 @@
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
+import type { FileType, FSNodeMetadata } from '@shenbi/editor-core';
 import {
   createFilesHostCommandsPlugin,
   createFilesHostPlugin,
@@ -20,6 +21,46 @@ import type { PreviewPluginFactoryContext, PreviewPluginRegistration } from './p
 import '../../../vendor/claude-lib/packages/web-ui/src/styles.css';
 import '../../../vendor/claude-lib/packages/locode-bridge/src/styles.css';
 
+const FILE_TAB_TYPES = new Set<FileType>(['page', 'api', 'flow', 'db', 'dict']);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function getActiveVfsProjectId(context: PreviewPluginFactoryContext): string | undefined {
+  return (
+    context.project.activeProjectId ??
+    context.project.activeProjectConfig?.vfsProjectId ??
+    context.locode?.applicationId
+  );
+}
+
+function normalizeWorkspaceLookupPath(path: string): string {
+  const normalized = path.replace(/\\/g, '/').replace(/\/+/g, '/').replace(/\/+$/g, '');
+  if (normalized === '/workspace') return '';
+  if (normalized.startsWith('/workspace/')) return normalized.slice('/workspace'.length);
+  return normalized.startsWith('/') ? normalized : `/${normalized}`;
+}
+
+async function resolveResourceNode(
+  context: PreviewPluginFactoryContext,
+  payload: unknown,
+): Promise<FSNodeMetadata | undefined> {
+  if (!isRecord(payload)) return undefined;
+  const projectId = getActiveVfsProjectId(context);
+  if (!projectId) return undefined;
+  if (typeof payload.fileId === 'string' && payload.fileId.trim()) {
+    return await context.vfs.getNode(projectId, payload.fileId.trim());
+  }
+  if (typeof payload.path === 'string' && payload.path.trim()) {
+    const lookupPath = normalizeWorkspaceLookupPath(payload.path.trim());
+    return (await context.vfs.listTree(projectId)).find(
+      (node) => normalizeWorkspaceLookupPath(node.path) === lookupPath,
+    );
+  }
+  return undefined;
+}
+
 function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
   return defineEditorPlugin({
     id: 'preview.workspace',
@@ -33,6 +74,42 @@ function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
           description: context.translations.previewT('commands.resetDocument.description'),
           execute: () => {
             void context.commands.executeAppCommand('workspace.resetDocument');
+          },
+        },
+        {
+          id: 'engine.openResource',
+          title: 'Open Engine Resource',
+          category: 'Workspace',
+          description: 'Open a Locode resource with engine-specific routing.',
+          execute: async (pluginContext, payload) => {
+            const node = await resolveResourceNode(context, payload);
+            if (!node) {
+              return { opened: false, reason: 'not-found' };
+            }
+            const shouldReveal = !isRecord(payload) || payload.reveal !== false;
+            if (shouldReveal) {
+              await pluginContext.commands?.execute?.('files.revealNode', { nodeId: node.id });
+            }
+            if (node.type !== 'file') {
+              return { opened: false, revealed: shouldReveal };
+            }
+            const fileType = node.fileType;
+            if (fileType === 'menu') {
+              await pluginContext.commands?.execute?.('workbench.openView', {
+                viewId: 'permission.menu',
+                label: node.name,
+                instanceId: node.id,
+                params: { fileId: node.id },
+              });
+              return { opened: true, fileId: node.id, fileType };
+            }
+            if (fileType && FILE_TAB_TYPES.has(fileType)) {
+              const preview =
+                isRecord(payload) && typeof payload.preview === 'boolean' ? payload.preview : true;
+              await pluginContext.commands?.execute?.('tab.open', { fileId: node.id, preview });
+              return { opened: true, fileId: node.id, fileType };
+            }
+            return { opened: false, fileId: node.id, fileType, reason: 'unsupported-file-type' };
           },
         },
       ],

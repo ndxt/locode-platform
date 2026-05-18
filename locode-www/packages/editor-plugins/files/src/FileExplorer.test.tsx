@@ -99,6 +99,28 @@ describe('FileExplorer', () => {
     });
   });
 
+  it('scrolls the focused file into view even when it is not active', async () => {
+    render(
+      <FileExplorer
+        tree={tree}
+        activeFileId={undefined}
+        dirtyFileIds={new Set()}
+        initialExpandedIds={['dir-1']}
+        initialFocusedId="file-1"
+        onOpenFile={vi.fn()}
+        onCreateFile={vi.fn()}
+        onCreateDirectory={vi.fn()}
+        onDeleteNode={vi.fn()}
+        onRenameNode={vi.fn()}
+        onRefresh={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+    });
+  });
+
   it('reports focused node changes', async () => {
     const onFocusedIdChange = vi.fn();
 

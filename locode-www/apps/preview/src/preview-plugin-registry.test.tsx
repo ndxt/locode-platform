@@ -7,6 +7,7 @@ import type {
   PreviewServiceContainer,
   PreviewWorkspaceState,
 } from './preview-types';
+import type { FSNodeMetadata } from '@shenbi/editor-core';
 
 function createContext(appMode: 'shell' | 'scenarios'): PreviewPluginFactoryContext {
   const workspace = {
@@ -53,6 +54,7 @@ function createContext(appMode: 'shell' | 'scenarios'): PreviewPluginFactoryCont
     handleCloseSavedTabs: vi.fn(),
     handleMoveTab: vi.fn(),
     handlePinTab: vi.fn(),
+    handleRevealNodeInExplorer: vi.fn(),
     handleOpenFileFromTree: vi.fn(),
     handleCreateFile: vi.fn(),
     handleCreateDirectory: vi.fn(),
@@ -244,5 +246,70 @@ describe('preview-plugin-registry', () => {
       'shenbi.plugin.database-er',
       'shenbi.plugin.page-canvas',
     ]);
+  });
+
+  it('engine.openResource 打开普通资源时使用 Preview 文件 tab 并定位文件树', async () => {
+    const context = createContext('shell');
+    const pageNode: FSNodeMetadata = {
+      id: 'page-1',
+      name: '考勤列表',
+      type: 'file',
+      fileType: 'page',
+      parentId: null,
+      path: '/考勤记录/考勤列表.page.json',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    context.vfs = {
+      getNode: vi.fn(async () => pageNode),
+      listTree: vi.fn(async () => [pageNode]),
+    } as any;
+    const command = resolvePreviewPlugins(context)
+      .find((manifest) => manifest.id === 'preview.workspace')
+      ?.contributes?.commands?.find((item) => item.id === 'engine.openResource');
+    const execute = vi.fn(async () => undefined);
+
+    const result = await command?.execute?.({ commands: { execute } } as any, {
+      fileId: pageNode.id,
+    });
+
+    expect(result).toEqual({ opened: true, fileId: pageNode.id, fileType: 'page' });
+    expect(execute).toHaveBeenCalledWith('files.revealNode', { nodeId: pageNode.id });
+    expect(execute).toHaveBeenCalledWith('tab.open', { fileId: pageNode.id, preview: true });
+  });
+
+  it('engine.openResource 打开菜单资源时进入权限菜单工作台 tab', async () => {
+    const context = createContext('shell');
+    const menuNode: FSNodeMetadata = {
+      id: 'menu-1',
+      name: '考勤菜单',
+      type: 'file',
+      fileType: 'menu',
+      parentId: null,
+      path: '/考勤管理/考勤菜单.menu.json',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    context.vfs = {
+      getNode: vi.fn(async () => undefined),
+      listTree: vi.fn(async () => [menuNode]),
+    } as any;
+    const command = resolvePreviewPlugins(context)
+      .find((manifest) => manifest.id === 'preview.workspace')
+      ?.contributes?.commands?.find((item) => item.id === 'engine.openResource');
+    const execute = vi.fn(async () => undefined);
+
+    const result = await command?.execute?.({ commands: { execute } } as any, {
+      path: '/workspace/考勤管理/考勤菜单.menu.json',
+    });
+
+    expect(result).toEqual({ opened: true, fileId: menuNode.id, fileType: 'menu' });
+    expect(execute).toHaveBeenCalledWith('files.revealNode', { nodeId: menuNode.id });
+    expect(execute).toHaveBeenCalledWith('workbench.openView', {
+      viewId: 'permission.menu',
+      label: menuNode.name,
+      instanceId: menuNode.id,
+      params: { fileId: menuNode.id },
+    });
   });
 });

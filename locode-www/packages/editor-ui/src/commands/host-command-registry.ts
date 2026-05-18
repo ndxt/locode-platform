@@ -1,4 +1,8 @@
-import type { ContextMenuContribution, MenuContribution, PluginShortcutContribution } from '@shenbi/editor-plugin-api';
+import type {
+  ContextMenuContribution,
+  MenuContribution,
+  PluginShortcutContribution,
+} from '@shenbi/editor-plugin-api';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import type { CanvasToolMode } from '../canvas/types';
 
@@ -32,6 +36,8 @@ export interface HostCommandRegistryOptions {
   setShowConsole: (value: boolean) => void;
   setShowAssistantPanel: (value: boolean) => void;
   setShowCommandPalette: (value: boolean) => void;
+  openPrimaryPanel?: ((panelId: string) => void) | undefined;
+  revealNodeInExplorer?: ((nodeId: string) => void) | undefined;
   openComponentQuickInsert?: (() => void) | undefined;
   canOpenComponentQuickInsert?: boolean | undefined;
   toggleMaximize: () => void;
@@ -77,7 +83,13 @@ function createDelegatedCommand(
   };
 }
 
-export function createHostCommandRegistry(options: HostCommandRegistryOptions): HostCommandDefinition[] {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+export function createHostCommandRegistry(
+  options: HostCommandRegistryOptions,
+): HostCommandDefinition[] {
   const { t } = options;
   const commands: Array<HostCommandDefinition | undefined> = [
     {
@@ -153,6 +165,30 @@ export function createHostCommandRegistry(options: HostCommandRegistryOptions): 
       'editorFocused && allowInputFocused',
     ),
     {
+      id: 'files.revealNode',
+      title: 'Reveal In Files',
+      category: t('hostCommands.category.file'),
+      aliases: ['reveal file', 'show in files'],
+      keywords: ['files', 'tree', 'reveal', 'locate'],
+      description: 'Reveal a file or folder in the files panel.',
+      priority: 60,
+      execute: (payload) => {
+        const record = isRecord(payload) ? payload : {};
+        const nodeId =
+          typeof record.nodeId === 'string'
+            ? record.nodeId
+            : typeof record.fileId === 'string'
+              ? record.fileId
+              : undefined;
+        if (!nodeId) {
+          return { revealed: false };
+        }
+        options.openPrimaryPanel?.('files');
+        options.revealNodeInExplorer?.(nodeId);
+        return { revealed: true };
+      },
+    },
+    {
       id: 'layout.toggleSidebar',
       title: t('hostCommands.toggleSidebar'),
       category: t('hostCommands.category.layout'),
@@ -199,7 +235,9 @@ export function createHostCommandRegistry(options: HostCommandRegistryOptions): 
     },
     {
       id: 'layout.toggleInspector',
-      title: options.showInspector ? t('hostCommands.hideInspector') : t('hostCommands.showInspector'),
+      title: options.showInspector
+        ? t('hostCommands.hideInspector')
+        : t('hostCommands.showInspector'),
       category: t('hostCommands.category.layout'),
       aliases: ['toggle inspector', 'right panel'],
       keywords: ['inspector', 'layout', 'properties'],
@@ -214,7 +252,9 @@ export function createHostCommandRegistry(options: HostCommandRegistryOptions): 
     options.hasAssistantPanel
       ? {
           id: 'layout.toggleAssistantPanel',
-          title: options.showAssistantPanel ? t('hostCommands.hideAssistantPanel') : t('hostCommands.showAssistantPanel'),
+          title: options.showAssistantPanel
+            ? t('hostCommands.hideAssistantPanel')
+            : t('hostCommands.showAssistantPanel'),
           category: t('hostCommands.category.layout'),
           aliases: ['toggle assistant', 'toggle auxiliary panel'],
           keywords: ['assistant', 'auxiliary', 'layout'],
@@ -229,7 +269,9 @@ export function createHostCommandRegistry(options: HostCommandRegistryOptions): 
       : undefined,
     {
       id: 'layout.toggleMaximize',
-      title: options.isMaximized ? t('hostCommands.restoreLayout') : t('hostCommands.maximizeCenter'),
+      title: options.isMaximized
+        ? t('hostCommands.restoreLayout')
+        : t('hostCommands.maximizeCenter'),
       category: t('hostCommands.category.layout'),
       aliases: ['maximize editor', 'restore panels'],
       keywords: ['maximize', 'layout', 'focus'],
@@ -360,7 +402,9 @@ export function createHostCommandRegistry(options: HostCommandRegistryOptions): 
   return commands.filter((command): command is HostCommandDefinition => Boolean(command));
 }
 
-export function hostCommandsToShortcuts(hostCommands: readonly HostCommandDefinition[]): PluginShortcutContribution[] {
+export function hostCommandsToShortcuts(
+  hostCommands: readonly HostCommandDefinition[],
+): PluginShortcutContribution[] {
   return hostCommands
     .filter((command) => Boolean(command.shortcut))
     .map((command) => ({
@@ -372,63 +416,67 @@ export function hostCommandsToShortcuts(hostCommands: readonly HostCommandDefini
     }));
 }
 
-export function hostCommandsToMenus(hostCommands: readonly HostCommandDefinition[]): MenuContribution[] {
+export function hostCommandsToMenus(
+  hostCommands: readonly HostCommandDefinition[],
+): MenuContribution[] {
   void hostCommands;
   // 初始阶段不在工具栏上显示内置命令按钮。
   // 用户仍然可以通过快捷键和命令面板 (Cmd+Shift+P) 访问全部命令。
   return [];
 }
 
-export function hostCommandsToContextMenus(hostCommands: readonly HostCommandDefinition[]): ContextMenuContribution[] {
+export function hostCommandsToContextMenus(
+  hostCommands: readonly HostCommandDefinition[],
+): ContextMenuContribution[] {
   return hostCommands.reduce<ContextMenuContribution[]>((menus, command, index) => {
-      const base = {
-        id: `host.context-menu.${command.id}`,
-        label: command.title,
-        commandId: command.id,
-        order: (index + 1) * 10,
-        group: command.id.startsWith('file.')
-          ? 'file'
-          : command.id.startsWith('editor.')
-            ? 'edit'
-            : command.id.startsWith('layout.')
-              ? 'layout'
-              : 'workbench',
-        ...(command.when ? { when: command.when } : {}),
-      };
+    const base = {
+      id: `host.context-menu.${command.id}`,
+      label: command.title,
+      commandId: command.id,
+      order: (index + 1) * 10,
+      group: command.id.startsWith('file.')
+        ? 'file'
+        : command.id.startsWith('editor.')
+          ? 'edit'
+          : command.id.startsWith('layout.')
+            ? 'layout'
+            : 'workbench',
+      ...(command.when ? { when: command.when } : {}),
+    };
 
-      switch (command.id) {
-        case 'editor.undo':
-        case 'editor.redo':
-        case 'file.saveSchema':
-        case 'file.saveAs':
-        case 'commandPalette.open':
-          menus.push({ ...base, area: 'canvas' });
-          break;
-        case 'layout.toggleSidebar':
-          menus.push({ ...base, area: 'sidebar' });
-          break;
-        case 'layout.toggleFileContextPanel':
-          menus.push({ ...base, area: 'sidebar' });
-          break;
-        case 'layout.toggleInspector':
-          menus.push({ ...base, area: 'inspector' });
-          break;
-        case 'layout.toggleConsole':
-          menus.push({ ...base, area: 'activity-bar' });
-          break;
-        case 'canvas.zoomIn':
-        case 'canvas.zoomOut':
-        case 'canvas.resetZoom':
-        case 'canvas.fitView':
-        case 'canvas.centerStage':
-        case 'canvas.focusSelection':
-        case 'canvas.tool.select':
-        case 'canvas.tool.pan':
-          menus.push({ ...base, area: 'canvas' });
-          break;
-        default:
-          break;
-      }
-      return menus;
-    }, []);
+    switch (command.id) {
+      case 'editor.undo':
+      case 'editor.redo':
+      case 'file.saveSchema':
+      case 'file.saveAs':
+      case 'commandPalette.open':
+        menus.push({ ...base, area: 'canvas' });
+        break;
+      case 'layout.toggleSidebar':
+        menus.push({ ...base, area: 'sidebar' });
+        break;
+      case 'layout.toggleFileContextPanel':
+        menus.push({ ...base, area: 'sidebar' });
+        break;
+      case 'layout.toggleInspector':
+        menus.push({ ...base, area: 'inspector' });
+        break;
+      case 'layout.toggleConsole':
+        menus.push({ ...base, area: 'activity-bar' });
+        break;
+      case 'canvas.zoomIn':
+      case 'canvas.zoomOut':
+      case 'canvas.resetZoom':
+      case 'canvas.fitView':
+      case 'canvas.centerStage':
+      case 'canvas.focusSelection':
+      case 'canvas.tool.select':
+      case 'canvas.tool.pan':
+        menus.push({ ...base, area: 'canvas' });
+        break;
+      default:
+        break;
+    }
+    return menus;
+  }, []);
 }

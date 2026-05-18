@@ -150,6 +150,7 @@ interface AppShellProps {
   onCloseSavedTabs?: (() => void) | undefined;
   onMoveTab?: ((fromIndex: number, toIndex: number) => void) | undefined;
   onPinTab?: ((fileId: string) => void) | undefined;
+  onRevealNodeInExplorer?: ((nodeId: string) => void) | undefined;
   /** Called when a non-page canvas renderer changes dirty state (for TabManager integration) */
   onCanvasDocumentDirtyChange?: ((fileId: string, dirty: boolean) => void) | undefined;
   /** Called when a non-page canvas renderer updates its document schema. */
@@ -477,6 +478,7 @@ export function AppShell({
   onCloseSavedTabs,
   onMoveTab,
   onPinTab,
+  onRevealNodeInExplorer,
   onCanvasDocumentDirtyChange,
   onCanvasDocumentSchemaChange,
   onCanvasDocumentUndoRedoStateChange,
@@ -1096,6 +1098,22 @@ export function AppShell({
     [auxiliaryPanels],
   );
   const assistantPanelSize = auxiliaryPanelSize;
+  const openPrimaryPanel = React.useCallback(
+    (panelId: string) => {
+      setActivePrimaryPanelId(panelId);
+      const activityItem = resolvedActivityItems.find(
+        (item) => resolveActivityItemPanelId(item, primaryPanels) === panelId,
+      );
+      if (activityItem) {
+        setActiveActivityItemId(activityItem.id);
+      }
+      if (!showSidebar) {
+        setCurrentSidebarVisible(true);
+        setIsMaximized(false);
+      }
+    },
+    [primaryPanels, resolvedActivityItems, setCurrentSidebarVisible, showSidebar],
+  );
   const hostCommands = React.useMemo(
     () =>
       createHostCommandRegistry({
@@ -1114,6 +1132,8 @@ export function AppShell({
         setShowConsole,
         setShowAssistantPanel,
         setShowCommandPalette,
+        openPrimaryPanel,
+        revealNodeInExplorer: onRevealNodeInExplorer,
         canOpenComponentQuickInsert,
         openComponentQuickInsert: () => setShowComponentQuickInsert(true),
         toggleMaximize,
@@ -1140,6 +1160,8 @@ export function AppShell({
       fitCanvasToViewport,
       focusCanvasSelection,
       isMaximized,
+      onRevealNodeInExplorer,
+      openPrimaryPanel,
       pluginContext,
       resetCanvasZoom,
       selectedNodeSchemaId,

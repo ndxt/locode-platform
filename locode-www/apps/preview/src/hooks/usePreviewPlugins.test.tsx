@@ -57,6 +57,7 @@ function createWorkspace(overrides?: Partial<PreviewWorkspaceState>): PreviewWor
     handleCloseSavedTabs: vi.fn(),
     handleMoveTab: vi.fn(),
     handlePinTab: vi.fn(),
+    handleRevealNodeInExplorer: vi.fn(),
     handleOpenFileFromTree: vi.fn(),
     handleCreateFile: vi.fn(),
     handleCreateDirectory: vi.fn(),

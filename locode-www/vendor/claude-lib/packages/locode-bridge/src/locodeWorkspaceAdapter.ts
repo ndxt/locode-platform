@@ -4,18 +4,18 @@ import type {
   GrepMatch,
   WorkspaceAdapter,
   WorkspaceTextEncoding,
-} from '@local/claude-code-agent-runtime/browser'
+} from '@local/claude-code-agent-runtime/browser';
 import type {
   FileContent,
   FileType,
   FSNodeMetadata,
   VirtualFileSystemAdapter,
-} from '@shenbi/editor-core'
+} from '@shenbi/editor-core';
 
-const WORKSPACE_ROOT = '/workspace'
-const DEFAULT_MAX_BYTES = 256 * 1024
-const SKILL_RESOURCE_PREFIX = 'skill://'
-const SKILL_RESOURCE_SERVER = 'locode-skills'
+const WORKSPACE_ROOT = '/workspace';
+const DEFAULT_MAX_BYTES = 256 * 1024;
+const SKILL_RESOURCE_PREFIX = 'skill://';
+const SKILL_RESOURCE_SERVER = 'locode-skills';
 
 const FILE_SUFFIXES: Array<{ suffix: string; fileType: FileType }> = [
   { suffix: '.page.json', fileType: 'page' },
@@ -23,20 +23,22 @@ const FILE_SUFFIXES: Array<{ suffix: string; fileType: FileType }> = [
   { suffix: '.flow.json', fileType: 'flow' },
   { suffix: '.db.json', fileType: 'db' },
   { suffix: '.dict.json', fileType: 'dict' },
-]
+  { suffix: '.menu.json', fileType: 'menu' },
+];
 
 export interface LocodeWorkspaceAdapterOptions {
-  projectId: string
-  vfs: VirtualFileSystemAdapter
-  root?: string
-  onDidChange?: (() => void) | undefined
+  projectId: string;
+  vfs: VirtualFileSystemAdapter;
+  root?: string;
+  onDidChange?: (() => void) | undefined;
 }
 
 export type LocodeWorkspaceAdapter = WorkspaceAdapter & {
-  listFiles(): Promise<DirEntry[]>
-  fileIdForPath(path: string): Promise<string | undefined>
-  pathForFileId(fileId: string): Promise<string | undefined>
-}
+  listFiles(): Promise<DirEntry[]>;
+  nodeIdForPath(path: string): Promise<string | undefined>;
+  fileIdForPath(path: string): Promise<string | undefined>;
+  pathForFileId(fileId: string): Promise<string | undefined>;
+};
 
 export function createLocodeWorkspaceAdapter({
   projectId,
@@ -44,27 +46,30 @@ export function createLocodeWorkspaceAdapter({
   root = WORKSPACE_ROOT,
   onDidChange,
 }: LocodeWorkspaceAdapterOptions): LocodeWorkspaceAdapter {
-  const workspaceRoot = normalizeAbsoluteRoot(root)
+  const workspaceRoot = normalizeAbsoluteRoot(root);
 
   async function listNodes(): Promise<FSNodeMetadata[]> {
-    await vfs.initialize(projectId)
-    return await vfs.listTree(projectId)
+    await vfs.initialize(projectId);
+    return await vfs.listTree(projectId);
   }
 
   async function findNodeByWorkspacePath(path: string): Promise<FSNodeMetadata | undefined> {
-    const nodePath = toNodePath(resolveWorkspacePath(path, workspaceRoot, workspaceRoot), workspaceRoot)
-    if (nodePath === '') return undefined
-    return (await listNodes()).find((node) => normalizeNodePath(node.path) === nodePath)
+    const nodePath = toNodePath(
+      resolveWorkspacePath(path, workspaceRoot, workspaceRoot),
+      workspaceRoot,
+    );
+    if (nodePath === '') return undefined;
+    return (await listNodes()).find((node) => normalizeNodePath(node.path) === nodePath);
   }
 
   async function findNodeById(fileId: string): Promise<FSNodeMetadata | undefined> {
-    return (await listNodes()).find((node) => node.id === fileId)
+    return (await listNodes()).find((node) => node.id === fileId);
   }
 
   async function readTextWithMetadata(path: string) {
-    if (isSkillResourceUri(path)) return readSkillResourceWithMetadata(path)
-    const fullPath = resolveWorkspacePath(path, workspaceRoot, workspaceRoot)
-    const node = await findNodeByWorkspacePath(fullPath)
+    if (isSkillResourceUri(path)) return readSkillResourceWithMetadata(path);
+    const fullPath = resolveWorkspacePath(path, workspaceRoot, workspaceRoot);
+    const node = await findNodeByWorkspacePath(fullPath);
     if (!node || node.type !== 'file') {
       return {
         exists: false,
@@ -74,10 +79,10 @@ export function createLocodeWorkspaceAdapter({
         mtimeMs: 0,
         contentHash: hashText(''),
         version: 'missing',
-      }
+      };
     }
-    const content = await vfs.readFile(projectId, node.id)
-    const text = stringifyFileContent(content)
+    const content = await vfs.readFile(projectId, node.id);
+    const text = stringifyFileContent(content);
     return {
       exists: true,
       content: text,
@@ -86,51 +91,57 @@ export function createLocodeWorkspaceAdapter({
       mtimeMs: node.updatedAt,
       contentHash: hashText(text),
       version: versionForNode(node),
-    }
+    };
   }
 
-  async function ensureDirectoryPath(nodePath: string, createDirs: boolean): Promise<string | null> {
-    const normalized = normalizeNodePath(nodePath)
-    if (normalized === '') return null
-    const nodes = await listNodes()
-    const existing = nodes.find((node) => normalizeNodePath(node.path) === normalized)
+  async function ensureDirectoryPath(
+    nodePath: string,
+    createDirs: boolean,
+  ): Promise<string | null> {
+    const normalized = normalizeNodePath(nodePath);
+    if (normalized === '') return null;
+    const nodes = await listNodes();
+    const existing = nodes.find((node) => normalizeNodePath(node.path) === normalized);
     if (existing) {
-      if (existing.type !== 'directory') throw new Error(`Path is not a directory: ${nodePath}`)
-      return existing.id
+      if (existing.type !== 'directory') throw new Error(`Path is not a directory: ${nodePath}`);
+      return existing.id;
     }
-    if (!createDirs) throw new Error(`Directory does not exist: ${nodePath}`)
+    if (!createDirs) throw new Error(`Directory does not exist: ${nodePath}`);
 
-    const parts = normalized.split('/').filter(Boolean)
-    let parentId: string | null = null
-    let currentPath = ''
+    const parts = normalized.split('/').filter(Boolean);
+    let parentId: string | null = null;
+    let currentPath = '';
     for (const part of parts) {
-      currentPath = `${currentPath}/${part}`
-      const current = (await listNodes()).find((node) => normalizeNodePath(node.path) === currentPath)
+      currentPath = `${currentPath}/${part}`;
+      const current = (await listNodes()).find(
+        (node) => normalizeNodePath(node.path) === currentPath,
+      );
       if (current) {
-        if (current.type !== 'directory') throw new Error(`Path is not a directory: ${currentPath}`)
-        parentId = current.id
-        continue
+        if (current.type !== 'directory')
+          throw new Error(`Path is not a directory: ${currentPath}`);
+        parentId = current.id;
+        continue;
       }
-      const created = await vfs.createDirectory(projectId, parentId, part)
-      parentId = created.id
+      const created = await vfs.createDirectory(projectId, parentId, part);
+      parentId = created.id;
     }
-    onDidChange?.()
-    return parentId
+    onDidChange?.();
+    return parentId;
   }
 
   const adapter: LocodeWorkspaceAdapter = {
     cwd: () => workspaceRoot,
     async resolvePath(input, cwd = workspaceRoot) {
-      if (isSkillResourceUri(input)) return input
-      return resolveWorkspacePath(input, cwd, workspaceRoot)
+      if (isSkillResourceUri(input)) return input;
+      return resolveWorkspacePath(input, cwd, workspaceRoot);
     },
     isSamePath(a, b) {
-      if (isSkillResourceUri(a) || isSkillResourceUri(b)) return a === b
-      return normalizeWorkspacePath(a, workspaceRoot) === normalizeWorkspacePath(b, workspaceRoot)
+      if (isSkillResourceUri(a) || isSkillResourceUri(b)) return a === b;
+      return normalizeWorkspacePath(a, workspaceRoot) === normalizeWorkspacePath(b, workspaceRoot);
     },
     async stat(path): Promise<FileStat> {
       if (isSkillResourceUri(path)) {
-        const file = await readSkillResourceWithMetadata(path)
+        const file = await readSkillResourceWithMetadata(path);
         return {
           exists: file.exists,
           isFile: file.exists,
@@ -138,15 +149,15 @@ export function createLocodeWorkspaceAdapter({
           size: file.exists ? byteLength(file.content) : 0,
           mtimeMs: file.mtimeMs,
           version: file.version,
-        }
+        };
       }
-      const fullPath = resolveWorkspacePath(path, workspaceRoot, workspaceRoot)
+      const fullPath = resolveWorkspacePath(path, workspaceRoot, workspaceRoot);
       if (fullPath === workspaceRoot) {
-        return { exists: true, isFile: false, isDirectory: true, size: 0 }
+        return { exists: true, isFile: false, isDirectory: true, size: 0 };
       }
-      const nodePath = toNodePath(fullPath, workspaceRoot)
-      const nodes = await listNodes()
-      const node = nodes.find((item) => normalizeNodePath(item.path) === nodePath)
+      const nodePath = toNodePath(fullPath, workspaceRoot);
+      const nodes = await listNodes();
+      const node = nodes.find((item) => normalizeNodePath(item.path) === nodePath);
       if (node) {
         return {
           exists: true,
@@ -155,26 +166,28 @@ export function createLocodeWorkspaceAdapter({
           size: node.size ?? 0,
           mtimeMs: node.updatedAt,
           version: versionForNode(node),
-        }
+        };
       }
-      const prefix = `${nodePath}/`
-      const hasChildren = nodes.some((item) => normalizeNodePath(item.path).startsWith(prefix))
-      return { exists: hasChildren, isFile: false, isDirectory: hasChildren, size: 0 }
+      const prefix = `${nodePath}/`;
+      const hasChildren = nodes.some((item) => normalizeNodePath(item.path).startsWith(prefix));
+      return { exists: hasChildren, isFile: false, isDirectory: hasChildren, size: 0 };
     },
     async readTextRange(path, options) {
-      const file = await readTextWithMetadata(path)
-      if (!file.exists) throw new Error(`ENOENT: file not found ${path}`)
-      const lines = file.content.split('\n')
-      const startLine = Math.max(1, options.offsetLine ?? 1)
-      const startIndex = startLine - 1
+      const file = await readTextWithMetadata(path);
+      if (!file.exists) throw new Error(`ENOENT: file not found ${path}`);
+      const lines = file.content.split('\n');
+      const startLine = Math.max(1, options.offsetLine ?? 1);
+      const startIndex = startLine - 1;
       const endIndex =
-        options.limitLines === undefined ? lines.length : startIndex + Math.max(0, options.limitLines)
-      let selected = lines.slice(startIndex, endIndex).join('\n')
-      let truncated = false
-      const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES
+        options.limitLines === undefined
+          ? lines.length
+          : startIndex + Math.max(0, options.limitLines);
+      let selected = lines.slice(startIndex, endIndex).join('\n');
+      let truncated = false;
+      const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
       if (byteLength(selected) > maxBytes) {
-        selected = selected.slice(0, maxBytes)
-        truncated = true
+        selected = selected.slice(0, maxBytes);
+        truncated = true;
       }
       return {
         content: selected,
@@ -186,127 +199,144 @@ export function createLocodeWorkspaceAdapter({
         mtimeMs: file.mtimeMs,
         version: file.version,
         truncated,
-      }
+      };
     },
     readTextWithMetadata,
     async writeTextAtomic(path, content, options) {
-      if (isSkillResourceUri(path)) throw new Error('Skill resources are read-only.')
-      const fullPath = resolveWorkspacePath(path, workspaceRoot, workspaceRoot)
-      const nodePath = toNodePath(fullPath, workspaceRoot)
-      if (!nodePath) throw new Error('Cannot write the workspace root.')
-      const parsedContent = parseLocodeFileContent(content, fullPath)
-      const existingNode = await findNodeByWorkspacePath(fullPath)
-      const before = await readTextWithMetadata(fullPath)
+      if (isSkillResourceUri(path)) throw new Error('Skill resources are read-only.');
+      const fullPath = resolveWorkspacePath(path, workspaceRoot, workspaceRoot);
+      const nodePath = toNodePath(fullPath, workspaceRoot);
+      if (!nodePath) throw new Error('Cannot write the workspace root.');
+      const parsedContent = parseLocodeFileContent(content, fullPath);
+      const existingNode = await findNodeByWorkspacePath(fullPath);
+      const before = await readTextWithMetadata(fullPath);
       if (before.exists) {
-        if (options.expectedVersion && before.version && options.expectedVersion !== before.version) {
-          throw new Error('File has changed since it was read.')
+        if (
+          options.expectedVersion &&
+          before.version &&
+          options.expectedVersion !== before.version
+        ) {
+          throw new Error('File has changed since it was read.');
         }
         if (
           options.expectedContentHash &&
           before.contentHash &&
           options.expectedContentHash !== before.contentHash
         ) {
-          throw new Error('File has changed since it was read.')
+          throw new Error('File has changed since it was read.');
         }
       }
       if (existingNode) {
-        if (existingNode.type !== 'file') throw new Error(`Cannot write a directory: ${fullPath}`)
-        await vfs.writeFile(projectId, existingNode.id, parsedContent)
-        onDidChange?.()
+        if (existingNode.type !== 'file') throw new Error(`Cannot write a directory: ${fullPath}`);
+        await vfs.writeFile(projectId, existingNode.id, parsedContent);
+        onDidChange?.();
         return {
           mtimeMs: Date.now(),
           contentHash: hashText(content),
           version: `${existingNode.id}:${Date.now()}`,
-        }
+        };
       }
 
-      const fileInfo = inferLocodeFile(fullPath)
-      const parentNodePath = dirnameNodePath(nodePath)
-      const parentId = await ensureDirectoryPath(parentNodePath, options.createDirs === true)
+      const fileInfo = inferLocodeFile(fullPath);
+      const parentNodePath = dirnameNodePath(nodePath);
+      const parentId = await ensureDirectoryPath(parentNodePath, options.createDirs === true);
       const created = await vfs.createFile(
         projectId,
         parentId,
         fileInfo.name,
         fileInfo.fileType,
         parsedContent,
-      )
-      onDidChange?.()
+      );
+      onDidChange?.();
       return {
         mtimeMs: created.updatedAt,
         contentHash: hashText(content),
         version: versionForNode(created),
-      }
+      };
     },
     async listDir(path): Promise<DirEntry[]> {
-      const fullPath = resolveWorkspacePath(path, workspaceRoot, workspaceRoot)
+      const fullPath = resolveWorkspacePath(path, workspaceRoot, workspaceRoot);
       if (fullPath !== workspaceRoot) {
-        const info = await adapter.stat(fullPath)
-        if (!info.exists || !info.isDirectory) throw new Error(`ENOTDIR: not a directory ${fullPath}`)
+        const info = await adapter.stat(fullPath);
+        if (!info.exists || !info.isDirectory)
+          throw new Error(`ENOTDIR: not a directory ${fullPath}`);
       }
-      const nodePath = fullPath === workspaceRoot ? '' : toNodePath(fullPath, workspaceRoot)
-      const nodes = await listNodes()
+      const nodePath = fullPath === workspaceRoot ? '' : toNodePath(fullPath, workspaceRoot);
+      const nodes = await listNodes();
       const parent = nodePath
-        ? nodes.find((node) => normalizeNodePath(node.path) === nodePath && node.type === 'directory')
-        : undefined
-      const parentId = nodePath ? parent?.id : null
-      const children = nodes.filter((node) => node.parentId === parentId)
-      return children.map((node) => ({
-        name: displayNameForNode(node),
-        path: nodePathToWorkspacePath(node.path, workspaceRoot),
-        isFile: node.type === 'file',
-        isDirectory: node.type === 'directory',
-      })).sort(compareDirEntries)
+        ? nodes.find(
+            (node) => normalizeNodePath(node.path) === nodePath && node.type === 'directory',
+          )
+        : undefined;
+      const parentId = nodePath ? parent?.id : null;
+      const children = nodes.filter((node) => node.parentId === parentId);
+      return children
+        .map((node) => ({
+          name: displayNameForNode(node),
+          path: nodePathToWorkspacePath(node.path, workspaceRoot),
+          isFile: node.type === 'file',
+          isDirectory: node.type === 'directory',
+        }))
+        .sort(compareDirEntries);
     },
     async createDirectory(path, options) {
-      if (isSkillResourceUri(path)) throw new Error('Skill resources are read-only.')
-      const fullPath = resolveWorkspacePath(path, workspaceRoot, workspaceRoot)
-      if (fullPath === workspaceRoot) return
-      await ensureDirectoryPath(toNodePath(fullPath, workspaceRoot), options?.recursive === true)
+      if (isSkillResourceUri(path)) throw new Error('Skill resources are read-only.');
+      const fullPath = resolveWorkspacePath(path, workspaceRoot, workspaceRoot);
+      if (fullPath === workspaceRoot) return;
+      await ensureDirectoryPath(toNodePath(fullPath, workspaceRoot), options?.recursive === true);
     },
     async glob(pattern, options) {
-      const base = resolveWorkspacePath(options?.cwd ?? workspaceRoot, workspaceRoot, workspaceRoot)
-      const re = globToRegExp(pattern)
-      const files = await adapter.listFiles()
+      const base = resolveWorkspacePath(
+        options?.cwd ?? workspaceRoot,
+        workspaceRoot,
+        workspaceRoot,
+      );
+      const re = globToRegExp(pattern);
+      const files = await adapter.listFiles();
       return limitItems(
         files
           .map((file) => relativeWorkspacePath(base, file.path, workspaceRoot))
           .filter((file) => re.test(file))
           .sort((a, b) => a.localeCompare(b)),
         options?.maxResults,
-      )
+      );
     },
     async grep(pattern, options): Promise<GrepMatch[]> {
-      const base = resolveWorkspacePath(options?.cwd ?? workspaceRoot, workspaceRoot, workspaceRoot)
-      const include = options?.include ? globToRegExp(options.include) : undefined
-      const re = new RegExp(pattern, 'i')
-      const files = await adapter.listFiles()
-      const matches: GrepMatch[] = []
+      const base = resolveWorkspacePath(
+        options?.cwd ?? workspaceRoot,
+        workspaceRoot,
+        workspaceRoot,
+      );
+      const include = options?.include ? globToRegExp(options.include) : undefined;
+      const re = new RegExp(pattern, 'i');
+      const files = await adapter.listFiles();
+      const matches: GrepMatch[] = [];
       for (const file of files) {
-        const relative = relativeWorkspacePath(base, file.path, workspaceRoot)
-        if (relative.startsWith('..')) continue
-        if (include && !include.test(relative)) continue
-        const source = await readTextWithMetadata(file.path)
+        const relative = relativeWorkspacePath(base, file.path, workspaceRoot);
+        if (relative.startsWith('..')) continue;
+        if (include && !include.test(relative)) continue;
+        const source = await readTextWithMetadata(file.path);
         source.content.split('\n').forEach((line, index) => {
-          if (re.test(line)) matches.push({ path: relative, line: index + 1, text: line })
-        })
+          if (re.test(line)) matches.push({ path: relative, line: index + 1, text: line });
+        });
         if (options?.maxMatches && matches.length >= options.maxMatches) {
-          return matches.slice(0, options.maxMatches)
+          return matches.slice(0, options.maxMatches);
         }
       }
-      return limitItems(matches, options?.maxMatches)
+      return limitItems(matches, options?.maxMatches);
     },
     async deleteFile(path, options) {
-      if (isSkillResourceUri(path)) throw new Error('Skill resources are read-only.')
-      const fullPath = resolveWorkspacePath(path, workspaceRoot, workspaceRoot)
-      if (fullPath === workspaceRoot) throw new Error('Cannot delete the workspace root.')
-      const node = await findNodeByWorkspacePath(fullPath)
-      if (!node) return
+      if (isSkillResourceUri(path)) throw new Error('Skill resources are read-only.');
+      const fullPath = resolveWorkspacePath(path, workspaceRoot, workspaceRoot);
+      if (fullPath === workspaceRoot) throw new Error('Cannot delete the workspace root.');
+      const node = await findNodeByWorkspacePath(fullPath);
+      if (!node) return;
       if (node.type === 'directory') {
-        await vfs.deleteDirectory(projectId, node.id, options?.recursive === true)
+        await vfs.deleteDirectory(projectId, node.id, options?.recursive === true);
       } else {
-        await vfs.deleteFile(projectId, node.id)
+        await vfs.deleteFile(projectId, node.id);
       }
-      onDidChange?.()
+      onDidChange?.();
     },
     async listFiles() {
       return (await listNodes())
@@ -317,19 +347,22 @@ export function createLocodeWorkspaceAdapter({
           isFile: true,
           isDirectory: false,
         }))
-        .sort(compareDirEntries)
+        .sort(compareDirEntries);
     },
     async fileIdForPath(path) {
-      const node = await findNodeByWorkspacePath(path)
-      return node?.type === 'file' ? node.id : undefined
+      const node = await findNodeByWorkspacePath(path);
+      return node?.type === 'file' ? node.id : undefined;
+    },
+    async nodeIdForPath(path) {
+      return (await findNodeByWorkspacePath(path))?.id;
     },
     async pathForFileId(fileId) {
-      const node = await findNodeById(fileId)
-      return node?.type === 'file' ? nodePathToWorkspacePath(node.path, workspaceRoot) : undefined
+      const node = await findNodeById(fileId);
+      return node?.type === 'file' ? nodePathToWorkspacePath(node.path, workspaceRoot) : undefined;
     },
-  }
+  };
 
-  return adapter
+  return adapter;
 }
 
 async function readSkillResourceWithMetadata(uri: string) {
@@ -337,20 +370,23 @@ async function readSkillResourceWithMetadata(uri: string) {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ uri, server: SKILL_RESOURCE_SERVER }),
-  })
+  });
   if (response.status === 400 || response.status === 404) {
-    return emptyTextFile()
+    return emptyTextFile();
   }
   if (!response.ok) {
-    throw new Error(`Failed to read skill resource ${uri}: ${response.status} ${response.statusText}`)
+    throw new Error(
+      `Failed to read skill resource ${uri}: ${response.status} ${response.statusText}`,
+    );
   }
-  const payload = await response.json() as { resource?: unknown; error?: string }
-  const content = typeof payload.resource === 'string'
-    ? payload.resource
-    : payload.resource === undefined
-      ? ''
-      : JSON.stringify(payload.resource, null, 2)
-  if (!content && payload.error) return emptyTextFile()
+  const payload = (await response.json()) as { resource?: unknown; error?: string };
+  const content =
+    typeof payload.resource === 'string'
+      ? payload.resource
+      : payload.resource === undefined
+        ? ''
+        : JSON.stringify(payload.resource, null, 2);
+  if (!content && payload.error) return emptyTextFile();
   return {
     exists: true,
     content,
@@ -359,7 +395,7 @@ async function readSkillResourceWithMetadata(uri: string) {
     mtimeMs: 0,
     contentHash: hashText(content),
     version: `skill:${hashText(content)}`,
-  }
+  };
 }
 
 function emptyTextFile() {
@@ -371,174 +407,179 @@ function emptyTextFile() {
     mtimeMs: 0,
     contentHash: hashText(''),
     version: 'missing',
-  }
+  };
 }
 
 function isSkillResourceUri(path: string): boolean {
-  return path.startsWith(SKILL_RESOURCE_PREFIX)
+  return path.startsWith(SKILL_RESOURCE_PREFIX);
 }
 
 function stringifyFileContent(content: FileContent): string {
-  return `${JSON.stringify(content, null, 2)}\n`
+  return `${JSON.stringify(content, null, 2)}\n`;
 }
 
 function parseLocodeFileContent(content: string, path: string): Record<string, unknown> {
   try {
-    const parsed = JSON.parse(content) as unknown
+    const parsed = JSON.parse(content) as unknown;
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>
+      return parsed as Record<string, unknown>;
     }
   } catch (error) {
-    throw new Error(`Locode workspace files must be valid JSON (${path}): ${error instanceof Error ? error.message : String(error)}`)
+    throw new Error(
+      `Locode workspace files must be valid JSON (${path}): ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
-  throw new Error(`Locode workspace files must be JSON objects: ${path}`)
+  throw new Error(`Locode workspace files must be JSON objects: ${path}`);
 }
 
 function inferLocodeFile(path: string): { name: string; fileType: FileType } {
-  const normalized = slashPath(path)
-  const fileName = normalized.slice(normalized.lastIndexOf('/') + 1)
+  const normalized = slashPath(path);
+  const fileName = normalized.slice(normalized.lastIndexOf('/') + 1);
   for (const item of FILE_SUFFIXES) {
     if (fileName.endsWith(item.suffix)) {
       return {
         name: fileName.slice(0, -item.suffix.length),
         fileType: item.fileType,
-      }
+      };
     }
   }
-  throw new Error(`Unsupported Locode file path. Expected one of ${FILE_SUFFIXES.map((item) => item.suffix).join(', ')}: ${path}`)
+  throw new Error(
+    `Unsupported Locode file path. Expected one of ${FILE_SUFFIXES.map((item) => item.suffix).join(', ')}: ${path}`,
+  );
 }
 
 function displayNameForNode(node: FSNodeMetadata): string {
-  if (node.type === 'directory') return node.name
-  const suffix = FILE_SUFFIXES.find((item) => item.fileType === node.fileType)?.suffix ?? ''
-  return suffix ? `${node.name}${suffix}` : node.name
+  if (node.type === 'directory') return node.name;
+  const suffix = FILE_SUFFIXES.find((item) => item.fileType === node.fileType)?.suffix ?? '';
+  return suffix ? `${node.name}${suffix}` : node.name;
 }
 
 function versionForNode(node: FSNodeMetadata): string {
-  return `${node.id}:${node.updatedAt}`
+  return `${node.id}:${node.updatedAt}`;
 }
 
 function normalizeAbsoluteRoot(root: string): string {
-  const normalized = slashPath(root || WORKSPACE_ROOT).replace(/\/+$/g, '')
-  return normalized.startsWith('/') ? normalized || WORKSPACE_ROOT : `/${normalized}`
+  const normalized = slashPath(root || WORKSPACE_ROOT).replace(/\/+$/g, '');
+  return normalized.startsWith('/') ? normalized || WORKSPACE_ROOT : `/${normalized}`;
 }
 
 function normalizeWorkspacePath(path: string, root: string): string {
-  return resolveWorkspacePath(path, root, root)
+  return resolveWorkspacePath(path, root, root);
 }
 
 function resolveWorkspacePath(input: string, cwd: string, root: string): string {
-  const normalizedInput = slashPath(input || '.')
+  const normalizedInput = slashPath(input || '.');
   if (normalizedInput === root || normalizedInput.startsWith(`${root}/`)) {
-    return trimTrailingSlash(normalizedInput)
+    return trimTrailingSlash(normalizedInput);
   }
   if (normalizedInput.startsWith('/')) {
-    return trimTrailingSlash(`${root}${normalizedInput}`)
+    return trimTrailingSlash(`${root}${normalizedInput}`);
   }
-  const base = cwd === root || cwd.startsWith(`${root}/`) ? cwd : root
-  return trimTrailingSlash(normalizeSegments(`${base}/${normalizedInput}`))
+  const base = cwd === root || cwd.startsWith(`${root}/`) ? cwd : root;
+  return trimTrailingSlash(normalizeSegments(`${base}/${normalizedInput}`));
 }
 
 function nodePathToWorkspacePath(path: string, root: string): string {
-  const nodePath = normalizeNodePath(path)
-  return nodePath ? `${root}${nodePath}` : root
+  const nodePath = normalizeNodePath(path);
+  return nodePath ? `${root}${nodePath}` : root;
 }
 
 function toNodePath(path: string, root: string): string {
-  const normalized = trimTrailingSlash(slashPath(path))
-  if (normalized === root) return ''
+  const normalized = trimTrailingSlash(slashPath(path));
+  if (normalized === root) return '';
   if (!normalized.startsWith(`${root}/`)) {
-    throw new Error(`Path is outside Locode workspace: ${path}`)
+    throw new Error(`Path is outside Locode workspace: ${path}`);
   }
-  return normalizeNodePath(normalized.slice(root.length))
+  return normalizeNodePath(normalized.slice(root.length));
 }
 
 function normalizeNodePath(path: string): string {
-  const normalized = normalizeSegments(slashPath(path)).replace(/\/+$/g, '')
-  if (!normalized || normalized === '/') return ''
-  return normalized.startsWith('/') ? normalized : `/${normalized}`
+  const normalized = normalizeSegments(slashPath(path)).replace(/\/+$/g, '');
+  if (!normalized || normalized === '/') return '';
+  return normalized.startsWith('/') ? normalized : `/${normalized}`;
 }
 
 function dirnameNodePath(path: string): string {
-  const normalized = normalizeNodePath(path)
-  const index = normalized.lastIndexOf('/')
-  return index <= 0 ? '' : normalized.slice(0, index)
+  const normalized = normalizeNodePath(path);
+  const index = normalized.lastIndexOf('/');
+  return index <= 0 ? '' : normalized.slice(0, index);
 }
 
 function relativeWorkspacePath(base: string, path: string, root: string): string {
-  const normalizedBase = trimTrailingSlash(base)
-  const normalizedPath = trimTrailingSlash(path)
-  if (normalizedPath === normalizedBase) return ''
-  if (normalizedPath.startsWith(`${normalizedBase}/`)) return normalizedPath.slice(normalizedBase.length + 1)
-  if (normalizedPath.startsWith(`${root}/`)) return normalizedPath.slice(root.length + 1)
-  return normalizedPath
+  const normalizedBase = trimTrailingSlash(base);
+  const normalizedPath = trimTrailingSlash(path);
+  if (normalizedPath === normalizedBase) return '';
+  if (normalizedPath.startsWith(`${normalizedBase}/`))
+    return normalizedPath.slice(normalizedBase.length + 1);
+  if (normalizedPath.startsWith(`${root}/`)) return normalizedPath.slice(root.length + 1);
+  return normalizedPath;
 }
 
 function trimTrailingSlash(path: string): string {
-  if (path === '/') return path
-  return path.replace(/\/+$/g, '')
+  if (path === '/') return path;
+  return path.replace(/\/+$/g, '');
 }
 
 function normalizeSegments(path: string): string {
-  const absolute = path.startsWith('/')
-  const segments: string[] = []
+  const absolute = path.startsWith('/');
+  const segments: string[] = [];
   for (const segment of path.split('/')) {
-    if (!segment || segment === '.') continue
+    if (!segment || segment === '.') continue;
     if (segment === '..') {
-      segments.pop()
-      continue
+      segments.pop();
+      continue;
     }
-    segments.push(segment)
+    segments.push(segment);
   }
-  return `${absolute ? '/' : ''}${segments.join('/')}`
+  return `${absolute ? '/' : ''}${segments.join('/')}`;
 }
 
 function slashPath(path: string): string {
-  return path.replace(/\\/g, '/').replace(/\/+/g, '/')
+  return path.replace(/\\/g, '/').replace(/\/+/g, '/');
 }
 
 function globToRegExp(pattern: string): RegExp {
-  const normalized = slashPath(pattern).replace(/^\.\//, '')
-  let source = ''
+  const normalized = slashPath(pattern).replace(/^\.\//, '');
+  let source = '';
   for (let index = 0; index < normalized.length; index += 1) {
-    const char = normalized[index]
-    const next = normalized[index + 1]
+    const char = normalized[index];
+    const next = normalized[index + 1];
     if (char === '*' && next === '*') {
-      source += '.*'
-      index += 1
-      continue
+      source += '.*';
+      index += 1;
+      continue;
     }
     if (char === '*') {
-      source += '[^/]*'
-      continue
+      source += '[^/]*';
+      continue;
     }
     if (char === '?') {
-      source += '[^/]'
-      continue
+      source += '[^/]';
+      continue;
     }
-    source += char.replace(/[.+^${}()|[\]\\]/g, '\\$&')
+    source += char.replace(/[.+^${}()|[\]\\]/g, '\\$&');
   }
-  return new RegExp(`^${source}$`)
+  return new RegExp(`^${source}$`);
 }
 
 function limitItems<T>(items: T[], max: number | undefined): T[] {
-  return max === undefined ? items : items.slice(0, max)
+  return max === undefined ? items : items.slice(0, max);
 }
 
 function compareDirEntries(left: DirEntry, right: DirEntry): number {
-  if (left.isDirectory !== right.isDirectory) return left.isDirectory ? -1 : 1
-  return left.name.localeCompare(right.name)
+  if (left.isDirectory !== right.isDirectory) return left.isDirectory ? -1 : 1;
+  return left.name.localeCompare(right.name);
 }
 
 function byteLength(value: string): number {
-  return new TextEncoder().encode(value).byteLength
+  return new TextEncoder().encode(value).byteLength;
 }
 
 function hashText(value: string): string {
-  let hash = 2166136261
+  let hash = 2166136261;
   for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index)
-    hash = Math.imul(hash, 16777619)
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
   }
-  return `fnv1a:${(hash >>> 0).toString(16)}:${value.length}`
+  return `fnv1a:${(hash >>> 0).toString(16)}:${value.length}`;
 }
