@@ -832,6 +832,7 @@ public class FlowEngineImpl implements FlowEngine {
             // 第一次进入阶段
             FlowStageDefine stageInfo = flowStageDefineDao.getStageDefineById(flowInfo.getModuleId(), nextOptNode.getStageCode());
             stageInst.setStageCode(stageInfo.getStageCode());
+            stageInst.setModuleId(flowInfo.getModuleId());
             if (NodeInfo.TIME_EXPIRE_OPT_NONE.equals(stageInfo.getExpireOpt()) || StringUtils.isBlank(stageInfo.getTimeLimit())) {
                 stageInst.setTimerStatus(FlowWarning.TIMER_STATUS_NO_LIMIT);
             } else { //
