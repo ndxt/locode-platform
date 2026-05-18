@@ -1,0 +1,81 @@
+---
+name: locode-api
+description: Creates, reviews, and validates Locode api-gateway JSON files when Codex needs Gateway API documents, nodes, edges, request params, query/detail/save/delete flows, or page callGateway targets.
+---
+
+# Locode API
+
+Use this skill for concrete Locode Gateway API JSON files. Keep API-specific rules here; use `locode` for cross-file organization and `locode-page` for page JSON.
+
+## Environment Rule
+
+Before validating, decide whether the output root is a real local filesystem path.
+
+- In Web/browser-only/IndexedDB workspaces, or when the output path is the virtual `/workspace`, never run `bash`, `node`, or bundled validator scripts against that path.
+- Do not call Agent/subagent only to run validation.
+- In Web mode, validate inline: read `references/checklist.md` and `references/validation-rules.md`, inspect the generated files available in the workspace/context, and report `Validation: manual Web check completed` with every issue found, or state that no issues were found.
+- Only in cwd/local mode where Node can access the real filesystem output root, run `node <skill-dir>/scripts/validate-api-json.mjs <output-root>`. If it passes, report `Validation: script passed`.
+- If unsure whether Node can access the output root, treat it as Web mode and do the manual check.
+
+## ID Generation
+
+After this skill loads, use the declarative tool `skill_locode-api_generate_locode_id` with `count` set to the number of required API document ids. The tool returns an id array; map the ids to task-local keys in order. Do not generate API document ids with Node scripts or model-invented values.
+
+## Workflow
+
+1. Read `references/api-gateway-schema.md` before writing a Gateway API document.
+2. Read `references/api-patterns.md` before choosing query, detail, save, or delete behavior.
+3. For single-table CRUD, make sure `locode-db` metadata exists or is generated first, then use metadata `query`/`update` nodes.
+4. Read `references/nodes/index.md` before choosing Gateway nodes.
+5. After choosing nodes, read only the matching node contract files listed in `references/nodes/index.md`; do not load every Gateway node contract at once.
+6. Generate API document ids with the declarative id tool in one batch by passing `count`, then record the resulting key map.
+7. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
+8. Before finalizing, check `references/checklist.md`.
+9. Validate according to the Environment Rule.
+
+## Hard Rules
+
+- Generate JSON API definitions only; do not generate backend controllers, SQL migrations, runtime code, README, or extra documentation unless explicitly requested.
+- Every API document must use `type: "api-gateway"`.
+- Every API must include one `start` node and one `end` node.
+- `start.config.httpMethod` must be uppercase and match the operation.
+- `start.config.path` must be a stable route path beginning with `/`.
+- Every edge `source` and `target` must reference an existing node id.
+- Query APIs should return `{ objList, pageDesc }`.
+- Detail APIs should accept `params.id` or query id and return one object.
+- Save APIs should read `request.body` and return the saved object or result.
+- Delete APIs should read `request.body.id` or `request.body.ids` and return delete result metadata.
+- For single-table list/detail/create/update/delete APIs, prefer metadata nodes: `query` for list/detail and `update` for create/update/delete.
+- Do not invent `query.config.tableId` or `update.config.tableId`; it must be the 8-character lowercase hex id of an existing or generated metadata table node from `locode-db`.
+- For create and update without special requirements, prefer `update` with `updateType: "merge"` so one save API can handle both operations.
+- For cross-table queries or non-trivial joins, prefer the `sql-query` node.
+- The most common business API nodes should be `query`, `update`, and `sql-query`; use other nodes only when the workflow needs their contract.
+- Keep API document ids stable 8-character lowercase hex short UUIDs because pages call them with `callGateway.gatewayFileId`.
+- Use the declarative id tool instead of inventing API document ids in model text.
+- Gateway node ids and edge ids are graph-local ids; keep them unique and contract-compatible, but they do not use the 8-character document id rule.
+- Use progressive disclosure for Gateway node contracts: read the node index first, then read only the contracts for nodes actually used in the API.
+- Node `kind`, `config` props, ports, and max-instance limits must follow the selected node contract.
+
+## Reference Index
+
+- `references/api-gateway-schema.md`: Gateway top-level fields, node basics, and edge basics.
+- `references/api-patterns.md`: query/detail/save/delete API patterns.
+- `references/nodes/index.md`: lightweight Gateway node index generated from `packages/schema/contracts/gateway`.
+- `references/nodes/<category>/<kind>.md`: detailed contract for one selected Gateway node kind.
+- `references/checklist.md`: API review checklist.
+- `references/validation-rules.md`: manual and script validation rules.
+- `references/examples/query.api.json`: list query API.
+- `references/examples/get.api.json`: detail API.
+- `references/examples/save.api.json`: save API.
+- `references/examples/delete.api.json`: delete API.
+- `tools/generate_locode_id.tool.json`: Web Skill declarative tool for 8-character lowercase hex API document ids.
+
+## Validation
+
+Treat the bundled validator as a quality gate, not a replacement for reading the references. In local cwd mode, run:
+
+```bash
+node <skill-dir>/scripts/validate-api-json.mjs <output-root>
+```
+
+Report `Validation: script passed` only after the script exits successfully. In Web mode, report `Validation: manual Web check completed`.

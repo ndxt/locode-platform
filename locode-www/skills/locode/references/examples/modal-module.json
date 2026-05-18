@@ -1,0 +1,80 @@
+{
+  "id": "82e4a1c9",
+  "name": "模块嵌入示例",
+  "state": {
+    "selectedRow": { "type": "object", "default": {} }
+  },
+  "methods": {
+    "handleOpenCreate": {
+      "params": [],
+      "body": [
+        { "type": "modal", "id": "business-form", "open": true, "payload": {} }
+      ]
+    },
+    "handleOpenEdit": {
+      "params": ["record"],
+      "body": [
+        { "type": "modal", "id": "business-form", "open": true, "payload": "{{ { id: params.record.id } }}" }
+      ]
+    },
+    "handleOpenDetail": {
+      "params": ["record"],
+      "body": [
+        { "type": "drawer", "id": "business-detail", "open": true, "payload": "{{ { id: params.record.id } }}" }
+      ]
+    }
+  },
+  "body": {
+    "id": "root",
+    "component": "Container",
+    "children": [
+      {
+        "id": "btn-create",
+        "component": "Button",
+        "props": { "type": "primary" },
+        "events": { "onClick": [{ "type": "callMethod", "name": "handleOpenCreate" }] },
+        "children": "新增"
+      }
+    ]
+  },
+  "dialogs": [
+    {
+      "id": "business-form",
+      "component": "Modal",
+      "props": {
+        "title": "{{ state.__dialogPayloads?.['business-form']?.id ? '编辑' : '新增' }}",
+        "open": "{{ state.__modal_business_form || false }}",
+        "width": 640
+      },
+      "children": [
+        {
+          "id": "model-business-form",
+          "component": "Model",
+          "props": {
+            "fileId": "5b7d2f10",
+            "params": "{{ state.__dialogPayloads?.['business-form'] || {} }}"
+          }
+        }
+      ]
+    },
+    {
+      "id": "business-detail",
+      "component": "Drawer",
+      "props": {
+        "title": "详情",
+        "open": "{{ state.__drawer_business_detail || false }}",
+        "width": 640
+      },
+      "children": [
+        {
+          "id": "model-business-detail",
+          "component": "Model",
+          "props": {
+            "fileId": "c3a9e460",
+            "params": "{{ state.__dialogPayloads?.['business-detail'] || {} }}"
+          }
+        }
+      ]
+    }
+  ]
+}

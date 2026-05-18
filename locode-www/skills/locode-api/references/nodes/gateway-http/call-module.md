@@ -1,0 +1,29 @@
+# 调用模块
+
+Source: `packages/schema/contracts/gateway`
+
+- componentType: `Gateway.CallModule`
+- kind: `call-module`
+- nodeType: `call-module`
+- category: `gateway-http`
+- description: 调用指定子 API 并返回结果数据集
+
+## Config Props
+
+- `optApiId`: string; required; default= - 子 API 的 ID
+- `requestParams`: object; default={}; setter=typedValue, valueKinds=constant|template|variable - 传给子 API 的请求参数对象
+- `name`: string; default= - 节点名称，用于生成后台节点 name。
+- `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
+- `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。
+- `logLevel`: enum; default=info; enum=error | info | debug; setter=enum - 节点日志级别：error|info|debug，默认info。
+
+## Ports
+
+### Inputs
+
+- `params`: 调用参数; object
+
+### Outputs
+
+- `result`: 返回结果; any
+

@@ -1,0 +1,31 @@
+# 用户管理
+
+Source: `packages/schema/contracts/gateway`
+
+- componentType: `Gateway.UserManager`
+- kind: `user-manager`
+- nodeType: `user-manager`
+- category: `gateway-system`
+- description: 管理用户
+
+## Config Props
+
+- `optType`: enum; enum=create | update | delete; setter=enum - 操作类型：create(创建用户) | update(更新用户) | delete(删除用户)
+- `userInfo`: object; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 数据集名.变量名
+- `userUnit`: object; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template; dependsOn={"field":"optType","value":"create"} - 用户机构关系（unitCode, topUnit等）
+- `force`: boolean; default=false; dependsOn={"field":"optType","value":"delete"} - true | false 删除类型：true 物理删除 | false 逻辑删除，默认false，仅 optType=delete 时有效
+- `name`: string; default= - 节点名称，用于生成后台节点 name。
+- `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
+- `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。
+- `logLevel`: enum; default=info; enum=error | info | debug; setter=enum - 节点日志级别：error|info|debug，默认info。
+
+## Ports
+
+### Inputs
+
+- `user`: 用户; object
+
+### Outputs
+
+- `result`: 结果; object
+

@@ -1,0 +1,32 @@
+# 报表
+
+Source: `packages/schema/contracts/gateway`
+
+- componentType: `Gateway.Report`
+- kind: `report`
+- nodeType: `report`
+- category: `gateway-file`
+- description: 生成报表文件
+
+## Config Props
+
+- `data`: object; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 变量， 数据集就用这个
+- `fileName`: string; setter=typedValue, valueKinds=template|constant - 文书文件名
+- `templateFile`: object; default={"__type__":"fileId","value":""}; setter=typedValue, valueKinds=fileId|filePath|variable - 模版文件word模版文件.docx
+- `toPdf`: boolean; default=false - true | false 文件是否转换为pdf
+- `pictures`: object; default={}; setter=mapTable, valueKinds=constant|template - 图片MAP
+- `name`: string; default= - 节点名称，用于生成后台节点 name。
+- `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
+- `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。
+- `logLevel`: enum; default=info; enum=error | info | debug; setter=enum - 节点日志级别：error|info|debug，默认info。
+
+## Ports
+
+### Inputs
+
+- `data`: 数据; object
+
+### Outputs
+
+- `file`: 文件; any
+

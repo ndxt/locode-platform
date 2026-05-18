@@ -6,6 +6,7 @@
   "scripts": {
     "test": "pnpm -r run test",
     "gen": "plop",
+    "skills:pack": "node scripts/package-skills.mjs",
     "lint": "eslint . --ext .js,.ts --cache",
     "lint:fix": "eslint . --ext .js,.ts --fix --cache",
     "format": "prettier --write .",

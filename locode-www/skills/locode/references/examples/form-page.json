@@ -1,0 +1,97 @@
+{
+  "id": "5b7d2f10",
+  "name": "考勤审批表单",
+  "params": {
+    "id": { "type": "string", "description": "编辑时传入的记录ID" }
+  },
+  "state": {
+    "loading": { "type": "boolean", "default": false },
+    "submitting": { "type": "boolean", "default": false },
+    "isEdit": { "type": "boolean", "default": false },
+    "recordId": { "type": "string", "default": "" },
+    "formValues": { "type": "object", "default": {} }
+  },
+  "methods": {
+    "loadDetail": {
+      "params": [],
+      "body": [
+        {
+          "type": "condition",
+          "if": "{{ !!state.recordId }}",
+          "then": [
+            { "type": "setState", "key": "loading", "value": true },
+            {
+              "type": "callGateway",
+              "gatewayFileId": "4d8c2e5f",
+              "params": "{{ { id: state.recordId } }}",
+              "onSuccess": [
+                { "type": "setState", "key": "formValues", "value": "{{ response }}" },
+                { "type": "setState", "key": "isEdit", "value": true }
+              ],
+              "onFinally": [
+                { "type": "setState", "key": "loading", "value": false }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "handleSubmit": {
+      "params": ["values"],
+      "body": [
+        { "type": "setState", "key": "submitting", "value": true },
+        {
+          "type": "callGateway",
+          "gatewayFileId": "e7a30b91",
+          "data": "{{ Object.assign({}, params.values, state.isEdit ? { id: state.recordId } : {}) }}",
+          "onSuccess": [
+            { "type": "message", "level": "success", "content": "{{ state.isEdit ? '更新成功' : '提交成功' }}" }
+          ],
+          "onFinally": [
+            { "type": "setState", "key": "submitting", "value": false }
+          ]
+        }
+      ]
+    }
+  },
+  "lifecycle": {
+    "onMount": [
+      { "type": "setState", "key": "recordId", "value": "{{ params.id || '' }}" },
+      { "type": "callMethod", "name": "loadDetail" }
+    ]
+  },
+  "body": {
+    "id": "root",
+    "component": "Container",
+    "children": [
+      {
+        "id": "approval-form",
+        "component": "Form",
+        "props": {
+          "layout": "vertical",
+          "initialValues": "{{ state.formValues }}",
+          "disabled": "{{ state.submitting }}"
+        },
+        "events": {
+          "onFinish": [
+            { "type": "callMethod", "name": "handleSubmit", "params": { "values": "{{ event }}" } }
+          ]
+        },
+        "children": [
+          {
+            "id": "employee-name",
+            "component": "Form.Item",
+            "props": { "name": "employeeName", "label": "员工姓名", "required": true },
+            "children": [{ "component": "Input", "id": "employee-name-input" }]
+          },
+          {
+            "id": "btn-submit",
+            "component": "Button",
+            "props": { "type": "primary", "htmlType": "submit", "loading": "{{ state.submitting }}" },
+            "children": "提交"
+          }
+        ]
+      }
+    ]
+  }
+}

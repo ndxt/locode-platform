@@ -1,0 +1,151 @@
+{
+  "id": "82e4a1c9",
+  "name": "考勤审批列表",
+  "state": {
+    "loading": { "type": "boolean", "default": false },
+    "tableData": { "type": "array", "default": [] },
+    "pagination": {
+      "type": "object",
+      "default": { "current": 1, "pageSize": 20, "total": 0 }
+    },
+    "filterValues": { "type": "object", "default": {} }
+  },
+  "methods": {
+    "query": {
+      "params": [],
+      "body": [
+        { "type": "setState", "key": "loading", "value": true },
+        {
+          "type": "callGateway",
+        "gatewayFileId": "9f1b6a72",
+          "params": "{{ Object.assign({}, state.pagination, state.filterValues) }}",
+          "onSuccess": [
+            { "type": "setState", "key": "tableData", "value": "{{ response.objList || [] }}" },
+            { "type": "setState", "key": "pagination", "value": "{{ response.pageDesc || state.pagination }}" }
+          ],
+          "onError": [
+            { "type": "message", "level": "error", "content": "{{ '查询失败: ' + error.message }}" }
+          ],
+          "onFinally": [
+            { "type": "setState", "key": "loading", "value": false }
+          ]
+        }
+      ]
+    },
+    "handleOpenForm": {
+      "params": [],
+      "body": [
+        { "type": "modal", "id": "attendance-form", "open": true, "payload": {} }
+      ]
+    },
+    "handleEditRow": {
+      "params": ["record"],
+      "body": [
+        { "type": "modal", "id": "attendance-form", "open": true, "payload": "{{ { id: params.record.id } }}" }
+      ]
+    },
+    "handleViewDetail": {
+      "params": ["record"],
+      "body": [
+        { "type": "drawer", "id": "attendance-detail", "open": true, "payload": "{{ { id: params.record.id } }}" }
+      ]
+    },
+    "handleDeleteRow": {
+      "params": ["record"],
+      "body": [
+        {
+          "type": "confirm",
+          "title": "删除确认",
+          "content": "{{ '确认删除 ' + params.record.employeeName + ' 的考勤审批？' }}",
+          "onOk": [
+            {
+              "type": "callGateway",
+        "gatewayFileId": "6c5f8d20",
+              "data": "{{ { id: params.record.id } }}",
+              "onSuccess": [
+                { "type": "message", "level": "success", "content": "删除成功" },
+                { "type": "callMethod", "name": "query" }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "lifecycle": {
+    "onMount": [
+      { "type": "callMethod", "name": "query" }
+    ]
+  },
+  "body": {
+    "id": "root",
+    "component": "Container",
+    "children": [
+      {
+        "id": "btn-add",
+        "component": "Button",
+        "props": { "type": "primary" },
+        "events": {
+          "onClick": [
+            { "type": "callMethod", "name": "handleOpenForm" }
+          ]
+        },
+        "children": "新增"
+      },
+      {
+        "id": "table",
+        "component": "Table",
+        "props": {
+          "rowKey": "id",
+          "loading": "{{ state.loading }}",
+          "dataSource": "{{ state.tableData }}",
+          "pagination": "{{ state.pagination }}",
+          "columns": [
+            { "title": "员工", "dataIndex": "employeeName" },
+            { "title": "状态", "dataIndex": "approvalStatus" }
+          ]
+        }
+      }
+    ]
+  },
+  "dialogs": [
+    {
+      "id": "attendance-form",
+      "component": "Modal",
+      "props": {
+        "title": "{{ state.__dialogPayloads?.['attendance-form']?.id ? '编辑考勤' : '新增考勤' }}",
+        "open": "{{ state.__modal_attendance_form || false }}",
+        "width": 640
+      },
+      "children": [
+        {
+          "id": "model-attendance-form",
+          "component": "Model",
+          "props": {
+          "fileId": "5b7d2f10",
+            "params": "{{ state.__dialogPayloads?.['attendance-form'] || {} }}"
+          }
+        }
+      ]
+    },
+    {
+      "id": "attendance-detail",
+      "component": "Drawer",
+      "props": {
+        "title": "考勤审批详情",
+        "open": "{{ state.__drawer_attendance_detail || false }}",
+        "width": 640
+      },
+      "children": [
+        {
+          "id": "model-attendance-detail",
+          "component": "Model",
+          "props": {
+          "fileId": "c3a9e460",
+            "params": "{{ state.__dialogPayloads?.['attendance-detail'] || {} }}"
+          }
+        }
+      ]
+    }
+  ]
+}

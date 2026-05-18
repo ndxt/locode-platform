@@ -1,0 +1,30 @@
+# 条件分支
+
+Source: `packages/schema/contracts/gateway`
+
+- componentType: `Gateway.Branch`
+- kind: `branch`
+- nodeType: `branch`
+- category: `gateway-flow`
+- description: 根据条件走不同路径
+
+## Config Props
+
+- `conditions`: array; default=[]; setter=objectList - 分支条件列表，真实执行表达式仍然写在边上。
+- `elseBranch`: boolean; default=true - 是否保留 else 分支出口
+- `name`: string; default= - 节点名称，用于生成后台节点 name。
+- `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
+- `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。
+- `logLevel`: enum; default=info; enum=error | info | debug; setter=enum - 节点日志级别：error|info|debug，默认info。
+
+## Ports
+
+### Inputs
+
+- `condition`: 条件; any
+
+### Outputs
+
+- `true`: 是; any
+- `false`: 否; any
+

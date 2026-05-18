@@ -1,0 +1,92 @@
+---
+name: locode-flow
+description: Creates, reviews, and validates Locode page ActionChain JSON and standalone workflow .flow JSON when Codex needs page methods, lifecycle flows, watchers, datasource callbacks, action nodes, approval workflows, todo approval pages, or workflow-flow files.
+---
+
+# Locode Flow
+
+Use this skill for Locode workflow JSON. It covers two different formats:
+
+- Page ActionChain arrays stored inside PageSchema methods, lifecycle hooks, watchers, or datasource callbacks.
+- Standalone workflow `.flow.json` documents for approval/business process definitions.
+
+Keep file relationships in `locode`, page layout in `locode-page`, and Gateway API documents in `locode-api`.
+
+## Environment Rule
+
+Before validating, decide whether the output root is a real local filesystem path.
+
+- In Web/browser-only/IndexedDB workspaces, or when the output path is the virtual `/workspace`, never run `bash`, `node`, or bundled validator scripts against that path.
+- Do not call Agent/subagent only to run validation.
+- In Web mode, validate inline: read `references/checklist.md` and `references/validation-rules.md`, inspect the generated files available in the workspace/context, and report `Validation: manual Web check completed` with every issue found, or state that no issues were found.
+- Only in cwd/local mode where Node can access the real filesystem output root, run `node <skill-dir>/scripts/validate-flow-json.mjs <output-root>`. If it passes, report `Validation: script passed`.
+- If unsure whether Node can access the output root, treat it as Web mode and do the manual check.
+
+## ID Generation
+
+After this skill loads, use the declarative tool `skill_locode-flow_generate_locode_id` with `count` set to the number of required workflow document ids. The tool returns an id array; map the ids to task-local keys in order. Do not generate workflow document ids with Node scripts or model-invented values.
+
+## Workflow
+
+1. For page methods, lifecycle hooks, watchers, datasource callbacks, or ActionChain fragments, read `references/flow-schema.md`.
+2. For approval/workflow `.flow.json` files, read `references/flow-document-schema.md` and `references/approval-flow-patterns.md`.
+3. Read `references/flow-patterns.md` before choosing list query, submit, delete, load-detail, dialog, branch, loop, debounce, or error-handling behavior.
+4. For page ActionChain actions, read `references/nodes/index.md`, then only the matching Action node contract files listed there.
+5. For `.flow` workflow nodes, read `references/workflow-nodes/index.md`, then read `references/workflow-nodes/base.md` or `references/workflow-nodes/route.md` only for the node group being used.
+6. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
+7. Before finalizing, check `references/checklist.md`.
+8. Validate according to the Environment Rule.
+
+## Hard Rules
+
+- Generate Locode JSON definitions, `.flow.json` documents, or ActionChain fragments only; do not generate React, Vue, backend, runtime, README, or extra documentation unless explicitly requested.
+- When the user explicitly says approval, workflow approval, pending approval, todo approval, or an equivalent approval process, generate a standalone `<业务>流程.flow.json` document.
+- Local files must use the `.flow.json` suffix. Web/IndexedDB file creation must set `fileType: "flow"`.
+- Standalone workflow documents must use top-level `type: "workflow-flow"`.
+- Generated `.flow` document ids must be stable 8-character lowercase hex ids. When importing an existing backend `flowCode`, preserve the existing code if the surrounding project already depends on it.
+- Use the declarative id tool instead of inventing generated `.flow` document ids in model text.
+- The minimal approval workflow is `start -> commonly -> end`.
+- In approval `.flow` documents, the `commonly` interaction node must set `properties.optCode` to the approval handling page id or the workspace file option value for that page.
+- `commonly.properties.optRunType` and `commonly.properties.roleType` are required. If the user did not specify the approver role, permission expression, or assignment rule, ask for that before generating the approval `.flow`.
+- Use `roleType: "NO"` only when the user explicitly says the approval node should not set a role.
+- Do not create approval/workflow engine metadata or built-in approval APIs; the system already integrates approval/workflow runtime capabilities. For custom Gateway workflow operation APIs, use `locode-api` and its `gateway-workflow` node contracts.
+- Every action node must use a `type` listed in `references/nodes/index.md`.
+- Every action node config field and nested ActionChain must follow its selected node contract.
+- Keep ActionChains as arrays. Do not invent graph-style `nodes` / `edges` for page logic flows.
+- Do not put PageSchema ActionChain arrays inside `.flow.json`; workflow-flow documents use `nodes` / `edges`.
+- Put reusable user-triggered flows in `methods`; put page startup logic in `lifecycle.onMount` / `onLoad`; put reactive logic in `watchers[].handler`; put datasource callbacks in `dataSources.*.onSuccess` / `onError` / `onFinally`.
+- Use `callGateway` for backend calls; do not use `fetch` unless the user explicitly requests direct HTTP.
+- Static `callGateway.gatewayFileId` values must be 8-character lowercase hex API document ids.
+- Use `tryCatch` around submit, delete, and multi-step async workflows with loading state cleanup in `finally`.
+- Use `confirm` before destructive operations.
+- Use `validate` before form submission when a Form component is involved.
+- Prefer `condition`, `loop`, `batch`, `debounce`, `throttle`, and `delay` only when their control-flow contract is actually needed.
+
+## Reference Index
+
+- `references/flow-schema.md`: PageSchema locations and ActionChain shape.
+- `references/flow-document-schema.md`: standalone workflow `.flow.json` shape from the workflow plugin.
+- `references/approval-flow-patterns.md`: approval flow, todo page, approval handling page, and business form relationship patterns.
+- `references/flow-patterns.md`: query/submit/delete/detail/dialog/error-handling workflow patterns.
+- `references/nodes/index.md`: lightweight Action node index generated from `packages/schema/contracts/action-contracts.ts`.
+- `references/nodes/<group>/<type>.md`: detailed contract for one selected Action node.
+- `references/workflow-nodes/index.md`: lightweight workflow node index for `.flow.json`.
+- `references/workflow-nodes/base.md`: start, commonly, auto, child, synchro, and end node contracts.
+- `references/workflow-nodes/route.md`: branch, parallel, instance, converge, and youli node contracts.
+- `references/checklist.md`: flow review checklist.
+- `references/validation-rules.md`: manual and script validation rules.
+- `references/examples/query-flow.json`: list query method workflow.
+- `references/examples/submit-flow.json`: form validation and submit workflow.
+- `references/examples/delete-flow.json`: confirm and delete workflow.
+- `references/examples/approval-flow.flow.json`: minimal approval workflow-flow document.
+- `tools/generate_locode_id.tool.json`: Web Skill declarative tool for 8-character lowercase hex workflow document ids.
+
+## Validation
+
+Treat the bundled validator as a quality gate, not a replacement for reading the references. In local cwd mode, run:
+
+```bash
+node <skill-dir>/scripts/validate-flow-json.mjs <output-root>
+```
+
+Report `Validation: script passed` only after the script exits successfully. In Web mode, report `Validation: manual Web check completed`.

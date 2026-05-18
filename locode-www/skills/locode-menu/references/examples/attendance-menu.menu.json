@@ -1,0 +1,46 @@
+{
+  "id": "9b2c7d4e",
+  "name": "考勤管理菜单",
+  "type": "permission-menu",
+  "menus": [
+    {
+      "id": "attendance",
+      "parentId": null,
+      "name": "考勤管理",
+      "order": 10,
+      "status": "enabled",
+      "route": "/attendance",
+      "component": "",
+      "permission": "attendance",
+      "icon": "icon-folder",
+      "visible": true,
+      "cache": true,
+      "external": false,
+      "externalUrl": "",
+      "openMode": "internal",
+      "remark": "考勤业务入口",
+      "children": [
+        {
+          "id": "attendance-approval",
+          "parentId": "attendance",
+          "name": "考勤审批",
+          "order": 1,
+          "status": "enabled",
+          "route": "/attendance/approval",
+          "component": "a1b2c3d4",
+          "permission": "attendance:approval:list",
+          "icon": "icon-menu",
+          "visible": true,
+          "cache": true,
+          "external": false,
+          "externalUrl": "",
+          "openMode": "internal",
+          "remark": "考勤审批列表入口"
+        }
+      ]
+    }
+  ],
+  "menuRoleGrants": [
+    { "menuId": "attendance-approval", "roleIds": ["role-public"] }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "id": "4e8a9c2f",
+  "name": "考勤审批元数据",
+  "databaseType": "mysql",
+  "nodes": [
+    {
+      "id": "7a3e9b24",
+      "type": "table",
+      "position": { "x": 80, "y": 80 },
+      "data": {
+        "tableName": "ATTENDANCE_APPROVAL",
+        "groupId": "group-attendance",
+        "columns": [
+          {
+            "name": "ID",
+            "type": "VARCHAR(32)",
+            "fieldLabelName": "主键",
+            "comment": "考勤审批记录主键",
+            "isPrimaryKey": true,
+            "notNull": true
+          },
+          {
+            "name": "APPLICANT_ID",
+            "type": "VARCHAR(32)",
+            "fieldLabelName": "申请人",
+            "comment": "申请人用户ID",
+            "notNull": true
+          },
+          {
+            "name": "ATTENDANCE_DATE",
+            "type": "DATE",
+            "fieldLabelName": "考勤日期",
+            "comment": "需要补卡或审批的考勤日期",
+            "notNull": true
+          },
+          {
+            "name": "REASON",
+            "type": "VARCHAR(500)",
+            "fieldLabelName": "申请原因",
+            "comment": "考勤审批申请说明"
+          },
+          {
+            "name": "STATUS",
+            "type": "VARCHAR(20)",
+            "fieldLabelName": "状态",
+            "comment": "草稿、审批中、已通过或已驳回",
+            "notNull": true,
+            "defaultValue": "draft"
+          },
+          {
+            "name": "CREATE_TIME",
+            "type": "TIMESTAMP",
+            "fieldLabelName": "创建时间",
+            "comment": "记录创建时间"
+          }
+        ]
+      }
+    }
+  ],
+  "edges": [],
+  "groups": [
+    { "id": "group-attendance", "name": "考勤管理", "order": 10 }
+  ],
+  "templateVersion": "locode-db-v1",
+  "viewport": { "x": 0, "y": 0, "zoom": 1 }
+}

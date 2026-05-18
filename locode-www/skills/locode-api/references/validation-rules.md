@@ -1,0 +1,33 @@
+# Locode API Validation Rules
+
+Use these rules to interpret bundled validator output or to manually validate files when script execution is unavailable.
+
+## Execution Modes
+
+- Web/browser-only/IndexedDB workspaces and virtual `/workspace` paths cannot be validated by local `node` scripts.
+- In Web mode, do not run `bash`, `node`, or bundled scripts; do not call Agent/subagent only to run validation.
+- In Web mode, inspect visible files directly and apply these rules manually. Report `Validation: manual Web check completed` plus every issue found, or explicitly say no issues were found.
+- In cwd/local mode where Node can read the real filesystem output root, the bundled validator may be used. Report `Validation: script passed` only after it exits successfully.
+
+## Machine-Checked Rules
+
+- API JSON must parse.
+- API must be an object.
+- API must include `type: "api-gateway"`.
+- API must include string `id` and `name`.
+- API document `id` must be a unique 8-character lowercase hex id in the checked output root.
+- API must include `nodes` and `edges` arrays.
+- API must include a `start` node and an `end` node.
+- `start.config.httpMethod` must be `GET`, `POST`, `PUT`, `PATCH`, or `DELETE`.
+- `start.config.path` must start with `/`.
+- Every edge `source` and `target` must reference an existing node id.
+- `script` nodes must include `config.variableName` and `config.code`.
+- `query` and `update` metadata nodes must include an 8-character lowercase hex `config.tableId`.
+- Query/list APIs should return `objList` and `pageDesc`.
+- Save/delete APIs should not use `GET`.
+- Node `kind`, `config`, and handle ids should follow the selected contract under `references/nodes/`.
+- Prefer `query` for single-table list/detail, `update` for single-table create/update/delete, and `sql-query` for cross-table queries.
+
+## Known Limits
+
+The validator checks structure and common conventions. It does not prove database correctness, real persistence, authorization, or full business completeness.

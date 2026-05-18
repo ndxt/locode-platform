@@ -1,0 +1,30 @@
+# 压缩/解压
+
+Source: `packages/schema/contracts/gateway`
+
+- componentType: `Gateway.Zip`
+- kind: `zip`
+- nodeType: `zip`
+- category: `gateway-file`
+- description: 压缩或解压文件
+
+## Config Props
+
+- `optType`: enum; enum=zip | unzip; setter=enum - zip | unzip
+- `fileData`: object; required; default={"__type__":"fileId","value":""}; setter=typedValue, valueKinds=fileId|filePath|variable - 待解压或者压缩的文件(S)， optType = zip 时，可能是多个文件
+- `fileName`: string; setter=typedValue, valueKinds=template|constant; dependsOn={"field":"optType","value":"zip"} - 压缩后文件名 optType = zip
+- `name`: string; default= - 节点名称，用于生成后台节点 name。
+- `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
+- `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。
+- `logLevel`: enum; default=info; enum=error | info | debug; setter=enum - 节点日志级别：error|info|debug，默认info。
+
+## Ports
+
+### Inputs
+
+- `input`: 输入; any
+
+### Outputs
+
+- `output`: 输出; any
+

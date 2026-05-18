@@ -1,0 +1,51 @@
+{
+  "name": "query",
+  "category": "method",
+  "body": [
+    {
+      "type": "setState",
+      "key": "loading",
+      "value": true
+    },
+    {
+      "type": "tryCatch",
+      "body": [
+        {
+          "type": "callGateway",
+          "gatewayFileId": "9f1b6a72",
+          "params": {
+            "pageNo": "{{ state.pageNo }}",
+            "pageSize": "{{ state.pageSize }}",
+            "keyword": "{{ state.keyword }}"
+          },
+          "onSuccess": [
+            {
+              "type": "setState",
+              "key": "tableData",
+              "value": "{{ response.objList || [] }}"
+            },
+            {
+              "type": "setState",
+              "key": "pageDesc",
+              "value": "{{ response.pageDesc || {} }}"
+            }
+          ]
+        }
+      ],
+      "catch": [
+        {
+          "type": "message",
+          "level": "error",
+          "content": "{{ error.message || '查询失败' }}"
+        }
+      ],
+      "finally": [
+        {
+          "type": "setState",
+          "key": "loading",
+          "value": false
+        }
+      ]
+    }
+  ]
+}
