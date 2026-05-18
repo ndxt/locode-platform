@@ -6,6 +6,7 @@ import {
   type PermissionAdapter,
   type RuntimeAttachment,
   type ToolPermissionRequest,
+  type ContextRuntimeOptions,
   type ThinkingRuntimeOptions,
 } from '@local/claude-code-agent-runtime/browser'
 import {
@@ -42,6 +43,7 @@ export interface RuntimeHostOptions {
   resume?: boolean
   subagentsEnabled?: boolean
   thinking?: ThinkingRuntimeOptions
+  context?: ContextRuntimeOptions
   allowAllPermissions?: (request: ToolPermissionRequest) => boolean
 }
 
@@ -67,6 +69,7 @@ export async function createRuntimeHost(options: RuntimeHostOptions = {}): Promi
   const runtime = await createClaudeCodeAgentRuntime({
     defaultModel: options.model,
     thinking: options.thinking ?? { mode: 'provider-blocks' },
+    context: options.context,
     attachments: { enabled: true },
     memory: {
       enabled: true,

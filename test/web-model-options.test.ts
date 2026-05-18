@@ -6,8 +6,10 @@ import {
   findAtMention,
   historyRecordToAttachment,
   insertAtMention,
+  modelContextForSelection,
   normalizeModelOptions,
 } from '../packages/web-ui/src/index.js'
+import { contextRuntimeOptionsForSelection } from '../apps/web/src/app/contextBudget.js'
 import type { RuntimeAttachment } from '@local/claude-code-agent-runtime/browser'
 import type { WebAttachmentRecord } from '../packages/web/src/index.js'
 
@@ -23,10 +25,36 @@ describe('web model options', () => {
 
     expect(options.defaultProvider).toBe('qwen')
     expect(options.defaultModel).toBe('qwen-coder')
-    expect(options.providers).toEqual([
+    expect(options.providers.map(provider => ({
+      provider: provider.provider,
+      models: provider.models,
+      defaultModel: provider.defaultModel,
+    }))).toEqual([
       { provider: 'centit', models: ['centit-a', 'centit-b'], defaultModel: 'centit-a' },
       { provider: 'qwen', models: ['qwen-coder', 'qwen-a', 'qwen-b'], defaultModel: 'qwen-coder' },
     ])
+    expect(options.providers[1]).toMatchObject({
+      contextWindowTokens: 256_000,
+      outputReserveTokens: 20_000,
+      autoCompactBufferTokens: 13_000,
+      modelContexts: {
+        'qwen-coder': {
+          contextWindowTokens: 256_000,
+          outputReserveTokens: 20_000,
+          autoCompactBufferTokens: 13_000,
+        },
+      },
+    })
+    expect(contextRuntimeOptionsForSelection(options, {
+      provider: 'qwen',
+      model: 'qwen-coder',
+    })).toMatchObject({
+      maxInputTokens: 236_000,
+      compactAt: 223_000,
+      warnAt: 216_000,
+      blockAt: 233_000,
+      mode: 'compact',
+    })
   })
 
   it('falls back to openai when provider env is absent', () => {
@@ -45,21 +73,83 @@ describe('web model options', () => {
 
     expect(options.defaultProvider).toBe('anthropic')
     expect(options.defaultModel).toBe('claude-sonnet-4-20250514')
-    expect(options.providers).toEqual([{
+    expect(options.providers).toMatchObject([{
       provider: 'anthropic',
       models: ['claude-sonnet-4-20250514'],
       defaultModel: 'claude-sonnet-4-20250514',
     }])
   })
 
+  it('applies model context metadata with model JSON taking priority', () => {
+    const options = resolveModelOptions({
+      AI_PROVIDERS: 'qwen',
+      AI_PROVIDER: 'qwen',
+      QWEN_MODELS: 'qwen-coder,qwen-long',
+      MODEL_CONTEXT_WINDOW_TOKENS: '180000',
+      QWEN_CONTEXT_WINDOW_TOKENS: '100000',
+      QWEN_OUTPUT_RESERVE_TOKENS: '10000',
+      MODEL_CONTEXT_CONFIG: JSON.stringify({
+        'qwen/qwen-coder': {
+          contextWindowTokens: 64000,
+          autoCompactBufferTokens: 8000,
+        },
+      }),
+    })
+
+    const provider = options.providers[0]!
+    expect(provider).toMatchObject({
+      contextWindowTokens: 100000,
+      outputReserveTokens: 10000,
+      autoCompactBufferTokens: 13000,
+    })
+    expect(provider.modelContexts?.['qwen-coder']).toEqual({
+      contextWindowTokens: 64000,
+      outputReserveTokens: 10000,
+      autoCompactBufferTokens: 8000,
+    })
+    expect(provider.modelContexts?.['qwen-long']).toEqual({
+      contextWindowTokens: 100000,
+      outputReserveTokens: 10000,
+      autoCompactBufferTokens: 13000,
+    })
+  })
+
   it('normalizes unknown frontend payloads', () => {
-    expect(normalizeModelOptions({
+    const options = normalizeModelOptions({
       defaultProvider: 'custom',
       defaultModel: 'custom-model',
-      providers: [{ provider: 'custom', models: ['custom-model'] }],
+      providers: [{
+        provider: 'custom',
+        models: ['custom-model'],
+        contextWindowTokens: 50000,
+        outputReserveTokens: 5000,
+        autoCompactBufferTokens: 3000,
+        modelContexts: {
+          'custom-model': { contextWindowTokens: 40000 },
+        },
+      }],
+    })
+    expect(options).toMatchObject({
+      defaultProvider: 'custom',
+      defaultModel: 'custom-model',
+    })
+    expect(modelContextForSelection(options, {
+      provider: 'custom',
+      model: 'custom-model',
+    })).toEqual({
+      contextWindowTokens: 40000,
+      outputReserveTokens: 5000,
+      autoCompactBufferTokens: 3000,
+    })
+    expect(contextRuntimeOptionsForSelection(options, {
+      provider: 'custom',
+      model: 'custom-model',
     })).toMatchObject({
-      defaultProvider: 'custom',
-      defaultModel: 'custom-model',
+      maxInputTokens: 35000,
+      compactAt: 32000,
+      warnAt: 25000,
+      blockAt: 32000,
+      mode: 'compact',
     })
   })
 })

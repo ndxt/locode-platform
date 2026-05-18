@@ -92,6 +92,9 @@ export function getLatestContextUsage(
         messageCount: item.messageCount,
         inputTokensEstimate: item.inputTokensEstimate,
         maxInputTokens: item.maxInputTokens,
+        warnAt: item.warnAt,
+        compactAt: item.compactAt,
+        blockAt: item.blockAt,
         mode: item.mode,
       }
     }
@@ -104,6 +107,9 @@ export function getLatestContextUsage(
         messageCount: event.messageCount,
         inputTokensEstimate: event.inputTokensEstimate,
         maxInputTokens: event.maxInputTokens,
+        warnAt: event.warnAt,
+        compactAt: event.compactAt,
+        blockAt: event.blockAt,
         mode: event.mode,
       }
     }
@@ -114,12 +120,17 @@ export function getLatestContextUsage(
 export function formatContextUsage(usage: LatestContextUsage | undefined): string {
   if (!usage) return 'No context usage has been measured yet. Send a message first, then run /context again.'
   const max = usage.maxInputTokens ? ` / ${usage.maxInputTokens.toLocaleString()}` : ''
+  const remaining = usage.maxInputTokens !== undefined
+    ? Math.max(0, usage.maxInputTokens - usage.inputTokensEstimate)
+    : undefined
   return [
     `Status: ${usage.status}`,
     `Input tokens: ${usage.inputTokensEstimate.toLocaleString()}${max}`,
+    usage.compactAt !== undefined ? `Auto-compact at: ${usage.compactAt.toLocaleString()}` : undefined,
+    remaining !== undefined ? `Remaining input tokens: ${remaining.toLocaleString()}` : undefined,
     `Messages: ${usage.messageCount}`,
     `Mode: ${usage.mode}`,
-  ].join('\n')
+  ].filter(Boolean).join('\n')
 }
 
 export function formatStatus(snapshot: CommandRuntimeSnapshot): string {

@@ -1,6 +1,6 @@
 import { Bug, Check, ChevronDown, Eraser, History, Plus, Trash2 } from 'lucide-react'
 import type { PermissionDecision, RuntimeAttachment } from '@local/claude-code-agent-runtime/browser'
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
+import { type CSSProperties, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
 import type { AtMentionMatch, AtSuggestion } from './atSuggestions.js'
 import { ChatTimeline } from './ChatTimeline.js'
 import type { CommandMatch, CommandSuggestion } from './commands/commandTypes.js'
@@ -34,12 +34,24 @@ export interface ChatSnapshot {
   commandCompletion?: string
   commandPaletteTitle?: string
   statusItems: string[]
+  contextUsage?: ChatContextUsage
   canSend: boolean
   canClearSessionHistory: boolean
   currentSessionId?: string
   currentSessionTitle: string
   sessions: ChatSessionSummary[]
   canManageSessions: boolean
+}
+
+export interface ChatContextUsage {
+  status: string
+  messageCount: number
+  inputTokensEstimate: number
+  maxInputTokens?: number
+  warnAt?: number
+  compactAt?: number
+  blockAt?: number
+  mode: string
 }
 
 export interface ChatSessionSummary {
@@ -103,6 +115,7 @@ export function ChatPanelView({
   commandCompletion,
   commandPaletteTitle,
   statusItems,
+  contextUsage,
   canSend,
   canClearSessionHistory,
   currentSessionId,
@@ -350,6 +363,7 @@ export function ChatPanelView({
               onToggle={() => onThinkingEnabledChange(!thinkingEnabled)}
             />
             <span className="chat-event-count">{hostStatus === 'ready' ? `${rawEvents.length} events` : hostStatus}</span>
+            <ContextUsageRing usage={contextUsage} />
           </div>
         </div>
       </div>
@@ -389,6 +403,42 @@ export function ChatPanelView({
       <DebugEventDrawer events={rawEvents} open={debugOpen} onClose={() => setDebugOpen(false)} />
     </aside>
   )
+}
+
+function ContextUsageRing({ usage }: { usage?: ChatContextUsage }) {
+  const percent = usage?.maxInputTokens
+    ? Math.max(0, Math.min(100, (usage.inputTokensEstimate / usage.maxInputTokens) * 100))
+    : undefined
+  const status = usage?.status ?? 'unknown'
+  const title = formatContextRingTitle(usage, percent)
+  return (
+    <div
+      className={`context-ring status-${status}`}
+      style={{ '--context-progress': `${percent ?? 0}%` } as CSSProperties}
+      role="meter"
+      aria-label={title}
+      aria-valuemin={0}
+      aria-valuemax={usage?.maxInputTokens}
+      aria-valuenow={usage?.inputTokensEstimate}
+      title={title}
+    />
+  )
+}
+
+function formatContextRingTitle(usage: ChatContextUsage | undefined, percent: number | undefined): string {
+  if (!usage) return 'Context not measured yet. Send a message or run /context.'
+  const pieces = [
+    percent === undefined
+      ? `Context: ${usage.inputTokensEstimate.toLocaleString()} tokens`
+      : `Context: ${usage.inputTokensEstimate.toLocaleString()} / ${usage.maxInputTokens?.toLocaleString()} tokens (${Math.round(percent)}%)`,
+    `Status: ${usage.status}`,
+  ]
+  if (usage.compactAt !== undefined) {
+    pieces.push(`Auto-compact at: ${usage.compactAt.toLocaleString()}`)
+    pieces.push(`Remaining to compact: ${Math.max(0, usage.compactAt - usage.inputTokensEstimate).toLocaleString()}`)
+  }
+  if (usage.blockAt !== undefined) pieces.push(`Block at: ${usage.blockAt.toLocaleString()}`)
+  return pieces.join('\n')
 }
 
 const THINKING_EFFORT_OPTIONS: Array<{ value: ThinkingEffortOption; label: string }> = [

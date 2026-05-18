@@ -665,6 +665,15 @@ describe('web-ui components', () => {
         atSuggestions: [],
         commandSuggestions: [],
         statusItems: [],
+        contextUsage: {
+          status: 'ok',
+          messageCount: 2,
+          inputTokensEstimate: 1234,
+          maxInputTokens: 40000,
+          compactAt: 36000,
+          blockAt: 39000,
+          mode: 'compact',
+        },
         canSend: false,
         canClearSessionHistory: true,
         currentSessionId: 's1',
@@ -736,6 +745,8 @@ describe('web-ui components', () => {
     expect(chat).toContain('Subagents')
     expect(chat).toContain('Think')
     expect(chat).toContain('aria-pressed="true"')
+    expect(chat).toContain('context-ring')
+    expect(chat).toContain('Auto-compact at: 36,000')
     expect(files).toContain('Files')
     expect(skills).toContain('reviewer')
     expect(skills).toContain('frontmatter error')

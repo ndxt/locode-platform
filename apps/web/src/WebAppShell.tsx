@@ -108,6 +108,7 @@ import {
   type SkillZipBatchImportResult,
 } from './app/skillImports.js'
 import { permissionScopeForTool, shouldAutoAllowPermission } from './app/permissions.js'
+import { contextRuntimeOptionsForSelection } from './app/contextBudget.js'
 
 interface EditorBuffer {
   content: string
@@ -262,6 +263,10 @@ export function WebAppShell() {
   const latestContextUsage = useMemo(
     () => getLatestContextUsage(timelineItems, rawEvents),
     [rawEvents, timelineItems],
+  )
+  const runtimeContextOptions = useMemo(
+    () => contextRuntimeOptionsForSelection(modelOptions, modelSelection),
+    [modelOptions, modelSelection],
   )
   const commandArgumentHint = useMemo(() => getCommandArgumentHint(prompt), [prompt])
   const composerStatusItems = useMemo(() => buildComposerStatusItems({
@@ -438,6 +443,7 @@ export function WebAppShell() {
       resume: sessionTarget.resume,
       subagentsEnabled,
       thinking: resolveThinkingOptions(thinkingEnabled, thinkingEffort),
+      context: runtimeContextOptions,
       allowAllPermissions: request => shouldAutoAllowPermission(allowedPermissionScopesRef.current, request),
     }).then(async nextHost => {
       if (disposed) {
@@ -478,6 +484,7 @@ export function WebAppShell() {
     hostGeneration,
     modelSelection.provider,
     modelSelection.model,
+    runtimeContextOptions,
     subagentsEnabled,
     thinkingEnabled,
     thinkingEffort,
@@ -1719,6 +1726,7 @@ export function WebAppShell() {
               commandCompletion: commandCompletionLabel(),
               commandPaletteTitle: commandPaletteTitle(),
               statusItems: composerStatusItems,
+              contextUsage: latestContextUsage,
               canSend: canSendPrompt(),
               canClearSessionHistory: Boolean(host && !running),
               currentSessionId: host?.session.id,

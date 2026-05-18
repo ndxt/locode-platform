@@ -78,7 +78,7 @@ export class QueryEngine {
   }
 
   async compact(options: CompactSessionOptions = {}): Promise<AgentStreamEvent> {
-    const event = this.compactMessages(options)
+    const event = await this.compactMessages(options)
     await this.persistTranscript()
     return event
   }
@@ -459,7 +459,7 @@ export class QueryEngine {
     })
   }
 
-  private compactMessages(options: CompactSessionOptions): AgentStreamEvent {
+  private compactMessages(options: CompactSessionOptions): Promise<AgentStreamEvent> {
     return compactRuntimeMessages({
       container: this.container,
       messages: this.messages,

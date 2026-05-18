@@ -17,6 +17,7 @@ export {
 export {
   ChatPanel,
   ChatPanelView,
+  type ChatContextUsage,
   type ChatSnapshot,
   type ChatSessionSummary,
 } from './chat/ChatPanel.js'
@@ -105,9 +106,11 @@ export type {
 } from './chat/commands/commandTypes.js'
 
 export {
+  modelContextForSelection,
   normalizeModelOptions,
   normalizeSelection,
   providerModels,
+  type ModelContextMetadata,
   type ModelOptions,
   type ModelProviderOption,
   type ModelSelection,

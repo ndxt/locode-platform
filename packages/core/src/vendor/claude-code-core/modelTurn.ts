@@ -63,7 +63,7 @@ export async function* runModelTurn(input: {
   parentToolUseId?: string
   agentPrompt?: string
   options?: RunModelTurnOptions
-  compactMessages(options: CompactSessionOptions): AgentStreamEvent
+  compactMessages(options: CompactSessionOptions): Promise<AgentStreamEvent>
   persistTranscript(): Promise<void>
 }): AsyncGenerator<AgentStreamEvent, TurnResult> {
   const {
@@ -114,7 +114,7 @@ export async function* runModelTurn(input: {
     },
   })
   if (shouldAutoCompact(contextUsage)) {
-    yield input.compactMessages({
+    yield await input.compactMessages({
       reason: 'auto',
       ...container.context?.compact,
     })
@@ -140,148 +140,190 @@ export async function* runModelTurn(input: {
     )
   }
 
-  for await (const event of container.adapters.model.stream({
-    model: container.model,
-    system,
-    messages,
-    tools: modelTools,
-    toolChoice: input.options?.toolChoice,
-    thinking: container.thinking,
-    signal: container.abortController.signal,
-    metadata: container.metadata,
-  })) {
-    if (event.type === 'message_start') {
-      messageId = event.messageId
-      continue
-    }
-    if (event.type === 'text_delta') {
-      text += event.text
-      yield {
-        type: 'assistant_text_delta',
-        messageId,
-        text: event.text,
-        agentId,
-        parentToolUseId,
+  let promptTooLongRetried = false
+  while (true) {
+    try {
+      messageId = createMessageId('assistant')
+      for await (const event of container.adapters.model.stream({
+        model: container.model,
+        system,
+        messages,
+        tools: modelTools,
+        toolChoice: input.options?.toolChoice,
+        thinking: container.thinking,
+        signal: container.abortController.signal,
+        metadata: container.metadata,
+      })) {
+        if (event.type === 'message_start') {
+          messageId = event.messageId
+          continue
+        }
+        if (event.type === 'text_delta') {
+          text += event.text
+          yield {
+            type: 'assistant_text_delta',
+            messageId,
+            text: event.text,
+            agentId,
+            parentToolUseId,
+          }
+          continue
+        }
+        if (event.type === 'thinking_delta') {
+          if (event.text) reasoning += event.text
+          yield {
+            type: 'thinking_delta',
+            messageId,
+            text: event.text,
+            redacted: event.redacted,
+            agentId,
+          }
+          continue
+        }
+        if (event.type === 'tool_use_delta') {
+          const key = toolKey(event)
+          const existing = toolAccumulators.get(key)
+          const accumulator =
+            existing ??
+            ({
+              index: event.index ?? toolAccumulators.size,
+              id: event.toolUseId,
+              name: event.name,
+              inputText: '',
+            } satisfies ToolAccumulator)
+          if (event.toolUseId) accumulator.id = event.toolUseId
+          if (event.name) accumulator.name = event.name
+          if (event.inputDelta) accumulator.inputText += event.inputDelta
+          toolAccumulators.set(key, accumulator)
+          continue
+        }
+        if (event.type === 'web_search_start') {
+          const accumulator = upsertWebSearch(webSearchAccumulators, event.webSearchId, {
+            provider: event.provider,
+            query: event.query,
+          })
+          if (!accumulator.started) {
+            accumulator.started = true
+            yield {
+              type: 'tool_use_start',
+              toolUseId: accumulator.id,
+              toolName: 'WebSearch',
+              input: webSearchInput(accumulator),
+              agentId,
+            }
+          }
+          continue
+        }
+        if (event.type === 'web_search_progress') {
+          const accumulator = upsertWebSearch(webSearchAccumulators, event.webSearchId, {
+            query: event.query,
+            resultCount: event.resultCount,
+            sources: event.sources,
+          })
+          if (!accumulator.started) {
+            accumulator.started = true
+            yield {
+              type: 'tool_use_start',
+              toolUseId: accumulator.id,
+              toolName: 'WebSearch',
+              input: webSearchInput(accumulator),
+              agentId,
+            }
+          }
+          yield {
+            type: 'tool_progress',
+            toolUseId: accumulator.id,
+            toolName: 'WebSearch',
+            progress: webSearchProgress(accumulator),
+            agentId,
+          }
+          if (accumulator.ended) {
+            yield {
+              type: 'tool_result',
+              toolUseId: accumulator.id,
+              toolName: 'WebSearch',
+              result: webSearchResult(accumulator),
+              agentId,
+            }
+          }
+          continue
+        }
+        if (event.type === 'web_search_end') {
+          const accumulator = upsertWebSearch(webSearchAccumulators, event.webSearchId, {
+            query: event.query,
+            resultCount: event.resultCount,
+            sources: event.sources,
+          })
+          if (!accumulator.started) {
+            accumulator.started = true
+            yield {
+              type: 'tool_use_start',
+              toolUseId: accumulator.id,
+              toolName: 'WebSearch',
+              input: webSearchInput(accumulator),
+              agentId,
+            }
+          }
+          if (!accumulator.ended) {
+            accumulator.ended = true
+            yield {
+              type: 'tool_result',
+              toolUseId: accumulator.id,
+              toolName: 'WebSearch',
+              result: webSearchResult(accumulator),
+              agentId,
+            }
+          }
+          continue
+        }
+        if (event.type === 'message_stop') {
+          stopReason = event.stopReason
+          usage = event.usage
+          if (event.reasoning !== undefined) reasoning = event.reasoning
+          continue
+        }
+        if (event.type === 'error') {
+          throw event.error
+        }
+        assertNeverModelEvent(event)
       }
-      continue
-    }
-    if (event.type === 'thinking_delta') {
-      if (event.text) reasoning += event.text
-      yield {
-        type: 'thinking_delta',
-        messageId,
-        text: event.text,
-        redacted: event.redacted,
-        agentId,
-      }
-      continue
-    }
-    if (event.type === 'tool_use_delta') {
-      const key = toolKey(event)
-      const existing = toolAccumulators.get(key)
-      const accumulator =
-        existing ??
-        ({
-          index: event.index ?? toolAccumulators.size,
-          id: event.toolUseId,
-          name: event.name,
-          inputText: '',
-        } satisfies ToolAccumulator)
-      if (event.toolUseId) accumulator.id = event.toolUseId
-      if (event.name) accumulator.name = event.name
-      if (event.inputDelta) accumulator.inputText += event.inputDelta
-      toolAccumulators.set(key, accumulator)
-      continue
-    }
-    if (event.type === 'web_search_start') {
-      const accumulator = upsertWebSearch(webSearchAccumulators, event.webSearchId, {
-        provider: event.provider,
-        query: event.query,
+      break
+    } catch (error) {
+      const canRetry = !promptTooLongRetried &&
+        isPromptTooLongError(error) &&
+        text.length === 0 &&
+        reasoning.length === 0 &&
+        toolAccumulators.size === 0 &&
+        webSearchAccumulators.size === 0
+      if (!canRetry) throw error
+      promptTooLongRetried = true
+      const compactEvent = await input.compactMessages({
+        reason: 'auto',
+        ...container.context?.compact,
       })
-      if (!accumulator.started) {
-        accumulator.started = true
-        yield {
-          type: 'tool_use_start',
-          toolUseId: accumulator.id,
-          toolName: 'WebSearch',
-          input: webSearchInput(accumulator),
+      yield compactEvent
+      await input.persistTranscript()
+      if (!compactEventCompacted(compactEvent)) throw error
+      contextUsage = await analyzeContextUsage({
+        adapter: container.adapters.model,
+        context: container.context,
+        request: {
+          sessionId: container.sessionId,
+          model: container.model,
+          system,
+          messages,
+          tools: modelTools,
           agentId,
-        }
-      }
-      continue
-    }
-    if (event.type === 'web_search_progress') {
-      const accumulator = upsertWebSearch(webSearchAccumulators, event.webSearchId, {
-        query: event.query,
-        resultCount: event.resultCount,
-        sources: event.sources,
+        },
+        compacted: true,
       })
-      if (!accumulator.started) {
-        accumulator.started = true
-        yield {
-          type: 'tool_use_start',
-          toolUseId: accumulator.id,
-          toolName: 'WebSearch',
-          input: webSearchInput(accumulator),
-          agentId,
-        }
+      yield contextUsage
+      if (shouldBlockContext(contextUsage)) {
+        throw new Error(
+          `Context budget exceeded: estimated ${contextUsage.inputTokensEstimate} input tokens, blockAt=${contextUsage.blockAt}.`,
+        )
       }
-      yield {
-        type: 'tool_progress',
-        toolUseId: accumulator.id,
-        toolName: 'WebSearch',
-        progress: webSearchProgress(accumulator),
-        agentId,
-      }
-      if (accumulator.ended) {
-        yield {
-          type: 'tool_result',
-          toolUseId: accumulator.id,
-          toolName: 'WebSearch',
-          result: webSearchResult(accumulator),
-          agentId,
-        }
-      }
-      continue
     }
-    if (event.type === 'web_search_end') {
-      const accumulator = upsertWebSearch(webSearchAccumulators, event.webSearchId, {
-        query: event.query,
-        resultCount: event.resultCount,
-        sources: event.sources,
-      })
-      if (!accumulator.started) {
-        accumulator.started = true
-        yield {
-          type: 'tool_use_start',
-          toolUseId: accumulator.id,
-          toolName: 'WebSearch',
-          input: webSearchInput(accumulator),
-          agentId,
-        }
-      }
-      if (!accumulator.ended) {
-        accumulator.ended = true
-        yield {
-          type: 'tool_result',
-          toolUseId: accumulator.id,
-          toolName: 'WebSearch',
-          result: webSearchResult(accumulator),
-          agentId,
-        }
-      }
-      continue
-    }
-    if (event.type === 'message_stop') {
-      stopReason = event.stopReason
-      usage = event.usage
-      if (event.reasoning !== undefined) reasoning = event.reasoning
-      continue
-    }
-    if (event.type === 'error') {
-      throw event.error
-    }
-    assertNeverModelEvent(event)
   }
 
   return {
@@ -293,6 +335,21 @@ export async function* runModelTurn(input: {
     toolCalls: parseToolCalls(toolAccumulators),
     webSearches: webSearchResults(webSearchAccumulators),
   }
+}
+
+function compactEventCompacted(event: AgentStreamEvent): boolean {
+  if (event.type !== 'compact_boundary') return false
+  const metadata = event.metadata
+  return Boolean(metadata && typeof metadata === 'object' && 'compacted' in metadata && metadata.compacted)
+}
+
+function isPromptTooLongError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false
+  const normalized = `${error.name} ${error.message}`.toLowerCase()
+  return normalized.includes('prompt_too_long') ||
+    (normalized.includes('prompt') && normalized.includes('too long')) ||
+    normalized.includes('maximum context') ||
+    normalized.includes('context length')
 }
 
 function parseToolCalls(accumulators: Map<string, ToolAccumulator>): RuntimeToolCall[] {

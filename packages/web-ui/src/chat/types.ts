@@ -142,6 +142,9 @@ export interface ContextTimelineItem extends BaseTimelineItem {
   messageCount: number
   inputTokensEstimate: number
   maxInputTokens?: number
+  warnAt?: number
+  compactAt?: number
+  blockAt?: number
   mode: Extract<AgentStreamEvent, { type: 'context_usage' }>['mode']
 }
 

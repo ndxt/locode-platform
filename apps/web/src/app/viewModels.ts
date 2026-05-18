@@ -29,7 +29,7 @@ export function buildComposerStatusItems({
   model: string
   running: boolean
   attachmentCount: number
-  context?: { inputTokensEstimate: number; maxInputTokens?: number; status: string }
+  context?: { inputTokensEstimate: number; maxInputTokens?: number; compactAt?: number; status: string }
   commandHint?: string
 }): string[] {
   const items = [
@@ -40,7 +40,9 @@ export function buildComposerStatusItems({
     'Ctrl/Cmd+Enter',
   ]
   if (context?.maxInputTokens) {
-    items.splice(2, 0, `context ${Math.round((context.inputTokensEstimate / context.maxInputTokens) * 100)}%`)
+    const threshold = context.compactAt ?? context.maxInputTokens
+    const remaining = Math.max(0, threshold - context.inputTokensEstimate)
+    items.splice(2, 0, `context ${Math.round((context.inputTokensEstimate / context.maxInputTokens) * 100)}% · ${remaining.toLocaleString()} left`)
   } else if (context) {
     items.splice(2, 0, `context ${context.status}`)
   }

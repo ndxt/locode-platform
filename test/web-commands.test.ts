@@ -102,8 +102,17 @@ describe('web command runner', () => {
       messageCount: 2,
       inputTokensEstimate: 1234,
       maxInputTokens: 8000,
+      compactAt: 7000,
       mode: 'observe',
     })).toContain('Input tokens: 1,234 / 8,000')
+    expect(formatContextUsage({
+      status: 'ok',
+      messageCount: 2,
+      inputTokensEstimate: 1234,
+      maxInputTokens: 8000,
+      compactAt: 7000,
+      mode: 'observe',
+    })).toContain('Auto-compact at: 7,000')
     expect(formatStatus(createRunnerContext())).toContain('Model: openai/gpt-test')
   })
 

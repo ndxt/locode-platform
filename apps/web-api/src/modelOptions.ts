@@ -1,7 +1,17 @@
+export interface ModelContextMetadata {
+  contextWindowTokens?: number
+  outputReserveTokens?: number
+  autoCompactBufferTokens?: number
+}
+
 export interface ModelProviderOption {
   provider: string
   models: string[]
   defaultModel: string
+  contextWindowTokens?: number
+  outputReserveTokens?: number
+  autoCompactBufferTokens?: number
+  modelContexts?: Record<string, ModelContextMetadata>
 }
 
 export interface ModelOptionsResponse {
@@ -9,6 +19,10 @@ export interface ModelOptionsResponse {
   defaultModel: string
   providers: ModelProviderOption[]
 }
+
+const DEFAULT_CONTEXT_WINDOW_TOKENS = 256_000
+const DEFAULT_OUTPUT_RESERVE_TOKENS = 20_000
+const DEFAULT_AUTO_COMPACT_BUFFER_TOKENS = 13_000
 
 export function resolveModelOptions(env: Record<string, string | undefined>): ModelOptionsResponse {
   const configuredProviders = parseCsv(env.AI_PROVIDERS)
@@ -35,10 +49,25 @@ function resolveProviderOption(env: Record<string, string | undefined>, provider
     provider === 'openai' ? clean(env.OPENAI_MODEL) : undefined,
   ])
   const models = providerModels.length > 0 ? providerModels : [fallbackModel]
+  const providerContext = resolveProviderContext(env, prefix)
+  const modelConfig = {
+    ...parseContextConfig(env.MODEL_CONTEXT_CONFIG),
+    ...parseContextConfig(env.MODEL_CONTEXT_CONFIG_JSON),
+    ...parseContextConfig(env[`${prefix}_MODEL_CONTEXT_CONFIG`]),
+    ...parseContextConfig(env[`${prefix}_MODEL_CONTEXT_CONFIG_JSON`]),
+  }
   return {
     provider,
     models,
     defaultModel: models[0],
+    ...providerContext,
+    modelContexts: Object.fromEntries(models.map(model => [
+      model,
+      {
+        ...providerContext,
+        ...contextForModelConfig(modelConfig, provider, model),
+      },
+    ])),
   }
 }
 
@@ -54,6 +83,72 @@ function parseCsv(value: string | undefined): string[] {
 function clean(value: string | undefined): string | undefined {
   const trimmed = value?.trim()
   return trimmed ? trimmed : undefined
+}
+
+function resolveProviderContext(env: Record<string, string | undefined>, prefix: string): Required<ModelContextMetadata> {
+  return {
+    contextWindowTokens: positiveInteger(env[`${prefix}_CONTEXT_WINDOW_TOKENS`]) ??
+      positiveInteger(env.MODEL_CONTEXT_WINDOW_TOKENS) ??
+      DEFAULT_CONTEXT_WINDOW_TOKENS,
+    outputReserveTokens: positiveInteger(env[`${prefix}_OUTPUT_RESERVE_TOKENS`]) ??
+      positiveInteger(env.MODEL_OUTPUT_RESERVE_TOKENS) ??
+      DEFAULT_OUTPUT_RESERVE_TOKENS,
+    autoCompactBufferTokens: positiveInteger(env[`${prefix}_AUTO_COMPACT_BUFFER_TOKENS`]) ??
+      positiveInteger(env.MODEL_AUTO_COMPACT_BUFFER_TOKENS) ??
+      DEFAULT_AUTO_COMPACT_BUFFER_TOKENS,
+  }
+}
+
+function contextForModelConfig(
+  config: Record<string, unknown>,
+  provider: string,
+  model: string,
+): ModelContextMetadata {
+  return normalizeContextMetadata(
+    asRecord(config[`${provider}/${model}`]) ??
+    asRecord(config[model]) ??
+    asRecord(config[providerPrefix(model)]),
+  )
+}
+
+function parseContextConfig(value: string | undefined): Record<string, unknown> {
+  const text = clean(value)
+  if (!text) return {}
+  try {
+    const parsed = JSON.parse(text)
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? parsed as Record<string, unknown>
+      : {}
+  } catch {
+    return {}
+  }
+}
+
+function normalizeContextMetadata(value: Record<string, unknown> | undefined): ModelContextMetadata {
+  const out: ModelContextMetadata = {}
+  const contextWindowTokens = numberValue(value?.contextWindowTokens)
+  const outputReserveTokens = numberValue(value?.outputReserveTokens)
+  const autoCompactBufferTokens = numberValue(value?.autoCompactBufferTokens)
+  if (contextWindowTokens !== undefined) out.contextWindowTokens = contextWindowTokens
+  if (outputReserveTokens !== undefined) out.outputReserveTokens = outputReserveTokens
+  if (autoCompactBufferTokens !== undefined) out.autoCompactBufferTokens = autoCompactBufferTokens
+  return out
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : undefined
+}
+
+function positiveInteger(value: string | undefined): number | undefined {
+  if (!value) return undefined
+  const parsed = Number(value)
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined
+}
+
+function numberValue(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined
 }
 
 function unique(values: Array<string | undefined>): string[] {

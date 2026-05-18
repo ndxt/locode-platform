@@ -431,8 +431,156 @@ describe('ClaudeCodeAgentRuntime', () => {
         status: 'ok',
         compacted: true,
       })
-      expect(model.requests[0]?.messages[0]?.metadata).toMatchObject({
+      const mainRequest = model.requests.find(request => request.metadata?.querySource !== 'compact_summary')
+      expect(model.requests.some(request => request.metadata?.querySource === 'compact_summary')).toBe(true)
+      expect(mainRequest?.messages[0]?.metadata).toMatchObject({
         runtime: 'compact_summary',
+      })
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it('uses model-first compact summaries and can fall back to local summaries', async () => {
+    const workspace = await createTempWorkspace()
+    try {
+      const model = new ScriptedModel(async request => {
+        if (request.metadata?.querySource === 'compact_summary') {
+          return streamEvents([
+            { type: 'message_start', messageId: 'summary' },
+            { type: 'text_delta', text: 'AI compact summary with decisions.' },
+            { type: 'message_stop', stopReason: 'stop' },
+          ])
+        }
+        return streamEvents([
+          { type: 'message_start', messageId: 'done' },
+          { type: 'text_delta', text: 'ok' },
+          { type: 'message_stop', stopReason: 'stop' },
+        ])
+      })
+      const runtime = await createClaudeCodeAgentRuntime({
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+        },
+      })
+      const session = await runtime.createSession({ cwd: workspace.cwd })
+      await collect(session.send('one'))
+      await collect(session.send('two'))
+      await collect(session.send('three'))
+
+      await session.compact({ keepLastMessages: 2 })
+      const messages = await session.getMessages()
+
+      expect(messages[0]?.content).toContain('AI compact summary with decisions.')
+      expect(messages[0]?.metadata).toMatchObject({
+        runtime: 'compact_summary',
+        summarySource: 'model',
+      })
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it('falls back to local compact summaries when model summarization fails', async () => {
+    const workspace = await createTempWorkspace()
+    try {
+      const model = new ScriptedModel(async request => {
+        if (request.metadata?.querySource === 'compact_summary') {
+          return streamEvents([{ type: 'error', error: new Error('summary failed') }])
+        }
+        return streamEvents([
+          { type: 'message_start', messageId: 'done' },
+          { type: 'text_delta', text: 'ok' },
+          { type: 'message_stop', stopReason: 'stop' },
+        ])
+      })
+      const runtime = await createClaudeCodeAgentRuntime({
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+        },
+      })
+      const session = await runtime.createSession({ cwd: workspace.cwd })
+      await collect(session.send('one'))
+      await collect(session.send('two'))
+      await collect(session.send('three'))
+
+      await session.compact({ keepLastMessages: 2 })
+      const messages = await session.getMessages()
+
+      expect(messages[0]?.content).toContain('Summary of compacted messages')
+      expect(messages[0]?.metadata).toMatchObject({
+        runtime: 'compact_summary',
+        summarySource: 'local',
+      })
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it('auto-compacts and retries once after prompt-too-long model errors', async () => {
+    const workspace = await createTempWorkspace()
+    try {
+      let mainCalls = 0
+      const model = new ScriptedModel(async request => {
+        if (request.metadata?.querySource === 'compact_summary') {
+          return streamEvents([
+            { type: 'message_start', messageId: 'summary' },
+            { type: 'text_delta', text: 'Recovered summary.' },
+            { type: 'message_stop', stopReason: 'stop' },
+          ])
+        }
+        mainCalls += 1
+        if (mainCalls === 1) {
+          const error = new Error('Model request failed (prompt_too_long): prompt too long')
+          error.name = 'prompt_too_long'
+          return streamEvents([{ type: 'error', error }])
+        }
+        return streamEvents([
+          { type: 'message_start', messageId: 'done' },
+          { type: 'text_delta', text: 'after retry' },
+          { type: 'message_stop', stopReason: 'stop' },
+        ])
+      })
+      const storage = createMemoryStorageAdapter()
+      await storage.writeTranscript?.(
+        'prompt_too_long_session',
+        Array.from({ length: 20 }, (_, index) => ({
+          id: `m${index}`,
+          role: index % 2 === 0 ? 'user' : 'assistant',
+          content: `old message ${index}`,
+        })),
+        { cwd: workspace.cwd },
+      )
+      const runtime = await createClaudeCodeAgentRuntime({
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+          storage,
+        },
+      })
+      const session = await runtime.createSession({
+        cwd: workspace.cwd,
+        sessionId: 'prompt_too_long_session',
+        resume: true,
+      })
+
+      const events = await collect(session.send('new request'))
+
+      expect(mainCalls).toBe(2)
+      expect(events.some(event => event.type === 'compact_boundary')).toBe(true)
+      expect(events.at(-1)).toMatchObject({
+        type: 'result',
+        text: 'after retry',
+        isError: false,
+      })
+      expect((await session.getMessages())[0]?.metadata).toMatchObject({
+        runtime: 'compact_summary',
+        summarySource: 'model',
       })
     } finally {
       await workspace.cleanup()

@@ -56,6 +56,9 @@ export interface LatestContextUsage {
   messageCount: number
   inputTokensEstimate: number
   maxInputTokens?: number
+  warnAt?: number
+  compactAt?: number
+  blockAt?: number
   mode: Extract<RuntimeEventRecord['event'], { type: 'context_usage' }>['mode']
 }
 

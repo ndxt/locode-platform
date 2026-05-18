@@ -17,6 +17,7 @@ export interface CompactSessionOptions {
   reason?: 'manual' | 'auto'
   keepLastMessages?: number
   summaryMaxChars?: number
+  summaryMode?: 'model-first' | 'local'
 }
 
 export interface ContextRuntimeOptions {

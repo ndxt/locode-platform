@@ -1,7 +1,17 @@
+export interface ModelContextMetadata {
+  contextWindowTokens?: number
+  outputReserveTokens?: number
+  autoCompactBufferTokens?: number
+}
+
 export interface ModelProviderOption {
   provider: string
   models: string[]
   defaultModel: string
+  contextWindowTokens?: number
+  outputReserveTokens?: number
+  autoCompactBufferTokens?: number
+  modelContexts?: Record<string, ModelContextMetadata>
 }
 
 export interface ModelOptions {
@@ -41,6 +51,19 @@ export function providerModels(options: ModelOptions, provider: string): string[
   return options.providers.find(option => option.provider === provider)?.models ?? []
 }
 
+export function modelContextForSelection(
+  options: ModelOptions,
+  selection: ModelSelection,
+): ModelContextMetadata | undefined {
+  const provider = options.providers.find(option => option.provider === selection.provider)
+  if (!provider) return undefined
+  return {
+    contextWindowTokens: provider.modelContexts?.[selection.model]?.contextWindowTokens ?? provider.contextWindowTokens,
+    outputReserveTokens: provider.modelContexts?.[selection.model]?.outputReserveTokens ?? provider.outputReserveTokens,
+    autoCompactBufferTokens: provider.modelContexts?.[selection.model]?.autoCompactBufferTokens ?? provider.autoCompactBufferTokens,
+  }
+}
+
 export function normalizeSelection(selection: Partial<ModelSelection>, options: ModelOptions): ModelSelection {
   const provider = selection.provider?.trim() || options.defaultProvider
   const models = providerModels(options, provider)
@@ -62,6 +85,8 @@ function normalizeProviderOption(value: unknown): ModelProviderOption | undefine
     provider,
     models: models.length > 0 ? models : [defaultModel],
     defaultModel,
+    ...normalizeContextMetadata(input),
+    modelContexts: normalizeModelContexts(input?.modelContexts),
   }
 }
 
@@ -73,6 +98,38 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
 
 function stringValue(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined
+}
+
+function numberValue(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined
+}
+
+function normalizeContextMetadata(input: Record<string, unknown> | undefined): ModelContextMetadata {
+  const out: ModelContextMetadata = {}
+  const contextWindowTokens = numberValue(input?.contextWindowTokens)
+  const outputReserveTokens = numberValue(input?.outputReserveTokens)
+  const autoCompactBufferTokens = numberValue(input?.autoCompactBufferTokens)
+  if (contextWindowTokens !== undefined) out.contextWindowTokens = contextWindowTokens
+  if (outputReserveTokens !== undefined) out.outputReserveTokens = outputReserveTokens
+  if (autoCompactBufferTokens !== undefined) out.autoCompactBufferTokens = autoCompactBufferTokens
+  return out
+}
+
+function normalizeModelContexts(value: unknown): Record<string, ModelContextMetadata> | undefined {
+  const input = asRecord(value)
+  if (!input) return undefined
+  const out: Record<string, ModelContextMetadata> = {}
+  for (const [model, metadata] of Object.entries(input)) {
+    const normalized = normalizeContextMetadata(asRecord(metadata))
+    if (
+      normalized.contextWindowTokens !== undefined ||
+      normalized.outputReserveTokens !== undefined ||
+      normalized.autoCompactBufferTokens !== undefined
+    ) {
+      out[model] = normalized
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined
 }
 
 function unique(values: Array<string | undefined>): string[] {

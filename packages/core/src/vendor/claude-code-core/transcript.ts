@@ -3,6 +3,8 @@ import type { RuntimeContainer } from '../../runtime/RuntimeContainer.js'
 import type { CompactSessionOptions } from '../../runtime/types.js'
 import { createMessageId } from './queryHelpers.js'
 
+const COMPACT_SUMMARY_INPUT_MAX_CHARS = 80_000
+
 export function cloneRuntimeMessages(messages: RuntimeMessage[]): RuntimeMessage[] {
   return messages.map(message => ({
     ...message,
@@ -33,11 +35,11 @@ export async function persistTranscript(input: {
   await storage.appendTranscript(input.container.sessionId, messages)
 }
 
-export function compactMessages(input: {
+export async function compactMessages(input: {
   container: RuntimeContainer
   messages: RuntimeMessage[]
   options: CompactSessionOptions
-}): AgentStreamEvent {
+}): Promise<AgentStreamEvent> {
   const keepLastMessages = Math.max(2, input.options.keepLastMessages ?? 12)
   const summaryMaxChars = Math.max(1000, input.options.summaryMaxChars ?? 8000)
   if (input.messages.length <= keepLastMessages) {
@@ -62,12 +64,25 @@ export function compactMessages(input: {
   ) {
     retained.unshift(summarized.pop() as RuntimeMessage)
   }
-  const summary = buildCompactSummary({
+  const reason = input.options.reason ?? 'manual'
+  const agents = input.container.agents.map(agent => agent.name)
+  const skills = input.container.skills.filter(skill => !skill.hidden).map(skill => skill.name)
+  const localSummary = buildLocalCompactSummary({
     messages: summarized,
-    reason: input.options.reason ?? 'manual',
+    reason,
     summaryMaxChars,
-    agents: input.container.agents.map(agent => agent.name),
-    skills: input.container.skills.filter(skill => !skill.hidden).map(skill => skill.name),
+    agents,
+    skills,
+  })
+  const { summary, source } = await buildCompactSummary({
+    container: input.container,
+    messages: summarized,
+    reason,
+    summaryMaxChars,
+    localSummary,
+    mode: input.options.summaryMode ?? 'model-first',
+    agents,
+    skills,
   })
   const summaryMessage: RuntimeMessage = {
     id: createMessageId('compact'),
@@ -75,15 +90,16 @@ export function compactMessages(input: {
     content: summary,
     metadata: {
       runtime: 'compact_summary',
-      reason: input.options.reason ?? 'manual',
+      reason,
       summarizedMessages: summarized.length,
+      summarySource: source,
     },
   }
   input.messages.splice(0, input.messages.length, summaryMessage, ...retained)
   return {
     type: 'compact_boundary',
     metadata: {
-      reason: input.options.reason ?? 'manual',
+      reason,
       compacted: true,
       messageCountBefore: before,
       messageCountAfter: input.messages.length,
@@ -93,7 +109,97 @@ export function compactMessages(input: {
   }
 }
 
-function buildCompactSummary(input: {
+async function buildCompactSummary(input: {
+  container: RuntimeContainer
+  messages: RuntimeMessage[]
+  reason: 'manual' | 'auto'
+  summaryMaxChars: number
+  localSummary: string
+  mode: NonNullable<CompactSessionOptions['summaryMode']>
+  agents: string[]
+  skills: string[]
+}): Promise<{ summary: string; source: 'model' | 'local' }> {
+  if (input.mode !== 'local') {
+    try {
+      const modelSummary = await buildModelCompactSummary(input)
+      if (modelSummary) return { summary: modelSummary, source: 'model' }
+    } catch {
+      // Compaction is a recovery path; fall back to deterministic local summary.
+    }
+  }
+  return { summary: input.localSummary, source: 'local' }
+}
+
+async function buildModelCompactSummary(input: {
+  container: RuntimeContainer
+  messages: RuntimeMessage[]
+  reason: 'manual' | 'auto'
+  summaryMaxChars: number
+  agents: string[]
+  skills: string[]
+}): Promise<string | undefined> {
+  let text = ''
+  for await (const event of input.container.adapters.model.stream({
+    model: input.container.model,
+    system: [
+      'You summarize earlier conversation history for an agent session.',
+      'Preserve user intent, decisions, constraints, completed work, tool outcomes, and open tasks.',
+      'Be concise but specific enough that the next assistant can continue without the original messages.',
+      'Return only the summary.',
+    ].join(' '),
+    messages: [{
+      id: 'compact_summary_request',
+      role: 'user',
+      content: [
+        `Summarize the compacted portion of this session. reason=${input.reason}; messages=${input.messages.length}.`,
+        `Available agents at compaction time: ${input.agents.join(', ') || 'none'}.`,
+        `Available skills at compaction time: ${input.skills.join(', ') || 'none'}.`,
+        '',
+        'Transcript:',
+        formatMessagesForModelSummary(input.messages),
+      ].join('\n'),
+    }],
+    tools: [],
+    thinking: { mode: 'none', enabled: false, type: 'disabled' },
+    signal: input.container.abortController.signal,
+    metadata: {
+      ...(input.container.metadata ?? {}),
+      querySource: 'compact_summary',
+      compactReason: input.reason,
+    },
+  })) {
+    if (event.type === 'text_delta') text += event.text
+    if (event.type === 'error') throw event.error
+  }
+  const trimmed = text.trim()
+  if (!trimmed) return undefined
+  return truncateSummary([
+    `[Conversation compacted: reason=${input.reason}, summarizedMessages=${input.messages.length}]`,
+    '',
+    'The earlier conversation has been summarized to keep future model requests within context budget.',
+    'Preserve the user intent, completed decisions, tool outcomes, and constraints below.',
+    '',
+    'AI-generated summary:',
+    trimmed,
+  ].join('\n'), input.summaryMaxChars)
+}
+
+function formatMessagesForModelSummary(messages: RuntimeMessage[]): string {
+  const lines: string[] = []
+  for (const message of messages) {
+    const label = message.role === 'tool' && message.name ? `tool:${message.name}` : message.role
+    const content = message.content.replace(/\s+/g, ' ').trim()
+    if (!content) continue
+    lines.push(`<${label} id="${message.id}">`)
+    lines.push(content)
+    lines.push(`</${label}>`)
+  }
+  const text = lines.join('\n')
+  if (text.length <= COMPACT_SUMMARY_INPUT_MAX_CHARS) return text
+  return `${text.slice(0, COMPACT_SUMMARY_INPUT_MAX_CHARS)}\n\n[Transcript truncated for summary input.]`
+}
+
+function buildLocalCompactSummary(input: {
   messages: RuntimeMessage[]
   reason: 'manual' | 'auto'
   summaryMaxChars: number
@@ -118,7 +224,11 @@ function buildCompactSummary(input: {
     lines.push(`- ${prefix}: ${content.slice(0, 700)}`)
   }
   const summary = lines.join('\n')
-  return summary.length <= input.summaryMaxChars
+  return truncateSummary(summary, input.summaryMaxChars)
+}
+
+function truncateSummary(summary: string, maxChars: number): string {
+  return summary.length <= maxChars
     ? summary
-    : `${summary.slice(0, input.summaryMaxChars)}\n\n[Compact summary truncated to ${input.summaryMaxChars} chars.]`
+    : `${summary.slice(0, maxChars)}\n\n[Compact summary truncated to ${maxChars} chars.]`
 }
