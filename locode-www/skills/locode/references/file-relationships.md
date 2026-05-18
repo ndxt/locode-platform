@@ -39,6 +39,8 @@ For ordinary business capabilities, create DB metadata and menu JSON unless the 
 
 Group files by business logic. A folder is a business capability such as `用户`, `考勤审批`, or `合同管理`.
 
+For a multi-capability system, create multiple business folders rather than technical-layer folders. Example: `员工/`, `考勤申请/`, `考勤审批/`, `考勤记录/`, and `考勤设置/`. Do not place all APIs in `api/`, all pages in `pages/`, all flows in `flow/`, or all menus in `menu/` unless the user explicitly asks for that technical layout.
+
 Recommended folder contents:
 
 - List page: the entry page for search, table display, and row actions.
@@ -57,19 +59,20 @@ Recommended folder contents:
 Example:
 
 ```text
-考勤/
-  考勤元数据.db.json
-  考勤菜单.menu.json
-  考勤列表.page.json
-  考勤表单.page.json
-  考勤详情.page.json
-  考勤待办.page.json
+考勤申请/
+  考勤申请元数据.db.json
+  考勤申请菜单.menu.json
+  考勤申请列表.page.json
+  考勤申请表单.page.json
+  考勤申请详情.page.json
+  考勤申请查询.api.json
+  考勤申请详情.api.json
+  考勤申请保存.api.json
+  考勤申请删除.api.json
+考勤审批/
+  考勤审批待办.page.json
   考勤审批处理.page.json
-  考勤流程.flow.json
-  考勤查询.api.json
-  考勤详情.api.json
-  考勤保存.api.json
-  考勤删除.api.json
+  考勤审批流程.flow.json
 ```
 
 ## Ownership Rules

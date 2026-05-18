@@ -6,7 +6,9 @@ Use this reference before choosing folders, file names, document ids, method nam
 
 - Use one folder per business capability.
 - Name folders with the user-facing Chinese business name when generating deliverables for Chinese users.
-- Do not split one business capability into separate `pages/` and `apis/` folders unless the user asks for that layout.
+- For full systems, split by business capability before writing files. Example: `员工/`, `考勤申请/`, `考勤审批/`, `考勤记录/`, `考勤设置/`.
+- Do not split one business capability into separate technical-layer folders such as `pages/`, `api/`, `flow/`, `menu/`, or `db/` unless the user asks for that layout.
+- Do not put all pages into a root `pages/` folder or all APIs into a root `api/` folder. A page and the APIs it calls should live in the same business capability folder.
 
 ## File Names
 
@@ -79,3 +81,35 @@ Use noun-oriented paths under the business slug:
 - Delete: `POST /<business>/delete`
 
 Keep `httpMethod` uppercase in Gateway start node config.
+
+## Examples
+
+Preferred multi-capability layout:
+
+```text
+员工/
+  员工元数据.db.json
+  员工列表.page.json
+  员工表单.page.json
+  员工查询.api.json
+  员工保存.api.json
+考勤申请/
+  考勤申请元数据.db.json
+  考勤申请列表.page.json
+  考勤申请表单.page.json
+  考勤申请查询.api.json
+  考勤申请保存.api.json
+考勤审批/
+  考勤审批待办.page.json
+  考勤审批处理.page.json
+  考勤审批流程.flow.json
+```
+
+Avoid this technical-layer layout unless explicitly requested:
+
+```text
+api/
+pages/
+flow/
+menu/
+```

@@ -40,6 +40,7 @@ After this skill loads, use the declarative tool `skill_locode-flow_generate_loc
 ## Hard Rules
 
 - Generate Locode JSON definitions, `.flow.json` documents, or ActionChain fragments only; do not generate React, Vue, backend, runtime, README, or extra documentation unless explicitly requested.
+- Write standalone workflow `.flow.json` files inside the owning business capability folder alongside the related pages, APIs, metadata, and menu files. Do not write generated flows under a root `flow/` folder unless the user explicitly requested a technical-layer layout.
 - When the user explicitly says approval, workflow approval, pending approval, todo approval, or an equivalent approval process, generate a standalone `<业务>流程.flow.json` document.
 - Local files must use the `.flow.json` suffix. Web/IndexedDB file creation must set `fileType: "flow"`.
 - Standalone workflow documents must use top-level `type: "workflow-flow"`.

@@ -1000,12 +1000,29 @@ function titleFromSessionId(sessionId: string, sessions: ChatSessionSummary[]): 
 
 function titleFromSessionRecord(record: WebSessionRecord): string {
   const metadataTitle = record.metadata?.[TITLE_METADATA_KEY]
-  return typeof metadataTitle === 'string' ? trimTitle(metadataTitle) : ''
+  if (typeof metadataTitle === 'string') return trimTitle(metadataTitle)
+  return titleFromPrompt(record.firstPrompt) ?? titleFromPrompt(record.lastPrompt) ?? ''
 }
 
 function trimTitle(value: string): string {
   const normalized = value.replace(/\s+/g, ' ').trim()
   return normalized.length > 42 ? `${normalized.slice(0, 39)}...` : normalized
+}
+
+function titleFromPrompt(value: string | undefined): string | undefined {
+  if (!value) return undefined
+  const withoutLocodeContext = value.replace(/<locode-context>[\s\S]*?<\/locode-context>/g, '')
+  const firstLine = withoutLocodeContext
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find(Boolean)
+  if (!firstLine) return undefined
+  const firstSentence = firstLine.split(/[。！？.!?；;]/)[0]?.trim() || firstLine
+  const summarized = firstSentence.replace(
+    /^(请|帮我|帮忙|我想|我要|我需要|需要|创建|生成|实现|做一个|做个|搭建|设计)\s*/u,
+    '',
+  )
+  return trimTitle(summarized || firstSentence)
 }
 
 function appendLocalSystemMessageToState(

@@ -2,7 +2,9 @@
 
 Use this checklist before finalizing Locode JSON definition output.
 
-- Files are grouped by business logic.
+- Files are grouped by business capability folders such as `员工/`, `考勤申请/`, `考勤审批/`, or `考勤记录/`.
+- Output does not use root technical-layer folders like `api/`, `pages/`, `flow/`, `menu/`, or `db/` unless the user explicitly requested that layout.
+- Each generated page/API/DB/menu/flow file is located under the business capability folder that owns it.
 - DB metadata is present for non-built-in business entities unless the user rejected metadata.
 - Menu JSON is present for visible business entry pages unless the user rejected menus.
 - Every page/API/DB/menu/flow document id and DB table node id is an 8-character lowercase hex short UUID.

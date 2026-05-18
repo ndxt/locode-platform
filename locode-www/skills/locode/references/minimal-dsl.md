@@ -14,6 +14,10 @@ A Locode business set is a group of JSON definition files in one business folder
 
 Use one folder per business capability. Do not split a normal capability into separate `pages/` and `apis/` folders unless the user asks for that layout.
 
+For a full business system, first identify the business capabilities, then create one folder for each capability. Example capability folders for an attendance system are `员工/`, `考勤申请/`, `考勤审批/`, `考勤记录/`, and `考勤设置/`.
+
+Do not create root technical-layer folders such as `api/`, `pages/`, `flow/`, `menu/`, or `db/` for generated deliverables. Those names describe file types, not business ownership. Put a capability's pages, APIs, metadata, menu, and flow files together under the same business folder.
+
 ## Ids
 
 - DB/menu/page/API/flow document ids and DB table node ids are 8-character lowercase hex ids.
@@ -26,19 +30,21 @@ Use one folder per business capability. Do not split a normal capability into se
 For a normal stored business entity, generate these files unless the user narrows the scope:
 
 ```text
-<业务>/
-  <业务>元数据.db.json
-  <业务>菜单.menu.json
-  <业务>列表.page.json
-  <业务>表单.page.json
-  <业务>详情.page.json
-  <业务>查询.api.json
-  <业务>详情.api.json
-  <业务>保存.api.json
-  <业务>删除.api.json
+<业务能力>/
+  <业务能力>元数据.db.json
+  <业务能力>菜单.menu.json
+  <业务能力>列表.page.json
+  <业务能力>表单.page.json
+  <业务能力>详情.page.json
+  <业务能力>查询.api.json
+  <业务能力>详情.api.json
+  <业务能力>保存.api.json
+  <业务能力>删除.api.json
 ```
 
-Only add `<业务>流程.flow.json`, `<业务>待办.page.json`, and `<业务>审批处理.page.json` when the user explicitly asks for approval.
+Only add `<业务能力>流程.flow.json`, `<业务能力>待办.page.json`, and `<业务能力>审批处理.page.json` when the user explicitly asks for approval.
+
+For multi-capability systems, repeat this shape per business folder instead of collecting all `.api.json` files under one `api/` folder and all `.page.json` files under one `pages/` folder.
 
 ## Cross-File References
 

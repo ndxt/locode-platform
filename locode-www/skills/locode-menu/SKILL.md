@@ -33,6 +33,7 @@ After this skill loads, use the declarative tool `skill_locode-menu_generate_loc
 ## Hard Rules
 
 - Generate Locode menu JSON definitions only; do not generate frontend routes, Vue/React files, backend code, README files, or extra documentation unless the user explicitly asks.
+- Write each menu JSON file inside the business capability folder that owns the visible entry page. Do not write generated menus under a root `menu/` folder unless the user explicitly requested a technical-layer layout.
 - Unless the user explicitly rejects menu creation, create menu JSON for visible business entry pages.
 - Do not create menu entries for built-in users, organizations, roles, or permissions; these are already integrated.
 - Menu entries should point to list, dashboard, or todo pages. Form/detail pages opened by `Modal`/`Drawer` through `Model` should not get separate visible menus unless explicitly requested.

@@ -33,6 +33,7 @@ After this skill loads, use the declarative tool `skill_locode-db_generate_locod
 ## Hard Rules
 
 - Generate Locode metadata JSON definitions only; do not generate SQL migrations, backend code, runtime code, README files, or extra documentation unless the user explicitly asks.
+- Write each metadata file inside the owning business capability folder alongside the pages and APIs that use it. Do not write generated metadata under a root `db/` folder unless the user explicitly requested a technical-layer layout.
 - Unless the user explicitly rejects metadata creation, create DB metadata for every non-built-in business entity that needs storage or single-table CRUD.
 - Do not create metadata for users, organizations, roles, permissions, or approval/workflow runtime; these are already integrated.
 - Use a deliverable file suffix such as `<业务>元数据.db.json`; the runtime file type is `db`.

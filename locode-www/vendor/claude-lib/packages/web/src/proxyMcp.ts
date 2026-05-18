@@ -1,9 +1,4 @@
-import type {
-  LoadedSkill,
-  McpAdapter,
-  McpResource,
-  SkillDefinition,
-} from '@local/claude-code-agent-runtime/browser'
+import type { LoadedSkill, McpAdapter, McpResource, SkillDefinition } from '@local/claude-code-agent-runtime/browser'
 
 export interface ProxyMcpAdapterOptions {
   listEndpoint?: string
@@ -27,7 +22,7 @@ export function createProxyMcpAdapter(options: ProxyMcpAdapterOptions = {}): Mcp
         headers: options.headers,
       })
       if (!response.ok) throw new Error(`MCP list proxy failed: ${response.status} ${response.statusText}`)
-      const payload = await response.json() as { resources?: McpResource[] }
+      const payload = (await response.json()) as { resources?: McpResource[] }
       return payload.resources ?? []
     },
     async readResource(uri, input = {}) {
@@ -39,8 +34,8 @@ export function createProxyMcpAdapter(options: ProxyMcpAdapterOptions = {}): Mcp
         },
         body: JSON.stringify({ uri, server: input.server }),
       })
-      if (!response.ok) throw new Error(`MCP read proxy failed: ${response.status} ${response.statusText}`)
-      const payload = await response.json() as { resource?: unknown }
+      if (!response.ok) throw new Error(await mcpProxyErrorMessage(response, 'read'))
+      const payload = (await response.json()) as { resource?: unknown }
       return payload.resource
     },
   }
@@ -52,7 +47,7 @@ export function createProxyMcpAdapter(options: ProxyMcpAdapterOptions = {}): Mcp
       headers: options.headers,
     })
     if (!response.ok) throw new Error(`MCP skill list proxy failed: ${response.status} ${response.statusText}`)
-    const payload = await response.json() as { skills?: SkillDefinition[] }
+    const payload = (await response.json()) as { skills?: SkillDefinition[] }
     return payload.skills ?? []
   }
   adapter.loadSkill = async (name, input) => {
@@ -71,7 +66,7 @@ export function createProxyMcpAdapter(options: ProxyMcpAdapterOptions = {}): Mcp
     })
     if (response.status === 404) return undefined
     if (!response.ok) throw new Error(`MCP skill load proxy failed: ${response.status} ${response.statusText}`)
-    const payload = await response.json() as { skill?: LoadedSkill }
+    const payload = (await response.json()) as { skill?: LoadedSkill }
     return payload.skill
   }
   return adapter
@@ -79,4 +74,44 @@ export function createProxyMcpAdapter(options: ProxyMcpAdapterOptions = {}): Mcp
 
 function toFetchTarget(url: URL, configured: string): string {
   return /^https?:\/\//i.test(configured) ? url.toString() : `${url.pathname}${url.search}`
+}
+
+async function mcpProxyErrorMessage(response: Response, operation: 'list' | 'read' | 'skill list' | 'skill load'): Promise<string> {
+  const status = `${response.status} ${response.statusText}`.trim()
+  const details = await readMcpErrorPayload(response)
+  const suggestions = details.suggestions?.length ? ` Suggestions: ${details.suggestions.map(item => `${item.uri}${item.reason ? ` (${item.reason})` : ''}`).join('; ')}` : ''
+  const error = details.error ? `: ${details.error}` : ''
+  return `MCP ${operation} proxy failed: ${status}${error}${suggestions}`
+}
+
+async function readMcpErrorPayload(response: Response): Promise<{
+  error?: string
+  suggestions?: Array<{ uri: string; reason?: string }>
+}> {
+  const contentType = response.headers.get('content-type') ?? ''
+  if (!contentType.includes('application/json')) return {}
+  try {
+    const payload = (await response.json()) as {
+      error?: unknown
+      suggestions?: unknown
+    }
+    return {
+      error: typeof payload.error === 'string' ? payload.error : undefined,
+      suggestions: Array.isArray(payload.suggestions)
+        ? payload.suggestions.map(item => normalizeSuggestion(item)).filter((item): item is { uri: string; reason?: string } => Boolean(item))
+        : undefined,
+    }
+  } catch {
+    return {}
+  }
+}
+
+function normalizeSuggestion(value: unknown): { uri: string; reason?: string } | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const record = value as Record<string, unknown>
+  if (typeof record.uri !== 'string' || !record.uri) return undefined
+  return {
+    uri: record.uri,
+    reason: typeof record.reason === 'string' ? record.reason : undefined,
+  }
 }

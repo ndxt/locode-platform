@@ -36,6 +36,7 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 ## Hard Rules
 
 - Generate JSON page definitions only; do not generate React, Vue, backend, runtime, README, or extra documentation unless explicitly requested.
+- Write each page file inside the owning business capability folder alongside the APIs, metadata, menu, and flow files it uses. Do not write generated pages under a root `pages/` folder unless the user explicitly requested a technical-layer layout.
 - Use `id`, `name`, `state`, `params`, `methods`, `watchers`, `lifecycle`, `body`, and `dialogs` according to the page role.
 - Page document ids and static `Model.props.fileId` / `callGateway.gatewayFileId` references must be 8-character lowercase hex short UUIDs.
 - Use the declarative id tool instead of inventing page document ids in model text.
