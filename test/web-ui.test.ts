@@ -300,10 +300,14 @@ describe('web-ui chat timeline', () => {
     const writeTimeline = renderPermission('Write')
     expect(writeTimeline).toContain('Allow all creates/edits')
     expect(writeTimeline).not.toContain('Allow all deletes')
+    expect(writeTimeline).not.toContain('permission-card danger')
+    expect(writeTimeline).not.toContain('danger-primary-button')
 
     const deleteTimeline = renderPermission('Delete')
     expect(deleteTimeline).toContain('Allow all deletes')
     expect(deleteTimeline).not.toContain('Allow all creates/edits')
+    expect(deleteTimeline).toContain('permission-card danger active')
+    expect(deleteTimeline).toContain('primary-button danger-primary-button permission-allow-main')
   })
 
   it('hides the running timer while a permission request is waiting', () => {

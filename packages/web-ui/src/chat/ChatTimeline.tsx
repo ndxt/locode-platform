@@ -622,8 +622,25 @@ function PermissionPanel({
   onResolvePermission(decision: PermissionDecision, options?: { allowAll?: boolean }): void
 }) {
   const isUserQuestion = item.toolName === ASK_USER_QUESTION_TOOL_NAME
+  const dangerous = isDangerousPermissionTool(item.toolName)
+  const cardClassName = [
+    'timeline-card',
+    'permission-card',
+    dangerous ? 'danger' : undefined,
+    active ? 'active' : undefined,
+  ].filter(Boolean).join(' ')
+  const allowMainClassName = [
+    'primary-button',
+    dangerous ? 'danger-primary-button' : undefined,
+    'permission-allow-main',
+  ].filter(Boolean).join(' ')
+  const allowToggleClassName = [
+    'primary-button',
+    dangerous ? 'danger-primary-button' : undefined,
+    'permission-allow-toggle',
+  ].filter(Boolean).join(' ')
   return (
-    <details className={active ? 'timeline-card permission-card active' : 'timeline-card permission-card'} open={active || item.status !== 'pending'}>
+    <details className={cardClassName} open={active || item.status !== 'pending'}>
       <summary>
         <ShieldQuestion size={15} />
         <span>{item.toolName}</span>
@@ -643,9 +660,9 @@ function PermissionPanel({
             <div className="permission-actions">
               <button className="secondary-button" onClick={() => onResolvePermission({ behavior: 'deny', message: 'Denied by web user.' })}>Deny</button>
               <div className="permission-allow-split">
-                <button className="primary-button permission-allow-main" onClick={() => onResolvePermission({ behavior: 'allow' })}>Allow</button>
+                <button className={allowMainClassName} onClick={() => onResolvePermission({ behavior: 'allow' })}>Allow</button>
                 <details className="permission-allow-menu">
-                  <summary className="primary-button permission-allow-toggle" title="More allow options">
+                  <summary className={allowToggleClassName} title="More allow options">
                     <ChevronDown size={14} />
                   </summary>
                   <div className="permission-allow-options">
@@ -680,6 +697,10 @@ function PermissionPanel({
       )}
     </details>
   )
+}
+
+function isDangerousPermissionTool(toolName: string): boolean {
+  return toolName === 'Delete'
 }
 
 function allowAllLabel(toolName: string): string {
