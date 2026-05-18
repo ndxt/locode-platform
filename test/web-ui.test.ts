@@ -381,6 +381,44 @@ describe('web-ui chat timeline', () => {
     expect(timeline).not.toContain('>{}</pre>')
   })
 
+  it('keeps workspace operation groups collapsed by default', () => {
+    const items = [
+      {
+        type: 'tool',
+        id: 'tool_read_running',
+        toolUseId: 'read_running',
+        toolName: 'Read',
+        input: { file_path: '/workspace/a.md' },
+        status: 'running',
+        progress: [],
+        createdAt: 1700000000000,
+        updatedAt: 1700000000000,
+      },
+      {
+        type: 'tool',
+        id: 'tool_glob_ok',
+        toolUseId: 'glob_ok',
+        toolName: 'Glob',
+        input: { pattern: '**/*.md' },
+        status: 'succeeded',
+        progress: [],
+        result: ['README.md'],
+        createdAt: 1700000000001,
+        updatedAt: 1700000000001,
+      },
+    ] satisfies TimelineItem[]
+    const timeline = renderToString(React.createElement(ChatTimeline, {
+      items,
+      running: true,
+      onResolvePermission: vi.fn(),
+      onOpenFile: vi.fn(),
+    }))
+
+    expect(timeline).toContain('workspace operations')
+    expect(timeline).toContain('tool-group-card')
+    expect(timeline).not.toContain('open=""')
+  })
+
   it('renders subagent cards with activity and elapsed summaries', () => {
     const items = [
       {

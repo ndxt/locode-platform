@@ -551,7 +551,7 @@ function ToolGroupCard({ items }: { items: CompactGroupItem[] }) {
   const running = items.some(item => item.type === 'tool' && ['running', 'preview', 'waiting_permission'].includes(item.status))
   const errors = items.filter(item => item.type === 'tool' && item.status === 'error').length
   return (
-    <details className={`timeline-card tool-group-card ${errors > 0 ? 'error' : ''}`} open={running || errors > 0}>
+    <details className={`timeline-card tool-group-card ${errors > 0 ? 'error' : ''}`}>
       <summary>
         {running ? <Loader2 className="spin" size={15} /> : errors > 0 ? <XCircle size={15} /> : <CheckCircle2 size={15} />}
         <span>{items.length} workspace operations</span>
