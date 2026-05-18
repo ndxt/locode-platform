@@ -1,5 +1,6 @@
+import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { delimiter, dirname, isAbsolute, resolve } from 'node:path'
+import { delimiter, dirname, isAbsolute, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { serve } from '@hono/node-server'
 import { Hono } from 'hono'
@@ -26,11 +27,13 @@ type ModelStreamEvent = ModelAdapter['stream'] extends (request: never) => Async
 const DEFAULT_MAX_CONTENT_BYTES = 10 * 1024 * 1024
 const DEFAULT_MAX_MARKDOWN_CHARS = 100_000
 const DEFAULT_MAX_ATTACHMENT_EXTRACT_BYTES = 50 * 1024 * 1024
+const DEFAULT_MAX_INSTRUCTION_CHARS = 100_000
 const DEFAULT_TIMEOUT_MS = 60_000
 const MAX_REDIRECTS = 10
-const workspaceRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
-const loadedEnvFile = await loadEnvLocal(workspaceRoot)
+const loadedEnvFile = await loadEnvLocal(process.cwd())
+const locodeWwwRoot = resolveLocodeWwwRoot(process.cwd())
 const agentSkillDirs = resolveAgentSkillDirs()
+const agentInstructionFiles = resolveAgentInstructionFiles()
 const agentSkillWorkspace = createNodeWorkspaceAdapter(resolveSkillWorkspaceRoot(agentSkillDirs))
 const agentSkillProvider = createFileSystemSkillProvider({
   includeUser: false,
@@ -169,11 +172,18 @@ app.post('/api/mcp/skill', async context => {
 
 app.get('/api/agent/health', context => context.json({
   ok: true,
+  envFile: loadedEnvFile,
+  locodeWwwRoot,
   skills: {
     dirs: agentSkillDirs,
     cwd: agentSkillWorkspace.cwd(),
   },
+  instructions: {
+    files: agentInstructionFiles,
+  },
 }))
+
+app.get('/api/agent/instructions', listAgentInstructionsResponse)
 
 app.get('/api/agent/model/options', context => {
   return context.json(resolveModelOptions(process.env))
@@ -227,6 +237,7 @@ if (isMainModule()) {
   console.log(`claude web api listening on http://127.0.0.1:${port}`)
   console.log(`env file: ${loadedEnvFile ?? 'not found'}`)
   console.log(`agent skill dirs: ${agentSkillDirs.length ? agentSkillDirs.join(delimiter) : '(none)'}`)
+  console.log(`agent instruction files: ${agentInstructionFiles.join(delimiter)}`)
 }
 
 async function streamModelResponse(context: Context) {
@@ -337,6 +348,33 @@ async function loadAgentSkillResponse(context: Context) {
   } catch (error) {
     return context.json({ name: body.name, skill: undefined, error: errorToMessage(error) }, 500)
   }
+}
+
+async function listAgentInstructionsResponse(context: Context) {
+  const instructions: Array<{
+    path: string
+    relativePath: string
+    content: string
+    truncated: boolean
+  }> = []
+  for (const instructionFile of agentInstructionFiles) {
+    let content: string
+    try {
+      content = await readFile(instructionFile, 'utf8')
+    } catch {
+      continue
+    }
+    const normalized = content.replace(/\r\n/g, '\n').trim()
+    if (!normalized) continue
+    const truncated = normalized.length > DEFAULT_MAX_INSTRUCTION_CHARS
+    instructions.push({
+      path: instructionFile,
+      relativePath: toPosixPath(relative(locodeWwwRoot, instructionFile)),
+      content: truncated ? normalized.slice(0, DEFAULT_MAX_INSTRUCTION_CHARS) : normalized,
+      truncated,
+    })
+  }
+  return context.json({ instructions })
 }
 
 function resolveModelConfig(providerArg: string | undefined, modelArg: string | undefined) {
@@ -754,11 +792,29 @@ function resolveAgentSkillDirs(): string[] {
   const configured = parsePathList(
     optionalEnv('AGENT_SKILL_DIRS') ?? optionalEnv('CLAUDE_SKILL_DIRS'),
   )
-  return configured.length > 0 ? configured.map(dir => resolve(dir)) : [resolve('/skills')]
+  return configured.length > 0
+    ? configured.map(resolveLocodePath)
+    : [resolve(locodeWwwRoot, 'skills')]
 }
 
 function resolveSkillWorkspaceRoot(dirs: string[]): string {
-  return dirs[0] ?? resolve('/skills')
+  return dirs[0] ?? resolve(locodeWwwRoot, 'skills')
+}
+
+function resolveAgentInstructionFiles(): string[] {
+  const configured = parsePathList(
+    optionalEnv('AGENT_INSTRUCTION_FILES') ?? optionalEnv('CLAUDE_INSTRUCTION_FILES'),
+  )
+  return configured.length > 0
+    ? configured.map(resolveLocodePath)
+    : [
+        resolve(locodeWwwRoot, 'skills', 'AGENTS.md'),
+        resolve(locodeWwwRoot, 'skills', 'AGENTS.txt'),
+      ]
+}
+
+function resolveLocodePath(input: string): string {
+  return isAbsolute(input) ? resolve(input) : resolve(locodeWwwRoot, input)
 }
 
 function parsePathList(value: string | undefined): string[] {
@@ -774,11 +830,19 @@ function isMainModule(): boolean {
   return Boolean(entry && resolve(entry) === fileURLToPath(import.meta.url))
 }
 
-async function loadEnvLocal(rootDir: string): Promise<string | undefined> {
-  const envFileValue = optionalEnv('WEB_API_ENV_FILE') ?? optionalEnv('ENV_FILE') ?? '.env.local'
-  const envFile = isAbsolute(envFileValue)
-    ? envFileValue
-    : resolve(rootDir, envFileValue)
+async function loadEnvLocal(startDir: string): Promise<string | undefined> {
+  const explicitEnvFile = optionalEnv('WEB_API_ENV_FILE') ?? optionalEnv('ENV_FILE')
+  const candidates = explicitEnvFile
+    ? [isAbsolute(explicitEnvFile) ? explicitEnvFile : resolve(process.cwd(), explicitEnvFile)]
+    : parentDirs(startDir).map(dir => resolve(dir, '.env.local'))
+  for (const envFile of candidates) {
+    const loaded = await loadEnvFile(envFile)
+    if (loaded) return loaded
+  }
+  return undefined
+}
+
+async function loadEnvFile(envFile: string): Promise<string | undefined> {
   let content: string
   try {
     content = await readFile(envFile, 'utf8')
@@ -789,6 +853,46 @@ async function loadEnvLocal(rootDir: string): Promise<string | undefined> {
     if (process.env[key] === undefined) process.env[key] = value
   }
   return envFile
+}
+
+function parentDirs(startDir: string): string[] {
+  const dirs: string[] = []
+  let current = resolve(startDir)
+  while (true) {
+    dirs.push(current)
+    const parent = dirname(current)
+    if (parent === current) return dirs
+    current = parent
+  }
+}
+
+function resolveLocodeWwwRoot(startDir: string): string {
+  for (const candidateStart of [startDir, dirname(fileURLToPath(import.meta.url))]) {
+    for (const dir of parentDirs(candidateStart)) {
+      if (isLocodeWwwRoot(dir)) {
+        return dir
+      }
+    }
+  }
+  for (const candidateStart of [startDir, dirname(fileURLToPath(import.meta.url))]) {
+    for (const dir of parentDirs(candidateStart)) {
+      if (existsSync(resolve(dir, 'pnpm-workspace.yaml')) && existsSync(resolve(dir, 'skills'))) {
+        return dir
+      }
+    }
+  }
+  return resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', '..')
+}
+
+function isLocodeWwwRoot(dir: string): boolean {
+  return existsSync(resolve(dir, 'pnpm-workspace.yaml'))
+    && existsSync(resolve(dir, 'apps', 'preview'))
+    && existsSync(resolve(dir, 'vendor', 'claude-lib'))
+    && existsSync(resolve(dir, 'skills'))
+}
+
+function toPosixPath(path: string): string {
+  return path.replace(/\\/g, '/')
 }
 
 function parseEnv(content: string): Array<[string, string]> {

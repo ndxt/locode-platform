@@ -109,7 +109,7 @@ export async function createLocodeRuntimeHost(
         db,
         serverExtractionEndpoint: '/api/agent/attachments/extract-text',
       }),
-      createMemoryService: createBrowserWorkspaceMemoryServiceFactory(),
+      createMemoryService: createLocodeMemoryServiceFactory(),
       createWebFetchService: createProxyWebFetchServiceFactory({
         fetchEndpoint: '/api/agent/webfetch/fetch',
         applyEndpoint: '/api/agent/webfetch/apply',
@@ -205,6 +205,57 @@ async function ensureSessionRecord(input: {
     metadata: input.metadata,
     messages: [],
   })
+}
+
+function createLocodeMemoryServiceFactory(): ReturnType<typeof createBrowserWorkspaceMemoryServiceFactory> {
+  const createWorkspaceMemoryService = createBrowserWorkspaceMemoryServiceFactory()
+  return async input => {
+    const workspaceMemoryService = await createWorkspaceMemoryService(input)
+    return {
+      async loadSystemPromptBlock() {
+        const [workspaceBlock, sidecarBlock] = await Promise.all([
+          workspaceMemoryService.loadSystemPromptBlock(),
+          loadSidecarInstructionBlock('/api/agent/instructions'),
+        ])
+        return [workspaceBlock, sidecarBlock].filter(Boolean).join('\n\n') || undefined
+      },
+    }
+  }
+}
+
+async function loadSidecarInstructionBlock(endpoint: string): Promise<string | undefined> {
+  try {
+    const response = await fetch(endpoint, { cache: 'no-store' })
+    if (!response.ok) return undefined
+    const payload = await response.json() as {
+      instructions?: Array<{
+        path?: string
+        relativePath?: string
+        content?: string
+        truncated?: boolean
+      }>
+    }
+    const instructions = payload.instructions
+      ?.map(file => ({
+        title: file.relativePath || file.path || 'AGENTS.md',
+        content: file.content?.trim(),
+        truncated: file.truncated === true,
+      }))
+      .filter((file): file is { title: string; content: string; truncated: boolean } => Boolean(file.content))
+    if (!instructions?.length) return undefined
+    return [
+      'Default Locode skill instructions are shown below. Treat them as fallback defaults; current project workspace instructions take precedence.',
+      '',
+      ...instructions.map(file => [
+        `## Default Locode instructions: ${file.title}`,
+        file.content,
+        file.truncated ? '[Instruction file truncated by agent sidecar.]' : '',
+        '',
+      ].filter(Boolean).join('\n')),
+    ].join('\n')
+  } catch {
+    return undefined
+  }
 }
 
 function safeDbName(projectId: string): string {
