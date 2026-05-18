@@ -34,7 +34,7 @@ export function SessionTitleEditor({
     }
     const nextTitle = titleDraft.trim()
     setEditingTitle(false)
-    if (!currentSessionId || !nextTitle || nextTitle === currentSessionTitle) {
+    if (!currentSessionId || nextTitle === currentSessionTitle) {
       setTitleDraft(currentSessionTitle)
       return
     }

@@ -724,11 +724,12 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     if (!nextHost) return
     const record = await nextHost.db.sessions.get(sessionId)
     if (!record) return
+    const nextTitle = title.trim()
     await nextHost.db.sessions.update(sessionId, {
       updatedAt: new Date().toISOString(),
       metadata: {
         ...(record.metadata ?? {}),
-        [TITLE_METADATA_KEY]: title,
+        [TITLE_METADATA_KEY]: nextTitle,
       },
     })
     await refreshSessions(nextHost)
@@ -886,7 +887,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           canSend,
           canClearSessionHistory: timelineItems.length > 0,
           currentSessionId: host?.session.id,
-          currentSessionTitle: host ? titleFromSessionId(host.session.id, sessions) : 'New session',
+          currentSessionTitle: host ? titleFromSessionId(host.session.id, sessions) : '',
           sessions,
           canManageSessions: Boolean(host),
         }}
@@ -994,15 +995,12 @@ function buildLocodePrompt(
 }
 
 function titleFromSessionId(sessionId: string, sessions: ChatSessionSummary[]): string {
-  return sessions.find((session) => session.sessionId === sessionId)?.title ?? 'Current session'
+  return sessions.find((session) => session.sessionId === sessionId)?.title ?? ''
 }
 
 function titleFromSessionRecord(record: WebSessionRecord): string {
   const metadataTitle = record.metadata?.[TITLE_METADATA_KEY]
-  if (typeof metadataTitle === 'string' && metadataTitle.trim()) return metadataTitle.trim()
-  if (record.firstPrompt?.trim()) return trimTitle(record.firstPrompt)
-  if (record.lastPrompt?.trim()) return trimTitle(record.lastPrompt)
-  return `Session ${record.sessionId.slice(0, 8)}`
+  return typeof metadataTitle === 'string' ? trimTitle(metadataTitle) : ''
 }
 
 function trimTitle(value: string): string {
