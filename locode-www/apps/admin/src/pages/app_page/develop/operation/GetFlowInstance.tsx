@@ -7,7 +7,7 @@ import {
   StopOutlined,
 } from '@ant-design/icons';
 import { Button, Popconfirm, Space, Tag, Tooltip, message } from 'antd';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { flowManagerApi } from '@/api';
 import { type TableRef, Form, Modal, Table } from '@/components';
 import { useStore } from '@/store';
@@ -83,15 +83,12 @@ export default function GetFlowInstance({ row }: GetFlowInstanceProps) {
     const nextParams = { applicationId: appInfo.applicationId };
     setParams(nextParams);
     read();
-    window.setTimeout(() => {
-      void reload(nextParams);
-    });
   };
 
   const handleClose = (): void => {
-  setParams({});
-  setSelected([]);
-  setUserOptions([]);
+    setParams({});
+    setSelected([]);
+    setUserOptions([]);
   };
 
   return (
@@ -153,8 +150,27 @@ export default function GetFlowInstance({ row }: GetFlowInstanceProps) {
           onRemove={remove}
         />
       </Table>
+      <InitialTableLoader key="initial-loader" params={params} onLoad={reload} />
     </Modal>
   );
+}
+
+function InitialTableLoader({
+  params,
+  onLoad,
+}: {
+  params: Record<string, unknown>;
+  onLoad: (params: Record<string, unknown>) => Promise<void>;
+}) {
+  const loadedRef = useRef(false);
+
+  useEffect(() => {
+    if (loadedRef.current) return;
+    loadedRef.current = true;
+    void onLoad(params);
+  }, [onLoad, params]);
+
+  return null;
 }
 
 function InstanceState({ value, map }: FlowStateProps) {
