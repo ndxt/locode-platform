@@ -86,7 +86,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         "a.FLOW_OPT_TAG, b.NODE_INST_ID, b.UNIT_CODE, b.USER_CODE, b.ROLE_TYPE," +
         "b.ROLE_CODE, b.TASK_ASSIGNED, '引擎分配' as AUTH_DESC, c.NODE_CODE, c.NODE_NAME, c.NODE_TYPE," +
         "c.OPT_TYPE as NODE_OPT_TYPE, c.OPT_PARAM, b.CREATE_TIME, b.deadline_time as node_Expire_Time, " +
-        "c.OPT_API_ID, c.EXPIRE_OPT, c.STAGE_CODE, b.GRANTOR, b.last_updator," +
+        "c.OPT_CODE, c.EXPIRE_OPT, c.STAGE_CODE, b.GRANTOR, b.last_updator," +
         "b.LAST_UPDATE_TIME, b.NODE_STATE as INST_STATE, c.MODULE_ID, a.MODULE_ID as MODEL_ID, a.APPLICATION_ID, a.USER_CODE as CREATOR_CODE, " +
         "b.warning_time as node_warning_Time, a.warning_time as flow_warning_Time, " +
         "a.deadline_time as flow_Expire_Time, c.Time_Limit as promise_Time,a.create_time as flow_create_time,b.prev_node_inst_id,b.run_token " +
@@ -98,7 +98,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         "a.FLOW_OPT_TAG, b.NODE_INST_ID, b.UNIT_CODE, b.USER_CODE, b.ROLE_TYPE," +
         "b.ROLE_CODE, '引擎分配' as AUTH_DESC, c.NODE_CODE, c.NODE_NAME, c.NODE_TYPE," +
         "c.OPT_TYPE as NODE_OPT_TYPE,c.OPT_PARAM, b.CREATE_TIME, b.deadline_time as node_Expire_Time, " +
-        "c.OPT_API_ID, c.EXPIRE_OPT, c.STAGE_CODE, b.GRANTOR, b.last_updator," +
+        "c.OPT_CODE, c.EXPIRE_OPT, c.STAGE_CODE, b.GRANTOR, b.last_updator," +
         "b.LAST_UPDATE_TIME,b.NODE_STATE as INST_STATE, c.MODULE_ID, a.MODULE_ID as MODEL_ID, a.APPLICATION_ID, a.USER_CODE as CREATOR_CODE, " +
         "b.warning_time as node_warning_Time, a.warning_time as flow_warning_Time, " +
         "a.deadline_time as flow_Expire_Time, c.Time_Limit as promise_Time,a.create_time as flow_create_time,b.prev_node_inst_id,b.run_token,a.pre_inst_id " +
@@ -119,7 +119,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         "[ :applicationId| and a.APPLICATION_ID = :applicationId]" +
         "[ :moduleId| and c.MODULE_ID = :moduleId]" +
         "[ :(splitforin)modelId| and a.MODULE_ID in (:modelId)] " +
-        "[ :optApiId| and c.OPT_API_ID = :optApiId]" +
+        "[ :optCode| and c.OPT_CODE = :optCode]" +
         "[ :(splitforin)appIds_in| and a.APPLICATION_ID  in (:appIds_in)]" +
         "[ :nodeInstId| and b.NODE_INST_ID = :nodeInstId]" +
         "[ :flowCode| and a.FLOW_CODE = :flowCode]" +
@@ -136,7 +136,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         "a.FLOW_OPT_TAG, b.NODE_INST_ID, b.UNIT_CODE,g.GRANTEE as USER_CODE, b.ROLE_TYPE," +
         "b.ROLE_CODE, '权限委托' as AUTH_DESC, c.NODE_CODE, c.NODE_NAME, c.NODE_TYPE," +
         "c.OPT_TYPE as NODE_OPT_TYPE,c.OPT_PARAM, b.CREATE_TIME, b.deadline_time as node_Expire_Time, " +
-        "c.OPT_API_ID,c.EXPIRE_OPT,c.STAGE_CODE, g.GRANTOR, b.last_updator," +
+        "c.OPT_CODE,c.EXPIRE_OPT,c.STAGE_CODE, g.GRANTOR, b.last_updator," +
         "b.LAST_UPDATE_TIME,b.NODE_STATE as INST_STATE, c.MODULE_ID, a.MODULE_ID as MODEL_ID, a.APPLICATION_ID, a.USER_CODE as CREATOR_CODE, " +
         "b.warning_time as node_warning_Time, a.warning_time as flow_warning_Time, " +
         "a.deadline_time as flow_Expire_Time, c.Time_Limit as promise_Time,a.create_time as flow_create_time,b.prev_node_inst_id,b.run_token,a.pre_inst_id " +
@@ -161,7 +161,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         "[ :applicationId| and a.APPLICATION_ID = :applicationId]" +
         "[ :moduleId| and c.MODULE_ID = :moduleId]" +
         "[ :(splitforin)modelId| and a.MODULE_ID in (:modelId)] " +
-        "[ :optApiId| and c.OPT_API_ID = :optApiId]" +
+        "[ :optCode| and c.OPT_CODE = :optCode]" +
         "[ :(splitforin)appIds_in| and a.APPLICATION_ID  in (:appIds_in)]" +
         "[ :nodeInstId| and b.NODE_INST_ID = :nodeInstId]" +
         "[ :flowCode| and a.FLOW_CODE = :flowCode]" +
@@ -179,7 +179,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
             "a.FLOW_OPT_TAG, b.NODE_INST_ID, b.UNIT_CODE,b.USER_CODE, b.ROLE_TYPE," +
             "b.ROLE_CODE, '引擎分配' as AUTH_DESC, c.NODE_CODE, c.NODE_NAME, c.NODE_TYPE," +
             "c.OPT_TYPE as NODE_OPT_TYPE, c.OPT_PARAM, b.CREATE_TIME, b.deadline_time as node_Expire_Time," +
-            "c.OPT_API_ID, c.EXPIRE_OPT,c.STAGE_CODE,b.GRANTOR,b.last_updator," +
+            "c.OPT_CODE, c.EXPIRE_OPT,c.STAGE_CODE,b.GRANTOR,b.last_updator," +
             "b.LAST_UPDATE_TIME,b.NODE_STATE as INST_STATE, c.MODULE_ID, a.MODULE_ID as MODEL_ID, a.APPLICATION_ID, " +
             "a.USER_CODE as CREATOR_CODE, b.warning_time as node_warning_Time, a.warning_time as flow_warning_Time, " +
             "a.deadline_time as flow_Expire_Time, c.Time_Limit as promise_Time,a.create_time as flow_create_time,b.prev_node_inst_id,b.run_token,a.pre_inst_id " +
@@ -201,7 +201,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
             "[ :applicationId| and a.APPLICATION_ID = :applicationId]" +
             "[ :moduleId| and c.MODULE_ID = :moduleId]" +
             "[ :(splitforin)modelId| and a.MODULE_ID in (:modelId)] " +
-            "[ :optApiId| and c.OPT_API_ID = :optApiId]" +
+            "[ :optCode| and c.OPT_CODE = :optCode]" +
             "[ :(splitforin)appIds_in| and a.APPLICATION_ID  in (:appIds_in)]" +
             "[ :nodeInstId| and b.NODE_INST_ID = :nodeInstId]" +
             "[ :flowCode| and a.FLOW_CODE = :flowCode]" +
@@ -218,7 +218,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         "a.FLOW_OPT_TAG, b.NODE_INST_ID, b.UNIT_CODE, b.USER_CODE, b.ROLE_TYPE," +
         "b.ROLE_CODE, '引擎分配' as AUTH_DESC, c.NODE_CODE, c.NODE_NAME, c.NODE_TYPE," +
         "c.OPT_TYPE as NODE_OPT_TYPE,c.OPT_PARAM, b.CREATE_TIME, b.deadline_time as node_Expire_Time, " +
-        "c.OPT_API_ID, c.EXPIRE_OPT, c.STAGE_CODE, b.GRANTOR, b.last_updator," +
+        "c.OPT_CODE, c.EXPIRE_OPT, c.STAGE_CODE, b.GRANTOR, b.last_updator," +
         "b.LAST_UPDATE_TIME,b.NODE_STATE as INST_STATE, c.MODULE_ID, a.MODULE_ID as MODEL_ID, a.APPLICATION_ID, a.USER_CODE as CREATOR_CODE, " +
         "b.warning_time as node_warning_Time, a.warning_time as flow_warning_Time, " +
         "a.deadline_time as flow_Expire_Time, c.Time_Limit as promise_Time,a.create_time as flow_create_time,b.prev_node_inst_id,b.run_token,a.pre_inst_id " +
@@ -232,7 +232,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         "[ :applicationId| and a.APPLICATION_ID = :applicationId]"+
         "[ :moduleId| and c.MODULE_ID = :moduleId]" +
         "[ :(splitforin)modelId| and a.MODULE_ID in (:modelId)] " +
-        "[ :optApiId| and c.OPT_API_ID = :optApiId]" +
+        "[ :optCode| and c.OPT_CODE = :optCode]" +
         "[ :flowCode| and a.FLOW_CODE = :flowCode]"+
         "[ :stageCode| and c.STAGE_CODE = :stageCode]" +
         "[ :nodeName| and c.NODE_NAME = :nodeName]" +
