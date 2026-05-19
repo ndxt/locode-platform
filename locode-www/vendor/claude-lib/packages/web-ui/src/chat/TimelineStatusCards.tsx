@@ -154,7 +154,7 @@ export const RuntimeErrorCard = memo(function RuntimeErrorCard({ item }: {
     <details className="timeline-card error-card" open>
       <summary>
         <AlertTriangle size={15} />
-        {item.message}
+        <span className="card-summary-text">{item.message}</span>
       </summary>
       {item.code && <div className="card-note">{item.code}</div>}
       {item.error !== undefined && <pre>{formatUnknown(item.error)}</pre>}
