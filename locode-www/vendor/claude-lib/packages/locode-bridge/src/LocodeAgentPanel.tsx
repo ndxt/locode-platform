@@ -69,6 +69,8 @@ const SESSION_TITLE_ENDPOINT = '/api/agent/session/title';
 const DEFAULT_THINKING_EFFORT = 'medium';
 const AGENT_PREFERENCES_NAMESPACE = 'ai-agents';
 const AGENT_RUNTIME_PREFERENCES_KEY = 'runtime-preferences';
+const LOCODE_AGENT_MAX_INPUT_TOKENS = 200_000;
+const DEFAULT_AUTO_COMPACT_BUFFER_TOKENS = 13_000;
 
 type ThinkingEffort = 'low' | 'medium' | 'high';
 
@@ -1123,15 +1125,21 @@ function resolveThinkingOptions(enabled: boolean, effort: ThinkingEffort): Think
     : { mode: 'none', enabled: false, type: 'disabled' };
 }
 
-function runtimeContextOptions(options: ModelOptions, selection: ModelSelection) {
+export function runtimeContextOptions(options: ModelOptions, selection: ModelSelection) {
   const context = modelContextForSelection(options, selection);
-  if (!context?.contextWindowTokens) return undefined;
-  const maxInputTokens = context.contextWindowTokens - (context.outputReserveTokens ?? 0);
+  const modelMaxInputTokens = context?.contextWindowTokens
+    ? Math.max(1, context.contextWindowTokens - (context.outputReserveTokens ?? 0))
+    : LOCODE_AGENT_MAX_INPUT_TOKENS;
+  const maxInputTokens = Math.min(modelMaxInputTokens, LOCODE_AGENT_MAX_INPUT_TOKENS);
   return {
     maxInputTokens,
     warnAt: Math.floor(maxInputTokens * 0.75),
-    compactAt: Math.max(0, maxInputTokens - (context.autoCompactBufferTokens ?? 13_000)),
-    mode: 'observe' as const,
+    compactAt: Math.max(
+      1,
+      maxInputTokens - (context?.autoCompactBufferTokens ?? DEFAULT_AUTO_COMPACT_BUFFER_TOKENS),
+    ),
+    mode: 'compact' as const,
+    compact: { summaryMode: 'model-first' as const },
   };
 }
 

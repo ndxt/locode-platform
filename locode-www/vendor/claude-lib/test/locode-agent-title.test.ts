@@ -3,7 +3,9 @@ import {
   canApplyAutoSessionTitle,
   canRequestAutoSessionTitle,
   hashSessionTitlePrompt,
+  runtimeContextOptions,
 } from '../packages/locode-bridge/src/LocodeAgentPanel.js'
+import type { ModelOptions, ModelSelection } from '../packages/web-ui/src/chat/modelOptions.js'
 import type { WebSessionRecord } from '../packages/web/src/database.js'
 
 describe('locode agent session titles', () => {
@@ -57,6 +59,48 @@ describe('locode agent session titles', () => {
   })
 })
 
+describe('locode agent context budget', () => {
+  it('caps large model context windows at 200k input tokens and enables auto compact', () => {
+    expect(runtimeContextOptions(
+      modelOptions({
+        contextWindowTokens: 256_000,
+        outputReserveTokens: 20_000,
+      }),
+      selection(),
+    )).toMatchObject({
+      maxInputTokens: 200_000,
+      warnAt: 150_000,
+      compactAt: 187_000,
+      mode: 'compact',
+      compact: { summaryMode: 'model-first' },
+    })
+  })
+
+  it('uses smaller model context windows instead of the 200k cap', () => {
+    expect(runtimeContextOptions(
+      modelOptions({
+        contextWindowTokens: 64_000,
+        outputReserveTokens: 8_000,
+        autoCompactBufferTokens: 4_000,
+      }),
+      selection(),
+    )).toMatchObject({
+      maxInputTokens: 56_000,
+      warnAt: 42_000,
+      compactAt: 52_000,
+      mode: 'compact',
+    })
+  })
+
+  it('defaults to 200k when model context metadata is missing', () => {
+    expect(runtimeContextOptions(modelOptions(), selection())).toMatchObject({
+      maxInputTokens: 200_000,
+      compactAt: 187_000,
+      mode: 'compact',
+    })
+  })
+})
+
 function sessionRecord(patch: Partial<WebSessionRecord> = {}): WebSessionRecord {
   const metadata = {
     locodeProjectId: 'project_1',
@@ -71,5 +115,30 @@ function sessionRecord(patch: Partial<WebSessionRecord> = {}): WebSessionRecord 
     messages: [],
     ...patch,
     metadata,
+  }
+}
+
+function selection(): ModelSelection {
+  return { provider: 'openai', model: 'gpt-test' }
+}
+
+function modelOptions(
+  context: {
+    contextWindowTokens?: number
+    outputReserveTokens?: number
+    autoCompactBufferTokens?: number
+  } = {},
+): ModelOptions {
+  return {
+    defaultProvider: 'openai',
+    defaultModel: 'gpt-test',
+    providers: [
+      {
+        provider: 'openai',
+        models: ['gpt-test'],
+        defaultModel: 'gpt-test',
+        ...context,
+      },
+    ],
   }
 }
