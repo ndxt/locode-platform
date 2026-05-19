@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { getEnabledPreviewPluginIds, resolvePreviewPlugins } from './preview-plugin-registry';
+import {
+  getEnabledPreviewPluginIds,
+  locodeAgentAiUsageDatabaseName,
+  resolvePreviewPlugins,
+} from './preview-plugin-registry';
 import type {
   PreviewCanvasState,
   PreviewPluginFactoryContext,
@@ -210,6 +214,7 @@ describe('preview-plugin-registry', () => {
       'shenbi.plugin.dictionary',
       'shenbi.plugin.permission',
       'local.claude-code-agent.locode',
+      'shenbi.plugin.ai-usage',
       'shenbi.plugin.page-canvas',
       'shenbi.plugin.files',
       'shenbi.plugin.files.commands',
@@ -228,10 +233,16 @@ describe('preview-plugin-registry', () => {
       'dictionary',
       'permission',
       'local.claude-code-agent.locode',
+      'shenbi.plugin.ai-usage',
       'shenbi.plugin.page-canvas',
       'shenbi.plugin.files',
       'shenbi.plugin.files.commands',
       'shenbi.plugin.gitlab-sync',
+    ]);
+    const aiUsageManifest = manifests.find((manifest) => manifest.id === 'shenbi.plugin.ai-usage');
+    expect(aiUsageManifest?.contributes?.workbenchViews?.map((view) => view.id)).toEqual([
+      'ai-usage.stats',
+      'ai-usage.details',
     ]);
   });
 
@@ -246,6 +257,12 @@ describe('preview-plugin-registry', () => {
       'shenbi.plugin.database-er',
       'shenbi.plugin.page-canvas',
     ]);
+  });
+
+  it('AI 使用统计插件使用当前项目的 Agent IndexedDB 命名规则', () => {
+    expect(locodeAgentAiUsageDatabaseName('gitlab/42 preview')).toBe(
+      'claude-code-agent-locode-gitlab_42_preview',
+    );
   });
 
   it('engine.openResource 打开普通资源时使用 Preview 文件 tab 并定位文件树', async () => {

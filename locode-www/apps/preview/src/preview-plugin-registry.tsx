@@ -15,7 +15,13 @@ import { databaseErPlugin } from '@shenbi/editor-plugin-database-er';
 import { createDictionaryPlugin } from '@shenbi/editor-plugin-dictionary';
 import { createPermissionPlugin } from '@shenbi/editor-plugin-permission';
 import { createPageCanvasPlugin } from '@shenbi/editor-plugin-page-canvas';
+import { createAiUsagePlugin, type AiUsageLogRecord } from '@shenbi/editor-plugin-ai-usage';
 import { createLocodeAgentPlugin } from '@local/claude-code-agent-locode-bridge';
+import {
+  ClaudeWebDatabase,
+  listAiRequestLogs,
+  type WebAiRequestLogRecord,
+} from '@local/claude-code-agent-web';
 import { createGitLabSyncPlugin } from '../../../packages/editor-plugins/gitlab-sync/src';
 import type { PreviewPluginFactoryContext, PreviewPluginRegistration } from './preview-types';
 import '../../../vendor/claude-lib/packages/web-ui/src/styles.css';
@@ -317,6 +323,54 @@ function createLocodeAgentManifest(context: PreviewPluginFactoryContext) {
   });
 }
 
+export function locodeAgentAiUsageDatabaseName(projectId: string | undefined): string {
+  return `claude-code-agent-locode-${safeAiUsageDatabaseName(projectId ?? '')}`;
+}
+
+function safeAiUsageDatabaseName(projectId: string): string {
+  return projectId.replace(/[^A-Za-z0-9_-]/g, '_') || 'default';
+}
+
+function mapWebAiRequestLogRecord(record: WebAiRequestLogRecord): AiUsageLogRecord {
+  return {
+    id: record.id,
+    provider: record.provider,
+    model: record.model,
+    startedAt: record.startedAt,
+    firstTokenAt: record.firstTokenAt,
+    endedAt: record.endedAt,
+    durationMs: record.durationMs,
+    firstTokenLatencyMs: record.firstTokenLatencyMs,
+    streamed: record.streamed,
+    status: record.status,
+    inputTokens: record.inputTokens,
+    outputTokens: record.outputTokens,
+    inputCacheTokens: record.inputCacheTokens,
+    totalTokens: record.totalTokens,
+    creditMultiplier: record.creditMultiplier,
+    credits: record.credits,
+    stopReason: record.stopReason,
+  };
+}
+
+export function createAiUsageManifest(context: PreviewPluginFactoryContext) {
+  return createAiUsagePlugin({
+    dataSource: {
+      async listLogs() {
+        const projectId = getActiveVfsProjectId(context);
+        if (!projectId) return [];
+        const db = new ClaudeWebDatabase(locodeAgentAiUsageDatabaseName(projectId));
+        try {
+          const records = await listAiRequestLogs(db);
+          return records.map(mapWebAiRequestLogRecord);
+        } finally {
+          db.close();
+        }
+      },
+    },
+  });
+}
+
 export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
   {
     id: 'preview.workspace',
@@ -377,6 +431,12 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     order: 58,
     when: (context) => context.featureFlags.shellMode,
     create: createLocodeAgentManifest,
+  },
+  {
+    id: 'shenbi.plugin.ai-usage',
+    order: 58.5,
+    when: (context) => context.featureFlags.shellMode,
+    create: createAiUsageManifest,
   },
   {
     id: 'shenbi.plugin.page-canvas',

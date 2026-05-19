@@ -670,6 +670,141 @@ describe('AppShell', () => {
     expect(screen.getByText('Page 1')).toBeInTheDocument();
   });
 
+  it('clicking an activity item with closeAuxiliaryOnSelect closes the assistant panel', async () => {
+    const adapter: WorkspacePersistenceAdapter = {
+      getJSON: vi.fn().mockResolvedValue(undefined),
+      setJSON: vi.fn().mockResolvedValue(undefined),
+      remove: vi.fn().mockResolvedValue(undefined),
+    };
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.ai-usage-layout',
+        name: 'AI Usage Layout Plugin',
+        contributes: {
+          activityBarItems: [
+            {
+              id: 'ai-usage-activity',
+              label: 'AI 使用统计',
+              icon: MockIcon,
+              order: 41,
+              closeAuxiliaryOnSelect: true,
+              target: {
+                type: 'panel',
+                panelId: 'ai-usage-panel',
+              },
+            },
+          ],
+          primaryPanels: [
+            {
+              id: 'ai-usage-panel',
+              label: 'AI 使用统计',
+              render: () => <div>AI Usage Sidebar</div>,
+            },
+          ],
+          auxiliaryPanels: [
+            {
+              id: 'assistant-panel',
+              label: 'Assistant Panel',
+              order: 99,
+              defaultOpen: true,
+              render: () => <div>Assistant Panel Body</div>,
+            },
+          ],
+        },
+      }),
+    ];
+
+    render(
+      <AppShell
+        workspaceId="activity-close-assistant-test"
+        persistenceAdapter={adapter}
+        tabs={[createPageTab()]}
+        activeTabId="page-1"
+        plugins={plugins}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(screen.getByText('Assistant Panel Body')).toBeInTheDocument();
+
+    const activityBar = document.querySelector('[data-shenbi-shortcut-area="activity-bar"]');
+    expect(activityBar).not.toBeNull();
+    fireEvent.click(
+      within(activityBar as HTMLElement).getByRole('button', { name: 'AI 使用统计' }),
+    );
+
+    expect(screen.getByText('AI Usage Sidebar')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByText('Assistant Panel Body')).not.toBeInTheDocument();
+    });
+  });
+
+  it('clicking a regular panel-backed activity item keeps the assistant panel open', () => {
+    const adapter: WorkspacePersistenceAdapter = {
+      getJSON: vi.fn().mockResolvedValue(undefined),
+      setJSON: vi.fn().mockResolvedValue(undefined),
+      remove: vi.fn().mockResolvedValue(undefined),
+    };
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.regular-layout',
+        name: 'Regular Layout Plugin',
+        contributes: {
+          activityBarItems: [
+            {
+              id: 'regular-activity',
+              label: 'Regular Panel',
+              icon: MockIcon,
+              order: 42,
+              target: {
+                type: 'panel',
+                panelId: 'regular-panel',
+              },
+            },
+          ],
+          primaryPanels: [
+            {
+              id: 'regular-panel',
+              label: 'Regular Panel',
+              render: () => <div>Regular Sidebar</div>,
+            },
+          ],
+          auxiliaryPanels: [
+            {
+              id: 'regular-assistant-panel',
+              label: 'Regular Assistant Panel',
+              order: 99,
+              defaultOpen: true,
+              render: () => <div>Regular Assistant Body</div>,
+            },
+          ],
+        },
+      }),
+    ];
+
+    render(
+      <AppShell
+        workspaceId="activity-regular-assistant-test"
+        persistenceAdapter={adapter}
+        tabs={[createPageTab()]}
+        activeTabId="page-1"
+        plugins={plugins}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    const activityBar = document.querySelector('[data-shenbi-shortcut-area="activity-bar"]');
+    expect(activityBar).not.toBeNull();
+    fireEvent.click(
+      within(activityBar as HTMLElement).getByRole('button', { name: 'Regular Panel' }),
+    );
+
+    expect(screen.getByText('Regular Sidebar')).toBeInTheDocument();
+    expect(screen.getByText('Regular Assistant Body')).toBeInTheDocument();
+  });
+
   it('clicking the builtin settings activity item opens a workbench tab and hides the sidebar', async () => {
     const execute = vi.fn();
     const adapter: WorkspacePersistenceAdapter = {
@@ -4300,5 +4435,4 @@ function TestCanvasRenderer({
 
   return <div data-testid="test-canvas-renderer">{fileId}</div>;
 }
-
 

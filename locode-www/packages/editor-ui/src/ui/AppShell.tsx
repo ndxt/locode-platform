@@ -1930,6 +1930,9 @@ export function AppShell({
   const handleActivitySelectItem = (item: ActivityBarItemContribution) => {
     activityBarProps?.onSelectItem?.(item);
     setActiveActivityItemId(item.id);
+    if (item.closeAuxiliaryOnSelect) {
+      setShowAssistantPanel(false);
+    }
     if (item.target?.type === 'workbenchView') {
       const viewId = item.target.viewId;
       const view = workbenchViews.find((entry) => entry.id === viewId);

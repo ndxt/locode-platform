@@ -91,6 +91,7 @@ export interface ActivityBarItemContribution extends OrderedContribution {
   active?: boolean;
   section?: ActivityBarSection;
   target?: ActivityBarTarget;
+  closeAuxiliaryOnSelect?: boolean;
   onClick?: () => void;
 }
 
