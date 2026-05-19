@@ -85,8 +85,15 @@
       "LS": "LS",
       "TodoWrite": "TodoWrite",
       "WebSearch": "WebSearch",
-      "ReadMcpResource": "ReadMcpResource"
+      "ReadMcpResource": "ReadMcpResource",
+      "ReadAttachment": "ReadAttachment",
+      "Skill": "Skill",
+      "GeneratedSkillTool": "Skill tool"
     }
+  },
+  "system": {
+    "sessionReady": "Session ready",
+    "sessionReadyDetail": "{{tools}} tools · {{agents}} agents · {{skills}} skills"
   },
   "fileChange": {
     "editPreview": "Edit preview",
@@ -124,6 +131,81 @@
     "send": "Send message",
     "stop": "Stop current run",
     "shortcut": "Ctrl/Cmd + Enter"
+  },
+  "commands": {
+    "unavailableWhileRunning": "Unavailable while the agent is running",
+    "messages": {
+      "unknownTitle": "Unknown command",
+      "unknownDetail": "{{command}} is not a known command. Run /help to see available commands.",
+      "unavailableDetail": "{{command}} is unavailable while the agent is running.",
+      "panelNotWired": "{{command}} is registered as a Web panel command, but this panel is not wired yet.",
+      "helpTitle": "Web commands"
+    },
+    "items": {
+      "help": {
+        "title": "Command help",
+        "description": "Show available web chat commands."
+      },
+      "status": {
+        "title": "Session status",
+        "description": "Show current session, model, workspace, and context state."
+      },
+      "clear": {
+        "title": "Clear conversation",
+        "description": "Clear the visible Web conversation while keeping persisted session data.",
+        "argumentHint": "[name]"
+      },
+      "context": {
+        "title": "Context usage",
+        "description": "Show the latest context estimate as a timeline card.",
+        "argumentHint": "[all]"
+      },
+      "compact": {
+        "title": "Compact session",
+        "description": "Manually compact the current session transcript.",
+        "argumentHint": "[instructions]"
+      },
+      "model": {
+        "title": "Switch model",
+        "description": "Show or change the provider/model used for subsequent turns.",
+        "argumentHint": "[provider/model]"
+      },
+      "files": {
+        "title": "Workspace files",
+        "description": "List indexed workspace files from the browser workspace.",
+        "argumentHint": "[filter]"
+      },
+      "diff": {
+        "title": "Workspace diff",
+        "description": "Show current Web editor change status and recent file-change timeline entries."
+      },
+      "plan": {
+        "title": "Plan mode",
+        "description": "Enter, inspect, or update runtime plan mode.",
+        "argumentHint": "[instruction|status|off]"
+      },
+      "exit-plan": {
+        "title": "Exit plan mode",
+        "description": "Ask the runtime to leave plan mode."
+      },
+      "mcp": {
+        "title": "MCP resources",
+        "description": "Open the Web MCP resource panel."
+      },
+      "agents": {
+        "title": "Agents",
+        "description": "Open the browser agent configuration panel."
+      },
+      "skills": {
+        "title": "Skills",
+        "description": "List or invoke browser workspace skills.",
+        "argumentHint": "[skill args]"
+      },
+      "sessions": {
+        "title": "Sessions",
+        "description": "Open saved Web sessions."
+      }
+    }
   },
   "sessions": {
     "history": "Session history",

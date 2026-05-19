@@ -184,13 +184,16 @@ export const SystemCard = memo(function SystemCard({
 }: {
   item: Extract<TimelineItem, { type: 'system' }>;
 }) {
+  const { t } = useTranslation('agentChat');
+  const title = item.titleI18nKey ? t(item.titleI18nKey, item.titleI18nOptions) : item.title;
+  const detail = item.detailI18nKey ? t(item.detailI18nKey, item.detailI18nOptions) : item.detail;
   return (
     <article className="timeline-card system-card">
       <div className="card-title">
         <CheckCircle2 size={15} />
         <span className="card-main">
-          <span>{item.title}</span>
-          {item.detail && <small>{item.detail}</small>}
+          <span>{title}</span>
+          {detail && <small>{detail}</small>}
         </span>
         <TimelineTime createdAt={item.createdAt} />
         <CardChevron />

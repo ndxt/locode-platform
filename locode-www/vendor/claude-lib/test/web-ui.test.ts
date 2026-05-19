@@ -5,6 +5,7 @@ import { changeLanguage } from '@shenbi/i18n';
 import {
   ChatTimeline,
   ChatPanel,
+  buildCommandSuggestions,
   Composer,
   collectAncestorDirectoryPathsForFile,
   collectAncestorDirectoryPathsForPath,
@@ -645,6 +646,30 @@ describe('web-ui chat timeline', () => {
         createdAt: 1700000000002,
         updatedAt: 1700000000002,
       },
+      {
+        type: 'tool',
+        id: 'tool_attachment',
+        toolUseId: 'attachment_1',
+        toolName: 'ReadAttachment',
+        input: { id: 'att_1' },
+        status: 'succeeded',
+        progress: [],
+        result: 'ok',
+        createdAt: 1700000000003,
+        updatedAt: 1700000000003,
+      },
+      {
+        type: 'tool',
+        id: 'tool_skill_generated',
+        toolUseId: 'skill_tool_1',
+        toolName: 'skill_locode_generate_locode_id',
+        input: { count: 1 },
+        status: 'succeeded',
+        progress: [],
+        result: 'ok',
+        createdAt: 1700000000004,
+        updatedAt: 1700000000004,
+      },
     ] satisfies TimelineItem[];
     const timeline = renderToString(
       React.createElement(ChatTimeline, {
@@ -656,9 +681,42 @@ describe('web-ui chat timeline', () => {
     );
 
     expect(timeline).toContain('文件已创建');
-    expect(timeline).toContain('2 个工作区操作');
+    expect(timeline).toContain('4 个工作区操作');
     expect(timeline).toContain('读取');
+    expect(timeline).toContain('读取附件');
+    expect(timeline).toContain('技能工具');
+    expect(timeline).toContain('skill_locode_generate_locode_id');
     expect(timeline).toContain('CustomTool');
+  });
+
+  it('renders session and running labels in Chinese', async () => {
+    await changeLanguage('zh-CN');
+    const state = reduceTimelineStateEvent(
+      createTimelineState(),
+      {
+        type: 'session_init',
+        sessionId: 'session_1',
+        tools: ['Read', 'Write'],
+        agents: ['worker'],
+        skills: ['locode'],
+      },
+      1700000000000,
+    );
+    const timeline = renderToString(
+      React.createElement(ChatTimeline, {
+        items: timelineItemsFromState(state),
+        running: true,
+        runStartedAt: 1700000000000,
+        onResolvePermission: vi.fn(),
+        onOpenFile: vi.fn(),
+      }),
+    );
+
+    expect(timeline).toContain('会话就绪');
+    expect(timeline).toContain('2 个工具 · 1 个子代理 · 1 个技能');
+    expect(timeline).toContain('助手正在工作');
+    expect(timeline).not.toContain('Session ready');
+    expect(timeline).not.toContain('Agent 正在工作');
   });
 
   it('renders the composer placeholder in Chinese', async () => {
@@ -686,6 +744,39 @@ describe('web-ui chat timeline', () => {
     );
 
     expect(composer).toContain('消息 Claude...');
+  });
+
+  it('renders the running composer and slash command menu in Chinese', async () => {
+    await changeLanguage('zh-CN');
+    const composer = renderToString(
+      React.createElement(Composer, {
+        prompt: '/',
+        attachments: [],
+        atSuggestions: [],
+        commandQuery: '',
+        commandSuggestions: buildCommandSuggestions('', true),
+        statusItems: [],
+        running: true,
+        canSend: false,
+        onPromptChange: vi.fn(),
+        onAtQueryChange: vi.fn(),
+        onSelectAtSuggestion: vi.fn(),
+        onCommandQueryChange: vi.fn(),
+        onSelectCommandSuggestion: vi.fn(),
+        onCompleteCommand: vi.fn(),
+        onAttachFiles: vi.fn(),
+        onClearAttachment: vi.fn(),
+        onSend: vi.fn(),
+        onStop: vi.fn(),
+      }),
+    );
+
+    expect(composer).toContain('助手正在运行；可使用 /context');
+    expect(composer).toContain('/help');
+    expect(composer).toContain('显示可用的 Web 聊天命令。');
+    expect(composer).toContain('助手运行时不可用');
+    expect(composer).not.toContain('Agent 正在运行');
+    expect(composer).not.toContain('Unavailable while the agent is running');
   });
 });
 

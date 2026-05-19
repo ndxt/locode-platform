@@ -28,7 +28,7 @@
   "timeline": {
     "empty": "开始一次工作区对话",
     "scrollToBottom": "滚动到底部",
-    "agentWorking": "Agent 正在工作",
+    "agentWorking": "助手正在工作",
     "runComplete": "运行完成",
     "runFailed": "运行完成但有错误",
     "cost": "费用：${{cost}}",
@@ -83,8 +83,15 @@
       "LS": "列目录",
       "TodoWrite": "写入待办",
       "WebSearch": "网页搜索",
-      "ReadMcpResource": "读取 MCP 资源"
+      "ReadMcpResource": "读取 MCP 资源",
+      "ReadAttachment": "读取附件",
+      "Skill": "技能",
+      "GeneratedSkillTool": "技能工具"
     }
+  },
+  "system": {
+    "sessionReady": "会话就绪",
+    "sessionReadyDetail": "{{tools}} 个工具 · {{agents}} 个子代理 · {{skills}} 个技能"
   },
   "fileChange": {
     "editPreview": "编辑预览",
@@ -104,7 +111,7 @@
     "elapsed": "耗时"
   },
   "composer": {
-    "runningPlaceholder": "Agent 正在运行；可使用 /context",
+    "runningPlaceholder": "助手正在运行；可使用 /context",
     "placeholder": "消息 Claude...",
     "removeAttachment": "移除附件",
     "attachFiles": "附加文件",
@@ -122,6 +129,81 @@
     "send": "发送消息",
     "stop": "停止当前运行",
     "shortcut": "Ctrl/Cmd + Enter"
+  },
+  "commands": {
+    "unavailableWhileRunning": "助手运行时不可用",
+    "messages": {
+      "unknownTitle": "未知命令",
+      "unknownDetail": "{{command}} 不是已知命令。运行 /help 查看可用命令。",
+      "unavailableDetail": "{{command}} 在助手运行时不可用。",
+      "panelNotWired": "{{command}} 已注册为 Web 面板命令，但该面板尚未接入。",
+      "helpTitle": "Web 命令"
+    },
+    "items": {
+      "help": {
+        "title": "命令帮助",
+        "description": "显示可用的 Web 聊天命令。"
+      },
+      "status": {
+        "title": "会话状态",
+        "description": "显示当前会话、模型、工作区和上下文状态。"
+      },
+      "clear": {
+        "title": "清空对话",
+        "description": "清空当前 Web 对话视图，并保留已持久化的会话数据。",
+        "argumentHint": "[名称]"
+      },
+      "context": {
+        "title": "上下文用量",
+        "description": "以时间线卡片显示最新上下文估算。",
+        "argumentHint": "[all]"
+      },
+      "compact": {
+        "title": "压缩会话",
+        "description": "手动压缩当前会话记录。",
+        "argumentHint": "[指令]"
+      },
+      "model": {
+        "title": "切换模型",
+        "description": "显示或更改后续对话使用的提供方/模型。",
+        "argumentHint": "[provider/model]"
+      },
+      "files": {
+        "title": "工作区文件",
+        "description": "列出浏览器工作区中的索引文件。",
+        "argumentHint": "[筛选]"
+      },
+      "diff": {
+        "title": "工作区变更",
+        "description": "显示当前 Web 编辑器变更状态和最近的文件变更记录。"
+      },
+      "plan": {
+        "title": "计划模式",
+        "description": "进入、查看或更新运行时计划模式。",
+        "argumentHint": "[指令|status|off]"
+      },
+      "exit-plan": {
+        "title": "退出计划模式",
+        "description": "请求运行时离开计划模式。"
+      },
+      "mcp": {
+        "title": "MCP 资源",
+        "description": "打开 Web MCP 资源面板。"
+      },
+      "agents": {
+        "title": "代理",
+        "description": "打开浏览器代理配置面板。"
+      },
+      "skills": {
+        "title": "技能",
+        "description": "列出或调用浏览器工作区技能。",
+        "argumentHint": "[技能参数]"
+      },
+      "sessions": {
+        "title": "会话",
+        "description": "打开已保存的 Web 会话。"
+      }
+    }
   },
   "sessions": {
     "history": "会话历史",

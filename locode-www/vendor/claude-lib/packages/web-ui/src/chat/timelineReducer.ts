@@ -121,6 +121,13 @@ export function reduceTimelineEvent(
           id: `session_${event.sessionId}_${createdAt}`,
           title: 'Session ready',
           detail: `${event.tools.length} tools · ${event.agents.length} agents · ${event.skills.length} skills`,
+          titleI18nKey: 'system.sessionReady',
+          detailI18nKey: 'system.sessionReadyDetail',
+          detailI18nOptions: {
+            tools: event.tools.length,
+            agents: event.agents.length,
+            skills: event.skills.length,
+          },
           createdAt,
           updatedAt: createdAt,
         },

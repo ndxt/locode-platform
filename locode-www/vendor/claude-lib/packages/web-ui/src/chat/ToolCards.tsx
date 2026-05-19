@@ -16,7 +16,7 @@ export const ToolCallCard = memo(function ToolCallCard({ item }: { item: ToolTim
     <details className={`timeline-card tool-card ${statusClass(item.status)}`}>
       <summary>
         <TerminalSquare size={15} />
-        <span>{displayToolName(item.toolName, t)}</span>
+        <span title={item.toolName}>{displayToolName(item.toolName, t)}</span>
         <span className="tool-summary">{summarizeToolInput(item, t)}</span>
         <StatusPill status={item.status} />
       </summary>
@@ -150,7 +150,7 @@ const CompactToolRow = memo(function CompactToolRow({ item }: { item: ToolTimeli
       title={errorSummary || inputSummary}
     >
       <StatusIcon status={item.status} />
-      <strong>{displayToolName(item.toolName, t)}</strong>
+      <strong title={item.toolName}>{displayToolName(item.toolName, t)}</strong>
       <span>{inputSummary}</span>
       {errorSummary && <small className="compact-tool-error">{errorSummary}</small>}
     </div>

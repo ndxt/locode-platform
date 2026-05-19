@@ -152,6 +152,10 @@ export interface SystemTimelineItem extends BaseTimelineItem {
   type: 'system'
   title: string
   detail?: string
+  titleI18nKey?: string
+  titleI18nOptions?: Record<string, unknown>
+  detailI18nKey?: string
+  detailI18nOptions?: Record<string, unknown>
 }
 
 export interface RuntimeErrorTimelineItem extends BaseTimelineItem {

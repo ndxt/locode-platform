@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { changeLanguage } from '@shenbi/i18n'
 import {
   buildCommandSuggestions,
   findCommandMatch,
@@ -13,6 +14,10 @@ import {
   type CommandRunnerContext,
 } from '../packages/web-ui/src/index.js'
 import { useAppStore } from '../apps/web/src/store.js'
+
+beforeEach(async () => {
+  await changeLanguage('en-US')
+})
 
 describe('web command search', () => {
   it('parses known, runtime, unknown, aliases, and normal messages', () => {

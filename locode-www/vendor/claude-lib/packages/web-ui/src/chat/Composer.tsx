@@ -27,6 +27,7 @@ import { findAtMention } from './atSuggestions.js';
 import { filesFromClipboard } from './clipboardAttachments.js';
 import type { CommandMatch, CommandSuggestion } from './commands/commandTypes.js';
 import { findCommandMatch } from './commands/commandSearch.js';
+import { commandDescription, commandDisabledReason } from './i18n.js';
 
 export function Composer({
   prompt,
@@ -360,8 +361,8 @@ export function Composer({
                 <span className="command-name">{suggestion.command}</span>
                 <span className="command-detail">
                   {suggestion.disabled
-                    ? suggestion.disabledReason
-                    : suggestion.definition.description}
+                    ? commandDisabledReason(suggestion.disabledReason, t)
+                    : commandDescription(suggestion.definition, t)}
                 </span>
                 {index === activeIndex && <span className="command-enter">↵</span>}
               </button>

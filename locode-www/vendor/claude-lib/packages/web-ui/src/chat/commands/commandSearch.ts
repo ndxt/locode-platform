@@ -1,5 +1,7 @@
 import type { CommandMatch, CommandSuggestion, ParsedWebCommand, WebCommandDefinition } from './commandTypes.js'
 import { commandCategoryOrder, commandInput, findCommandDefinition, webCommandRegistry } from './commandRegistry.js'
+import type { AgentChatTranslator } from '../i18n.js'
+import { commandArgumentHint, commandDescription } from '../i18n.js'
 
 const WORD_SEPARATORS = /[:_-]/g
 
@@ -71,7 +73,7 @@ export function getBestCommandCompletion(query: string, running: boolean): Comma
     suggestion.definition.name.toLowerCase().startsWith(normalized))
 }
 
-export function formatCommandHelp(): string {
+export function formatCommandHelp(t?: AgentChatTranslator): string {
   const lines: string[] = []
   for (const category of commandCategoryOrder) {
     const commands = webCommandRegistry
@@ -81,8 +83,10 @@ export function formatCommandHelp(): string {
     lines.push(`[${category}]`)
     for (const command of commands) {
       const aliases = command.aliases.length ? ` (${command.aliases.map(alias => `/${alias}`).join(', ')})` : ''
-      const hint = command.argumentHint ? ` ${command.argumentHint}` : ''
-      lines.push(`/${command.name}${hint}${aliases} - ${command.description}`)
+      const translatedHint = t ? commandArgumentHint(command, t) : command.argumentHint
+      const hint = translatedHint ? ` ${translatedHint}` : ''
+      const description = t ? commandDescription(command, t) : command.description
+      lines.push(`/${command.name}${hint}${aliases} - ${description}`)
     }
   }
   return lines.join('\n')

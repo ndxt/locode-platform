@@ -5,9 +5,11 @@ import type {
   SkillDefinitionView,
   WorkspaceAdapter,
 } from '@local/claude-code-agent-runtime/browser'
+import { i18n } from '@shenbi/i18n'
 import type { ModelOptions, ModelSelection } from '../modelOptions.js'
 import { normalizeSelection, providerModels } from '../modelOptions.js'
 import type { RuntimeEventRecord, TimelineItem } from '../types.js'
+import { commandTitle } from '../i18n.js'
 import type { CommandRunResult, CommandRuntimeSnapshot, LatestContextUsage, ParsedWebCommand } from './commandTypes.js'
 import { commandInput } from './commandRegistry.js'
 import { formatCommandHelp } from './commandSearch.js'
@@ -48,15 +50,18 @@ export async function runWebCommand(
   if (parsed.type === 'message') return { type: 'prompt', input: '' }
   if (parsed.type === 'unknown') {
     context.actions.addLocalSystemMessage(
-      'Unknown command',
-      `/${parsed.command} is not a known command. Run /help to see available commands.`,
+      tAgent('commands.messages.unknownTitle'),
+      tAgent('commands.messages.unknownDetail', { command: `/${parsed.command}` }),
     )
     return { type: 'handled' }
   }
 
   const { definition, args } = parsed
   if (definition.runPolicy === 'idle' && context.running) {
-    context.actions.addLocalSystemMessage(definition.title, `${commandInput(definition)} is unavailable while the agent is running.`)
+    context.actions.addLocalSystemMessage(
+      commandTitle(definition, tAgent),
+      tAgent('commands.messages.unavailableDetail', { command: commandInput(definition) }),
+    )
     return { type: 'handled' }
   }
 
@@ -68,8 +73,8 @@ export async function runWebCommand(
       return { type: 'prompt', input: commandInput(definition, args) }
     case 'modal':
       context.actions.addLocalSystemMessage(
-        definition.title,
-        `${commandInput(definition)} is registered as a Web panel command, but this panel is not wired yet.`,
+        commandTitle(definition, tAgent),
+        tAgent('commands.messages.panelNotWired', { command: commandInput(definition) }),
       )
       return { type: 'handled' }
     case 'workspace':
@@ -156,7 +161,10 @@ async function runLocalCommand(
 ): Promise<CommandRunResult | void> {
   switch (name) {
     case 'help':
-      context.actions.addLocalSystemMessage('Web commands', formatCommandHelp())
+      context.actions.addLocalSystemMessage(
+        tAgent('commands.messages.helpTitle'),
+        formatCommandHelp(tAgent),
+      )
       return
     case 'status':
       context.actions.addLocalSystemMessage('Session status', formatStatus(context))
@@ -332,6 +340,10 @@ function parseModelArgument(raw: string, currentProvider: string): Partial<Model
   const [first, ...rest] = raw.split(/\s+/)
   if (rest.length > 0) return { provider: first, model: rest.join(' ') }
   return { provider: currentProvider, model: raw }
+}
+
+function tAgent(key: string, options?: Record<string, unknown>): string {
+  return i18n.t(key, { ns: 'agentChat', ...options })
 }
 
 function assertNever(value: never): never {
