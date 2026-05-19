@@ -318,7 +318,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
             while(StringUtils.isNotBlank(aword)){
                 Pair<String, SimpleTableField> fieldPair = findField(tabA, tabB, tabC, aword);
                 if(fieldPair!=null){
-                    if(orderSql.length()>0){
+                    if(!orderSql.isEmpty()){
                         orderSql.append(", ");
                     }
                     if(hasAlias)
@@ -337,7 +337,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
                 }
             }
 
-            if(orderSql.length()>0){
+            if(!orderSql.isEmpty()){
                 return orderSql.toString();
             }
         }
