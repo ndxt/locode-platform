@@ -2,7 +2,7 @@ import type { Edge, Node } from '@xyflow/react';
 
 export const FLOW_DOCUMENT_TYPE = 'workflow-flow';
 
-export type FlowEditorMode = 'definition' | 'instance-edit' | 'instance-preview';
+export type FlowEditorMode = 'definition' | 'instance';
 
 export type FlowInstanceNodeState = 'ready' | 'waiting' | 'complete' | 'suspend' | 'unknown';
 

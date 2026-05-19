@@ -192,7 +192,7 @@ export function createFlowInspectorProgressTab(): InspectorTabContribution {
     order: 20,
     shouldRender: () => {
       const mode = getFlowInspectorState().mode;
-      return mode === 'instance-edit' || mode === 'instance-preview';
+      return mode === 'instance';
     },
     subscribe: subscribeFlowStore,
     render: () => <FlowInspectorProgressContent />,

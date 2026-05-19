@@ -19,29 +19,24 @@ import { isFlowDocumentSchema } from './flow-document';
 import type { FlowDocumentSchema, FlowEditorMode } from './types';
 import './styles/flow.css';
 
-function resolveFlowInstanceParams(): {
+interface FlowInstanceParams {
   mode: FlowEditorMode;
+  readOnly: boolean;
   flowCode?: string | undefined;
   flowInstId?: string | undefined;
-} {
+}
+
+function resolveFlowInstanceParams(): FlowInstanceParams {
   if (typeof window === 'undefined') {
-    return { mode: 'definition' };
+    return { mode: 'definition', readOnly: false };
   }
   const params = new URLSearchParams(window.location.search);
-  const rawMode = params.get('workflowMode') ?? params.get('flowMode');
   const flowInstId = params.get('flowInstId')?.trim();
   const flowCode = params.get('flowCode')?.trim();
-  const mode: FlowEditorMode =
-    rawMode === 'instance-edit' || rawMode === 'instance-preview'
-      ? rawMode
-      : flowInstId
-        ? 'instance-preview'
-        : 'definition';
-  return {
-    mode,
-    ...(flowCode ? { flowCode } : {}),
-    ...(flowInstId ? { flowInstId } : {}),
-  };
+  const urlMode = params.get('mode')?.trim();
+  return flowInstId
+    ? { mode: 'instance', readOnly: urlMode !== 'edit', flowCode, flowInstId }
+    : { mode: 'definition', readOnly: false };
 }
 
 function getFlowOutlineBadgeCount(fileId?: string): number {
@@ -153,8 +148,7 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
                 fileName={context.file.name}
                 pluginContext={context.environment.pluginContext}
                 renderContext={context}
-                readOnly={context.surface.readOnly}
-                mode={instanceParams.mode}
+                readOnly={instanceParams.readOnly}
                 flowCode={instanceParams.flowCode}
                 flowInstId={instanceParams.flowInstId}
                 activeCanvasTool={interaction.activeTool as CanvasToolMode | undefined}

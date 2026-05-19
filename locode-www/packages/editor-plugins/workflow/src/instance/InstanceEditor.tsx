@@ -56,7 +56,7 @@ export function InstanceEditor({
   readOnly,
   flowCode,
   flowInstId,
-  mode = 'instance-preview',
+  mode = 'instance',
   activeCanvasTool,
   setActiveCanvasTool,
   onCanvasRuntimeReady,
