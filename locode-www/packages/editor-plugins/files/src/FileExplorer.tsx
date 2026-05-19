@@ -571,6 +571,7 @@ interface TreeNodeItemProps {
   savingFileIds: Set<string> | undefined;
   problemCountByFileId?: Record<string, number> | undefined;
   expandedIds: Set<string>;
+  selectedIds: Set<string>;
   renamingId: string | undefined;
   creating: CreatingState | null;
   onToggleExpand: (id: string) => void;
@@ -581,7 +582,7 @@ interface TreeNodeItemProps {
   onContextMenu: (event: React.MouseEvent, node: FSTreeNode) => void;
   onCommitCreate: (name: string) => void;
   onCancelCreate: () => void;
-  onClickNode: (id: string) => void;
+  onClickNode: (event: React.MouseEvent, node: FSTreeNode) => boolean;
   dragState: DragState | null;
   onDragStart?: ((e: React.DragEvent, nodeId: string) => void) | undefined;
   onDragOver?: ((e: React.DragEvent, node: FSTreeNode, isExpanded: boolean) => void) | undefined;
@@ -599,6 +600,7 @@ function TreeNodeItem({
   savingFileIds,
   problemCountByFileId,
   expandedIds,
+  selectedIds,
   renamingId,
   creating,
   onToggleExpand,
@@ -622,6 +624,7 @@ function TreeNodeItem({
   const isExpanded = expandedIds.has(node.id);
   const isActive = node.id === activeFileId;
   const isFocused = node.id === focusedId;
+  const isSelected = selectedIds.has(node.id);
   const isDirty = !isDir && dirtyFileIds?.has(node.id);
   const isSaving = !isDir && savingFileIds?.has(node.id);
   const problemCount = !isDir ? (problemCountByFileId?.[node.id] ?? 0) : 0;
@@ -651,8 +654,11 @@ function TreeNodeItem({
     }
   }, [isRenaming, node.name]);
 
-  const handleClick = () => {
-    onClickNode(node.id);
+  const handleClick = (event: React.MouseEvent) => {
+    const shouldOpenOrToggle = onClickNode(event, node);
+    if (!shouldOpenOrToggle) {
+      return;
+    }
     if (isDir) {
       onToggleExpand(node.id);
     } else {
@@ -694,13 +700,14 @@ function TreeNodeItem({
   const [rowHover, setRowHover] = useState(false);
 
   // VS Code row style
-  const rowBgColor = isActive
-    ? 'var(--color-active-bg)'
-    : dropZone === 'inside'
+  const rowBgColor =
+    dropZone === 'inside'
       ? 'var(--color-hover-bg)'
-      : rowHover && !isDragSource
-        ? 'var(--color-hover-bg)'
-        : 'transparent';
+      : isSelected || isActive
+        ? 'var(--color-active-bg)'
+        : rowHover && !isDragSource
+          ? 'var(--color-hover-bg)'
+          : 'transparent';
 
   const textColor = hasProblems
     ? '#ef4444'
@@ -730,6 +737,8 @@ function TreeNodeItem({
         onClick={handleClick}
         onDoubleClick={handleDoubleClick}
         onContextMenu={(e) => onContextMenu(e, node)}
+        data-selected={isSelected ? 'true' : undefined}
+        data-node-id={node.id}
         onMouseEnter={() => setRowHover(true)}
         onMouseLeave={() => setRowHover(false)}
         onDragStart={(e) => onDragStart?.(e, node.id)}
@@ -892,7 +901,9 @@ function TreeNodeItem({
               focusedId={focusedId}
               dirtyFileIds={dirtyFileIds}
               savingFileIds={savingFileIds}
+              problemCountByFileId={problemCountByFileId}
               expandedIds={expandedIds}
+              selectedIds={selectedIds}
               renamingId={renamingId}
               creating={creating}
               onToggleExpand={onToggleExpand}
@@ -935,6 +946,7 @@ interface ContextMenuState {
   y: number;
   node: FSTreeNode | null;
   targetParentId: string | null;
+  selectedNodeIds: string[];
 }
 
 // ─── Toolbar icon button ──────────────────────────────────────────────────────
@@ -998,8 +1010,7 @@ function ContextMenuPanel({
   closeContextMenu,
   startCreating,
   startRename,
-  handleDelete,
-  t,
+  handleDeleteNodes,
 }: {
   contextMenu: ContextMenuState;
   closeContextMenu: () => void;
@@ -1009,9 +1020,9 @@ function ContextMenuPanel({
     fileType?: FileType | undefined,
   ) => void;
   startRename: (id: string) => void;
-  handleDelete: (id: string) => void;
-  t: (key: string) => string;
+  handleDeleteNodes: (ids: string[]) => void;
 }) {
+  const { t } = useTranslation('pluginFiles');
   const [submenuOpen, setSubmenuOpen] = useState(false);
   const submenuTimer = useRef<number | undefined>(undefined);
 
@@ -1091,24 +1102,30 @@ function ContextMenuPanel({
       {contextMenu.node && (
         <>
           <div style={{ margin: '4px 4px', height: 1, background: 'var(--color-border-ide)' }} />
-          <MenuItemBtn
-            onClick={() => {
-              closeContextMenu();
-              startRename(contextMenu.node!.id);
-            }}
-          >
-            <Pencil size={14} style={{ color: 'var(--color-text-secondary)' }} />
-            <span>{t('menu.rename')}</span>
-          </MenuItemBtn>
+          {contextMenu.selectedNodeIds.length <= 1 && (
+            <MenuItemBtn
+              onClick={() => {
+                closeContextMenu();
+                startRename(contextMenu.node!.id);
+              }}
+            >
+              <Pencil size={14} style={{ color: 'var(--color-text-secondary)' }} />
+              <span>{t('menu.rename')}</span>
+            </MenuItemBtn>
+          )}
           <MenuItemBtn
             danger
             onClick={() => {
               closeContextMenu();
-              void handleDelete(contextMenu.node!.id);
+              void handleDeleteNodes(contextMenu.selectedNodeIds);
             }}
           >
             <Trash2 size={14} />
-            <span>{t('menu.delete')}</span>
+            <span>
+              {contextMenu.selectedNodeIds.length > 1
+                ? t('menu.deleteMultiple', { count: contextMenu.selectedNodeIds.length })
+                : t('menu.delete')}
+            </span>
           </MenuItemBtn>
         </>
       )}
@@ -1147,12 +1164,15 @@ export function FileExplorer({
   const [renamingId, setRenamingId] = useState<string | undefined>();
   const [creating, setCreating] = useState<CreatingState | null>(null);
   const [focusedId, setFocusedId] = useState<string | undefined>(initialFocusedId);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [selectionAnchorId, setSelectionAnchorId] = useState<string | undefined>(initialFocusedId);
   const [contextMenu, setContextMenu] = useState<ContextMenuState>({
     open: false,
     x: 0,
     y: 0,
     node: null,
     targetParentId: null,
+    selectedNodeIds: [],
   });
   const [dragState, setDragState] = useState<DragState | null>(null);
   const dragStateRef = useRef<DragState | null>(null);
@@ -1235,6 +1255,22 @@ export function FileExplorer({
     return result;
   }, [processedTree, expandedIds]);
 
+  const orderedNodeIds = useMemo(() => {
+    const result: string[] = [];
+    const walk = (nodes: FSTreeNode[]) => {
+      for (const node of nodes) {
+        result.push(node.id);
+        if (node.children) {
+          walk(node.children);
+        }
+      }
+    };
+    walk(processedTree);
+    return result;
+  }, [processedTree]);
+
+  const availableNodeIds = useMemo(() => new Set(orderedNodeIds), [orderedNodeIds]);
+
   const parentLookup = useMemo(() => {
     const map = new Map<string, string | null>();
     const walk = (nodes: FSTreeNode[], parentId: string | null) => {
@@ -1253,6 +1289,21 @@ export function FileExplorer({
   useEffect(() => {
     setFocusedId(initialFocusedId);
   }, [initialFocusedId]);
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      let changed = false;
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (availableNodeIds.has(id)) {
+          next.add(id);
+        } else {
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+    setSelectionAnchorId((prev) => (prev && availableNodeIds.has(prev) ? prev : undefined));
+  }, [availableNodeIds]);
   useEffect(() => {
     onExpandedIdsChange?.([...expandedIds]);
   }, [expandedIds, onExpandedIdsChange]);
@@ -1293,26 +1344,79 @@ export function FileExplorer({
 
   const collapseAll = useCallback(() => setExpandedIds(new Set()), []);
 
+  const handleNodeClick = useCallback(
+    (event: React.MouseEvent, node: FSTreeNode): boolean => {
+      setFocusedId(node.id);
+      if (event.shiftKey) {
+        const anchorId = selectionAnchorId ?? focusedId ?? node.id;
+        const anchorIndex = flatVisibleNodes.findIndex((item) => item.id === anchorId);
+        const nodeIndex = flatVisibleNodes.findIndex((item) => item.id === node.id);
+        if (anchorIndex >= 0 && nodeIndex >= 0) {
+          const [start, end] =
+            anchorIndex < nodeIndex ? [anchorIndex, nodeIndex] : [nodeIndex, anchorIndex];
+          setSelectedIds(new Set(flatVisibleNodes.slice(start, end + 1).map((item) => item.id)));
+        } else {
+          setSelectedIds(new Set([node.id]));
+          setSelectionAnchorId(node.id);
+        }
+        return false;
+      }
+      if (event.ctrlKey || event.metaKey) {
+        setSelectedIds((prev) => {
+          const next = new Set(prev);
+          if (next.has(node.id)) {
+            next.delete(node.id);
+          } else {
+            next.add(node.id);
+          }
+          return next;
+        });
+        setSelectionAnchorId(node.id);
+        return false;
+      }
+      setSelectedIds(new Set([node.id]));
+      setSelectionAnchorId(node.id);
+      return true;
+    },
+    [flatVisibleNodes, focusedId, selectionAnchorId],
+  );
+
   const handleContextMenu = useCallback(
     (event: React.MouseEvent, node: FSTreeNode) => {
       event.preventDefault();
       event.stopPropagation();
       const targetParentId =
         node.type === 'directory' ? node.id : (parentLookup.get(node.id) ?? null);
-      setContextMenu({ open: true, x: event.clientX, y: event.clientY, node, targetParentId });
+      const nextSelectedNodeIds = selectedIds.has(node.id) ? [...selectedIds] : [node.id];
+      if (!selectedIds.has(node.id)) {
+        setSelectedIds(new Set([node.id]));
+        setSelectionAnchorId(node.id);
+      }
+      setFocusedId(node.id);
+      setContextMenu({
+        open: true,
+        x: event.clientX,
+        y: event.clientY,
+        node,
+        targetParentId,
+        selectedNodeIds: nextSelectedNodeIds,
+      });
     },
-    [parentLookup],
+    [parentLookup, selectedIds],
   );
 
   const handleRootContextMenu = useCallback((event: React.MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
+    setSelectedIds(new Set());
+    setSelectionAnchorId(undefined);
     setContextMenu({
       open: true,
       x: event.clientX,
       y: event.clientY,
       node: null,
       targetParentId: null,
+      selectedNodeIds: [],
     });
   }, []);
 
@@ -1362,12 +1466,57 @@ export function FileExplorer({
 
   const cancelCreate = useCallback(() => setCreating(null), []);
 
-  const handleDelete = useCallback(
-    async (nodeId: string) => {
-      const ok = await (confirmDelete?.(t('confirmDelete')) ?? window.confirm(t('confirmDelete')));
-      if (ok) onDeleteNode(nodeId);
+  const pruneNestedNodeIds = useCallback(
+    (nodeIds: string[]): string[] => {
+      const selected = new Set(nodeIds);
+      return nodeIds.filter((id) => {
+        let cursor = parentLookup.get(id) ?? null;
+        while (cursor) {
+          if (selected.has(cursor)) {
+            return false;
+          }
+          cursor = parentLookup.get(cursor) ?? null;
+        }
+        return true;
+      });
     },
-    [confirmDelete, onDeleteNode, t],
+    [parentLookup],
+  );
+
+  const handleDeleteNodes = useCallback(
+    async (nodeIds: string[]) => {
+      const requested = new Set(nodeIds);
+      const orderedIds = orderedNodeIds.filter((id) => requested.has(id));
+      for (const id of nodeIds) {
+        if (!orderedIds.includes(id) && availableNodeIds.has(id)) {
+          orderedIds.push(id);
+        }
+      }
+      const targetNodeIds = pruneNestedNodeIds(orderedIds);
+      if (targetNodeIds.length === 0) {
+        return;
+      }
+      const message =
+        orderedIds.length > 1
+          ? t('confirmDeleteMultiple', { count: orderedIds.length })
+          : t('confirmDelete');
+      const ok = await (confirmDelete?.(message) ?? window.confirm(message));
+      if (!ok) {
+        return;
+      }
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        for (const id of targetNodeIds) {
+          next.delete(id);
+        }
+        return next;
+      });
+      setSelectionAnchorId((prev) => (prev && targetNodeIds.includes(prev) ? undefined : prev));
+      for (const nodeId of targetNodeIds) {
+        onDeleteNode(nodeId);
+      }
+    },
+    [availableNodeIds, confirmDelete, onDeleteNode, orderedNodeIds, pruneNestedNodeIds, t],
   );
 
   const startRename = useCallback((id: string) => setRenamingId(id), []);
@@ -1439,7 +1588,9 @@ export function FileExplorer({
         }
         case 'Delete': {
           e.preventDefault();
-          if (currentNode) void handleDelete(currentNode.id);
+          const targetNodeIds =
+            selectedIds.size > 0 ? [...selectedIds] : currentNode ? [currentNode.id] : [];
+          if (targetNodeIds.length > 0) void handleDeleteNodes(targetNodeIds);
           break;
         }
       }
@@ -1454,7 +1605,8 @@ export function FileExplorer({
       toggleExpand,
       onOpenFile,
       startRename,
-      handleDelete,
+      selectedIds,
+      handleDeleteNodes,
     ],
   );
 
@@ -1799,6 +1951,7 @@ export function FileExplorer({
                 savingFileIds={savingFileIds}
                 problemCountByFileId={problemCountByFileId}
                 expandedIds={expandedIds}
+                selectedIds={selectedIds}
                 renamingId={renamingId}
                 creating={creating}
                 onToggleExpand={toggleExpand}
@@ -1809,7 +1962,7 @@ export function FileExplorer({
                 onContextMenu={handleContextMenu}
                 onCommitCreate={commitCreate}
                 onCancelCreate={cancelCreate}
-                onClickNode={setFocusedId}
+                onClickNode={handleNodeClick}
                 dragState={dragState}
                 onDragStart={onMoveNode ? handleDragStart : undefined}
                 onDragOver={onMoveNode ? handleDragOver : undefined}
@@ -1838,8 +1991,7 @@ export function FileExplorer({
           closeContextMenu={closeContextMenu}
           startCreating={startCreating}
           startRename={startRename}
-          handleDelete={handleDelete}
-          t={t}
+          handleDeleteNodes={handleDeleteNodes}
         />
       )}
 
