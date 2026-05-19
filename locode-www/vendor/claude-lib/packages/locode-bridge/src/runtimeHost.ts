@@ -48,6 +48,7 @@ export interface LocodeRuntimeHostOptions {
   context?: ContextRuntimeOptions | undefined
   locodeContext?: LocodeAgentContext | undefined
   applicationName?: string | undefined
+  creditMultiplier?: number | undefined
   metadata?: Record<string, unknown> | undefined
   allowAllPermissions?: ((request: ToolPermissionRequest) => boolean) | undefined
 }
@@ -102,7 +103,7 @@ export async function createLocodeRuntimeHost(
           userName: options.locodeContext?.userName,
           sessionId: () => activeSessionId,
           cwd: options.workspace.cwd(),
-          creditMultiplier: 1,
+          creditMultiplier: options.creditMultiplier ?? 1,
         },
       }),
       workspace: options.workspace,

@@ -354,6 +354,10 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     let createdHost: LocodeRuntimeHost | undefined;
     const locodeContext = optionsRef.current.getLocodeContext?.();
     const projectName = optionsRef.current.getProjectName?.();
+    const selectedModelContext = modelContextForSelection(
+      modelOptions,
+      appliedRuntimeConfig.modelSelection,
+    );
     setHostStatus('loading');
     setHost(undefined);
     setPendingPermission(undefined);
@@ -374,6 +378,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       context: runtimeContextOptions(modelOptions, appliedRuntimeConfig.modelSelection),
       locodeContext,
       applicationName: locodeContext?.applicationName ?? projectName,
+      creditMultiplier: selectedModelContext?.creditMultiplier ?? 1,
       metadata: {
         ...locodeContext,
         projectName,

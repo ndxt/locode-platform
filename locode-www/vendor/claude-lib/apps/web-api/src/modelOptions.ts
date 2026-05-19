@@ -2,6 +2,7 @@ export interface ModelContextMetadata {
   contextWindowTokens?: number
   outputReserveTokens?: number
   autoCompactBufferTokens?: number
+  creditMultiplier?: number
 }
 
 export interface ModelProviderOption {
@@ -41,14 +42,15 @@ function resolveProviderOption(env: Record<string, string | undefined>, provider
   const prefix = providerPrefix(provider)
   const apiFormat = (clean(env[`${prefix}_API_FORMAT`]) ?? clean(env.MODEL_API_FORMAT))?.toLowerCase()
   const fallbackModel = apiFormat === 'anthropic' ? 'claude-sonnet-4-20250514' : 'gpt-4.1-mini'
-  const providerModels = unique([
+  const providerModels = uniqueModelEntries([
     clean(env[`${prefix}_BLOCK_MODEL`]),
     clean(env[`${prefix}_PLANNER_MODEL`]),
     clean(env[`${prefix}_MODEL`]),
     ...parseCsv(env[`${prefix}_MODELS`]),
     provider === 'openai' ? clean(env.OPENAI_MODEL) : undefined,
   ])
-  const models = providerModels.length > 0 ? providerModels : [fallbackModel]
+  const modelEntries = providerModels.length > 0 ? providerModels : [parseModelEntry(fallbackModel)]
+  const models = modelEntries.map(entry => entry.model)
   const providerContext = resolveProviderContext(env, prefix)
   const modelConfig = {
     ...parseContextConfig(env.MODEL_CONTEXT_CONFIG),
@@ -61,13 +63,34 @@ function resolveProviderOption(env: Record<string, string | undefined>, provider
     models,
     defaultModel: models[0],
     ...providerContext,
-    modelContexts: Object.fromEntries(models.map(model => [
-      model,
+    modelContexts: Object.fromEntries(modelEntries.map(entry => [
+      entry.model,
       {
         ...providerContext,
-        ...contextForModelConfig(modelConfig, provider, model),
+        creditMultiplier: entry.creditMultiplier,
+        ...contextForModelConfig(modelConfig, provider, entry.model),
       },
     ])),
+  }
+}
+
+export interface ModelEntry {
+  model: string
+  creditMultiplier: number
+}
+
+export function parseModelEntry(value: string): ModelEntry {
+  const trimmed = value.trim()
+  const at = trimmed.lastIndexOf('@')
+  if (at <= 0 || at === trimmed.length - 1) return { model: trimmed, creditMultiplier: 1 }
+  const multiplierText = trimmed.slice(at + 1)
+  const multiplier = Number(multiplierText)
+  if (!Number.isFinite(multiplier) || multiplier <= 0) {
+    return { model: trimmed, creditMultiplier: 1 }
+  }
+  return {
+    model: trimmed.slice(0, at),
+    creditMultiplier: multiplier,
   }
 }
 
@@ -85,7 +108,10 @@ function clean(value: string | undefined): string | undefined {
   return trimmed ? trimmed : undefined
 }
 
-function resolveProviderContext(env: Record<string, string | undefined>, prefix: string): Required<ModelContextMetadata> {
+function resolveProviderContext(
+  env: Record<string, string | undefined>,
+  prefix: string,
+): Required<Pick<ModelContextMetadata, 'contextWindowTokens' | 'outputReserveTokens' | 'autoCompactBufferTokens'>> {
   return {
     contextWindowTokens: positiveInteger(env[`${prefix}_CONTEXT_WINDOW_TOKENS`]) ??
       positiveInteger(env.MODEL_CONTEXT_WINDOW_TOKENS) ??
@@ -129,9 +155,11 @@ function normalizeContextMetadata(value: Record<string, unknown> | undefined): M
   const contextWindowTokens = numberValue(value?.contextWindowTokens)
   const outputReserveTokens = numberValue(value?.outputReserveTokens)
   const autoCompactBufferTokens = numberValue(value?.autoCompactBufferTokens)
+  const creditMultiplier = numberValue(value?.creditMultiplier)
   if (contextWindowTokens !== undefined) out.contextWindowTokens = contextWindowTokens
   if (outputReserveTokens !== undefined) out.outputReserveTokens = outputReserveTokens
   if (autoCompactBufferTokens !== undefined) out.autoCompactBufferTokens = autoCompactBufferTokens
+  if (creditMultiplier !== undefined) out.creditMultiplier = creditMultiplier
   return out
 }
 
@@ -149,6 +177,19 @@ function positiveInteger(value: string | undefined): number | undefined {
 
 function numberValue(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined
+}
+
+function uniqueModelEntries(values: Array<string | undefined>): ModelEntry[] {
+  const out: ModelEntry[] = []
+  const seen = new Set<string>()
+  for (const value of values) {
+    if (!value) continue
+    const entry = parseModelEntry(value)
+    if (!entry.model || seen.has(entry.model)) continue
+    seen.add(entry.model)
+    out.push(entry)
+  }
+  return out
 }
 
 function unique(values: Array<string | undefined>): string[] {

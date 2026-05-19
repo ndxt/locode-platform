@@ -2,6 +2,7 @@ export interface ModelContextMetadata {
   contextWindowTokens?: number
   outputReserveTokens?: number
   autoCompactBufferTokens?: number
+  creditMultiplier?: number
 }
 
 export interface ModelProviderOption {
@@ -61,6 +62,7 @@ export function modelContextForSelection(
     contextWindowTokens: provider.modelContexts?.[selection.model]?.contextWindowTokens ?? provider.contextWindowTokens,
     outputReserveTokens: provider.modelContexts?.[selection.model]?.outputReserveTokens ?? provider.outputReserveTokens,
     autoCompactBufferTokens: provider.modelContexts?.[selection.model]?.autoCompactBufferTokens ?? provider.autoCompactBufferTokens,
+    creditMultiplier: provider.modelContexts?.[selection.model]?.creditMultiplier,
   }
 }
 
@@ -115,9 +117,11 @@ function normalizeContextMetadata(input: Record<string, unknown> | undefined): M
   const contextWindowTokens = numberValue(input?.contextWindowTokens)
   const outputReserveTokens = numberValue(input?.outputReserveTokens)
   const autoCompactBufferTokens = numberValue(input?.autoCompactBufferTokens)
+  const creditMultiplier = numberValue(input?.creditMultiplier)
   if (contextWindowTokens !== undefined) out.contextWindowTokens = contextWindowTokens
   if (outputReserveTokens !== undefined) out.outputReserveTokens = outputReserveTokens
   if (autoCompactBufferTokens !== undefined) out.autoCompactBufferTokens = autoCompactBufferTokens
+  if (creditMultiplier !== undefined) out.creditMultiplier = creditMultiplier
   return out
 }
 
@@ -130,7 +134,8 @@ function normalizeModelContexts(value: unknown): Record<string, ModelContextMeta
     if (
       normalized.contextWindowTokens !== undefined ||
       normalized.outputReserveTokens !== undefined ||
-      normalized.autoCompactBufferTokens !== undefined
+      normalized.autoCompactBufferTokens !== undefined ||
+      normalized.creditMultiplier !== undefined
     ) {
       out[model] = normalized
     }

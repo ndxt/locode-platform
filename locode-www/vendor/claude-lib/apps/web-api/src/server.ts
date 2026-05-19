@@ -17,7 +17,7 @@ import {
   type ThinkingRuntimeOptions,
   type WebFetchResult,
 } from '@local/claude-code-agent-runtime/node'
-import { resolveModelOptions } from './modelOptions.js'
+import { parseModelEntry, resolveModelOptions } from './modelOptions.js'
 import {
   buildSessionTitleMessages,
   sanitizeGeneratedSessionTitle,
@@ -644,7 +644,14 @@ function resolveModelConfig(providerArg: string | undefined, modelArg: string | 
   const apiFormat = parseModelApiFormat(optionalEnv(`${prefix}_API_FORMAT`) ?? optionalEnv('MODEL_API_FORMAT'))
   const defaultModel = apiFormat === 'anthropic' ? 'claude-sonnet-4-20250514' : (optionalEnv('OPENAI_MODEL') ?? 'gpt-4.1-mini')
   const model =
-    modelArg ?? optionalEnv(`${prefix}_BLOCK_MODEL`) ?? optionalEnv(`${prefix}_PLANNER_MODEL`) ?? optionalEnv(`${prefix}_MODEL`) ?? firstCsvValue(process.env[`${prefix}_MODELS`]) ?? defaultModel
+    modelArg ??
+    parseModelEnvValue(
+      optionalEnv(`${prefix}_BLOCK_MODEL`) ??
+        optionalEnv(`${prefix}_PLANNER_MODEL`) ??
+        optionalEnv(`${prefix}_MODEL`) ??
+        firstCsvValue(process.env[`${prefix}_MODELS`]) ??
+        defaultModel,
+    )
   const baseURL = env(`${prefix}_BASE_URL`, apiFormat === 'anthropic' ? env('ANTHROPIC_BASE_URL', 'https://api.anthropic.com') : env('OPENAI_BASE_URL', 'https://api.openai.com/v1'))
   const apiKey = firstConfiguredEnv(apiFormat === 'anthropic' ? [`${prefix}_API_KEY`, 'ANTHROPIC_API_KEY'] : [`${prefix}_API_KEY`, 'OPENAI_API_KEY'])?.value
   const webSearch = resolveWebSearchConfig(prefix)
@@ -660,6 +667,10 @@ function resolveModelConfig(providerArg: string | undefined, modelArg: string | 
     webSearch,
     thinking,
   }
+}
+
+function parseModelEnvValue(value: string): string {
+  return parseModelEntry(value).model
 }
 
 function mergeThinkingConfig(configured: ThinkingRuntimeOptions | undefined, request: ThinkingRuntimeOptions | undefined): ThinkingRuntimeOptions | undefined {

@@ -40,7 +40,7 @@ describe('AI usage logs', () => {
           userName: '张三',
           sessionId: 'session_1',
           cwd: '/workspace',
-          creditMultiplier: 1,
+          creditMultiplier: 0.2,
         },
       })
 
@@ -68,8 +68,8 @@ describe('AI usage logs', () => {
         outputTokens: 4,
         inputCacheTokens: 3,
         totalTokens: 14,
-        creditMultiplier: 1,
-        credits: 14,
+        creditMultiplier: 0.2,
+        credits: 2.8000000000000003,
         stopReason: 'stop',
       })
       expect(record.firstTokenAt).toEqual(expect.any(String))

@@ -19,8 +19,8 @@ describe('web model options', () => {
       AI_PROVIDERS: 'centit,qwen',
       AI_PROVIDER: 'qwen',
       CENTIT_MODELS: 'centit-a, centit-b',
-      QWEN_BLOCK_MODEL: 'qwen-coder',
-      QWEN_MODELS: 'qwen-a,qwen-b',
+      QWEN_BLOCK_MODEL: 'qwen-coder@0.5',
+      QWEN_MODELS: 'qwen-a@0.2,qwen-b',
     })
 
     expect(options.defaultProvider).toBe('qwen')
@@ -42,6 +42,19 @@ describe('web model options', () => {
           contextWindowTokens: 256_000,
           outputReserveTokens: 20_000,
           autoCompactBufferTokens: 13_000,
+          creditMultiplier: 0.5,
+        },
+        'qwen-a': {
+          contextWindowTokens: 256_000,
+          outputReserveTokens: 20_000,
+          autoCompactBufferTokens: 13_000,
+          creditMultiplier: 0.2,
+        },
+        'qwen-b': {
+          contextWindowTokens: 256_000,
+          outputReserveTokens: 20_000,
+          autoCompactBufferTokens: 13_000,
+          creditMultiplier: 1,
         },
       },
     })
@@ -55,6 +68,19 @@ describe('web model options', () => {
       blockAt: 233_000,
       mode: 'compact',
     })
+  })
+
+  it('keeps invalid model multipliers as model names with default multiplier', () => {
+    const options = resolveModelOptions({
+      AI_PROVIDERS: 'qwen',
+      AI_PROVIDER: 'qwen',
+      QWEN_MODELS: 'qwen@preview,qwen-zero@0,qwen-pro',
+    })
+
+    expect(options.providers[0]?.models).toEqual(['qwen@preview', 'qwen-zero@0', 'qwen-pro'])
+    expect(options.providers[0]?.modelContexts?.['qwen@preview']?.creditMultiplier).toBe(1)
+    expect(options.providers[0]?.modelContexts?.['qwen-zero@0']?.creditMultiplier).toBe(1)
+    expect(options.providers[0]?.modelContexts?.['qwen-pro']?.creditMultiplier).toBe(1)
   })
 
   it('falls back to openai when provider env is absent', () => {
