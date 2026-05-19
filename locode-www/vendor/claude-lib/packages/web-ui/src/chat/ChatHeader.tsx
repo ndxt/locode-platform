@@ -1,11 +1,12 @@
-import { Bug, Eraser, Plus } from 'lucide-react'
-import type { ChatContextUsage, ChatSessionSummary } from './chatPanelTypes.js'
-import { ModelSelector } from './ModelSelector.js'
-import type { ModelOptions, ModelSelection } from './modelOptions.js'
-import { RuntimeControls } from './RuntimeControls.js'
-import { SessionHistoryMenu } from './SessionHistoryMenu.js'
-import { SessionTitleEditor } from './SessionTitleEditor.js'
-import type { ThinkingEffortOption } from '../protocol.js'
+import { Bug, Eraser, Plus } from 'lucide-react';
+import { useTranslation } from '@shenbi/i18n';
+import type { ChatContextUsage, ChatSessionSummary } from './chatPanelTypes.js';
+import { ModelSelector } from './ModelSelector.js';
+import type { ModelOptions, ModelSelection } from './modelOptions.js';
+import { RuntimeControls } from './RuntimeControls.js';
+import { SessionHistoryMenu } from './SessionHistoryMenu.js';
+import { SessionTitleEditor } from './SessionTitleEditor.js';
+import type { ThinkingEffortOption } from '../protocol.js';
 
 export function ChatHeader({
   hostStatus,
@@ -34,33 +35,34 @@ export function ChatHeader({
   onDeleteSession,
   onShowDebug,
 }: {
-  hostStatus: 'loading' | 'ready' | 'error'
-  rawEventCount: number
-  running: boolean
-  modelOptions: ModelOptions
-  modelSelection: ModelSelection
-  modelSelectorFocusToken: number
-  subagentsEnabled: boolean
-  thinkingEnabled: boolean
-  thinkingEffort: ThinkingEffortOption
-  contextUsage?: ChatContextUsage
-  canClearSessionHistory: boolean
-  currentSessionId?: string
-  currentSessionTitle: string
-  sessions: ChatSessionSummary[]
-  canManageSessions: boolean
-  onModelSelectionChange(selection: ModelSelection): void
-  onSubagentsEnabledChange(enabled: boolean): void
-  onThinkingEnabledChange(enabled: boolean): void
-  onThinkingEffortChange(effort: ThinkingEffortOption): void
-  onClearSessionHistory(): void
-  onNewSession(): void
-  onSelectSession(sessionId: string): void
-  onRenameSession(sessionId: string, title: string): void
-  onDeleteSession(sessionId: string): void
-  onShowDebug(): void
+  hostStatus: 'loading' | 'ready' | 'error';
+  rawEventCount: number;
+  running: boolean;
+  modelOptions: ModelOptions;
+  modelSelection: ModelSelection;
+  modelSelectorFocusToken: number;
+  subagentsEnabled: boolean;
+  thinkingEnabled: boolean;
+  thinkingEffort: ThinkingEffortOption;
+  contextUsage?: ChatContextUsage;
+  canClearSessionHistory: boolean;
+  currentSessionId?: string;
+  currentSessionTitle: string;
+  sessions: ChatSessionSummary[];
+  canManageSessions: boolean;
+  onModelSelectionChange(selection: ModelSelection): void;
+  onSubagentsEnabledChange(enabled: boolean): void;
+  onThinkingEnabledChange(enabled: boolean): void;
+  onThinkingEffortChange(effort: ThinkingEffortOption): void;
+  onClearSessionHistory(): void;
+  onNewSession(): void;
+  onSelectSession(sessionId: string): void;
+  onRenameSession(sessionId: string, title: string): void;
+  onDeleteSession(sessionId: string): void;
+  onShowDebug(): void;
 }) {
-  const controlsDisabled = running || hostStatus === 'loading'
+  const { t } = useTranslation('agentChat');
+  const controlsDisabled = running || hostStatus === 'loading';
   return (
     <div className="chat-header">
       <div className="chat-title-row">
@@ -75,7 +77,7 @@ export function ChatHeader({
             className="icon-button subtle-button"
             disabled={!canManageSessions}
             onClick={onNewSession}
-            title="New session"
+            title={t('header.newSession')}
           >
             <Plus size={16} />
           </button>
@@ -89,11 +91,15 @@ export function ChatHeader({
             className="icon-button subtle-button danger-icon-button"
             disabled={!canClearSessionHistory}
             onClick={onClearSessionHistory}
-            title="Clear current session history"
+            title={t('header.clearSessionHistory')}
           >
             <Eraser size={15} />
           </button>
-          <button className="icon-button subtle-button" onClick={onShowDebug} title="Show raw events">
+          <button
+            className="icon-button subtle-button"
+            onClick={onShowDebug}
+            title={t('header.showRawEvents')}
+          >
             <Bug size={16} />
           </button>
         </div>
@@ -120,5 +126,5 @@ export function ChatHeader({
         />
       </div>
     </div>
-  )
+  );
 }

@@ -1,4 +1,5 @@
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { useTranslation } from '@shenbi/i18n';
 
 export function SessionTitleEditor({
   currentSessionId,
@@ -6,65 +7,66 @@ export function SessionTitleEditor({
   canManageSessions,
   onRenameSession,
 }: {
-  currentSessionId?: string
-  currentSessionTitle: string
-  canManageSessions: boolean
-  onRenameSession(sessionId: string, title: string): void
+  currentSessionId?: string;
+  currentSessionTitle: string;
+  canManageSessions: boolean;
+  onRenameSession(sessionId: string, title: string): void;
 }) {
-  const [editingTitle, setEditingTitle] = useState(false)
-  const [titleDraft, setTitleDraft] = useState(currentSessionTitle)
-  const skipNextTitleCommitRef = useRef(false)
+  const { t } = useTranslation('agentChat');
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState(currentSessionTitle);
+  const skipNextTitleCommitRef = useRef(false);
 
   useEffect(() => {
-    if (!editingTitle) setTitleDraft(currentSessionTitle)
-  }, [currentSessionTitle, editingTitle])
+    if (!editingTitle) setTitleDraft(currentSessionTitle);
+  }, [currentSessionTitle, editingTitle]);
 
   function beginTitleEdit() {
-    if (!canManageSessions || !currentSessionId) return
-    setTitleDraft(currentSessionTitle)
-    setEditingTitle(true)
+    if (!canManageSessions || !currentSessionId) return;
+    setTitleDraft(currentSessionTitle);
+    setEditingTitle(true);
   }
 
   function commitTitleEdit() {
-    if (!editingTitle) return
+    if (!editingTitle) return;
     if (skipNextTitleCommitRef.current) {
-      skipNextTitleCommitRef.current = false
-      setTitleDraft(currentSessionTitle)
-      return
+      skipNextTitleCommitRef.current = false;
+      setTitleDraft(currentSessionTitle);
+      return;
     }
-    const nextTitle = titleDraft.trim()
-    setEditingTitle(false)
+    const nextTitle = titleDraft.trim();
+    setEditingTitle(false);
     if (!currentSessionId || nextTitle === currentSessionTitle) {
-      setTitleDraft(currentSessionTitle)
-      return
+      setTitleDraft(currentSessionTitle);
+      return;
     }
-    onRenameSession(currentSessionId, nextTitle)
+    onRenameSession(currentSessionId, nextTitle);
   }
 
   function cancelTitleEdit() {
-    skipNextTitleCommitRef.current = true
-    setTitleDraft(currentSessionTitle)
-    setEditingTitle(false)
+    skipNextTitleCommitRef.current = true;
+    setTitleDraft(currentSessionTitle);
+    setEditingTitle(false);
     window.setTimeout(() => {
-      skipNextTitleCommitRef.current = false
-    }, 0)
+      skipNextTitleCommitRef.current = false;
+    }, 0);
   }
 
   function handleTitleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === 'Enter') {
-      event.preventDefault()
-      commitTitleEdit()
+      event.preventDefault();
+      commitTitleEdit();
     }
     if (event.key === 'Escape') {
-      event.preventDefault()
-      cancelTitleEdit()
+      event.preventDefault();
+      cancelTitleEdit();
     }
   }
 
   function handleLabelKeyDown(event: KeyboardEvent<HTMLElement>) {
-    if (event.key !== 'Enter') return
-    event.preventDefault()
-    beginTitleEdit()
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    beginTitleEdit();
   }
 
   return (
@@ -73,15 +75,15 @@ export function SessionTitleEditor({
         <input
           value={titleDraft}
           autoFocus
-          aria-label="Session title"
-          onChange={event => setTitleDraft(event.target.value)}
+          aria-label={t('header.sessionTitle')}
+          onChange={(event) => setTitleDraft(event.target.value)}
           onBlur={commitTitleEdit}
           onKeyDown={handleTitleKeyDown}
         />
       ) : (
         <strong
           tabIndex={canManageSessions && currentSessionId ? 0 : undefined}
-          title={canManageSessions ? 'Double-click to rename session' : currentSessionTitle}
+          title={canManageSessions ? t('header.renameSessionHint') : currentSessionTitle}
           onDoubleClick={beginTitleEdit}
           onKeyDown={handleLabelKeyDown}
         >
@@ -89,5 +91,5 @@ export function SessionTitleEditor({
         </strong>
       )}
     </div>
-  )
+  );
 }

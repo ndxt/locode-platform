@@ -1,20 +1,21 @@
-import { useMemo } from 'react'
-import { ArrowDown, MessageSquare } from 'lucide-react'
-import type { PermissionDecision } from '@local/claude-code-agent-runtime/browser'
-import { TimelineItemView } from './TimelineItemView.js'
-import { RunningIndicator } from './TimelineStatusCards.js'
-import { ToolGroupCard } from './ToolCards.js'
+import { useMemo } from 'react';
+import { ArrowDown, MessageSquare } from 'lucide-react';
+import { useTranslation } from '@shenbi/i18n';
+import type { PermissionDecision } from '@local/claude-code-agent-runtime/browser';
+import { TimelineItemView } from './TimelineItemView.js';
+import { RunningIndicator } from './TimelineStatusCards.js';
+import { ToolGroupCard } from './ToolCards.js';
 import {
   buildTimelineAutoFollowSignature,
   buildTimelineBlocks,
   isEmptyTimelineItem,
-} from './timelineBlocks.js'
-import { useTailFollow } from './useTailFollow.js'
-import type { PermissionRequestEvent, TimelineItem } from './types.js'
+} from './timelineBlocks.js';
+import { useTailFollow } from './useTailFollow.js';
+import type { PermissionRequestEvent, TimelineItem } from './types.js';
 
-export { buildTimelineAutoFollowSignature } from './timelineBlocks.js'
-export { getNextTailFollowState, isNearBottom } from './tailFollow.js'
-export { formatResultSummary, getRunningElapsedMs } from './timelineRenderUtils.js'
+export { buildTimelineAutoFollowSignature } from './timelineBlocks.js';
+export { getNextTailFollowState, isNearBottom } from './tailFollow.js';
+export { formatResultSummary, getRunningElapsedMs } from './timelineRenderUtils.js';
 
 export function ChatTimeline({
   items,
@@ -25,30 +26,26 @@ export function ChatTimeline({
   onResolvePermission,
   onOpenFile,
 }: {
-  items: TimelineItem[]
-  running: boolean
-  runStartedAt?: number
-  runElapsedOffsetMs?: number
-  pendingPermission?: PermissionRequestEvent
-  onResolvePermission(decision: PermissionDecision, options?: { allowAll?: boolean }): void
-  onOpenFile(path: string): void
+  items: TimelineItem[];
+  running: boolean;
+  runStartedAt?: number;
+  runElapsedOffsetMs?: number;
+  pendingPermission?: PermissionRequestEvent;
+  onResolvePermission(decision: PermissionDecision, options?: { allowAll?: boolean }): void;
+  onOpenFile(path: string): void;
 }) {
-  const renderItems = useMemo(() => items.filter(item => !isEmptyTimelineItem(item)), [items])
-  const blocks = useMemo(() => buildTimelineBlocks(renderItems), [renderItems])
-  const working = running && !pendingPermission
+  const { t } = useTranslation('agentChat');
+  const renderItems = useMemo(() => items.filter((item) => !isEmptyTimelineItem(item)), [items]);
+  const blocks = useMemo(() => buildTimelineBlocks(renderItems), [renderItems]);
+  const working = running && !pendingPermission;
   const autoFollowSignature = useMemo(
     () => buildTimelineAutoFollowSignature(renderItems, working),
     [renderItems, working],
-  )
-  const rowCount = blocks.length + (working ? 1 : 0)
-  const {
-    scrollRef,
-    followingTail,
-    canScrollToBottom,
-    handleTimelineScroll,
-    scrollToBottom,
-  } = useTailFollow({ rowCount, autoFollowSignature })
-  const activePermissionRequestId = pendingPermission?.requestId
+  );
+  const rowCount = blocks.length + (working ? 1 : 0);
+  const { scrollRef, followingTail, canScrollToBottom, handleTimelineScroll, scrollToBottom } =
+    useTailFollow({ rowCount, autoFollowSignature });
+  const activePermissionRequestId = pendingPermission?.requestId;
 
   return (
     <div className="chat-timeline-shell">
@@ -56,32 +53,39 @@ export function ChatTimeline({
         {blocks.length === 0 && (
           <div className="empty-chat">
             <MessageSquare size={20} />
-            <span>Start a workspace conversation</span>
+            <span>{t('timeline.empty')}</span>
           </div>
         )}
         {rowCount > 0 && (
           <div className="chat-timeline-list">
-            {blocks.map(block => block.type === 'tool_group'
-              ? <ToolGroupCard key={block.id} items={block.items} />
-              : (
-                  <TimelineItemView
-                    key={block.item.id}
-                    item={block.item}
-                    permissionActive={block.item.type === 'permission' && activePermissionRequestId === block.item.requestId}
-                    onResolvePermission={onResolvePermission}
-                    onOpenFile={onOpenFile}
-                  />
-                ))}
-            {working && <RunningIndicator startedAt={runStartedAt} elapsedOffsetMs={runElapsedOffsetMs} />}
+            {blocks.map((block) =>
+              block.type === 'tool_group' ? (
+                <ToolGroupCard key={block.id} items={block.items} />
+              ) : (
+                <TimelineItemView
+                  key={block.item.id}
+                  item={block.item}
+                  permissionActive={
+                    block.item.type === 'permission' &&
+                    activePermissionRequestId === block.item.requestId
+                  }
+                  onResolvePermission={onResolvePermission}
+                  onOpenFile={onOpenFile}
+                />
+              ),
+            )}
+            {working && (
+              <RunningIndicator startedAt={runStartedAt} elapsedOffsetMs={runElapsedOffsetMs} />
+            )}
           </div>
         )}
       </div>
       {rowCount > 0 && canScrollToBottom && !followingTail && (
         <button className="scroll-to-bottom-button" type="button" onClick={scrollToBottom}>
           <ArrowDown size={15} />
-          <span>Scroll to bottom</span>
+          <span>{t('timeline.scrollToBottom')}</span>
         </button>
       )}
     </div>
-  )
+  );
 }

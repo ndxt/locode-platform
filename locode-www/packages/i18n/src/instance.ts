@@ -3,20 +3,24 @@ import { initReactI18next } from 'react-i18next';
 import type { LocaleNamespaceResources, SupportedLocale } from './types';
 import { DEFAULT_LOCALE } from './types';
 import zhCNCommon from '../locales/zh-CN/common.json';
+import zhCNAgentChat from '../locales/zh-CN/agentChat.json';
 import zhCNEditorUi from '../locales/zh-CN/editorUi.json';
 import zhCNPreview from '../locales/zh-CN/preview.json';
 import enUSCommon from '../locales/en-US/common.json';
+import enUSAgentChat from '../locales/en-US/agentChat.json';
 import enUSEditorUi from '../locales/en-US/editorUi.json';
 import enUSPreview from '../locales/en-US/preview.json';
 
 export const resources = {
   'zh-CN': {
     common: zhCNCommon,
+    agentChat: zhCNAgentChat,
     editorUi: zhCNEditorUi,
     preview: zhCNPreview,
   },
   'en-US': {
     common: enUSCommon,
+    agentChat: enUSAgentChat,
     editorUi: enUSEditorUi,
     preview: enUSPreview,
   },

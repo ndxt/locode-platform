@@ -1,6 +1,7 @@
-import type { ChatContextUsage } from './chatPanelTypes.js'
-import { ContextUsageRing } from './ContextUsageRing.js'
-import type { ThinkingEffortOption } from '../protocol.js'
+import { useTranslation } from '@shenbi/i18n';
+import type { ChatContextUsage } from './chatPanelTypes.js';
+import { ContextUsageRing } from './ContextUsageRing.js';
+import type { ThinkingEffortOption } from '../protocol.js';
 
 export function RuntimeControls({
   hostStatus,
@@ -14,25 +15,26 @@ export function RuntimeControls({
   onThinkingEnabledChange,
   onThinkingEffortChange,
 }: {
-  hostStatus: 'loading' | 'ready' | 'error'
-  rawEventCount: number
-  running: boolean
-  subagentsEnabled: boolean
-  thinkingEnabled: boolean
-  thinkingEffort: ThinkingEffortOption
-  contextUsage?: ChatContextUsage
-  onSubagentsEnabledChange(enabled: boolean): void
-  onThinkingEnabledChange(enabled: boolean): void
-  onThinkingEffortChange(effort: ThinkingEffortOption): void
+  hostStatus: 'loading' | 'ready' | 'error';
+  rawEventCount: number;
+  running: boolean;
+  subagentsEnabled: boolean;
+  thinkingEnabled: boolean;
+  thinkingEffort: ThinkingEffortOption;
+  contextUsage?: ChatContextUsage;
+  onSubagentsEnabledChange(enabled: boolean): void;
+  onThinkingEnabledChange(enabled: boolean): void;
+  onThinkingEffortChange(effort: ThinkingEffortOption): void;
 }) {
-  const disabled = running || hostStatus === 'loading'
+  const { t } = useTranslation('agentChat');
+  const disabled = running || hostStatus === 'loading';
   return (
     <div className="chat-runtime-controls">
       <SwitchButton
-        label="Subagents"
+        label={t('runtime.subagents')}
         enabled={subagentsEnabled}
         disabled={disabled}
-        title="Allow subagents"
+        title={t('runtime.allowSubagents')}
         onToggle={() => onSubagentsEnabledChange(!subagentsEnabled)}
       />
       <ThinkingEffortControl
@@ -41,36 +43,41 @@ export function RuntimeControls({
         onChange={onThinkingEffortChange}
       />
       <SwitchButton
-        label="Think"
+        label={t('runtime.think')}
         enabled={thinkingEnabled}
         disabled={disabled}
-        title="Use provider-native thinking"
+        title={t('runtime.useThinking')}
         onToggle={() => onThinkingEnabledChange(!thinkingEnabled)}
       />
-      <span className="chat-event-count">{hostStatus === 'ready' ? `${rawEventCount} events` : hostStatus}</span>
+      <span className="chat-event-count">
+        {hostStatus === 'ready'
+          ? t('runtime.events', { count: rawEventCount })
+          : t(`runtime.hostStatus.${hostStatus}`)}
+      </span>
       <ContextUsageRing usage={contextUsage} />
     </div>
-  )
+  );
 }
 
-const THINKING_EFFORT_OPTIONS: Array<{ value: ThinkingEffortOption; label: string }> = [
-  { value: 'high', label: '高' },
-  { value: 'medium', label: '中' },
-  { value: 'low', label: '低' },
-]
+const THINKING_EFFORT_OPTIONS: Array<{ value: ThinkingEffortOption }> = [
+  { value: 'high' },
+  { value: 'medium' },
+  { value: 'low' },
+];
 
 function ThinkingEffortControl({
   value,
   disabled,
   onChange,
 }: {
-  value: ThinkingEffortOption
-  disabled: boolean
-  onChange(value: ThinkingEffortOption): void
+  value: ThinkingEffortOption;
+  disabled: boolean;
+  onChange(value: ThinkingEffortOption): void;
 }) {
+  const { t } = useTranslation('agentChat');
   return (
-    <div className="thinking-effort-control" role="group" aria-label="Thinking effort">
-      {THINKING_EFFORT_OPTIONS.map(option => (
+    <div className="thinking-effort-control" role="group" aria-label={t('runtime.thinkingEffort')}>
+      {THINKING_EFFORT_OPTIONS.map((option) => (
         <button
           key={option.value}
           type="button"
@@ -78,13 +85,15 @@ function ThinkingEffortControl({
           aria-pressed={option.value === value}
           disabled={disabled}
           onClick={() => onChange(option.value)}
-          title={`Thinking effort: ${option.value}`}
+          title={t('runtime.thinkingEffortTitle', {
+            label: t(`runtime.effort.${option.value}`),
+          })}
         >
-          {option.label}
+          {t(`runtime.effort.${option.value}`)}
         </button>
       ))}
     </div>
-  )
+  );
 }
 
 function SwitchButton({
@@ -94,11 +103,11 @@ function SwitchButton({
   title,
   onToggle,
 }: {
-  label: string
-  enabled: boolean
-  disabled: boolean
-  title: string
-  onToggle(): void
+  label: string;
+  enabled: boolean;
+  disabled: boolean;
+  title: string;
+  onToggle(): void;
 }) {
   return (
     <button
@@ -113,5 +122,5 @@ function SwitchButton({
       <span>{label}</span>
       <i aria-hidden="true" />
     </button>
-  )
+  );
 }

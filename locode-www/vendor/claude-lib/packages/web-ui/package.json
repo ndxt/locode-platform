@@ -19,6 +19,7 @@
     "@codemirror/lang-javascript": "^6.2.5",
     "@codemirror/lang-markdown": "^6.5.0",
     "@codemirror/state": "^6.6.0",
+    "@shenbi/i18n": "workspace:*",
     "@tanstack/react-virtual": "^3.13.13",
     "codemirror": "^6.0.2",
     "lucide-react": "^1.14.0",

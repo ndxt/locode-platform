@@ -1,6 +1,7 @@
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
-import { Check, ChevronDown } from 'lucide-react'
-import type { ModelOptions, ModelSelection } from './modelOptions.js'
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
+import { Check, ChevronDown } from 'lucide-react';
+import { useTranslation } from '@shenbi/i18n';
+import type { ModelOptions, ModelSelection } from './modelOptions.js';
 
 export function ModelSelector({
   options,
@@ -9,61 +10,63 @@ export function ModelSelector({
   disabled,
   onApply,
 }: {
-  options: ModelOptions
-  selection: ModelSelection
-  focusToken: number
-  disabled: boolean
-  onApply(selection: ModelSelection): void
+  options: ModelOptions;
+  selection: ModelSelection;
+  focusToken: number;
+  disabled: boolean;
+  onApply(selection: ModelSelection): void;
 }) {
-  const rootRef = useRef<HTMLDivElement | null>(null)
-  const triggerRef = useRef<HTMLButtonElement | null>(null)
-  const menuId = useId()
-  const [open, setOpen] = useState(false)
-  const value = modelSelectionKey(selection)
-  const label = `${selection.provider}/${selection.model}`
-  const hasCurrentOption = options.providers.some(provider =>
-    provider.provider === selection.provider && provider.models.includes(selection.model),
-  )
+  const { t } = useTranslation('agentChat');
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuId = useId();
+  const [open, setOpen] = useState(false);
+  const value = modelSelectionKey(selection);
+  const label = `${selection.provider}/${selection.model}`;
+  const hasCurrentOption = options.providers.some(
+    (provider) =>
+      provider.provider === selection.provider && provider.models.includes(selection.model),
+  );
 
   useEffect(() => {
-    if (focusToken > 0 && !disabled) triggerRef.current?.focus()
-  }, [disabled, focusToken])
+    if (focusToken > 0 && !disabled) triggerRef.current?.focus();
+  }, [disabled, focusToken]);
 
   useEffect(() => {
-    if (!open) return
+    if (!open) return;
 
     function handlePointerDown(event: MouseEvent) {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
     }
 
     function handleKeyDown(event: globalThis.KeyboardEvent) {
-      if (event.key !== 'Escape') return
-      setOpen(false)
-      triggerRef.current?.focus()
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      triggerRef.current?.focus();
     }
 
-    document.addEventListener('pointerdown', handlePointerDown)
-    document.addEventListener('keydown', handleKeyDown)
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.removeEventListener('pointerdown', handlePointerDown)
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [open])
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open]);
 
   useEffect(() => {
-    if (disabled) setOpen(false)
-  }, [disabled])
+    if (disabled) setOpen(false);
+  }, [disabled]);
 
   function openWithKeyboard(event: KeyboardEvent<HTMLButtonElement>) {
-    if (!['Enter', ' ', 'ArrowDown'].includes(event.key)) return
-    event.preventDefault()
-    if (!disabled) setOpen(true)
+    if (!['Enter', ' ', 'ArrowDown'].includes(event.key)) return;
+    event.preventDefault();
+    if (!disabled) setOpen(true);
   }
 
   function applySelection(nextSelection: ModelSelection) {
-    onApply(nextSelection)
-    setOpen(false)
-    triggerRef.current?.focus()
+    onApply(nextSelection);
+    setOpen(false);
+    triggerRef.current?.focus();
   }
 
   return (
@@ -76,25 +79,30 @@ export function ModelSelector({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        onClick={() => setOpen(current => !current)}
+        onClick={() => setOpen((current) => !current)}
         onKeyDown={openWithKeyboard}
-        title="Model"
+        title={t('model.label')}
       >
         <span>{label}</span>
         <ChevronDown size={14} aria-hidden="true" />
       </button>
       {open && (
-        <div className="model-selector-menu" id={menuId} role="listbox" aria-label="Model">
+        <div
+          className="model-selector-menu"
+          id={menuId}
+          role="listbox"
+          aria-label={t('model.label')}
+        >
           {!hasCurrentOption && (
             <ModelSelectorGroup
-              label="Current"
+              label={t('model.current')}
               selection={selection}
               selectedValue={value}
               models={[selection.model]}
               onApply={applySelection}
             />
           )}
-          {options.providers.map(provider => (
+          {options.providers.map((provider) => (
             <ModelSelectorGroup
               key={provider.provider}
               label={provider.provider}
@@ -107,7 +115,7 @@ export function ModelSelector({
         </div>
       )}
     </div>
-  )
+  );
 }
 
 function ModelSelectorGroup({
@@ -117,19 +125,19 @@ function ModelSelectorGroup({
   models,
   onApply,
 }: {
-  label: string
-  selection: ModelSelection
-  selectedValue: string
-  models: string[]
-  onApply(selection: ModelSelection): void
+  label: string;
+  selection: ModelSelection;
+  selectedValue: string;
+  models: string[];
+  onApply(selection: ModelSelection): void;
 }) {
   return (
     <div className="model-selector-group">
       <div className="model-selector-group-label">{label}</div>
-      {models.map(model => {
-        const optionSelection = { provider: selection.provider, model }
-        const optionValue = modelSelectionKey(optionSelection)
-        const selected = optionValue === selectedValue
+      {models.map((model) => {
+        const optionSelection = { provider: selection.provider, model };
+        const optionValue = modelSelectionKey(optionSelection);
+        const selected = optionValue === selectedValue;
         return (
           <button
             key={optionValue}
@@ -142,12 +150,12 @@ function ModelSelectorGroup({
             <span>{model}</span>
             {selected && <Check size={14} aria-hidden="true" />}
           </button>
-        )
+        );
       })}
     </div>
-  )
+  );
 }
 
 function modelSelectionKey(selection: ModelSelection): string {
-  return `${selection.provider}\u0000${selection.model}`
+  return `${selection.provider}\u0000${selection.model}`;
 }
