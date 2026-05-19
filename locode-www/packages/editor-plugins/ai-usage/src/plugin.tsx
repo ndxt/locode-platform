@@ -27,7 +27,6 @@ export function createAiUsagePlugin(options: CreateAiUsagePluginOptions): Editor
           icon: BarChart3,
           section: 'main',
           target: { type: 'panel', panelId },
-          closeAuxiliaryOnSelect: true,
         },
       ],
       primaryPanels: [
@@ -44,14 +43,18 @@ export function createAiUsagePlugin(options: CreateAiUsagePluginOptions): Editor
           label: '请求统计',
           icon: BarChart3,
           order: 10,
-          render: () => <AiUsageStatsView store={store} />,
+          render: (context) => (
+            <AiUsageStatsView context={context} panelId={panelId} store={store} />
+          ),
         },
         {
           id: AI_USAGE_DETAILS_VIEW_ID,
           label: '请求明细',
           icon: Table2,
           order: 20,
-          render: () => <AiUsageDetailsView store={store} />,
+          render: (context) => (
+            <AiUsageDetailsView context={context} panelId={panelId} store={store} />
+          ),
         },
       ],
     },

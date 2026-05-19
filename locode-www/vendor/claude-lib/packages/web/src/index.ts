@@ -13,6 +13,8 @@ export {
 } from './database.js'
 
 export {
+  calculateAiRequestCredits,
+  deleteAiRequestLogs,
   listAiRequestLogs,
   normalizeModelUsage,
   summarizeAiUsage,

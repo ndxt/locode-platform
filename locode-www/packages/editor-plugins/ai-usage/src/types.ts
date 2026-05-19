@@ -22,6 +22,7 @@ export interface AiUsageLogRecord {
 
 export interface AiUsageDataSource {
   listLogs(): Promise<AiUsageLogRecord[]>;
+  deleteLogs?(ids: string[]): Promise<void>;
 }
 
 export interface CreateAiUsagePluginOptions {

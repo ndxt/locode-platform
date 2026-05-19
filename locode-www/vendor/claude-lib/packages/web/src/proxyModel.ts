@@ -1,5 +1,5 @@
 import type { ModelAdapter } from '@local/claude-code-agent-runtime/browser'
-import { normalizeModelUsage } from './aiUsage.js'
+import { calculateAiRequestCredits, normalizeModelUsage } from './aiUsage.js'
 import type { ClaudeWebDatabase, WebAiRequestLogRecord, WebAiRequestStatus } from './database.js'
 
 type ModelRequest = Parameters<ModelAdapter['stream']>[0]
@@ -180,7 +180,7 @@ function createPendingUsageLog(options: ProxyModelAdapterOptions, request: Model
         inputCacheTokens: normalized.inputCacheTokens,
         totalTokens: normalized.totalTokens,
         creditMultiplier: multiplier,
-        credits: normalized.totalTokens * multiplier,
+        credits: calculateAiRequestCredits(normalized, multiplier),
         stopReason,
       }
       void usageLog.db.aiRequestLogs.put(record).catch(writeError => {

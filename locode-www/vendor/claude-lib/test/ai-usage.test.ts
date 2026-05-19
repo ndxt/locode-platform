@@ -69,7 +69,7 @@ describe('AI usage logs', () => {
         inputCacheTokens: 3,
         totalTokens: 14,
         creditMultiplier: 0.2,
-        credits: 2.8000000000000003,
+        credits: 1,
         stopReason: 'stop',
       })
       expect(record.firstTokenAt).toEqual(expect.any(String))
@@ -233,7 +233,7 @@ describe('AI usage logs', () => {
           outputTokens: 5,
           inputCacheTokens: 2,
           totalTokens: 22,
-          credits: 22,
+          credits: 2,
           durationMs: 140,
           avgDurationMs: 70,
           avgFirstTokenLatencyMs: 20,

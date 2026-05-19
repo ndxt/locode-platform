@@ -240,6 +240,9 @@ describe('preview-plugin-registry', () => {
       'shenbi.plugin.gitlab-sync',
     ]);
     const aiUsageManifest = manifests.find((manifest) => manifest.id === 'shenbi.plugin.ai-usage');
+    expect(
+      aiUsageManifest?.contributes?.activityBarItems?.[0]?.closeAuxiliaryOnSelect,
+    ).toBeUndefined();
     expect(aiUsageManifest?.contributes?.workbenchViews?.map((view) => view.id)).toEqual([
       'ai-usage.stats',
       'ai-usage.details',

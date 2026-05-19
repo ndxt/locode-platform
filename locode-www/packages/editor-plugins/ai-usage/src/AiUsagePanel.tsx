@@ -1,10 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BarChart3, Download, FileText, RefreshCw, Table2 } from 'lucide-react';
-import { getPluginCommandAccess, type SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
+import { BarChart3, Download, FileText, RefreshCw, Table2, Trash2 } from 'lucide-react';
+import {
+  getPluginCommandAccess,
+  type PluginContext,
+  type SidebarTabRenderContext,
+} from '@shenbi/editor-plugin-api';
 import {
   aiRequestLogsToCsv,
   buildAiUsageDashboard,
   buildAiUsageFilterOptions,
+  calculateAiUsageCredits,
   filterAiRequestLogs,
   formatCredits,
   formatDateTime,
@@ -103,8 +108,8 @@ export function AiUsageSidebarPanel({
       return;
     }
     openedDefaultRef.current = true;
-    openView(AI_USAGE_STATS_VIEW_ID);
-  }, [commandAccess, openView]);
+    openView(activeViewId);
+  }, [activeViewId, commandAccess, openView]);
 
   return (
     <div className="ai-usage-sidebar">
@@ -268,17 +273,20 @@ export function AiUsageSidebarPanel({
 
 export interface AiUsageWorkbenchViewProps {
   store: AiUsageStore;
+  context: PluginContext;
+  panelId: string;
 }
 
-export function AiUsageStatsView({ store }: AiUsageWorkbenchViewProps): React.ReactElement {
+export function AiUsageStatsView({
+  store,
+  context,
+  panelId,
+}: AiUsageWorkbenchViewProps): React.ReactElement {
   const snapshot = useAiUsageStore(store);
   const filteredRecords = useFilteredRecords(snapshot);
   const dashboard = useMemo(() => buildAiUsageDashboard(filteredRecords), [filteredRecords]);
 
-  useEffect(() => {
-    store.setActiveView(AI_USAGE_STATS_VIEW_ID);
-    void store.loadRecords();
-  }, [store]);
+  useWorkbenchViewActivation(store, context, panelId, AI_USAGE_STATS_VIEW_ID);
 
   return (
     <AiUsagePageFrame
@@ -293,7 +301,11 @@ export function AiUsageStatsView({ store }: AiUsageWorkbenchViewProps): React.Re
   );
 }
 
-export function AiUsageDetailsView({ store }: AiUsageWorkbenchViewProps): React.ReactElement {
+export function AiUsageDetailsView({
+  store,
+  context,
+  panelId,
+}: AiUsageWorkbenchViewProps): React.ReactElement {
   const snapshot = useAiUsageStore(store);
   const filteredRecords = useFilteredRecords(snapshot);
   const details = useMemo(() => sortAiRequestDetails(filteredRecords), [filteredRecords]);
@@ -302,10 +314,7 @@ export function AiUsageDetailsView({ store }: AiUsageWorkbenchViewProps): React.
   const safePage = Math.min(page, totalPages);
   const pageRows = details.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
-  useEffect(() => {
-    store.setActiveView(AI_USAGE_DETAILS_VIEW_ID);
-    void store.loadRecords();
-  }, [store]);
+  useWorkbenchViewActivation(store, context, panelId, AI_USAGE_DETAILS_VIEW_ID);
 
   useEffect(() => {
     setPage(1);
@@ -335,6 +344,20 @@ function useFilteredRecords(snapshot: AiUsageStoreSnapshot): AiUsageLogRecord[] 
     () => filterAiRequestLogs(snapshot.records, snapshot.filters),
     [snapshot.records, snapshot.filters],
   );
+}
+
+function useWorkbenchViewActivation(
+  store: AiUsageStore,
+  context: PluginContext,
+  panelId: string,
+  viewId: AiUsageViewId,
+) {
+  const commandAccess = useMemo(() => getPluginCommandAccess(context), [context]);
+  useEffect(() => {
+    store.setActiveView(viewId);
+    void store.loadRecords();
+    void commandAccess?.execute('workbench.openPrimaryPanel', { panelId });
+  }, [commandAccess, panelId, store, viewId]);
 }
 
 function FilterSection({
@@ -381,6 +404,22 @@ function AiUsagePageFrame({
     link.remove();
     URL.revokeObjectURL(url);
   };
+  const handleDeleteLogs = () => {
+    const ids = filteredRecords.map((record) => record.id);
+    if (ids.length === 0) {
+      return;
+    }
+    const ok = window.confirm(`确定删除当前筛选的 ${ids.length} 条 AI 请求日志？此操作不可恢复。`);
+    if (!ok) {
+      return;
+    }
+    void store.deleteLogs(ids);
+  };
+  const deleteDisabled =
+    filteredRecords.length === 0 ||
+    snapshot.loading ||
+    snapshot.deleting ||
+    !snapshot.canDeleteLogs;
 
   return (
     <div className="ai-usage-page">
@@ -403,6 +442,16 @@ function AiUsagePageFrame({
             <Download size={14} />
             导出
           </button>
+          <button
+            type="button"
+            className="is-danger"
+            onClick={handleDeleteLogs}
+            disabled={deleteDisabled}
+            title={snapshot.canDeleteLogs ? '删除当前筛选日志' : '当前数据源不支持删除日志'}
+          >
+            <Trash2 size={14} />
+            删除日志
+          </button>
           <span>{snapshot.updatedAt ? `数据更新时间：${snapshot.updatedAt}` : '暂无更新时间'}</span>
         </div>
       </header>
@@ -410,6 +459,9 @@ function AiUsagePageFrame({
       {snapshot.error ? <div className="ai-usage-page__error">{snapshot.error}</div> : null}
       {snapshot.loading ? (
         <div className="ai-usage-page__loading">正在读取 AI 使用日志...</div>
+      ) : null}
+      {snapshot.deleting ? (
+        <div className="ai-usage-page__loading">正在删除 AI 使用日志...</div>
       ) : null}
       {children}
     </div>
@@ -429,7 +481,7 @@ function StatsContent({
         <MetricCard title="总输入 Tokens" value={formatNumber(totals.inputTokens)} />
         <MetricCard title="总输出 Tokens" value={formatNumber(totals.outputTokens)} />
         <MetricCard title="总 In-Cache Tokens" value={formatNumber(totals.inputCacheTokens)} />
-        <MetricCard title="总 Credits" value={formatCredits(totals.credits)} suffix="1x" />
+        <MetricCard title="总 Credits" value={formatCredits(totals.credits)} />
         <MetricCard title="成功率" value={formatPercent(totals.successRate)} />
       </div>
       <div className="ai-usage-page__charts">
@@ -536,24 +588,40 @@ function TrendChart({
     ...points.flatMap((point) => [point.requestCount, point.inputTokens, point.outputTokens]),
   );
   return (
-    <div className="ai-usage-page__trend">
-      {points.map((point) => (
-        <div key={point.date} className="ai-usage-page__trend-day" title={point.date}>
-          <span
-            className="is-requests"
-            style={{ height: `${Math.max(4, (point.requestCount / maxValue) * 100)}%` }}
-          />
-          <span
-            className="is-input"
-            style={{ height: `${Math.max(4, (point.inputTokens / maxValue) * 100)}%` }}
-          />
-          <span
-            className="is-output"
-            style={{ height: `${Math.max(4, (point.outputTokens / maxValue) * 100)}%` }}
-          />
-          <small>{point.date.slice(5)}</small>
-        </div>
-      ))}
+    <div className="ai-usage-page__trend-wrap">
+      <div className="ai-usage-page__trend-legend" aria-label="趋势图图例">
+        <span>
+          <i className="is-requests" />
+          请求数
+        </span>
+        <span>
+          <i className="is-input" />
+          输入 Tokens
+        </span>
+        <span>
+          <i className="is-output" />
+          输出 Tokens
+        </span>
+      </div>
+      <div className="ai-usage-page__trend">
+        {points.map((point) => (
+          <div key={point.date} className="ai-usage-page__trend-day" title={point.date}>
+            <span
+              className="is-requests"
+              style={{ height: `${Math.max(4, (point.requestCount / maxValue) * 100)}%` }}
+            />
+            <span
+              className="is-input"
+              style={{ height: `${Math.max(4, (point.inputTokens / maxValue) * 100)}%` }}
+            />
+            <span
+              className="is-output"
+              style={{ height: `${Math.max(4, (point.outputTokens / maxValue) * 100)}%` }}
+            />
+            <small>{point.date.slice(5)}</small>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -598,7 +666,7 @@ function DetailsContent({
               <th>生成时间(s)</th>
               <th>状态</th>
               <th>倍率</th>
-              <th>Credits (1x)</th>
+              <th>Credits</th>
             </tr>
           </thead>
           <tbody>
@@ -635,7 +703,7 @@ function DetailsContent({
                     </span>
                   </td>
                   <td>{formatMultiplier(row.creditMultiplier)}x</td>
-                  <td>{formatCredits(row.credits)}</td>
+                  <td>{formatCredits(calculateAiUsageCredits(row))}</td>
                 </tr>
               ))
             )}

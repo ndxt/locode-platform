@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createAiUsagePlugin } from './plugin';
 import {
   AI_USAGE_DETAILS_VIEW_ID,
@@ -27,9 +27,9 @@ describe('editor-plugin-ai-usage', () => {
         label: 'AI 使用统计',
         order: 60,
         target: { type: 'panel', panelId: 'ai-usage' },
-        closeAuxiliaryOnSelect: true,
       }),
     ]);
+    expect(plugin.contributes?.activityBarItems?.[0]?.closeAuxiliaryOnSelect).toBeUndefined();
     expect(plugin.contributes?.primaryPanels).toEqual([
       expect.objectContaining({
         id: 'ai-usage',
@@ -69,6 +69,33 @@ describe('editor-plugin-ai-usage', () => {
       loaded: true,
       activeViewId: AI_USAGE_DETAILS_VIEW_ID,
       filters: expect.objectContaining({ provider: 'openai' }),
+    });
+  });
+
+  it('deletes usage logs through the optional data source API and reloads records', async () => {
+    let records = [
+      logRecord({ id: 'delete-a', provider: 'openai', model: 'gpt-a' }),
+      logRecord({ id: 'delete-b', provider: 'openai', model: 'gpt-b' }),
+      logRecord({ id: 'keep', provider: 'deepseek', model: 'deepseek-a' }),
+    ];
+    const deleteLogs = vi.fn(async (ids: string[]) => {
+      const selected = new Set(ids);
+      records = records.filter((record) => !selected.has(record.id));
+    });
+    const store = createAiUsageStore({
+      listLogs: async () => records,
+      deleteLogs,
+    });
+
+    await store.loadRecords();
+    await store.deleteLogs(['delete-a', 'delete-b', 'delete-a']);
+
+    expect(deleteLogs).toHaveBeenCalledTimes(1);
+    expect(deleteLogs).toHaveBeenCalledWith(['delete-a', 'delete-b']);
+    expect(store.getSnapshot()).toMatchObject({
+      deleting: false,
+      canDeleteLogs: true,
+      records: [expect.objectContaining({ id: 'keep' })],
     });
   });
 
@@ -153,7 +180,7 @@ describe('editor-plugin-ai-usage', () => {
       outputTokens: 5,
       inputCacheTokens: 2,
       totalTokens: 22,
-      credits: 10,
+      credits: 2,
       avgDurationMs: 750,
       avgFirstTokenLatencyMs: 250,
       successRate: 0.5,

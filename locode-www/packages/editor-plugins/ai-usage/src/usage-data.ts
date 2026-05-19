@@ -173,6 +173,7 @@ export function buildAiUsageDashboard(records: readonly AiUsageLogRecord[]): AiU
   const trendMap = new Map<string, AiUsageTrendPoint>();
 
   for (const record of records) {
+    const credits = calculateAiUsageCredits(record);
     totals.requestCount += 1;
     if (record.status === 'success') totals.successCount += 1;
     if (record.status === 'error') totals.errorCount += 1;
@@ -181,7 +182,7 @@ export function buildAiUsageDashboard(records: readonly AiUsageLogRecord[]): AiU
     totals.outputTokens += record.outputTokens;
     totals.inputCacheTokens += record.inputCacheTokens;
     totals.totalTokens += record.totalTokens;
-    totals.credits += record.credits;
+    totals.credits += credits;
     totals.durationMs += record.durationMs;
     if (record.firstTokenLatencyMs !== undefined) {
       firstTokenLatencies.push(record.firstTokenLatencyMs);
@@ -202,7 +203,7 @@ export function buildAiUsageDashboard(records: readonly AiUsageLogRecord[]): AiU
     slice.inputTokens += record.inputTokens;
     slice.outputTokens += record.outputTokens;
     slice.inputCacheTokens += record.inputCacheTokens;
-    slice.credits += record.credits;
+    slice.credits += credits;
     modelMap.set(modelKey, slice);
 
     const trendKey = dateKey(record.startedAt);
@@ -217,7 +218,7 @@ export function buildAiUsageDashboard(records: readonly AiUsageLogRecord[]): AiU
       trend.requestCount += 1;
       trend.inputTokens += record.inputTokens;
       trend.outputTokens += record.outputTokens;
-      trend.credits += record.credits;
+      trend.credits += credits;
       trendMap.set(trendKey, trend);
     }
   }
@@ -276,7 +277,7 @@ export function aiRequestLogsToCsv(records: readonly AiUsageLogRecord[]): string
         : secondsValue(Math.max(0, record.durationMs - record.firstTokenLatencyMs)),
       statusText(record.status),
       `${formatMultiplier(record.creditMultiplier)}x`,
-      formatCredits(record.credits),
+      formatCredits(calculateAiUsageCredits(record)),
     ]),
   ];
 
@@ -304,9 +305,23 @@ export function formatNumber(value: number): string {
 
 export function formatCredits(value: number): string {
   return new Intl.NumberFormat('zh-CN', {
-    maximumFractionDigits: 4,
-    minimumFractionDigits: value > 0 && value < 1 ? 4 : 0,
+    maximumFractionDigits: 0,
   }).format(value);
+}
+
+export function calculateAiUsageCredits(
+  record: Pick<
+    AiUsageLogRecord,
+    'inputTokens' | 'inputCacheTokens' | 'outputTokens' | 'creditMultiplier'
+  >,
+): number {
+  const multiplier =
+    Number.isFinite(record.creditMultiplier) && record.creditMultiplier > 0
+      ? record.creditMultiplier
+      : 1;
+  const credits =
+    record.inputTokens / 5000 + record.inputCacheTokens / 50000 + record.outputTokens / 1000;
+  return Math.ceil(credits * multiplier);
 }
 
 export function formatPercent(value: number): string {

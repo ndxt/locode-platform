@@ -249,6 +249,15 @@
   background: #ffffff;
 }
 
+.ai-usage-page__header-actions button.is-danger {
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+
+.ai-usage-page__header-actions button.is-danger:not(:disabled):hover {
+  background: #fef2f2;
+}
+
 .ai-usage-page__error,
 .ai-usage-page__loading {
   margin-bottom: 12px;
@@ -379,11 +388,40 @@
   white-space: nowrap;
 }
 
+.ai-usage-page__trend-wrap {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ai-usage-page__trend-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+  padding: 4px 8px 8px;
+  color: #475569;
+  font-size: 12px;
+}
+
+.ai-usage-page__trend-legend span {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.ai-usage-page__trend-legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+}
+
 .ai-usage-page__trend {
   display: flex;
   align-items: flex-end;
   gap: 10px;
-  height: 230px;
+  height: 208px;
   padding: 12px 8px 0;
   border-left: 1px solid #e5e7eb;
   border-bottom: 1px solid #e5e7eb;
@@ -408,11 +446,23 @@
   background: #2f7bf6;
 }
 
+.ai-usage-page__trend-legend .is-requests {
+  background: #2f7bf6;
+}
+
 .ai-usage-page__trend-day .is-input {
   background: #31b77a;
 }
 
+.ai-usage-page__trend-legend .is-input {
+  background: #31b77a;
+}
+
 .ai-usage-page__trend-day .is-output {
+  background: #f5a524;
+}
+
+.ai-usage-page__trend-legend .is-output {
   background: #f5a524;
 }
 

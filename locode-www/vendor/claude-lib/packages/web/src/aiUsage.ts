@@ -72,6 +72,18 @@ export function normalizeModelUsage(usage: unknown): NormalizedModelUsage {
   }
 }
 
+export function calculateAiRequestCredits(
+  usage: Pick<NormalizedModelUsage, 'inputTokens' | 'inputCacheTokens' | 'outputTokens'>,
+  multiplier = 1,
+): number {
+  const normalizedMultiplier = numberValue(multiplier) ?? 1
+  const credits =
+    usage.inputTokens / 5000 +
+    usage.inputCacheTokens / 50000 +
+    usage.outputTokens / 1000
+  return Math.ceil(credits * normalizedMultiplier)
+}
+
 export async function listAiRequestLogs(
   db: ClaudeWebDatabase,
   range: AiUsageRange = {},
@@ -81,6 +93,15 @@ export async function listAiRequestLogs(
   return records
     .filter(record => inRange(record.startedAt, bounds))
     .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt))
+}
+
+export async function deleteAiRequestLogs(
+  db: ClaudeWebDatabase,
+  ids: readonly string[],
+): Promise<void> {
+  const uniqueIds = [...new Set(ids)].filter(Boolean)
+  if (uniqueIds.length === 0) return
+  await db.aiRequestLogs.bulkDelete(uniqueIds)
 }
 
 export async function summarizeAiUsage(
@@ -125,7 +146,7 @@ export async function summarizeAiUsage(
     summary.outputTokens += record.outputTokens
     summary.inputCacheTokens += record.inputCacheTokens
     summary.totalTokens += record.totalTokens
-    summary.credits += record.credits
+    summary.credits += calculateAiRequestCredits(record, record.creditMultiplier)
     summary.durationMs += record.durationMs
     if (record.firstTokenLatencyMs !== undefined) {
       summary.avgFirstTokenLatencyMs =

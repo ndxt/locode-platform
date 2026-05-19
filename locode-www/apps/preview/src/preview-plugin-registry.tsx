@@ -353,21 +353,35 @@ function mapWebAiRequestLogRecord(record: WebAiRequestLogRecord): AiUsageLogReco
   };
 }
 
+export function createLocodeAgentAiUsageDataSource(context: PreviewPluginFactoryContext) {
+  return {
+    async listLogs() {
+      const projectId = getActiveVfsProjectId(context);
+      if (!projectId) return [];
+      const db = new ClaudeWebDatabase(locodeAgentAiUsageDatabaseName(projectId));
+      try {
+        const records = await listAiRequestLogs(db);
+        return records.map(mapWebAiRequestLogRecord);
+      } finally {
+        db.close();
+      }
+    },
+    async deleteLogs(ids: string[]) {
+      const projectId = getActiveVfsProjectId(context);
+      if (!projectId) return;
+      const db = new ClaudeWebDatabase(locodeAgentAiUsageDatabaseName(projectId));
+      try {
+        await db.aiRequestLogs.bulkDelete([...new Set(ids)].filter(Boolean));
+      } finally {
+        db.close();
+      }
+    },
+  };
+}
+
 export function createAiUsageManifest(context: PreviewPluginFactoryContext) {
   return createAiUsagePlugin({
-    dataSource: {
-      async listLogs() {
-        const projectId = getActiveVfsProjectId(context);
-        if (!projectId) return [];
-        const db = new ClaudeWebDatabase(locodeAgentAiUsageDatabaseName(projectId));
-        try {
-          const records = await listAiRequestLogs(db);
-          return records.map(mapWebAiRequestLogRecord);
-        } finally {
-          db.close();
-        }
-      },
-    },
+    dataSource: createLocodeAgentAiUsageDataSource(context),
   });
 }
 
