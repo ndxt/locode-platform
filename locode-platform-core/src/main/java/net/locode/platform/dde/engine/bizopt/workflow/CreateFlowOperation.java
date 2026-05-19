@@ -106,7 +106,8 @@ public class CreateFlowOperation implements BizOperation {
         }
         CreateFlowOptions createFlowOptions = CreateFlowOptions.create();
         createFlowOptions.flow(flowCode).optId(flowOptId).optTag(flowOptTag).unit(unitCode)
-                .user(userCode).optName(flowOptName);
+                .user(userCode).optName(flowOptName).currentUser(dataOptContext.getCurrentUser())
+                .loginDetail(dataOptContext.getCurrentLoginInfo());
 
         CreateFlowOperation.fillSubmitOptOptions(createFlowOptions, bizOptNode, varTrans, dataOptContext);
         //字段信息

@@ -1,5 +1,5 @@
 import { Select } from 'antd';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { appApi } from '@/api';
 import { resolveUserInfo, useStore } from '@/store';
 import type { CommonSelectOption, PageSelectProps } from './types';
@@ -40,7 +40,8 @@ export default function PageSelect({
   const resolvedTopUnit = topUnit || String(resolveUserInfo(userInfo).topUnit ?? '');
   const [options, setOptions] = useState<CommonSelectOption[]>([]);
   const [loading, setLoading] = useState(false);
-  const [loadedKey, setLoadedKey] = useState('');
+  const loadingRef = useRef(false);
+  const loadedKeyRef = useRef('');
   const disabledKey = useMemo(
     () => disabledOption.map((item) => String(item)).join('\u0001'),
     [disabledOption],
@@ -50,14 +51,15 @@ export default function PageSelect({
   const loadOptions = useCallback(async () => {
     if (!resolvedTopUnit) {
       setOptions([]);
-      setLoadedKey(requestKey);
+      loadedKeyRef.current = requestKey;
       return;
     }
 
-    if (loading || loadedKey === requestKey) return;
+    if (loadingRef.current || loadedKeyRef.current === requestKey) return;
 
     const disabledValues = disabledKey ? disabledKey.split('\u0001') : [];
 
+    loadingRef.current = true;
     setLoading(true);
     try {
       const response = await appApi.list({ topUnit: resolvedTopUnit });
@@ -74,15 +76,16 @@ export default function PageSelect({
           })),
         );
       }
-      setLoadedKey(requestKey);
+      loadedKeyRef.current = requestKey;
     } finally {
+      loadingRef.current = false;
       setLoading(false);
     }
-  }, [disabledKey, loadedKey, loading, requestKey, resolvedTopUnit]);
+  }, [disabledKey, requestKey, resolvedTopUnit]);
 
   useEffect(() => {
     setOptions([]);
-    setLoadedKey('');
+    loadedKeyRef.current = '';
   }, [requestKey]);
 
   useEffect(() => {

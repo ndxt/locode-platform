@@ -34,9 +34,14 @@ function createFormData(parent: AppPageRow): FlowInstanceFormData {
     flowName: parent.flowName,
     variables: {},
     stages: {},
-    roles: {},
-    organizes: {},
+    flowRoleUsers: {},
+    flowOrganizes: {},
   };
+}
+
+function hasRequiredValue(value: unknown): boolean {
+  if (Array.isArray(value)) return value.length > 0;
+  return value !== undefined && value !== null && String(value).trim() !== '';
 }
 
 function readObjList(response: unknown): AppPageRow[] {
@@ -53,6 +58,7 @@ export default function SetFlowInstance({ parent, userOptions = [], onOk }: SetF
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState<FlowInstanceFormData>(() => createFormData(parent));
   const [listParams, setListParams] = useState<FlowParamLists>(EMPTY_LISTS);
+  const [roleErrors, setRoleErrors] = useState<Record<string, string>>({});
 
   const reloadParams = async (key: FlowParamListKey): Promise<AppPageRow[]> => {
     const response = await paramApiMap[key]({ moduleId, pageSize: -1 });
@@ -71,6 +77,13 @@ export default function SetFlowInstance({ parent, userOptions = [], onOk }: SetF
 
   const setSectionValue = (section: FlowParamSection, key: unknown, value: unknown): void => {
     const fieldKey = String(key ?? '');
+    if (section === 'flowRoleUsers' && hasRequiredValue(value)) {
+      setRoleErrors((prev) => {
+        if (!prev[fieldKey]) return prev;
+        const { [fieldKey]: _removed, ...rest } = prev;
+        return rest;
+      });
+    }
     setFormData((prev) => ({
       ...prev,
       [section]: {
@@ -80,11 +93,29 @@ export default function SetFlowInstance({ parent, userOptions = [], onOk }: SetF
     }));
   };
 
+  const validateRoleUsers = (roleUsers: Record<string, unknown>): boolean => {
+    const errors = listParams.listRoles.reduce<Record<string, string>>((nextErrors, row) => {
+      const code = String(row.roleCode ?? '');
+      if (!code || hasRequiredValue(roleUsers[code])) return nextErrors;
+      nextErrors[code] = `${String(row.roleName ?? code)}不能为空`;
+      return nextErrors;
+    }, {});
+
+    setRoleErrors(errors);
+    if (!Object.keys(errors).length) return true;
+
+    message.error('请设置办件角色');
+    return false;
+  };
+
   const submit = async (): Promise<boolean> => {
     try {
       setLoading(true);
       const values = (await formRef.current?.validate()) ?? {};
-      const response = await flowEngineApi.createInstance({ ...formData, ...values });
+      const nextFormData = { ...formData, ...values };
+      if (!validateRoleUsers(nextFormData.flowRoleUsers)) return false;
+
+      const response = await flowEngineApi.createInstance(nextFormData);
       const result = response?.data as { code?: number; message?: string } | undefined;
       if (result?.code === 0) {
         message.success('保存成功');
@@ -100,14 +131,16 @@ export default function SetFlowInstance({ parent, userOptions = [], onOk }: SetF
 
   const afterOpen = async (read: () => void): Promise<void> => {
     setFormData(createFormData(parent));
+    setRoleErrors({});
     await loadParams();
     read();
   };
 
   const handleClose = (): void => {
-  setLoading(false);
-  setListParams(EMPTY_LISTS);
-  formRef.current?.reset();
+    setLoading(false);
+    setListParams(EMPTY_LISTS);
+    setRoleErrors({});
+    formRef.current?.reset();
   };
 
   return (
@@ -137,6 +170,7 @@ export default function SetFlowInstance({ parent, userOptions = [], onOk }: SetF
         codeKey="varName"
         labelKey="varDesc"
         formData={formData}
+        disabled={loading}
         onChange={setSectionValue}
       />
       <InputSection
@@ -146,22 +180,27 @@ export default function SetFlowInstance({ parent, userOptions = [], onOk }: SetF
         codeKey="stageCode"
         labelKey="stageName"
         formData={formData}
+        disabled={loading}
         onChange={setSectionValue}
       />
       <SelectSection
         title="设置办件角色"
         rows={listParams.listRoles}
-        section="roles"
+        section="flowRoleUsers"
         userOptions={userOptions}
         formData={formData}
+        disabled={loading}
+        required
+        errors={roleErrors}
         onChange={setSectionValue}
       />
       <SelectSection
         title="设置组织角色"
         rows={listParams.listOrganizes}
-        section="organizes"
+        section="flowOrganizes"
         userOptions={userOptions}
         formData={formData}
+        disabled={loading}
         onChange={setSectionValue}
       />
     </Modal>
@@ -175,6 +214,7 @@ function InputSection({
   codeKey,
   labelKey,
   formData,
+  disabled = false,
   onChange,
 }: {
   title: string;
@@ -183,6 +223,7 @@ function InputSection({
   codeKey: string;
   labelKey: string;
   formData: FlowInstanceFormData;
+  disabled?: boolean;
   onChange: (section: FlowParamSection, key: unknown, value: unknown) => void;
 }) {
   if (!rows.length) return null;
@@ -202,6 +243,7 @@ function InputSection({
               <Input
                 size="small"
                 placeholder={String(code ?? '')}
+                disabled={disabled}
                 value={String(formData[section][String(code ?? '')] ?? '')}
                 onChange={(event) => onChange(section, code, event.target.value)}
               />
@@ -219,13 +261,19 @@ function SelectSection({
   section,
   userOptions,
   formData,
+  disabled = false,
+  required = false,
+  errors = {},
   onChange,
 }: {
   title: string;
   rows: AppPageRow[];
-  section: 'roles' | 'organizes';
+  section: 'flowRoleUsers' | 'flowOrganizes';
   userOptions: AppPageRow[];
   formData: FlowInstanceFormData;
+  disabled?: boolean;
+  required?: boolean;
+  errors?: Record<string, string>;
   onChange: (section: FlowParamSection, key: unknown, value: unknown) => void;
 }) {
   if (!rows.length) return null;
@@ -236,21 +284,27 @@ function SelectSection({
       <AntForm className="flow_instance_params">
         {rows.map((row, index) => {
           const code = row.roleCode;
+          const codeKey = String(code ?? '');
+          const error = errors[codeKey];
           return (
             <AntForm.Item
-              key={`${String(code ?? '')}-${index}`}
+              key={`${codeKey}-${index}`}
               label={String(row.roleName ?? '')}
               labelCol={{ span: 8 }}
+              required={required && Boolean(codeKey)}
+              validateStatus={error ? 'error' : ''}
+              help={error || null}
             >
               <Select
                 allowClear
                 showSearch
                 size="small"
+                disabled={disabled}
                 options={userOptions}
                 optionFilterProp="label"
                 popupMatchSelectWidth={false}
                 fieldNames={{ value: 'userCode', label: 'label' }}
-                value={formData[section][String(code ?? '')]}
+                value={formData[section][codeKey]}
                 onChange={(value) => onChange(section, code, value)}
               />
             </AntForm.Item>

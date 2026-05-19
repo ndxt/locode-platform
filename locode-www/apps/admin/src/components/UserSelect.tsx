@@ -42,14 +42,16 @@ export default function UserSelect({
   const resolvedTopUnit = topUnit || String(resolveUserInfo(userInfo).topUnit ?? '');
   const [options, setOptions] = useState<CommonSelectOption[]>([]);
   const [loading, setLoading] = useState(false);
-  const [loadedKey, setLoadedKey] = useState('');
   const aliveRef = useRef(true);
+  const loadingRef = useRef(false);
+  const loadedKeyRef = useRef('');
   const onResultRef = useRef(onResult);
   const disabledKey = useMemo(
     () => disabledOption.map((item) => String(item)).join('\u0001'),
     [disabledOption],
   );
   const requestKey = `${resolvedTopUnit}::${groupId}::${disabledKey}`;
+  const hasResultHandler = Boolean(onResult);
 
   useEffect(() => {
     onResultRef.current = onResult;
@@ -64,17 +66,18 @@ export default function UserSelect({
   const loadOptions = useCallback(async () => {
     if (!resolvedTopUnit) {
       setOptions([]);
-      setLoadedKey(requestKey);
+      loadedKeyRef.current = requestKey;
       onResultRef.current?.([]);
       return;
     }
 
-    if (loading || loadedKey === requestKey) return;
+    if (loadingRef.current || loadedKeyRef.current === requestKey) return;
 
     const disabledValues = disabledKey ? disabledKey.split('\u0001') : [];
     const params = { topUnit: resolvedTopUnit, pageSize: -1 };
     const request = groupId ? groupApi.list({ ...params, groupId }) : userApi.list(params);
 
+    loadingRef.current = true;
     setLoading(true);
     try {
       const response = await request;
@@ -98,24 +101,25 @@ export default function UserSelect({
           disabled: Boolean(item.disabled),
         })),
       );
-      setLoadedKey(requestKey);
+      loadedKeyRef.current = requestKey;
     } finally {
+      loadingRef.current = false;
       if (aliveRef.current) {
         setLoading(false);
       }
     }
-  }, [disabledKey, groupId, loadedKey, loading, requestKey, resolvedTopUnit]);
+  }, [disabledKey, groupId, requestKey, resolvedTopUnit]);
 
   useEffect(() => {
     setOptions([]);
-    setLoadedKey('');
+    loadedKeyRef.current = '';
   }, [requestKey]);
 
   useEffect(() => {
-    if (onResult || readonly || hasSelectValue(value)) {
+    if (hasResultHandler || readonly || hasSelectValue(value)) {
       void loadOptions();
     }
-  }, [loadOptions, onResult, readonly, value]);
+  }, [hasResultHandler, loadOptions, readonly, value]);
 
   const text = useMemo(() => optionText(options, value), [options, value]);
 

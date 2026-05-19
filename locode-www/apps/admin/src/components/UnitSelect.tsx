@@ -50,8 +50,9 @@ export default function UnitSelect({
   const resolvedTopUnit = topUnit || String(resolveUserInfo(userInfo).topUnit ?? '');
   const [treeData, setTreeData] = useState<Array<Record<string, unknown>>>([]);
   const [loading, setLoading] = useState(false);
-  const [loadedKey, setLoadedKey] = useState('');
   const aliveRef = useRef(true);
+  const loadingRef = useRef(false);
+  const loadedKeyRef = useRef('');
   const disabledKey = useMemo(
     () => disabledOption.map((item) => String(item)).join('\u0001'),
     [disabledOption],
@@ -67,14 +68,15 @@ export default function UnitSelect({
   const loadOptions = useCallback(async () => {
     if (!resolvedTopUnit) {
       setTreeData([]);
-      setLoadedKey(requestKey);
+      loadedKeyRef.current = requestKey;
       return;
     }
 
-    if (loading || loadedKey === requestKey) return;
+    if (loadingRef.current || loadedKeyRef.current === requestKey) return;
 
     const disabledValues = disabledKey ? disabledKey.split('\u0001') : [];
 
+    loadingRef.current = true;
     setLoading(true);
     try {
       const response = await orgApi.listUnit({ topUnit: resolvedTopUnit, pageSize: -1 });
@@ -97,17 +99,18 @@ export default function UnitSelect({
         });
       }
       setTreeData(buildTree(rows, { key: 'unitCode', parentKey: 'parentUnit' }));
-      setLoadedKey(requestKey);
+      loadedKeyRef.current = requestKey;
     } finally {
+      loadingRef.current = false;
       if (aliveRef.current) {
         setLoading(false);
       }
     }
-  }, [disabledKey, loadedKey, loading, requestKey, resolvedTopUnit]);
+  }, [disabledKey, requestKey, resolvedTopUnit]);
 
   useEffect(() => {
     setTreeData([]);
-    setLoadedKey('');
+    loadedKeyRef.current = '';
   }, [requestKey]);
 
   useEffect(() => {

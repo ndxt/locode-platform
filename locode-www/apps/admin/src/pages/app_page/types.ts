@@ -53,7 +53,7 @@ export type FlowRow = AppPageRow;
 
 export type FlowParamType = 'variable' | 'stage' | 'role' | 'organize';
 
-export type FlowParamSection = 'variables' | 'stages' | 'roles' | 'organizes';
+export type FlowParamSection = 'variables' | 'stages' | 'flowRoleUsers' | 'flowOrganizes';
 
 export type FlowParamListKey = 'listVariables' | 'listStages' | 'listRoles' | 'listOrganizes';
 
@@ -62,8 +62,8 @@ export type FlowStateMap = Record<string, { dataValue?: string; color?: string }
 export type FlowInstanceFormData = AppPageRow & {
   variables: Record<string, unknown>;
   stages: Record<string, unknown>;
-  roles: Record<string, unknown>;
-  organizes: Record<string, unknown>;
+  flowRoleUsers: Record<string, unknown>;
+  flowOrganizes: Record<string, unknown>;
 };
 
 export type FlowParamLists = Record<FlowParamListKey, AppPageRow[]>;

@@ -356,17 +356,16 @@ public class FlowManagerController extends BaseController {
     @Operation(summary = "批量删除流程实例")
     @DeleteMapping("/instances")
     @WrapUpResponseBody
-    public ResponseData batchDeleteFlowInst(@RequestBody JSONObject jsonObject, HttpServletRequest request) {
-        JSONArray ids = jsonObject.getJSONArray("flowInstIds");
-        if (ids == null || ids.isEmpty()) {
+    public ResponseData batchDeleteFlowInst(@RequestBody JSONArray flowInstIds, HttpServletRequest request) {
+        if (flowInstIds == null || flowInstIds.isEmpty()) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                 I18nSupport.getMessage("workflow.611.flow_inst_ids_required"));
         }
-        for (int i = 0; i < ids.size(); i++) {
-            FlowOptAuthUtil.assertAndLogFlowInstance(flowEngine, ids.getString(i), request, true,
-                "workflow", "delete", "批量删除流程实例：" + ids.getString(i));
+        for (int i = 0; i < flowInstIds.size(); i++) {
+            FlowOptAuthUtil.assertAndLogFlowInstance(flowEngine, flowInstIds.getString(i), request, true,
+                "workflow", "delete", "批量删除流程实例：" + flowInstIds.getString(i));
         }
-        flowInstManager.deleteFlowInstByIds(ids.toJavaList(String.class));
+        flowInstManager.deleteFlowInstByIds(flowInstIds.toJavaList(String.class));
         return ResponseData.makeSuccessResponse();
     }
 

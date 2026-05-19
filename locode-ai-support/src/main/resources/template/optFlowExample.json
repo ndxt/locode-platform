@@ -1,0 +1,443 @@
+{
+  "description": "这是一个业务操作流的示例。\n业务操作流由节点和边(节点间的依赖关系)构成。操作从开始节点运行直到碰到第一个结束(返回结果)节点。\n节点分两大类控制节点和操作节点,控制节点包括:开始、结束(返回结果)、分支、循环、跳出循环、结束循环、模块调用等,操作节点类型比较多,并且可以扩展。\n边分两种:P(parameter参数依赖)、T(time时序依赖),另外在分支节点后面的边还需要有条件表达式expression。",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "开始",
+      "description": "流程开始节点",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {},
+      "position": {
+        "x": 200,
+        "y": 100
+      }
+    },
+    {
+      "id": "results",
+      "type": "results",
+      "name": "返回结果",
+      "description": "流程结束,返回执行结果",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "resultType": "model"
+      },
+      "position": {
+        "x": 200,
+        "y": 1000
+      }
+    },
+    {
+      "id": "querysKXEryP7",
+      "type": "query",
+      "name": "获取在运行的所有项目",
+      "description": "查询数据库中所有运行中的项目记录",
+      "exceptionAsError": true,
+      "logLevel": "debug",
+      "callParams": {
+        "desensitize": false,
+        "withChildrenDeep": 1,
+        "isReturnPageInfo": true,
+        "appendRequest": false,
+        "databaseId": "14bOrQsnRrez74T4dCNJUA",
+        "tableId": "aaf1a2c125f5448e8745207cb81e2bb6",
+        "queryType": 1
+      },
+      "position": {
+        "x": 200,
+        "y": 220
+      }
+    },
+    {
+      "id": "cyclek6ydfExk",
+      "type": "cycle",
+      "name": "针对每个项目",
+      "description": "遍历查询结果中的每个项目",
+      "exceptionAsError": true,
+      "logLevel": "debug",
+      "callParams": {
+        "cycleType": "forEach",
+        "source": "querysKXEryP7"
+      },
+      "position": {
+        "x": 200,
+        "y": 340
+      }
+    },
+    {
+      "id": "httpf6RIY9BZ",
+      "type": "http",
+      "name": "验证项目状态",
+      "description": "调用第三方SOAP接口验证项目状态",
+      "exceptionAsError": true,
+      "logLevel": "debug",
+      "callParams": {
+        "autoUnpack": true,
+        "timeOut": 300000,
+        "bodyType": "soap",
+        "httpServiceId": "TOvL42kDSZmwGX8kEnXwZg",
+        "method": "post",
+        "url": "HelloWorld",
+        "body": "cyclek6ydfExk"
+      },
+      "position": {
+        "x": 200,
+        "y": 440
+      }
+    },
+    {
+      "id": "branchYqvaJxZq",
+      "type": "branch",
+      "name": "分支",
+      "description": "根据验证结果进行分支判断",
+      "exceptionAsError": false,
+      "logLevel": "debug",
+      "callParams": {},
+      "position": {
+        "x": 200,
+        "y": 540
+      }
+    },
+    {
+      "id": "assignmentomse4v2O",
+      "type": "assignment",
+      "name": "设置项目状态",
+      "description": "将验证结果赋值给项目状态字段",
+      "exceptionAsError": true,
+      "logLevel": "debug",
+      "callParams": {
+        "target": "cyclek6ydfExk",
+        "assignType": "property",
+        "attributeName": "projectStatus",
+        "source": "httpf6RIY9BZ"
+      },
+      "position": {
+        "x": 200,
+        "y": 640
+      }
+    },
+    {
+      "id": "updatetVKHYUwI",
+      "type": "update",
+      "name": "更新项目状态",
+      "description": "将更新后的项目状态保存到数据库",
+      "exceptionAsError": true,
+      "logLevel": "debug",
+      "callParams": {
+        "withChildrenDeep": 1,
+        "appendRequest": false,
+        "databaseName": "14bOrQsnRrez74T4dCNJUA",
+        "tableLabelName": [],
+        "tableId": "aaf1a2c125f5448e8745207cb81e2bb6",
+        "updateType": 2,
+        "sourceType": "paramSource",
+        "source": "cyclek6ydfExk"
+      },
+      "position": {
+        "x": 200,
+        "y": 740
+      }
+    },
+    {
+      "id": "jumpCycletqU6d2ad",
+      "type": "jumpCycle",
+      "name": "继续下一个循环",
+      "description": "验证失败时跳过当前项目,继续处理下一个",
+      "exceptionAsError": true,
+      "logLevel": "debug",
+      "callParams": {
+        "columnName": "cyclek6ydfExk",
+        "endType": "continue"
+      },
+      "position": {
+        "x": 320,
+        "y": 680
+      }
+    },
+    {
+      "id": "finishCycleIsZffmce",
+      "type": "finishCycle",
+      "name": "结束循环",
+      "description": "循环结束节点",
+      "exceptionAsError": false,
+      "logLevel": "debug",
+      "callParams": {},
+      "position": {
+        "x": 200,
+        "y": 860
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge94yNGVHy",
+      "label": "",
+      "sourceNodeId": "start",
+      "targetNodeId": "querysKXEryP7",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "expression": "",
+      "description": "从开始节点到元数据查询",
+      "layout": {
+        "labelPoint": {
+          "x": 200,
+          "y": 160
+        },
+        "pointsList": [
+          {
+            "x": 200,
+            "y": 121
+          },
+          {
+            "x": 200,
+            "y": 199
+          }
+        ]
+      }
+    },
+    {
+      "id": "edgeZETh9N0Z",
+      "label": "",
+      "sourceNodeId": "querysKXEryP7",
+      "targetNodeId": "cyclek6ydfExk",
+      "stepOrder": "1",
+      "edgeType": "P",
+      "expression": "",
+      "description": "将查询结果传递给循环节点",
+      "layout": {
+        "labelPoint": {
+          "x": 200,
+          "y": 280
+        },
+        "pointsList": [
+          {
+            "x": 200,
+            "y": 241
+          },
+          {
+            "x": 200,
+            "y": 319
+          }
+        ]
+      }
+    },
+    {
+      "id": "edgeuvEUtRR7",
+      "label": "",
+      "sourceNodeId": "cyclek6ydfExk",
+      "targetNodeId": "httpf6RIY9BZ",
+      "stepOrder": "1",
+      "edgeType": "P",
+      "expression": "",
+      "description": "将当前循环项传递给HTTP调用",
+      "layout": {
+        "labelPoint": {
+          "x": 200,
+          "y": 390
+        },
+        "pointsList": [
+          {
+            "x": 200,
+            "y": 361
+          },
+          {
+            "x": 200,
+            "y": 419
+          }
+        ]
+      }
+    },
+    {
+      "id": "edge7Rw8ZDnK",
+      "label": "",
+      "sourceNodeId": "httpf6RIY9BZ",
+      "targetNodeId": "branchYqvaJxZq",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "expression": "",
+      "description": "HTTP调用完成后进入分支判断",
+      "layout": {
+        "labelPoint": {
+          "x": 200,
+          "y": 490
+        },
+        "pointsList": [
+          {
+            "x": 200,
+            "y": 461
+          },
+          {
+            "x": 200,
+            "y": 519
+          }
+        ]
+      }
+    },
+    {
+      "id": "edgeOGneGfMx",
+      "label": "验证成功",
+      "sourceNodeId": "branchYqvaJxZq",
+      "targetNodeId": "assignmentomse4v2O",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "expression": "__last_return.code == 0 || __last_return.code == 200",
+      "description": "验证成功分支,执行赋值操作",
+      "layout": {
+        "labelPoint": {
+          "x": 200,
+          "y": 590
+        },
+        "pointsList": [
+          {
+            "x": 200,
+            "y": 561
+          },
+          {
+            "x": 200,
+            "y": 619
+          }
+        ]
+      }
+    },
+    {
+      "id": "edgeq5dMrbOM",
+      "label": "验证失败",
+      "sourceNodeId": "branchYqvaJxZq",
+      "targetNodeId": "jumpCycletqU6d2ad",
+      "stepOrder": "2",
+      "edgeType": "T",
+      "expression": "else",
+      "description": "验证失败分支,跳过当前循环项",
+      "layout": {
+        "labelPoint": {
+          "x": 320,
+          "y": 599.5
+        },
+        "pointsList": [
+          {
+            "x": 216,
+            "y": 540
+          },
+          {
+            "x": 320,
+            "y": 540
+          },
+          {
+            "x": 320,
+            "y": 659
+          }
+        ]
+      }
+    },
+    {
+      "id": "edgehhIiHnQW",
+      "label": "",
+      "sourceNodeId": "assignmentomse4v2O",
+      "targetNodeId": "updatetVKHYUwI",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "expression": "",
+      "description": "赋值完成后执行数据更新",
+      "layout": {
+        "labelPoint": {
+          "x": 200,
+          "y": 690
+        },
+        "pointsList": [
+          {
+            "x": 200,
+            "y": 661
+          },
+          {
+            "x": 200,
+            "y": 719
+          }
+        ]
+      }
+    },
+    {
+      "id": "edgeZZvsOR0X",
+      "label": "",
+      "sourceNodeId": "updatetVKHYUwI",
+      "targetNodeId": "finishCycleIsZffmce",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "expression": "",
+      "description": "更新完成后准备结束当前循环",
+      "layout": {
+        "labelPoint": {
+          "x": 200,
+          "y": 800
+        },
+        "pointsList": [
+          {
+            "x": 200,
+            "y": 761
+          },
+          {
+            "x": 200,
+            "y": 839
+          }
+        ]
+      }
+    },
+    {
+      "id": "edgetJCmEoHu",
+      "label": "",
+      "sourceNodeId": "jumpCycletqU6d2ad",
+      "targetNodeId": "finishCycleIsZffmce",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "expression": "",
+      "description": "跳过循环后也到达循环结束节点",
+      "layout": {
+        "labelPoint": {
+          "x": 268,
+          "y": 780
+        },
+        "pointsList": [
+          {
+            "x": 320,
+            "y": 701
+          },
+          {
+            "x": 320,
+            "y": 860
+          },
+          {
+            "x": 216,
+            "y": 860
+          }
+        ]
+      }
+    },
+    {
+      "id": "edgeDc41iE8k",
+      "label": "",
+      "sourceNodeId": "finishCycleIsZffmce",
+      "targetNodeId": "results",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "expression": "",
+      "description": "循环结束后返回最终结果",
+      "layout": {
+        "labelPoint": {
+          "x": 200,
+          "y": 930
+        },
+        "pointsList": [
+          {
+            "x": 200,
+            "y": 881
+          },
+          {
+            "x": 200,
+            "y": 979
+          }
+        ]
+      }
+    }
+  ]
+}

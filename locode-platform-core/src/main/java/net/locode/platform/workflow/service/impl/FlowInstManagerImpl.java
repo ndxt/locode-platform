@@ -1279,22 +1279,20 @@ public class FlowInstManagerImpl implements FlowInstManager {
             logger.info("用户 {} 或者流程 {} 参数为空。", userCode, flowInstId);
             return false;
         }
+        logger.info("用户 {} 删除流程：ß {} 。", userCode, flowInstId);
         // 判断流程是否可以删除
         HashMap<String, Object> filterMap = new HashMap<>();
         filterMap.put("flowInstId", flowInstId);
-        filterMap.put("userCode", userCode);
+        //filterMap.put("userCode", userCode);
         FlowInstance flowInstance = flowInstanceDao.getObjectByProperties(filterMap);
         if (flowInstance == null) {
-            logger.info("用户 {} 没有权限删除流程 {}", userCode, flowInstId);
+            logger.info("流程不存在： {}", flowInstId);
             return false;
         }
         flowInstanceDao.deleteObjectById(flowInstId);
-        HashMap<String, Object> map = new HashMap<>();
-        map.put("flowInstId", flowInstId);
-        nodeInstanceDao.deleteObjectsByProperties(map);
+        nodeInstanceDao.deleteObjectsByProperties(filterMap);
         return true;
     }
-
 
     /**
      * 获取节点实例列表

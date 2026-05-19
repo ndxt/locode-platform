@@ -23,6 +23,7 @@ import net.locode.platform.workflow.dao.FlowVariableDao;
 import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowInstManager;
 import org.apache.commons.lang3.StringUtils;
+import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
 import java.util.function.Supplier;
@@ -77,17 +78,20 @@ public abstract class FlowOptUtils {
         if(StringUtils.isBlank(timeLimitStr)) {
             return currentDate;
         }
+        DateTimeSpan deadLine;
         String tlt = timeLimitStr.trim();
-        if (tlt.startsWith("{") || tlt.startsWith("${")) {
-            if(tlt.startsWith("{")){
-                tlt = tlt.substring(1, tlt.length()-1);
-            } else {
-                tlt = tlt.substring(2, tlt.length()-1);
+        if (tlt.charAt(0)=='=') {
+            Object object = VariableFormula.calculate(tlt.substring(1), varTrans);
+            if(object instanceof Date date){
+                return date;
             }
-            Object object = VariableFormula.calculate(tlt, varTrans);
-            return DatetimeOpt.castObjectToDate(object);
+            deadLine = DateTimeSpan.from(object);
+        }else {
+            deadLine = new DateTimeSpan(tlt);
         }
-        DateTimeSpan deadLine = new DateTimeSpan(tlt);
+        if(deadLine == null) {
+            return currentDate;
+        }
         if(isMinus){
             deadLine.setTimeSpan( - deadLine.getTimeSpan());
         }
@@ -100,16 +104,7 @@ public abstract class FlowOptUtils {
                                              FlowInfo flowInfo, NodeInfo node,
                                              FlowVariableTranslate varTrans,
                                              WorkCalendarManager workDayManager) {
-        String tlt = timeLimit;
-        if(StringUtils.isNotBlank(tlt)) {
-            if (tlt.startsWith("ref:")) {
-                if(varTrans!=null){
-                    tlt = StringBaseOpt.castObjectToString(varTrans.getVarValue(tlt.substring(4)));
-                }
-            }
-        }
         DateTimeSpan extend = new DateTimeSpan();
-
         if (NodeInfo.TIME_LIMIT_INHERIT_LEAD.equals(node.getInheritType())) {
             if (preNodeInst != null // && !FlowWarning.TIMER_STATUS_NOLIMIT.equals(preNodeInst.getTimerStatus())
                 && preNodeInst.getLastUpdateTime() != null && preNodeInst.getDeadlineTime() != null
@@ -141,7 +136,7 @@ public abstract class FlowOptUtils {
         }
 
         Date today = DatetimeOpt.currentUtilDate();
-        nodeInst.setDeadlineTime(calcTimeLimit(varTrans, flowInst.getTopUnit(), today, tlt, workDayManager, false));
+        nodeInst.setDeadlineTime(calcTimeLimit(varTrans, flowInst.getTopUnit(), today, timeLimit, workDayManager, false));
         if(extend.isPositiveTimeSpan()){
             nodeInst.setDeadlineTime(workDayManager.calcWorkingDeadline(
                 flowInst.getTopUnit(), nodeInst.getDeadlineTime(), extend));
@@ -274,7 +269,7 @@ public abstract class FlowOptUtils {
             NodeInstance nodeInstance, FlowInstanceDao flowInstanceDao, FlowInstance flowInstance,
             FlowVariableDao flowVariableDao, FlowInstManager flowInstManager,
             FlowOptParamOptions options) {
-
+        assert flowInstance != null;
         FlowVariableTranslate flowVarTrans = new FlowVariableTranslate(nodeInstance, flowInstance);
         List<String> flowInstPath = new ArrayList<>();
         FlowInstance tempInstance = flowInstance;
@@ -299,8 +294,8 @@ public abstract class FlowOptUtils {
             flowVarTrans.setInnerVariable("__UP", nodeInstance.getRunToken(), nodeInstance.getUserCode());
         }
         // 添加内置变量
-        flowVarTrans.setInnerVariable("__DF" , nodeInstance.getRunToken(), flowInstance.getUnitCode());
-        flowVarTrans.setInnerVariable("__UF" , nodeInstance.getRunToken(), flowInstance.getUserCode());
+        flowVarTrans.setInnerVariable("__DF", nodeInstance.getRunToken(), flowInstance.getUnitCode());
+        flowVarTrans.setInnerVariable("__UF", nodeInstance.getRunToken(), flowInstance.getUserCode());
         // 优先加载本流程的变量
         if(options != null && options.getVariables() != null && !options.getVariables().isEmpty()) {
             for(Map.Entry<String, Object> ent : options.getVariables().entrySet()) {
@@ -315,9 +310,9 @@ public abstract class FlowOptUtils {
         }
 
         List<FlowVariable> flowVariables = new ArrayList<>(64);
-        for(int i = 0; i< flowInstPath.size(); i++) {
-            List<FlowVariable> tempVariables = flowVariableDao.listFlowVariables(flowInstPath.get(i));
-            if(tempVariables != null && !tempVariables.isEmpty()) {
+        for (String s : flowInstPath) {
+            List<FlowVariable> tempVariables = flowVariableDao.listFlowVariables(s);
+            if (tempVariables != null && !tempVariables.isEmpty()) {
                 flowVariables.addAll(tempVariables);
             }
         }
