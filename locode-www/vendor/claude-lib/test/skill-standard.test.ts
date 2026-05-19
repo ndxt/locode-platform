@@ -65,6 +65,7 @@ describe('standard Skill support', () => {
         kind: 'randomId',
         length: 8,
         alphabet: 'lowernum',
+        countInput: 'count',
       },
     }), {
       skillName: 'locode',
@@ -78,6 +79,7 @@ describe('standard Skill support', () => {
         kind: 'randomId',
         length: 8,
         alphabet: 'lowernum',
+        countInput: 'count',
       },
     })
     expect(skillToolRuntimeName(tool.skillName, tool.name)).toBe('skill_locode_generate_locode_id')
@@ -115,6 +117,17 @@ describe('standard Skill support', () => {
     const workspace = await createTempWorkspace()
     try {
       const container = createTestContainer({ cwd: workspace.cwd })
+      const idTool = createDeclaredSkillTool(createSkillToolDefinitionFromManifest(JSON.stringify({
+        schema: 'claude-web-skill-tool/v1',
+        name: 'id',
+        description: 'Generate ID.',
+        inputSchema: {
+          type: 'object',
+          properties: { count: { type: 'integer', minimum: 1, maximum: 100 } },
+          additionalProperties: false,
+        },
+        runner: { kind: 'randomId', length: 8, alphabet: 'hex', countInput: 'count' },
+      }), { skillName: 'std' }))
       const uuidTool = createDeclaredSkillTool(createSkillToolDefinitionFromManifest(JSON.stringify({
         schema: 'claude-web-skill-tool/v1',
         name: 'uuid',
@@ -147,6 +160,29 @@ describe('standard Skill support', () => {
         runner: { kind: 'stringTransform', transform: 'snake' },
       }), { skillName: 'std' }))
 
+      await expect(runTool(idTool, {}, container)).resolves.toMatchObject({
+        result: {
+          content: expect.stringMatching(/^[0-9a-f]{8}$/),
+          data: { id: expect.stringMatching(/^[0-9a-f]{8}$/) },
+        },
+      })
+      const batch = await runTool(idTool, { count: 8 }, container)
+      const batchData = batch.result.data as { ids: string[] }
+      expect(batch.result.content).toBe(JSON.stringify(batchData.ids))
+      expect(batch.result.data).toMatchObject({
+        ids: expect.arrayContaining([expect.stringMatching(/^[0-9a-f]{8}$/)]),
+      })
+      const ids = batchData.ids
+      expect(ids).toHaveLength(8)
+      expect(new Set(ids).size).toBe(8)
+      for (const input of [{ count: 0 }, { count: 101 }, { count: 1.5 }, { count: '8' }]) {
+        await expect(runTool(idTool, input, container)).resolves.toMatchObject({
+          result: {
+            isError: true,
+            content: 'count must be an integer between 1 and 100.',
+          },
+        })
+      }
       await expect(runTool(uuidTool, {}, container)).resolves.toMatchObject({
         result: {
           data: { uuid: expect.stringMatching(/^[0-9a-f-]{36}$/) },

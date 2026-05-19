@@ -567,13 +567,20 @@ MVP 中暂不启用：
   "description": "Generate an 8-character lowercase alphanumeric Locode id.",
   "inputSchema": {
     "type": "object",
-    "properties": {},
+    "properties": {
+      "count": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+      }
+    },
     "additionalProperties": false
   },
   "runner": {
     "kind": "randomId",
     "length": 8,
-    "alphabet": "lowernum"
+    "alphabet": "lowernum",
+    "countInput": "count"
   }
 }
 ```
@@ -582,7 +589,7 @@ MVP 中暂不启用：
 
 内置 runner：
 
-- `randomId`：返回 `{ id: string }`；支持 `length` 1 到 128，以及 `alphabet`。内置 alphabet 名称为 `lowernum`、`hex`、`alpha`、`alnum`，也可以传自定义字符集。
+- `randomId`：默认返回 `{ id: string }`；如果 `countInput` 指向一个整数输入字段且调用方传入大于 1 的值，则返回 `{ ids: string[] }`。`count` 范围为 1 到 100，批内 ID 保持唯一。支持 `length` 1 到 128，以及 `alphabet`。内置 alphabet 名称为 `lowernum`、`hex`、`alpha`、`alnum`，也可以传自定义字符集。
 - `uuidV4`：返回 `{ uuid: string }`。
 - `hashId`：读取输入对象里的字符串字段 `value`，用 SHA-256 生成稳定哈希并返回 `{ id: string }`；支持 `length` 1 到 128。
 - `stringTransform`：读取输入对象里的字符串字段 `value` 并返回 `{ result: string }`；`transform` 支持 `camel`、`pascal`、`snake`、`kebab`、`upper`、`lower`。

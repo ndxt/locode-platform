@@ -19,7 +19,7 @@ Before validating, decide whether the output root is a real local filesystem pat
 
 ## ID Generation
 
-After this skill loads, use the declarative tool `skill_locode-db_generate_locode_id` with `count` set to the number of required DB document ids and table node ids. The tool returns an id array; map the ids to task-local keys in order. Do not generate DB metadata ids with Node scripts or model-invented values.
+After this skill loads, use the declarative tool `skill_locode-db_generate_locode_id` with `count` set to the number of required DB document ids and table node ids. `count > 1` returns `{ ids: [...] }`; a single id returns `{ id }`. Map the ids to task-local keys in order. Do not generate DB metadata ids with Node scripts or model-invented values.
 
 ## Workflow
 

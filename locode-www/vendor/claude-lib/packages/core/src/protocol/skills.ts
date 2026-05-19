@@ -17,6 +17,7 @@ export type SkillToolRunnerDefinition =
       kind: 'randomId'
       length?: number
       alphabet?: string
+      countInput?: string
     }
   | {
       kind: 'uuidV4'

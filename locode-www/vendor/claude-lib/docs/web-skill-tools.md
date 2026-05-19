@@ -26,13 +26,20 @@ Each `tools/*.tool.json` file must use this shape:
   "description": "Generate an 8-character lowercase alphanumeric Locode id.",
   "inputSchema": {
     "type": "object",
-    "properties": {},
+    "properties": {
+      "count": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+      }
+    },
     "additionalProperties": false
   },
   "runner": {
     "kind": "randomId",
     "length": 8,
-    "alphabet": "lowernum"
+    "alphabet": "lowernum",
+    "countInput": "count"
   }
 }
 ```
@@ -41,7 +48,7 @@ Each `tools/*.tool.json` file must use this shape:
 
 ## Runners
 
-- `randomId`: returns `{ "id": string }`; supports `length` from 1 to 128 and `alphabet`. Built-in alphabet names are `lowernum`, `hex`, `alpha`, and `alnum`; a custom alphabet string is also allowed.
+- `randomId`: returns `{ "id": string }` by default. If `countInput` names an integer input field and the caller passes a value greater than 1, it returns `{ "ids": string[] }`; count must be from 1 to 100 and ids are unique within the batch. Supports `length` from 1 to 128 and `alphabet`. Built-in alphabet names are `lowernum`, `hex`, `alpha`, and `alnum`; a custom alphabet string is also allowed.
 - `uuidV4`: returns `{ "uuid": string }`.
 - `hashId`: reads a string input field named `value`, hashes it with SHA-256, and returns `{ "id": string }`; supports `length` from 1 to 128.
 - `stringTransform`: reads a string input field named `value` and returns `{ "result": string }`; `transform` must be `camel`, `pascal`, `snake`, `kebab`, `upper`, or `lower`.

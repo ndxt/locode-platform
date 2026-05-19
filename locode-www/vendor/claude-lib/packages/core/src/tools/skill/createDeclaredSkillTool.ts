@@ -34,7 +34,14 @@ async function runSkillTool(
 ): Promise<{ content: string; data: Record<string, unknown> }> {
   const runner = definition.runner
   if (runner.kind === 'randomId') {
-    const id = randomId(runner.length ?? 8, resolveAlphabet(runner.alphabet ?? 'lowernum'))
+    const length = runner.length ?? 8
+    const alphabet = resolveAlphabet(runner.alphabet ?? 'lowernum')
+    const count = randomIdCount(input, runner.countInput)
+    if (count > 1) {
+      const ids = uniqueRandomIds(count, length, alphabet)
+      return { content: JSON.stringify(ids), data: { ids } }
+    }
+    const id = randomId(length, alphabet)
     return { content: id, data: { id } }
   }
   if (runner.kind === 'uuidV4') {
@@ -76,6 +83,28 @@ function randomId(length: number, alphabet: string): string {
     }
   }
   return out
+}
+
+function uniqueRandomIds(count: number, length: number, alphabet: string): string[] {
+  if (Math.pow(alphabet.length, length) < count) {
+    throw new Error('randomId cannot generate the requested number of unique ids with this length and alphabet.')
+  }
+  const ids = new Set<string>()
+  while (ids.size < count) {
+    ids.add(randomId(length, alphabet))
+  }
+  return Array.from(ids)
+}
+
+function randomIdCount(input: unknown, countInput?: string): number {
+  if (!countInput) return 1
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return 1
+  const count = (input as Record<string, unknown>)[countInput]
+  if (count === undefined) return 1
+  if (!Number.isInteger(count) || typeof count !== 'number' || count < 1 || count > 100) {
+    throw new Error(`${countInput} must be an integer between 1 and 100.`)
+  }
+  return count
 }
 
 function randomUuid(): string {

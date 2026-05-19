@@ -20,7 +20,7 @@ For ordinary generation:
    - Modal/Drawer nested module wiring: `references/examples/modal-module.json`
    - Metadata-backed Gateway CRUD APIs: `references/examples/api-crud.md`
    - Menu JSON: `references/examples/menu.json`
-4. Generate every required DB/page/API/flow document id, the single application menu document id when a menu is needed, and DB table node ids with `skill_locode_generate_locode_id` in one batch by passing `count`; map returned ids to task-local keys in order.
+4. Generate every required DB/page/API/flow document id, the single application menu document id when a menu is needed, and DB table node ids with `skill_locode_generate_locode_id` in one batch by passing `count`; `count > 1` returns `{ ids: [...] }` and a single id returns `{ id }`. Map returned ids to task-local keys in order.
 5. Use the specialized skills only for the artifact details actually being written: `locode-db`, `locode-menu`, `locode-page`, `locode-flow`, and `locode-api`.
 6. At final review only, read `references/checklist.md` and `references/validation-rules.md`, then validate according to the environment.
 

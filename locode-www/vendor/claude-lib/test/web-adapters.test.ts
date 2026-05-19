@@ -500,7 +500,7 @@ describe('web indexeddb adapters', () => {
           name: 'generate_id',
           description: 'Generate an id.',
           inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-          runner: { kind: 'randomId', length: 8, alphabet: 'lowernum' },
+          runner: { kind: 'randomId', length: 8, alphabet: 'lowernum', countInput: 'count' },
         }),
         '.claude/skills/std/tools/bad.tool.json': JSON.stringify({
           schema: 'claude-web-skill-tool/v1',
@@ -524,7 +524,7 @@ describe('web indexeddb adapters', () => {
             expect.objectContaining({
               skillName: 'std',
               name: 'generate_id',
-              runner: expect.objectContaining({ kind: 'randomId', length: 8 }),
+              runner: expect.objectContaining({ kind: 'randomId', length: 8, countInput: 'count' }),
             }),
           ],
         }),

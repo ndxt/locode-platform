@@ -83,6 +83,7 @@ function parseRunner(input: unknown): SkillToolRunnerDefinition {
       kind,
       length: optionalPositiveInteger(runner.length, 'runner.length', 1, 128),
       alphabet: optionalString(runner.alphabet, 'runner.alphabet'),
+      countInput: optionalString(runner.countInput, 'runner.countInput'),
     }
   }
   if (kind === 'uuidV4') return { kind }
