@@ -109,7 +109,8 @@ public class SubmitFlowOperation implements BizOperation {
         SubmitOptOptions submitOptOption = SubmitOptOptions.create();
         submitOptOption.nodeInst(nodeInstId).nodeDesc(nodeOptDesc).nodeTag(nodeOptTag).
                 grantor(grantorUser).optTag(flowOptTag).unit(unitCode)
-                .user(userCode).optName(flowOptName);
+                .user(userCode).optName(flowOptName).currentUser(dataOptContext.getCurrentUser())
+                .loginDetail(dataOptContext.getCurrentLoginInfo());
 
         CreateFlowOperation.fillSubmitOptOptions(submitOptOption, bizOptNode, varTrans, dataOptContext);
         //字段信息

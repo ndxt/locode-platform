@@ -109,6 +109,7 @@ public class SecurityMetadata {
 
 
     public static UserPowerInfo fetchUserRoles(String topUnit, String userCode){
+        if(cachedDataSupplier==null) return null;
         JSONArray roles = SecurityMetadata.cachedDataSupplier.listUserRolesByTenant(topUnit, userCode);
         List<WorkGroup> groups = SecurityMetadata.cachedDataSupplier.listUserGroupsByTenant(topUnit, userCode);
         Map<String, GroupRole> userGroupRoles = new HashMap<>();
