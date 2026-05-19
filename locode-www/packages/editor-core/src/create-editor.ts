@@ -169,20 +169,53 @@ function extractFileIdFromArgs(args: unknown): string {
   return args.fileId.trim();
 }
 
-function extractTabOpenArgs(args: unknown): { fileId: string; activate: boolean } {
+function extractTabOpenArgs(args: unknown): {
+  fileId: string;
+  activate: boolean;
+  preview: boolean;
+} {
   if (!isRecord(args) || typeof args.fileId !== 'string' || args.fileId.trim().length === 0) {
-    throw new Error('tab.open expects args: { fileId: string, activate?: boolean }');
+    throw new Error(
+      'tab.open expects args: { fileId: string, activate?: boolean, preview?: boolean }',
+    );
   }
   if (
     Object.prototype.hasOwnProperty.call(args, 'activate') &&
     typeof args.activate !== 'boolean'
   ) {
-    throw new Error('tab.open expects args: { fileId: string, activate?: boolean }');
+    throw new Error(
+      'tab.open expects args: { fileId: string, activate?: boolean, preview?: boolean }',
+    );
+  }
+  if (Object.prototype.hasOwnProperty.call(args, 'preview') && typeof args.preview !== 'boolean') {
+    throw new Error(
+      'tab.open expects args: { fileId: string, activate?: boolean, preview?: boolean }',
+    );
   }
   return {
     fileId: args.fileId.trim(),
     activate: typeof args.activate === 'boolean' ? args.activate : true,
+    preview: typeof args.preview === 'boolean' ? args.preview : true,
   };
+}
+
+function extractOptionalTabFileIdFromArgs(
+  args: unknown,
+  fallbackFileId: string | undefined,
+): string | undefined {
+  if (args === undefined) {
+    return fallbackFileId;
+  }
+  if (!isRecord(args)) {
+    throw new Error('tab.pin expects args: { fileId?: string }');
+  }
+  if (args.fileId === undefined) {
+    return fallbackFileId;
+  }
+  if (typeof args.fileId !== 'string' || args.fileId.trim().length === 0) {
+    throw new Error('tab.pin expects args: { fileId?: string }');
+  }
+  return args.fileId.trim();
 }
 
 function extractWorkbenchOpenArgs(args: unknown): {
@@ -949,6 +982,16 @@ function createDefaultFlowContent(name: string): Record<string, unknown> {
   };
 }
 
+function createDefaultMenuContent(name: string): Record<string, unknown> {
+  return {
+    id: (Date.now() >>> 0).toString(16).padStart(8, '0'),
+    name,
+    type: 'permission-menu',
+    menus: [],
+    menuRoleGrants: [],
+  };
+}
+
 function registerVFSCommands(
   commands: CommandManager,
   eventBus: EventBus<EditorEventMap>,
@@ -972,7 +1015,9 @@ function registerVFSCommands(
           ? createDefaultApiContent(args.name)
           : fileType === 'flow'
             ? createDefaultFlowContent(args.name)
-            : createRootContainerPageSchema({ id: 'page', name: args.name });
+            : fileType === 'menu'
+              ? createDefaultMenuContent(args.name)
+              : createRootContainerPageSchema({ id: 'page', name: args.name });
       const node = await vfs.createFile(projectId, parentId, args.name, fileType, content);
       eventBus.emit('fs:nodeCreated', { node });
       eventBus.emit('fs:treeChanged', undefined);
@@ -1317,10 +1362,13 @@ function registerTabCommands(
     label: 'Open Tab',
     recordHistory: false,
     async execute(currentState, args) {
-      const { fileId, activate } = extractTabOpenArgs(args);
+      const { fileId, activate, preview } = extractTabOpenArgs(args);
       const existingTab = tabManager.getTab(fileId);
 
       if (existingTab) {
+        if (preview === false) {
+          tabManager.pinTab(fileId);
+        }
         if (activate) {
           const currentTab = tabManager.getActiveTab();
           if (currentTab && currentTab.fileId !== fileId) {
@@ -1357,7 +1405,7 @@ function registerTabCommands(
         }
       }
 
-      tabManager.openTab(
+      const openResult = tabManager.openTab(
         fileId,
         {
           filePath: node.path,
@@ -1365,13 +1413,43 @@ function registerTabCommands(
           fileName: node.name,
           isDirty: session.dirty,
         },
-        { activate },
+        { activate, preview: session.dirty ? false : preview },
       );
+      if (openResult.replacedFileId) {
+        sessions.removeSession(openResult.replacedFileId);
+        eventBus.emit('tab:closed', { fileId: openResult.replacedFileId });
+      }
       eventBus.emit('tab:opened', { fileId });
       if (activate) {
         await restoreEditorForTab(tabManager.getTab(fileId)!);
         eventBus.emit('tab:activated', { fileId });
       }
+    },
+  });
+
+  commands.register({
+    id: 'tab.pin',
+    label: 'Pin Tab',
+    recordHistory: false,
+    async execute(_currentState, args) {
+      const fileId = extractOptionalTabFileIdFromArgs(args, tabManager.getActiveTabId());
+      if (!fileId) return { pinned: false };
+      const existingTab = tabManager.getTab(fileId);
+      if (!existingTab || !isFileTabState(existingTab)) return { pinned: false };
+      tabManager.pinTab(fileId);
+      eventBus.emit('tab:stateChanged', {
+        fileId,
+        isDirty: existingTab.isDirty,
+        isPreview: false,
+        ...(existingTab.isGenerating !== undefined
+          ? { isGenerating: existingTab.isGenerating }
+          : {}),
+        ...(existingTab.readOnlyReason ? { readOnlyReason: existingTab.readOnlyReason } : {}),
+        ...(existingTab.generationUpdatedAt !== undefined
+          ? { generationUpdatedAt: existingTab.generationUpdatedAt }
+          : {}),
+      });
+      return { pinned: true };
     },
   });
 
@@ -1496,6 +1574,9 @@ function registerTabCommands(
       eventBus.emit('tab:stateChanged', {
         fileId,
         isDirty: syncedTab.isDirty,
+        ...(isFileTabState(syncedTab) && syncedTab.isPreview !== undefined
+          ? { isPreview: syncedTab.isPreview }
+          : {}),
         ...(syncedTab.isGenerating !== undefined ? { isGenerating: syncedTab.isGenerating } : {}),
         ...(syncedTab.readOnlyReason ? { readOnlyReason: syncedTab.readOnlyReason } : {}),
         ...(syncedTab.generationUpdatedAt !== undefined

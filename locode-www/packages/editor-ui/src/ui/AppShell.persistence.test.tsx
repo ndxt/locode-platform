@@ -18,17 +18,17 @@ function getScopedStorageKey(workspaceId: string, namespace: string, key: string
 
 function createAuxiliaryPanelPlugin() {
   return defineEditorPlugin({
-    id: 'plugin.ai-width',
-    name: 'AI Width Plugin',
+    id: 'plugin.tool-width',
+    name: 'Tool Width Plugin',
     contributes: {
       auxiliaryPanels: [
         {
-          id: 'plugin-ai-width',
-          label: 'PluginAIWidth',
+          id: 'plugin-tool-width',
+          label: 'PluginToolWidth',
           order: 99,
           defaultOpen: true,
           defaultWidth: 300,
-          render: () => <div>Plugin AI Width Panel</div>,
+          render: () => <div>Plugin Tool Width Panel</div>,
         },
       ],
     },
@@ -37,31 +37,31 @@ function createAuxiliaryPanelPlugin() {
 
 function createMultiAuxiliaryPanelPlugin() {
   return defineEditorPlugin({
-    id: 'plugin.multi-ai-width',
-    name: 'Multi AI Width Plugin',
+    id: 'plugin.multi-tool-width',
+    name: 'Multi Tool Width Plugin',
     contributes: {
       auxiliaryPanels: [
         {
-          id: 'plugin-ai-chat-width',
-          label: 'PluginAIChatWidth',
+          id: 'plugin-helper-chat-width',
+          label: 'PluginHelperChatWidth',
           order: 98,
           defaultWidth: 300,
           titleBarButton: {
-            title: 'Plugin AI Chat',
+            title: 'Plugin Helper Chat',
             icon: () => <span>Chat</span>,
           },
-          render: () => <div>Plugin AI Chat Width Panel</div>,
+          render: () => <div>Plugin Helper Chat Width Panel</div>,
         },
         {
-          id: 'plugin-ai-agent-width',
-          label: 'PluginAIAgentWidth',
+          id: 'plugin-helper-agent-width',
+          label: 'PluginHelperAgentWidth',
           order: 99,
           defaultWidth: 300,
           titleBarButton: {
-            title: 'Plugin AI Agent',
+            title: 'Plugin Helper Agent',
             icon: () => <span>Agent</span>,
           },
-          render: () => <div>Plugin AI Agent Width Panel</div>,
+          render: () => <div>Plugin Helper Agent Width Panel</div>,
         },
       ],
     },
@@ -89,7 +89,7 @@ describe('AppShell persistence', () => {
       </AppShell>,
     );
 
-    const firstPanel = screen.getByText('Plugin AI Width Panel').closest('div[style]');
+    const firstPanel = screen.getByText('Plugin Tool Width Panel').closest('div[style]');
     expect(firstPanel).not.toBeNull();
 
     const resizeHandle = firstPanel?.querySelector('.cursor-col-resize');
@@ -118,7 +118,7 @@ describe('AppShell persistence', () => {
     await waitFor(() => {
       expect(document.querySelector('[data-shenbi-shortcut-area="sidebar"]')).toBeNull();
     });
-    const secondPanel = (await screen.findByText('Plugin AI Width Panel')).closest('div[style]');
+    const secondPanel = (await screen.findByText('Plugin Tool Width Panel')).closest('div[style]');
     expect(secondPanel).not.toBeNull();
     await waitFor(() => {
       expect(secondPanel).toHaveStyle({ width: '400px' });
@@ -173,9 +173,9 @@ describe('AppShell persistence', () => {
       </AppShell>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Plugin AI Agent' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Plugin Helper Agent' }));
 
-    const firstPanel = screen.getByText('Plugin AI Agent Width Panel').closest('div[style]');
+    const firstPanel = screen.getByText('Plugin Helper Agent Width Panel').closest('div[style]');
     expect(firstPanel).not.toBeNull();
     const resizeHandle = firstPanel?.querySelector('.cursor-col-resize');
     expect(resizeHandle).not.toBeNull();
@@ -195,7 +195,7 @@ describe('AppShell persistence', () => {
       </AppShell>,
     );
 
-    const secondPanel = (await screen.findByText('Plugin AI Agent Width Panel')).closest(
+    const secondPanel = (await screen.findByText('Plugin Helper Agent Width Panel')).closest(
       'div[style]',
     );
     expect(secondPanel).not.toBeNull();

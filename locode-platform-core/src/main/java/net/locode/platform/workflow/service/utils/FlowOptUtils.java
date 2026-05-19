@@ -7,6 +7,7 @@ import com.centit.support.common.DateTimeSpan;
 import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.ExtendFunc;
 import com.centit.support.compiler.VariableFormula;
+import com.centit.support.compiler.VariableTranslate;
 import net.locode.platform.foundation.service.WorkCalendarManager;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.logbook.OperationLog;
@@ -20,7 +21,6 @@ import net.locode.platform.workflow.commons.FlowOptParamOptions;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
 import net.locode.platform.workflow.dao.FlowVariableDao;
 import net.locode.platform.workflow.po.*;
-import net.locode.platform.workflow.service.FlowEngine;
 import net.locode.platform.workflow.service.FlowInstManager;
 import org.apache.commons.lang3.StringUtils;
 
@@ -33,7 +33,7 @@ public abstract class FlowOptUtils {
     /**
      * 创建流程实例
      */
-    public static FlowInstance createFlowInst(String topUnit, String unitcode, String usercode,
+    public static FlowInstance createFlowInst(VariableTranslate varTrans, String topUnit, String unitcode, String usercode,
                                               FlowInfo wf, String flowInstId, String timeLimitStr,
                                               WorkCalendarManager workDayManager) {
         if(StringUtils.isBlank(topUnit)){
@@ -64,52 +64,43 @@ public abstract class FlowOptUtils {
             // 不计时F 、计时T(有期限)、暂停P  忽略(无期限) F
             flowInst.setTimerStatus(FlowWarning.TIMER_STATUS_RUN);
             Date today = DatetimeOpt.currentUtilDate();
-            flowInst.setDeadlineTime(calcTimeLimit(topUnit, today, timeLimit, workDayManager, false));
-            flowInst.setWarningTime(calcTimeLimit(topUnit,
+            flowInst.setDeadlineTime(calcTimeLimit(varTrans, topUnit, today, timeLimit, workDayManager, false));
+            flowInst.setWarningTime(calcTimeLimit(varTrans, topUnit,
                 flowInst.getDeadlineTime(), wf.getWarningParam(), workDayManager, true));
         }
 
         return flowInst;
     }
 
-    public static Date calcTimeLimit(String topUnit, Date  currentDate, String timeLimitStr,
+    public static Date calcTimeLimit(VariableTranslate varTrans, String topUnit, Date  currentDate, String timeLimitStr,
                                      WorkCalendarManager workDayManager, boolean isMinus ) {
         if(StringUtils.isBlank(timeLimitStr)) {
             return currentDate;
         }
+        DateTimeSpan deadLine;
         String tlt = timeLimitStr.trim();
-        if (tlt.startsWith("{") || tlt.startsWith("${")) {
-            if(tlt.startsWith("{")){
-                tlt = tlt.substring(1, tlt.length()-1);
-            } else {
-                tlt = tlt.substring(2, tlt.length()-1);
+        if (tlt.charAt(0)=='=') {
+            Object object = VariableFormula.calculate(tlt.substring(1), varTrans);
+            if(object instanceof Date date){
+                return date;
             }
-            Object object = VariableFormula.calculate(tlt);
-            return DatetimeOpt.castObjectToDate(object);
+            deadLine = DateTimeSpan.from(object);
+        }else {
+            deadLine = new DateTimeSpan(tlt);
         }
-        DateTimeSpan deadLine = new DateTimeSpan(tlt);
         if(isMinus){
-            deadLine.setTimeSpan(0 - deadLine.getTimeSpan());
+            deadLine.setTimeSpan( - deadLine.getTimeSpan());
         }
         return workDayManager.calcWorkingDeadline(topUnit, currentDate, deadLine);
 
     }
 
-    public static void setNewNodeInstTimelimit(NodeInstance nodeInst, String timeLimit,
-                                               FlowInstance flowInst, NodeInstance preNodeInst,
-                                               FlowInfo flowInfo, NodeInfo node,
-                                               FlowVariableTranslate varTrans,
-                                               WorkCalendarManager workDayManager) {
-        String tlt = timeLimit;
-        if(StringUtils.isNotBlank(tlt)) {
-            if (tlt.startsWith("ref:")) {
-                if(varTrans!=null){
-                    tlt = StringBaseOpt.castObjectToString(varTrans.getVarValue(tlt.substring(4)));
-                }
-            }
-        }
+    public static void calcNodeInstTimeLimit(NodeInstance nodeInst, String timeLimit,
+                                             FlowInstance flowInst, NodeInstance preNodeInst,
+                                             FlowInfo flowInfo, NodeInfo node,
+                                             FlowVariableTranslate varTrans,
+                                             WorkCalendarManager workDayManager) {
         DateTimeSpan extend = new DateTimeSpan();
-
         if (NodeInfo.TIME_LIMIT_INHERIT_LEAD.equals(node.getInheritType())) {
             if (preNodeInst != null // && !FlowWarning.TIMER_STATUS_NOLIMIT.equals(preNodeInst.getTimerStatus())
                 && preNodeInst.getLastUpdateTime() != null && preNodeInst.getDeadlineTime() != null
@@ -141,12 +132,12 @@ public abstract class FlowOptUtils {
         }
 
         Date today = DatetimeOpt.currentUtilDate();
-        nodeInst.setDeadlineTime(calcTimeLimit(flowInst.getTopUnit(), today, tlt, workDayManager, false));
+        nodeInst.setDeadlineTime(calcTimeLimit(varTrans, flowInst.getTopUnit(), today, timeLimit, workDayManager, false));
         if(extend.isPositiveTimeSpan()){
             nodeInst.setDeadlineTime(workDayManager.calcWorkingDeadline(
                 flowInst.getTopUnit(), nodeInst.getDeadlineTime(), extend));
         }
-        nodeInst.setWarningTime(calcTimeLimit(flowInst.getTopUnit(),
+        nodeInst.setWarningTime(calcTimeLimit(varTrans, flowInst.getTopUnit(),
             nodeInst.getDeadlineTime(), node.getWarningParam(), workDayManager, true));
     }
 
@@ -203,12 +194,12 @@ public abstract class FlowOptUtils {
                     // 是否需要重复预警
                     // nodeInst.setTimerStatus(sameInst.getTimerStatus());
                 } else {
-                    setNewNodeInstTimelimit(nodeInst, timeLimit,
+                    calcNodeInstTimeLimit(nodeInst, timeLimit,
                         flowInst, preNodeInst, flowInfo, node, varTrans, workDayManager);
                 }
             } else if (NodeInfo.TIME_LIMIT_TYPE_FIX.equals(timeLimitType)) {
                 //nodeInst.setTimeLimit( new DateTimeSpan(timeLimit).toNumber() );
-                setNewNodeInstTimelimit(nodeInst, timeLimit,
+                calcNodeInstTimeLimit(nodeInst, timeLimit,
                     flowInst, preNodeInst, flowInfo, node, varTrans, workDayManager);
             }
         } else {
@@ -272,7 +263,7 @@ public abstract class FlowOptUtils {
 
     public static FlowVariableTranslate createVariableTranslate(
             NodeInstance nodeInstance, FlowInstanceDao flowInstanceDao, FlowInstance flowInstance,
-            FlowVariableDao flowVariableDao, FlowEngine flowEngine, FlowInstManager flowInstManager,
+            FlowVariableDao flowVariableDao, FlowInstManager flowInstManager,
             FlowOptParamOptions options) {
 
         FlowVariableTranslate flowVarTrans = new FlowVariableTranslate(nodeInstance, flowInstance);

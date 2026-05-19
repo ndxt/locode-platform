@@ -16,13 +16,6 @@ spring:
       max-request-size: 1000MB
   freemarker:
     check-template-location: false
-  # Spring AI 阿里云 DashScope（灵积）平台
-  ai:
-    dashscope:
-      api-key: ${ALIYUN_AI_SECRET_KEY}
-      chat:
-        options:
-          model: qwen-max
 # swagger文档分组展示
 springdoc:
   api-docs:
@@ -50,8 +43,6 @@ springdoc:
       packages-to-scan: 'net.locode.platform.pm.controller'
     - group: 'A. IM即时通讯'
       packages-to-scan: 'net.locode.platform.im.controller'
-    - group: 'B. AI服务'
-      packages-to-scan: 'net.locode.platform.ai.controller'
 
 # keytool -genkey -alias training -keyalg RSA -keystore training.jks -validity 3650
 # D:/Projects/RunData/demo_home

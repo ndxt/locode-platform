@@ -422,11 +422,11 @@ async function seedProject(page) {
           lastOpenedAt: seededNow,
         },
         {
-          id: 'local-docs-ai-agent',
-          vfsProjectId: 'local-docs-ai-agent',
-          projectName: '测试AI-Agent',
-          displayName: '测试AI-Agent',
-          applicationId: 'ai-agent-demo',
+          id: 'local-docs-integration-demo',
+          vfsProjectId: 'local-docs-integration-demo',
+          projectName: '集成演示项目',
+          displayName: '集成演示项目',
+          applicationId: 'integration-demo',
           createdAt: seededNow - 50_000,
           lastOpenedAt: seededNow - 50_000,
         },
@@ -616,8 +616,8 @@ async function seedProject(page) {
           lastUpdateTime: '2026-05-08 09:30:00',
         },
         {
-          applicationId: 'ai-agent-demo',
-          appName: '测试AI-Agent',
+          applicationId: 'integration-demo',
+          appName: '集成演示项目',
           appType: '后台应用',
           appStatus: 'normal',
           createTime: '2026-05-02 10:00:00',
@@ -1024,11 +1024,6 @@ async function main() {
       await saveScreenshot(page, 'settings-panel', screenshotSpecs.workbenchPanel, 'ide-shell');
     });
 
-    await runStep(page, 'ai-assistant', async () => {
-      await page.locator('button[aria-label="AI Assistant"]').first().click({ timeout: 30_000 });
-      await stabilize(page);
-      await saveScreenshot(page, 'ai-assistant', screenshotSpecs.auxiliaryPanel, 'ai');
-    });
   } finally {
     await browser.close();
     if (server) {

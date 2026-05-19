@@ -1,0 +1,93 @@
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
+
+export function SessionTitleEditor({
+  currentSessionId,
+  currentSessionTitle,
+  canManageSessions,
+  onRenameSession,
+}: {
+  currentSessionId?: string
+  currentSessionTitle: string
+  canManageSessions: boolean
+  onRenameSession(sessionId: string, title: string): void
+}) {
+  const [editingTitle, setEditingTitle] = useState(false)
+  const [titleDraft, setTitleDraft] = useState(currentSessionTitle)
+  const skipNextTitleCommitRef = useRef(false)
+
+  useEffect(() => {
+    if (!editingTitle) setTitleDraft(currentSessionTitle)
+  }, [currentSessionTitle, editingTitle])
+
+  function beginTitleEdit() {
+    if (!canManageSessions || !currentSessionId) return
+    setTitleDraft(currentSessionTitle)
+    setEditingTitle(true)
+  }
+
+  function commitTitleEdit() {
+    if (!editingTitle) return
+    if (skipNextTitleCommitRef.current) {
+      skipNextTitleCommitRef.current = false
+      setTitleDraft(currentSessionTitle)
+      return
+    }
+    const nextTitle = titleDraft.trim()
+    setEditingTitle(false)
+    if (!currentSessionId || nextTitle === currentSessionTitle) {
+      setTitleDraft(currentSessionTitle)
+      return
+    }
+    onRenameSession(currentSessionId, nextTitle)
+  }
+
+  function cancelTitleEdit() {
+    skipNextTitleCommitRef.current = true
+    setTitleDraft(currentSessionTitle)
+    setEditingTitle(false)
+    window.setTimeout(() => {
+      skipNextTitleCommitRef.current = false
+    }, 0)
+  }
+
+  function handleTitleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      commitTitleEdit()
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      cancelTitleEdit()
+    }
+  }
+
+  function handleLabelKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (event.key !== 'Enter') return
+    event.preventDefault()
+    beginTitleEdit()
+  }
+
+  return (
+    <div className="chat-session-title">
+      {editingTitle ? (
+        <input
+          value={titleDraft}
+          autoFocus
+          aria-label="Session title"
+          onChange={event => setTitleDraft(event.target.value)}
+          onBlur={commitTitleEdit}
+          onKeyDown={handleTitleKeyDown}
+        />
+      ) : (
+        <strong
+          tabIndex={canManageSessions && currentSessionId ? 0 : undefined}
+          title={canManageSessions ? 'Double-click to rename session' : currentSessionTitle}
+          onDoubleClick={beginTitleEdit}
+          onKeyDown={handleLabelKeyDown}
+        >
+          {currentSessionTitle}
+        </strong>
+      )}
+    </div>
+  )
+}

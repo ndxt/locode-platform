@@ -36,7 +36,13 @@ export const permissionPlugin = defineEditorPlugin({
         order: 10,
         label: '菜单配置',
         icon: Menu,
-        render: (context) => <MenuManagementView context={context} />,
+        render: (context, tab) => (
+          <MenuManagementView
+            context={context}
+            fileName={tab.fileName}
+            fileId={typeof tab.params?.fileId === 'string' ? tab.params.fileId : undefined}
+          />
+        ),
       },
       {
         id: 'permission.role',

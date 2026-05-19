@@ -13,7 +13,7 @@ An approval business output must include:
 - An approval handling page for approve/reject/submit handling.
 - A `<业务>流程.flow.json` workflow definition.
 
-Create DB metadata and menu JSON by default unless the user rejects them. Do not create built-in approval runtime metadata or built-in approval APIs.
+Create DB metadata for custom business data by default unless the user rejects it. Menu entries belong to the root `菜单.menu.json` application menu; do not create a separate workflow menu file. Do not create built-in approval runtime metadata or built-in approval APIs.
 
 ## File Relationships
 
@@ -22,7 +22,8 @@ Create DB metadata and menu JSON by default unless the user rejects them. Do not
 - Form page saves the business record and may start or submit a workflow only when the requested business process requires it.
 - Approval handling page loads the business detail, presents approve/reject inputs, and uses integrated approval/workflow capability or custom Gateway workflow APIs only when the user requested custom workflow operations.
 - `.flow` `commonly.properties.optCode` points to the approval handling page id or workspace file option value.
-- Menu JSON points to visible list and todo entry pages. Keep the approval handling page hidden or nested unless direct navigation is requested.
+- The root `菜单.menu.json` points to visible list and todo entry pages. Keep the approval handling page hidden or nested unless direct navigation is requested.
+- Do not point a menu entry to the `.flow.json` workflow definition. The flow definition is opened by the workflow editor panel/canvas.
 
 ## Minimal Approval Workflow
 

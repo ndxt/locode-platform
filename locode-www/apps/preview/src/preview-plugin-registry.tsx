@@ -1,13 +1,11 @@
-import { builtinContracts } from '@shenbi/schema';
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
+import type { FileType, FSNodeMetadata } from '@shenbi/editor-core';
 import {
   createFilesHostCommandsPlugin,
   createFilesHostPlugin,
   getEnabledHostPluginRegistrationIds,
   resolveHostPluginRegistrations,
 } from '@shenbi/editor-ui';
-import { createAIChatPlugin } from '@shenbi/editor-plugin-ai-chat';
-import { createAIChatAgentPlugin } from '@shenbi/editor-plugin-ai-chat-agent';
 import { createShadowDocsViewerPlugin } from '@shenbi/editor-plugin-shadow-docs-viewer';
 import { type CreateFilesPluginOptions } from '@shenbi/editor-plugin-files';
 import { createSetterPlugin } from '@shenbi/editor-plugin-setter';
@@ -17,8 +15,51 @@ import { databaseErPlugin } from '@shenbi/editor-plugin-database-er';
 import { createDictionaryPlugin } from '@shenbi/editor-plugin-dictionary';
 import { createPermissionPlugin } from '@shenbi/editor-plugin-permission';
 import { createPageCanvasPlugin } from '@shenbi/editor-plugin-page-canvas';
+import { createLocodeAgentPlugin } from '@local/claude-code-agent-locode-bridge';
 import { createGitLabSyncPlugin } from '../../../packages/editor-plugins/gitlab-sync/src';
 import type { PreviewPluginFactoryContext, PreviewPluginRegistration } from './preview-types';
+import '../../../vendor/claude-lib/packages/web-ui/src/styles.css';
+import '../../../vendor/claude-lib/packages/locode-bridge/src/styles.css';
+
+const FILE_TAB_TYPES = new Set<FileType>(['page', 'api', 'flow', 'db', 'dict']);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function getActiveVfsProjectId(context: PreviewPluginFactoryContext): string | undefined {
+  return (
+    context.project.activeProjectId ??
+    context.project.activeProjectConfig?.vfsProjectId ??
+    context.locode?.applicationId
+  );
+}
+
+function normalizeWorkspaceLookupPath(path: string): string {
+  const normalized = path.replace(/\\/g, '/').replace(/\/+/g, '/').replace(/\/+$/g, '');
+  if (normalized === '/workspace') return '';
+  if (normalized.startsWith('/workspace/')) return normalized.slice('/workspace'.length);
+  return normalized.startsWith('/') ? normalized : `/${normalized}`;
+}
+
+async function resolveResourceNode(
+  context: PreviewPluginFactoryContext,
+  payload: unknown,
+): Promise<FSNodeMetadata | undefined> {
+  if (!isRecord(payload)) return undefined;
+  const projectId = getActiveVfsProjectId(context);
+  if (!projectId) return undefined;
+  if (typeof payload.fileId === 'string' && payload.fileId.trim()) {
+    return await context.vfs.getNode(projectId, payload.fileId.trim());
+  }
+  if (typeof payload.path === 'string' && payload.path.trim()) {
+    const lookupPath = normalizeWorkspaceLookupPath(payload.path.trim());
+    return (await context.vfs.listTree(projectId)).find(
+      (node) => normalizeWorkspaceLookupPath(node.path) === lookupPath,
+    );
+  }
+  return undefined;
+}
 
 function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
   return defineEditorPlugin({
@@ -33,6 +74,50 @@ function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
           description: context.translations.previewT('commands.resetDocument.description'),
           execute: () => {
             void context.commands.executeAppCommand('workspace.resetDocument');
+          },
+        },
+        {
+          id: 'engine.openResource',
+          title: 'Open Engine Resource',
+          category: 'Workspace',
+          description: 'Open a Locode resource with engine-specific routing.',
+          execute: async (pluginContext, payload) => {
+            const node = await resolveResourceNode(context, payload);
+            if (!node) {
+              return { opened: false, reason: 'not-found' };
+            }
+            const shouldReveal = !isRecord(payload) || payload.reveal !== false;
+            if (shouldReveal) {
+              await pluginContext.commands?.execute?.('files.revealNode', { nodeId: node.id });
+            }
+            if (node.type !== 'file') {
+              return { opened: false, revealed: shouldReveal };
+            }
+            const fileType = node.fileType;
+            if (fileType === 'menu') {
+              await pluginContext.commands?.execute?.('workbench.openView', {
+                viewId: 'permission.menu',
+                label: node.name,
+                instanceId: node.id,
+                params: { fileId: node.id },
+              });
+              await pluginContext.commands?.execute?.('workbench.openPrimaryPanel', {
+                panelId: 'permission',
+              });
+              return { opened: true, fileId: node.id, fileType };
+            }
+            if (fileType && FILE_TAB_TYPES.has(fileType)) {
+              const preview =
+                isRecord(payload) && typeof payload.preview === 'boolean' ? payload.preview : true;
+              await pluginContext.commands?.execute?.('tab.open', { fileId: node.id, preview });
+              if (fileType === 'flow' && shouldReveal) {
+                await pluginContext.commands?.execute?.('workbench.openPrimaryPanel', {
+                  panelId: 'workflow',
+                });
+              }
+              return { opened: true, fileId: node.id, fileType };
+            }
+            return { opened: false, fileId: node.id, fileType, reason: 'unsupported-file-type' };
           },
         },
       ],
@@ -197,6 +282,41 @@ function createGitLabSyncManifest(context: PreviewPluginFactoryContext) {
   });
 }
 
+function createLocodeAgentManifest(context: PreviewPluginFactoryContext) {
+  return createLocodeAgentPlugin({
+    vfs: context.vfs,
+    getProjectId: () =>
+      context.project.activeProjectId ??
+      context.project.activeProjectConfig?.vfsProjectId ??
+      context.locode?.applicationId,
+    getProjectName: () => context.project.activeProjectConfig?.projectName,
+    getLocodeContext: () => ({
+      applicationId:
+        context.locode?.applicationId ??
+        context.project.activeProjectConfig?.applicationId ??
+        context.project.activeProjectId ??
+        undefined,
+      topUnit: context.locode?.topUnit,
+      userCode: context.locode?.userCode,
+    }),
+    getActiveFile: () => {
+      const activeTabId = context.workspace.tabSnapshot.activeTabId;
+      const tab = context.workspace.tabSnapshot.tabs.find((item) => item.fileId === activeTabId);
+      if (!tab || tab.kind !== 'file') return undefined;
+      return {
+        fileId: tab.fileId,
+        fileName: tab.fileName,
+        fileType: tab.fileType,
+        filePath: tab.filePath,
+        isDirty: tab.isDirty,
+      };
+    },
+    isWorkspaceReady: () =>
+      context.workspace.vfsInitialized && !context.workspace.vfsInitializationFailed,
+    refreshWorkspace: () => context.workspace.refreshFsTree(),
+  });
+}
+
 export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
   {
     id: 'preview.workspace',
@@ -215,25 +335,6 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     order: 30,
     when: () => true,
     create: createPreviewSetterPlugin,
-  },
-  {
-    id: 'shenbi.plugin.ai-chat',
-    order: 40,
-    when: () => true,
-    create: () =>
-      createAIChatPlugin({
-        defaultWidth: 300,
-        getAvailableComponents: () => builtinContracts,
-      }),
-  },
-  {
-    id: 'shenbi.plugin.ai-chat-agent',
-    order: 45,
-    when: () => true,
-    create: () =>
-      createAIChatAgentPlugin({
-        defaultWidth: 300,
-      }),
   },
   {
     id: 'shenbi.plugin.gateway',
@@ -270,6 +371,12 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     order: 57,
     when: (context) => context.featureFlags.shellMode,
     create: () => createPermissionPlugin(),
+  },
+  {
+    id: 'local.claude-code-agent.locode',
+    order: 58,
+    when: (context) => context.featureFlags.shellMode,
+    create: createLocodeAgentManifest,
   },
   {
     id: 'shenbi.plugin.page-canvas',

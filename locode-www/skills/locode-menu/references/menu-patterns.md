@@ -4,16 +4,22 @@ Use this reference before deciding menu hierarchy and page links.
 
 ## Default Creation Rule
 
-When the user asks for a Locode business capability, create menu JSON by default unless the user explicitly says not to create menus.
+When the user asks for Locode business capabilities, create one application-level menu document by default unless the user explicitly says not to create menus.
+
+- File name: `菜单.menu.json`.
+- Location: workspace root, not inside a business folder.
+- Purpose: replace the Permission Center > Menu Configuration data for generated business entries.
+- Do not create one menu file per business capability.
 
 Skip menus for built-in capabilities:
 
-- Users and user management.
-- Organizations and units.
-- Roles.
-- Permissions.
+- Employees, personnel, users, and user management.
+- Organizations, units, and departments.
+- Roles and role management.
+- Permissions and permission management.
 
 Do not create menu entries for built-in approval runtime pages. For custom approval business output, create a menu for the business todo/list entry page.
+Do not create menu entries for `.flow.json` workflow definition files; those open in the workflow editor.
 
 ## Entry Page Mapping
 
@@ -46,7 +52,7 @@ Do not reuse API permission keys for menu entries unless the existing system con
 
 ## Parent/Child Shape
 
-Use a root folder when a business domain has more than one entry page:
+Use a root menu item for the application or business domain, then add child entries for visible generated pages:
 
 ```json
 {
@@ -57,4 +63,10 @@ Use a root folder when a business domain has more than one entry page:
 }
 ```
 
-Use a single root menu only for a one-page capability if the surrounding workspace does not need a parent domain folder.
+For a one-page app, one visible root item may point directly to the page. For multi-page apps, prefer a parent folder plus child entries.
+
+## Document Ownership
+
+`菜单.menu.json` owns the complete generated business menu tree. When adding another generated business capability, update this file's `menus` array instead of creating `<业务>菜单.menu.json`.
+
+Keep `menuRoleGrants` empty unless the user explicitly asks for role authorization. Do not invent role ids.

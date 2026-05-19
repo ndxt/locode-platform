@@ -1,0 +1,27 @@
+{
+  "name": "@local/claude-code-agent-web",
+  "version": "0.1.0",
+  "description": "Browser platform adapters for Claude Code-style agents.",
+  "type": "module",
+  "private": true,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@local/claude-code-agent-runtime": "workspace:*",
+    "dexie": "^4.4.2",
+    "jszip": "^3.10.1",
+    "mammoth": "^1.12.0"
+  },
+  "scripts": {
+    "build": "pnpm --filter @local/claude-code-agent-runtime build && tsc -p tsconfig.json",
+    "check": "pnpm --filter @local/claude-code-agent-runtime build && tsc -p tsconfig.json --noEmit"
+  }
+}

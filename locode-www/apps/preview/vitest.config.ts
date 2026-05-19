@@ -8,6 +8,8 @@ const validationExpressionMonacoEditorId = path.resolve(
   __dirname,
   'src/test/validation-expression-monaco-editor.mock.tsx',
 );
+const monacoEditorMockId = path.resolve(__dirname, 'src/test/monaco-editor.mock.ts');
+const monacoWorkerMockId = path.resolve(__dirname, 'src/test/monaco-worker.mock.ts');
 
 export default defineConfig({
   plugins: [
@@ -21,6 +23,12 @@ export default defineConfig({
         ) {
           return validationExpressionMonacoEditorId;
         }
+        if (id === 'monaco-editor') {
+          return monacoEditorMockId;
+        }
+        if (id.startsWith('monaco-editor/') && id.includes('?worker')) {
+          return monacoWorkerMockId;
+        }
         return null;
       },
     },
@@ -28,7 +36,6 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
-      '@shenbi/ai-contracts': path.resolve(__dirname, '../../packages/ai-contracts/src/index.ts'),
       '@shenbi/editor-core': path.resolve(__dirname, '../../packages/editor-core/src/index.ts'),
       '@shenbi/editor-plugin-api': path.resolve(
         __dirname,
@@ -37,6 +44,14 @@ export default defineConfig({
       '@shenbi/editor-plugin-files': path.resolve(
         __dirname,
         '../../packages/editor-plugins/files/src/index.ts',
+      ),
+      '@shenbi/editor-plugin-workflow': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/workflow/src/index.ts',
+      ),
+      '@shenbi/editor-plugin-gitlab-sync': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/gitlab-sync/src/index.ts',
       ),
       '@shenbi/editor-plugin-gateway': path.resolve(
         __dirname,
@@ -54,14 +69,6 @@ export default defineConfig({
         __dirname,
         '../../packages/expression-input/src/index.ts',
       ),
-      '@shenbi/editor-plugin-ai-chat': path.resolve(
-        __dirname,
-        '../../packages/editor-plugins/ai-chat/src/index.ts',
-      ),
-      '@shenbi/editor-plugin-ai-chat-agent': path.resolve(
-        __dirname,
-        '../../packages/editor-plugins/ai-chat-agent/src/index.ts',
-      ),
       '@shenbi/editor-plugin-database-er': path.resolve(
         __dirname,
         '../../packages/editor-plugins/database-er/src/index.ts',
@@ -69,6 +76,14 @@ export default defineConfig({
       '@shenbi/editor-plugin-shadow-docs-viewer': path.resolve(
         __dirname,
         '../../packages/editor-plugins/shadow-docs-viewer/src/index.ts',
+      ),
+      '@shenbi/editor-plugin-dictionary': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/dictionary/src/index.ts',
+      ),
+      '@shenbi/editor-plugin-permission': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/permission/src/index.ts',
       ),
       '@shenbi/engine': path.resolve(__dirname, '../../packages/engine/src/index.ts'),
       '@shenbi/i18n': path.resolve(__dirname, '../../packages/i18n/src/index.ts'),
@@ -78,6 +93,38 @@ export default defineConfig({
         '../../packages/editor-ui/src/context-schema-editor.tsx',
       ),
       '@shenbi/editor-ui': path.resolve(__dirname, '../../packages/editor-ui/src/index.ts'),
+      '@local/claude-code-agent-core/browser': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/core/src/browser.ts',
+      ),
+      '@local/claude-code-agent-core': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/core/src/index.ts',
+      ),
+      '@local/claude-code-agent-runtime/browser': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/node/src/browser.ts',
+      ),
+      '@local/claude-code-agent-runtime': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/node/src/browser.ts',
+      ),
+      '@local/claude-code-agent-web-ui/styles.css': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/web-ui/src/styles.css',
+      ),
+      '@local/claude-code-agent-web-ui': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/web-ui/src/index.ts',
+      ),
+      '@local/claude-code-agent-web': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/web/src/index.ts',
+      ),
+      '@local/claude-code-agent-locode-bridge': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/locode-bridge/src/index.ts',
+      ),
     },
   },
   test: {

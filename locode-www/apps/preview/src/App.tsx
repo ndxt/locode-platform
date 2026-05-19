@@ -19,7 +19,7 @@ import {
 import {
   AppShell,
   createWorkspacePersistenceService,
-  LocalWorkspacePersistenceAdapter,
+  LocodeCacheWorkspacePersistenceAdapter,
   isCommandBlockedDuringGeneration,
   useHostCommandPolicy,
   useDialog,
@@ -41,10 +41,7 @@ import type {
   DatabaseResourceUpdateInput,
   DatabaseResourceDraftOpenInput,
 } from '@shenbi/editor-plugin-database-er';
-import {
-  FLOW_HOST_COMMAND_IDS,
-  type FlowHostDeletePayload,
-} from '@shenbi/editor-plugin-workflow';
+import { FLOW_HOST_COMMAND_IDS, type FlowHostDeletePayload } from '@shenbi/editor-plugin-workflow';
 import { PREVIEW_WORKSPACE_ID, getProjectDisplayName } from './constants';
 import type { ActiveProjectConfig } from './constants';
 import { loadProjectList } from './project-registry';
@@ -287,7 +284,7 @@ export function PreviewShellApp({
   }, []);
 
   const usesEmbeddedProject = Boolean(projectId);
-  const persistenceAdapter = useMemo(() => new LocalWorkspacePersistenceAdapter(), []);
+  const persistenceAdapter = useMemo(() => new LocodeCacheWorkspacePersistenceAdapter(), []);
   const workspacePersistence = useMemo(
     () => createWorkspacePersistenceService(workspaceId, persistenceAdapter),
     [persistenceAdapter, workspaceId],
@@ -731,7 +728,8 @@ export function PreviewShellApp({
     [locodeDatabaseApiClient],
   );
   const locodeFlowInstanceApi = useMemo<LocodeFlowInstanceApi | undefined>(
-    () => (locodeDatabaseApiClient ? new LocodeFlowInstanceApi(locodeDatabaseApiClient) : undefined),
+    () =>
+      locodeDatabaseApiClient ? new LocodeFlowInstanceApi(locodeDatabaseApiClient) : undefined,
     [locodeDatabaseApiClient],
   );
   const locodeDatabaseCommandContext = useMemo<LocodeDatabaseCommandContext | undefined>(
@@ -1091,6 +1089,7 @@ export function PreviewShellApp({
     previewT: previewT as (...args: any[]) => string,
     filesT: filesT as (...args: any[]) => string,
     vfs,
+    locode: locodeDatabaseHost,
     executeAppCommand,
     services,
     workspace: workspaceState,
@@ -1247,6 +1246,8 @@ export function PreviewShellApp({
         onCloseAllTabs={workspaceState.handleCloseAllTabs}
         onCloseSavedTabs={workspaceState.handleCloseSavedTabs}
         onMoveTab={workspaceState.handleMoveTab}
+        onPinTab={workspaceState.handlePinTab}
+        onRevealNodeInExplorer={workspaceState.handleRevealNodeInExplorer}
         onOpenRuntimePage={handleOpenRuntimePage}
         onCanvasDocumentDirtyChange={useCallback(
           (fileId: string, dirty: boolean) => {

@@ -1,32 +1,30 @@
 # 研发指南编写
-这个项目是一个基于AI的低代码研发平台，现在我们需要更加项目中的代码和文档，编写一个研发指南（注意不是操作手册），
+这个项目是一个低代码研发平台，现在我们需要根据项目中的代码和文档，编写一个研发指南（注意不是操作手册），
 内容包括 ：
 
 1. 数据资源配置 数据库与服务、数据字典、校验规则、权限表达式
 
-校验规则中的校验表达式语法， 为一个四则运算表达式，内置的函数参见 locode-ai-support/src/main/resources/prompt/funcDesc.md
-权限表达式的语法 参见 locode-ai-support/src/main/resources/prompt/roleFormula.md
+校验规则中的校验表达式语法为一个四则运算表达式，说明参见 `document/help-doc/chapter1-resource/1.3-check-rule.md`
+权限表达式的语法参见 `document/help-doc/chapter1-resource/1.4-role-formula.md`
 相关的java代码在 locode-platform-core/src/main/java/net/locode/platform/resource
 2. 数据库设计，表结构设计（字段类型）、元数据维护、表结构的发布
-表结构设计的格式 参见 locode-ai-support/src/main/resources/prompt/tableDesignJson.md
+表结构设计的格式以 `locode-platform-core/src/main/java/net/locode/platform/resource/po/TableStruct.java` 和 `MetaTable.java` 为准
 相关的java代码在 locode-platform-core/src/main/java/net/locode/platform/resource 中的 
 po/TableStruct.java 和 po/MetaTable.java 相关的维护代码
 3. 页面配置（这部分内容暂缓）
 4. API接口逻辑编排（optFlow）
-optFlow的 格式参见 locode-ai-support/src/main/resources/template/optFlowExample.json 和 locode-ai-support/src/main/resources/template/optNodeSpecification.json
-optFlow中的所有节点参见 locode-ai-support/src/main/resources/template/optNodeList.json
-optFlow的节点参数参见 locode-ai-support/src/main/resources/template/nodeCallParams 中对应的文件，一个节点一个文件
-optNode的参数提供方式 参见 locode-ai-support/src/main/resources/prompt/optNodeCallParams.md
+optFlow 的格式和节点说明以 `document/help-doc/chapter4-optflow/`、`locode-platform-core/src/main/java/net/locode/platform/dde` 和前端 Gateway 合同为准
+optFlow 的节点参数参见 `locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams` 中对应的文件，一个节点一个文件
+optNode 的参数提供方式参见 `document/help-doc/chapter4-optflow/`
 ————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
 API接口逻辑编排是文档的一个重点，其中有一些细节非常关键：
-a）json数据格式转换规范 locode-ai-support/src/main/resources/prompt/optNodeCallParams.md
-b) 动态sql语句规范 locode-ai-support/src/main/resources/prompt/ParamDriverSql.md
+a）json 数据格式转换规范参见 `document/help-doc/chapter4-optflow/`
+b) 动态 sql 语句规范参见 `locode-platform-core/src/main/java/net/locode/platform/dde`
 c）上面提到的optNode的参数提供方式
 相关的java代码在 locode-platform-core/src/main/java/net/locode/platform/dde
 
 5. 工作流引擎配置
-工作流引擎的文件结构参见 locode-ai-support/src/main/resources/template/workflowSpecification.json
-示例文件参见 locode-ai-support/src/main/resources/template/workflowExample.json
+工作流引擎的文件结构和示例以 `document/help-doc/chapter5-workflow/` 及 `locode-platform-core/src/main/java/net/locode/platform/workflow` 为准
 相关的java代码在 locode-platform-core/src/main/java/net/locode/platform/workflow
 
 ——————
@@ -50,7 +48,7 @@ c）上面提到的optNode的参数提供方式
 # 元数据查询
 help-doc/chapter4-optflow/4.5-data-nodes.md文件中 元数据查询 中国 queryParams 描述有误
 参数名个格式为 字段名_语义后缀，如：userName_lk 就是用户名模糊匹配
-值 value 和 template 理论上只有一个后效template优先级更高，参见 locode-ai-support/src/main/resources/prompt/optNodeCallParams.md
+值 value 和 template 理论上只有一个，template 优先级更高，参见 `document/help-doc/chapter4-optflow/`
 
 查询参数名的 语义后缀 参见下面代码
 /Users/codefan/projects/centit/centit-persistence/centit-database/src/main/java/com/centit/support/database/jsonmaptable/GeneralJsonObjectDao.java
@@ -64,7 +62,7 @@ chapter4-optflow 中的组件分类 没有和 locode-platform-core/src/main/java
 esQuery 组件的参数描述完全错误，需要参见
 locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/data/EsQueryOperation.java
 ————
-请根据代码和 locode-ai-support/src/main/resources/template/nodeCallParams的描述文件，仔细核对所有的组件参数。
+请根据代码和 `locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams` 的描述文件，仔细核对所有的组件参数。
 
 # 执行顺序
 请根据上面的问题，指定一个整改计划，然后按计划执行

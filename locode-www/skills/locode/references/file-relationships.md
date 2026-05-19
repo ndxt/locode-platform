@@ -4,15 +4,15 @@ Use this reference when a task creates or reviews multiple Locode JSON files.
 
 ## Built-In Capability Boundary
 
-Do not generate business metadata, pages, menus, or APIs for these system capabilities:
+Do not generate folders, business metadata, pages, menus, APIs, or workflow files for these system capabilities:
 
-- Users and user management.
-- Organizations and units.
-- Roles.
-- Permissions.
+- Employees, personnel, users, and user management.
+- Organizations, units, and departments.
+- Roles and role management.
+- Permissions and permission management.
 - Approval/workflow runtime metadata and built-in approval APIs.
 
-These capabilities are already integrated by Locode. Use them directly when a business definition needs user, organization, role, permission, or approval data. Only create files for a custom business extension when the user explicitly asks for that extension.
+These capabilities are already integrated by Locode. Use reference fields when a business definition needs applicant, approver, employee, organization, role, permission, or approval data. Only create files for a custom business extension when the user explicitly asks for that extension.
 
 ## Approval Workflow Boundary
 
@@ -28,16 +28,19 @@ When approval is required, the business folder must include:
 
 ## Default DB And Menu Files
 
-For ordinary business capabilities, create DB metadata and menu JSON unless the user explicitly rejects them.
+For ordinary custom business capabilities, create DB metadata unless the user explicitly rejects it. For visible navigation, create or update one application-level menu document named `菜单.menu.json`.
 
 - DB metadata owns business table definitions used by single-table Gateway `query` and `update` nodes.
-- Menu JSON owns visible entry points for list, todo, or dashboard pages.
+- `菜单.menu.json` owns visible entry points for all generated list, todo, or dashboard pages in the application.
 - Do not create visible menus for form/detail module pages that are opened through Modal/Drawer.
-- Do not create metadata or menus for built-in user, organization, role, permission, or approval runtime capabilities.
+- Do not create metadata or menus for built-in employee/user, organization/unit, role, permission, or approval runtime capabilities.
+- Do not create separate per-capability menu files such as `考勤申请菜单.menu.json`, `考勤审批菜单.menu.json`, or `员工菜单.menu.json`.
 
 ## Business Folder Shape
 
-Group files by business logic. A folder is a business capability such as `用户`, `考勤审批`, or `合同管理`.
+Group files by business logic. A folder is a custom business capability such as `考勤申请`, `考勤审批`, `考勤记录`, `考勤设置`, or `合同管理`.
+
+For a multi-capability system, create multiple business folders rather than technical-layer folders. Example: `考勤申请/`, `考勤审批/`, `考勤记录/`, and `考勤设置/`. Do not place all APIs in `api/`, all pages in `pages/`, all flows in `flow/`, or all menus in `menu/` unless the user explicitly asks for that technical layout.
 
 Recommended folder contents:
 
@@ -45,7 +48,6 @@ Recommended folder contents:
 - Form page: nested by the list page for add/edit.
 - Detail page: nested by the list page for read-only detail.
 - DB metadata: business tables used by ordinary CRUD APIs.
-- Menu JSON: visible entry page menu for the business capability.
 - Query API: called by the list page.
 - Detail API: called by form/detail pages when loading an existing record.
 - Save API: called by the form page.
@@ -57,19 +59,26 @@ Recommended folder contents:
 Example:
 
 ```text
-考勤/
-  考勤元数据.db.json
-  考勤菜单.menu.json
-  考勤列表.page.json
-  考勤表单.page.json
-  考勤详情.page.json
-  考勤待办.page.json
+考勤申请/
+  考勤申请元数据.db.json
+  考勤申请列表.page.json
+  考勤申请表单.page.json
+  考勤申请详情.page.json
+  考勤申请查询.api.json
+  考勤申请详情.api.json
+  考勤申请保存.api.json
+  考勤申请删除.api.json
+考勤审批/
+  考勤审批待办.page.json
   考勤审批处理.page.json
-  考勤流程.flow.json
-  考勤查询.api.json
-  考勤详情.api.json
-  考勤保存.api.json
-  考勤删除.api.json
+  考勤审批流程.flow.json
+考勤记录/
+  考勤记录元数据.db.json
+  考勤记录列表.page.json
+  考勤记录详情.page.json
+  考勤记录查询.api.json
+  考勤记录详情.api.json
+菜单.menu.json
 ```
 
 ## Ownership Rules
@@ -80,7 +89,7 @@ Example:
 - The detail page owns detail loading and read-only presentation.
 - API documents own request parsing, gateway node flow, and returned data shape.
 - DB metadata owns table/column definitions and relations.
-- Menu JSON owns visible navigation entries and menu permission keys.
+- The root `菜单.menu.json` owns visible navigation entries and menu permission keys.
 - Workflow `.flow.json` owns approval process topology, node assignment, and transitions.
 - Todo page owns pending approval task query and opens the approval handling page.
 - Approval handling page owns approval detail display and approve/reject user interaction.
@@ -90,7 +99,7 @@ Example:
 - Page to API: use `callGateway.gatewayFileId` with the target API document `id`.
 - Page to page: use a `Model` component with `props.fileId` equal to the target page document `id`.
 - API to metadata: use Gateway `query`/`update` node `config.tableId` equal to the intended metadata table node `id`; generated table node ids must be 8-character lowercase hex ids.
-- Menu to page: use menu `component` equal to the page file option value; in generated JSON, prefer the page document id when no filePath convention is provided.
+- Menu to page: use the root `菜单.menu.json` item `component` equal to the page file option value; in generated JSON, prefer the visible page document id when no filePath convention is provided.
 - Flow to approval page: use `.flow` `commonly.properties.optCode` equal to the approval handling page id or workspace file option value.
 - List to form: open a `Modal`, store the selected row or empty payload, and render the form page through `Model`.
 - List to detail: open a `Drawer` or read-only `Modal`, store the selected row, and render the detail page through `Model`.
@@ -101,7 +110,7 @@ Example:
 
 1. DB metadata defines the business table and its primary key.
 2. Gateway query/detail/save/delete APIs use metadata `query` and `update` nodes for ordinary single-table CRUD.
-3. Menu JSON points to the visible list page.
+3. The root `菜单.menu.json` points to visible list, todo, or dashboard pages.
 4. List page `query` calls the query API and writes `tableData` and `pagination`.
 5. Add button calls `handleOpenForm`, opening the form dialog with empty params.
 6. Edit button calls `handleEditRow(record)`, opening the form dialog with `{ id: record.id }`.

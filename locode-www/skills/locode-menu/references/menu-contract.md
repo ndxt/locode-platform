@@ -4,19 +4,19 @@ Use this reference when writing menu JSON. Source contracts are in `packages/edi
 
 ## Preferred Document Shape
 
-Generated menu files should use a small wrapper so the file has a stable document id:
+Generated menu output should be a single application-level wrapper document so the file has a stable document id:
 
 ```json
 {
   "id": "9a7b6c5d",
-  "name": "考勤管理菜单",
+  "name": "菜单",
   "type": "permission-menu",
   "menus": [],
   "menuRoleGrants": []
 }
 ```
 
-`menus` is the real `PermissionMenuItem[]` contract used by the permission plugin. Use the wrapper for generated Locode skill output; use a raw `PermissionMenuItem[]` only if the target import path explicitly expects the plugin state array.
+`menus` is the real `PermissionMenuItem[]` contract used by the permission plugin. Use the wrapper for generated Locode skill output and write it as root `菜单.menu.json`; use a raw `PermissionMenuItem[]` only if the target import path explicitly expects the plugin state array.
 
 ## PermissionMenuItem
 
@@ -30,7 +30,7 @@ Each menu item must include:
 - `route`: route path beginning with `/`.
 - `component`: page file option value. The UI builds options from `queryFileOptions('page')` and uses `filePath || rawValue || path || label`.
 - `permission`: colon-delimited permission key.
-- `icon`: icon token such as `icon-folder`, `icon-menu`, `icon-role`, `icon-org`, `icon-user`.
+- `icon`: icon token such as `icon-folder`, `icon-menu`, or another existing business icon. Do not use built-in role/org/user icons unless the user explicitly asks to create custom management entries for those built-ins.
 - `visible`: boolean.
 - `cache`: boolean.
 - `external`: boolean.
@@ -45,11 +45,7 @@ Each menu item must include:
 
 `PermissionMenuRoleGrant` connects a menu to roles:
 
-```json
-{ "menuId": "attendance-approval", "roleIds": ["role-public"] }
-```
-
-Use grants only when the user asks for role authorization or when a generated menu needs a default visible role. Do not create user, organization, role, or permission master data unless explicitly requested; those are built in.
+Default generated output should use `"menuRoleGrants": []`. Use grants only when the user asks for role authorization and provides or confirms existing role ids. Do not invent role ids, and do not create employee/user, organization, role, or permission master data unless explicitly requested; those are built in.
 
 ## API Permissions
 

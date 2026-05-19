@@ -69,7 +69,7 @@ API/Gateway 节点属性规范见 [`docs/active/setter-conditional-dependency-sp
 
 - `packages/schema/contracts/gateway/`
 - `packages/schema/contracts/gateway/index.test.ts`
-- `../locode-ai-support/src/main/resources/template/nodeCallParams/*.json`
+- `packages/schema/contracts/gateway/fixtures/nodeCallParams/*.json`
 - `src/components/GatewayConfigPanel.tsx`
 - `src/components/GatewayConfigPanel.test.tsx`
 - `src/gateway-diagnostics.ts`

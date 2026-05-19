@@ -2,7 +2,7 @@ import React, { useCallback } from 'react';
 import { useExecutionStore } from '../store/executionStore';
 import { usePageDebugStore } from '../store/pageDebugStore';
 
-import { ArrowDown, ArrowUp, Copy, Trash2, Sparkles, Settings } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, Trash2, Settings } from 'lucide-react';
 import {
   type CanvasRendererContribution,
   type CanvasRendererMatchContext,
@@ -35,7 +35,6 @@ import { Sidebar } from './Sidebar';
 import { WorkbenchToolbar } from './WorkbenchToolbar';
 import { EditorTabs } from './EditorTabs';
 import { Inspector } from './Inspector';
-import { AIPanel, type AIPanelProps } from './AIPanel';
 import { CommandPalette, type CommandPaletteItem } from './CommandPalette';
 import { ContextMenuOverlay, type ContextMenuItem } from './ContextMenuOverlay';
 import { Console } from './Console';
@@ -116,7 +115,6 @@ interface AppShellProps {
   activityBarProps?: ActivityBarProps;
   sidebarProps?: SidebarProps;
   inspectorProps?: InspectorProps;
-  aiPanelProps?: AIPanelProps;
   plugins?: EditorPluginManifest[];
   pluginContext?: PluginContext;
   persistenceAdapter?: WorkspacePersistenceAdapter;
@@ -151,6 +149,8 @@ interface AppShellProps {
   onCloseAllTabs?: (() => void) | undefined;
   onCloseSavedTabs?: (() => void) | undefined;
   onMoveTab?: ((fromIndex: number, toIndex: number) => void) | undefined;
+  onPinTab?: ((fileId: string) => void) | undefined;
+  onRevealNodeInExplorer?: ((nodeId: string) => void) | undefined;
   /** Called when a non-page canvas renderer changes dirty state (for TabManager integration) */
   onCanvasDocumentDirtyChange?: ((fileId: string, dirty: boolean) => void) | undefined;
   /** Called when a non-page canvas renderer updates its document schema. */
@@ -232,6 +232,31 @@ const EMPTY_WORKSPACE_SHORTCUTS = [
   { id: 'showInspector', keybinding: 'Mod+Shift+I' },
   { id: 'showAssistantPanel', keybinding: 'Mod+Shift+A' },
 ] as const;
+
+function debugAppShellPersistence(message: string, details: Record<string, unknown>): void {
+  if (typeof console === 'undefined' || !isLocodePersistenceDebugEnabled()) {
+    return;
+  }
+  console.info(`[AppShellPersistence] ${message}`, details);
+}
+
+function warnAppShellPersistence(message: string, details: Record<string, unknown>): void {
+  if (typeof console === 'undefined') {
+    return;
+  }
+  console.warn(`[AppShellPersistence] ${message}`, details);
+}
+
+function isLocodePersistenceDebugEnabled(): boolean {
+  if (typeof localStorage === 'undefined') {
+    return false;
+  }
+  try {
+    return localStorage.getItem('locode.persistenceDebug') === '1';
+  } catch {
+    return false;
+  }
+}
 
 function isApplePlatform() {
   if (typeof navigator === 'undefined') {
@@ -424,7 +449,6 @@ export function AppShell({
   activityBarProps,
   sidebarProps,
   inspectorProps,
-  aiPanelProps,
   plugins,
   pluginContext,
   persistenceAdapter,
@@ -453,6 +477,8 @@ export function AppShell({
   onCloseAllTabs,
   onCloseSavedTabs,
   onMoveTab,
+  onPinTab,
+  onRevealNodeInExplorer,
   onCanvasDocumentDirtyChange,
   onCanvasDocumentSchemaChange,
   onCanvasDocumentUndoRedoStateChange,
@@ -592,9 +618,9 @@ export function AppShell({
     setSize: setFileContextPanelSize,
   } = useResize(256, 180, 600);
   const {
-    size: aiPanelSize,
-    startResize: startAIPanelResize,
-    setSize: setAIPanelSize,
+    size: auxiliaryPanelSize,
+    startResize: startAuxiliaryPanelResize,
+    setSize: setAuxiliaryPanelSize,
   } = useResize(300, 200, 800);
   const {
     size: consoleSize,
@@ -1035,23 +1061,13 @@ export function AppShell({
     primaryPanels,
   ]);
   const canToggleFileContextPanel = Boolean(activeEditorTab) && fileContextTabs.length > 0;
-  const auxiliaryPanels = React.useMemo(() => {
-    const panels = [...pluginContributes.auxiliaryPanels];
-    if (aiPanelProps) {
-      panels.push({
-        id: 'legacy.ai-assistant',
-        label: 'AI Assistant',
-        order: 1000,
-        defaultWidth: 300,
-        titleBarButton: {
-          icon: Sparkles,
-          title: 'AI Assistant',
-        },
-        render: (panelContext) => <AIPanel {...aiPanelProps} pluginContext={panelContext} />,
-      });
-    }
-    return panels.sort((left, right) => (left.order ?? 0) - (right.order ?? 0));
-  }, [aiPanelProps, pluginContributes.auxiliaryPanels]);
+  const auxiliaryPanels = React.useMemo(
+    () =>
+      [...pluginContributes.auxiliaryPanels].sort(
+        (left, right) => (left.order ?? 0) - (right.order ?? 0),
+      ),
+    [pluginContributes.auxiliaryPanels],
+  );
   const activeAuxiliaryPanel = React.useMemo(
     () =>
       auxiliaryPanels.find((panel) => panel.id === activeAuxiliaryPanelId) ?? auxiliaryPanels[0],
@@ -1081,7 +1097,23 @@ export function AppShell({
         })),
     [auxiliaryPanels],
   );
-  const assistantPanelSize = aiPanelSize;
+  const assistantPanelSize = auxiliaryPanelSize;
+  const openPrimaryPanel = React.useCallback(
+    (panelId: string) => {
+      setActivePrimaryPanelId(panelId);
+      const activityItem = resolvedActivityItems.find(
+        (item) => resolveActivityItemPanelId(item, primaryPanels) === panelId,
+      );
+      if (activityItem) {
+        setActiveActivityItemId(activityItem.id);
+      }
+      if (!showSidebar) {
+        setCurrentSidebarVisible(true);
+        setIsMaximized(false);
+      }
+    },
+    [primaryPanels, resolvedActivityItems, setCurrentSidebarVisible, showSidebar],
+  );
   const hostCommands = React.useMemo(
     () =>
       createHostCommandRegistry({
@@ -1100,6 +1132,8 @@ export function AppShell({
         setShowConsole,
         setShowAssistantPanel,
         setShowCommandPalette,
+        openPrimaryPanel,
+        revealNodeInExplorer: onRevealNodeInExplorer,
         canOpenComponentQuickInsert,
         openComponentQuickInsert: () => setShowComponentQuickInsert(true),
         toggleMaximize,
@@ -1126,6 +1160,8 @@ export function AppShell({
       fitCanvasToViewport,
       focusCanvasSelection,
       isMaximized,
+      onRevealNodeInExplorer,
+      openPrimaryPanel,
       pluginContext,
       resetCanvasZoom,
       selectedNodeSchemaId,
@@ -1614,6 +1650,11 @@ export function AppShell({
         }
 
         const nextState = storedLayoutState ?? {};
+        debugAppShellPersistence('hydrate', {
+          workspaceId,
+          layout: nextState,
+          preferences: storedPreferences,
+        });
         setLoadedLayoutState(nextState);
         setShowSidebar(nextState.showSidebar ?? true);
         setShowInspector(nextState.showInspector ?? true);
@@ -1643,7 +1684,7 @@ export function AppShell({
           setInspectorSize(nextState.inspectorSize);
         }
         if (nextState.assistantPanelSize !== undefined) {
-          setAIPanelSize(nextState.assistantPanelSize);
+          setAuxiliaryPanelSize(nextState.assistantPanelSize);
         }
         if (nextState.consoleSize !== undefined) {
           setConsoleSize(nextState.consoleSize);
@@ -1659,8 +1700,9 @@ export function AppShell({
           await changeLanguage(nextLocale);
         }
       })
-      .catch(() => {
+      .catch((error) => {
         if (!cancelled) {
+          warnAppShellPersistence('hydrate failed', { workspaceId, error });
           setLoadedLayoutState({});
         }
       })
@@ -1676,11 +1718,12 @@ export function AppShell({
     };
   }, [
     persistence,
-    setAIPanelSize,
+    setAuxiliaryPanelSize,
     setConsoleSize,
     setFileContextPanelSize,
     setInspectorSize,
     setSidebarSize,
+    workspaceId,
   ]);
 
   React.useEffect(() => {
@@ -1688,29 +1731,37 @@ export function AppShell({
       return;
     }
 
+    const nextLayoutState = {
+      showSidebar,
+      showInspector,
+      showConsole,
+      activePrimaryPanelId,
+      showFileContextPanel,
+      activeFileContextTabId,
+      showAssistantPanel,
+      sidebarSize,
+      fileContextPanelSize,
+      inspectorSize,
+      assistantPanelSize: auxiliaryPanelSize,
+      consoleSize,
+      panelSidecarSizes,
+      ...(activeAuxiliaryPanelId ? { activeAuxiliaryPanelId } : {}),
+    };
+
     void persistence
-      .setJSON(WORKSPACE_LAYOUT_NAMESPACE, WORKSPACE_WORKBENCH_KEY, {
-        showSidebar,
-        showInspector,
-        showConsole,
-        activePrimaryPanelId,
-        showFileContextPanel,
-        activeFileContextTabId,
-        showAssistantPanel,
-        sidebarSize,
-        fileContextPanelSize,
-        inspectorSize,
-        assistantPanelSize: aiPanelSize,
-        consoleSize,
-        panelSidecarSizes,
-        ...(activeAuxiliaryPanelId ? { activeAuxiliaryPanelId } : {}),
+      .setJSON(WORKSPACE_LAYOUT_NAMESPACE, WORKSPACE_WORKBENCH_KEY, nextLayoutState)
+      .then(() => {
+        debugAppShellPersistence('save layout', {
+          workspaceId,
+          layout: nextLayoutState,
+        });
       })
-      .catch(() => undefined);
+      .catch((error) => warnAppShellPersistence('save layout failed', { workspaceId, error }));
   }, [
     activeFileContextTabId,
     activePrimaryPanelId,
     activeAuxiliaryPanelId,
-    aiPanelSize,
+    auxiliaryPanelSize,
     consoleSize,
     fileContextPanelSize,
     layoutHydrated,
@@ -1723,6 +1774,7 @@ export function AppShell({
     showSidebar,
     inspectorSize,
     sidebarSize,
+    workspaceId,
   ]);
 
   React.useEffect(() => {
@@ -1735,8 +1787,14 @@ export function AppShell({
         theme,
         locale: currentLocale,
       })
-      .catch(() => undefined);
-  }, [currentLocale, persistence, preferencesHydrated, theme]);
+      .then(() => {
+        debugAppShellPersistence('save preferences', {
+          workspaceId,
+          preferences: { theme, locale: currentLocale },
+        });
+      })
+      .catch((error) => warnAppShellPersistence('save preferences failed', { workspaceId, error }));
+  }, [currentLocale, persistence, preferencesHydrated, theme, workspaceId]);
 
   React.useEffect(() => {
     if (auxiliaryPanels.length === 0) {
@@ -1763,8 +1821,8 @@ export function AppShell({
     if (loadedLayoutState?.assistantPanelSize !== undefined) {
       return;
     }
-    setAIPanelSize(activeAuxiliaryPanel.defaultWidth ?? 300);
-  }, [activeAuxiliaryPanel, loadedLayoutState?.assistantPanelSize, setAIPanelSize]);
+    setAuxiliaryPanelSize(activeAuxiliaryPanel.defaultWidth ?? 300);
+  }, [activeAuxiliaryPanel, loadedLayoutState?.assistantPanelSize, setAuxiliaryPanelSize]);
 
   React.useEffect(() => {
     const cleanups: EditorPluginCleanup[] = [];
@@ -2640,15 +2698,25 @@ export function AppShell({
       }
 
       if (showAssistantPanel && activeAuxiliaryPanelId === nextPanelId) {
+        debugAppShellPersistence('toggle assistant panel', {
+          workspaceId,
+          panelId: nextPanelId,
+          showAssistantPanel: false,
+        });
         setShowAssistantPanel(false);
         return;
       }
 
+      debugAppShellPersistence('toggle assistant panel', {
+        workspaceId,
+        panelId: nextPanelId,
+        showAssistantPanel: true,
+      });
       setActiveAuxiliaryPanelId(nextPanelId);
       setShowAssistantPanel(true);
       setIsMaximized(false);
     },
-    [activeAuxiliaryPanelId, auxiliaryPanels, showAssistantPanel],
+    [activeAuxiliaryPanelId, auxiliaryPanels, showAssistantPanel, workspaceId],
   );
   const resolvedDocumentsUrl = documentsUrl ?? '/documents/';
   const handleOpenDocuments = React.useCallback(() => {
@@ -2842,6 +2910,7 @@ export function AppShell({
             onCloseAllTabs={onCloseAllTabs}
             onCloseSavedTabs={onCloseSavedTabs}
             onMoveTab={onMoveTab}
+            onPinTab={onPinTab}
             workbenchIconByViewId={workbenchIconByViewId}
           />
           {shouldShowWorkbenchToolbar ? (
@@ -3021,19 +3090,6 @@ export function AppShell({
               )}
             </div>
 
-            {showAssistantPanel && activeAuxiliaryPanel ? (
-              <div
-                style={{ width: assistantPanelSize }}
-                className="relative shrink-0 flex flex-col h-full border-r border-border-ide"
-              >
-                <div
-                  className="absolute left-0 top-0 bottom-0 w-1 -ml-[2px] cursor-col-resize hover:bg-primary z-20 transition-colors"
-                  onMouseDown={(e) => startAIPanelResize(e, 'horizontal', true)}
-                />
-                {activeAuxiliaryPanel.render(resolvedPluginContext)}
-              </div>
-            ) : null}
-
             {showInspector && hasVisibleInspectorTabs && (
               <div
                 style={{ width: inspectorSize }}
@@ -3059,6 +3115,19 @@ export function AppShell({
                 />
               </div>
             )}
+
+            {showAssistantPanel && activeAuxiliaryPanel ? (
+              <div
+                style={{ width: assistantPanelSize }}
+                className="relative shrink-0 flex flex-col h-full border-l border-border-ide"
+              >
+                <div
+                  className="absolute left-0 top-0 bottom-0 w-1 -ml-[2px] cursor-col-resize hover:bg-primary z-20 transition-colors"
+                  onMouseDown={(e) => startAuxiliaryPanelResize(e, 'horizontal', true)}
+                />
+                {activeAuxiliaryPanel.render(resolvedPluginContext)}
+              </div>
+            ) : null}
           </div>
         </div>
       </div>

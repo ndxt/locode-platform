@@ -3,5 +3,9 @@ packages:
   - 'packages/*/tests/**/preview'
   - 'packages/editor-plugins/*'
   - 'apps/*'
+  - 'vendor/claude-lib/packages/*'
+  - 'vendor/claude-lib/apps/web-api'
 allowBuilds:
+  '@logicflow/core': false
+  core-js: false
   esbuild: false

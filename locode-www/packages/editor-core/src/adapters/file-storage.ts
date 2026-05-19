@@ -4,7 +4,7 @@ import type { PageSchema } from '@shenbi/schema';
 // File type definitions (extensible)
 // ---------------------------------------------------------------------------
 
-export type FileType = 'page' | 'api' | 'flow' | 'db' | 'dict';
+export type FileType = 'page' | 'api' | 'flow' | 'db' | 'dict' | 'menu';
 
 export const FILE_TYPE_EXTENSIONS: Record<FileType, string> = {
   page: '.page.json',
@@ -12,6 +12,7 @@ export const FILE_TYPE_EXTENSIONS: Record<FileType, string> = {
   flow: '.flow.json',
   db: '.db.json',
   dict: '.dict.json',
+  menu: '.menu.json',
 };
 
 // ---------------------------------------------------------------------------
@@ -75,7 +76,11 @@ function cloneSchema<T>(value: T): T {
 }
 
 function createFileId(name: string): string {
-  const normalized = name.trim().toLowerCase().replace(/[^a-z0-9\-_.]+/g, '-').replace(/^-+|-+$/g, '');
+  const normalized = name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9\-_.]+/g, '-')
+    .replace(/^-+|-+$/g, '');
   const base = normalized.length > 0 ? normalized : 'page';
   return `${base}-${Date.now()}`;
 }

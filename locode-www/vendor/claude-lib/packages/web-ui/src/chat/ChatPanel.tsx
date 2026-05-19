@@ -1,0 +1,186 @@
+import type { PermissionDecision } from '@local/claude-code-agent-runtime/browser'
+import { useState } from 'react'
+import type { AtMentionMatch, AtSuggestion } from './atSuggestions.js'
+import { ChatHeader } from './ChatHeader.js'
+import { ChatTimeline } from './ChatTimeline.js'
+import type { ChatSnapshot } from './chatPanelTypes.js'
+import type { CommandMatch, CommandSuggestion } from './commands/commandTypes.js'
+import { Composer } from './Composer.js'
+import { DebugEventDrawer } from './DebugEventDrawer.js'
+import type { ModelSelection } from './modelOptions.js'
+import type { ThinkingEffortOption, WebUiEventBus } from '../protocol.js'
+
+export type { ChatContextUsage, ChatSessionSummary, ChatSnapshot } from './chatPanelTypes.js'
+
+export function ChatPanel({ snapshot, bus }: { snapshot: ChatSnapshot; bus: WebUiEventBus }) {
+  return (
+    <ChatPanelView
+      {...snapshot}
+      onModelSelectionChange={selection => bus.publish({ type: 'chat.model.select', selection })}
+      onSubagentsEnabledChange={enabled => bus.publish({ type: 'chat.subagents.toggle', enabled })}
+      onThinkingEnabledChange={enabled => bus.publish({ type: 'chat.thinking.toggle', enabled })}
+      onThinkingEffortChange={effort => bus.publish({ type: 'chat.thinkingEffort.select', effort })}
+      onClearSessionHistory={() => bus.publish({ type: 'chat.clearSessionHistory' })}
+      onNewSession={() => bus.publish({ type: 'chat.session.new' })}
+      onSelectSession={sessionId => bus.publish({ type: 'chat.session.select', sessionId })}
+      onRenameSession={(sessionId, title) => bus.publish({ type: 'chat.session.rename', sessionId, title })}
+      onDeleteSession={sessionId => bus.publish({ type: 'chat.session.delete', sessionId })}
+      onPromptChange={value => bus.publish({ type: 'chat.prompt.change', value })}
+      onAtQueryChange={match => bus.publish({ type: 'chat.atQuery.change', match })}
+      onSelectAtSuggestion={(suggestion, match) => bus.publish({ type: 'chat.atSuggestion.select', suggestion, match })}
+      onCommandQueryChange={match => bus.publish({ type: 'chat.commandQuery.change', match })}
+      onSelectCommandSuggestion={(suggestion, match) => bus.publish({ type: 'chat.commandSuggestion.select', suggestion, match })}
+      onCompleteCommand={() => bus.publish({ type: 'chat.command.complete' })}
+      onAttachFiles={(files, source) => bus.publish({ type: 'chat.attachFiles', files, source })}
+      onClearAttachment={index => bus.publish({ type: 'chat.attachment.clear', index })}
+      onSend={() => bus.publish({ type: 'chat.send' })}
+      onStop={() => bus.publish({ type: 'chat.stop' })}
+      onResolvePermission={(decision, options) => bus.publish({ type: 'permission.resolve', decision, options })}
+      onOpenFile={path => bus.publish({ type: 'file.open', path, options: { revealInFileTree: true } })}
+    />
+  )
+}
+
+export function ChatPanelView({
+  items,
+  rawEvents,
+  pendingPermission,
+  running,
+  runStartedAt,
+  runElapsedOffsetMs,
+  hostStatus,
+  modelOptions,
+  modelSelection,
+  modelSelectorFocusToken,
+  subagentsEnabled,
+  thinkingEnabled,
+  thinkingEffort,
+  prompt,
+  attachments,
+  atQuery,
+  atSuggestions,
+  commandQuery,
+  commandSuggestions,
+  commandArgumentHint,
+  commandCompletion,
+  commandPaletteTitle,
+  statusItems,
+  contextUsage,
+  canSend,
+  canClearSessionHistory,
+  currentSessionId,
+  currentSessionTitle,
+  sessions,
+  canManageSessions,
+  onModelSelectionChange,
+  onSubagentsEnabledChange,
+  onThinkingEnabledChange,
+  onThinkingEffortChange,
+  onClearSessionHistory,
+  onNewSession,
+  onSelectSession,
+  onRenameSession,
+  onDeleteSession,
+  onPromptChange,
+  onAtQueryChange,
+  onSelectAtSuggestion,
+  onCommandQueryChange,
+  onSelectCommandSuggestion,
+  onCompleteCommand,
+  onAttachFiles,
+  onClearAttachment,
+  onSend,
+  onStop,
+  onResolvePermission,
+  onOpenFile,
+}: ChatSnapshot & {
+  onModelSelectionChange(selection: ModelSelection): void
+  onSubagentsEnabledChange(enabled: boolean): void
+  onThinkingEnabledChange(enabled: boolean): void
+  onThinkingEffortChange(effort: ThinkingEffortOption): void
+  onClearSessionHistory(): void
+  onNewSession(): void
+  onSelectSession(sessionId: string): void
+  onRenameSession(sessionId: string, title: string): void
+  onDeleteSession(sessionId: string): void
+  onPromptChange(value: string): void
+  onAtQueryChange(match: AtMentionMatch | undefined): void
+  onSelectAtSuggestion(suggestion: AtSuggestion, match: AtMentionMatch): void
+  onCommandQueryChange(match: CommandMatch | undefined): void
+  onSelectCommandSuggestion(suggestion: CommandSuggestion, match: CommandMatch): void
+  onCompleteCommand(): void
+  onAttachFiles(files: FileList | File[] | null, source?: 'uploaded' | 'pasted'): void
+  onClearAttachment(index: number): void
+  onSend(): void
+  onStop(): void
+  onResolvePermission(decision: PermissionDecision, options?: { allowAll?: boolean }): void
+  onOpenFile(path: string): void
+}) {
+  const [debugOpen, setDebugOpen] = useState(false)
+
+  return (
+    <aside className="chat-pane">
+      <ChatHeader
+        hostStatus={hostStatus}
+        rawEventCount={rawEvents.length}
+        running={running}
+        modelOptions={modelOptions}
+        modelSelection={modelSelection}
+        modelSelectorFocusToken={modelSelectorFocusToken}
+        subagentsEnabled={subagentsEnabled}
+        thinkingEnabled={thinkingEnabled}
+        thinkingEffort={thinkingEffort}
+        contextUsage={contextUsage}
+        canClearSessionHistory={canClearSessionHistory}
+        currentSessionId={currentSessionId}
+        currentSessionTitle={currentSessionTitle}
+        sessions={sessions}
+        canManageSessions={canManageSessions}
+        onModelSelectionChange={onModelSelectionChange}
+        onSubagentsEnabledChange={onSubagentsEnabledChange}
+        onThinkingEnabledChange={onThinkingEnabledChange}
+        onThinkingEffortChange={onThinkingEffortChange}
+        onClearSessionHistory={onClearSessionHistory}
+        onNewSession={onNewSession}
+        onSelectSession={onSelectSession}
+        onRenameSession={onRenameSession}
+        onDeleteSession={onDeleteSession}
+        onShowDebug={() => setDebugOpen(true)}
+      />
+      <ChatTimeline
+        items={items}
+        running={running}
+        runStartedAt={runStartedAt}
+        runElapsedOffsetMs={runElapsedOffsetMs}
+        pendingPermission={pendingPermission}
+        onResolvePermission={onResolvePermission}
+        onOpenFile={onOpenFile}
+      />
+      <Composer
+        prompt={prompt}
+        attachments={attachments}
+        atQuery={atQuery}
+        atSuggestions={atSuggestions}
+        commandQuery={commandQuery}
+        commandSuggestions={commandSuggestions}
+        commandArgumentHint={commandArgumentHint}
+        commandCompletion={commandCompletion}
+        commandPaletteTitle={commandPaletteTitle}
+        statusItems={statusItems}
+        running={running}
+        canSend={canSend}
+        onPromptChange={onPromptChange}
+        onAtQueryChange={onAtQueryChange}
+        onSelectAtSuggestion={onSelectAtSuggestion}
+        onCommandQueryChange={onCommandQueryChange}
+        onSelectCommandSuggestion={onSelectCommandSuggestion}
+        onCompleteCommand={onCompleteCommand}
+        onAttachFiles={onAttachFiles}
+        onClearAttachment={onClearAttachment}
+        onSend={onSend}
+        onStop={onStop}
+      />
+      <DebugEventDrawer events={rawEvents} open={debugOpen} onClose={() => setDebugOpen(false)} />
+    </aside>
+  )
+}

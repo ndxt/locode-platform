@@ -1,0 +1,40 @@
+{
+  "name": "@local/claude-code-agent-locode-bridge",
+  "version": "0.1.0",
+  "description": "Locode editor bridge for the Claude Code-style agent runtime and chat UI.",
+  "type": "module",
+  "private": true,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@local/claude-code-agent-runtime": "workspace:*",
+    "@local/claude-code-agent-web": "workspace:*",
+    "@local/claude-code-agent-web-ui": "workspace:*",
+    "@shenbi/editor-core": "workspace:*",
+    "@shenbi/editor-plugin-api": "workspace:*",
+    "lucide-react": "^0.575.0",
+    "react": "^19.0.0"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.7.3"
+  },
+  "scripts": {
+    "build": "pnpm --filter @local/claude-code-agent-web-ui build && tsc -p tsconfig.json",
+    "type-check": "pnpm --filter @local/claude-code-agent-web-ui build && tsc -p tsconfig.json --noEmit",
+    "check": "pnpm run type-check"
+  }
+}

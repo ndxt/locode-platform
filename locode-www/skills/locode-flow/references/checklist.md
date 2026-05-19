@@ -20,6 +20,7 @@ Use this checklist before finalizing workflow JSON.
 ## Standalone `.flow.json`
 
 - Approval requests generate a `<业务>流程.flow.json` document.
+- Approval workflow output does not generate a menu entry or `.menu.json` file for the `.flow.json` definition itself.
 - Local file suffix is `.flow.json`; Web/IndexedDB file type is `flow`.
 - Top-level `type` is `workflow-flow`.
 - Generated `.flow` document id is an 8-character lowercase hex id unless preserving an imported backend `flowCode`.

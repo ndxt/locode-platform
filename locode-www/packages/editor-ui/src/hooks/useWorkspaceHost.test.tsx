@@ -88,6 +88,84 @@ describe('useWorkspaceHost', () => {
     vi.useRealTimers();
   });
 
+  it('reveals a file by expanding ancestors and focusing it in the explorer', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+    const vfs = createVfs();
+    vfs.listTree.mockResolvedValue([
+      {
+        id: 'dir-1',
+        name: '考勤管理',
+        type: 'directory',
+        parentId: null,
+        path: '/考勤管理',
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      {
+        id: 'dir-2',
+        name: '考勤记录',
+        type: 'directory',
+        parentId: 'dir-1',
+        path: '/考勤管理/考勤记录',
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      {
+        id: 'file-1',
+        name: '考勤列表',
+        type: 'file',
+        fileType: 'page',
+        parentId: 'dir-2',
+        path: '/考勤管理/考勤记录/考勤列表.page.json',
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ]);
+    const tabManager = new TabManager();
+
+    const { result } = renderWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute: vi.fn(async () => undefined) },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: undefined,
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager,
+      vfs,
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications: {
+        warning: vi.fn(),
+        error: vi.fn(),
+        success: vi.fn(),
+      },
+    });
+
+    await waitFor(() => {
+      expect(result.current.fsTree.length).toBe(1);
+    });
+
+    act(() => {
+      result.current.handleRevealNodeInExplorer('file-1');
+    });
+
+    expect(result.current.fileExplorerFocusedId).toBe('file-1');
+    expect(result.current.fileExplorerExpandedIds).toEqual(['dir-1', 'dir-2']);
+  });
+
   it('tracks pending saves for the active file and shows saving status', async () => {
     vi.useFakeTimers();
     Object.defineProperty(globalThis, 'indexedDB', {

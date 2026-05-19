@@ -1,5 +1,6 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { vi } from 'vitest';
 import { EditorTabs } from './EditorTabs';
 
 describe('EditorTabs', () => {
@@ -51,5 +52,30 @@ describe('EditorTabs', () => {
 
     expect(screen.getByTestId('editor-tab-saving-indicator')).toBeInTheDocument();
     expect(container.querySelector('span.w-2.h-2.rounded-full.bg-text-secondary')).toBeNull();
+  });
+
+  it('renders preview tabs as italic and pins them on double click', () => {
+    const onPinTab = vi.fn();
+    render(
+      <EditorTabs
+        tabs={[{
+          fileId: 'page-1',
+          filePath: '/page-1.page.json',
+          fileType: 'page',
+          fileName: 'Page 1',
+          isDirty: false,
+          isPreview: true,
+        }]}
+        activeTabId="page-1"
+        onPinTab={onPinTab}
+      />,
+    );
+
+    const label = screen.getByText('Page 1');
+    expect(label).toHaveClass('italic');
+
+    fireEvent.doubleClick(label.closest('[title]')!);
+
+    expect(onPinTab).toHaveBeenCalledWith('page-1');
   });
 });

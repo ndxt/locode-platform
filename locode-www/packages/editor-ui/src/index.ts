@@ -8,7 +8,6 @@ export * from './ui/StatusBar';
 export * from './ui/EditorTabs';
 export * from './ui/WorkbenchToolbar';
 export * from './ui/FloatingTooltip';
-export * from './ui/AIPanel';
 export * from './ui/CommandPalette';
 export * from './ui/SelectionOverlay';
 export * from './ui/CanvasToolRail';
@@ -51,8 +50,6 @@ export * from './canvas/page-minimap-model';
 export { CanvasSurface } from './canvas/CanvasSurface';
 export { resolveNodeDropIndicator, type CanvasDropIndicator } from './canvas/drop-indicator';
 
-export * from './ai/editor-ai-bridge';
-export * from './ai/useEditorAIBridge';
 export * from './commands/generation-lock';
 export * from './plugins';
 export * from './plugins/host-plugin-registrations';

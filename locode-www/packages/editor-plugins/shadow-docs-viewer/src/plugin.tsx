@@ -15,19 +15,19 @@ const SHADOW_DOC_META: Record<
     badge: 'Page',
     title: '页面 Shadow Docs',
     description:
-      '这是 AI 生成的页面 shadow docs，目前没有专用可视化编辑器，可先查看 JSON 内容或继续通过 AI Agent 修改。',
+      '这是页面 shadow docs，目前没有专用可视化编辑器，可先查看 JSON 内容或在对应编辑器中继续调整。',
   },
   api: {
     badge: 'API',
     title: '接口 Shadow Docs',
     description:
-      '这是 AI 生成的接口 shadow docs，目前没有专用可视化编辑器，可先查看 JSON 内容或继续通过 AI Agent 修改。',
+      '这是接口 shadow docs，目前没有专用可视化编辑器，可先查看 JSON 内容或在对应编辑器中继续调整。',
   },
   model: {
     badge: 'Model',
     title: '数据模型 Shadow Docs',
     description:
-      '这是 AI 生成的数据模型 shadow docs，目前没有专用可视化编辑器，可先查看 JSON 内容或继续通过 AI Agent 修改。',
+      '这是数据模型 shadow docs，目前没有专用可视化编辑器，可先查看 JSON 内容或在对应编辑器中继续调整。',
   },
 };
 

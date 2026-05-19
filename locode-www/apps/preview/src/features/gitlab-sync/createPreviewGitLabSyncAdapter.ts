@@ -1,8 +1,5 @@
-import type { VirtualFileSystemAdapter } from '@shenbi/editor-core';
-import type {
-  PreviewGitLabSyncAdapter,
-  PreviewProjectState,
-} from '../../preview-types';
+import type { FileType, VirtualFileSystemAdapter } from '@shenbi/editor-core';
+import type { PreviewGitLabSyncAdapter, PreviewProjectState } from '../../preview-types';
 
 export type PreviewGitLabSyncVfs = VirtualFileSystemAdapter;
 
@@ -20,10 +17,8 @@ export function createPreviewGitLabSyncAdapter({
   vfs,
 }: CreatePreviewGitLabSyncAdapterOptions): PreviewGitLabSyncAdapter {
   return {
-    activeProjectId:
-      project.activeProjectConfig?.gitlabProjectId,
-    activeBranch:
-      project.activeProjectConfig?.branch,
+    activeProjectId: project.activeProjectConfig?.gitlabProjectId,
+    activeBranch: project.activeProjectConfig?.branch,
     onSelectProject: project.handleSelectGitLabProject,
     onUnbindProject: project.activeProjectConfig?.gitlabProjectId
       ? project.handleUnbindProject
@@ -63,16 +58,17 @@ export function createPreviewGitLabSyncAdapter({
           return;
         }
 
-        const knownExts: [string, string][] = [
+        const knownExts: [string, FileType][] = [
           ['.page.json', 'page'],
           ['.api.json', 'api'],
           ['.flow.json', 'flow'],
           ['.db.json', 'db'],
           ['.dict.json', 'dict'],
+          ['.menu.json', 'menu'],
         ];
         const cleanPath = path.replace(/^\/+/, '');
         let basePath = cleanPath;
-        let fileType = 'page';
+        let fileType: FileType = 'page';
         for (const [ext, nextFileType] of knownExts) {
           if (cleanPath.endsWith(ext)) {
             basePath = cleanPath.slice(0, -ext.length);
@@ -95,7 +91,7 @@ export function createPreviewGitLabSyncAdapter({
           }
         }
 
-        await vfs.createFile(activeProjectId, parentId, fileName, fileType as 'page', parsed);
+        await vfs.createFile(activeProjectId, parentId, fileName, fileType, parsed);
       } catch {
         // Ignore invalid JSON payloads.
       }

@@ -6115,6 +6115,7 @@ function EventAssistDialog({
     return null;
   }
 
+  const filesystem = pluginContext ? getPluginStorageAccess(pluginContext).filesystem : undefined;
   const isSimpleClickMode = eventName.toLowerCase().includes('click') && !selectedAssist;
   const searchQuery = normalizeSearchText(searchValue);
   const categoryCounts = assists.reduce<Record<string, number>>((counts, assist) => {
@@ -6132,7 +6133,7 @@ function EventAssistDialog({
     const description = formatAssistText(assist.descriptionKey, assist.descriptionParams);
     return matchesSearch([title, description, ...assist.keywords], searchQuery);
   });
-  const pageOptions = (pluginContext?.filesystem?.queryFileOptions?.('page') ?? [])
+  const pageOptions = (filesystem?.queryFileOptions?.('page') ?? [])
     .map((option: unknown) => {
       if (!isRecord(option)) {
         return undefined;

@@ -3,10 +3,8 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { aiAgentDebugLogPlugin } from '../../scripts/ai-agent-debug-log-plugin';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(__dirname, '../..');
 
 export default defineConfig(({ command }) => ({
   base: command === 'build' ? '/locode/shell/' : '/',
@@ -19,17 +17,19 @@ export default defineConfig(({ command }) => ({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/apis\/locode/, '/apis'),
       },
+      '/api/agent': {
+        target: process.env.WEB_API_ORIGIN ?? 'http://127.0.0.1:8787',
+        changeOrigin: true,
+      },
     },
   },
-  plugins: [
-    react(),
-    tailwindcss(),
-    aiAgentDebugLogPlugin(path.join(repoRoot, '.ai-debug', 'agent-turns')),
-  ],
+  plugins: [react(), tailwindcss()],
   appType: 'spa',
+  optimizeDeps: {
+    exclude: ['monaco-editor'],
+  },
   resolve: {
     alias: {
-      '@shenbi/ai-contracts': path.resolve(__dirname, '../../packages/ai-contracts/src/index.ts'),
       '@shenbi/editor-core': path.resolve(__dirname, '../../packages/editor-core/src/index.ts'),
       '@shenbi/editor-plugin-api': path.resolve(
         __dirname,
@@ -55,17 +55,13 @@ export default defineConfig(({ command }) => ({
         __dirname,
         '../../packages/expression-input/src/index.ts',
       ),
-      '@shenbi/editor-plugin-ai-chat': path.resolve(
-        __dirname,
-        '../../packages/editor-plugins/ai-chat/src/index.ts',
-      ),
-      '@shenbi/editor-plugin-ai-chat-agent': path.resolve(
-        __dirname,
-        '../../packages/editor-plugins/ai-chat-agent/src/index.ts',
-      ),
       '@shenbi/editor-plugin-shadow-docs-viewer': path.resolve(
         __dirname,
         '../../packages/editor-plugins/shadow-docs-viewer/src/index.ts',
+      ),
+      '@shenbi/editor-plugin-database-er': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/database-er/src/index.ts',
       ),
       '@shenbi/editor-plugin-dictionary': path.resolve(
         __dirname,
@@ -90,6 +86,42 @@ export default defineConfig(({ command }) => ({
       '@shenbi/editor-plugin-page-canvas': path.resolve(
         __dirname,
         '../../packages/editor-plugins/page-canvas/src/index.ts',
+      ),
+      'monaco-editor': path.resolve(
+        __dirname,
+        '../../packages/expression-dialog/node_modules/monaco-editor',
+      ),
+      '@local/claude-code-agent-core/browser': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/core/src/browser.ts',
+      ),
+      '@local/claude-code-agent-core': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/core/src/index.ts',
+      ),
+      '@local/claude-code-agent-runtime/browser': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/node/src/browser.ts',
+      ),
+      '@local/claude-code-agent-runtime': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/node/src/browser.ts',
+      ),
+      '@local/claude-code-agent-web-ui/styles.css': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/web-ui/src/styles.css',
+      ),
+      '@local/claude-code-agent-web-ui': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/web-ui/src/index.ts',
+      ),
+      '@local/claude-code-agent-web': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/web/src/index.ts',
+      ),
+      '@local/claude-code-agent-locode-bridge': path.resolve(
+        __dirname,
+        '../../vendor/claude-lib/packages/locode-bridge/src/index.ts',
       ),
     },
   },

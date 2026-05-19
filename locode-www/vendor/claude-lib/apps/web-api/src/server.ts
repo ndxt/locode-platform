@@ -1,0 +1,1132 @@
+import { existsSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+import { delimiter, dirname, isAbsolute, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { serve } from '@hono/node-server'
+import { Hono } from 'hono'
+import type { Context } from 'hono'
+import { cors } from 'hono/cors'
+import TurndownService from 'turndown'
+import {
+  createFileSystemSkillProvider,
+  createModelAdapter,
+  createNodeWorkspaceAdapter,
+  extractAttachmentText,
+  type ModelAdapter,
+  type RuntimeMessage,
+  type ThinkingRuntimeOptions,
+  type WebFetchResult,
+} from '@local/claude-code-agent-runtime/node'
+import { resolveModelOptions } from './modelOptions.js'
+import {
+  buildSessionTitleMessages,
+  sanitizeGeneratedSessionTitle,
+} from './sessionTitle.js'
+import { createWebSkillRegistry } from './webSkillRegistry.js'
+
+type AgentSkillProvider = ReturnType<typeof createFileSystemSkillProvider>
+type SkillDefinition = Awaited<ReturnType<AgentSkillProvider['listSkills']>>[number]
+type LoadedSkill = NonNullable<Awaited<ReturnType<AgentSkillProvider['loadSkill']>>>
+type ModelRequest = Parameters<ModelAdapter['stream']>[0]
+type ModelStreamEvent = ModelAdapter['stream'] extends (request: never) => AsyncIterable<infer Event> ? Event : never
+
+const DEFAULT_MAX_CONTENT_BYTES = 10 * 1024 * 1024
+const DEFAULT_MAX_MARKDOWN_CHARS = 100_000
+const DEFAULT_MAX_ATTACHMENT_EXTRACT_BYTES = 50 * 1024 * 1024
+const DEFAULT_MAX_INSTRUCTION_CHARS = 100_000
+const DEFAULT_TIMEOUT_MS = 60_000
+const MAX_REDIRECTS = 10
+const LOCODE_SKILLS_MCP_SERVER = 'locode-skills'
+const SKILL_RESOURCE_PREFIX = 'skill://'
+const loadedEnvFile = await loadEnvLocal(process.cwd())
+const locodeWwwRoot = resolveLocodeWwwRoot(process.cwd())
+const agentSkillDirs = resolveAgentSkillDirs()
+const agentInstructionFiles = resolveAgentInstructionFiles()
+const agentSkillWorkspace = createNodeWorkspaceAdapter(resolveSkillWorkspaceRoot(agentSkillDirs))
+const agentSkillProvider = createFileSystemSkillProvider({
+  includeUser: false,
+  includeProjectParents: false,
+  includeCompatFlatFiles: false,
+  additionalSkillDirs: [],
+  managedSkillDirs: agentSkillDirs,
+})
+const webSkillRegistry = createWebSkillRegistry({
+  provider: agentSkillProvider,
+  workspace: agentSkillWorkspace,
+  instructionFiles: agentInstructionFiles,
+  locodeWwwRoot,
+  server: LOCODE_SKILLS_MCP_SERVER,
+  skillResourcePrefix: SKILL_RESOURCE_PREFIX,
+})
+
+export const app = new Hono()
+app.use('*', cors())
+
+app.get('/api/health', context => context.json({ ok: true }))
+
+app.get('/api/model/options', context => {
+  return context.json(resolveModelOptions(process.env))
+})
+
+app.post('/api/model/stream', async context => {
+  const body = await context.req.json<{
+    provider?: string
+    model?: string
+    request: Omit<ModelRequest, 'signal'>
+  }>()
+  const config = resolveModelConfig(body.provider, body.model ?? body.request.model)
+  const adapter = createModelAdapter(config)
+  const abortController = new AbortController()
+  const encoder = new TextEncoder()
+
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      try {
+        const request: ModelRequest = {
+          ...body.request,
+          model: body.request.model ?? config.model,
+          thinking: mergeThinkingConfig(config.thinking, body.request.thinking),
+          metadata: {
+            ...(body.request.metadata ?? {}),
+            provider: config.provider,
+          },
+          signal: abortController.signal,
+        }
+        for await (const event of adapter.stream(request)) {
+          controller.enqueue(encoder.encode(`${JSON.stringify(serializeModelEvent(event))}\n`))
+        }
+      } catch (error) {
+        controller.enqueue(
+          encoder.encode(
+            `${JSON.stringify({
+              type: 'error',
+              error: serializeError(error),
+            })}\n`,
+          ),
+        )
+      } finally {
+        controller.close()
+      }
+    },
+    cancel() {
+      abortController.abort('client disconnected')
+    },
+  })
+
+  return new Response(stream, {
+    headers: {
+      'content-type': 'application/x-ndjson; charset=utf-8',
+      'cache-control': 'no-store',
+    },
+  })
+})
+
+app.post('/api/webfetch/fetch', async context => {
+  const body = await context.req.json<{ url?: string }>()
+  if (!body.url) return context.json({ error: 'url is required' }, 400)
+  try {
+    return context.json(await fetchWebContent(body.url))
+  } catch (error) {
+    return context.json({ error: errorToMessage(error) }, 500)
+  }
+})
+
+app.post('/api/webfetch/apply', async context => {
+  const body = await context.req.json<{ prompt?: string; markdown?: string; model?: string }>()
+  if (!body.prompt) return context.json({ error: 'prompt is required' }, 400)
+  if (body.markdown === undefined) return context.json({ error: 'markdown is required' }, 400)
+  try {
+    return context.json({ text: await applyWebFetchPrompt(body.prompt, body.markdown, body.model) })
+  } catch (error) {
+    return context.json({ error: errorToMessage(error) }, 500)
+  }
+})
+
+app.post('/api/attachments/extract-text', async context => {
+  const name = context.req.query('name')?.trim()
+  if (!name) return context.json({ error: 'name is required' }, 400)
+
+  const contentLengthHeader = context.req.header('content-length')
+  const contentLength = contentLengthHeader ? Number(contentLengthHeader) : undefined
+  if (contentLength !== undefined && Number.isFinite(contentLength) && contentLength > DEFAULT_MAX_ATTACHMENT_EXTRACT_BYTES) {
+    return context.json(
+      {
+        error: `Attachment exceeds max extraction bytes (${DEFAULT_MAX_ATTACHMENT_EXTRACT_BYTES}).`,
+      },
+      413,
+    )
+  }
+
+  try {
+    const bytes = Buffer.from(await context.req.arrayBuffer())
+    if (bytes.byteLength > DEFAULT_MAX_ATTACHMENT_EXTRACT_BYTES) {
+      return context.json(
+        {
+          error: `Attachment exceeds max extraction bytes (${DEFAULT_MAX_ATTACHMENT_EXTRACT_BYTES}).`,
+        },
+        413,
+      )
+    }
+    const mimeType = context.req.query('mimeType') || undefined
+    const result = await extractAttachmentText(bytes, name, mimeType)
+    return context.json(result)
+  } catch (error) {
+    return context.json({ text: '', extracted: false, error: errorToMessage(error) }, 500)
+  }
+})
+
+app.get('/api/mcp/resources', context => {
+  return context.json({ resources: [] })
+})
+
+app.post('/api/mcp/resource', async context => {
+  const body = await context.req.json<{ uri?: string }>()
+  return context.json(
+    {
+      uri: body.uri,
+      resource: undefined,
+      error: 'No MCP backend is configured for web-api.',
+    },
+    404,
+  )
+})
+
+app.get('/api/mcp/skills', context => {
+  return context.json({ skills: [] })
+})
+
+app.post('/api/mcp/skill', async context => {
+  const body = await context.req.json<{ name?: string }>()
+  return context.json(
+    {
+      name: body.name,
+      skill: undefined,
+      error: 'No MCP skill backend is configured for web-api.',
+    },
+    404,
+  )
+})
+
+app.get('/api/agent/health', context =>
+  context.json({
+    ok: true,
+    envFile: loadedEnvFile,
+    locodeWwwRoot,
+    skills: {
+      dirs: agentSkillDirs,
+      cwd: agentSkillWorkspace.cwd(),
+    },
+    instructions: {
+      files: agentInstructionFiles,
+    },
+  }),
+)
+
+app.get('/api/agent/instructions', listAgentInstructionsResponse)
+
+app.get('/api/agent/model/options', context => {
+  return context.json(resolveModelOptions(process.env))
+})
+
+app.post('/api/agent/model/stream', streamModelResponse)
+
+app.post('/api/agent/session/title', generateAgentSessionTitleResponse)
+
+app.post('/api/agent/webfetch/fetch', async context => {
+  const body = await context.req.json<{ url?: string }>()
+  if (!body.url) return context.json({ error: 'url is required' }, 400)
+  try {
+    return context.json(await fetchWebContent(body.url))
+  } catch (error) {
+    return context.json({ error: errorToMessage(error) }, 500)
+  }
+})
+
+app.post('/api/agent/webfetch/apply', async context => {
+  const body = await context.req.json<{ prompt?: string; markdown?: string; model?: string }>()
+  if (!body.prompt) return context.json({ error: 'prompt is required' }, 400)
+  if (body.markdown === undefined) return context.json({ error: 'markdown is required' }, 400)
+  try {
+    return context.json({ text: await applyWebFetchPrompt(body.prompt, body.markdown, body.model) })
+  } catch (error) {
+    return context.json({ error: errorToMessage(error) }, 500)
+  }
+})
+
+app.post('/api/agent/attachments/extract-text', extractAttachmentResponse)
+
+app.get('/api/agent/mcp/resources', listAgentMcpResourcesResponse)
+
+app.post('/api/agent/mcp/resource', readAgentMcpResourceResponse)
+
+app.get('/api/agent/mcp/skills', listAgentSkillsResponse)
+
+app.post('/api/agent/mcp/skill', loadAgentSkillResponse)
+
+if (isMainModule()) {
+  const port = numberEnv('WEB_API_PORT') ?? numberEnv('PORT') ?? 8787
+  serve({ fetch: app.fetch, port })
+  console.log(`claude web api listening on http://127.0.0.1:${port}`)
+  console.log(`env file: ${loadedEnvFile ?? 'not found'}`)
+  console.log(`agent skill dirs: ${agentSkillDirs.length ? agentSkillDirs.join(delimiter) : '(none)'}`)
+  console.log(`agent instruction files: ${agentInstructionFiles.join(delimiter)}`)
+  await logStartupAgentSkills()
+}
+
+async function streamModelResponse(context: Context) {
+  const body = await context.req.json<{
+    provider?: string
+    model?: string
+    request: Omit<ModelRequest, 'signal'>
+  }>()
+  const config = resolveModelConfig(body.provider, body.model ?? body.request.model)
+  const adapter = createModelAdapter(config)
+  const abortController = new AbortController()
+  const encoder = new TextEncoder()
+
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      try {
+        const request: ModelRequest = {
+          ...body.request,
+          model: body.request.model ?? config.model,
+          thinking: mergeThinkingConfig(config.thinking, body.request.thinking),
+          metadata: {
+            ...(body.request.metadata ?? {}),
+            provider: config.provider,
+          },
+          signal: abortController.signal,
+        }
+        for await (const event of adapter.stream(request)) {
+          controller.enqueue(encoder.encode(`${JSON.stringify(serializeModelEvent(event))}\n`))
+        }
+      } catch (error) {
+        controller.enqueue(
+          encoder.encode(
+            `${JSON.stringify({
+              type: 'error',
+              error: serializeError(error),
+            })}\n`,
+          ),
+        )
+      } finally {
+        controller.close()
+      }
+    },
+    cancel() {
+      abortController.abort('client disconnected')
+    },
+  })
+
+  return new Response(stream, {
+    headers: {
+      'content-type': 'application/x-ndjson; charset=utf-8',
+      'cache-control': 'no-store',
+    },
+  })
+}
+
+async function generateAgentSessionTitleResponse(context: Context) {
+  const body = await context.req.json<{
+    prompt?: string
+    provider?: string
+    model?: string
+  }>()
+  const prompt = body.prompt?.replace(/\s+/g, ' ').trim()
+  if (!prompt) return context.json({ title: '' })
+
+  try {
+    const title = await generateAgentSessionTitle({
+      prompt,
+      provider: body.provider,
+      model: body.model,
+    })
+    return context.json({ title })
+  } catch (error) {
+    return context.json({ title: '', error: errorToMessage(error) }, 500)
+  }
+}
+
+async function generateAgentSessionTitle(input: {
+  prompt: string
+  provider?: string
+  model?: string
+}): Promise<string> {
+  const config = resolveModelConfig(input.provider, input.model)
+  const adapter = createModelAdapter(config)
+  let text = ''
+  for await (const event of adapter.stream({
+    model: input.model ?? config.model,
+    system: 'You generate concise chat session titles. Return only the title text.',
+    messages: buildSessionTitleMessages(input.prompt),
+    tools: [],
+    thinking: { mode: 'none', enabled: false, type: 'disabled' },
+    metadata: {
+      querySource: 'agent_session_title',
+      provider: config.provider,
+    },
+  })) {
+    if (event.type === 'text_delta') text += event.text
+    if (event.type === 'error') {
+      throw event.error instanceof Error ? event.error : new Error(String(event.error))
+    }
+  }
+  return sanitizeGeneratedSessionTitle(text)
+}
+
+async function extractAttachmentResponse(context: Context) {
+  const name = context.req.query('name')?.trim()
+  if (!name) return context.json({ error: 'name is required' }, 400)
+
+  const contentLengthHeader = context.req.header('content-length')
+  const contentLength = contentLengthHeader ? Number(contentLengthHeader) : undefined
+  if (contentLength !== undefined && Number.isFinite(contentLength) && contentLength > DEFAULT_MAX_ATTACHMENT_EXTRACT_BYTES) {
+    return context.json(
+      {
+        error: `Attachment exceeds max extraction bytes (${DEFAULT_MAX_ATTACHMENT_EXTRACT_BYTES}).`,
+      },
+      413,
+    )
+  }
+
+  try {
+    const bytes = Buffer.from(await context.req.arrayBuffer())
+    if (bytes.byteLength > DEFAULT_MAX_ATTACHMENT_EXTRACT_BYTES) {
+      return context.json(
+        {
+          error: `Attachment exceeds max extraction bytes (${DEFAULT_MAX_ATTACHMENT_EXTRACT_BYTES}).`,
+        },
+        413,
+      )
+    }
+    const mimeType = context.req.query('mimeType') || undefined
+    const result = await extractAttachmentText(bytes, name, mimeType)
+    return context.json(result)
+  } catch (error) {
+    return context.json({ text: '', extracted: false, error: errorToMessage(error) }, 500)
+  }
+}
+
+async function listAgentSkillsResponse(context: Context) {
+  try {
+    const cwd = context.req.query('cwd') || agentSkillWorkspace.cwd()
+    const skills = await agentSkillProvider.listSkills({ cwd, workspace: agentSkillWorkspace })
+    return context.json({ skills: skills.map(sanitizeSkillDefinition) })
+  } catch (error) {
+    return context.json({ skills: [], error: errorToMessage(error) }, 500)
+  }
+}
+
+async function listAgentMcpResourcesResponse(context: Context) {
+  const server = context.req.query('server')?.trim()
+  if (server && server !== LOCODE_SKILLS_MCP_SERVER) return context.json({ resources: [] })
+  try {
+    return context.json({ resources: await webSkillRegistry.listResources() })
+  } catch (error) {
+    return context.json({ resources: [], error: errorToMessage(error) }, 500)
+  }
+}
+
+async function readAgentMcpResourceResponse(context: Context) {
+  const body = await context.req.json<{ uri?: string; server?: string }>()
+  if (body.server && body.server !== LOCODE_SKILLS_MCP_SERVER) {
+    return context.json(
+      {
+        uri: body.uri,
+        resource: undefined,
+        error: `Unsupported MCP server: ${body.server}`,
+      },
+      404,
+    )
+  }
+  try {
+    const result = await webSkillRegistry.readResource(body.uri)
+    if (result.status !== 200) {
+      return context.json(
+        {
+          uri: result.uri ?? body.uri,
+          resource: undefined,
+          error: result.error,
+          suggestions: result.suggestions,
+        },
+        result.status,
+      )
+    }
+    return context.json({
+      uri: result.uri ?? body.uri,
+      resource: result.resource,
+    })
+  } catch (error) {
+    return context.json({ uri: body.uri, resource: undefined, error: errorToMessage(error) }, 500)
+  }
+}
+
+async function logStartupAgentSkills(): Promise<void> {
+  try {
+    const skills = await agentSkillProvider.listSkills({
+      cwd: agentSkillWorkspace.cwd(),
+      workspace: agentSkillWorkspace,
+    })
+    const names = skills.map(skill => skill.name).filter(Boolean)
+    console.log(`agent skills loaded: ${skills.length}${names.length ? ` (${names.join(', ')})` : ''}`)
+  } catch (error) {
+    console.log(`agent skills loaded: failed (${errorToMessage(error)})`)
+  }
+}
+
+async function loadAgentSkillResponse(context: Context) {
+  const body = await context.req.json<{
+    name?: string
+    cwd?: string
+    args?: string
+    sessionId?: string
+  }>()
+  if (!body.name) return context.json({ error: 'name is required' }, 400)
+  try {
+    const skill = await agentSkillProvider.loadSkill(body.name, {
+      cwd: body.cwd || agentSkillWorkspace.cwd(),
+      workspace: agentSkillWorkspace,
+      args: body.args,
+      sessionId: body.sessionId,
+    })
+    if (!skill) {
+      return context.json(
+        {
+          name: body.name,
+          skill: undefined,
+          error: 'Skill not found.',
+        },
+        404,
+      )
+    }
+    return context.json({ name: body.name, skill: sanitizeLoadedSkill(skill) })
+  } catch (error) {
+    return context.json({ name: body.name, skill: undefined, error: errorToMessage(error) }, 500)
+  }
+}
+
+async function listAgentInstructionsResponse(context: Context) {
+  const instructions: Array<{
+    path: string
+    relativePath: string
+    content: string
+    truncated: boolean
+  }> = []
+  for (const instructionFile of agentInstructionFiles) {
+    let content: string
+    try {
+      content = await readFile(instructionFile, 'utf8')
+    } catch {
+      continue
+    }
+    const normalized = content.replace(/\r\n/g, '\n').trim()
+    if (!normalized) continue
+    const truncated = normalized.length > DEFAULT_MAX_INSTRUCTION_CHARS
+    instructions.push({
+      path: instructionFile,
+      relativePath: toPosixPath(relative(locodeWwwRoot, instructionFile)),
+      content: truncated ? normalized.slice(0, DEFAULT_MAX_INSTRUCTION_CHARS) : normalized,
+      truncated,
+    })
+  }
+  return context.json({ instructions })
+}
+
+function sanitizeSkillDefinition(skill: SkillDefinition): SkillDefinition {
+  return {
+    ...skill,
+    skillRoot: skillRootResourceUri(skill.name),
+    loadedFrom: resourceUriForSkillPath(skill, skill.loadedFrom) ?? skill.loadedFrom,
+    tools: skill.tools?.map(tool => ({
+      ...tool,
+      source: resourceUriForSkillPath(skill, tool.source) ?? tool.source,
+    })),
+    metadata: sanitizeSkillMetadata(skill),
+  }
+}
+
+function sanitizeLoadedSkill(skill: LoadedSkill): LoadedSkill {
+  const definition = sanitizeSkillDefinition(skill)
+  return {
+    ...skill,
+    ...definition,
+    content: sanitizeLoadedSkillContent(skill),
+    files: skill.files?.map(file => ({
+      ...file,
+      path: resourceUriForSkillPath(skill, file.path) ?? file.path,
+      uri: resourceUriForSkillPath(skill, file.uri) ?? file.uri,
+    })),
+  }
+}
+
+function sanitizeSkillMetadata(skill: SkillDefinition): Record<string, unknown> | undefined {
+  if (!skill.metadata) return undefined
+  const metadata: Record<string, unknown> = { ...skill.metadata }
+  const originalPath = stringValue(metadata.path)
+  const pathUri = resourceUriForSkillPath(skill, originalPath)
+  if (pathUri) metadata.path = pathUri
+  if ('sourceRoot' in metadata) metadata.sourceRoot = skillRootResourceUri(skill.name)
+  const relativePath = originalPath ? relativeSkillResourcePath(skill, originalPath) : undefined
+  if (relativePath) metadata.relativePath = relativePath
+  return metadata
+}
+
+function sanitizeLoadedSkillContent(skill: LoadedSkill): string {
+  const content = replaceLocalSkillPaths(skill.content.replace(/^Base directory for this skill: .+\n\n/, ''), skill)
+  return [
+    `Base directory for this skill: ${skillRootResourceUri(skill.name)}`,
+    'Sidecar skill files are exposed as MCP resources, not files in `/workspace`.',
+    `Read ${skillResourceUri(skill.name, 'references/_index.md')} first, then read exact reference URIs from that index.`,
+    `If using Read as a compatibility fallback, pass a ${SKILL_RESOURCE_PREFIX}<skill>/<path> URI and never use a local filesystem path.`,
+    '',
+    content,
+  ].join('\n')
+}
+
+function replaceLocalSkillPaths(content: string, skill: SkillDefinition): string {
+  if (!skill.skillRoot) return content
+  let out = content
+  const localRoots = [skill.skillRoot, toPosixPath(skill.skillRoot)].filter(Boolean)
+  for (const localRoot of Array.from(new Set(localRoots))) {
+    out = out.split(localRoot).join(skillResourceBaseUri(skill.name))
+  }
+  return out
+}
+
+function resourceUriForSkillPath(skill: SkillDefinition, value: string | undefined): string | undefined {
+  if (!value) return undefined
+  if (value.startsWith(SKILL_RESOURCE_PREFIX)) return value
+  const relativePath = relativeSkillResourcePath(skill, value)
+  return relativePath === undefined ? undefined : skillResourceUri(skill.name, relativePath)
+}
+
+function relativeSkillResourcePath(skill: SkillDefinition, value: string): string | undefined {
+  if (!skill.skillRoot) return undefined
+  const resolved = resolve(value)
+  if (!isInsideOrSame(skill.skillRoot, resolved)) return undefined
+  const rel = toPosixPath(relative(skill.skillRoot, resolved))
+  return rel || ''
+}
+
+function normalizeSkillResourcePath(input: string): string | undefined {
+  const normalized = toPosixPath(input).replace(/^\/+/, '')
+  if (!normalized || normalized.includes('\0') || /^[A-Za-z]:/.test(normalized)) return undefined
+  const parts = normalized.split('/')
+  if (parts.some(part => !part || part === '.' || part === '..')) return undefined
+  return parts.join('/')
+}
+
+function skillResourceUri(skillName: string, relativePath: string): string {
+  const normalized = normalizeSkillResourcePath(relativePath) ?? ''
+  return normalized ? `${skillResourceBaseUri(skillName)}/${normalized}` : skillRootResourceUri(skillName)
+}
+
+function skillResourceBaseUri(skillName: string): string {
+  return `${SKILL_RESOURCE_PREFIX}${encodeURIComponent(skillName)}`
+}
+
+function skillRootResourceUri(skillName: string): string {
+  return `${skillResourceBaseUri(skillName)}/`
+}
+
+function isInsideOrSame(root: string, candidate: string): boolean {
+  const rel = relative(resolve(root), resolve(candidate))
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
+}
+
+function stringValue(value: unknown): string | undefined {
+  return typeof value === 'string' && value ? value : undefined
+}
+
+function resolveModelConfig(providerArg: string | undefined, modelArg: string | undefined) {
+  const provider = (providerArg ?? env('AI_PROVIDER', 'openai')).trim()
+  const prefix = providerPrefix(provider)
+  const apiFormat = parseModelApiFormat(optionalEnv(`${prefix}_API_FORMAT`) ?? optionalEnv('MODEL_API_FORMAT'))
+  const defaultModel = apiFormat === 'anthropic' ? 'claude-sonnet-4-20250514' : (optionalEnv('OPENAI_MODEL') ?? 'gpt-4.1-mini')
+  const model =
+    modelArg ?? optionalEnv(`${prefix}_BLOCK_MODEL`) ?? optionalEnv(`${prefix}_PLANNER_MODEL`) ?? optionalEnv(`${prefix}_MODEL`) ?? firstCsvValue(process.env[`${prefix}_MODELS`]) ?? defaultModel
+  const baseURL = env(`${prefix}_BASE_URL`, apiFormat === 'anthropic' ? env('ANTHROPIC_BASE_URL', 'https://api.anthropic.com') : env('OPENAI_BASE_URL', 'https://api.openai.com/v1'))
+  const apiKey = firstConfiguredEnv(apiFormat === 'anthropic' ? [`${prefix}_API_KEY`, 'ANTHROPIC_API_KEY'] : [`${prefix}_API_KEY`, 'OPENAI_API_KEY'])?.value
+  const webSearch = resolveWebSearchConfig(prefix)
+  const thinking = resolveThinkingConfig(prefix)
+  return {
+    apiFormat,
+    provider,
+    baseURL,
+    apiKey,
+    model,
+    maxTokens: optionalIntegerEnv(`${prefix}_MAX_TOKENS`) ?? optionalIntegerEnv('OPENAI_MAX_TOKENS') ?? optionalIntegerEnv('MODEL_MAX_TOKENS'),
+    maxTokensField: parseMaxTokensField(optionalEnv('MODEL_MAX_TOKENS_FIELD')),
+    webSearch,
+    thinking,
+  }
+}
+
+function mergeThinkingConfig(configured: ThinkingRuntimeOptions | undefined, request: ThinkingRuntimeOptions | undefined): ThinkingRuntimeOptions | undefined {
+  if (!configured) return request
+  if (!request) return configured
+  return hasThinkingRequestControl(request) ? { ...configured, ...request } : { ...request, ...configured }
+}
+
+function hasThinkingRequestControl(value: ThinkingRuntimeOptions): boolean {
+  return value.enabled !== undefined || value.type !== undefined || value.budgetTokens !== undefined || value.effort !== undefined
+}
+
+async function fetchWebContent(url: string): Promise<WebFetchResult> {
+  return fetchWithRedirects(upgradeHttp(validateUrl(url)), validateUrl(url))
+}
+
+async function fetchWithRedirects(url: string, originalUrl: string, depth = 0): Promise<WebFetchResult> {
+  if (depth > MAX_REDIRECTS) throw new Error(`Too many redirects, exceeded ${MAX_REDIRECTS}.`)
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), numberEnv('WEB_FETCH_TIMEOUT_MS') ?? DEFAULT_TIMEOUT_MS)
+  try {
+    const response = await fetch(url, {
+      redirect: 'manual',
+      signal: controller.signal,
+      headers: {
+        accept: 'text/markdown, text/html, text/plain, */*',
+        'user-agent': 'claude-lib-web-api/0.1',
+      },
+    })
+
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      const location = response.headers.get('location')
+      if (!location) throw new Error('Redirect missing Location header.')
+      const redirectUrl = new URL(location, url).toString()
+      if (new URL(redirectUrl).hostname === new URL(url).hostname) {
+        return fetchWithRedirects(redirectUrl, originalUrl, depth + 1)
+      }
+      return {
+        type: 'redirect',
+        originalUrl,
+        redirectUrl,
+        status: response.status,
+        statusText: response.statusText,
+      }
+    }
+
+    if (!response.ok) throw new Error(`WebFetch failed: ${response.status} ${response.statusText}`)
+    const contentType = response.headers.get('content-type') ?? ''
+    const bytes = await readLimitedResponse(response, numberEnv('WEB_FETCH_MAX_BYTES') ?? DEFAULT_MAX_CONTENT_BYTES)
+    const rawText = Buffer.from(bytes).toString('utf8')
+    const markdown = contentType.includes('text/html') ? new TurndownService().turndown(rawText) : rawText
+    return {
+      type: 'content',
+      url: originalUrl,
+      finalUrl: url,
+      status: response.status,
+      statusText: response.statusText,
+      contentType,
+      bytes: bytes.byteLength,
+      markdown,
+    }
+  } finally {
+    clearTimeout(timeout)
+  }
+}
+
+async function applyWebFetchPrompt(prompt: string, markdown: string, model: string | undefined): Promise<string> {
+  const config = resolveModelConfig(undefined, model)
+  const adapter = createModelAdapter(config)
+  const maxChars = numberEnv('WEB_FETCH_MAX_MARKDOWN_CHARS') ?? DEFAULT_MAX_MARKDOWN_CHARS
+  const truncated = markdown.length > maxChars ? `${markdown.slice(0, maxChars)}\n\n[Content truncated due to length.]` : markdown
+  const messages: RuntimeMessage[] = [
+    {
+      id: 'webfetch_user',
+      role: 'user',
+      content: ['Web page content:', '---', truncated, '---', '', prompt, '', 'Provide a concise response based only on the content above.'].join('\n'),
+    },
+  ]
+  let text = ''
+  for await (const event of adapter.stream({
+    model: model ?? config.model,
+    system: 'You summarize and extract information from fetched web content.',
+    messages,
+    tools: [],
+    metadata: { querySource: 'web_fetch_apply', provider: config.provider },
+  })) {
+    if (event.type === 'text_delta') text += event.text
+    if (event.type === 'error') throw event.error instanceof Error ? event.error : new Error(String(event.error))
+  }
+  return text.trim() || truncated
+}
+
+async function readLimitedResponse(response: Response, maxBytes: number): Promise<Uint8Array> {
+  if (!response.body) return new Uint8Array()
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  while (true) {
+    const { value, done } = await reader.read()
+    if (done) break
+    if (!value) continue
+    total += value.byteLength
+    if (total > maxBytes) {
+      await reader.cancel()
+      throw new Error(`WebFetch response exceeds max bytes (${maxBytes}).`)
+    }
+    chunks.push(value)
+  }
+  const out = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    out.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return out
+}
+
+function serializeModelEvent(event: ModelStreamEvent): unknown {
+  return event.type === 'error' ? { type: 'error', error: serializeError(event.error) } : event
+}
+
+function serializeError(error: unknown): Record<string, unknown> {
+  if (error instanceof Error) {
+    return {
+      name: error.name,
+      message: error.message,
+      stack: error.stack,
+    }
+  }
+  return { message: errorToMessage(error), value: error }
+}
+
+function validateUrl(url: string): string {
+  const parsed = new URL(url)
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('Only http and https URLs are supported.')
+  }
+  return parsed.toString()
+}
+
+function upgradeHttp(url: string): string {
+  const parsed = new URL(url)
+  if (parsed.protocol === 'http:') parsed.protocol = 'https:'
+  return parsed.toString()
+}
+
+function providerPrefix(provider: string): string {
+  return provider.replace(/[^A-Za-z0-9]/g, '_').toUpperCase()
+}
+
+function env(name: string, fallback: string): string {
+  return optionalEnv(name) ?? fallback
+}
+
+function optionalEnv(name: string): string | undefined {
+  const value = process.env[name]
+  return value && value.length > 0 ? value : undefined
+}
+
+function firstConfiguredEnv(keys: string[]): { key: string; value: string } | undefined {
+  for (const key of keys) {
+    const value = optionalEnv(key)
+    if (value) return { key, value }
+  }
+  return undefined
+}
+
+function optionalIntegerEnv(name: string): number | undefined {
+  const value = optionalEnv(name)
+  if (!value) return undefined
+  const parsed = Number(value)
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined
+}
+
+function optionalNonNegativeIntegerEnv(name: string): number | undefined {
+  const value = optionalEnv(name)
+  if (!value) return undefined
+  const parsed = Number(value)
+  if (!Number.isInteger(parsed) || parsed < 0) {
+    throw new Error(`${name} must be a non-negative integer.`)
+  }
+  return parsed
+}
+
+function numberEnv(name: string): number | undefined {
+  return optionalIntegerEnv(name)
+}
+
+function booleanEnv(name: string): boolean {
+  const value = optionalEnv(name)?.toLowerCase()
+  return value === '1' || value === 'true' || value === 'yes' || value === 'on'
+}
+
+function falseEnv(name: string): boolean {
+  const value = optionalEnv(name)?.toLowerCase()
+  return value === '0' || value === 'false' || value === 'no' || value === 'off'
+}
+
+function optionalBooleanEnv(name: string): boolean | undefined {
+  if (booleanEnv(name)) return true
+  if (falseEnv(name)) return false
+  return undefined
+}
+
+function resolveWebSearchConfig(prefix: string):
+  | {
+      enabled: boolean
+      mode?: 'auto' | 'chat_enable_search' | 'responses_web_search'
+      forcedSearch?: boolean
+      searchOptions?: Record<string, unknown>
+    }
+  | undefined {
+  const modeValue = optionalEnv(`${prefix}_WEB_SEARCH`) ?? optionalEnv('MODEL_WEB_SEARCH')
+  if (!modeValue || isOffValue(modeValue)) return undefined
+  const mode = parseWebSearchMode(modeValue)
+  const forcedSearch = optionalBooleanEnv(`${prefix}_WEB_SEARCH_FORCE`) ?? optionalBooleanEnv('MODEL_WEB_SEARCH_FORCE')
+  const searchOptions = parseJsonObjectEnv(`${prefix}_WEB_SEARCH_OPTIONS`) ?? parseJsonObjectEnv('MODEL_WEB_SEARCH_OPTIONS')
+  return {
+    enabled: true,
+    ...(mode ? { mode } : {}),
+    ...(forcedSearch !== undefined ? { forcedSearch } : {}),
+    ...(searchOptions ? { searchOptions } : {}),
+  }
+}
+
+function resolveThinkingConfig(prefix: string): ThinkingRuntimeOptions | undefined {
+  const modeConfig = parseThinkingConfigValue(optionalEnv(`${prefix}_THINKING`) ?? optionalEnv('MODEL_THINKING'))
+  const effort = parseThinkingEffort(optionalEnv(`${prefix}_THINKING_EFFORT`) ?? optionalEnv('MODEL_THINKING_EFFORT') ?? optionalEnv('CLAUDE_CODE_EFFORT_LEVEL'))
+  const budgetTokens =
+    optionalNonNegativeIntegerEnv(`${prefix}_MAX_THINKING_TOKENS`) ??
+    optionalNonNegativeIntegerEnv(`${prefix}_THINKING_BUDGET_TOKENS`) ??
+    optionalNonNegativeIntegerEnv('MODEL_MAX_THINKING_TOKENS') ??
+    optionalNonNegativeIntegerEnv('MODEL_THINKING_BUDGET_TOKENS') ??
+    optionalNonNegativeIntegerEnv('MAX_THINKING_TOKENS')
+  const config: ThinkingRuntimeOptions = { ...modeConfig }
+  if (effort) config.effort = effort
+  if (budgetTokens !== undefined) {
+    if (budgetTokens === 0) {
+      config.mode = 'none'
+      config.enabled = false
+      config.type = 'disabled'
+    } else {
+      config.mode ??= 'provider-blocks'
+      config.enabled = true
+      config.type = 'enabled'
+      config.budgetTokens = budgetTokens
+    }
+  }
+  return Object.keys(config).length > 0 ? config : undefined
+}
+
+function parseThinkingConfigValue(value: string | undefined): ThinkingRuntimeOptions {
+  if (!value) return {}
+  const normalized = value.trim().toLowerCase()
+  if (normalized === '0' || normalized === 'false' || normalized === 'no' || normalized === 'off' || normalized === 'none' || normalized === 'disabled') {
+    return { mode: 'none', enabled: false, type: 'disabled' }
+  }
+  if (normalized === 'status') return { mode: 'status' }
+  if (normalized === '1' || normalized === 'true' || normalized === 'yes' || normalized === 'on' || normalized === 'provider-blocks' || normalized === 'blocks') {
+    return { mode: 'provider-blocks' }
+  }
+  if (normalized === 'auto') {
+    return { mode: 'provider-blocks', enabled: true }
+  }
+  if (normalized === 'adaptive') {
+    return { mode: 'provider-blocks', enabled: true, type: 'adaptive' }
+  }
+  if (normalized === 'enabled' || normalized === 'budget') {
+    return { mode: 'provider-blocks', enabled: true, type: 'enabled' }
+  }
+  throw new Error('MODEL_THINKING must be off, status, provider-blocks, auto, adaptive, or enabled.')
+}
+
+function parseThinkingEffort(value: string | undefined): ThinkingRuntimeOptions['effort'] | undefined {
+  if (!value) return undefined
+  const normalized = value.trim().toLowerCase()
+  if (normalized === 'unset' || normalized === 'auto' || isOffValue(normalized)) return undefined
+  if (normalized === 'low' || normalized === 'medium' || normalized === 'high' || normalized === 'max') {
+    return normalized
+  }
+  throw new Error('MODEL_THINKING_EFFORT must be low, medium, high, max, auto, or off.')
+}
+
+function parseWebSearchMode(value: string): 'auto' | 'chat_enable_search' | 'responses_web_search' | undefined {
+  const normalized = value.trim().toLowerCase()
+  if (normalized === '1' || normalized === 'true' || normalized === 'yes' || normalized === 'on') return 'auto'
+  if (normalized === 'auto' || normalized === 'chat_enable_search' || normalized === 'responses_web_search') {
+    return normalized
+  }
+  throw new Error('MODEL_WEB_SEARCH must be off, auto, chat_enable_search, or responses_web_search.')
+}
+
+function isOffValue(value: string): boolean {
+  const normalized = value.trim().toLowerCase()
+  return normalized === '0' || normalized === 'false' || normalized === 'no' || normalized === 'off'
+}
+
+function parseJsonObjectEnv(name: string): Record<string, unknown> | undefined {
+  const value = optionalEnv(name)
+  if (!value) return undefined
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(value)
+  } catch (error) {
+    throw new Error(`${name} must be a JSON object: ${error instanceof Error ? error.message : String(error)}`)
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(`${name} must be a JSON object.`)
+  }
+  return parsed as Record<string, unknown>
+}
+
+function parseMaxTokensField(value: string | undefined): 'max_tokens' | 'max_completion_tokens' {
+  return value === 'max_completion_tokens' ? 'max_completion_tokens' : 'max_tokens'
+}
+
+function parseModelApiFormat(value: string | undefined): 'openai' | 'anthropic' {
+  if (!value) return 'openai'
+  const normalized = value.trim().toLowerCase()
+  if (normalized === 'openai' || normalized === 'anthropic') return normalized
+  throw new Error('MODEL_API_FORMAT must be openai or anthropic.')
+}
+
+function parseCsv(value: string | undefined): string[] {
+  if (!value) return []
+  return value
+    .split(',')
+    .map(item => item.trim())
+    .filter(Boolean)
+}
+
+function firstCsvValue(value: string | undefined): string | undefined {
+  return parseCsv(value)[0]
+}
+
+function resolveAgentSkillDirs(): string[] {
+  const configured = parsePathList(optionalEnv('AGENT_SKILL_DIRS') ?? optionalEnv('CLAUDE_SKILL_DIRS'))
+  return configured.length > 0 ? configured.map(resolveLocodePath) : [resolve(locodeWwwRoot, 'skills')]
+}
+
+function resolveSkillWorkspaceRoot(dirs: string[]): string {
+  return dirs[0] ?? resolve(locodeWwwRoot, 'skills')
+}
+
+function resolveAgentInstructionFiles(): string[] {
+  const configured = parsePathList(optionalEnv('AGENT_INSTRUCTION_FILES') ?? optionalEnv('CLAUDE_INSTRUCTION_FILES'))
+  return configured.length > 0 ? configured.map(resolveLocodePath) : [resolve(locodeWwwRoot, 'skills', 'AGENTS.md'), resolve(locodeWwwRoot, 'skills', 'AGENTS.txt')]
+}
+
+function resolveLocodePath(input: string): string {
+  return isAbsolute(input) ? resolve(input) : resolve(locodeWwwRoot, input)
+}
+
+function parsePathList(value: string | undefined): string[] {
+  return (
+    value
+      ?.split(delimiter)
+      .map(item => item.trim())
+      .filter(Boolean) ?? []
+  )
+}
+
+function errorToMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+function isMainModule(): boolean {
+  const entry = process.argv[1]
+  return Boolean(entry && resolve(entry) === fileURLToPath(import.meta.url))
+}
+
+async function loadEnvLocal(startDir: string): Promise<string | undefined> {
+  const explicitEnvFile = optionalEnv('WEB_API_ENV_FILE') ?? optionalEnv('ENV_FILE')
+  const candidates = explicitEnvFile ? [isAbsolute(explicitEnvFile) ? explicitEnvFile : resolve(process.cwd(), explicitEnvFile)] : parentDirs(startDir).map(dir => resolve(dir, '.env.local'))
+  for (const envFile of candidates) {
+    const loaded = await loadEnvFile(envFile)
+    if (loaded) return loaded
+  }
+  return undefined
+}
+
+async function loadEnvFile(envFile: string): Promise<string | undefined> {
+  let content: string
+  try {
+    content = await readFile(envFile, 'utf8')
+  } catch {
+    return undefined
+  }
+  for (const [key, value] of parseEnv(content)) {
+    if (process.env[key] === undefined) process.env[key] = value
+  }
+  return envFile
+}
+
+function parentDirs(startDir: string): string[] {
+  const dirs: string[] = []
+  let current = resolve(startDir)
+  while (true) {
+    dirs.push(current)
+    const parent = dirname(current)
+    if (parent === current) return dirs
+    current = parent
+  }
+}
+
+function resolveLocodeWwwRoot(startDir: string): string {
+  for (const candidateStart of [startDir, dirname(fileURLToPath(import.meta.url))]) {
+    for (const dir of parentDirs(candidateStart)) {
+      if (isLocodeWwwRoot(dir)) {
+        return dir
+      }
+    }
+  }
+  for (const candidateStart of [startDir, dirname(fileURLToPath(import.meta.url))]) {
+    for (const dir of parentDirs(candidateStart)) {
+      if (existsSync(resolve(dir, 'pnpm-workspace.yaml')) && existsSync(resolve(dir, 'skills'))) {
+        return dir
+      }
+    }
+  }
+  return resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', '..')
+}
+
+function isLocodeWwwRoot(dir: string): boolean {
+  return existsSync(resolve(dir, 'pnpm-workspace.yaml')) && existsSync(resolve(dir, 'apps', 'preview')) && existsSync(resolve(dir, 'vendor', 'claude-lib')) && existsSync(resolve(dir, 'skills'))
+}
+
+function toPosixPath(path: string): string {
+  return path.replace(/\\/g, '/')
+}
+
+function parseEnv(content: string): Array<[string, string]> {
+  const entries: Array<[string, string]> = []
+  for (const rawLine of content.replace(/\r\n/g, '\n').split('\n')) {
+    const line = rawLine.trim()
+    if (!line || line.startsWith('#')) continue
+    const normalized = line.startsWith('export ') ? line.slice(7).trim() : line
+    const index = normalized.indexOf('=')
+    if (index <= 0) continue
+    const key = normalized.slice(0, index).trim()
+    const value = parseEnvValue(normalized.slice(index + 1).trim())
+    if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) entries.push([key, value])
+  }
+  return entries
+}
+
+function parseEnvValue(value: string): string {
+  if (value.startsWith('"')) return parseDoubleQuoted(value)
+  if (value.startsWith("'")) return parseSingleQuoted(value)
+  const commentIndex = value.indexOf(' #')
+  return (commentIndex === -1 ? value : value.slice(0, commentIndex)).trim()
+}
+
+function parseDoubleQuoted(value: string): string {
+  const end = findClosingQuote(value, '"')
+  const body = end === -1 ? value.slice(1) : value.slice(1, end)
+  return body.replace(/\\n/g, '\n').replace(/\\r/g, '\r').replace(/\\t/g, '\t').replace(/\\"/g, '"').replace(/\\\\/g, '\\')
+}
+
+function parseSingleQuoted(value: string): string {
+  const end = findClosingQuote(value, "'")
+  return end === -1 ? value.slice(1) : value.slice(1, end)
+}
+
+function findClosingQuote(value: string, quote: '"' | "'"): number {
+  for (let index = 1; index < value.length; index++) {
+    if (value[index] === quote && value[index - 1] !== '\\') return index
+  }
+  return -1
+}

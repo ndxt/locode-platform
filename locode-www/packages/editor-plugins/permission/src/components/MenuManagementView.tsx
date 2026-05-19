@@ -61,6 +61,8 @@ type MenuDropPosition = 'before' | 'after';
 
 interface MenuManagementViewProps {
   context: PluginContext;
+  fileId?: string | undefined;
+  fileName?: string | undefined;
 }
 
 interface MenuFormValues {
@@ -95,6 +97,14 @@ interface PageFileOption {
   value: string;
   filePath: string;
   searchText: string;
+}
+
+interface MenuFileDocument extends Record<string, unknown> {
+  id?: string;
+  name?: string;
+  type?: string;
+  menus?: PermissionMenuItem[];
+  menuRoleGrants?: PermissionMenuRoleGrant[];
 }
 
 interface PermissionRoleSettingsProps {
@@ -217,6 +227,54 @@ function buildParentOptions(items: PermissionMenuItem[], currentId: string | und
       .filter((item) => !excludedIds.has(item.id))
       .map((item) => ({ label: item.name, value: item.id })),
   ];
+}
+
+function normalizeMenuFileDocument(
+  content: unknown,
+  fallbackName: string | undefined,
+): {
+  document: MenuFileDocument;
+  menus: PermissionMenuItem[];
+  menuRoleGrants: PermissionMenuRoleGrant[];
+} {
+  const record =
+    content && typeof content === 'object' && !Array.isArray(content)
+      ? (content as MenuFileDocument)
+      : {};
+  return {
+    document: {
+      ...record,
+      name:
+        typeof record.name === 'string' && record.name.trim()
+          ? record.name
+          : (fallbackName ?? '菜单配置'),
+      type: 'permission-menu',
+    },
+    menus: Array.isArray(record.menus) ? record.menus : [],
+    menuRoleGrants: Array.isArray(record.menuRoleGrants) ? record.menuRoleGrants : [],
+  };
+}
+
+function createMenuFileDocument(
+  baseDocument: MenuFileDocument | undefined,
+  fallbackName: string | undefined,
+  menus: PermissionMenuItem[],
+  menuRoleGrants: PermissionMenuRoleGrant[],
+): MenuFileDocument {
+  return {
+    ...(baseDocument ?? {}),
+    id:
+      typeof baseDocument?.id === 'string' && baseDocument.id.trim()
+        ? baseDocument.id
+        : (Date.now() >>> 0).toString(16).padStart(8, '0'),
+    name:
+      typeof baseDocument?.name === 'string' && baseDocument.name.trim()
+        ? baseDocument.name
+        : (fallbackName ?? '菜单配置'),
+    type: 'permission-menu',
+    menus,
+    menuRoleGrants,
+  };
 }
 
 function removeMenuItem(
@@ -605,7 +663,7 @@ function getMenuIcon(item: PermissionMenuItem) {
   return Menu;
 }
 
-export function MenuManagementView({ context }: MenuManagementViewProps) {
+export function MenuManagementView({ context, fileId, fileName }: MenuManagementViewProps) {
   const feedbackAccess = useMemo(() => getPluginFeedbackAccess(context), [context]);
   const storageAccess = useMemo(() => getPluginStorageAccess(context), [context]);
   const { roles: editableRoles, users } = usePermissionState(context);
@@ -624,6 +682,7 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
     clonePermissionMenuRoleGrants(),
   );
   const [expandedRoleIds, setExpandedRoleIds] = useState(() => new Set<string>());
+  const [menuFileDocument, setMenuFileDocument] = useState<MenuFileDocument | undefined>();
 
   const flattenedMenus = useMemo(() => flattenPermissionMenus(menus), [menus]);
   const selectedMenu = useMemo(
@@ -714,9 +773,95 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
     [feedbackAccess],
   );
 
+  useEffect(() => {
+    if (!fileId) {
+      setMenus(clonePermissionMenus());
+      setMenuRoleGrants(clonePermissionMenuRoleGrants());
+      setSelectedId(INITIAL_SELECTED_MENU_ID);
+      setExpandedIds(new Set(['system', 'log', 'monitor', 'resource']));
+      setMenuFileDocument(undefined);
+      return;
+    }
+    const filesystem = storageAccess.filesystem;
+    if (!filesystem?.readFile) {
+      notifyWarning('当前环境不支持读取菜单文件。');
+      return;
+    }
+    let disposed = false;
+    void filesystem
+      .readFile(fileId)
+      .then((content) => {
+        if (disposed) {
+          return;
+        }
+        const normalized = normalizeMenuFileDocument(content, fileName);
+        const firstMenuId = flattenPermissionMenus(normalized.menus)[0]?.id ?? '';
+        setMenuFileDocument(normalized.document);
+        setMenus(normalized.menus);
+        setMenuRoleGrants(normalized.menuRoleGrants);
+        setSelectedId(firstMenuId);
+        setExpandedIds(new Set(normalized.menus.map((item) => item.id)));
+      })
+      .catch((error) => {
+        if (!disposed) {
+          notifyWarning(
+            error instanceof Error && error.message
+              ? `读取菜单文件失败：${error.message}`
+              : '读取菜单文件失败。',
+          );
+        }
+      });
+    return () => {
+      disposed = true;
+    };
+  }, [fileId, fileName, notifyWarning, storageAccess.filesystem]);
+
   const updateDraft = useCallback((patch: Partial<MenuFormValues>) => {
     setDraft((previous) => ({ ...previous, ...patch }));
   }, []);
+
+  const persistMenuFile = useCallback(
+    async (
+      nextMenus: PermissionMenuItem[] = menus,
+      nextMenuRoleGrants: PermissionMenuRoleGrant[] = menuRoleGrants,
+    ) => {
+      if (!fileId) {
+        return true;
+      }
+      const filesystem = storageAccess.filesystem;
+      if (!filesystem?.writeFile) {
+        notifyWarning('当前环境不支持保存菜单文件。');
+        return false;
+      }
+      const nextDocument = createMenuFileDocument(
+        menuFileDocument,
+        fileName,
+        nextMenus,
+        nextMenuRoleGrants,
+      );
+      try {
+        await filesystem.writeFile(fileId, nextDocument);
+        setMenuFileDocument(nextDocument);
+        return true;
+      } catch (error) {
+        notifyWarning(
+          error instanceof Error && error.message
+            ? `保存菜单文件失败：${error.message}`
+            : '保存菜单文件失败。',
+        );
+        return false;
+      }
+    },
+    [
+      fileId,
+      fileName,
+      menuFileDocument,
+      menuRoleGrants,
+      menus,
+      notifyWarning,
+      storageAccess.filesystem,
+    ],
+  );
 
   const handleToggleExpand = useCallback((id: string) => {
     setExpandedIds((previous) => {
@@ -762,21 +907,20 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
 
   const handleDelete = useCallback(
     (item: PermissionMenuItem) => {
-      setMenus((previous) => {
-        const result = removeMenuItem(previous, item.id);
-        const nextFirstItem = flattenPermissionMenus(result.items)[0];
-        if (
-          selectedId === item.id ||
-          (result.removed && containsMenuItem(result.removed, selectedId))
-        ) {
-          setSelectedId(nextFirstItem?.id ?? '');
-        }
-        return result.items;
-      });
+      const result = removeMenuItem(menus, item.id);
+      const nextFirstItem = flattenPermissionMenus(result.items)[0];
+      if (
+        selectedId === item.id ||
+        (result.removed && containsMenuItem(result.removed, selectedId))
+      ) {
+        setSelectedId(nextFirstItem?.id ?? '');
+      }
+      setMenus(result.items);
+      void persistMenuFile(result.items, menuRoleGrants);
       setPendingDeleteId(null);
       notifySuccess(`已删除「${item.name}」。`);
     },
-    [notifySuccess, selectedId],
+    [menuRoleGrants, menus, notifySuccess, persistMenuFile, selectedId],
   );
 
   const handleDropMove = useCallback(
@@ -810,6 +954,7 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
       }
 
       setMenus(result.items);
+      void persistMenuFile(result.items, menuRoleGrants);
       const movedItem = findPermissionMenu(result.items, draggedMenuId);
       if (movedItem?.parentId) {
         setExpandedIds((previous) => new Set(previous).add(movedItem.parentId ?? ''));
@@ -818,10 +963,18 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
       setDropTarget(null);
       notifySuccess('已移动菜单位置。');
     },
-    [draggedMenuId, menus, notifySuccess, notifyWarning, visibleRows],
+    [
+      draggedMenuId,
+      menuRoleGrants,
+      menus,
+      notifySuccess,
+      notifyWarning,
+      persistMenuFile,
+      visibleRows,
+    ],
   );
 
-  const handleSaveDraft = useCallback(() => {
+  const handleSaveDraft = useCallback(async () => {
     if (!selectedMenu) {
       return;
     }
@@ -839,13 +992,15 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
     }
 
     const nextItem = itemFromDraft(selectedMenu, draft);
-    setMenus((previous) => saveMenuItem(previous, nextItem, nextItem.parentId));
+    const nextMenus = saveMenuItem(menus, nextItem, nextItem.parentId);
+    setMenus(nextMenus);
     setSelectedId(nextItem.id);
     if (nextItem.parentId) {
       setExpandedIds((previous) => new Set(previous).add(nextItem.parentId ?? ''));
     }
+    await persistMenuFile(nextMenus, menuRoleGrants);
     notifySuccess(`已保存「${nextItem.name}」配置。`);
-  }, [draft, notifySuccess, notifyWarning, selectedMenu]);
+  }, [draft, menuRoleGrants, menus, notifySuccess, notifyWarning, persistMenuFile, selectedMenu]);
 
   const handleResetDraft = useCallback(() => {
     if (!selectedMenu) {
@@ -898,12 +1053,13 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
     });
   }, []);
 
-  const handleSaveRoleGrants = useCallback(() => {
+  const handleSaveRoleGrants = useCallback(async () => {
     if (!selectedMenu) {
       return;
     }
+    await persistMenuFile(menus, menuRoleGrants);
     notifySuccess(`已保存「${selectedMenu.name}」可见范围。`);
-  }, [notifySuccess, selectedMenu]);
+  }, [menuRoleGrants, menus, notifySuccess, persistMenuFile, selectedMenu]);
 
   return (
     <section className="permission-page permission-menu-page">

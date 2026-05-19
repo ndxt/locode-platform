@@ -24,6 +24,7 @@ interface UsePreviewPluginsOptions {
   project: PreviewProjectState;
   workspace: PreviewWorkspaceState;
   canvas: PreviewCanvasState;
+  locode?: import('../preview-types').PreviewPluginFactoryContext['locode'];
 }
 
 /**
@@ -58,6 +59,7 @@ export function usePreviewPlugins({
   project,
   workspace,
   canvas,
+  locode,
 }: UsePreviewPluginsOptions) {
   // Store rapidly-changing objects in refs so plugin manifests stay stable.
   // Plugin render / execute closures use proxies over these refs to always
@@ -142,6 +144,8 @@ export function usePreviewPlugins({
       project: projectProxy,
       workspace: workspaceProxy,
       canvas: canvasProxy,
+      vfs,
+      locode,
       services,
       commands: {
         executeAppCommand,
@@ -169,6 +173,9 @@ export function usePreviewPlugins({
     filesT,
     previewT,
     services,
+    locode?.applicationId,
+    locode?.topUnit,
+    locode?.userCode,
     vfs,
     gitlabSyncAdapter,
     workspaceProxy,

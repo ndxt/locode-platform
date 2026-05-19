@@ -1,5 +1,5 @@
 import {
-  LocalWorkspacePersistenceAdapter,
+  LocodeCacheWorkspacePersistenceAdapter,
   WORKSPACE_PREFERENCES_NAMESPACE,
   WORKSPACE_WORKBENCH_KEY,
   createWorkspacePersistenceService,
@@ -13,7 +13,7 @@ interface StoredWorkbenchPreferences {
 
 export async function bootstrapWorkspaceLocale(
   workspaceId: string,
-  adapter: WorkspacePersistenceAdapter = new LocalWorkspacePersistenceAdapter(),
+  adapter: WorkspacePersistenceAdapter = new LocodeCacheWorkspacePersistenceAdapter(),
 ): Promise<void> {
   const persistence = createWorkspacePersistenceService(workspaceId, adapter);
   const storedPreferences = await persistence.getJSON<StoredWorkbenchPreferences>(

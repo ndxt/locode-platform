@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  createEditorAIBridge as hostCreateEditorAIBridge,
-  useEditorAIBridge as hostUseEditorAIBridge,
-} from './index';
-import {
-  createEditorAIBridge as pluginCreateEditorAIBridge,
-  useEditorAIBridge as pluginUseEditorAIBridge,
-} from '@shenbi/editor-plugin-ai-chat';
-import {
   LogicFlowPanel as hostLogicFlowPanel,
   createFilesSidebarTab as hostCreateFilesSidebarTab,
   FilePanel as hostFilePanel,
@@ -31,11 +23,6 @@ describe('editor-ui plugin compatibility re-exports', () => {
     expect(hostFilePanel).toBe(pluginFilePanel);
     expect(hostUseFileWorkspace).toBe(pluginUseFileWorkspace);
     expect(hostCreateFilesSidebarTab).toBe(pluginCreateFilesSidebarTab);
-  });
-
-  it('re-exports AI plugin APIs', () => {
-    expect(hostCreateEditorAIBridge).toBe(pluginCreateEditorAIBridge);
-    expect(hostUseEditorAIBridge).toBe(pluginUseEditorAIBridge);
   });
 
   it('re-exports Setter plugin APIs', () => {

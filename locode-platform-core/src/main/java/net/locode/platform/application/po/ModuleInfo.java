@@ -41,7 +41,7 @@ public class ModuleInfo {
     private String moduleName;
 
     @Column(name = "MODULE_TYPE")
-    @Schema(title = "模块类别 OCA", description = "业务类别 O:普通业务, C:通用模块, A:应用入口页面 已废弃的类型 W:流程业务, S:实施业务")
+    @Schema(title = "模块类别 OCA", description = "业务类别 O:业务模块, C:通用模块, A:菜单模块（应用入口页面） 已废弃的类型 W:流程业务, S:实施业务")
     private String moduleType;
 
     @Column(name = "PAGE_CODE")

@@ -17,10 +17,12 @@ import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.logbook.OperationLogWriter;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.workflow.commons.FlowOptParamOptions;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowInstManager;
 import net.locode.platform.workflow.service.utils.FlowOptUtils;
+import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -425,10 +427,14 @@ public class FlowInstManagerImpl implements FlowInstManager {
         }
         NodeInfo node = flowNodeDao.getObjectById(nodeInst.getNodeId());
         if(node == null) return 0;
+        FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
+        if(flowInst == null) return 1;
         Date today = DatetimeOpt.currentUtilDate();
-        nodeInst.setDeadlineTime(FlowOptUtils.calcTimeLimit(
-            topUnit, today, timeLimit, workDayManager, false));
-        nodeInst.setWarningTime(FlowOptUtils.calcTimeLimit(topUnit,
+        FlowVariableTranslate varTrans = FlowOptUtils.createVariableTranslate(
+                nodeInst, flowInstanceDao, flowInst, flowVariableDao, this, FlowOptParamOptions.create());
+        nodeInst.setDeadlineTime(FlowOptUtils.calcTimeLimit(varTrans,
+                topUnit, today, timeLimit, workDayManager, false));
+        nodeInst.setWarningTime(FlowOptUtils.calcTimeLimit(varTrans, topUnit,
             nodeInst.getDeadlineTime(), node.getWarningParam(), workDayManager, true));
 
         nodeInst.setLastUpdateTime(today);
@@ -436,8 +442,6 @@ public class FlowInstManagerImpl implements FlowInstManager {
         // 设置最后更新时间和更新人
         nodeInstanceDao.updateObject(nodeInst);
 
-        FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
-        if(flowInst == null) return 1;
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), nodeInst,
             "重置节点期限：" + new DateTimeSpan(timeLimit).getTimeSpanDesc(), null)
@@ -598,11 +602,12 @@ public class FlowInstManagerImpl implements FlowInstManager {
             return 0;
         }
         FlowInfo flowInfo = flowInfoDao.getFlowDefineWithReferencesById(flowInst.getFlowCode(), flowInst.getFlowVersion());
-
+        FlowVariableTranslate varTrans = FlowOptUtils.createVariableTranslate(
+                null, flowInstanceDao, flowInst, flowVariableDao, this, FlowOptParamOptions.create());
         Date today = DatetimeOpt.currentUtilDate();
-        flowInst.setDeadlineTime(FlowOptUtils.calcTimeLimit(
+        flowInst.setDeadlineTime(FlowOptUtils.calcTimeLimit(varTrans,
             flowInst.getTopUnit(), today, timeLimit, workDayManager, false));
-        flowInst.setWarningTime(FlowOptUtils.calcTimeLimit(flowInst.getTopUnit(),
+        flowInst.setWarningTime(FlowOptUtils.calcTimeLimit(varTrans, flowInst.getTopUnit(),
             flowInst.getDeadlineTime(), flowInfo.getWarningParam(), workDayManager, true));
 
         flowInst.setLastUpdateTime(today);
@@ -821,11 +826,12 @@ public class FlowInstManagerImpl implements FlowInstManager {
         if(stageInst == null) return 0;
         FlowStageDefine flowStage = flowStageDefineDao.getObjectById(stageInst.getModuleId());
         if(flowStage == null) return 0;
-
+        FlowVariableTranslate varTrans = FlowOptUtils.createVariableTranslate(
+                null, flowInstanceDao, flowInst, flowVariableDao, this, FlowOptParamOptions.create());
         Date today = DatetimeOpt.currentUtilDate();
-        stageInst.setDeadlineTime(FlowOptUtils.calcTimeLimit(
+        stageInst.setDeadlineTime(FlowOptUtils.calcTimeLimit(varTrans,
             flowInst.getTopUnit(), today, timeLimit, workDayManager, false));
-        stageInst.setWarningTime(FlowOptUtils.calcTimeLimit(flowInst.getTopUnit(),
+        stageInst.setWarningTime(FlowOptUtils.calcTimeLimit(varTrans, flowInst.getTopUnit(),
             stageInst.getDeadlineTime(), flowStage.getWarningParam(), workDayManager, true));
 
         stageInst.setLastUpdateTime(today);
@@ -1273,22 +1279,20 @@ public class FlowInstManagerImpl implements FlowInstManager {
             logger.info("用户 {} 或者流程 {} 参数为空。", userCode, flowInstId);
             return false;
         }
+        logger.info("用户 {} 删除流程：ß {} 。", userCode, flowInstId);
         // 判断流程是否可以删除
         HashMap<String, Object> filterMap = new HashMap<>();
         filterMap.put("flowInstId", flowInstId);
-        filterMap.put("userCode", userCode);
+        //filterMap.put("userCode", userCode);
         FlowInstance flowInstance = flowInstanceDao.getObjectByProperties(filterMap);
         if (flowInstance == null) {
-            logger.info("用户 {} 没有权限删除流程 {}", userCode, flowInstId);
+            logger.info("流程不存在： {}", flowInstId);
             return false;
         }
         flowInstanceDao.deleteObjectById(flowInstId);
-        HashMap<String, Object> map = new HashMap<>();
-        map.put("flowInstId", flowInstId);
-        nodeInstanceDao.deleteObjectsByProperties(map);
+        nodeInstanceDao.deleteObjectsByProperties(filterMap);
         return true;
     }
-
 
     /**
      * 获取节点实例列表

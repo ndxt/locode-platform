@@ -32,9 +32,6 @@ Guidance for AI coding agents working in `locode-www`.
 - `apps/locode-shell`
   - Main editor shell app.
   - Start here for editor frame, workbench composition, plugin mounting, and shell-level routing/state wiring.
-- `apps/ai-api`
-  - AI-facing backend-for-frontend style service in TS.
-  - Start here for AI routes, adapters, runtime orchestration, and middleware problems.
 
 ### Core packages
 
@@ -57,10 +54,6 @@ Guidance for AI coding agents working in `locode-www`.
   - Shared locale resources.
 - `packages/expression-input`
   - Shared expression editing UI / logic.
-- `packages/ai-contracts`
-  - Shared AI contracts across UI and AI service.
-- `packages/ai-agents`
-  - AI agent-side implementations built on top of contracts/schema.
 
 ### Plugin packages
 
@@ -71,8 +64,6 @@ Guidance for AI coding agents working in `locode-www`.
   - File panel and file workflow behavior.
 - `packages/editor-plugins/setter`
   - Inspector / setter panel behavior.
-- `packages/editor-plugins/ai-chat`
-  - AI side panel and editor AI bridge.
 - `packages/editor-plugins/gateway`
   - Gateway-related editor integration.
 - `packages/editor-plugins/gitlab-sync`
@@ -93,8 +84,6 @@ Guidance for AI coding agents working in `locode-www`.
   - Start in `packages/editor-core`.
 - Plugin tab/menu/shortcut/command missing or not activating:
   - Start in `packages/editor-plugins/api`, then the concrete plugin package, then `packages/editor-ui`.
-- AI chat / AI request / agent orchestration fails:
-  - Check `packages/editor-plugins/ai-chat`, `packages/ai-contracts`, `packages/ai-agents`, and `apps/ai-api`.
 - Schema fields or component contracts changed and many packages fail together:
   - Start in `packages/schema`.
 - Built page behavior is wrong but editor-side schema looks correct:
@@ -172,7 +161,6 @@ pnpm test:plugin-context-boundaries
 - `scripts/check-plugin-context-boundaries.mjs`
 - `apps/preview/src`
 - `apps/locode-shell/src`
-- `apps/ai-api/src`
 - `packages/schema/types`
 - `packages/schema/contracts`
 - `packages/engine/src`

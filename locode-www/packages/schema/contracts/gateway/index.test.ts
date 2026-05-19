@@ -14,48 +14,45 @@ import { contractPropsToRecord, getContractPropEntries } from '../../types/contr
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 
-function resolveBackendTemplatePath(fileName: string): string {
-  return path.resolve(
-    currentDir,
-    '../../../../../locode-ai-support/src/main/resources/template/nodeCallParams',
-    fileName,
-  );
+function resolveGatewayTemplateFixturePath(fileName: string): string {
+  return path.resolve(currentDir, 'fixtures', 'nodeCallParams', fileName);
 }
 
 function resolveGatewayNodeSourcePath(fileName: string): string {
   return path.resolve(currentDir, 'nodes', fileName);
 }
 
-function readBackendCallParamKeys(fileName: string): string[] {
-  const templatePath = resolveBackendTemplatePath(fileName);
+function readGatewayFixtureCallParamKeys(fileName: string): string[] {
+  const templatePath = resolveGatewayTemplateFixturePath(fileName);
   const payload = JSON.parse(readFileSync(templatePath, 'utf-8')) as {
     callParams?: Record<string, unknown>;
   };
   return Object.keys(payload.callParams ?? {});
 }
 
-const backendTemplateFileExceptions: Record<string, string | null> = {
+const fixtureTemplateFileExceptions: Record<string, string | null> = {
   end: 'results.json',
   'loop-start': 'cycle.json',
   'loop-break': 'jumpCycle.json',
   'loop-continue': 'jumpCycle.json',
   'loop-end': 'finishCycle.json',
-  'data-definition': 'defineData.json',
-  metadata: null,
+  'define-data': 'defineData.json',
 };
 
-const backendFieldOmitKeys: Record<string, readonly string[]> = {
+const fixtureFieldOmitKeys: Record<string, readonly string[]> = {
   'loop-break': ['endType'],
   'loop-continue': ['endType'],
+  'excel-out': ['__note'],
+  'sql-write': ['databaseId'],
 };
 
 function kebabToCamel(value: string): string {
   return value.replace(/-([a-z0-9])/g, (_, char: string) => char.toUpperCase());
 }
 
-function getBackendTemplateFileName(kind: string): string | null {
-  if (Object.prototype.hasOwnProperty.call(backendTemplateFileExceptions, kind)) {
-    return backendTemplateFileExceptions[kind] ?? null;
+function getGatewayTemplateFileName(kind: string): string | null {
+  if (Object.prototype.hasOwnProperty.call(fixtureTemplateFileExceptions, kind)) {
+    return fixtureTemplateFileExceptions[kind] ?? null;
   }
   return `${kebabToCamel(kind)}.json`;
 }
@@ -117,14 +114,14 @@ describe('gateway contracts align with backend templates', () => {
     const nodesWithoutTemplates: string[] = [];
 
     for (const contract of gatewayContracts) {
-      const fileName = getBackendTemplateFileName(contract.kind);
-      if (!fileName || !existsSync(resolveBackendTemplatePath(fileName))) {
+      const fileName = getGatewayTemplateFileName(contract.kind);
+      if (!fileName || !existsSync(resolveGatewayTemplateFixturePath(fileName))) {
         nodesWithoutTemplates.push(contract.kind);
         continue;
       }
 
-      const omitKeys = backendFieldOmitKeys[contract.kind] ?? [];
-      const expectedKeys = readBackendCallParamKeys(fileName).filter(
+      const omitKeys = fixtureFieldOmitKeys[contract.kind] ?? [];
+      const expectedKeys = readGatewayFixtureCallParamKeys(fileName).filter(
         (key) => !omitKeys.includes(key),
       );
       const actualKeys = getContractPropEntries(contract).map((entry) => entry.key);
@@ -136,7 +133,7 @@ describe('gateway contracts align with backend templates', () => {
       }
     }
 
-    expect(nodesWithoutTemplates).toEqual(['metadata']);
+    expect(nodesWithoutTemplates).toEqual([]);
   });
 
   it('focused gateway props are mapped for all backend-configurable nodes', () => {
@@ -148,14 +145,14 @@ describe('gateway contracts align with backend templates', () => {
         continue;
       }
 
-      const fileName = getBackendTemplateFileName(contract.kind);
+      const fileName = getGatewayTemplateFileName(contract.kind);
       expect(fileName, `${contract.kind} should resolve backend template`).toBeTruthy();
       if (!fileName) {
         continue;
       }
 
-      const omitKeys = backendFieldOmitKeys[contract.kind] ?? [];
-      const expectedKeys = readBackendCallParamKeys(fileName).filter(
+      const omitKeys = fixtureFieldOmitKeys[contract.kind] ?? [];
+      const expectedKeys = readGatewayFixtureCallParamKeys(fileName).filter(
         (key) => !omitKeys.includes(key),
       );
 
@@ -202,32 +199,31 @@ describe('gateway contracts align with backend templates', () => {
     ).toEqual(expect.objectContaining({ type: 'mapTable' }));
     expect(
       contractPropsToRecord(getGatewayContractByKind('check')?.props).ruleRefTableMate?.setter,
-    ).toEqual(expect.objectContaining({ type: 'stringList' }));
+    ).toEqual(
+      expect.objectContaining({
+        type: 'commandEnum',
+        commandId: 'locode.database.listMetadataTableOptions',
+        multiSelect: true,
+      }),
+    );
     expect(
       contractPropsToRecord(getGatewayContractByKind('query')?.props).queryParams?.setter,
     ).toEqual(
       expect.objectContaining({
-        type: 'typedValue',
-        valueKinds: [
-          'constant',
-          'template',
-          'variable',
-          'json-string',
-          'json-string-template',
-          'list-as-map',
-        ],
+        type: 'mapTable',
+        keyLabel: '字段名(语义后缀)',
+        valueLabel: '参数表达式',
       }),
     );
-    expect(contractPropsToRecord(getGatewayContractByKind('query')?.props).queryParams?.default).toEqual({
-      __type__: 'variable',
-      value: '',
-    });
+    expect(contractPropsToRecord(getGatewayContractByKind('query')?.props).queryParams?.default).toEqual(
+      {},
+    );
   });
 
   it('compare / http / report / task-list keep explicit structured prop metadata', () => {
     const compareProps = contractPropsToRecord(getGatewayContractByKind('compare')?.props);
-    expect(compareProps.data?.setter).toEqual(expect.objectContaining({ type: 'variable' }));
-    expect(compareProps.data2?.setter).toEqual(expect.objectContaining({ type: 'variable' }));
+    expect(compareProps.data?.setter).toEqual(expect.objectContaining({ type: 'expression' }));
+    expect(compareProps.data2?.setter).toEqual(expect.objectContaining({ type: 'expression' }));
 
     const httpProps = contractPropsToRecord(getGatewayContractByKind('http')?.props);
     expect(httpProps.method?.setter).toBe('enum');
@@ -238,44 +234,40 @@ describe('gateway contracts align with backend templates', () => {
     });
     expect(httpProps.parameters?.setter).toEqual(
       expect.objectContaining({
-        type: 'typedValue',
-        valueKinds: [
-          'constant',
-          'template',
-          'variable',
-          'json-string',
-          'json-string-template',
-          'list-as-map',
-        ],
+        type: 'mapTable',
+        keyLabel: '参数名',
+        valueLabel: '参数值',
       }),
     );
-    expect(httpProps.file?.setter).toBe('json');
+    expect(httpProps.file?.setter).toEqual(
+      expect.objectContaining({
+        type: 'typedValue',
+        valueKinds: ['fileId', 'filePath', 'variable'],
+      }),
+    );
     expect(httpProps.fileFieldName?.dependsOn).toEqual({
-      field: 'bodyType',
-      op: 'in',
-      values: ['file', 'multipart'],
+      all: [
+        { field: 'method', op: 'in', values: ['post', 'put'] },
+        { field: 'bodyType', op: 'in', values: ['file', 'multipart'] },
+      ],
     });
 
     const reportProps = contractPropsToRecord(getGatewayContractByKind('report')?.props);
-    expect(reportProps.data?.setter).toEqual(expect.objectContaining({ type: 'variable' }));
+    expect(reportProps.data?.setter).toEqual(
+      expect.objectContaining({
+        type: 'typedValue',
+        valueKinds: ['variable', 'template'],
+      }),
+    );
     expect(reportProps.pictures?.setter).toEqual(expect.objectContaining({ type: 'mapTable' }));
 
     const taskListProps = contractPropsToRecord(getGatewayContractByKind('task-list')?.props);
     expect(taskListProps.queryParams?.setter).toEqual(
       expect.objectContaining({
-        type: 'typedValue',
-        valueKinds: [
-          'constant',
-          'template',
-          'variable',
-          'json-string',
-          'json-string-template',
-          'list-as-map',
-        ],
+        type: 'mapTable',
+        keyLabel: '参数名',
+        valueLabel: '参数值',
       }),
-    );
-    expect(taskListProps.paramList?.setter).toEqual(
-      expect.objectContaining({ type: 'objectList' }),
     );
     expect(taskListProps.sortOrder?.enum).toEqual(
       expect.arrayContaining([expect.objectContaining({ value: 'asc' })]),
@@ -285,7 +277,7 @@ describe('gateway contracts align with backend templates', () => {
   it('focused gateway enum props expose label/value entries for localized selects', () => {
     expect(
       contractPropsToRecord(getGatewayContractByKind('end')?.props).resultType?.enum?.[0],
-    ).toEqual(expect.objectContaining({ value: 'model', label: 'Model' }));
+    ).toEqual(expect.objectContaining({ value: 'state', label: '返回状态' }));
     expect(
       contractPropsToRecord(getGatewayContractByKind('loop-start')?.props).cycleType?.enum?.[0],
     ).toEqual(expect.objectContaining({ value: 'forEach', label: 'For Each' }));
@@ -294,7 +286,7 @@ describe('gateway contracts align with backend templates', () => {
     ).toEqual(expect.objectContaining({ value: 'get', label: 'Get' }));
     expect(
       contractPropsToRecord(getGatewayContractByKind('update')?.props).updateType?.enum?.[0],
-    ).toEqual(expect.objectContaining({ value: 'new', label: 'Create' }));
+    ).toEqual(expect.objectContaining({ value: 'new', label: '新建' }));
     expect(
       contractPropsToRecord(getGatewayContractByKind('script')?.props).scriptType?.enum?.[0],
     ).toEqual(expect.objectContaining({ value: 'python', label: 'Python' }));
@@ -323,13 +315,12 @@ describe('gateway contracts align with backend templates', () => {
     );
     expect(queryProps.isReturnPageInfo?.dependsOn).toEqual({ field: 'queryType', value: 'list' });
     expect(queryProps.isReturnPageInfo?.default).toBe(true);
-    expect(queryProps.isReturnPageInfo?.resetOnHidden).toBe('default');
     expect(queryProps.mapTableHorizontalExample?.setter).toEqual(
       expect.objectContaining({
         type: 'mapTable',
         keyLabel: '参数名',
         valueLabel: '参数值',
-        valueKinds: ['constant', 'variable', 'template'],
+        valueKinds: ['constant', 'template'],
         mapTableLayout: 'horizontal',
       }),
     );
@@ -339,7 +330,7 @@ describe('gateway contracts align with backend templates', () => {
         type: 'mapTable',
         keyLabel: '参数名',
         valueLabel: '参数值',
-        valueKinds: ['constant', 'variable', 'template'],
+        valueKinds: ['constant', 'template'],
         mapTableLayout: 'table',
       }),
     );
@@ -361,7 +352,6 @@ describe('gateway contracts align with backend templates', () => {
         { field: 'isPaging', value: true },
       ],
     });
-    expect(sqlQueryProps.isReturnPageInfo?.resetOnHidden).toBe('default');
 
     const loopProps = contractPropsToRecord(getGatewayContractByKind('loop-start')?.props);
     expect(loopProps.loopObject?.dependsOn).toEqual({
@@ -376,8 +366,8 @@ describe('gateway contracts align with backend templates', () => {
     });
   });
 
-  it('data-definition shares the backend-aligned jsonValue field', () => {
-    const contract = getGatewayContractByKind('data-definition');
+  it('define-data shares the gateway fixture-aligned jsonValue field', () => {
+    const contract = getGatewayContractByKind('define-data');
     expect(contractPropsToRecord(contract?.props)).toEqual(
       expect.objectContaining({
         name: expect.any(Object),
@@ -390,7 +380,7 @@ describe('gateway contracts align with backend templates', () => {
   });
 
   it('every gateway node exposes common backend node fields in props', () => {
-    for (const kind of ['start', 'query', 'branch', 'script', 'metadata'] as const) {
+    for (const kind of ['start', 'query', 'branch', 'script', 'define-data'] as const) {
       const contract = getGatewayContractByKind(kind);
       const props = contractPropsToRecord(contract?.props);
       expect(props, `${kind} should include name`).toHaveProperty('name');

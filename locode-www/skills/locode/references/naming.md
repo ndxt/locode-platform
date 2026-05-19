@@ -4,9 +4,12 @@ Use this reference before choosing folders, file names, document ids, method nam
 
 ## Folders
 
-- Use one folder per business capability.
+- Use one folder per custom business capability.
 - Name folders with the user-facing Chinese business name when generating deliverables for Chinese users.
-- Do not split one business capability into separate `pages/` and `apis/` folders unless the user asks for that layout.
+- For full systems, split by custom business capability before writing files. Example: `考勤申请/`, `考勤审批/`, `考勤记录/`, `考勤设置/`.
+- Do not create folders or files for built-in employees/personnel/users, organizations/units, roles, or permissions unless the user explicitly asks for a custom extension.
+- Do not split one business capability into separate technical-layer folders such as `pages/`, `api/`, `flow/`, `menu/`, or `db/` unless the user asks for that layout.
+- Do not put all pages into a root `pages/` folder or all APIs into a root `api/` folder. A page and the APIs it calls should live in the same business capability folder.
 
 ## File Names
 
@@ -19,11 +22,11 @@ Prefer readable business names with a type suffix:
 - `<业务>审批处理.page.json`
 - `<业务>流程.flow.json`
 - `<业务>元数据.db.json`
-- `<业务>菜单.menu.json`
 - `<业务>查询.api.json`
 - `<业务>详情.api.json`
 - `<业务>保存.api.json`
 - `<业务>删除.api.json`
+- `菜单.menu.json` for the single application-level menu document at the workspace root.
 
 If the surrounding project already uses English slugs, keep the same business grouping and use:
 
@@ -34,11 +37,11 @@ If the surrounding project already uses English slugs, keep the same business gr
 - `<business>-approve.page.json`
 - `<business>-flow.flow.json`
 - `<business>-metadata.db.json`
-- `<business>-menu.menu.json`
 - `<business>-query.api.json`
 - `<business>-get.api.json`
 - `<business>-save.api.json`
 - `<business>-delete.api.json`
+- `menu.menu.json` only if the surrounding English project already uses English root menu names; otherwise keep `菜单.menu.json`.
 
 ## Document IDs
 
@@ -79,3 +82,36 @@ Use noun-oriented paths under the business slug:
 - Delete: `POST /<business>/delete`
 
 Keep `httpMethod` uppercase in Gateway start node config.
+
+## Examples
+
+Preferred multi-capability layout:
+
+```text
+考勤申请/
+  考勤申请元数据.db.json
+  考勤申请列表.page.json
+  考勤申请表单.page.json
+  考勤申请查询.api.json
+  考勤申请保存.api.json
+考勤审批/
+  考勤审批待办.page.json
+  考勤审批处理.page.json
+  考勤审批流程.flow.json
+考勤记录/
+  考勤记录元数据.db.json
+  考勤记录列表.page.json
+  考勤记录详情.page.json
+  考勤记录查询.api.json
+  考勤记录详情.api.json
+菜单.menu.json
+```
+
+Avoid this technical-layer layout unless explicitly requested:
+
+```text
+api/
+pages/
+flow/
+menu/
+```

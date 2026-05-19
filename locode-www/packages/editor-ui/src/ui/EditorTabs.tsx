@@ -11,7 +11,7 @@ import {
   Activity,
   Loader2,
 } from 'lucide-react';
-import type { FileType, TabState } from '@shenbi/editor-core';
+import { isFileTabState, type FileType, type TabState } from '@shenbi/editor-core';
 import type { ActivityBarItemIconProps } from '@shenbi/editor-plugin-api';
 import { useTranslation } from '@shenbi/i18n';
 
@@ -51,6 +51,7 @@ export interface EditorTabsProps {
   onCloseAllTabs?: (() => void) | undefined;
   onCloseSavedTabs?: (() => void) | undefined;
   onMoveTab?: ((fromIndex: number, toIndex: number) => void) | undefined;
+  onPinTab?: ((fileId: string) => void) | undefined;
   problemCountByFileId?: Record<string, number> | undefined;
   workbenchIconByViewId?: Record<string, React.ComponentType<ActivityBarItemIconProps>> | undefined;
 }
@@ -69,12 +70,14 @@ function TabItem({
   icon: Icon,
   active = false,
   isDirty = false,
+  isPreview = false,
   isSaving = false,
   problemCount = 0,
   dragging = false,
   dropSide,
   onClose,
   onClick,
+  onDoubleClick,
   onAuxClick,
   onContextMenu,
   draggable,
@@ -88,12 +91,14 @@ function TabItem({
   icon: TabIconComponent;
   active?: boolean;
   isDirty?: boolean;
+  isPreview?: boolean;
   isSaving?: boolean;
   problemCount?: number;
   dragging?: boolean;
   dropSide?: 'left' | 'right' | null;
   onClose?: () => void;
   onClick?: () => void;
+  onDoubleClick?: () => void;
   onAuxClick?: (e: React.MouseEvent) => void;
   onContextMenu?: (e: React.MouseEvent) => void;
   draggable?: boolean;
@@ -115,9 +120,12 @@ function TabItem({
           ? `${label} - ${t('editorTabs.saving')}`
           : isDirty
             ? `${label} - ${t('editorTabs.unsaved')}`
-            : label
+            : isPreview
+              ? `${label} - ${t('editorTabs.previewTooltip')}`
+              : label
       }
       onClick={onClick}
+      onDoubleClick={onDoubleClick}
       onAuxClick={onAuxClick}
       onContextMenu={onContextMenu}
       draggable={draggable}
@@ -130,7 +138,7 @@ function TabItem({
       {dropSide === 'left' && <div className="absolute left-0 top-1 bottom-1 w-[2px] bg-primary z-10" />}
       {dropSide === 'right' && <div className="absolute right-0 top-1 bottom-1 w-[2px] bg-primary z-10" />}
       <Icon size={14} className={active ? 'text-primary' : 'text-text-secondary'} />
-      <span className={`text-[12px] truncate flex-1 ${isDirty ? 'italic' : ''}`}>{label}</span>
+      <span className={`text-[12px] truncate flex-1 ${isDirty || isPreview ? 'italic' : ''}`}>{label}</span>
       {problemCount > 0 ? (
         <span
           className="inline-flex h-[16px] min-w-[16px] items-center justify-center rounded-full bg-red-500/20 px-1 text-[10px] text-red-500 border border-red-500/40 shrink-0"
@@ -200,6 +208,7 @@ export function EditorTabs({
   onCloseAllTabs,
   onCloseSavedTabs,
   onMoveTab,
+  onPinTab,
   problemCountByFileId,
   workbenchIconByViewId,
 }: EditorTabsProps) {
@@ -323,11 +332,13 @@ export function EditorTabs({
                 icon={Icon}
                 active={tab.fileId === activeTabId}
                 isDirty={tab.isDirty}
+                isPreview={isFileTabState(tab) && tab.isPreview === true}
                 isSaving={savingFileIds?.has(tab.fileId) ?? false}
                 problemCount={problemCountByFileId?.[tab.fileId] ?? 0}
                 dragging={dragIndex === index}
                 dropSide={ds}
                 onClick={() => onActivateTab?.(tab.fileId)}
+                onDoubleClick={() => onPinTab?.(tab.fileId)}
                 onClose={() => onCloseTab?.(tab.fileId)}
                 onAuxClick={(e) => handleAuxClick(e, tab.fileId)}
                 onContextMenu={(e) => handleTabContextMenu(e, tab.fileId, index)}

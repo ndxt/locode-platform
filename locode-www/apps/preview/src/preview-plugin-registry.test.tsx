@@ -7,6 +7,7 @@ import type {
   PreviewServiceContainer,
   PreviewWorkspaceState,
 } from './preview-types';
+import type { FSNodeMetadata } from '@shenbi/editor-core';
 
 function createContext(appMode: 'shell' | 'scenarios'): PreviewPluginFactoryContext {
   const workspace = {
@@ -52,6 +53,8 @@ function createContext(appMode: 'shell' | 'scenarios'): PreviewPluginFactoryCont
     handleCloseAllTabs: vi.fn(),
     handleCloseSavedTabs: vi.fn(),
     handleMoveTab: vi.fn(),
+    handlePinTab: vi.fn(),
+    handleRevealNodeInExplorer: vi.fn(),
     handleOpenFileFromTree: vi.fn(),
     handleCreateFile: vi.fn(),
     handleCreateDirectory: vi.fn(),
@@ -141,6 +144,7 @@ function createContext(appMode: 'shell' | 'scenarios'): PreviewPluginFactoryCont
     project,
     workspace,
     canvas,
+    vfs: {} as any,
     services,
     commands: {
       executeAppCommand: vi.fn(async () => undefined),
@@ -199,14 +203,13 @@ describe('preview-plugin-registry', () => {
       'preview.workspace',
       'preview.canvas-editing',
       'shenbi.plugin.setter',
-      'shenbi.plugin.ai-chat',
-      'shenbi.plugin.ai-chat-agent',
       'shenbi.plugin.gateway',
       'shenbi.plugin.workflow',
       'shenbi.plugin.shadow-docs-viewer',
       'shenbi.plugin.database-er',
       'shenbi.plugin.dictionary',
       'shenbi.plugin.permission',
+      'local.claude-code-agent.locode',
       'shenbi.plugin.page-canvas',
       'shenbi.plugin.files',
       'shenbi.plugin.files.commands',
@@ -218,14 +221,13 @@ describe('preview-plugin-registry', () => {
       'preview.workspace',
       'preview.canvas-editing',
       'shenbi.plugin.setter',
-      'shenbi.plugin.ai-chat',
-      'shenbi.plugin.ai-chat-agent',
       'shenbi.plugin.gateway',
       'shenbi.plugin.workflow',
       'shenbi.plugin.shadow-docs-viewer',
       'database-er',
       'dictionary',
       'permission',
+      'local.claude-code-agent.locode',
       'shenbi.plugin.page-canvas',
       'shenbi.plugin.files',
       'shenbi.plugin.files.commands',
@@ -239,12 +241,111 @@ describe('preview-plugin-registry', () => {
       'preview.workspace',
       'preview.canvas-editing',
       'shenbi.plugin.setter',
-      'shenbi.plugin.ai-chat',
-      'shenbi.plugin.ai-chat-agent',
       'shenbi.plugin.gateway',
       'shenbi.plugin.shadow-docs-viewer',
       'shenbi.plugin.database-er',
       'shenbi.plugin.page-canvas',
     ]);
+  });
+
+  it('engine.openResource 打开普通资源时使用 Preview 文件 tab 并定位文件树', async () => {
+    const context = createContext('shell');
+    const pageNode: FSNodeMetadata = {
+      id: 'page-1',
+      name: '考勤列表',
+      type: 'file',
+      fileType: 'page',
+      parentId: null,
+      path: '/考勤记录/考勤列表.page.json',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    context.vfs = {
+      getNode: vi.fn(async () => pageNode),
+      listTree: vi.fn(async () => [pageNode]),
+    } as any;
+    const command = resolvePreviewPlugins(context)
+      .find((manifest) => manifest.id === 'preview.workspace')
+      ?.contributes?.commands?.find((item) => item.id === 'engine.openResource');
+    const execute = vi.fn(async () => undefined);
+
+    const result = await command?.execute?.({ commands: { execute } } as any, {
+      fileId: pageNode.id,
+    });
+
+    expect(result).toEqual({ opened: true, fileId: pageNode.id, fileType: 'page' });
+    expect(execute).toHaveBeenCalledWith('files.revealNode', { nodeId: pageNode.id });
+    expect(execute).toHaveBeenCalledWith('tab.open', { fileId: pageNode.id, preview: true });
+  });
+
+  it('engine.openResource 打开菜单资源时进入权限菜单工作台 tab', async () => {
+    const context = createContext('shell');
+    const menuNode: FSNodeMetadata = {
+      id: 'menu-1',
+      name: '考勤菜单',
+      type: 'file',
+      fileType: 'menu',
+      parentId: null,
+      path: '/考勤管理/考勤菜单.menu.json',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    context.vfs = {
+      getNode: vi.fn(async () => undefined),
+      listTree: vi.fn(async () => [menuNode]),
+    } as any;
+    const command = resolvePreviewPlugins(context)
+      .find((manifest) => manifest.id === 'preview.workspace')
+      ?.contributes?.commands?.find((item) => item.id === 'engine.openResource');
+    const execute = vi.fn(async () => undefined);
+
+    const result = await command?.execute?.({ commands: { execute } } as any, {
+      path: '/workspace/考勤管理/考勤菜单.menu.json',
+    });
+
+    expect(result).toEqual({ opened: true, fileId: menuNode.id, fileType: 'menu' });
+    expect(execute).toHaveBeenCalledWith('files.revealNode', { nodeId: menuNode.id });
+    expect(execute).toHaveBeenCalledWith('workbench.openView', {
+      viewId: 'permission.menu',
+      label: menuNode.name,
+      instanceId: menuNode.id,
+      params: { fileId: menuNode.id },
+    });
+    expect(execute).toHaveBeenCalledWith('workbench.openPrimaryPanel', {
+      panelId: 'permission',
+    });
+  });
+
+  it('engine.openResource 打开流程资源时切到流程管理面板', async () => {
+    const context = createContext('shell');
+    const flowNode: FSNodeMetadata = {
+      id: 'flow-1',
+      name: '考勤审批流程',
+      type: 'file',
+      fileType: 'flow',
+      parentId: null,
+      path: '/考勤审批/考勤审批流程.flow.json',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    context.vfs = {
+      getNode: vi.fn(async () => flowNode),
+      listTree: vi.fn(async () => [flowNode]),
+    } as any;
+    const command = resolvePreviewPlugins(context)
+      .find((manifest) => manifest.id === 'preview.workspace')
+      ?.contributes?.commands?.find((item) => item.id === 'engine.openResource');
+    const execute = vi.fn(async () => undefined);
+
+    const result = await command?.execute?.({ commands: { execute } } as any, {
+      fileId: flowNode.id,
+    });
+
+    expect(result).toEqual({ opened: true, fileId: flowNode.id, fileType: 'flow' });
+    expect(execute).toHaveBeenCalledWith('files.revealNode', { nodeId: flowNode.id });
+    expect(execute).toHaveBeenCalledWith('tab.open', { fileId: flowNode.id, preview: true });
+    expect(execute).toHaveBeenCalledWith('workbench.openPrimaryPanel', {
+      panelId: 'workflow',
+    });
   });
 });

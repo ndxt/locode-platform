@@ -156,7 +156,7 @@ public class FlowScriptOperation implements BizOperation {
         }
 
         FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
-            nodeInst, flowInstanceDao, flowInst, flowVariableDao, flowEngine, flowInstManager, options);
+            nodeInst, flowInstanceDao, flowInst, flowVariableDao, flowInstManager, options);
         Map<String, Object> result = flowScriptRunTime.runFlowScript(script, flowInst, nodeInst, flowVarTrans, options);
         if (result != null) {
             bizModel.putDataSet(bizOptNode.getId(), result);

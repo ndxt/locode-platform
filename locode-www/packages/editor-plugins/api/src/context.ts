@@ -82,7 +82,9 @@ export interface PluginFileSystemService {
         options?: PluginFileExecutionOptions,
       ) => Promise<PluginFileExecutionResult>)
     | undefined;
-  queryFileOptions?: ((type: 'api' | 'flow' | 'page' | 'db' | 'dict') => any[]) | undefined;
+  queryFileOptions?:
+    | ((type: 'api' | 'flow' | 'page' | 'db' | 'dict' | 'menu') => any[])
+    | undefined;
 }
 
 export interface PluginContext {

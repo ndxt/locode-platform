@@ -390,7 +390,7 @@ formatdate("2023-12-25", "yyyy-MM-dd HH:mm:ss")
 
 ### 日期计算
 **功能**: 日期加减运算  
-**语法**: `adddate(date, days)` / `adddays(date, days)` / `addmonths(date, months)` / `addyears(date, years)`  
+**语法**: `addTime(date, days)` / `adddays(date, days)` / `addmonths(date, months)` / `addyears(date, years)`  
 **参数**:
 - `date`: 基准日期（可选，默认为当前日期）
 - 数值: 要加减的数量
@@ -400,7 +400,8 @@ formatdate("2023-12-25", "yyyy-MM-dd HH:mm:ss")
 adddays("2023-12-25", 7)        // 返回 "2024-01-01"
 addmonths("2023-12-25", 1)      // 返回 "2024-01-25"
 addyears("2023-12-25", 1)       // 返回 "2024-12-25"
-adddate(10)                     // 当前日期加10天
+addTime(10)                     // 当前日期加10天
+addTime("2023-12-25 12:00:00", "10D5H")  // 2024-01-04 17:00:00
 ```
 
 ### 日期差值
@@ -411,7 +412,8 @@ adddate(10)                     // 当前日期加10天
 **示例**:
 ```
 dayspan("2023-12-31", "2023-12-25")    // 返回 6（天数差）
-datespan("2024-01-01", "2023-12-25")   // 返回日期差对象
+timespan("5D3H")   // 返回日期差对象 DateTimeSpan
+timespan("2024-01-01", "2023-12-25")   // 返回日期差对象 DateTimeSpan
 ```
 
 ### 日期截断

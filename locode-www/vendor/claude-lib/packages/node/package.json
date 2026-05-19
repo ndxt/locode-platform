@@ -1,0 +1,97 @@
+{
+  "name": "@local/claude-code-agent-runtime",
+  "version": "0.1.0",
+  "description": "Node runtime and adapters for Claude Code-style agents.",
+  "type": "module",
+  "private": true,
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@local/claude-code-agent-core": "workspace:*"
+  },
+  "exports": {
+    ".": {
+      "browser": {
+        "types": "./dist/browser.d.ts",
+        "import": "./dist/browser.js",
+        "default": "./dist/browser.js"
+      },
+      "node": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js",
+        "default": "./dist/index.js"
+      },
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./core": {
+      "browser": {
+        "types": "./dist/core.d.ts",
+        "import": "./dist/core.js",
+        "default": "./dist/core.js"
+      },
+      "types": "./dist/core.d.ts",
+      "import": "./dist/core.js",
+      "default": "./dist/core.js"
+    },
+    "./browser": {
+      "browser": {
+        "types": "./dist/browser.d.ts",
+        "import": "./dist/browser.js",
+        "default": "./dist/browser.js"
+      },
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.js",
+      "default": "./dist/browser.js"
+    },
+    "./node": {
+      "node": {
+        "types": "./dist/node.d.ts",
+        "import": "./dist/node.js",
+        "default": "./dist/node.js"
+      },
+      "types": "./dist/node.d.ts",
+      "import": "./dist/node.js",
+      "default": "./dist/node.js"
+    }
+  },
+  "scripts": {
+    "build": "pnpm --filter @local/claude-code-agent-core build && tsc -p tsconfig.json",
+    "check": "pnpm --filter @local/claude-code-agent-core build && tsc -p tsconfig.json --noEmit",
+    "check:browser": "pnpm --filter @local/claude-code-agent-core build && tsc -p tsconfig.browser.json --noEmit",
+    "test": "vitest run --root ../.. --config vitest.config.ts",
+    "test:exports": "pnpm --filter @local/claude-code-agent-web-ui build && pnpm --filter @local/claude-code-agent-core build && tsc -p tsconfig.json && node ../../test/package-exports-smoke.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "peerDependencies": {
+    "lru-cache": "^11.3.6",
+    "mammoth": "^1.12.0",
+    "pdf-parse": "^2.4.5",
+    "turndown": "^7.2.4",
+    "word-extractor": "^1.0.4"
+  },
+  "peerDependenciesMeta": {
+    "lru-cache": {
+      "optional": true
+    },
+    "mammoth": {
+      "optional": true
+    },
+    "pdf-parse": {
+      "optional": true
+    },
+    "turndown": {
+      "optional": true
+    },
+    "word-extractor": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/turndown": "^5.0.6"
+  }
+}

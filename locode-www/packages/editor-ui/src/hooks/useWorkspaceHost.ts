@@ -35,6 +35,25 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+function findNodeAncestors(
+  nodes: FSTreeNode[],
+  targetId: string,
+  ancestors: string[] = [],
+): string[] | undefined {
+  for (const node of nodes) {
+    if (node.id === targetId) {
+      return ancestors;
+    }
+    const childAncestors = node.children
+      ? findNodeAncestors(node.children, targetId, [...ancestors, node.id])
+      : undefined;
+    if (childAncestors) {
+      return childAncestors;
+    }
+  }
+  return undefined;
+}
+
 type SaveSource = 'manual' | 'auto';
 
 const MIN_SAVE_PENDING_MS = 300;
@@ -99,24 +118,26 @@ export interface WorkspaceHostVfsAdapter extends Pick<
 > {
   hasFiles?: ((projectId: string) => Promise<boolean>) | undefined;
   copyProject?: ((sourceProjectId: string, targetProjectId: string) => Promise<void>) | undefined;
-  executeFile?: ((
-    projectId: string,
-    fileId: string,
-    request: Record<string, unknown>,
-    options?: {
-      mode?: 'debug' | 'run';
-      method?: string;
-      query?: Record<string, unknown>;
-      headers?: Record<string, unknown>;
-      runTargetNodeId?: string;
-    },
-  ) => Promise<{
-    status: number;
-    data: unknown;
-    logs: unknown[];
-    duration: number;
-    error?: unknown;
-  }>) | undefined;
+  executeFile?:
+    | ((
+        projectId: string,
+        fileId: string,
+        request: Record<string, unknown>,
+        options?: {
+          mode?: 'debug' | 'run';
+          method?: string;
+          query?: Record<string, unknown>;
+          headers?: Record<string, unknown>;
+          runTargetNodeId?: string;
+        },
+      ) => Promise<{
+        status: number;
+        data: unknown;
+        logs: unknown[];
+        duration: number;
+        error?: unknown;
+      }>)
+    | undefined;
 }
 
 export interface WorkspaceHostState {
@@ -155,6 +176,8 @@ export interface WorkspaceHostState {
   handleCloseAllTabs: () => void;
   handleCloseSavedTabs: () => void;
   handleMoveTab: (fromIndex: number, toIndex: number) => void;
+  handlePinTab: (fileId: string) => void;
+  handleRevealNodeInExplorer: (nodeId: string) => void;
   handleOpenFileFromTree: (fileId: string) => void;
   handleCreateFile: (parentId: string | null, name: string, fileType: string) => void;
   handleCreateDirectory: (parentId: string | null, name: string) => void;
@@ -173,9 +196,11 @@ export interface UseWorkspaceHostOptions {
     commands: {
       execute: (commandId: string, payload?: unknown) => Promise<unknown>;
     };
-    eventBus?: {
-      on?: (event: string, handler: (...args: any[]) => void) => (() => void) | undefined;
-    } | undefined;
+    eventBus?:
+      | {
+          on?: (event: string, handler: (...args: any[]) => void) => (() => void) | undefined;
+        }
+      | undefined;
   };
   shellSnapshot: {
     schema: PageSchema;
@@ -191,20 +216,22 @@ export interface UseWorkspaceHostOptions {
   dialogs?: WorkspaceHostDialogs;
   notifications: WorkspaceHostNotifications;
   jsonImportHandlers?: WorkspaceHostJsonImportHandlers | undefined;
-  activeDocument?: {
-    fileId: string;
-    fileType: FileType;
-    state: {
-      isDirty: boolean;
-      canUndo: boolean;
-      canRedo: boolean;
-    };
-    actions: {
-      save: () => void | Promise<void>;
-      undo: () => void | Promise<void>;
-      redo: () => void | Promise<void>;
-    };
-  } | undefined;
+  activeDocument?:
+    | {
+        fileId: string;
+        fileType: FileType;
+        state: {
+          isDirty: boolean;
+          canUndo: boolean;
+          canRedo: boolean;
+        };
+        actions: {
+          save: () => void | Promise<void>;
+          undo: () => void | Promise<void>;
+          redo: () => void | Promise<void>;
+        };
+      }
+    | undefined;
 }
 
 export function useWorkspaceHost({
@@ -247,7 +274,8 @@ export function useWorkspaceHost({
       return;
     }
 
-    void vfs.initialize(activeProjectId)
+    void vfs
+      .initialize(activeProjectId)
       .then(async () => {
         const migration = consumePendingMigration();
         if (migration && vfs.hasFiles && vfs.copyProject) {
@@ -296,26 +324,24 @@ export function useWorkspaceHost({
   }, [appMode, fileEditor.eventBus, refreshFsTree]);
 
   useEffect(() => {
-    const unsubscribe = fileEditor.eventBus?.on?.('file:saved', ({
-      fileId,
-      source,
-    }: {
-      fileId: string;
-      source?: SaveSource;
-    }) => {
-      const nextSource = source ?? 'manual';
-      setShellSaveSources((previous) => (
-        previous[fileId] === nextSource
-          ? previous
-          : { ...previous, [fileId]: nextSource }
-      ));
-    });
+    const unsubscribe = fileEditor.eventBus?.on?.(
+      'file:saved',
+      ({ fileId, source }: { fileId: string; source?: SaveSource }) => {
+        const nextSource = source ?? 'manual';
+        setShellSaveSources((previous) =>
+          previous[fileId] === nextSource ? previous : { ...previous, [fileId]: nextSource },
+        );
+      },
+    );
     return unsubscribe;
   }, [fileEditor.eventBus]);
 
-  const promptFileName = useCallback(async (defaultName: string) => {
-    return await dialogs?.promptFileName?.(defaultName) ?? null;
-  }, [dialogs]);
+  const promptFileName = useCallback(
+    async (defaultName: string) => {
+      return (await dialogs?.promptFileName?.(defaultName)) ?? null;
+    },
+    [dialogs],
+  );
 
   const {
     activeFileName,
@@ -329,13 +355,15 @@ export function useWorkspaceHost({
   } = useFileWorkspace({
     mode: appMode,
     snapshot: {
-      currentFileId: appMode === 'shell' ? shellSnapshot.currentFileId : activeScenarioSnapshot.currentFileId,
-      activeFileType: appMode === 'shell'
-        ? tabSnapshot.tabs.find(
-          (tab): tab is Extract<(typeof tabSnapshot.tabs)[number], { kind: 'file' }> =>
-            tab.fileId === tabSnapshot.activeTabId && tab.kind === 'file',
-        )?.fileType
-        : undefined,
+      currentFileId:
+        appMode === 'shell' ? shellSnapshot.currentFileId : activeScenarioSnapshot.currentFileId,
+      activeFileType:
+        appMode === 'shell'
+          ? tabSnapshot.tabs.find(
+              (tab): tab is Extract<(typeof tabSnapshot.tabs)[number], { kind: 'file' }> =>
+                tab.fileId === tabSnapshot.activeTabId && tab.kind === 'file',
+            )?.fileType
+          : undefined,
       schemaName: (appMode === 'shell' ? shellSnapshot.schema : activeScenarioSnapshot.schema).name,
       isDirty: appMode === 'shell' ? shellSnapshot.isDirty : activeScenarioSnapshot.isDirty,
       canUndo: appMode === 'shell' ? shellSnapshot.canUndo : activeScenarioSnapshot.canUndo,
@@ -369,31 +397,24 @@ export function useWorkspaceHost({
   const activeSavingFileIdRef = useRef<string | undefined>(activeSavingFileId);
   activeSavingFileIdRef.current = activeSavingFileId;
   const canSyncActiveDocumentStateToTab = useMemo(() => {
-    if (
-      appMode !== 'shell'
-      || !activeShellTab
-      || !activeDocument
-    ) {
+    if (appMode !== 'shell' || !activeShellTab || !activeDocument) {
       return false;
     }
-    return activeDocument.fileId === activeShellTab.fileId
-      && shellSnapshot.currentFileId === activeShellTab.fileId;
-  }, [
-    activeDocument,
-    activeShellTab,
-    appMode,
-    shellSnapshot.currentFileId,
-  ]);
+    return (
+      activeDocument.fileId === activeShellTab.fileId &&
+      shellSnapshot.currentFileId === activeShellTab.fileId
+    );
+  }, [activeDocument, activeShellTab, appMode, shellSnapshot.currentFileId]);
   const shellGenerationLock = appMode === 'shell' && Boolean(activeShellTab?.isGenerating);
   const shellGenerationReason =
     activeShellTab?.readOnlyReason ?? messages.generationLockReasonFallback;
 
   useEffect(() => {
     if (
-      !activeDocument
-      || !activeShellTab
-      || !canSyncActiveDocumentStateToTab
-      || activeShellTab.isDirty === activeDocument.state.isDirty
+      !activeDocument ||
+      !activeShellTab ||
+      !canSyncActiveDocumentStateToTab ||
+      activeShellTab.isDirty === activeDocument.state.isDirty
     ) {
       return;
     }
@@ -402,12 +423,7 @@ export function useWorkspaceHost({
       fileId: activeShellTab.fileId,
       isDirty: activeDocument.state.isDirty,
     });
-  }, [
-    activeDocument,
-    activeShellTab,
-    canSyncActiveDocumentStateToTab,
-    fileEditor.commands,
-  ]);
+  }, [activeDocument, activeShellTab, canSyncActiveDocumentStateToTab, fileEditor.commands]);
 
   const fileExplorerStatusText = useMemo(() => {
     if (!activeShellFileTab) {
@@ -419,9 +435,7 @@ export function useWorkspaceHost({
     if (isDirty) {
       return messages.statusUnsavedShort;
     }
-    return activeShellSaveSource === 'auto'
-      ? messages.statusAutoSaved
-      : messages.statusSavedShort;
+    return activeShellSaveSource === 'auto' ? messages.statusAutoSaved : messages.statusSavedShort;
   }, [
     activeShellSaveSource,
     isDirty,
@@ -472,19 +486,20 @@ export function useWorkspaceHost({
 
     const schema = cloneSchema(shellSnapshot.schema);
     const emptySchema = createEmptySchema();
-    const shouldMaterialize = shellSnapshot.isDirty
-      || hasSchemaContent(schema)
-      || ((schema.name?.trim().length ?? 0) > 0 && schema.name !== emptySchema.name);
+    const shouldMaterialize =
+      shellSnapshot.isDirty ||
+      hasSchemaContent(schema) ||
+      ((schema.name?.trim().length ?? 0) > 0 && schema.name !== emptySchema.name);
     if (!shouldMaterialize) {
       return undefined;
     }
 
-    const createdNode = await fileEditor.commands.execute('fs.createFile', {
+    const createdNode = (await fileEditor.commands.execute('fs.createFile', {
       parentId: null,
       name: schema.name?.trim() || messages.toolbarUntitled,
       fileType: 'page',
       content: schema,
-    }) as { id?: string } | undefined;
+    })) as { id?: string } | undefined;
     if (!createdNode?.id) {
       throw new Error('Failed to materialize current shell page as a tab');
     }
@@ -525,7 +540,7 @@ export function useWorkspaceHost({
         return node.id;
       },
       readFile: async (fileId: string) => {
-        return await vfs.readFile(activeProjectId, fileId) as Record<string, unknown>;
+        return (await vfs.readFile(activeProjectId, fileId)) as Record<string, unknown>;
       },
       writeFile: async (fileId: string, content: Record<string, unknown>) => {
         await vfs.writeFile(activeProjectId, fileId, content);
@@ -551,13 +566,19 @@ export function useWorkspaceHost({
             },
           }
         : {}),
-      queryFileOptions: (type: 'api' | 'flow' | 'page' | 'db' | 'dict') => {
+      queryFileOptions: (type: 'api' | 'flow' | 'page' | 'db' | 'dict' | 'menu') => {
         const options: any[] = [];
         const traverse = (nodes: any[]) => {
           for (const node of nodes) {
             if (node.type === 'directory' && node.children) {
               traverse(node.children);
-            } else if (node.type === 'file' && (node.fileType === type || node.name.endsWith(`.${type}.json`) || node.id?.endsWith(`.${type}.json`) || node.path?.endsWith(`.${type}.json`))) {
+            } else if (
+              node.type === 'file' &&
+              (node.fileType === type ||
+                node.name.endsWith(`.${type}.json`) ||
+                node.id?.endsWith(`.${type}.json`) ||
+                node.path?.endsWith(`.${type}.json`))
+            ) {
               options.push({
                 label: node.name,
                 path: `${type === 'api' ? 'gateway' : type}.${node.id}`,
@@ -580,9 +601,12 @@ export function useWorkspaceHost({
     };
   }, [activeProjectId, refreshFsTree, vfs, vfsInitialized, fsTree]);
 
-  const handleActivateTab = useCallback((fileId: string) => {
-    void fileEditor.commands.execute('tab.activate', { fileId });
-  }, [fileEditor.commands]);
+  const handleActivateTab = useCallback(
+    (fileId: string) => {
+      void fileEditor.commands.execute('tab.activate', { fileId });
+    },
+    [fileEditor.commands],
+  );
 
   // Stable Ref Pattern: dialogs/messages may change frequently but we only
   // read them inside close handlers.
@@ -591,36 +615,47 @@ export function useWorkspaceHost({
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
 
-  const confirmCloseIfNeeded = useCallback(async (fileIds: string[]) => {
-    const dirtyFileIdsToClose = Array.from(new Set(fileIds))
-      .filter((fileId) => Boolean(tabManager.getTab(fileId)?.isDirty));
-    if (dirtyFileIdsToClose.length === 0 || !dialogsRef.current?.confirmClose) {
-      return true;
-    }
-    return await dialogsRef.current.confirmClose(messagesRef.current.promptConfirmClose);
-  }, [tabManager]);
+  const confirmCloseIfNeeded = useCallback(
+    async (fileIds: string[]) => {
+      const dirtyFileIdsToClose = Array.from(new Set(fileIds)).filter((fileId) =>
+        Boolean(tabManager.getTab(fileId)?.isDirty),
+      );
+      if (dirtyFileIdsToClose.length === 0 || !dialogsRef.current?.confirmClose) {
+        return true;
+      }
+      return await dialogsRef.current.confirmClose(messagesRef.current.promptConfirmClose);
+    },
+    [tabManager],
+  );
 
-  const handleCloseTab = useCallback(async (fileId: string) => {
-    const confirmed = await confirmCloseIfNeeded([fileId]);
-    if (!confirmed) {
-      return;
-    }
-    void fileEditor.commands.execute('tab.close', { fileId });
-  }, [confirmCloseIfNeeded, fileEditor.commands]);
+  const handleCloseTab = useCallback(
+    async (fileId: string) => {
+      const confirmed = await confirmCloseIfNeeded([fileId]);
+      if (!confirmed) {
+        return;
+      }
+      void fileEditor.commands.execute('tab.close', { fileId });
+    },
+    [confirmCloseIfNeeded, fileEditor.commands],
+  );
 
-  const handleCloseOtherTabs = useCallback(async (fileId: string) => {
-    const fileIdsToClose = tabManager.getTabs()
-      .map((tab) => tab.fileId)
-      .filter((currentFileId) => currentFileId !== fileId);
-    const confirmed = await confirmCloseIfNeeded(fileIdsToClose);
-    if (!confirmed) {
-      return;
-    }
-    if (fileIdsToClose.length === 0) {
-      return;
-    }
-    void fileEditor.commands.execute('tab.closeOthers', { fileId });
-  }, [confirmCloseIfNeeded, fileEditor.commands, tabManager]);
+  const handleCloseOtherTabs = useCallback(
+    async (fileId: string) => {
+      const fileIdsToClose = tabManager
+        .getTabs()
+        .map((tab) => tab.fileId)
+        .filter((currentFileId) => currentFileId !== fileId);
+      const confirmed = await confirmCloseIfNeeded(fileIdsToClose);
+      if (!confirmed) {
+        return;
+      }
+      if (fileIdsToClose.length === 0) {
+        return;
+      }
+      void fileEditor.commands.execute('tab.closeOthers', { fileId });
+    },
+    [confirmCloseIfNeeded, fileEditor.commands, tabManager],
+  );
 
   const handleCloseAllTabs = useCallback(async () => {
     const fileIdsToClose = tabManager.getTabs().map((tab) => tab.fileId);
@@ -635,131 +670,178 @@ export function useWorkspaceHost({
     void fileEditor.commands.execute('tab.closeSaved');
   }, [fileEditor.commands]);
 
-  const handleMoveTab = useCallback((fromIndex: number, toIndex: number) => {
-    tabManager.moveTab(fromIndex, toIndex);
-  }, [tabManager]);
+  const handleMoveTab = useCallback(
+    (fromIndex: number, toIndex: number) => {
+      tabManager.moveTab(fromIndex, toIndex);
+    },
+    [tabManager],
+  );
 
-  const handleOpenFileFromTree = useCallback((fileId: string) => {
-    void fileEditor.commands.execute('tab.open', { fileId });
-  }, [fileEditor.commands]);
+  const handlePinTab = useCallback(
+    (fileId: string) => {
+      void fileEditor.commands.execute('tab.pin', { fileId });
+    },
+    [fileEditor.commands],
+  );
 
-  const handleCreateFile = useCallback((parentId: string | null, name: string, fileType: string) => {
-    void fileEditor.commands.execute('fs.createFile', { parentId, name, fileType }).then((result: any) => {
-      if (result?.id) {
-        void fileEditor.commands.execute('tab.open', { fileId: result.id });
+  const handleRevealNodeInExplorer = useCallback(
+    (nodeId: string) => {
+      setFileExplorerFocusedId(nodeId);
+      const ancestorIds = findNodeAncestors(fsTree, nodeId) ?? [];
+      if (ancestorIds.length === 0) {
+        return;
       }
-    });
-  }, [fileEditor.commands]);
+      setFileExplorerExpandedIds((previous) => {
+        const next = new Set(previous);
+        let changed = false;
+        for (const id of ancestorIds) {
+          if (!next.has(id)) {
+            next.add(id);
+            changed = true;
+          }
+        }
+        return changed ? [...next] : previous;
+      });
+    },
+    [fsTree],
+  );
 
-  const handleCreateDirectory = useCallback((parentId: string | null, name: string) => {
-    void fileEditor.commands.execute('fs.createDirectory', { parentId, name });
-  }, [fileEditor.commands]);
+  const handleOpenFileFromTree = useCallback(
+    (fileId: string) => {
+      void fileEditor.commands.execute('tab.open', { fileId });
+    },
+    [fileEditor.commands],
+  );
 
-  const handleDeleteNode = useCallback((nodeId: string) => {
-    void fileEditor.commands.execute('fs.deleteNode', { nodeId });
-  }, [fileEditor.commands]);
+  const handleCreateFile = useCallback(
+    (parentId: string | null, name: string, fileType: string) => {
+      void fileEditor.commands
+        .execute('fs.createFile', { parentId, name, fileType })
+        .then((result: any) => {
+          if (result?.id) {
+            void fileEditor.commands.execute('tab.open', { fileId: result.id });
+          }
+        });
+    },
+    [fileEditor.commands],
+  );
 
-  const handleRenameNode = useCallback((nodeId: string, newName: string) => {
-    void fileEditor.commands.execute('fs.rename', { nodeId, newName });
-  }, [fileEditor.commands]);
+  const handleCreateDirectory = useCallback(
+    (parentId: string | null, name: string) => {
+      void fileEditor.commands.execute('fs.createDirectory', { parentId, name });
+    },
+    [fileEditor.commands],
+  );
 
-  const handleMoveNode = useCallback((
-    nodeId: string,
-    newParentId: string | null,
-    afterNodeId: string | null,
-  ) => {
-    void fileEditor.commands.execute('fs.move', { nodeId, newParentId, afterNodeId });
-  }, [fileEditor.commands]);
+  const handleDeleteNode = useCallback(
+    (nodeId: string) => {
+      void fileEditor.commands.execute('fs.deleteNode', { nodeId });
+    },
+    [fileEditor.commands],
+  );
+
+  const handleRenameNode = useCallback(
+    (nodeId: string, newName: string) => {
+      void fileEditor.commands.execute('fs.rename', { nodeId, newName });
+    },
+    [fileEditor.commands],
+  );
+
+  const handleMoveNode = useCallback(
+    (nodeId: string, newParentId: string | null, afterNodeId: string | null) => {
+      void fileEditor.commands.execute('fs.move', { nodeId, newParentId, afterNodeId });
+    },
+    [fileEditor.commands],
+  );
 
   // tabSnapshot is read via ref so handleImportJSONFile doesn't cascade
   const tabSnapshotRef = useRef(tabSnapshot);
   tabSnapshotRef.current = tabSnapshot;
 
-  const handleImportJSONFile = useCallback(async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) {
-      return;
-    }
-
-    const input = event.target;
-    input.value = '';
-
-    try {
-      if (notifyGenerationLock()) {
+  const handleImportJSONFile = useCallback(
+    async (event: ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      if (!file) {
         return;
       }
-      const text = await file.text();
-      let parsedContent: unknown;
+
+      const input = event.target;
+      input.value = '';
 
       try {
-        parsedContent = JSON.parse(text);
-      } catch {
-        notificationsRef.current.error(messagesRef.current.importInvalidJSON);
-        return;
-      }
+        if (notifyGenerationLock()) {
+          return;
+        }
+        const text = await file.text();
+        let parsedContent: unknown;
 
-      const snap = tabSnapshotRef.current;
-      const activeTab = snap.tabs.find((tab) => tab.fileId === snap.activeTabId);
-
-      if (activeTab?.kind === 'file' && activeTab.fileType !== 'page') {
-        const importHandler = jsonImportHandlersRef.current?.[activeTab.fileType];
-        if (!importHandler) {
+        try {
+          parsedContent = JSON.parse(text);
+        } catch {
           notificationsRef.current.error(messagesRef.current.importInvalidJSON);
           return;
         }
 
-        try {
-          const schema = await importHandler({
-            parsedContent,
-            fileId: activeTab.fileId,
-            fileType: activeTab.fileType,
-          });
+        const snap = tabSnapshotRef.current;
+        const activeTab = snap.tabs.find((tab) => tab.fileId === snap.activeTabId);
 
-          await fileEditor.commands.execute('tab.syncState', {
-            fileId: activeTab.fileId,
-            schema,
-            isDirty: true,
-          });
-          setRendererSyncTick((tick) => tick + 1);
-          notificationsRef.current.success(messagesRef.current.importSuccess);
-          return;
-        } catch (error) {
-          if (error instanceof WorkspaceHostImportValidationError) {
-            notificationsRef.current.error(error.message);
+        if (activeTab?.kind === 'file' && activeTab.fileType !== 'page') {
+          const importHandler = jsonImportHandlersRef.current?.[activeTab.fileType];
+          if (!importHandler) {
+            notificationsRef.current.error(messagesRef.current.importInvalidJSON);
             return;
           }
-          throw error;
+
+          try {
+            const schema = await importHandler({
+              parsedContent,
+              fileId: activeTab.fileId,
+              fileType: activeTab.fileType,
+            });
+
+            await fileEditor.commands.execute('tab.syncState', {
+              fileId: activeTab.fileId,
+              schema,
+              isDirty: true,
+            });
+            setRendererSyncTick((tick) => tick + 1);
+            notificationsRef.current.success(messagesRef.current.importSuccess);
+            return;
+          } catch (error) {
+            if (error instanceof WorkspaceHostImportValidationError) {
+              notificationsRef.current.error(error.message);
+              return;
+            }
+            throw error;
+          }
         }
+
+        const schema = parsedContent as PageSchema;
+        if (!isRecord(schema) || !('body' in schema)) {
+          notificationsRef.current.error(messagesRef.current.importMissingBody);
+          return;
+        }
+
+        const currentFileId =
+          activeTab?.kind === 'file' && activeTab.fileType === 'page'
+            ? activeTab.fileId
+            : shellSnapshot.currentFileId;
+
+        await fileEditor.commands.execute('editor.restoreSnapshot', {
+          snapshot: {
+            schema,
+            isDirty: true,
+            ...(currentFileId ? { currentFileId } : {}),
+          },
+        });
+
+        notificationsRef.current.success(messagesRef.current.importSuccess);
+      } catch {
+        notificationsRef.current.error(messagesRef.current.importReadError);
       }
-
-      const schema = parsedContent as PageSchema;
-      if (!isRecord(schema) || !('body' in schema)) {
-        notificationsRef.current.error(messagesRef.current.importMissingBody);
-        return;
-      }
-
-      const currentFileId = activeTab?.kind === 'file' && activeTab.fileType === 'page'
-        ? activeTab.fileId
-        : shellSnapshot.currentFileId;
-
-      await fileEditor.commands.execute('editor.restoreSnapshot', {
-        snapshot: {
-          schema,
-          isDirty: true,
-          ...(currentFileId ? { currentFileId } : {}),
-        },
-      });
-
-      notificationsRef.current.success(messagesRef.current.importSuccess);
-    } catch {
-      notificationsRef.current.error(messagesRef.current.importReadError);
-    }
-  }, [
-    fileEditor.commands,
-    notifyGenerationLock,
-    setRendererSyncTick,
-    shellSnapshot.currentFileId,
-  ]);
+    },
+    [fileEditor.commands, notifyGenerationLock, setRendererSyncTick, shellSnapshot.currentFileId],
+  );
 
   // Stable refs for save/undo/redo handlers — they may change when
   // file workspace state changes but we only call them inside the handler.
@@ -825,15 +907,13 @@ export function useWorkspaceHost({
   }, [notifyGenerationLock]);
 
   const stableExpandedIds = useCallback((nextExpandedIds: string[]) => {
-    setFileExplorerExpandedIds((previous) => (
-      areStringArraysEqual(previous, nextExpandedIds) ? previous : nextExpandedIds
-    ));
+    setFileExplorerExpandedIds((previous) =>
+      areStringArraysEqual(previous, nextExpandedIds) ? previous : nextExpandedIds,
+    );
   }, []);
 
   const stableFocusedId = useCallback((nextFocusedId: string | undefined) => {
-    setFileExplorerFocusedId((previous) => (
-      previous === nextFocusedId ? previous : nextFocusedId
-    ));
+    setFileExplorerFocusedId((previous) => (previous === nextFocusedId ? previous : nextFocusedId));
   }, []);
 
   return {
@@ -872,6 +952,8 @@ export function useWorkspaceHost({
     handleCloseAllTabs,
     handleCloseSavedTabs,
     handleMoveTab,
+    handlePinTab,
+    handleRevealNodeInExplorer,
     handleOpenFileFromTree,
     handleCreateFile,
     handleCreateDirectory,

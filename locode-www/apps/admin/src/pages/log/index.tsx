@@ -1,5 +1,6 @@
 import { Alert, Button, DatePicker, Descriptions, Dropdown, Spin, message } from 'antd';
 import dayjs from 'dayjs';
+import type { ConfigType, Dayjs } from 'dayjs';
 import { useEffect, useRef, useState } from 'react';
 import { logApi } from '@/api';
 import { type TableRef, Form, Table } from '@/components';
@@ -9,7 +10,7 @@ import { reloadLogItems } from './form_items';
 import './style.less';
 import type { LogLevelProps, LogRow, LogSearchParams, LogTimeProps } from './types';
 
-function formatDay(value: unknown): string {
+function formatDay(value: ConfigType): string {
   return value ? dayjs(value).format('YYYY-MM-DD') : '';
 }
 
@@ -20,7 +21,7 @@ export default function LogPage() {
   const topUnit = String(info.topUnit ?? '');
   const isSA = isSystemUser(info) || isAdminUser(info);
   const [open, setOpen] = useState(false);
-  const [date, setDate] = useState<null>(null);
+  const [date, setDate] = useState<Dayjs | null>(null);
   const [sum, setSum] = useState(0);
   const [, forceUpdate] = useState(0);
   const [params, setParams] = useState<LogSearchParams>({
@@ -32,7 +33,7 @@ export default function LogPage() {
   const reload = async (overrideParams?: LogSearchParams): Promise<void> => {
     const currentParams = overrideParams ?? params;
     const nextParams: LogSearchParams = { ...currentParams, topUnit };
-    const range = nextParams.date ?? [];
+    const range = (nextParams.date ?? []) as ConfigType[];
     if (Array.isArray(range) && range.length) {
       nextParams.optTime_ge = formatDay(range[0]);
       nextParams.optTime_lt = formatDay(range[1]);
@@ -198,7 +199,7 @@ export default function LogPage() {
 }
 
 function LogTime({ value }: LogTimeProps) {
-  return <>{value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : ''}</>;
+  return <>{value ? dayjs(value as ConfigType).format('YYYY-MM-DD HH:mm:ss') : ''}</>;
 }
 
 function LogLevel({ value }: LogLevelProps) {

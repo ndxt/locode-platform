@@ -18,5 +18,7 @@ skills/*.zip
 # Build artifacts
 *.d.ts
 *.d.ts.map
+!apps/admin/src/vite-env.d.ts
+!packages/expression-dialog/src/vite-env.d.ts
 packages/schema/contracts/*.js
 packages/schema/contracts/**/*.js

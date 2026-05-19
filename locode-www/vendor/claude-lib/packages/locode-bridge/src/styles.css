@@ -1,0 +1,30 @@
+.locode-agent-panel {
+  height: 100%;
+  min-height: 0;
+  background: #fbf7f1;
+}
+
+.locode-agent-panel .chat-pane {
+  height: 100%;
+}
+
+.locode-agent-panel--placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  color: #6c665c;
+  text-align: center;
+}
+
+.locode-agent-panel__placeholder-title {
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #2d2922;
+}
+
+.locode-agent-panel__placeholder-detail {
+  font-size: 12px;
+  line-height: 1.5;
+}

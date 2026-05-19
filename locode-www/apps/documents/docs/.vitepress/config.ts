@@ -171,19 +171,6 @@ const operationSidebar: DefaultTheme.SidebarItem[] = [
   },
 ];
 
-const aiSidebar: DefaultTheme.SidebarItem[] = [
-  {
-    text: 'AI 操作',
-    items: [
-      { text: '总览', link: '/ai/' },
-      { text: 'AI 助手入口', link: '/ai/assistant' },
-      { text: '生成页面', link: '/ai/generate-page' },
-      { text: '生成接口', link: '/ai/generate-api' },
-      { text: '提示词建议', link: '/ai/prompting' },
-    ],
-  },
-];
-
 const deepSidebar: DefaultTheme.SidebarItem[] = [
   {
     text: '深入理解',
@@ -221,7 +208,6 @@ export default defineConfig({
     nav: [
       { text: '快速开始', link: '/quick-start/', activeMatch: '^/quick-start/' },
       { text: '操作指南', link: '/guide/ide-overview', activeMatch: '^/(guide|reference)/' },
-      { text: 'AI 操作', link: '/ai/', activeMatch: '^/ai/' },
       { text: '深入理解', link: '/deep/', activeMatch: '^/deep/' },
       { text: '常见问题', link: '/faq', activeMatch: '^/faq' },
     ],
@@ -229,7 +215,6 @@ export default defineConfig({
       '/quick-start/': quickStartSidebar,
       '/guide/': operationSidebar,
       '/reference/': operationSidebar,
-      '/ai/': aiSidebar,
       '/deep/': deepSidebar,
       '/faq': faqSidebar,
     },

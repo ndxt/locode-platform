@@ -55,6 +55,7 @@ public class FlowEngineController extends BaseController {
             "workflow", "create", "创建流程实例：" + options.getFlowCode());
         options.setClientLocale(WebOptUtils.getCurrentLocale(request));
         options.setSessionUser(SessionDataUtils.getSessionUser(request));
+        options.setLoginInfo(SessionDataUtils.getSessionLoginInfo(request));
         if (StringUtils.isBlank(options.getTopUnit())) {
             options.setTopUnit(flowInfo.getTopUnit());
         }
@@ -74,6 +75,7 @@ public class FlowEngineController extends BaseController {
             "workflow", "submit", "提交节点：" + options.getNodeInstId());
         options.setClientLocale(WebOptUtils.getCurrentLocale(request));
         options.setSessionUser(SessionDataUtils.getSessionUser(request));
+        options.setLoginInfo(SessionDataUtils.getSessionLoginInfo(request));
         if (StringUtils.isBlank(options.getTopUnit())) {
             options.setTopUnit(flowInst.getTopUnit());
         }
@@ -91,6 +93,7 @@ public class FlowEngineController extends BaseController {
         FlowOptAuthUtil.assertFlowInstanceByNode(flowEngine, options.getNodeInstId(), request, false);
         options.setClientLocale(WebOptUtils.getCurrentLocale(request));
         options.setSessionUser(SessionDataUtils.getSessionUser(request));
+        options.setLoginInfo(SessionDataUtils.getSessionLoginInfo(request));
         return flowEngine.viewNextNode(options);
     }
 
@@ -107,6 +110,7 @@ public class FlowEngineController extends BaseController {
         FlowOptAuthUtil.assertFlowInstanceByNode(flowEngine, options.getNodeInstId(), request, false);
         options.setClientLocale(WebOptUtils.getCurrentLocale(request));
         options.setSessionUser(SessionDataUtils.getSessionUser(request));
+        options.setLoginInfo(SessionDataUtils.getSessionLoginInfo(request));
         return flowEngine.viewNextNodeOperator(nextNodeId, options);
     }
 
