@@ -77,17 +77,17 @@ public abstract class FlowOptUtils {
         if(StringUtils.isBlank(timeLimitStr)) {
             return currentDate;
         }
+        DateTimeSpan deadLine;
         String tlt = timeLimitStr.trim();
-        if (tlt.startsWith("{") || tlt.startsWith("${")) {
-            if(tlt.startsWith("{")){
-                tlt = tlt.substring(1, tlt.length()-1);
-            } else {
-                tlt = tlt.substring(2, tlt.length()-1);
+        if (tlt.charAt(0)=='=') {
+            Object object = VariableFormula.calculate(tlt.substring(1), varTrans);
+            if(object instanceof Date date){
+                return date;
             }
-            Object object = VariableFormula.calculate(tlt, varTrans);
-            return DatetimeOpt.castObjectToDate(object);
+            deadLine = DateTimeSpan.from(object);
+        }else {
+            deadLine = new DateTimeSpan(tlt);
         }
-        DateTimeSpan deadLine = new DateTimeSpan(tlt);
         if(isMinus){
             deadLine.setTimeSpan( - deadLine.getTimeSpan());
         }
@@ -100,16 +100,7 @@ public abstract class FlowOptUtils {
                                              FlowInfo flowInfo, NodeInfo node,
                                              FlowVariableTranslate varTrans,
                                              WorkCalendarManager workDayManager) {
-        String tlt = timeLimit;
-        if(StringUtils.isNotBlank(tlt)) {
-            if (tlt.startsWith("ref:")) {
-                if(varTrans!=null){
-                    tlt = StringBaseOpt.castObjectToString(varTrans.getVarValue(tlt.substring(4)));
-                }
-            }
-        }
         DateTimeSpan extend = new DateTimeSpan();
-
         if (NodeInfo.TIME_LIMIT_INHERIT_LEAD.equals(node.getInheritType())) {
             if (preNodeInst != null // && !FlowWarning.TIMER_STATUS_NOLIMIT.equals(preNodeInst.getTimerStatus())
                 && preNodeInst.getLastUpdateTime() != null && preNodeInst.getDeadlineTime() != null
@@ -141,7 +132,7 @@ public abstract class FlowOptUtils {
         }
 
         Date today = DatetimeOpt.currentUtilDate();
-        nodeInst.setDeadlineTime(calcTimeLimit(varTrans, flowInst.getTopUnit(), today, tlt, workDayManager, false));
+        nodeInst.setDeadlineTime(calcTimeLimit(varTrans, flowInst.getTopUnit(), today, timeLimit, workDayManager, false));
         if(extend.isPositiveTimeSpan()){
             nodeInst.setDeadlineTime(workDayManager.calcWorkingDeadline(
                 flowInst.getTopUnit(), nodeInst.getDeadlineTime(), extend));
