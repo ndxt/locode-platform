@@ -1,6 +1,8 @@
 export {
   ClaudeWebDatabase,
   getDefaultClaudeWebDatabase,
+  type WebAiRequestLogRecord,
+  type WebAiRequestStatus,
   type WebAgentMetadataRecord,
   type WebAttachmentRecord,
   type WebBlobRecord,
@@ -9,6 +11,18 @@ export {
   type WebWorkspaceEntryRecord,
   type WebWorkspaceRecord,
 } from './database.js'
+
+export {
+  listAiRequestLogs,
+  normalizeModelUsage,
+  summarizeAiUsage,
+  type AiUsageBucket,
+  type AiUsageGroupBy,
+  type AiUsageRange,
+  type AiUsageSummary,
+  type AiUsageSummaryOptions,
+  type NormalizedModelUsage,
+} from './aiUsage.js'
 
 export {
   createIndexedDbWorkspaceAdapter,

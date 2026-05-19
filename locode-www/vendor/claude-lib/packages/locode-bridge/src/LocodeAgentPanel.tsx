@@ -352,6 +352,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     }
     let disposed = false;
     let createdHost: LocodeRuntimeHost | undefined;
+    const locodeContext = optionsRef.current.getLocodeContext?.();
+    const projectName = optionsRef.current.getProjectName?.();
     setHostStatus('loading');
     setHost(undefined);
     setPendingPermission(undefined);
@@ -370,9 +372,11 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         appliedRuntimeConfig.thinkingEffort,
       ),
       context: runtimeContextOptions(modelOptions, appliedRuntimeConfig.modelSelection),
+      locodeContext,
+      applicationName: locodeContext?.applicationName ?? projectName,
       metadata: {
-        ...optionsRef.current.getLocodeContext?.(),
-        projectName: optionsRef.current.getProjectName?.(),
+        ...locodeContext,
+        projectName,
       },
       allowAllPermissions: (request) =>
         shouldAutoAllowPermission(allowedPermissionScopesRef.current, request),
@@ -1155,8 +1159,10 @@ function buildLocodePrompt(
   const contextLines = [
     '<locode-context>',
     locode?.applicationId ? `applicationId: ${locode.applicationId}` : undefined,
+    locode?.applicationName ? `applicationName: ${locode.applicationName}` : undefined,
     locode?.topUnit ? `topUnit: ${locode.topUnit}` : undefined,
     locode?.userCode ? `userCode: ${locode.userCode}` : undefined,
+    locode?.userName ? `userName: ${locode.userName}` : undefined,
     options.getProjectName?.() ? `projectName: ${options.getProjectName?.()}` : undefined,
     activeFile?.fileId ? `activeFileId: ${activeFile.fileId}` : undefined,
     activeFile?.fileName ? `activeFileName: ${activeFile.fileName}` : undefined,

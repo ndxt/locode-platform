@@ -84,6 +84,36 @@ export interface WebAttachmentRecord {
   bytes?: Blob
 }
 
+export type WebAiRequestStatus = 'success' | 'error' | 'aborted'
+
+export interface WebAiRequestLogRecord {
+  id: string
+  sessionId?: string
+  projectId?: string
+  applicationId?: string
+  applicationName?: string
+  userCode?: string
+  userName?: string
+  cwd?: string
+  provider?: string
+  model?: string
+  startedAt: string
+  firstTokenAt?: string
+  endedAt: string
+  durationMs: number
+  firstTokenLatencyMs?: number
+  streamed: boolean
+  status: WebAiRequestStatus
+  errorMessage?: string
+  inputTokens: number
+  outputTokens: number
+  inputCacheTokens: number
+  totalTokens: number
+  creditMultiplier: number
+  credits: number
+  stopReason?: string | null
+}
+
 export class ClaudeWebDatabase extends Dexie {
   workspaces!: Table<WebWorkspaceRecord, string>
   entries!: Table<WebWorkspaceEntryRecord, string>
@@ -92,6 +122,7 @@ export class ClaudeWebDatabase extends Dexie {
   sidechains!: Table<WebSidechainRecord, string>
   agentMetadata!: Table<WebAgentMetadataRecord, string>
   attachments!: Table<WebAttachmentRecord, string>
+  aiRequestLogs!: Table<WebAiRequestLogRecord, string>
 
   constructor(name = 'claude-code-agent-web') {
     super(name)
@@ -112,6 +143,17 @@ export class ClaudeWebDatabase extends Dexie {
       sidechains: 'agentId, sessionId, updatedAt',
       agentMetadata: 'agentId, sessionId, updatedAt',
       attachments: 'id, sessionId, hash, updatedAt, [sessionId+updatedAt]',
+    })
+    this.version(3).stores({
+      workspaces: 'id, root, updatedAt',
+      entries: 'key, workspaceId, path, parentPath, kind, updatedAt, [workspaceId+path]',
+      blobs: 'key, workspaceId, path',
+      sessions: 'sessionId, cwd, updatedAt, [cwd+updatedAt]',
+      sidechains: 'agentId, sessionId, updatedAt',
+      agentMetadata: 'agentId, sessionId, updatedAt',
+      attachments: 'id, sessionId, hash, updatedAt, [sessionId+updatedAt]',
+      aiRequestLogs:
+        'id, startedAt, [provider+model+startedAt], [projectId+startedAt], [sessionId+startedAt], [status+startedAt]',
     })
   }
 }

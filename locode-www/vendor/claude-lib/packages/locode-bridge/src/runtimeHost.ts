@@ -24,6 +24,7 @@ import {
   type WebAttachmentRecord,
 } from '@local/claude-code-agent-web'
 import type { LocodeWorkspaceAdapter } from './locodeWorkspaceAdapter.js'
+import type { LocodeAgentContext } from './plugin.js'
 
 export interface LocodeRuntimeHost {
   runtime: ClaudeCodeAgentRuntime
@@ -45,6 +46,8 @@ export interface LocodeRuntimeHostOptions {
   subagentsEnabled?: boolean | undefined
   thinking?: ThinkingRuntimeOptions | undefined
   context?: ContextRuntimeOptions | undefined
+  locodeContext?: LocodeAgentContext | undefined
+  applicationName?: string | undefined
   metadata?: Record<string, unknown> | undefined
   allowAllPermissions?: ((request: ToolPermissionRequest) => boolean) | undefined
 }
@@ -54,6 +57,7 @@ export async function createLocodeRuntimeHost(
 ): Promise<LocodeRuntimeHost> {
   const db = new ClaudeWebDatabase(`claude-code-agent-locode-${safeDbName(options.projectId)}`)
   const storage = createIndexedDbStorageAdapter({ db })
+  let activeSessionId = options.sessionId
   const permissionAdapter: PermissionAdapter = {
     async decide(request) {
       if (request.toolName !== ASK_USER_QUESTION_TOOL_NAME && options.allowAllPermissions?.(request)) {
@@ -89,6 +93,17 @@ export async function createLocodeRuntimeHost(
         endpoint: '/api/agent/model/stream',
         provider: options.provider,
         model: options.model,
+        usageLog: {
+          db,
+          projectId: options.projectId,
+          applicationId: options.locodeContext?.applicationId,
+          applicationName: options.locodeContext?.applicationName ?? options.applicationName,
+          userCode: options.locodeContext?.userCode,
+          userName: options.locodeContext?.userName,
+          sessionId: () => activeSessionId,
+          cwd: options.workspace.cwd(),
+          creditMultiplier: 1,
+        },
       }),
       workspace: options.workspace,
       permissions: permissionAdapter,
@@ -131,6 +146,7 @@ export async function createLocodeRuntimeHost(
       thinking: options.thinking,
     },
   })
+  activeSessionId = session.id
 
   await ensureSessionRecord({
     db,

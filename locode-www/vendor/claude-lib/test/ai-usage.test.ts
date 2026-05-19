@@ -1,0 +1,359 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { ModelStreamEvent } from '../packages/core/src/adapters/types.js'
+import {
+  createProxyModelAdapter,
+  normalizeModelUsage,
+  summarizeAiUsage,
+  type ClaudeWebDatabase,
+  type WebAiRequestLogRecord,
+} from '../packages/web/src/index.js'
+
+describe('AI usage logs', () => {
+  it('writes successful streaming model request logs', async () => {
+    const db = testDb('success')
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValue(modelResponse([
+        { type: 'message_start', messageId: 'msg_1' },
+        { type: 'text_delta', text: 'hello' },
+        {
+          type: 'message_stop',
+          stopReason: 'stop',
+          usage: {
+            prompt_tokens: 10,
+            completion_tokens: 4,
+            total_tokens: 14,
+            prompt_tokens_details: { cached_tokens: 3 },
+          },
+        },
+      ]))
+    try {
+      const adapter = createProxyModelAdapter({
+        endpoint: '/api/model/stream',
+        provider: 'openai',
+        model: 'gpt-test',
+        usageLog: {
+          db,
+          projectId: 'project_1',
+          applicationId: 'app_1',
+          applicationName: '库存管理',
+          userCode: 'u001',
+          userName: '张三',
+          sessionId: 'session_1',
+          cwd: '/workspace',
+          creditMultiplier: 1,
+        },
+      })
+
+      const events = await collectModelEvents(adapter.stream(modelRequest()))
+      expect(events.map(event => event.type)).toEqual([
+        'message_start',
+        'text_delta',
+        'message_stop',
+      ])
+
+      const record = await waitForLog(db)
+      expect(record).toMatchObject({
+        sessionId: 'session_1',
+        projectId: 'project_1',
+        applicationId: 'app_1',
+        applicationName: '库存管理',
+        userCode: 'u001',
+        userName: '张三',
+        cwd: '/workspace',
+        provider: 'openai',
+        model: 'gpt-test',
+        streamed: true,
+        status: 'success',
+        inputTokens: 10,
+        outputTokens: 4,
+        inputCacheTokens: 3,
+        totalTokens: 14,
+        creditMultiplier: 1,
+        credits: 14,
+        stopReason: 'stop',
+      })
+      expect(record.firstTokenAt).toEqual(expect.any(String))
+      expect(record.durationMs).toBeGreaterThanOrEqual(0)
+      expect(record.firstTokenLatencyMs).toBeGreaterThanOrEqual(0)
+    } finally {
+      fetchMock.mockRestore()
+      await db.delete()
+    }
+  })
+
+  it('writes error model request logs', async () => {
+    const db = testDb('error')
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValue(modelResponse([
+        { type: 'error', error: { message: 'provider failed' } },
+      ]))
+    try {
+      const adapter = createProxyModelAdapter({
+        endpoint: '/api/model/stream',
+        provider: 'deepseek',
+        model: 'deepseek-test',
+        usageLog: { db },
+      })
+
+      await collectModelEvents(adapter.stream(modelRequest({ model: 'deepseek-test' })))
+
+      await expect(waitForLog(db)).resolves.toMatchObject({
+        provider: 'deepseek',
+        model: 'deepseek-test',
+        status: 'error',
+        errorMessage: 'provider failed',
+        totalTokens: 0,
+      })
+    } finally {
+      fetchMock.mockRestore()
+      await db.delete()
+    }
+  })
+
+  it('writes aborted model request logs', async () => {
+    const db = testDb('aborted')
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockImplementation(async (_url, init) => {
+        if ((init as RequestInit).signal?.aborted) {
+          throw new DOMException('Aborted', 'AbortError')
+        }
+        return modelResponse([])
+      })
+    try {
+      const controller = new AbortController()
+      controller.abort()
+      const adapter = createProxyModelAdapter({
+        provider: 'openai',
+        model: 'gpt-test',
+        usageLog: { db },
+      })
+
+      await collectModelEvents(adapter.stream(modelRequest({ signal: controller.signal })))
+
+      await expect(waitForLog(db)).resolves.toMatchObject({
+        status: 'aborted',
+        errorMessage: 'Aborted',
+      })
+    } finally {
+      fetchMock.mockRestore()
+      await db.delete()
+    }
+  })
+
+  it('stores zero token counts when usage is missing', async () => {
+    const db = testDb('missing-usage')
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValue(modelResponse([
+        { type: 'message_start', messageId: 'msg_1' },
+        { type: 'message_stop', stopReason: 'stop' },
+      ]))
+    try {
+      const adapter = createProxyModelAdapter({
+        provider: 'openai',
+        model: 'gpt-test',
+        usageLog: { db },
+      })
+
+      await collectModelEvents(adapter.stream(modelRequest()))
+
+      await expect(waitForLog(db)).resolves.toMatchObject({
+        status: 'success',
+        inputTokens: 0,
+        outputTokens: 0,
+        inputCacheTokens: 0,
+        totalTokens: 0,
+        credits: 0,
+      })
+    } finally {
+      fetchMock.mockRestore()
+      await db.delete()
+    }
+  })
+
+  it('summarizes usage by time bucket and provider model', async () => {
+    const db = testDb('summary')
+    try {
+      await db.aiRequestLogs.bulkPut([
+        logRecord({
+          id: 'r1',
+          provider: 'openai',
+          model: 'gpt-a',
+          startedAt: '2026-05-01T08:00:00.000Z',
+          status: 'success',
+          inputTokens: 10,
+          outputTokens: 5,
+          inputCacheTokens: 2,
+          totalTokens: 15,
+          credits: 15,
+          durationMs: 100,
+          firstTokenLatencyMs: 20,
+        }),
+        logRecord({
+          id: 'r2',
+          provider: 'openai',
+          model: 'gpt-a',
+          startedAt: '2026-05-01T09:00:00.000Z',
+          status: 'error',
+          inputTokens: 7,
+          outputTokens: 0,
+          totalTokens: 7,
+          credits: 7,
+          durationMs: 40,
+        }),
+        logRecord({
+          id: 'r3',
+          provider: 'deepseek',
+          model: 'deepseek-a',
+          startedAt: '2026-06-02T08:00:00.000Z',
+          status: 'aborted',
+          inputTokens: 3,
+          totalTokens: 3,
+          credits: 3,
+          durationMs: 10,
+        }),
+      ])
+
+      await expect(summarizeAiUsage(db, {
+        range: {
+          start: '2026-05-01T00:00:00.000Z',
+          end: '2026-05-31T23:59:59.999Z',
+        },
+        bucket: 'day',
+        groupBy: ['providerModel'],
+      })).resolves.toEqual([
+        expect.objectContaining({
+          bucketKey: '2026-05-01',
+          provider: 'openai',
+          model: 'gpt-a',
+          requestCount: 2,
+          successCount: 1,
+          errorCount: 1,
+          abortedCount: 0,
+          inputTokens: 17,
+          outputTokens: 5,
+          inputCacheTokens: 2,
+          totalTokens: 22,
+          credits: 22,
+          durationMs: 140,
+          avgDurationMs: 70,
+          avgFirstTokenLatencyMs: 20,
+        }),
+      ])
+
+      await expect(summarizeAiUsage(db, {
+        bucket: 'month',
+        groupBy: ['providerModel'],
+      })).resolves.toEqual([
+        expect.objectContaining({ bucketKey: '2026-05', provider: 'openai', requestCount: 2 }),
+        expect.objectContaining({ bucketKey: '2026-06', provider: 'deepseek', requestCount: 1 }),
+      ])
+
+      await expect(summarizeAiUsage(db, {
+        bucket: 'none',
+        groupBy: ['model'],
+      })).resolves.toEqual([
+        expect.objectContaining({ model: 'deepseek-a', requestCount: 1, totalTokens: 3 }),
+        expect.objectContaining({ model: 'gpt-a', requestCount: 2, totalTokens: 22 }),
+      ])
+    } finally {
+      await db.delete()
+    }
+  })
+
+  it('normalizes common cache token usage shapes', () => {
+    expect(normalizeModelUsage({
+      input_tokens: 8,
+      output_tokens: 3,
+      input_token_details: { cache_read: 4 },
+    })).toEqual({
+      inputTokens: 8,
+      outputTokens: 3,
+      inputCacheTokens: 4,
+      totalTokens: 11,
+    })
+  })
+})
+
+function testDb(): ClaudeWebDatabase {
+  const records: WebAiRequestLogRecord[] = []
+  return {
+    aiRequestLogs: {
+      async put(record: WebAiRequestLogRecord) {
+        const existing = records.findIndex(item => item.id === record.id)
+        if (existing === -1) records.push(record)
+        else records[existing] = record
+        return record.id
+      },
+      async bulkPut(nextRecords: WebAiRequestLogRecord[]) {
+        for (const record of nextRecords) {
+          const existing = records.findIndex(item => item.id === record.id)
+          if (existing === -1) records.push(record)
+          else records[existing] = record
+        }
+        return nextRecords.at(-1)?.id
+      },
+      async toArray() {
+        return records.map(record => ({ ...record }))
+      },
+    },
+    async delete() {},
+  } as unknown as ClaudeWebDatabase
+}
+
+function modelRequest(patch: Record<string, unknown> = {}) {
+  return {
+    model: 'gpt-test',
+    system: '',
+    messages: [],
+    tools: [],
+    ...patch,
+  } as Parameters<ReturnType<typeof createProxyModelAdapter>['stream']>[0]
+}
+
+async function collectModelEvents(iterable: AsyncIterable<ModelStreamEvent>): Promise<ModelStreamEvent[]> {
+  const events: ModelStreamEvent[] = []
+  for await (const event of iterable) events.push(event)
+  return events
+}
+
+function modelResponse(events: unknown[]): Response {
+  const encoder = new TextEncoder()
+  return new Response(
+    new ReadableStream({
+      start(controller) {
+        for (const event of events) {
+          controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`))
+        }
+        controller.close()
+      },
+    }),
+  )
+}
+
+async function waitForLog(db: ClaudeWebDatabase): Promise<WebAiRequestLogRecord> {
+  const started = Date.now()
+  while (Date.now() - started < 500) {
+    const logs = await db.aiRequestLogs.toArray()
+    if (logs[0]) return logs[0]
+    await new Promise(resolve => setTimeout(resolve, 5))
+  }
+  throw new Error('Timed out waiting for AI usage log')
+}
+
+function logRecord(patch: Partial<WebAiRequestLogRecord>): WebAiRequestLogRecord {
+  return {
+    id: 'record',
+    startedAt: '2026-05-01T08:00:00.000Z',
+    endedAt: '2026-05-01T08:00:01.000Z',
+    durationMs: 0,
+    streamed: false,
+    status: 'success',
+    inputTokens: 0,
+    outputTokens: 0,
+    inputCacheTokens: 0,
+    totalTokens: 0,
+    creditMultiplier: 1,
+    credits: 0,
+    ...patch,
+  }
+}

@@ -6,8 +6,10 @@ import { LocodeAgentPanel } from './LocodeAgentPanel.js'
 
 export interface LocodeAgentContext {
   applicationId?: string | undefined
+  applicationName?: string | undefined
   topUnit?: string | undefined
   userCode?: string | undefined
+  userName?: string | undefined
 }
 
 export interface LocodeAgentActiveFile {
