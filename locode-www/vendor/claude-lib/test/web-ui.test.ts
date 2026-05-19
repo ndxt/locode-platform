@@ -24,6 +24,7 @@ import {
   type TimelineItem,
   type WebUiEvent,
 } from '../packages/web-ui/src/index.js';
+import { SessionTitleEditor } from '../packages/web-ui/src/chat/SessionTitleEditor.js';
 import {
   buildTimelineAutoFollowSignature,
   formatResultSummary,
@@ -777,6 +778,30 @@ describe('web-ui chat timeline', () => {
     expect(composer).toContain('助手运行时不可用');
     expect(composer).not.toContain('Agent 正在运行');
     expect(composer).not.toContain('Unavailable while the agent is running');
+  });
+
+  it('keeps empty session title layout space but renders no title text', () => {
+    const emptyTitle = renderToString(
+      React.createElement(SessionTitleEditor, {
+        currentSessionId: 's1',
+        currentSessionTitle: '',
+        canManageSessions: true,
+        onRenameSession: vi.fn(),
+      }),
+    );
+    const titled = renderToString(
+      React.createElement(SessionTitleEditor, {
+        currentSessionId: 's1',
+        currentSessionTitle: '库存管理接口',
+        canManageSessions: true,
+        onRenameSession: vi.fn(),
+      }),
+    );
+
+    expect(emptyTitle).toContain('chat-session-title empty');
+    expect(emptyTitle).not.toContain('<strong');
+    expect(titled).toContain('chat-session-title');
+    expect(titled).toContain('库存管理接口');
   });
 });
 

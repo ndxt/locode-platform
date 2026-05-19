@@ -16,6 +16,7 @@ export function SessionTitleEditor({
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(currentSessionTitle);
   const skipNextTitleCommitRef = useRef(false);
+  const hasTitle = currentSessionTitle.trim().length > 0;
 
   useEffect(() => {
     if (!editingTitle) setTitleDraft(currentSessionTitle);
@@ -36,7 +37,7 @@ export function SessionTitleEditor({
     }
     const nextTitle = titleDraft.trim();
     setEditingTitle(false);
-    if (!currentSessionId || nextTitle === currentSessionTitle) {
+    if (!currentSessionId || !nextTitle || nextTitle === currentSessionTitle) {
       setTitleDraft(currentSessionTitle);
       return;
     }
@@ -70,7 +71,7 @@ export function SessionTitleEditor({
   }
 
   return (
-    <div className="chat-session-title">
+    <div className={hasTitle || editingTitle ? 'chat-session-title' : 'chat-session-title empty'}>
       {editingTitle ? (
         <input
           value={titleDraft}
@@ -80,7 +81,7 @@ export function SessionTitleEditor({
           onBlur={commitTitleEdit}
           onKeyDown={handleTitleKeyDown}
         />
-      ) : (
+      ) : hasTitle ? (
         <strong
           tabIndex={canManageSessions && currentSessionId ? 0 : undefined}
           title={canManageSessions ? t('header.renameSessionHint') : currentSessionTitle}
@@ -89,6 +90,8 @@ export function SessionTitleEditor({
         >
           {currentSessionTitle}
         </strong>
+      ) : (
+        <span aria-hidden="true" />
       )}
     </div>
   );

@@ -131,6 +131,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   const stopRequestedRef = useRef(false);
   const runActiveStartedAtRef = useRef<number | undefined>(undefined);
   const runElapsedOffsetMsRef = useRef(0);
+  const pendingTitleRequestsRef = useRef<Set<string>>(new Set());
   const pendingResourceOpenRef = useRef<
     { kind: 'file'; path: string } | { kind: 'directory'; path: string } | undefined
   >(undefined);
@@ -549,12 +550,16 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   ) {
     const sessionId = nextHost.session.id;
     const promptHash = hashSessionTitlePrompt(userPrompt);
+    const requestKey = `${sessionId}:${promptHash}`;
+    if (pendingTitleRequestsRef.current.has(requestKey)) return;
+    pendingTitleRequestsRef.current.add(requestKey);
     try {
       const record = await nextHost.db.sessions.get(sessionId);
-      if (!record || !canRequestAutoSessionTitle(record, promptHash)) return;
+      if (!record || !canRequestAutoSessionTitle(record)) return;
       debugAgentTitle('request title', {
         projectId: nextHost.projectId,
         sessionId,
+        promptHash,
         provider: selection.provider,
         model: selection.model,
       });
@@ -566,6 +571,14 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       if (!title) return;
       const latest = await nextHost.db.sessions.get(sessionId);
       if (!latest || !canApplyAutoSessionTitle(latest, promptHash)) return;
+      const currentHost = hostRef.current;
+      if (
+        !currentHost ||
+        currentHost.projectId !== nextHost.projectId ||
+        currentHost.session.id !== sessionId
+      ) {
+        return;
+      }
       await nextHost.db.sessions.update(sessionId, {
         updatedAt: new Date().toISOString(),
         metadata: {
@@ -575,21 +588,24 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           [TITLE_PROMPT_HASH_METADATA_KEY]: promptHash,
         },
       });
-      const currentHost = hostRef.current;
-      if (currentHost?.projectId === nextHost.projectId) {
-        await refreshSessions(currentHost);
-      }
+      await refreshSessions(currentHost);
       debugAgentTitle('title applied', {
         projectId: nextHost.projectId,
         sessionId,
+        promptHash,
         title,
       });
     } catch (error) {
       warnAgentTitle('title generation failed', {
         projectId: nextHost.projectId,
         sessionId,
+        promptHash,
+        provider: selection.provider,
+        model: selection.model,
         error,
       });
+    } finally {
+      pendingTitleRequestsRef.current.delete(requestKey);
     }
   }
 
@@ -727,18 +743,18 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         setPrompt('');
         const result = await runWebCommand(command, createCommandRunnerContext());
         if (result.type === 'runtime' || result.type === 'prompt') {
-          await submitToRuntime(result.input);
+          await submitToRuntime(result.input, { autoTitle: false });
         }
         return;
       }
       setPrompt('');
-      await submitToRuntime(text);
+      await submitToRuntime(text, { autoTitle: true });
     } catch (error) {
       addRuntimeError('Send failed', error);
     }
   }
 
-  async function submitToRuntime(text: string) {
+  async function submitToRuntime(text: string, options: { autoTitle: boolean }) {
     const nextHost = hostRef.current;
     if (!nextHost || running) return;
     const inputAttachments = attachments;
@@ -747,7 +763,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     setRunning(true);
     startRunTimer();
     stopRequestedRef.current = false;
-    void maybeGenerateSessionTitle(nextHost, text, modelSelection);
+    if (options.autoTitle) void maybeGenerateSessionTitle(nextHost, text, modelSelection);
     try {
       const inputText = buildLocodePrompt(text, optionsRef.current, pluginContextRef.current);
       const input =
@@ -1168,20 +1184,16 @@ function normalizeStoredSessionTitle(value: unknown): string {
   return trimTitle(withoutLocodeContext);
 }
 
-function canRequestAutoSessionTitle(record: WebSessionRecord, promptHash: string): boolean {
+export function canRequestAutoSessionTitle(record: WebSessionRecord): boolean {
   if (sessionTitleSource(record) === 'manual') return false;
   if (normalizeStoredSessionTitle(record.metadata?.[TITLE_METADATA_KEY])) return false;
-  if (record.metadata?.[TITLE_PROMPT_HASH_METADATA_KEY] === promptHash) return false;
-  return !record.firstPrompt && record.messageCount === 0 && record.messages.length === 0;
+  return true;
 }
 
-function canApplyAutoSessionTitle(record: WebSessionRecord, promptHash: string): boolean {
+export function canApplyAutoSessionTitle(record: WebSessionRecord, promptHash: string): boolean {
   if (sessionTitleSource(record) === 'manual') return false;
   if (normalizeStoredSessionTitle(record.metadata?.[TITLE_METADATA_KEY])) return false;
-  const firstPromptHash = record.firstPrompt
-    ? hashSessionTitlePrompt(stripLocodeContext(record.firstPrompt))
-    : undefined;
-  return !firstPromptHash || firstPromptHash === promptHash;
+  return Boolean(promptHash);
 }
 
 function sessionTitleSource(record: WebSessionRecord): 'auto' | 'manual' | undefined {
@@ -1213,7 +1225,7 @@ async function requestGeneratedSessionTitle(input: {
   return normalizeStoredSessionTitle(payload.title);
 }
 
-function hashSessionTitlePrompt(value: string): string {
+export function hashSessionTitlePrompt(value: string): string {
   const normalized = stripLocodeContext(value).replace(/\s+/g, ' ').trim();
   let hash = 0x811c9dc5;
   for (let index = 0; index < normalized.length; index += 1) {
