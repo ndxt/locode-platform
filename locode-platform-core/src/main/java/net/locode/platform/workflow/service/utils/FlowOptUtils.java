@@ -23,6 +23,7 @@ import net.locode.platform.workflow.dao.FlowVariableDao;
 import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowInstManager;
 import org.apache.commons.lang3.StringUtils;
+import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
 import java.util.function.Supplier;
@@ -87,6 +88,9 @@ public abstract class FlowOptUtils {
             deadLine = DateTimeSpan.from(object);
         }else {
             deadLine = new DateTimeSpan(tlt);
+        }
+        if(deadLine == null) {
+            return currentDate;
         }
         if(isMinus){
             deadLine.setTimeSpan( - deadLine.getTimeSpan());
@@ -265,7 +269,7 @@ public abstract class FlowOptUtils {
             NodeInstance nodeInstance, FlowInstanceDao flowInstanceDao, FlowInstance flowInstance,
             FlowVariableDao flowVariableDao, FlowInstManager flowInstManager,
             FlowOptParamOptions options) {
-
+        assert flowInstance != null;
         FlowVariableTranslate flowVarTrans = new FlowVariableTranslate(nodeInstance, flowInstance);
         List<String> flowInstPath = new ArrayList<>();
         FlowInstance tempInstance = flowInstance;
@@ -290,8 +294,8 @@ public abstract class FlowOptUtils {
             flowVarTrans.setInnerVariable("__UP", nodeInstance.getRunToken(), nodeInstance.getUserCode());
         }
         // 添加内置变量
-        flowVarTrans.setInnerVariable("__DF" , nodeInstance.getRunToken(), flowInstance.getUnitCode());
-        flowVarTrans.setInnerVariable("__UF" , nodeInstance.getRunToken(), flowInstance.getUserCode());
+        flowVarTrans.setInnerVariable("__DF", nodeInstance.getRunToken(), flowInstance.getUnitCode());
+        flowVarTrans.setInnerVariable("__UF", nodeInstance.getRunToken(), flowInstance.getUserCode());
         // 优先加载本流程的变量
         if(options != null && options.getVariables() != null && !options.getVariables().isEmpty()) {
             for(Map.Entry<String, Object> ent : options.getVariables().entrySet()) {
@@ -306,9 +310,9 @@ public abstract class FlowOptUtils {
         }
 
         List<FlowVariable> flowVariables = new ArrayList<>(64);
-        for(int i = 0; i< flowInstPath.size(); i++) {
-            List<FlowVariable> tempVariables = flowVariableDao.listFlowVariables(flowInstPath.get(i));
-            if(tempVariables != null && !tempVariables.isEmpty()) {
+        for (String s : flowInstPath) {
+            List<FlowVariable> tempVariables = flowVariableDao.listFlowVariables(s);
+            if (tempVariables != null && !tempVariables.isEmpty()) {
                 flowVariables.addAll(tempVariables);
             }
         }
