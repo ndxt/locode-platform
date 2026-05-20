@@ -44,4 +44,11 @@ public abstract class UserInfoUtil {
         }
         return jsonArray;
     }
+
+    public static String extraTopUnitFromUserWord(String userWord){
+        if(StringUtils.isBlank(userWord)) return null;
+        int n = userWord.indexOf(":");
+        if(n<1) return null;
+        return userWord.substring(0, n);
+    }
 }

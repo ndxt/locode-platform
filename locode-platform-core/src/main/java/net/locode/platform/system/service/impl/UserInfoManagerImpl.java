@@ -122,6 +122,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
         tenantManager.assertCanCreateResource(userUnit.getTopUnit(), "U");
         userInfo.setUserPin("用户根据email或者phone找回密码");
         userInfo.setUserType(ConstValueRepo.USER_TYPE_ADMIN_CREATE);
+        userInfo.setUserWord(userUnit.getTopUnit() +":"+ userInfo.getLoginName());
         userInfo.setPwdExpiredTime(DatetimeOpt.addDays(DatetimeOpt.currentUtilDate(),
                 applicationProperties.getApp().getPswValidityPeriod()));
         userInfo.setUserStatus(ConstValueRepo.DATA_VALID_STATUS_TRUE);
