@@ -867,6 +867,12 @@ export async function openLocodeDatabaseResourceDraft(
     return undefined;
   }
 
+  if (input.includeSchemaBundle === false && !input.refreshSchemaBundle) {
+    return await finalizeDraftOpen(context, resource, {
+      ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
+    });
+  }
+
   const cachedAuthoritativeSchemaBundle = input.refreshSchemaBundle
     ? undefined
     : readCachedSchemaBundle(resource);

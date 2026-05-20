@@ -316,6 +316,43 @@ describe('database resource host helpers', () => {
     expect(openTab).toHaveBeenCalledTimes(1);
   });
 
+  it('can open an existing db draft without reading schema bundle', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const api = createApi();
+    const resource = {
+      serviceId: 'svc-quiet-1',
+      serviceName: '免自动 Diff 资源',
+      dbtype: 'postgresql' as const,
+    };
+
+    const firstOpen = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+      includeSchemaBundle: false,
+    });
+    const reopened = await openLocodeDatabaseResourceDraft(context, api, {
+      fileId: firstOpen!.fileId,
+      openTab: false,
+      includeSchemaBundle: false,
+    });
+
+    expect(firstOpen?.fileId).toBe('file-1');
+    expect(firstOpen?.document.name).toBe('免自动 Diff 资源');
+    expect(firstOpen?.schemaBundle).toBeUndefined();
+    expect(reopened?.fileId).toBe('file-1');
+    expect(reopened?.schemaBundle).toBeUndefined();
+    expect(filesystem.createFile).toHaveBeenCalledTimes(1);
+    expect(api.readPhysicalSchema).not.toHaveBeenCalled();
+    expect(api.scanSchemaBundle).not.toHaveBeenCalled();
+  });
+
   it('reopens a bound draft by fileId without reloading the application resource list', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();

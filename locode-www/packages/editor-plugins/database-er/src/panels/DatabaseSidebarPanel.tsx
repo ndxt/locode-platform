@@ -241,7 +241,7 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
             debugDifferences: true,
           }),
         );
-      } else {
+      } else if (result.scanError) {
         clearCompareResult(result.fileId);
       }
 
@@ -574,6 +574,7 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
         const result = (await commandAccess.execute('locode.database.openResourceDraft', {
           resource,
           openTab: true,
+          ...(resource.draftFileId ? { includeSchemaBundle: false } : {}),
         })) as DatabaseResourceDraftOpenResult | undefined;
 
         if (!result) {

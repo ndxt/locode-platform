@@ -445,6 +445,7 @@ export interface DatabaseResourceDraftOpenInput {
   fileId?: string;
   openTab?: boolean;
   refreshSchemaBundle?: boolean;
+  includeSchemaBundle?: boolean;
 }
 
 export interface DatabaseSchemaBundleReadInput {

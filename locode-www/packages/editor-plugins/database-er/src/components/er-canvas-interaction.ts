@@ -39,6 +39,6 @@ export function buildErEmphasizedEdgeIds(options: {
   return edgeIds;
 }
 
-export function shouldRenderErMinimap(isCanvasInteracting: boolean) {
+export function shouldUpdateErMinimap(isCanvasInteracting: boolean) {
   return !isCanvasInteracting;
 }

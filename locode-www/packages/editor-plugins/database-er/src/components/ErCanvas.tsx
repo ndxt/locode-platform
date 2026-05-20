@@ -17,7 +17,12 @@ import {
   getPluginFeedbackAccess,
   type CanvasRendererRenderContext,
 } from '@shenbi/editor-plugin-api';
-import { CanvasToolRail, CanvasZoomHud, type CanvasToolMode } from '@shenbi/editor-ui';
+import {
+  CanvasToolRail,
+  CanvasZoomHud,
+  type CanvasToolMode,
+  type MinimapModel,
+} from '@shenbi/editor-ui';
 import {
   Download,
   Focus,
@@ -67,7 +72,7 @@ import { buildInteractiveRelationEdges, buildInteractiveTableNodes } from '../vi
 import { buildErMinimapModel } from './er-minimap';
 import {
   buildErEmphasizedEdgeIds,
-  shouldRenderErMinimap,
+  shouldUpdateErMinimap,
 } from './er-canvas-interaction';
 import {
   applyCanvasNodePositionsToDocument,
@@ -97,7 +102,7 @@ const DEFAULT_COMPARE_FILTERS: SchemaStatus[] = [
 const METADATA_SYNCABLE_SCHEMA_STATUSES = new Set(['synced', 'different', 'physical_only']);
 
 type ResourceHydrationResult = {
-  kind: 'not-resource' | 'hydrated' | 'scan-failed';
+  kind: 'not-resource' | 'hydrated' | 'draft-only' | 'scan-failed';
   compareResult?: DatabaseCompareResult;
   schemaBundleSource?: DatabaseResourceDraftOpenResult['schemaBundleSource'];
 };
@@ -203,6 +208,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const locodeResourceFileIdsRef = useRef(new Set<string>());
   const isNodeDraggingRef = useRef(false);
   const isCanvasInteractingRef = useRef(false);
+  const minimapModelRef = useRef<MinimapModel | undefined>(undefined);
   const hasPendingNodePositionCommitRef = useRef(false);
 
   const [viewport, setViewport] = useState<Viewport>({ x: 0, y: 0, zoom: 1 });
@@ -418,20 +424,22 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     [document.groups, selectedGroupId],
   );
   const effectivePan = isSpacePressed || activeTool === 'pan';
-  const shouldRenderMinimap = shouldRenderErMinimap(isCanvasInteracting);
+  const shouldUpdateMinimap = shouldUpdateErMinimap(isCanvasInteracting);
   const minimapModel = useMemo(
     () => {
-      if (!shouldRenderMinimap) {
-        return undefined;
+      if (!shouldUpdateMinimap && minimapModelRef.current) {
+        return minimapModelRef.current;
       }
-      return buildErMinimapModel({
+      const nextModel = buildErMinimapModel({
         nodes: visibleGraph.nodes,
         viewport,
         viewportWidth: viewportSize.width,
         viewportHeight: viewportSize.height,
       });
+      minimapModelRef.current = nextModel;
+      return nextModel;
     },
-    [shouldRenderMinimap, viewport, viewportSize.height, viewportSize.width, visibleGraph.nodes],
+    [shouldUpdateMinimap, viewport, viewportSize.height, viewportSize.width, visibleGraph.nodes],
   );
 
   useEffect(() => {
@@ -489,6 +497,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         const result = (await commandAccess.execute('locode.database.openResourceDraft', {
           fileId,
           openTab: false,
+          includeSchemaBundle: false,
         })) as DatabaseResourceDraftOpenResult | undefined;
 
         if (!result) {
@@ -525,13 +534,14 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           };
         }
 
-        clearCompareResult(result.fileId);
         if (result.scanError) {
+          clearCompareResult(result.fileId);
           feedbackAccess?.notifications?.warning?.(
             `物理表读取失败，可稍后重试：${result.scanError}`,
           );
+          return { kind: 'scan-failed' };
         }
-        return { kind: 'scan-failed' };
+        return { kind: 'draft-only' };
       } catch (error) {
         if (error instanceof Error && error.message.includes('Command not found')) {
           return { kind: 'not-resource' };
@@ -672,14 +682,14 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         }
         if (hydrated.kind === 'hydrated') {
           autoDiffFileIdsRef.current.add(fileId);
-          if (hydrated.schemaBundleSource !== 'cached') {
-            await enqueueResourceDiffScan({ notifyOnFailure: false });
-          }
+          return;
+        }
+        if (hydrated.kind === 'draft-only') {
+          autoDiffFileIdsRef.current.add(fileId);
           return;
         }
         if (hydrated.kind === 'scan-failed') {
           autoDiffFileIdsRef.current.add(fileId);
-          await enqueueResourceDiffScan({ notifyOnFailure: false });
           return;
         }
       }
@@ -710,7 +720,6 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     compareResult?.physicalDrift,
     compareResult?.scannedAt,
     currentDocument,
-    enqueueResourceDiffScan,
     fileId,
     hasFileId,
     hydrateResourceDraft,
@@ -1780,7 +1789,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         <CanvasZoomHud
           className="nopan"
           scale={zoom}
-          showMinimap={shouldRenderMinimap}
+          showMinimap
           menuOpen={showZoomMenu}
           menuRef={zoomMenuRef}
           onZoomIn={handleZoomIn}

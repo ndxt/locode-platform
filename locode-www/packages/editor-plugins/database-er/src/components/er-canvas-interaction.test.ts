@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildErEmphasizedEdgeIds, shouldRenderErMinimap } from './er-canvas-interaction';
+import { buildErEmphasizedEdgeIds, shouldUpdateErMinimap } from './er-canvas-interaction';
 
 describe('er-canvas-interaction', () => {
   it('matches hovered edge and column handles when the canvas is idle', () => {
@@ -47,8 +47,8 @@ describe('er-canvas-interaction', () => {
     expect(edgeIds.size).toBe(0);
   });
 
-  it('hides the minimap only during canvas interaction', () => {
-    expect(shouldRenderErMinimap(false)).toBe(true);
-    expect(shouldRenderErMinimap(true)).toBe(false);
+  it('updates the minimap only while the canvas is idle', () => {
+    expect(shouldUpdateErMinimap(false)).toBe(true);
+    expect(shouldUpdateErMinimap(true)).toBe(false);
   });
 });
