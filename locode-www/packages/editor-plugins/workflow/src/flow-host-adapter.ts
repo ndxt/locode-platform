@@ -2,12 +2,19 @@ import type { CanvasRendererRenderContext, PluginContext } from '@shenbi/editor-
 import { getPluginFeedbackAccess, getPluginStorageAccess } from '@shenbi/editor-plugin-api';
 import type {
   FlowDocumentSchema,
+  FlowInstanceBatchDeletePayload,
+  FlowInstanceCreateInput,
   FlowInstanceGraphResult,
+  FlowInstanceListQuery,
+  FlowInstanceListResult,
   FlowInstanceNodeProgressPayload,
   FlowInstanceNodeProgressResult,
+  FlowInstanceOperationPayload,
   FlowOrganize,
   FlowRole,
   FlowStage,
+  FlowUnitOption,
+  FlowUserOption,
   FlowVariable,
 } from './types';
 
@@ -33,6 +40,16 @@ export const FLOW_HOST_COMMAND_IDS = {
   createOrganize: 'locode.flow.createOrganize',
   updateOrganize: 'locode.flow.updateOrganize',
   deleteOrganize: 'locode.flow.deleteOrganize',
+  listInstances: 'locode.flow.listInstances',
+  createInstance: 'locode.flow.createInstance',
+  deleteInstance: 'locode.flow.deleteInstance',
+  deleteInstances: 'locode.flow.deleteInstances',
+  suspendInstance: 'locode.flow.suspendInstance',
+  activateInstance: 'locode.flow.activateInstance',
+  stopInstance: 'locode.flow.stopInstance',
+  restartInstance: 'locode.flow.restartInstance',
+  listUsers: 'locode.flow.listUsers',
+  listUnits: 'locode.flow.listUnits',
   getInstanceGraph: 'locode.flow.getInstanceGraph',
   getNodeProgress: 'locode.flow.getNodeProgress',
 } as const;
@@ -40,6 +57,8 @@ export const FLOW_HOST_COMMAND_IDS = {
 export interface FlowHostContext {
   applicationId?: string;
   moduleId?: string;
+  topUnit?: string | undefined;
+  userCode?: string | undefined;
   disabledReason?: string;
 }
 
@@ -136,6 +155,46 @@ export type FlowHostCommandMap = {
     payload: FlowHostDeletePayload;
     result: void;
   };
+  [FLOW_HOST_COMMAND_IDS.listInstances]: {
+    payload: FlowInstanceListQuery;
+    result: FlowInstanceListResult;
+  };
+  [FLOW_HOST_COMMAND_IDS.createInstance]: {
+    payload: FlowInstanceCreateInput;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.deleteInstance]: {
+    payload: FlowInstanceOperationPayload;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.deleteInstances]: {
+    payload: FlowInstanceBatchDeletePayload;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.suspendInstance]: {
+    payload: FlowInstanceOperationPayload;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.activateInstance]: {
+    payload: FlowInstanceOperationPayload;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.stopInstance]: {
+    payload: FlowInstanceOperationPayload;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.restartInstance]: {
+    payload: FlowInstanceOperationPayload;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.listUsers]: {
+    payload: undefined;
+    result: FlowUserOption[];
+  };
+  [FLOW_HOST_COMMAND_IDS.listUnits]: {
+    payload: undefined;
+    result: FlowUnitOption[];
+  };
   [FLOW_HOST_COMMAND_IDS.getInstanceGraph]: {
     payload: { flowInstId: string; flowCode?: string | undefined };
     result: FlowInstanceGraphResult;
@@ -157,7 +216,7 @@ export async function executeFlowHostCommand<TCommandId extends FlowHostCommandI
   if (!execute) {
     throw new Error('当前宿主未提供流程管理命令能力');
   }
-  return await execute(commandId, payload) as FlowHostCommandMap[TCommandId]['result'];
+  return (await execute(commandId, payload)) as FlowHostCommandMap[TCommandId]['result'];
 }
 
 export interface FlowHostAdapter {
@@ -176,9 +235,7 @@ export function createFlowHostAdapter(
   context: CanvasRendererRenderContext,
 ): FlowHostAdapter | undefined {
   const pluginContext = context.environment.pluginContext;
-  const filesystem = pluginContext
-    ? getPluginStorageAccess(pluginContext).filesystem
-    : undefined;
+  const filesystem = pluginContext ? getPluginStorageAccess(pluginContext).filesystem : undefined;
   const fileId = context.file.id;
   if (!filesystem || !fileId) {
     return undefined;
@@ -187,9 +244,7 @@ export function createFlowHostAdapter(
   const notifications = pluginContext
     ? getPluginFeedbackAccess(pluginContext).notifications
     : undefined;
-  const fileName = context.file.name
-    ? stripFlowFileExtension(context.file.name)
-    : 'Workflow';
+  const fileName = context.file.name ? stripFlowFileExtension(context.file.name) : 'Workflow';
 
   return {
     fileId,

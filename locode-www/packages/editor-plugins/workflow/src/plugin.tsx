@@ -5,6 +5,7 @@ import { useDiagnosticStore } from '@shenbi/editor-ui';
 import { Network } from 'lucide-react';
 import { FlowEditor } from './flow/FlowEditor';
 import { InstanceEditor } from './instance/InstanceEditor';
+import { FlowInstanceListView } from './instance/FlowInstanceListView';
 import {
   createFlowInspectorProgressTab,
   createFlowInspectorLogicTab,
@@ -78,6 +79,15 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
           label: '流程管理',
           order: 6,
           render: (context) => <FlowManagementPanel context={context} />,
+        },
+      ],
+      workbenchViews: [
+        {
+          id: 'workflow.instances',
+          order: 10,
+          label: '流程实例列表',
+          icon: Network,
+          render: (context, tab) => <FlowInstanceListView pluginContext={context} tab={tab} />,
         },
       ],
       fileContextPanels: [

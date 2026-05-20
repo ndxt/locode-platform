@@ -1,8 +1,16 @@
 import type {
+  FlowDictOption,
+  FlowInstanceCreateInput,
   FlowInstanceGraphResult,
+  FlowInstanceListItem,
+  FlowInstanceListQuery,
+  FlowInstanceListResult,
+  FlowInstanceOperationPayload,
   FlowInstanceNodeProgressPayload,
   FlowInstanceNodeProgressResult,
   FlowInstanceNodeRecord,
+  FlowUnitOption,
+  FlowUserOption,
 } from '@shenbi/editor-plugin-workflow';
 import type { LocodeApiClient } from './client';
 
@@ -28,6 +36,95 @@ function normalizeList(value: unknown): Array<Record<string, unknown>> {
     return [];
   }
   return value.filter(isRecord).map((item) => ({ ...item }));
+}
+
+function normalizePagedList(value: unknown): FlowInstanceListResult {
+  if (Array.isArray(value)) {
+    const rows = normalizeList(value) as FlowInstanceListItem[];
+    return { rows, total: rows.length };
+  }
+  if (!isRecord(value)) {
+    return { rows: [], total: 0 };
+  }
+
+  const data = isRecord(value.data) ? value.data : value;
+  const rows = normalizeList(data.objList ?? data.rows ?? data.list) as FlowInstanceListItem[];
+  const pageDesc = isRecord(data.pageDesc) ? data.pageDesc : undefined;
+  const total = Number(data.total ?? pageDesc?.totalRows ?? rows.length);
+  const pageNo = Number(data.pageNo ?? pageDesc?.pageNo);
+  const pageSize = Number(data.pageSize ?? pageDesc?.pageSize);
+
+  return {
+    rows,
+    total: Number.isFinite(total) ? total : rows.length,
+    ...(Number.isFinite(pageNo) ? { pageNo } : {}),
+    ...(Number.isFinite(pageSize) ? { pageSize } : {}),
+  };
+}
+
+function normalizeDictOptions(value: unknown): FlowDictOption[] {
+  return normalizeList(value).flatMap((item) => {
+    const dataCode = readString(item, ['dataCode', 'value']);
+    if (!dataCode) {
+      return [];
+    }
+    const dataValue = readString(item, ['dataValue', 'label']) ?? dataCode;
+    const color = readString(item, ['color']);
+    return [
+      {
+        ...item,
+        value: dataCode,
+        label: dataValue,
+        dataCode,
+        dataValue,
+        ...(color ? { color } : {}),
+      } satisfies FlowDictOption,
+    ];
+  });
+}
+
+function normalizeUserOptions(value: unknown): FlowUserOption[] {
+  return normalizeList(value).flatMap((item) => {
+    const userCode = readString(item, ['userCode', 'value']);
+    if (!userCode) {
+      return [];
+    }
+    const userName = readString(item, ['userName', 'displayName', 'label']);
+    const loginName = readString(item, ['loginName', 'username']);
+    const label =
+      userName && loginName ? `${userName}（${loginName}）` : (userName ?? loginName ?? userCode);
+    return [
+      {
+        ...item,
+        value: userCode,
+        label,
+        userCode,
+        ...(userName ? { userName } : {}),
+        ...(loginName ? { loginName } : {}),
+      },
+    ];
+  });
+}
+
+function normalizeUnitOptions(value: unknown): FlowUnitOption[] {
+  return normalizeList(value).flatMap((item) => {
+    const unitCode = readString(item, ['unitCode', 'value']);
+    if (!unitCode) {
+      return [];
+    }
+    const unitName = readString(item, ['unitName', 'label']) ?? unitCode;
+    const parentUnit = readString(item, ['parentUnit', 'parentId']);
+    return [
+      {
+        ...item,
+        value: unitCode,
+        label: unitName,
+        unitCode,
+        unitName,
+        ...(parentUnit ? { parentUnit } : {}),
+      } satisfies FlowUnitOption,
+    ];
+  });
 }
 
 function extractFlowDocument(value: unknown): unknown {
@@ -64,7 +161,8 @@ function normalizeProgressResponse(
     return { flowInstId, nodeId, records: [] };
   }
   const instance = normalizeList(value.instance);
-  const records = instance.length > 0 ? instance : normalizeList(value.records ?? value.nodes ?? value.data);
+  const records =
+    instance.length > 0 ? instance : normalizeList(value.records ?? value.nodes ?? value.data);
   return {
     flowInstId,
     nodeId,
@@ -76,17 +174,102 @@ function normalizeProgressResponse(
 export class LocodeFlowInstanceApi {
   constructor(private readonly client: LocodeApiClient) {}
 
+  async listInstances(payload: FlowInstanceListQuery): Promise<FlowInstanceListResult> {
+    const response = await this.client.request<unknown>('/flow/manager', {
+      query: payload,
+    });
+    return normalizePagedList(response);
+  }
+
+  async createInstance(payload: FlowInstanceCreateInput): Promise<void> {
+    await this.client.request('/flow/engine/createInstance', {
+      method: 'POST',
+      body: payload,
+    });
+  }
+
+  async deleteInstance(payload: FlowInstanceOperationPayload): Promise<void> {
+    const flowInstId = getFlowInstId(payload);
+    await this.client.request(`/flow/manager/instance/${flowInstId}`, { method: 'DELETE' });
+  }
+
+  async deleteInstances(payload: { flowInstIds?: string[] | undefined }): Promise<void> {
+    const flowInstIds = Array.isArray(payload.flowInstIds) ? payload.flowInstIds : [];
+    await Promise.all(flowInstIds.map((flowInstId) => this.deleteInstance({ flowInstId })));
+  }
+
+  async suspendInstance(payload: FlowInstanceOperationPayload): Promise<void> {
+    const flowInstId = getFlowInstId(payload);
+    await this.client.request(`/flow/manager/instance/${flowInstId}/suspend`, {
+      method: 'POST',
+      body: { flowInstId },
+    });
+  }
+
+  async activateInstance(payload: FlowInstanceOperationPayload): Promise<void> {
+    const flowInstId = getFlowInstId(payload);
+    await this.client.request(`/flow/manager/instance/${flowInstId}/activate`, {
+      method: 'POST',
+      body: { flowInstId },
+    });
+  }
+
+  async stopInstance(payload: FlowInstanceOperationPayload): Promise<void> {
+    const flowInstId = getFlowInstId(payload);
+    await this.client.request(`/flow/manager/instance/${flowInstId}/stop`, {
+      method: 'POST',
+      body: { flowInstId },
+    });
+  }
+
+  async restartInstance(payload: FlowInstanceOperationPayload): Promise<void> {
+    const flowInstId = getFlowInstId(payload);
+    await this.client.request(`/flow/manager/instance/${flowInstId}/restart`, {
+      method: 'POST',
+      body: { flowInstId },
+    });
+  }
+
+  async listUsers(topUnit?: string | undefined): Promise<FlowUserOption[]> {
+    if (!topUnit?.trim()) {
+      return [];
+    }
+    const response = await this.client.request<unknown>('/sys/user', {
+      query: { topUnit: topUnit.trim(), pageSize: -1 },
+    });
+    const data = isRecord(response)
+      ? (response.objList ?? response.rows ?? response.list)
+      : response;
+    return normalizeUserOptions(data);
+  }
+
+  async listUnits(topUnit?: string | undefined): Promise<FlowUnitOption[]> {
+    if (!topUnit?.trim()) {
+      return [];
+    }
+    const response = await this.client.request<unknown>('/sys/org/list/unit', {
+      query: { topUnit: topUnit.trim(), pageSize: -1 },
+    });
+    const data = isRecord(response)
+      ? (response.objList ?? response.rows ?? response.list)
+      : response;
+    return normalizeUnitOptions(data);
+  }
+
   async getInstanceGraph(payload: {
     flowInstId?: string | undefined;
     flowCode?: string | undefined;
   }): Promise<FlowInstanceGraphResult> {
     const flowInstId = getFlowInstId(payload);
-    const [graphResponse, instanceResponse, nodeViewsResponse, nodeRecordsResponse] = await Promise.all([
-      this.client.request<unknown>(`/flow/view/flowGraph/${flowInstId}`),
-      this.client.request<unknown>(`/flow/manager/instance/${flowInstId}`).catch(() => undefined),
-      this.client.request<unknown>(`/flow/view/nodes/${flowInstId}`).catch(() => undefined),
-      this.client.request<unknown>(`/flow/manager/instance/${flowInstId}/nodeList`).catch(() => undefined),
-    ]);
+    const [graphResponse, instanceResponse, nodeViewsResponse, nodeRecordsResponse] =
+      await Promise.all([
+        this.client.request<unknown>(`/flow/view/flowGraph/${flowInstId}`),
+        this.client.request<unknown>(`/flow/manager/instance/${flowInstId}`).catch(() => undefined),
+        this.client.request<unknown>(`/flow/view/nodes/${flowInstId}`).catch(() => undefined),
+        this.client
+          .request<unknown>(`/flow/manager/instance/${flowInstId}/nodeList`)
+          .catch(() => undefined),
+      ]);
 
     const instance = isRecord(instanceResponse) ? instanceResponse : undefined;
     const flowInst = isRecord(instance?.flowInst) ? instance.flowInst : undefined;
@@ -102,7 +285,9 @@ export class LocodeFlowInstanceApi {
       ...(viewFlowInst ? { viewFlowInst } : {}),
       nodeRecords: normalizeList(nodeRecordsResponse) as FlowInstanceNodeRecord[],
       nodeViews: normalizeList(nodeViewsResponse) as FlowInstanceNodeRecord[],
-      ...(Array.isArray(instance?.stageList) ? { stageList: normalizeList(instance.stageList) } : {}),
+      ...(Array.isArray(instance?.stageList)
+        ? { stageList: normalizeList(instance.stageList) }
+        : {}),
     };
   }
 

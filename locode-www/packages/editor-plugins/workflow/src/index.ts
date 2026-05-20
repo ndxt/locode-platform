@@ -14,6 +14,7 @@ export type {
 } from './flow-host-adapter';
 export { FlowEditor } from './flow/FlowEditor';
 export { InstanceEditor } from './instance/InstanceEditor';
+export { FlowInstanceListView } from './instance/FlowInstanceListView';
 export { FlowContextPanel } from './flow/FlowContextPanel';
 export { useFlowHostAdapter } from './hooks/useFlowHostAdapter';
 export { FlowNodePanel } from './flow/FlowNodePanel';
@@ -45,16 +46,26 @@ export type {
   FlowDocumentNode,
   FlowDocumentSchema,
   FlowEditorMode,
+  FlowDictOption,
+  FlowInstanceBatchDeletePayload,
+  FlowInstanceCreateInput,
   FlowInstanceGraphResult,
+  FlowInstanceListItem,
+  FlowInstanceListQuery,
+  FlowInstanceListResult,
   FlowInstanceNodeProgressPayload,
   FlowInstanceNodeProgressResult,
   FlowInstanceNodeRecord,
   FlowInstanceNodeRuntime,
   FlowInstanceEdgeRuntime,
   FlowInstanceNodeState,
+  FlowInstanceOperationPayload,
+  FlowLookupOption,
   FlowOrganize,
   FlowRole,
   FlowStage,
+  FlowUnitOption,
+  FlowUserOption,
   FlowVariable,
   FlowNodeType,
 } from './types';

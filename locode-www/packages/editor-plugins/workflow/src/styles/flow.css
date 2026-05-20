@@ -1669,6 +1669,34 @@
   white-space: nowrap;
 }
 
+.workflow-panel__item-action {
+  display: inline-flex;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  color: var(--text-secondary, #64748b);
+  opacity: 0;
+  transition:
+    background 0.12s,
+    color 0.12s,
+    opacity 0.12s;
+}
+
+.workflow-panel__item:hover .workflow-panel__item-action,
+.workflow-panel__item-action:focus-visible {
+  opacity: 1;
+}
+
+.workflow-panel__item-action:hover,
+.workflow-panel__item-action:focus-visible {
+  background: rgba(37, 99, 235, 0.1);
+  color: var(--color-primary, #2563eb);
+  outline: none;
+}
+
 .workflow-panel__item--dirty .workflow-panel__label {
   font-style: italic;
 }
@@ -1825,4 +1853,181 @@
   height: 1px;
   background: var(--color-border-ide, #dbe3ef);
   margin: 4px;
+}
+
+.workflow-instance-list {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--color-bg-canvas, #f8fafc);
+  color: var(--color-text-primary, #142033);
+  padding: 10px;
+}
+
+.workflow-instance-list__filters {
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--border-ide, #dbe3ef);
+  padding-bottom: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.workflow-instance-list__filters .ant-input-affix-wrapper,
+.workflow-instance-list__filters .ant-select {
+  width: 15%;
+}
+
+.workflow-instance-list__filters .ant-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 6px;
+}
+
+.workflow-instance-list__toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+}
+
+.workflow-instance-list__toolbar .ant-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 6px;
+}
+
+.workflow-instance-list__title {
+  margin-left: auto;
+  color: var(--color-text-secondary, #64748b);
+  font-size: 12px;
+}
+
+.workflow-instance-list .ant-spin-nested-loading,
+.workflow-instance-list .ant-spin-container {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.workflow-instance-list .ant-table-wrapper {
+  height: 100%;
+  border: 1px solid var(--border-ide, #dbe3ef);
+  border-radius: 0;
+  background: var(--color-bg-panel, #fff);
+}
+
+.workflow-instance-list .ant-table {
+  color: var(--color-text-primary, #142033);
+  font-size: 13px;
+}
+
+/* Table header — match reference: light gray bg, clean borders */
+.workflow-instance-list .ant-table-thead > tr > th {
+  background: var(--bg-canvas, #f5f7fa) !important;
+  border-bottom: 1px solid var(--border-ide, #dbe3ef) !important;
+  color: var(--color-text-secondary, #64748b) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  padding: 8px 12px !important;
+}
+
+/* Hide internal measure row used by Ant Design for column width calculation */
+.workflow-instance-list .ant-table-measure-row {
+  display: none !important;
+}
+
+/* Table body rows — clean bottom borders only */
+.workflow-instance-list .ant-table-tbody > tr > td {
+  border-bottom: 1px solid var(--border-ide, #dbe3ef) !important;
+  padding: 6px 12px !important;
+  font-size: 13px !important;
+  color: var(--color-text-primary, #142033) !important;
+}
+
+/* Hover effect — subtle highlight like reference */
+.workflow-instance-list .ant-table-tbody > tr:hover > td {
+  background: var(--hover-bg, rgba(37, 99, 235, 0.04)) !important;
+}
+
+/* Selected row — subtle primary tint */
+.workflow-instance-list .ant-table-tbody > tr.ant-table-row-selected > td {
+  background: color-mix(in srgb, var(--color-primary, #2563eb) 6%, transparent) !important;
+}
+
+/* Remove last row bottom border */
+.workflow-instance-list .ant-table-tbody > tr:last-child > td {
+  border-bottom: none !important;
+}
+
+/* Operation column buttons — compact like reference */
+.workflow-instance-list__actions .ant-btn {
+  padding-inline: 4px;
+}
+
+.workflow-instance-list__actions .ant-btn.ant-btn-dangerous {
+  color: #dc2626;
+}
+
+/* Clickable instance name link */
+.workflow-instance-list__link {
+  color: var(--color-primary, #2563eb);
+  cursor: pointer;
+  text-decoration: none;
+  transition: color 0.15s;
+}
+
+.workflow-instance-list__link:hover {
+  color: var(--color-primary-hover, #1d4ed8);
+  text-decoration: underline;
+}
+
+.workflow-instance-create {
+  max-height: min(640px, calc(100vh - 220px));
+  overflow: auto;
+  padding-right: 8px;
+}
+
+.workflow-instance-create__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+}
+
+.workflow-instance-create__grid .ant-form-item {
+  margin-bottom: 12px;
+}
+
+.workflow-instance-create__section-title {
+  margin: 14px 0 10px;
+  padding-left: 8px;
+  border-left: 3px solid var(--color-primary, #2563eb);
+  color: var(--color-text-primary, #142033);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.workflow-instance-create__params {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+}
+
+.workflow-instance-create__params .ant-form-item {
+  margin-bottom: 12px;
+}
+
+.workflow-instance-create .ant-input[readOnly] {
+  border: none;
+}
+
+/* Override the flow-config disabled stripes for readOnly inputs in create modal */
+.workflow-instance-create .ant-input[readOnly]:disabled {
+  background: var(--color-bg-canvas, #eef3f9);
+  background-image: none;
 }

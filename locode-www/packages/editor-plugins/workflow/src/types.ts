@@ -49,7 +49,8 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
   {
     type: 'commonly',
     label: '交互操作',
-    description: '需要用户参与的流程环节。到达该节点后，会触发对应页面或操作，等待用户处理完成后流程继续流转。',
+    description:
+      '需要用户参与的流程环节。到达该节点后，会触发对应页面或操作，等待用户处理完成后流程继续流转。',
     group: 'base',
     nodeType: 'C',
     color: '#0f766e',
@@ -63,7 +64,8 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
   {
     type: 'auto',
     label: '自动执行',
-    description: '系统自动执行的业务操作节点。到达该节点后，自动调用指定的接口或执行预定义的操作，无需人工干预。',
+    description:
+      '系统自动执行的业务操作节点。到达该节点后，自动调用指定的接口或执行预定义的操作，无需人工干预。',
     group: 'base',
     nodeType: 'D',
     color: '#7c3aed',
@@ -75,7 +77,8 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
   {
     type: 'child',
     label: '子流程',
-    description: '在当前流程中嵌套执行另一个流程。到达该节点后，挂起当前流程并启动子流程，子流程完成后返回继续执行。',
+    description:
+      '在当前流程中嵌套执行另一个流程。到达该节点后，挂起当前流程并启动子流程，子流程完成后返回继续执行。',
     group: 'base',
     nodeType: 'S',
     color: '#db2777',
@@ -89,7 +92,8 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
   {
     type: 'synchro',
     label: '同步',
-    description: '等待多个并行分支汇聚的同步点。当所有上游并行路径都到达该节点后，流程才会继续向下流转。',
+    description:
+      '等待多个并行分支汇聚的同步点。当所有上游并行路径都到达该节点后，流程才会继续向下流转。',
     group: 'base',
     nodeType: 'E',
     color: '#0891b2',
@@ -108,7 +112,8 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
   {
     type: 'branch',
     label: '分支',
-    description: '根据条件判断将流程分流到不同的路径。可配置多个条件分支和一个默认分支（否则），满足条件的分支将被执行。',
+    description:
+      '根据条件判断将流程分流到不同的路径。可配置多个条件分支和一个默认分支（否则），满足条件的分支将被执行。',
     group: 'route',
     nodeType: 'R',
     routerType: 'D',
@@ -120,7 +125,8 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
   {
     type: 'parallel',
     label: '并行',
-    description: '将流程同时分流到多条路径上并行执行。所有分支路径会同时启动，后续需通过汇聚节点等待所有分支完成。',
+    description:
+      '将流程同时分流到多条路径上并行执行。所有分支路径会同时启动，后续需通过汇聚节点等待所有分支完成。',
     group: 'route',
     nodeType: 'R',
     routerType: 'H',
@@ -132,7 +138,8 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
   {
     type: 'instance',
     label: '多实例',
-    description: '根据数据集合动态创建多个流程实例。集合中的每个数据项会触发一次后续流程操作，适用于批量处理场景。',
+    description:
+      '根据数据集合动态创建多个流程实例。集合中的每个数据项会触发一次后续流程操作，适用于批量处理场景。',
     group: 'route',
     nodeType: 'R',
     routerType: 'G',
@@ -144,7 +151,8 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
   {
     type: 'converge',
     label: '汇聚',
-    description: '将并行分支或多实例的多个执行路径汇聚到单一流程。等待所有上游路径完成后，合并为一条继续执行。',
+    description:
+      '将并行分支或多实例的多个执行路径汇聚到单一流程。等待所有上游路径完成后，合并为一条继续执行。',
     group: 'route',
     nodeType: 'R',
     routerType: 'E',
@@ -156,7 +164,8 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
   {
     type: 'youli',
     label: '游离',
-    description: '不强制依赖前置路径的灵活路由节点。可从任意上游节点连接到达，适用于灵活编排和动态流程跳转。',
+    description:
+      '不强制依赖前置路径的灵活路由节点。可从任意上游节点连接到达，适用于灵活编排和动态流程跳转。',
     group: 'route',
     nodeType: 'R',
     routerType: 'R',
@@ -213,6 +222,86 @@ export interface FlowOrganize extends Record<string, unknown> {
   roleName?: string | undefined;
   roleCode?: string | undefined;
   roleOrder?: number | string | undefined;
+}
+
+export interface FlowInstanceListQuery extends Record<string, unknown> {
+  applicationId?: string | undefined;
+  flowCode?: string | undefined;
+  flowInstId?: string | undefined;
+  flowOptName?: string | undefined;
+  instState?: string | undefined;
+  userCode?: string | undefined;
+  pageNo?: number | undefined;
+  pageSize?: number | undefined;
+  sort?: string | undefined;
+  order?: string | undefined;
+}
+
+export interface FlowInstanceListItem extends Record<string, unknown> {
+  flowInstId?: string | undefined;
+  flowCode?: string | undefined;
+  flowOptName?: string | undefined;
+  flowOptTag?: string | undefined;
+  instState?: string | undefined;
+  userCode?: string | undefined;
+  unitCode?: string | undefined;
+  timerStatus?: string | undefined;
+  warningTime?: string | number | Date | undefined;
+  pauseTime?: string | number | Date | undefined;
+  deadlineTime?: string | number | Date | undefined;
+  createTime?: string | number | Date | undefined;
+}
+
+export interface FlowInstanceListResult {
+  rows: FlowInstanceListItem[];
+  total: number;
+  pageNo?: number | undefined;
+  pageSize?: number | undefined;
+}
+
+export interface FlowInstanceCreateInput extends Record<string, unknown> {
+  flowCode?: string | undefined;
+  flowName?: string | undefined;
+  flowOptName?: string | undefined;
+  flowOptTag?: string | undefined;
+  userCode?: string | undefined;
+  unitCode?: string | undefined;
+  variables: Record<string, unknown>;
+  stages: Record<string, unknown>;
+  flowRoleUsers: Record<string, unknown>;
+  flowOrganizes: Record<string, unknown>;
+}
+
+export interface FlowInstanceOperationPayload {
+  flowInstId: string;
+}
+
+export interface FlowInstanceBatchDeletePayload {
+  flowInstIds: string[];
+}
+
+export interface FlowLookupOption extends Record<string, unknown> {
+  value: string;
+  label: string;
+  disabled?: boolean | undefined;
+}
+
+export interface FlowDictOption extends FlowLookupOption {
+  dataCode?: string | undefined;
+  dataValue?: string | undefined;
+}
+
+export interface FlowUserOption extends FlowLookupOption {
+  userCode?: string | undefined;
+  userName?: string | undefined;
+  loginName?: string | undefined;
+}
+
+export interface FlowUnitOption extends FlowLookupOption {
+  unitCode?: string | undefined;
+  unitName?: string | undefined;
+  parentUnit?: string | undefined;
+  children?: FlowUnitOption[] | undefined;
 }
 
 export interface FlowDocumentNode {

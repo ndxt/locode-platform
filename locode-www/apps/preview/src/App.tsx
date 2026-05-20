@@ -41,7 +41,14 @@ import type {
   DatabaseResourceUpdateInput,
   DatabaseResourceDraftOpenInput,
 } from '@shenbi/editor-plugin-database-er';
-import { FLOW_HOST_COMMAND_IDS, type FlowHostDeletePayload } from '@shenbi/editor-plugin-workflow';
+import {
+  FLOW_HOST_COMMAND_IDS,
+  type FlowHostDeletePayload,
+  type FlowInstanceBatchDeletePayload,
+  type FlowInstanceCreateInput,
+  type FlowInstanceListQuery,
+  type FlowInstanceOperationPayload,
+} from '@shenbi/editor-plugin-workflow';
 import { PREVIEW_WORKSPACE_ID, getProjectDisplayName } from './constants';
 import type { ActiveProjectConfig } from './constants';
 import { loadProjectList } from './project-registry';
@@ -982,6 +989,36 @@ export function PreviewShellApp({
                 locodeDatabaseApiClient,
                 ((payload ?? {}) as FlowHostDeletePayload).code,
               ),
+            [FLOW_HOST_COMMAND_IDS.listInstances]: (payload) =>
+              locodeFlowInstanceApi?.listInstances((payload ?? {}) as FlowInstanceListQuery),
+            [FLOW_HOST_COMMAND_IDS.createInstance]: (payload) =>
+              locodeFlowInstanceApi?.createInstance((payload ?? {}) as FlowInstanceCreateInput),
+            [FLOW_HOST_COMMAND_IDS.deleteInstance]: (payload) =>
+              locodeFlowInstanceApi?.deleteInstance(
+                (payload ?? {}) as FlowInstanceOperationPayload,
+              ),
+            [FLOW_HOST_COMMAND_IDS.deleteInstances]: (payload) =>
+              locodeFlowInstanceApi?.deleteInstances(
+                (payload ?? {}) as FlowInstanceBatchDeletePayload,
+              ),
+            [FLOW_HOST_COMMAND_IDS.suspendInstance]: (payload) =>
+              locodeFlowInstanceApi?.suspendInstance(
+                (payload ?? {}) as FlowInstanceOperationPayload,
+              ),
+            [FLOW_HOST_COMMAND_IDS.activateInstance]: (payload) =>
+              locodeFlowInstanceApi?.activateInstance(
+                (payload ?? {}) as FlowInstanceOperationPayload,
+              ),
+            [FLOW_HOST_COMMAND_IDS.stopInstance]: (payload) =>
+              locodeFlowInstanceApi?.stopInstance((payload ?? {}) as FlowInstanceOperationPayload),
+            [FLOW_HOST_COMMAND_IDS.restartInstance]: (payload) =>
+              locodeFlowInstanceApi?.restartInstance(
+                (payload ?? {}) as FlowInstanceOperationPayload,
+              ),
+            [FLOW_HOST_COMMAND_IDS.listUsers]: () =>
+              locodeFlowInstanceApi?.listUsers(locodeFlowCommandContext.topUnit),
+            [FLOW_HOST_COMMAND_IDS.listUnits]: () =>
+              locodeFlowInstanceApi?.listUnits(locodeFlowCommandContext.topUnit),
             [FLOW_HOST_COMMAND_IDS.getInstanceGraph]: (payload) =>
               locodeFlowInstanceApi?.getInstanceGraph(
                 (payload ?? {}) as { flowInstId?: string; flowCode?: string },

@@ -19,6 +19,7 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
+  ListTree,
   Loader2,
   Pencil,
   RefreshCw,
@@ -549,6 +550,21 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
     void commandAccess?.execute('tab.open', { fileId });
   };
 
+  const handleOpenFlowInstances = useCallback(
+    (node: FSTreeNode) => {
+      void commandAccess?.execute('workbench.openView', {
+        viewId: 'workflow.instances',
+        label: `流程（${node.name}）实例列表`,
+        instanceId: `flow:${node.id}`,
+        params: {
+          flowCode: node.id,
+          flowName: node.name,
+        },
+      });
+    },
+    [commandAccess],
+  );
+
   const handleCreateFlow = useCallback(
     async (parentId: string | null, name: string) => {
       const nextName = name.trim();
@@ -994,13 +1010,7 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
       void handleMoveFlowNode(dragNodeId, null, afterNodeId);
       updateDragState(null);
     },
-    [
-      clearAutoExpandTimer,
-      handleMoveFlowNode,
-      parentLookup,
-      siblingsMap,
-      updateDragState,
-    ],
+    [clearAutoExpandTimer, handleMoveFlowNode, parentLookup, siblingsMap, updateDragState],
   );
 
   const renderNode = (node: FSTreeNode, depth: number): React.ReactNode => {
@@ -1088,14 +1098,21 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
             onCancel={cancelRenaming}
           />
         ) : (
-          <button
-            type="button"
+          <div
+            role="button"
+            tabIndex={0}
             className={`workflow-panel__item ${
               isDirty ? 'workflow-panel__item--dirty' : ''
             } ${isDragSource ? 'workflow-panel__item--dragging' : ''}`}
             style={{ paddingLeft: leftPadding + 16 }}
             draggable={canMoveFlowNodes && !creating && !copying && !renamingNodeId}
             onClick={() => handleOpenFlow(node.id)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                handleOpenFlow(node.id);
+              }
+            }}
             onContextMenu={(event) => handleFlowContextMenu(event, node)}
             onDragStart={(event) => handleDragStart(event, node.id)}
             onDragOver={(event) => handleDragOver(event, node, false)}
@@ -1113,16 +1130,34 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
             <span className="workflow-panel__label" title={node.name}>
               {node.name}
             </span>
+            <span
+              role="button"
+              tabIndex={0}
+              className="workflow-panel__item-action"
+              title="打开实例列表"
+              aria-label={`打开${node.name}实例列表`}
+              draggable={false}
+              onClick={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                handleOpenFlowInstances(node);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  handleOpenFlowInstances(node);
+                }
+              }}
+            >
+              <ListTree size={13} />
+            </span>
             {isSaving ? (
-              <Loader2
-                size={11}
-                className="workflow-panel__saving-icon"
-                aria-label="保存中"
-              />
+              <Loader2 size={11} className="workflow-panel__saving-icon" aria-label="保存中" />
             ) : isDirty ? (
               <span className="workflow-panel__dirty-dot" title="未保存" />
             ) : null}
-          </button>
+          </div>
         )}
         {isCopyingAfterNode ? (
           <FlowInlineCreateInput

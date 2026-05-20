@@ -75,7 +75,9 @@ function optionalNumberValue(value: unknown): number | undefined {
   return undefined;
 }
 
-function normalizeFlowVariableInput(input: Omit<FlowVariable, 'moduleId'>): FlowVariableCreateInput {
+function normalizeFlowVariableInput(
+  input: Omit<FlowVariable, 'moduleId'>,
+): FlowVariableCreateInput {
   const varDesc = optionalStringValue(input.varDesc);
   const defaultValue = optionalStringValue(input.defaultValue);
   return {
@@ -118,7 +120,9 @@ function normalizeFlowRoleInput(input: Omit<FlowRole, 'moduleId'>): FlowRoleCrea
   };
 }
 
-function normalizeFlowOrganizeInput(input: Omit<FlowOrganize, 'moduleId'>): FlowOrganizeCreateInput {
+function normalizeFlowOrganizeInput(
+  input: Omit<FlowOrganize, 'moduleId'>,
+): FlowOrganizeCreateInput {
   const roleDesc = optionalStringValue(input.roleDesc);
   const roleOrder = optionalNumberValue(input.roleOrder);
   return {
@@ -147,14 +151,14 @@ function resolveFlowModuleId(context: LocodeFlowCommandContext): string {
   return getLocodeFlowModuleId(applicationId);
 }
 
-export function getLocodeFlowModuleContext(
-  context: LocodeFlowCommandContext,
-): FlowHostContext {
+export function getLocodeFlowModuleContext(context: LocodeFlowCommandContext): FlowHostContext {
   const applicationId = context.applicationId?.trim();
   const disabledReason = getDisabledReason(context);
   return {
     ...(applicationId ? { applicationId } : {}),
     ...(applicationId ? { moduleId: getLocodeFlowModuleId(applicationId) } : {}),
+    ...(context.topUnit ? { topUnit: context.topUnit } : {}),
+    ...(context.userCode ? { userCode: context.userCode } : {}),
     ...(disabledReason ? { disabledReason } : {}),
   };
 }
