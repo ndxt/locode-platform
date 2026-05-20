@@ -49,27 +49,27 @@ function timeAgo(ts: number, t: any): string {
   return t('welcome.timeAgo.daysAgo', { count: Math.floor(diff / 86400) });
 }
 
-function getProjectStatusMeta(status: RuntimeProjectSyncStatus): {
+function getProjectStatusMeta(status: RuntimeProjectSyncStatus, t: any): {
   label: string;
   color: string;
   background: string;
 } {
   if (status === 'deleted') {
     return {
-      label: '已删除',
+      label: t('welcome.status.deleted'),
       color: 'var(--color-text-muted)',
       background: 'rgba(148, 163, 184, 0.14)',
     };
   }
   if (status === 'cloud') {
     return {
-      label: '云端',
+      label: t('welcome.status.cloud'),
       color: 'var(--color-primary)',
       background: 'rgba(75, 158, 250, 0.14)',
     };
   }
   return {
-    label: '正常',
+    label: t('welcome.status.normal'),
     color: '#6ee7b7',
     background: 'rgba(16, 185, 129, 0.14)',
   };
@@ -727,7 +727,7 @@ export function WelcomeScreen({
                       opacity: newName.trim() && !creatingProject ? 1 : 0.4,
                     }}
                   >
-                    {creatingProject ? '创建中...' : t('welcome.create.finish')}
+                    {creatingProject ? t('welcome.create.creating') : t('welcome.create.finish')}
                   </button>
                 </>
               )}
@@ -925,7 +925,7 @@ export function WelcomeScreen({
           </div>
           {recentProjects.slice(0, 8).map((p) => {
             const key = p.id ?? p.vfsProjectId;
-            const statusMeta = getProjectStatusMeta(p.syncStatus);
+            const statusMeta = getProjectStatusMeta(p.syncStatus, t);
             return (
               <button
                 key={key}
@@ -953,7 +953,11 @@ export function WelcomeScreen({
                     <Clock size={10} />
                     {timeAgo(p.lastOpenedAt, t)}
                     {p.gitlabProjectId && <span style={{ marginLeft: 6, color: 'var(--color-primary)' }}>GitLab</span>}
-                    {!p.gitlabProjectId && p.applicationId && <span style={{ marginLeft: 6, color: 'var(--color-primary)' }}>后台应用</span>}
+                    {!p.gitlabProjectId && p.applicationId && (
+                      <span style={{ marginLeft: 6, color: 'var(--color-primary)' }}>
+                        {t('welcome.projectSource.backendApplication')}
+                      </span>
+                    )}
                     <span
                       style={{
                         marginLeft: 6,

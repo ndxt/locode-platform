@@ -76,6 +76,14 @@
     "cloneRepository": "Clone Repository",
     "recentProjects": "Recent Projects",
     "noProjects": "No recent projects, please create one first",
+    "status": {
+      "deleted": "Deleted",
+      "cloud": "Cloud",
+      "normal": "Normal"
+    },
+    "projectSource": {
+      "backendApplication": "Backend App"
+    },
     "categories": {
       "web": "Web",
       "mobile": "Mobile",
@@ -110,6 +118,7 @@
       "back": "Back",
       "next": "Next",
       "finish": "Create",
+      "creating": "Creating...",
       "localHint": "Project files are saved locally in the browser and can be linked to GitLab later."
     },
     "clone": {
