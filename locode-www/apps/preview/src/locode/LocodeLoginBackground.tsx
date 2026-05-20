@@ -12,15 +12,15 @@ type VantaHaloFactory = (options: Record<string, unknown>) => VantaEffect;
 const LOGIN_HALO_OPTIONS: Record<LocodeLoginThemeMode, Record<string, number | boolean>> = {
   light: {
     backgroundColor: 0xeaf0f8,
-    baseColor: 0x6ea8ff,
-    color2: 0xffffff,
-    amplitudeFactor: 0.72,
-    ringFactor: 0.48,
-    rotationFactor: 0.25,
-    xOffset: 0.08,
-    yOffset: 0.02,
-    size: 1.05,
-    speed: 0.55,
+    baseColor: 0x82b7ff,
+    color2: 0xb8f2e6,
+    amplitudeFactor: 0.58,
+    ringFactor: 0.38,
+    rotationFactor: 0.22,
+    xOffset: 0.04,
+    yOffset: 0,
+    size: 0.96,
+    speed: 0.5,
   },
   dark: {
     backgroundColor: 0x07111f,
@@ -39,7 +39,7 @@ const LOGIN_HALO_OPTIONS: Record<LocodeLoginThemeMode, Record<string, number | b
 const LOGIN_BACKGROUND_STYLE: Record<LocodeLoginThemeMode, CSSProperties> = {
   light: {
     background:
-      'radial-gradient(circle at 30% 22%, rgba(59, 130, 246, 0.18), transparent 34%), radial-gradient(circle at 72% 70%, rgba(14, 165, 233, 0.14), transparent 38%), #eaf0f8',
+      'radial-gradient(circle at 34% 24%, rgba(96, 165, 250, 0.14), transparent 38%), radial-gradient(circle at 72% 68%, rgba(45, 212, 191, 0.12), transparent 42%), linear-gradient(135deg, #f4f8fd 0%, #eaf0f8 46%, #dcebf7 100%)',
   },
   dark: {
     background:
@@ -49,7 +49,8 @@ const LOGIN_BACKGROUND_STYLE: Record<LocodeLoginThemeMode, CSSProperties> = {
 
 const LOGIN_BACKGROUND_OVERLAY_STYLE: Record<LocodeLoginThemeMode, CSSProperties> = {
   light: {
-    background: 'linear-gradient(135deg, rgba(248, 250, 252, 0.28), rgba(226, 232, 240, 0.18))',
+    background:
+      'radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.24), transparent 32%), linear-gradient(135deg, rgba(248, 250, 252, 0.2), rgba(226, 232, 240, 0.1))',
   },
   dark: {
     background: 'linear-gradient(135deg, rgba(2, 6, 23, 0.28), rgba(15, 23, 42, 0.16))',

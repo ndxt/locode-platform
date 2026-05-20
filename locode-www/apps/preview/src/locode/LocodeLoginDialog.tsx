@@ -434,9 +434,11 @@ export function LocodeLoginDialog({
           boxShadow: '0 24px 72px rgba(0, 0, 0, 0.36)',
         }
       : {
-          background: 'var(--bg-editor)',
-          border: '1px solid var(--border-ide)',
-          boxShadow: '0 18px 50px rgba(15, 23, 42, 0.18)',
+          background: 'rgba(255, 255, 255, 0.78)',
+          backdropFilter: 'blur(18px) saturate(132%)',
+          WebkitBackdropFilter: 'blur(18px) saturate(132%)',
+          border: '1px solid rgba(203, 213, 225, 0.62)',
+          boxShadow: '0 22px 64px rgba(71, 85, 105, 0.2)',
         };
   const headerStyle: React.CSSProperties =
     themeMode === 'dark'
@@ -445,8 +447,8 @@ export function LocodeLoginDialog({
           background: 'rgba(8, 12, 22, 0.54)',
         }
       : {
-          borderBottom: '1px solid var(--border-ide)',
-          background: 'var(--bg-panel)',
+          borderBottom: '1px solid rgba(203, 213, 225, 0.56)',
+          background: 'rgba(255, 255, 255, 0.44)',
         };
 
   return (
@@ -512,7 +514,7 @@ export function LocodeLoginDialog({
                 style={{ marginBottom: 20, borderRadius: 8 }}
                 type="error"
                 showIcon
-                message={submitError}
+                title={submitError}
               />
             ) : null}
 
