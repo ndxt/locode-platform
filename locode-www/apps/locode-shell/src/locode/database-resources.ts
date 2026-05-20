@@ -418,6 +418,14 @@ function normalizeDetailedPhysicalTable(
   };
 }
 
+function cloneShallowPhysicalTable(table: PhysicalTableSnapshot): PhysicalTableSnapshot {
+  return {
+    ...table,
+    position: { ...table.position },
+    columns: table.columns.map((column) => ({ ...column })),
+  };
+}
+
 function extractTableStructColumns(value: Record<string, unknown>): unknown[] {
   const metadataJson = pickRecord(value, ['metadataJson', 'metadata', 'tableJson']);
   if (metadataJson) {
@@ -1362,8 +1370,16 @@ export async function readLocodeDatabasePhysicalSchema(
     total,
   });
 
-  const failures: string[] = [];
   let completed = 0;
+  const reportTableRead = (tableName: string): void => {
+    completed += 1;
+    options?.onProgress?.({
+      current: completed,
+      total,
+      tableName,
+    });
+  };
+
   const tables = await mapWithConcurrency(
     shallowTables,
     options?.concurrency ?? 4,
@@ -1374,42 +1390,23 @@ export async function readLocodeDatabasePhysicalSchema(
         );
         const normalizedTable = normalizeDetailedPhysicalTable(detailPayload, index, table);
         if (!normalizedTable) {
-          failures.push(`${table.tableName}: 真实表结构为空`);
-          return null;
+          reportTableRead(table.tableName);
+          return cloneShallowPhysicalTable(table);
         }
-        completed += 1;
-        options?.onProgress?.({
-          current: completed,
-          total,
-          tableName: normalizedTable.tableName,
-        });
+        reportTableRead(normalizedTable.tableName);
         return normalizedTable;
-      } catch (error) {
-        completed += 1;
-        failures.push(
-          error instanceof Error && error.message
-            ? `${table.tableName}: ${error.message}`
-            : `${table.tableName}: 真实表读取失败`,
-        );
-        options?.onProgress?.({
-          current: completed,
-          total,
-          tableName: table.tableName,
-        });
-        return null;
+      } catch {
+        reportTableRead(table.tableName);
+        return cloneShallowPhysicalTable(table);
       }
     },
   );
-
-  if (failures.length > 0) {
-    throw new Error(`真实表读取失败（${failures.length} 张表）：${failures[0]}`);
-  }
 
   return {
     id: resource.serviceId,
     name: resource.serviceName,
     databaseType: mapBackendDatabaseTypeToDatabaseType(resource.dbtype),
-    tables: tables.filter((table): table is PhysicalTableSnapshot => Boolean(table)),
+    tables,
   };
 }
 
