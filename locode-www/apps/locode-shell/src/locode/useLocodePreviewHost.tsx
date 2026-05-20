@@ -25,6 +25,8 @@ import type { LocodeApplicationDetail } from './store';
 interface LocodeDialogOptions {
   closable?: boolean;
   maskClosable?: boolean;
+  maskStyle?: React.CSSProperties;
+  panelStyle?: React.CSSProperties;
   showCloseButton?: boolean;
   maxWidth?: number;
   content: React.ReactNode;
@@ -580,6 +582,17 @@ export function useLocodePreviewHost({
       custom({
         closable: false,
         maskClosable: false,
+        maskStyle: {
+          background: 'rgba(15, 23, 42, 0.22)',
+          backdropFilter: 'blur(2px)',
+          WebkitBackdropFilter: 'blur(2px)',
+        },
+        panelStyle: {
+          background: 'transparent',
+          border: 'none',
+          borderRadius: 12,
+          boxShadow: 'none',
+        },
         showCloseButton: false,
         maxWidth: 480,
         content: (

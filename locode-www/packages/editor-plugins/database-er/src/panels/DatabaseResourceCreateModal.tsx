@@ -107,12 +107,17 @@ export function DatabaseResourceCreateModal({
   const isViewMode = mode === 'view';
   const isFormReadOnly = isViewMode || loading;
   const isBusy = !isViewMode && (isTestingConnection || isSubmitting);
+  // This package can type-check/run against antd 5, while the shell may run antd 6.
+  const modalMaskProps = (antd.version?.startsWith('5.')
+    ? { maskClosable: !isBusy }
+    : { mask: { closable: !isBusy } }) as unknown as Pick<
+    React.ComponentProps<typeof antd.Modal>,
+    'mask' | 'maskClosable'
+  >;
 
   useEffect(() => {
     const initialValues = createModalInitialValues(mode, initialResource);
     if (!open) {
-      form.resetFields();
-      form.setFieldsValue(initialValues);
       setWizardValues(initialValues);
       setConnectionStatus(undefined);
       setIsTestingConnection(false);
@@ -120,6 +125,7 @@ export function DatabaseResourceCreateModal({
       return;
     }
 
+    form.resetFields();
     form.setFieldsValue(initialValues);
     setWizardValues(initialValues);
     setConnectionStatus(undefined);
@@ -369,7 +375,8 @@ export function DatabaseResourceCreateModal({
       }
       width={760}
       destroyOnHidden
-      maskClosable={!isBusy}
+      forceRender
+      {...modalMaskProps}
       keyboard={!isBusy}
       onCancel={() => {
         if (isBusy) {

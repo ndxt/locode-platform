@@ -1540,11 +1540,14 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
         <PreviewShellApp {...previewProps} />
       ) : (
         <div
+          className="theme-light"
           style={{
             height: '100vh',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
+            background: 'var(--bg-canvas)',
+            color: 'var(--text-primary)',
           }}
         >
           <antd.Spin

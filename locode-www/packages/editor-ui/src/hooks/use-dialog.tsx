@@ -22,6 +22,8 @@ interface CustomDialogState extends BaseDialogState {
   content: React.ReactNode;
   closable?: boolean;
   maskClosable?: boolean;
+  maskStyle?: React.CSSProperties;
+  panelStyle?: React.CSSProperties;
   maxWidth?: number | string;
   showCloseButton?: boolean;
 }
@@ -81,6 +83,7 @@ function InlineDialog({
           background: 'rgba(0, 0, 0, 0.55)',
           backdropFilter: 'blur(4px)',
           WebkitBackdropFilter: 'blur(4px)',
+          ...(state.type === 'custom' ? state.maskStyle : {}),
         }}
       />
 
@@ -95,8 +98,9 @@ function InlineDialog({
             state.type === 'custom'
               ? typeof state.maxWidth === 'number'
                 ? `${state.maxWidth}px`
-                : state.maxWidth ?? '440px'
+                : (state.maxWidth ?? '440px')
               : '440px',
+          ...(state.type === 'custom' ? state.panelStyle : {}),
         }}
         tabIndex={-1}
         onKeyDown={handleKeyDown}
@@ -135,7 +139,11 @@ function InlineDialog({
               <div className="flex-1 min-w-0 flex flex-col justify-center pt-1">
                 <p
                   className="leading-[1.5]"
-                  style={{ fontSize: 16, color: 'var(--color-text-primary)', wordBreak: 'break-word' }}
+                  style={{
+                    fontSize: 16,
+                    color: 'var(--color-text-primary)',
+                    wordBreak: 'break-word',
+                  }}
                 >
                   {state.message}
                 </p>
@@ -153,8 +161,8 @@ function InlineDialog({
                       fontSize: 14,
                       color: 'var(--color-text-primary)',
                     }}
-                    onFocus={(e) => e.target.style.borderColor = 'var(--color-primary)'}
-                    onBlur={(e) => e.target.style.borderColor = 'var(--color-border-ide)'}
+                    onFocus={(e) => (e.target.style.borderColor = 'var(--color-primary)')}
+                    onBlur={(e) => (e.target.style.borderColor = 'var(--color-border-ide)')}
                     autoFocus
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
@@ -171,8 +179,8 @@ function InlineDialog({
               <button
                 type="button"
                 onClick={onCancel}
-                onMouseEnter={(e) => e.currentTarget.style.background = 'var(--color-hover-bg)'}
-                onMouseLeave={(e) => e.currentTarget.style.background = 'var(--color-active-bg)'}
+                onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-hover-bg)')}
+                onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--color-active-bg)')}
                 className="rounded px-5 transition-colors"
                 style={{
                   height: 32,
@@ -191,8 +199,10 @@ function InlineDialog({
                 id="dialog-confirm-btn"
                 type="button"
                 onClick={onConfirm}
-                onMouseEnter={(e) => e.currentTarget.style.background = 'var(--color-primary-hover)'}
-                onMouseLeave={(e) => e.currentTarget.style.background = 'var(--color-primary)'}
+                onMouseEnter={(e) =>
+                  (e.currentTarget.style.background = 'var(--color-primary-hover)')
+                }
+                onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--color-primary)')}
                 className="rounded px-5 transition-colors focus:outline-none focus:ring-2 focus:ring-offset-1"
                 style={{
                   height: 32,
@@ -219,6 +229,8 @@ export interface CustomDialogOptions {
   content: React.ReactNode;
   closable?: boolean;
   maskClosable?: boolean;
+  maskStyle?: React.CSSProperties;
+  panelStyle?: React.CSSProperties;
   maxWidth?: number | string;
   showCloseButton?: boolean;
 }
@@ -262,6 +274,8 @@ export function useDialog(): DialogControls {
       content: options.content,
       ...(options.closable !== undefined ? { closable: options.closable } : {}),
       ...(options.maskClosable !== undefined ? { maskClosable: options.maskClosable } : {}),
+      ...(options.maskStyle !== undefined ? { maskStyle: options.maskStyle } : {}),
+      ...(options.panelStyle !== undefined ? { panelStyle: options.panelStyle } : {}),
       ...(options.maxWidth !== undefined ? { maxWidth: options.maxWidth } : {}),
       ...(options.showCloseButton !== undefined
         ? { showCloseButton: options.showCloseButton }
