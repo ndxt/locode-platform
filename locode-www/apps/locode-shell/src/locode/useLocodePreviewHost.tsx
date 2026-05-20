@@ -4,6 +4,7 @@ import { IndexedDBFileSystemAdapter, type VirtualFileSystemAdapter } from '@shen
 import type { ActiveProjectConfig } from '../../../preview/src/constants';
 import { loadProjectList, upsertProjectInList } from '../../../preview/src/project-registry';
 import type { LocodeShellContext } from './context';
+import { LocodeLoginBackground } from '../../../preview/src/locode/LocodeLoginBackground';
 import { LocodeLoginDialog } from '../../../preview/src/locode/LocodeLoginDialog';
 import { useLocodeAuth } from './auth';
 import {
@@ -25,6 +26,7 @@ import type { LocodeApplicationDetail } from './store';
 interface LocodeDialogOptions {
   closable?: boolean;
   maskClosable?: boolean;
+  maskContent?: React.ReactNode;
   maskStyle?: React.CSSProperties;
   panelStyle?: React.CSSProperties;
   showCloseButton?: boolean;
@@ -37,6 +39,34 @@ interface UseLocodePreviewHostOptions {
   custom: (options: LocodeDialogOptions) => void;
   closeCustom: () => void;
   notifyWarning: (message: string) => void;
+}
+
+type LocodeLoginThemeMode = 'light' | 'dark';
+
+function resolveLocodeLoginThemeMode(): LocodeLoginThemeMode {
+  if (typeof document !== 'undefined') {
+    const classList = Array.from(document.documentElement.classList);
+    if (classList.some((className) => className.includes('dark') || className === 'theme-cursor')) {
+      return 'dark';
+    }
+    if (classList.some((className) => className.includes('light'))) {
+      return 'light';
+    }
+  }
+
+  if (typeof localStorage !== 'undefined') {
+    try {
+      const rawPreferences = localStorage.getItem(
+        'shenbi:workspace:shenbi-locode-shell:preferences:workbench',
+      );
+      const theme = rawPreferences ? (JSON.parse(rawPreferences) as { theme?: string }).theme : '';
+      return theme?.includes('dark') || theme === 'cursor' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  }
+
+  return 'light';
 }
 
 export interface LocodeProjectBootstrapState {
@@ -87,6 +117,7 @@ export function useLocodePreviewHost({
   const [bootstrappedApplication, setBootstrappedApplication] = useState<
     LocodeApplicationDetail | undefined
   >(undefined);
+  const loginThemeMode = useMemo(() => resolveLocodeLoginThemeMode(), []);
   const [projectBootstrap, setProjectBootstrap] = useState<LocodeProjectBootstrapState>({
     status: 'idle',
   });
@@ -582,10 +613,11 @@ export function useLocodePreviewHost({
       custom({
         closable: false,
         maskClosable: false,
+        maskContent: <LocodeLoginBackground themeMode={loginThemeMode} />,
         maskStyle: {
-          background: 'rgba(15, 23, 42, 0.22)',
-          backdropFilter: 'blur(2px)',
-          WebkitBackdropFilter: 'blur(2px)',
+          background: loginThemeMode === 'dark' ? '#07111f' : '#eaf0f8',
+          backdropFilter: 'none',
+          WebkitBackdropFilter: 'none',
         },
         panelStyle: {
           background: 'transparent',
@@ -598,6 +630,7 @@ export function useLocodePreviewHost({
         content: (
           <LocodeLoginDialog
             open
+            themeMode={loginThemeMode}
             loading={loginSubmitting}
             onRefreshCaptcha={auth.loadCaptcha}
             ldapDirectories={auth.ldapDirectories}
@@ -630,6 +663,7 @@ export function useLocodePreviewHost({
     auth.state.status,
     closeCustom,
     custom,
+    loginThemeMode,
     loginSubmitting,
   ]);
 

@@ -22,6 +22,7 @@ interface CustomDialogState extends BaseDialogState {
   content: React.ReactNode;
   closable?: boolean;
   maskClosable?: boolean;
+  maskContent?: React.ReactNode;
   maskStyle?: React.CSSProperties;
   panelStyle?: React.CSSProperties;
   maxWidth?: number | string;
@@ -85,7 +86,9 @@ function InlineDialog({
           WebkitBackdropFilter: 'blur(4px)',
           ...(state.type === 'custom' ? state.maskStyle : {}),
         }}
-      />
+      >
+        {state.type === 'custom' ? state.maskContent : null}
+      </div>
 
       <div
         className="relative z-10 w-full max-w-[440px] rounded outline-none"
@@ -229,6 +232,7 @@ export interface CustomDialogOptions {
   content: React.ReactNode;
   closable?: boolean;
   maskClosable?: boolean;
+  maskContent?: React.ReactNode;
   maskStyle?: React.CSSProperties;
   panelStyle?: React.CSSProperties;
   maxWidth?: number | string;
@@ -274,6 +278,7 @@ export function useDialog(): DialogControls {
       content: options.content,
       ...(options.closable !== undefined ? { closable: options.closable } : {}),
       ...(options.maskClosable !== undefined ? { maskClosable: options.maskClosable } : {}),
+      ...(options.maskContent !== undefined ? { maskContent: options.maskContent } : {}),
       ...(options.maskStyle !== undefined ? { maskStyle: options.maskStyle } : {}),
       ...(options.panelStyle !== undefined ? { panelStyle: options.panelStyle } : {}),
       ...(options.maxWidth !== undefined ? { maxWidth: options.maxWidth } : {}),
