@@ -6,6 +6,7 @@ export interface LocodeApplicationDetail {
   appName?: string | undefined;
   logoFileId?: string | undefined;
   topUnit?: string | undefined;
+  tenantName?: string | undefined;
   appType?: string | undefined;
   appStatus?: string | undefined;
   appSetUp?: Record<string, unknown> | undefined;
@@ -60,6 +61,7 @@ function normalizeApplicationDetail(payload: unknown): LocodeApplicationDetail |
   const appName = firstString(payload, ['appName']);
   const logoFileId = firstString(payload, ['logoFileId']);
   const topUnit = firstString(payload, ['topUnit']);
+  const tenantName = firstString(payload, ['tenantName', 'topUnitName', 'unitName']);
   const appType = firstString(payload, ['appType']);
   const appStatus = firstString(payload, ['appStatus']);
   const appSetUp = parseOptionalJsonObject(payload.appSetUp);
@@ -68,6 +70,7 @@ function normalizeApplicationDetail(payload: unknown): LocodeApplicationDetail |
     ...(appName ? { appName } : {}),
     ...(logoFileId ? { logoFileId } : {}),
     ...(topUnit ? { topUnit } : {}),
+    ...(tenantName ? { tenantName } : {}),
     ...(appType ? { appType } : {}),
     ...(appStatus ? { appStatus } : {}),
     ...(appSetUp ? { appSetUp } : {}),
@@ -85,6 +88,7 @@ function toCachedApplicationDetail(application: LocodeApplicationDetail): Record
     ...(application.appName ? { appName: application.appName } : {}),
     ...(application.logoFileId ? { logoFileId: application.logoFileId } : {}),
     ...(application.topUnit ? { topUnit: application.topUnit } : {}),
+    ...(application.tenantName ? { tenantName: application.tenantName } : {}),
     ...(application.appType ? { appType: application.appType } : {}),
     ...(application.appStatus ? { appStatus: application.appStatus } : {}),
   };

@@ -16,6 +16,12 @@ export interface LocodeApplicationListItem extends LocodeApplicationDetail {
   creator?: string | undefined;
 }
 
+export interface LocodeTenantInfo {
+  topUnit?: string | undefined;
+  tenantName?: string | undefined;
+  raw: Record<string, unknown>;
+}
+
 export interface LocodeModuleInfo {
   moduleId: string;
   applicationId: string;
@@ -81,6 +87,7 @@ function normalizeApplicationInfo(payload: unknown): LocodeApplicationDetail {
   const appName = firstString(raw, ['appName']);
   const logoFileId = firstString(raw, ['logoFileId']);
   const topUnit = firstString(raw, ['topUnit']);
+  const tenantName = firstString(raw, ['tenantName', 'topUnitName', 'unitName']);
   const appType = firstString(raw, ['appType']);
   const appStatus = firstString(raw, ['appStatus']);
   const appSetUp = parseOptionalJsonObject(raw.appSetUp);
@@ -89,10 +96,26 @@ function normalizeApplicationInfo(payload: unknown): LocodeApplicationDetail {
     ...(appName ? { appName } : {}),
     ...(logoFileId ? { logoFileId } : {}),
     ...(topUnit ? { topUnit } : {}),
+    ...(tenantName ? { tenantName } : {}),
     ...(appType ? { appType } : {}),
     ...(appStatus ? { appStatus } : {}),
     ...(appSetUp ? { appSetUp } : {}),
     raw,
+  };
+}
+
+function normalizeTenantInfo(payload: unknown): LocodeTenantInfo | undefined {
+  const raw = isRecord(payload) ? payload : {};
+  const tenantPayload = isRecord(raw.tenant) ? raw.tenant : raw;
+  const topUnit = firstString(tenantPayload, ['topUnit', 'unitCode']);
+  const tenantName = firstString(tenantPayload, ['tenantName', 'topUnitName', 'unitName', 'name']);
+  if (!topUnit && !tenantName) {
+    return undefined;
+  }
+  return {
+    ...(topUnit ? { topUnit } : {}),
+    ...(tenantName ? { tenantName } : {}),
+    raw: tenantPayload,
   };
 }
 
@@ -115,6 +138,91 @@ function normalizeApplicationListItem(payload: unknown): LocodeApplicationListIt
   };
 }
 
+async function getLocodeTenantDetail(
+  client: LocodeApiClient,
+  topUnit: string,
+): Promise<LocodeTenantInfo | undefined> {
+  const payload = await client.request<unknown>('/sys/person/userDetails', {
+    query: { details: ['tenant'], topUnit },
+  });
+  return normalizeTenantInfo(payload);
+}
+
+async function hydrateApplicationTenantName(
+  client: LocodeApiClient,
+  application: LocodeApplicationDetail,
+): Promise<LocodeApplicationDetail> {
+  if (!application.topUnit || application.tenantName) {
+    return application;
+  }
+  try {
+    const tenant = await getLocodeTenantDetail(client, application.topUnit);
+    if (!tenant?.tenantName) {
+      return application;
+    }
+    return {
+      ...application,
+      tenantName: tenant.tenantName,
+      raw: {
+        ...application.raw,
+        tenantName: tenant.tenantName,
+      },
+    };
+  } catch {
+    return application;
+  }
+}
+
+async function hydrateApplicationListTenantNames(
+  client: LocodeApiClient,
+  applications: LocodeApplicationListItem[],
+): Promise<LocodeApplicationListItem[]> {
+  const missingTopUnits = Array.from(
+    new Set(
+      applications
+        .filter((application) => application.topUnit && !application.tenantName)
+        .map((application) => application.topUnit!),
+    ),
+  );
+  if (missingTopUnits.length === 0) {
+    return applications;
+  }
+
+  const tenantEntries = await Promise.all(
+    missingTopUnits.map(async (topUnit) => {
+      try {
+        const tenant = await getLocodeTenantDetail(client, topUnit);
+        return [topUnit, tenant?.tenantName] as const;
+      } catch {
+        return [topUnit, undefined] as const;
+      }
+    }),
+  );
+  const tenantNameByTopUnit = new Map(
+    tenantEntries.filter((entry): entry is readonly [string, string] => Boolean(entry[1])),
+  );
+  if (tenantNameByTopUnit.size === 0) {
+    return applications;
+  }
+
+  return applications.map((application) => {
+    const tenantName = application.topUnit
+      ? tenantNameByTopUnit.get(application.topUnit)
+      : undefined;
+    if (!tenantName) {
+      return application;
+    }
+    return {
+      ...application,
+      tenantName,
+      raw: {
+        ...application.raw,
+        tenantName,
+      },
+    };
+  });
+}
+
 function normalizeModuleInfo(payload: unknown): LocodeModuleInfo | null {
   if (!isRecord(payload)) {
     return null;
@@ -132,8 +240,12 @@ function normalizeModuleInfo(payload: unknown): LocodeModuleInfo | null {
     moduleId,
     applicationId,
     moduleName,
-    ...(firstString(payload, ['preModuleId']) ? { preModuleId: firstString(payload, ['preModuleId']) } : {}),
-    ...(firstString(payload, ['moduleType']) ? { moduleType: firstString(payload, ['moduleType']) } : {}),
+    ...(firstString(payload, ['preModuleId'])
+      ? { preModuleId: firstString(payload, ['preModuleId']) }
+      : {}),
+    ...(firstString(payload, ['moduleType'])
+      ? { moduleType: firstString(payload, ['moduleType']) }
+      : {}),
     ...(typeof orderInd === 'number' ? { orderInd } : {}),
     ...(firstString(payload, ['topUnit']) ? { topUnit: firstString(payload, ['topUnit']) } : {}),
     raw: payload,
@@ -186,7 +298,7 @@ export async function getLocodeApplicationDetail(
   applicationId: string,
 ): Promise<LocodeApplicationDetail> {
   const payload = await client.request<unknown>(`/app/info/${applicationId}`);
-  return normalizeApplicationInfo(payload);
+  return hydrateApplicationTenantName(client, normalizeApplicationInfo(payload));
 }
 
 export async function listLocodeApplications(
@@ -199,9 +311,10 @@ export async function listLocodeApplications(
   if (!isRecord(payload) || !Array.isArray(payload.objList)) {
     return [];
   }
-  return payload.objList
+  const applications = payload.objList
     .map((item) => normalizeApplicationListItem(item))
     .filter((item): item is LocodeApplicationListItem => Boolean(item));
+  return hydrateApplicationListTenantNames(client, applications);
 }
 
 export async function listLocodeModules(
@@ -225,8 +338,9 @@ export async function ensureLocodeFileModule(
   },
 ): Promise<LocodeModuleInfo | undefined> {
   const fileModuleId = getLocodeFileModuleId(input.applicationId);
-  const existingModule = (await listLocodeModules(client, { applicationId: input.applicationId }))
-    .find((module) => module.moduleId === fileModuleId);
+  const existingModule = (
+    await listLocodeModules(client, { applicationId: input.applicationId })
+  ).find((module) => module.moduleId === fileModuleId);
   if (existingModule) {
     return existingModule;
   }
@@ -251,8 +365,9 @@ export async function ensureLocodeFileModule(
     creationError = error;
   }
 
-  const createdModule = (await listLocodeModules(client, { applicationId: input.applicationId }))
-    .find((module) => module.moduleId === fileModuleId);
+  const createdModule = (
+    await listLocodeModules(client, { applicationId: input.applicationId })
+  ).find((module) => module.moduleId === fileModuleId);
   if (createdModule) {
     return createdModule;
   }
@@ -272,8 +387,9 @@ export async function ensureLocodeFlowModule(
   },
 ): Promise<LocodeModuleInfo | undefined> {
   const flowModuleId = getLocodeFlowModuleId(input.applicationId);
-  const existingModule = (await listLocodeModules(client, { applicationId: input.applicationId }))
-    .find((module) => module.moduleId === flowModuleId);
+  const existingModule = (
+    await listLocodeModules(client, { applicationId: input.applicationId })
+  ).find((module) => module.moduleId === flowModuleId);
   if (existingModule) {
     return existingModule;
   }
@@ -298,8 +414,9 @@ export async function ensureLocodeFlowModule(
     creationError = error;
   }
 
-  const createdModule = (await listLocodeModules(client, { applicationId: input.applicationId }))
-    .find((module) => module.moduleId === flowModuleId);
+  const createdModule = (
+    await listLocodeModules(client, { applicationId: input.applicationId })
+  ).find((module) => module.moduleId === flowModuleId);
   if (createdModule) {
     return createdModule;
   }

@@ -24,6 +24,7 @@ export interface LocodeSessionUser {
 export interface LocodeSessionInfo {
   accessToken?: string;
   topUnit?: string;
+  tenantName?: string;
   applicationId?: string;
   loginType?: string;
   raw: Record<string, unknown>;
@@ -220,11 +221,13 @@ function normalizeLoginInfo(payload: unknown): LocodeSessionInfo {
   const raw = isRecord(payload) ? payload : {};
   const accessToken = firstString(raw, ['accessToken']);
   const topUnit = firstString(raw, ['topUnit']);
+  const tenantName = firstString(raw, ['tenantName', 'topUnitName', 'unitName']);
   const applicationId = firstString(raw, ['applicationId']);
   const loginType = firstString(raw, ['loginType']);
   return {
     ...(accessToken ? { accessToken } : {}),
     ...(topUnit ? { topUnit } : {}),
+    ...(tenantName ? { tenantName } : {}),
     ...(applicationId ? { applicationId } : {}),
     ...(loginType ? { loginType } : {}),
     raw,
@@ -274,7 +277,10 @@ function normalizeLdapDirectories(payload: unknown): LocodeLdapDirectory[] {
     .filter((item): item is LocodeLdapDirectory => Boolean(item));
 }
 
-export function useLocodeAuth(context: LocodeShellContext | null, options: UseLocodeAuthOptions = {}) {
+export function useLocodeAuth(
+  context: LocodeShellContext | null,
+  options: UseLocodeAuthOptions = {},
+) {
   const enabled = options.enabled ?? true;
   const client = useMemo(() => new LocodeApiClient(), []);
   const [state, setState] = useState<LocodeAuthState>({ status: 'checking' });

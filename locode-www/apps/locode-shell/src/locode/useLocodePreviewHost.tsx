@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type React from 'react';
 import { IndexedDBFileSystemAdapter, type VirtualFileSystemAdapter } from '@shenbi/editor-core';
 import type { ActiveProjectConfig } from '../../../preview/src/constants';
+import { loadProjectList, upsertProjectInList } from '../../../preview/src/project-registry';
 import type { LocodeShellContext } from './context';
 import { LocodeLoginDialog } from '../../../preview/src/locode/LocodeLoginDialog';
 import { useLocodeAuth } from './auth';
@@ -9,6 +10,7 @@ import {
   createAndHydrateLocodeApplication,
   ensureLocodeFileModule,
   ensureLocodeFlowModule,
+  getLocodeApplicationDetail,
   listLocodeApplications,
 } from './application';
 import type { LocodeApplicationListItem } from './application';
@@ -48,6 +50,7 @@ export interface LocodePreviewHostBindings {
     userAvatarUrl?: string | undefined;
     vfsAdapter?: VirtualFileSystemAdapter | undefined;
     resolvedTopUnit?: string | undefined;
+    resolvedTenantName?: string | undefined;
     onLogout: () => void;
     onCreateProject: (config: ActiveProjectConfig) => Promise<ActiveProjectConfig>;
     backendApplications: LocodeApplicationListItem[];
@@ -63,6 +66,9 @@ export function useLocodePreviewHost({
   const auth = useLocodeAuth(context);
   const [loginSubmitting, setLoginSubmitting] = useState(false);
   const [backendApplications, setBackendApplications] = useState<LocodeApplicationListItem[]>([]);
+  const [hydratedLocalApplications, setHydratedLocalApplications] = useState<
+    LocodeApplicationListItem[]
+  >([]);
   const [bootstrappedApplication, setBootstrappedApplication] = useState<
     LocodeApplicationDetail | undefined
   >(undefined);
@@ -89,20 +95,61 @@ export function useLocodePreviewHost({
   }, [context.applicationId, context.projectId]);
   const activeLocodeProjectId = projectBootstrap.projectId;
   const matchedApplicationId = activeLocodeProjectId ?? resolvedApplicationId;
+  const knownBackendApplications = useMemo(() => {
+    if (hydratedLocalApplications.length === 0) {
+      return backendApplications;
+    }
+    const applicationsById = new Map<string, LocodeApplicationListItem>();
+    const appendApplication = (application: LocodeApplicationListItem) => {
+      if (!application.applicationId) {
+        return;
+      }
+      const existing = applicationsById.get(application.applicationId);
+      applicationsById.set(
+        application.applicationId,
+        existing
+          ? {
+              ...existing,
+              ...application,
+              topUnit: application.topUnit ?? existing.topUnit,
+              tenantName: application.tenantName ?? existing.tenantName,
+              raw: {
+                ...existing.raw,
+                ...application.raw,
+              },
+            }
+          : application,
+      );
+    };
+    hydratedLocalApplications.forEach(appendApplication);
+    backendApplications.forEach(appendApplication);
+    return Array.from(applicationsById.values());
+  }, [backendApplications, hydratedLocalApplications]);
   const matchedBackendApplication = useMemo(
     () =>
-      backendApplications.find(
+      knownBackendApplications.find(
         (application) => application.applicationId === matchedApplicationId,
       ),
-    [matchedApplicationId, backendApplications],
+    [matchedApplicationId, knownBackendApplications],
   );
-  const bootstrapFallbackTopUnit =
-    matchedBackendApplication?.topUnit ?? auth.state.loginInfo?.topUnit ?? context.bootstrapTopUnit;
+  const bootstrapFallbackTopUnit = auth.state.loginInfo?.topUnit ?? context.bootstrapTopUnit;
   const resolvedTopUnit =
     bootstrappedApplication?.topUnit ??
     matchedBackendApplication?.topUnit ??
     auth.state.loginInfo?.topUnit ??
     context.bootstrapTopUnit;
+  const resolvedTenantName =
+    bootstrappedApplication?.tenantName ??
+    matchedBackendApplication?.tenantName ??
+    auth.state.loginInfo?.tenantName;
+  const isWaitingForApplicationTopUnit = Boolean(
+    resolvedApplicationId && projectBootstrap.status !== 'ready',
+  );
+  const applicationListTopUnit =
+    bootstrappedApplication?.topUnit ??
+    (!isWaitingForApplicationTopUnit
+      ? (auth.state.loginInfo?.topUnit ?? context.bootstrapTopUnit)
+      : undefined);
   latestTopUnitRef.current = resolvedTopUnit;
   const locodeVfsAdapter = useMemo(() => {
     if (!activeLocodeProjectId) {
@@ -133,6 +180,8 @@ export function useLocodePreviewHost({
           ...(nextProjectId
             ? { id: nextProjectId, vfsProjectId: nextProjectId, applicationId: nextProjectId }
             : {}),
+          ...(createdApp.topUnit ? { topUnit: createdApp.topUnit } : {}),
+          ...(createdApp.tenantName ? { tenantName: createdApp.tenantName } : {}),
           ...(createdApp.appName ? { displayName: createdApp.appName } : {}),
         };
       } catch (error) {
@@ -162,9 +211,7 @@ export function useLocodePreviewHost({
     setProjectBootstrap({ status: 'loading' });
     void ensureLocodeProjectBootstrap(locodeClient, {
       applicationId: resolvedApplicationId,
-      ...(bootstrapFallbackTopUnit
-        ? { fallbackTopUnit: bootstrapFallbackTopUnit }
-        : {}),
+      ...(bootstrapFallbackTopUnit ? { fallbackTopUnit: bootstrapFallbackTopUnit } : {}),
     })
       .then((result) => {
         if (cancelled) {
@@ -258,12 +305,12 @@ export function useLocodePreviewHost({
   ]);
 
   useEffect(() => {
-    if (auth.state.status !== 'authenticated' || !auth.state.loginInfo?.topUnit) {
+    if (auth.state.status !== 'authenticated' || !applicationListTopUnit) {
       setBackendApplications([]);
       return;
     }
     let cancelled = false;
-    void listLocodeApplications(locodeClient, { topUnit: auth.state.loginInfo.topUnit })
+    void listLocodeApplications(locodeClient, { topUnit: applicationListTopUnit })
       .then((applications) => {
         if (!cancelled) {
           setBackendApplications(applications);
@@ -282,7 +329,92 @@ export function useLocodePreviewHost({
     return () => {
       cancelled = true;
     };
-  }, [auth.state.loginInfo?.topUnit, auth.state.status, locodeClient, notifyWarning]);
+  }, [applicationListTopUnit, auth.state.status, locodeClient, notifyWarning]);
+
+  useEffect(() => {
+    if (auth.state.status !== 'authenticated') {
+      setHydratedLocalApplications([]);
+      return;
+    }
+    let cancelled = false;
+    const backendApplicationById = new Map(
+      backendApplications
+        .filter((application) => application.applicationId)
+        .map((application) => [application.applicationId!, application]),
+    );
+
+    void (async () => {
+      const localProjects = await loadProjectList();
+      const seenApplicationIds = new Set<string>();
+      const projectsToHydrate = localProjects.filter((project) => {
+        const applicationId = project.applicationId?.trim();
+        if (!applicationId || seenApplicationIds.has(applicationId)) {
+          return false;
+        }
+        seenApplicationIds.add(applicationId);
+        const backendApplication = backendApplicationById.get(applicationId);
+        return !(
+          (project.topUnit && project.tenantName) ||
+          (backendApplication?.topUnit && backendApplication.tenantName)
+        );
+      });
+
+      if (projectsToHydrate.length === 0) {
+        if (!cancelled) {
+          setHydratedLocalApplications([]);
+        }
+        return;
+      }
+
+      const hydratedApplications = await Promise.all(
+        projectsToHydrate.map(async (project): Promise<LocodeApplicationListItem | undefined> => {
+          const applicationId = project.applicationId;
+          if (!applicationId) {
+            return undefined;
+          }
+          try {
+            const detail = await getLocodeApplicationDetail(locodeClient, applicationId);
+            const resolvedApplicationId = detail.applicationId ?? applicationId;
+            if (cancelled || (!detail.topUnit && !detail.tenantName)) {
+              return undefined;
+            }
+            await upsertProjectInList({
+              ...project,
+              id: resolvedApplicationId,
+              vfsProjectId: resolvedApplicationId,
+              applicationId: resolvedApplicationId,
+              ...(detail.topUnit ? { topUnit: detail.topUnit } : {}),
+              ...(detail.tenantName ? { tenantName: detail.tenantName } : {}),
+              ...(detail.appName
+                ? { projectName: detail.appName, displayName: detail.appName }
+                : {}),
+              lastOpenedAt: project.lastOpenedAt,
+            });
+            const hydratedApplication: LocodeApplicationListItem = {
+              ...detail,
+              applicationId: resolvedApplicationId,
+              ...(detail.appName ? { appName: detail.appName } : { appName: project.projectName }),
+            };
+            return hydratedApplication;
+          } catch {
+            return undefined;
+          }
+        }),
+      );
+
+      if (!cancelled) {
+        setHydratedLocalApplications(
+          hydratedApplications.filter((application): application is LocodeApplicationListItem =>
+            Boolean(application),
+          ),
+        );
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [auth.state.status, backendApplications, locodeClient]);
 
   useEffect(() => {
     if (auth.state.status === 'unauthenticated') {
@@ -352,11 +484,12 @@ export function useLocodePreviewHost({
       ...(auth.state.user?.avatarUrl ? { userAvatarUrl: auth.state.user.avatarUrl } : {}),
       ...(locodeVfsAdapter ? { vfsAdapter: locodeVfsAdapter } : {}),
       ...(resolvedTopUnit ? { resolvedTopUnit } : {}),
+      ...(resolvedTenantName ? { resolvedTenantName } : {}),
       onLogout: () => {
         void auth.logout();
       },
       onCreateProject: handleCreateLocodeProject,
-      backendApplications,
+      backendApplications: knownBackendApplications,
     },
   };
 }

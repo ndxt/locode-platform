@@ -42,6 +42,8 @@ function buildLocodeProjectConfig(
     id: applicationId,
     vfsProjectId: applicationId,
     applicationId,
+    ...(application.topUnit ? { topUnit: application.topUnit } : {}),
+    ...(application.tenantName ? { tenantName: application.tenantName } : {}),
     projectName,
     displayName,
     createdAt: existingProject?.createdAt ?? now,
@@ -79,6 +81,7 @@ export async function ensureLocodeProjectBootstrap(
     ...detail.raw,
     ...(detail.appName ? { appName: detail.appName } : {}),
     ...(detail.topUnit ? { topUnit: detail.topUnit } : {}),
+    ...(detail.tenantName ? { tenantName: detail.tenantName } : {}),
   }) ?? {
     ...detail,
     ...(detail.applicationId ? {} : { applicationId: input.applicationId }),

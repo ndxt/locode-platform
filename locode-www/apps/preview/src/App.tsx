@@ -344,6 +344,8 @@ export function PreviewShellApp({
           : {}),
         ...(project.branch !== undefined ? { branch: project.branch } : {}),
         ...(project.applicationId ? { applicationId: project.applicationId } : {}),
+        ...(project.topUnit ? { topUnit: project.topUnit } : {}),
+        ...(project.tenantName ? { tenantName: project.tenantName } : {}),
         syncStatus: project.syncStatus,
       })),
     [mergedProjects],
