@@ -20,7 +20,7 @@ import {
   Download,
   Monitor,
   Gitlab,
-  DatabaseZap,
+  Skull,
   CircleHelp,
   Building2,
   FolderOpen,
@@ -670,7 +670,7 @@ export function TitleBar({
             onClick={onClearLocalDatabases}
             className="p-1.5 rounded transition-colors text-red-400 hover:text-red-300 hover:bg-red-500/12"
           >
-            <DatabaseZap size={16} />
+            <Skull size={16} />
           </TooltipButton>
         ) : null}
 
