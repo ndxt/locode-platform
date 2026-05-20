@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type React from 'react';
 import { IndexedDBFileSystemAdapter, type VirtualFileSystemAdapter } from '@shenbi/editor-core';
+import { IndexedDBWorkspacePersistenceAdapter } from '@shenbi/editor-ui';
 import type { ActiveProjectConfig } from '../../../preview/src/constants';
 import { loadProjectList, upsertProjectInList } from '../../../preview/src/project-registry';
 import type { LocodeShellContext } from './context';
@@ -43,10 +44,82 @@ interface UseLocodePreviewHostOptions {
 
 type LocodeLoginThemeMode = 'light' | 'dark';
 
-function resolveLocodeLoginThemeMode(): LocodeLoginThemeMode {
+const LOCODE_CACHE_KEY = 'locode2_store';
+const LOCODE_WORKSPACE_PERSISTENCE_KEY = 'workspacePersistence';
+const LOCODE_SHELL_WORKSPACE_ID = 'shenbi-locode-shell';
+const LOCODE_WORKBENCH_PREFERENCES_NAMESPACE = 'preferences';
+const LOCODE_WORKBENCH_PREFERENCES_KEY = 'workbench';
+const LOCODE_WORKBENCH_PREFERENCES_RECORD_KEY = `${LOCODE_SHELL_WORKSPACE_ID}:preferences:workbench`;
+const LOCODE_WORKBENCH_PREFERENCES_DIRECT_KEY = `shenbi:workspace:${LOCODE_WORKBENCH_PREFERENCES_RECORD_KEY}`;
+
+interface LocodeWorkbenchPreferences {
+  theme?: string;
+}
+
+function parseLocodeWorkbenchPreferences(rawValue: string | null): LocodeWorkbenchPreferences {
+  if (!rawValue) {
+    return {};
+  }
+  try {
+    return JSON.parse(rawValue) as LocodeWorkbenchPreferences;
+  } catch {
+    return {};
+  }
+}
+
+function readLocodeWorkbenchPreferences(): LocodeWorkbenchPreferences {
+  if (typeof localStorage === 'undefined') {
+    return {};
+  }
+
+  const directPreferences = parseLocodeWorkbenchPreferences(
+    localStorage.getItem(LOCODE_WORKBENCH_PREFERENCES_DIRECT_KEY),
+  );
+  if (directPreferences.theme) {
+    return directPreferences;
+  }
+
+  try {
+    const rawCache = localStorage.getItem(LOCODE_CACHE_KEY);
+    const cache = rawCache
+      ? (JSON.parse(rawCache) as {
+          [LOCODE_WORKSPACE_PERSISTENCE_KEY]?: Record<string, LocodeWorkbenchPreferences>;
+        })
+      : {};
+    return cache[LOCODE_WORKSPACE_PERSISTENCE_KEY]?.[LOCODE_WORKBENCH_PREFERENCES_RECORD_KEY] ?? {};
+  } catch {
+    return {};
+  }
+}
+
+async function readIndexedDBLocodeWorkbenchPreferences(): Promise<LocodeWorkbenchPreferences> {
+  try {
+    return (
+      (await new IndexedDBWorkspacePersistenceAdapter().getJSON<LocodeWorkbenchPreferences>(
+        LOCODE_SHELL_WORKSPACE_ID,
+        LOCODE_WORKBENCH_PREFERENCES_NAMESPACE,
+        LOCODE_WORKBENCH_PREFERENCES_KEY,
+      )) ?? {}
+    );
+  } catch {
+    return {};
+  }
+}
+
+function isDarkLocodeTheme(theme?: string): boolean {
+  const normalizedTheme = theme?.trim().toLowerCase();
+  return Boolean(
+    normalizedTheme &&
+    (normalizedTheme === 'cursor' ||
+      normalizedTheme === 'theme-cursor' ||
+      normalizedTheme.includes('dark')),
+  );
+}
+
+function resolveDocumentLocodeLoginThemeMode(): LocodeLoginThemeMode | undefined {
   if (typeof document !== 'undefined') {
     const classList = Array.from(document.documentElement.classList);
-    if (classList.some((className) => className.includes('dark') || className === 'theme-cursor')) {
+    if (classList.some((className) => isDarkLocodeTheme(className))) {
       return 'dark';
     }
     if (classList.some((className) => className.includes('light'))) {
@@ -54,19 +127,31 @@ function resolveLocodeLoginThemeMode(): LocodeLoginThemeMode {
     }
   }
 
-  if (typeof localStorage !== 'undefined') {
-    try {
-      const rawPreferences = localStorage.getItem(
-        'shenbi:workspace:shenbi-locode-shell:preferences:workbench',
-      );
-      const theme = rawPreferences ? (JSON.parse(rawPreferences) as { theme?: string }).theme : '';
-      return theme?.includes('dark') || theme === 'cursor' ? 'dark' : 'light';
-    } catch {
-      return 'light';
-    }
+  return undefined;
+}
+
+function resolveLocodeLoginThemeMode(): LocodeLoginThemeMode {
+  const documentThemeMode = resolveDocumentLocodeLoginThemeMode();
+  if (documentThemeMode) {
+    return documentThemeMode;
   }
 
-  return 'light';
+  return isDarkLocodeTheme(readLocodeWorkbenchPreferences().theme) ? 'dark' : 'light';
+}
+
+async function resolvePersistedLocodeLoginThemeMode(): Promise<LocodeLoginThemeMode> {
+  const documentThemeMode = resolveDocumentLocodeLoginThemeMode();
+  if (documentThemeMode) {
+    return documentThemeMode;
+  }
+
+  const localPreferences = readLocodeWorkbenchPreferences();
+  if (localPreferences.theme) {
+    return isDarkLocodeTheme(localPreferences.theme) ? 'dark' : 'light';
+  }
+
+  const indexedDBPreferences = await readIndexedDBLocodeWorkbenchPreferences();
+  return isDarkLocodeTheme(indexedDBPreferences.theme) ? 'dark' : 'light';
 }
 
 export interface LocodeProjectBootstrapState {
@@ -117,7 +202,9 @@ export function useLocodePreviewHost({
   const [bootstrappedApplication, setBootstrappedApplication] = useState<
     LocodeApplicationDetail | undefined
   >(undefined);
-  const loginThemeMode = useMemo(() => resolveLocodeLoginThemeMode(), []);
+  const [loginThemeMode, setLoginThemeMode] = useState<LocodeLoginThemeMode>(() =>
+    resolveLocodeLoginThemeMode(),
+  );
   const [projectBootstrap, setProjectBootstrap] = useState<LocodeProjectBootstrapState>({
     status: 'idle',
   });
@@ -220,6 +307,40 @@ export function useLocodePreviewHost({
       getUserCode: () => latestUserCodeRef.current,
     });
   }, [activeLocodeProjectId, locodeClient]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const syncLoginThemeMode = () => {
+      setLoginThemeMode(resolveLocodeLoginThemeMode());
+      void resolvePersistedLocodeLoginThemeMode().then((themeMode) => {
+        if (!cancelled) {
+          setLoginThemeMode(themeMode);
+        }
+      });
+    };
+
+    syncLoginThemeMode();
+
+    if (typeof window === 'undefined') {
+      return undefined;
+    }
+
+    window.addEventListener('storage', syncLoginThemeMode);
+    const observer =
+      typeof MutationObserver !== 'undefined' && typeof document !== 'undefined'
+        ? new MutationObserver(syncLoginThemeMode)
+        : undefined;
+    observer?.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class'],
+    });
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('storage', syncLoginThemeMode);
+      observer?.disconnect();
+    };
+  }, []);
 
   useEffect(() => {
     if (auth.state.status !== 'authenticated') {

@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   notifyWarning: vi.fn(),
   saveLocodePersonalAppSet: vi.fn(),
   upsertProjectInList: vi.fn(),
+  indexedDBPreferences: undefined as { theme?: string } | undefined,
   vfsOptions: [] as any[],
 }));
 
@@ -28,8 +29,24 @@ vi.mock('@shenbi/editor-core', () => ({
   IndexedDBFileSystemAdapter: class IndexedDBFileSystemAdapter {},
 }));
 
+vi.mock('@shenbi/editor-ui', () => ({
+  IndexedDBWorkspacePersistenceAdapter: class IndexedDBWorkspacePersistenceAdapter {
+    async getJSON() {
+      return mocks.indexedDBPreferences;
+    }
+  },
+}));
+
+vi.mock('../../../preview/src/locode/LocodeLoginBackground', () => ({
+  LocodeLoginBackground: (props: { themeMode?: string }) => (
+    <div data-testid="login-background" data-theme-mode={props.themeMode} />
+  ),
+}));
+
 vi.mock('../../../preview/src/locode/LocodeLoginDialog', () => ({
-  LocodeLoginDialog: () => null,
+  LocodeLoginDialog: (props: { themeMode?: string }) => (
+    <div data-testid="login-dialog" data-theme-mode={props.themeMode} />
+  ),
 }));
 
 vi.mock('./auth', () => ({
@@ -81,6 +98,19 @@ function createAuth(topUnit?: string) {
         userCode: 'user-1',
         displayName: '用户一',
       },
+    },
+    ldapDirectories: [],
+    ldapDirectoriesLoading: false,
+    loadCaptcha: vi.fn(),
+    login: vi.fn(),
+    logout: vi.fn(),
+  };
+}
+
+function createUnauthenticatedAuth() {
+  return {
+    state: {
+      status: 'unauthenticated',
     },
     ldapDirectories: [],
     ldapDirectoriesLoading: false,
@@ -160,6 +190,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.vfsOptions.length = 0;
+    mocks.indexedDBPreferences = undefined;
     mocks.auth = createAuth('user-unit');
     mocks.ensureLocodeFileModule.mockResolvedValue(undefined);
     mocks.ensureLocodeFlowModule.mockResolvedValue(undefined);
@@ -190,6 +221,8 @@ describe('useLocodePreviewHost topUnit resolution', () => {
 
   afterEach(() => {
     document.body.innerHTML = '';
+    document.documentElement.className = '';
+    window.localStorage.clear();
   });
 
   it('prefers the application detail topUnit over the user login topUnit', async () => {
@@ -444,6 +477,91 @@ describe('useLocodePreviewHost topUnit resolution', () => {
       expect(mocks.listLocodeApplications).toHaveBeenCalledWith(expect.anything(), {
         topUnit: 'tenant-2',
       });
+    });
+
+    await host.unmount();
+  });
+
+  it('uses the cached dark workbench theme for the login dialog', async () => {
+    window.localStorage.setItem(
+      'locode2_store',
+      JSON.stringify({
+        workspacePersistence: {
+          'shenbi-locode-shell:preferences:workbench': {
+            theme: 'dark',
+          },
+        },
+      }),
+    );
+    mocks.auth = createUnauthenticatedAuth();
+
+    const host = await renderHost(createContext());
+
+    await waitForAssertion(() => {
+      expect(mocks.custom).toHaveBeenCalledWith(
+        expect.objectContaining({
+          maskStyle: expect.objectContaining({ background: '#07111f' }),
+        }),
+      );
+    });
+    const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+    expect(dialogOptions.content.props.themeMode).toBe('dark');
+    expect(dialogOptions.maskContent.props.themeMode).toBe('dark');
+
+    await host.unmount();
+  });
+
+  it('uses the indexedDB dark workbench theme for the login dialog', async () => {
+    mocks.indexedDBPreferences = { theme: 'dark' };
+    mocks.auth = createUnauthenticatedAuth();
+
+    const host = await renderHost(createContext());
+
+    await waitForAssertion(() => {
+      const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      expect(dialogOptions.maskStyle).toEqual(expect.objectContaining({ background: '#07111f' }));
+      expect(dialogOptions.content.props.themeMode).toBe('dark');
+      expect(dialogOptions.maskContent.props.themeMode).toBe('dark');
+    });
+
+    await host.unmount();
+  });
+
+  it('keeps the explicit light document theme before persisted dark preferences', async () => {
+    document.documentElement.className = 'theme-light';
+    mocks.indexedDBPreferences = { theme: 'dark' };
+    mocks.auth = createUnauthenticatedAuth();
+
+    const host = await renderHost(createContext());
+
+    await waitForAssertion(() => {
+      const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      expect(dialogOptions.maskStyle).toEqual(expect.objectContaining({ background: '#eaf0f8' }));
+      expect(dialogOptions.content.props.themeMode).toBe('light');
+      expect(dialogOptions.maskContent.props.themeMode).toBe('light');
+    });
+
+    await host.unmount();
+  });
+
+  it('syncs the login dialog theme when the document theme class changes', async () => {
+    mocks.auth = createUnauthenticatedAuth();
+
+    const host = await renderHost(createContext());
+
+    await waitForAssertion(() => {
+      expect(mocks.custom.mock.calls.at(-1)?.[0].content.props.themeMode).toBe('light');
+    });
+
+    await act(async () => {
+      document.documentElement.className = 'theme-dark';
+    });
+
+    await waitForAssertion(() => {
+      const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      expect(dialogOptions.maskStyle).toEqual(expect.objectContaining({ background: '#07111f' }));
+      expect(dialogOptions.content.props.themeMode).toBe('dark');
+      expect(dialogOptions.maskContent.props.themeMode).toBe('dark');
     });
 
     await host.unmount();
