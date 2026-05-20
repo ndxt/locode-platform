@@ -799,11 +799,16 @@ export function FlowInstanceListView({ pluginContext, tab }: FlowInstanceListVie
               className="workflow-instance-list__link"
               title={getString(value)}
               onClick={() => {
-                const currentParams = new URLSearchParams(window.location.search);
-                currentParams.set('flowInstId', flowInstId);
-                currentParams.set('mode', 'edit');
-                window.history.replaceState(null, '', `?${currentParams.toString()}`);
-                void commandAccess?.execute('tab.open', { fileId: flowCode });
+                void commandAccess?.execute('workbench.openView', {
+                  viewId: 'workflow.instance',
+                  label: `${getString(value)}`,
+                  instanceId: `flow:${flowCode}:${flowInstId}`,
+                  params: {
+                    flowCode,
+                    flowInstId,
+                    flowName: getString(value),
+                  },
+                });
               }}
             >
               {getString(value)}

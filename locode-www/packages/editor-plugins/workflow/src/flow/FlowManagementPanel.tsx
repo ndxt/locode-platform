@@ -1150,7 +1150,7 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
                 }
               }}
             >
-              <ListTree size={13} />
+              <ListTree size={15} />
             </span>
             {isSaving ? (
               <Loader2 size={11} className="workflow-panel__saving-icon" aria-label="保存中" />

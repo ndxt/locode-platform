@@ -1967,7 +1967,7 @@
 
 /* Operation column buttons — compact like reference */
 .workflow-instance-list__actions .ant-btn {
-  padding-inline: 4px;
+  color: var(--primary);
 }
 
 .workflow-instance-list__actions .ant-btn.ant-btn-dangerous {

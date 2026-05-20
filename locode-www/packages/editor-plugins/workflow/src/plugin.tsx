@@ -4,8 +4,8 @@ import type { CanvasToolMode } from '@shenbi/editor-ui';
 import { useDiagnosticStore } from '@shenbi/editor-ui';
 import { Network } from 'lucide-react';
 import { FlowEditor } from './flow/FlowEditor';
-import { InstanceEditor } from './instance/InstanceEditor';
 import { FlowInstanceListView } from './instance/FlowInstanceListView';
+import { FlowInstanceGraphView } from './instance/FlowInstanceGraphView';
 import {
   createFlowInspectorProgressTab,
   createFlowInspectorLogicTab,
@@ -20,26 +20,6 @@ import { isFlowDocumentSchema } from './flow-document';
 import type { FlowDocumentSchema, FlowEditorMode } from './types';
 import './styles/flow.css';
 
-interface FlowInstanceParams {
-  mode: FlowEditorMode;
-  readOnly: boolean;
-  flowCode?: string | undefined;
-  flowInstId?: string | undefined;
-}
-
-function resolveFlowInstanceParams(): FlowInstanceParams {
-  if (typeof window === 'undefined') {
-    return { mode: 'definition', readOnly: false };
-  }
-  const params = new URLSearchParams(window.location.search);
-  const flowInstId = params.get('flowInstId')?.trim();
-  const flowCode = params.get('flowCode')?.trim();
-  const urlMode = params.get('mode')?.trim();
-  return flowInstId
-    ? { mode: 'instance', readOnly: urlMode !== 'edit', flowCode, flowInstId }
-    : { mode: 'definition', readOnly: false };
-}
-
 function getFlowOutlineBadgeCount(fileId?: string): number {
   if (!fileId) {
     return 0;
@@ -48,14 +28,6 @@ function getFlowOutlineBadgeCount(fileId?: string): number {
   return diagnostics.filter(
     (diagnostic) => diagnostic.level === 'error' && diagnostic.anchors?.nodeId,
   ).length;
-}
-
-function isFlowInstanceMode(): boolean {
-  return resolveFlowInstanceParams().mode !== 'definition';
-}
-
-function getFlowComponentDisabledReason(): string | undefined {
-  return isFlowInstanceMode() ? '流程实例模式下不可新增组件' : undefined;
 }
 
 export function createFlowManagementPlugin(): EditorPluginManifest {
@@ -89,6 +61,13 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
           icon: Network,
           render: (context, tab) => <FlowInstanceListView pluginContext={context} tab={tab} />,
         },
+        {
+          id: 'workflow.instance',
+          order: 11,
+          label: '流程实例',
+          icon: Network,
+          render: (context, tab) => <FlowInstanceGraphView pluginContext={context} tab={tab} />,
+        },
       ],
       fileContextPanels: [
         {
@@ -97,8 +76,6 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
           fileTypes: ['flow'],
           defaultActive: true,
           order: 10,
-          disabled: isFlowInstanceMode,
-          disabledReason: getFlowComponentDisabledReason,
           render: (context) => <FlowNodePanel context={context} />,
         },
         {
@@ -132,35 +109,14 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
           render: (context) => {
             const interaction = context.canvasHost.interaction;
             const content = isFlowDocumentSchema(context.content) ? context.content : undefined;
-            const instanceParams = resolveFlowInstanceParams();
-            if (instanceParams.mode === 'definition') {
-              return (
-                <FlowEditor
-                  documentSchema={content as FlowDocumentSchema | undefined}
-                  fileId={context.file.id}
-                  fileName={context.file.name}
-                  pluginContext={context.environment.pluginContext}
-                  renderContext={context}
-                  readOnly={context.surface.readOnly}
-                  activeCanvasTool={interaction.activeTool as CanvasToolMode | undefined}
-                  setActiveCanvasTool={
-                    interaction.setActiveTool as ((mode: CanvasToolMode) => void) | undefined
-                  }
-                  onCanvasRuntimeReady={interaction.onRuntimeReady}
-                  documentContext={context.document}
-                />
-              );
-            }
             return (
-              <InstanceEditor
+              <FlowEditor
                 documentSchema={content as FlowDocumentSchema | undefined}
                 fileId={context.file.id}
                 fileName={context.file.name}
                 pluginContext={context.environment.pluginContext}
                 renderContext={context}
-                readOnly={instanceParams.readOnly}
-                flowCode={instanceParams.flowCode}
-                flowInstId={instanceParams.flowInstId}
+                readOnly={context.surface.readOnly}
                 activeCanvasTool={interaction.activeTool as CanvasToolMode | undefined}
                 setActiveCanvasTool={
                   interaction.setActiveTool as ((mode: CanvasToolMode) => void) | undefined
