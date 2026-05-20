@@ -40,7 +40,6 @@ import {
   createMockRemoteSnapshot,
   getRemoteProjectionNodeId,
 } from '../compare';
-import { syncDocumentWithSchemaBundle } from '../adapters';
 import { RelationEdge } from '../edges/RelationEdge';
 import {
   ALL_DATABASE_GROUP_ID,
@@ -70,12 +69,10 @@ import type {
 } from '../types';
 import { buildInteractiveRelationEdges, buildInteractiveTableNodes } from '../view-model';
 import { buildErMinimapModel } from './er-minimap';
-import {
-  buildErEmphasizedEdgeIds,
-  shouldUpdateErMinimap,
-} from './er-canvas-interaction';
+import { buildErEmphasizedEdgeIds, shouldUpdateErMinimap } from './er-canvas-interaction';
 import {
   applyCanvasNodePositionsToDocument,
+  collectProjectionPositionPersistItems,
   hasPersistentCanvasNodeChanges,
   syncCompareResultProjectionPositions,
 } from './er-canvas-position';
@@ -425,22 +422,19 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   );
   const effectivePan = isSpacePressed || activeTool === 'pan';
   const shouldUpdateMinimap = shouldUpdateErMinimap(isCanvasInteracting);
-  const minimapModel = useMemo(
-    () => {
-      if (!shouldUpdateMinimap && minimapModelRef.current) {
-        return minimapModelRef.current;
-      }
-      const nextModel = buildErMinimapModel({
-        nodes: visibleGraph.nodes,
-        viewport,
-        viewportWidth: viewportSize.width,
-        viewportHeight: viewportSize.height,
-      });
-      minimapModelRef.current = nextModel;
-      return nextModel;
-    },
-    [shouldUpdateMinimap, viewport, viewportSize.height, viewportSize.width, visibleGraph.nodes],
-  );
+  const minimapModel = useMemo(() => {
+    if (!shouldUpdateMinimap && minimapModelRef.current) {
+      return minimapModelRef.current;
+    }
+    const nextModel = buildErMinimapModel({
+      nodes: visibleGraph.nodes,
+      viewport,
+      viewportWidth: viewportSize.width,
+      viewportHeight: viewportSize.height,
+    });
+    minimapModelRef.current = nextModel;
+    return nextModel;
+  }, [shouldUpdateMinimap, viewport, viewportSize.height, viewportSize.width, visibleGraph.nodes]);
 
   useEffect(() => {
     viewportRef.current = viewport;
@@ -508,9 +502,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
 
         locodeResourceFileIdsRef.current.add(result.fileId);
         setIsLocodeResourceFile(true);
-        const nextDocument = result.schemaBundle
-          ? syncDocumentWithSchemaBundle(result.document, result.schemaBundle)
-          : result.document;
+        const nextDocument = result.document;
         setDocument(result.fileId, nextDocument);
         setActiveDatabaseId(result.fileId);
         setFocusedCompareTable(result.fileId, undefined);
@@ -636,9 +628,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         return undefined;
       }
 
-      const nextDocument = syncDocumentWithSchemaBundle(document, schemaBundle);
-      replaceDocument(nextDocument, { markDirty: false });
-      const nextResult = compareDatabaseSchemas(nextDocument, schemaBundle.metadata, {
+      const nextResult = compareDatabaseSchemas(document, schemaBundle.metadata, {
         draftSnapshot: schemaBundle.draft,
         physicalDrift: schemaBundle.physicalDrift,
         scannedAt: schemaBundle.scannedAt,
@@ -660,7 +650,6 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       feedbackAccess,
       fileId,
       hasFileId,
-      replaceDocument,
       setComparePanelOpen,
       setCompareResult,
       setFocusedCompareTable,
@@ -1158,10 +1147,31 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         );
         if (nextCompareResult !== compareResult) {
           setCompareResult(fileId, nextCompareResult);
+          if (isLocodeResourceFile && commandAccess) {
+            const positions = collectProjectionPositionPersistItems(nextCanvasNodes);
+            if (positions.length > 0) {
+              void Promise.resolve(
+                commandAccess.execute('locode.database.persistProjectionPositions', {
+                  fileId,
+                  positions,
+                }),
+              ).catch(() => undefined);
+            }
+          }
         }
       }
     },
-    [compareResult, context.document, document, fileId, hasFileId, setCompareResult, setDocument],
+    [
+      commandAccess,
+      compareResult,
+      context.document,
+      document,
+      fileId,
+      hasFileId,
+      isLocodeResourceFile,
+      setCompareResult,
+      setDocument,
+    ],
   );
 
   const onNodesChange: OnNodesChange<InteractiveTableNode> = useCallback(
@@ -1203,20 +1213,17 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     }
   }, [comparePanelOpen, fileId, setComparePanelOpen]);
 
-  const onNodeDragStop: OnNodeDrag<InteractiveTableNode> = useCallback(
-    () => {
-      const nextCanvasNodes = latestCanvasNodesRef.current;
-      isNodeDraggingRef.current = false;
-      isCanvasInteractingRef.current = false;
-      setIsNodeDragging(false);
+  const onNodeDragStop: OnNodeDrag<InteractiveTableNode> = useCallback(() => {
+    const nextCanvasNodes = latestCanvasNodesRef.current;
+    isNodeDraggingRef.current = false;
+    isCanvasInteractingRef.current = false;
+    setIsNodeDragging(false);
 
-      if (hasPendingNodePositionCommitRef.current) {
-        hasPendingNodePositionCommitRef.current = false;
-        commitCanvasNodePositions(nextCanvasNodes);
-      }
-    },
-    [commitCanvasNodePositions],
-  );
+    if (hasPendingNodePositionCommitRef.current) {
+      hasPendingNodePositionCommitRef.current = false;
+      commitCanvasNodePositions(nextCanvasNodes);
+    }
+  }, [commitCanvasNodePositions]);
 
   const onEdgesChange: OnEdgesChange<InteractiveRelationEdge> = useCallback(
     (changes) => {
@@ -1617,9 +1624,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
 
   const handleSelectedTableDataPageChange = useCallback((pageNo: number, pageSize: number) => {
     setSelectedTableDataPage((current) =>
-      current.pageNo === pageNo && current.pageSize === pageSize
-        ? current
-        : { pageNo, pageSize },
+      current.pageNo === pageNo && current.pageSize === pageSize ? current : { pageNo, pageSize },
     );
   }, []);
 

@@ -105,13 +105,13 @@ describe('er-canvas-position', () => {
   it('returns the same document when selection and dimensions changes do not carry positions', () => {
     const document = createDocument();
 
-    expect(
-      hasPersistentCanvasNodeChanges([{ type: 'select' }, { type: 'dimensions' }]),
-    ).toBe(false);
+    expect(hasPersistentCanvasNodeChanges([{ type: 'select' }, { type: 'dimensions' }])).toBe(
+      false,
+    );
     expect(applyCanvasNodePositionsToDocument(document, [])).toBe(document);
   });
 
-  it('syncs remote projection positions in compare snapshots on commit', () => {
+  it('syncs physical projection positions only to the physical side', () => {
     const compareResult = createCompareResult();
     const nextCompareResult = syncCompareResultProjectionPositions(compareResult, [
       {
@@ -120,6 +120,29 @@ describe('er-canvas-position', () => {
         data: {
           tableName: 'ORDERS',
           isRemoteProjection: true,
+          projectionSource: 'physical',
+        },
+      } as InteractiveTableNode,
+    ]);
+
+    expect(nextCompareResult).not.toBe(compareResult);
+    expect(nextCompareResult.metadataSnapshot.tables[0].position).toEqual({ x: 0, y: 0 });
+    expect(nextCompareResult.physicalDrift.tables[0].physicalTable?.position).toEqual({
+      x: 256,
+      y: 384,
+    });
+  });
+
+  it('syncs metadata projection positions only to the metadata side', () => {
+    const compareResult = createCompareResult();
+    const nextCompareResult = syncCompareResultProjectionPositions(compareResult, [
+      {
+        id: '__remote_projection__ORDERS',
+        position: { x: 256, y: 384 },
+        data: {
+          tableName: 'ORDERS',
+          isRemoteProjection: true,
+          projectionSource: 'metadata',
         },
       } as InteractiveTableNode,
     ]);
@@ -127,8 +150,8 @@ describe('er-canvas-position', () => {
     expect(nextCompareResult).not.toBe(compareResult);
     expect(nextCompareResult.metadataSnapshot.tables[0].position).toEqual({ x: 256, y: 384 });
     expect(nextCompareResult.physicalDrift.tables[0].physicalTable?.position).toEqual({
-      x: 256,
-      y: 384,
+      x: 4,
+      y: 8,
     });
   });
 
@@ -144,6 +167,7 @@ describe('er-canvas-position', () => {
           data: {
             tableName: 'ORDERS',
             isRemoteProjection: true,
+            projectionSource: 'metadata',
           },
         } as InteractiveTableNode,
       ]),

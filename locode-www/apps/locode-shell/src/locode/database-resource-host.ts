@@ -7,10 +7,14 @@ import type {
 } from '@shenbi/schema';
 import {
   cloneDatabaseSchemaBundle,
+  cloneMetadataDatabaseSnapshot,
+  clonePhysicalDatabaseSnapshot,
+  computePhysicalDrift,
   createBlankDatabaseDocument,
   createDatabaseSchemaBundle,
   createEmptyDraftDatabaseSnapshot,
   createEmptyMetadataDatabaseSnapshot,
+  createEmptyPhysicalDatabaseSnapshot,
   type DatabaseResourceBindInput,
   type DatabaseDiffScanEnqueueInput,
   type DatabaseDiffScanResult,
@@ -19,6 +23,7 @@ import {
   type DatabaseMetadataSyncInput,
   type DatabaseSchemaBundle,
   type DatabaseSchemaBundleReadInput,
+  type DatabaseSchemaProjectionPositionPersistInput,
   type DatabaseResourceDraftOpenInput,
   type DatabaseResourceDraftOpenResult,
   type DatabaseERDocument,
@@ -32,6 +37,7 @@ import {
   type DatabaseResourceSummary,
   type DatabaseResourceUnbindInput,
   type DatabaseResourceUpdateInput,
+  type MetadataDatabaseSnapshot,
   type PhysicalDatabaseSnapshot,
   type PhysicalDriftResult,
 } from '@shenbi/editor-plugin-database-er';
@@ -46,10 +52,13 @@ import {
 import {
   findLocodeDatabaseDraftBindingByFileId,
   findLocodeDatabaseDraftBindingByServiceId,
+  getLocodeDatabaseDbSnapshotFileName,
   getLocodeDatabaseDraftFileName,
+  getLocodeDatabaseMetaSnapshotFileName,
   listLocodeDatabaseDraftBindings,
   removeLocodeDatabaseDraftBindingByServiceId,
   upsertLocodeDatabaseDraftBinding,
+  type LocodeDatabaseDraftBinding,
 } from './database-draft-bindings';
 
 // 数据库加载读侧维护文档见 README.database-resource-loading.md。
@@ -86,6 +95,31 @@ const metadataTableOptionSuccessReads = new Map<string, ContractCommandEnumResul
 const metadataTableSchemaInflightReads = new Map<string, Promise<ContextValueSchema>>();
 const metadataTableSchemaSuccessReads = new Map<string, ContextValueSchema>();
 const METADATA_TABLE_SCHEMA_CACHE_VERSION = 'property-key-v2';
+const DB_SNAPSHOT_SIDECAR_TYPE = 'database-er-db-snapshot';
+const META_SNAPSHOT_SIDECAR_TYPE = 'database-er-meta-snapshot';
+const SCHEMA_SNAPSHOT_SIDECAR_VERSION = 1;
+
+interface DbSnapshotSidecarContent {
+  type: typeof DB_SNAPSHOT_SIDECAR_TYPE;
+  version: typeof SCHEMA_SNAPSHOT_SIDECAR_VERSION;
+  resourceId: string;
+  resourceName: string;
+  scannedAt: string;
+  snapshot: PhysicalDatabaseSnapshot;
+}
+
+interface MetaSnapshotSidecarContent {
+  type: typeof META_SNAPSHOT_SIDECAR_TYPE;
+  version: typeof SCHEMA_SNAPSHOT_SIDECAR_VERSION;
+  resourceId: string;
+  resourceName: string;
+  scannedAt: string;
+  snapshot: MetadataDatabaseSnapshot;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
 
 function getDatabaseDiffTaskId(serviceId: string) {
   return `database-diff:${serviceId}`;
@@ -288,26 +322,344 @@ function buildStoredResourceSummary(binding: {
   };
 }
 
+function buildDraftBinding(
+  applicationId: string,
+  fileId: string,
+  resource: DatabaseResourceSummary,
+  options?: {
+    dbSnapshotFileId?: string;
+    metaSnapshotFileId?: string;
+  },
+): LocodeDatabaseDraftBinding {
+  return {
+    applicationId,
+    fileId,
+    ...(options?.dbSnapshotFileId ? { dbSnapshotFileId: options.dbSnapshotFileId } : {}),
+    ...(options?.metaSnapshotFileId ? { metaSnapshotFileId: options.metaSnapshotFileId } : {}),
+    serviceId: resource.serviceId,
+    serviceName: resource.serviceName,
+    ...(resource.dbtype ? { dbtype: resource.dbtype } : {}),
+    ...(resource.serviceUrl ? { serviceUrl: resource.serviceUrl } : {}),
+    ...(resource.serviceDesc ? { serviceDesc: resource.serviceDesc } : {}),
+    ...(resource.asDefault ? { asDefault: resource.asDefault } : {}),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function createDraftSnapshotFromDocument(
+  document: DatabaseERDocument,
+): DatabaseSchemaBundle['draft'] {
+  return {
+    id: document.id,
+    name: document.name,
+    ...(document.databaseType ? { databaseType: document.databaseType } : {}),
+    tables: document.nodes.map((node) => ({
+      id: node.id,
+      tableName: node.data.tableName,
+      ...(node.data.groupId ? { groupId: node.data.groupId } : {}),
+      position: { ...node.position },
+      columns: node.data.columns.map((column) => ({
+        name: column.name,
+        type: column.type,
+        ...(column.isPrimaryKey ? { isPrimaryKey: true } : {}),
+        ...(column.isForeignKey ? { isForeignKey: true } : {}),
+        ...(column.comment ? { comment: column.comment } : {}),
+        ...(column.fieldLabelName ? { fieldLabelName: column.fieldLabelName } : {}),
+        ...(column.notNull ? { notNull: true } : {}),
+        ...(column.autoIncrement ? { autoIncrement: true } : {}),
+        ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
+      })),
+    })),
+  };
+}
+
+function cloneValidPhysicalSnapshot(value: unknown): PhysicalDatabaseSnapshot | undefined {
+  if (!isRecord(value) || !Array.isArray(value.tables)) {
+    return undefined;
+  }
+  try {
+    return clonePhysicalDatabaseSnapshot(value as unknown as PhysicalDatabaseSnapshot);
+  } catch {
+    return undefined;
+  }
+}
+
+function cloneValidMetadataSnapshot(value: unknown): MetadataDatabaseSnapshot | undefined {
+  if (!isRecord(value) || !Array.isArray(value.tables)) {
+    return undefined;
+  }
+  try {
+    return cloneMetadataDatabaseSnapshot(value as unknown as MetadataDatabaseSnapshot);
+  } catch {
+    return undefined;
+  }
+}
+
+function parseDbSnapshotSidecarContent(content: unknown): DbSnapshotSidecarContent | undefined {
+  if (
+    !isRecord(content) ||
+    content.type !== DB_SNAPSHOT_SIDECAR_TYPE ||
+    content.version !== SCHEMA_SNAPSHOT_SIDECAR_VERSION
+  ) {
+    return undefined;
+  }
+
+  const snapshot = cloneValidPhysicalSnapshot(content.snapshot);
+  if (!snapshot) {
+    return undefined;
+  }
+
+  return {
+    type: DB_SNAPSHOT_SIDECAR_TYPE,
+    version: SCHEMA_SNAPSHOT_SIDECAR_VERSION,
+    resourceId: typeof content.resourceId === 'string' ? content.resourceId : snapshot.id,
+    resourceName: typeof content.resourceName === 'string' ? content.resourceName : snapshot.name,
+    scannedAt:
+      typeof content.scannedAt === 'string' && content.scannedAt.trim()
+        ? content.scannedAt.trim()
+        : new Date(0).toISOString(),
+    snapshot,
+  };
+}
+
+function parseMetaSnapshotSidecarContent(content: unknown): MetaSnapshotSidecarContent | undefined {
+  if (
+    !isRecord(content) ||
+    content.type !== META_SNAPSHOT_SIDECAR_TYPE ||
+    content.version !== SCHEMA_SNAPSHOT_SIDECAR_VERSION
+  ) {
+    return undefined;
+  }
+
+  const snapshot = cloneValidMetadataSnapshot(content.snapshot);
+  if (!snapshot) {
+    return undefined;
+  }
+
+  return {
+    type: META_SNAPSHOT_SIDECAR_TYPE,
+    version: SCHEMA_SNAPSHOT_SIDECAR_VERSION,
+    resourceId: typeof content.resourceId === 'string' ? content.resourceId : snapshot.id,
+    resourceName: typeof content.resourceName === 'string' ? content.resourceName : snapshot.name,
+    scannedAt:
+      typeof content.scannedAt === 'string' && content.scannedAt.trim()
+        ? content.scannedAt.trim()
+        : new Date(0).toISOString(),
+    snapshot,
+  };
+}
+
+function buildDbSnapshotSidecarContent(
+  resource: DatabaseResourceSummary,
+  snapshot: PhysicalDatabaseSnapshot,
+  scannedAt: string,
+): DbSnapshotSidecarContent {
+  return {
+    type: DB_SNAPSHOT_SIDECAR_TYPE,
+    version: SCHEMA_SNAPSHOT_SIDECAR_VERSION,
+    resourceId: resource.serviceId,
+    resourceName: resource.serviceName,
+    scannedAt,
+    snapshot: clonePhysicalDatabaseSnapshot(snapshot),
+  };
+}
+
+function buildMetaSnapshotSidecarContent(
+  resource: DatabaseResourceSummary,
+  snapshot: MetadataDatabaseSnapshot,
+  scannedAt: string,
+): MetaSnapshotSidecarContent {
+  return {
+    type: META_SNAPSHOT_SIDECAR_TYPE,
+    version: SCHEMA_SNAPSHOT_SIDECAR_VERSION,
+    resourceId: resource.serviceId,
+    resourceName: resource.serviceName,
+    scannedAt,
+    snapshot: cloneMetadataDatabaseSnapshot(snapshot),
+  };
+}
+
+function buildSchemaBundleFromSidecarSnapshots(
+  resource: DatabaseResourceSummary,
+  document: DatabaseERDocument,
+  options?: {
+    physical?: PhysicalDatabaseSnapshot;
+    metadata?: MetadataDatabaseSnapshot;
+    scannedAt?: string;
+  },
+): DatabaseSchemaBundle {
+  const databaseType =
+    document.databaseType ?? mapBackendDatabaseTypeToDatabaseType(resource.dbtype);
+  const metadata =
+    options?.metadata ??
+    createEmptyMetadataDatabaseSnapshot({
+      id: resource.serviceId,
+      name: resource.serviceName,
+      ...(databaseType ? { databaseType } : {}),
+    });
+  const physical =
+    options?.physical ??
+    createEmptyPhysicalDatabaseSnapshot({
+      id: resource.serviceId,
+      name: resource.serviceName,
+      ...(databaseType ? { databaseType } : {}),
+    });
+
+  return createDatabaseSchemaBundle({
+    ...(options?.scannedAt ? { scannedAt: options.scannedAt } : {}),
+    draft: createDraftSnapshotFromDocument(document),
+    metadata,
+    physical,
+    physicalDrift: computePhysicalDrift(metadata, physical),
+  });
+}
+
+function cacheSchemaBundle(resource: DatabaseResourceSummary, schemaBundle: DatabaseSchemaBundle) {
+  authoritativeSchemaSuccessReads.set(resource.serviceId, cloneDatabaseSchemaBundle(schemaBundle));
+  shallowSchemaSuccessReads.set(resource.serviceId, cloneDatabaseSchemaBundle(schemaBundle));
+  shallowSchemaFailedReads.delete(resource.serviceId);
+}
+
+function normalizeTableLookupName(value: string): string {
+  return value.trim().toUpperCase();
+}
+
+function isValidProjectionPosition(value: unknown): value is { x: number; y: number } {
+  return (
+    isRecord(value) &&
+    typeof value.x === 'number' &&
+    Number.isFinite(value.x) &&
+    typeof value.y === 'number' &&
+    Number.isFinite(value.y)
+  );
+}
+
+async function readSchemaBundleFromSidecars(
+  context: LocodeDatabaseCommandContext,
+  resource: DatabaseResourceSummary,
+  document: DatabaseERDocument,
+): Promise<DatabaseSchemaBundle | undefined> {
+  if (!context.applicationId || !context.persistence || !context.filesystem) {
+    return undefined;
+  }
+
+  const binding = await findLocodeDatabaseDraftBindingByServiceId(
+    context.persistence,
+    context.applicationId,
+    resource.serviceId,
+  );
+  if (!binding?.dbSnapshotFileId && !binding?.metaSnapshotFileId) {
+    return undefined;
+  }
+
+  const [dbSidecar, metaSidecar] = await Promise.all([
+    binding.dbSnapshotFileId
+      ? context.filesystem
+          .readFile(binding.dbSnapshotFileId)
+          .then(parseDbSnapshotSidecarContent)
+          .catch(() => undefined)
+      : Promise.resolve(undefined),
+    binding.metaSnapshotFileId
+      ? context.filesystem
+          .readFile(binding.metaSnapshotFileId)
+          .then(parseMetaSnapshotSidecarContent)
+          .catch(() => undefined)
+      : Promise.resolve(undefined),
+  ]);
+
+  if (!dbSidecar && !metaSidecar) {
+    return undefined;
+  }
+
+  const sidecarOptions: {
+    physical?: PhysicalDatabaseSnapshot;
+    metadata?: MetadataDatabaseSnapshot;
+    scannedAt?: string;
+  } = {};
+  if (dbSidecar) {
+    sidecarOptions.physical = dbSidecar.snapshot;
+  }
+  if (metaSidecar) {
+    sidecarOptions.metadata = metaSidecar.snapshot;
+  }
+  const scannedAt = dbSidecar?.scannedAt ?? metaSidecar?.scannedAt;
+  if (scannedAt) {
+    sidecarOptions.scannedAt = scannedAt;
+  }
+
+  const schemaBundle = buildSchemaBundleFromSidecarSnapshots(resource, document, sidecarOptions);
+  cacheSchemaBundle(resource, schemaBundle);
+  return schemaBundle;
+}
+
+async function writeOrCreateSnapshotFile(
+  filesystem: PluginFileSystemService,
+  fileId: string | undefined,
+  fileName: string,
+  content: DbSnapshotSidecarContent | MetaSnapshotSidecarContent,
+): Promise<string> {
+  if (fileId) {
+    try {
+      await filesystem.writeFile(fileId, content as unknown as Record<string, unknown>);
+      return fileId;
+    } catch {
+      // fall through and recreate the hidden sidecar if the stored id is stale
+    }
+  }
+  return await filesystem.createFile(fileName, 'db', content as unknown as Record<string, unknown>);
+}
+
+async function writeSchemaBundleSidecars(
+  context: LocodeDatabaseCommandContext,
+  resource: DatabaseResourceSummary,
+  schemaBundle: DatabaseSchemaBundle,
+): Promise<DatabaseSchemaBundle> {
+  const applicationId = requireApplicationId(context);
+  const filesystem = requireFilesystem(context);
+  const persistence = requirePersistence(context);
+  const { fileId, document } = await ensureLocodeDatabaseResourceDraft(context, resource);
+  const binding = await findLocodeDatabaseDraftBindingByServiceId(
+    persistence,
+    applicationId,
+    resource.serviceId,
+  );
+
+  const scannedAt = schemaBundle.scannedAt;
+  const dbSnapshotFileId = await writeOrCreateSnapshotFile(
+    filesystem,
+    binding?.dbSnapshotFileId,
+    getLocodeDatabaseDbSnapshotFileName(resource.serviceId),
+    buildDbSnapshotSidecarContent(resource, schemaBundle.physical, scannedAt),
+  );
+  const metaSnapshotFileId = await writeOrCreateSnapshotFile(
+    filesystem,
+    binding?.metaSnapshotFileId,
+    getLocodeDatabaseMetaSnapshotFileName(resource.serviceId),
+    buildMetaSnapshotSidecarContent(resource, schemaBundle.metadata, scannedAt),
+  );
+
+  await upsertLocodeDatabaseDraftBinding(
+    persistence,
+    buildDraftBinding(applicationId, fileId, resource, {
+      dbSnapshotFileId,
+      metaSnapshotFileId,
+    }),
+  );
+
+  const persistedBundle = buildSchemaBundleFromSidecarSnapshots(resource, document, {
+    physical: schemaBundle.physical,
+    metadata: schemaBundle.metadata,
+    scannedAt,
+  });
+  cacheSchemaBundle(resource, persistedBundle);
+  return persistedBundle;
+}
+
 function getScanErrorMessage(error: unknown): string {
   if (error instanceof Error && error.message) {
     return error.message;
   }
   return '物理表读取失败，可稍后重试';
-}
-
-function cloneSchemaBundleReadResult(
-  result:
-    | { schemaBundle: DatabaseSchemaBundle; scanError?: undefined }
-    | { schemaBundle?: undefined; scanError: string },
-) {
-  if (result.schemaBundle) {
-    return {
-      schemaBundle: cloneDatabaseSchemaBundle(result.schemaBundle),
-    };
-  }
-  return {
-    scanError: result.scanError,
-  };
 }
 
 function createPhysicalOnlyDrift(physical: PhysicalDatabaseSnapshot): PhysicalDriftResult {
@@ -367,86 +719,6 @@ function clearPhysicalSchemaCache(serviceId: string | undefined) {
   authoritativeSchemaSuccessReads.delete(serviceId);
   bumpSchemaVersion(serviceId);
   useBackgroundTaskStore.getState().removeTask(getDatabaseDiffTaskId(serviceId));
-}
-
-async function readShallowSchemaBundleOnce(
-  api: LocodeDatabaseResourceApi,
-  resource: DatabaseResourceSummary,
-  options?: {
-    refreshSchemaBundle?: boolean;
-  },
-): Promise<
-  | { schemaBundle: DatabaseSchemaBundle; scanError?: undefined }
-  | { schemaBundle?: undefined; scanError: string }
-> {
-  const serviceId = resource.serviceId;
-  if (!serviceId) {
-    try {
-      return {
-        schemaBundle: createShallowSchemaBundle(
-          resource,
-          await api.readPhysicalSchema(resource, {
-            includeColumns: false,
-          }),
-        ),
-      };
-    } catch (error) {
-      return {
-        scanError: getScanErrorMessage(error),
-      };
-    }
-  }
-
-  if (options?.refreshSchemaBundle) {
-    shallowSchemaSuccessReads.delete(serviceId);
-    shallowSchemaFailedReads.delete(serviceId);
-  }
-
-  const cachedSchemaBundle = shallowSchemaSuccessReads.get(serviceId);
-  if (cachedSchemaBundle) {
-    return {
-      schemaBundle: cloneDatabaseSchemaBundle(cachedSchemaBundle),
-    };
-  }
-
-  const cachedFailure = shallowSchemaFailedReads.get(serviceId);
-  if (cachedFailure) {
-    return {
-      scanError: cachedFailure,
-    };
-  }
-
-  const inflight = shallowSchemaInflightReads.get(serviceId);
-  if (inflight) {
-    return cloneSchemaBundleReadResult(await inflight);
-  }
-
-  const request = api
-    .readPhysicalSchema(resource, {
-      includeColumns: false,
-    })
-    .then((physicalSnapshot) => {
-      const schemaBundle = createShallowSchemaBundle(resource, physicalSnapshot);
-      shallowSchemaSuccessReads.set(serviceId, cloneDatabaseSchemaBundle(schemaBundle));
-      shallowSchemaFailedReads.delete(serviceId);
-      return {
-        schemaBundle: cloneDatabaseSchemaBundle(schemaBundle),
-      };
-    })
-    .catch((error) => {
-      const scanError = getScanErrorMessage(error);
-      shallowSchemaSuccessReads.delete(serviceId);
-      shallowSchemaFailedReads.set(serviceId, scanError);
-      return {
-        scanError,
-      };
-    })
-    .finally(() => {
-      shallowSchemaInflightReads.delete(serviceId);
-    });
-
-  shallowSchemaInflightReads.set(serviceId, request);
-  return cloneSchemaBundleReadResult(await request);
 }
 
 function readCachedSchemaBundle(
@@ -513,17 +785,13 @@ async function ensureLocodeDatabaseResourceDraft(
     await filesystem.writeFile(fileId, document as unknown as Record<string, unknown>);
   }
 
-  await upsertLocodeDatabaseDraftBinding(persistence, {
-    applicationId,
-    fileId,
-    serviceId: resource.serviceId,
-    serviceName: resource.serviceName,
-    ...(resource.dbtype ? { dbtype: resource.dbtype } : {}),
-    ...(resource.serviceUrl ? { serviceUrl: resource.serviceUrl } : {}),
-    ...(resource.serviceDesc ? { serviceDesc: resource.serviceDesc } : {}),
-    ...(resource.asDefault ? { asDefault: resource.asDefault } : {}),
-    updatedAt: new Date().toISOString(),
-  });
+  await upsertLocodeDatabaseDraftBinding(
+    persistence,
+    buildDraftBinding(applicationId, fileId, resource, {
+      ...(binding?.dbSnapshotFileId ? { dbSnapshotFileId: binding.dbSnapshotFileId } : {}),
+      ...(binding?.metaSnapshotFileId ? { metaSnapshotFileId: binding.metaSnapshotFileId } : {}),
+    }),
+  );
 
   return {
     fileId,
@@ -590,6 +858,15 @@ async function finalizeDraftOpen(
   },
 ): Promise<DatabaseResourceDraftOpenResult> {
   const { fileId, document } = await ensureLocodeDatabaseResourceDraft(context, resource);
+  let schemaBundle = options?.schemaBundle;
+  let schemaBundleSource = options?.schemaBundleSource;
+
+  if (!schemaBundle) {
+    schemaBundle = await readSchemaBundleFromSidecars(context, resource, document);
+    if (schemaBundle) {
+      schemaBundleSource = 'sidecar';
+    }
+  }
 
   if (options?.openTab !== false) {
     await context.openTab?.(fileId);
@@ -599,8 +876,8 @@ async function finalizeDraftOpen(
     resource,
     fileId,
     document,
-    ...(options?.schemaBundle ? { schemaBundle: options.schemaBundle } : {}),
-    ...(options?.schemaBundleSource ? { schemaBundleSource: options.schemaBundleSource } : {}),
+    ...(schemaBundle ? { schemaBundle } : {}),
+    ...(schemaBundleSource ? { schemaBundleSource } : {}),
     ...(options?.scanError ? { scanError: options.scanError } : {}),
   };
 }
@@ -867,41 +1144,21 @@ export async function openLocodeDatabaseResourceDraft(
     return undefined;
   }
 
-  if (input.includeSchemaBundle === false && !input.refreshSchemaBundle) {
-    return await finalizeDraftOpen(context, resource, {
-      ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
-    });
-  }
-
-  const cachedAuthoritativeSchemaBundle = input.refreshSchemaBundle
+  const cachedSchemaBundle = input.refreshSchemaBundle
     ? undefined
     : readCachedSchemaBundle(resource);
-  if (cachedAuthoritativeSchemaBundle) {
+  if (cachedSchemaBundle) {
     return await finalizeDraftOpen(context, resource, {
       ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
-      schemaBundle: cachedAuthoritativeSchemaBundle,
+      schemaBundle: cachedSchemaBundle,
       schemaBundleSource: authoritativeSchemaSuccessReads.has(resource.serviceId)
         ? 'cached'
         : 'shallow',
     });
   }
 
-  const schemaRead = await readShallowSchemaBundleOnce(api, resource, {
-    ...(input.refreshSchemaBundle !== undefined
-      ? { refreshSchemaBundle: input.refreshSchemaBundle }
-      : {}),
-  });
-  if (schemaRead.schemaBundle) {
-    return await finalizeDraftOpen(context, resource, {
-      ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
-      schemaBundle: schemaRead.schemaBundle,
-      schemaBundleSource: 'shallow',
-    });
-  }
-
   return await finalizeDraftOpen(context, resource, {
     ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
-    scanError: schemaRead.scanError,
   });
 }
 
@@ -989,13 +1246,15 @@ export async function enqueueLocodeDatabaseDiffScan(
         };
       }
 
-      authoritativeSchemaSuccessReads.set(serviceId, cloneDatabaseSchemaBundle(schemaBundle));
-      shallowSchemaSuccessReads.set(serviceId, cloneDatabaseSchemaBundle(schemaBundle));
-      shallowSchemaFailedReads.delete(serviceId);
+      const persistedSchemaBundle = await writeSchemaBundleSidecars(
+        context,
+        resource,
+        schemaBundle,
+      );
       const total =
-        schemaBundle.physical.tables.length +
-        schemaBundle.draft.tables.length +
-        schemaBundle.metadata.tables.length;
+        persistedSchemaBundle.physical.tables.length +
+        persistedSchemaBundle.draft.tables.length +
+        persistedSchemaBundle.metadata.tables.length;
       const summaryMessage = `数据库 Diff 完成 ${total}/${total}`;
       taskStore.upsertTask({
         taskId,
@@ -1066,7 +1325,128 @@ export async function readCachedLocodeDatabaseSchemaBundle(
     return undefined;
   }
 
-  return readCachedSchemaBundle(resource);
+  const cachedSchemaBundle = readCachedSchemaBundle(resource);
+  if (cachedSchemaBundle) {
+    return cachedSchemaBundle;
+  }
+
+  const { document } = await ensureLocodeDatabaseResourceDraft(context, resource);
+  return await readSchemaBundleFromSidecars(context, resource, document);
+}
+
+export async function persistLocodeDatabaseSchemaProjectionPositions(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseSchemaProjectionPositionPersistInput,
+): Promise<void> {
+  const resource = await resolveResourceForDraft(context, api, input);
+  if (!resource?.serviceId) {
+    return;
+  }
+
+  const positions = (Array.isArray(input.positions) ? input.positions : []).filter(
+    (item) =>
+      typeof item.tableName === 'string' &&
+      item.tableName.trim() &&
+      (item.source === 'metadata' || item.source === 'physical') &&
+      isValidProjectionPosition(item.position),
+  );
+  if (positions.length === 0) {
+    return;
+  }
+
+  const applicationId = requireApplicationId(context);
+  const filesystem = requireFilesystem(context);
+  const persistence = requirePersistence(context);
+  const binding = await findLocodeDatabaseDraftBindingByServiceId(
+    persistence,
+    applicationId,
+    resource.serviceId,
+  );
+  if (!binding?.dbSnapshotFileId && !binding?.metaSnapshotFileId) {
+    return;
+  }
+
+  const physicalPositions = new Map(
+    positions
+      .filter((item) => item.source === 'physical')
+      .map((item) => [normalizeTableLookupName(item.tableName), item.position]),
+  );
+  const metadataPositions = new Map(
+    positions
+      .filter((item) => item.source === 'metadata')
+      .map((item) => [normalizeTableLookupName(item.tableName), item.position]),
+  );
+  let hasChanges = false;
+
+  if (binding.dbSnapshotFileId && physicalPositions.size > 0) {
+    const dbSidecar = await filesystem
+      .readFile(binding.dbSnapshotFileId)
+      .then(parseDbSnapshotSidecarContent)
+      .catch(() => undefined);
+    if (dbSidecar) {
+      let hasDbPositionChange = false;
+      const physicalSnapshot: PhysicalDatabaseSnapshot = {
+        ...dbSidecar.snapshot,
+        tables: dbSidecar.snapshot.tables.map((table) => {
+          const position = physicalPositions.get(normalizeTableLookupName(table.tableName));
+          if (!position || (table.position.x === position.x && table.position.y === position.y)) {
+            return table;
+          }
+          hasDbPositionChange = true;
+          return {
+            ...table,
+            position: { ...position },
+          };
+        }),
+      };
+      if (hasDbPositionChange) {
+        hasChanges = true;
+        await filesystem.writeFile(binding.dbSnapshotFileId, {
+          ...dbSidecar,
+          snapshot: clonePhysicalDatabaseSnapshot(physicalSnapshot),
+        } as unknown as Record<string, unknown>);
+      }
+    }
+  }
+
+  if (binding.metaSnapshotFileId && metadataPositions.size > 0) {
+    const metaSidecar = await filesystem
+      .readFile(binding.metaSnapshotFileId)
+      .then(parseMetaSnapshotSidecarContent)
+      .catch(() => undefined);
+    if (metaSidecar) {
+      let hasMetaPositionChange = false;
+      const metadataSnapshot: MetadataDatabaseSnapshot = {
+        ...metaSidecar.snapshot,
+        tables: metaSidecar.snapshot.tables.map((table) => {
+          const position = metadataPositions.get(normalizeTableLookupName(table.tableName));
+          if (!position || (table.position.x === position.x && table.position.y === position.y)) {
+            return table;
+          }
+          hasMetaPositionChange = true;
+          return {
+            ...table,
+            position: { ...position },
+          };
+        }),
+      };
+      if (hasMetaPositionChange) {
+        hasChanges = true;
+        await filesystem.writeFile(binding.metaSnapshotFileId, {
+          ...metaSidecar,
+          snapshot: cloneMetadataDatabaseSnapshot(metadataSnapshot),
+        } as unknown as Record<string, unknown>);
+      }
+    }
+  }
+
+  if (!hasChanges) {
+    return;
+  }
+
+  const { document } = await ensureLocodeDatabaseResourceDraft(context, resource);
+  await readSchemaBundleFromSidecars(context, resource, document);
 }
 
 export async function readLocodeDatabaseTableData(

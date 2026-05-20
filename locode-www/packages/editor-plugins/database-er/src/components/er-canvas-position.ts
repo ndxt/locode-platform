@@ -1,12 +1,15 @@
 import type {
   DatabaseCompareResult,
   DatabaseERDocument,
+  DatabaseSchemaProjectionPositionPersistInput,
   InteractiveTableNode,
   TableNode as PersistedTableNode,
 } from '../types';
 
 type CanvasPositionNode = Pick<InteractiveTableNode, 'id' | 'position'>;
 type ProjectionPositionNode = Pick<InteractiveTableNode, 'data' | 'position'>;
+type ProjectionPositionPersistItem =
+  DatabaseSchemaProjectionPositionPersistInput['positions'][number];
 
 function isSamePosition(
   first: { x: number; y: number } | undefined,
@@ -51,19 +54,30 @@ export function syncCompareResultProjectionPositions(
   compareResult: DatabaseCompareResult,
   canvasNodes: readonly ProjectionPositionNode[],
 ): DatabaseCompareResult {
-  const projectionPositionByTableName = new Map(
-    canvasNodes
-      .filter((node) => node.data.isRemoteProjection)
-      .map((node) => [node.data.tableName, node.position]),
-  );
+  const metadataProjectionPositionByTableName = new Map<string, { x: number; y: number }>();
+  const physicalProjectionPositionByTableName = new Map<string, { x: number; y: number }>();
 
-  if (projectionPositionByTableName.size === 0) {
+  for (const node of canvasNodes) {
+    if (!node.data.isRemoteProjection) {
+      continue;
+    }
+    if (node.data.projectionSource === 'metadata') {
+      metadataProjectionPositionByTableName.set(node.data.tableName, node.position);
+    } else if (node.data.projectionSource === 'physical') {
+      physicalProjectionPositionByTableName.set(node.data.tableName, node.position);
+    }
+  }
+
+  if (
+    metadataProjectionPositionByTableName.size === 0 &&
+    physicalProjectionPositionByTableName.size === 0
+  ) {
     return compareResult;
   }
 
   let hasMetadataPositionChange = false;
   const metadataTables = compareResult.metadataSnapshot.tables.map((table) => {
-    const position = projectionPositionByTableName.get(table.tableName);
+    const position = metadataProjectionPositionByTableName.get(table.tableName);
     if (!position || isSamePosition(table.position, position)) {
       return table;
     }
@@ -77,7 +91,7 @@ export function syncCompareResultProjectionPositions(
 
   let hasPhysicalPositionChange = false;
   const physicalTables = compareResult.physicalDrift.tables.map((table) => {
-    const position = projectionPositionByTableName.get(table.tableName);
+    const position = physicalProjectionPositionByTableName.get(table.tableName);
     if (
       !position ||
       !table.physicalTable ||
@@ -115,4 +129,20 @@ export function syncCompareResultProjectionPositions(
         }
       : compareResult.physicalDrift,
   };
+}
+
+export function collectProjectionPositionPersistItems(
+  canvasNodes: readonly ProjectionPositionNode[],
+): ProjectionPositionPersistItem[] {
+  return canvasNodes
+    .filter(
+      (node) =>
+        node.data.isRemoteProjection &&
+        (node.data.projectionSource === 'metadata' || node.data.projectionSource === 'physical'),
+    )
+    .map((node) => ({
+      tableName: node.data.tableName,
+      source: node.data.projectionSource!,
+      position: { ...node.position },
+    }));
 }

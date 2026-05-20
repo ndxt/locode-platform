@@ -35,6 +35,7 @@ import {
   saveLocodeDraftLink,
   type LocodeDraftLink,
 } from './draft-link-store';
+import { isLocodeDatabaseSnapshotFileName } from './database-draft-bindings';
 
 interface LocodeSyncedVfsOptions {
   applicationId: string;
@@ -198,8 +199,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
 
   async listTree(projectId: string): Promise<FSNodeMetadata[]> {
     const nodes = await this.baseVfs.listTree(projectId);
+    const visibleNodes = nodes.filter(
+      (node) =>
+        node.type !== 'file' ||
+        node.fileType !== 'db' ||
+        !isLocodeDatabaseSnapshotFileName(node.name),
+    );
     return await Promise.all(
-      nodes.map((node) => decorateDbNodeDisplayName(projectId, this.baseVfs, node)),
+      visibleNodes.map((node) => decorateDbNodeDisplayName(projectId, this.baseVfs, node)),
     );
   }
 
@@ -241,15 +248,19 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   async writeFile(projectId: string, fileId: string, content: FileContent): Promise<void> {
     await this.baseVfs.writeFile(projectId, fileId, content);
     const node = await this.baseVfs.getNode(projectId, fileId);
-    if (!node || node.type !== 'file' || (node.fileType !== 'page' && node.fileType !== 'api' && node.fileType !== 'flow')) {
+    if (
+      !node ||
+      node.type !== 'file' ||
+      (node.fileType !== 'page' && node.fileType !== 'api' && node.fileType !== 'flow')
+    ) {
       return;
     }
     const existingLink = await loadLocodeDraftLink(projectId, fileId);
     const nextDigest = getDraftDigest(node, content);
     if (
-      existingLink?.syncStatus === 'synced'
-      && existingLink.lastSyncedDigest === nextDigest
-      && existingLink.lastPublishedDigest === nextDigest
+      existingLink?.syncStatus === 'synced' &&
+      existingLink.lastSyncedDigest === nextDigest &&
+      existingLink.lastPublishedDigest === nextDigest
     ) {
       return;
     }
@@ -297,7 +308,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const renamedNode = await this.baseVfs.rename(projectId, nodeId, newName);
     if (
       renamedNode.type !== 'file' ||
-      (renamedNode.fileType !== 'page' && renamedNode.fileType !== 'api' && renamedNode.fileType !== 'flow')
+      (renamedNode.fileType !== 'page' &&
+        renamedNode.fileType !== 'api' &&
+        renamedNode.fileType !== 'flow')
     ) {
       return renamedNode;
     }
@@ -456,7 +469,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       remoteId: nextRemoteId,
       syncStatus: 'synced',
       lastSyncedDigest: nextDigest,
-      ...(existingLink?.lastPublishedDigest ? { lastPublishedDigest: existingLink.lastPublishedDigest } : {}),
+      ...(existingLink?.lastPublishedDigest
+        ? { lastPublishedDigest: existingLink.lastPublishedDigest }
+        : {}),
       ...(existingLink?.createdAt ? { createdAt: existingLink.createdAt } : {}),
       updatedAt: now,
     };
@@ -525,7 +540,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       remoteId: nextRemoteId,
       syncStatus: 'synced',
       lastSyncedDigest: nextDigest,
-      ...(existingLink?.lastPublishedDigest ? { lastPublishedDigest: existingLink.lastPublishedDigest } : {}),
+      ...(existingLink?.lastPublishedDigest
+        ? { lastPublishedDigest: existingLink.lastPublishedDigest }
+        : {}),
       createdAt: existingLink?.createdAt ?? now,
       updatedAt: now,
     };
@@ -560,7 +577,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       moduleId: getLocodeFlowModuleId(this.options.applicationId),
       ...(topUnit ? { topUnit } : {}),
       ...(flowDocument ? { flowJsonDesc: flowDocumentToBackendFormat(flowDocument) } : {}),
-      ...(flowDocument ? stripUndefined(extractFlowAttrs(flowDocument) as Record<string, unknown>) : {}),
+      ...(flowDocument
+        ? stripUndefined(extractFlowAttrs(flowDocument) as Record<string, unknown>)
+        : {}),
       ...(existingLink?.syncStatus === 'synced'
         ? {}
         : {
@@ -582,7 +601,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       remoteId: nextRemoteId,
       syncStatus: 'synced',
       lastSyncedDigest: nextDigest,
-      ...(existingLink?.lastPublishedDigest ? { lastPublishedDigest: existingLink.lastPublishedDigest } : {}),
+      ...(existingLink?.lastPublishedDigest
+        ? { lastPublishedDigest: existingLink.lastPublishedDigest }
+        : {}),
       createdAt: existingLink?.createdAt ?? now,
       updatedAt: now,
     };

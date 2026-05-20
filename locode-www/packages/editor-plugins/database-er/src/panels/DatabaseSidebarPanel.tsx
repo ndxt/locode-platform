@@ -9,7 +9,6 @@ import {
 } from '@shenbi/editor-plugin-api';
 import { Database, Link2, Pencil, Plus, Trash2, Unplug } from 'lucide-react';
 import { compareDatabaseSchemas } from '../compare';
-import { syncDocumentWithSchemaBundle } from '../adapters';
 import {
   createEmptyDatabaseDocument,
   normalizeDatabaseDocument,
@@ -221,10 +220,8 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
       options?: {
         activate?: boolean;
       },
-      ) => {
-      const nextDocument = result.schemaBundle
-        ? syncDocumentWithSchemaBundle(result.document, result.schemaBundle)
-        : result.document;
+    ) => {
+      const nextDocument = result.document;
       setDocument(result.fileId, nextDocument);
       if (options?.activate ?? true) {
         setActiveDatabaseId(result.fileId);
@@ -574,7 +571,7 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
         const result = (await commandAccess.execute('locode.database.openResourceDraft', {
           resource,
           openTab: true,
-          ...(resource.draftFileId ? { includeSchemaBundle: false } : {}),
+          includeSchemaBundle: false,
         })) as DatabaseResourceDraftOpenResult | undefined;
 
         if (!result) {
@@ -690,27 +687,26 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
           return;
         }
 
-          if (editingResource.summary.draftFileId === activeDatabaseId) {
-            const refreshedDraft = (await commandAccess.execute('locode.database.openResourceDraft', {
-              resource: {
-                ...editingResource.summary,
-                ...updatedResource,
+        if (editingResource.summary.draftFileId === activeDatabaseId) {
+          const refreshedDraft = (await commandAccess.execute('locode.database.openResourceDraft', {
+            resource: {
+              ...editingResource.summary,
+              ...updatedResource,
             },
             openTab: false,
             refreshSchemaBundle: true,
           })) as DatabaseResourceDraftOpenResult | undefined;
 
-            if (refreshedDraft) {
-              applyResourceDraftResult(refreshedDraft);
-              void Promise.resolve(
-                commandAccess.execute('locode.database.enqueueDiffScan', {
-                  fileId: refreshedDraft.fileId,
-                  force: true,
-                }),
-              )
-                .catch(() => undefined);
-            }
+          if (refreshedDraft) {
+            applyResourceDraftResult(refreshedDraft);
+            void Promise.resolve(
+              commandAccess.execute('locode.database.enqueueDiffScan', {
+                fileId: refreshedDraft.fileId,
+                force: true,
+              }),
+            ).catch(() => undefined);
           }
+        }
 
         setEditingResource(null);
         await loadLocodeResources();

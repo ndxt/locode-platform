@@ -30,31 +30,102 @@ describe('database compare helpers', () => {
     const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
     const displayNodes = buildDisplayNodes(document, compareResult);
 
-    expect(displayNodes.some((node) => (
-      node.data.tableName === 'LOCATION'
-      && node.data.schemaStatus === 'metadata_only'
-      && node.data.displayStatus === 'out_of_sync'
-    ))).toBe(true);
-    expect(displayNodes.some((node) => (
-      node.data.tableName === 'ARCHIVE_LOG'
-      && node.data.schemaStatus === 'metadata_only'
-      && node.data.displayStatus === 'out_of_sync'
-    ))).toBe(true);
+    expect(
+      displayNodes.some(
+        (node) =>
+          node.data.tableName === 'LOCATION' &&
+          node.data.schemaStatus === 'metadata_only' &&
+          node.data.displayStatus === 'out_of_sync',
+      ),
+    ).toBe(true);
+    expect(
+      displayNodes.some(
+        (node) =>
+          node.data.tableName === 'ARCHIVE_LOG' &&
+          node.data.schemaStatus === 'metadata_only' &&
+          node.data.displayStatus === 'out_of_sync',
+      ),
+    ).toBe(true);
   });
 
-  it('places remote only projection next to nodes in the same group', () => {
+  it('uses cached snapshot positions for remote only projections', () => {
     const document = createEmptyDatabaseDocument('demo');
     const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
     const displayNodes = buildDisplayNodes(document, compareResult);
     const remoteLocation = displayNodes.find((node) => node.data.tableName === 'LOCATION');
-    const tradeNodes = document.nodes.filter((node) => node.data.groupId === 'group-trade');
-    const maxTradeX = Math.max(...tradeNodes.map((node) => node.position.x));
-    const maxTradeY = Math.max(...tradeNodes.map((node) => node.position.y));
 
     expect(remoteLocation).toBeDefined();
     expect(remoteLocation?.position).toEqual({
-      x: maxTradeX + 360,
-      y: maxTradeY,
+      x: 1120,
+      y: 520,
+    });
+  });
+
+  it('projects cached metadata and physical tables that are not yet in the graph', () => {
+    const document = createBlankDatabaseDocument('demo');
+    const metadataSnapshot = {
+      id: 'metadata',
+      name: 'metadata',
+      tables: [
+        {
+          id: 'metadata-users',
+          tableName: 'USERS',
+          position: { x: 80, y: 120 },
+          columns: [{ name: 'ID', type: 'BIGINT', isPrimaryKey: true }],
+        },
+        {
+          id: 'metadata-customer',
+          tableName: 'CUSTOMER',
+          position: { x: 320, y: 120 },
+          columns: [{ name: 'NAME', type: 'VARCHAR(64)' }],
+        },
+      ],
+    };
+    const physicalSnapshot = {
+      id: 'physical',
+      name: 'physical',
+      tables: [
+        {
+          id: 'physical-users',
+          tableName: 'USERS',
+          position: { x: 180, y: 220 },
+          columns: [{ name: 'ID', type: 'BIGINT', isPrimaryKey: true }],
+        },
+        {
+          id: 'physical-customer',
+          tableName: 'CUSTOMER',
+          position: { x: 420, y: 220 },
+          columns: [{ name: 'NAME', type: 'VARCHAR(128)' }],
+        },
+        {
+          id: 'physical-log',
+          tableName: 'AI_LOG',
+          position: { x: 640, y: 220 },
+          columns: [{ name: 'ID', type: 'BIGINT' }],
+        },
+      ],
+    };
+    const physicalDrift = computePhysicalDrift(metadataSnapshot, physicalSnapshot);
+    const compareResult = compareDatabaseSchemas(document, metadataSnapshot, {
+      physicalDrift,
+      scannedAt: '2026-05-20T00:00:00.000Z',
+    });
+    const displayNodes = buildDisplayNodes(document, compareResult);
+
+    expect(displayNodes.find((node) => node.data.tableName === 'USERS')?.data).toMatchObject({
+      schemaStatus: 'synced',
+      projectionSource: 'physical',
+      isRemoteProjection: true,
+    });
+    expect(displayNodes.find((node) => node.data.tableName === 'CUSTOMER')?.data).toMatchObject({
+      schemaStatus: 'different',
+      projectionSource: 'physical',
+      isRemoteProjection: true,
+    });
+    expect(displayNodes.find((node) => node.data.tableName === 'AI_LOG')?.data).toMatchObject({
+      schemaStatus: 'physical_only',
+      projectionSource: 'physical',
+      isRemoteProjection: true,
     });
   });
 
@@ -79,7 +150,9 @@ describe('database compare helpers', () => {
     const archiveLog = displayNodes.find((node) => node.data.tableName === 'ARCHIVE_LOG');
 
     const orderStatus = salesOrder?.data.columns.find((column) => column.name === 'ORDER_STATUS');
-    const paymentChannel = salesOrder?.data.columns.find((column) => column.name === 'PAYMENT_CHANNEL');
+    const paymentChannel = salesOrder?.data.columns.find(
+      (column) => column.name === 'PAYMENT_CHANNEL',
+    );
     const phoneExt = employee?.data.columns.find((column) => column.name === 'PHONE_EXT');
     const legacyEmpNo = employee?.data.columns.find((column) => column.name === 'LEGACY_EMP_NO');
 
@@ -94,7 +167,9 @@ describe('database compare helpers', () => {
     expect(phoneExt?.isProjected).toBe(true);
     expect(legacyEmpNo?.displayStatus).toBe('out_of_sync');
     expect(archiveLog?.data.displayStatus).toBe('out_of_sync');
-    expect(archiveLog?.data.columns.every((column) => column.displayStatus === 'out_of_sync')).toBe(true);
+    expect(archiveLog?.data.columns.every((column) => column.displayStatus === 'out_of_sync')).toBe(
+      true,
+    );
   });
 
   it('keeps display-only status fields out of the source document', () => {
@@ -104,7 +179,11 @@ describe('database compare helpers', () => {
     void buildDisplayNodes(document, compareResult);
 
     expect(document.nodes.every((node) => !('displayStatus' in node.data))).toBe(true);
-    expect(document.nodes.every((node) => node.data.columns.every((column) => !('displayStatus' in column)))).toBe(true);
+    expect(
+      document.nodes.every((node) =>
+        node.data.columns.every((column) => !('displayStatus' in column)),
+      ),
+    ).toBe(true);
   });
 
   it('hydrates table and column display labels/comments without writing them back to the document', () => {
@@ -205,19 +284,27 @@ describe('database compare helpers', () => {
 
     expect(employee?.data.columns.some((column) => column.name === 'PHONE_EXT')).toBe(true);
     expect(employee?.data.columns.some((column) => column.name === 'EMAIL')).toBe(true);
-    expect(employee?.data.columns.find((column) => column.name === 'EMPLOYEE_NAME')?.type).toBe('VARCHAR(120)');
+    expect(employee?.data.columns.find((column) => column.name === 'EMPLOYEE_NAME')?.type).toBe(
+      'VARCHAR(120)',
+    );
   });
 
   it('push writes local-only and different changes into remote snapshot', () => {
     const document = createEmptyDatabaseDocument('demo');
     const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
-    const pushedSnapshot = applyPushToRemoteSnapshot(document, compareResult.metadataSnapshot, compareResult);
+    const pushedSnapshot = applyPushToRemoteSnapshot(
+      document,
+      compareResult.metadataSnapshot,
+      compareResult,
+    );
     const orderItem = pushedSnapshot.tables.find((table) => table.tableName === 'ORDER_ITEM');
     const salesOrder = pushedSnapshot.tables.find((table) => table.tableName === 'SALES_ORDER');
 
     expect(orderItem).toBeDefined();
     expect(salesOrder?.columns.some((column) => column.name === 'SALES_ID')).toBe(true);
-    expect(salesOrder?.columns.find((column) => column.name === 'ORDER_AMOUNT')?.type).toBe('DECIMAL(10,2)');
+    expect(salesOrder?.columns.find((column) => column.name === 'ORDER_AMOUNT')?.type).toBe(
+      'DECIMAL(10,2)',
+    );
   });
 
   it('keeps the test mysql mock remote snapshot empty for a blank baseline', () => {
@@ -287,7 +374,9 @@ describe('database compare helpers', () => {
     expect(drift.driftedColumnCount).toBe(2);
     expect(drift.tables[0]?.tableName).toBe('AI_LOGS');
     expect(drift.tables[0]?.status).toBe('different');
-    expect(drift.tables[0]?.columns.map((column) => `${column.columnName}:${column.status}`)).toEqual([
+    expect(
+      drift.tables[0]?.columns.map((column) => `${column.columnName}:${column.status}`),
+    ).toEqual([
       'ID:matched',
       'LOG_TYPE:metadata_missing_in_physical',
       'physical_only_column:physical_only',

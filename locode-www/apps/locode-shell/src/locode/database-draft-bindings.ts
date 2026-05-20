@@ -11,6 +11,8 @@ const INTERNAL_DRAFT_FILE_PREFIX = '__db_resource__';
 export interface LocodeDatabaseDraftBinding extends DatabaseResourceSummary {
   applicationId: string;
   fileId: string;
+  dbSnapshotFileId?: string;
+  metaSnapshotFileId?: string;
   updatedAt: string;
 }
 
@@ -32,9 +34,7 @@ function normalizeBinding(
 
   const record = value as Record<string, unknown>;
   const fileId =
-    typeof record.fileId === 'string' && record.fileId.trim()
-      ? record.fileId.trim()
-      : undefined;
+    typeof record.fileId === 'string' && record.fileId.trim() ? record.fileId.trim() : undefined;
   const serviceId =
     typeof record.serviceId === 'string' && record.serviceId.trim()
       ? record.serviceId.trim()
@@ -51,11 +51,15 @@ function normalizeBinding(
   return {
     applicationId,
     fileId,
+    ...(typeof record.dbSnapshotFileId === 'string' && record.dbSnapshotFileId.trim()
+      ? { dbSnapshotFileId: record.dbSnapshotFileId.trim() }
+      : {}),
+    ...(typeof record.metaSnapshotFileId === 'string' && record.metaSnapshotFileId.trim()
+      ? { metaSnapshotFileId: record.metaSnapshotFileId.trim() }
+      : {}),
     serviceId,
     serviceName,
-    ...(typeof record.dbtype === 'string'
-      ? { dbtype: record.dbtype as BackendDatabaseType }
-      : {}),
+    ...(typeof record.dbtype === 'string' ? { dbtype: record.dbtype as BackendDatabaseType } : {}),
     ...(typeof record.serviceUrl === 'string' ? { serviceUrl: record.serviceUrl } : {}),
     ...(typeof record.serviceDesc === 'string' ? { serviceDesc: record.serviceDesc } : {}),
     ...(typeof record.asDefault === 'string' ? { asDefault: record.asDefault } : {}),
@@ -68,6 +72,21 @@ function normalizeBinding(
 
 export function getLocodeDatabaseDraftFileName(serviceId: string): string {
   return `${INTERNAL_DRAFT_FILE_PREFIX}${sanitizeFileToken(serviceId)}`;
+}
+
+export function getLocodeDatabaseDbSnapshotFileName(serviceId: string): string {
+  return `${getLocodeDatabaseDraftFileName(serviceId)}__db`;
+}
+
+export function getLocodeDatabaseMetaSnapshotFileName(serviceId: string): string {
+  return `${getLocodeDatabaseDraftFileName(serviceId)}__meta`;
+}
+
+export function isLocodeDatabaseSnapshotFileName(name: string): boolean {
+  return (
+    name.startsWith(INTERNAL_DRAFT_FILE_PREFIX) &&
+    (name.endsWith('__db') || name.endsWith('__meta'))
+  );
 }
 
 export async function listLocodeDatabaseDraftBindings(

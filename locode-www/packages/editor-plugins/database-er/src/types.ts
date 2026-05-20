@@ -436,7 +436,7 @@ export interface DatabaseResourceDraftOpenResult {
   fileId: string;
   document: DatabaseERDocument;
   schemaBundle?: DatabaseSchemaBundle;
-  schemaBundleSource?: 'cached' | 'shallow';
+  schemaBundleSource?: 'cached' | 'shallow' | 'sidecar';
   scanError?: string;
 }
 
@@ -451,6 +451,14 @@ export interface DatabaseResourceDraftOpenInput {
 export interface DatabaseSchemaBundleReadInput {
   resource?: DatabaseResourceSummary;
   fileId?: string;
+}
+
+export interface DatabaseSchemaProjectionPositionPersistInput extends DatabaseSchemaBundleReadInput {
+  positions: Array<{
+    tableName: string;
+    source: 'metadata' | 'physical';
+    position: { x: number; y: number };
+  }>;
 }
 
 export interface DatabaseTableDataReadInput {

@@ -1,7 +1,4 @@
-import {
-  cloneDraftDatabaseSnapshot,
-  cloneMetadataDatabaseSnapshot,
-} from './adapters';
+import { cloneDraftDatabaseSnapshot, cloneMetadataDatabaseSnapshot } from './adapters';
 import { rehydrateMockDatabaseDocument } from './mock-data';
 import type {
   ColumnCompareState,
@@ -136,14 +133,17 @@ function toDisplayColumn(
     syncState?: ColumnDef['syncState'];
   },
 ): DisplayColumn {
-  const fieldLabelName = 'fieldLabelName' in column && typeof column.fieldLabelName === 'string'
-    ? column.fieldLabelName
-    : undefined;
-  const explicitColumnComment = 'columnComment' in column && typeof column.columnComment === 'string'
-    ? column.columnComment
-    : undefined;
-  const columnComment = explicitColumnComment
-    ?? (column.comment && column.comment !== fieldLabelName ? column.comment : undefined);
+  const fieldLabelName =
+    'fieldLabelName' in column && typeof column.fieldLabelName === 'string'
+      ? column.fieldLabelName
+      : undefined;
+  const explicitColumnComment =
+    'columnComment' in column && typeof column.columnComment === 'string'
+      ? column.columnComment
+      : undefined;
+  const columnComment =
+    explicitColumnComment ??
+    (column.comment && column.comment !== fieldLabelName ? column.comment : undefined);
 
   return {
     name: column.name,
@@ -197,7 +197,9 @@ function findColumn<T extends { name: string }>(columns: T[], columnName: string
 }
 
 function getTableLookupKey(table: { id: string; tableName: string }) {
-  return table.id.trim().length > 0 ? `id:${table.id}` : `name:${normalizeLookupName(table.tableName)}`;
+  return table.id.trim().length > 0
+    ? `id:${table.id}`
+    : `name:${normalizeLookupName(table.tableName)}`;
 }
 
 function createDraftSnapshotFromDocument(document: DatabaseERDocument): DraftDatabaseSnapshot {
@@ -215,24 +217,23 @@ function createDraftSnapshotFromDocument(document: DatabaseERDocument): DraftDat
   };
 }
 
-function hasDeleteIntent(
-  actions: DeleteIntentAction[],
-  tableName: string,
-  columnName?: string,
-) {
-  if (columnName && actions.some((action) => (
-    action.action === 'delete'
-    && action.kind === 'table'
-    && action.tableName === tableName
-  ))) {
+function hasDeleteIntent(actions: DeleteIntentAction[], tableName: string, columnName?: string) {
+  if (
+    columnName &&
+    actions.some(
+      (action) =>
+        action.action === 'delete' && action.kind === 'table' && action.tableName === tableName,
+    )
+  ) {
     return true;
   }
-  return actions.some((action) => (
-    action.action === 'delete'
-    && action.tableName === tableName
-    && action.kind === (columnName ? 'column' : 'table')
-    && (columnName ? action.columnName === columnName : true)
-  ));
+  return actions.some(
+    (action) =>
+      action.action === 'delete' &&
+      action.tableName === tableName &&
+      action.kind === (columnName ? 'column' : 'table') &&
+      (columnName ? action.columnName === columnName : true),
+  );
 }
 
 function resolveDisplayStatus(
@@ -282,14 +283,16 @@ function areColumnsEquivalent(
   localColumn: DraftColumnSnapshot | PhysicalColumnSnapshot,
   remoteColumn: MetadataColumnSnapshot,
 ) {
-  return normalizeLookupName(localColumn.name) === normalizeLookupName(remoteColumn.name)
-    && normalizeComparableType(localColumn.type) === normalizeComparableType(remoteColumn.type)
-    && Boolean(localColumn.isPrimaryKey) === Boolean(remoteColumn.isPrimaryKey)
-    && Boolean(localColumn.isForeignKey) === Boolean(remoteColumn.isForeignKey)
-    && Boolean(localColumn.notNull) === Boolean(remoteColumn.notNull)
-    && Boolean(localColumn.autoIncrement) === Boolean(remoteColumn.autoIncrement)
-    && (localColumn.defaultValue ?? '') === (remoteColumn.defaultValue ?? '')
-    && (localColumn.comment ?? '') === (remoteColumn.comment ?? '');
+  return (
+    normalizeLookupName(localColumn.name) === normalizeLookupName(remoteColumn.name) &&
+    normalizeComparableType(localColumn.type) === normalizeComparableType(remoteColumn.type) &&
+    Boolean(localColumn.isPrimaryKey) === Boolean(remoteColumn.isPrimaryKey) &&
+    Boolean(localColumn.isForeignKey) === Boolean(remoteColumn.isForeignKey) &&
+    Boolean(localColumn.notNull) === Boolean(remoteColumn.notNull) &&
+    Boolean(localColumn.autoIncrement) === Boolean(remoteColumn.autoIncrement) &&
+    (localColumn.defaultValue ?? '') === (remoteColumn.defaultValue ?? '') &&
+    (localColumn.comment ?? '') === (remoteColumn.comment ?? '')
+  );
 }
 
 function getDraftMetadataColumnDifferenceKeys(
@@ -383,9 +386,7 @@ function logPublishedDraftMetadataDifferences(
     }
     publishedDiffDebugCache.set(cacheKey, signature);
 
-    console.groupCollapsed(
-      `[database-er] 已发布表仍有差异: ${table.tableName}`,
-    );
+    console.groupCollapsed(`[database-er] 已发布表仍有差异: ${table.tableName}`);
     console.log(payload);
     console.groupEnd();
   }
@@ -395,14 +396,16 @@ function areMetadataAndPhysicalColumnsEquivalent(
   metadataColumn: MetadataColumnSnapshot,
   physicalColumn: PhysicalColumnSnapshot,
 ) {
-  return normalizeLookupName(metadataColumn.name) === normalizeLookupName(physicalColumn.name)
-    && normalizeComparableType(metadataColumn.type) === normalizeComparableType(physicalColumn.type)
-    && Boolean(metadataColumn.isPrimaryKey) === Boolean(physicalColumn.isPrimaryKey)
-    && Boolean(metadataColumn.isForeignKey) === Boolean(physicalColumn.isForeignKey)
-    && Boolean(metadataColumn.notNull) === Boolean(physicalColumn.notNull)
-    && Boolean(metadataColumn.autoIncrement) === Boolean(physicalColumn.autoIncrement)
-    && (metadataColumn.defaultValue ?? '') === (physicalColumn.defaultValue ?? '')
-    && (metadataColumn.comment ?? '') === (physicalColumn.comment ?? '');
+  return (
+    normalizeLookupName(metadataColumn.name) === normalizeLookupName(physicalColumn.name) &&
+    normalizeComparableType(metadataColumn.type) === normalizeComparableType(physicalColumn.type) &&
+    Boolean(metadataColumn.isPrimaryKey) === Boolean(physicalColumn.isPrimaryKey) &&
+    Boolean(metadataColumn.isForeignKey) === Boolean(physicalColumn.isForeignKey) &&
+    Boolean(metadataColumn.notNull) === Boolean(physicalColumn.notNull) &&
+    Boolean(metadataColumn.autoIncrement) === Boolean(physicalColumn.autoIncrement) &&
+    (metadataColumn.defaultValue ?? '') === (physicalColumn.defaultValue ?? '') &&
+    (metadataColumn.comment ?? '') === (physicalColumn.comment ?? '')
+  );
 }
 
 function compareColumns(
@@ -445,7 +448,12 @@ function compareColumns(
         status: 'physical_only',
         source: 'physical',
         localColumn,
-        displayStatus: resolveDisplayStatus('physical_only', deleteIntentActions, tableName, columnName),
+        displayStatus: resolveDisplayStatus(
+          'physical_only',
+          deleteIntentActions,
+          tableName,
+          columnName,
+        ),
       };
     }
     return {
@@ -454,7 +462,12 @@ function compareColumns(
       status: 'metadata_only',
       source: 'metadata',
       remoteColumn: remoteColumn!,
-      displayStatus: resolveDisplayStatus('metadata_only', deleteIntentActions, tableName, columnName),
+      displayStatus: resolveDisplayStatus(
+        'metadata_only',
+        deleteIntentActions,
+        tableName,
+        columnName,
+      ),
     };
   });
 }
@@ -481,8 +494,11 @@ function compareTable(
       ...(localNodeId ? { localNodeId } : {}),
       draftTableId: localTable.id,
       metadataTableId: metadataTable.id,
-      ...(('groupId' in localTable ? localTable.groupId : undefined) ?? metadataTable.groupId
-        ? { groupId: ('groupId' in localTable ? localTable.groupId : undefined) ?? metadataTable.groupId }
+      ...((('groupId' in localTable ? localTable.groupId : undefined) ?? metadataTable.groupId)
+        ? {
+            groupId:
+              ('groupId' in localTable ? localTable.groupId : undefined) ?? metadataTable.groupId,
+          }
         : {}),
       columns,
       ...('publishStatus' in localTable && localTable.publishStatus
@@ -494,7 +510,11 @@ function compareTable(
     return {
       tableName: localTable.tableName,
       status: 'physical_only',
-      displayStatus: resolveDisplayStatus('physical_only', deleteIntentActions, localTable.tableName),
+      displayStatus: resolveDisplayStatus(
+        'physical_only',
+        deleteIntentActions,
+        localTable.tableName,
+      ),
       source: 'physical',
       ...(localNodeId ? { localNodeId } : {}),
       draftTableId: localTable.id,
@@ -508,7 +528,12 @@ function compareTable(
         status: 'physical_only',
         source: 'physical',
         localColumn: column,
-        displayStatus: resolveDisplayStatus('physical_only', deleteIntentActions, localTable.tableName, column.name),
+        displayStatus: resolveDisplayStatus(
+          'physical_only',
+          deleteIntentActions,
+          localTable.tableName,
+          column.name,
+        ),
       })),
     };
   }
@@ -526,7 +551,12 @@ function compareTable(
       status: 'metadata_only',
       source: 'metadata',
       remoteColumn: column,
-      displayStatus: resolveDisplayStatus('metadata_only', deleteIntentActions, remoteTableName, column.name),
+      displayStatus: resolveDisplayStatus(
+        'metadata_only',
+        deleteIntentActions,
+        remoteTableName,
+        column.name,
+      ),
     })),
   };
 }
@@ -539,7 +569,13 @@ function createRemoteOnlyTables(): RemoteTableSnapshot[] {
       groupId: 'group-trade',
       position: { x: 1120, y: 520 },
       columns: [
-        { name: 'LOCATION_ID', type: 'INT', isPrimaryKey: true, notNull: true, comment: '地区主键' },
+        {
+          name: 'LOCATION_ID',
+          type: 'INT',
+          isPrimaryKey: true,
+          notNull: true,
+          comment: '地区主键',
+        },
         { name: 'LOCATION_NAME', type: 'VARCHAR(120)', notNull: true, comment: '地区名称' },
         { name: 'COUNTRY_CODE', type: 'VARCHAR(8)', comment: '国家编码' },
       ],
@@ -550,34 +586,18 @@ function createRemoteOnlyTables(): RemoteTableSnapshot[] {
       groupId: 'group-trade',
       position: { x: 1120, y: 700 },
       columns: [
-        { name: 'ARCHIVE_LOG_ID', type: 'INT', isPrimaryKey: true, notNull: true, comment: '归档日志主键' },
+        {
+          name: 'ARCHIVE_LOG_ID',
+          type: 'INT',
+          isPrimaryKey: true,
+          notNull: true,
+          comment: '归档日志主键',
+        },
         { name: 'ORDER_ID', type: 'INT', isForeignKey: true, comment: '关联订单' },
         { name: 'ARCHIVED_AT', type: 'DATETIME', notNull: true, comment: '归档时间' },
       ],
     },
   ];
-}
-
-function resolveRemoteProjectionPosition(
-  document: DatabaseERDocument,
-  remoteTable: RemoteTableSnapshot,
-  placementIndex: number,
-): { x: number; y: number } {
-  const siblingNodes = document.nodes.filter((node) => (
-    node.data.groupId === remoteTable.groupId
-  ));
-
-  if (siblingNodes.length === 0) {
-    return { ...remoteTable.position };
-  }
-
-  const maxX = Math.max(...siblingNodes.map((node) => node.position.x));
-  const maxY = Math.max(...siblingNodes.map((node) => node.position.y));
-
-  return {
-    x: maxX + 360,
-    y: maxY + placementIndex * 170,
-  };
 }
 
 function buildMockRemoteTable(tableName: string, node: TableNode): RemoteTableSnapshot | undefined {
@@ -588,7 +608,13 @@ function buildMockRemoteTable(tableName: string, node: TableNode): RemoteTableSn
     return {
       ...toMetadataTable(node),
       columns: [
-        { name: 'EMPLOYEE_ID', type: 'INT', isPrimaryKey: true, notNull: true, comment: '员工主键' },
+        {
+          name: 'EMPLOYEE_ID',
+          type: 'INT',
+          isPrimaryKey: true,
+          notNull: true,
+          comment: '员工主键',
+        },
         { name: 'EMPLOYEE_NAME', type: 'VARCHAR(120)', notNull: true, comment: '员工姓名（远端）' },
         { name: 'JOB_ID', type: 'INT', isForeignKey: true, comment: '关联岗位' },
         { name: 'DEPARTMENT_ID', type: 'INT', isForeignKey: true, comment: '所属部门' },
@@ -638,44 +664,50 @@ function resolveDisplayLabel(
 }
 
 function resolveColumnDisplayComment(
-  column: {
-    comment?: string;
-    fieldLabelName?: string;
-    columnComment?: string;
-  } | undefined,
+  column:
+    | {
+        comment?: string;
+        fieldLabelName?: string;
+        columnComment?: string;
+      }
+    | undefined,
 ): string | undefined {
   if (!column) {
     return undefined;
   }
-  return sanitizeDisplayText(column.columnComment)
-    ?? (() => {
+  return (
+    sanitizeDisplayText(column.columnComment) ??
+    (() => {
       const comment = sanitizeDisplayText(column.comment);
       const fieldLabelName = sanitizeDisplayText(column.fieldLabelName);
       if (!comment || comment === fieldLabelName) {
         return undefined;
       }
       return comment;
-    })();
+    })()
+  );
 }
 
 function findDraftTableSnapshot(
   snapshot: DraftDatabaseSnapshot,
   tableState: TableCompareState,
 ): DraftTableSnapshot | undefined {
-  return snapshot.tables.find((table) => (
-    (tableState.draftTableId && table.id === tableState.draftTableId)
-    || normalizeLookupName(table.tableName) === normalizeLookupName(tableState.tableName)
-  ));
+  return snapshot.tables.find(
+    (table) =>
+      (tableState.draftTableId && table.id === tableState.draftTableId) ||
+      normalizeLookupName(table.tableName) === normalizeLookupName(tableState.tableName),
+  );
 }
 
 function findMetadataTableSnapshot(
   snapshot: MetadataDatabaseSnapshot,
   tableState: TableCompareState,
 ): MetadataTableSnapshot | undefined {
-  return snapshot.tables.find((table) => (
-    (tableState.metadataTableId && table.id === tableState.metadataTableId)
-    || normalizeLookupName(table.tableName) === normalizeLookupName(tableState.tableName)
-  ));
+  return snapshot.tables.find(
+    (table) =>
+      (tableState.metadataTableId && table.id === tableState.metadataTableId) ||
+      normalizeLookupName(table.tableName) === normalizeLookupName(tableState.tableName),
+  );
 }
 
 function buildSyncedDisplayNode(
@@ -694,11 +726,13 @@ function buildSyncedDisplayNode(
       schemaStatus: 'synced',
       displayStatus: 'synced',
       statusOrigin: 'both',
-      columns: node.data.columns.map((column) => toDisplayColumn(column, {
-        schemaStatus: 'synced',
-        displayStatus: 'synced',
-        syncState: column.syncState,
-      })),
+      columns: node.data.columns.map((column) =>
+        toDisplayColumn(column, {
+          schemaStatus: 'synced',
+          displayStatus: 'synced',
+          syncState: column.syncState,
+        }),
+      ),
     },
   };
 }
@@ -722,12 +756,14 @@ export function isCurrentMockRemoteSnapshot(
 }
 
 export function createMockRemoteSnapshot(document: DatabaseERDocument): RemoteDatabaseSnapshot {
-  const mockBaseline = document.mockResourceKey ? rehydrateMockDatabaseDocument(document) : undefined;
+  const mockBaseline = document.mockResourceKey
+    ? rehydrateMockDatabaseDocument(document)
+    : undefined;
   if (
-    mockBaseline?.mockResourceKey === 'production-mysql'
-    && mockBaseline.nodes.length === 0
-    && mockBaseline.edges.length === 0
-    && mockBaseline.groups.length === 0
+    mockBaseline?.mockResourceKey === 'production-mysql' &&
+    mockBaseline.nodes.length === 0 &&
+    mockBaseline.edges.length === 0 &&
+    mockBaseline.groups.length === 0
   ) {
     return {
       id: getCurrentMockRemoteSnapshotId(document),
@@ -747,7 +783,7 @@ export function createMockRemoteSnapshot(document: DatabaseERDocument): RemoteDa
     id: getCurrentMockRemoteSnapshotId(document),
     name: `${document.name}-remote`,
     ...(document.databaseType ? { databaseType: document.databaseType } : {}),
-      tables: remoteTables.map(cloneMetadataTable),
+    tables: remoteTables.map(cloneMetadataTable),
   };
 }
 
@@ -863,7 +899,8 @@ export function computePhysicalDrift(
   return {
     tables,
     matchedCount: tables.filter((table) => table.status === 'matched').length,
-    metadataMissingCount: tables.filter((table) => table.status === 'metadata_missing_in_physical').length,
+    metadataMissingCount: tables.filter((table) => table.status === 'metadata_missing_in_physical')
+      .length,
     physicalOnlyCount: tables.filter((table) => table.status === 'physical_only').length,
     driftedTableCount: tables.filter((table) => table.status !== 'matched').length,
     driftedColumnCount: tables.reduce((sum, table) => sum + table.columnDriftCount, 0),
@@ -912,9 +949,9 @@ function buildPullPreview(compareTables: TableCompareState[]): string[] {
   return lines;
 }
 
-function createPhysicalSnapshotFromDraft(
-  draftSnapshot: DraftDatabaseSnapshot,
-): { tables: PhysicalTableSnapshot[] } {
+function createPhysicalSnapshotFromDraft(draftSnapshot: DraftDatabaseSnapshot): {
+  tables: PhysicalTableSnapshot[];
+} {
   return {
     tables: draftSnapshot.tables.map((table) => ({
       id: table.id,
@@ -979,7 +1016,9 @@ function buildTableCompareStateFromPhysicalDrift(
         status: columnStatus,
         source: columnSource,
         ...(column.physicalColumn ? { localColumn: cloneDraftColumn(column.physicalColumn) } : {}),
-        ...(column.metadataColumn ? { remoteColumn: cloneMetadataColumn(column.metadataColumn) } : {}),
+        ...(column.metadataColumn
+          ? { remoteColumn: cloneMetadataColumn(column.metadataColumn) }
+          : {}),
         displayStatus: resolveDisplayStatus(
           columnStatus,
           deleteIntentActions,
@@ -1007,15 +1046,16 @@ export function compareDatabaseSchemas(
   },
 ): DatabaseCompareResult {
   const deleteIntentActions = (
-    options?.deleteIntentActions
-    ?? (isCurrentMockRemoteSnapshot(document, metadataSnapshot) ? MOCK_DELETE_INTENT_ACTIONS : [])
+    options?.deleteIntentActions ??
+    (isCurrentMockRemoteSnapshot(document, metadataSnapshot) ? MOCK_DELETE_INTENT_ACTIONS : [])
   ).map((action) => ({ ...action }));
   const draftSnapshot = options?.draftSnapshot
     ? cloneDraftDatabaseSnapshot(options.draftSnapshot)
     : createDraftSnapshotFromDocument(document);
   const nextMetadataSnapshot = cloneMetadataDatabaseSnapshot(metadataSnapshot);
-  const physicalDrift = options?.physicalDrift
-    ?? computePhysicalDrift(nextMetadataSnapshot, createPhysicalSnapshotFromDraft(draftSnapshot));
+  const physicalDrift =
+    options?.physicalDrift ??
+    computePhysicalDrift(nextMetadataSnapshot, createPhysicalSnapshotFromDraft(draftSnapshot));
   const localNodeByName = new Map(
     document.nodes.map((node) => [normalizeLookupName(node.data.tableName), node]),
   );
@@ -1028,7 +1068,8 @@ export function compareDatabaseSchemas(
       localNodeByName.get(normalizeLookupName(table.tableName))?.id,
       draftByName.get(normalizeLookupName(table.tableName)),
       deleteIntentActions,
-    ));
+    ),
+  );
 
   logPublishedDraftMetadataDifferences(document, tables, options?.debugDifferences);
 
@@ -1071,8 +1112,9 @@ export function buildDisplayNodes(
       metadataTable?.tableLabelName,
       draftTable?.tableLabelName,
     );
-    const tableComment = sanitizeDisplayText(metadataTable?.tableComment)
-      ?? sanitizeDisplayText(draftTable?.tableComment);
+    const tableComment =
+      sanitizeDisplayText(metadataTable?.tableComment) ??
+      sanitizeDisplayText(draftTable?.tableComment);
 
     const localColumnMap = new Map(
       node.data.columns.map((column) => [normalizeLookupName(column.name), column]),
@@ -1094,21 +1136,27 @@ export function buildDisplayNodes(
         localColumn?.fieldLabelName,
         remoteColumn?.fieldLabelName,
       );
-      const columnComment = resolveColumnDisplayComment(localColumn)
-        ?? resolveColumnDisplayComment(remoteColumn)
-        ?? resolveColumnDisplayComment(persistedLocalColumn);
+      const columnComment =
+        resolveColumnDisplayComment(localColumn) ??
+        resolveColumnDisplayComment(remoteColumn) ??
+        resolveColumnDisplayComment(persistedLocalColumn);
 
       displayColumns.push(
-        toDisplayColumn({
-          ...baseColumn,
-          ...(fieldLabelName ? { fieldLabelName } : {}),
-          ...(columnComment ? { columnComment } : {}),
-        }, {
-          schemaStatus: columnState.status,
-          displayStatus: columnState.displayStatus,
-          ...(persistedLocalColumn?.syncState ? { syncState: persistedLocalColumn.syncState } : {}),
-          ...(localColumn || persistedLocalColumn ? {} : { isProjected: true }),
-        }),
+        toDisplayColumn(
+          {
+            ...baseColumn,
+            ...(fieldLabelName ? { fieldLabelName } : {}),
+            ...(columnComment ? { columnComment } : {}),
+          },
+          {
+            schemaStatus: columnState.status,
+            displayStatus: columnState.displayStatus,
+            ...(persistedLocalColumn?.syncState
+              ? { syncState: persistedLocalColumn.syncState }
+              : {}),
+            ...(localColumn || persistedLocalColumn ? {} : { isProjected: true }),
+          },
+        ),
       );
     }
 
@@ -1123,106 +1171,89 @@ export function buildDisplayNodes(
         statusOrigin: tableState.source,
         ...(tableState.publishStatus ? { publishStatus: tableState.publishStatus } : {}),
         ...(tableState.hasDraftTable ? { hasDraftTable: true } : {}),
-        ...(tableState.physicalDriftStatus ? { physicalDriftStatus: tableState.physicalDriftStatus } : {}),
-        columns: displayColumns.length > 0
-          ? displayColumns
-          : node.data.columns.map((column) => toDisplayColumn(column, {
-              schemaStatus: 'synced',
-              displayStatus: 'synced',
-              syncState: column.syncState,
-            })),
+        ...(tableState.physicalDriftStatus
+          ? { physicalDriftStatus: tableState.physicalDriftStatus }
+          : {}),
+        columns:
+          displayColumns.length > 0
+            ? displayColumns
+            : node.data.columns.map((column) =>
+                toDisplayColumn(column, {
+                  schemaStatus: 'synced',
+                  displayStatus: 'synced',
+                  syncState: column.syncState,
+                }),
+              ),
       },
     };
   });
 
-  const metadataOnlyNodes: DisplayTableNode[] = [];
-  const projectionCountByGroup = new Map<string, number>();
+  const projectionNodes: DisplayTableNode[] = [];
   for (const table of compareResult.tables) {
-    if (table.status !== 'metadata_only') {
-      continue;
-    }
     if (existingTableNames.has(normalizeLookupName(table.tableName))) {
       continue;
     }
+
+    const physicalDriftTable = compareResult.physicalDrift.tables.find(
+      (item) => normalizeLookupName(item.tableName) === normalizeLookupName(table.tableName),
+    );
     const metadataTable = compareResult.metadataSnapshot.tables.find(
       (item) => normalizeLookupName(item.tableName) === normalizeLookupName(table.tableName),
     );
-    if (!metadataTable) {
+    const physicalTable = physicalDriftTable?.physicalTable;
+    const projectionSource: 'metadata' | 'physical' =
+      table.status === 'metadata_only' || !physicalTable ? 'metadata' : 'physical';
+    const sourceTable = projectionSource === 'physical' ? physicalTable : metadataTable;
+    if (!sourceTable) {
       continue;
     }
-    const metadataTableLabelName = resolveDisplayLabel(
-      metadataTable.tableName,
-      metadataTable.tableLabelName,
-    );
-    const metadataTableComment = sanitizeDisplayText(metadataTable.tableComment);
-    const groupKey = metadataTable.groupId ?? '__ungrouped__';
-    const placementIndex = projectionCountByGroup.get(groupKey) ?? 0;
-    projectionCountByGroup.set(groupKey, placementIndex + 1);
-    metadataOnlyNodes.push({
-      id: getRemoteProjectionNodeId(table.tableName),
-      type: 'table',
-      position: resolveRemoteProjectionPosition(document, metadataTable, placementIndex),
-      data: {
-        tableName: metadataTable.tableName,
-        ...(metadataTableLabelName ? { tableLabelName: metadataTableLabelName } : {}),
-        ...(metadataTableComment ? { tableComment: metadataTableComment } : {}),
-        columns: metadataTable.columns.map((column) => toDisplayColumn(column, {
-          schemaStatus: 'metadata_only',
-          displayStatus: table.columns.find((item) => item.columnName === column.name)?.displayStatus ?? table.displayStatus,
-          isProjected: true,
-        })),
-        ...(metadataTable.groupId ? { groupId: metadataTable.groupId } : {}),
-        schemaStatus: 'metadata_only',
-        displayStatus: table.displayStatus,
-        statusOrigin: 'metadata',
-        isRemoteProjection: true,
-        projectionSource: 'metadata',
-        ...(table.physicalDriftStatus ? { physicalDriftStatus: table.physicalDriftStatus } : {}),
-        isReadonly: true,
-      },
-    });
-  }
 
-  const physicalOnlyNodes: DisplayTableNode[] = [];
-  for (const table of compareResult.tables) {
-    if (table.status !== 'physical_only') {
-      continue;
-    }
-    if (existingTableNames.has(normalizeLookupName(table.tableName))) {
-      continue;
-    }
-    const physicalTable = compareResult.physicalDrift.tables.find(
-      (item) =>
-        item.status === 'physical_only'
-        && normalizeLookupName(item.tableName) === normalizeLookupName(table.tableName),
-    )?.physicalTable;
-    if (!physicalTable) {
-      continue;
-    }
-    const physicalTableLabelName = resolveDisplayLabel(
-      physicalTable.tableName,
-      physicalTable.tableLabelName,
+    const tableLabelName = resolveDisplayLabel(
+      sourceTable.tableName,
+      'tableLabelName' in sourceTable ? sourceTable.tableLabelName : undefined,
     );
-    const physicalTableComment = sanitizeDisplayText(physicalTable.tableComment);
-    physicalOnlyNodes.push({
+    const tableComment = sanitizeDisplayText(
+      'tableComment' in sourceTable ? sourceTable.tableComment : undefined,
+    );
+    const displayColumns = table.columns
+      .map((columnState) => {
+        const baseColumn = columnState.localColumn ?? columnState.remoteColumn;
+        if (!baseColumn) {
+          return undefined;
+        }
+        return toDisplayColumn(baseColumn, {
+          schemaStatus: columnState.status,
+          displayStatus: columnState.displayStatus,
+          isProjected: true,
+        });
+      })
+      .filter((column): column is DisplayColumn => Boolean(column));
+    const fallbackColumns = sourceTable.columns.map((column) =>
+      toDisplayColumn(column, {
+        schemaStatus: table.status,
+        displayStatus: table.displayStatus,
+        isProjected: true,
+      }),
+    );
+
+    projectionNodes.push({
       id: getRemoteProjectionNodeId(table.tableName),
       type: 'table',
-      position: { ...physicalTable.position },
+      position: { ...sourceTable.position },
       data: {
-        tableName: physicalTable.tableName,
-        ...(physicalTableLabelName ? { tableLabelName: physicalTableLabelName } : {}),
-        ...(physicalTableComment ? { tableComment: physicalTableComment } : {}),
-        columns: physicalTable.columns.map((column) => toDisplayColumn(column, {
-          schemaStatus: 'physical_only',
-          displayStatus: 'out_of_sync',
-          isProjected: true,
-        })),
-        schemaStatus: 'physical_only',
-        displayStatus: 'out_of_sync',
-        statusOrigin: 'physical',
+        tableName: sourceTable.tableName,
+        ...(tableLabelName ? { tableLabelName } : {}),
+        ...(tableComment ? { tableComment } : {}),
+        columns: displayColumns.length > 0 ? displayColumns : fallbackColumns,
+        ...('groupId' in sourceTable && sourceTable.groupId
+          ? { groupId: sourceTable.groupId }
+          : {}),
+        schemaStatus: table.status,
+        displayStatus: table.displayStatus,
+        statusOrigin: table.source,
         isRemoteProjection: true,
-        projectionSource: 'physical',
-        physicalDriftStatus: 'physical_only',
+        projectionSource,
+        ...(table.physicalDriftStatus ? { physicalDriftStatus: table.physicalDriftStatus } : {}),
         ...(table.publishStatus ? { publishStatus: table.publishStatus } : {}),
         ...(table.hasDraftTable ? { hasDraftTable: true } : {}),
         isReadonly: true,
@@ -1230,7 +1261,7 @@ export function buildDisplayNodes(
     });
   }
 
-  return [...displayNodes, ...metadataOnlyNodes, ...physicalOnlyNodes];
+  return [...displayNodes, ...projectionNodes];
 }
 
 export function applyPullToDocument(
@@ -1238,7 +1269,10 @@ export function applyPullToDocument(
   compareResult: DatabaseCompareResult,
 ): DatabaseERDocument {
   const remoteMap = new Map(
-    compareResult.metadataSnapshot.tables.map((table) => [normalizeLookupName(table.tableName), table]),
+    compareResult.metadataSnapshot.tables.map((table) => [
+      normalizeLookupName(table.tableName),
+      table,
+    ]),
   );
   const nextNodes = document.nodes.map((node) => {
     const remoteTable = remoteMap.get(normalizeLookupName(node.data.tableName));
@@ -1342,7 +1376,8 @@ export function applyPushToRemoteSnapshot(
       if (columnState.status === 'metadata_only') {
         continue;
       }
-      const localColumn = columnState.localColumn ?? findColumn(localNode.data.columns, columnState.columnName);
+      const localColumn =
+        columnState.localColumn ?? findColumn(localNode.data.columns, columnState.columnName);
       if (!localColumn) {
         continue;
       }
