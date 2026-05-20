@@ -316,6 +316,7 @@ export interface DatabaseERDisplayDocument extends Omit<DatabaseERDocument, 'nod
 
 export interface InteractiveTableNodeData extends DisplayTableNodeData {
   highlightedColumnName?: string | null;
+  isInteractionLocked?: boolean;
   onHoverColumn?: (columnName: string | null) => void;
   onEditTable?: () => void;
   onDiffTable?: () => void;

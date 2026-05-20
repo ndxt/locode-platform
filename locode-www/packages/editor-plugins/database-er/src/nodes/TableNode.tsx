@@ -185,11 +185,7 @@ function areTableNodePropsEqual(previousProps: TableNodeProps, nextProps: TableN
     previousData.physicalDriftStatus === nextData.physicalDriftStatus &&
     previousData.isReadonly === nextData.isReadonly &&
     previousData.highlightedColumnName === nextData.highlightedColumnName &&
-    previousData.onHoverColumn === nextData.onHoverColumn &&
-    previousData.onEditTable === nextData.onEditTable &&
-    previousData.onDiffTable === nextData.onDiffTable &&
-    previousData.onPullTable === nextData.onPullTable &&
-    previousData.onPushTable === nextData.onPushTable &&
+    previousData.isInteractionLocked === nextData.isInteractionLocked &&
     areColumnsEqual(previousData.columns, nextData.columns)
   );
 }
@@ -319,8 +315,16 @@ function TableNodeComponent({
                   fieldLabelName ? 'er-table-node__row--has-secondary' : '',
                   data.highlightedColumnName === col.name ? 'er-table-node__row--highlighted' : '',
                 ].filter(Boolean).join(' ')}
-                onMouseEnter={() => data.onHoverColumn?.(col.name)}
-                onMouseLeave={() => data.onHoverColumn?.(null)}
+                onMouseEnter={() => {
+                  if (!data.isInteractionLocked) {
+                    data.onHoverColumn?.(col.name);
+                  }
+                }}
+                onMouseLeave={() => {
+                  if (!data.isInteractionLocked) {
+                    data.onHoverColumn?.(null);
+                  }
+                }}
               >
                 <Handle
                   type="target"
