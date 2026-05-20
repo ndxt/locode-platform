@@ -38,6 +38,13 @@ function compareProjects(a: RuntimeProjectListItem, b: RuntimeProjectListItem): 
   );
 }
 
+function compareRecentProjects(a: RuntimeProjectListItem, b: RuntimeProjectListItem): number {
+  if (a.lastOpenedAt !== b.lastOpenedAt) {
+    return b.lastOpenedAt - a.lastOpenedAt;
+  }
+  return compareProjects(a, b);
+}
+
 export function toRuntimeProjectListItem(
   project: ActiveProjectConfig,
   overrides: Partial<RuntimeProjectListItem> = {},
@@ -126,4 +133,27 @@ export function mergeProjectCatalog(
   }
 
   return mergedProjects.sort(compareProjects);
+}
+
+export function selectRecentProjects(projects: RuntimeProjectListItem[]): RuntimeProjectListItem[] {
+  return projects
+    .filter((project) => project.hasLocalRecord && project.lastOpenedAt > 0)
+    .sort(compareRecentProjects);
+}
+
+export function selectTenantApplications(
+  projects: RuntimeProjectListItem[],
+  selectedTopUnit?: string | undefined,
+): RuntimeProjectListItem[] {
+  return projects
+    .filter((project) => {
+      if (!project.hasBackendRecord) {
+        return false;
+      }
+      if (!selectedTopUnit) {
+        return true;
+      }
+      return project.topUnit === selectedTopUnit;
+    })
+    .sort(compareProjects);
 }

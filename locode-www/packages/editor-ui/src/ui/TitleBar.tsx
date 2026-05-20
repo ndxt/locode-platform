@@ -23,6 +23,7 @@ import {
   DatabaseZap,
   CircleHelp,
   Building2,
+  FolderOpen,
 } from 'lucide-react';
 import { type SupportedLocale, useTranslation } from '@shenbi/i18n';
 import { ThemeMode } from './AppShell';
@@ -162,6 +163,7 @@ export function TitleBar({
   onBranchChange,
   onLogout,
   gitlabUrl,
+  onOpenProjectManager,
   projectList,
   activeProjectId,
   onSwitchProject,
@@ -289,7 +291,7 @@ export function TitleBar({
                     }}
                   >
                     <Plus size={14} className="text-primary" />
-                    New Project...
+                    {t('titleBar.newProject')}
                   </button>
                 )}
 
@@ -302,7 +304,20 @@ export function TitleBar({
                     }}
                   >
                     <Download size={14} className="text-text-secondary" />
-                    Clone Repository...
+                    {t('titleBar.cloneRepository')}
+                  </button>
+                )}
+
+                {onOpenProjectManager && (
+                  <button
+                    className="w-full flex items-center gap-2.5 px-3 py-2 !text-[14px] text-text-primary hover:bg-[rgba(255,255,255,0.06)] transition-colors text-left"
+                    onClick={() => {
+                      onOpenProjectManager();
+                      setIsProjectDropdownOpen(false);
+                    }}
+                  >
+                    <FolderOpen size={14} className="text-text-secondary" />
+                    {t('titleBar.openTenantApplication')}
                   </button>
                 )}
 
@@ -311,7 +326,7 @@ export function TitleBar({
                   <>
                     <div className="mx-2 my-1 border-t border-border-ide" />
                     <div className="px-3 py-1.5 text-[10px] font-bold text-text-secondary uppercase tracking-wider">
-                      Open Projects
+                      {t('titleBar.openProjects')}
                     </div>
                     {projectList.map((p) => {
                       const isActive = p.id === activeProjectId;

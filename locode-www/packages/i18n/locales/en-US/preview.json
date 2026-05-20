@@ -74,12 +74,19 @@
     "newProject": "New Project",
     "open": "Open",
     "cloneRepository": "Clone Repository",
+    "tenantApplications": "Tenant Applications",
+    "tenantApplicationsLoading": "Loading tenant applications...",
+    "noTenantApplications": "No applications in the current tenant",
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
     "recentProjects": "Recent Projects",
+    "noRecentProjects": "No recent projects",
     "noProjects": "No recent projects, please create one first",
     "status": {
       "deleted": "Deleted",
       "cloud": "Cloud",
-      "normal": "Normal"
+      "normal": "Normal",
+      "opened": "Opened"
     },
     "projectSource": {
       "backendApplication": "Backend App"

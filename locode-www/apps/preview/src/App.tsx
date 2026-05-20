@@ -54,7 +54,11 @@ import { PREVIEW_WORKSPACE_ID, getProjectDisplayName } from './constants';
 import type { ActiveProjectConfig } from './constants';
 import { loadProjectList } from './project-registry';
 import { clearAllPreviewIndexedDatabases } from './project-registry';
-import { mergeProjectCatalog } from './project-catalog';
+import {
+  mergeProjectCatalog,
+  selectRecentProjects,
+  selectTenantApplications,
+} from './project-catalog';
 import type { RuntimeProjectListItem } from './project-catalog';
 import { ProjectManagerDialog } from './ProjectManagerDialog';
 import { PreviewCanvasStage } from './components/PreviewCanvasStage';
@@ -85,7 +89,10 @@ import { resolvePreviewJsonExportPayload } from './json-transfer';
 import { createPreviewServiceContainer } from './services';
 import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
 import { parseLocodeShellContext } from '../../locode-shell/src/locode/context';
-import type { LocodeApplicationListItem } from '../../locode-shell/src/locode/application';
+import type {
+  LocodeApplicationListItem,
+  LocodeTenantOption,
+} from '../../locode-shell/src/locode/application';
 import { getAccessToken, LocodeApiClient } from '../../locode-shell/src/locode/client';
 import {
   createLocodeDatabaseResourceApi,
@@ -206,6 +213,10 @@ export interface PreviewShellAppProps {
   onLogout?: () => void;
   onCreateProject?: ((config: ActiveProjectConfig) => Promise<ActiveProjectConfig>) | undefined;
   backendApplications?: LocodeApplicationListItem[] | undefined;
+  tenantOptions?: LocodeTenantOption[] | undefined;
+  selectedTopUnit?: string | undefined;
+  tenantApplicationsLoading?: boolean | undefined;
+  onSelectTenant?: ((topUnit: string) => Promise<void> | void) | undefined;
   documentsUrl?: string | undefined;
   onOpenDocuments?: (() => void) | undefined;
   locodeDatabaseHost?:
@@ -233,6 +244,10 @@ export function PreviewShellApp({
   onLogout,
   onCreateProject,
   backendApplications = [],
+  tenantOptions = [],
+  selectedTopUnit,
+  tenantApplicationsLoading = false,
+  onSelectTenant,
   documentsUrl,
   onOpenDocuments,
   locodeDatabaseHost,
@@ -347,9 +362,14 @@ export function PreviewShellApp({
     () => mergeProjectCatalog(localProjects, backendApplications),
     [backendApplications, localProjects],
   );
+  const recentProjects = useMemo(() => selectRecentProjects(mergedProjects), [mergedProjects]);
+  const tenantApplications = useMemo(
+    () => selectTenantApplications(mergedProjects, selectedTopUnit),
+    [mergedProjects, selectedTopUnit],
+  );
   const projectList = useMemo(
     () =>
-      mergedProjects.map((project) => ({
+      recentProjects.map((project) => ({
         id: project.id ?? project.vfsProjectId,
         name: getProjectDisplayName(project),
         ...(project.gitlabProjectId !== undefined
@@ -361,7 +381,7 @@ export function PreviewShellApp({
         ...(project.tenantName ? { tenantName: project.tenantName } : {}),
         syncStatus: project.syncStatus,
       })),
-    [mergedProjects],
+    [recentProjects],
   );
   const titleBarTenantName = tenantName ?? projectState.activeProjectConfig?.tenantName;
   const titleBarTopUnit = topUnit ?? projectState.activeProjectConfig?.topUnit;
@@ -1156,7 +1176,7 @@ export function PreviewShellApp({
         (p: RuntimeProjectListItem) => (p.id ?? p.vfsProjectId) === nextProjectId,
       );
       if (target) {
-        projectState.handleSelectProject(target);
+        projectState.handleSelectProject({ ...target, lastOpenedAt: Date.now() });
       }
     },
     [mergedProjects, projectState],
@@ -1408,7 +1428,12 @@ export function PreviewShellApp({
           <ProjectManagerDialog
             open={showProjectManager}
             activeProjectId={runtimeProjectId}
-            projects={mergedProjects}
+            projects={recentProjects}
+            tenantApplications={tenantApplications}
+            tenantOptions={tenantOptions}
+            selectedTopUnit={selectedTopUnit}
+            tenantApplicationsLoading={tenantApplicationsLoading}
+            onSelectTenant={onSelectTenant}
             gitlabUser={projectState.gitlabUser}
             gitlabService={services.gitlab}
             onClose={() => setShowProjectManager(false)}
@@ -1422,7 +1447,12 @@ export function PreviewShellApp({
       {DialogPortal}
       {!disableProjectChrome && (projectState.isFirstLaunch || showWelcomeOverride) && (
         <WelcomeScreen
-          projects={mergedProjects}
+          projects={recentProjects}
+          tenantApplications={tenantApplications}
+          tenantOptions={tenantOptions}
+          selectedTopUnit={selectedTopUnit}
+          tenantApplicationsLoading={tenantApplicationsLoading}
+          onSelectTenant={onSelectTenant}
           gitlabUser={projectState.gitlabUser}
           gitlabService={services.gitlab}
           onCreateProject={onCreateProject}
@@ -1491,6 +1521,12 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     onLogout: previewShellProps.onLogout,
     onCreateProject: previewShellProps.onCreateProject,
     backendApplications: previewShellProps.backendApplications,
+    tenantOptions: previewShellProps.tenantOptions,
+    ...(previewShellProps.selectedTopUnit !== undefined
+      ? { selectedTopUnit: previewShellProps.selectedTopUnit }
+      : {}),
+    tenantApplicationsLoading: previewShellProps.tenantApplicationsLoading,
+    onSelectTenant: previewShellProps.onSelectTenant,
     locodeDatabaseHost: {
       ...(projectBootstrap.projectId ? { applicationId: projectBootstrap.projectId } : {}),
       ...(previewShellProps.resolvedTopUnit ? { topUnit: previewShellProps.resolvedTopUnit } : {}),

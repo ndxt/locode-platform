@@ -74,12 +74,19 @@
     "newProject": "新建项目",
     "open": "打开",
     "cloneRepository": "克隆仓库",
+    "tenantApplications": "租户应用",
+    "tenantApplicationsLoading": "租户应用加载中...",
+    "noTenantApplications": "当前租户暂无应用",
+    "previousPage": "上一页",
+    "nextPage": "下一页",
     "recentProjects": "最近项目",
+    "noRecentProjects": "暂无最近项目",
     "noProjects": "暂无历史项目，请先新建一个",
     "status": {
       "deleted": "已删除",
       "cloud": "云端",
-      "normal": "正常"
+      "normal": "正常",
+      "opened": "已打开"
     },
     "projectSource": {
       "backendApplication": "后台应用"

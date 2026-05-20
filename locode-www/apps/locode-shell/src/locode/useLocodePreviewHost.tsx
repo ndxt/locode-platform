@@ -11,9 +11,12 @@ import {
   ensureLocodeFileModule,
   ensureLocodeFlowModule,
   getLocodeApplicationDetail,
+  getLocodePersonalAppSet,
   listLocodeApplications,
+  listLocodeUserTenants,
+  saveLocodePersonalAppSet,
 } from './application';
-import type { LocodeApplicationListItem } from './application';
+import type { LocodeApplicationListItem, LocodeTenantOption } from './application';
 import { LocodeApiClient } from './client';
 import { ensureLocodeProjectBootstrap } from './project-bootstrap';
 import { LocodeSyncedVfsAdapter } from './synced-vfs';
@@ -54,6 +57,10 @@ export interface LocodePreviewHostBindings {
     onLogout: () => void;
     onCreateProject: (config: ActiveProjectConfig) => Promise<ActiveProjectConfig>;
     backendApplications: LocodeApplicationListItem[];
+    tenantOptions: LocodeTenantOption[];
+    selectedTopUnit?: string | undefined;
+    tenantApplicationsLoading: boolean;
+    onSelectTenant: (topUnit: string) => Promise<void>;
   };
 }
 
@@ -66,6 +73,12 @@ export function useLocodePreviewHost({
   const auth = useLocodeAuth(context);
   const [loginSubmitting, setLoginSubmitting] = useState(false);
   const [backendApplications, setBackendApplications] = useState<LocodeApplicationListItem[]>([]);
+  const [applicationCache, setApplicationCache] = useState<
+    Record<string, LocodeApplicationListItem[]>
+  >({});
+  const [tenantApplicationsLoading, setTenantApplicationsLoading] = useState(false);
+  const [tenantOptions, setTenantOptions] = useState<LocodeTenantOption[]>([]);
+  const [selectedTopUnit, setSelectedTopUnit] = useState<string | undefined>(undefined);
   const [hydratedLocalApplications, setHydratedLocalApplications] = useState<
     LocodeApplicationListItem[]
   >([]);
@@ -133,23 +146,34 @@ export function useLocodePreviewHost({
     [matchedApplicationId, knownBackendApplications],
   );
   const bootstrapFallbackTopUnit = auth.state.loginInfo?.topUnit ?? context.bootstrapTopUnit;
+  const selectedTenantName = tenantOptions.find(
+    (tenant) => tenant.topUnit === selectedTopUnit,
+  )?.tenantName;
+  const loginInfoTopUnit =
+    auth.state.loginInfo?.topUnit && auth.state.loginInfo.topUnit !== 'system'
+      ? auth.state.loginInfo.topUnit
+      : undefined;
+  const contextBootstrapTopUnit =
+    context.bootstrapTopUnit && context.bootstrapTopUnit !== 'system'
+      ? context.bootstrapTopUnit
+      : undefined;
   const resolvedTopUnit =
     bootstrappedApplication?.topUnit ??
     matchedBackendApplication?.topUnit ??
-    auth.state.loginInfo?.topUnit ??
-    context.bootstrapTopUnit;
+    selectedTopUnit ??
+    loginInfoTopUnit ??
+    contextBootstrapTopUnit;
   const resolvedTenantName =
     bootstrappedApplication?.tenantName ??
     matchedBackendApplication?.tenantName ??
+    selectedTenantName ??
     auth.state.loginInfo?.tenantName;
   const isWaitingForApplicationTopUnit = Boolean(
     resolvedApplicationId && projectBootstrap.status !== 'ready',
   );
   const applicationListTopUnit =
-    bootstrappedApplication?.topUnit ??
-    (!isWaitingForApplicationTopUnit
-      ? (auth.state.loginInfo?.topUnit ?? context.bootstrapTopUnit)
-      : undefined);
+    selectedTopUnit ??
+    (!isWaitingForApplicationTopUnit ? (loginInfoTopUnit ?? contextBootstrapTopUnit) : undefined);
   latestTopUnitRef.current = resolvedTopUnit;
   const locodeVfsAdapter = useMemo(() => {
     if (!activeLocodeProjectId) {
@@ -164,12 +188,101 @@ export function useLocodePreviewHost({
     });
   }, [activeLocodeProjectId, locodeClient]);
 
+  useEffect(() => {
+    if (auth.state.status !== 'authenticated') {
+      setTenantOptions([]);
+      setSelectedTopUnit(undefined);
+      setApplicationCache({});
+      setBackendApplications([]);
+      setTenantApplicationsLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    void (async () => {
+      const [appSetResult, tenantsResult] = await Promise.allSettled([
+        getLocodePersonalAppSet(locodeClient),
+        listLocodeUserTenants(locodeClient),
+      ]);
+      if (cancelled) {
+        return;
+      }
+
+      const tenants =
+        tenantsResult.status === 'fulfilled'
+          ? tenantsResult.value.filter((tenant) => tenant.topUnit !== 'system')
+          : [];
+      const appSetTopUnit =
+        appSetResult.status === 'fulfilled' ? appSetResult.value.topUnit : undefined;
+      const loginTopUnit =
+        auth.state.loginInfo?.topUnit && auth.state.loginInfo.topUnit !== 'system'
+          ? auth.state.loginInfo.topUnit
+          : undefined;
+      const bootstrapTopUnit =
+        context.bootstrapTopUnit && context.bootstrapTopUnit !== 'system'
+          ? context.bootstrapTopUnit
+          : undefined;
+      const fallbackTopUnit =
+        (appSetTopUnit && appSetTopUnit !== 'system' ? appSetTopUnit : undefined) ??
+        loginTopUnit ??
+        bootstrapTopUnit ??
+        tenants[0]?.topUnit;
+
+      if (appSetResult.status === 'rejected' || tenantsResult.status === 'rejected') {
+        notifyWarning('租户偏好或租户列表加载失败，已使用当前登录租户继续');
+      }
+
+      setTenantOptions(tenants);
+      setSelectedTopUnit((previous) => {
+        if (
+          previous &&
+          previous !== 'system' &&
+          (tenants.length === 0 || tenants.some((tenant) => tenant.topUnit === previous))
+        ) {
+          return previous;
+        }
+        return fallbackTopUnit;
+      });
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    auth.state.loginInfo?.topUnit,
+    auth.state.status,
+    context.bootstrapTopUnit,
+    locodeClient,
+    notifyWarning,
+  ]);
+
+  const handleSelectTenant = useCallback(
+    async (topUnit: string) => {
+      const nextTopUnit = topUnit.trim();
+      if (!nextTopUnit || nextTopUnit === selectedTopUnit) {
+        return;
+      }
+      setSelectedTopUnit(nextTopUnit);
+      try {
+        await saveLocodePersonalAppSet(locodeClient, { topUnit: nextTopUnit });
+      } catch (error) {
+        notifyWarning(
+          error instanceof Error && error.message
+            ? `租户偏好保存失败：${error.message}`
+            : '租户偏好保存失败',
+        );
+      }
+    },
+    [locodeClient, notifyWarning, selectedTopUnit],
+  );
+
   const handleCreateLocodeProject = useCallback(
     async (config: ActiveProjectConfig) => {
       try {
+        const creationTopUnit = selectedTopUnit ?? resolvedTopUnit ?? auth.state.loginInfo?.topUnit;
         const createdApp = await createAndHydrateLocodeApplication(locodeClient, {
           appName: config.projectName,
-          ...(auth.state.loginInfo?.topUnit ? { topUnit: auth.state.loginInfo.topUnit } : {}),
+          ...(creationTopUnit ? { topUnit: creationTopUnit } : {}),
           ...(auth.state.user?.userCode ? { creator: auth.state.user.userCode } : {}),
           createTime: new Date().toISOString(),
           ...(auth.state.user?.userCode ? { projectManager: auth.state.user.userCode } : {}),
@@ -193,7 +306,14 @@ export function useLocodePreviewHost({
         return config;
       }
     },
-    [auth.state.loginInfo?.topUnit, auth.state.user?.userCode, locodeClient, notifyWarning],
+    [
+      auth.state.loginInfo?.topUnit,
+      auth.state.user?.userCode,
+      locodeClient,
+      notifyWarning,
+      resolvedTopUnit,
+      selectedTopUnit,
+    ],
   );
 
   useEffect(() => {
@@ -307,13 +427,40 @@ export function useLocodePreviewHost({
   useEffect(() => {
     if (auth.state.status !== 'authenticated' || !applicationListTopUnit) {
       setBackendApplications([]);
+      setTenantApplicationsLoading(false);
+      return;
+    }
+    const cachedApplications = applicationCache[applicationListTopUnit];
+    if (cachedApplications) {
+      setBackendApplications(
+        cachedApplications.map((application) => ({
+          ...application,
+          ...(application.topUnit ? {} : { topUnit: applicationListTopUnit }),
+          ...(application.tenantName || !selectedTenantName
+            ? {}
+            : { tenantName: selectedTenantName }),
+        })),
+      );
+      setTenantApplicationsLoading(false);
       return;
     }
     let cancelled = false;
+    setTenantApplicationsLoading(true);
     void listLocodeApplications(locodeClient, { topUnit: applicationListTopUnit })
       .then((applications) => {
         if (!cancelled) {
-          setBackendApplications(applications);
+          const normalizedApplications = applications.map((application) => ({
+            ...application,
+            ...(application.topUnit ? {} : { topUnit: applicationListTopUnit }),
+            ...(application.tenantName || !selectedTenantName
+              ? {}
+              : { tenantName: selectedTenantName }),
+          }));
+          setApplicationCache((previous) => ({
+            ...previous,
+            [applicationListTopUnit]: normalizedApplications,
+          }));
+          setBackendApplications(normalizedApplications);
         }
       })
       .catch((error) => {
@@ -325,11 +472,23 @@ export function useLocodePreviewHost({
               : '后台项目列表加载失败',
           );
         }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setTenantApplicationsLoading(false);
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [applicationListTopUnit, auth.state.status, locodeClient, notifyWarning]);
+  }, [
+    applicationCache,
+    applicationListTopUnit,
+    auth.state.status,
+    locodeClient,
+    notifyWarning,
+    selectedTenantName,
+  ]);
 
   useEffect(() => {
     if (auth.state.status !== 'authenticated') {
@@ -490,6 +649,10 @@ export function useLocodePreviewHost({
       },
       onCreateProject: handleCreateLocodeProject,
       backendApplications: knownBackendApplications,
+      tenantOptions,
+      ...(selectedTopUnit ? { selectedTopUnit } : {}),
+      tenantApplicationsLoading,
+      onSelectTenant: handleSelectTenant,
     },
   };
 }

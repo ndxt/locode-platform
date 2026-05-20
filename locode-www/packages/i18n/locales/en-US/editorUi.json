@@ -359,6 +359,10 @@
     "selectLanguage": "Select Language",
     "changeTheme": "Change Theme",
     "selectTheme": "Select Theme",
+    "newProject": "New Project...",
+    "cloneRepository": "Clone Repository...",
+    "openTenantApplication": "Open Tenant Application...",
+    "openProjects": "Recent Projects",
     "themeOption": {
       "dark": "Locode Dark",
       "light": "Locode Light",

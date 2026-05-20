@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { TitleBar } from './TitleBar';
 
@@ -36,5 +36,25 @@ describe('TitleBar', () => {
     expect(screen.getByText('南大先腾')).toBeInTheDocument();
     expect(screen.queryByText('后台资源')).toBeNull();
     expect(container.querySelector('.lucide-git-branch')).toBeNull();
+  });
+
+  it('offers project manager access without requiring cloud applications in the recent list', () => {
+    const onOpenProjectManager = vi.fn();
+    renderTitleBar({
+      onOpenProjectManager,
+      projectList: [
+        {
+          id: 'local-1',
+          name: '本地最近项目',
+          syncStatus: 'normal',
+        },
+      ],
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /考勤管理系统/ }));
+    expect(screen.getByText('最近项目')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('打开租户应用...'));
+
+    expect(onOpenProjectManager).toHaveBeenCalledTimes(1);
   });
 });
