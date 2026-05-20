@@ -188,6 +188,8 @@ export interface PreviewShellAppProps {
   urlProjectIdOverride?: string | null;
   title?: string;
   subtitle?: string;
+  tenantName?: string;
+  topUnit?: string;
   disableProjectChrome?: boolean;
   autoOpenFileId?: string;
   userAvatarUrl?: string;
@@ -213,6 +215,8 @@ export function PreviewShellApp({
   urlProjectIdOverride,
   title,
   subtitle,
+  tenantName,
+  topUnit,
   disableProjectChrome = false,
   autoOpenFileId,
   userAvatarUrl,
@@ -350,6 +354,8 @@ export function PreviewShellApp({
       })),
     [mergedProjects],
   );
+  const titleBarTenantName = tenantName ?? projectState.activeProjectConfig?.tenantName;
+  const titleBarTopUnit = topUnit ?? projectState.activeProjectConfig?.topUnit;
 
   // Sync browser tab title with project name
   useEffect(() => {
@@ -1157,6 +1163,8 @@ export function PreviewShellApp({
             ? projectState.activeProjectConfig.branch
             : undefined)
         }
+        tenantName={titleBarTenantName}
+        topUnit={titleBarTopUnit}
         userAvatarUrl={
           userAvatarUrl ?? (disableProjectChrome ? undefined : projectState.gitlabUser?.avatarUrl)
         }
@@ -1422,6 +1430,12 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     disableProjectChrome: false,
     ...(previewShellProps.title !== undefined ? { title: previewShellProps.title } : {}),
     ...(previewShellProps.subtitle !== undefined ? { subtitle: previewShellProps.subtitle } : {}),
+    ...(previewShellProps.resolvedTenantName !== undefined
+      ? { tenantName: previewShellProps.resolvedTenantName }
+      : {}),
+    ...(previewShellProps.resolvedTopUnit !== undefined
+      ? { topUnit: previewShellProps.resolvedTopUnit }
+      : {}),
     ...(previewShellProps.userName !== undefined ? { userName: previewShellProps.userName } : {}),
     ...(previewShellProps.userAvatarUrl !== undefined
       ? { userAvatarUrl: previewShellProps.userAvatarUrl }

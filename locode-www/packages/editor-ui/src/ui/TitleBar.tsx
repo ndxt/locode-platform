@@ -99,6 +99,8 @@ interface TitleBarProps {
   onOpenCommandPalette?: () => void;
   title?: string | undefined;
   subtitle?: string | undefined;
+  tenantName?: string | undefined;
+  topUnit?: string | undefined;
   userAvatarUrl?: string | undefined;
   userName?: string | undefined;
   /** List of branch names for the branch switcher */
@@ -152,6 +154,8 @@ export function TitleBar({
   onOpenCommandPalette,
   title,
   subtitle,
+  tenantName,
+  topUnit,
   userAvatarUrl,
   userName,
   branches,
@@ -226,6 +230,7 @@ export function TitleBar({
   const canUseFileContextPanelToggle = Boolean(
     onToggleFileContextPanel && canToggleFileContextPanel,
   );
+  const tenantLabel = tenantName ?? topUnit;
   const fileContextPanelLabel = !canToggleFileContextPanel
     ? t('titleBar.noFileContextSidebar')
     : t('titleBar.toggleFileContextSidebar');
@@ -403,6 +408,14 @@ export function TitleBar({
                 size={14}
                 className="opacity-50 stroke-[1.5] -ml-1 z-0 pointer-events-none"
               />
+            </div>
+          ) : tenantLabel ? (
+            <div
+              className="max-w-[220px] px-2 py-1.5 rounded text-[13px] font-medium text-text-secondary flex items-center gap-1.5 hover:bg-[rgba(255,255,255,0.08)] transition-colors cursor-default"
+              title={tenantLabel}
+            >
+              <Building2 size={14} className="opacity-70 stroke-[1.5] shrink-0" />
+              <span className="leading-none mt-[1px] truncate">{tenantLabel}</span>
             </div>
           ) : subtitle ? (
             <div className="px-2 py-1.5 rounded text-[13px] font-medium text-text-secondary flex items-center gap-1.5 hover:bg-[rgba(255,255,255,0.08)] transition-colors cursor-default">
