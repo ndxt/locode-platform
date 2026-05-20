@@ -27,7 +27,6 @@
         <spring-ai-alibaba-agent.version>1.1.0.0</spring-ai-alibaba-agent.version>
         <spring-ai-alibaba.version>1.1.2.0</spring-ai-alibaba.version>
         <lombok.version>1.18.30</lombok.version>
-        <mysql.version>8.0.33</mysql.version>
         <fastjson.version>2.0.59</fastjson.version>
         <druid.version>1.2.20</druid.version>
         <tika.version>3.2.3</tika.version>
@@ -38,6 +37,15 @@
         <centit-support.version>JDK21-SNAPSHOT</centit-support.version>
         <springdoc.version>2.2.0</springdoc.version>
         <swagger.version>2.2.15</swagger.version>
+
+        <ucanaccess.version>5.0.1</ucanaccess.version>
+        <ojdbc6.version>11.2.0.4</ojdbc6.version>
+        <oracle-jdbc8.version>23.2.0.0</oracle-jdbc8.version>
+        <mysql.version>8.2.0</mysql.version>
+        <postgresql.version>42.6.0</postgresql.version>
+        <mssql-jdbc.version>12.4.2.jre8</mssql-jdbc.version>
+        <shentongjdbc.version>4.0</shentongjdbc.version>
+        <dmjdbc.version>1.7.0</dmjdbc.version>
     </properties>
 
     <distributionManagement>
