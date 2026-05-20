@@ -13,8 +13,11 @@ const mocks = vi.hoisted(() => ({
   ensureLocodeFileModule: vi.fn(),
   ensureLocodeFlowModule: vi.fn(),
   ensureLocodeProjectBootstrap: vi.fn(),
+  getLocodeApplicationDetail: vi.fn(),
   listLocodeApplications: vi.fn(),
+  loadProjectList: vi.fn(),
   notifyWarning: vi.fn(),
+  upsertProjectInList: vi.fn(),
   vfsOptions: [] as any[],
 }));
 
@@ -35,6 +38,7 @@ vi.mock('./application', () => ({
     mocks.createAndHydrateLocodeApplication(...args),
   ensureLocodeFileModule: (...args: unknown[]) => mocks.ensureLocodeFileModule(...args),
   ensureLocodeFlowModule: (...args: unknown[]) => mocks.ensureLocodeFlowModule(...args),
+  getLocodeApplicationDetail: (...args: unknown[]) => mocks.getLocodeApplicationDetail(...args),
   listLocodeApplications: (...args: unknown[]) => mocks.listLocodeApplications(...args),
 }));
 
@@ -42,9 +46,13 @@ vi.mock('./client', () => ({
   LocodeApiClient: class LocodeApiClient {},
 }));
 
+vi.mock('../../../preview/src/project-registry', () => ({
+  loadProjectList: (...args: unknown[]) => mocks.loadProjectList(...args),
+  upsertProjectInList: (...args: unknown[]) => mocks.upsertProjectInList(...args),
+}));
+
 vi.mock('./project-bootstrap', () => ({
-  ensureLocodeProjectBootstrap: (...args: unknown[]) =>
-    mocks.ensureLocodeProjectBootstrap(...args),
+  ensureLocodeProjectBootstrap: (...args: unknown[]) => mocks.ensureLocodeProjectBootstrap(...args),
 }));
 
 vi.mock('./synced-vfs', () => ({
@@ -149,7 +157,10 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     mocks.auth = createAuth('user-unit');
     mocks.ensureLocodeFileModule.mockResolvedValue(undefined);
     mocks.ensureLocodeFlowModule.mockResolvedValue(undefined);
+    mocks.getLocodeApplicationDetail.mockResolvedValue({ raw: {} });
     mocks.listLocodeApplications.mockResolvedValue([]);
+    mocks.loadProjectList.mockResolvedValue([]);
+    mocks.upsertProjectInList.mockResolvedValue(undefined);
     mocks.ensureLocodeProjectBootstrap.mockResolvedValue({
       status: 'ready',
       project: {
@@ -201,8 +212,93 @@ describe('useLocodePreviewHost topUnit resolution', () => {
       );
     });
     expect(host.result.previewShellProps.resolvedTopUnit).toBe('Tudaelci');
-    expect((host.result.previewShellProps.vfsAdapter as any).options.getTopUnit()).toBe(
-      'Tudaelci',
+    expect((host.result.previewShellProps.vfsAdapter as any).options.getTopUnit()).toBe('Tudaelci');
+    await waitForAssertion(() => {
+      expect(mocks.listLocodeApplications).toHaveBeenCalledWith(expect.anything(), {
+        topUnit: 'Tudaelci',
+      });
+    });
+    expect(mocks.listLocodeApplications).not.toHaveBeenCalledWith(expect.anything(), {
+      topUnit: 'user-unit',
+    });
+
+    await host.unmount();
+  });
+
+  it('hydrates tenant metadata for cached application projects outside the current list topUnit', async () => {
+    mocks.ensureLocodeProjectBootstrap.mockResolvedValue({
+      status: 'ready',
+      project: {
+        id: 'app-1',
+        vfsProjectId: 'app-1',
+        applicationId: 'app-1',
+      },
+      application: {
+        applicationId: 'app-1',
+        appName: '考勤管理系统',
+        topUnit: 'Tudaelci',
+        raw: {
+          applicationId: 'app-1',
+          appName: '考勤管理系统',
+          topUnit: 'Tudaelci',
+        },
+      },
+    });
+    mocks.listLocodeApplications.mockResolvedValue([
+      {
+        applicationId: 'app-1',
+        appName: '考勤管理系统',
+        topUnit: 'Tudaelci',
+        tenantName: '南大先腾',
+        raw: {
+          applicationId: 'app-1',
+          appName: '考勤管理系统',
+          topUnit: 'Tudaelci',
+          tenantName: '南大先腾',
+        },
+      },
+    ]);
+    mocks.loadProjectList.mockResolvedValue([
+      {
+        id: 'locode',
+        vfsProjectId: 'locode',
+        applicationId: 'locode',
+        projectName: '乐扣平台应用',
+        lastOpenedAt: 1,
+      },
+    ]);
+    mocks.getLocodeApplicationDetail.mockResolvedValue({
+      applicationId: 'locode',
+      appName: '乐扣平台应用',
+      topUnit: 'system',
+      tenantName: '乐扣平台',
+      raw: {
+        applicationId: 'locode',
+        appName: '乐扣平台应用',
+        topUnit: 'system',
+        tenantName: '乐扣平台',
+      },
+    });
+
+    const host = await renderHost(createContext('url-unit'));
+
+    await waitForAssertion(() => {
+      expect(host.result.previewShellProps.backendApplications).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            applicationId: 'locode',
+            topUnit: 'system',
+            tenantName: '乐扣平台',
+          }),
+        ]),
+      );
+    });
+    expect(mocks.upsertProjectInList).toHaveBeenCalledWith(
+      expect.objectContaining({
+        applicationId: 'locode',
+        topUnit: 'system',
+        tenantName: '乐扣平台',
+      }),
     );
 
     await host.unmount();
@@ -267,9 +363,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
       );
     });
     expect(host.result.previewShellProps.resolvedTopUnit).toBe('url-unit');
-    expect((host.result.previewShellProps.vfsAdapter as any).options.getTopUnit()).toBe(
-      'url-unit',
-    );
+    expect((host.result.previewShellProps.vfsAdapter as any).options.getTopUnit()).toBe('url-unit');
 
     await host.unmount();
   });

@@ -75,8 +75,7 @@ function tx<T>(
 
     transaction.oncomplete = () => resolve(result);
     transaction.onerror = () => reject(transaction.error);
-    transaction.onabort = () =>
-      reject(transaction.error ?? new Error('Transaction aborted'));
+    transaction.onabort = () => reject(transaction.error ?? new Error('Transaction aborted'));
   });
 }
 
@@ -97,6 +96,8 @@ function normalizeProject(p: ActiveProjectConfig): ActiveProjectConfig {
     vfsProjectId: p.vfsProjectId,
     projectName: p.projectName,
     applicationId: p.applicationId,
+    topUnit: p.topUnit,
+    tenantName: p.tenantName,
     displayName: p.displayName,
     branch: p.branch,
     createdAt: p.createdAt,
@@ -123,9 +124,7 @@ export async function loadProjectList(): Promise<ActiveProjectConfig[]> {
   }
 }
 
-export async function saveProjectList(
-  projects: ActiveProjectConfig[],
-): Promise<void> {
+export async function saveProjectList(projects: ActiveProjectConfig[]): Promise<void> {
   const db = await openDB();
   const transaction = db.transaction(PROJECTS_STORE, 'readwrite');
   const store = transaction.objectStore(PROJECTS_STORE);
@@ -142,9 +141,7 @@ export async function saveProjectList(
   });
 }
 
-export async function upsertProjectInList(
-  project: ActiveProjectConfig,
-): Promise<void> {
+export async function upsertProjectInList(project: ActiveProjectConfig): Promise<void> {
   const db = await openDB();
   const normalized = normalizeProject({
     ...project,
@@ -160,9 +157,7 @@ export async function upsertProjectInList(
   });
 }
 
-export async function removeProjectFromList(
-  projectId: string,
-): Promise<void> {
+export async function removeProjectFromList(projectId: string): Promise<void> {
   const db = await openDB();
   await tx<void>(db, PROJECTS_STORE, 'readwrite', (transaction) => {
     const store = transaction.objectStore(PROJECTS_STORE);
@@ -195,9 +190,7 @@ export async function loadActiveProject(): Promise<ActiveProjectConfig | null> {
   }
 }
 
-export async function saveActiveProject(
-  config: ActiveProjectConfig,
-): Promise<void> {
+export async function saveActiveProject(config: ActiveProjectConfig): Promise<void> {
   const db = await openDB();
   await tx<void>(db, META_STORE, 'readwrite', (transaction) => {
     const store = transaction.objectStore(META_STORE);
@@ -243,10 +236,7 @@ export async function clearAllPreviewIndexedDatabases(
         if (!database.name) {
           continue;
         }
-        if (
-          database.name === DB_NAME
-          || database.name.startsWith('shenbi-vfs-')
-        ) {
+        if (database.name === DB_NAME || database.name.startsWith('shenbi-vfs-')) {
           databaseNames.add(database.name);
         }
       }
@@ -263,7 +253,9 @@ export async function clearAllPreviewIndexedDatabases(
   }
 
   dbPromise = null;
-  await Promise.all(Array.from(databaseNames).map((name) => deleteDatabase(name).catch(() => undefined)));
+  await Promise.all(
+    Array.from(databaseNames).map((name) => deleteDatabase(name).catch(() => undefined)),
+  );
 }
 
 // ---------------------------------------------------------------------------

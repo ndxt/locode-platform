@@ -33,6 +33,7 @@ const LOCODE_CURRENT_APPLICATION_KEYS = [
   'applicationId',
   'appName',
   'topUnit',
+  'tenantName',
   'appType',
   'appStatus',
 ] as const;

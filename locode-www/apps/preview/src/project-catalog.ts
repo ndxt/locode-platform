@@ -32,11 +32,10 @@ function compareProjects(a: RuntimeProjectListItem, b: RuntimeProjectListItem): 
   if (aPrimary !== bPrimary) {
     return bPrimary - aPrimary;
   }
-  return (a.displayName || a.projectName || a.applicationId || a.id || '')
-    .localeCompare(
-      b.displayName || b.projectName || b.applicationId || b.id || '',
-      'zh-CN',
-    );
+  return (a.displayName || a.projectName || a.applicationId || a.id || '').localeCompare(
+    b.displayName || b.projectName || b.applicationId || b.id || '',
+    'zh-CN',
+  );
 }
 
 export function toRuntimeProjectListItem(
@@ -66,40 +65,50 @@ export function mergeProjectCatalog(
     }
     const localMatch = localProjects.find(
       (project) =>
-        project.applicationId === application.applicationId
-        || project.id === application.applicationId
-        || project.vfsProjectId === application.applicationId,
+        project.applicationId === application.applicationId ||
+        project.id === application.applicationId ||
+        project.vfsProjectId === application.applicationId,
     );
     if (localMatch) {
       matchedLocalKeys.add(projectKey(localMatch));
     }
-    mergedProjects.push(toRuntimeProjectListItem(
-      localMatch ?? {
-        id: application.applicationId,
-        vfsProjectId: application.applicationId,
-        projectName: application.appName || application.applicationId,
-        lastOpenedAt: 0,
-      },
-      {
-      id: application.applicationId,
-      vfsProjectId: application.applicationId,
-      applicationId: application.applicationId,
-      projectName: application.appName || localMatch?.projectName || application.applicationId,
-      displayName: application.appName || localMatch?.displayName || localMatch?.projectName,
-      ...(localMatch?.createdAt
-        ? {}
-        : (parseTimestamp(application.createTime)
-          ? { createdAt: parseTimestamp(application.createTime) }
-          : {})),
-        appStatus: application.appStatus,
-        appType: application.appType,
-        remoteLastUpdateAt: parseTimestamp(application.lastUpdateTime),
-        source: localMatch ? 'merged' : 'backend',
-        syncStatus: localMatch ? 'normal' : 'cloud',
-        hasLocalRecord: Boolean(localMatch),
-        hasBackendRecord: true,
-      },
-    ));
+    mergedProjects.push(
+      toRuntimeProjectListItem(
+        localMatch ?? {
+          id: application.applicationId,
+          vfsProjectId: application.applicationId,
+          projectName: application.appName || application.applicationId,
+          ...(application.topUnit ? { topUnit: application.topUnit } : {}),
+          ...(application.tenantName ? { tenantName: application.tenantName } : {}),
+          lastOpenedAt: 0,
+        },
+        {
+          id: application.applicationId,
+          vfsProjectId: application.applicationId,
+          applicationId: application.applicationId,
+          ...((application.topUnit ?? localMatch?.topUnit)
+            ? { topUnit: application.topUnit ?? localMatch?.topUnit }
+            : {}),
+          ...((application.tenantName ?? localMatch?.tenantName)
+            ? { tenantName: application.tenantName ?? localMatch?.tenantName }
+            : {}),
+          projectName: application.appName || localMatch?.projectName || application.applicationId,
+          displayName: application.appName || localMatch?.displayName || localMatch?.projectName,
+          ...(localMatch?.createdAt
+            ? {}
+            : parseTimestamp(application.createTime)
+              ? { createdAt: parseTimestamp(application.createTime) }
+              : {}),
+          appStatus: application.appStatus,
+          appType: application.appType,
+          remoteLastUpdateAt: parseTimestamp(application.lastUpdateTime),
+          source: localMatch ? 'merged' : 'backend',
+          syncStatus: localMatch ? 'normal' : 'cloud',
+          hasLocalRecord: Boolean(localMatch),
+          hasBackendRecord: true,
+        },
+      ),
+    );
   }
 
   for (const project of localProjects) {
@@ -107,11 +116,13 @@ export function mergeProjectCatalog(
     if (matchedLocalKeys.has(key)) {
       continue;
     }
-    mergedProjects.push(toRuntimeProjectListItem(project, {
-      syncStatus: project.applicationId ? 'deleted' : 'normal',
-      hasLocalRecord: true,
-      hasBackendRecord: false,
-    }));
+    mergedProjects.push(
+      toRuntimeProjectListItem(project, {
+        syncStatus: project.applicationId ? 'deleted' : 'normal',
+        hasLocalRecord: true,
+        hasBackendRecord: false,
+      }),
+    );
   }
 
   return mergedProjects.sort(compareProjects);

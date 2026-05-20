@@ -19,6 +19,10 @@ export interface ActiveProjectConfig {
   projectName: string;
   /** Locode backend application identifier for cloud-backed projects. */
   applicationId?: string | undefined;
+  /** Tenant code for Locode backend-backed projects. */
+  topUnit?: string | undefined;
+  /** Tenant display name for Locode backend-backed projects. */
+  tenantName?: string | undefined;
   /** Chinese / user-friendly display name. Falls back to `projectName` if not set. */
   displayName?: string | undefined;
   branch?: string | undefined;

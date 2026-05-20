@@ -15,7 +15,6 @@ import {
   GitBranch,
   LogOut,
   ExternalLink,
-  FolderOpen,
   ChevronDown,
   Plus,
   Download,
@@ -23,6 +22,7 @@ import {
   Gitlab,
   DatabaseZap,
   CircleHelp,
+  Building2,
 } from 'lucide-react';
 import { type SupportedLocale, useTranslation } from '@shenbi/i18n';
 import { ThemeMode } from './AppShell';
@@ -35,6 +35,8 @@ export interface ProjectDropdownItem {
   id: string;
   name: string;
   applicationId?: string | undefined;
+  topUnit?: string | undefined;
+  tenantName?: string | undefined;
   gitlabProjectId?: number | undefined;
   branch?: string | undefined;
   syncStatus?: ProjectSyncStatus | undefined;
@@ -44,15 +46,6 @@ function getProjectStatusMeta(status?: ProjectSyncStatus): {
   label: string;
   style: React.CSSProperties;
 } | null {
-  if (status === 'deleted') {
-    return {
-      label: '已删除',
-      style: {
-        background: 'rgba(148, 163, 184, 0.14)',
-        color: 'var(--color-text-muted)',
-      },
-    };
-  }
   if (status === 'cloud') {
     return {
       label: '云端',
@@ -106,6 +99,8 @@ interface TitleBarProps {
   onOpenCommandPalette?: () => void;
   title?: string | undefined;
   subtitle?: string | undefined;
+  tenantName?: string | undefined;
+  topUnit?: string | undefined;
   userAvatarUrl?: string | undefined;
   userName?: string | undefined;
   /** List of branch names for the branch switcher */
@@ -159,6 +154,8 @@ export function TitleBar({
   onOpenCommandPalette,
   title,
   subtitle,
+  tenantName,
+  topUnit,
   userAvatarUrl,
   userName,
   branches,
@@ -233,6 +230,7 @@ export function TitleBar({
   const canUseFileContextPanelToggle = Boolean(
     onToggleFileContextPanel && canToggleFileContextPanel,
   );
+  const tenantLabel = tenantName ?? topUnit;
   const fileContextPanelLabel = !canToggleFileContextPanel
     ? t('titleBar.noFileContextSidebar')
     : t('titleBar.toggleFileContextSidebar');
@@ -318,6 +316,10 @@ export function TitleBar({
                     {projectList.map((p) => {
                       const isActive = p.id === activeProjectId;
                       const statusMeta = getProjectStatusMeta(p.syncStatus);
+                      const tenantLabel = p.tenantName ?? p.topUnit;
+                      const shouldShowProjectMeta = Boolean(
+                        p.gitlabProjectId || !p.applicationId || tenantLabel || statusMeta,
+                      );
                       return (
                         <button
                           key={p.id}
@@ -346,34 +348,37 @@ export function TitleBar({
                             )}
                           </div>
                           <div className="flex-1 min-w-0">
-                            <div
-                              className={`truncate font-medium ${p.syncStatus === 'deleted' && !isActive ? 'text-text-secondary' : ''}`}
-                            >
-                              {p.name}
-                            </div>
-                            <div className="text-[10px] text-text-muted mt-0.5 flex items-center gap-1.5 flex-wrap">
-                              {p.gitlabProjectId ? (
-                                <span className="flex items-center gap-1">
-                                  <GitBranch size={9} /> {p.branch ?? 'main'}
-                                </span>
-                              ) : p.applicationId ? (
-                                <span className="flex items-center gap-1">
-                                  <FolderOpen size={9} /> 后台应用
-                                </span>
-                              ) : (
-                                <span className="flex items-center gap-1">
-                                  <Monitor size={9} /> 本地项目
-                                </span>
-                              )}
-                              {statusMeta ? (
-                                <span
-                                  className="rounded px-1.5 py-[1px] text-[9px] font-semibold"
-                                  style={statusMeta.style}
-                                >
-                                  {statusMeta.label}
-                                </span>
-                              ) : null}
-                            </div>
+                            <div className="truncate font-medium">{p.name}</div>
+                            {shouldShowProjectMeta ? (
+                              <div className="text-[10px] text-text-muted mt-0.5 flex items-center gap-1.5 flex-wrap">
+                                {p.gitlabProjectId ? (
+                                  <span className="flex items-center gap-1">
+                                    <GitBranch size={9} /> {p.branch ?? 'main'}
+                                  </span>
+                                ) : p.applicationId ? null : (
+                                  <span className="flex items-center gap-1">
+                                    <Monitor size={9} /> 本地项目
+                                  </span>
+                                )}
+                                {p.applicationId && tenantLabel ? (
+                                  <span
+                                    className="flex min-w-0 max-w-[132px] items-center gap-1"
+                                    title={tenantLabel}
+                                  >
+                                    <Building2 size={9} className="shrink-0" />
+                                    <span className="truncate">{tenantLabel}</span>
+                                  </span>
+                                ) : null}
+                                {statusMeta ? (
+                                  <span
+                                    className="rounded px-1.5 py-[1px] text-[9px] font-semibold"
+                                    style={statusMeta.style}
+                                  >
+                                    {statusMeta.label}
+                                  </span>
+                                ) : null}
+                              </div>
+                            ) : null}
                           </div>
                           {isActive && <Check size={13} className="text-primary shrink-0" />}
                         </button>
@@ -403,6 +408,14 @@ export function TitleBar({
                 size={14}
                 className="opacity-50 stroke-[1.5] -ml-1 z-0 pointer-events-none"
               />
+            </div>
+          ) : tenantLabel ? (
+            <div
+              className="max-w-[220px] px-2 py-1.5 rounded text-[13px] font-medium text-text-secondary flex items-center gap-1.5 hover:bg-[rgba(255,255,255,0.08)] transition-colors cursor-default"
+              title={tenantLabel}
+            >
+              <Building2 size={14} className="opacity-70 stroke-[1.5] shrink-0" />
+              <span className="leading-none mt-[1px] truncate">{tenantLabel}</span>
             </div>
           ) : subtitle ? (
             <div className="px-2 py-1.5 rounded text-[13px] font-medium text-text-secondary flex items-center gap-1.5 hover:bg-[rgba(255,255,255,0.08)] transition-colors cursor-default">

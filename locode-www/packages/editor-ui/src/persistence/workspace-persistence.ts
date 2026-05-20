@@ -30,6 +30,7 @@ const LOCODE_CURRENT_APPLICATION_KEYS = [
   'applicationId',
   'appName',
   'topUnit',
+  'tenantName',
   'appType',
   'appStatus',
 ] as const;
@@ -207,14 +208,14 @@ function writeLocodeCacheWithFallback(
   const workspaceOnlyCache = {
     [LOCODE_WORKSPACE_PERSISTENCE_KEY]: workspacePersistence,
   };
-  let lastError: unknown;
+  const writeErrors: unknown[] = [];
 
   for (const [index, candidate] of [fullCache, compactCache].entries()) {
     try {
       storage.setItem(LOCODE_CACHE_KEY, JSON.stringify(candidate));
       return { compacted: index > 0 };
     } catch (error) {
-      lastError = error;
+      writeErrors.push(error);
     }
   }
 
@@ -223,10 +224,10 @@ function writeLocodeCacheWithFallback(
     storage.setItem(LOCODE_CACHE_KEY, JSON.stringify(workspaceOnlyCache));
     return { compacted: true };
   } catch (error) {
-    lastError = error;
+    writeErrors.push(error);
   }
 
-  throw lastError;
+  throw writeErrors.at(-1);
 }
 
 function openWorkspacePersistenceDB(indexedDBFactory: IDBFactory): Promise<IDBDatabase> {

@@ -175,6 +175,10 @@ interface AppShellProps {
   title?: string;
   /** Subtitle displayed in the title bar (defaults to 'Editor UI Package') */
   subtitle?: string | undefined;
+  /** Tenant display name for backend application projects. */
+  tenantName?: string | undefined;
+  /** Tenant code fallback for backend application projects. */
+  topUnit?: string | undefined;
   /** User avatar URL to show in title bar */
   userAvatarUrl?: string | undefined;
   /** Username to show in title bar */
@@ -487,6 +491,8 @@ export function AppShell({
   onRendererDocumentDispatchChange,
   title,
   subtitle,
+  tenantName,
+  topUnit,
   userAvatarUrl,
   userName,
   branches,
@@ -2834,6 +2840,8 @@ export function AppShell({
         onOpenCommandPalette={() => setShowCommandPalette(true)}
         title={title}
         subtitle={subtitle}
+        tenantName={tenantName}
+        topUnit={topUnit}
         userAvatarUrl={userAvatarUrl}
         userName={userName}
         branches={branches}
