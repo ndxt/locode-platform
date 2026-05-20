@@ -9,8 +9,6 @@ interface VantaEffect {
 
 type VantaHaloFactory = (options: Record<string, unknown>) => VantaEffect;
 
-const VANTA_HALO_MODULE = 'vanta/dist/vanta.halo.min';
-
 const LOGIN_HALO_OPTIONS: Record<LocodeLoginThemeMode, Record<string, number | boolean>> = {
   light: {
     backgroundColor: 0xeaf0f8,
@@ -91,12 +89,13 @@ export function LocodeLoginBackground({
     let cancelled = false;
     let effect: VantaEffect | undefined;
 
-    void Promise.all([import('three'), import(VANTA_HALO_MODULE)])
+    void Promise.all([import('three'), import('vanta/dist/vanta.halo.min.js')])
       .then(([THREE, haloModule]) => {
         if (cancelled || !vantaRef.current) {
           return;
         }
 
+        (window as typeof window & { THREE?: typeof THREE }).THREE = THREE;
         const createHalo = ((haloModule as { default?: VantaHaloFactory }).default ??
           haloModule) as VantaHaloFactory;
         effect = createHalo({
@@ -111,6 +110,7 @@ export function LocodeLoginBackground({
           scaleMobile: 1,
           ...haloOptions,
         });
+        window.requestAnimationFrame(() => effect?.resize?.());
       })
       .catch(() => {
         effect = undefined;

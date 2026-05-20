@@ -367,6 +367,30 @@ export function LocodeLoginDialog({
   );
 
   const antdThemeAlgorithm = themeMode === 'dark' ? theme.darkAlgorithm : theme.defaultAlgorithm;
+  const shellStyle: React.CSSProperties =
+    themeMode === 'dark'
+      ? {
+          background: 'rgba(8, 12, 22, 0.72)',
+          backdropFilter: 'blur(18px) saturate(140%)',
+          WebkitBackdropFilter: 'blur(18px) saturate(140%)',
+          border: '1px solid rgba(148, 163, 184, 0.22)',
+          boxShadow: '0 24px 72px rgba(0, 0, 0, 0.36)',
+        }
+      : {
+          background: 'var(--bg-editor)',
+          border: '1px solid var(--border-ide)',
+          boxShadow: '0 18px 50px rgba(15, 23, 42, 0.18)',
+        };
+  const headerStyle: React.CSSProperties =
+    themeMode === 'dark'
+      ? {
+          borderBottom: '1px solid rgba(148, 163, 184, 0.16)',
+          background: 'rgba(8, 12, 22, 0.54)',
+        }
+      : {
+          borderBottom: '1px solid var(--border-ide)',
+          background: 'var(--bg-panel)',
+        };
 
   return (
     <ConfigProvider theme={{ algorithm: antdThemeAlgorithm }}>
@@ -377,11 +401,9 @@ export function LocodeLoginDialog({
           flexDirection: 'column',
           width: '100%',
           overflow: 'hidden',
-          background: 'var(--bg-editor)',
           color: 'var(--text-primary)',
           borderRadius: 12,
-          boxShadow: '0 18px 50px rgba(15, 23, 42, 0.18)',
-          border: '1px solid var(--border-ide)',
+          ...shellStyle,
         }}
       >
         <style>{`
@@ -400,8 +422,7 @@ export function LocodeLoginDialog({
             alignItems: 'center',
             justifyContent: 'space-between',
             padding: '12px 16px',
-            borderBottom: '1px solid var(--border-ide)',
-            background: 'var(--bg-panel)',
+            ...headerStyle,
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
