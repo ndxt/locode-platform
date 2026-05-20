@@ -130,7 +130,71 @@ function renderColumnRole(column: DisplayColumn) {
   return <span className="er-table-node__col-dot" aria-hidden="true" />;
 }
 
-export function TableNode({
+function areColumnsEqual(previousColumns: DisplayColumn[], nextColumns: DisplayColumn[]) {
+  if (previousColumns === nextColumns) {
+    return true;
+  }
+  if (previousColumns.length !== nextColumns.length) {
+    return false;
+  }
+
+  return previousColumns.every((previousColumn, index) => {
+    const nextColumn = nextColumns[index];
+    if (!nextColumn) {
+      return false;
+    }
+
+    return (
+      previousColumn.name === nextColumn.name &&
+      previousColumn.type === nextColumn.type &&
+      previousColumn.fieldLabelName === nextColumn.fieldLabelName &&
+      previousColumn.columnComment === nextColumn.columnComment &&
+      previousColumn.comment === nextColumn.comment &&
+      previousColumn.isPrimaryKey === nextColumn.isPrimaryKey &&
+      previousColumn.isForeignKey === nextColumn.isForeignKey &&
+      previousColumn.notNull === nextColumn.notNull &&
+      previousColumn.autoIncrement === nextColumn.autoIncrement &&
+      previousColumn.defaultValue === nextColumn.defaultValue &&
+      previousColumn.syncState === nextColumn.syncState &&
+      previousColumn.schemaStatus === nextColumn.schemaStatus &&
+      previousColumn.displayStatus === nextColumn.displayStatus &&
+      previousColumn.isProjected === nextColumn.isProjected
+    );
+  });
+}
+
+function areTableNodePropsEqual(previousProps: TableNodeProps, nextProps: TableNodeProps) {
+  const previousData = previousProps.data;
+  const nextData = nextProps.data;
+
+  return (
+    previousProps.id === nextProps.id &&
+    previousProps.selected === nextProps.selected &&
+    previousData.tableName === nextData.tableName &&
+    previousData.tableLabelName === nextData.tableLabelName &&
+    previousData.tableComment === nextData.tableComment &&
+    previousData.groupId === nextData.groupId &&
+    previousData.syncState === nextData.syncState &&
+    previousData.schemaStatus === nextData.schemaStatus &&
+    previousData.displayStatus === nextData.displayStatus &&
+    previousData.statusOrigin === nextData.statusOrigin &&
+    previousData.isRemoteProjection === nextData.isRemoteProjection &&
+    previousData.projectionSource === nextData.projectionSource &&
+    previousData.publishStatus === nextData.publishStatus &&
+    previousData.hasDraftTable === nextData.hasDraftTable &&
+    previousData.physicalDriftStatus === nextData.physicalDriftStatus &&
+    previousData.isReadonly === nextData.isReadonly &&
+    previousData.highlightedColumnName === nextData.highlightedColumnName &&
+    previousData.onHoverColumn === nextData.onHoverColumn &&
+    previousData.onEditTable === nextData.onEditTable &&
+    previousData.onDiffTable === nextData.onDiffTable &&
+    previousData.onPullTable === nextData.onPullTable &&
+    previousData.onPushTable === nextData.onPushTable &&
+    areColumnsEqual(previousData.columns, nextData.columns)
+  );
+}
+
+function TableNodeComponent({
   id,
   data,
   selected,
@@ -311,3 +375,5 @@ export function TableNode({
     </div>
   );
 }
+
+export const TableNode = React.memo(TableNodeComponent, areTableNodePropsEqual);

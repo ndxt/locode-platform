@@ -71,7 +71,7 @@ describe('TableNode', () => {
   });
 
   it('keeps single-line rows when no field label is present', () => {
-    renderTableNode(
+    const { container } = renderTableNode(
       {
         id: 'table-2',
         selected: false,
@@ -96,6 +96,7 @@ describe('TableNode', () => {
     expect(screen.getByText('MEASURE').closest('.er-table-node__col-main')).not.toHaveClass(
       'er-table-node__col-main--stacked',
     );
+    expect(container.querySelectorAll('.er-table-node__row-handle')).toHaveLength(2);
   });
 
   it('uses the selected state class and does not render the legacy edit button', () => {
