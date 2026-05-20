@@ -277,10 +277,12 @@ export class LocodeFlowInstanceApi {
     const resolvedFlowCode =
       payload.flowCode ?? (flowInst ? readString(flowInst, ['flowCode', 'FLOW_CODE']) : undefined);
 
+    const extractedFlow = extractFlowDocument(graphResponse);
+
     return {
       flowInstId,
       ...(resolvedFlowCode ? { flowCode: resolvedFlowCode } : {}),
-      flow: extractFlowDocument(graphResponse),
+      flow: extractedFlow,
       ...(flowInst ? { flowInst } : {}),
       ...(viewFlowInst ? { viewFlowInst } : {}),
       nodeRecords: normalizeList(nodeRecordsResponse) as FlowInstanceNodeRecord[],

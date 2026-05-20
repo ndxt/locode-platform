@@ -45,10 +45,10 @@ interface FlowInstanceListViewProps {
 }
 
 interface FlowInstanceSearchParams {
-  flowInstId?: string;
-  flowOptName?: string;
-  instState?: string;
-  userCode?: string;
+  flowInstId?: string | undefined;
+  flowOptName?: string | undefined;
+  instState?: string | undefined;
+  userCode?: string | undefined;
 }
 
 type FlowParamSection = 'variables' | 'stages' | 'flowRoleUsers' | 'flowOrganizes';
@@ -265,9 +265,18 @@ function FlowInstanceOperation({
             placement="left"
             onConfirm={() => void onRestart(row)}
           >
-            <Button type="text" size="small" title="重新运行" icon={<RotateCcw size={15} />} />
+            <Button type="text" size="small" title="重新运行" icon={<RotateCcw size={15} />} style={{ display: 'none' }} />
           </Popconfirm>
         </>
+      ) : null}
+      {state === 'F' ? (
+        <Popconfirm
+          title={`重新运行（${name}）？`}
+          placement="left"
+          onConfirm={() => void onRestart(row)}
+        >
+          <Button type="text" size="small" title="重新运行" icon={<RotateCcw size={15} />} />
+        </Popconfirm>
       ) : null}
       <Popconfirm
         title={`删除（${name}）？`}
@@ -623,12 +632,13 @@ export function FlowInstanceListView({ pluginContext, tab }: FlowInstanceListVie
   });
   const queryRef = useRef<FlowInstanceSearchParams>({});
   const paginationRef = useRef<TablePaginationConfig>(pagination);
+  const isStrictModeStableRef = useRef(false);
 
   const FLOW_INSTANCE_STATES: FlowDictOption[] = [
-    { value: 'N', label: '正常' },
-    { value: 'C', label: '完成'},
-    { value: 'P', label: '暂停/挂起' },
-    { value: 'F', label: '强制结束' },
+    { value: 'N', label: '正常', color: 'blue' },
+    { value: 'C', label: '完成', color: 'green' },
+    { value: 'P', label: '暂停/挂起', color: 'orange' },
+    { value: 'F', label: '强制结束', color: 'red' },
   ];
 
   const stateMap = useMemo(() => getInstanceStateMap(FLOW_INSTANCE_STATES), []);
@@ -662,6 +672,13 @@ export function FlowInstanceListView({ pluginContext, tab }: FlowInstanceListVie
   useEffect(() => {
     paginationRef.current = pagination;
   }, [pagination]);
+
+  // 标记组件已通过 StrictMode 的双重挂载验证，避免开发模式下重复请求
+  useEffect(() => {
+    return () => {
+      isStrictModeStableRef.current = true;
+    };
+  }, []);
 
   const loadRows = useCallback(
     async (
@@ -703,12 +720,18 @@ export function FlowInstanceListView({ pluginContext, tab }: FlowInstanceListVie
   );
 
   useEffect(() => {
+    if (!isStrictModeStableRef.current) {
+      return;
+    }
     void loadMeta().catch((error) => {
       message.error(error instanceof Error ? error.message : '流程实例元数据加载失败');
     });
   }, [loadMeta]);
 
   useEffect(() => {
+    if (!isStrictModeStableRef.current) {
+      return;
+    }
     if (!flowCode || !hostContext.applicationId) {
       return;
     }
@@ -783,12 +806,11 @@ export function FlowInstanceListView({ pluginContext, tab }: FlowInstanceListVie
 
   const columns: TableProps<FlowInstanceListItem>['columns'] = useMemo(
     () => [
-      { title: '实例号', dataIndex: 'flowInstId', ellipsis: true, width: 190 },
+      { title: '实例号', dataIndex: 'flowInstId', ellipsis: true },
       {
         title: '实例名称',
         dataIndex: 'flowOptName',
         ellipsis: true,
-        width: 180,
         render: (value: unknown, row) => {
           const flowInstId = getString(row.flowInstId);
           if (!flowInstId) {
@@ -816,26 +838,25 @@ export function FlowInstanceListView({ pluginContext, tab }: FlowInstanceListVie
           );
         },
       },
-      { title: '业务号', dataIndex: 'flowOptTag', ellipsis: true, width: 150 },
+      { title: '业务号', dataIndex: 'flowOptTag', ellipsis: true },
       {
         title: '状态',
         dataIndex: 'instState',
         align: 'center',
-        width: 90,
         render: (value) => <StateTag value={value} stateMap={stateMap} />,
       },
-      { title: '发起人', dataIndex: 'userCode', align: 'center', width: 110 },
-      { title: '机构', dataIndex: 'unitCode', align: 'center', width: 120 },
-      { title: '计时状态', dataIndex: 'timerStatus', align: 'center', width: 100 },
-      { title: '预警时间', dataIndex: 'warningTime', align: 'center', width: 170 },
-      { title: '暂停时间', dataIndex: 'pauseTime', align: 'center', width: 170 },
-      { title: '最后期限', dataIndex: 'deadlineTime', align: 'center', width: 170 },
-      { title: '创建时间', dataIndex: 'createTime', align: 'center', width: 170 },
+      { title: '发起人', dataIndex: 'userCode', align: 'center' },
+      { title: '机构', dataIndex: 'unitCode', align: 'center' },
+      { title: '计时状态', dataIndex: 'timerStatus', align: 'center' },
+      { title: '预警时间', dataIndex: 'warningTime', align: 'center' },
+      { title: '暂停时间', dataIndex: 'pauseTime', align: 'center' },
+      { title: '最后期限', dataIndex: 'deadlineTime', align: 'center' },
+      { title: '创建时间', dataIndex: 'createTime', align: 'center' },
       {
         title: '操作',
         dataIndex: 'operation',
         fixed: 'right',
-        width: 140,
+        width: 110,
         render: (_value, row) => (
           <FlowInstanceOperation
             row={row}
@@ -897,6 +918,7 @@ export function FlowInstanceListView({ pluginContext, tab }: FlowInstanceListVie
           size="small"
           allowClear
           showSearch
+          popupMatchSelectWidth={false}
           placeholder="请选择发起人"
           value={queryRef.current.userCode || undefined}
           optionFilterProp="label"
