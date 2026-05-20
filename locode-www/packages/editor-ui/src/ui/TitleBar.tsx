@@ -68,6 +68,38 @@ function getProjectStatusMeta(status?: ProjectSyncStatus): {
   return null;
 }
 
+const projectInitialColorByChar: Record<string, React.CSSProperties> = {
+  考: { background: '#425466', color: '#ffffff' },
+  待: { background: '#5b5fc7', color: '#ffffff' },
+  商: { background: '#2563eb', color: '#ffffff' },
+  合: { background: '#0f766e', color: '#ffffff' },
+  报: { background: '#be4444', color: '#ffffff' },
+};
+
+const projectInitialPalette: React.CSSProperties[] = [
+  { background: '#425466', color: '#ffffff' },
+  { background: '#2563eb', color: '#ffffff' },
+  { background: '#0f766e', color: '#ffffff' },
+  { background: '#7c3aed', color: '#ffffff' },
+  { background: '#be4444', color: '#ffffff' },
+  { background: '#b45309', color: '#ffffff' },
+];
+
+function getProjectInitialStyle(name: string): React.CSSProperties {
+  const initial = name.trim().charAt(0).toUpperCase();
+  const preset = projectInitialColorByChar[initial];
+  if (preset) {
+    return preset;
+  }
+  const hash = Array.from(name).reduce((total, char) => total + char.charCodeAt(0), 0);
+  return (
+    projectInitialPalette[hash % projectInitialPalette.length] ?? {
+      background: '#425466',
+      color: '#ffffff',
+    }
+  );
+}
+
 interface TitleBarProps {
   theme: ThemeMode;
   onToggleTheme: (theme: ThemeMode) => void;
@@ -288,7 +320,7 @@ export function TitleBar({
                 {/* Actions */}
                 {onNewProject && (
                   <button
-                    className="w-full flex items-center gap-2.5 px-3 py-2 !text-[14px] text-text-primary hover:bg-[rgba(255,255,255,0.06)] transition-colors text-left"
+                    className="w-full flex items-center gap-2.5 px-3 py-2 !text-[14px] text-text-primary hover:bg-bg-activity-bar transition-colors text-left"
                     onClick={() => {
                       onNewProject();
                       setIsProjectDropdownOpen(false);
@@ -301,7 +333,7 @@ export function TitleBar({
 
                 {onCloneRepository && (
                   <button
-                    className="w-full flex items-center gap-2.5 px-3 py-2 !text-[14px] text-text-primary hover:bg-[rgba(255,255,255,0.06)] transition-colors text-left"
+                    className="w-full flex items-center gap-2.5 px-3 py-2 !text-[14px] text-text-primary hover:bg-bg-activity-bar transition-colors text-left"
                     onClick={() => {
                       onCloneRepository();
                       setIsProjectDropdownOpen(false);
@@ -314,7 +346,7 @@ export function TitleBar({
 
                 {onOpenProjectManager && (
                   <button
-                    className="w-full flex items-center gap-2.5 px-3 py-2 !text-[14px] text-text-primary hover:bg-[rgba(255,255,255,0.06)] transition-colors text-left"
+                    className="w-full flex items-center gap-2.5 px-3 py-2 !text-[14px] text-text-primary hover:bg-bg-activity-bar transition-colors text-left"
                     onClick={() => {
                       onOpenProjectManager();
                       setIsProjectDropdownOpen(false);
@@ -345,7 +377,7 @@ export function TitleBar({
                           className={`w-full flex items-center gap-2.5 px-3 py-2 !text-[14px] transition-colors text-left ${
                             isActive
                               ? 'bg-[rgba(75,158,250,0.12)] text-primary'
-                              : 'text-text-primary hover:bg-[rgba(255,255,255,0.06)]'
+                              : 'text-text-primary hover:bg-bg-activity-bar'
                           }`}
                           onClick={() => {
                             if (!isActive && onSwitchProject) {
@@ -356,7 +388,12 @@ export function TitleBar({
                         >
                           <div className="relative shrink-0">
                             <div
-                              className={`w-[18px] h-[18px] ${p.gitlabProjectId ? 'bg-[#2b727b]' : 'bg-[#444b53]'} text-[rgba(255,255,255,0.85)] rounded flex items-center justify-center text-[11px] font-medium`}
+                              className="w-[18px] h-[18px] rounded flex items-center justify-center text-[11px] font-medium"
+                              style={
+                                p.gitlabProjectId
+                                  ? { background: '#2b727b', color: 'rgba(255,255,255,0.85)' }
+                                  : getProjectInitialStyle(p.name)
+                              }
                             >
                               {p.name.charAt(0).toUpperCase()}
                             </div>
@@ -418,7 +455,7 @@ export function TitleBar({
                       return (
                         <button
                           key={`tenant-${p.id}`}
-                          className="w-full flex items-center gap-2.5 px-3 py-2 !text-[14px] transition-colors text-left text-text-primary hover:bg-[rgba(255,255,255,0.06)]"
+                          className="w-full flex items-center gap-2.5 px-3 py-2 !text-[14px] transition-colors text-left text-text-primary hover:bg-bg-activity-bar"
                           onClick={() => {
                             if (onSwitchProject) {
                               onSwitchProject(p.id);
@@ -426,7 +463,10 @@ export function TitleBar({
                             setIsProjectDropdownOpen(false);
                           }}
                         >
-                          <div className="w-[18px] h-[18px] bg-[#44536b] text-[rgba(255,255,255,0.85)] rounded flex items-center justify-center text-[11px] font-medium shrink-0">
+                          <div
+                            className="w-[18px] h-[18px] rounded flex items-center justify-center text-[11px] font-medium shrink-0"
+                            style={getProjectInitialStyle(p.name)}
+                          >
                             {p.name.charAt(0).toUpperCase()}
                           </div>
                           <div className="flex-1 min-w-0">

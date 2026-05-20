@@ -334,9 +334,9 @@ export function PreviewShellApp({
   const [showProjectManager, setShowProjectManager] = useState(false);
   const [showWelcomeOverride, setShowWelcomeOverride] = useState(false);
   const [localProjects, setLocalProjects] = useState<ActiveProjectConfig[]>([]);
-  const [welcomeInitialMode, setWelcomeInitialMode] = useState<'new' | 'clone' | undefined>(
-    undefined,
-  );
+  const [welcomeInitialMode, setWelcomeInitialMode] = useState<
+    'new' | 'open' | 'clone' | undefined
+  >(undefined);
   const [rendererUndoRedoStateByFile, setRendererUndoRedoStateByFile] = useState<
     Record<string, { canUndo: boolean; canRedo: boolean }>
   >({});
@@ -1241,6 +1241,10 @@ export function PreviewShellApp({
     setShowWelcomeOverride(true);
     setWelcomeInitialMode('clone');
   }, []);
+  const handleOpenTenantApplications = useCallback(() => {
+    setShowWelcomeOverride(true);
+    setWelcomeInitialMode('open');
+  }, []);
   const handleClearLocalDatabases = useCallback(async () => {
     const ok = await dialogConfirm(
       '确认清除本地数据库？这会删除所有本地 IndexedDB 项目数据和项目注册表，且不可恢复。确认后页面会自动刷新。',
@@ -1305,7 +1309,7 @@ export function PreviewShellApp({
               : undefined)
         }
         gitlabUrl={disableProjectChrome ? undefined : projectState.activeProjectConfig?.gitlabUrl}
-        onOpenProjectManager={disableProjectChrome ? undefined : () => setShowProjectManager(true)}
+        onOpenProjectManager={disableProjectChrome ? undefined : handleOpenTenantApplications}
         projectList={disableProjectChrome ? undefined : projectList}
         tenantApplications={disableProjectChrome ? undefined : titleBarTenantApplications}
         activeProjectId={runtimeProjectId}
