@@ -288,6 +288,7 @@ export function useLocodeAuth(
   const [ldapDirectoriesLoading, setLdapDirectoriesLoading] = useState(false);
   const refreshTicketRef = useRef(0);
   const bootstrapConsumedRef = useRef(false);
+  const captchaRequestRef = useRef<Promise<string> | null>(null);
 
   const applyBootstrapAuth = useCallback(() => {
     if (bootstrapConsumedRef.current) {
@@ -329,10 +330,8 @@ export function useLocodeAuth(
       ...(previous.loginInfo ? { loginInfo: previous.loginInfo } : {}),
     }));
     try {
-      const [userResponse, loginInfoResponse] = await Promise.all([
-        client.request('/sys/auth/currentUser'),
-        client.request('/sys/auth/loginInfo'),
-      ]);
+      const userResponse = await client.request('/sys/auth/currentUser');
+      const loginInfoResponse = await client.request('/sys/auth/loginInfo');
       if (refreshTicketRef.current !== ticket) {
         return false;
       }
@@ -431,7 +430,14 @@ export function useLocodeAuth(
   }, [client, markUnauthenticated]);
 
   const loadCaptcha = useCallback(async () => {
-    return await client.createObjectUrl(`/sys/auth/captcha?rand=${Math.random()}`);
+    if (!captchaRequestRef.current) {
+      captchaRequestRef.current = client
+        .createObjectUrl(`/sys/auth/captcha?rand=${Math.random()}`)
+        .finally(() => {
+          captchaRequestRef.current = null;
+        });
+    }
+    return await captchaRequestRef.current;
   }, [client]);
 
   return {

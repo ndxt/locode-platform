@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, Checkbox, Form, Input, Select, Spin, ConfigProvider, theme } from 'antd';
 
 export interface LocodeLdapDirectoryOption {
@@ -26,6 +26,9 @@ export interface LocodeLoginDialogProps {
 
 type LoginTabKey = 'password' | 'ldap';
 
+const LOCODE_CACHE_KEY = 'locode2_store';
+const LOCODE_LOGIN_MODE_KEY = 'loginMode';
+
 const inputStyle: React.CSSProperties = {
   height: 42,
   borderRadius: 8,
@@ -34,6 +37,43 @@ const inputStyle: React.CSSProperties = {
   borderColor: 'var(--border-ide)',
   color: 'var(--text-primary)',
 };
+
+function readLocodeLoginMode(): LoginTabKey {
+  if (typeof localStorage === 'undefined') {
+    return 'password';
+  }
+  try {
+    const cache = JSON.parse(localStorage.getItem(LOCODE_CACHE_KEY) || '{}') as Record<
+      string,
+      unknown
+    >;
+    return cache[LOCODE_LOGIN_MODE_KEY] === 'ldap' ? 'ldap' : 'password';
+  } catch {
+    return 'password';
+  }
+}
+
+function writeLocodeLoginMode(mode: LoginTabKey): void {
+  if (typeof localStorage === 'undefined') {
+    return;
+  }
+  try {
+    const cache = JSON.parse(localStorage.getItem(LOCODE_CACHE_KEY) || '{}') as Record<
+      string,
+      unknown
+    >;
+    localStorage.setItem(
+      LOCODE_CACHE_KEY,
+      JSON.stringify({ ...cache, [LOCODE_LOGIN_MODE_KEY]: mode }),
+    );
+  } catch {
+    try {
+      localStorage.setItem(LOCODE_CACHE_KEY, JSON.stringify({ [LOCODE_LOGIN_MODE_KEY]: mode }));
+    } catch {
+      // Ignore storage failures so login remains usable when browser storage is unavailable.
+    }
+  }
+}
 
 export function LocodeLoginDialog({
   open,
@@ -44,12 +84,13 @@ export function LocodeLoginDialog({
   ldapDirectoriesLoading = false,
   themeMode = 'light',
 }: LocodeLoginDialogProps) {
-  const [activeTab, setActiveTab] = useState<LoginTabKey>('password');
+  const [activeTab, setActiveTab] = useState<LoginTabKey>(() => readLocodeLoginMode());
   const [passwordForm] = Form.useForm();
   const [ldapForm] = Form.useForm();
   const [captchaUrl, setCaptchaUrl] = useState<string>();
   const [captchaLoading, setCaptchaLoading] = useState(false);
   const [submitError, setSubmitError] = useState<string>();
+  const captchaInitializedRef = useRef(false);
 
   const refreshCaptcha = useMemo(
     () => async () => {
@@ -71,10 +112,19 @@ export function LocodeLoginDialog({
 
   useEffect(() => {
     if (!open) {
+      captchaInitializedRef.current = false;
       return;
     }
+    if (captchaInitializedRef.current) {
+      return;
+    }
+    captchaInitializedRef.current = true;
     void refreshCaptcha();
-  }, [activeTab, open, refreshCaptcha]);
+  }, [open, refreshCaptcha]);
+
+  useEffect(() => {
+    writeLocodeLoginMode(activeTab);
+  }, [activeTab]);
 
   useEffect(() => {
     if (activeTab !== 'ldap') {
@@ -119,7 +169,13 @@ export function LocodeLoginDialog({
   };
 
   const passwordPanel = (
-    <Form key="passwordForm" form={passwordForm} layout="vertical" requiredMark={false}>
+    <Form
+      key="passwordForm"
+      form={passwordForm}
+      layout="vertical"
+      requiredMark={false}
+      onFinish={() => void handleSubmit('password')}
+    >
       <Form.Item
         label={
           <span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: 13 }}>
@@ -215,11 +271,11 @@ export function LocodeLoginDialog({
       </Form.Item>
 
       <Button
+        htmlType="submit"
         type="primary"
         block
         size="large"
         loading={loading}
-        onClick={() => void handleSubmit('password')}
         style={{ height: 42, borderRadius: 8, fontWeight: 600, fontSize: 14 }}
       >
         登录
@@ -233,6 +289,7 @@ export function LocodeLoginDialog({
       form={ldapForm}
       layout="vertical"
       requiredMark={false}
+      onFinish={() => void handleSubmit('ldap')}
       initialValues={{
         directoryId: ldapDirectories[0]?.directoryId,
       }}
@@ -354,11 +411,11 @@ export function LocodeLoginDialog({
       </Form.Item>
 
       <Button
+        htmlType="submit"
         type="primary"
         block
         size="large"
         loading={loading}
-        onClick={() => void handleSubmit('ldap')}
         style={{ height: 42, borderRadius: 8, fontWeight: 600, fontSize: 14 }}
       >
         登录
