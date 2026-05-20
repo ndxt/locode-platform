@@ -116,6 +116,8 @@ interface TitleBarProps {
   onOpenProjectManager?: (() => void) | undefined;
   /** Project list for dropdown */
   projectList?: ProjectDropdownItem[] | undefined;
+  /** Tenant applications for dropdown quick access */
+  tenantApplications?: ProjectDropdownItem[] | undefined;
   /** Active project ID */
   activeProjectId?: string | undefined;
   /** Switch to a project */
@@ -165,6 +167,7 @@ export function TitleBar({
   gitlabUrl,
   onOpenProjectManager,
   projectList,
+  tenantApplications,
   activeProjectId,
   onSwitchProject,
   onNewProject,
@@ -185,6 +188,7 @@ export function TitleBar({
     (activeProjectId && projectList?.find((p) => p.id === activeProjectId)?.gitlabProjectId) ||
     (!activeProjectId && (!!gitlabUrl || !!branches?.length))
   );
+  const visibleTenantApplications = tenantApplications?.slice(0, 5) ?? [];
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -396,6 +400,57 @@ export function TitleBar({
                             ) : null}
                           </div>
                           {isActive && <Check size={13} className="text-primary shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </>
+                )}
+
+                {visibleTenantApplications.length > 0 && (
+                  <>
+                    <div className="mx-2 my-1 border-t border-border-ide" />
+                    <div className="px-3 py-1.5 text-[10px] font-bold text-text-secondary uppercase tracking-wider">
+                      {t('titleBar.tenantApplications')}
+                    </div>
+                    {visibleTenantApplications.map((p) => {
+                      const tenantLabel = p.tenantName ?? p.topUnit;
+                      const statusMeta = getProjectStatusMeta(p.syncStatus);
+                      return (
+                        <button
+                          key={`tenant-${p.id}`}
+                          className="w-full flex items-center gap-2.5 px-3 py-2 !text-[14px] transition-colors text-left text-text-primary hover:bg-[rgba(255,255,255,0.06)]"
+                          onClick={() => {
+                            if (onSwitchProject) {
+                              onSwitchProject(p.id);
+                            }
+                            setIsProjectDropdownOpen(false);
+                          }}
+                        >
+                          <div className="w-[18px] h-[18px] bg-[#44536b] text-[rgba(255,255,255,0.85)] rounded flex items-center justify-center text-[11px] font-medium shrink-0">
+                            {p.name.charAt(0).toUpperCase()}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="truncate font-medium">{p.name}</div>
+                            <div className="text-[10px] text-text-muted mt-0.5 flex items-center gap-1.5 flex-wrap">
+                              {tenantLabel ? (
+                                <span
+                                  className="flex min-w-0 max-w-[132px] items-center gap-1"
+                                  title={tenantLabel}
+                                >
+                                  <Building2 size={9} className="shrink-0" />
+                                  <span className="truncate">{tenantLabel}</span>
+                                </span>
+                              ) : null}
+                              {statusMeta ? (
+                                <span
+                                  className="rounded px-1.5 py-[1px] text-[9px] font-semibold"
+                                  style={statusMeta.style}
+                                >
+                                  {statusMeta.label}
+                                </span>
+                              ) : null}
+                            </div>
+                          </div>
                         </button>
                       );
                     })}

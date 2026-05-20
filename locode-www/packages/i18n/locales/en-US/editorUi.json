@@ -361,8 +361,9 @@
     "selectTheme": "Select Theme",
     "newProject": "New Project...",
     "cloneRepository": "Clone Repository...",
-    "openTenantApplication": "Open Tenant Application...",
+    "openTenantApplication": "Open Other Tenant Applications...",
     "openProjects": "Recent Projects",
+    "tenantApplications": "Tenant Applications",
     "themeOption": {
       "dark": "Locode Dark",
       "light": "Locode Light",

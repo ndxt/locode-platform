@@ -361,8 +361,9 @@
     "selectTheme": "选择主题",
     "newProject": "新建项目...",
     "cloneRepository": "克隆仓库...",
-    "openTenantApplication": "打开租户应用...",
+    "openTenantApplication": "打开其他租户应用...",
     "openProjects": "最近项目",
+    "tenantApplications": "租户应用",
     "themeOption": {
       "dark": "Locode 深色",
       "light": "Locode 亮色",

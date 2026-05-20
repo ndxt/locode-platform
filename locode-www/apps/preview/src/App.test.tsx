@@ -20,9 +20,11 @@ import {
   PreviewShellApp,
   canSchemaNodeAcceptCanvasChildren,
   resolveCanvasDropPosition,
+  selectTitleBarTenantApplications,
   type PreviewShellAppProps,
 } from './App';
 import { cloneSchema, createInitialScenarioState } from './editor/previewSchemaUtils';
+import type { RuntimeProjectListItem } from './project-catalog';
 
 const modeSwitchLabel = /^(模式切换|Mode switch)$/;
 const scenarioSwitchLabel = /^(场景切换|Scenario switch)$/;
@@ -52,6 +54,22 @@ const { messageMock, notificationMock } = vi.hoisted(() => ({
 
 const TEST_PROJECT_ID = 'preview-test-project';
 const TEST_PAGE_ID = 'user-management.page.json';
+
+function createRuntimeProject(
+  overrides: Partial<RuntimeProjectListItem> & Pick<RuntimeProjectListItem, 'vfsProjectId'>,
+): RuntimeProjectListItem {
+  const { vfsProjectId, ...rest } = overrides;
+  return {
+    vfsProjectId,
+    projectName: rest.projectName ?? rest.displayName ?? vfsProjectId,
+    lastOpenedAt: rest.lastOpenedAt ?? 0,
+    source: rest.source ?? 'backend',
+    syncStatus: rest.syncStatus ?? 'cloud',
+    hasLocalRecord: rest.hasLocalRecord ?? false,
+    hasBackendRecord: rest.hasBackendRecord ?? true,
+    ...rest,
+  };
+}
 
 interface FormContextValue {
   form: {
@@ -559,6 +577,84 @@ function createPreviewTestVfs(
     },
   };
 }
+
+describe('title bar tenant application selection', () => {
+  it('filters out applications that are already in recent projects', () => {
+    const result = selectTitleBarTenantApplications(
+      [
+        createRuntimeProject({
+          id: 'attendance',
+          vfsProjectId: 'attendance',
+          applicationId: 'attendance',
+          projectName: '考勤管理系统',
+          tenantName: '南大先腾',
+          hasLocalRecord: true,
+          source: 'merged',
+          syncStatus: 'normal',
+        }),
+        createRuntimeProject({
+          id: 'crm',
+          vfsProjectId: 'crm',
+          applicationId: 'crm',
+          projectName: '商机管理系统',
+          topUnit: 'tenant-1',
+          tenantName: '南大先腾',
+        }),
+      ],
+      [
+        createRuntimeProject({
+          id: 'attendance',
+          vfsProjectId: 'attendance',
+          applicationId: 'attendance',
+          projectName: '考勤管理系统',
+          lastOpenedAt: 1,
+          hasLocalRecord: true,
+          source: 'merged',
+          syncStatus: 'normal',
+        }),
+      ],
+    );
+
+    expect(result).toEqual([
+      expect.objectContaining({
+        id: 'crm',
+        applicationId: 'crm',
+        name: '商机管理系统',
+        tenantName: '南大先腾',
+        topUnit: 'tenant-1',
+        syncStatus: 'cloud',
+      }),
+    ]);
+  });
+
+  it('uses application identity when filtering recent projects and limits shortcuts', () => {
+    const result = selectTitleBarTenantApplications(
+      Array.from({ length: 7 }, (_, index) =>
+        createRuntimeProject({
+          id: `local-id-${index + 1}`,
+          vfsProjectId: `vfs-id-${index + 1}`,
+          applicationId: `app-${index + 1}`,
+          projectName: `租户应用 ${index + 1}`,
+        }),
+      ),
+      [
+        createRuntimeProject({
+          id: 'different-local-id',
+          vfsProjectId: 'different-vfs-id',
+          applicationId: 'app-1',
+          projectName: '租户应用 1',
+          lastOpenedAt: 1,
+          hasLocalRecord: true,
+          source: 'merged',
+          syncStatus: 'normal',
+        }),
+      ],
+    );
+
+    expect(result).toHaveLength(5);
+    expect(result.map((item) => item.id)).toEqual(['app-2', 'app-3', 'app-4', 'app-5', 'app-6']);
+  });
+});
 
 describe('preview/App integration', () => {
   function clearShellModeFlag() {

@@ -21,6 +21,7 @@ import {
   createWorkspacePersistenceService,
   LocodeCacheWorkspacePersistenceAdapter,
   isCommandBlockedDuringGeneration,
+  type ProjectDropdownItem,
   useHostCommandPolicy,
   useDialog,
   useEditorHostBridge,
@@ -148,6 +149,51 @@ import { LocodeFlowInstanceApi } from '../../locode-shell/src/locode/flow-instan
 import { useLocodePreviewHost } from '../../locode-shell/src/locode/useLocodePreviewHost';
 
 export { canSchemaNodeAcceptCanvasChildren, resolveCanvasDropPosition };
+
+const TITLE_BAR_TENANT_APPLICATION_LIMIT = 5;
+
+function collectProjectIdentityKeys(project: {
+  applicationId?: string | undefined;
+  id?: string | undefined;
+  vfsProjectId?: string | undefined;
+}): string[] {
+  return [project.applicationId, project.id, project.vfsProjectId].filter(
+    (value): value is string => Boolean(value),
+  );
+}
+
+export function selectTitleBarTenantApplications(
+  tenantApplications: RuntimeProjectListItem[],
+  recentProjects: RuntimeProjectListItem[],
+  limit = TITLE_BAR_TENANT_APPLICATION_LIMIT,
+): ProjectDropdownItem[] {
+  const recentKeys = new Set<string>();
+  recentProjects.forEach((project) => {
+    collectProjectIdentityKeys(project).forEach((value) => recentKeys.add(value));
+  });
+
+  return tenantApplications
+    .filter((project) => {
+      const keys = collectProjectIdentityKeys(project);
+      return keys.length > 0 && keys.every((key) => !recentKeys.has(key));
+    })
+    .slice(0, limit)
+    .map((project): ProjectDropdownItem | undefined => {
+      const id = project.applicationId ?? project.id ?? project.vfsProjectId;
+      if (!id) {
+        return undefined;
+      }
+      return {
+        id,
+        name: getProjectDisplayName(project),
+        ...(project.applicationId ? { applicationId: project.applicationId } : {}),
+        ...(project.topUnit ? { topUnit: project.topUnit } : {}),
+        ...(project.tenantName ? { tenantName: project.tenantName } : {}),
+        syncStatus: project.syncStatus,
+      };
+    })
+    .filter((project): project is ProjectDropdownItem => Boolean(project));
+}
 
 type ImportMetaWithOptionalEnv = ImportMeta & {
   env?: {
@@ -383,6 +429,9 @@ export function PreviewShellApp({
       })),
     [recentProjects],
   );
+  const titleBarTenantApplications = useMemo(() => {
+    return selectTitleBarTenantApplications(tenantApplications, recentProjects);
+  }, [recentProjects, tenantApplications]);
   const titleBarTenantName = tenantName ?? projectState.activeProjectConfig?.tenantName;
   const titleBarTopUnit = topUnit ?? projectState.activeProjectConfig?.topUnit;
 
@@ -1173,7 +1222,10 @@ export function PreviewShellApp({
   const handleSwitchProject = useCallback(
     async (nextProjectId: string) => {
       const target = mergedProjects.find(
-        (p: RuntimeProjectListItem) => (p.id ?? p.vfsProjectId) === nextProjectId,
+        (p: RuntimeProjectListItem) =>
+          p.applicationId === nextProjectId ||
+          p.id === nextProjectId ||
+          p.vfsProjectId === nextProjectId,
       );
       if (target) {
         projectState.handleSelectProject({ ...target, lastOpenedAt: Date.now() });
@@ -1255,6 +1307,7 @@ export function PreviewShellApp({
         gitlabUrl={disableProjectChrome ? undefined : projectState.activeProjectConfig?.gitlabUrl}
         onOpenProjectManager={disableProjectChrome ? undefined : () => setShowProjectManager(true)}
         projectList={disableProjectChrome ? undefined : projectList}
+        tenantApplications={disableProjectChrome ? undefined : titleBarTenantApplications}
         activeProjectId={runtimeProjectId}
         onSwitchProject={disableProjectChrome ? undefined : handleSwitchProject}
         onNewProject={disableProjectChrome ? undefined : handleCreateProject}
