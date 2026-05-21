@@ -622,12 +622,7 @@ function compareColumns(
         status: 'physical_only',
         source: 'physical',
         localColumn,
-        displayStatus: resolveDisplayStatus(
-          'physical_only',
-          deleteIntentActions,
-          tableName,
-          columnName,
-        ),
+        displayStatus: 'local_only',
       };
     }
     return {
@@ -684,14 +679,11 @@ function compareTable(
     return {
       tableName: localTable.tableName,
       status: 'physical_only',
-      displayStatus: resolveDisplayStatus(
-        'physical_only',
-        deleteIntentActions,
-        localTable.tableName,
-      ),
+      displayStatus: 'local_only',
       source: 'physical',
       ...(localNodeId ? { localNodeId } : {}),
       draftTableId: localTable.id,
+      hasDraftTable: true,
       ...('groupId' in localTable && localTable.groupId ? { groupId: localTable.groupId } : {}),
       ...('publishStatus' in localTable && localTable.publishStatus
         ? { publishStatus: localTable.publishStatus }
@@ -702,12 +694,7 @@ function compareTable(
         status: 'physical_only',
         source: 'physical',
         localColumn: column,
-        displayStatus: resolveDisplayStatus(
-          'physical_only',
-          deleteIntentActions,
-          localTable.tableName,
-          column.name,
-        ),
+        displayStatus: 'local_only',
       })),
     };
   }
@@ -1117,10 +1104,6 @@ function mergePhysicalDriftColumns(
 ): ColumnCompareState[] {
   const nextColumns = table.columns.map((column) => ({ ...column }));
   for (const driftColumn of physicalTable.columns) {
-    if (driftColumn.status === 'matched') {
-      continue;
-    }
-
     const nextColumn = buildPhysicalDriftColumnCompareState(
       table.tableName,
       driftColumn,
@@ -1130,6 +1113,21 @@ function mergePhysicalDriftColumns(
       (column) =>
         normalizeLookupName(column.columnName) === normalizeLookupName(nextColumn.columnName),
     );
+    if (
+      existingIndex >= 0 &&
+      nextColumns[existingIndex]?.status === 'metadata_only' &&
+      driftColumn.metadataColumn &&
+      driftColumn.physicalColumn
+    ) {
+      nextColumns[existingIndex] = {
+        ...nextColumns[existingIndex],
+        displayStatus: 'deleted_intent',
+      };
+      continue;
+    }
+    if (driftColumn.status === 'matched') {
+      continue;
+    }
     if (existingIndex < 0) {
       nextColumns.push(nextColumn);
       continue;

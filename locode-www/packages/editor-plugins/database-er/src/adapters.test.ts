@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  createDatabaseSchemaBundle,
   createDatabaseSchemaApplyRequest,
   normalizeDatabaseSchemaReadResponseDto,
+  syncDocumentWithSchemaBundle,
   toRemoteDatabaseSnapshot,
 } from './adapters';
 import { compareDatabaseSchemas, createMockRemoteSnapshot } from './compare';
@@ -58,8 +60,12 @@ describe('database schema adapters', () => {
       ],
     };
 
-    const camelSnapshot = toRemoteDatabaseSnapshot(normalizeDatabaseSchemaReadResponseDto(camelPayload));
-    const snakeSnapshot = toRemoteDatabaseSnapshot(normalizeDatabaseSchemaReadResponseDto(snakePayload));
+    const camelSnapshot = toRemoteDatabaseSnapshot(
+      normalizeDatabaseSchemaReadResponseDto(camelPayload),
+    );
+    const snakeSnapshot = toRemoteDatabaseSnapshot(
+      normalizeDatabaseSchemaReadResponseDto(snakePayload),
+    );
 
     expect(camelSnapshot).toEqual(snakeSnapshot);
   });
@@ -72,7 +78,72 @@ describe('database schema adapters', () => {
     expect(applyRequest.id).toBe(document.id);
     expect(applyRequest.name).toBe(document.name);
     expect(applyRequest.tables.length).toBeGreaterThan(0);
-    expect(applyRequest.tables.every((table) => table.columns.every((column) => !('displayStatus' in column)))).toBe(true);
+    expect(
+      applyRequest.tables.every((table) =>
+        table.columns.every((column) => !('displayStatus' in column)),
+      ),
+    ).toBe(true);
     expect(applyRequest.pushPreview).toEqual(compareResult.pushPreview);
+  });
+
+  it('syncs document nodes from the union of metadata, draft and physical tables', () => {
+    const document = createEmptyDatabaseDocument('demo');
+    const bundle = createDatabaseSchemaBundle({
+      draft: {
+        id: 'draft',
+        name: 'draft',
+        tables: [
+          {
+            id: 'draft-meta-new',
+            tableName: 'META_NEW',
+            position: { x: 320, y: 120 },
+            columns: [{ name: 'ID', type: 'VARCHAR' }],
+          },
+        ],
+      },
+      metadata: {
+        id: 'metadata',
+        name: 'metadata',
+        tables: [
+          {
+            id: 'metadata-users',
+            tableName: 'USERS',
+            position: { x: 80, y: 120 },
+            columns: [{ name: 'ID', type: 'BIGINT' }],
+          },
+        ],
+      },
+      physical: {
+        id: 'physical',
+        name: 'physical',
+        tables: [
+          {
+            id: 'physical-users',
+            tableName: 'USERS',
+            position: { x: 160, y: 240 },
+            columns: [{ name: 'ID', type: 'BIGINT' }],
+          },
+          {
+            id: 'physical-ai-log',
+            tableName: 'AI_LOG',
+            position: { x: 640, y: 120 },
+            columns: [{ name: 'ID', type: 'BIGINT' }],
+          },
+        ],
+      },
+    });
+
+    const syncedDocument = syncDocumentWithSchemaBundle(document, bundle);
+
+    expect(syncedDocument.nodes.map((node) => node.data.tableName)).toEqual([
+      'USERS',
+      'META_NEW',
+      'AI_LOG',
+    ]);
+    expect(syncedDocument.nodes.map((node) => node.id)).toEqual([
+      'metadata-users',
+      'draft-meta-new',
+      'physical-ai-log',
+    ]);
   });
 });

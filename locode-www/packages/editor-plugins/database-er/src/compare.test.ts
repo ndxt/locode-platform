@@ -250,10 +250,174 @@ describe('database compare helpers', () => {
       displayStatus: 'out_of_sync',
       isProjected: true,
     });
-    expect(displayNode?.data.columns.find((column) => column.name === 'legacy_code')).toMatchObject({
-      type: '空|VARCHAR|VARCHAR',
+    expect(displayNode?.data.columns.find((column) => column.name === 'legacy_code')).toMatchObject(
+      {
+        type: '空|VARCHAR|VARCHAR',
+        schemaStatus: 'metadata_only',
+        displayStatus: 'out_of_sync',
+      },
+    );
+  });
+
+  it('marks draft-only tables as local additions when physical and metadata are empty', () => {
+    const document = {
+      ...createBlankDatabaseDocument('demo'),
+      nodes: [
+        {
+          id: 'meta-new-node',
+          type: 'table' as const,
+          position: { x: 100, y: 120 },
+          data: {
+            tableName: 'META_NEW',
+            columns: [
+              { name: 'ID', type: 'VARCHAR(32)', isPrimaryKey: true, notNull: true },
+              { name: 'NAME', type: 'VARCHAR(32)', notNull: true },
+            ],
+          },
+        },
+      ],
+    };
+    const metadataSnapshot = {
+      id: 'metadata',
+      name: 'metadata',
+      tables: [],
+    };
+    const draftSnapshot = {
+      id: 'draft',
+      name: 'draft',
+      tables: [
+        {
+          id: 'draft-meta-new',
+          tableName: 'META_NEW',
+          tableLabelName: '元数据新增表',
+          position: { x: 100, y: 120 },
+          columns: [
+            { name: 'ID', type: 'VARCHAR(32)', isPrimaryKey: true, notNull: true },
+            { name: 'NAME', type: 'VARCHAR(32)', notNull: true },
+          ],
+        },
+      ],
+    };
+
+    const compareResult = compareDatabaseSchemas(document, metadataSnapshot, {
+      draftSnapshot,
+      physicalDrift: computePhysicalDrift(metadataSnapshot, { tables: [] }),
+    });
+    const tableState = compareResult.tables.find((table) => table.tableName === 'META_NEW');
+    const displayNode = buildDisplayNodes(document, compareResult).find(
+      (node) => node.data.tableName === 'META_NEW',
+    );
+
+    expect(tableState).toMatchObject({
+      status: 'physical_only',
+      displayStatus: 'local_only',
+    });
+    expect(tableState?.columns.every((column) => column.displayStatus === 'local_only')).toBe(true);
+    expect(displayNode?.data).toMatchObject({
+      schemaStatus: 'physical_only',
+      displayStatus: 'local_only',
+      tableLabelName: '元数据新增表',
+    });
+    expect(displayNode?.data.columns[0]).toMatchObject({
+      name: 'ID',
+      type: '空|空|VARCHAR(32)',
+      schemaStatus: 'physical_only',
+      displayStatus: 'local_only',
+    });
+  });
+
+  it('marks draft-only columns as additions and draft-missing existing columns as delete intent', () => {
+    const document = {
+      ...createBlankDatabaseDocument('demo'),
+      nodes: [
+        {
+          id: 'users-node',
+          type: 'table' as const,
+          position: { x: 80, y: 120 },
+          data: {
+            tableName: 'USERS',
+            columns: [
+              { name: 'ID', type: 'VARCHAR(32)', isPrimaryKey: true, notNull: true },
+              { name: 'NEW_DRAFT', type: 'VARCHAR(32)', notNull: true },
+            ],
+          },
+        },
+      ],
+    };
+    const draftSnapshot = {
+      id: 'draft',
+      name: 'draft',
+      tables: [
+        {
+          id: 'draft-users',
+          tableName: 'USERS',
+          position: { x: 80, y: 120 },
+          columns: [
+            { name: 'ID', type: 'VARCHAR(32)', isPrimaryKey: true, notNull: true },
+            { name: 'NEW_DRAFT', type: 'VARCHAR(32)', notNull: true },
+          ],
+        },
+      ],
+    };
+    const metadataSnapshot = {
+      id: 'metadata',
+      name: 'metadata',
+      tables: [
+        {
+          id: 'metadata-users',
+          tableName: 'USERS',
+          position: { x: 80, y: 120 },
+          columns: [
+            { name: 'ID', type: 'VARCHAR(32)', isPrimaryKey: true, notNull: true },
+            { name: 'STATUS', type: 'VARCHAR', notNull: false },
+          ],
+        },
+      ],
+    };
+    const physicalSnapshot = {
+      id: 'physical',
+      name: 'physical',
+      tables: [
+        {
+          id: 'physical-users',
+          tableName: 'USERS',
+          position: { x: 80, y: 120 },
+          columns: [
+            { name: 'ID', type: 'VARCHAR(32)', isPrimaryKey: true, notNull: true },
+            { name: 'STATUS', type: 'VARCHAR(1)', notNull: false },
+          ],
+        },
+      ],
+    };
+
+    const compareResult = compareDatabaseSchemas(document, metadataSnapshot, {
+      draftSnapshot,
+      physicalDrift: computePhysicalDrift(metadataSnapshot, physicalSnapshot),
+    });
+    const tableState = compareResult.tables.find((table) => table.tableName === 'USERS');
+    const displayNode = buildDisplayNodes(document, compareResult).find(
+      (node) => node.data.tableName === 'USERS',
+    );
+    const newDraftColumn = displayNode?.data.columns.find((column) => column.name === 'NEW_DRAFT');
+    const deletedColumn = displayNode?.data.columns.find((column) => column.name === 'STATUS');
+
+    expect(tableState).toMatchObject({
+      status: 'different',
+      displayStatus: 'different',
+    });
+    expect(displayNode?.data).toMatchObject({
+      schemaStatus: 'different',
+      displayStatus: 'different',
+    });
+    expect(newDraftColumn).toMatchObject({
+      type: '空|空|VARCHAR(32)',
+      schemaStatus: 'physical_only',
+      displayStatus: 'local_only',
+    });
+    expect(deletedColumn).toMatchObject({
+      type: 'VARCHAR(1)|VARCHAR|空',
       schemaStatus: 'metadata_only',
-      displayStatus: 'out_of_sync',
+      displayStatus: 'deleted_intent',
     });
   });
 

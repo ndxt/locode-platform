@@ -30,31 +30,29 @@ describe('TableNode', () => {
   }
 
   it('renders inline table labels, field labels, and tooltips for comments', async () => {
-    renderTableNode(
-      {
-        id: 'table-1',
-        selected: false,
-        data: {
-          tableName: 'SECOND_SHEET',
-          tableLabelName: '第二张',
-          tableComment: '表结构说明',
-          columns: [
-            {
-              name: 'INTEGER_FIELD',
-              type: 'integer(32)',
-              fieldLabelName: '整型字段',
-              columnComment: '字段说明',
-              notNull: true,
-              schemaStatus: 'synced',
-              displayStatus: 'synced',
-            },
-          ],
-          schemaStatus: 'synced',
-          displayStatus: 'synced',
-          statusOrigin: 'both',
-        },
-      } as Parameters<typeof TableNode>[0],
-    );
+    renderTableNode({
+      id: 'table-1',
+      selected: false,
+      data: {
+        tableName: 'SECOND_SHEET',
+        tableLabelName: '第二张',
+        tableComment: '表结构说明',
+        columns: [
+          {
+            name: 'INTEGER_FIELD',
+            type: 'integer(32)',
+            fieldLabelName: '整型字段',
+            columnComment: '字段说明',
+            notNull: true,
+            schemaStatus: 'synced',
+            displayStatus: 'synced',
+          },
+        ],
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        statusOrigin: 'both',
+      },
+    } as Parameters<typeof TableNode>[0]);
 
     expect(screen.getByText('SECOND_SHEET')).toBeInTheDocument();
     expect(screen.getByText('第二张')).toBeInTheDocument();
@@ -71,26 +69,24 @@ describe('TableNode', () => {
   });
 
   it('keeps single-line rows when no field label is present', () => {
-    const { container } = renderTableNode(
-      {
-        id: 'table-2',
-        selected: false,
-        data: {
-          tableName: 'TEST_IT',
-          columns: [
-            {
-              name: 'MEASURE',
-              type: 'string(32)',
-              schemaStatus: 'synced',
-              displayStatus: 'synced',
-            },
-          ],
-          schemaStatus: 'synced',
-          displayStatus: 'synced',
-          statusOrigin: 'both',
-        },
-      } as Parameters<typeof TableNode>[0],
-    );
+    const { container } = renderTableNode({
+      id: 'table-2',
+      selected: false,
+      data: {
+        tableName: 'TEST_IT',
+        columns: [
+          {
+            name: 'MEASURE',
+            type: 'string(32)',
+            schemaStatus: 'synced',
+            displayStatus: 'synced',
+          },
+        ],
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        statusOrigin: 'both',
+      },
+    } as Parameters<typeof TableNode>[0]);
 
     expect(screen.queryByText('Label')).not.toBeInTheDocument();
     expect(screen.getByText('MEASURE').closest('.er-table-node__col-main')).not.toHaveClass(
@@ -101,32 +97,30 @@ describe('TableNode', () => {
 
   it('does not emit column hover changes while interaction is locked', () => {
     const onHoverColumn = vi.fn();
-    renderTableNode(
-      {
-        id: 'table-locked',
-        selected: false,
-        data: {
-          tableName: 'LOCKED_TABLE',
-          columns: [
-            {
-              name: 'LOCKED_FIELD',
-              type: 'VARCHAR(32)',
-              schemaStatus: 'synced',
-              displayStatus: 'synced',
-            },
-          ],
-          schemaStatus: 'synced',
-          displayStatus: 'synced',
-          statusOrigin: 'both',
-          isInteractionLocked: true,
-          onHoverColumn,
-        },
-      } as Parameters<typeof TableNode>[0],
-    );
+    renderTableNode({
+      id: 'table-locked',
+      selected: false,
+      data: {
+        tableName: 'LOCKED_TABLE',
+        columns: [
+          {
+            name: 'LOCKED_FIELD',
+            type: 'VARCHAR(32)',
+            schemaStatus: 'synced',
+            displayStatus: 'synced',
+          },
+        ],
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        statusOrigin: 'both',
+        isInteractionLocked: true,
+        onHoverColumn,
+      },
+    } as Parameters<typeof TableNode>[0]);
 
-    const row = screen.getByTestId('column-title-table-locked-LOCKED_FIELD').closest(
-      '.er-table-node__row',
-    );
+    const row = screen
+      .getByTestId('column-title-table-locked-LOCKED_FIELD')
+      .closest('.er-table-node__row');
     expect(row).not.toBeNull();
     fireEvent.mouseEnter(row!);
     fireEvent.mouseLeave(row!);
@@ -135,31 +129,29 @@ describe('TableNode', () => {
   });
 
   it('uses the selected state class and does not render header action buttons', () => {
-    renderTableNode(
-      {
-        id: 'table-3',
-        selected: true,
-        data: {
-          tableName: 'ORDERS',
-          columns: [
-            {
-              name: 'ORDER_ID',
-              type: 'INT',
-              schemaStatus: 'different',
-              displayStatus: 'different',
-            },
-          ],
-          schemaStatus: 'different',
-          displayStatus: 'different',
-          statusOrigin: 'both',
-          onEditTable: vi.fn(),
-          onDiffTable: vi.fn(),
-          onPullTable: vi.fn(),
-          onPushTable: vi.fn(),
-          onSyncMetadata: vi.fn(),
-        },
-      } as Parameters<typeof TableNode>[0],
-    );
+    renderTableNode({
+      id: 'table-3',
+      selected: true,
+      data: {
+        tableName: 'ORDERS',
+        columns: [
+          {
+            name: 'ORDER_ID',
+            type: 'INT',
+            schemaStatus: 'different',
+            displayStatus: 'different',
+          },
+        ],
+        schemaStatus: 'different',
+        displayStatus: 'different',
+        statusOrigin: 'both',
+        onEditTable: vi.fn(),
+        onDiffTable: vi.fn(),
+        onPullTable: vi.fn(),
+        onPushTable: vi.fn(),
+        onSyncMetadata: vi.fn(),
+      },
+    } as Parameters<typeof TableNode>[0]);
 
     expect(screen.getByLabelText('ORDERS')).toHaveClass('er-table-node--selected');
     expect(screen.queryByRole('button', { name: '编辑表结构与数据' })).not.toBeInTheDocument();
@@ -171,27 +163,25 @@ describe('TableNode', () => {
 
   it('renders the metadata sync action only for physical-only tables', () => {
     const onSyncMetadata = vi.fn();
-    renderTableNode(
-      {
-        id: 'table-physical',
-        selected: false,
-        data: {
-          tableName: 'AI_LOG',
-          columns: [
-            {
-              name: 'ID',
-              type: 'BIGINT',
-              schemaStatus: 'physical_only',
-              displayStatus: 'out_of_sync',
-            },
-          ],
-          schemaStatus: 'physical_only',
-          displayStatus: 'out_of_sync',
-          statusOrigin: 'physical',
-          onSyncMetadata,
-        },
-      } as Parameters<typeof TableNode>[0],
-    );
+    renderTableNode({
+      id: 'table-physical',
+      selected: false,
+      data: {
+        tableName: 'AI_LOG',
+        columns: [
+          {
+            name: 'ID',
+            type: 'BIGINT',
+            schemaStatus: 'physical_only',
+            displayStatus: 'out_of_sync',
+          },
+        ],
+        schemaStatus: 'physical_only',
+        displayStatus: 'out_of_sync',
+        statusOrigin: 'physical',
+        onSyncMetadata,
+      },
+    } as Parameters<typeof TableNode>[0]);
 
     fireEvent.click(screen.getByRole('button', { name: '同步到元数据' }));
 
@@ -201,29 +191,51 @@ describe('TableNode', () => {
   it.each(['metadata_only', 'different', 'synced'] as const)(
     'does not render the metadata sync action for %s tables',
     (schemaStatus) => {
-      renderTableNode(
-        {
-          id: `table-${schemaStatus}`,
-          selected: false,
-          data: {
-            tableName: 'AI_LOG',
-            columns: [
-              {
-                name: 'ID',
-                type: 'BIGINT',
-                schemaStatus,
-                displayStatus: schemaStatus === 'synced' ? 'synced' : 'out_of_sync',
-              },
-            ],
-            schemaStatus,
-            displayStatus: schemaStatus === 'synced' ? 'synced' : 'out_of_sync',
-            statusOrigin: schemaStatus === 'metadata_only' ? 'metadata' : 'both',
-            onSyncMetadata: vi.fn(),
-          },
-        } as Parameters<typeof TableNode>[0],
-      );
+      renderTableNode({
+        id: `table-${schemaStatus}`,
+        selected: false,
+        data: {
+          tableName: 'AI_LOG',
+          columns: [
+            {
+              name: 'ID',
+              type: 'BIGINT',
+              schemaStatus,
+              displayStatus: schemaStatus === 'synced' ? 'synced' : 'out_of_sync',
+            },
+          ],
+          schemaStatus,
+          displayStatus: schemaStatus === 'synced' ? 'synced' : 'out_of_sync',
+          statusOrigin: schemaStatus === 'metadata_only' ? 'metadata' : 'both',
+          onSyncMetadata: vi.fn(),
+        },
+      } as Parameters<typeof TableNode>[0]);
 
       expect(screen.queryByRole('button', { name: '同步到元数据' })).not.toBeInTheDocument();
     },
   );
+
+  it('does not render the metadata sync action for draft-only local additions', () => {
+    renderTableNode({
+      id: 'table-local-only',
+      selected: false,
+      data: {
+        tableName: 'META_NEW',
+        columns: [
+          {
+            name: 'ID',
+            type: '空|空|VARCHAR(32)',
+            schemaStatus: 'physical_only',
+            displayStatus: 'local_only',
+          },
+        ],
+        schemaStatus: 'physical_only',
+        displayStatus: 'local_only',
+        statusOrigin: 'physical',
+        onSyncMetadata: vi.fn(),
+      },
+    } as Parameters<typeof TableNode>[0]);
+
+    expect(screen.queryByRole('button', { name: '同步到元数据' })).not.toBeInTheDocument();
+  });
 });

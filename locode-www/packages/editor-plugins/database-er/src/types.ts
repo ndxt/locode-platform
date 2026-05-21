@@ -19,7 +19,12 @@ export type BackendDatabaseType =
   | 'sqlite'
   | 'clickhouse';
 export type SchemaStatus = 'synced' | 'different' | 'physical_only' | 'metadata_only';
-export type DisplaySchemaStatus = 'synced' | 'different' | 'out_of_sync';
+export type DisplaySchemaStatus =
+  | 'synced'
+  | 'different'
+  | 'out_of_sync'
+  | 'local_only'
+  | 'deleted_intent';
 export type SchemaSource = 'metadata' | 'physical' | 'both';
 
 export interface DeleteIntentAction {

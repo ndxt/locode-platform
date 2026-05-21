@@ -58,6 +58,10 @@ function getTableActions(status: TableCompareState['status'], readOnly?: boolean
 
 function getStatusLabel(status: DisplaySchemaStatus | SchemaStatus) {
   switch (status) {
+    case 'local_only':
+      return '新增';
+    case 'deleted_intent':
+      return '删除';
     case 'different':
       return '有差异';
     case 'physical_only':
@@ -100,10 +104,11 @@ export function DiffOverviewDrawer({
     if (!compareResult) {
       return [];
     }
-    return compareResult.tables.filter((table) => (
-      filters.includes(table.status)
-      && (!focusedTableName || table.tableName === focusedTableName)
-    ));
+    return compareResult.tables.filter(
+      (table) =>
+        filters.includes(table.status) &&
+        (!focusedTableName || table.tableName === focusedTableName),
+    );
   }, [compareResult, filters, focusedTableName]);
 
   if (!open) {
@@ -241,7 +246,10 @@ export function DiffOverviewDrawer({
 
               <div className="er-diff-drawer__column-list">
                 {table.columns.map((column) => (
-                  <div key={`${table.tableName}-${column.columnName}`} className="er-diff-drawer__column-row">
+                  <div
+                    key={`${table.tableName}-${column.columnName}`}
+                    className="er-diff-drawer__column-row"
+                  >
                     <span className="er-diff-drawer__column-name">{column.columnName}</span>
                     <span className={`er-status-badge er-status-badge--${column.displayStatus}`}>
                       {getStatusLabel(column.displayStatus)}

@@ -100,10 +100,7 @@ function toPosition(record: Record<string, unknown>) {
   };
 }
 
-function normalizeReadColumnDto(
-  value: unknown,
-  index: number,
-): DatabaseSchemaReadColumnDto | null {
+function normalizeReadColumnDto(value: unknown, index: number): DatabaseSchemaReadColumnDto | null {
   if (!isRecord(value)) {
     return null;
   }
@@ -117,12 +114,22 @@ function normalizeReadColumnDto(
   const comment = pickString(value, ['comment', 'columnComment', 'column_comment', 'remark']);
   const fieldLabelName = pickString(value, ['fieldLabelName', 'field_label_name', 'label']);
   const columnComment = pickString(value, ['columnComment', 'column_comment', 'remark', 'comment']);
-  const defaultValue = pickString(value, ['defaultValue', 'default_value', 'columnDefault', 'column_default']);
+  const defaultValue = pickString(value, [
+    'defaultValue',
+    'default_value',
+    'columnDefault',
+    'column_default',
+  ]);
   const primaryKey = pickBoolean(value, ['primaryKey', 'isPrimaryKey', 'is_primary_key', 'pk']);
   const foreignKey = pickBoolean(value, ['foreignKey', 'isForeignKey', 'is_foreign_key', 'fk']);
   const notNull = pickBoolean(value, ['notNull', 'isNotNull', 'is_not_null']);
   const nullable = pickBoolean(value, ['nullable']);
-  const autoIncrement = pickBoolean(value, ['autoIncrement', 'isAutoIncrement', 'is_auto_increment', 'identity']);
+  const autoIncrement = pickBoolean(value, [
+    'autoIncrement',
+    'isAutoIncrement',
+    'is_auto_increment',
+    'identity',
+  ]);
 
   return {
     name,
@@ -138,10 +145,7 @@ function normalizeReadColumnDto(
   };
 }
 
-function normalizeReadTableDto(
-  value: unknown,
-  index: number,
-): DatabaseSchemaReadTableDto | null {
+function normalizeReadTableDto(value: unknown, index: number): DatabaseSchemaReadTableDto | null {
   if (!isRecord(value)) {
     return null;
   }
@@ -154,7 +158,12 @@ function normalizeReadTableDto(
   const id = pickString(value, ['id', 'tableId', 'table_id']) ?? `remote-table-${index + 1}`;
   const groupId = pickString(value, ['groupId', 'group_id']);
   const tableLabelName = pickString(value, ['tableLabelName', 'table_label_name', 'label']);
-  const tableComment = pickString(value, ['tableComment', 'table_comment', 'summary', 'tableSummary']);
+  const tableComment = pickString(value, [
+    'tableComment',
+    'table_comment',
+    'summary',
+    'tableSummary',
+  ]);
   const columns = pickArray(value, ['columns', 'fields', 'columnList', 'column_list'])
     .map((column, columnIndex) => normalizeReadColumnDto(column, columnIndex))
     .filter((column): column is DatabaseSchemaReadColumnDto => Boolean(column));
@@ -170,18 +179,20 @@ function normalizeReadTableDto(
   };
 }
 
-function cloneSchemaColumn<T extends {
-  name: string;
-  type: string;
-  isPrimaryKey?: boolean;
-  isForeignKey?: boolean;
-  comment?: string;
-  fieldLabelName?: string;
-  columnComment?: string;
-  notNull?: boolean;
-  autoIncrement?: boolean;
-  defaultValue?: string;
-}>(column: T): T {
+function cloneSchemaColumn<
+  T extends {
+    name: string;
+    type: string;
+    isPrimaryKey?: boolean;
+    isForeignKey?: boolean;
+    comment?: string;
+    fieldLabelName?: string;
+    columnComment?: string;
+    notNull?: boolean;
+    autoIncrement?: boolean;
+    defaultValue?: string;
+  },
+>(column: T): T {
   return {
     name: column.name,
     type: column.type,
@@ -289,8 +300,9 @@ export function normalizeDatabaseSchemaReadResponseDto(
     };
   }
 
-  const name = pickString(value, ['name', 'schemaName', 'schema_name', 'databaseName', 'database_name'])
-    ?? fallbackName;
+  const name =
+    pickString(value, ['name', 'schemaName', 'schema_name', 'databaseName', 'database_name']) ??
+    fallbackName;
   const databaseType = normalizeDatabaseType(
     pickString(value, ['databaseType', 'database_type', 'dbType', 'db_type', 'dialect']),
     name,
@@ -300,7 +312,8 @@ export function normalizeDatabaseSchemaReadResponseDto(
     .filter((table): table is DatabaseSchemaReadTableDto => Boolean(table));
 
   return {
-    id: pickString(value, ['id', 'schemaId', 'schema_id', 'databaseId', 'database_id']) ?? fallbackId,
+    id:
+      pickString(value, ['id', 'schemaId', 'schema_id', 'databaseId', 'database_id']) ?? fallbackId,
     name,
     ...(databaseType ? { databaseType } : {}),
     tables,
@@ -332,9 +345,7 @@ export function cloneRemoteDatabaseSnapshot(
   return cloneMetadataDatabaseSnapshot(snapshot);
 }
 
-export function cloneDraftDatabaseSnapshot(
-  snapshot: DraftDatabaseSnapshot,
-): DraftDatabaseSnapshot {
+export function cloneDraftDatabaseSnapshot(snapshot: DraftDatabaseSnapshot): DraftDatabaseSnapshot {
   return {
     ...snapshot,
     tables: snapshot.tables.map((table) => ({
@@ -373,9 +384,7 @@ export function clonePhysicalDatabaseSnapshot(
   };
 }
 
-export function clonePhysicalDriftResult(
-  drift: PhysicalDriftResult,
-): PhysicalDriftResult {
+export function clonePhysicalDriftResult(drift: PhysicalDriftResult): PhysicalDriftResult {
   return {
     ...drift,
     tables: drift.tables.map((table) => ({
@@ -389,7 +398,7 @@ export function clonePhysicalDriftResult(
                 : {}),
               position: { ...table.metadataTable.position },
               columns: table.metadataTable.columns.map((column) =>
-                cloneSchemaColumn<MetadataColumnSnapshot>(column)
+                cloneSchemaColumn<MetadataColumnSnapshot>(column),
               ),
             },
           }
@@ -409,9 +418,7 @@ export function clonePhysicalDriftResult(
   };
 }
 
-export function cloneDatabaseSchemaBundle(
-  bundle: DatabaseSchemaBundle,
-): DatabaseSchemaBundle {
+export function cloneDatabaseSchemaBundle(bundle: DatabaseSchemaBundle): DatabaseSchemaBundle {
   return {
     ...bundle,
     draft: cloneDraftDatabaseSnapshot(bundle.draft),
@@ -421,9 +428,11 @@ export function cloneDatabaseSchemaBundle(
   };
 }
 
-export function createEmptyDraftDatabaseSnapshot(
-  input: { id: string; name: string; databaseType?: DatabaseType },
-): DraftDatabaseSnapshot {
+export function createEmptyDraftDatabaseSnapshot(input: {
+  id: string;
+  name: string;
+  databaseType?: DatabaseType;
+}): DraftDatabaseSnapshot {
   return {
     id: input.id,
     name: input.name,
@@ -432,9 +441,11 @@ export function createEmptyDraftDatabaseSnapshot(
   };
 }
 
-export function createEmptyMetadataDatabaseSnapshot(
-  input: { id: string; name: string; databaseType?: DatabaseType },
-): MetadataDatabaseSnapshot {
+export function createEmptyMetadataDatabaseSnapshot(input: {
+  id: string;
+  name: string;
+  databaseType?: DatabaseType;
+}): MetadataDatabaseSnapshot {
   return {
     id: input.id,
     name: input.name,
@@ -443,9 +454,11 @@ export function createEmptyMetadataDatabaseSnapshot(
   };
 }
 
-export function createEmptyPhysicalDatabaseSnapshot(
-  input: { id: string; name: string; databaseType?: DatabaseType },
-): PhysicalDatabaseSnapshot {
+export function createEmptyPhysicalDatabaseSnapshot(input: {
+  id: string;
+  name: string;
+  databaseType?: DatabaseType;
+}): PhysicalDatabaseSnapshot {
   return {
     id: input.id,
     name: input.name,
@@ -498,16 +511,36 @@ function toPersistedColumnSnapshot(
   };
 }
 
+function normalizeSnapshotTableName(tableName: string): string {
+  return tableName.trim().toUpperCase();
+}
+
 function resolveBaseSnapshotTables(
   bundle: DatabaseSchemaBundle,
 ): Array<DraftTableSnapshot | MetadataTableSnapshot | PhysicalTableSnapshot> {
-  if (bundle.metadata.tables.length > 0) {
-    return bundle.metadata.tables;
+  const tableByName = new Map<
+    string,
+    DraftTableSnapshot | MetadataTableSnapshot | PhysicalTableSnapshot
+  >();
+  const appendMissingTables = (
+    tables: Array<DraftTableSnapshot | MetadataTableSnapshot | PhysicalTableSnapshot>,
+  ): void => {
+    for (const table of tables) {
+      const tableName = normalizeSnapshotTableName(table.tableName);
+      if (!tableByName.has(tableName)) {
+        tableByName.set(tableName, table);
+      }
+    }
+  };
+
+  appendMissingTables(bundle.metadata.tables);
+  appendMissingTables(bundle.draft.tables);
+  appendMissingTables(bundle.physical.tables);
+
+  if (tableByName.size > 0) {
+    return Array.from(tableByName.values());
   }
-  if (bundle.physical.tables.length > 0) {
-    return bundle.physical.tables;
-  }
-  return bundle.draft.tables;
+  return [];
 }
 
 export function syncDocumentWithSchemaBundle(
@@ -515,12 +548,13 @@ export function syncDocumentWithSchemaBundle(
   bundle: DatabaseSchemaBundle,
 ): DatabaseERDocument {
   const baseTables = resolveBaseSnapshotTables(bundle);
-  const nextName = bundle.draft.name || bundle.metadata.name || bundle.physical.name || document.name;
+  const nextName =
+    bundle.draft.name || bundle.metadata.name || bundle.physical.name || document.name;
   const nextDatabaseType =
-    bundle.draft.databaseType
-    ?? bundle.metadata.databaseType
-    ?? bundle.physical.databaseType
-    ?? document.databaseType;
+    bundle.draft.databaseType ??
+    bundle.metadata.databaseType ??
+    bundle.physical.databaseType ??
+    document.databaseType;
   if (baseTables.length === 0) {
     return {
       ...document,
@@ -530,10 +564,10 @@ export function syncDocumentWithSchemaBundle(
   }
 
   const existingNodeByName = new Map(
-    document.nodes.map((node) => [node.data.tableName.trim().toUpperCase(), node]),
+    document.nodes.map((node) => [normalizeSnapshotTableName(node.data.tableName), node]),
   );
   const nextNodes = baseTables.map((table, index) => {
-    const existingNode = existingNodeByName.get(table.tableName.trim().toUpperCase());
+    const existingNode = existingNodeByName.get(normalizeSnapshotTableName(table.tableName));
     const groupId = existingNode?.data.groupId ?? ('groupId' in table ? table.groupId : undefined);
     return {
       id: existingNode?.id ?? table.id ?? `table-${index + 1}`,
@@ -553,7 +587,9 @@ export function syncDocumentWithSchemaBundle(
     name: nextName,
     ...(nextDatabaseType ? { databaseType: nextDatabaseType } : {}),
     nodes: nextNodes,
-    edges: document.edges.filter((edge) => validNodeIds.has(edge.source) && validNodeIds.has(edge.target)),
+    edges: document.edges.filter(
+      (edge) => validNodeIds.has(edge.source) && validNodeIds.has(edge.target),
+    ),
   };
 }
 
@@ -582,16 +618,18 @@ export function createDatabaseSchemaApplyRequest(
 
   const tables = document.nodes
     .filter((node) => includedTableNames.size === 0 || includedTableNames.has(node.data.tableName))
-    .map((node) => toApplyTableDto(
-      compareResult.tables.find((table) => table.tableName === node.data.tableName),
-      {
-        id: node.id,
-        tableName: node.data.tableName,
-        ...(node.data.groupId ? { groupId: node.data.groupId } : {}),
-        position: { ...node.position },
-        columns: node.data.columns,
-      },
-    ));
+    .map((node) =>
+      toApplyTableDto(
+        compareResult.tables.find((table) => table.tableName === node.data.tableName),
+        {
+          id: node.id,
+          tableName: node.data.tableName,
+          ...(node.data.groupId ? { groupId: node.data.groupId } : {}),
+          position: { ...node.position },
+          columns: node.data.columns,
+        },
+      ),
+    );
 
   return {
     id: document.id,

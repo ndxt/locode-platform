@@ -97,6 +97,7 @@ function renderStatusIcon(status: InteractiveTableNode['data']['displayStatus'])
       return <CircleCheck size={13} strokeWidth={2.4} />;
     case 'different':
       return <CircleAlert size={13} strokeWidth={2.2} />;
+    case 'deleted_intent':
     case 'out_of_sync':
       return <CircleMinus size={13} strokeWidth={2.15} />;
     default:
@@ -172,14 +173,13 @@ function areTableNodePropsEqual(previousProps: TableNodeProps, nextProps: TableN
   );
 }
 
-function TableNodeComponent({
-  id,
-  data,
-  selected,
-}: TableNodeProps) {
+function TableNodeComponent({ id, data, selected }: TableNodeProps) {
   const tableLabelName = resolveInlineLabel(data.tableName, data.tableLabelName);
   const tableComment = normalizeDisplayText(data.tableComment);
-  const canSyncMetadata = data.schemaStatus === 'physical_only' && Boolean(data.onSyncMetadata);
+  const canSyncMetadata =
+    data.schemaStatus === 'physical_only' &&
+    data.displayStatus !== 'local_only' &&
+    Boolean(data.onSyncMetadata);
   const tableTitle = buildTitleText([
     renderTooltipField('表名', data.tableName),
     renderTooltipField('中文名', tableLabelName),
@@ -194,7 +194,9 @@ function TableNodeComponent({
         data.isRemoteProjection ? 'er-table-node--remote-projection' : '',
         selected ? 'er-table-node--selected' : '',
         data.syncState ? `er-table-node--sync-${data.syncState}` : '',
-      ].filter(Boolean).join(' ')}
+      ]
+        .filter(Boolean)
+        .join(' ')}
       aria-label={data.tableName}
       data-nodeid={id}
     >
@@ -203,15 +205,18 @@ function TableNodeComponent({
       <div className="er-table-node__header">
         <div className="er-table-node__header-main">
           <span
-            className={[
-              'er-table-node__icon',
-              `er-table-node__icon--${data.displayStatus}`,
-            ].join(' ')}
+            className={['er-table-node__icon', `er-table-node__icon--${data.displayStatus}`].join(
+              ' ',
+            )}
             aria-hidden="true"
           >
             {renderStatusIcon(data.displayStatus)}
           </span>
-          <span className="er-table-node__title" data-testid={`table-title-${id}`} title={tableTitle}>
+          <span
+            className="er-table-node__title"
+            data-testid={`table-title-${id}`}
+            title={tableTitle}
+          >
             <span className="er-table-node__title-main">{data.tableName}</span>
             {tableLabelName ? (
               <span className="er-table-node__title-label">{tableLabelName}</span>
@@ -243,7 +248,7 @@ function TableNodeComponent({
       </div>
 
       <div className="er-table-node__body">
-        {data.columns.map((col) => (
+        {data.columns.map((col) =>
           (() => {
             const fieldLabelName = resolveInlineLabel(col.name, col.fieldLabelName);
             const columnComment = resolveColumnComment(col);
@@ -261,7 +266,9 @@ function TableNodeComponent({
                   getRowClassName(col),
                   fieldLabelName ? 'er-table-node__row--has-secondary' : '',
                   data.highlightedColumnName === col.name ? 'er-table-node__row--highlighted' : '',
-                ].filter(Boolean).join(' ')}
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
                 onMouseEnter={() => {
                   if (!data.isInteractionLocked) {
                     data.onHoverColumn?.(col.name);
@@ -288,7 +295,9 @@ function TableNodeComponent({
                     className={[
                       'er-table-node__col-main',
                       fieldLabelName ? 'er-table-node__col-main--stacked' : '',
-                    ].filter(Boolean).join(' ')}
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
                     data-testid={`column-title-${id}-${col.name}`}
                     title={columnTitle}
                   >
@@ -302,7 +311,9 @@ function TableNodeComponent({
                     className={[
                       'er-table-node__col-flag',
                       col.notNull ? 'er-table-node__col-flag--active' : '',
-                    ].filter(Boolean).join(' ')}
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
                     aria-label={col.notNull ? '非空字段' : undefined}
                     title={col.notNull ? '非空字段' : undefined}
                   >
@@ -318,8 +329,8 @@ function TableNodeComponent({
                 />
               </div>
             );
-          })()
-        ))}
+          })(),
+        )}
       </div>
 
       <Handle type="source" position={Position.Bottom} className="er-table-node__handle" />
