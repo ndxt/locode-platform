@@ -280,6 +280,10 @@ function normalizeComparableType(type?: string) {
   return args ? `${base}(${args})` : base;
 }
 
+function normalizeComparableTypeName(type?: string) {
+  return normalizeComparableType(type).replace(/\([^)]*\)/gu, '');
+}
+
 function areColumnsEquivalent(
   localColumn: DraftColumnSnapshot | PhysicalColumnSnapshot,
   remoteColumn: MetadataColumnSnapshot,
@@ -453,7 +457,8 @@ function areMetadataAndPhysicalColumnsEquivalent(
 ) {
   return (
     normalizeLookupName(metadataColumn.name) === normalizeLookupName(physicalColumn.name) &&
-    normalizeComparableType(metadataColumn.type) === normalizeComparableType(physicalColumn.type) &&
+    normalizeComparableTypeName(metadataColumn.type) ===
+      normalizeComparableTypeName(physicalColumn.type) &&
     Boolean(metadataColumn.isPrimaryKey) === Boolean(physicalColumn.isPrimaryKey) &&
     Boolean(metadataColumn.isForeignKey) === Boolean(physicalColumn.isForeignKey) &&
     Boolean(metadataColumn.notNull) === Boolean(physicalColumn.notNull) &&
@@ -763,6 +768,48 @@ function findMetadataTableSnapshot(
       (tableState.metadataTableId && table.id === tableState.metadataTableId) ||
       normalizeLookupName(table.tableName) === normalizeLookupName(tableState.tableName),
   );
+}
+
+function findPhysicalTableSnapshot(
+  physicalDrift: PhysicalDriftResult,
+  tableName: string,
+): PhysicalTableSnapshot | undefined {
+  return physicalDrift.tables.find(
+    (table) => normalizeLookupName(table.tableName) === normalizeLookupName(tableName),
+  )?.physicalTable;
+}
+
+function formatDebugTypePart(type: string | undefined): string {
+  return sanitizeDisplayText(type) ?? '空';
+}
+
+function buildDebugColumnType(
+  compareResult: DatabaseCompareResult,
+  tableName: string,
+  columnName: string,
+): string {
+  const physicalColumn = findColumn(
+    findPhysicalTableSnapshot(compareResult.physicalDrift, tableName)?.columns ?? [],
+    columnName,
+  );
+  const metadataColumn = findColumn(
+    compareResult.metadataSnapshot.tables.find(
+      (table) => normalizeLookupName(table.tableName) === normalizeLookupName(tableName),
+    )?.columns ?? [],
+    columnName,
+  );
+  const draftColumn = findColumn(
+    compareResult.draftSnapshot.tables.find(
+      (table) => normalizeLookupName(table.tableName) === normalizeLookupName(tableName),
+    )?.columns ?? [],
+    columnName,
+  );
+
+  return [
+    formatDebugTypePart(physicalColumn?.type),
+    formatDebugTypePart(metadataColumn?.type),
+    formatDebugTypePart(draftColumn?.type),
+  ].join('|');
 }
 
 function buildSyncedDisplayNode(
@@ -1389,6 +1436,7 @@ export function buildDisplayNodes(
         toDisplayColumn(
           {
             ...baseColumn,
+            type: buildDebugColumnType(compareResult, tableState.tableName, columnState.columnName),
             ...(fieldLabelName ? { fieldLabelName } : {}),
             ...(columnComment ? { columnComment } : {}),
           },
@@ -1467,19 +1515,31 @@ export function buildDisplayNodes(
         if (!baseColumn) {
           return undefined;
         }
-        return toDisplayColumn(baseColumn, {
-          schemaStatus: columnState.status,
-          displayStatus: columnState.displayStatus,
-          isProjected: true,
-        });
+        return toDisplayColumn(
+          {
+            ...baseColumn,
+            type: buildDebugColumnType(compareResult, table.tableName, columnState.columnName),
+          },
+          {
+            schemaStatus: columnState.status,
+            displayStatus: columnState.displayStatus,
+            isProjected: true,
+          },
+        );
       })
       .filter((column): column is DisplayColumn => Boolean(column));
     const fallbackColumns = sourceTable.columns.map((column) =>
-      toDisplayColumn(column, {
-        schemaStatus: table.status,
-        displayStatus: table.displayStatus,
-        isProjected: true,
-      }),
+      toDisplayColumn(
+        {
+          ...column,
+          type: buildDebugColumnType(compareResult, table.tableName, column.name),
+        },
+        {
+          schemaStatus: table.status,
+          displayStatus: table.displayStatus,
+          isProjected: true,
+        },
+      ),
     );
 
     projectionNodes.push({

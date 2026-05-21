@@ -165,7 +165,7 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 }
 
 .er-table-node {
-  min-width: 220px;
+  min-width: 380px;
   overflow: hidden;
   border: 1px solid var(--er-node-border);
   border-radius: 3px;
@@ -583,7 +583,7 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 
 .er-table-node__row-content {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) 92px 28px;
+  grid-template-columns: 16px minmax(96px, 1fr) 190px 28px;
   align-items: center;
   gap: 8px;
   min-height: 24px;
@@ -2633,6 +2633,14 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   background: color-mix(in srgb, var(--er-status-remote-missing-bg) 55%, transparent);
 }
 
+.er-table-node__row--display-out_of_sync.er-table-node__row--schema-physical_only {
+  background: color-mix(in srgb, var(--er-status-remote-missing-bg) 82%, var(--er-node-bg));
+}
+
+.er-table-node__row--display-out_of_sync.er-table-node__row--schema-metadata_only {
+  background: color-mix(in srgb, var(--er-status-different-bg) 62%, var(--er-node-bg));
+}
+
 .er-table-node__row--display-out_of_sync.er-table-node__row--highlighted {
   background: color-mix(
     in srgb,
@@ -2655,6 +2663,35 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 .er-table-node__row--display-out_of_sync .er-table-node__col-icon,
 .er-table-node__row--display-out_of_sync .er-table-node__col-dot {
   color: var(--er-status-remote-missing-text);
+}
+
+.er-table-node__row--display-out_of_sync.er-table-node__row--schema-metadata_only
+  .er-table-node__col-name,
+.er-table-node__row--display-out_of_sync.er-table-node__row--schema-metadata_only
+  .er-table-node__col-label,
+.er-table-node__row--display-out_of_sync.er-table-node__row--schema-metadata_only
+  .er-table-node__col-type,
+.er-table-node__row--display-out_of_sync.er-table-node__row--schema-metadata_only
+  .er-table-node__col-flag,
+.er-table-node__row--display-out_of_sync.er-table-node__row--schema-metadata_only.er-table-node__row--foreign
+  .er-table-node__col-name,
+.er-table-node__row--display-out_of_sync.er-table-node__row--schema-metadata_only.er-table-node__row--foreign
+  .er-table-node__col-label,
+.er-table-node__row--display-out_of_sync.er-table-node__row--schema-metadata_only.er-table-node__row--foreign
+  .er-table-node__col-type,
+.er-table-node__row--display-out_of_sync.er-table-node__row--schema-metadata_only.er-table-node__row--foreign
+  .er-table-node__col-flag {
+  color: color-mix(in srgb, var(--er-status-different-text) 82%, var(--er-node-body-text));
+  text-decoration: line-through;
+  text-decoration-color: var(--er-status-different-text);
+  text-decoration-thickness: 1px;
+}
+
+.er-table-node__row--display-out_of_sync.er-table-node__row--schema-metadata_only
+  .er-table-node__col-icon,
+.er-table-node__row--display-out_of_sync.er-table-node__row--schema-metadata_only
+  .er-table-node__col-dot {
+  color: var(--er-status-different-text);
 }
 
 .er-diff-drawer__card--out_of_sync {

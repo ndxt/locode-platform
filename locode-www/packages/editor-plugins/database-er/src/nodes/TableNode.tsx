@@ -29,6 +29,7 @@ function getColumnRoleClass(column: DisplayColumn) {
 function getRowClassName(column: DisplayColumn) {
   const classes = ['er-table-node__row'];
   classes.push(`er-table-node__row--display-${column.displayStatus}`);
+  classes.push(`er-table-node__row--schema-${column.schemaStatus}`);
   if (column.isPrimaryKey) {
     classes.push('er-table-node__row--primary');
   }

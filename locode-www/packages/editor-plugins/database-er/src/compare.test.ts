@@ -214,7 +214,7 @@ describe('database compare helpers', () => {
           tableName: 'users',
           position: { x: 80, y: 120 },
           columns: [
-            { name: 'id', type: 'VARCHAR', isPrimaryKey: true, notNull: true },
+            { name: 'id', type: 'VARCHAR(100)', isPrimaryKey: true, notNull: true },
             { name: 'login_name', type: 'TEXT', notNull: true },
             { name: 'new_not_exist', type: 'VARCHAR' },
           ],
@@ -240,17 +240,18 @@ describe('database compare helpers', () => {
     ]);
     expect(displayNode?.data.schemaStatus).toBe('different');
     expect(displayNode?.data.columns.find((column) => column.name === 'login_name')?.type).toBe(
-      'TEXT',
+      'TEXT|VARCHAR|VARCHAR',
     );
     expect(
       displayNode?.data.columns.find((column) => column.name === 'new_not_exist'),
     ).toMatchObject({
-      type: 'VARCHAR',
+      type: 'VARCHAR|空|空',
       schemaStatus: 'physical_only',
       displayStatus: 'out_of_sync',
       isProjected: true,
     });
     expect(displayNode?.data.columns.find((column) => column.name === 'legacy_code')).toMatchObject({
+      type: '空|VARCHAR|VARCHAR',
       schemaStatus: 'metadata_only',
       displayStatus: 'out_of_sync',
     });
@@ -463,6 +464,7 @@ describe('database compare helpers', () => {
             columns: [
               { name: 'ID', type: 'string(100)', isPrimaryKey: true, notNull: true },
               { name: 'LOG_TYPE', type: 'string(100)', notNull: true },
+              { name: 'CATEGORY', type: 'VARCHAR' },
             ],
           },
         ],
@@ -490,6 +492,13 @@ describe('database compare helpers', () => {
                 columnType: 'VARCHAR',
                 maxLength: 50,
               },
+              {
+                name: 'category',
+                type: 'VARCHAR(100)',
+                fieldType: 'string',
+                columnType: 'VARCHAR',
+                maxLength: 100,
+              },
             ],
           },
         ],
@@ -506,6 +515,7 @@ describe('database compare helpers', () => {
     ).toEqual([
       'ID:matched',
       'LOG_TYPE:metadata_missing_in_physical',
+      'CATEGORY:matched',
       'physical_only_column:physical_only',
     ]);
   });
