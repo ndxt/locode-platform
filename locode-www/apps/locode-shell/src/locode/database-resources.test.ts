@@ -529,7 +529,7 @@ describe('database resources adapters', () => {
           columns: [
             {
               name: 'CUSTOMER_ID',
-              type: 'DECIMAL(10)',
+              type: 'DECIMAL',
               isPrimaryKey: true,
               notNull: true,
               comment: '客户主键',
@@ -658,7 +658,7 @@ describe('database resources adapters', () => {
           columns: [
             {
               name: 'CUSTOMER_ID',
-              type: 'INT(32)',
+              type: 'integer',
               isPrimaryKey: true,
               notNull: true,
               comment: '客户主键',

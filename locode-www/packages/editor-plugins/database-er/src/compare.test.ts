@@ -105,8 +105,27 @@ describe('database compare helpers', () => {
         },
       ],
     };
+    const draftSnapshot = {
+      id: 'draft',
+      name: 'draft',
+      tables: [
+        {
+          id: 'draft-users',
+          tableName: 'USERS',
+          position: { x: 80, y: 120 },
+          columns: [{ name: 'ID', type: 'BIGINT', isPrimaryKey: true }],
+        },
+        {
+          id: 'draft-customer',
+          tableName: 'CUSTOMER',
+          position: { x: 320, y: 120 },
+          columns: [{ name: 'NAME', type: 'VARCHAR(128)' }],
+        },
+      ],
+    };
     const physicalDrift = computePhysicalDrift(metadataSnapshot, physicalSnapshot);
     const compareResult = compareDatabaseSchemas(document, metadataSnapshot, {
+      draftSnapshot,
       physicalDrift,
       scannedAt: '2026-05-20T00:00:00.000Z',
     });

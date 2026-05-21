@@ -236,6 +236,7 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
             physicalDrift: result.schemaBundle.physicalDrift,
             scannedAt: result.schemaBundle.scannedAt,
             debugDifferences: true,
+            debugSource: `sidebar.openResourceDraft:${result.schemaBundleSource ?? 'unknown'}`,
           }),
         );
       } else if (result.scanError) {

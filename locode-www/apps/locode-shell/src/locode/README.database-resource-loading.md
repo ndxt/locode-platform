@@ -256,10 +256,11 @@ metadata 层当前用途：
 
 `buildDisplayNodes()` 当前规则：
 
-- 现有文档节点按 `physical vs metadata` 的 compare 状态着色
+- 现有文档节点按 `draft(/res/table/{tableId}) vs metadata(/res/meta/columns/{tableId})`
+  的 compare 状态着色
 - 仅 metadata 存在的表，投影成只读节点
-- 仅 physical 存在的表，投影成只读节点
-- 仅 draft 存在的表，不再单独投影进主画布
+- 仅 physical 存在、draft/metadata 都不存在的表，投影成只读节点
+- 仅 draft 存在的表会参与主 compare，不再被 physical 差异覆盖
 
 ### 5.4 草稿现在还保留什么
 
@@ -269,9 +270,9 @@ metadata 层当前用途：
 - `hasDraftTable`
 - `.db` 文档里本地分组、位置、视口等编辑器状态
 
-但这些都不再影响：
+草稿层会参与：
 
-- 主节点颜色
+- 主节点黄色差异
 - 主 Diff 统计
 - 主筛选条件
 
@@ -317,7 +318,7 @@ metadata 层当前用途：
 | 标准字段 | 读取规则 |
 | --- | --- |
 | `name` | `columnName -> name` |
-| `type` | `formatColumnType(value)`，优先 `columnType -> fieldType -> type` |
+| `type` | 优先直接使用 `columnType`；没有 `columnType` 时回退 `formatColumnType(value)` |
 | `isPrimaryKey` | `primaryKey -> isPrimaryKey` |
 | `isForeignKey` | `foreignKey -> isForeignKey` |
 | `comment` | `columnComment -> fieldLabelName -> comment` |
@@ -332,7 +333,7 @@ metadata 层当前用途：
 | 标准字段 | 读取规则 |
 | --- | --- |
 | `name` | `columnName -> name` |
-| `type` | `formatColumnType(value)`，优先 `columnType -> fieldType -> type` |
+| `type` | 优先直接使用 `columnType`；没有 `columnType` 时回退 `formatColumnType(value)` |
 | `isPrimaryKey` | `primaryKey -> isPrimaryKey` |
 | `isForeignKey` | `foreignKey -> isForeignKey` |
 | `comment` | `columnComment -> fieldLabelName -> comment` |
@@ -368,7 +369,8 @@ metadata 层当前用途：
 规则如下：
 
 1. 先取显式类型字符串
-   - draft / metadata：`columnType -> fieldType -> type`
+   - draft / metadata：调用方若拿到 `columnType`，直接以接口返回的 `columnType` 为准
+   - draft / metadata 无 `columnType` 时：`fieldType -> type`
    - physical：`fieldType -> type -> columnType`
 2. 先做类型别名标准化
    - `string -> VARCHAR`

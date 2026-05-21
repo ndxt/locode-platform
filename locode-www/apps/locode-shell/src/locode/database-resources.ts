@@ -381,6 +381,10 @@ function formatColumnType(
   return `${normalizedType}(${maxLength})`;
 }
 
+function formatLogicalColumnType(column: Record<string, unknown>): string | undefined {
+  return pickString(column, ['columnType']) ?? formatColumnType(column);
+}
+
 function normalizePhysicalColumn(value: unknown): PhysicalColumnSnapshot | null {
   if (!isRecord(value)) {
     return null;
@@ -560,7 +564,7 @@ function normalizeDraftColumn(value: unknown): DraftColumnSnapshot | null {
   }
 
   const name = pickString(value, ['columnName', 'propertyName', 'fieldName', 'name']);
-  const type = formatColumnType(value);
+  const type = formatLogicalColumnType(value);
   if (!name || !type) {
     return null;
   }
@@ -669,7 +673,7 @@ function normalizeMetadataColumn(value: unknown): MetadataColumnSnapshot | null 
   }
 
   const name = pickString(value, ['columnName', 'name']);
-  const type = formatColumnType(value);
+  const type = formatLogicalColumnType(value);
   if (!name || !type) {
     return null;
   }

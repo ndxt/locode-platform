@@ -30,7 +30,7 @@ import type {
 
 const REMOTE_PROJECTION_PREFIX = '__remote_projection__';
 const MOCK_REMOTE_SNAPSHOT_VERSION = 'mock-v2';
-const publishedDiffDebugCache = new Map<string, string>();
+const draftMetadataDiffDebugCache = new Map<string, string>();
 const MOCK_DELETE_INTENT_ACTIONS: DeleteIntentAction[] = [
   {
     kind: 'column',
@@ -327,67 +327,121 @@ function getDraftMetadataColumnDifferenceKeys(
   return differenceKeys;
 }
 
-function logPublishedDraftMetadataDifferences(
-  document: DatabaseERDocument,
-  compareTables: TableCompareState[],
-  enabled: boolean | undefined,
+function buildColumnDebugPayload(
+  column:
+    | DraftColumnSnapshot
+    | MetadataColumnSnapshot
+    | PhysicalColumnSnapshot
+    | undefined,
 ) {
-  if (!enabled || typeof console === 'undefined') {
+  if (!column) {
+    return null;
+  }
+  return {
+    name: column.name,
+    type: column.type,
+    normalizedType: normalizeComparableType(column.type),
+    isPrimaryKey: Boolean(column.isPrimaryKey),
+    isForeignKey: Boolean(column.isForeignKey),
+    notNull: Boolean(column.notNull),
+    autoIncrement: Boolean(column.autoIncrement),
+    defaultValue: column.defaultValue ?? '',
+    comment: column.comment ?? '',
+  };
+}
+
+function buildDraftMetadataRequestSources(
+  databaseId: string,
+  table: TableCompareState,
+) {
+  return {
+    draftTableList: `GET /res/table/list/${databaseId}?pageNo=1&pageSize=500`,
+    draftTable: table.draftTableId ? `GET /res/table/${table.draftTableId}` : null,
+    metadataTableList: `GET /res/meta/tables/${databaseId}?pageNo=1&pageSize=500`,
+    metadataTableDetail: table.metadataTableId
+      ? `GET /res/meta/table/${table.metadataTableId}`
+      : null,
+    metadataColumns: table.metadataTableId
+      ? `GET /res/meta/columns/${table.metadataTableId}?tableId=${table.metadataTableId}&pageNo=1&pageSize=500`
+      : null,
+  };
+}
+
+function logDraftMetadataDifferences(
+  document: DatabaseERDocument,
+  draftSnapshot: DraftDatabaseSnapshot,
+  compareTables: TableCompareState[],
+  options:
+    | {
+        enabled?: boolean | undefined;
+        source?: string | undefined;
+        scannedAt?: string | undefined;
+      }
+    | undefined,
+) {
+  if (!options?.enabled || typeof console === 'undefined') {
     return;
   }
 
   for (const table of compareTables) {
-    if (table.publishStatus !== 'S' || table.status === 'synced') {
+    if (table.status === 'synced' || (!table.draftTableId && !table.metadataTableId)) {
       continue;
     }
 
+    const columns = table.columns
+      .filter((column) => column.status !== 'synced')
+      .map((column) => ({
+        columnName: column.columnName,
+        status: column.status,
+        differenceKeys:
+          column.localColumn && column.remoteColumn
+            ? getDraftMetadataColumnDifferenceKeys(column.localColumn, column.remoteColumn)
+            : [],
+        draft: buildColumnDebugPayload(column.localColumn),
+        metadata: buildColumnDebugPayload(column.remoteColumn),
+      }));
     const payload = {
+      documentId: document.id,
+      databaseId: draftSnapshot.id,
+      debugSource: options.source ?? 'unknown',
+      scannedAt: options.scannedAt,
       tableName: table.tableName,
-      status: table.status,
-      publishStatus: table.publishStatus,
-      columns: table.columns
-        .filter((column) => column.status !== 'synced')
-        .map((column) => ({
-          columnName: column.columnName,
-          status: column.status,
-          differenceKeys:
-            column.localColumn && column.remoteColumn
-              ? getDraftMetadataColumnDifferenceKeys(column.localColumn, column.remoteColumn)
-              : [],
-          local: column.localColumn
-            ? {
-                type: column.localColumn.type,
-                isPrimaryKey: Boolean(column.localColumn.isPrimaryKey),
-                isForeignKey: Boolean(column.localColumn.isForeignKey),
-                notNull: Boolean(column.localColumn.notNull),
-                autoIncrement: Boolean(column.localColumn.autoIncrement),
-                defaultValue: column.localColumn.defaultValue ?? '',
-                comment: column.localColumn.comment ?? '',
-              }
-            : null,
-          metadata: column.remoteColumn
-            ? {
-                type: column.remoteColumn.type,
-                isPrimaryKey: Boolean(column.remoteColumn.isPrimaryKey),
-                isForeignKey: Boolean(column.remoteColumn.isForeignKey),
-                notNull: Boolean(column.remoteColumn.notNull),
-                autoIncrement: Boolean(column.remoteColumn.autoIncrement),
-                defaultValue: column.remoteColumn.defaultValue ?? '',
-                comment: column.remoteColumn.comment ?? '',
-              }
-            : null,
-        })),
+      tableStatus: table.status,
+      draftTableId: table.draftTableId ?? null,
+      metadataTableId: table.metadataTableId ?? null,
+      physicalDriftStatus: table.physicalDriftStatus ?? null,
+      requestSources: buildDraftMetadataRequestSources(draftSnapshot.id, table),
+      columns,
     };
 
-    const cacheKey = `${document.id}:${table.tableName}`;
+    const cacheKey = `${document.id}:${options.source ?? ''}:${table.tableName}`;
     const signature = JSON.stringify(payload);
-    if (publishedDiffDebugCache.get(cacheKey) === signature) {
+    if (draftMetadataDiffDebugCache.get(cacheKey) === signature) {
       continue;
     }
-    publishedDiffDebugCache.set(cacheKey, signature);
+    draftMetadataDiffDebugCache.set(cacheKey, signature);
 
-    console.groupCollapsed(`[database-er] 已发布表仍有差异: ${table.tableName}`);
+    console.groupCollapsed(
+      `[database-er] 黄表差异 ${table.tableName}: draft(/res/table) vs metadata(/res/meta/columns) (${table.status})`,
+    );
     console.log(payload);
+    if (columns.length > 0 && typeof console.table === 'function') {
+      console.table(
+        columns.map((column) => ({
+          columnName: column.columnName,
+          status: column.status,
+          differenceKeys: column.differenceKeys.join(', '),
+          draftType: column.draft?.type ?? '',
+          draftNormalizedType: column.draft?.normalizedType ?? '',
+          metadataType: column.metadata?.type ?? '',
+          metadataNormalizedType: column.metadata?.normalizedType ?? '',
+          draftNotNull: column.draft?.notNull ?? '',
+          metadataNotNull: column.metadata?.notNull ?? '',
+          draftPrimaryKey: column.draft?.isPrimaryKey ?? '',
+          metadataPrimaryKey: column.metadata?.isPrimaryKey ?? '',
+        })),
+      );
+    }
     console.groupEnd();
   }
 }
@@ -796,6 +850,61 @@ function compareByPhysicalState(
   )?.status;
 }
 
+function buildDraftMetadataCompareTables(
+  draftSnapshot: DraftDatabaseSnapshot,
+  metadataSnapshot: MetadataDatabaseSnapshot,
+  physicalDrift: PhysicalDriftResult,
+  localNodeByName: Map<string, TableNode>,
+  deleteIntentActions: DeleteIntentAction[],
+): TableCompareState[] {
+  const draftByName = new Map(
+    draftSnapshot.tables.map((table) => [normalizeLookupName(table.tableName), table]),
+  );
+  const metadataByName = new Map(
+    metadataSnapshot.tables.map((table) => [normalizeLookupName(table.tableName), table]),
+  );
+  const seenTableNames = new Set<string>();
+  const orderedTableNames = [
+    ...draftSnapshot.tables.map((table) => normalizeLookupName(table.tableName)),
+    ...metadataSnapshot.tables.map((table) => normalizeLookupName(table.tableName)),
+  ].filter((tableName) => {
+    if (seenTableNames.has(tableName)) {
+      return false;
+    }
+    seenTableNames.add(tableName);
+    return true;
+  });
+
+  const tables = orderedTableNames.map((tableName) => {
+    const table = compareTable(
+      draftByName.get(tableName),
+      metadataByName.get(tableName),
+      localNodeByName.get(tableName)?.id,
+      deleteIntentActions,
+    );
+    const physicalDriftStatus = compareByPhysicalState(table.tableName, physicalDrift);
+    return physicalDriftStatus ? { ...table, physicalDriftStatus } : table;
+  });
+
+  for (const physicalTable of physicalDrift.tables) {
+    const tableName = normalizeLookupName(physicalTable.tableName);
+    if (seenTableNames.has(tableName) || physicalTable.status !== 'physical_only') {
+      continue;
+    }
+    seenTableNames.add(tableName);
+    tables.push(
+      buildTableCompareStateFromPhysicalDrift(
+        physicalTable,
+        localNodeByName.get(tableName)?.id,
+        draftByName.get(tableName),
+        deleteIntentActions,
+      ),
+    );
+  }
+
+  return tables;
+}
+
 export function computePhysicalDrift(
   metadataSnapshot: MetadataDatabaseSnapshot,
   physicalSnapshot: {
@@ -1043,6 +1152,7 @@ export function compareDatabaseSchemas(
     deleteIntentActions?: DeleteIntentAction[];
     scannedAt?: string;
     debugDifferences?: boolean;
+    debugSource?: string;
   },
 ): DatabaseCompareResult {
   const deleteIntentActions = (
@@ -1059,19 +1169,19 @@ export function compareDatabaseSchemas(
   const localNodeByName = new Map(
     document.nodes.map((node) => [normalizeLookupName(node.data.tableName), node]),
   );
-  const draftByName = new Map(
-    draftSnapshot.tables.map((table) => [normalizeLookupName(table.tableName), table]),
-  );
-  const tables = physicalDrift.tables.map((table) =>
-    buildTableCompareStateFromPhysicalDrift(
-      table,
-      localNodeByName.get(normalizeLookupName(table.tableName))?.id,
-      draftByName.get(normalizeLookupName(table.tableName)),
-      deleteIntentActions,
-    ),
+  const tables = buildDraftMetadataCompareTables(
+    draftSnapshot,
+    nextMetadataSnapshot,
+    physicalDrift,
+    localNodeByName,
+    deleteIntentActions,
   );
 
-  logPublishedDraftMetadataDifferences(document, tables, options?.debugDifferences);
+  logDraftMetadataDifferences(document, draftSnapshot, tables, {
+    enabled: options?.debugDifferences,
+    source: options?.debugSource,
+    scannedAt: options?.scannedAt,
+  });
 
   return {
     scannedAt: options?.scannedAt ?? new Date().toISOString(),
