@@ -26,8 +26,10 @@ import { LocodeApiClient } from './client';
 import {
   ensureLocodeFileModule,
   ensureLocodeFlowModule,
+  ensureLocodeResourceModule,
   getLocodeFileModuleId,
   getLocodeFlowModuleId,
+  getLocodeResourceModuleId,
 } from './application';
 import { splitPageSchemaForDraft } from './page-draft-payload';
 import { mergeLocodePageDraftToSchema } from './runtime-api';
@@ -190,6 +192,8 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
   private fileModuleWarningShown = false;
 
   private flowModuleWarningShown = false;
+
+  private resourceModuleWarningShown = false;
 
   constructor(private readonly context: LocodeResourceContext) {}
 
@@ -645,7 +649,8 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
   private isHiddenFileModule(moduleId: string): boolean {
     return (
       moduleId === this.getFileModuleId() ||
-      moduleId === getLocodeFlowModuleId(this.context.applicationId)
+      moduleId === getLocodeFlowModuleId(this.context.applicationId) ||
+      moduleId === getLocodeResourceModuleId(this.context.applicationId)
     );
   }
 
@@ -671,6 +676,17 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
     message.warning(description);
   }
 
+  private notifyResourceModuleWarning(error: unknown): void {
+    if (this.resourceModuleWarningShown) {
+      return;
+    }
+    this.resourceModuleWarningShown = true;
+    const description = error instanceof Error && error.message
+      ? `资源模块初始化失败：${error.message}`
+      : '资源模块初始化失败';
+    message.warning(description);
+  }
+
   private async ensureFileModuleReady(): Promise<void> {
     if (this.ensureFileModulePromise) {
       return this.ensureFileModulePromise;
@@ -692,6 +708,14 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
         });
       } catch (error) {
         this.notifyFlowModuleWarning(error);
+      }
+      try {
+        await ensureLocodeResourceModule(this.client, {
+          applicationId: this.context.applicationId,
+          ...(appInfo.topUnit ? { topUnit: appInfo.topUnit } : {}),
+        });
+      } catch (error) {
+        this.notifyResourceModuleWarning(error);
       }
     })();
     return this.ensureFileModulePromise;

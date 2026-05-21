@@ -12,6 +12,7 @@ import {
   createAndHydrateLocodeApplication,
   ensureLocodeFileModule,
   ensureLocodeFlowModule,
+  ensureLocodeResourceModule,
   getLocodeApplicationDetail,
   getLocodePersonalAppSet,
   listLocodeApplications,
@@ -562,6 +563,23 @@ export function useLocodePreviewHost({
             error instanceof Error && error.message
               ? `流程模块初始化失败：${error.message}`
               : '流程模块初始化失败',
+          );
+        }
+      }
+
+      try {
+        await ensureLocodeResourceModule(locodeClient, {
+          applicationId: activeLocodeProjectId,
+          ...(resolvedTopUnit ? { topUnit: resolvedTopUnit } : {}),
+          ...(auth.state.user?.userCode ? { creator: auth.state.user.userCode } : {}),
+          createTime: new Date().toISOString(),
+        });
+      } catch (error) {
+        if (!cancelled) {
+          notifyWarning(
+            error instanceof Error && error.message
+              ? `资源模块初始化失败：${error.message}`
+              : '资源模块初始化失败',
           );
         }
       }

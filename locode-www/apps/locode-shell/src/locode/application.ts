@@ -307,6 +307,10 @@ export function getLocodeFlowModuleId(applicationId: string): string {
   return `${applicationId}_flow`;
 }
 
+export function getLocodeResourceModuleId(applicationId: string): string {
+  return `${applicationId}_db`;
+}
+
 export async function createLocodeApplication(
   client: LocodeApiClient,
   input: LocodeCreateApplicationInput,
@@ -484,6 +488,55 @@ export async function ensureLocodeFlowModule(
   const createdModule = (
     await listLocodeModules(client, { applicationId: input.applicationId })
   ).find((module) => module.moduleId === flowModuleId);
+  if (createdModule) {
+    return createdModule;
+  }
+  if (creationError) {
+    throw creationError;
+  }
+  return undefined;
+}
+
+export async function ensureLocodeResourceModule(
+  client: LocodeApiClient,
+  input: {
+    applicationId: string;
+    topUnit?: string | undefined;
+    creator?: string | undefined;
+    createTime?: string | undefined;
+  },
+): Promise<LocodeModuleInfo | undefined> {
+  const resourceModuleId = getLocodeResourceModuleId(input.applicationId);
+  const existingModule = (
+    await listLocodeModules(client, { applicationId: input.applicationId })
+  ).find((module) => module.moduleId === resourceModuleId);
+  if (existingModule) {
+    return existingModule;
+  }
+
+  let creationError: unknown;
+  try {
+    await client.request('/app/module', {
+      method: 'POST',
+      body: {
+        moduleId: resourceModuleId,
+        applicationId: input.applicationId,
+        preModuleId: '',
+        moduleName: '内部资源模块（勿删）',
+        moduleType: 'C',
+        isInToolbar: 'F',
+        ...(input.topUnit ? { topUnit: input.topUnit } : {}),
+        ...(input.creator ? { creator: input.creator } : {}),
+        ...(input.createTime ? { createTime: input.createTime } : {}),
+      },
+    });
+  } catch (error) {
+    creationError = error;
+  }
+
+  const createdModule = (
+    await listLocodeModules(client, { applicationId: input.applicationId })
+  ).find((module) => module.moduleId === resourceModuleId);
   if (createdModule) {
     return createdModule;
   }

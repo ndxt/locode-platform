@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   custom: vi.fn(),
   ensureLocodeFileModule: vi.fn(),
   ensureLocodeFlowModule: vi.fn(),
+  ensureLocodeResourceModule: vi.fn(),
   ensureLocodeProjectBootstrap: vi.fn(),
   getLocodeApplicationDetail: vi.fn(),
   getLocodePersonalAppSet: vi.fn(),
@@ -58,6 +59,7 @@ vi.mock('./application', () => ({
     mocks.createAndHydrateLocodeApplication(...args),
   ensureLocodeFileModule: (...args: unknown[]) => mocks.ensureLocodeFileModule(...args),
   ensureLocodeFlowModule: (...args: unknown[]) => mocks.ensureLocodeFlowModule(...args),
+  ensureLocodeResourceModule: (...args: unknown[]) => mocks.ensureLocodeResourceModule(...args),
   getLocodeApplicationDetail: (...args: unknown[]) => mocks.getLocodeApplicationDetail(...args),
   getLocodePersonalAppSet: (...args: unknown[]) => mocks.getLocodePersonalAppSet(...args),
   listLocodeApplications: (...args: unknown[]) => mocks.listLocodeApplications(...args),
@@ -194,6 +196,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     mocks.auth = createAuth('user-unit');
     mocks.ensureLocodeFileModule.mockResolvedValue(undefined);
     mocks.ensureLocodeFlowModule.mockResolvedValue(undefined);
+    mocks.ensureLocodeResourceModule.mockResolvedValue(undefined);
     mocks.getLocodeApplicationDetail.mockResolvedValue({ raw: {} });
     mocks.getLocodePersonalAppSet.mockResolvedValue({});
     mocks.listLocodeApplications.mockResolvedValue([]);
@@ -249,6 +252,14 @@ describe('useLocodePreviewHost topUnit resolution', () => {
 
     await waitForAssertion(() => {
       expect(mocks.ensureLocodeFileModule).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ topUnit: 'Tudaelci' }),
+      );
+      expect(mocks.ensureLocodeFlowModule).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ topUnit: 'Tudaelci' }),
+      );
+      expect(mocks.ensureLocodeResourceModule).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({ topUnit: 'Tudaelci' }),
       );

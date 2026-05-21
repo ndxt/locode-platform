@@ -24,6 +24,7 @@ import type { PageSchema } from '@shenbi/schema';
 import {
   ensureLocodeFileModule,
   ensureLocodeFlowModule,
+  ensureLocodeResourceModule,
   getLocodeFileModuleId,
   getLocodeFlowModuleId,
 } from './application';
@@ -415,6 +416,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           createTime: new Date().toISOString(),
         });
         await ensureLocodeFlowModule(this.client, {
+          applicationId: this.options.applicationId,
+          ...(this.options.getTopUnit?.() ? { topUnit: this.options.getTopUnit?.() } : {}),
+          ...(this.options.getUserCode?.() ? { creator: this.options.getUserCode?.() } : {}),
+          createTime: new Date().toISOString(),
+        });
+        await ensureLocodeResourceModule(this.client, {
           applicationId: this.options.applicationId,
           ...(this.options.getTopUnit?.() ? { topUnit: this.options.getTopUnit?.() } : {}),
           ...(this.options.getUserCode?.() ? { creator: this.options.getUserCode?.() } : {}),
