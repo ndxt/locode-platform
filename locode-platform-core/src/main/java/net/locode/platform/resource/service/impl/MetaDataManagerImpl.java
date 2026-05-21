@@ -142,7 +142,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
     public List<SimpleTableInfo> listRealTablesWithoutColumn(String databaseCode) {
         List<SimpleTableInfo> dbTableInfo = getJdbcMetadata(databaseCode, false, null);
         dbTableInfo.sort(Comparator.comparing(SimpleTableInfo::getTableType));
-        List<MetaTable> metaTables = metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap("resourceId", databaseCode));
+        List<MetaTable> metaTables = metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap("serviceId", databaseCode));
         Triple<List<SimpleTableInfo>, List<Pair<MetaTable, SimpleTableInfo>>, List<MetaTable>> triple =
                 compareMetaBetweenDbTables(metaTables, dbTableInfo, (o1, o2) ->
                         StringUtils.compare(o1.getTableName().toUpperCase(), o2.getTableName().toUpperCase()));
@@ -452,7 +452,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
         String filterType = filter.getString("filterType");
         if("database".equals(filterType)){
             String databaseCode = filter.getString("databaseId");
-            return metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap("resourceId", databaseCode));
+            return metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap("serviceId", databaseCode));
         }
 
         if("select".equals(filterType)){
