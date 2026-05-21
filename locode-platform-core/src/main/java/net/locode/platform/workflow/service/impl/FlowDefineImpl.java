@@ -182,6 +182,7 @@ public class FlowDefineImpl implements FlowDefine {
                         throw new ObjectException(I18nSupport.getMessage("workflow.611.node_no_power_exp", nd.getNodeName()));
                 } else {
                     if (StringUtils.isBlank(nd.getRoleCode())
+                        && !"NO".equals(nd.getRoleType()) //不设置角色，提交时指定用户  lockOptUser = true ， workUserCode = 指定的人员
                         && !SysUserFilterEngine.ROLE_TYPE_ENGINE.equals(nd.getRoleType()))
                         throw new ObjectException(I18nSupport.getMessage("workflow.611.node_no_role_code", nd.getNodeName()));
                 }
