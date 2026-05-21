@@ -34,26 +34,35 @@ interface ParsedKeybinding {
   key?: string;
 }
 
-function normalizeKeyToken(token: string | undefined): string {
-  if (!token) return '';
-  if (token.length === 1) {
-    return token.toUpperCase();
+function normalizeKeyToken(token: unknown): string | undefined {
+  if (typeof token !== 'string') {
+    return undefined;
   }
-  return token;
+  const normalized = token.trim();
+  if (!normalized) {
+    return undefined;
+  }
+  if (normalized.length === 1) {
+    return normalized.toUpperCase();
+  }
+  return normalized;
 }
 
-function normalizeKeybinding(keybinding: string): string {
+function normalizeKeybinding(keybinding: unknown): string {
+  if (typeof keybinding !== 'string') {
+    return '';
+  }
   const tokens = keybinding
     .split('+')
-    .map((token) => token.trim())
-    .filter(Boolean);
+    .map((token) => normalizeKeyToken(token))
+    .filter((token): token is string => Boolean(token));
   const modifiers = MODIFIER_ORDER.filter((modifier) => tokens.includes(modifier));
   const key = tokens.find((token) => !MODIFIER_ORDER.includes(token as typeof MODIFIER_ORDER[number]));
 
-  return [...modifiers, ...(key ? [normalizeKeyToken(key)] : [])].join('+');
+  return [...modifiers, ...(key ? [key] : [])].join('+');
 }
 
-function parseKeybinding(keybinding: string): ParsedKeybinding {
+function parseKeybinding(keybinding: unknown): ParsedKeybinding {
   const normalized = normalizeKeybinding(keybinding);
   const tokens = normalized.split('+').filter(Boolean);
   const key = tokens.find((token) => !MODIFIER_ORDER.includes(token as typeof MODIFIER_ORDER[number]));
@@ -67,11 +76,14 @@ function parseKeybinding(keybinding: string): ParsedKeybinding {
   };
 }
 
-function matchesKeybinding(binding: string, event: KeyboardEvent): boolean {
+function matchesKeybinding(binding: unknown, event: KeyboardEvent): boolean {
   const parsed = parseKeybinding(binding);
   const eventKey = normalizeKeyToken(event.key);
   const modPressed = event.metaKey || event.ctrlKey;
 
+  if (!parsed.key || !eventKey) {
+    return false;
+  }
   if (parsed.key !== eventKey) {
     return false;
   }

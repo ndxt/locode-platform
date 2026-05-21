@@ -81,6 +81,30 @@ describe('findMatchingShortcut', () => {
 
     expect(shortcut?.id).toBe('save.first');
   });
+
+  it('忽略缺失 keybinding 或事件 key 的快捷键匹配', () => {
+    const shortcuts = [
+      {
+        id: 'broken',
+        commandId: 'broken.command',
+        keybinding: undefined as unknown as string,
+        priority: 100,
+      },
+      { id: 'save', commandId: 'file.saveSchema', keybinding: 'Mod+S', priority: 1 },
+    ];
+    const eventWithoutKey = {
+      key: undefined,
+      altKey: false,
+      ctrlKey: true,
+      metaKey: false,
+      shiftKey: false,
+    } as unknown as KeyboardEvent;
+
+    expect(findMatchingShortcut(shortcuts, eventWithoutKey, createContext())).toBeUndefined();
+
+    const event = new KeyboardEvent('keydown', { key: 's', ctrlKey: true });
+    expect(findMatchingShortcut(shortcuts, event, createContext())?.id).toBe('save');
+  });
 });
 
 describe('getShortcutEventContext', () => {
