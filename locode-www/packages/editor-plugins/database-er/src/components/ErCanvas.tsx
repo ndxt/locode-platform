@@ -491,7 +491,6 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         const result = (await commandAccess.execute('locode.database.openResourceDraft', {
           fileId,
           openTab: false,
-          includeSchemaBundle: false,
         })) as DatabaseResourceDraftOpenResult | undefined;
 
         if (!result) {

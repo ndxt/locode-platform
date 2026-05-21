@@ -1,4 +1,7 @@
 import {
+  cloneDatabaseSchemaBundle,
+  cloneMetadataDatabaseSnapshot,
+  clonePhysicalDatabaseSnapshot,
   createDatabaseSchemaBundle,
   createEmptyDraftDatabaseSnapshot,
   createEmptyMetadataDatabaseSnapshot,
@@ -42,6 +45,39 @@ const metadataTableListSuccess = new Map<string, LocodeDatabaseMetadataTableOpti
 const metadataTableSchemaInflight = new Map<string, Promise<ContextValueSchema>>();
 const metadataTableSchemaSuccess = new Map<string, ContextValueSchema>();
 const METADATA_TABLE_SCHEMA_CACHE_VERSION = 'property-key-v2';
+const MODULE_TABLE_DESIGN_TYPE = 'database-er-module-table-design';
+const MODULE_TABLE_DESIGN_VERSION = 1;
+const DB_SNAPSHOT_SIDECAR_TYPE = 'database-er-db-snapshot';
+const META_SNAPSHOT_SIDECAR_TYPE = 'database-er-meta-snapshot';
+const SCHEMA_SNAPSHOT_SIDECAR_VERSION = 1;
+
+export interface LocodeDatabaseModuleTableDesignSnapshot {
+  resourceId: string;
+  resourceName: string;
+  scannedAt: string;
+  physical: PhysicalDatabaseSnapshot;
+  metadata: MetadataDatabaseSnapshot;
+  raw: Record<string, unknown>;
+}
+
+interface LocodeDatabaseModuleTableDesignSidecar<TSnapshot> {
+  type: string;
+  version: number;
+  resourceId: string;
+  resourceName: string;
+  scannedAt: string;
+  snapshot: TSnapshot;
+}
+
+export interface LocodeDatabaseModuleTableDesignContent {
+  type: typeof MODULE_TABLE_DESIGN_TYPE;
+  version: typeof MODULE_TABLE_DESIGN_VERSION;
+  resourceId: string;
+  resourceName: string;
+  scannedAt: string;
+  db: LocodeDatabaseModuleTableDesignSidecar<PhysicalDatabaseSnapshot>;
+  meta: LocodeDatabaseModuleTableDesignSidecar<MetadataDatabaseSnapshot>;
+}
 
 function cloneDatabaseResourceSummary(resource: DatabaseResourceSummary): DatabaseResourceSummary {
   return { ...resource };
@@ -976,6 +1012,16 @@ export interface DeleteLocodeDatabaseResourceModuleInput {
   resourceId: string;
 }
 
+export interface ReadLocodeDatabaseResourceTableDesignInput {
+  applicationId: string;
+  resource: DatabaseResourceSummary;
+}
+
+export interface WriteLocodeDatabaseResourceTableDesignInput
+  extends ReadLocodeDatabaseResourceTableDesignInput {
+  schemaBundle: DatabaseSchemaBundle;
+}
+
 export interface SyncLocodeDatabaseMetadataInput {
   databaseId: string;
   tableNames: string[];
@@ -1010,6 +1056,12 @@ export interface LocodeDatabaseResourceApi {
   ensureResourceModule?: (input: EnsureLocodeDatabaseResourceModuleInput) => Promise<void>;
   syncResourceModules?: (input: SyncLocodeDatabaseResourceModulesInput) => Promise<void>;
   deleteResourceModule?: (input: DeleteLocodeDatabaseResourceModuleInput) => Promise<void>;
+  readResourceTableDesign?: (
+    input: ReadLocodeDatabaseResourceTableDesignInput,
+  ) => Promise<LocodeDatabaseModuleTableDesignSnapshot | undefined>;
+  writeResourceTableDesign?: (
+    input: WriteLocodeDatabaseResourceTableDesignInput,
+  ) => Promise<void>;
   unbindResource: (input: { applicationId: string; resourceId: string }) => Promise<void>;
   deleteResource: (input: { resourceId: string }) => Promise<void>;
   readTableData: (input: DatabaseTableDataReadInput) => Promise<DatabaseTableDataReadResult>;
@@ -1043,6 +1095,130 @@ export function getLocodeDatabaseResourceModuleId(
   resourceId: string,
 ): string {
   return `${applicationId.trim()}_${resourceId.trim()}`;
+}
+
+function createModuleTableDesignSidecar<TSnapshot>(
+  type: typeof DB_SNAPSHOT_SIDECAR_TYPE | typeof META_SNAPSHOT_SIDECAR_TYPE,
+  resource: DatabaseResourceSummary,
+  snapshot: TSnapshot,
+  scannedAt: string,
+): LocodeDatabaseModuleTableDesignSidecar<TSnapshot> {
+  return {
+    type,
+    version: SCHEMA_SNAPSHOT_SIDECAR_VERSION,
+    resourceId: resource.serviceId,
+    resourceName: resource.serviceName,
+    scannedAt,
+    snapshot,
+  };
+}
+
+export function createLocodeDatabaseModuleTableDesignContent(
+  resource: DatabaseResourceSummary,
+  schemaBundle: DatabaseSchemaBundle,
+): LocodeDatabaseModuleTableDesignContent {
+  const bundle = cloneDatabaseSchemaBundle(schemaBundle);
+  const scannedAt = bundle.scannedAt;
+  return {
+    type: MODULE_TABLE_DESIGN_TYPE,
+    version: MODULE_TABLE_DESIGN_VERSION,
+    resourceId: resource.serviceId,
+    resourceName: resource.serviceName,
+    scannedAt,
+    db: createModuleTableDesignSidecar(
+      DB_SNAPSHOT_SIDECAR_TYPE,
+      resource,
+      bundle.physical,
+      scannedAt,
+    ),
+    meta: createModuleTableDesignSidecar(
+      META_SNAPSHOT_SIDECAR_TYPE,
+      resource,
+      bundle.metadata,
+      scannedAt,
+    ),
+  };
+}
+
+function isEmptyTableDesignPayload(payload: unknown): boolean {
+  return (
+    payload === undefined ||
+    payload === null ||
+    (isRecord(payload) && Object.keys(payload).length === 0)
+  );
+}
+
+function parseModuleTableDesignSidecar<TSnapshot>(
+  value: unknown,
+  expectedType: typeof DB_SNAPSHOT_SIDECAR_TYPE | typeof META_SNAPSHOT_SIDECAR_TYPE,
+  cloneSnapshot: (snapshot: TSnapshot) => TSnapshot,
+): LocodeDatabaseModuleTableDesignSidecar<TSnapshot> | undefined {
+  if (!isRecord(value) || value.type !== expectedType || !isRecord(value.snapshot)) {
+    return undefined;
+  }
+  const resourceId = typeof value.resourceId === 'string' ? value.resourceId : '';
+  const resourceName = typeof value.resourceName === 'string' ? value.resourceName : '';
+  const scannedAt = typeof value.scannedAt === 'string' ? value.scannedAt : '';
+  if (!resourceId || !resourceName || !scannedAt) {
+    return undefined;
+  }
+  try {
+    return {
+      type: expectedType,
+      version:
+        typeof value.version === 'number' ? value.version : SCHEMA_SNAPSHOT_SIDECAR_VERSION,
+      resourceId,
+      resourceName,
+      scannedAt,
+      snapshot: cloneSnapshot(value.snapshot as TSnapshot),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+export function parseLocodeDatabaseModuleTableDesignContent(
+  payload: unknown,
+): LocodeDatabaseModuleTableDesignSnapshot | undefined {
+  if (isEmptyTableDesignPayload(payload) || !isRecord(payload)) {
+    return undefined;
+  }
+  if (payload.type !== MODULE_TABLE_DESIGN_TYPE) {
+    return undefined;
+  }
+  const db = parseModuleTableDesignSidecar(
+    payload.db,
+    DB_SNAPSHOT_SIDECAR_TYPE,
+    clonePhysicalDatabaseSnapshot,
+  );
+  const meta = parseModuleTableDesignSidecar(
+    payload.meta,
+    META_SNAPSHOT_SIDECAR_TYPE,
+    cloneMetadataDatabaseSnapshot,
+  );
+  if (!db || !meta) {
+    return undefined;
+  }
+  const resourceId =
+    typeof payload.resourceId === 'string' && payload.resourceId.trim()
+      ? payload.resourceId.trim()
+      : db.resourceId;
+  const resourceName =
+    typeof payload.resourceName === 'string' && payload.resourceName.trim()
+      ? payload.resourceName.trim()
+      : db.resourceName;
+  const scannedAt =
+    typeof payload.scannedAt === 'string' && payload.scannedAt.trim()
+      ? payload.scannedAt.trim()
+      : db.scannedAt;
+  return {
+    resourceId,
+    resourceName,
+    scannedAt,
+    physical: db.snapshot,
+    metadata: meta.snapshot,
+    raw: { ...payload },
+  };
 }
 
 export interface UpdateLocodeDatabaseResourceInput extends CreateLocodeDatabaseResourceInput {
@@ -1468,6 +1644,36 @@ export async function deleteLocodeDatabaseResourceModule(
     }
     await deleteLocodeModuleTree(client, modules, moduleId);
   }
+}
+
+export async function readLocodeDatabaseResourceTableDesign(
+  client: LocodeApiClient,
+  input: ReadLocodeDatabaseResourceTableDesignInput,
+): Promise<LocodeDatabaseModuleTableDesignSnapshot | undefined> {
+  const applicationId = input.applicationId.trim();
+  const resourceId = input.resource.serviceId.trim();
+  if (!applicationId || !resourceId) {
+    return undefined;
+  }
+  const moduleId = getLocodeDatabaseResourceModuleId(applicationId, resourceId);
+  const payload = await client.request<unknown>(`/app/module/tableDesign/${moduleId}`);
+  return parseLocodeDatabaseModuleTableDesignContent(payload);
+}
+
+export async function writeLocodeDatabaseResourceTableDesign(
+  client: LocodeApiClient,
+  input: WriteLocodeDatabaseResourceTableDesignInput,
+): Promise<void> {
+  const applicationId = input.applicationId.trim();
+  const resourceId = input.resource.serviceId.trim();
+  if (!applicationId || !resourceId) {
+    return;
+  }
+  const moduleId = getLocodeDatabaseResourceModuleId(applicationId, resourceId);
+  await client.request(`/app/module/tableDesign/${moduleId}`, {
+    method: 'PUT',
+    body: createLocodeDatabaseModuleTableDesignContent(input.resource, input.schemaBundle),
+  });
 }
 
 export async function deleteLocodeDatabaseResource(
@@ -2000,6 +2206,8 @@ export function createLocodeDatabaseResourceApi(
     ensureResourceModule: (input) => ensureLocodeDatabaseResourceModule(client, input),
     syncResourceModules: (input) => syncLocodeDatabaseResourceModules(client, input),
     deleteResourceModule: (input) => deleteLocodeDatabaseResourceModule(client, input),
+    readResourceTableDesign: (input) => readLocodeDatabaseResourceTableDesign(client, input),
+    writeResourceTableDesign: (input) => writeLocodeDatabaseResourceTableDesign(client, input),
     unbindResource: (input) => unbindLocodeDatabaseResource(client, input),
     deleteResource: (input) => deleteLocodeDatabaseResource(client, input),
     readTableData: (input) => readLocodeDatabaseTableData(client, input),

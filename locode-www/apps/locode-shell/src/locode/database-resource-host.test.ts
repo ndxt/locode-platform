@@ -198,6 +198,20 @@ function createSchemaBundle(
   });
 }
 
+function createModuleTableDesignSnapshot(
+  resource: { serviceId: string; serviceName: string },
+  schemaBundle: DatabaseSchemaBundle,
+) {
+  return {
+    resourceId: resource.serviceId,
+    resourceName: resource.serviceName,
+    scannedAt: schemaBundle.scannedAt,
+    physical: schemaBundle.physical,
+    metadata: schemaBundle.metadata,
+    raw: {},
+  };
+}
+
 function createApi(overrides: Partial<LocodeDatabaseResourceApi> = {}): LocodeDatabaseResourceApi {
   return {
     listResources: vi.fn(async () => []),
@@ -477,6 +491,179 @@ describe('database resource host helpers', () => {
     expect(api.readPhysicalSchema).not.toHaveBeenCalled();
   });
 
+  it('opens a resource from module tableDesign before local sidecars or full scans', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-module-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'svc-module-1',
+      serviceName: '模块权威库',
+      dbtype: 'postgresql' as const,
+    };
+    const schemaBundle = createSchemaBundle(resource, {
+      metadataTables: [
+        {
+          id: 'metadata-users',
+          tableName: 'USERS',
+          position: { x: 80, y: 120 },
+          columns: [],
+        },
+      ],
+      physicalTables: [
+        {
+          id: 'physical-users',
+          tableName: 'USERS',
+          position: { x: 160, y: 240 },
+          columns: [],
+        },
+      ],
+    });
+    const api = createApi({
+      ensureResourceModule: vi.fn(async () => undefined),
+      readResourceTableDesign: vi.fn(async () =>
+        createModuleTableDesignSnapshot(resource, schemaBundle),
+      ),
+      writeResourceTableDesign: vi.fn(async () => undefined),
+    });
+
+    const opened = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+
+    expect(opened?.schemaBundleSource).toBe('module');
+    expect(opened?.schemaBundle?.metadata.tables[0]?.tableName).toBe('USERS');
+    expect(api.ensureResourceModule).toHaveBeenCalledWith({
+      applicationId: 'app-module-1',
+      topUnit: 'unit-1',
+      resource,
+    });
+    expect(api.scanSchemaBundle).not.toHaveBeenCalled();
+    expect(api.writeResourceTableDesign).not.toHaveBeenCalled();
+    expect(filesystem.files.get('file-2')?.content.type).toBe('database-er-db-snapshot');
+    expect(filesystem.files.get('file-3')?.content.type).toBe('database-er-meta-snapshot');
+  });
+
+  it('runs a full scan and writes module tableDesign when the module has no value', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-module-empty-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'svc-module-empty-1',
+      serviceName: '空模块库',
+      dbtype: 'postgresql' as const,
+    };
+    const schemaBundle = createSchemaBundle(resource, {
+      physicalTables: [
+        {
+          id: 'physical-orders',
+          tableName: 'ORDERS',
+          position: { x: 100, y: 100 },
+          columns: [],
+        },
+      ],
+    });
+    const api = createApi({
+      readResourceTableDesign: vi.fn(async () => undefined),
+      writeResourceTableDesign: vi.fn(async () => undefined),
+      scanSchemaBundle: vi.fn(async () => schemaBundle),
+    });
+
+    const opened = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+
+    expect(opened?.schemaBundleSource).toBe('module');
+    expect(api.scanSchemaBundle).toHaveBeenCalledTimes(1);
+    expect(api.writeResourceTableDesign).toHaveBeenCalledWith({
+      applicationId: 'app-module-empty-1',
+      resource,
+      schemaBundle,
+    });
+    expect(filesystem.files.get('file-2')?.content.type).toBe('database-er-db-snapshot');
+    expect(filesystem.files.get('file-3')?.content.type).toBe('database-er-meta-snapshot');
+  });
+
+  it('does not silently fall back to stale local sidecars when module tableDesign fails', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-module-error-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'svc-module-error-1',
+      serviceName: '模块失败库',
+      dbtype: 'postgresql' as const,
+    };
+    const opened = await openLocodeDatabaseResourceDraft(context, createApi(), {
+      resource,
+      openTab: false,
+    });
+    const dbSnapshotFileId = await filesystem.createFile(
+      getLocodeDatabaseDbSnapshotFileName(resource.serviceId),
+      'db',
+      {
+        type: 'database-er-db-snapshot',
+        version: 1,
+        resourceId: resource.serviceId,
+        resourceName: resource.serviceName,
+        scannedAt: '2026-05-20T00:00:00.000Z',
+        snapshot: createPhysicalSnapshot(resource),
+      },
+    );
+    const metaSnapshotFileId = await filesystem.createFile(
+      getLocodeDatabaseMetaSnapshotFileName(resource.serviceId),
+      'db',
+      {
+        type: 'database-er-meta-snapshot',
+        version: 1,
+        resourceId: resource.serviceId,
+        resourceName: resource.serviceName,
+        scannedAt: '2026-05-20T00:00:00.000Z',
+        snapshot: {
+          id: resource.serviceId,
+          name: resource.serviceName,
+          databaseType: 'postgresql',
+          tables: [],
+        },
+      },
+    );
+    await upsertLocodeDatabaseDraftBinding(persistence, {
+      applicationId: 'app-module-error-1',
+      fileId: opened!.fileId,
+      dbSnapshotFileId,
+      metaSnapshotFileId,
+      ...resource,
+      updatedAt: '2026-05-20T00:00:00.000Z',
+    });
+    const api = createApi({
+      readResourceTableDesign: vi.fn(async () => {
+        throw new Error('tableDesign 读取失败');
+      }),
+    });
+
+    await expect(
+      openLocodeDatabaseResourceDraft(context, api, {
+        fileId: opened!.fileId,
+        openTab: false,
+      }),
+    ).rejects.toThrow('tableDesign 读取失败');
+  });
+
   it('enqueues a background diff scan once per resource and reuses the inflight task', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();
@@ -593,6 +780,42 @@ describe('database resource host helpers', () => {
     expect(filesystem.files.get('file-3')?.content.type).toBe('database-er-meta-snapshot');
   });
 
+  it('writes module tableDesign after a successful diff scan', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-diff-write-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'svc-diff-write-1',
+      serviceName: 'Diff 写入库',
+      dbtype: 'postgresql' as const,
+    };
+    const schemaBundle = createSchemaBundle(resource);
+    const api = createApi({
+      scanSchemaBundle: vi.fn(async () => schemaBundle),
+      writeResourceTableDesign: vi.fn(async () => undefined),
+    });
+
+    const opened = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+    await enqueueLocodeDatabaseDiffScan(context, api, {
+      fileId: opened!.fileId,
+      force: true,
+    });
+
+    expect(api.writeResourceTableDesign).toHaveBeenCalledWith({
+      applicationId: 'app-diff-write-1',
+      resource,
+      schemaBundle,
+    });
+  });
+
   it('hydrates schema bundle from db and meta sidecars without backend reads', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();
@@ -694,6 +917,7 @@ describe('database resource host helpers', () => {
       dbtype: 'postgresql' as const,
     };
     const api = createApi({
+      writeResourceTableDesign: vi.fn(async () => undefined),
       scanSchemaBundle: vi.fn(async () =>
         createSchemaBundle(resource, {
           metadataTables: [
@@ -744,6 +968,18 @@ describe('database resource host helpers', () => {
     const metaSidecar = filesystem.files.get('file-3')?.content as any;
     expect(dbSidecar.snapshot.tables[0].position).toEqual({ x: 700, y: 800 });
     expect(metaSidecar.snapshot.tables[0].position).toEqual({ x: 300, y: 400 });
+    expect(api.writeResourceTableDesign).toHaveBeenLastCalledWith({
+      applicationId: 'app-position-1',
+      resource,
+      schemaBundle: expect.objectContaining({
+        physical: expect.objectContaining({
+          tables: [expect.objectContaining({ position: { x: 700, y: 800 } })],
+        }),
+        metadata: expect.objectContaining({
+          tables: [expect.objectContaining({ position: { x: 300, y: 400 } })],
+        }),
+      }),
+    });
   });
 
   it('syncs metadata tables through the resolved draft binding', async () => {

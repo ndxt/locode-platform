@@ -571,7 +571,6 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
         const result = (await commandAccess.execute('locode.database.openResourceDraft', {
           resource,
           openTab: true,
-          includeSchemaBundle: false,
         })) as DatabaseResourceDraftOpenResult | undefined;
 
         if (!result) {

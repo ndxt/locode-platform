@@ -5,6 +5,7 @@ import {
   bindExistingLocodeDatabaseResourceWorkflow,
   createLocodeDatabaseResource,
   createAndBindLocodeDatabaseResourceWorkflow,
+  createLocodeDatabaseModuleTableDesignContent,
   deleteLocodeDatabaseResourceModule,
   ensureLocodeDatabaseResourceModule,
   getLocodeDatabaseResourceDetail,
@@ -17,6 +18,7 @@ import {
   readLocodeDatabaseDraftSchema,
   readLocodeDatabaseMetadataSchema,
   readLocodeDatabasePhysicalSchema,
+  readLocodeDatabaseResourceTableDesign,
   scanLocodeDatabaseSchemaBundle,
   syncLocodeDatabaseResourceModules,
   syncLocodeDatabaseMetadataTables,
@@ -24,6 +26,7 @@ import {
   unbindLocodeDatabaseResource,
   updateLocodeDatabaseResource,
   updateLocodeDatabaseResourceWorkflow,
+  writeLocodeDatabaseResourceTableDesign,
   type LocodeDatabaseResourceApi,
 } from './database-resources';
 
@@ -1310,6 +1313,134 @@ describe('database resources adapters', () => {
       'svc-1-child',
       'svc-1',
     ]);
+  });
+
+  it('reads module tableDesign JSON from the application resource module', async () => {
+    const resource = {
+      serviceId: 'svc-1',
+      serviceName: 'AI测试库',
+      dbtype: 'mysql' as const,
+    };
+    const schemaBundle = {
+      scannedAt: '2026-05-21T07:00:00.000Z',
+      draft: {
+        id: 'svc-1',
+        name: 'AI测试库',
+        databaseType: 'mysql' as const,
+        tables: [],
+      },
+      metadata: {
+        id: 'svc-1',
+        name: 'AI测试库',
+        databaseType: 'mysql' as const,
+        tables: [
+          {
+            id: 'meta-users',
+            tableName: 'users',
+            position: { x: 10, y: 20 },
+            columns: [],
+          },
+        ],
+      },
+      physical: {
+        id: 'svc-1',
+        name: 'AI测试库',
+        databaseType: 'mysql' as const,
+        tables: [
+          {
+            id: 'physical-users',
+            tableName: 'users',
+            position: { x: 30, y: 40 },
+            columns: [],
+          },
+        ],
+      },
+      physicalDrift: {
+        tables: [],
+        matchedCount: 0,
+        metadataMissingCount: 0,
+        physicalOnlyCount: 0,
+        driftedTableCount: 0,
+        driftedColumnCount: 0,
+      },
+    };
+    const client = {
+      request: vi.fn(async () =>
+        createLocodeDatabaseModuleTableDesignContent(resource, schemaBundle),
+      ),
+    } as unknown as LocodeApiClient;
+
+    const result = await readLocodeDatabaseResourceTableDesign(client, {
+      applicationId: 'app-1',
+      resource,
+    });
+
+    expect(client.request).toHaveBeenCalledWith('/app/module/tableDesign/app-1_svc-1');
+    expect(result?.resourceId).toBe('svc-1');
+    expect(result?.physical.tables[0]?.tableName).toBe('users');
+    expect(result?.metadata.tables[0]?.id).toBe('meta-users');
+  });
+
+  it('writes module tableDesign JSON using the application-scoped resource module id', async () => {
+    const resource = {
+      serviceId: 'svc-2',
+      serviceName: 'AI测试库',
+      dbtype: 'mysql' as const,
+    };
+    const schemaBundle = {
+      scannedAt: '2026-05-21T07:00:00.000Z',
+      draft: { id: 'svc-2', name: 'AI测试库', databaseType: 'mysql' as const, tables: [] },
+      metadata: { id: 'svc-2', name: 'AI测试库', databaseType: 'mysql' as const, tables: [] },
+      physical: { id: 'svc-2', name: 'AI测试库', databaseType: 'mysql' as const, tables: [] },
+      physicalDrift: {
+        tables: [],
+        matchedCount: 0,
+        metadataMissingCount: 0,
+        physicalOnlyCount: 0,
+        driftedTableCount: 0,
+        driftedColumnCount: 0,
+      },
+    };
+    const client = {
+      request: vi.fn(async () => undefined),
+    } as unknown as LocodeApiClient;
+
+    await writeLocodeDatabaseResourceTableDesign(client, {
+      applicationId: 'app-1',
+      resource,
+      schemaBundle,
+    });
+
+    expect(client.request).toHaveBeenCalledWith('/app/module/tableDesign/app-1_svc-2', {
+      method: 'PUT',
+      body: expect.objectContaining({
+        type: 'database-er-module-table-design',
+        version: 1,
+        resourceId: 'svc-2',
+        db: expect.objectContaining({ type: 'database-er-db-snapshot' }),
+        meta: expect.objectContaining({ type: 'database-er-meta-snapshot' }),
+      }),
+    });
+  });
+
+  it('treats empty module tableDesign payloads as missing data', async () => {
+    const resource = {
+      serviceId: 'svc-empty',
+      serviceName: '空资源',
+      dbtype: 'mysql' as const,
+    };
+    for (const payload of [null, undefined, {}]) {
+      const client = {
+        request: vi.fn(async () => payload),
+      } as unknown as LocodeApiClient;
+
+      await expect(
+        readLocodeDatabaseResourceTableDesign(client, {
+          applicationId: 'app-1',
+          resource,
+        }),
+      ).resolves.toBeUndefined();
+    }
   });
 });
 

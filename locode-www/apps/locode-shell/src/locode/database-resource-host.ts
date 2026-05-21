@@ -44,6 +44,7 @@ import {
 import {
   bindExistingLocodeDatabaseResourceWorkflow,
   createAndBindLocodeDatabaseResourceWorkflow,
+  type LocodeDatabaseModuleTableDesignSnapshot,
   type LocodeDatabaseMetadataTableSchemaInput,
   type LocodeDatabaseMetadataTableOption,
   updateLocodeDatabaseResourceWorkflow,
@@ -514,6 +515,20 @@ function buildSchemaBundleFromSidecarSnapshots(
   });
 }
 
+function buildSchemaBundleFromModuleTableDesign(
+  resource: DatabaseResourceSummary,
+  document: DatabaseERDocument,
+  tableDesign: LocodeDatabaseModuleTableDesignSnapshot,
+): DatabaseSchemaBundle {
+  const schemaBundle = buildSchemaBundleFromSidecarSnapshots(resource, document, {
+    physical: tableDesign.physical,
+    metadata: tableDesign.metadata,
+    scannedAt: tableDesign.scannedAt,
+  });
+  cacheSchemaBundle(resource, schemaBundle);
+  return schemaBundle;
+}
+
 function cacheSchemaBundle(resource: DatabaseResourceSummary, schemaBundle: DatabaseSchemaBundle) {
   authoritativeSchemaSuccessReads.set(resource.serviceId, cloneDatabaseSchemaBundle(schemaBundle));
   shallowSchemaSuccessReads.set(resource.serviceId, cloneDatabaseSchemaBundle(schemaBundle));
@@ -653,6 +668,46 @@ async function writeSchemaBundleSidecars(
   });
   cacheSchemaBundle(resource, persistedBundle);
   return persistedBundle;
+}
+
+async function writeSchemaBundlePersistence(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  resource: DatabaseResourceSummary,
+  schemaBundle: DatabaseSchemaBundle,
+): Promise<DatabaseSchemaBundle> {
+  const applicationId = requireApplicationId(context);
+  await api.writeResourceTableDesign?.({
+    applicationId,
+    resource,
+    schemaBundle,
+  });
+  return await writeSchemaBundleSidecars(context, resource, schemaBundle);
+}
+
+async function readSchemaBundleFromModuleTableDesign(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  resource: DatabaseResourceSummary,
+  document: DatabaseERDocument,
+): Promise<DatabaseSchemaBundle | undefined> {
+  if (!context.applicationId || !api.readResourceTableDesign) {
+    return undefined;
+  }
+  await api.ensureResourceModule?.({
+    applicationId: context.applicationId,
+    ...(context.topUnit ? { topUnit: context.topUnit } : {}),
+    resource,
+  });
+  const tableDesign = await api.readResourceTableDesign({
+    applicationId: context.applicationId,
+    resource,
+  });
+  if (!tableDesign) {
+    return undefined;
+  }
+  const schemaBundle = buildSchemaBundleFromModuleTableDesign(resource, document, tableDesign);
+  return await writeSchemaBundleSidecars(context, resource, schemaBundle);
 }
 
 function getScanErrorMessage(error: unknown): string {
@@ -861,7 +916,7 @@ async function finalizeDraftOpen(
   let schemaBundle = options?.schemaBundle;
   let schemaBundleSource = options?.schemaBundleSource;
 
-  if (!schemaBundle) {
+  if (!schemaBundle && !options?.scanError) {
     schemaBundle = await readSchemaBundleFromSidecars(context, resource, document);
     if (schemaBundle) {
       schemaBundleSource = 'sidecar';
@@ -1151,17 +1206,56 @@ export async function openLocodeDatabaseResourceDraft(
     return undefined;
   }
 
-  const cachedSchemaBundle = input.refreshSchemaBundle
-    ? undefined
-    : readCachedSchemaBundle(resource);
-  if (cachedSchemaBundle) {
-    return await finalizeDraftOpen(context, resource, {
-      ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
-      schemaBundle: cachedSchemaBundle,
-      schemaBundleSource: authoritativeSchemaSuccessReads.has(resource.serviceId)
-        ? 'cached'
-        : 'shallow',
-    });
+  const { document } = await ensureLocodeDatabaseResourceDraft(context, resource);
+  if (!input.refreshSchemaBundle && api.readResourceTableDesign) {
+    const moduleSchemaBundle = await readSchemaBundleFromModuleTableDesign(
+      context,
+      api,
+      resource,
+      document,
+    );
+    if (moduleSchemaBundle) {
+      return await finalizeDraftOpen(context, resource, {
+        ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
+        schemaBundle: moduleSchemaBundle,
+        schemaBundleSource: 'module',
+      });
+    }
+  } else if (!api.readResourceTableDesign) {
+    const cachedSchemaBundle = input.refreshSchemaBundle
+      ? undefined
+      : readCachedSchemaBundle(resource);
+    if (cachedSchemaBundle) {
+      return await finalizeDraftOpen(context, resource, {
+        ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
+        schemaBundle: cachedSchemaBundle,
+        schemaBundleSource: authoritativeSchemaSuccessReads.has(resource.serviceId)
+          ? 'cached'
+          : 'shallow',
+      });
+    }
+  }
+
+  if (api.readResourceTableDesign && api.writeResourceTableDesign) {
+    try {
+      const schemaBundle = await api.scanSchemaBundle(resource, { concurrency: 4 });
+      const persistedSchemaBundle = await writeSchemaBundlePersistence(
+        context,
+        api,
+        resource,
+        schemaBundle,
+      );
+      return await finalizeDraftOpen(context, resource, {
+        ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
+        schemaBundle: persistedSchemaBundle,
+        schemaBundleSource: 'module',
+      });
+    } catch (error) {
+      return await finalizeDraftOpen(context, resource, {
+        ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
+        scanError: getScanErrorMessage(error),
+      });
+    }
   }
 
   return await finalizeDraftOpen(context, resource, {
@@ -1253,8 +1347,9 @@ export async function enqueueLocodeDatabaseDiffScan(
         };
       }
 
-      const persistedSchemaBundle = await writeSchemaBundleSidecars(
+      const persistedSchemaBundle = await writeSchemaBundlePersistence(
         context,
+        api,
         resource,
         schemaBundle,
       );
@@ -1338,6 +1433,15 @@ export async function readCachedLocodeDatabaseSchemaBundle(
   }
 
   const { document } = await ensureLocodeDatabaseResourceDraft(context, resource);
+  const moduleSchemaBundle = await readSchemaBundleFromModuleTableDesign(
+    context,
+    api,
+    resource,
+    document,
+  );
+  if (moduleSchemaBundle) {
+    return moduleSchemaBundle;
+  }
   return await readSchemaBundleFromSidecars(context, resource, document);
 }
 
@@ -1453,7 +1557,14 @@ export async function persistLocodeDatabaseSchemaProjectionPositions(
   }
 
   const { document } = await ensureLocodeDatabaseResourceDraft(context, resource);
-  await readSchemaBundleFromSidecars(context, resource, document);
+  const schemaBundle = await readSchemaBundleFromSidecars(context, resource, document);
+  if (schemaBundle) {
+    await api.writeResourceTableDesign?.({
+      applicationId,
+      resource,
+      schemaBundle,
+    });
+  }
 }
 
 export async function readLocodeDatabaseTableData(

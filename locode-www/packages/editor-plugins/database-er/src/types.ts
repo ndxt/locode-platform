@@ -436,7 +436,7 @@ export interface DatabaseResourceDraftOpenResult {
   fileId: string;
   document: DatabaseERDocument;
   schemaBundle?: DatabaseSchemaBundle;
-  schemaBundleSource?: 'cached' | 'shallow' | 'sidecar';
+  schemaBundleSource?: 'cached' | 'shallow' | 'sidecar' | 'module';
   scanError?: string;
 }
 
