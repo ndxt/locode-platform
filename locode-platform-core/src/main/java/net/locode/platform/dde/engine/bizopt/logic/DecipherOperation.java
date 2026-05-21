@@ -67,7 +67,7 @@ public class DecipherOperation implements BizOperation {
         String password = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "password", "");
         //解密数据 cipherData ，数据 data
         if("data".equals(cipherObject)) {
-            byte[] cipherBytes = decodeBytes(cipherData, encodeType);
+            byte[] cipherBytes = decodeBytes(cipherData, encodeType, dataOptContext);
             byte[] objectText = decipherBytes(cipherBytes, algorithm, password);
             //整个数据集都是以json形式存储的
             bizModel.putDataSet(bizOptNode.getId(), JSON.parse(new String(objectText)));
@@ -94,7 +94,7 @@ public class DecipherOperation implements BizOperation {
             for(Map<String, Object> map : encryptData){
                 Object mw = map.get(cipherField);
                 if(mw!=null){
-                    byte[] cipherBytes = decodeBytes(mw, encodeType);
+                    byte[] cipherBytes = decodeBytes(mw, encodeType, dataOptContext);
                     byte[] objectText = decipherBytes(cipherBytes, algorithm, password);
                     if("file".equals(cipherObject)) {
                         map.put(plainField, objectText);
@@ -142,7 +142,7 @@ public class DecipherOperation implements BizOperation {
         return objectText;
     }
 
-    private byte[] decodeBytes(Object cipherData, String encodeType) {
+    private byte[] decodeBytes(Object cipherData, String encodeType, DataOptContext dataOptContext) {
         switch (encodeType) {
             case "base64": {
                 String cipherText = StringBaseOpt.castObjectToString(cipherData);
@@ -154,7 +154,7 @@ public class DecipherOperation implements BizOperation {
                     return Hex.decodeHex(cipherText);
                 } catch (Exception e) {
                     throw new ObjectException(ObjectException.ILLEGALACCESS_EXCEPTION,
-                            "HEX解码失败" +e.getMessage(), e);
+                            messageSource.getMessage("dde.611.hex_decode_failed", new String[]{e.getMessage()}, dataOptContext.getLocale()), e);
                 }
             }
             case "raw":

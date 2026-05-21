@@ -55,7 +55,10 @@
       "Bash(rm:*)",
       "Bash(/Users/codefan/projects/centit/locode/locode-platform-core/src/main/resources/i18n/messages_zh_CN.properties:*)",
       "Bash(pnpm:*)",
-      "Bash(git push:*)"
+      "Bash(git push:*)",
+      "Bash(awk 'NF')",
+      "Bash(awk ' *)",
+      "Bash(awk -F'\\\\t' '{print $1}')"
     ],
     "deny": [],
     "ask": []

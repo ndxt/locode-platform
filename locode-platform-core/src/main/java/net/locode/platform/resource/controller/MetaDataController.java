@@ -63,7 +63,7 @@ public class MetaDataController extends BaseController {
             @Parameter(description = "分页信息") PageDesc pageDesc,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationResourcesManager.assertResourcePower(databaseId, currentUser.getUserCode());
+        applicationResourcesManager.assertDataServicePower(databaseId, currentUser.getUserCode());
         Map<String, Object> searchColumn = collectRequestParameters(request);
         searchColumn.put("serviceId", databaseId);
         JSONArray list = metaDataManager.listMetaTables(searchColumn, pageDesc);
@@ -166,7 +166,7 @@ public class MetaDataController extends BaseController {
             @Parameter(description = "数据库ID", required = true) @PathVariable String databaseId,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationResourcesManager.assertResourcePower(databaseId, currentUser.getUserCode());
+        applicationResourcesManager.assertDataServicePower(databaseId, currentUser.getUserCode());
         return metaDataManager.listRealTablesWithoutColumn(databaseId);
     }
 
@@ -183,7 +183,7 @@ public class MetaDataController extends BaseController {
         if(tableNames == null || tableNames.length == 0){
             return;
         }
-        applicationResourcesManager.assertResourcePower(databaseId, currentUser.getUserCode());
+        applicationResourcesManager.assertDataServicePower(databaseId, currentUser.getUserCode());
         metaDataManager.syncDb(databaseId, currentUser.getUserCode(), tableNames);
         DataService dataService = metaDataCache.getDataService(databaseId);
         OperationLogCenter.log(OperationLog.create()
@@ -201,7 +201,7 @@ public class MetaDataController extends BaseController {
             @Parameter(description = "数据库ID", required = true) @PathVariable String databaseId,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationResourcesManager.assertResourcePower(databaseId, currentUser.getUserCode());
+        applicationResourcesManager.assertDataServicePower(databaseId, currentUser.getUserCode());
         metaDataManager.syncDb(databaseId, currentUser.getUserCode(), null);
         DataService dataService = metaDataCache.getDataService(databaseId);
         OperationLogCenter.log(OperationLog.create()
@@ -220,7 +220,7 @@ public class MetaDataController extends BaseController {
             @Parameter(description = "表名", required = true) @PathVariable String tableName,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationResourcesManager.assertResourcePower(databaseId, currentUser.getUserCode());
+        applicationResourcesManager.assertDataServicePower(databaseId, currentUser.getUserCode());
         return metaDataManager.getRealTableWithColumns(databaseId, tableName);
     }
 
@@ -453,7 +453,7 @@ public class MetaDataController extends BaseController {
         String columnName = props.getString("columnName");
         if (StringUtils.isBlank(columnName)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                "批量修改表的字段属性，必须指定字段名：columnName！");
+                I18nSupport.getMessage("error.611.column_name_required"));
         }
 
         List<MetaTable> tables = metaDataManager.searchMateTable(filter);
@@ -507,7 +507,7 @@ public class MetaDataController extends BaseController {
 
     private void assertTablePower(String tableId, UserInfo currentUser) {
         MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
-        applicationResourcesManager.assertResourcePower(
+        applicationResourcesManager.assertDataServicePower(
             tableInfo.getServiceId(), currentUser.getUserCode());
     }
 
@@ -517,7 +517,7 @@ public class MetaDataController extends BaseController {
         }
         for (MetaTable table : tables) {
             if (table != null && StringUtils.isNotBlank(table.getServiceId())) {
-                applicationResourcesManager.assertResourcePower(
+                applicationResourcesManager.assertDataServicePower(
                     table.getServiceId(), currentUser.getUserCode());
             }
         }

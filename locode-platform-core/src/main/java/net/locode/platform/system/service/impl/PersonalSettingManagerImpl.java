@@ -71,7 +71,7 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
             //SecurityMetadata.isTenantUser(applicationInfo.getTopUnit(), userCode)；
             Set<String> userApps = SecurityMetadata.getUserAppsByTopUnit(applicationInfo.getTopUnit(), userCode);
             if (userApps == null || !userApps.contains(applicationId)) {
-                throw new ObjectException("用户无权限操作此应用的设置：" + applicationId);
+                throw new ObjectException(I18nSupport.getMessage("error.403.no_dev_power", applicationInfo.getTopUnit()));
             }
         }*/
         userAppSetUpDao.saveUserAppSetUp(userCode, applicationId, userSetUp);

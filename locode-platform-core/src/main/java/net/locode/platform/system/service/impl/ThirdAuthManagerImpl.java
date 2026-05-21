@@ -101,7 +101,7 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         String platform = request.getPlatform();
         if (!SUPPORTED_PLATFORMS.contains(platform)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                "不支持的第三方平台: " + platform);
+                I18nSupport.getMessage("error.611.unsupported_platform", platform));
         }
 
         // 绑定操作必须有用户
@@ -136,7 +136,7 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         ThirdAuthProperties.PlatformConfig config = thirdAuthProperties.getPlatformConfig(platform);
         if (config == null || !config.isEnabled() || StringUtils.isBlank(config.getAppId())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                getPlatformName(platform) + "登录未配置或未启用");
+                I18nSupport.getMessage("error.611.platform_login_not_configured", getPlatformName(platform)));
         }
 
         try {

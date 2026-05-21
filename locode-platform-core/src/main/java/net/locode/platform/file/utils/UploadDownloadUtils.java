@@ -10,6 +10,7 @@ import com.centit.support.file.FileType;
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.WebOptUtils;
 import org.apache.commons.io.IOUtils;
@@ -285,7 +286,7 @@ public abstract class UploadDownloadUtils {
             } else {
                 FileSystemOpt.deleteFile(tempFilePath);
                 throw new ObjectException(ERROR_FILE_MD5_ERROR,
-                    "Code: " + ERROR_FILE_MD5_ERROR + " 文件MD5计算错误。");
+                    I18nSupport.getMessage("error.425.file_md5_error"));
                 //return -1;
             }
         }

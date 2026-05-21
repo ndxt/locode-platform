@@ -3,6 +3,7 @@ package net.locode.platform.resource.service.impl;
 import com.centit.support.common.CachedMap;
 import com.centit.support.common.CachedObject;
 import com.centit.support.common.ObjectException;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.resource.dao.DataServiceDao;
 import net.locode.platform.resource.dao.MetaTableDao;
 import net.locode.platform.resource.po.DataService;
@@ -55,12 +56,12 @@ public class MetaDataCacheImpl implements MetaDataCache {
         MutablePair<Integer, MetaTable> tableMutablePair = metaTableCache.getCachedValue(tableId);
         if (tableMutablePair==null) {
             throw new ObjectException(ObjectException.SYSTEM_CONFIG_ERROR,
-                "元数据配置不完整，缺少表信息：" + tableId);
+                I18nSupport.getMessage("error.613.meta_table_config_incomplete", tableId));
         }
         MetaTable metaTable = tableMutablePair.getRight();
         if (metaTable==null) {
             throw new ObjectException(ObjectException.SYSTEM_CONFIG_ERROR,
-                "元数据配置不完整，缺少表信息：" + tableId);
+                I18nSupport.getMessage("error.613.meta_table_config_incomplete", tableId));
         }
         return metaTable;
     }
@@ -70,12 +71,12 @@ public class MetaDataCacheImpl implements MetaDataCache {
         MutablePair<Integer, MetaTable> tablePair = metaTableCache.getCachedValue(tableId);
         if(tablePair == null){
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                "没有对应的表结构元数据：" + tableId);
+                I18nSupport.getMessage("error.604.meta_table_struct_not_found", tableId));
         }
         MetaTable metaTable = tablePair.getRight();
         if(metaTable == null){
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                "没有对应的表结构元数据：" + tableId);
+                I18nSupport.getMessage("error.604.meta_table_struct_not_found", tableId));
         }
         if(tablePair.getLeft() % 10 == 0){
             metaTableDao.fetchObjectReference(metaTable, "relations");
