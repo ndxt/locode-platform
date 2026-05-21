@@ -6,7 +6,7 @@ import type {
 } from '@shenbi/editor-plugin-api';
 import type { FlowNodeType } from '../types';
 import { isFlowDocumentSchema } from '../flow-document';
-import { validateFlowDocumentNode, validateFlowEdgeProperties } from './flow-validation';
+import { validateFlowDocumentNode, validateFlowEdgeProperties, validateFlowDocumentAttrs, validateEdgeDeadlineProperties } from './flow-validation';
 
 const FLOW_DIAGNOSTIC_PROVIDER_ID = 'shenbi.flow.validation';
 
@@ -51,6 +51,19 @@ export async function collectFlowDiagnostics(
   }
 
   const diagnostics: EditorDiagnostic[] = [];
+
+  const attrsIssues = validateFlowDocumentAttrs(context.content.attrs ?? {});
+  for (const issue of attrsIssues) {
+    diagnostics.push(
+      createDiagnostic(
+        context,
+        `FLOW_REQUIRED_${issue.field.toUpperCase()}`,
+        issue.message,
+        { fileId: context.file.id },
+      ),
+    );
+  }
+
   for (const node of context.content.nodes) {
     const issues = validateFlowDocumentNode(node);
     for (const issue of issues) {
@@ -69,8 +82,9 @@ export async function collectFlowDiagnostics(
   for (const edge of context.content.edges) {
     const sourceNode = nodeById.get(edge.startNodeId);
     const sourceNodeType = sourceNode?.type as FlowNodeType | undefined;
-    const issues = validateFlowEdgeProperties(sourceNodeType, edge.properties);
-    for (const issue of issues) {
+    const baseIssues = validateFlowEdgeProperties(sourceNodeType, edge.properties);
+    const deadlineIssues = validateEdgeDeadlineProperties(edge.properties);
+    for (const issue of [...baseIssues, ...deadlineIssues]) {
       diagnostics.push(
         createDiagnostic(
           context,

@@ -30,9 +30,9 @@ const LOCODE_CACHE_KEY = 'locode2_store';
 const LOCODE_LOGIN_MODE_KEY = 'loginMode';
 
 const inputStyle: React.CSSProperties = {
-  height: 42,
-  borderRadius: 8,
-  fontSize: 14,
+  height: 34,
+  borderRadius: 6,
+  fontSize: 13,
   background: 'var(--bg-panel)',
   borderColor: 'var(--border-ide)',
   color: 'var(--text-primary)',
@@ -178,7 +178,7 @@ export function LocodeLoginDialog({
     >
       <Form.Item
         label={
-          <span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: 13 }}>
+          <span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: 12 }}>
             登录名
           </span>
         }
@@ -190,7 +190,7 @@ export function LocodeLoginDialog({
 
       <Form.Item
         label={
-          <span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: 13 }}>
+          <span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: 12 }}>
             密码
           </span>
         }
@@ -206,67 +206,54 @@ export function LocodeLoginDialog({
 
       <Form.Item
         label={
-          <span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: 13 }}>
+          <span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: 12 }}>
             验证码
           </span>
         }
         name="checkCode"
         rules={[{ required: true, message: '请输入验证码' }]}
       >
-        <div style={{ display: 'flex', gap: 8, alignItems: 'stretch' }}>
-          <Input placeholder="请输入验证码" autoComplete="off" style={{ ...inputStyle, flex: 1 }} />
-          <button
-            type="button"
-            onClick={() => void refreshCaptcha()}
-            style={{
-              width: 120,
-              height: 42,
-              borderRadius: 8,
-              border: '1px solid var(--border-ide)',
-              background: 'var(--bg-activity-bar)',
-              overflow: 'hidden',
-              cursor: 'pointer',
-              padding: 0,
-              flexShrink: 0,
-            }}
-          >
-            {captchaLoading ? (
-              <div
-                style={{
-                  height: '100%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
+        <Input
+          placeholder="请输入验证码"
+          autoComplete="off"
+          style={inputStyle}
+          suffix={
+            <button
+              type="button"
+              onClick={() => void refreshCaptcha()}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: 80,
+                height: 26,
+                border: 'none',
+                background: 'transparent',
+                overflow: 'hidden',
+                cursor: 'pointer',
+                padding: 0,
+                borderRadius: 4,
+              }}
+            >
+              {captchaLoading ? (
                 <Spin size="small" />
-              </div>
-            ) : captchaUrl ? (
-              <img
-                src={captchaUrl}
-                alt="验证码"
-                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-              />
-            ) : (
-              <div
-                style={{
-                  height: '100%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: 'var(--primary)',
-                  fontSize: 12,
-                  fontWeight: 600,
-                }}
-              >
-                点击刷新
-              </div>
-            )}
-          </button>
-        </div>
+              ) : captchaUrl ? (
+                <img
+                  src={captchaUrl}
+                  alt="验证码"
+                  style={{ height: '100%', objectFit: 'contain' }}
+                />
+              ) : (
+                <span style={{ color: 'var(--primary)', fontSize: 11, fontWeight: 600 }}>
+                  点击刷新
+                </span>
+              )}
+            </button>
+          }
+        />
       </Form.Item>
 
-      <Form.Item name="autoLogin" valuePropName="checked" initialValue style={{ marginBottom: 20 }}>
+      <Form.Item name="autoLogin" valuePropName="checked" initialValue style={{ marginBottom: 14 }}>
         <Checkbox style={{ color: 'var(--text-secondary)', fontSize: 13 }}>记住我</Checkbox>
       </Form.Item>
 
@@ -276,7 +263,7 @@ export function LocodeLoginDialog({
         block
         size="large"
         loading={loading}
-        style={{ height: 42, borderRadius: 8, fontWeight: 600, fontSize: 14 }}
+        style={{ height: 34, borderRadius: 6, fontWeight: 600, fontSize: 13 }}
       >
         登录
       </Button>
@@ -296,7 +283,7 @@ export function LocodeLoginDialog({
     >
       <Form.Item
         label={
-          <span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: 13 }}>
+          <span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: 12 }}>
             企业目录
           </span>
         }
@@ -310,15 +297,14 @@ export function LocodeLoginDialog({
             value: item.directoryId,
             label: item.directoryName,
           }))}
-          style={{ width: '100%' }}
+          style={{ ...inputStyle, width: '100%' }}
           disabled={ldapDirectoriesLoading || ldapDirectories.length === 0}
-          size="large"
         />
       </Form.Item>
 
       <Form.Item
         label={
-          <span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: 13 }}>
+          <span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: 12 }}>
             登录名
           </span>
         }
@@ -330,7 +316,7 @@ export function LocodeLoginDialog({
 
       <Form.Item
         label={
-          <span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: 13 }}>
+          <span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: 12 }}>
             密码
           </span>
         }
@@ -346,67 +332,54 @@ export function LocodeLoginDialog({
 
       <Form.Item
         label={
-          <span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: 13 }}>
+          <span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: 12 }}>
             验证码
           </span>
         }
         name="checkCode"
         rules={[{ required: true, message: '请输入验证码' }]}
       >
-        <div style={{ display: 'flex', gap: 8, alignItems: 'stretch' }}>
-          <Input placeholder="请输入验证码" autoComplete="off" style={{ ...inputStyle, flex: 1 }} />
-          <button
-            type="button"
-            onClick={() => void refreshCaptcha()}
-            style={{
-              width: 120,
-              height: 42,
-              borderRadius: 8,
-              border: '1px solid var(--border-ide)',
-              background: 'var(--bg-activity-bar)',
-              overflow: 'hidden',
-              cursor: 'pointer',
-              padding: 0,
-              flexShrink: 0,
-            }}
-          >
-            {captchaLoading ? (
-              <div
-                style={{
-                  height: '100%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
+        <Input
+          placeholder="请输入验证码"
+          autoComplete="off"
+          style={inputStyle}
+          suffix={
+            <button
+              type="button"
+              onClick={() => void refreshCaptcha()}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: 80,
+                height: 26,
+                border: 'none',
+                background: 'transparent',
+                overflow: 'hidden',
+                cursor: 'pointer',
+                padding: 0,
+                borderRadius: 4,
+              }}
+            >
+              {captchaLoading ? (
                 <Spin size="small" />
-              </div>
-            ) : captchaUrl ? (
-              <img
-                src={captchaUrl}
-                alt="验证码"
-                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-              />
-            ) : (
-              <div
-                style={{
-                  height: '100%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: 'var(--primary)',
-                  fontSize: 12,
-                  fontWeight: 600,
-                }}
-              >
-                点击刷新
-              </div>
-            )}
-          </button>
-        </div>
+              ) : captchaUrl ? (
+                <img
+                  src={captchaUrl}
+                  alt="验证码"
+                  style={{ height: '100%', objectFit: 'contain' }}
+                />
+              ) : (
+                <span style={{ color: 'var(--primary)', fontSize: 11, fontWeight: 600 }}>
+                  点击刷新
+                </span>
+              )}
+            </button>
+          }
+        />
       </Form.Item>
 
-      <Form.Item name="autoLogin" valuePropName="checked" initialValue style={{ marginBottom: 20 }}>
+      <Form.Item name="autoLogin" valuePropName="checked" initialValue style={{ marginBottom: 14 }}>
         <Checkbox style={{ color: 'var(--text-secondary)', fontSize: 13 }}>记住我</Checkbox>
       </Form.Item>
 
@@ -416,7 +389,7 @@ export function LocodeLoginDialog({
         block
         size="large"
         loading={loading}
-        style={{ height: 42, borderRadius: 8, fontWeight: 600, fontSize: 14 }}
+        style={{ height: 34, borderRadius: 6, fontWeight: 600, fontSize: 13 }}
       >
         登录
       </Button>
@@ -427,16 +400,16 @@ export function LocodeLoginDialog({
   const shellStyle: React.CSSProperties =
     themeMode === 'dark'
       ? {
-          background: 'rgba(8, 12, 22, 0.72)',
-          backdropFilter: 'blur(18px) saturate(140%)',
-          WebkitBackdropFilter: 'blur(18px) saturate(140%)',
+          background: 'rgba(8, 12, 22, 0)',
+          backdropFilter: 'blur(10px) saturate(140%)',
+          WebkitBackdropFilter: 'blur(10px) saturate(140%)',
           border: '1px solid rgba(148, 163, 184, 0.22)',
           boxShadow: '0 24px 72px rgba(0, 0, 0, 0.36)',
         }
       : {
-          background: 'rgba(255, 255, 255, 0.78)',
-          backdropFilter: 'blur(18px) saturate(132%)',
-          WebkitBackdropFilter: 'blur(18px) saturate(132%)',
+          background: 'rgba(255, 255, 255, 0)',
+          backdropFilter: 'blur(10px) saturate(132%)',
+          WebkitBackdropFilter: 'blur(10px) saturate(132%)',
           border: '1px solid rgba(203, 213, 225, 0.62)',
           boxShadow: '0 22px 64px rgba(71, 85, 105, 0.2)',
         };
@@ -444,11 +417,11 @@ export function LocodeLoginDialog({
     themeMode === 'dark'
       ? {
           borderBottom: '1px solid rgba(148, 163, 184, 0.16)',
-          background: 'rgba(8, 12, 22, 0.54)',
+          background: 'rgba(8, 12, 22, 0)',
         }
       : {
           borderBottom: '1px solid rgba(203, 213, 225, 0.56)',
-          background: 'rgba(255, 255, 255, 0.44)',
+          background: 'rgba(255, 255, 255, 0)',
         };
 
   return (
@@ -458,7 +431,7 @@ export function LocodeLoginDialog({
         style={{
           display: 'flex',
           flexDirection: 'column',
-          width: '100%',
+          width: 400,
           overflow: 'hidden',
           color: 'var(--text-primary)',
           borderRadius: 12,
@@ -505,10 +478,10 @@ export function LocodeLoginDialog({
 
         <div
           style={{
-            minHeight: 460,
+            minHeight: 380,
           }}
         >
-          <div className="p-8 pb-4">
+          <div className="p-5">
             {submitError ? (
               <Alert
                 style={{ marginBottom: 20, borderRadius: 8 }}
@@ -522,7 +495,7 @@ export function LocodeLoginDialog({
               style={{
                 display: 'flex',
                 borderBottom: '1px solid var(--border-ide)',
-                marginBottom: 20,
+                marginBottom: 14,
               }}
             >
               <button
@@ -530,14 +503,14 @@ export function LocodeLoginDialog({
                 onClick={() => setActiveTab('password')}
                 style={{
                   flex: 1,
-                  height: 40,
+                  height: 36,
                   background: 'transparent',
                   border: 'none',
                   borderBottom:
                     activeTab === 'password' ? '2px solid var(--primary)' : '2px solid transparent',
                   color: activeTab === 'password' ? 'var(--primary)' : 'var(--text-secondary)',
                   fontWeight: 600,
-                  fontSize: 15,
+                  fontSize: 14,
                   cursor: 'pointer',
                   transition: 'all 0.2s',
                   margin: 0,
@@ -551,14 +524,14 @@ export function LocodeLoginDialog({
                 onClick={() => setActiveTab('ldap')}
                 style={{
                   flex: 1,
-                  height: 40,
+                  height: 36,
                   background: 'transparent',
                   border: 'none',
                   borderBottom:
                     activeTab === 'ldap' ? '2px solid var(--primary)' : '2px solid transparent',
                   color: activeTab === 'ldap' ? 'var(--primary)' : 'var(--text-secondary)',
                   fontWeight: 600,
-                  fontSize: 15,
+                  fontSize: 14,
                   cursor: 'pointer',
                   transition: 'all 0.2s',
                   margin: 0,

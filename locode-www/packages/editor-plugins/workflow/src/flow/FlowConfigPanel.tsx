@@ -15,7 +15,7 @@ import {
   UserRoundCheck,
   X,
 } from 'lucide-react';
-import { validateFlowNodeProperties, validateFlowEdgeProperties, type FlowValidationIssue } from './flow-validation';
+import { validateFlowNodeProperties, validateFlowEdgeProperties, validateEdgeDeadlineProperties, type FlowValidationIssue } from './flow-validation';
 import type {
   FlowCanvasEdge,
   FlowCanvasNode,
@@ -730,7 +730,9 @@ export function FlowConfigPanel({
     const sourceNode = document?.nodes.find((node) => node.id === selectedEdge.source);
     const sourceNodeType = sourceNode?.type;
     const isBranchOrParallelEdge = sourceNodeType === 'branch' || sourceNodeType === 'parallel';
-    const edgeIssues = validateFlowEdgeProperties(sourceNodeType, properties);
+    const baseEdgeIssues = validateFlowEdgeProperties(sourceNodeType, properties);
+    const deadlineEdgeIssues = validateEdgeDeadlineProperties(properties);
+    const edgeIssues = [...baseEdgeIssues, ...deadlineEdgeIssues];
     const edgeIssueMap = buildIssueMap(edgeIssues);
 
     return (
@@ -782,6 +784,8 @@ export function FlowConfigPanel({
             showIgnoreLimitOption
             showExpire={false}
             showCanIgnore
+            fieldError={(field) => edgeIssueMap[field]}
+            required
             onChange={patchEdge}
           />
         </Section>

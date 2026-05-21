@@ -37,7 +37,7 @@ export type {
   BackendFlowTrans,
   BackendFlowAttrs,
 } from './flow-backend-format';
-export { validateFlowDocumentNode, validateFlowNodeProperties, validateFlowEdgeProperties } from './flow/flow-validation';
+export { validateFlowDocumentNode, validateFlowNodeProperties, validateFlowEdgeProperties, validateFlowDocumentAttrs, validateEdgeDeadlineProperties } from './flow/flow-validation';
 export type { FlowValidationIssue } from './flow/flow-validation';
 export type {
   FlowCanvasEdge,

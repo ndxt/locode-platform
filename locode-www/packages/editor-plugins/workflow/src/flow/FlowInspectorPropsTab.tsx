@@ -2,7 +2,7 @@
 import { type InspectorTabContribution, type PluginContext } from '@shenbi/editor-plugin-api';
 import { SetterPanel } from '@shenbi/editor-plugin-setter';
 import type { SchemaNode } from '@shenbi/schema';
-import { Activity, FileSliders, Shield } from 'lucide-react';
+import { Activity, CircleAlert, FileSliders, Shield } from 'lucide-react';
 import {
   getFlowInspectorState,
   subscribeFlowStore,
@@ -15,6 +15,7 @@ import { FlowConfigPanel } from './FlowConfigPanel';
 import { FlowRoleOptionsProvider } from '../components/FlowRoleField';
 import { FlowDeadlineField } from '../components/FlowDeadlineField';
 import { FlowNodeProgressPanel } from '../instance/FlowNodeProgressPanel';
+import { validateFlowDocumentAttrs, type FlowValidationIssue } from './flow-validation';
 
 const noopAttrsChange = () => undefined;
 const noopNodePropertiesChange = () => undefined;
@@ -22,6 +23,22 @@ const noopEdgePropertiesChange = () => undefined;
 
 function toComponentName(type: string) {
   return `Workflow.${type.slice(0, 1).toUpperCase()}${type.slice(1)}`;
+}
+
+function InspectorIssueList({ issues }: { issues: FlowValidationIssue[] }) {
+  if (issues.length === 0) {
+    return null;
+  }
+  return (
+    <div className="flow-config__issues" role="status">
+      {issues.map((issue) => (
+        <div key={`${issue.field}-${issue.message}`} className="flow-config__issue">
+          <CircleAlert size={13} />
+          <span>{issue.message}</span>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 function FlowInspectorPropsContent({
@@ -34,6 +51,13 @@ function FlowInspectorPropsContent({
   const document = publishedDocument ?? inspectorState.document;
   const attrs = document?.attrs ?? {};
   const patchAttrs = inspectorState.onAttrsChange;
+  const attrsIssues = validateFlowDocumentAttrs(attrs);
+  const attrsIssueMap = attrsIssues.reduce<Record<string, string>>((record, issue) => {
+    if (!record[issue.field]) {
+      record[issue.field] = issue.message;
+    }
+    return record;
+  }, {});
 
   if (inspectorState.selectedNode) {
     return (
@@ -87,6 +111,7 @@ function FlowInspectorPropsContent({
         </div>
       </div>
       <div className="flow-inspector__section">
+        <InspectorIssueList issues={attrsIssues} />
         <div className="flow-inspector__section-title">基础属性</div>
         <Field
           label="标签"
@@ -110,6 +135,7 @@ function FlowInspectorPropsContent({
           readOnly={inspectorState.readOnly || !patchAttrs}
           required={false}
           warningVisibility="always"
+          fieldError={(field) => attrsIssueMap[field]}
           onChange={patchAttrs ?? noopAttrsChange}
         />
       </div>
