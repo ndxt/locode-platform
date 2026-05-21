@@ -44,7 +44,7 @@ export function InstanceEdge({
           stroke: selected
             ? 'var(--color-primary, #2563eb)'
             : executed
-              ? '#111827'
+              ? '#2563eb'
               : '#cbd5e1',
           strokeWidth: selected || executed ? 2 : 1.5,
           transition: 'stroke 0.2s, stroke-width 0.2s',

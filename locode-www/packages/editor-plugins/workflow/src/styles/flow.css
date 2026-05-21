@@ -271,8 +271,10 @@
 }
 
 .flow-node--instance-complete {
-  opacity: 0.72;
+  opacity: 0.8;
   filter: grayscale(0.85);
+  background: #cecece;
+  border-color: #cecece;
 }
 
 .flow-node--instance-waiting {
