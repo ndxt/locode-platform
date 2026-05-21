@@ -172,6 +172,9 @@ function normalizeProgressResponse(
 }
 
 export class LocodeFlowInstanceApi {
+  private readonly userOptionsCache = new Map<string, Promise<FlowUserOption[]>>();
+  private readonly unitOptionsCache = new Map<string, Promise<FlowUnitOption[]>>();
+
   constructor(private readonly client: LocodeApiClient) {}
 
   async listInstances(payload: FlowInstanceListQuery): Promise<FlowInstanceListResult> {
@@ -231,29 +234,57 @@ export class LocodeFlowInstanceApi {
   }
 
   async listUsers(topUnit?: string | undefined): Promise<FlowUserOption[]> {
-    if (!topUnit?.trim()) {
+    const normalizedTopUnit = topUnit?.trim();
+    if (!normalizedTopUnit) {
       return [];
     }
-    const response = await this.client.request<unknown>('/sys/user', {
-      query: { topUnit: topUnit.trim(), pageSize: -1 },
-    });
-    const data = isRecord(response)
-      ? (response.objList ?? response.rows ?? response.list)
-      : response;
-    return normalizeUserOptions(data);
+    const cached = this.userOptionsCache.get(normalizedTopUnit);
+    if (cached) {
+      return cached;
+    }
+    const request = this.client
+      .request<unknown>('/sys/user', {
+        query: { topUnit: normalizedTopUnit, pageSize: -1 },
+      })
+      .then((response) => {
+        const data = isRecord(response)
+          ? (response.objList ?? response.rows ?? response.list)
+          : response;
+        return normalizeUserOptions(data);
+      })
+      .catch((error) => {
+        this.userOptionsCache.delete(normalizedTopUnit);
+        throw error;
+      });
+    this.userOptionsCache.set(normalizedTopUnit, request);
+    return request;
   }
 
   async listUnits(topUnit?: string | undefined): Promise<FlowUnitOption[]> {
-    if (!topUnit?.trim()) {
+    const normalizedTopUnit = topUnit?.trim();
+    if (!normalizedTopUnit) {
       return [];
     }
-    const response = await this.client.request<unknown>('/sys/org/list/unit', {
-      query: { topUnit: topUnit.trim(), pageSize: -1 },
-    });
-    const data = isRecord(response)
-      ? (response.objList ?? response.rows ?? response.list)
-      : response;
-    return normalizeUnitOptions(data);
+    const cached = this.unitOptionsCache.get(normalizedTopUnit);
+    if (cached) {
+      return cached;
+    }
+    const request = this.client
+      .request<unknown>('/sys/org/list/unit', {
+        query: { topUnit: normalizedTopUnit, pageSize: -1 },
+      })
+      .then((response) => {
+        const data = isRecord(response)
+          ? (response.objList ?? response.rows ?? response.list)
+          : response;
+        return normalizeUnitOptions(data);
+      })
+      .catch((error) => {
+        this.unitOptionsCache.delete(normalizedTopUnit);
+        throw error;
+      });
+    this.unitOptionsCache.set(normalizedTopUnit, request);
+    return request;
   }
 
   async getInstanceGraph(payload: {

@@ -635,6 +635,7 @@ export function FlowInstanceListView({ pluginContext, tab }: FlowInstanceListVie
   const queryRef = useRef<FlowInstanceSearchParams>({});
   const paginationRef = useRef<TablePaginationConfig>(pagination);
   const isStrictModeStableRef = useRef(false);
+  const loadRowsRef = useRef<typeof loadRows>(undefined as never);
 
   const FLOW_INSTANCE_STATES: FlowDictOption[] = [
     { value: 'N', label: '正常', color: 'blue' },
@@ -722,6 +723,10 @@ export function FlowInstanceListView({ pluginContext, tab }: FlowInstanceListVie
   );
 
   useEffect(() => {
+    loadRowsRef.current = loadRows;
+  }, [loadRows]);
+
+  useEffect(() => {
     if (!isStrictModeStableRef.current) {
       return;
     }
@@ -737,8 +742,8 @@ export function FlowInstanceListView({ pluginContext, tab }: FlowInstanceListVie
     if (!flowCode || !hostContext.applicationId) {
       return;
     }
-    void loadRows({}, { ...paginationRef.current, current: 1 });
-  }, [flowCode, hostContext.applicationId, loadRows]);
+    void loadRowsRef.current({}, { ...paginationRef.current, current: 1 });
+  }, [flowCode, hostContext.applicationId]);
 
   const handleSearch = useCallback(async () => {
     await loadRows(queryRef.current, { ...paginationRef.current, current: 1 });

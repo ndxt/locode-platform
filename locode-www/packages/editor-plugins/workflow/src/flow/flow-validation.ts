@@ -83,10 +83,10 @@ function validateAutoNode(properties: Record<string, unknown>): FlowValidationIs
     issues.push({ field: 'optCode', message: '没有指定业务操作' });
   }
   if (optType === 'B' && isBlank(properties.optBean)) {
-    issues.push({ field: 'optBean', message: '没有运行的 bean' });
+    issues.push({ field: 'optBean', message: '没有运行的bean' });
   }
   if (optType === 'S' && isBlank(properties.optParam)) {
-    issues.push({ field: 'optParam', message: '没有运行的 script' });
+    issues.push({ field: 'optParam', message: '没有运行的script' });
   }
   if (
     optType !== 'N' &&
@@ -181,7 +181,7 @@ function validateDeadlineProperties(properties: Record<string, unknown>): FlowVa
     issues.push({ field: 'warningParam', message: '请输入提前预警时间' });
   }
   if (properties.expireOpt === 'A' && isBlank(properties.expireCallApi)) {
-    issues.push({ field: 'expireCallApi', message: '请选择接口 API' });
+    issues.push({ field: 'expireCallApi', message: '请选择接口API' });
   }
   return issues;
 }
@@ -216,4 +216,17 @@ export function validateFlowNodeProperties(
 
 export function validateFlowDocumentNode(node: FlowDocumentNode): FlowValidationIssue[] {
   return validateFlowNodeProperties(node.type, node.properties);
+}
+
+export function validateFlowEdgeProperties(
+  sourceNodeType: FlowNodeType | undefined,
+  properties: Record<string, unknown>,
+): FlowValidationIssue[] {
+  const issues: FlowValidationIssue[] = [];
+  if (sourceNodeType === 'branch' || sourceNodeType === 'parallel') {
+    if (isBlank(properties.transCondition)) {
+      issues.push({ field: 'transCondition', message: '分支/并行目标流转的条件表达式不能为空' });
+    }
+  }
+  return issues;
 }

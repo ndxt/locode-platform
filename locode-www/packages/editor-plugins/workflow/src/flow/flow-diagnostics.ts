@@ -4,8 +4,9 @@ import type {
   EditorDiagnostic,
   EditorDiagnosticAnchor,
 } from '@shenbi/editor-plugin-api';
+import type { FlowNodeType } from '../types';
 import { isFlowDocumentSchema } from '../flow-document';
-import { validateFlowDocumentNode } from './flow-validation';
+import { validateFlowDocumentNode, validateFlowEdgeProperties } from './flow-validation';
 
 const FLOW_DIAGNOSTIC_PROVIDER_ID = 'shenbi.flow.validation';
 
@@ -59,6 +60,23 @@ export async function collectFlowDiagnostics(
           `FLOW_REQUIRED_${issue.field.toUpperCase()}`,
           issue.message,
           createNodeAnchor(context.file.id, node.id, issue.field),
+        ),
+      );
+    }
+  }
+
+  const nodeById = new Map(context.content.nodes.map((n) => [n.id, n]));
+  for (const edge of context.content.edges) {
+    const sourceNode = nodeById.get(edge.startNodeId);
+    const sourceNodeType = sourceNode?.type as FlowNodeType | undefined;
+    const issues = validateFlowEdgeProperties(sourceNodeType, edge.properties);
+    for (const issue of issues) {
+      diagnostics.push(
+        createDiagnostic(
+          context,
+          `FLOW_REQUIRED_${issue.field.toUpperCase()}`,
+          issue.message,
+          { fileId: context.file.id },
         ),
       );
     }

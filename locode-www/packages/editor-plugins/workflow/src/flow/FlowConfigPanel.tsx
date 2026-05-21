@@ -15,7 +15,7 @@ import {
   UserRoundCheck,
   X,
 } from 'lucide-react';
-import { validateFlowNodeProperties, type FlowValidationIssue } from './flow-validation';
+import { validateFlowNodeProperties, validateFlowEdgeProperties, type FlowValidationIssue } from './flow-validation';
 import type {
   FlowCanvasEdge,
   FlowCanvasNode,
@@ -728,6 +728,10 @@ export function FlowConfigPanel({
       onEdgePropertiesChange(selectedEdge.id, patch);
     };
     const sourceNode = document?.nodes.find((node) => node.id === selectedEdge.source);
+    const sourceNodeType = sourceNode?.type;
+    const isBranchOrParallelEdge = sourceNodeType === 'branch' || sourceNodeType === 'parallel';
+    const edgeIssues = validateFlowEdgeProperties(sourceNodeType, properties);
+    const edgeIssueMap = buildIssueMap(edgeIssues);
 
     return (
       <ConfigShell
@@ -742,6 +746,7 @@ export function FlowConfigPanel({
           `来源:${getFlowNodeMetaLabel(document, selectedEdge.source)}`,
           `目标:${getFlowNodeMetaLabel(document, selectedEdge.target)}`,
         ]}
+        issues={edgeIssues}
         onClose={onClose}
       >
         <Section title="基础属性">
@@ -756,6 +761,8 @@ export function FlowConfigPanel({
             value={properties.transCondition}
             readOnly={isReadOnly}
             textarea
+            required={isBranchOrParallelEdge}
+            error={edgeIssueMap.transCondition}
             onChange={(value) => patchEdge({ transCondition: value })}
           />
           <Field
