@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
-import { Download, GitCompareArrows, Upload, X } from 'lucide-react';
+import { Download, GitCompareArrows, RefreshCw, Upload, X } from 'lucide-react';
+import { canPublishTable, canSyncMetadata, getPublishActionLabel } from '../compare-kind';
 import type {
   DatabaseCompareResult,
   DisplaySchemaStatus,
@@ -20,11 +21,12 @@ export interface DiffOverviewDrawerProps {
   onDiffTable: (tableName: string) => void;
   onPullTable: (tableName: string) => void;
   onPushTable: (tableName: string) => void;
+  onSyncMetadataTable: (tableName: string) => void;
   onPullAll: () => void;
   onPushAll: () => void;
 }
 
-type DrawerTableAction = 'diff' | 'pull' | 'push';
+type DrawerTableAction = 'diff' | 'pull' | 'push' | 'syncMetadata';
 
 const FILTER_OPTIONS: Array<{
   key: 'synced' | 'different' | 'out_of_sync';
@@ -36,24 +38,42 @@ const FILTER_OPTIONS: Array<{
   { key: 'out_of_sync', label: '未对齐', statuses: ['physical_only', 'metadata_only'] },
 ];
 
-function getTableActions(status: TableCompareState['status'], readOnly?: boolean) {
-  switch (status) {
-    case 'different':
-      return readOnly
-        ? (['diff'] as DrawerTableAction[])
-        : (['diff', 'pull', 'push'] as DrawerTableAction[]);
-    case 'physical_only':
-      return readOnly
-        ? (['diff'] as DrawerTableAction[])
-        : (['diff', 'push'] as DrawerTableAction[]);
-    case 'metadata_only':
-      return readOnly
-        ? (['diff'] as DrawerTableAction[])
-        : (['diff', 'pull'] as DrawerTableAction[]);
-    case 'synced':
-    default:
-      return [] as DrawerTableAction[];
+function appendAction(actions: DrawerTableAction[], action: DrawerTableAction) {
+  if (!actions.includes(action)) {
+    actions.push(action);
   }
+}
+
+function getTableActions(table: TableCompareState, readOnly?: boolean) {
+  if (table.compareKind === 'synced') {
+    return [] as DrawerTableAction[];
+  }
+
+  const actions: DrawerTableAction[] = ['diff'];
+  if (table.compareKind === 'physical_missing') {
+    return actions;
+  }
+
+  if (canSyncMetadata(table.compareKind, table.physicalDriftStatus)) {
+    appendAction(actions, 'syncMetadata');
+  }
+  if (canPublishTable(table.compareKind, table.publishStatus)) {
+    appendAction(actions, 'push');
+  }
+  if (readOnly) {
+    return actions;
+  }
+
+  if (table.compareKind === 'different') {
+    appendAction(actions, 'pull');
+    appendAction(actions, 'push');
+  } else if (table.compareKind === 'metadata_only') {
+    appendAction(actions, 'pull');
+  } else if (table.compareKind === 'draft_only' || table.compareKind === 'delete_intent') {
+    appendAction(actions, 'push');
+  }
+
+  return actions;
 }
 
 function getStatusLabel(status: DisplaySchemaStatus | SchemaStatus) {
@@ -85,16 +105,6 @@ function getOriginLabel(source: TableCompareState['source']) {
   }
 }
 
-function getPublishActionLabel(status: TableCompareState['publishStatus']) {
-  if (status === 'N') {
-    return '发布表';
-  }
-  if (status === 'W') {
-    return '发布修改';
-  }
-  return '发布该表';
-}
-
 export function DiffOverviewDrawer({
   compareResult,
   open,
@@ -107,6 +117,7 @@ export function DiffOverviewDrawer({
   onDiffTable,
   onPullTable,
   onPushTable,
+  onSyncMetadataTable,
   onPullAll,
   onPushAll,
 }: DiffOverviewDrawerProps) {
@@ -192,7 +203,7 @@ export function DiffOverviewDrawer({
           {visibleTables.map((table) => (
             <section
               key={table.tableName}
-              className={`er-diff-drawer__card er-diff-drawer__card--${table.displayStatus} ${focusedTableName === table.tableName ? 'er-diff-drawer__card--focused' : ''}`}
+              className={`er-diff-drawer__card er-diff-drawer__card--${table.displayStatus} er-diff-drawer__card--kind-${table.compareKind} ${focusedTableName === table.tableName ? 'er-diff-drawer__card--focused' : ''}`}
             >
               <div className="er-diff-drawer__card-header">
                 <div>
@@ -205,7 +216,7 @@ export function DiffOverviewDrawer({
                   <div className="er-diff-drawer__card-meta">{getOriginLabel(table.source)}</div>
                 </div>
                 {(() => {
-                  const actions = getTableActions(table.status, readOnly);
+                  const actions = getTableActions(table, readOnly);
                   if (actions.length === 0) {
                     return null;
                   }
@@ -242,6 +253,17 @@ export function DiffOverviewDrawer({
                           <Upload size={14} />
                         </button>
                       ) : null}
+                      {actions.includes('syncMetadata') ? (
+                        <button
+                          type="button"
+                          className="er-diff-drawer__icon"
+                          title="同步到元数据"
+                          aria-label="同步到元数据"
+                          onClick={() => onSyncMetadataTable(table.tableName)}
+                        >
+                          <RefreshCw size={14} />
+                        </button>
+                      ) : null}
                     </div>
                   );
                 })()}
@@ -259,7 +281,7 @@ export function DiffOverviewDrawer({
                 {table.columns.map((column) => (
                   <div
                     key={`${table.tableName}-${column.columnName}`}
-                    className="er-diff-drawer__column-row"
+                    className={`er-diff-drawer__column-row er-diff-drawer__column-row--kind-${column.compareKind}`}
                   >
                     <span className="er-diff-drawer__column-name">{column.columnName}</span>
                     <span className={`er-status-badge er-status-badge--${column.displayStatus}`}>

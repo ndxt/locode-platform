@@ -25,6 +25,14 @@ export type DisplaySchemaStatus =
   | 'out_of_sync'
   | 'local_only'
   | 'deleted_intent';
+export type DatabaseCompareKind =
+  | 'synced'
+  | 'different'
+  | 'draft_only'
+  | 'physical_only'
+  | 'metadata_only'
+  | 'physical_missing'
+  | 'delete_intent';
 export type SchemaSource = 'metadata' | 'physical' | 'both';
 
 export interface DeleteIntentAction {
@@ -293,6 +301,7 @@ export interface DisplayColumn extends ColumnDef {
   columnComment?: string;
   schemaStatus: SchemaStatus;
   displayStatus: DisplaySchemaStatus;
+  compareKind: DatabaseCompareKind;
   isProjected?: boolean;
 }
 
@@ -302,6 +311,7 @@ export interface DisplayTableNodeData extends TableNodeData {
   columns: DisplayColumn[];
   schemaStatus: SchemaStatus;
   displayStatus: DisplaySchemaStatus;
+  compareKind: DatabaseCompareKind;
   statusOrigin: SchemaSource;
   isRemoteProjection?: boolean;
   projectionSource?: 'metadata' | 'physical';
@@ -411,6 +421,7 @@ export interface ColumnCompareState {
   localColumn?: DraftColumnSnapshot | PhysicalColumnSnapshot;
   remoteColumn?: MetadataColumnSnapshot;
   displayStatus: DisplaySchemaStatus;
+  compareKind: DatabaseCompareKind;
 }
 
 export interface TableCompareState {
@@ -423,6 +434,7 @@ export interface TableCompareState {
   groupId?: string;
   columns: ColumnCompareState[];
   displayStatus: DisplaySchemaStatus;
+  compareKind: DatabaseCompareKind;
   publishStatus?: DraftPublishStatus;
   hasDraftTable?: boolean;
   physicalDriftStatus?: PhysicalDriftStatus;

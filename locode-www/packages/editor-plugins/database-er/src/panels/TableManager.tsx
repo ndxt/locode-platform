@@ -2,6 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Tabs, Button, Input, Select, Checkbox, Alert, Empty } from 'antd';
 import type { TableProps } from 'antd';
 import { X, ExternalLink, Play, Plus, Trash2 } from 'lucide-react';
+import {
+  canSyncMetadata,
+  isMetadataReadonlyCompareKind,
+  isReadonlyColumnCompareKind,
+  isSinglePaneCompareKind,
+} from '../compare-kind';
 import { ErDataTable } from '../components/ErDataTable';
 import type {
   ColumnDef,
@@ -41,7 +47,7 @@ function isReadonlyColumn(column: DisplayColumn, hasPersistentSource: boolean, r
     readOnly ||
     !hasPersistentSource ||
     column.isProjected ||
-    column.displayStatus === 'out_of_sync'
+    isReadonlyColumnCompareKind(column.compareKind)
   );
 }
 
@@ -116,11 +122,13 @@ export function TableManager({
   const persistedColumns = documentNode?.data.columns ?? [];
   const hasPersistentSource = Boolean(documentNode);
   const tableLabelName = normalizeDisplayText(displayNode.data.tableLabelName);
-  const isPhysicalOnlyTable = displayNode.data.schemaStatus === 'physical_only';
-  const isMetadataOnlyTable = displayNode.data.schemaStatus === 'metadata_only';
-  const singlePaneMode = isPhysicalOnlyTable || isMetadataOnlyTable;
-  const syncOnlyMode = Boolean(showMetadataSyncAction) && isPhysicalOnlyTable;
-  const effectiveReadOnly = Boolean(readOnly) || syncOnlyMode || isMetadataOnlyTable;
+  const compareKind = displayNode.data.compareKind;
+  const singlePaneMode = isSinglePaneCompareKind(compareKind);
+  const syncOnlyMode =
+    Boolean(showMetadataSyncAction) &&
+    canSyncMetadata(compareKind, displayNode.data.physicalDriftStatus);
+  const effectiveReadOnly =
+    Boolean(readOnly) || syncOnlyMode || isMetadataReadonlyCompareKind(compareKind);
   const showActionColumn = !effectiveReadOnly && !singlePaneMode;
   const useRemoteTableData = tableDataMode === 'remote';
   const canShowRemoteDataTab = useRemoteTableData ? Boolean(hasRemoteTableDataSource) : true;
@@ -443,9 +451,7 @@ export function TableManager({
       useRemoteTableData
         ? Array.from(
             new Set(
-              remoteDataRows.flatMap((row) =>
-                Object.keys(row).filter((key) => key !== '__rowKey'),
-              ),
+              remoteDataRows.flatMap((row) => Object.keys(row).filter((key) => key !== '__rowKey')),
             ),
           ).map((columnKey) => ({
             title: columnKey,
@@ -490,7 +496,12 @@ export function TableManager({
       },
       ...(typeof tableDataResult?.total === 'number' ? { total: tableDataResult.total } : {}),
     }),
-    [onTableDataPageChange, tableDataResult?.pageNo, tableDataResult?.pageSize, tableDataResult?.total],
+    [
+      onTableDataPageChange,
+      tableDataResult?.pageNo,
+      tableDataResult?.pageSize,
+      tableDataResult?.total,
+    ],
   );
 
   const structurePanel = (
@@ -514,7 +525,7 @@ export function TableManager({
         }}
       >
         {singlePaneMode ? (
-          onSyncMetadata ? (
+          showMetadataSyncAction && onSyncMetadata ? (
             <Button
               size="small"
               type="primary"
@@ -536,11 +547,7 @@ export function TableManager({
               添加字段
             </Button>
             {showMetadataSyncAction && onSyncMetadata ? (
-              <Button
-                size="small"
-                loading={Boolean(isSyncingMetadata)}
-                onClick={onSyncMetadata}
-              >
+              <Button size="small" loading={Boolean(isSyncingMetadata)} onClick={onSyncMetadata}>
                 同步元数据
               </Button>
             ) : null}
@@ -552,6 +559,7 @@ export function TableManager({
           className={[
             'er-table-drawer__table',
             `er-table-drawer__table--display-${displayNode.data.displayStatus}`,
+            `er-table-drawer__table--kind-${displayNode.data.compareKind}`,
           ].join(' ')}
           dataSource={displayColumns}
           columns={structureGridColumns}
@@ -560,7 +568,7 @@ export function TableManager({
           bordered
           scroll={{ x: 'max-content', y: structureTableScrollY }}
           rowClassName={(record) =>
-            `er-table-drawer__row er-table-drawer__row--display-${record.displayStatus}`
+            `er-table-drawer__row er-table-drawer__row--display-${record.displayStatus} er-table-drawer__row--kind-${record.compareKind}`
           }
         />
       </div>
@@ -599,6 +607,7 @@ export function TableManager({
         className={[
           'er-table-drawer__header',
           `er-table-drawer__header--display-${displayNode.data.displayStatus}`,
+          `er-table-drawer__header--kind-${displayNode.data.compareKind}`,
         ].join(' ')}
         style={{
           padding: '8px 16px',
@@ -649,165 +658,167 @@ export function TableManager({
                 children: structurePanel,
               },
               ...(canShowRemoteDataTab
-                ? [{
-                    key: 'data',
-                    label: '数据',
-                    children: useRemoteTableData ? (
-                      <div
-                        className="er-table-drawer__panel er-table-drawer__panel--data"
-                        style={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          height: '100%',
-                          paddingBottom: '12px',
-                          gap: '12px',
-                        }}
-                      >
+                ? [
+                    {
+                      key: 'data',
+                      label: '数据',
+                      children: useRemoteTableData ? (
                         <div
+                          className="er-table-drawer__panel er-table-drawer__panel--data"
                           style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            gap: '12px',
-                          }}
-                        >
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                            <span style={{ fontWeight: 600, fontSize: '13px' }}>数据预览</span>
-                            <span style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>
-                              {`第 ${tableDataResult?.pageNo ?? 1} 页 / 每页 ${
-                                tableDataResult?.pageSize ?? 20
-                              } 条${
-                                typeof tableDataResult?.total === 'number'
-                                  ? ` / 共 ${tableDataResult.total} 条`
-                                  : ''
-                              }`}
-                            </span>
-                          </div>
-                          {onRefreshTableData ? (
-                            <Button
-                              size="small"
-                              aria-label="刷新"
-                              onClick={onRefreshTableData}
-                              loading={Boolean(tableDataLoading)}
-                            >
-                              刷新
-                            </Button>
-                          ) : null}
-                        </div>
-
-                        {tableDataError ? (
-                          <Alert
-                            type="error"
-                            showIcon
-                            message="读取表数据失败"
-                            description={tableDataError}
-                          />
-                        ) : null}
-
-                        <div
-                          className="er-table-drawer__panel er-table-drawer__panel--grid"
-                          style={{
-                            flex: 1,
-                            overflowY: 'auto',
-                            border: '1px solid var(--color-border)',
-                          }}
-                        >
-                          {remoteDataRows.length === 0 && !tableDataLoading && !tableDataError ? (
-                            <div
-                              style={{
-                                height: '100%',
-                                minHeight: '180px',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                              }}
-                            >
-                              <Empty description="暂无数据" />
-                            </div>
-                          ) : (
-                            <ErDataTable<TableDataRow>
-                              className="er-table-drawer__table er-table-drawer__table--plain"
-                              dataSource={remoteDataRows}
-                              columns={dataGridColumns}
-                              rowKey="__rowKey"
-                              loading={Boolean(tableDataLoading)}
-                              pagination={remoteTablePagination}
-                              bordered
-                              scroll={{ x: 'max-content' }}
-                            />
-                          )}
-                        </div>
-                      </div>
-                    ) : (
-                      <div
-                        className="er-table-drawer__panel er-table-drawer__panel--data"
-                        style={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          height: '100%',
-                          paddingBottom: '12px',
-                        }}
-                      >
-                        <div
-                          style={{
-                            height: '30%',
-                            minHeight: '100px',
                             display: 'flex',
                             flexDirection: 'column',
-                            marginBottom: '12px',
+                            height: '100%',
+                            paddingBottom: '12px',
+                            gap: '12px',
                           }}
                         >
                           <div
                             style={{
                               display: 'flex',
                               justifyContent: 'space-between',
-                              marginBottom: '8px',
+                              alignItems: 'center',
+                              gap: '12px',
                             }}
                           >
-                            <span style={{ fontWeight: 600, fontSize: '13px' }}>SQL查询</span>
-                            <Button size="small" type="primary" icon={<Play size={12} />}>
-                              执行
-                            </Button>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                              <span style={{ fontWeight: 600, fontSize: '13px' }}>数据预览</span>
+                              <span style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>
+                                {`第 ${tableDataResult?.pageNo ?? 1} 页 / 每页 ${
+                                  tableDataResult?.pageSize ?? 20
+                                } 条${
+                                  typeof tableDataResult?.total === 'number'
+                                    ? ` / 共 ${tableDataResult.total} 条`
+                                    : ''
+                                }`}
+                              </span>
+                            </div>
+                            {onRefreshTableData ? (
+                              <Button
+                                size="small"
+                                aria-label="刷新"
+                                onClick={onRefreshTableData}
+                                loading={Boolean(tableDataLoading)}
+                              >
+                                刷新
+                              </Button>
+                            ) : null}
                           </div>
-                          <textarea
-                            className="er-table-drawer__code"
-                            value={sqlQuery}
-                            onChange={(e) => setSqlQuery(e.target.value)}
+
+                          {tableDataError ? (
+                            <Alert
+                              type="error"
+                              showIcon
+                              message="读取表数据失败"
+                              description={tableDataError}
+                            />
+                          ) : null}
+
+                          <div
+                            className="er-table-drawer__panel er-table-drawer__panel--grid"
                             style={{
                               flex: 1,
-                              width: '100%',
-                              resize: 'none',
-                              fontFamily: 'monospace',
-                              fontSize: '13px',
-                              background: 'var(--er-drawer-code-bg)',
+                              overflowY: 'auto',
                               border: '1px solid var(--color-border)',
-                              padding: '8px',
-                              color: 'var(--color-text)',
                             }}
-                          />
+                          >
+                            {remoteDataRows.length === 0 && !tableDataLoading && !tableDataError ? (
+                              <div
+                                style={{
+                                  height: '100%',
+                                  minHeight: '180px',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                }}
+                              >
+                                <Empty description="暂无数据" />
+                              </div>
+                            ) : (
+                              <ErDataTable<TableDataRow>
+                                className="er-table-drawer__table er-table-drawer__table--plain"
+                                dataSource={remoteDataRows}
+                                columns={dataGridColumns}
+                                rowKey="__rowKey"
+                                loading={Boolean(tableDataLoading)}
+                                pagination={remoteTablePagination}
+                                bordered
+                                scroll={{ x: 'max-content' }}
+                              />
+                            )}
+                          </div>
                         </div>
-
+                      ) : (
                         <div
-                          className="er-table-drawer__panel er-table-drawer__panel--grid"
+                          className="er-table-drawer__panel er-table-drawer__panel--data"
                           style={{
-                            flex: 1,
-                            overflowY: 'auto',
-                            border: '1px solid var(--color-border)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            height: '100%',
+                            paddingBottom: '12px',
                           }}
                         >
-                          <ErDataTable
-                            className="er-table-drawer__table er-table-drawer__table--plain"
-                            dataSource={mockDataRows}
-                            columns={dataGridColumns}
-                            rowKey="id"
-                            pagination={false}
-                            bordered
-                            scroll={{ x: 'max-content' }}
-                          />
+                          <div
+                            style={{
+                              height: '30%',
+                              minHeight: '100px',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              marginBottom: '12px',
+                            }}
+                          >
+                            <div
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                marginBottom: '8px',
+                              }}
+                            >
+                              <span style={{ fontWeight: 600, fontSize: '13px' }}>SQL查询</span>
+                              <Button size="small" type="primary" icon={<Play size={12} />}>
+                                执行
+                              </Button>
+                            </div>
+                            <textarea
+                              className="er-table-drawer__code"
+                              value={sqlQuery}
+                              onChange={(e) => setSqlQuery(e.target.value)}
+                              style={{
+                                flex: 1,
+                                width: '100%',
+                                resize: 'none',
+                                fontFamily: 'monospace',
+                                fontSize: '13px',
+                                background: 'var(--er-drawer-code-bg)',
+                                border: '1px solid var(--color-border)',
+                                padding: '8px',
+                                color: 'var(--color-text)',
+                              }}
+                            />
+                          </div>
+
+                          <div
+                            className="er-table-drawer__panel er-table-drawer__panel--grid"
+                            style={{
+                              flex: 1,
+                              overflowY: 'auto',
+                              border: '1px solid var(--color-border)',
+                            }}
+                          >
+                            <ErDataTable
+                              className="er-table-drawer__table er-table-drawer__table--plain"
+                              dataSource={mockDataRows}
+                              columns={dataGridColumns}
+                              rowKey="id"
+                              pagination={false}
+                              bordered
+                              scroll={{ x: 'max-content' }}
+                            />
+                          </div>
                         </div>
-                      </div>
-                    ),
-                  }]
+                      ),
+                    },
+                  ]
                 : []),
               {
                 key: 'ddl',

@@ -10,6 +10,7 @@ import {
   RefreshCw,
   Upload,
 } from 'lucide-react';
+import { canPublishTable, canSyncMetadata, getPublishActionLabel } from '../compare-kind';
 import type { DisplayColumn, InteractiveTableNode } from '../types';
 import '../styles/er.css';
 
@@ -31,6 +32,7 @@ function getRowClassName(column: DisplayColumn) {
   const classes = ['er-table-node__row'];
   classes.push(`er-table-node__row--display-${column.displayStatus}`);
   classes.push(`er-table-node__row--schema-${column.schemaStatus}`);
+  classes.push(`er-table-node__row--kind-${column.compareKind}`);
   if (column.isPrimaryKey) {
     classes.push('er-table-node__row--primary');
   }
@@ -141,6 +143,7 @@ function areColumnsEqual(previousColumns: DisplayColumn[], nextColumns: DisplayC
       previousColumn.syncState === nextColumn.syncState &&
       previousColumn.schemaStatus === nextColumn.schemaStatus &&
       previousColumn.displayStatus === nextColumn.displayStatus &&
+      previousColumn.compareKind === nextColumn.compareKind &&
       previousColumn.isProjected === nextColumn.isProjected
     );
   });
@@ -160,6 +163,7 @@ function areTableNodePropsEqual(previousProps: TableNodeProps, nextProps: TableN
     previousData.syncState === nextData.syncState &&
     previousData.schemaStatus === nextData.schemaStatus &&
     previousData.displayStatus === nextData.displayStatus &&
+    previousData.compareKind === nextData.compareKind &&
     previousData.statusOrigin === nextData.statusOrigin &&
     previousData.isRemoteProjection === nextData.isRemoteProjection &&
     previousData.projectionSource === nextData.projectionSource &&
@@ -175,36 +179,19 @@ function areTableNodePropsEqual(previousProps: TableNodeProps, nextProps: TableN
   );
 }
 
-function canPublishStatus(status: InteractiveTableNode['data']['publishStatus']) {
-  return status === 'N' || status === 'W';
-}
-
 function isPhysicalMissingTable(data: InteractiveTableNode['data']) {
-  return data.physicalDriftStatus === 'metadata_missing_in_physical';
-}
-
-function canSyncMetadataStatus(data: InteractiveTableNode['data']) {
-  if (isPhysicalMissingTable(data)) {
-    return false;
-  }
-  if (data.displayStatus === 'local_only') {
-    return false;
-  }
-  return data.physicalDriftStatus === 'different' || data.physicalDriftStatus === 'physical_only';
-}
-
-function getPublishActionLabel(status: InteractiveTableNode['data']['publishStatus']) {
-  return status === 'N' ? '发布表' : '发布修改';
+  return data.compareKind === 'physical_missing';
 }
 
 function TableNodeComponent({ id, data, selected }: TableNodeProps) {
   const tableLabelName = resolveInlineLabel(data.tableName, data.tableLabelName);
   const tableComment = normalizeDisplayText(data.tableComment);
   const isPhysicalMissing = isPhysicalMissingTable(data);
-  const canPublishTable =
-    !isPhysicalMissing && canPublishStatus(data.publishStatus) && Boolean(data.onPushTable);
+  const canPublishTableAction =
+    canPublishTable(data.compareKind, data.publishStatus) && Boolean(data.onPushTable);
   const publishActionLabel = getPublishActionLabel(data.publishStatus);
-  const canSyncMetadata = canSyncMetadataStatus(data) && Boolean(data.onSyncMetadata);
+  const canSyncMetadataAction =
+    canSyncMetadata(data.compareKind, data.physicalDriftStatus) && Boolean(data.onSyncMetadata);
   const tableTitle = buildTitleText([
     renderTooltipField('表名', data.tableName),
     renderTooltipField('中文名', tableLabelName),
@@ -216,6 +203,7 @@ function TableNodeComponent({ id, data, selected }: TableNodeProps) {
       className={[
         'er-table-node',
         `er-table-node--display-${data.displayStatus}`,
+        `er-table-node--kind-${data.compareKind}`,
         data.isRemoteProjection ? 'er-table-node--remote-projection' : '',
         isPhysicalMissing ? 'er-table-node--physical-missing' : '',
         selected ? 'er-table-node--selected' : '',
@@ -249,9 +237,9 @@ function TableNodeComponent({ id, data, selected }: TableNodeProps) {
             ) : null}
           </span>
         </div>
-        {canPublishTable || canSyncMetadata ? (
+        {canPublishTableAction || canSyncMetadataAction ? (
           <div className="er-table-node__header-actions">
-            {canPublishTable ? (
+            {canPublishTableAction ? (
               <button
                 type="button"
                 className="er-table-node__action nodrag nopan"
@@ -271,7 +259,7 @@ function TableNodeComponent({ id, data, selected }: TableNodeProps) {
                 )}
               </button>
             ) : null}
-            {canSyncMetadata ? (
+            {canSyncMetadataAction ? (
               <button
                 type="button"
                 className="er-table-node__action nodrag nopan"

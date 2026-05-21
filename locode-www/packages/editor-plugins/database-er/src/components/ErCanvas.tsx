@@ -40,6 +40,7 @@ import {
   createMockRemoteSnapshot,
   getRemoteProjectionNodeId,
 } from '../compare';
+import { canSyncMetadata, isSinglePaneCompareKind } from '../compare-kind';
 import { RelationEdge } from '../edges/RelationEdge';
 import {
   ALL_DATABASE_GROUP_ID,
@@ -114,13 +115,7 @@ function normalizeTableNameForCompare(tableName: string) {
 }
 
 function canSyncMetadataFromNode(node: DisplayTableNode | null | undefined) {
-  if (!node || node.data.displayStatus === 'local_only') {
-    return false;
-  }
-  return (
-    node.data.physicalDriftStatus === 'different' ||
-    node.data.physicalDriftStatus === 'physical_only'
-  );
+  return Boolean(node && canSyncMetadata(node.data.compareKind, node.data.physicalDriftStatus));
 }
 
 function getNonSelectionChanges<T extends { type: string }>(changes: readonly T[]): T[] {
@@ -995,6 +990,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
                   columns: [],
                   schemaStatus: 'synced',
                   displayStatus: 'synced',
+                  compareKind: 'synced',
                   statusOrigin: 'both',
                   isRemoteProjection: true,
                   projectionSource: 'metadata',
@@ -1694,8 +1690,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     if (
       !selectedNode ||
       !isLocodeResourceFile ||
-      selectedNode.data.schemaStatus === 'physical_only' ||
-      selectedNode.data.schemaStatus === 'metadata_only'
+      isSinglePaneCompareKind(selectedNode.data.compareKind)
     ) {
       setSelectedTableData(null);
       setSelectedTableDataLoading(false);
@@ -2040,6 +2035,10 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         }}
         onPushTable={(tableName) => {
           void executePush(tableName);
+          focusTableOnCanvas(tableName);
+        }}
+        onSyncMetadataTable={(tableName) => {
+          void executeMetadataSync(tableName);
           focusTableOnCanvas(tableName);
         }}
         onPullAll={() => {

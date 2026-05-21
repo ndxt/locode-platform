@@ -3,6 +3,7 @@ import { rehydrateMockDatabaseDocument } from './mock-data';
 import type {
   ColumnCompareState,
   ColumnDef,
+  DatabaseCompareKind,
   DatabaseCompareResult,
   DatabaseERDocument,
   DeleteIntentAction,
@@ -131,6 +132,7 @@ function toDisplayColumn(
   options: {
     schemaStatus: SchemaStatus;
     displayStatus: DisplaySchemaStatus;
+    compareKind: DatabaseCompareKind;
     isProjected?: boolean;
     syncState?: ColumnDef['syncState'];
   },
@@ -161,6 +163,7 @@ function toDisplayColumn(
     ...(options.syncState ? { syncState: options.syncState } : {}),
     schemaStatus: options.schemaStatus,
     displayStatus: options.displayStatus,
+    compareKind: options.compareKind,
     ...(options.isProjected ? { isProjected: true } : {}),
   };
 }
@@ -238,13 +241,65 @@ function hasDeleteIntent(actions: DeleteIntentAction[], tableName: string, colum
   );
 }
 
-function resolveDisplayStatus(
+function resolveCompareKind(
   status: SchemaStatus,
-  _actions: DeleteIntentAction[],
-  _tableName: string,
-  _columnName?: string,
-): DisplaySchemaStatus {
-  return status === 'synced' || status === 'different' ? status : 'out_of_sync';
+  actions: DeleteIntentAction[],
+  tableName: string,
+  columnName?: string,
+  options?: {
+    source?: SchemaSource;
+    displayStatus?: DisplaySchemaStatus;
+    physicalDriftStatus?: PhysicalDriftStatus;
+  },
+): DatabaseCompareKind {
+  if (options?.physicalDriftStatus === 'metadata_missing_in_physical') {
+    return 'physical_missing';
+  }
+  if (hasDeleteIntent(actions, tableName, columnName)) {
+    return 'delete_intent';
+  }
+  if (options?.physicalDriftStatus === 'physical_only') {
+    return 'physical_only';
+  }
+  if (status === 'synced' || status === 'different') {
+    return status;
+  }
+  if (status === 'physical_only') {
+    return options?.displayStatus === 'local_only' ? 'draft_only' : 'physical_only';
+  }
+  return 'metadata_only';
+}
+
+function resolveDisplayStatus(compareKind: DatabaseCompareKind): DisplaySchemaStatus {
+  switch (compareKind) {
+    case 'synced':
+      return 'synced';
+    case 'different':
+      return 'different';
+    case 'draft_only':
+      return 'local_only';
+    case 'physical_missing':
+    case 'delete_intent':
+      return 'deleted_intent';
+    case 'physical_only':
+    case 'metadata_only':
+    default:
+      return 'out_of_sync';
+  }
+}
+
+function resolveComparePresentation(
+  status: SchemaStatus,
+  actions: DeleteIntentAction[],
+  tableName: string,
+  columnName?: string,
+  options?: Parameters<typeof resolveCompareKind>[4],
+) {
+  const compareKind = resolveCompareKind(status, actions, tableName, columnName, options);
+  return {
+    compareKind,
+    displayStatus: resolveDisplayStatus(compareKind),
+  };
 }
 
 function normalizeComparableType(type?: string) {
@@ -504,7 +559,7 @@ function logPhysicalMetadataDifferences(
     physicalMetadataDiffDebugCache.set(cacheKey, signature);
 
     console.groupCollapsed(
-      `[database-er] 黄表差异 ${table.tableName}: physical(/res/meta/database) vs metadata(/res/meta/columns) (${table.status})`,
+      `[database-er] 表差异 ${table.tableName}: physical(/res/meta/database) vs metadata(/res/meta/columns) (${table.status})`,
     );
     console.log(payload);
     if (columns.length > 0 && typeof console.table === 'function') {
@@ -601,7 +656,7 @@ function logDraftMetadataDifferences(
     draftMetadataDiffDebugCache.set(cacheKey, signature);
 
     console.groupCollapsed(
-      `[database-er] 黄表差异 ${table.tableName}: draft(/res/table) vs metadata(/res/meta/columns) (${table.status})`,
+      `[database-er] 表差异 ${table.tableName}: draft(/res/table) vs metadata(/res/meta/columns) (${table.status})`,
     );
     console.log(payload);
     if (columns.length > 0 && typeof console.table === 'function') {
@@ -669,6 +724,13 @@ function compareColumns(
     const remoteColumn = findColumn(remoteColumns, columnName);
     if (localColumn && remoteColumn) {
       const status = areColumnsEquivalent(localColumn, remoteColumn) ? 'synced' : 'different';
+      const presentation = resolveComparePresentation(
+        status,
+        deleteIntentActions,
+        tableName,
+        columnName,
+        { source: 'both' },
+      );
       return {
         tableName,
         columnName: localColumn.name,
@@ -676,31 +738,40 @@ function compareColumns(
         source: 'both',
         localColumn,
         remoteColumn,
-        displayStatus: resolveDisplayStatus(status, deleteIntentActions, tableName, columnName),
+        ...presentation,
       };
     }
     if (localColumn) {
+      const presentation = resolveComparePresentation(
+        'physical_only',
+        deleteIntentActions,
+        tableName,
+        columnName,
+        { source: 'physical', displayStatus: 'local_only' },
+      );
       return {
         tableName,
         columnName: localColumn.name,
         status: 'physical_only',
         source: 'physical',
         localColumn,
-        displayStatus: 'local_only',
+        ...presentation,
       };
     }
+    const presentation = resolveComparePresentation(
+      'metadata_only',
+      deleteIntentActions,
+      tableName,
+      columnName,
+      { source: 'metadata' },
+    );
     return {
       tableName,
       columnName: remoteColumn!.name,
       status: 'metadata_only',
       source: 'metadata',
       remoteColumn: remoteColumn!,
-      displayStatus: resolveDisplayStatus(
-        'metadata_only',
-        deleteIntentActions,
-        tableName,
-        columnName,
-      ),
+      ...presentation,
     };
   });
 }
@@ -719,10 +790,17 @@ function compareTable(
       deleteIntentActions,
     );
     const status = columns.some((column) => column.status !== 'synced') ? 'different' : 'synced';
+    const presentation = resolveComparePresentation(
+      status,
+      deleteIntentActions,
+      localTable.tableName,
+      undefined,
+      { source: 'both' },
+    );
     return {
       tableName: localTable.tableName,
       status,
-      displayStatus: resolveDisplayStatus(status, deleteIntentActions, localTable.tableName),
+      ...presentation,
       source: 'both',
       ...(localNodeId ? { localNodeId } : {}),
       draftTableId: localTable.id,
@@ -740,10 +818,17 @@ function compareTable(
     };
   }
   if (localTable) {
+    const presentation = resolveComparePresentation(
+      'physical_only',
+      deleteIntentActions,
+      localTable.tableName,
+      undefined,
+      { source: 'physical', displayStatus: 'local_only' },
+    );
     return {
       tableName: localTable.tableName,
       status: 'physical_only',
-      displayStatus: 'local_only',
+      ...presentation,
       source: 'physical',
       ...(localNodeId ? { localNodeId } : {}),
       draftTableId: localTable.id,
@@ -758,15 +843,28 @@ function compareTable(
         status: 'physical_only',
         source: 'physical',
         localColumn: column,
-        displayStatus: 'local_only',
+        ...resolveComparePresentation(
+          'physical_only',
+          deleteIntentActions,
+          localTable.tableName,
+          column.name,
+          { source: 'physical', displayStatus: 'local_only' },
+        ),
       })),
     };
   }
   const remoteTableName = metadataTable?.tableName ?? 'UNKNOWN';
+  const presentation = resolveComparePresentation(
+    'metadata_only',
+    deleteIntentActions,
+    remoteTableName,
+    undefined,
+    { source: 'metadata' },
+  );
   return {
     tableName: remoteTableName,
     status: 'metadata_only',
-    displayStatus: resolveDisplayStatus('metadata_only', deleteIntentActions, remoteTableName),
+    ...presentation,
     source: 'metadata',
     ...(metadataTable?.id ? { metadataTableId: metadataTable.id } : {}),
     ...(metadataTable?.groupId ? { groupId: metadataTable.groupId } : {}),
@@ -776,11 +874,12 @@ function compareTable(
       status: 'metadata_only',
       source: 'metadata',
       remoteColumn: column,
-      displayStatus: resolveDisplayStatus(
+      ...resolveComparePresentation(
         'metadata_only',
         deleteIntentActions,
         remoteTableName,
         column.name,
+        { source: 'metadata' },
       ),
     })),
   };
@@ -992,11 +1091,13 @@ function buildSyncedDisplayNode(
       ...(options?.tableComment ? { tableComment: options.tableComment } : {}),
       schemaStatus: 'synced',
       displayStatus: 'synced',
+      compareKind: 'synced',
       statusOrigin: 'both',
       columns: node.data.columns.map((column) =>
         toDisplayColumn(column, {
           schemaStatus: 'synced',
           displayStatus: 'synced',
+          compareKind: 'synced',
           syncState: column.syncState,
         }),
       ),
@@ -1124,14 +1225,22 @@ function buildPhysicalDriftColumnCompareState(
   deleteIntentActions: DeleteIntentAction[],
 ): ColumnCompareState {
   const status = mapPhysicalDriftColumnStatus(column.status);
+  const source = mapPhysicalDriftColumnSource(column.status);
+  const presentation = resolveComparePresentation(
+    status,
+    deleteIntentActions,
+    tableName,
+    column.columnName,
+    { source, physicalDriftStatus: column.status },
+  );
   return {
     tableName,
     columnName: column.physicalColumn?.name ?? column.metadataColumn?.name ?? column.columnName,
     status,
-    source: mapPhysicalDriftColumnSource(column.status),
+    source,
     ...(column.physicalColumn ? { localColumn: cloneDraftColumn(column.physicalColumn) } : {}),
     ...(column.metadataColumn ? { remoteColumn: cloneMetadataColumn(column.metadataColumn) } : {}),
-    displayStatus: resolveDisplayStatus(status, deleteIntentActions, tableName, column.columnName),
+    ...presentation,
   };
 }
 
@@ -1186,6 +1295,7 @@ function mergePhysicalDriftColumns(
       nextColumns[existingIndex] = {
         ...nextColumns[existingIndex],
         displayStatus: 'deleted_intent',
+        compareKind: 'delete_intent',
       };
       continue;
     }
@@ -1225,11 +1335,23 @@ function mergePhysicalDriftIntoCompareTables(
     }
 
     const status = mergePhysicalDriftStatus(table.status, physicalTable.status);
+    const source = resolveSchemaSource(status);
+    const presentation = resolveComparePresentation(
+      status,
+      deleteIntentActions,
+      table.tableName,
+      undefined,
+      {
+        source,
+        physicalDriftStatus: physicalTable.status,
+        displayStatus: table.displayStatus,
+      },
+    );
     return {
       ...table,
       status,
-      displayStatus: resolveDisplayStatus(status, deleteIntentActions, table.tableName),
-      source: resolveSchemaSource(status),
+      ...presentation,
+      source,
       columns: mergePhysicalDriftColumns(table, physicalTable, deleteIntentActions),
       physicalDriftStatus: physicalTable.status,
     };
@@ -1384,18 +1506,23 @@ export function computePhysicalDrift(
 function buildPushPreview(compareTables: TableCompareState[]): string[] {
   const lines: string[] = [];
   for (const table of compareTables) {
-    if (table.status === 'physical_only') {
+    if (table.compareKind === 'physical_missing' || table.compareKind === 'physical_only') {
+      continue;
+    }
+    if (table.compareKind === 'draft_only') {
       lines.push(`[发布] 新增表 ${table.tableName}`);
       continue;
     }
-    if (table.status !== 'different') {
+    if (table.compareKind !== 'different' && table.compareKind !== 'delete_intent') {
       continue;
     }
     for (const column of table.columns) {
-      if (column.status === 'physical_only') {
+      if (column.compareKind === 'draft_only') {
         lines.push(`[发布] ${table.tableName} 新增字段 ${column.columnName}`);
-      } else if (column.status === 'different') {
+      } else if (column.compareKind === 'different') {
         lines.push(`[发布] ${table.tableName} 修改字段 ${column.columnName}`);
+      } else if (column.compareKind === 'delete_intent') {
+        lines.push(`[发布] ${table.tableName} 删除字段 ${column.columnName}`);
       }
     }
   }
@@ -1405,17 +1532,20 @@ function buildPushPreview(compareTables: TableCompareState[]): string[] {
 function buildPullPreview(compareTables: TableCompareState[]): string[] {
   const lines: string[] = [];
   for (const table of compareTables) {
-    if (table.status === 'metadata_only') {
+    if (table.compareKind === 'physical_missing') {
+      continue;
+    }
+    if (table.compareKind === 'metadata_only') {
       lines.push(`[同步] 拉取远端表 ${table.tableName}`);
       continue;
     }
-    if (table.status !== 'different') {
+    if (table.compareKind !== 'different') {
       continue;
     }
     for (const column of table.columns) {
-      if (column.status === 'metadata_only') {
+      if (column.compareKind === 'metadata_only') {
         lines.push(`[同步] ${table.tableName} 拉取字段 ${column.columnName}`);
-      } else if (column.status === 'different') {
+      } else if (column.compareKind === 'different') {
         lines.push(`[同步] ${table.tableName} 覆盖字段 ${column.columnName}`);
       }
     }
@@ -1460,10 +1590,18 @@ function buildTableCompareStateFromPhysicalDrift(
       : table.status === 'metadata_missing_in_physical'
         ? 'metadata'
         : 'both';
+  const presentation = resolveComparePresentation(
+    status,
+    deleteIntentActions,
+    table.tableName,
+    undefined,
+    { source, physicalDriftStatus: table.status },
+  );
 
   return {
     tableName: table.tableName,
     status,
+    ...presentation,
     source,
     ...(localNodeId ? { localNodeId } : {}),
     ...(draftTable?.id ? { draftTableId: draftTable.id } : {}),
@@ -1484,6 +1622,13 @@ function buildTableCompareStateFromPhysicalDrift(
           : column.status === 'metadata_missing_in_physical'
             ? 'metadata'
             : 'both';
+      const columnPresentation = resolveComparePresentation(
+        columnStatus,
+        deleteIntentActions,
+        table.tableName,
+        column.columnName,
+        { source: columnSource, physicalDriftStatus: column.status },
+      );
       return {
         tableName: table.tableName,
         columnName: column.metadataColumn?.name ?? column.physicalColumn?.name ?? column.columnName,
@@ -1493,15 +1638,9 @@ function buildTableCompareStateFromPhysicalDrift(
         ...(column.metadataColumn
           ? { remoteColumn: cloneMetadataColumn(column.metadataColumn) }
           : {}),
-        displayStatus: resolveDisplayStatus(
-          columnStatus,
-          deleteIntentActions,
-          table.tableName,
-          column.columnName,
-        ),
+        ...columnPresentation,
       };
     }),
-    displayStatus: resolveDisplayStatus(status, deleteIntentActions, table.tableName),
     ...(draftTable?.publishStatus ? { publishStatus: draftTable.publishStatus } : {}),
     ...(draftTable ? { hasDraftTable: true } : {}),
     physicalDriftStatus: table.status,
@@ -1638,6 +1777,7 @@ export function buildDisplayNodes(
           {
             schemaStatus: columnState.status,
             displayStatus: columnState.displayStatus,
+            compareKind: columnState.compareKind,
             ...(persistedLocalColumn?.syncState
               ? { syncState: persistedLocalColumn.syncState }
               : {}),
@@ -1657,6 +1797,7 @@ export function buildDisplayNodes(
         ...(tableComment ? { tableComment } : {}),
         schemaStatus: tableState.status,
         displayStatus: tableState.displayStatus,
+        compareKind: tableState.compareKind,
         statusOrigin: tableState.source,
         ...(tableState.publishStatus ? { publishStatus: tableState.publishStatus } : {}),
         ...(tableState.hasDraftTable ? { hasDraftTable: true } : {}),
@@ -1670,6 +1811,7 @@ export function buildDisplayNodes(
                 toDisplayColumn(column, {
                   schemaStatus: 'synced',
                   displayStatus: 'synced',
+                  compareKind: 'synced',
                   syncState: column.syncState,
                 }),
               ),
@@ -1718,6 +1860,7 @@ export function buildDisplayNodes(
           {
             schemaStatus: columnState.status,
             displayStatus: columnState.displayStatus,
+            compareKind: columnState.compareKind,
             isProjected: true,
           },
         );
@@ -1732,6 +1875,7 @@ export function buildDisplayNodes(
         {
           schemaStatus: table.status,
           displayStatus: table.displayStatus,
+          compareKind: table.compareKind,
           isProjected: true,
         },
       ),
@@ -1751,6 +1895,7 @@ export function buildDisplayNodes(
           : {}),
         schemaStatus: table.status,
         displayStatus: table.displayStatus,
+        compareKind: table.compareKind,
         statusOrigin: table.source,
         isRemoteProjection: true,
         projectionSource,
@@ -1769,6 +1914,9 @@ export function applyPullToDocument(
   document: DatabaseERDocument,
   compareResult: DatabaseCompareResult,
 ): DatabaseERDocument {
+  const compareTableMap = new Map(
+    compareResult.tables.map((table) => [normalizeLookupName(table.tableName), table]),
+  );
   const remoteMap = new Map(
     compareResult.metadataSnapshot.tables.map((table) => [
       normalizeLookupName(table.tableName),
@@ -1776,6 +1924,14 @@ export function applyPullToDocument(
     ]),
   );
   const nextNodes = document.nodes.map((node) => {
+    const tableState = compareTableMap.get(normalizeLookupName(node.data.tableName));
+    if (
+      tableState?.compareKind === 'physical_missing' ||
+      tableState?.compareKind === 'delete_intent'
+    ) {
+      return node;
+    }
+
     const remoteTable = remoteMap.get(normalizeLookupName(node.data.tableName));
     if (!remoteTable) {
       return node;
@@ -1788,10 +1944,10 @@ export function applyPullToDocument(
       if (!remoteColumn) {
         return clonePersistedColumn(column);
       }
-      const status = compareResult.tables
-        .find((table) => table.tableName === node.data.tableName)
-        ?.columns.find((item) => item.columnName === column.name)?.status;
-      if (status === 'different') {
+      const compareKind = tableState?.columns.find(
+        (item) => item.columnName === column.name,
+      )?.compareKind;
+      if (compareKind === 'different') {
         return {
           ...toPersistedColumn(remoteColumn),
           ...(column.syncState ? { syncState: column.syncState } : {}),
@@ -1819,7 +1975,7 @@ export function applyPullToDocument(
 
   const existingNames = new Set(nextNodes.map((node) => normalizeLookupName(node.data.tableName)));
   for (const tableState of compareResult.tables) {
-    if (tableState.status !== 'metadata_only') {
+    if (tableState.compareKind !== 'metadata_only') {
       continue;
     }
     const remoteTable = remoteMap.get(normalizeLookupName(tableState.tableName));
@@ -1856,7 +2012,21 @@ export function applyPushToRemoteSnapshot(
   );
 
   for (const tableState of compareResult.tables) {
-    if (tableState.status === 'metadata_only') {
+    if (
+      tableState.compareKind === 'metadata_only' ||
+      tableState.compareKind === 'physical_missing'
+    ) {
+      continue;
+    }
+    if (tableState.compareKind === 'delete_intent' && !findTable(document, tableState.tableName)) {
+      const tableIndex = nextSnapshot.tables.findIndex(
+        (table) =>
+          normalizeLookupName(table.tableName) === normalizeLookupName(tableState.tableName),
+      );
+      if (tableIndex >= 0) {
+        nextSnapshot.tables.splice(tableIndex, 1);
+        nextTableMap.delete(normalizeLookupName(tableState.tableName));
+      }
       continue;
     }
 
@@ -1874,7 +2044,20 @@ export function applyPushToRemoteSnapshot(
     }
 
     for (const columnState of tableState.columns) {
-      if (columnState.status === 'metadata_only') {
+      if (
+        columnState.compareKind === 'metadata_only' ||
+        columnState.compareKind === 'physical_missing'
+      ) {
+        continue;
+      }
+      if (columnState.compareKind === 'delete_intent') {
+        const columnIndex = existingTable.columns.findIndex(
+          (column) =>
+            normalizeLookupName(column.name) === normalizeLookupName(columnState.columnName),
+        );
+        if (columnIndex >= 0) {
+          existingTable.columns.splice(columnIndex, 1);
+        }
         continue;
       }
       const localColumn =

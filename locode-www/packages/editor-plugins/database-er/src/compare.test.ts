@@ -35,7 +35,8 @@ describe('database compare helpers', () => {
         (node) =>
           node.data.tableName === 'LOCATION' &&
           node.data.schemaStatus === 'metadata_only' &&
-          node.data.displayStatus === 'out_of_sync',
+          node.data.displayStatus === 'deleted_intent' &&
+          node.data.compareKind === 'physical_missing',
       ),
     ).toBe(true);
     expect(
@@ -43,7 +44,8 @@ describe('database compare helpers', () => {
         (node) =>
           node.data.tableName === 'ARCHIVE_LOG' &&
           node.data.schemaStatus === 'metadata_only' &&
-          node.data.displayStatus === 'out_of_sync',
+          node.data.displayStatus === 'deleted_intent' &&
+          node.data.compareKind === 'physical_missing',
       ),
     ).toBe(true);
   });
@@ -254,7 +256,8 @@ describe('database compare helpers', () => {
       {
         type: '空|VARCHAR|VARCHAR',
         schemaStatus: 'metadata_only',
-        displayStatus: 'out_of_sync',
+        displayStatus: 'deleted_intent',
+        compareKind: 'physical_missing',
       },
     );
   });
@@ -606,18 +609,23 @@ describe('database compare helpers', () => {
 
     expect(orderStatus).toBeDefined();
     expect(orderStatus?.schemaStatus).toBe('metadata_only');
-    expect(orderStatus?.displayStatus).toBe('out_of_sync');
+    expect(orderStatus?.displayStatus).toBe('deleted_intent');
+    expect(orderStatus?.compareKind).toBe('physical_missing');
     expect(orderStatus?.isProjected).toBe(true);
-    expect(paymentChannel?.displayStatus).toBe('out_of_sync');
+    expect(paymentChannel?.displayStatus).toBe('deleted_intent');
+    expect(paymentChannel?.compareKind).toBe('physical_missing');
     expect(phoneExt).toBeDefined();
     expect(phoneExt?.schemaStatus).toBe('metadata_only');
-    expect(phoneExt?.displayStatus).toBe('out_of_sync');
+    expect(phoneExt?.displayStatus).toBe('deleted_intent');
+    expect(phoneExt?.compareKind).toBe('physical_missing');
     expect(phoneExt?.isProjected).toBe(true);
-    expect(legacyEmpNo?.displayStatus).toBe('out_of_sync');
-    expect(archiveLog?.data.displayStatus).toBe('out_of_sync');
-    expect(archiveLog?.data.columns.every((column) => column.displayStatus === 'out_of_sync')).toBe(
-      true,
-    );
+    expect(legacyEmpNo?.displayStatus).toBe('deleted_intent');
+    expect(legacyEmpNo?.compareKind).toBe('physical_missing');
+    expect(archiveLog?.data.displayStatus).toBe('deleted_intent');
+    expect(archiveLog?.data.compareKind).toBe('physical_missing');
+    expect(
+      archiveLog?.data.columns.every((column) => column.displayStatus === 'deleted_intent'),
+    ).toBe(true);
   });
 
   it('keeps display-only status fields out of the source document', () => {

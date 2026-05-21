@@ -5,6 +5,44 @@ import { TableManager } from './TableManager';
 import type { DisplayTableNode, TableNode } from '../types';
 
 describe('TableManager', () => {
+  function inferCompareKind(item: {
+    schemaStatus?: string;
+    displayStatus?: string;
+    physicalDriftStatus?: string;
+  }) {
+    if (item.physicalDriftStatus === 'metadata_missing_in_physical') {
+      return 'physical_missing';
+    }
+    if (item.displayStatus === 'deleted_intent') {
+      return 'delete_intent';
+    }
+    if (item.displayStatus === 'local_only') {
+      return 'draft_only';
+    }
+    if (item.schemaStatus === 'synced' || item.schemaStatus === 'different') {
+      return item.schemaStatus;
+    }
+    if (item.schemaStatus === 'physical_only') {
+      return 'physical_only';
+    }
+    return 'metadata_only';
+  }
+
+  function withCompareKinds(displayNode: DisplayTableNode): DisplayTableNode {
+    const data = displayNode.data as any;
+    return {
+      ...displayNode,
+      data: {
+        ...data,
+        compareKind: data.compareKind ?? inferCompareKind(data),
+        columns: data.columns.map((column: any) => ({
+          ...column,
+          compareKind: column.compareKind ?? inferCompareKind(column),
+        })),
+      },
+    };
+  }
+
   it('adds columns from the persisted node only and ignores projected display rows', () => {
     const documentNode: TableNode = {
       id: 'table-1',
@@ -49,7 +87,7 @@ describe('TableManager', () => {
     render(
       <TableManager
         documentNode={documentNode}
-        displayNode={displayNode}
+        displayNode={withCompareKinds(displayNode)}
         onClose={() => {}}
         onUpdateColumns={onUpdateColumns}
         onUpdateTableName={() => {}}
@@ -99,7 +137,7 @@ describe('TableManager', () => {
     const { container } = render(
       <TableManager
         documentNode={null}
-        displayNode={displayNode}
+        displayNode={withCompareKinds(displayNode)}
         readOnly
         onClose={() => {}}
         onUpdateColumns={onUpdateColumns}
@@ -140,7 +178,7 @@ describe('TableManager', () => {
     render(
       <TableManager
         documentNode={null}
-        displayNode={displayNode}
+        displayNode={withCompareKinds(displayNode)}
         showMetadataSyncAction
         onClose={() => {}}
         onUpdateColumns={() => {}}
@@ -195,7 +233,7 @@ describe('TableManager', () => {
     render(
       <TableManager
         documentNode={documentNode}
-        displayNode={displayNode}
+        displayNode={withCompareKinds(displayNode)}
         tableDataMode="remote"
         tableDataResult={{
           rows: [

@@ -21,10 +21,46 @@ beforeAll(() => {
 });
 
 describe('TableNode', () => {
+  function inferCompareKind(item: {
+    schemaStatus?: string;
+    displayStatus?: string;
+    physicalDriftStatus?: string;
+  }) {
+    if (item.physicalDriftStatus === 'metadata_missing_in_physical') {
+      return 'physical_missing';
+    }
+    if (item.displayStatus === 'deleted_intent') {
+      return 'delete_intent';
+    }
+    if (item.displayStatus === 'local_only') {
+      return 'draft_only';
+    }
+    if (item.schemaStatus === 'synced' || item.schemaStatus === 'different') {
+      return item.schemaStatus;
+    }
+    if (item.schemaStatus === 'physical_only') {
+      return 'physical_only';
+    }
+    return 'metadata_only';
+  }
+
   function renderTableNode(nodeProps: Parameters<typeof TableNode>[0]) {
+    const data = nodeProps.data as any;
+    const props = {
+      ...nodeProps,
+      data: {
+        ...data,
+        compareKind: data.compareKind ?? inferCompareKind(data),
+        columns: data.columns.map((column: any) => ({
+          ...column,
+          compareKind: column.compareKind ?? inferCompareKind(column),
+        })),
+      },
+    } as Parameters<typeof TableNode>[0];
+
     return render(
       <ReactFlowProvider>
-        <TableNode {...nodeProps} />
+        <TableNode {...props} />
       </ReactFlowProvider>,
     );
   }
