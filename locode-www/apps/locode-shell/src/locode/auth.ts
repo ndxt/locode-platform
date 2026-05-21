@@ -4,7 +4,9 @@ import {
   LocodeApiClient,
   clearLocodeAuthCache,
   clearLocodeBootstrapAuth,
+  getLocodeCache,
   setAccessToken,
+  setLocodeCache,
   setLocodeBootstrapAuth,
 } from './client';
 
@@ -26,6 +28,7 @@ export interface LocodeSessionInfo {
   topUnit?: string;
   tenantName?: string;
   applicationId?: string;
+  loginSource?: string;
   loginType?: string;
   raw: Record<string, unknown>;
 }
@@ -223,12 +226,14 @@ function normalizeLoginInfo(payload: unknown): LocodeSessionInfo {
   const topUnit = firstString(raw, ['topUnit']);
   const tenantName = firstString(raw, ['tenantName', 'topUnitName', 'unitName']);
   const applicationId = firstString(raw, ['applicationId']);
+  const loginSource = firstString(raw, ['loginSource']);
   const loginType = firstString(raw, ['loginType']);
   return {
     ...(accessToken ? { accessToken } : {}),
     ...(topUnit ? { topUnit } : {}),
     ...(tenantName ? { tenantName } : {}),
     ...(applicationId ? { applicationId } : {}),
+    ...(loginSource ? { loginSource } : {}),
     ...(loginType ? { loginType } : {}),
     raw,
   };
@@ -249,6 +254,72 @@ function mergeLoginInfoWithBootstrap(
       ...(fallbackTopUnit ? { topUnit: fallbackTopUnit } : {}),
       ...(fallbackApplicationId ? { applicationId: fallbackApplicationId } : {}),
     },
+  };
+}
+
+function persistAuthenticatedSession(user: LocodeSessionUser, loginInfo: LocodeSessionInfo): void {
+  setLocodeCache({
+    ...(loginInfo.accessToken ? { accessToken: loginInfo.accessToken } : {}),
+    user,
+    loginInfo,
+  });
+}
+
+function isUnauthorizedError(error: unknown): boolean {
+  return isRecord(error) && (error.status === 401 || error.status === 302);
+}
+
+function getNestedRecord(record: Record<string, unknown>, key: string): Record<string, unknown> {
+  const value = record[key];
+  return isRecord(value) ? value : {};
+}
+
+function buildAutoLoginBody(
+  context: LocodeShellContext | null,
+): Record<string, string> | undefined {
+  const cache = getLocodeCache();
+  const cachedUser = getNestedRecord(cache, 'user');
+  const cachedUserRaw = getNestedRecord(cachedUser, 'raw');
+  const cachedLoginInfo = getNestedRecord(cache, 'loginInfo');
+  const cachedLoginInfoRaw = getNestedRecord(cachedLoginInfo, 'raw');
+  const cachedBootstrapAuth = getNestedRecord(cache, 'bootstrapAuth');
+
+  const accessToken =
+    firstString(cache, ['accessToken']) ||
+    firstString(cachedLoginInfo, ['accessToken']) ||
+    firstString(cachedLoginInfoRaw, ['accessToken']);
+  const userCode =
+    firstString(cachedUser, ['userCode']) ||
+    firstString(cachedUserRaw, ['userCode', 'loginName', 'username']);
+  const username =
+    firstString(cachedUser, ['loginName', 'username', 'userCode']) ||
+    firstString(cachedUserRaw, ['loginName', 'username', 'emailId', 'phoneNumber', 'userCode']);
+
+  if (!accessToken || !userCode || !username) {
+    return undefined;
+  }
+
+  const loginSource =
+    firstString(cachedLoginInfo, ['loginSource']) ||
+    firstString(cachedLoginInfoRaw, ['loginSource']);
+  const topUnit =
+    firstString(cachedLoginInfo, ['topUnit']) ||
+    firstString(cachedLoginInfoRaw, ['topUnit']) ||
+    firstString(cachedBootstrapAuth, ['topUnit']) ||
+    context?.bootstrapTopUnit;
+  const applicationId =
+    firstString(cachedLoginInfo, ['applicationId']) ||
+    firstString(cachedLoginInfoRaw, ['applicationId']) ||
+    firstString(cachedBootstrapAuth, ['applicationId']) ||
+    context?.applicationId;
+
+  return {
+    userCode,
+    username,
+    accessToken,
+    ...(loginSource ? { loginSource } : {}),
+    ...(topUnit ? { topUnit } : {}),
+    ...(applicationId ? { applicationId } : {}),
   };
 }
 
@@ -330,26 +401,52 @@ export function useLocodeAuth(
       ...(previous.loginInfo ? { loginInfo: previous.loginInfo } : {}),
     }));
     try {
-      const userResponse = await client.request('/sys/auth/currentUser');
-      const loginInfoResponse = await client.request('/sys/auth/loginInfo');
-      if (refreshTicketRef.current !== ticket) {
-        return false;
+      const loadCurrentUser = async () =>
+        await client.request('/sys/auth/currentUser', {
+          unauthorizedMode: 'throw',
+        });
+      const loadSession = async (userResponse: unknown) => {
+        const loginInfoResponse = await client.request('/sys/auth/loginInfo');
+        if (refreshTicketRef.current !== ticket) {
+          return false;
+        }
+        const nextUser = normalizeUser(userResponse);
+        const nextLoginInfo = mergeLoginInfoWithBootstrap(
+          normalizeLoginInfo(loginInfoResponse),
+          context,
+        );
+        if (nextLoginInfo.accessToken) {
+          setAccessToken(nextLoginInfo.accessToken);
+        }
+        persistAuthenticatedSession(nextUser, nextLoginInfo);
+        clearLocodeBootstrapAuth();
+        setState({
+          status: 'authenticated',
+          user: nextUser,
+          loginInfo: nextLoginInfo,
+        });
+        return true;
+      };
+
+      let userResponse: unknown;
+      try {
+        userResponse = await loadCurrentUser();
+      } catch (error) {
+        if (!isUnauthorizedError(error)) {
+          throw error;
+        }
+        const autoLoginBody = buildAutoLoginBody(context);
+        if (!autoLoginBody) {
+          throw error;
+        }
+        await client.request('/sys/auth/autoLogin', {
+          method: 'POST',
+          body: autoLoginBody,
+          unauthorizedMode: 'throw',
+        });
+        userResponse = await loadCurrentUser();
       }
-      const nextUser = normalizeUser(userResponse);
-      const nextLoginInfo = mergeLoginInfoWithBootstrap(
-        normalizeLoginInfo(loginInfoResponse),
-        context,
-      );
-      if (nextLoginInfo.accessToken) {
-        setAccessToken(nextLoginInfo.accessToken);
-      }
-      clearLocodeBootstrapAuth();
-      setState({
-        status: 'authenticated',
-        user: nextUser,
-        loginInfo: nextLoginInfo,
-      });
-      return true;
+      return await loadSession(userResponse);
     } catch {
       if (refreshTicketRef.current === ticket) {
         markUnauthenticated();

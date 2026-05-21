@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useLocodeAuth, type LocodeAuthState } from './auth';
+import { getAccessToken, getLocodeCache, setLocodeCache } from './client';
 
 let latestAuth:
   | (ReturnType<typeof useLocodeAuth> & {
@@ -95,6 +96,224 @@ describe('useLocodeAuth', () => {
     await waitForAssertion(() => {
       expect(host.auth.state.status).toBe('unauthenticated');
     });
+    expect(
+      fetchMock.mock.calls.some((call) => String(call[0]).includes('/sys/auth/loginInfo')),
+    ).toBe(false);
+    expect(
+      fetchMock.mock.calls.some((call) => String(call[0]).includes('/sys/auth/autoLogin')),
+    ).toBe(false);
+
+    await host.unmount();
+  });
+
+  it('persists user, loginInfo, and the loginInfo accessToken after refresh', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/sys/auth/currentUser')) {
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: { userCode: 'u1', loginName: 'zhang', userName: '张三' },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/sys/auth/loginInfo')) {
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: {
+              accessToken: 'token-new',
+              loginSource: 'Win_Chrome',
+              topUnit: 'Tudalei',
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const host = await renderAuth();
+
+    await waitForAssertion(() => {
+      expect(host.auth.state.status).toBe('authenticated');
+    });
+    expect(getAccessToken()).toBe('token-new');
+    expect(getLocodeCache().user).toMatchObject({ userCode: 'u1', loginName: 'zhang' });
+    expect(getLocodeCache().loginInfo).toMatchObject({
+      accessToken: 'token-new',
+      loginSource: 'Win_Chrome',
+      topUnit: 'Tudalei',
+    });
+
+    await host.unmount();
+  });
+
+  it('does not autoLogin when loginInfo fails after currentUser succeeds', async () => {
+    setLocodeCache({
+      accessToken: 'token-old',
+      user: {
+        userCode: 'u1',
+        loginName: 'zhang',
+        raw: { userCode: 'u1', loginName: 'zhang' },
+      },
+      loginInfo: {
+        accessToken: 'token-old',
+        raw: { accessToken: 'token-old' },
+      },
+    });
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/sys/auth/currentUser')) {
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: { userCode: 'u1', loginName: 'zhang', userName: '张三' },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/sys/auth/loginInfo')) {
+        return new Response(JSON.stringify({ code: 302, message: '未登录' }), { status: 200 });
+      }
+      if (url.includes('/sys/ldap/listCanLogin')) {
+        return new Response(JSON.stringify({ code: 0, data: [] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const host = await renderAuth();
+
+    await waitForAssertion(() => {
+      expect(host.auth.state.status).toBe('unauthenticated');
+    });
+    expect(
+      fetchMock.mock.calls.some((call) => String(call[0]).includes('/sys/auth/autoLogin')),
+    ).toBe(false);
+
+    await host.unmount();
+  });
+
+  it('auto logs in after currentUser returns 401 and saves the refreshed accessToken', async () => {
+    setLocodeCache({
+      accessToken: 'token-old',
+      user: {
+        userCode: 'u1',
+        loginName: 'zhang',
+        raw: { userCode: 'u1', loginName: 'zhang' },
+      },
+      loginInfo: {
+        accessToken: 'token-old',
+        loginSource: 'Win_Chrome',
+        topUnit: 'Tudalei',
+        applicationId: 'app-1',
+        raw: {
+          accessToken: 'token-old',
+          loginSource: 'Win_Chrome',
+          topUnit: 'Tudalei',
+          applicationId: 'app-1',
+        },
+      },
+    });
+    let currentUserCalls = 0;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/sys/auth/currentUser')) {
+        currentUserCalls += 1;
+        if (currentUserCalls === 1) {
+          return new Response(JSON.stringify({ code: 401, message: '未登录' }), { status: 401 });
+        }
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: { userCode: 'u1', loginName: 'zhang', userName: '张三' },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/sys/auth/autoLogin')) {
+        const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+        expect(body).toMatchObject({
+          userCode: 'u1',
+          username: 'zhang',
+          accessToken: 'token-old',
+          loginSource: 'Win_Chrome',
+          topUnit: 'Tudalei',
+          applicationId: 'app-1',
+        });
+        return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 });
+      }
+      if (url.includes('/sys/auth/loginInfo')) {
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: {
+              accessToken: 'token-new',
+              loginSource: 'Win_Chrome',
+              topUnit: 'Tudalei',
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const host = await renderAuth();
+
+    await waitForAssertion(() => {
+      expect(host.auth.state.status).toBe('authenticated');
+    });
+    expect(currentUserCalls).toBe(2);
+    expect(getAccessToken()).toBe('token-new');
+    expect(
+      fetchMock.mock.calls.some((call) => String(call[0]).includes('/sys/auth/autoLogin')),
+    ).toBe(true);
+
+    await host.unmount();
+  });
+
+  it('falls back to unauthenticated when autoLogin fails', async () => {
+    setLocodeCache({
+      accessToken: 'token-old',
+      user: {
+        userCode: 'u1',
+        loginName: 'zhang',
+        raw: { userCode: 'u1', loginName: 'zhang' },
+      },
+      loginInfo: {
+        accessToken: 'token-old',
+        loginSource: 'Win_Chrome',
+        raw: { accessToken: 'token-old', loginSource: 'Win_Chrome' },
+      },
+    });
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/sys/auth/currentUser')) {
+        return new Response(JSON.stringify({ code: 401, message: '未登录' }), { status: 401 });
+      }
+      if (url.includes('/sys/auth/autoLogin')) {
+        return new Response(JSON.stringify({ code: 101, message: '自动登录失败' }), {
+          status: 200,
+        });
+      }
+      if (url.includes('/sys/ldap/listCanLogin')) {
+        return new Response(JSON.stringify({ code: 0, data: [] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const host = await renderAuth();
+
+    await waitForAssertion(() => {
+      expect(host.auth.state.status).toBe('unauthenticated');
+    });
+    expect(getAccessToken()).toBeUndefined();
     expect(
       fetchMock.mock.calls.some((call) => String(call[0]).includes('/sys/auth/loginInfo')),
     ).toBe(false);
