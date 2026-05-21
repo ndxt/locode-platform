@@ -87,7 +87,7 @@ import type { InspectorProps } from './Inspector';
 import type { ToolbarMenuItem } from './ToolbarMenus';
 import { resolveActivityBarItems } from './activitybar-items';
 import type { CanvasDropTarget, CanvasSurfaceHandle, CanvasToolMode } from '../canvas/types';
-import { createBuiltinSidebarTabs } from './sidebar-tabs';
+import { createBuiltinSidebarTabs, type SidebarTabContribution } from './sidebar-tabs';
 import { PanelSidecarProvider, type PanelSidecarResizeState } from './PanelSidecar';
 import type { ProjectDropdownItem } from './TitleBar';
 import { NewProjectWizard, type ProjectCategory } from './NewProjectWizard';
@@ -488,6 +488,10 @@ interface StoredWorkbenchPreferences {
   locale?: SupportedLocale;
 }
 
+type FileContextSidebarTabContribution = SidebarTabContribution & {
+  defaultActive?: boolean;
+};
+
 export function AppShell({
   children,
   workspaceId,
@@ -645,6 +649,7 @@ export function AppShell({
   const [activeActivityItemId, setActiveActivityItemId] = React.useState('');
   const [activeAuxiliaryPanelId, setActiveAuxiliaryPanelId] = React.useState<string | undefined>();
   const quickInsertFollowupIdRef = React.useRef(0);
+  const appliedDefaultFileContextKeyRef = React.useRef('');
 
   const [isMaximized, setIsMaximized] = React.useState(false);
   const recentCommandIdsRef = React.useRef<string[]>([]);
@@ -1002,7 +1007,7 @@ export function AppShell({
     isTabWorkspace,
     pluginContributes.canvasRenderers,
   ]);
-  const fileContextTabs = React.useMemo(() => {
+  const fileContextTabs = React.useMemo<FileContextSidebarTabContribution[]>(() => {
     const fileType = activeFileTab?.fileType;
     // Show file context panels for page files and for files that have a canvas renderer
     if (!fileType) {
@@ -1022,8 +1027,10 @@ export function AppShell({
         id: panel.id,
         label: panel.label,
         ...(panel.order !== undefined ? { order: panel.order } : {}),
+        ...(panel.allowOverflow !== undefined ? { allowOverflow: panel.allowOverflow } : {}),
         ...(panel.disabled !== undefined ? { disabled: panel.disabled } : {}),
         ...(panel.disabledReason !== undefined ? { disabledReason: panel.disabledReason } : {}),
+        ...(panel.defaultActive !== undefined ? { defaultActive: panel.defaultActive } : {}),
         ...(panel.badgeCount
           ? {
               badgeCount: (context: Parameters<NonNullable<typeof panel.badgeCount>>[0]) =>
@@ -1058,6 +1065,49 @@ export function AppShell({
     activeCanvasRenderer,
     fileContextLegacyTabs,
     pluginContributes.fileContextPanels,
+  ]);
+  const defaultFileContextTab = React.useMemo(
+    () => fileContextTabs.find((tab) => tab.defaultActive),
+    [fileContextTabs],
+  );
+  const defaultFileContextKey =
+    activeFileTab && defaultFileContextTab
+      ? `${activeFileTab.fileId}:${defaultFileContextTab.id}`
+      : '';
+  React.useEffect(() => {
+    if (fileContextTabs.length === 0) {
+      appliedDefaultFileContextKeyRef.current = '';
+      return;
+    }
+
+    const activeTabExists = fileContextTabs.some((tab) => tab.id === activeFileContextTabId);
+    const nextActiveTab = activeTabExists
+      ? defaultFileContextTab
+      : defaultFileContextTab ?? fileContextTabs[0];
+    if (!nextActiveTab) {
+      return;
+    }
+
+    if (!activeTabExists) {
+      setActiveFileContextTabId(nextActiveTab.id);
+    }
+
+    if (
+      layoutHydrated &&
+      nextActiveTab.defaultActive &&
+      defaultFileContextKey &&
+      appliedDefaultFileContextKeyRef.current !== defaultFileContextKey
+    ) {
+      appliedDefaultFileContextKeyRef.current = defaultFileContextKey;
+      setActiveFileContextTabId(nextActiveTab.id);
+      setShowFileContextPanel(true);
+    }
+  }, [
+    activeFileContextTabId,
+    defaultFileContextKey,
+    defaultFileContextTab,
+    fileContextTabs,
+    layoutHydrated,
   ]);
   const activePrimaryPanel = React.useMemo(
     () =>

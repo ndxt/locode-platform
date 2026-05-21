@@ -1,11 +1,12 @@
 ﻿import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { FileText, Rocket } from 'lucide-react';
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
 import type { TabState } from '@shenbi/editor-core';
 import { AppShell as RawAppShell } from './AppShell';
 import { resolveSidebarTabs } from './sidebar-tabs';
+import type { WorkspacePersistenceAdapter } from '../persistence/workspace-persistence';
 
 type AppShellProps = Omit<React.ComponentProps<typeof RawAppShell>, 'workspaceId'> & {
   workspaceId?: string;
@@ -164,6 +165,140 @@ describe('AppShell primary panels', () => {
 
     expect(screen.getByText('Flow Canvas')).toBeInTheDocument();
     expect(screen.queryByText('Flow Components Panel')).toBeNull();
+  });
+
+  it('opens a default active non-page file context panel when the cached tab is stale', async () => {
+    const adapter: WorkspacePersistenceAdapter = {
+      getJSON: vi.fn().mockImplementation(async (_workspaceId, namespace) => {
+        if (namespace === 'layout') {
+          return {
+            showFileContextPanel: false,
+            activeFileContextTabId: 'components',
+          };
+        }
+        return {
+          theme: 'light',
+          locale: 'en-US',
+        };
+      }),
+      setJSON: vi.fn().mockResolvedValue(undefined),
+      remove: vi.fn().mockResolvedValue(undefined),
+    };
+
+    render(
+      <AppShell
+        persistenceAdapter={adapter}
+        plugins={[
+          defineEditorPlugin({
+            id: 'plugin.database-context-default-test',
+            name: 'Database Context Default Test',
+            contributes: {
+              canvasRenderers: [
+                {
+                  id: 'db-canvas-test',
+                  fileTypes: ['db'],
+                  render: () => <div>Database Canvas</div>,
+                },
+              ],
+              fileContextPanels: [
+                {
+                  id: 'database.groups.test',
+                  label: '分组',
+                  fileTypes: ['db'],
+                  defaultActive: true,
+                  render: () => <div>Database Groups Panel</div>,
+                },
+              ],
+            },
+          }),
+        ]}
+        tabs={[createTab('db')]}
+        activeTabId="db-1"
+      >
+        <div>Canvas</div>
+      </AppShell>,
+    );
+
+    await waitFor(() => {
+      expect(adapter.setJSON).toHaveBeenCalledWith(
+        'primary-panel-workspace',
+        'layout',
+        'workbench',
+        expect.objectContaining({
+          showFileContextPanel: true,
+          activeFileContextTabId: 'database.groups.test',
+        }),
+      );
+    });
+    expect(screen.getByText('Database Canvas')).toBeInTheDocument();
+    expect(screen.getByText('Database Groups Panel')).toBeInTheDocument();
+  });
+
+  it('opens a hidden default active non-page file context panel from cached layout', async () => {
+    const adapter: WorkspacePersistenceAdapter = {
+      getJSON: vi.fn().mockImplementation(async (_workspaceId, namespace) => {
+        if (namespace === 'layout') {
+          return {
+            showFileContextPanel: false,
+            activeFileContextTabId: 'database.groups.test',
+          };
+        }
+        return {
+          theme: 'light',
+          locale: 'en-US',
+        };
+      }),
+      setJSON: vi.fn().mockResolvedValue(undefined),
+      remove: vi.fn().mockResolvedValue(undefined),
+    };
+
+    render(
+      <AppShell
+        persistenceAdapter={adapter}
+        plugins={[
+          defineEditorPlugin({
+            id: 'plugin.database-context-hidden-default-test',
+            name: 'Database Context Hidden Default Test',
+            contributes: {
+              canvasRenderers: [
+                {
+                  id: 'db-canvas-hidden-default-test',
+                  fileTypes: ['db'],
+                  render: () => <div>Hidden Default Database Canvas</div>,
+                },
+              ],
+              fileContextPanels: [
+                {
+                  id: 'database.groups.test',
+                  label: '分组',
+                  fileTypes: ['db'],
+                  defaultActive: true,
+                  render: () => <div>Hidden Default Database Groups Panel</div>,
+                },
+              ],
+            },
+          }),
+        ]}
+        tabs={[createTab('db')]}
+        activeTabId="db-1"
+      >
+        <div>Canvas</div>
+      </AppShell>,
+    );
+
+    await waitFor(() => {
+      expect(adapter.setJSON).toHaveBeenCalledWith(
+        'primary-panel-workspace',
+        'layout',
+        'workbench',
+        expect.objectContaining({
+          showFileContextPanel: true,
+          activeFileContextTabId: 'database.groups.test',
+        }),
+      );
+    });
+    expect(screen.getByText('Hidden Default Database Canvas')).toBeInTheDocument();
+    expect(screen.getByText('Hidden Default Database Groups Panel')).toBeInTheDocument();
   });
 
   it('adapts legacy sidebarTabs into the page file context panel', () => {
