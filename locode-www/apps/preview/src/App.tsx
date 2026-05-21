@@ -111,6 +111,7 @@ import {
   listLocodeDatabaseResourceList,
   listLocodeReferenceableDatabaseResources,
   openLocodeDatabaseResourceDraft,
+  persistLocodeDatabaseResourceTableDesign,
   persistLocodeDatabaseSchemaProjectionPositions,
   readLocodeDatabaseTableData,
   readCachedLocodeDatabaseSchemaBundle,
@@ -347,6 +348,10 @@ function PreviewShellAppContent({
     undo: () => void;
     redo: () => void;
   } | null>(null);
+  const locodeDatabasePersistenceRef = useRef<{
+    api?: LocodeDatabaseResourceApi | undefined;
+    context?: LocodeDatabaseCommandContext | undefined;
+  }>({});
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { confirm: dialogConfirm, prompt: dialogPrompt, DialogPortal } = useDialog();
 
@@ -544,7 +549,18 @@ function PreviewShellAppContent({
           canRedo: undoRedoState.canRedo,
         },
         actions: {
-          save: () => fileEditor.commands.execute('tab.save').then(() => undefined),
+          save: async () => {
+            await fileEditor.commands.execute('tab.save');
+            if (activeDocumentTab.fileType !== 'db') {
+              return;
+            }
+            const { api, context } = locodeDatabasePersistenceRef.current;
+            if (api && context) {
+              await persistLocodeDatabaseResourceTableDesign(context, api, {
+                fileId: activeDocumentTab.fileId,
+              });
+            }
+          },
           undo: () => {
             activeRendererDispatchRef.current?.undo();
           },
@@ -582,6 +598,7 @@ function PreviewShellAppContent({
     activeDocumentTab,
     appMode,
     fileEditor.commands,
+    locodeDatabasePersistenceRef,
     pageDocumentProvider,
     pageDocumentState,
     rendererUndoRedoStateByFile,
@@ -859,6 +876,10 @@ function PreviewShellAppContent({
         : undefined,
     [locodeDatabaseHost],
   );
+  locodeDatabasePersistenceRef.current = {
+    api: locodeDatabaseApi,
+    context: locodeDatabaseCommandContext,
+  };
   const locodeDatabaseCommandHandlers = useMemo<
     Record<string, (payload?: unknown) => unknown | Promise<unknown>>
   >(
@@ -948,6 +969,12 @@ function PreviewShellAppContent({
                 locodeDatabaseCommandContext,
                 locodeDatabaseApi,
                 (payload ?? {}) as DatabaseSchemaProjectionPositionPersistInput,
+              ),
+            'locode.database.persistTableDesign': (payload) =>
+              persistLocodeDatabaseResourceTableDesign(
+                locodeDatabaseCommandContext,
+                locodeDatabaseApi,
+                (payload ?? {}) as DatabaseSchemaBundleReadInput,
               ),
             'locode.database.readTableData': (payload) =>
               readLocodeDatabaseTableData(

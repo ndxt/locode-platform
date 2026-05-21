@@ -17,6 +17,7 @@ import {
   listLocodeDatabaseResourceList,
   listLocodeReferenceableDatabaseResources,
   openLocodeDatabaseResourceDraft,
+  persistLocodeDatabaseResourceTableDesign,
   persistLocodeDatabaseSchemaProjectionPositions,
   readCachedLocodeDatabaseSchemaBundle,
   syncLocodeDatabaseMetadataTables,
@@ -201,13 +202,54 @@ function createSchemaBundle(
 function createModuleTableDesignSnapshot(
   resource: { serviceId: string; serviceName: string },
   schemaBundle: DatabaseSchemaBundle,
+  options?: {
+    metadataRelations?: Array<{
+      id: string;
+      source: string;
+      target: string;
+      relationType?: '1:1' | '1:N' | 'N:1' | 'N:N';
+    }>;
+    metadataGroups?: Array<{ id: string; name: string; order: number }>;
+  },
 ) {
+  const createGraph = (
+    snapshot: DatabaseSchemaBundle['physical'] | DatabaseSchemaBundle['metadata'],
+    options?: {
+      relations?: Array<{
+        id: string;
+        source: string;
+        target: string;
+        relationType?: '1:1' | '1:N' | 'N:1' | 'N:N';
+      }>;
+      groups?: Array<{ id: string; name: string; order: number }>;
+    },
+  ) => ({
+    id: snapshot.id,
+    name: snapshot.name,
+    ...(snapshot.databaseType ? { databaseType: snapshot.databaseType } : {}),
+    tableIds: snapshot.tables.map((table) => table.id),
+    tables: snapshot.tables.map((table) => ({
+      id: table.id,
+      tableName: table.tableName,
+      position: { ...table.position },
+      ...('groupId' in table && table.groupId ? { groupId: table.groupId } : {}),
+    })),
+    relations: options?.relations ?? [],
+    groups: options?.groups ?? [],
+  });
+
   return {
     resourceId: resource.serviceId,
     resourceName: resource.serviceName,
     scannedAt: schemaBundle.scannedAt,
     physical: schemaBundle.physical,
     metadata: schemaBundle.metadata,
+    physicalGraph: createGraph(schemaBundle.physical),
+    metadataGraph: createGraph(schemaBundle.metadata, {
+      ...(options?.metadataRelations ? { relations: options.metadataRelations } : {}),
+      ...(options?.metadataGroups ? { groups: options.metadataGroups } : {}),
+    }),
+    format: 'split' as const,
     raw: {},
   };
 }
@@ -549,6 +591,85 @@ describe('database resource host helpers', () => {
     expect(filesystem.files.get('file-3')?.content.type).toBe('database-er-meta-snapshot');
   });
 
+  it('restores groups and relations from split module tableDesign', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-module-graph-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'svc-module-graph-1',
+      serviceName: '模块图形库',
+      dbtype: 'postgresql' as const,
+    };
+    const schemaBundle = createSchemaBundle(resource, {
+      metadataTables: [
+        {
+          id: 'metadata-users',
+          tableName: 'USERS',
+          groupId: 'group-core',
+          position: { x: 80, y: 120 },
+          columns: [{ name: 'ID', type: 'BIGINT' }],
+        },
+        {
+          id: 'metadata-orders',
+          tableName: 'ORDERS',
+          groupId: 'group-core',
+          position: { x: 360, y: 120 },
+          columns: [{ name: 'ID', type: 'BIGINT' }],
+        },
+      ],
+    });
+    const api = createApi({
+      readResourceTableDesign: vi.fn(async () =>
+        createModuleTableDesignSnapshot(resource, schemaBundle, {
+          metadataGroups: [{ id: 'group-core', name: '核心表', order: 1 }],
+          metadataRelations: [
+            {
+              id: 'relation-users-orders',
+              source: 'metadata-users',
+              target: 'metadata-orders',
+              relationType: '1:N',
+            },
+          ],
+        }),
+      ),
+      writeResourceTableDesign: vi.fn(async () => undefined),
+    });
+
+    const opened = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+
+    expect(opened?.document.groups).toEqual([{ id: 'group-core', name: '核心表', order: 1 }]);
+    expect(opened?.document.nodes.map((node) => node.id)).toEqual([
+      'metadata-users',
+      'metadata-orders',
+    ]);
+    expect(opened?.document.nodes.map((node) => node.data.groupId)).toEqual([
+      'group-core',
+      'group-core',
+    ]);
+    expect(opened?.document.edges).toEqual([
+      expect.objectContaining({
+        id: 'relation-users-orders',
+        source: 'metadata-users',
+        target: 'metadata-orders',
+        data: { relationType: '1:N' },
+      }),
+    ]);
+    expect(filesystem.files.get(opened!.fileId)?.content).toEqual(
+      expect.objectContaining({
+        edges: opened?.document.edges,
+        groups: opened?.document.groups,
+      }),
+    );
+  });
+
   it('runs a full scan and writes module tableDesign when the module has no value', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();
@@ -590,6 +711,7 @@ describe('database resource host helpers', () => {
       applicationId: 'app-module-empty-1',
       resource,
       schemaBundle,
+      document: expect.any(Object),
     });
     expect(filesystem.files.get('file-2')?.content.type).toBe('database-er-db-snapshot');
     expect(filesystem.files.get('file-3')?.content.type).toBe('database-er-meta-snapshot');
@@ -813,6 +935,7 @@ describe('database resource host helpers', () => {
       applicationId: 'app-diff-write-1',
       resource,
       schemaBundle,
+      document: expect.any(Object),
     });
   });
 
@@ -979,7 +1102,110 @@ describe('database resource host helpers', () => {
           tables: [expect.objectContaining({ position: { x: 300, y: 400 } })],
         }),
       }),
+      document: expect.any(Object),
     });
+  });
+
+  it('persists module tableDesign on explicit save using the current draft layout', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-save-position-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'svc-save-position-1',
+      serviceName: '保存位置',
+      dbtype: 'postgresql' as const,
+    };
+    const schemaBundle = createSchemaBundle(resource, {
+      metadataTables: [
+        {
+          id: 'metadata-users',
+          tableName: 'USERS',
+          position: { x: 80, y: 120 },
+          columns: [{ name: 'ID', type: 'BIGINT' }],
+        },
+      ],
+      physicalTables: [
+        {
+          id: 'physical-users',
+          tableName: 'USERS',
+          position: { x: 160, y: 240 },
+          columns: [{ name: 'ID', type: 'BIGINT' }],
+        },
+      ],
+    });
+    const api = createApi({
+      ensureResourceModule: vi.fn(async () => undefined),
+      readResourceTableDesign: vi.fn(async () => undefined),
+      writeResourceTableDesign: vi.fn(async () => undefined),
+      scanSchemaBundle: vi.fn(async () => schemaBundle),
+    });
+
+    const opened = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+    vi.mocked(api.scanSchemaBundle!).mockClear();
+    vi.mocked(api.writeResourceTableDesign!).mockClear();
+
+    const draftFile = filesystem.files.get(opened!.fileId)!;
+    const draftNodes = Array.isArray(draftFile.content.nodes) ? draftFile.content.nodes : [];
+    await filesystem.writeFile(opened!.fileId, {
+      ...draftFile.content,
+      nodes:
+        draftNodes.length > 0
+          ? draftNodes.map((node: any) =>
+              node.data.tableName === 'USERS'
+                ? {
+                    ...node,
+                    position: { x: 410, y: 420 },
+                  }
+                : node,
+            )
+          : [
+              {
+                id: 'metadata-users',
+                type: 'table',
+                position: { x: 410, y: 420 },
+                data: {
+                  tableName: 'USERS',
+                  columns: [{ name: 'ID', type: 'BIGINT' }],
+                },
+              },
+            ],
+    });
+
+    await persistLocodeDatabaseResourceTableDesign(context, api, {
+      fileId: opened!.fileId,
+    });
+
+    expect(api.scanSchemaBundle).not.toHaveBeenCalled();
+    expect(api.ensureResourceModule).toHaveBeenCalledWith({
+      applicationId: 'app-save-position-1',
+      topUnit: 'unit-1',
+      resource,
+    });
+    expect(api.writeResourceTableDesign).toHaveBeenCalledWith({
+      applicationId: 'app-save-position-1',
+      resource,
+      schemaBundle: expect.objectContaining({
+        metadata: expect.objectContaining({
+          tables: [expect.objectContaining({ position: { x: 410, y: 420 } })],
+        }),
+        physical: expect.objectContaining({
+          tables: [expect.objectContaining({ position: { x: 160, y: 240 } })],
+        }),
+      }),
+      document: expect.objectContaining({
+        nodes: [expect.objectContaining({ position: { x: 410, y: 420 } })],
+      }),
+    });
+    const metaSidecar = filesystem.files.get('file-3')?.content as any;
+    expect(metaSidecar.snapshot.tables[0].position).toEqual({ x: 410, y: 420 });
   });
 
   it('syncs metadata tables through the resolved draft binding', async () => {

@@ -29,6 +29,7 @@ import {
   type DatabaseERDocument,
   mapBackendDatabaseTypeToDatabaseType,
   normalizeDatabaseDocument,
+  syncDocumentWithSchemaBundle,
   type DatabaseResourceCreateInput,
   type DatabaseResourceDetail,
   type DatabaseResourceListItem,
@@ -44,6 +45,7 @@ import {
 import {
   bindExistingLocodeDatabaseResourceWorkflow,
   createAndBindLocodeDatabaseResourceWorkflow,
+  type LocodeDatabaseModuleTableDesignGraph,
   type LocodeDatabaseModuleTableDesignSnapshot,
   type LocodeDatabaseMetadataTableSchemaInput,
   type LocodeDatabaseMetadataTableOption,
@@ -529,6 +531,77 @@ function buildSchemaBundleFromModuleTableDesign(
   return schemaBundle;
 }
 
+function selectModuleTableDesignGraph(
+  tableDesign: LocodeDatabaseModuleTableDesignSnapshot,
+): LocodeDatabaseModuleTableDesignGraph {
+  return tableDesign.metadata.tables.length > 0
+    ? tableDesign.metadataGraph
+    : tableDesign.physicalGraph;
+}
+
+function buildDocumentFromModuleTableDesign(
+  document: DatabaseERDocument,
+  schemaBundle: DatabaseSchemaBundle,
+  tableDesign: LocodeDatabaseModuleTableDesignSnapshot,
+): DatabaseERDocument {
+  if (tableDesign.format !== 'split') {
+    return document;
+  }
+
+  const graph = selectModuleTableDesignGraph(tableDesign);
+  const syncedDocument = syncDocumentWithSchemaBundle(
+    {
+      ...document,
+      nodes: [],
+      edges: [],
+      groups: graph.groups.map((group) => ({ ...group })),
+    },
+    schemaBundle,
+  );
+  const layoutById = new Map(graph.tables.map((table) => [table.id, table]));
+  const layoutByName = new Map(
+    graph.tables.map((table) => [normalizeTableLookupName(table.tableName), table]),
+  );
+  const nodes = syncedDocument.nodes.map((node) => {
+    const layout =
+      layoutById.get(node.id) ?? layoutByName.get(normalizeTableLookupName(node.data.tableName));
+    const data = { ...node.data };
+    if (layout?.groupId) {
+      data.groupId = layout.groupId;
+    } else {
+      delete data.groupId;
+    }
+    return {
+      ...node,
+      ...(layout ? { position: { ...layout.position } } : {}),
+      data,
+    };
+  });
+  const validNodeIds = new Set(nodes.map((node) => node.id));
+  const edges = graph.relations.reduce<DatabaseERDocument['edges']>((result, relation, index) => {
+    if (!validNodeIds.has(relation.source) || !validNodeIds.has(relation.target)) {
+      return result;
+    }
+    result.push({
+      id: relation.id || `relation_${index + 1}`,
+      type: 'relation',
+      source: relation.source,
+      target: relation.target,
+      ...(relation.sourceHandle ? { sourceHandle: relation.sourceHandle } : {}),
+      ...(relation.targetHandle ? { targetHandle: relation.targetHandle } : {}),
+      ...(relation.relationType ? { data: { relationType: relation.relationType } } : {}),
+    });
+    return result;
+  }, []);
+
+  return {
+    ...syncedDocument,
+    nodes,
+    edges,
+    groups: graph.groups.map((group) => ({ ...group })),
+  };
+}
+
 function cacheSchemaBundle(resource: DatabaseResourceSummary, schemaBundle: DatabaseSchemaBundle) {
   authoritativeSchemaSuccessReads.set(resource.serviceId, cloneDatabaseSchemaBundle(schemaBundle));
   shallowSchemaSuccessReads.set(resource.serviceId, cloneDatabaseSchemaBundle(schemaBundle));
@@ -539,6 +612,13 @@ function normalizeTableLookupName(value: string): string {
   return value.trim().toUpperCase();
 }
 
+function isSamePosition(
+  first: { x: number; y: number } | undefined,
+  second: { x: number; y: number } | undefined,
+): boolean {
+  return Boolean(first && second && first.x === second.x && first.y === second.y);
+}
+
 function isValidProjectionPosition(value: unknown): value is { x: number; y: number } {
   return (
     isRecord(value) &&
@@ -547,6 +627,72 @@ function isValidProjectionPosition(value: unknown): value is { x: number; y: num
     typeof value.y === 'number' &&
     Number.isFinite(value.y)
   );
+}
+
+function applyDocumentLayoutToSchemaBundle(
+  schemaBundle: DatabaseSchemaBundle,
+  document: DatabaseERDocument,
+): DatabaseSchemaBundle {
+  const bundle = cloneDatabaseSchemaBundle(schemaBundle);
+  const documentNodeByTableName = new Map(
+    document.nodes.map((node) => [normalizeTableLookupName(node.data.tableName), node]),
+  );
+  const metadataTableNames = new Set(
+    bundle.metadata.tables.map((table) => normalizeTableLookupName(table.tableName)),
+  );
+
+  const metadata = {
+    ...bundle.metadata,
+    tables: bundle.metadata.tables.map((table) => {
+      const documentNode = documentNodeByTableName.get(normalizeTableLookupName(table.tableName));
+      if (!documentNode) {
+        return table;
+      }
+      const groupId = documentNode.data.groupId ?? table.groupId;
+      const hasGroupChange = groupId !== table.groupId;
+      if (!hasGroupChange && isSamePosition(table.position, documentNode.position)) {
+        return table;
+      }
+      const nextTable = {
+        ...table,
+        position: { ...documentNode.position },
+      };
+      if (groupId) {
+        return {
+          ...nextTable,
+          groupId,
+        };
+      }
+      const { groupId: _groupId, ...tableWithoutGroup } = nextTable;
+      return tableWithoutGroup;
+    }),
+  };
+
+  const physical = {
+    ...bundle.physical,
+    tables: bundle.physical.tables.map((table) => {
+      const tableName = normalizeTableLookupName(table.tableName);
+      if (metadataTableNames.has(tableName)) {
+        return table;
+      }
+      const documentNode = documentNodeByTableName.get(tableName);
+      if (!documentNode || isSamePosition(table.position, documentNode.position)) {
+        return table;
+      }
+      return {
+        ...table,
+        position: { ...documentNode.position },
+      };
+    }),
+  };
+
+  return createDatabaseSchemaBundle({
+    scannedAt: bundle.scannedAt,
+    draft: createDraftSnapshotFromDocument(document),
+    metadata,
+    physical,
+    physicalDrift: computePhysicalDrift(metadata, physical),
+  });
 }
 
 async function readSchemaBundleFromSidecars(
@@ -677,10 +823,12 @@ async function writeSchemaBundlePersistence(
   schemaBundle: DatabaseSchemaBundle,
 ): Promise<DatabaseSchemaBundle> {
   const applicationId = requireApplicationId(context);
+  const { document } = await ensureLocodeDatabaseResourceDraft(context, resource);
   await api.writeResourceTableDesign?.({
     applicationId,
     resource,
     schemaBundle,
+    document,
   });
   return await writeSchemaBundleSidecars(context, resource, schemaBundle);
 }
@@ -689,8 +837,8 @@ async function readSchemaBundleFromModuleTableDesign(
   context: LocodeDatabaseCommandContext,
   api: LocodeDatabaseResourceApi,
   resource: DatabaseResourceSummary,
-  document: DatabaseERDocument,
-): Promise<DatabaseSchemaBundle | undefined> {
+  draft: { fileId: string; document: DatabaseERDocument },
+): Promise<{ schemaBundle: DatabaseSchemaBundle; document: DatabaseERDocument } | undefined> {
   if (!context.applicationId || !api.readResourceTableDesign) {
     return undefined;
   }
@@ -706,8 +854,20 @@ async function readSchemaBundleFromModuleTableDesign(
   if (!tableDesign) {
     return undefined;
   }
-  const schemaBundle = buildSchemaBundleFromModuleTableDesign(resource, document, tableDesign);
-  return await writeSchemaBundleSidecars(context, resource, schemaBundle);
+  let document = draft.document;
+  let schemaBundle = buildSchemaBundleFromModuleTableDesign(resource, document, tableDesign);
+  if (tableDesign.format === 'split') {
+    document = buildDocumentFromModuleTableDesign(document, schemaBundle, tableDesign);
+    await requireFilesystem(context).writeFile(
+      draft.fileId,
+      document as unknown as Record<string, unknown>,
+    );
+    schemaBundle = buildSchemaBundleFromModuleTableDesign(resource, document, tableDesign);
+  }
+  return {
+    schemaBundle: await writeSchemaBundleSidecars(context, resource, schemaBundle),
+    document,
+  };
 }
 
 function getScanErrorMessage(error: unknown): string {
@@ -909,10 +1069,15 @@ async function finalizeDraftOpen(
     openTab?: boolean;
     schemaBundle?: DatabaseSchemaBundle;
     schemaBundleSource?: DatabaseResourceDraftOpenResult['schemaBundleSource'];
+    document?: DatabaseERDocument;
     scanError?: string;
   },
 ): Promise<DatabaseResourceDraftOpenResult> {
-  const { fileId, document } = await ensureLocodeDatabaseResourceDraft(context, resource);
+  const { fileId, document: storedDocument } = await ensureLocodeDatabaseResourceDraft(
+    context,
+    resource,
+  );
+  const document = options?.document ?? storedDocument;
   let schemaBundle = options?.schemaBundle;
   let schemaBundleSource = options?.schemaBundleSource;
 
@@ -1206,19 +1371,15 @@ export async function openLocodeDatabaseResourceDraft(
     return undefined;
   }
 
-  const { document } = await ensureLocodeDatabaseResourceDraft(context, resource);
+  const draft = await ensureLocodeDatabaseResourceDraft(context, resource);
   if (!input.refreshSchemaBundle && api.readResourceTableDesign) {
-    const moduleSchemaBundle = await readSchemaBundleFromModuleTableDesign(
-      context,
-      api,
-      resource,
-      document,
-    );
-    if (moduleSchemaBundle) {
+    const moduleResult = await readSchemaBundleFromModuleTableDesign(context, api, resource, draft);
+    if (moduleResult) {
       return await finalizeDraftOpen(context, resource, {
         ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
-        schemaBundle: moduleSchemaBundle,
+        schemaBundle: moduleResult.schemaBundle,
         schemaBundleSource: 'module',
+        document: moduleResult.document,
       });
     }
   } else if (!api.readResourceTableDesign) {
@@ -1432,17 +1593,46 @@ export async function readCachedLocodeDatabaseSchemaBundle(
     return cachedSchemaBundle;
   }
 
-  const { document } = await ensureLocodeDatabaseResourceDraft(context, resource);
-  const moduleSchemaBundle = await readSchemaBundleFromModuleTableDesign(
-    context,
-    api,
-    resource,
-    document,
-  );
-  if (moduleSchemaBundle) {
-    return moduleSchemaBundle;
+  const draft = await ensureLocodeDatabaseResourceDraft(context, resource);
+  const moduleResult = await readSchemaBundleFromModuleTableDesign(context, api, resource, draft);
+  if (moduleResult) {
+    return moduleResult.schemaBundle;
   }
-  return await readSchemaBundleFromSidecars(context, resource, document);
+  return await readSchemaBundleFromSidecars(context, resource, draft.document);
+}
+
+export async function persistLocodeDatabaseResourceTableDesign(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseSchemaBundleReadInput,
+): Promise<void> {
+  const resource = await resolveResourceForDraft(context, api, input);
+  if (!resource?.serviceId || !api.writeResourceTableDesign) {
+    return;
+  }
+
+  const applicationId = requireApplicationId(context);
+  const draft = await ensureLocodeDatabaseResourceDraft(context, resource);
+  const schemaBundle =
+    (await readSchemaBundleFromSidecars(context, resource, draft.document)) ??
+    readCachedSchemaBundle(resource);
+  if (!schemaBundle) {
+    return;
+  }
+
+  const nextSchemaBundle = applyDocumentLayoutToSchemaBundle(schemaBundle, draft.document);
+  const persistedSchemaBundle = await writeSchemaBundleSidecars(context, resource, nextSchemaBundle);
+  await api.ensureResourceModule?.({
+    applicationId,
+    ...(context.topUnit ? { topUnit: context.topUnit } : {}),
+    resource,
+  });
+  await api.writeResourceTableDesign({
+    applicationId,
+    resource,
+    schemaBundle: persistedSchemaBundle,
+    document: draft.document,
+  });
 }
 
 export async function persistLocodeDatabaseSchemaProjectionPositions(
@@ -1563,6 +1753,7 @@ export async function persistLocodeDatabaseSchemaProjectionPositions(
       applicationId,
       resource,
       schemaBundle,
+      document,
     });
   }
 }

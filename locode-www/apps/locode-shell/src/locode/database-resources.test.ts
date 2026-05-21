@@ -1377,8 +1377,10 @@ describe('database resources adapters', () => {
 
     expect(client.request).toHaveBeenCalledWith('/app/module/tableDesign/app-1_svc-1');
     expect(result?.resourceId).toBe('svc-1');
+    expect(result?.format).toBe('split');
     expect(result?.physical.tables[0]?.tableName).toBe('users');
     expect(result?.metadata.tables[0]?.id).toBe('meta-users');
+    expect(result?.physicalGraph.tables[0]?.position).toEqual({ x: 30, y: 40 });
   });
 
   it('writes module tableDesign JSON using the application-scoped resource module id', async () => {
@@ -1390,8 +1392,41 @@ describe('database resources adapters', () => {
     const schemaBundle = {
       scannedAt: '2026-05-21T07:00:00.000Z',
       draft: { id: 'svc-2', name: 'AI测试库', databaseType: 'mysql' as const, tables: [] },
-      metadata: { id: 'svc-2', name: 'AI测试库', databaseType: 'mysql' as const, tables: [] },
-      physical: { id: 'svc-2', name: 'AI测试库', databaseType: 'mysql' as const, tables: [] },
+      metadata: {
+        id: 'svc-2',
+        name: 'AI测试库',
+        databaseType: 'mysql' as const,
+        tables: [
+          {
+            id: 'meta-users',
+            tableName: 'users',
+            tableLabelName: '用户表',
+            groupId: 'group-core',
+            position: { x: 10, y: 20 },
+            columns: [{ name: 'id', type: 'BIGINT', isPrimaryKey: true }],
+          },
+          {
+            id: 'meta-orders',
+            tableName: 'orders',
+            position: { x: 360, y: 20 },
+            columns: [{ name: 'id', type: 'BIGINT', isPrimaryKey: true }],
+          },
+        ],
+      },
+      physical: {
+        id: 'svc-2',
+        name: 'AI测试库',
+        databaseType: 'mysql' as const,
+        tables: [
+          {
+            id: 'physical-users',
+            tableName: 'users',
+            tableType: 'T',
+            position: { x: 30, y: 40 },
+            columns: [{ name: 'id', type: 'BIGINT', fieldType: 'long' }],
+          },
+        ],
+      },
       physicalDrift: {
         tables: [],
         matchedCount: 0,
@@ -1404,11 +1439,41 @@ describe('database resources adapters', () => {
     const client = {
       request: vi.fn(async () => undefined),
     } as unknown as LocodeApiClient;
+    const document = {
+      id: 'svc-2',
+      name: 'AI测试库',
+      databaseType: 'mysql' as const,
+      nodes: [
+        {
+          id: 'node-users',
+          type: 'table' as const,
+          position: { x: 10, y: 20 },
+          data: { tableName: 'users', groupId: 'group-core', columns: [] },
+        },
+        {
+          id: 'node-orders',
+          type: 'table' as const,
+          position: { x: 360, y: 20 },
+          data: { tableName: 'orders', groupId: 'group-core', columns: [] },
+        },
+      ],
+      edges: [
+        {
+          id: 'relation-users-orders',
+          type: 'relation' as const,
+          source: 'node-users',
+          target: 'node-orders',
+          data: { relationType: '1:N' as const },
+        },
+      ],
+      groups: [{ id: 'group-core', name: '核心表', order: 1 }],
+    };
 
     await writeLocodeDatabaseResourceTableDesign(client, {
       applicationId: 'app-1',
       resource,
       schemaBundle,
+      document,
     });
 
     expect(client.request).toHaveBeenCalledWith('/app/module/tableDesign/app-1_svc-2', {
@@ -1417,10 +1482,103 @@ describe('database resources adapters', () => {
         type: 'database-er-module-table-design',
         version: 1,
         resourceId: 'svc-2',
-        db: expect.objectContaining({ type: 'database-er-db-snapshot' }),
-        meta: expect.objectContaining({ type: 'database-er-meta-snapshot' }),
+        db: expect.objectContaining({
+          tableIds: ['physical-users'],
+          tables: [
+            expect.objectContaining({
+              id: 'physical-users',
+              tableName: 'users',
+              position: { x: 30, y: 40 },
+              groupId: 'group-core',
+            }),
+          ],
+        }),
+        dbTables: [
+          expect.not.objectContaining({
+            position: expect.anything(),
+          }),
+        ],
+        meta: expect.objectContaining({
+          tableIds: ['meta-users', 'meta-orders'],
+          relations: [
+            expect.objectContaining({
+              source: 'meta-users',
+              target: 'meta-orders',
+              relationType: '1:N',
+            }),
+          ],
+          groups: [{ id: 'group-core', name: '核心表', order: 1 }],
+        }),
+        metaTables: [
+          expect.not.objectContaining({
+            position: expect.anything(),
+            groupId: expect.anything(),
+          }),
+          expect.not.objectContaining({
+            position: expect.anything(),
+            groupId: expect.anything(),
+          }),
+        ],
       }),
     });
+  });
+
+  it('reads legacy module tableDesign JSON with db/meta sidecars', async () => {
+    const resource = {
+      serviceId: 'svc-legacy',
+      serviceName: '旧结构库',
+      dbtype: 'mysql' as const,
+    };
+    const payload = {
+      type: 'database-er-module-table-design',
+      version: 1,
+      resourceId: 'svc-legacy',
+      resourceName: '旧结构库',
+      scannedAt: '2026-05-21T07:00:00.000Z',
+      db: {
+        type: 'database-er-db-snapshot',
+        version: 1,
+        resourceId: 'svc-legacy',
+        resourceName: '旧结构库',
+        scannedAt: '2026-05-21T07:00:00.000Z',
+        snapshot: {
+          id: 'svc-legacy',
+          name: '旧结构库',
+          tables: [
+            {
+              id: 'legacy-users',
+              tableName: 'users',
+              position: { x: 10, y: 20 },
+              columns: [{ name: 'id', type: 'BIGINT' }],
+            },
+          ],
+        },
+      },
+      meta: {
+        type: 'database-er-meta-snapshot',
+        version: 1,
+        resourceId: 'svc-legacy',
+        resourceName: '旧结构库',
+        scannedAt: '2026-05-21T07:00:00.000Z',
+        snapshot: {
+          id: 'svc-legacy',
+          name: '旧结构库',
+          tables: [],
+        },
+      },
+    };
+    const client = {
+      request: vi.fn(async () => payload),
+    } as unknown as LocodeApiClient;
+
+    const result = await readLocodeDatabaseResourceTableDesign(client, {
+      applicationId: 'app-1',
+      resource,
+    });
+
+    expect(result?.format).toBe('legacy');
+    expect(result?.physical.tables[0]?.id).toBe('legacy-users');
+    expect(result?.physicalGraph.tableIds).toEqual(['legacy-users']);
   });
 
   it('treats empty module tableDesign payloads as missing data', async () => {

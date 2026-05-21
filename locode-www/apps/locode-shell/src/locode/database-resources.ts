@@ -13,6 +13,8 @@ import {
   type DatabaseTableDataReadResult,
   normalizeDatabaseResourceSummary,
   type BackendDatabaseType,
+  type DatabaseERDocument,
+  type DatabaseGroup,
   type DatabaseResourceSummary,
   type DatabaseSchemaBundle,
   type DraftColumnSnapshot,
@@ -26,6 +28,7 @@ import {
   type PhysicalDatabaseSnapshot,
   type PhysicalDriftResult,
   type PhysicalTableSnapshot,
+  type RelationType,
 } from '@shenbi/editor-plugin-database-er';
 import type { ContextValueSchema, ContextValueSchemaKind } from '@shenbi/schema';
 import {
@@ -50,6 +53,36 @@ const MODULE_TABLE_DESIGN_VERSION = 1;
 const DB_SNAPSHOT_SIDECAR_TYPE = 'database-er-db-snapshot';
 const META_SNAPSHOT_SIDECAR_TYPE = 'database-er-meta-snapshot';
 const SCHEMA_SNAPSHOT_SIDECAR_VERSION = 1;
+const TABLE_DESIGN_RELATION_TYPES = new Set<RelationType>(['1:1', '1:N', 'N:1', 'N:N']);
+
+export interface LocodeDatabaseModuleTableDesignTableLayout {
+  id: string;
+  tableName: string;
+  position: { x: number; y: number };
+  groupId?: string;
+}
+
+export interface LocodeDatabaseModuleTableDesignRelation {
+  id: string;
+  source: string;
+  target: string;
+  sourceHandle?: string;
+  targetHandle?: string;
+  relationType?: RelationType;
+}
+
+export interface LocodeDatabaseModuleTableDesignGraph {
+  id: string;
+  name: string;
+  databaseType?: PhysicalDatabaseSnapshot['databaseType'];
+  tableIds: string[];
+  tables: LocodeDatabaseModuleTableDesignTableLayout[];
+  relations: LocodeDatabaseModuleTableDesignRelation[];
+  groups: DatabaseGroup[];
+}
+
+type LocodeDatabaseModulePhysicalTableContent = Omit<PhysicalTableSnapshot, 'position'>;
+type LocodeDatabaseModuleMetadataTableContent = Omit<MetadataTableSnapshot, 'position' | 'groupId'>;
 
 export interface LocodeDatabaseModuleTableDesignSnapshot {
   resourceId: string;
@@ -57,6 +90,9 @@ export interface LocodeDatabaseModuleTableDesignSnapshot {
   scannedAt: string;
   physical: PhysicalDatabaseSnapshot;
   metadata: MetadataDatabaseSnapshot;
+  physicalGraph: LocodeDatabaseModuleTableDesignGraph;
+  metadataGraph: LocodeDatabaseModuleTableDesignGraph;
+  format: 'split' | 'legacy';
   raw: Record<string, unknown>;
 }
 
@@ -75,8 +111,10 @@ export interface LocodeDatabaseModuleTableDesignContent {
   resourceId: string;
   resourceName: string;
   scannedAt: string;
-  db: LocodeDatabaseModuleTableDesignSidecar<PhysicalDatabaseSnapshot>;
-  meta: LocodeDatabaseModuleTableDesignSidecar<MetadataDatabaseSnapshot>;
+  db: LocodeDatabaseModuleTableDesignGraph;
+  dbTables: LocodeDatabaseModulePhysicalTableContent[];
+  meta: LocodeDatabaseModuleTableDesignGraph;
+  metaTables: LocodeDatabaseModuleMetadataTableContent[];
 }
 
 function cloneDatabaseResourceSummary(resource: DatabaseResourceSummary): DatabaseResourceSummary {
@@ -703,11 +741,7 @@ function mapMetadataColumnTypeToContextKind(type: string | undefined): ContextVa
   ) {
     return 'number';
   }
-  if (
-    normalized.includes('bool') ||
-    normalized === 'bit' ||
-    normalized.startsWith('bit(')
-  ) {
+  if (normalized.includes('bool') || normalized === 'bit' || normalized.startsWith('bit(')) {
     return 'boolean';
   }
   if (
@@ -748,7 +782,9 @@ function metadataTableToContextSchema(table: MetadataTableSnapshot): ContextValu
           column.entityRef ? `entity=${column.entityRef}` : '',
           column.format ? `format=${column.format}` : '',
           column.columnComment ?? '',
-        ].filter(Boolean).join('; '),
+        ]
+          .filter(Boolean)
+          .join('; '),
       },
     };
   }
@@ -1017,9 +1053,9 @@ export interface ReadLocodeDatabaseResourceTableDesignInput {
   resource: DatabaseResourceSummary;
 }
 
-export interface WriteLocodeDatabaseResourceTableDesignInput
-  extends ReadLocodeDatabaseResourceTableDesignInput {
+export interface WriteLocodeDatabaseResourceTableDesignInput extends ReadLocodeDatabaseResourceTableDesignInput {
   schemaBundle: DatabaseSchemaBundle;
+  document?: DatabaseERDocument;
 }
 
 export interface SyncLocodeDatabaseMetadataInput {
@@ -1059,9 +1095,7 @@ export interface LocodeDatabaseResourceApi {
   readResourceTableDesign?: (
     input: ReadLocodeDatabaseResourceTableDesignInput,
   ) => Promise<LocodeDatabaseModuleTableDesignSnapshot | undefined>;
-  writeResourceTableDesign?: (
-    input: WriteLocodeDatabaseResourceTableDesignInput,
-  ) => Promise<void>;
+  writeResourceTableDesign?: (input: WriteLocodeDatabaseResourceTableDesignInput) => Promise<void>;
   unbindResource: (input: { applicationId: string; resourceId: string }) => Promise<void>;
   deleteResource: (input: { resourceId: string }) => Promise<void>;
   readTableData: (input: DatabaseTableDataReadInput) => Promise<DatabaseTableDataReadResult>;
@@ -1097,25 +1131,146 @@ export function getLocodeDatabaseResourceModuleId(
   return `${applicationId.trim()}_${resourceId.trim()}`;
 }
 
-function createModuleTableDesignSidecar<TSnapshot>(
-  type: typeof DB_SNAPSHOT_SIDECAR_TYPE | typeof META_SNAPSHOT_SIDECAR_TYPE,
-  resource: DatabaseResourceSummary,
-  snapshot: TSnapshot,
-  scannedAt: string,
-): LocodeDatabaseModuleTableDesignSidecar<TSnapshot> {
+function normalizeTableDesignName(value: string): string {
+  return value.trim().toUpperCase();
+}
+
+function cloneTableDesignPosition(position: { x: number; y: number }): { x: number; y: number } {
+  return { x: position.x, y: position.y };
+}
+
+function parseTableDesignPosition(value: unknown, index: number): { x: number; y: number } {
+  if (!isRecord(value)) {
+    return buildPhysicalTablePosition(index);
+  }
+  const x = pickNumber(value, ['x', 'posX', 'pos_x']);
+  const y = pickNumber(value, ['y', 'posY', 'pos_y']);
+  if (x === undefined || y === undefined) {
+    return buildPhysicalTablePosition(index);
+  }
+  return { x, y };
+}
+
+function cloneTableDesignGroups(document?: DatabaseERDocument): DatabaseGroup[] {
+  return (document?.groups ?? []).map((group) => ({ ...group }));
+}
+
+function isTableDesignRelationType(value: unknown): value is RelationType {
+  return typeof value === 'string' && TABLE_DESIGN_RELATION_TYPES.has(value as RelationType);
+}
+
+function createModuleTableDesignRelations<TTable extends { id: string; tableName: string }>(
+  tables: TTable[],
+  document?: DatabaseERDocument,
+): LocodeDatabaseModuleTableDesignRelation[] {
+  if (!document || document.edges.length === 0 || tables.length === 0) {
+    return [];
+  }
+
+  const tableById = new Map(tables.map((table) => [table.id, table]));
+  const tableIdByName = new Map(
+    tables.map((table) => [normalizeTableDesignName(table.tableName), table.id]),
+  );
+  const tableNameByDocumentNodeId = new Map(
+    document.nodes.map((node) => [node.id, node.data.tableName]),
+  );
+
+  return document.edges
+    .map((edge, index) => {
+      const sourceName =
+        tableNameByDocumentNodeId.get(edge.source) ?? tableById.get(edge.source)?.tableName;
+      const targetName =
+        tableNameByDocumentNodeId.get(edge.target) ?? tableById.get(edge.target)?.tableName;
+      const source = sourceName
+        ? tableIdByName.get(normalizeTableDesignName(sourceName))
+        : undefined;
+      const target = targetName
+        ? tableIdByName.get(normalizeTableDesignName(targetName))
+        : undefined;
+      if (!source || !target) {
+        return undefined;
+      }
+
+      const relationType = isTableDesignRelationType(edge.data?.relationType)
+        ? edge.data.relationType
+        : undefined;
+      return {
+        id: edge.id || `relation_${index + 1}`,
+        source,
+        target,
+        ...(edge.sourceHandle ? { sourceHandle: edge.sourceHandle } : {}),
+        ...(edge.targetHandle ? { targetHandle: edge.targetHandle } : {}),
+        ...(relationType ? { relationType } : {}),
+      };
+    })
+    .filter((relation): relation is LocodeDatabaseModuleTableDesignRelation => Boolean(relation));
+}
+
+function createModuleTableDesignGraph<
+  TTable extends {
+    id: string;
+    tableName: string;
+    position: { x: number; y: number };
+    groupId?: string;
+  },
+>(
+  snapshot: {
+    id: string;
+    name: string;
+    databaseType?: PhysicalDatabaseSnapshot['databaseType'];
+    tables: TTable[];
+  },
+  document?: DatabaseERDocument,
+): LocodeDatabaseModuleTableDesignGraph {
+  const documentNodeByTableName = new Map(
+    (document?.nodes ?? []).map((node) => [normalizeTableDesignName(node.data.tableName), node]),
+  );
+  const tables = snapshot.tables.map((table) => {
+    const documentNode = documentNodeByTableName.get(normalizeTableDesignName(table.tableName));
+    const groupId = documentNode?.data.groupId ?? table.groupId;
+    return {
+      id: table.id,
+      tableName: table.tableName,
+      position: cloneTableDesignPosition(table.position),
+      ...(groupId ? { groupId } : {}),
+    };
+  });
+
   return {
-    type,
-    version: SCHEMA_SNAPSHOT_SIDECAR_VERSION,
-    resourceId: resource.serviceId,
-    resourceName: resource.serviceName,
-    scannedAt,
-    snapshot,
+    id: snapshot.id,
+    name: snapshot.name,
+    ...(snapshot.databaseType ? { databaseType: snapshot.databaseType } : {}),
+    tableIds: tables.map((table) => table.id),
+    tables,
+    relations: createModuleTableDesignRelations(snapshot.tables, document),
+    groups: cloneTableDesignGroups(document),
+  };
+}
+
+function createPhysicalTableDesignContent(
+  table: PhysicalTableSnapshot,
+): LocodeDatabaseModulePhysicalTableContent {
+  const { position: _position, ...content } = table;
+  return {
+    ...content,
+    columns: table.columns.map((column) => ({ ...column })),
+  };
+}
+
+function createMetadataTableDesignContent(
+  table: MetadataTableSnapshot,
+): LocodeDatabaseModuleMetadataTableContent {
+  const { position: _position, groupId: _groupId, ...content } = table;
+  return {
+    ...content,
+    columns: table.columns.map((column) => ({ ...column })),
   };
 }
 
 export function createLocodeDatabaseModuleTableDesignContent(
   resource: DatabaseResourceSummary,
   schemaBundle: DatabaseSchemaBundle,
+  document?: DatabaseERDocument,
 ): LocodeDatabaseModuleTableDesignContent {
   const bundle = cloneDatabaseSchemaBundle(schemaBundle);
   const scannedAt = bundle.scannedAt;
@@ -1125,18 +1280,10 @@ export function createLocodeDatabaseModuleTableDesignContent(
     resourceId: resource.serviceId,
     resourceName: resource.serviceName,
     scannedAt,
-    db: createModuleTableDesignSidecar(
-      DB_SNAPSHOT_SIDECAR_TYPE,
-      resource,
-      bundle.physical,
-      scannedAt,
-    ),
-    meta: createModuleTableDesignSidecar(
-      META_SNAPSHOT_SIDECAR_TYPE,
-      resource,
-      bundle.metadata,
-      scannedAt,
-    ),
+    db: createModuleTableDesignGraph(bundle.physical, document),
+    dbTables: bundle.physical.tables.map(createPhysicalTableDesignContent),
+    meta: createModuleTableDesignGraph(bundle.metadata, document),
+    metaTables: bundle.metadata.tables.map(createMetadataTableDesignContent),
   };
 }
 
@@ -1146,6 +1293,307 @@ function isEmptyTableDesignPayload(payload: unknown): boolean {
     payload === null ||
     (isRecord(payload) && Object.keys(payload).length === 0)
   );
+}
+
+function parseTableDesignGroups(value: unknown): DatabaseGroup[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value
+    .map((item) => {
+      if (!isRecord(item)) {
+        return undefined;
+      }
+      const id = pickString(item, ['id']);
+      const name = pickString(item, ['name']);
+      const order = pickNumber(item, ['order']);
+      if (!id || !name || order === undefined) {
+        return undefined;
+      }
+      return { id, name, order };
+    })
+    .filter((group): group is DatabaseGroup => Boolean(group))
+    .sort((left, right) => left.order - right.order);
+}
+
+function parseTableDesignRelations(value: unknown): LocodeDatabaseModuleTableDesignRelation[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value
+    .map((item, index) => {
+      if (!isRecord(item)) {
+        return undefined;
+      }
+      const source = pickString(item, ['source']);
+      const target = pickString(item, ['target']);
+      if (!source || !target) {
+        return undefined;
+      }
+      const sourceHandle = pickString(item, ['sourceHandle']);
+      const targetHandle = pickString(item, ['targetHandle']);
+      const relationType = isTableDesignRelationType(item.relationType)
+        ? item.relationType
+        : undefined;
+      return {
+        id: pickString(item, ['id']) ?? `relation_${index + 1}`,
+        source,
+        target,
+        ...(sourceHandle ? { sourceHandle } : {}),
+        ...(targetHandle ? { targetHandle } : {}),
+        ...(relationType ? { relationType } : {}),
+      };
+    })
+    .filter((relation): relation is LocodeDatabaseModuleTableDesignRelation => Boolean(relation));
+}
+
+function parseModuleTableDesignGraph(
+  value: unknown,
+  fallback: {
+    id: string;
+    name: string;
+    databaseType?: PhysicalDatabaseSnapshot['databaseType'];
+  },
+): LocodeDatabaseModuleTableDesignGraph | undefined {
+  if (!isRecord(value) || !Array.isArray(value.tables)) {
+    return undefined;
+  }
+  const id = pickString(value, ['id']) ?? fallback.id;
+  const name = pickString(value, ['name']) ?? fallback.name;
+  if (!id || !name) {
+    return undefined;
+  }
+  const databaseType =
+    typeof value.databaseType === 'string'
+      ? (value.databaseType as PhysicalDatabaseSnapshot['databaseType'])
+      : fallback.databaseType;
+  const tables = value.tables
+    .map((item, index) => {
+      if (!isRecord(item)) {
+        return undefined;
+      }
+      const tableId = pickString(item, ['id', 'tableId']);
+      const tableName = pickString(item, ['tableName', 'name']);
+      if (!tableId || !tableName) {
+        return undefined;
+      }
+      const groupId = pickString(item, ['groupId']);
+      return {
+        id: tableId,
+        tableName,
+        position: parseTableDesignPosition(item.position, index),
+        ...(groupId ? { groupId } : {}),
+      };
+    })
+    .filter((table): table is LocodeDatabaseModuleTableDesignTableLayout => Boolean(table));
+  const tableIds = Array.isArray(value.tableIds)
+    ? value.tableIds.filter(
+        (item): item is string => typeof item === 'string' && item.trim().length > 0,
+      )
+    : tables.map((table) => table.id);
+  return {
+    id,
+    name,
+    ...(databaseType ? { databaseType } : {}),
+    tableIds,
+    tables,
+    relations: parseTableDesignRelations(value.relations),
+    groups: parseTableDesignGroups(value.groups),
+  };
+}
+
+function parseTableDesignColumns<TColumn extends { name: string; type: string }>(
+  value: unknown,
+): TColumn[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value
+    .map((item) => {
+      if (!isRecord(item)) {
+        return undefined;
+      }
+      const name = pickString(item, ['name', 'columnName']);
+      const type = pickString(item, ['type', 'columnType', 'fieldType']);
+      if (!name || !type) {
+        return undefined;
+      }
+      return {
+        ...item,
+        name,
+        type,
+      } as TColumn;
+    })
+    .filter((column): column is TColumn => Boolean(column));
+}
+
+function parsePhysicalTableDesignContent(
+  value: unknown,
+): LocodeDatabaseModulePhysicalTableContent | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const id = pickString(value, ['id', 'tableId']);
+  const tableName = pickString(value, ['tableName', 'name']);
+  if (!id || !tableName) {
+    return undefined;
+  }
+  const tableLabelName = pickString(value, ['tableLabelName']);
+  const tableComment = pickString(value, ['tableComment']);
+  const tableType = pickString(value, ['tableType']);
+  return {
+    id,
+    tableName,
+    ...(tableLabelName ? { tableLabelName } : {}),
+    ...(tableComment ? { tableComment } : {}),
+    ...(tableType ? { tableType } : {}),
+    columns: parseTableDesignColumns<PhysicalColumnSnapshot>(value.columns),
+  };
+}
+
+function parseMetadataTableDesignContent(
+  value: unknown,
+): LocodeDatabaseModuleMetadataTableContent | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const id = pickString(value, ['id', 'tableId']);
+  const tableName = pickString(value, ['tableName', 'name']);
+  if (!id || !tableName) {
+    return undefined;
+  }
+  const tableLabelName = pickString(value, ['tableLabelName']);
+  const tableComment = pickString(value, ['tableComment']);
+  return {
+    id,
+    tableName,
+    ...(tableLabelName ? { tableLabelName } : {}),
+    ...(tableComment ? { tableComment } : {}),
+    columns: parseTableDesignColumns<MetadataColumnSnapshot>(value.columns),
+  };
+}
+
+function resolveTableDesignOrder<TTable extends { id: string }>(
+  graph: LocodeDatabaseModuleTableDesignGraph,
+  tables: TTable[],
+): string[] {
+  const tableIdSet = new Set(tables.map((table) => table.id));
+  const orderedIds = graph.tableIds.filter((tableId) => tableIdSet.has(tableId));
+  if (orderedIds.length > 0) {
+    return orderedIds;
+  }
+  return tables.map((table) => table.id);
+}
+
+function buildPhysicalSnapshotFromTableDesign(
+  graph: LocodeDatabaseModuleTableDesignGraph,
+  tables: LocodeDatabaseModulePhysicalTableContent[],
+): PhysicalDatabaseSnapshot {
+  const tableById = new Map(tables.map((table) => [table.id, table]));
+  const layoutById = new Map(graph.tables.map((table) => [table.id, table]));
+  const layoutByName = new Map(
+    graph.tables.map((table) => [normalizeTableDesignName(table.tableName), table]),
+  );
+  const snapshotTables = resolveTableDesignOrder(graph, tables)
+    .map((tableId, index) => {
+      const table = tableById.get(tableId);
+      if (!table) {
+        return undefined;
+      }
+      const layout =
+        layoutById.get(table.id) ?? layoutByName.get(normalizeTableDesignName(table.tableName));
+      return {
+        ...table,
+        position: layout
+          ? cloneTableDesignPosition(layout.position)
+          : buildPhysicalTablePosition(index),
+        columns: table.columns.map((column) => ({ ...column })),
+      };
+    })
+    .filter((table): table is PhysicalTableSnapshot => Boolean(table));
+
+  return clonePhysicalDatabaseSnapshot({
+    id: graph.id,
+    name: graph.name,
+    ...(graph.databaseType ? { databaseType: graph.databaseType } : {}),
+    tables: snapshotTables,
+  });
+}
+
+function buildMetadataSnapshotFromTableDesign(
+  graph: LocodeDatabaseModuleTableDesignGraph,
+  tables: LocodeDatabaseModuleMetadataTableContent[],
+): MetadataDatabaseSnapshot {
+  const tableById = new Map(tables.map((table) => [table.id, table]));
+  const layoutById = new Map(graph.tables.map((table) => [table.id, table]));
+  const layoutByName = new Map(
+    graph.tables.map((table) => [normalizeTableDesignName(table.tableName), table]),
+  );
+  const snapshotTables = resolveTableDesignOrder(graph, tables)
+    .map((tableId, index) => {
+      const table = tableById.get(tableId);
+      if (!table) {
+        return undefined;
+      }
+      const layout =
+        layoutById.get(table.id) ?? layoutByName.get(normalizeTableDesignName(table.tableName));
+      return {
+        ...table,
+        ...(layout?.groupId ? { groupId: layout.groupId } : {}),
+        position: layout
+          ? cloneTableDesignPosition(layout.position)
+          : buildPhysicalTablePosition(index),
+        columns: table.columns.map((column) => ({ ...column })),
+      };
+    })
+    .filter((table): table is MetadataTableSnapshot => Boolean(table));
+
+  return cloneMetadataDatabaseSnapshot({
+    id: graph.id,
+    name: graph.name,
+    ...(graph.databaseType ? { databaseType: graph.databaseType } : {}),
+    tables: snapshotTables,
+  });
+}
+
+function parseSplitModuleTableDesignContent(
+  payload: Record<string, unknown>,
+): LocodeDatabaseModuleTableDesignSnapshot | undefined {
+  const resourceId = pickString(payload, ['resourceId']) ?? '';
+  const resourceName = pickString(payload, ['resourceName']) ?? '';
+  const scannedAt = pickString(payload, ['scannedAt']) ?? '';
+  if (!resourceId || !resourceName || !scannedAt) {
+    return undefined;
+  }
+  const fallback = { id: resourceId, name: resourceName };
+  const dbGraph = parseModuleTableDesignGraph(payload.db, fallback);
+  const metaGraph = parseModuleTableDesignGraph(payload.meta, fallback);
+  if (
+    !dbGraph ||
+    !metaGraph ||
+    !Array.isArray(payload.dbTables) ||
+    !Array.isArray(payload.metaTables)
+  ) {
+    return undefined;
+  }
+  const dbTables = payload.dbTables
+    .map(parsePhysicalTableDesignContent)
+    .filter((table): table is LocodeDatabaseModulePhysicalTableContent => Boolean(table));
+  const metaTables = payload.metaTables
+    .map(parseMetadataTableDesignContent)
+    .filter((table): table is LocodeDatabaseModuleMetadataTableContent => Boolean(table));
+
+  return {
+    resourceId,
+    resourceName,
+    scannedAt,
+    physical: buildPhysicalSnapshotFromTableDesign(dbGraph, dbTables),
+    metadata: buildMetadataSnapshotFromTableDesign(metaGraph, metaTables),
+    physicalGraph: dbGraph,
+    metadataGraph: metaGraph,
+    format: 'split',
+    raw: { ...payload },
+  };
 }
 
 function parseModuleTableDesignSidecar<TSnapshot>(
@@ -1165,8 +1613,7 @@ function parseModuleTableDesignSidecar<TSnapshot>(
   try {
     return {
       type: expectedType,
-      version:
-        typeof value.version === 'number' ? value.version : SCHEMA_SNAPSHOT_SIDECAR_VERSION,
+      version: typeof value.version === 'number' ? value.version : SCHEMA_SNAPSHOT_SIDECAR_VERSION,
       resourceId,
       resourceName,
       scannedAt,
@@ -1177,15 +1624,25 @@ function parseModuleTableDesignSidecar<TSnapshot>(
   }
 }
 
-export function parseLocodeDatabaseModuleTableDesignContent(
-  payload: unknown,
+function createLegacyTableDesignGraph<
+  TTable extends {
+    id: string;
+    tableName: string;
+    position: { x: number; y: number };
+    groupId?: string;
+  },
+>(snapshot: {
+  id: string;
+  name: string;
+  databaseType?: PhysicalDatabaseSnapshot['databaseType'];
+  tables: TTable[];
+}): LocodeDatabaseModuleTableDesignGraph {
+  return createModuleTableDesignGraph(snapshot);
+}
+
+function parseLegacyModuleTableDesignContent(
+  payload: Record<string, unknown>,
 ): LocodeDatabaseModuleTableDesignSnapshot | undefined {
-  if (isEmptyTableDesignPayload(payload) || !isRecord(payload)) {
-    return undefined;
-  }
-  if (payload.type !== MODULE_TABLE_DESIGN_TYPE) {
-    return undefined;
-  }
   const db = parseModuleTableDesignSidecar(
     payload.db,
     DB_SNAPSHOT_SIDECAR_TYPE,
@@ -1217,8 +1674,25 @@ export function parseLocodeDatabaseModuleTableDesignContent(
     scannedAt,
     physical: db.snapshot,
     metadata: meta.snapshot,
+    physicalGraph: createLegacyTableDesignGraph(db.snapshot),
+    metadataGraph: createLegacyTableDesignGraph(meta.snapshot),
+    format: 'legacy',
     raw: { ...payload },
   };
+}
+
+export function parseLocodeDatabaseModuleTableDesignContent(
+  payload: unknown,
+): LocodeDatabaseModuleTableDesignSnapshot | undefined {
+  if (isEmptyTableDesignPayload(payload) || !isRecord(payload)) {
+    return undefined;
+  }
+  if (payload.type !== MODULE_TABLE_DESIGN_TYPE) {
+    return undefined;
+  }
+  return (
+    parseSplitModuleTableDesignContent(payload) ?? parseLegacyModuleTableDesignContent(payload)
+  );
 }
 
 export interface UpdateLocodeDatabaseResourceInput extends CreateLocodeDatabaseResourceInput {
@@ -1672,7 +2146,11 @@ export async function writeLocodeDatabaseResourceTableDesign(
   const moduleId = getLocodeDatabaseResourceModuleId(applicationId, resourceId);
   await client.request(`/app/module/tableDesign/${moduleId}`, {
     method: 'PUT',
-    body: createLocodeDatabaseModuleTableDesignContent(input.resource, input.schemaBundle),
+    body: createLocodeDatabaseModuleTableDesignContent(
+      input.resource,
+      input.schemaBundle,
+      input.document,
+    ),
   });
 }
 
