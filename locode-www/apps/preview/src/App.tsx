@@ -39,6 +39,7 @@ import type {
   DatabaseSchemaBundleReadInput,
   DatabaseSchemaProjectionPositionPersistInput,
   DatabaseTableDataReadInput,
+  DatabaseTablePublishInput,
   DatabaseResourceUnbindInput,
   DatabaseResourceUpdateInput,
   DatabaseResourceDraftOpenInput,
@@ -113,6 +114,7 @@ import {
   openLocodeDatabaseResourceDraft,
   persistLocodeDatabaseResourceTableDesign,
   persistLocodeDatabaseSchemaProjectionPositions,
+  publishLocodeDatabaseDraftTable,
   readLocodeDatabaseTableData,
   readCachedLocodeDatabaseSchemaBundle,
   syncLocodeDatabaseMetadataTables,
@@ -987,6 +989,12 @@ function PreviewShellAppContent({
                 locodeDatabaseCommandContext,
                 locodeDatabaseApi,
                 (payload ?? {}) as DatabaseMetadataSyncInput,
+              ),
+            'locode.database.publishTable': (payload) =>
+              publishLocodeDatabaseDraftTable(
+                locodeDatabaseCommandContext,
+                locodeDatabaseApi,
+                (payload ?? {}) as DatabaseTablePublishInput,
               ),
           }
         : {},

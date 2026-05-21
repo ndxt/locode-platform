@@ -15,6 +15,7 @@ export function buildInteractiveTableNodes(
     onPullTable: (tableName: string) => void;
     onPushTable: (tableName: string) => void;
     onSyncMetadata?: (tableName: string) => void;
+    publishingTableName?: string | null;
     syncingTableName?: string | null;
   },
 ): InteractiveTableNode[] {
@@ -22,9 +23,8 @@ export function buildInteractiveTableNodes(
     ...node,
     data: {
       ...node.data,
-      highlightedColumnName: options.hoveredColumn?.nodeId === node.id
-        ? options.hoveredColumn.columnName
-        : null,
+      highlightedColumnName:
+        options.hoveredColumn?.nodeId === node.id ? options.hoveredColumn.columnName : null,
       onHoverColumn: (columnName: string | null) => {
         options.onHoverColumn(node.id, columnName);
       },
@@ -48,6 +48,7 @@ export function buildInteractiveTableNodes(
           }
         : {}),
       ...(options.syncingTableName === node.data.tableName ? { isSyncingMetadata: true } : {}),
+      ...(options.publishingTableName === node.data.tableName ? { isPublishing: true } : {}),
     },
   }));
 }

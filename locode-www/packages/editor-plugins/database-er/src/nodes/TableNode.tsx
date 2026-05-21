@@ -8,6 +8,7 @@ import {
   LayoutGrid,
   LoaderCircle,
   RefreshCw,
+  Upload,
 } from 'lucide-react';
 import type { DisplayColumn, InteractiveTableNode } from '../types';
 import '../styles/er.css';
@@ -169,13 +170,24 @@ function areTableNodePropsEqual(previousProps: TableNodeProps, nextProps: TableN
     previousData.highlightedColumnName === nextData.highlightedColumnName &&
     previousData.isInteractionLocked === nextData.isInteractionLocked &&
     previousData.isSyncingMetadata === nextData.isSyncingMetadata &&
+    previousData.isPublishing === nextData.isPublishing &&
     areColumnsEqual(previousData.columns, nextData.columns)
   );
+}
+
+function canPublishStatus(status: InteractiveTableNode['data']['publishStatus']) {
+  return status === 'N' || status === 'W';
+}
+
+function getPublishActionLabel(status: InteractiveTableNode['data']['publishStatus']) {
+  return status === 'N' ? '发布表' : '发布修改';
 }
 
 function TableNodeComponent({ id, data, selected }: TableNodeProps) {
   const tableLabelName = resolveInlineLabel(data.tableName, data.tableLabelName);
   const tableComment = normalizeDisplayText(data.tableComment);
+  const canPublishTable = canPublishStatus(data.publishStatus) && Boolean(data.onPushTable);
+  const publishActionLabel = getPublishActionLabel(data.publishStatus);
   const canSyncMetadata =
     data.schemaStatus === 'physical_only' &&
     data.displayStatus !== 'local_only' &&
@@ -223,26 +235,48 @@ function TableNodeComponent({ id, data, selected }: TableNodeProps) {
             ) : null}
           </span>
         </div>
-        {canSyncMetadata ? (
+        {canPublishTable || canSyncMetadata ? (
           <div className="er-table-node__header-actions">
-            <button
-              type="button"
-              className="er-table-node__action nodrag nopan"
-              title="同步到元数据"
-              aria-label="同步到元数据"
-              disabled={Boolean(data.isSyncingMetadata)}
-              onPointerDown={stopNodeActionEvent}
-              onClick={(event) => {
-                stopNodeActionEvent(event);
-                data.onSyncMetadata?.();
-              }}
-            >
-              {data.isSyncingMetadata ? (
-                <LoaderCircle size={11} className="er-table-node__action-icon--spinning" />
-              ) : (
-                <RefreshCw size={11} />
-              )}
-            </button>
+            {canPublishTable ? (
+              <button
+                type="button"
+                className="er-table-node__action nodrag nopan"
+                title={publishActionLabel}
+                aria-label={publishActionLabel}
+                disabled={Boolean(data.isPublishing)}
+                onPointerDown={stopNodeActionEvent}
+                onClick={(event) => {
+                  stopNodeActionEvent(event);
+                  data.onPushTable?.();
+                }}
+              >
+                {data.isPublishing ? (
+                  <LoaderCircle size={11} className="er-table-node__action-icon--spinning" />
+                ) : (
+                  <Upload size={11} />
+                )}
+              </button>
+            ) : null}
+            {canSyncMetadata ? (
+              <button
+                type="button"
+                className="er-table-node__action nodrag nopan"
+                title="同步到元数据"
+                aria-label="同步到元数据"
+                disabled={Boolean(data.isSyncingMetadata)}
+                onPointerDown={stopNodeActionEvent}
+                onClick={(event) => {
+                  stopNodeActionEvent(event);
+                  data.onSyncMetadata?.();
+                }}
+              >
+                {data.isSyncingMetadata ? (
+                  <LoaderCircle size={11} className="er-table-node__action-icon--spinning" />
+                ) : (
+                  <RefreshCw size={11} />
+                )}
+              </button>
+            ) : null}
           </div>
         ) : null}
       </div>

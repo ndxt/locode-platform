@@ -76,6 +76,39 @@ describe('database ER view model helpers', () => {
     expect(onSyncMetadata).toHaveBeenCalledWith('AI_LOG');
   });
 
+  it('marks the publishing table by table name', () => {
+    const displayNodes: DisplayTableNode[] = [
+      {
+        id: 'table-users',
+        type: 'table',
+        position: { x: 0, y: 0 },
+        data: {
+          tableName: 'USERS',
+          columns: [],
+          schemaStatus: 'synced',
+          displayStatus: 'synced',
+          statusOrigin: 'both',
+          publishStatus: 'W',
+        },
+      },
+    ];
+    const onPushTable = vi.fn();
+
+    const interactiveNodes = buildInteractiveTableNodes(displayNodes, {
+      hoveredColumn: null,
+      onHoverColumn: vi.fn(),
+      onEditTable: vi.fn(),
+      onDiffTable: vi.fn(),
+      onPullTable: vi.fn(),
+      onPushTable,
+      publishingTableName: 'USERS',
+    });
+
+    expect(interactiveNodes[0]?.data.isPublishing).toBe(true);
+    interactiveNodes[0]?.data.onPushTable?.();
+    expect(onPushTable).toHaveBeenCalledWith('USERS');
+  });
+
   it('adds edge emphasis flags only to interactive edges', () => {
     const edges: RelationEdge[] = [
       {

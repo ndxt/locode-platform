@@ -1090,6 +1090,11 @@ export interface SyncLocodeDatabaseMetadataInput {
   tableNames: string[];
 }
 
+export interface PublishLocodeDatabaseTableInput {
+  tableId: string;
+  databaseId?: string;
+}
+
 export interface LocodeExpressionCalculateVariable {
   key?: string;
   name?: string;
@@ -1128,6 +1133,7 @@ export interface LocodeDatabaseResourceApi {
   readTableData: (input: DatabaseTableDataReadInput) => Promise<DatabaseTableDataReadResult>;
   calculateExpression: (input: LocodeExpressionCalculateInput) => Promise<string | undefined>;
   syncTables: (input: SyncLocodeDatabaseMetadataInput) => Promise<void>;
+  publishTable: (input: PublishLocodeDatabaseTableInput) => Promise<void>;
   readPhysicalSchema: (
     resource: DatabaseResourceSummary,
     options?: {
@@ -2670,6 +2676,24 @@ export async function syncLocodeDatabaseMetadataTables(
   clearMetadataTableListCache(databaseId);
 }
 
+export async function publishLocodeDatabaseTable(
+  client: LocodeApiClient,
+  input: PublishLocodeDatabaseTableInput,
+): Promise<void> {
+  const tableId = input.tableId.trim();
+  if (!tableId) {
+    throw new Error('缺少需要发布的表ID');
+  }
+
+  await client.request(`/res/table/publish/${encodeURIComponent(tableId)}`, {
+    method: 'POST',
+    body: {
+      tableId,
+    },
+  });
+  clearMetadataTableListCache(input.databaseId);
+}
+
 export async function readLocodeDatabasePhysicalSchema(
   client: LocodeApiClient,
   resource: DatabaseResourceSummary,
@@ -3076,6 +3100,7 @@ export function createLocodeDatabaseResourceApi(
     readTableData: (input) => readLocodeDatabaseTableData(client, input),
     calculateExpression: (input) => calculateLocodeExpression(client, input),
     syncTables: (input) => syncLocodeDatabaseMetadataTables(client, input),
+    publishTable: (input) => publishLocodeDatabaseTable(client, input),
     readPhysicalSchema: (resource, options) =>
       readLocodeDatabasePhysicalSchema(client, resource, options),
     scanSchemaBundle: (resource, options) =>

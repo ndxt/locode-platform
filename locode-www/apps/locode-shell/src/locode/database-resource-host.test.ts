@@ -22,6 +22,7 @@ import {
   openLocodeDatabaseResourceDraft,
   persistLocodeDatabaseResourceTableDesign,
   persistLocodeDatabaseSchemaProjectionPositions,
+  publishLocodeDatabaseDraftTable,
   readCachedLocodeDatabaseSchemaBundle,
   syncLocodeDatabaseMetadataTables,
   testLocodeDatabaseResourceConnection,
@@ -368,6 +369,7 @@ function createApi(overrides: Partial<LocodeDatabaseResourceApi> = {}): LocodeDa
     })),
     calculateExpression: vi.fn(async (input) => input.value),
     syncTables: vi.fn(async () => undefined),
+    publishTable: vi.fn(async () => undefined),
     readPhysicalSchema: vi.fn(async (resource) => ({
       ...createPhysicalSnapshot(resource),
     })),
@@ -1412,6 +1414,38 @@ describe('database resource host helpers', () => {
     expect(api.syncTables).toHaveBeenCalledWith({
       databaseId: 'svc-sync-1',
       tableNames: ['users', 'orders'],
+    });
+  });
+
+  it('publishes a draft table through the resolved draft binding', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-publish-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const api = createApi();
+    const resource = {
+      serviceId: 'svc-publish-1',
+      serviceName: '发布资源',
+      dbtype: 'postgresql' as const,
+    };
+
+    const opened = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+    await publishLocodeDatabaseDraftTable(context, api, {
+      fileId: opened!.fileId,
+      tableId: 'draft-users',
+      tableName: 'users',
+    });
+
+    expect(api.publishTable).toHaveBeenCalledWith({
+      databaseId: 'svc-publish-1',
+      tableId: 'draft-users',
     });
   });
 

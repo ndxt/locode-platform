@@ -157,7 +157,8 @@ describe('TableNode', () => {
     expect(screen.queryByRole('button', { name: '编辑表结构与数据' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '查看差异' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '同步该表' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '发布该表' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '发布表' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '发布修改' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '同步到元数据' })).not.toBeInTheDocument();
   });
 
@@ -187,6 +188,69 @@ describe('TableNode', () => {
 
     expect(onSyncMetadata).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    ['N', '发布表'],
+    ['W', '发布修改'],
+  ] as const)(
+    'renders the publish action for publishStatus %s tables',
+    (publishStatus, actionLabel) => {
+      const onPushTable = vi.fn();
+      renderTableNode({
+        id: `table-publish-${publishStatus}`,
+        selected: false,
+        data: {
+          tableName: 'USERS',
+          columns: [
+            {
+              name: 'ID',
+              type: 'BIGINT',
+              schemaStatus: 'synced',
+              displayStatus: 'synced',
+            },
+          ],
+          schemaStatus: 'synced',
+          displayStatus: 'synced',
+          statusOrigin: 'both',
+          publishStatus,
+          onPushTable,
+        },
+      } as Parameters<typeof TableNode>[0]);
+
+      fireEvent.click(screen.getByRole('button', { name: actionLabel }));
+
+      expect(onPushTable).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(['S', undefined] as const)(
+    'does not render the publish action for publishStatus %s tables',
+    (publishStatus) => {
+      renderTableNode({
+        id: `table-publish-${publishStatus ?? 'empty'}`,
+        selected: false,
+        data: {
+          tableName: 'USERS',
+          columns: [
+            {
+              name: 'ID',
+              type: 'BIGINT',
+              schemaStatus: 'synced',
+              displayStatus: 'synced',
+            },
+          ],
+          schemaStatus: 'synced',
+          displayStatus: 'synced',
+          statusOrigin: 'both',
+          ...(publishStatus ? { publishStatus } : {}),
+          onPushTable: vi.fn(),
+        },
+      } as Parameters<typeof TableNode>[0]);
+
+      expect(screen.queryByRole('button', { name: '发布表' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: '发布修改' })).not.toBeInTheDocument();
+    },
+  );
 
   it.each(['metadata_only', 'different', 'synced'] as const)(
     'does not render the metadata sync action for %s tables',

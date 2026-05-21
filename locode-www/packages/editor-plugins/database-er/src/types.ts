@@ -309,6 +309,7 @@ export interface DisplayTableNodeData extends TableNodeData {
   hasDraftTable?: boolean;
   physicalDriftStatus?: PhysicalDriftStatus;
   isReadonly?: boolean;
+  isPublishing?: boolean;
 }
 
 export interface DisplayTableNode extends Node<DisplayTableNodeData> {
@@ -483,6 +484,11 @@ export interface DatabaseTableDataReadResult {
 
 export interface DatabaseMetadataSyncInput extends DatabaseSchemaBundleReadInput {
   tableNames: string[];
+}
+
+export interface DatabaseTablePublishInput extends DatabaseSchemaBundleReadInput {
+  tableId?: string;
+  tableName?: string;
 }
 
 export type DatabaseDiffScanStatus = 'success' | 'error';

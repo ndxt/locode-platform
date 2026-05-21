@@ -85,6 +85,16 @@ function getOriginLabel(source: TableCompareState['source']) {
   }
 }
 
+function getPublishActionLabel(status: TableCompareState['publishStatus']) {
+  if (status === 'N') {
+    return '发布表';
+  }
+  if (status === 'W') {
+    return '发布修改';
+  }
+  return '发布该表';
+}
+
 export function DiffOverviewDrawer({
   compareResult,
   open,
@@ -225,7 +235,8 @@ export function DiffOverviewDrawer({
                         <button
                           type="button"
                           className="er-diff-drawer__icon"
-                          title="发布该表"
+                          title={getPublishActionLabel(table.publishStatus)}
+                          aria-label={getPublishActionLabel(table.publishStatus)}
                           onClick={() => onPushTable(table.tableName)}
                         >
                           <Upload size={14} />

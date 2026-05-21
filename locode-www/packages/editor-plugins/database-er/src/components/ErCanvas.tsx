@@ -111,6 +111,10 @@ function shouldIgnoreNodeSelection(eventTarget: EventTarget | null) {
   );
 }
 
+function normalizeTableNameForCompare(tableName: string) {
+  return tableName.trim().toUpperCase();
+}
+
 function getNonSelectionChanges<T extends { type: string }>(changes: readonly T[]): T[] {
   return changes.filter((change) => change.type !== 'select');
 }
@@ -253,6 +257,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const [isNodeDragging, setIsNodeDragging] = useState(false);
   const [isLocodeResourceFile, setIsLocodeResourceFile] = useState(false);
   const [syncingTableName, setSyncingTableName] = useState<string | null>(null);
+  const [publishingTableName, setPublishingTableName] = useState<string | null>(null);
   const isCanvasInteracting = isNodeDragging || isViewportPanning;
   const feedbackAccess = useMemo(
     () =>
@@ -868,32 +873,74 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         return;
       }
       if (isLocodeResourceFile) {
-        feedbackAccess?.notifications?.warning?.('真实接口模式暂不支持发布写入，请先查看差异。');
+        if (!tableName) {
+          feedbackAccess?.notifications?.warning?.('请选择需要发布的表。');
+          return;
+        }
+        if (!commandAccess) {
+          feedbackAccess?.notifications?.warning?.('当前环境不支持发布表。');
+          return;
+        }
+        setPublishingTableName(tableName);
+        try {
+          const tableKey = normalizeTableNameForCompare(tableName);
+          let tableId = compareResult?.tables.find(
+            (table) => normalizeTableNameForCompare(table.tableName) === tableKey,
+          )?.draftTableId;
+          if (!tableId) {
+            const baseResult = await runDiff(tableName, { openPanel: false });
+            tableId = baseResult?.tables.find(
+              (table) => normalizeTableNameForCompare(table.tableName) === tableKey,
+            )?.draftTableId;
+          }
+          if (!tableId) {
+            feedbackAccess?.notifications?.warning?.(`表「${tableName}」没有可发布的草稿。`);
+            return;
+          }
+
+          await commandAccess.execute('locode.database.publishTable', {
+            fileId,
+            tableId,
+            tableName,
+          });
+          await runDiff(tableName, { openPanel: false, forceRemoteScan: true });
+          setFocusedCompareTable(fileId, comparePanelOpen ? tableName : undefined);
+          feedbackAccess?.notifications?.success?.(`已发布表「${tableName}」`);
+        } finally {
+          setPublishingTableName(null);
+        }
         return;
       }
-      const baseResult = await runDiff(tableName, { openPanel: false });
-      if (!baseResult) {
-        return;
+      setPublishingTableName(tableName ?? null);
+      try {
+        const baseResult = await runDiff(tableName, { openPanel: false });
+        if (!baseResult) {
+          return;
+        }
+        const scopedResult = scopeCompareResult(baseResult, tableName);
+        const nextRemoteSnapshot = applyPushToRemoteSnapshot(
+          document,
+          baseResult.metadataSnapshot,
+          scopedResult,
+        );
+        const refreshedResult = compareDatabaseSchemas(document, nextRemoteSnapshot, {
+          draftSnapshot: baseResult.draftSnapshot,
+          physicalDrift: baseResult.physicalDrift,
+          scannedAt: baseResult.scannedAt,
+        });
+        setCompareResult(fileId, refreshedResult);
+        setFocusedCompareTable(fileId, comparePanelOpen ? tableName : undefined);
+        feedbackAccess?.notifications?.success?.(
+          tableName ? `已发布表「${tableName}」` : '已将 ER 变更发布到真实库',
+        );
+      } finally {
+        setPublishingTableName(null);
       }
-      const scopedResult = scopeCompareResult(baseResult, tableName);
-      const nextRemoteSnapshot = applyPushToRemoteSnapshot(
-        document,
-        baseResult.metadataSnapshot,
-        scopedResult,
-      );
-      const refreshedResult = compareDatabaseSchemas(document, nextRemoteSnapshot, {
-        draftSnapshot: baseResult.draftSnapshot,
-        physicalDrift: baseResult.physicalDrift,
-        scannedAt: baseResult.scannedAt,
-      });
-      setCompareResult(fileId, refreshedResult);
-      setFocusedCompareTable(fileId, comparePanelOpen ? tableName : undefined);
-      feedbackAccess?.notifications?.success?.(
-        tableName ? `已发布表「${tableName}」` : '已将 ER 变更发布到真实库',
-      );
     },
     [
+      commandAccess,
       comparePanelOpen,
+      compareResult,
       document,
       feedbackAccess,
       fileId,
@@ -1061,6 +1108,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           onPullTable: handlePullTable,
           onPushTable: handlePushTable,
           ...(isLocodeResourceFile ? { onSyncMetadata: handleSyncMetadataTable } : {}),
+          publishingTableName,
           syncingTableName,
         },
       ),
@@ -1074,6 +1122,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       hoveredColumn,
       isCanvasInteracting,
       isLocodeResourceFile,
+      publishingTableName,
       selectedNodeId,
       syncingTableName,
       visibleGraph.nodes,

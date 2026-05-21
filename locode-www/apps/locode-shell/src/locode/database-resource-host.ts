@@ -21,6 +21,7 @@ import {
   type DatabaseDiffScanResult,
   type DatabaseTableDataReadInput,
   type DatabaseTableDataReadResult,
+  type DatabaseTablePublishInput,
   type DatabaseMetadataSyncInput,
   type DatabaseSchemaBundle,
   type DatabaseSchemaBundleReadInput,
@@ -1837,6 +1838,30 @@ export async function syncLocodeDatabaseMetadataTables(
     ...(context.applicationId ? { applicationId: context.applicationId } : {}),
     resourceId: resource.serviceId,
   });
+}
+
+export async function publishLocodeDatabaseDraftTable(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseTablePublishInput,
+): Promise<void> {
+  const tableId = input.tableId?.trim();
+  if (!tableId) {
+    throw new Error('缺少需要发布的表ID');
+  }
+
+  const resource = await resolveResourceForDraft(context, api, input);
+  await api.publishTable({
+    tableId,
+    ...(resource?.serviceId ? { databaseId: resource.serviceId } : {}),
+  });
+  if (resource?.serviceId) {
+    clearPhysicalSchemaCache(resource.serviceId);
+    clearMetadataTableOptionCache({
+      ...(context.applicationId ? { applicationId: context.applicationId } : {}),
+      resourceId: resource.serviceId,
+    });
+  }
 }
 
 export async function getLocodeDatabaseResourceDetail(

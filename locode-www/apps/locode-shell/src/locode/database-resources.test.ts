@@ -20,6 +20,7 @@ import {
   readLocodeDatabasePhysicalSchema,
   readLocodeDatabaseResourceTableDesign,
   scanLocodeDatabaseSchemaBundle,
+  publishLocodeDatabaseTable,
   syncLocodeDatabaseResourceModules,
   syncLocodeDatabaseMetadataTables,
   testLocodeDatabaseConnection,
@@ -243,6 +244,24 @@ describe('database resources adapters', () => {
       body: {
         databaseId: 'svc-sync-meta-1',
         tableNames: ['users', 'orders'],
+      },
+    });
+  });
+
+  it('publishes a draft table through the table publish endpoint', async () => {
+    const client = {
+      request: vi.fn(async () => undefined),
+    } as unknown as LocodeApiClient;
+
+    await publishLocodeDatabaseTable(client, {
+      databaseId: 'svc-publish-1',
+      tableId: 'table-publish-1',
+    });
+
+    expect(client.request).toHaveBeenCalledWith('/res/table/publish/table-publish-1', {
+      method: 'POST',
+      body: {
+        tableId: 'table-publish-1',
       },
     });
   });
@@ -1724,6 +1743,7 @@ describe('createAndBindLocodeDatabaseResourceWorkflow', () => {
       unbindResource: vi.fn(async () => undefined),
       deleteResource: vi.fn(async () => undefined),
       syncTables: vi.fn(async () => undefined),
+      publishTable: vi.fn(async () => undefined),
       readTableData: vi.fn(async () => ({
         rows: [],
         pageNo: 1,
