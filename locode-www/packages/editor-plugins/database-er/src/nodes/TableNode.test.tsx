@@ -162,7 +162,7 @@ describe('TableNode', () => {
     expect(screen.queryByRole('button', { name: '同步到元数据' })).not.toBeInTheDocument();
   });
 
-  it('renders the metadata sync action only for physical-only tables', () => {
+  it('renders the metadata sync action for physical-only tables', () => {
     const onSyncMetadata = vi.fn();
     renderTableNode({
       id: 'table-physical',
@@ -180,6 +180,35 @@ describe('TableNode', () => {
         schemaStatus: 'physical_only',
         displayStatus: 'out_of_sync',
         statusOrigin: 'physical',
+        physicalDriftStatus: 'physical_only',
+        onSyncMetadata,
+      },
+    } as Parameters<typeof TableNode>[0]);
+
+    fireEvent.click(screen.getByRole('button', { name: '同步到元数据' }));
+
+    expect(onSyncMetadata).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders the metadata sync action for physical and metadata column drift', () => {
+    const onSyncMetadata = vi.fn();
+    renderTableNode({
+      id: 'table-different',
+      selected: false,
+      data: {
+        tableName: 'USERS',
+        columns: [
+          {
+            name: 'USER_CODE',
+            type: 'BIGINT(19)|VARCHAR|VARCHAR',
+            schemaStatus: 'different',
+            displayStatus: 'different',
+          },
+        ],
+        schemaStatus: 'different',
+        displayStatus: 'different',
+        statusOrigin: 'both',
+        physicalDriftStatus: 'different',
         onSyncMetadata,
       },
     } as Parameters<typeof TableNode>[0]);
@@ -301,5 +330,58 @@ describe('TableNode', () => {
     } as Parameters<typeof TableNode>[0]);
 
     expect(screen.queryByRole('button', { name: '同步到元数据' })).not.toBeInTheDocument();
+  });
+
+  it('does not render the metadata sync action for draft-only table differences', () => {
+    renderTableNode({
+      id: 'table-draft-different',
+      selected: false,
+      data: {
+        tableName: 'USERS',
+        columns: [
+          {
+            name: 'USER_CODE',
+            type: '空|VARCHAR|VARCHAR',
+            schemaStatus: 'metadata_only',
+            displayStatus: 'deleted_intent',
+          },
+        ],
+        schemaStatus: 'different',
+        displayStatus: 'different',
+        statusOrigin: 'both',
+        onSyncMetadata: vi.fn(),
+      },
+    } as Parameters<typeof TableNode>[0]);
+
+    expect(screen.queryByRole('button', { name: '同步到元数据' })).not.toBeInTheDocument();
+  });
+
+  it('renders physical-missing tables as delete state without header actions', () => {
+    renderTableNode({
+      id: 'table-physical-missing',
+      selected: false,
+      data: {
+        tableName: 'META_REMOVED',
+        columns: [
+          {
+            name: 'ID',
+            type: '空|VARCHAR|VARCHAR',
+            schemaStatus: 'metadata_only',
+            displayStatus: 'out_of_sync',
+          },
+        ],
+        schemaStatus: 'metadata_only',
+        displayStatus: 'out_of_sync',
+        statusOrigin: 'metadata',
+        physicalDriftStatus: 'metadata_missing_in_physical',
+        publishStatus: 'W',
+        onPushTable: vi.fn(),
+        onSyncMetadata: vi.fn(),
+      },
+    } as Parameters<typeof TableNode>[0]);
+
+    expect(screen.getByLabelText('META_REMOVED')).toHaveClass('er-table-node--physical-missing');
+    expect(screen.queryByRole('button', { name: '同步到元数据' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '发布修改' })).not.toBeInTheDocument();
   });
 });

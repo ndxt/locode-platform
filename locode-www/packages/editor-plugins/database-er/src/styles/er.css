@@ -2694,6 +2694,60 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   color: var(--er-status-different-text);
 }
 
+.er-table-node--physical-missing {
+  border-color: var(--er-status-deleted-intent-header-border);
+}
+
+.er-table-node--physical-missing.er-table-node--selected {
+  border-color: var(--er-status-deleted-intent-header-border);
+  outline: 2px solid
+    color-mix(in srgb, var(--er-status-deleted-intent-header-border) 72%, transparent);
+  box-shadow: 0 10px 22px
+    color-mix(in srgb, var(--er-status-deleted-intent-header-border) 18%, transparent);
+}
+
+.er-table-node--physical-missing .er-table-node__header {
+  background: var(--er-status-deleted-intent-header-bg);
+  color: var(--er-status-deleted-intent-header-text);
+  border-bottom-color: var(--er-status-deleted-intent-header-border);
+}
+
+.er-table-node--physical-missing .er-table-node__body {
+  background: color-mix(in srgb, var(--er-status-deleted-intent-bg) 28%, var(--er-node-bg));
+}
+
+.er-table-node--physical-missing .er-table-node__row {
+  background: color-mix(in srgb, var(--er-status-deleted-intent-bg) 72%, var(--er-node-bg));
+}
+
+.er-table-node--physical-missing .er-table-node__row--highlighted {
+  background: color-mix(
+    in srgb,
+    var(--er-status-deleted-intent-text) 12%,
+    var(--er-status-deleted-intent-bg)
+  );
+  box-shadow: none;
+}
+
+.er-table-node--physical-missing .er-table-node__col-name,
+.er-table-node--physical-missing .er-table-node__col-label,
+.er-table-node--physical-missing .er-table-node__col-type,
+.er-table-node--physical-missing .er-table-node__col-flag,
+.er-table-node--physical-missing .er-table-node__row--foreign .er-table-node__col-name,
+.er-table-node--physical-missing .er-table-node__row--foreign .er-table-node__col-label,
+.er-table-node--physical-missing .er-table-node__row--foreign .er-table-node__col-type,
+.er-table-node--physical-missing .er-table-node__row--foreign .er-table-node__col-flag {
+  color: color-mix(in srgb, var(--er-status-deleted-intent-text) 78%, var(--er-node-body-text));
+  text-decoration: line-through;
+  text-decoration-color: var(--er-status-deleted-intent-text-decoration);
+  text-decoration-thickness: 1px;
+}
+
+.er-table-node--physical-missing .er-table-node__col-icon,
+.er-table-node--physical-missing .er-table-node__col-dot {
+  color: var(--er-status-deleted-intent-text);
+}
+
 .er-diff-drawer__card--out_of_sync {
   border-color: color-mix(in srgb, var(--er-status-remote-missing-header-border) 36%, transparent);
   background: color-mix(in srgb, var(--er-status-remote-missing-bg) 48%, var(--er-drawer-panel-bg));

@@ -259,6 +259,162 @@ describe('database compare helpers', () => {
     );
   });
 
+  it('treats VARCHAR(1) and CHAR as equivalent column types', () => {
+    const document = {
+      ...createBlankDatabaseDocument('demo'),
+      nodes: [
+        {
+          id: 'users-node',
+          type: 'table' as const,
+          position: { x: 80, y: 120 },
+          data: {
+            tableName: 'USERS',
+            columns: [{ name: 'STATUS', type: 'VARCHAR(1)' }],
+          },
+        },
+      ],
+    };
+    const metadataSnapshot = {
+      id: 'metadata',
+      name: 'metadata',
+      tables: [
+        {
+          id: 'metadata-users',
+          tableName: 'USERS',
+          position: { x: 80, y: 120 },
+          columns: [{ name: 'STATUS', type: 'CHAR' }],
+        },
+      ],
+    };
+    const physicalSnapshot = {
+      id: 'physical',
+      name: 'physical',
+      tables: [
+        {
+          id: 'physical-users',
+          tableName: 'USERS',
+          position: { x: 80, y: 120 },
+          columns: [{ name: 'STATUS', type: 'VARCHAR(1)' }],
+        },
+      ],
+    };
+    const draftSnapshot = {
+      id: 'draft',
+      name: 'draft',
+      tables: [
+        {
+          id: 'draft-users',
+          tableName: 'USERS',
+          position: { x: 80, y: 120 },
+          columns: [{ name: 'STATUS', type: 'VARCHAR(1)' }],
+        },
+      ],
+    };
+
+    const physicalDrift = computePhysicalDrift(metadataSnapshot, physicalSnapshot);
+    const compareResult = compareDatabaseSchemas(document, metadataSnapshot, {
+      draftSnapshot,
+      physicalDrift,
+    });
+    const usersTable = compareResult.tables.find((table) => table.tableName === 'USERS');
+
+    expect(physicalDrift).toMatchObject({
+      driftedTableCount: 0,
+      driftedColumnCount: 0,
+    });
+    expect(usersTable).toMatchObject({
+      status: 'synced',
+      physicalDriftStatus: 'matched',
+    });
+    expect(usersTable?.columns[0]).toMatchObject({
+      columnName: 'STATUS',
+      status: 'synced',
+    });
+  });
+
+  it('treats backend tableType Z as metadata table missing in physical database', () => {
+    const document = {
+      ...createBlankDatabaseDocument('demo'),
+      nodes: [
+        {
+          id: 'newtable-node',
+          type: 'table' as const,
+          position: { x: 80, y: 120 },
+          data: {
+            tableName: 'newtable',
+            columns: [{ name: 'Column1', type: 'VARCHAR' }],
+          },
+        },
+      ],
+    };
+    const metadataSnapshot = {
+      id: 'metadata',
+      name: 'metadata',
+      tables: [
+        {
+          id: 'metadata-newtable',
+          tableName: 'newtable',
+          tableLabelName: '新的table',
+          position: { x: 80, y: 120 },
+          columns: [{ name: 'Column1', type: 'VARCHAR' }],
+        },
+      ],
+    };
+    const physicalSnapshot = {
+      id: 'physical',
+      name: 'physical',
+      tables: [
+        {
+          id: 'physical-newtable',
+          tableName: 'newtable',
+          tableType: 'Z',
+          position: { x: 80, y: 120 },
+          columns: [],
+        },
+      ],
+    };
+    const draftSnapshot = {
+      id: 'draft',
+      name: 'draft',
+      tables: [
+        {
+          id: 'draft-newtable',
+          tableName: 'newtable',
+          tableLabelName: '新的table',
+          position: { x: 80, y: 120 },
+          columns: [{ name: 'Column1', type: 'VARCHAR' }],
+        },
+      ],
+    };
+
+    const physicalDrift = computePhysicalDrift(metadataSnapshot, physicalSnapshot);
+    const compareResult = compareDatabaseSchemas(document, metadataSnapshot, {
+      draftSnapshot,
+      physicalDrift,
+    });
+    const tableState = compareResult.tables.find((table) => table.tableName === 'newtable');
+    const displayNode = buildDisplayNodes(document, compareResult).find(
+      (node) => node.data.tableName === 'newtable',
+    );
+
+    expect(physicalDrift.tables[0]).toMatchObject({
+      tableName: 'newtable',
+      status: 'metadata_missing_in_physical',
+    });
+    expect(tableState).toMatchObject({
+      physicalDriftStatus: 'metadata_missing_in_physical',
+    });
+    expect(displayNode?.data).toMatchObject({
+      physicalDriftStatus: 'metadata_missing_in_physical',
+      tableLabelName: '新的table',
+    });
+    expect(displayNode?.data.columns[0]).toMatchObject({
+      name: 'Column1',
+      type: '空|VARCHAR|VARCHAR',
+      schemaStatus: 'metadata_only',
+    });
+  });
+
   it('marks draft-only tables as local additions when physical and metadata are empty', () => {
     const document = {
       ...createBlankDatabaseDocument('demo'),

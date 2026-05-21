@@ -179,6 +179,20 @@ function canPublishStatus(status: InteractiveTableNode['data']['publishStatus'])
   return status === 'N' || status === 'W';
 }
 
+function isPhysicalMissingTable(data: InteractiveTableNode['data']) {
+  return data.physicalDriftStatus === 'metadata_missing_in_physical';
+}
+
+function canSyncMetadataStatus(data: InteractiveTableNode['data']) {
+  if (isPhysicalMissingTable(data)) {
+    return false;
+  }
+  if (data.displayStatus === 'local_only') {
+    return false;
+  }
+  return data.physicalDriftStatus === 'different' || data.physicalDriftStatus === 'physical_only';
+}
+
 function getPublishActionLabel(status: InteractiveTableNode['data']['publishStatus']) {
   return status === 'N' ? '发布表' : '发布修改';
 }
@@ -186,12 +200,11 @@ function getPublishActionLabel(status: InteractiveTableNode['data']['publishStat
 function TableNodeComponent({ id, data, selected }: TableNodeProps) {
   const tableLabelName = resolveInlineLabel(data.tableName, data.tableLabelName);
   const tableComment = normalizeDisplayText(data.tableComment);
-  const canPublishTable = canPublishStatus(data.publishStatus) && Boolean(data.onPushTable);
+  const isPhysicalMissing = isPhysicalMissingTable(data);
+  const canPublishTable =
+    !isPhysicalMissing && canPublishStatus(data.publishStatus) && Boolean(data.onPushTable);
   const publishActionLabel = getPublishActionLabel(data.publishStatus);
-  const canSyncMetadata =
-    data.schemaStatus === 'physical_only' &&
-    data.displayStatus !== 'local_only' &&
-    Boolean(data.onSyncMetadata);
+  const canSyncMetadata = canSyncMetadataStatus(data) && Boolean(data.onSyncMetadata);
   const tableTitle = buildTitleText([
     renderTooltipField('表名', data.tableName),
     renderTooltipField('中文名', tableLabelName),
@@ -204,6 +217,7 @@ function TableNodeComponent({ id, data, selected }: TableNodeProps) {
         'er-table-node',
         `er-table-node--display-${data.displayStatus}`,
         data.isRemoteProjection ? 'er-table-node--remote-projection' : '',
+        isPhysicalMissing ? 'er-table-node--physical-missing' : '',
         selected ? 'er-table-node--selected' : '',
         data.syncState ? `er-table-node--sync-${data.syncState}` : '',
       ]

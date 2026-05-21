@@ -96,8 +96,6 @@ const DEFAULT_COMPARE_FILTERS: SchemaStatus[] = [
   'physical_only',
   'metadata_only',
 ];
-const METADATA_SYNCABLE_SCHEMA_STATUSES = new Set(['synced', 'different', 'physical_only']);
-
 type ResourceHydrationResult = {
   kind: 'not-resource' | 'hydrated' | 'draft-only' | 'scan-failed';
   compareResult?: DatabaseCompareResult;
@@ -113,6 +111,16 @@ function shouldIgnoreNodeSelection(eventTarget: EventTarget | null) {
 
 function normalizeTableNameForCompare(tableName: string) {
   return tableName.trim().toUpperCase();
+}
+
+function canSyncMetadataFromNode(node: DisplayTableNode | null | undefined) {
+  if (!node || node.data.displayStatus === 'local_only') {
+    return false;
+  }
+  return (
+    node.data.physicalDriftStatus === 'different' ||
+    node.data.physicalDriftStatus === 'physical_only'
+  );
 }
 
 function getNonSelectionChanges<T extends { type: string }>(changes: readonly T[]): T[] {
@@ -1671,12 +1679,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     [compareResult?.tables, selectedNode],
   );
   const canSyncSelectedNodeMetadata = useMemo(
-    () =>
-      Boolean(
-        selectedNode &&
-        isLocodeResourceFile &&
-        METADATA_SYNCABLE_SCHEMA_STATUSES.has(selectedNode.data.schemaStatus),
-      ),
+    () => Boolean(isLocodeResourceFile && canSyncMetadataFromNode(selectedNode)),
     [isLocodeResourceFile, selectedNode],
   );
 
