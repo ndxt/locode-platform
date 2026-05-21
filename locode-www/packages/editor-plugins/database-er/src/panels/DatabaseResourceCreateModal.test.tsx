@@ -274,4 +274,18 @@ describe('DatabaseResourceCreateModal', () => {
     expect(screen.queryByRole('button', { name: '保存变更' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '创建并绑定' })).not.toBeInTheDocument();
   });
+
+  it('passes custom z-index to the modal wrapper', () => {
+    render(
+      <DatabaseResourceCreateModal
+        open
+        zIndex={1200}
+        onCancel={() => {}}
+        onTestConnection={vi.fn(async () => undefined)}
+        onSubmit={vi.fn(async () => undefined)}
+      />,
+    );
+
+    expect(document.body.querySelector('.ant-modal-wrap')).toHaveStyle({ zIndex: '1200' });
+  });
 });

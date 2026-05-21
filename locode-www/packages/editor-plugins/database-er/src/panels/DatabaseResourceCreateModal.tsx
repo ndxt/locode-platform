@@ -35,6 +35,7 @@ export interface DatabaseResourceCreateModalProps {
   loading?: boolean;
   title?: string;
   submitLabel?: string;
+  zIndex?: number;
   initialResource?: DatabaseResourceModalInitialResource;
   viewActions?: ReactNode;
   onTestConnection?: (input: DatabaseResourceCreateInput) => Promise<void>;
@@ -90,6 +91,7 @@ export function DatabaseResourceCreateModal({
   loading = false,
   title,
   submitLabel,
+  zIndex,
   initialResource,
   viewActions,
   onTestConnection,
@@ -376,6 +378,7 @@ export function DatabaseResourceCreateModal({
       width={760}
       destroyOnHidden
       forceRender
+      {...(zIndex !== undefined ? { zIndex } : {})}
       {...modalMaskProps}
       keyboard={!isBusy}
       onCancel={() => {

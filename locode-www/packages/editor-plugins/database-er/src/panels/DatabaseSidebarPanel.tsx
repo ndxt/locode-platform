@@ -1155,6 +1155,7 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
 
       <DatabaseResourceCreateModal
         open={isCreateModalOpen}
+        {...(isReferenceModalOpen ? { zIndex: 1200 } : {})}
         onCancel={() => {
           setIsCreateModalOpen(false);
         }}
