@@ -72,6 +72,13 @@ export function DatabaseResourceReferenceModal({
     () => items.filter((resource) => matchesKeyword(resource, keyword)),
     [items, keyword],
   );
+  // This package can type-check/run against antd 5, while the shell may run antd 6.
+  const modalMaskProps = (antd.version?.startsWith('5.')
+    ? { maskClosable: !submitting }
+    : { mask: { closable: !submitting } }) as unknown as Pick<
+    React.ComponentProps<typeof antd.Modal>,
+    'mask' | 'maskClosable'
+  >;
 
   const toggleSelection = (serviceId: string) => {
     const nextSelectedServiceIds = selectedServiceIdSet.has(serviceId)
@@ -92,7 +99,7 @@ export function DatabaseResourceReferenceModal({
         body: { padding: '18px 28px 24px' },
         footer: { padding: '0 28px 26px', marginTop: 18 },
       }}
-      maskClosable={!submitting}
+      {...modalMaskProps}
       keyboard={!submitting}
       onCancel={() => {
         if (submitting) {

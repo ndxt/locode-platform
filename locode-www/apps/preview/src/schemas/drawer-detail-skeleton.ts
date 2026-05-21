@@ -102,7 +102,7 @@ export const drawerDetailSkeletonSchema: PageSchema = {
       component: 'Drawer',
       props: {
         open: true,
-        width: 460,
+        size: 460,
         placement: 'right',
         title: '{{"订单详情 - " + (dialogPayload?.id ?? "")}}',
       },

@@ -142,8 +142,8 @@ export const formListSkeletonSchema: PageSchema = {
       props: {
         open: true,
         title: '联系方式（Form.List 验证）',
-        destroyOnClose: true,
-        maskClosable: false,
+        destroyOnHidden: true,
+        mask: { closable: false },
       },
       events: {
         onCancel: [{ type: 'callMethod', name: 'closeDialog' }],

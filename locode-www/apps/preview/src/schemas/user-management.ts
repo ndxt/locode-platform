@@ -156,8 +156,8 @@ export const userManagementSchema: PageSchema = {
       component: 'Modal',
       props: {
         open: true,
-        destroyOnClose: true,
-        maskClosable: false,
+        destroyOnHidden: true,
+        mask: { closable: false },
         title: '{{state.dialogMode === "edit" ? "编辑用户" : "新增用户"}}',
       },
       events: {

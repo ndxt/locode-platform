@@ -22,14 +22,157 @@ resolver.register('Container', Container);
 resolver.register('Icon', AntdSchemaIcon);
 
 const OriginalForm = antd.Form;
+const OriginalModal = antd.Modal;
+const OriginalDrawer = antd.Drawer;
 const OriginalSelect = antd.Select;
 const noMotionTheme = { token: { motion: false } };
+
+function isRecord(value: unknown): value is Record<string, any> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function mergeStyleSlot(
+  styles: unknown,
+  slot: string,
+  styleValue: unknown,
+): Record<string, any> {
+  const nextStyles = isRecord(styles) ? { ...styles } : {};
+  nextStyles[slot] = {
+    ...(isRecord(nextStyles[slot]) ? nextStyles[slot] : {}),
+    ...(isRecord(styleValue) ? styleValue : {}),
+  };
+  return nextStyles;
+}
+
+function normalizeAntd6ModalProps(props: any): any {
+  if (!antd.version?.startsWith('6.')) {
+    return props;
+  }
+
+  const nextProps = { ...props };
+  if ('bodyStyle' in nextProps) {
+    nextProps.styles = mergeStyleSlot(nextProps.styles, 'body', nextProps.bodyStyle);
+    delete nextProps.bodyStyle;
+  }
+  if ('maskStyle' in nextProps) {
+    nextProps.styles = mergeStyleSlot(nextProps.styles, 'mask', nextProps.maskStyle);
+    delete nextProps.maskStyle;
+  }
+  if ('destroyOnClose' in nextProps) {
+    nextProps.destroyOnHidden = nextProps.destroyOnHidden ?? nextProps.destroyOnClose;
+    delete nextProps.destroyOnClose;
+  }
+  if ('maskClosable' in nextProps) {
+    const maskConfig = isRecord(nextProps.mask)
+      ? { ...nextProps.mask }
+      : typeof nextProps.mask === 'boolean'
+        ? { enabled: nextProps.mask }
+        : {};
+    nextProps.mask = {
+      ...maskConfig,
+      closable: maskConfig.closable ?? nextProps.maskClosable,
+    };
+    delete nextProps.maskClosable;
+  }
+  if ('autoFocusButton' in nextProps) {
+    nextProps.focusable = {
+      ...(isRecord(nextProps.focusable) ? nextProps.focusable : {}),
+      autoFocusButton: nextProps.autoFocusButton,
+    };
+    delete nextProps.autoFocusButton;
+  }
+  if ('focusTriggerAfterClose' in nextProps) {
+    nextProps.focusable = {
+      ...(isRecord(nextProps.focusable) ? nextProps.focusable : {}),
+      focusTriggerAfterClose: nextProps.focusTriggerAfterClose,
+    };
+    delete nextProps.focusTriggerAfterClose;
+  }
+  return nextProps;
+}
+
+function normalizeAntd6DrawerProps(props: any): any {
+  if (!antd.version?.startsWith('6.')) {
+    return props;
+  }
+
+  const nextProps = { ...props };
+  const stylePropMap: Record<string, string> = {
+    headerStyle: 'header',
+    bodyStyle: 'body',
+    footerStyle: 'footer',
+    contentWrapperStyle: 'wrapper',
+    maskStyle: 'mask',
+    drawerStyle: 'section',
+  };
+  Object.entries(stylePropMap).forEach(([deprecatedProp, slot]) => {
+    if (deprecatedProp in nextProps) {
+      nextProps.styles = mergeStyleSlot(nextProps.styles, slot, nextProps[deprecatedProp]);
+      delete nextProps[deprecatedProp];
+    }
+  });
+
+  if ('destroyInactivePanel' in nextProps) {
+    nextProps.destroyOnHidden = nextProps.destroyOnHidden ?? nextProps.destroyInactivePanel;
+    delete nextProps.destroyInactivePanel;
+  }
+  if ('destroyOnClose' in nextProps) {
+    nextProps.destroyOnHidden = nextProps.destroyOnHidden ?? nextProps.destroyOnClose;
+    delete nextProps.destroyOnClose;
+  }
+  if ('maskClosable' in nextProps) {
+    const maskConfig = isRecord(nextProps.mask)
+      ? { ...nextProps.mask }
+      : typeof nextProps.mask === 'boolean'
+        ? { enabled: nextProps.mask }
+        : {};
+    nextProps.mask = {
+      ...maskConfig,
+      closable: maskConfig.closable ?? nextProps.maskClosable,
+    };
+    delete nextProps.maskClosable;
+  }
+  if (nextProps.size === undefined && ('width' in nextProps || 'height' in nextProps)) {
+    nextProps.size =
+      nextProps.placement === 'top' || nextProps.placement === 'bottom'
+        ? (nextProps.height ?? nextProps.width)
+        : (nextProps.width ?? nextProps.height);
+  }
+  delete nextProps.width;
+  delete nextProps.height;
+
+  if (isRecord(nextProps.styles) && 'content' in nextProps.styles) {
+    nextProps.styles = {
+      ...nextProps.styles,
+      section: {
+        ...(isRecord(nextProps.styles.section) ? nextProps.styles.section : {}),
+        ...(isRecord(nextProps.styles.content) ? nextProps.styles.content : {}),
+      },
+    };
+    delete nextProps.styles.content;
+  }
+  if (isRecord(nextProps.classNames) && 'content' in nextProps.classNames) {
+    nextProps.classNames = {
+      ...nextProps.classNames,
+      section: nextProps.classNames.section ?? nextProps.classNames.content,
+    };
+    delete nextProps.classNames.content;
+  }
+  return nextProps;
+}
+
 const SafeForm = forwardRef(function SafeForm(props: any, ref: any) {
   return (
     <antd.ConfigProvider theme={noMotionTheme}>
       <OriginalForm {...props} ref={ref} />
     </antd.ConfigProvider>
   );
+});
+const SafeModal = forwardRef(function SafeModal(props: any, ref: any) {
+  return <OriginalModal {...normalizeAntd6ModalProps(props)} ref={ref} />;
+});
+const SafeDrawer = forwardRef(function SafeDrawer(props: any, ref: any) {
+  return <OriginalDrawer {...normalizeAntd6DrawerProps(props)} ref={ref} />;
 });
 const SafeSelect = forwardRef(function SafeSelect(props: any, ref: any) {
   const nextProps = { ...props };
@@ -44,8 +187,12 @@ const SafeSelect = forwardRef(function SafeSelect(props: any, ref: any) {
   return <OriginalSelect {...nextProps} ref={ref} />;
 });
 Object.assign(SafeForm, OriginalForm);
+Object.assign(SafeModal, OriginalModal);
+Object.assign(SafeDrawer, OriginalDrawer);
 Object.assign(SafeSelect, OriginalSelect);
 resolver.register('Form', SafeForm as any);
+resolver.register('Modal', SafeModal as any);
+resolver.register('Drawer', SafeDrawer as any);
 resolver.register('Select', SafeSelect as any);
 
 // Ant Design Charts
