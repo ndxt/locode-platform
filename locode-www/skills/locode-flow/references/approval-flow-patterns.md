@@ -42,7 +42,7 @@ Required interaction node properties:
 - `limitType`: `N` unless a deadline is requested.
 - `expireOpt`: `O` unless deadline handling is requested.
 - `optCode`: approval handling page id or file option value.
-- `optRunType`: `A` for specified person/role assignment, `B` for dynamic assignment.
+- `optType`: `A` for specified person/role assignment, `B` for dynamic assignment.
 - `roleType`: approver role type. Ask the user when it is not specified.
 - `roleCode` or `powerExp`: required according to `roleType`.
 

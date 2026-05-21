@@ -29,5 +29,5 @@ Use this checklist before finalizing workflow JSON.
 - Edges use `startNodeId` and `endNodeId` that reference existing node ids.
 - Simple approval uses `start -> commonly -> end`.
 - Approval `commonly.properties.optCode` points to the approval handling page id/file option value.
-- Approval `commonly` node has `optRunType`, `roleType`, and the required `roleCode` or `powerExp`.
+- Approval `commonly` node has `optType`, `roleType`, and the required `roleCode` or `powerExp`.
 - If the user did not specify approver assignment, ask for it before generating the `.flow`.

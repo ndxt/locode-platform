@@ -27,7 +27,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - `.flow` node types must be one of `start`, `commonly`, `auto`, `child`, `synchro`, `end`, `branch`, `parallel`, `instance`, `converge`, or `youli`.
 - `.flow` start nodes must appear exactly once; end nodes must appear at least once.
 - `.flow` edges must reference existing `startNodeId` and `endNodeId`.
-- `.flow` `commonly` nodes must include `optCode`, `optRunType`, and `roleType`; `roleType: "EN"` requires `powerExp`, and other non-`NO` role types require `roleCode`.
+- `.flow` `commonly` nodes must include `optCode`, `optType`, and `roleType`; `roleType: "EN"` requires `powerExp`, and other non-`NO` role types require `roleCode`.
 - `.flow` `auto`, `child`, `synchro`, `instance`, and `converge` nodes are checked against the workflow plugin's required property rules.
 
 ## Known Limits

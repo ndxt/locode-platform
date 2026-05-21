@@ -23,8 +23,8 @@ function validateCommonlyNode(properties: Record<string, unknown>): FlowValidati
   if (isBlank(properties.optCode)) {
     issues.push({ field: 'optCode', message: '没有指定业务操作' });
   }
-  if (isBlank(properties.optRunType)) {
-    issues.push({ field: 'optRunType', message: '没有指定分配方式' });
+  if (isBlank(properties.optType)) {
+    issues.push({ field: 'optType', message: '没有指定分配方式' });
     return issues;
   }
   const roleType = normalizeText(properties.roleType);
@@ -71,27 +71,27 @@ function validateRoleAssignmentProperties(properties: Record<string, unknown>): 
 
 function validateAutoNode(properties: Record<string, unknown>): FlowValidationIssue[] {
   const issues: FlowValidationIssue[] = [];
-  const autoRunType = normalizeText(properties.autoRunType);
-  if (!autoRunType) {
-    issues.push({ field: 'autoRunType', message: '请选择运行方式' });
+  const optType = normalizeText(properties.optType);
+  if (!optType) {
+    issues.push({ field: 'optType', message: '请选择运行方式' });
     return issues;
   }
-  if (autoRunType === 'M' && isBlank(properties.messageCode)) {
+  if (optType === 'M' && isBlank(properties.messageCode)) {
     issues.push({ field: 'messageCode', message: '没有输入消息代码' });
   }
-  if (autoRunType === 'C' && isBlank(properties.optCode)) {
+  if (optType === 'C' && isBlank(properties.optCode)) {
     issues.push({ field: 'optCode', message: '没有指定业务操作' });
   }
-  if (autoRunType === 'B' && isBlank(properties.optBean)) {
+  if (optType === 'B' && isBlank(properties.optBean)) {
     issues.push({ field: 'optBean', message: '没有运行的 bean' });
   }
-  if (autoRunType === 'S' && isBlank(properties.optParam)) {
+  if (optType === 'S' && isBlank(properties.optParam)) {
     issues.push({ field: 'optParam', message: '没有运行的 script' });
   }
   if (
-    autoRunType !== 'N' &&
-    autoRunType !== 'S' &&
-    (autoRunType !== 'C' || hasBusinessOperation(properties.optCode)) &&
+    optType !== 'N' &&
+    optType !== 'S' &&
+    (optType !== 'C' || hasBusinessOperation(properties.optCode)) &&
     isBlank(properties.optParam)
   ) {
     issues.push({ field: 'optParam', message: '请输入操作参数' });
@@ -100,14 +100,14 @@ function validateAutoNode(properties: Record<string, unknown>): FlowValidationIs
 }
 function validateSynchroNode(properties: Record<string, unknown>): FlowValidationIssue[] {
   const issues: FlowValidationIssue[] = [];
-  if (isBlank(properties.nodeSyncType)) {
-    issues.push({ field: 'nodeSyncType', message: '请选择同步方式' });
+  if (isBlank(properties.optType)) {
+    issues.push({ field: 'optType', message: '请选择同步方式' });
     return issues;
   }
-  if (properties.nodeSyncType === 'T' && isBlank(properties.syncTimeDesc)) {
+  if (properties.optType === 'T' && isBlank(properties.syncTimeDesc)) {
     issues.push({ field: 'syncTimeDesc', message: '没有输入同步时间' });
   }
-  if (properties.nodeSyncType === 'M' && isBlank(properties.messageCode)) {
+  if (properties.optType === 'M' && isBlank(properties.messageCode)) {
     issues.push({ field: 'messageCode', message: '没有输入消息代码' });
   }
   if (isBlank(properties.optParam)) {

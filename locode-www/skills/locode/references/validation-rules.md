@@ -26,7 +26,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - DB table nodes must include 8-character lowercase hex `id`, `type: "table"`, `data.tableName`, and `data.columns`.
 - Menu items must include route, component, permission, status, visible, and open mode fields.
 - Flow documents must include exactly one start node, at least one end node, and edges that reference existing workflow node ids.
-- Flow interaction nodes for approval should include `optCode`, `optRunType`, and role assignment fields.
+- Flow interaction nodes for approval should include `optCode`, `optType`, and role assignment fields.
 
 ## Cross-File Rules
 

@@ -51,7 +51,7 @@ Use this reference before writing or reviewing standalone approval/workflow `.fl
     "limitType": "N",
     "expireOpt": "O",
     "optCode": "6e3d9a21",
-    "optRunType": "A",
+    "optType": "A",
     "roleType": "EN",
     "powerExp": "hasRole('attendance-approver')"
   }

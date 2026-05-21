@@ -561,7 +561,7 @@ async function seedProject(page) {
               nodeType: 'C',
               label: '交互操作',
               noticeType: 'N',
-              optRunType: 'A',
+              optType: 'A',
               limitType: 'N',
               expireOpt: 'O',
             },

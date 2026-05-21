@@ -203,32 +203,32 @@ function validateDeadlineProperties(filePath, nodePath, properties) {
 function validateWorkflowNodeProperties(filePath, nodePath, type, properties) {
   if (type === 'commonly') {
     if (isBlank(properties.optCode)) errors.push(`${filePath}: ${nodePath}.properties.optCode is required`);
-    if (isBlank(properties.optRunType)) errors.push(`${filePath}: ${nodePath}.properties.optRunType is required`);
+    if (isBlank(properties.optType)) errors.push(`${filePath}: ${nodePath}.properties.optType is required`);
     validateRoleAssignment(filePath, nodePath, properties);
     validateDeadlineProperties(filePath, nodePath, properties);
   }
 
   if (type === 'auto') {
-    if (isBlank(properties.autoRunType)) errors.push(`${filePath}: ${nodePath}.properties.autoRunType is required`);
-    if (properties.autoRunType === 'M' && isBlank(properties.messageCode)) {
-      errors.push(`${filePath}: ${nodePath}.properties.messageCode is required when autoRunType is M`);
+    if (isBlank(properties.optType)) errors.push(`${filePath}: ${nodePath}.properties.optType is required`);
+    if (properties.optType === 'M' && isBlank(properties.messageCode)) {
+      errors.push(`${filePath}: ${nodePath}.properties.messageCode is required when optType is M`);
     }
-    if (properties.autoRunType === 'C' && isBlank(properties.optCode)) {
-      errors.push(`${filePath}: ${nodePath}.properties.optCode is required when autoRunType is C`);
+    if (properties.optType === 'C' && isBlank(properties.optCode)) {
+      errors.push(`${filePath}: ${nodePath}.properties.optCode is required when optType is C`);
     }
-    if (properties.autoRunType === 'B' && isBlank(properties.optBean)) {
-      errors.push(`${filePath}: ${nodePath}.properties.optBean is required when autoRunType is B`);
+    if (properties.optType === 'B' && isBlank(properties.optBean)) {
+      errors.push(`${filePath}: ${nodePath}.properties.optBean is required when optType is B`);
     }
-    if (properties.autoRunType === 'S' && isBlank(properties.optParam)) {
-      errors.push(`${filePath}: ${nodePath}.properties.optParam is required when autoRunType is S`);
+    if (properties.optType === 'S' && isBlank(properties.optParam)) {
+      errors.push(`${filePath}: ${nodePath}.properties.optParam is required when optType is S`);
     }
     if (
-      properties.autoRunType !== 'N' &&
-      properties.autoRunType !== 'S' &&
-      (properties.autoRunType !== 'C' || !isBlank(properties.optCode)) &&
+      properties.optType !== 'N' &&
+      properties.optType !== 'S' &&
+      (properties.optType !== 'C' || !isBlank(properties.optCode)) &&
       isBlank(properties.optParam)
     ) {
-      errors.push(`${filePath}: ${nodePath}.properties.optParam is required for selected autoRunType`);
+      errors.push(`${filePath}: ${nodePath}.properties.optParam is required for selected optType`);
     }
   }
 
@@ -241,14 +241,14 @@ function validateWorkflowNodeProperties(filePath, nodePath, type, properties) {
   }
 
   if (type === 'synchro') {
-    if (isBlank(properties.nodeSyncType)) {
-      errors.push(`${filePath}: ${nodePath}.properties.nodeSyncType is required`);
+    if (isBlank(properties.optType)) {
+      errors.push(`${filePath}: ${nodePath}.properties.optType is required`);
     }
-    if (properties.nodeSyncType === 'T' && isBlank(properties.syncTimeDesc)) {
-      errors.push(`${filePath}: ${nodePath}.properties.syncTimeDesc is required when nodeSyncType is T`);
+    if (properties.optType === 'T' && isBlank(properties.syncTimeDesc)) {
+      errors.push(`${filePath}: ${nodePath}.properties.syncTimeDesc is required when optType is T`);
     }
-    if (properties.nodeSyncType === 'M' && isBlank(properties.messageCode)) {
-      errors.push(`${filePath}: ${nodePath}.properties.messageCode is required when nodeSyncType is M`);
+    if (properties.optType === 'M' && isBlank(properties.messageCode)) {
+      errors.push(`${filePath}: ${nodePath}.properties.messageCode is required when optType is M`);
     }
     if (isBlank(properties.optParam)) {
       errors.push(`${filePath}: ${nodePath}.properties.optParam is required for synchro nodes`);

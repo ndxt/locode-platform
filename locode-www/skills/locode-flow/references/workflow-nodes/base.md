@@ -21,7 +21,7 @@ Use this reference after selecting base workflow nodes for `.flow.json`.
   - `expireOpt`: `O`.
 - Required for approval:
   - `optCode`: approval handling page id or file option value.
-  - `optRunType`: `A` for specified person/role assignment, `B` for dynamic assignment.
+  - `optType`: `A` for specified person/role assignment, `B` for dynamic assignment.
   - `roleType`: approver role category.
 - Role fields:
   - `roleType: "NO"` requires no role code, but use it only when explicitly requested.
@@ -40,7 +40,7 @@ Use this reference after selecting base workflow nodes for `.flow.json`.
 - Default properties:
   - `noticeType`: `N`.
   - `type`: `auto`.
-- `autoRunType` values:
+- `optType` values:
   - `N`: no operation.
   - `S`: script; requires `optParam`.
   - `M`: broadcast message; requires `messageCode` and `optParam`.
@@ -68,10 +68,10 @@ Use this reference after selecting base workflow nodes for `.flow.json`.
 - `properties.nodeType`: `E`.
 - Default properties:
   - `type`: `synchro`.
-- `nodeSyncType` values:
+- `optType` values:
   - `T`: sync by time; requires `syncTimeDesc`.
   - `M`: sync by message; requires `messageCode`.
-- `optParam` is required when `nodeSyncType` is set.
+- `optParam` is required when `optType` is set.
 
 ## `end`
 

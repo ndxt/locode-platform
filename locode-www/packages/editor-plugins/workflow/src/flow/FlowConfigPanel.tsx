@@ -350,9 +350,7 @@ export function FlowConfigPanel({
     const patchNode = (patch: Record<string, unknown>) => {
       onNodePropertiesChange(selectedNode.id, patch);
     };
-    const autoRunType = typeof properties.autoRunType === 'string' ? properties.autoRunType : '';
-    const nodeSyncType = typeof properties.nodeSyncType === 'string' ? properties.nodeSyncType : '';
-    const optRunType = typeof properties.optRunType === 'string' ? properties.optRunType : '';
+    const optType = typeof properties.optType === 'string' ? properties.optType : '';
     const convergeType = typeof properties.convergeType === 'string' ? properties.convergeType : '';
     const multiInstType =
       typeof properties.multiInstType === 'string' ? properties.multiInstType : '';
@@ -422,26 +420,26 @@ export function FlowConfigPanel({
             />
             <SelectField
               label="分配方式"
-              value={properties.optRunType}
+              value={properties.optType}
               readOnly={isReadOnly}
               options={OPT_RUN_TYPE_OPTIONS}
               required
-              error={fieldError('optRunType')}
+              error={fieldError('optType')}
               onChange={(value) =>
                 patchNode(
                   value
-                    ? { optRunType: value }
-                    : { optRunType: value, roleType: '', roleCode: '', powerExp: '' },
+                    ? { optType: value }
+                    : { optType: value, roleType: '', roleCode: '', powerExp: '' },
                 )
               }
             />
-            {optRunType ? (
+            {optType ? (
               <FlowRoleField
                 roleType={String(properties.roleType ?? '')}
                 roleCode={String(properties.roleCode ?? '')}
                 powerExp={String(properties.powerExp ?? '')}
                 readOnly={isReadOnly}
-                roleTypeMode={optRunType === 'B' ? 'post-duty-only' : 'all'}
+                roleTypeMode={optType === 'B' ? 'post-duty-only' : 'all'}
                 fieldError={fieldError}
                 onChange={(newRoleType, newRoleCode) =>
                   patchNode({ roleType: newRoleType, roleCode: newRoleCode, powerExp: '' })
@@ -463,14 +461,14 @@ export function FlowConfigPanel({
           <Section title="业务设置">
             <SelectField
               label="运行方式"
-              value={properties.autoRunType}
+              value={properties.optType}
               readOnly={isReadOnly}
               options={AUTO_RUN_TYPE_OPTIONS}
               required
-              error={fieldError('autoRunType')}
-              onChange={(value) => patchNode({ autoRunType: value })}
+              error={fieldError('optType')}
+              onChange={(value) => patchNode({ optType: value })}
             />
-            {autoRunType === 'S' ? (
+            {optType === 'S' ? (
               <FlowExpressionVariablesProvider variables={expressionVariables}>
                 <Field
                   label="脚本"
@@ -484,7 +482,7 @@ export function FlowConfigPanel({
                 />
               </FlowExpressionVariablesProvider>
             ) : null}
-            {autoRunType === 'M' ? (
+            {optType === 'M' ? (
               <Field
                 label="消息代码"
                 value={properties.messageCode}
@@ -494,7 +492,7 @@ export function FlowConfigPanel({
                 onChange={(value) => patchNode({ messageCode: value })}
               />
             ) : null}
-            {autoRunType === 'C' ? (
+            {optType === 'C' ? (
               <FlowBusinessField
                 source="api"
                 value={properties.optCode}
@@ -504,7 +502,7 @@ export function FlowConfigPanel({
                 onChange={(value) => patchNode({ optCode: value })}
               />
             ) : null}
-            {autoRunType === 'B' ? (
+            {optType === 'B' ? (
               <Field
                 label="业务 Bean"
                 value={properties.optBean}
@@ -514,10 +512,10 @@ export function FlowConfigPanel({
                 onChange={(value) => patchNode({ optBean: value })}
               />
             ) : null}
-            {autoRunType &&
-              autoRunType !== 'N' &&
-              autoRunType !== 'S' &&
-              (autoRunType !== 'C' || hasBusinessOperation(properties.optCode)) ? (
+            {optType &&
+              optType !== 'N' &&
+              optType !== 'S' &&
+              (optType !== 'C' || hasBusinessOperation(properties.optCode)) ? (
               <Field
                 label="操作参数"
                 value={properties.optParam}
@@ -542,14 +540,14 @@ export function FlowConfigPanel({
           <Section title="业务设置">
             <SelectField
               label="同步方式"
-              value={properties.nodeSyncType}
+              value={properties.optType}
               readOnly={isReadOnly}
               options={SYNC_TYPE_OPTIONS}
               required
-              error={fieldError('nodeSyncType')}
-              onChange={(value) => patchNode({ nodeSyncType: value })}
+              error={fieldError('optType')}
+              onChange={(value) => patchNode({ optType: value })}
             />
-            {nodeSyncType === 'T' ? (
+            {optType === 'T' ? (
               <Field
                 label="同步时间"
                 value={properties.syncTimeDesc}
@@ -559,7 +557,7 @@ export function FlowConfigPanel({
                 onChange={(value) => patchNode({ syncTimeDesc: value })}
               />
             ) : null}
-            {nodeSyncType === 'M' ? (
+            {optType === 'M' ? (
               <Field
                 label="消息代码"
                 value={properties.messageCode}
@@ -569,7 +567,7 @@ export function FlowConfigPanel({
                 onChange={(value) => patchNode({ messageCode: value })}
               />
             ) : null}
-            {nodeSyncType ? (
+            {optType ? (
               <Field
                 label="操作参数"
                 value={properties.optParam}

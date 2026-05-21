@@ -48,7 +48,7 @@ After this skill loads, use the declarative tool `skill_locode-flow_generate_loc
 - Use the declarative id tool instead of inventing generated `.flow` document ids in model text.
 - The minimal approval workflow is `start -> commonly -> end`.
 - In approval `.flow` documents, the `commonly` interaction node must set `properties.optCode` to the approval handling page id or the workspace file option value for that page.
-- `commonly.properties.optRunType` and `commonly.properties.roleType` are required. If the user did not specify the approver role, permission expression, or assignment rule, ask for that before generating the approval `.flow`.
+- `commonly.properties.optType` and `commonly.properties.roleType` are required. If the user did not specify the approver role, permission expression, or assignment rule, ask for that before generating the approval `.flow`.
 - Use `roleType: "NO"` only when the user explicitly says the approval node should not set a role.
 - Do not create approval/workflow engine metadata or built-in approval APIs; the system already integrates approval/workflow runtime capabilities. For custom Gateway workflow operation APIs, use `locode-api` and its `gateway-workflow` node contracts.
 - Do not create a menu entry or `.menu.json` file for the workflow definition itself. `.flow.json` files are design-time workflow editor resources opened by the workflow panel/canvas. Business menus should point to visible todo/list/handling entry pages only.

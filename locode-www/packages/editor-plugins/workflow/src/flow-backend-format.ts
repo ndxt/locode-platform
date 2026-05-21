@@ -12,7 +12,6 @@ export interface BackendFlowNode {
   nodeCode: string;
   stageCode?: string | undefined;
   nodeType: string;
-  routerType?: string | undefined;
   optType?: string | undefined;
   optCode?: string | undefined;
   optParam?: unknown | undefined;
@@ -133,7 +132,6 @@ function buildBackendNode(node: FlowDocumentNode): BackendFlowNode {
   };
 
   if (def.routerType) {
-    backendNode.routerType = def.routerType;
     backendNode.optType = def.routerType;
   }
 
@@ -198,7 +196,7 @@ export function extractFlowAttrs(document: FlowDocumentSchema): BackendFlowAttrs
 
 function buildFrontendNode(backendNode: BackendFlowNode): FlowDocumentNode {
   const nodeType = backendNode.nodeType;
-  const routerType = backendNode.optType;
+  const routerType = nodeType === 'R' ? backendNode.optType : undefined;
   const frontendType = resolveFrontendType(nodeType, routerType);
   const def = FLOW_NODE_DEFINITION_BY_TYPE[frontendType];
 
@@ -211,7 +209,7 @@ function buildFrontendNode(backendNode: BackendFlowNode): FlowDocumentNode {
 
   if (routerType) properties.routerType = routerType;
   if (backendNode.stageCode) properties.stageCode = backendNode.stageCode;
-  if (backendNode.optType && backendNode.optType !== routerType) properties.optType = backendNode.optType;
+  if (nodeType !== 'R' && backendNode.optType) properties.optType = backendNode.optType;
   if (backendNode.optCode) properties.optCode = backendNode.optCode;
   if (backendNode.optParam != null) properties.optParam = backendNode.optParam;
   if (backendNode.subFlowCode) properties.subFlowCode = backendNode.subFlowCode;

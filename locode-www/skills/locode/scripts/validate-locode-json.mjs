@@ -209,7 +209,7 @@ function validateFlow(filePath, doc) {
     }
     if (node.type === 'commonly') {
       if (isBlank(node.properties.optCode)) errors.push(`${filePath}: ${nodeLabel}.properties.optCode is required`);
-      if (isBlank(node.properties.optRunType)) errors.push(`${filePath}: ${nodeLabel}.properties.optRunType is required`);
+      if (isBlank(node.properties.optType)) errors.push(`${filePath}: ${nodeLabel}.properties.optType is required`);
       const roleType = typeof node.properties.roleType === 'string' ? node.properties.roleType.trim() : '';
       if (!roleType) {
         errors.push(`${filePath}: ${nodeLabel}.properties.roleType is required`);
