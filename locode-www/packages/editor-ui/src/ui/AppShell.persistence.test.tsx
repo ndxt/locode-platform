@@ -5,6 +5,7 @@ import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
 import { changeLanguage } from '@shenbi/i18n';
 import { AppShell } from './AppShell';
 import {
+  LocodeCacheWorkspacePersistenceAdapter,
   WORKSPACE_PREFERENCES_NAMESPACE,
   WORKSPACE_WORKBENCH_KEY,
   type WorkspacePersistenceAdapter,
@@ -228,9 +229,39 @@ describe('AppShell persistence', () => {
     });
   });
 
+  it('首帧会从 Locode 缓存同步恢复浅色主题', () => {
+    window.localStorage.setItem(
+      'locode2_store',
+      JSON.stringify({
+        workspacePersistence: {
+          [`${TEST_WORKSPACE_ID}:preferences:workbench`]: {
+            theme: 'light',
+            locale: 'zh-CN',
+          },
+        },
+      }),
+    );
+
+    render(
+      <AppShell
+        workspaceId={TEST_WORKSPACE_ID}
+        persistenceAdapter={new LocodeCacheWorkspacePersistenceAdapter(window.localStorage)}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(document.documentElement.classList.contains('theme-light')).toBe(true);
+    expect(document.documentElement.classList.contains('theme-dark')).toBe(false);
+  });
+
   it('会恢复主题和语言偏好', async () => {
     window.localStorage.setItem(
-      getScopedStorageKey(TEST_WORKSPACE_ID, WORKSPACE_PREFERENCES_NAMESPACE, WORKSPACE_WORKBENCH_KEY),
+      getScopedStorageKey(
+        TEST_WORKSPACE_ID,
+        WORKSPACE_PREFERENCES_NAMESPACE,
+        WORKSPACE_WORKBENCH_KEY,
+      ),
       JSON.stringify({
         theme: 'light',
         locale: 'zh-CN',

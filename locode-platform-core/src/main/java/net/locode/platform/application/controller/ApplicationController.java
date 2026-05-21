@@ -112,13 +112,14 @@ public class ApplicationController  extends BaseController {
     @GetMapping
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "topUnit")
-    public PageQueryResult<ApplicationInfo> listApplications(
+    public PageQueryResult<Object> listApplications(
             @Parameter(description = "租户代码") String topUnit,
             @Parameter(description = "分页信息") PageDesc pageDesc,
             HttpServletRequest request) {
         Map<String, Object> filterParams = BaseController.collectRequestParameters(request);
-        List<ApplicationInfo> applications = applicationManager.listApplications(topUnit, pageDesc, filterParams);
-        return PageQueryResult.createResult(applications, pageDesc);
+        filterParams.put("userCode", SessionDataUtils.getSessionUserCode(request));
+        JSONArray applications = applicationManager.listApplications(topUnit, pageDesc, filterParams);
+        return PageQueryResult.createJSONArrayResult(applications, pageDesc);
     }
 
     /**

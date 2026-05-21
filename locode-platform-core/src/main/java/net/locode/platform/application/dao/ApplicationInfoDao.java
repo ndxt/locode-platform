@@ -1,11 +1,15 @@
 package net.locode.platform.application.dao;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.centit.framework.core.dao.CodeBook;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
+import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.database.utils.PageDesc;
+import com.centit.support.database.utils.QueryUtils;
 import net.locode.platform.application.po.ApplicationInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Repository;
@@ -20,15 +24,7 @@ public class ApplicationInfoDao extends BaseDaoImpl<ApplicationInfo, String> {
 
     public Map<String, String> getFilterField() {
         Map<String, String> filterField = new HashMap<>();
-        filterField.put("applicationId", CodeBook.LIKE_HQL_ID);
         filterField.put("appName", CodeBook.LIKE_HQL_ID);
-        filterField.put("appType", CodeBook.LIKE_HQL_ID);
-        filterField.put("topUnit", CodeBook.LIKE_HQL_ID);
-        filterField.put("hasInterface", CodeBook.LIKE_HQL_ID);
-        filterField.put("interfaceUrl", CodeBook.LIKE_HQL_ID);
-        filterField.put("created", CodeBook.LIKE_HQL_ID);
-        filterField.put("lastUpdateTime", CodeBook.LIKE_HQL_ID);
-        filterField.put("createTime", CodeBook.LIKE_HQL_ID);
         return filterField;
     }
 
@@ -81,5 +77,25 @@ public class ApplicationInfoDao extends BaseDaoImpl<ApplicationInfo, String> {
         super.updateObject(new String[]{
                 "requirementDesc", "lastUpdator", "lastUpdateTime"
         }, applicationInfo);
+    }
+
+    public JSONArray listApplications(Map<String, Object> filterParams, PageDesc pageDesc) {
+        String topUnit = StringBaseOpt.castObjectToString(filterParams.get("topUnit"));
+        boolean isInvolved = BooleanBaseOpt.castObjectToBoolean(filterParams.get("involved"), false);
+        String appName = StringBaseOpt.castObjectToString(filterParams.get("appName"));
+        List<Object> params = new java.util.ArrayList<>(4);
+        String filterSql = "where a.APP_STATUS = 'T' AND a.TOP_UNIT = ? ";
+        params.add(topUnit);
+        if(StringUtils.isNotBlank(appName)){
+            filterSql += " AND a.APP_NAME like ? ";
+            appName = QueryUtils.getMatchString(appName);
+            params.add(appName);
+        }
+        if(isInvolved){
+            filterSql += " AND exists (select * from f_work_group w where w.group_id = a.APPLICATION_ID and w.user_code = ?) ";
+            String userCode = StringBaseOpt.castObjectToString(filterParams.get("userCode"));
+            params.add(userCode);
+        }
+        return super.listObjectsByFilterAsJson(filterSql, params.toArray(), "a", pageDesc);
     }
 }

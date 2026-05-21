@@ -42,7 +42,7 @@ public interface ApplicationManager {
     /**
      * 4. 获取应用列表
      */
-    List<ApplicationInfo> listApplications(String topUnit, PageDesc pageDesc, Map<String, Object> filterParams);
+    JSONArray listApplications(String topUnit, PageDesc pageDesc, Map<String, Object> filterParams);
 
     /**
      * 6. 修改应用前端相关配置信息

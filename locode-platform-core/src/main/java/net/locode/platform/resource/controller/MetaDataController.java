@@ -65,7 +65,7 @@ public class MetaDataController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         applicationResourcesManager.assertResourcePower(databaseId, currentUser.getUserCode());
         Map<String, Object> searchColumn = collectRequestParameters(request);
-        searchColumn.put("resourceId", databaseId);
+        searchColumn.put("serviceId", databaseId);
         JSONArray list = metaDataManager.listMetaTables(searchColumn, pageDesc);
         return PageQueryResult.createJSONArrayResult(list, pageDesc);
     }

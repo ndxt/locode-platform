@@ -85,6 +85,47 @@ describe('LocodeApiClient', () => {
     expect(authRequired).toHaveBeenCalledTimes(1);
     window.removeEventListener('locode-auth-required', authRequired);
   });
+
+  it('keeps auth cache and does not emit auth-required when unauthorizedMode is throw', async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        storage.set(key, value);
+      },
+      removeItem: (key: string) => {
+        storage.delete(key);
+      },
+      clear: () => {
+        storage.clear();
+      },
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ code: 401, message: '未登录' }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    );
+    const authRequired = vi.fn();
+    window.addEventListener('locode-auth-required', authRequired);
+    localStorage.setItem(
+      'locode2_store',
+      JSON.stringify({ accessToken: 'token-1', user: { userCode: 'u1' } }),
+    );
+
+    await expect(
+      new LocodeApiClient('/apis/locode').request('/sys/auth/currentUser', {
+        unauthorizedMode: 'throw',
+      }),
+    ).rejects.toMatchObject({ status: 401 });
+
+    expect(getAccessToken()).toBe('token-1');
+    expect(authRequired).not.toHaveBeenCalled();
+    window.removeEventListener('locode-auth-required', authRequired);
+  });
 });
 
 describe('locode bootstrap auth cache', () => {

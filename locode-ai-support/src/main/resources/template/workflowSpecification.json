@@ -10,7 +10,7 @@
       "optCode": "nodeType=C 节点操作页面id nodeType=D && optType=C 接口apiId nodeType=D && optType=M 消息代码",
       "optParam": "nodeType=C 节点打开页面或者调用接口时的参数",
       "subFlowCode": "nodeType = S 子流程代码",
-      "roleType": "nodeType=C && optType in AB :角色类别 GW岗位 XZ行政 BJ办件 RO系统角色 SF内置表达式 EN权限表达式",
+      "roleType": "nodeType=C && optType in AB :角色类别 GW岗位 XZ行政 BJ办件 RO系统角色 SF内置表达式 EN权限表达式 NO 不设置，提交时必须指定下一步操作人员",
       "roleCode": "nodeType=C && optType in AB && roleType in GW XZ BJ RO SF :对应的角色代码（表达式ID）",
       "unitExp": "nodeType=C :机构表达式",
       "powerExp": "nodeType=C && optType =A && roleType= EN:权限表达式",

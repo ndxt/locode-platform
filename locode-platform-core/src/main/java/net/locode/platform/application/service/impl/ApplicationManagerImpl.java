@@ -274,13 +274,12 @@ public class ApplicationManagerImpl implements ApplicationManager {
     }
 
     @Override
-    public List<ApplicationInfo> listApplications(String topUnit, PageDesc pageDesc, Map<String, Object> filterParams) {
+    public JSONArray listApplications(String topUnit, PageDesc pageDesc, Map<String, Object> filterParams) {
         Map<String, Object> filterMap = filterParams != null ? filterParams : CollectionsOpt.createHashMap();
         if (StringUtils.isNotBlank(topUnit)) {
             filterMap.put("topUnit", topUnit);
         }
-        filterMap.put("appStatus", ConstValueRepo.DATA_VALID_STATUS_TRUE); // 排除已删除的应用 F : "!X"
-        return applicationInfoDao.listObjectsByProperties(filterMap, pageDesc);
+        return applicationInfoDao.listApplications(filterMap, pageDesc);
     }
 
     @Override

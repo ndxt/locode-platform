@@ -104,7 +104,6 @@ public class NodeInfo {
     /**
      * optType 为一个多种意义的字段
      */
-    @JSONField(serialize = false, deserialize = false)
     @Column(name = "OPT_TYPE")
     @Schema(title = "操作类型")
     private String optType;
@@ -253,7 +252,7 @@ public class NodeInfo {
     @Schema(title = "操作操作API")
     private String expireCallApi;
 
-    @JSONField(serialize=false)
+    @JSONField(serialize=false, deserialize = false)
     @Transient
     private FlowInfo flowDefine;
     // Constructors
@@ -268,8 +267,6 @@ public class NodeInfo {
         this.nodeType = nodetype;
         this.inheritType = "0";
     }
-
-
 
     public void copy(NodeInfo other) {
         //this.setNodeId(other.getNodeId());

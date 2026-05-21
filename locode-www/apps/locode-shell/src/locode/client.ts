@@ -240,6 +240,7 @@ export interface LocodeRequestOptions {
   method?: string;
   query?: Record<string, unknown>;
   body?: unknown;
+  unauthorizedMode?: 'emit' | 'throw';
 }
 
 export class LocodeApiClient {
@@ -299,7 +300,7 @@ export class LocodeApiClient {
         isRecord(payload) ? extractErrorMessage(payload) : `请求失败：${response.status}`,
       ) as Error & { status?: number };
       error.status = response.status;
-      if (response.status === 401) {
+      if (response.status === 401 && options.unauthorizedMode !== 'throw') {
         clearLocodeAuthCache();
         window.dispatchEvent(new CustomEvent(LOCODE_AUTH_REQUIRED_EVENT));
       }

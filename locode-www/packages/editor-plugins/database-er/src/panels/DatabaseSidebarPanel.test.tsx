@@ -378,6 +378,34 @@ describe('DatabaseSidebarPanel', () => {
     expect(await screen.findByText('新建数据库连接')).toBeInTheDocument();
   });
 
+  it('keeps the reference dialog open when launching the create resource dialog', async () => {
+    executeMock.mockImplementation(async (command: string) => {
+      switch (command) {
+        case 'locode.database.listResources':
+          return {
+            resources: [],
+            canCreate: true,
+          };
+        case 'locode.database.listReferenceableResources':
+          return {
+            resources: [],
+            canCreate: true,
+            canBind: true,
+          };
+        default:
+          return undefined;
+      }
+    });
+
+    render(<DatabaseSidebarPanel context={createContext()} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: '引用资源' }));
+    fireEvent.click(await screen.findByRole('button', { name: '新增资源' }));
+
+    expect(await screen.findByText('新建数据库连接')).toBeInTheDocument();
+    expect(screen.getByText('当前没有可引用的数据库资源')).toBeInTheDocument();
+  });
+
   it('marks a resource as selected from the detail dialog footer before saving references', async () => {
     let boundResources = [
       {
