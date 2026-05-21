@@ -1,5 +1,4 @@
 import { useMemo, useRef } from 'react';
-import * as antd from 'antd';
 import {
   useWorkspaceHost,
   type UseWorkspaceHostOptions,
@@ -10,10 +9,10 @@ import { createEmptyShellSchema } from '../editor/previewSchemaUtils';
 import { createPreviewJsonImportHandlers } from '../json-transfer';
 
 // Module-level stable notifications — same identity forever.
-const STABLE_NOTIFICATIONS = {
-  warning: (message: string) => antd.message.warning(message),
-  error: (message: string) => antd.message.error(message),
-  success: (message: string) => antd.message.success(message),
+type PreviewMessageApi = {
+  warning: (message: string) => unknown;
+  error: (message: string) => unknown;
+  success: (message: string) => unknown;
 };
 
 type UsePreviewWorkspaceStateOptions = Omit<
@@ -23,12 +22,14 @@ type UsePreviewWorkspaceStateOptions = Omit<
   previewT: (...args: any[]) => string;
   filesT: (...args: any[]) => string;
   dialogs?: WorkspaceHostDialogs;
+  messageApi: PreviewMessageApi;
 };
 
 export function usePreviewWorkspaceState({
   previewT,
   filesT,
   dialogs,
+  messageApi,
   ...options
 }: UsePreviewWorkspaceStateOptions): PreviewWorkspaceState {
   // Stabilize the dialogs object so handleCloseTab doesn't cascade.
@@ -65,6 +66,16 @@ export function usePreviewWorkspaceState({
     () => createPreviewJsonImportHandlers(previewT),
     [previewT],
   );
+  const messageApiRef = useRef(messageApi);
+  messageApiRef.current = messageApi;
+  const stableNotifications = useMemo(
+    () => ({
+      warning: (message: string) => messageApiRef.current.warning(message),
+      error: (message: string) => messageApiRef.current.error(message),
+      success: (message: string) => messageApiRef.current.success(message),
+    }),
+    [],
+  );
 
   return useWorkspaceHost({
     ...options,
@@ -72,6 +83,6 @@ export function usePreviewWorkspaceState({
     messages,
     jsonImportHandlers,
     ...(stableDialogs ? { dialogs: stableDialogs } : {}),
-    notifications: STABLE_NOTIFICATIONS,
+    notifications: stableNotifications,
   });
 }

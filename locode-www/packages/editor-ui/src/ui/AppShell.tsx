@@ -1562,6 +1562,16 @@ export function AppShell({
 
   const panelRenderContext = React.useMemo(
     () => ({
+      ...(activeFileTab
+        ? {
+            file: {
+              id: activeFileTab.fileId,
+              name: activeFileTab.fileName,
+              type: activeFileTab.fileType,
+              path: activeFileTab.filePath,
+            },
+          }
+        : {}),
       selection: {
         ...(sidebarProps?.treeNodes ? { treeNodes: sidebarProps.treeNodes } : {}),
         ...(sidebarProps?.fullTreeNodes ? { fullTreeNodes: sidebarProps.fullTreeNodes } : {}),
@@ -1591,6 +1601,7 @@ export function AppShell({
       },
     }),
     [
+      activeFileTab,
       panelDirtyFileIds,
       resolvedPluginContext,
       savingFileIds,

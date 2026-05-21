@@ -12,6 +12,7 @@ export interface BackendFlowNode {
   nodeCode: string;
   stageCode?: string | undefined;
   nodeType: string;
+  routerType?: string | undefined;
   optType?: string | undefined;
   optCode?: string | undefined;
   optParam?: unknown | undefined;
@@ -132,6 +133,7 @@ function buildBackendNode(node: FlowDocumentNode): BackendFlowNode {
   };
 
   if (def.routerType) {
+    backendNode.routerType = def.routerType;
     backendNode.optType = def.routerType;
   }
 

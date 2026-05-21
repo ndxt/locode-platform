@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
-import { message, Popconfirm, Table } from 'antd';
+import { App, Popconfirm, Table } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
   ChevronDown,
@@ -340,6 +340,7 @@ function buildTableColumns(
 }
 
 export function FlowContextPanel({ context }: { context: SidebarTabRenderContext }) {
+  const { message } = App.useApp();
   const fileId = context.file?.id;
   const document = usePublishedFlowDocument(fileId);
   const inspectorState = useFlowInspectorState();
@@ -602,7 +603,8 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
     if (!editor || !canEdit || !moduleId) {
       return;
     }
-    const error = validateDraft(editor.draft, editor.section.fields);
+    const visibleFields = getVisibleFields(editor.section, editor.draft);
+    const error = validateDraft(editor.draft, visibleFields);
     if (error) {
       setEditor({ ...editor, error });
       return;

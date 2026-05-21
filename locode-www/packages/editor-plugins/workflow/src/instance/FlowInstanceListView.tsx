@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  App,
   Button,
   Empty,
   Form,
@@ -12,7 +13,6 @@ import {
   Table,
   Tag,
   TreeSelect,
-  message,
 } from 'antd';
 import type { TablePaginationConfig, TableProps, TreeSelectProps } from 'antd';
 import { PauseCircle, PlayCircle, RefreshCw, RotateCcw, RotateCw, Search, Square, Trash2 } from 'lucide-react';
@@ -299,6 +299,7 @@ function CreateFlowInstanceModal({
   onCancel,
   onCreated,
 }: CreateFlowInstanceModalProps) {
+  const { message } = App.useApp();
   const [form] = Form.useForm<FlowInstanceCreateInput>();
   const [loading, setLoading] = useState(false);
   const [paramLists, setParamLists] = useState<FlowParamLists>(() => getFlowParamLists());
@@ -614,6 +615,7 @@ function SelectSection({
 }
 
 export function FlowInstanceListView({ pluginContext, tab }: FlowInstanceListViewProps) {
+  const { message } = App.useApp();
   const flowCode = getString(tab.params?.flowCode || tab.instanceId?.replace(/^flow:/, ''));
   const flowName = getString(tab.params?.flowName || tab.fileName || flowCode);
   const [hostContext, setHostContext] = useState<FlowHostContext>({});
@@ -823,7 +825,7 @@ export function FlowInstanceListView({ pluginContext, tab }: FlowInstanceListVie
               onClick={() => {
                 void commandAccess?.execute('workbench.openView', {
                   viewId: 'workflow.instance',
-                  label: `${getString(value)}`,
+                  label: `【实例】 ${getString(value)}`,
                   instanceId: `flow:${flowCode}:${flowInstId}`,
                   params: {
                     flowCode,

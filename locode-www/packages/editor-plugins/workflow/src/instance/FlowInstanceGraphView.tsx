@@ -109,7 +109,7 @@ export function FlowInstanceGraphView({ pluginContext, tab }: FlowInstanceGraphV
         setInstanceDocument(nextDocument);
         setNodes(view.nodes);
         setEdges(view.edges);
-        publishFlowDocument(nextDocument);
+        publishFlowDocument(flowCode ?? 'flow', nextDocument);
       } catch (error) {
         if (loadGenRef.current !== gen) return;
         setInstanceLoadError(error instanceof Error ? error.message : '实例图加载失败');
@@ -120,8 +120,10 @@ export function FlowInstanceGraphView({ pluginContext, tab }: FlowInstanceGraphV
   }, [flowCode, flowInstId, fileName]);
 
   useEffect(() => {
-    publishFlowDocument(instanceDocument ?? undefined);
-  }, [instanceDocument]);
+    if (instanceDocument) {
+      publishFlowDocument(flowCode ?? 'flow', instanceDocument);
+    }
+  }, [flowCode, instanceDocument]);
 
   useEffect(() => {
     return () => {

@@ -284,6 +284,7 @@ vi.mock('antd', async (importOriginal) => {
   const Spin = () => createElement('span', null, 'loading');
 
   const ConfigProvider = (props: any) => createElement('div', null, props.children);
+  const AntdApp = (props: any) => createElement('div', null, props.children);
 
   const Popconfirm = (props: any) => {
     const childElement = Children.toArray(props.children).find((item) =>
@@ -316,6 +317,11 @@ vi.mock('antd', async (importOriginal) => {
   (Modal as any).success = vi.fn();
   (Modal as any).warning = vi.fn();
   (Modal as any).error = vi.fn();
+  (AntdApp as any).useApp = () => ({
+    message: messageMock,
+    notification: notificationMock,
+    modal: Modal,
+  });
 
   const resolveRowKey = (rowKey: any, record: Record<string, any>, index: number) => {
     if (typeof rowKey === 'function') {
@@ -400,6 +406,7 @@ vi.mock('antd', async (importOriginal) => {
     Checkbox,
     Spin,
     ConfigProvider,
+    App: AntdApp,
     theme: {
       darkAlgorithm: {},
     },

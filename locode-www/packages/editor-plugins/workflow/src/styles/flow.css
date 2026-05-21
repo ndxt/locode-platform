@@ -1606,6 +1606,15 @@
   background: var(--color-hover-bg, var(--color-bg-hover, #edf2f7));
 }
 
+.workflow-panel__item--selected {
+  background: var(--color-active-bg, #e5e7eb);
+  color: var(--text-primary, #142033);
+}
+
+.workflow-panel__item--selected:hover {
+  background: var(--color-active-bg, #e5e7eb);
+}
+
 .workflow-panel__item--folder {
   color: var(--text-secondary, #64748b);
 }
@@ -1950,14 +1959,40 @@
   color: var(--color-text-primary, #142033) !important;
 }
 
+.workflow-instance-list .ant-table-cell-fix-right,
+.workflow-instance-list .ant-table-cell-fix-right-first,
+.workflow-instance-list .ant-table-cell-fix-right-last {
+  z-index: 2;
+  background: var(--color-bg-panel, #fff) !important;
+}
+
+.workflow-instance-list .ant-table-thead .ant-table-cell-fix-right,
+.workflow-instance-list .ant-table-thead .ant-table-cell-fix-right-first,
+.workflow-instance-list .ant-table-thead .ant-table-cell-fix-right-last {
+  z-index: 3;
+  background: var(--bg-canvas, #f5f7fa) !important;
+}
+
 /* Hover effect — subtle highlight like reference */
 .workflow-instance-list .ant-table-tbody > tr:hover > td {
+  background: var(--hover-bg, rgba(37, 99, 235, 0.04)) !important;
+}
+
+.workflow-instance-list .ant-table-tbody > tr:hover > td.ant-table-cell-fix-right,
+.workflow-instance-list .ant-table-tbody > tr:hover > td.ant-table-cell-fix-right-first,
+.workflow-instance-list .ant-table-tbody > tr:hover > td.ant-table-cell-fix-right-last {
   background: var(--hover-bg, rgba(37, 99, 235, 0.04)) !important;
 }
 
 /* Selected row — subtle primary tint */
 .workflow-instance-list .ant-table-tbody > tr.ant-table-row-selected > td {
   background: color-mix(in srgb, var(--color-primary, #2563eb) 6%, transparent) !important;
+}
+
+.workflow-instance-list .ant-table-tbody > tr.ant-table-row-selected > td.ant-table-cell-fix-right,
+.workflow-instance-list .ant-table-tbody > tr.ant-table-row-selected > td.ant-table-cell-fix-right-first,
+.workflow-instance-list .ant-table-tbody > tr.ant-table-row-selected > td.ant-table-cell-fix-right-last {
+  background: color-mix(in srgb, var(--color-primary, #2563eb) 6%, var(--color-bg-panel, #fff)) !important;
 }
 
 /* Remove last row bottom border */

@@ -215,7 +215,7 @@ export interface PreviewShellAppProps {
     | undefined;
 }
 
-export function PreviewShellApp({
+function PreviewShellAppContent({
   workspaceId = PREVIEW_WORKSPACE_ID,
   vfsAdapter,
   projectId,
@@ -235,6 +235,7 @@ export function PreviewShellApp({
   onOpenDocuments,
   locodeDatabaseHost,
 }: PreviewShellAppProps = {}) {
+  const { message: messageApi } = antd.App.useApp();
   // If we're inside an OAuth popup (opened by window.open), close it immediately.
   // After GitLab OAuth completes, the redirect_uri points back to our app.
   // The opener (main window) polls popup.closed to detect completion.
@@ -407,7 +408,7 @@ export function PreviewShellApp({
     initialShellSchema,
     updateScenarioSchema,
     onError: (message) => {
-      antd.message.error(message);
+      messageApi.error(message);
     },
     createEditorInstance: () =>
       createEditor({
@@ -540,6 +541,7 @@ export function PreviewShellApp({
     vfs,
     activeDocument,
     dialogs: workspaceDialogs,
+    messageApi,
   });
 
   usePreviewPersistence({
@@ -625,7 +627,7 @@ export function PreviewShellApp({
   const handleOpenRuntimePage = useCallback(
     (file: FileTabState) => {
       if (file.fileType !== 'page') {
-        void antd.message.warning('只有页面文件可以打开运行时');
+        void messageApi.warning('只有页面文件可以打开运行时');
         return;
       }
 
@@ -637,10 +639,10 @@ export function PreviewShellApp({
       });
       const opened = window.open(runtimeUrl, '_blank');
       if (!opened) {
-        void antd.message.warning('浏览器阻止了新窗口，请允许弹出窗口后重试');
+        void messageApi.warning('浏览器阻止了新窗口，请允许弹出窗口后重试');
       }
     },
-    [locodeDatabaseHost?.topUnit],
+    [locodeDatabaseHost?.topUnit, messageApi],
   );
 
   const gatewayLoader = useCallback(
@@ -691,6 +693,7 @@ export function PreviewShellApp({
     activeSchema,
     executeScenarioCommand,
     fileEditor,
+    messageApi,
     notifyGenerationLock: workspaceState.notifyGenerationLock,
     scenarioSelectedNodeId: activeScenarioSnapshot.selectedNodeId,
     setScenarioSelectedNodeId,
@@ -701,12 +704,12 @@ export function PreviewShellApp({
 
   const notifications = useMemo(
     () => ({
-      info: (message: string) => antd.message.info(message),
-      success: (message: string) => antd.message.success(message),
-      warning: (message: string) => antd.message.warning(message),
-      error: (message: string) => antd.message.error(message),
+      info: (message: string) => messageApi.info(message),
+      success: (message: string) => messageApi.success(message),
+      warning: (message: string) => messageApi.warning(message),
+      error: (message: string) => messageApi.error(message),
     }),
-    [],
+    [messageApi],
   );
   const promptFileName = useCallback(
     async (defaultName: string) => {
@@ -1084,7 +1087,7 @@ export function PreviewShellApp({
           workspaceState.shellGenerationLock &&
           isCommandBlockedDuringGeneration(commandId),
         handle: () => {
-          antd.message.warning(workspaceState.shellGenerationReason);
+          messageApi.warning(workspaceState.shellGenerationReason);
           return undefined;
         },
       },
@@ -1180,11 +1183,11 @@ export function PreviewShellApp({
       ),
     );
     await clearAllPreviewIndexedDatabases(knownProjectIds);
-    antd.message.success('本地数据库已清除，正在刷新页面');
+    messageApi.success('本地数据库已清除，正在刷新页面');
     window.setTimeout(() => {
       window.location.href = window.location.pathname;
     }, 300);
-  }, [dialogConfirm]);
+  }, [dialogConfirm, messageApi]);
 
   return (
     <>
@@ -1439,12 +1442,13 @@ export function PreviewShellApp({
 }
 
 function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
+  const { message: messageApi } = antd.App.useApp();
   const { custom, closeCustom, DialogPortal } = useDialog();
   const { auth, projectBootstrap, previewShellProps } = useLocodePreviewHost({
     context,
     custom,
     closeCustom,
-    notifyWarning: antd.message.warning,
+    notifyWarning: messageApi.warning,
   });
 
   useEffect(() => {
@@ -1493,7 +1497,7 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
   return (
     <>
       {auth.state.status === 'authenticated' && projectBootstrap.status === 'ready' ? (
-        <PreviewShellApp {...previewProps} />
+        <PreviewShellAppContent {...previewProps} />
       ) : (
         <div
           style={{
@@ -1520,7 +1524,23 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
   );
 }
 
-export function App() {
+export function PreviewShellApp(props: PreviewShellAppProps = {}) {
+  return (
+    <antd.App>
+      <PreviewShellAppContent {...props} />
+    </antd.App>
+  );
+}
+
+function AppContent() {
   const locodeContext = useMemo(() => parseLocodeShellContext(), []);
   return <PreviewLocodeHost context={locodeContext} />;
+}
+
+export function App() {
+  return (
+    <antd.App>
+      <AppContent />
+    </antd.App>
+  );
 }

@@ -373,12 +373,16 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
   const [copying, setCopying] = useState<FlowCopyingState | null>(null);
   const [renamingNodeId, setRenamingNodeId] = useState<string | null>(null);
   const [dragState, setDragState] = useState<FlowDragState | null>(null);
+  const [localSelectedFlowId, setLocalSelectedFlowId] = useState<string | undefined>(undefined);
   const [sortBy, setSortBy] = useState<FlowSortBy>('type');
   const [sortOrder, setSortOrder] = useState<FlowSortOrder>('asc');
   const [sortDropdown, setSortDropdown] = useState<{ top: number; left: number } | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
   const dirtyFileIds = context.workspace?.dirtyFileIds;
   const savingFileIds = context.workspace?.savingFileIds;
+  const activeFileId = context.file?.id;
+  const activeFlowFileId = context.file?.type === 'flow' ? activeFileId : undefined;
+  const selectedFlowId = activeFileId !== undefined ? activeFlowFileId : localSelectedFlowId;
   const sortedFlowTree = useMemo(
     () => sortFlowTree(flowTree, sortBy, sortOrder),
     [flowTree, sortBy, sortOrder],
@@ -548,6 +552,7 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
   }, [sortDropdown]);
 
   const handleOpenFlow = (fileId: string) => {
+    setLocalSelectedFlowId(fileId);
     void commandAccess?.execute('tab.open', { fileId });
   };
 
@@ -555,7 +560,7 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
     (node: FSTreeNode) => {
       void commandAccess?.execute('workbench.openView', {
         viewId: 'workflow.instances',
-        label: `流程（${node.name}）实例列表`,
+        label: `【${node.name}】流程实例`,
         instanceId: `flow:${node.id}`,
         params: {
           flowCode: node.id,
@@ -1087,6 +1092,7 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
     const isCopyingAfterNode = copying?.sourceNode.id === node.id;
     const isDragSource = dragState?.dragNodeId === node.id;
     const dropZone = dragState?.targetNodeId === node.id ? dragState.zone : null;
+    const isSelected = selectedFlowId === node.id;
 
     return (
       <React.Fragment key={node.id}>
@@ -1103,8 +1109,11 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
             role="button"
             tabIndex={0}
             className={`workflow-panel__item ${
+              isSelected ? 'workflow-panel__item--selected' : ''
+            } ${
               isDirty ? 'workflow-panel__item--dirty' : ''
             } ${isDragSource ? 'workflow-panel__item--dragging' : ''}`}
+            aria-current={isSelected ? 'page' : undefined}
             style={{ paddingLeft: leftPadding + 16 }}
             draggable={canMoveFlowNodes && !creating && !copying && !renamingNodeId}
             onClick={() => handleOpenFlow(node.id)}

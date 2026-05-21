@@ -1,5 +1,4 @@
 import { useCallback, useRef } from 'react';
-import * as antd from 'antd';
 import {
   useCanvasEditingCommands,
   type UseCanvasEditingCommandsOptions,
@@ -12,16 +11,16 @@ type UsePreviewCanvasStateOptions = Omit<UseCanvasEditingCommandsOptions, 'shell
       execute: (commandId: string, payload?: unknown) => Promise<unknown>;
     };
   };
+  messageApi: {
+    error: (message: string) => unknown;
+  };
   notifyGenerationLock: () => boolean;
 };
 
 // Stable error handler — same identity across all renders.
-const stableOnError = (message: string) => {
-  antd.message.error(message);
-};
-
 export function usePreviewCanvasState({
   fileEditor,
+  messageApi,
   notifyGenerationLock,
   ...options
 }: UsePreviewCanvasStateOptions): PreviewCanvasState {
@@ -29,8 +28,13 @@ export function usePreviewCanvasState({
   // don't cascade when the wrapper function identity changes.
   const lockRef = useRef(notifyGenerationLock);
   lockRef.current = notifyGenerationLock;
+  const messageApiRef = useRef(messageApi);
+  messageApiRef.current = messageApi;
 
   const stableNotifyLock = useCallback(() => lockRef.current(), []);
+  const stableOnError = useCallback((message: string) => {
+    messageApiRef.current.error(message);
+  }, []);
 
   return useCanvasEditingCommands({
     ...options,

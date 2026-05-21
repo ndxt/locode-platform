@@ -13,6 +13,11 @@ function normalizeText(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+function hasBusinessOperation(value: unknown): boolean {
+  const text = normalizeText(value);
+  return Boolean(text) && text !== 'NO';
+}
+
 function validateCommonlyNode(properties: Record<string, unknown>): FlowValidationIssue[] {
   const issues: FlowValidationIssue[] = [];
   if (isBlank(properties.optCode)) {
@@ -66,25 +71,27 @@ function validateRoleAssignmentProperties(properties: Record<string, unknown>): 
 
 function validateAutoNode(properties: Record<string, unknown>): FlowValidationIssue[] {
   const issues: FlowValidationIssue[] = [];
-  if (isBlank(properties.autoRunType)) {
+  const autoRunType = normalizeText(properties.autoRunType);
+  if (!autoRunType) {
     issues.push({ field: 'autoRunType', message: '请选择运行方式' });
+    return issues;
   }
-  if (properties.autoRunType === 'M' && isBlank(properties.messageCode)) {
+  if (autoRunType === 'M' && isBlank(properties.messageCode)) {
     issues.push({ field: 'messageCode', message: '没有输入消息代码' });
   }
-  if (properties.autoRunType === 'C' && isBlank(properties.optCode)) {
+  if (autoRunType === 'C' && isBlank(properties.optCode)) {
     issues.push({ field: 'optCode', message: '没有指定业务操作' });
   }
-  if (properties.autoRunType === 'B' && isBlank(properties.optBean)) {
+  if (autoRunType === 'B' && isBlank(properties.optBean)) {
     issues.push({ field: 'optBean', message: '没有运行的 bean' });
   }
-  if (properties.autoRunType === 'S' && isBlank(properties.optParam)) {
+  if (autoRunType === 'S' && isBlank(properties.optParam)) {
     issues.push({ field: 'optParam', message: '没有运行的 script' });
   }
   if (
-    properties.autoRunType !== 'N' &&
-    properties.autoRunType !== 'S' &&
-    (properties.autoRunType !== 'C' || !isBlank(properties.optCode)) &&
+    autoRunType !== 'N' &&
+    autoRunType !== 'S' &&
+    (autoRunType !== 'C' || hasBusinessOperation(properties.optCode)) &&
     isBlank(properties.optParam)
   ) {
     issues.push({ field: 'optParam', message: '请输入操作参数' });
@@ -154,7 +161,7 @@ function validateChildNode(properties: Record<string, unknown>): FlowValidationI
   if (isBlank(properties.subFlowCode)) {
     issues.push({ field: 'subFlowCode', message: '没有指定流程代码' });
   }
-  if (!isBlank(properties.subFlowCode) && isBlank(properties.optParam)) {
+  if (hasBusinessOperation(properties.subFlowCode) && isBlank(properties.optParam)) {
     issues.push({ field: 'optParam', message: '请输入操作参数' });
   }
   return issues;
