@@ -28,8 +28,8 @@
   --er-status-deleted-intent-header-bg: #ef4444;
   --er-status-deleted-intent-header-border: #dc2626;
   --er-status-deleted-intent-header-text: #fff5f5;
-  --er-status-remote-missing-header-bg: #94a3b8;
-  --er-status-remote-missing-header-border: #64748b;
+  --er-status-remote-missing-header-bg: #7f8da3;
+  --er-status-remote-missing-header-border: #4b5565;
   --er-status-remote-missing-header-text: #f8fafc;
   --er-status-local-only-bg: rgba(220, 252, 231, 0.92);
   --er-status-local-only-text: #15803d;
@@ -38,8 +38,8 @@
   --er-status-deleted-intent-bg: rgba(254, 226, 226, 0.96);
   --er-status-deleted-intent-text: #b91c1c;
   --er-status-deleted-intent-text-decoration: rgba(185, 28, 28, 0.9);
-  --er-status-remote-missing-bg: rgba(241, 245, 249, 0.96);
-  --er-status-remote-missing-text: #64748b;
+  --er-status-remote-missing-bg: rgba(218, 225, 235, 0.98);
+  --er-status-remote-missing-text: #475569;
   --er-node-row-foreign-text: #0f172a;
   --er-node-row-foreign-type: #64748b;
   --er-node-icon-primary: #b0891f;
@@ -2634,7 +2634,7 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 }
 
 .er-table-node__row--display-out_of_sync.er-table-node__row--schema-physical_only {
-  background: color-mix(in srgb, var(--er-status-remote-missing-bg) 82%, var(--er-node-bg));
+  background: color-mix(in srgb, var(--er-status-remote-missing-bg) 100%, #cbd5e1);
 }
 
 .er-table-node__row--display-out_of_sync.er-table-node__row--schema-metadata_only {

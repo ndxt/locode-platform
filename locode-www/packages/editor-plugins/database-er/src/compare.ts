@@ -32,6 +32,7 @@ import type {
 const REMOTE_PROJECTION_PREFIX = '__remote_projection__';
 const MOCK_REMOTE_SNAPSHOT_VERSION = 'mock-v2';
 const draftMetadataDiffDebugCache = new Map<string, string>();
+const physicalMetadataDiffDebugCache = new Map<string, string>();
 const MOCK_DELETE_INTENT_ACTIONS: DeleteIntentAction[] = [
   {
     kind: 'column',
@@ -333,11 +334,7 @@ function getDraftMetadataColumnDifferenceKeys(
 }
 
 function buildColumnDebugPayload(
-  column:
-    | DraftColumnSnapshot
-    | MetadataColumnSnapshot
-    | PhysicalColumnSnapshot
-    | undefined,
+  column: DraftColumnSnapshot | MetadataColumnSnapshot | PhysicalColumnSnapshot | undefined,
 ) {
   if (!column) {
     return null;
@@ -346,6 +343,7 @@ function buildColumnDebugPayload(
     name: column.name,
     type: column.type,
     normalizedType: normalizeComparableType(column.type),
+    normalizedTypeName: normalizeComparableTypeName(column.type),
     isPrimaryKey: Boolean(column.isPrimaryKey),
     isForeignKey: Boolean(column.isForeignKey),
     notNull: Boolean(column.notNull),
@@ -355,10 +353,127 @@ function buildColumnDebugPayload(
   };
 }
 
-function buildDraftMetadataRequestSources(
-  databaseId: string,
-  table: TableCompareState,
+function getPhysicalMetadataColumnDifferenceKeys(
+  metadataColumn: MetadataColumnSnapshot,
+  physicalColumn: PhysicalColumnSnapshot,
 ) {
+  const differenceKeys: string[] = [];
+  if (normalizeLookupName(metadataColumn.name) !== normalizeLookupName(physicalColumn.name)) {
+    differenceKeys.push('name');
+  }
+  if (
+    normalizeComparableTypeName(metadataColumn.type) !==
+    normalizeComparableTypeName(physicalColumn.type)
+  ) {
+    differenceKeys.push('type');
+  }
+  if (Boolean(metadataColumn.isPrimaryKey) !== Boolean(physicalColumn.isPrimaryKey)) {
+    differenceKeys.push('isPrimaryKey');
+  }
+  if (Boolean(metadataColumn.isForeignKey) !== Boolean(physicalColumn.isForeignKey)) {
+    differenceKeys.push('isForeignKey');
+  }
+  if (Boolean(metadataColumn.notNull) !== Boolean(physicalColumn.notNull)) {
+    differenceKeys.push('notNull');
+  }
+  if (Boolean(metadataColumn.autoIncrement) !== Boolean(physicalColumn.autoIncrement)) {
+    differenceKeys.push('autoIncrement');
+  }
+  if ((metadataColumn.defaultValue ?? '') !== (physicalColumn.defaultValue ?? '')) {
+    differenceKeys.push('defaultValue');
+  }
+  return differenceKeys;
+}
+
+function logPhysicalMetadataDifferences(
+  document: DatabaseERDocument,
+  databaseId: string,
+  physicalDrift: PhysicalDriftResult,
+  options:
+    | {
+        enabled?: boolean | undefined;
+        source?: string | undefined;
+        scannedAt?: string | undefined;
+      }
+    | undefined,
+) {
+  if (!options?.enabled || typeof console === 'undefined') {
+    return;
+  }
+
+  for (const table of physicalDrift.tables) {
+    if (table.status === 'matched') {
+      continue;
+    }
+
+    const columns = table.columns
+      .filter((column) => column.status !== 'matched')
+      .map((column) => ({
+        columnName: column.metadataColumn?.name ?? column.physicalColumn?.name ?? column.columnName,
+        status: column.status,
+        differenceKeys:
+          column.metadataColumn && column.physicalColumn
+            ? getPhysicalMetadataColumnDifferenceKeys(column.metadataColumn, column.physicalColumn)
+            : [],
+        physical: buildColumnDebugPayload(column.physicalColumn),
+        metadata: buildColumnDebugPayload(column.metadataColumn),
+      }));
+    const payload = {
+      documentId: document.id,
+      databaseId,
+      debugSource: options.source ?? 'unknown',
+      scannedAt: options.scannedAt,
+      tableName: table.tableName,
+      tableStatus: table.status,
+      requestSources: {
+        physicalTable: table.physicalTable
+          ? `GET /res/meta/database/${databaseId}/${table.physicalTable.tableName}`
+          : null,
+        metadataTable: table.metadataTable ? `GET /res/meta/table/${table.metadataTable.id}` : null,
+        metadataColumns: table.metadataTable
+          ? `GET /res/meta/columns/${table.metadataTable.id}?tableId=${table.metadataTable.id}&pageNo=1&pageSize=500`
+          : null,
+      },
+      columns,
+    };
+
+    const cacheKey = `${document.id}:${options.source ?? ''}:physical:${table.tableName}`;
+    const signature = JSON.stringify(payload);
+    if (physicalMetadataDiffDebugCache.get(cacheKey) === signature) {
+      continue;
+    }
+    physicalMetadataDiffDebugCache.set(cacheKey, signature);
+
+    console.groupCollapsed(
+      `[database-er] 黄表差异 ${table.tableName}: physical(/res/meta/database) vs metadata(/res/meta/columns) (${table.status})`,
+    );
+    console.log(payload);
+    if (columns.length > 0 && typeof console.table === 'function') {
+      console.table(
+        columns.map((column) => ({
+          columnName: column.columnName,
+          status: column.status,
+          differenceKeys: column.differenceKeys.join(', '),
+          physicalType: column.physical?.type ?? '',
+          physicalNormalizedType: column.physical?.normalizedType ?? '',
+          physicalNormalizedTypeName: column.physical?.normalizedTypeName ?? '',
+          metadataType: column.metadata?.type ?? '',
+          metadataNormalizedType: column.metadata?.normalizedType ?? '',
+          metadataNormalizedTypeName: column.metadata?.normalizedTypeName ?? '',
+          physicalNotNull: column.physical?.notNull ?? '',
+          metadataNotNull: column.metadata?.notNull ?? '',
+          physicalPrimaryKey: column.physical?.isPrimaryKey ?? '',
+          metadataPrimaryKey: column.metadata?.isPrimaryKey ?? '',
+          physicalComment: column.physical?.comment ?? '',
+          metadataComment: column.metadata?.comment ?? '',
+        })),
+      );
+    }
+    console.groupEnd();
+  }
+}
+
+function buildDraftMetadataRequestSources(databaseId: string, table: TableCompareState) {
   return {
     draftTableList: `GET /res/table/list/${databaseId}?pageNo=1&pageSize=500`,
     draftTable: table.draftTableId ? `GET /res/table/${table.draftTableId}` : null,
@@ -463,8 +578,7 @@ function areMetadataAndPhysicalColumnsEquivalent(
     Boolean(metadataColumn.isForeignKey) === Boolean(physicalColumn.isForeignKey) &&
     Boolean(metadataColumn.notNull) === Boolean(physicalColumn.notNull) &&
     Boolean(metadataColumn.autoIncrement) === Boolean(physicalColumn.autoIncrement) &&
-    (metadataColumn.defaultValue ?? '') === (physicalColumn.defaultValue ?? '') &&
-    (metadataColumn.comment ?? '') === (physicalColumn.comment ?? '')
+    (metadataColumn.defaultValue ?? '') === (physicalColumn.defaultValue ?? '')
   );
 }
 
@@ -940,9 +1054,7 @@ function mapPhysicalDriftColumnStatus(status: PhysicalColumnDriftState['status']
   }
 }
 
-function mapPhysicalDriftColumnSource(
-  status: PhysicalColumnDriftState['status'],
-): SchemaSource {
+function mapPhysicalDriftColumnSource(status: PhysicalColumnDriftState['status']): SchemaSource {
   switch (status) {
     case 'physical_only':
       return 'physical';
@@ -1352,6 +1464,11 @@ export function compareDatabaseSchemas(
   );
 
   logDraftMetadataDifferences(document, draftSnapshot, draftMetadataTables, {
+    enabled: options?.debugDifferences,
+    source: options?.debugSource,
+    scannedAt: options?.scannedAt,
+  });
+  logPhysicalMetadataDifferences(document, draftSnapshot.id, physicalDrift, {
     enabled: options?.debugDifferences,
     source: options?.debugSource,
     scannedAt: options?.scannedAt,
