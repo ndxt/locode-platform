@@ -1,4 +1,4 @@
-﻿package net.locode.platform.workflow.po;
+package net.locode.platform.workflow.po;
 
 import com.alibaba.fastjson2.annotation.JSONField;
 import com.centit.support.database.orm.GeneratorType;
