@@ -94,6 +94,31 @@ describe('TitleBar', () => {
     expect(screen.queryByText('租户应用')).toBeNull();
   });
 
+  it('uses the same project icon color in the title bar and project dropdown', () => {
+    renderTitleBar({
+      title: '待办事项管理系统',
+      activeProjectId: 'recent-1',
+      projectList: [
+        {
+          id: 'recent-1',
+          name: '待办事项管理系统',
+          applicationId: 'recent-1',
+          tenantName: '南大先腾',
+          syncStatus: 'normal',
+        },
+      ],
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /待办事项管理系统/ }));
+
+    const projectInitials = screen.getAllByText('待');
+    expect(projectInitials).toHaveLength(2);
+    expect(projectInitials[0]).toHaveStyle({
+      background: projectInitials[1].style.background,
+      color: projectInitials[1].style.color,
+    });
+  });
+
   it('limits tenant application shortcuts to five items', () => {
     renderTitleBar({
       tenantApplications: Array.from({ length: 6 }, (_, index) => ({

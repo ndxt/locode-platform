@@ -216,10 +216,17 @@ export function TitleBar({
   const dropdownRef = useRef<HTMLDivElement>(null);
   const languageDropdownRef = useRef<HTMLDivElement>(null);
   const projectDropdownRef = useRef<HTMLDivElement>(null);
+  const activeProject = [...(projectList ?? []), ...(tenantApplications ?? [])].find(
+    (project) => project.id === activeProjectId,
+  );
+  const activeProjectName = activeProject?.name ?? title ?? 'Locode IDE';
   const isGitLabProject = !!(
-    (activeProjectId && projectList?.find((p) => p.id === activeProjectId)?.gitlabProjectId) ||
+    activeProject?.gitlabProjectId ||
     (!activeProjectId && (!!gitlabUrl || !!branches?.length))
   );
+  const activeProjectIconStyle = isGitLabProject
+    ? { background: '#2b727b', color: 'rgba(255,255,255,0.85)' }
+    : getProjectInitialStyle(activeProjectName);
   const visibleTenantApplications = tenantApplications?.slice(0, 5) ?? [];
 
   useEffect(() => {
@@ -293,9 +300,10 @@ export function TitleBar({
             >
               <div className="relative shrink-0 flex items-center">
                 <div
-                  className={`w-[18px] h-[18px] ${isGitLabProject ? 'bg-[#2b727b]' : 'bg-[#444b53]'} text-[rgba(255,255,255,0.85)] rounded flex items-center justify-center text-[12px] font-medium leading-none`}
+                  className="w-[18px] h-[18px] rounded flex items-center justify-center text-[12px] font-medium leading-none"
+                  style={activeProjectIconStyle}
                 >
-                  {(title ?? 'Locode IDE').charAt(0).toUpperCase()}
+                  {activeProjectName.charAt(0).toUpperCase()}
                 </div>
                 {isGitLabProject && (
                   <div className="absolute -bottom-1 -right-1 w-3 h-3 bg-bg-activity-bar rounded-full flex items-center justify-center shadow-sm">
