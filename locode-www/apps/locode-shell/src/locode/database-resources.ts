@@ -25,6 +25,12 @@ import {
   type PhysicalTableSnapshot,
 } from '@shenbi/editor-plugin-database-er';
 import type { ContextValueSchema, ContextValueSchemaKind } from '@shenbi/schema';
+import {
+  ensureLocodeResourceModule,
+  getLocodeResourceModuleId,
+  listLocodeModules,
+  type LocodeModuleInfo,
+} from './application';
 import type { LocodeApiClient } from './client';
 import { encodeLocodeSecret } from './security';
 
@@ -953,6 +959,23 @@ export interface BindLocodeDatabaseResourceInput {
   asDefault: 'T' | 'F';
 }
 
+export interface EnsureLocodeDatabaseResourceModuleInput {
+  applicationId: string;
+  topUnit?: string;
+  resource: DatabaseResourceSummary;
+}
+
+export interface SyncLocodeDatabaseResourceModulesInput {
+  applicationId: string;
+  topUnit?: string;
+  resources: readonly DatabaseResourceSummary[];
+}
+
+export interface DeleteLocodeDatabaseResourceModuleInput {
+  applicationId: string;
+  resourceId: string;
+}
+
 export interface SyncLocodeDatabaseMetadataInput {
   databaseId: string;
   tableNames: string[];
@@ -984,6 +1007,9 @@ export interface LocodeDatabaseResourceApi {
   createResource: (input: CreateLocodeDatabaseResourceInput) => Promise<DatabaseResourceSummary>;
   updateResource: (input: UpdateLocodeDatabaseResourceInput) => Promise<DatabaseResourceSummary>;
   bindResource: (input: BindLocodeDatabaseResourceInput) => Promise<void>;
+  ensureResourceModule?: (input: EnsureLocodeDatabaseResourceModuleInput) => Promise<void>;
+  syncResourceModules?: (input: SyncLocodeDatabaseResourceModulesInput) => Promise<void>;
+  deleteResourceModule?: (input: DeleteLocodeDatabaseResourceModuleInput) => Promise<void>;
   unbindResource: (input: { applicationId: string; resourceId: string }) => Promise<void>;
   deleteResource: (input: { resourceId: string }) => Promise<void>;
   readTableData: (input: DatabaseTableDataReadInput) => Promise<DatabaseTableDataReadResult>;
@@ -1010,6 +1036,13 @@ export interface LocodeDatabaseResourceApi {
       }) => void;
     },
   ) => Promise<DatabaseSchemaBundle>;
+}
+
+export function getLocodeDatabaseResourceModuleId(
+  applicationId: string,
+  resourceId: string,
+): string {
+  return `${applicationId.trim()}_${resourceId.trim()}`;
 }
 
 export interface UpdateLocodeDatabaseResourceInput extends CreateLocodeDatabaseResourceInput {
@@ -1213,6 +1246,228 @@ export async function bindLocodeDatabaseResource(
   });
   clearBoundResourceListCache(input.applicationId);
   clearMetadataTableListCache(input.resourceId);
+}
+
+export async function ensureLocodeDatabaseResourceModule(
+  client: LocodeApiClient,
+  input: EnsureLocodeDatabaseResourceModuleInput,
+): Promise<void> {
+  const applicationId = input.applicationId.trim();
+  const resourceId = input.resource.serviceId.trim();
+  const resourceName = input.resource.serviceName.trim() || resourceId;
+  if (!applicationId || !resourceId) {
+    return;
+  }
+  const resourceModuleId = getLocodeDatabaseResourceModuleId(applicationId, resourceId);
+
+  const parentModule = await ensureLocodeResourceModule(client, {
+    applicationId,
+    ...(input.topUnit ? { topUnit: input.topUnit } : {}),
+  });
+  const parentModuleId = parentModule?.moduleId ?? getLocodeResourceModuleId(applicationId);
+  const existingModule = (await listLocodeModules(client, { applicationId })).find(
+    (module) => module.moduleId === resourceModuleId,
+  );
+  const topUnit = input.topUnit ?? parentModule?.topUnit;
+
+  if (existingModule) {
+    if (
+      existingModule.preModuleId === parentModuleId &&
+      existingModule.moduleName === resourceName
+    ) {
+      return;
+    }
+    await client.request('/app/module', {
+      method: 'PUT',
+      body: {
+        ...existingModule.raw,
+        moduleId: resourceModuleId,
+        applicationId,
+        preModuleId: parentModuleId,
+        moduleName: resourceName,
+        moduleType: 'O',
+        ...(topUnit ? { topUnit } : {}),
+      },
+    });
+    return;
+  }
+
+  let creationError: unknown;
+  try {
+    await client.request('/app/module', {
+      method: 'POST',
+      body: {
+        moduleId: resourceModuleId,
+        applicationId,
+        preModuleId: parentModuleId,
+        moduleName: resourceName,
+        moduleType: 'O',
+        ...(topUnit ? { topUnit } : {}),
+      },
+    });
+  } catch (error) {
+    creationError = error;
+  }
+
+  const createdModule = (await listLocodeModules(client, { applicationId })).find(
+    (module) => module.moduleId === resourceModuleId,
+  );
+  if (!createdModule && creationError) {
+    throw creationError;
+  }
+}
+
+function buildModuleMap(modules: readonly LocodeModuleInfo[]): Map<string, LocodeModuleInfo> {
+  return new Map(modules.map((module) => [module.moduleId, module]));
+}
+
+function collectLocodeModuleTreeIds(
+  modules: readonly LocodeModuleInfo[],
+  rootModuleId: string,
+): string[] {
+  const childIdsByParentId = new Map<string, string[]>();
+  for (const module of modules) {
+    if (!module.preModuleId) {
+      continue;
+    }
+    const childIds = childIdsByParentId.get(module.preModuleId) ?? [];
+    childIds.push(module.moduleId);
+    childIdsByParentId.set(module.preModuleId, childIds);
+  }
+
+  const result: string[] = [];
+  const visit = (moduleId: string) => {
+    result.push(moduleId);
+    for (const childId of childIdsByParentId.get(moduleId) ?? []) {
+      visit(childId);
+    }
+  };
+  visit(rootModuleId);
+  return result;
+}
+
+function isLocodeModuleDescendantOf(
+  modulesById: Map<string, LocodeModuleInfo>,
+  moduleId: string,
+  ancestorModuleId: string,
+): boolean {
+  let current = modulesById.get(moduleId);
+  while (current?.preModuleId) {
+    if (current.preModuleId === ancestorModuleId) {
+      return true;
+    }
+    current = modulesById.get(current.preModuleId);
+  }
+  return false;
+}
+
+async function deleteLocodeModuleTree(
+  client: LocodeApiClient,
+  modules: readonly LocodeModuleInfo[],
+  rootModuleId: string,
+): Promise<void> {
+  const moduleIds = collectLocodeModuleTreeIds(modules, rootModuleId).reverse();
+  for (const moduleId of moduleIds) {
+    await client.request(`/app/module/${moduleId}`, { method: 'DELETE' });
+  }
+}
+
+export async function syncLocodeDatabaseResourceModules(
+  client: LocodeApiClient,
+  input: SyncLocodeDatabaseResourceModulesInput,
+): Promise<void> {
+  const applicationId = input.applicationId.trim();
+  if (!applicationId) {
+    return;
+  }
+
+  const resourceModule = await ensureLocodeResourceModule(client, {
+    applicationId,
+    ...(input.topUnit ? { topUnit: input.topUnit } : {}),
+  });
+  const parentModuleId = resourceModule?.moduleId ?? getLocodeResourceModuleId(applicationId);
+  const resourcesById = new Map(
+    input.resources
+      .map((resource) => ({ ...resource, serviceId: resource.serviceId.trim() }))
+      .filter((resource) => resource.serviceId)
+      .map((resource) => [
+        getLocodeDatabaseResourceModuleId(applicationId, resource.serviceId),
+        resource,
+      ] as const),
+  );
+  let modules = await listLocodeModules(client, { applicationId });
+  const topUnit = input.topUnit ?? resourceModule?.topUnit;
+
+  for (const resource of resourcesById.values()) {
+    const resourceModuleId = getLocodeDatabaseResourceModuleId(applicationId, resource.serviceId);
+    const existingModule = modules.find((module) => module.moduleId === resourceModuleId);
+    const resourceName = resource.serviceName.trim() || resource.serviceId;
+    if (existingModule) {
+      if (
+        existingModule.preModuleId === parentModuleId &&
+        existingModule.moduleName === resourceName
+      ) {
+        continue;
+      }
+      await client.request('/app/module', {
+        method: 'PUT',
+        body: {
+          ...existingModule.raw,
+          moduleId: resourceModuleId,
+          applicationId,
+          preModuleId: parentModuleId,
+          moduleName: resourceName,
+          moduleType: 'O',
+          ...(topUnit ? { topUnit } : {}),
+        },
+      });
+      continue;
+    }
+
+    await client.request('/app/module', {
+      method: 'POST',
+      body: {
+        moduleId: resourceModuleId,
+        applicationId,
+        preModuleId: parentModuleId,
+        moduleName: resourceName,
+        moduleType: 'O',
+        ...(topUnit ? { topUnit } : {}),
+      },
+    });
+  }
+
+  modules = await listLocodeModules(client, { applicationId });
+  const orphanModules = modules.filter(
+    (module) => module.preModuleId === parentModuleId && !resourcesById.has(module.moduleId),
+  );
+  for (const orphanModule of orphanModules) {
+    await deleteLocodeModuleTree(client, modules, orphanModule.moduleId);
+  }
+}
+
+export async function deleteLocodeDatabaseResourceModule(
+  client: LocodeApiClient,
+  input: DeleteLocodeDatabaseResourceModuleInput,
+): Promise<void> {
+  const applicationId = input.applicationId.trim();
+  const resourceId = input.resourceId.trim();
+  if (!applicationId || !resourceId) {
+    return;
+  }
+  const resourceModuleId = getLocodeDatabaseResourceModuleId(applicationId, resourceId);
+  const legacyResourceModuleId = resourceId;
+
+  const parentModuleId = getLocodeResourceModuleId(applicationId);
+  const modules = await listLocodeModules(client, { applicationId });
+  const modulesById = buildModuleMap(modules);
+  for (const moduleId of new Set([resourceModuleId, legacyResourceModuleId])) {
+    const module = modulesById.get(moduleId);
+    if (!module || !isLocodeModuleDescendantOf(modulesById, moduleId, parentModuleId)) {
+      continue;
+    }
+    await deleteLocodeModuleTree(client, modules, moduleId);
+  }
 }
 
 export async function deleteLocodeDatabaseResource(
@@ -1742,6 +1997,9 @@ export function createLocodeDatabaseResourceApi(
     createResource: (input) => createLocodeDatabaseResource(client, input),
     updateResource: (input) => updateLocodeDatabaseResource(client, input),
     bindResource: (input) => bindLocodeDatabaseResource(client, input),
+    ensureResourceModule: (input) => ensureLocodeDatabaseResourceModule(client, input),
+    syncResourceModules: (input) => syncLocodeDatabaseResourceModules(client, input),
+    deleteResourceModule: (input) => deleteLocodeDatabaseResourceModule(client, input),
     unbindResource: (input) => unbindLocodeDatabaseResource(client, input),
     deleteResource: (input) => deleteLocodeDatabaseResource(client, input),
     readTableData: (input) => readLocodeDatabaseTableData(client, input),
@@ -1796,6 +2054,11 @@ export async function createAndBindLocodeDatabaseResourceWorkflow(
     ...createdResource,
     asDefault,
   };
+  await api.ensureResourceModule?.({
+    applicationId: input.applicationId,
+    topUnit: input.topUnit,
+    resource: boundResource,
+  });
 
   try {
     const physicalSnapshot = await api.readPhysicalSchema(boundResource, {
@@ -1841,6 +2104,11 @@ export async function bindExistingLocodeDatabaseResourceWorkflow(
     ...input.resource,
     asDefault,
   };
+  await api.ensureResourceModule?.({
+    applicationId: input.applicationId,
+    topUnit: input.topUnit,
+    resource: boundResource,
+  });
 
   try {
     const physicalSnapshot = await api.readPhysicalSchema(boundResource, {

@@ -5,6 +5,8 @@ import {
   bindExistingLocodeDatabaseResourceWorkflow,
   createLocodeDatabaseResource,
   createAndBindLocodeDatabaseResourceWorkflow,
+  deleteLocodeDatabaseResourceModule,
+  ensureLocodeDatabaseResourceModule,
   getLocodeDatabaseResourceDetail,
   listLocodeAllDatabaseResources,
   listLocodeDatabaseMetadataTableOptions,
@@ -16,6 +18,7 @@ import {
   readLocodeDatabaseMetadataSchema,
   readLocodeDatabasePhysicalSchema,
   scanLocodeDatabaseSchemaBundle,
+  syncLocodeDatabaseResourceModules,
   syncLocodeDatabaseMetadataTables,
   testLocodeDatabaseConnection,
   unbindLocodeDatabaseResource,
@@ -1063,6 +1066,251 @@ describe('database resources adapters', () => {
       serviceType: 'D',
     });
   });
+
+  it('creates a hidden database resource directory under the internal db module', async () => {
+    let resourceModuleCreated = false;
+    const client = {
+      request: vi.fn(async (path: string, options?: { method?: string; body?: unknown }) => {
+        if (path === '/app/module/list/app-1') {
+          return [
+            {
+              moduleId: 'app-1_db',
+              applicationId: 'app-1',
+              moduleName: '内部资源模块（勿删）',
+            },
+            ...(resourceModuleCreated
+              ? [
+                  {
+                    moduleId: 'app-1_svc-1',
+                    applicationId: 'app-1',
+                    preModuleId: 'app-1_db',
+                    moduleName: 'AI测试库',
+                  },
+                ]
+              : []),
+          ];
+        }
+        if (path === '/app/module' && options?.method === 'POST') {
+          resourceModuleCreated = true;
+          return undefined;
+        }
+        throw new Error(`Unexpected request: ${path}`);
+      }),
+    } as unknown as LocodeApiClient;
+
+    await ensureLocodeDatabaseResourceModule(client, {
+      applicationId: 'app-1',
+      topUnit: 'unit-1',
+      resource: {
+        serviceId: 'svc-1',
+        serviceName: 'AI测试库',
+        dbtype: 'mysql',
+      },
+    });
+
+    expect(client.request).toHaveBeenCalledWith('/app/module', {
+      method: 'POST',
+      body: {
+        moduleId: 'app-1_svc-1',
+        applicationId: 'app-1',
+        preModuleId: 'app-1_db',
+        moduleName: 'AI测试库',
+        moduleType: 'O',
+        topUnit: 'unit-1',
+      },
+    });
+  });
+
+  it('syncs database resource directories from the bound resource list', async () => {
+    type TestModule = {
+      moduleId: string;
+      applicationId: string;
+      preModuleId?: string;
+      moduleName: string;
+      [key: string]: unknown;
+    };
+    let modules: TestModule[] = [
+      {
+        moduleId: 'app-1_db',
+        applicationId: 'app-1',
+        moduleName: '内部资源模块（勿删）',
+      },
+      {
+        moduleId: 'app-1_svc-renamed',
+        applicationId: 'app-1',
+        preModuleId: 'app-1_db',
+        moduleName: '旧名称',
+        stale: true,
+      },
+      {
+        moduleId: 'app-1_svc-orphan',
+        applicationId: 'app-1',
+        preModuleId: 'app-1_db',
+        moduleName: '已解绑库',
+      },
+      {
+        moduleId: 'app-1_svc-orphan-child',
+        applicationId: 'app-1',
+        preModuleId: 'app-1_svc-orphan',
+        moduleName: '子目录',
+      },
+      {
+        moduleId: 'ordinary-module',
+        applicationId: 'app-1',
+        preModuleId: 'app-1',
+        moduleName: '已解绑库',
+      },
+    ];
+    const deletedModules: string[] = [];
+    const client = {
+      request: vi.fn(async (path: string, options?: { method?: string; body?: unknown }) => {
+        if (path === '/app/module/list/app-1') {
+          return modules.map((module) => ({ ...module }));
+        }
+        if (path === '/app/module' && options?.method === 'POST') {
+          const body = options.body as TestModule;
+          modules = [
+            ...modules,
+            {
+              ...body,
+            },
+          ];
+          return undefined;
+        }
+        if (path === '/app/module' && options?.method === 'PUT') {
+          const body = options.body as TestModule;
+          modules = modules.map((module) =>
+            module.moduleId === body.moduleId
+              ? {
+                  ...module,
+                  ...body,
+                }
+              : module,
+          );
+          return undefined;
+        }
+        if (path.startsWith('/app/module/') && options?.method === 'DELETE') {
+          const moduleId = path.slice('/app/module/'.length);
+          deletedModules.push(moduleId);
+          modules = modules.filter((module) => module.moduleId !== moduleId);
+          return undefined;
+        }
+        throw new Error(`Unexpected request: ${path}`);
+      }),
+    } as unknown as LocodeApiClient;
+
+    await syncLocodeDatabaseResourceModules(client, {
+      applicationId: 'app-1',
+      topUnit: 'unit-1',
+      resources: [
+        {
+          serviceId: 'svc-created',
+          serviceName: 'AI测试库',
+          dbtype: 'mysql',
+        },
+        {
+          serviceId: 'svc-renamed',
+          serviceName: '新名称',
+          dbtype: 'postgresql',
+        },
+      ],
+    });
+
+    expect(client.request).toHaveBeenCalledWith('/app/module', {
+      method: 'POST',
+      body: {
+        moduleId: 'app-1_svc-created',
+        applicationId: 'app-1',
+        preModuleId: 'app-1_db',
+        moduleName: 'AI测试库',
+        moduleType: 'O',
+        topUnit: 'unit-1',
+      },
+    });
+    expect(client.request).toHaveBeenCalledWith('/app/module', {
+      method: 'PUT',
+      body: {
+        moduleId: 'app-1_svc-renamed',
+        stale: true,
+        applicationId: 'app-1',
+        preModuleId: 'app-1_db',
+        moduleName: '新名称',
+        moduleType: 'O',
+        topUnit: 'unit-1',
+      },
+    });
+    expect(deletedModules).toEqual(['app-1_svc-orphan-child', 'app-1_svc-orphan']);
+    expect(modules.some((module) => module.moduleId === 'ordinary-module')).toBe(true);
+  });
+
+  it('deletes only database resource directories under the internal db module', async () => {
+    const deletedModules: string[] = [];
+    const modules = [
+      {
+        moduleId: 'app-1_db',
+        applicationId: 'app-1',
+        moduleName: '内部资源模块（勿删）',
+      },
+      {
+        moduleId: 'app-1_svc-1',
+        applicationId: 'app-1',
+        preModuleId: 'app-1_db',
+        moduleName: 'AI测试库',
+      },
+      {
+        moduleId: 'app-1_svc-1-child',
+        applicationId: 'app-1',
+        preModuleId: 'app-1_svc-1',
+        moduleName: '子目录',
+      },
+      {
+        moduleId: 'svc-1',
+        applicationId: 'app-1',
+        preModuleId: 'app-1_db',
+        moduleName: '旧资源目录',
+      },
+      {
+        moduleId: 'svc-1-child',
+        applicationId: 'app-1',
+        preModuleId: 'svc-1',
+        moduleName: '旧资源子目录',
+      },
+      {
+        moduleId: 'ordinary-module',
+        applicationId: 'app-1',
+        preModuleId: 'app-1',
+        moduleName: 'AI测试库',
+      },
+    ];
+    const client = {
+      request: vi.fn(async (path: string, options?: { method?: string }) => {
+        if (path === '/app/module/list/app-1') {
+          return modules.map((module) => ({ ...module }));
+        }
+        if (path.startsWith('/app/module/') && options?.method === 'DELETE') {
+          deletedModules.push(path.slice('/app/module/'.length));
+          return undefined;
+        }
+        throw new Error(`Unexpected request: ${path}`);
+      }),
+    } as unknown as LocodeApiClient;
+
+    await deleteLocodeDatabaseResourceModule(client, {
+      applicationId: 'app-1',
+      resourceId: 'svc-1',
+    });
+    await deleteLocodeDatabaseResourceModule(client, {
+      applicationId: 'app-1',
+      resourceId: 'ordinary-module',
+    });
+
+    expect(deletedModules).toEqual([
+      'app-1_svc-1-child',
+      'app-1_svc-1',
+      'svc-1-child',
+      'svc-1',
+    ]);
+  });
 });
 
 describe('createAndBindLocodeDatabaseResourceWorkflow', () => {
@@ -1090,6 +1338,9 @@ describe('createAndBindLocodeDatabaseResourceWorkflow', () => {
         dbtype: 'postgresql' as const,
       })),
       bindResource: vi.fn(async () => undefined),
+      ensureResourceModule: vi.fn(async () => undefined),
+      syncResourceModules: vi.fn(async () => undefined),
+      deleteResourceModule: vi.fn(async () => undefined),
       unbindResource: vi.fn(async () => undefined),
       deleteResource: vi.fn(async () => undefined),
       syncTables: vi.fn(async () => undefined),
@@ -1172,6 +1423,9 @@ describe('createAndBindLocodeDatabaseResourceWorkflow', () => {
       bindResource: vi.fn(async () => {
         calls.push('bind');
       }),
+      ensureResourceModule: vi.fn(async () => {
+        calls.push('module');
+      }),
       readPhysicalSchema: vi.fn(async () => {
         calls.push('scan');
         return {
@@ -1185,7 +1439,15 @@ describe('createAndBindLocodeDatabaseResourceWorkflow', () => {
 
     const result = await createAndBindLocodeDatabaseResourceWorkflow(api, workflowInput);
 
-    expect(calls).toEqual(['list', 'test', 'create', 'bind', 'scan']);
+    expect(calls).toEqual(['list', 'test', 'create', 'bind', 'module', 'scan']);
+    expect(api.ensureResourceModule).toHaveBeenCalledWith({
+      applicationId: 'app-1',
+      topUnit: 'unit-1',
+      resource: expect.objectContaining({
+        serviceId: 'svc-1',
+        serviceName: '本地 PostgreSQL',
+      }),
+    });
     expect(result.resource.asDefault).toBe('T');
     expect(result.physicalSnapshot?.id).toBe('svc-1');
   });
@@ -1248,6 +1510,9 @@ describe('createAndBindLocodeDatabaseResourceWorkflow', () => {
       bindResource: vi.fn(async () => {
         calls.push('bind');
       }),
+      ensureResourceModule: vi.fn(async () => {
+        calls.push('module');
+      }),
       readPhysicalSchema: vi.fn(async () => {
         calls.push('scan');
         return {
@@ -1269,7 +1534,15 @@ describe('createAndBindLocodeDatabaseResourceWorkflow', () => {
       },
     });
 
-    expect(calls).toEqual(['list', 'bind', 'scan']);
+    expect(calls).toEqual(['list', 'bind', 'module', 'scan']);
+    expect(api.ensureResourceModule).toHaveBeenCalledWith({
+      applicationId: 'app-1',
+      topUnit: 'unit-1',
+      resource: expect.objectContaining({
+        serviceId: 'svc-9',
+        serviceName: '共享库',
+      }),
+    });
     expect(result.resource.serviceId).toBe('svc-9');
     expect(api.deleteResource).not.toHaveBeenCalled();
   });

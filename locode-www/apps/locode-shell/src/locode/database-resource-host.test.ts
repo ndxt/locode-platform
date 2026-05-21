@@ -218,6 +218,8 @@ function createApi(overrides: Partial<LocodeDatabaseResourceApi> = {}): LocodeDa
     bindResource: vi.fn(async () => {
       throw new Error('not implemented');
     }),
+    syncResourceModules: vi.fn(async () => undefined),
+    deleteResourceModule: vi.fn(async () => undefined),
     unbindResource: vi.fn(async () => undefined),
     deleteResource: vi.fn(async () => undefined),
     readTableData: vi.fn(async () => ({
@@ -837,6 +839,43 @@ describe('database resource host helpers', () => {
       canCreate: false,
       disabledReason: '当前登录态缺少 topUnit，暂时无法创建数据库资源',
     });
+    expect(api.syncResourceModules).not.toHaveBeenCalled();
+  });
+
+  it('syncs internal resource directories when listing bound database resources', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const api = createApi({
+      listResources: vi.fn(async () => [
+        {
+          serviceId: 'svc-1',
+          serviceName: 'AI测试库',
+          dbtype: 'mysql' as const,
+        },
+      ]),
+    });
+
+    await listLocodeDatabaseResourceList(
+      {
+        applicationId: 'app-1',
+        topUnit: 'unit-1',
+        filesystem,
+        persistence,
+      },
+      api,
+    );
+
+    expect(api.syncResourceModules).toHaveBeenCalledWith({
+      applicationId: 'app-1',
+      topUnit: 'unit-1',
+      resources: [
+        {
+          serviceId: 'svc-1',
+          serviceName: 'AI测试库',
+          dbtype: 'mysql',
+        },
+      ],
+    });
   });
 
   it('returns a disabled referenceable list without calling the backend when topUnit is missing', async () => {
@@ -1124,6 +1163,10 @@ describe('database resource host helpers', () => {
     });
 
     expect(api.unbindResource).toHaveBeenCalledWith({
+      applicationId: 'app-1',
+      resourceId: 'svc-1',
+    });
+    expect(api.deleteResourceModule).toHaveBeenCalledWith({
       applicationId: 'app-1',
       resourceId: 'svc-1',
     });

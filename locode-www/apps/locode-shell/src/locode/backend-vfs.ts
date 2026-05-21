@@ -760,7 +760,27 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
         await this.client.request(`/app/module/list/${this.context.applicationId}`),
       ),
     );
-    const visibleModules = modules.filter((module) => !this.isHiddenFileModule(module.moduleId));
+    const hiddenModuleIds = new Set<string>();
+    for (const module of modules) {
+      if (this.isHiddenFileModule(module.moduleId)) {
+        hiddenModuleIds.add(module.moduleId);
+      }
+    }
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const module of modules) {
+        if (
+          module.preModuleId &&
+          hiddenModuleIds.has(module.preModuleId) &&
+          !hiddenModuleIds.has(module.moduleId)
+        ) {
+          hiddenModuleIds.add(module.moduleId);
+          changed = true;
+        }
+      }
+    }
+    const visibleModules = modules.filter((module) => !hiddenModuleIds.has(module.moduleId));
 
     this.moduleMap.clear();
     this.pageMap.clear();

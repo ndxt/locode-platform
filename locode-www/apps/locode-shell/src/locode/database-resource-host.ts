@@ -896,6 +896,13 @@ export async function listLocodeDatabaseResourceList(
   }
 
   const resources = await api.listResources({ applicationId: context.applicationId });
+  if (context.topUnit) {
+    await api.syncResourceModules?.({
+      applicationId: context.applicationId,
+      topUnit: context.topUnit,
+      resources,
+    });
+  }
   const items: DatabaseResourceListItem[] =
     context.persistence && context.filesystem
       ? await (async () => {
@@ -1633,6 +1640,10 @@ export async function unbindLocodeDatabaseResource(
   const persistence = requirePersistence(context);
 
   await api.unbindResource({
+    applicationId,
+    resourceId: input.resourceId,
+  });
+  await api.deleteResourceModule?.({
     applicationId,
     resourceId: input.resourceId,
   });
