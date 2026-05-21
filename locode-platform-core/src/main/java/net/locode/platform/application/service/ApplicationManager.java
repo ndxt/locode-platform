@@ -5,7 +5,6 @@ import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.system.po.UserInfo;
 
-import java.util.List;
 import java.util.Map;
 
 /**

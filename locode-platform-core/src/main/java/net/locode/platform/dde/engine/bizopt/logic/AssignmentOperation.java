@@ -70,7 +70,7 @@ public class AssignmentOperation implements BizOperation {
                     return BizOptUtil.createResponseSuccessData(1);
                 }
                 throw new ObjectException(ObjectException.SYSTEM_CONFIG_ERROR,
-                        "属性值property: "+property+"没有正确配置, 删除属性失败");
+                        messageSource.getMessage("dde.614.property_not_configured_delete", new String[]{property}, dataOptContext.getLocale()));
             }
             if(deleteData!=null) {
                 deleteProperty(deleteData, property);
@@ -89,7 +89,7 @@ public class AssignmentOperation implements BizOperation {
             String property = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "property", ".");
             if(".".equals(property)){
                 throw new ObjectException(ObjectException.SYSTEM_CONFIG_ERROR,
-                        "属性值property: "+property+"没有正确配置, 对属性赋值失败");
+                        messageSource.getMessage("dde.614.property_not_configured_assign", new String[]{property}, dataOptContext.getLocale()));
             }
             int setResult = setProperty(tData, property);
             BizOptUtil.setTargetData(bizModel, targetId, tData);
@@ -100,7 +100,7 @@ public class AssignmentOperation implements BizOperation {
             BizOptUtil.setTargetData(bizModel, targetId, targetArr);
             return BizOptUtil.createResponseSuccessData(targetArr.size());
         } else if("merge".equals(assignType)){ // 合并属性
-            Object tObject = mergeTwoObject(targetData.getRight(), valueData);
+            Object tObject = mergeTwoObject(targetData.getRight(), valueData, dataOptContext);
             BizOptUtil.setTargetData(bizModel, targetId, tObject);
             return BizOptUtil.createResponseSuccessData(1);
         } else { // 对目标对象赋值 assign || property == '.'
@@ -146,7 +146,7 @@ public class AssignmentOperation implements BizOperation {
         return resultArr;*/
     }
 
-    private static Object mergeTwoObject(Object targetD, Object appendD){
+    private Object mergeTwoObject(Object targetD, Object appendD, DataOptContext dataOptContext){
         if(targetD instanceof JSONObject tObj ){
             if(appendD instanceof JSONObject aObj){
                 tObj.putAll(aObj);
@@ -156,7 +156,7 @@ public class AssignmentOperation implements BizOperation {
         if(targetD instanceof JSONArray tArr){
             if(appendD instanceof JSONObject aObj){
                 for(Object obj : tArr){
-                    mergeTwoObject(obj, aObj);
+                    mergeTwoObject(obj, aObj, dataOptContext);
                 }
                 return tArr;
             }
@@ -164,13 +164,13 @@ public class AssignmentOperation implements BizOperation {
             if(appendD instanceof JSONArray aArr){
                 if(tArr.size() == aArr.size()){
                     for(int i=0; i<tArr.size(); i++){
-                        mergeTwoObject(tArr.get(i), aArr.get(i));
+                        mergeTwoObject(tArr.get(i), aArr.get(i), dataOptContext);
                     }
                 }
                 return tArr;
             }
         }
         throw new ObjectException(ObjectException.RUN_FUNC_NOT_CORRECT,
-                "两个数据长度不对齐，不能进行merge操作");
+                messageSource.getMessage("dde.614.data_length_not_aligned", null, dataOptContext.getLocale()));
     }
 }

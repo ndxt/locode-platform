@@ -8,6 +8,7 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.config.ApplicationProperties;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
@@ -210,7 +211,7 @@ public class TenantManagerImpl implements TenantManager {
         if(StringUtils.isNotBlank(tenantInfo.getTopUnit())){
             if (tenantInfoDao.isExistTopUnit(tenantInfo.getTopUnit())) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                        "租户代码topUnit已存在：" + tenantInfo.getTopUnit());
+                        I18nSupport.getMessage("error.702.topunit_already_exists", tenantInfo.getTopUnit()));
             }
         }
         tenantInfoDao.saveNewObject(tenantInfo);
@@ -287,7 +288,7 @@ public class TenantManagerImpl implements TenantManager {
     @Override
     public void deregisterTenant(String topUnit) {
         throw new ObjectException(ObjectException.FUNCTION_NOT_SUPPORT,
-                "系统暂时不支持注销租户，如果您不想继续使用本系统，请在资源管理和应用管理中删除所有的资源和应用。");
+                I18nSupport.getMessage("error.611.deregister_tenant_not_supported"));
         // 注销租户，将租户状态设置为已注销
         /*TenantInfo tenantInfo = tenantInfoDao.getObjectById(topUnit);
         if (tenantInfo != null) {
@@ -309,7 +310,7 @@ public class TenantManagerImpl implements TenantManager {
         TenantInfo dbTenant = tenantInfoDao.getObjectById(tenantInfo.getTopUnit());
         if (dbTenant == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "租户不存在：" + tenantInfo.getTopUnit());
+                    I18nSupport.getMessage("error.604.tenant_not_found", tenantInfo.getTopUnit()));
         }
         tenantInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         tenantInfoDao.updateObject(new String[]{
@@ -339,34 +340,34 @@ public class TenantManagerImpl implements TenantManager {
         TenantInfo tenantInfo = tenantInfoDao.getObjectById(topUnit);
         if(tenantInfo==null){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "租户不存在："+topUnit);
+                    I18nSupport.getMessage("error.604.tenant_not_found", topUnit));
         }
         switch (resourceType){
             case "A":{
                 if(tenantInfo.getAppNumberLimit() <= applicationInfoDao.countApplicationByTopUnit(topUnit)){
                     throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                            "租户应用数量已达上限："+tenantInfo.getAppNumberLimit());
+                            I18nSupport.getMessage("error.611.tenant_app_limit_reached", tenantInfo.getAppNumberLimit()));
                 }
             }
             break;
             case "S":{
                 if(tenantInfo.getDatabaseNumberLimit() <= dataServiceDao.countServicesByUnit(topUnit, "")){
                     throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                            "租户资源数量已达上限："+tenantInfo.getDatabaseNumberLimit());
+                            I18nSupport.getMessage("error.611.tenant_db_limit_reached", tenantInfo.getDatabaseNumberLimit()));
                 }
             }
             break;
             case "U":{
                 if(tenantInfo.getUserNumberLimit() <= userUnitDao.countUserByTopUnit(topUnit)){
                     throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                            "租户用户数量已达上限："+tenantInfo.getUserNumberLimit());
+                            I18nSupport.getMessage("error.611.tenant_user_limit_reached", tenantInfo.getUserNumberLimit()));
                 }
             }
             break;
             case "D":{
                 if(tenantInfo.getUnitNumberLimit() <= unitInfoDao.countUnitByTopUnit(topUnit)){
                     throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                            "租户机构数量已达上限："+tenantInfo.getUnitNumberLimit());
+                            I18nSupport.getMessage("error.611.tenant_unit_limit_reached", tenantInfo.getUnitNumberLimit()));
                 }
             }
             break;

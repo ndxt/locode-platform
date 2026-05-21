@@ -40,7 +40,7 @@ public class CallDdeApiImpl implements CallDdeApi {
                                    NodeInfo nodeInfo, String optUserCode) {
         if (StringUtils.isBlank(nodeInfo.getOptCode())) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                "配置信息有误，接口调用自动运行节点没有正确配置接口id:" + nodeInfo.getNodeId());
+                I18nSupport.getMessage("workflow.611.auto_node_no_opt_code_id", nodeInfo.getNodeId()));
         }
         Map<String, Object> params = CollectionsOpt.createHashMap(
             "flowInstId", flowInst.getFlowInstId(),

@@ -9,7 +9,7 @@ import java.util.Map;
 
 public interface ApplicationResourcesManager {
 
-    void assertResourcePower(String resourceId, String userCode);
+    void assertDataServicePower(String resourceId, String userCode);
 
     /**
      * 8. 配置项目资源（不包括国际化资源）

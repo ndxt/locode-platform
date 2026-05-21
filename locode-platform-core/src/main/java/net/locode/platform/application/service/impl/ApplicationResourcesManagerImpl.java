@@ -40,12 +40,12 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
     private DataServiceDao dataServiceDao;
 
     @Override
-    public void assertResourcePower(String resourceId, String userCode) {
-        if (StringUtils.isBlank(resourceId)) {
+    public void assertDataServicePower(String serviceId, String userCode) {
+        if (StringUtils.isBlank(serviceId)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                 I18nSupport.getMessage("error.611.resource_code_required"));
         }
-        DataService dataService = dataServiceDao.getDataServiceById(resourceId);
+        DataService dataService = dataServiceDao.getDataServiceById(serviceId);
         if (dataService == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                 I18nSupport.getMessage("error.604.resource_not_found"));
@@ -57,7 +57,7 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
                 ConstValueRepo.GROUP_ROLE_TENANT_OWNER)){
             return ;
         }
-        List<String> resourceApps = applicationResourcesDao.listResourceApps(resourceId);
+        List<String> resourceApps = applicationResourcesDao.listResourceApps(serviceId);
         if(resourceApps !=null && !resourceApps.isEmpty()){
             for(String appId : resourceApps) {
                 if (SecurityMetadata.isApplicationDeveloper(dataService.getTopUnit(),appId, userCode)){
@@ -66,7 +66,7 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
             }
         }
         throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
-                "用户在租户："+ dataService.getTopUnit()+"下，既不是开发人员、也不是管理员！ ");
+                I18nSupport.getMessage("error.403.not_admin_or_developer", dataService.getTopUnit()));
     }
 
 

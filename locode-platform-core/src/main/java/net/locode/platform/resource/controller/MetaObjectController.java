@@ -230,7 +230,7 @@ public class MetaObjectController extends BaseController {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
                 I18nSupport.getMessage("error.604.resource_not_found"));
         }
-        applicationResourcesManager.assertResourcePower(dataService.getServiceId(), userInfo.getUserCode());
+        applicationResourcesManager.assertDataServicePower(dataService.getServiceId(), userInfo.getUserCode());
         return tableInfo;
     }
 
@@ -245,6 +245,6 @@ public class MetaObjectController extends BaseController {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
                 I18nSupport.getMessage("error.604.resource_not_found"));
         }
-        applicationResourcesManager.assertResourcePower(databaseCode, userInfo.getUserCode());
+        applicationResourcesManager.assertDataServicePower(databaseCode, userInfo.getUserCode());
     }
 }

@@ -79,7 +79,7 @@ public class TableDesignController extends BaseController {
             @Parameter(description = "分页信息") PageDesc pageDesc,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationResourcesManager.assertResourcePower(databaseId, currentUser.getUserCode());
+        applicationResourcesManager.assertDataServicePower(databaseId, currentUser.getUserCode());
         Map<String, Object> filterMap = BaseController.collectRequestParameters(request);
         List<TableStruct> tables = tableStructManager.listDatabaseTables(databaseId, filterMap, pageDesc);
         return PageQueryResult.createResult(tables, pageDesc);
@@ -96,7 +96,7 @@ public class TableDesignController extends BaseController {
             return null;
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationResourcesManager.assertResourcePower(tableStruct.getServiceId(), currentUser.getUserCode());
+        applicationResourcesManager.assertDataServicePower(tableStruct.getServiceId(), currentUser.getUserCode());
         return tableStruct;
     }
 
@@ -112,7 +112,7 @@ public class TableDesignController extends BaseController {
                     getI18nMessage("error.604.object_not_found", request, "TableStruct", tableId));
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationResourcesManager.assertResourcePower(tableStruct.getServiceId(), currentUser.getUserCode());
+        applicationResourcesManager.assertDataServicePower(tableStruct.getServiceId(), currentUser.getUserCode());
         tableStructManager.deleteTableStruct(tableId);
         DataService dataService = metaDataCache.getDataService(tableStruct.getServiceId());
         OperationLogCenter.log(OperationLog.create()
@@ -131,7 +131,7 @@ public class TableDesignController extends BaseController {
             @Parameter(description = "表结构信息", required = true) @RequestBody TableStruct tableStruct,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationResourcesManager.assertResourcePower(tableStruct.getServiceId(), currentUser.getUserCode());
+        applicationResourcesManager.assertDataServicePower(tableStruct.getServiceId(), currentUser.getUserCode());
         tableStruct.setLastUpdator(currentUser.getUserCode());
         tableStruct.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         tableStructManager.saveTableStruct(tableStruct);
@@ -152,7 +152,7 @@ public class TableDesignController extends BaseController {
             @Parameter(description = "表结构信息", required = true) @RequestBody TableStruct tableStruct,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationResourcesManager.assertResourcePower(tableStruct.getServiceId(), currentUser.getUserCode());
+        applicationResourcesManager.assertDataServicePower(tableStruct.getServiceId(), currentUser.getUserCode());
         TableStruct result = tableStructManager.updateViewSql(tableStruct);
         DataService dataService = metaDataCache.getDataService(tableStruct.getServiceId());
         OperationLogCenter.log(OperationLog.create()
@@ -171,7 +171,7 @@ public class TableDesignController extends BaseController {
             @Parameter(description = "表结构信息", required = true) @RequestBody TableStruct tableStruct,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationResourcesManager.assertResourcePower(tableStruct.getServiceId(), currentUser.getUserCode());
+        applicationResourcesManager.assertDataServicePower(tableStruct.getServiceId(), currentUser.getUserCode());
         tableStruct.setLastUpdator(currentUser.getUserCode());
         tableStruct.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         tableStructManager.updateTableStruct(tableStruct);
@@ -192,7 +192,7 @@ public class TableDesignController extends BaseController {
             @Parameter(description = "表结构信息", required = true) @RequestBody TableStruct tableStruct,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationResourcesManager.assertResourcePower(tableStruct.getServiceId(), currentUser.getUserCode());
+        applicationResourcesManager.assertDataServicePower(tableStruct.getServiceId(), currentUser.getUserCode());
         TableStruct result = tableStructManager.updateFromSql(tableStruct);
         DataService dataService = metaDataCache.getDataService(tableStruct.getServiceId());
         OperationLogCenter.log(OperationLog.create()
@@ -216,7 +216,7 @@ public class TableDesignController extends BaseController {
             return null;
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationResourcesManager.assertResourcePower(tableStruct.getServiceId(), currentUser.getUserCode());
+        applicationResourcesManager.assertDataServicePower(tableStruct.getServiceId(), currentUser.getUserCode());
         return tableStructManager.makeCreateSql(tableId, DBType.mapDBType(dbtype, DBType.MySql));
     }
 
@@ -233,7 +233,7 @@ public class TableDesignController extends BaseController {
             return ResponseData.makeErrorMessage(604,
                     getI18nMessage("error.604.object_not_found", request, "TableStruct", tableId));
         }
-        applicationResourcesManager.assertResourcePower(tableStruct.getServiceId(), currentUser.getUserCode());
+        applicationResourcesManager.assertDataServicePower(tableStruct.getServiceId(), currentUser.getUserCode());
         DataService dataService = metaDataCache.getDataService(tableStruct.getServiceId());
         OperationLogCenter.log(OperationLog.create()
             .module("tableDesign").method("publish")
@@ -278,7 +278,7 @@ public class TableDesignController extends BaseController {
             @Parameter(description = "数据库ID", required = true) @PathVariable String databaseId,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationResourcesManager.assertResourcePower(databaseId, currentUser.getUserCode());
+        applicationResourcesManager.assertDataServicePower(databaseId, currentUser.getUserCode());
         DataService dataService = metaDataCache.getDataService(databaseId);
         OperationLogCenter.log(OperationLog.create()
             .module("tableDesign").method("publish")

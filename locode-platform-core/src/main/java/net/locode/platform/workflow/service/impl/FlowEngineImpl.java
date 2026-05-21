@@ -1217,7 +1217,7 @@ public class FlowEngineImpl implements FlowEngine {
         NodeInfo currNode = nodeInfoDao.getObjectById(nodeInst.getNodeId());
         if(currNode == null){
             throw new ObjectException(WorkflowException.FlowDefineError,
-                "节点定义不存在：" + nodeInst.getNodeId());
+                I18nSupport.getMessage("workflow.653.node_def_not_found", nodeInst.getNodeId()));
         }
         if (isSkipNode) {
             runAsUser = options.getUserCode();
@@ -1441,7 +1441,7 @@ public class FlowEngineImpl implements FlowEngine {
         NodeInfo nodedef = nodeInfoDao.getObjectById(prevNodeInst.getNodeId());
         if(nodedef == null){
             throw new ObjectException(WorkflowException.FlowDefineError,
-                "节点定义不存在：" + prevNodeInst.getNodeId());
+                I18nSupport.getMessage("workflow.653.node_def_not_found", prevNodeInst.getNodeId()));
         }
         Set<NodeInstance> pns = new HashSet<>();
         // 不能回退到 自动执行，哑元，和子流程节点
