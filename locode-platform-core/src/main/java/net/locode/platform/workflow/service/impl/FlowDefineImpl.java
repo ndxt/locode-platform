@@ -3,7 +3,6 @@ package net.locode.platform.workflow.service.impl;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
-import com.centit.support.algorithm.StringRegularOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.CachedObject;
 import com.centit.support.common.ObjectException;
@@ -171,18 +170,18 @@ public class FlowDefineImpl implements FlowDefine {
         //验证流程节点定义
         for (NodeInfo nd : newFlowDef.getNodeList()) {
             if (NodeInfo.NODE_TYPE_SUBFLOW.equals(nd.getNodeType())) {
-                if (StringRegularOpt.isNvl(nd.getSubFlowCode()))
+                if (StringUtils.isBlank(nd.getSubFlowCode()))
                     throw new ObjectException(I18nSupport.getMessage("workflow.611.subflow_no_code", nd.getNodeName()));
             } else if (NodeInfo.NODE_TYPE_OPT.equals(nd.getNodeType())) {
-                if (StringRegularOpt.isNvl(nd.getOptCode()))
+                if (StringUtils.isBlank(nd.getOptCode()))
                     throw new ObjectException(I18nSupport.getMessage("workflow.611.node_no_opt_code", nd.getNodeName()));
-                if (StringRegularOpt.isNvl(nd.getRoleType()))
+                if (StringUtils.isBlank(nd.getRoleType()))
                     throw new ObjectException(I18nSupport.getMessage("workflow.611.node_no_role_type", nd.getNodeName()));
                 else if (SysUserFilterEngine.ROLE_TYPE_ENGINE.equalsIgnoreCase(nd.getRoleType())) {
-                    if (StringRegularOpt.isNvl(nd.getPowerExp()))
+                    if (StringUtils.isBlank(nd.getPowerExp()))
                         throw new ObjectException(I18nSupport.getMessage("workflow.611.node_no_power_exp", nd.getNodeName()));
                 } else {
-                    if (StringRegularOpt.isNvl(nd.getRoleCode())
+                    if (StringUtils.isBlank(nd.getRoleCode())
                         && !SysUserFilterEngine.ROLE_TYPE_ENGINE.equals(nd.getRoleType()))
                         throw new ObjectException(I18nSupport.getMessage("workflow.611.node_no_role_code", nd.getNodeName()));
                 }
@@ -195,14 +194,14 @@ public class FlowDefineImpl implements FlowDefine {
                     nd.setPowerExp("U(P)");
                 }
                 if (NodeInfo.AUTO_NODE_OPT_CODE_CALL.equals(nd.getOptType())
-                    && StringRegularOpt.isNvl(nd.getOptCode())) {
+                    && StringUtils.isBlank(nd.getOptCode())) {
                     throw new ObjectException(I18nSupport.getMessage("workflow.611.node_no_opt_code", nd.getNodeName()));
                 } else if (NodeInfo.AUTO_NODE_OPT_CODE_SCRIPT.equals(nd.getOptType())
-                    && StringRegularOpt.isNvl(nd.getOptParam())) {
+                    && StringUtils.isBlank(nd.getOptParam())) {
                     throw new ObjectException(I18nSupport.getMessage("workflow.611.auto_node_no_script", nd.getNodeName()));
                 }
             } else if (NodeInfo.NODE_TYPE_ROUTE.equals(nd.getNodeType())) {
-                if (StringRegularOpt.isNvl(nd.getOptType())) {
+                if (StringUtils.isBlank(nd.getOptType())) {
                     throw new ObjectException(I18nSupport.getMessage("workflow.611.router_no_type", nd.getNodeName()));
                 }
             }
