@@ -17,6 +17,7 @@ import {
   listLocodeDatabaseResourceList,
   listLocodeReferenceableDatabaseResources,
   openLocodeDatabaseResourceDraft,
+  persistLocodeDatabaseSchemaProjectionPositions,
   readCachedLocodeDatabaseSchemaBundle,
   syncLocodeDatabaseMetadataTables,
   testLocodeDatabaseResourceConnection,
@@ -24,6 +25,11 @@ import {
   updateLocodeDatabaseResource,
   type LocodeDatabaseCommandContext,
 } from './database-resource-host';
+import {
+  getLocodeDatabaseDbSnapshotFileName,
+  getLocodeDatabaseMetaSnapshotFileName,
+  upsertLocodeDatabaseDraftBinding,
+} from './database-draft-bindings';
 
 function createMemoryPersistence(): PluginPersistenceService {
   const storage = new Map<string, unknown>();
@@ -263,9 +269,7 @@ describe('database resource host helpers', () => {
     }));
     const api = createApi({
       listResources: vi.fn(async () => [resource]),
-      listMetadataTableOptions: vi.fn(async () => [
-        { tableId: 'meta_order', tableName: 'ORDER' },
-      ]),
+      listMetadataTableOptions: vi.fn(async () => [{ tableId: 'meta_order', tableName: 'ORDER' }]),
       readMetadataTableSchema,
     });
 
@@ -308,12 +312,50 @@ describe('database resource host helpers', () => {
     expect(firstOpen?.fileId).toBe('file-1');
     expect(firstOpen?.document.name).toBe('本地 PostgreSQL');
     expect(firstOpen?.document.databaseType).toBe('postgresql');
-    expect(firstOpen?.schemaBundle?.physical.id).toBe('svc-1');
-    expect(firstOpen?.schemaBundleSource).toBe('shallow');
+    expect(firstOpen?.schemaBundle).toBeUndefined();
+    expect(firstOpen?.schemaBundleSource).toBeUndefined();
     expect(secondOpen?.fileId).toBe('file-1');
     expect(filesystem.createFile).toHaveBeenCalledTimes(1);
-    expect(api.readPhysicalSchema).toHaveBeenCalledTimes(1);
+    expect(api.readPhysicalSchema).not.toHaveBeenCalled();
+    expect(api.scanSchemaBundle).not.toHaveBeenCalled();
     expect(openTab).toHaveBeenCalledTimes(1);
+  });
+
+  it('can open an existing db draft without reading schema bundle', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const api = createApi();
+    const resource = {
+      serviceId: 'svc-quiet-1',
+      serviceName: '免自动 Diff 资源',
+      dbtype: 'postgresql' as const,
+    };
+
+    const firstOpen = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+      includeSchemaBundle: false,
+    });
+    const reopened = await openLocodeDatabaseResourceDraft(context, api, {
+      fileId: firstOpen!.fileId,
+      openTab: false,
+      includeSchemaBundle: false,
+    });
+
+    expect(firstOpen?.fileId).toBe('file-1');
+    expect(firstOpen?.document.name).toBe('免自动 Diff 资源');
+    expect(firstOpen?.schemaBundle).toBeUndefined();
+    expect(reopened?.fileId).toBe('file-1');
+    expect(reopened?.schemaBundle).toBeUndefined();
+    expect(filesystem.createFile).toHaveBeenCalledTimes(1);
+    expect(api.readPhysicalSchema).not.toHaveBeenCalled();
+    expect(api.scanSchemaBundle).not.toHaveBeenCalled();
   });
 
   it('reopens a bound draft by fileId without reloading the application resource list', async () => {
@@ -353,10 +395,10 @@ describe('database resource host helpers', () => {
 
     expect(reopened?.resource).toEqual(resource);
     expect(api.listResources).not.toHaveBeenCalled();
-    expect(api.readPhysicalSchema).toHaveBeenCalledTimes(1);
+    expect(api.readPhysicalSchema).not.toHaveBeenCalled();
   });
 
-  it('reuses a successful physical schema scan until an explicit refresh is requested', async () => {
+  it('does not refresh schema snapshots while opening a draft', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();
     const context: LocodeDatabaseCommandContext = {
@@ -386,13 +428,14 @@ describe('database resource host helpers', () => {
       refreshSchemaBundle: true,
     });
 
-    expect(firstOpen?.schemaBundle?.physical.id).toBe('svc-success-1');
-    expect(secondOpen?.schemaBundle?.physical.id).toBe('svc-success-1');
-    expect(refreshedOpen?.schemaBundle?.physical.id).toBe('svc-success-1');
-    expect(api.readPhysicalSchema).toHaveBeenCalledTimes(2);
+    expect(firstOpen?.schemaBundle).toBeUndefined();
+    expect(secondOpen?.schemaBundle).toBeUndefined();
+    expect(refreshedOpen?.schemaBundle).toBeUndefined();
+    expect(api.readPhysicalSchema).not.toHaveBeenCalled();
+    expect(api.scanSchemaBundle).not.toHaveBeenCalled();
   });
 
-  it('memoizes failed physical schema scans until an explicit refresh is requested', async () => {
+  it('does not surface stale scan errors from opening a draft', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();
     const context: LocodeDatabaseCommandContext = {
@@ -426,10 +469,10 @@ describe('database resource host helpers', () => {
       refreshSchemaBundle: true,
     });
 
-    expect(firstOpen?.scanError).toBe('后端500');
-    expect(secondOpen?.scanError).toBe('后端500');
-    expect(refreshedOpen?.scanError).toBe('后端500');
-    expect(api.readPhysicalSchema).toHaveBeenCalledTimes(2);
+    expect(firstOpen?.scanError).toBeUndefined();
+    expect(secondOpen?.scanError).toBeUndefined();
+    expect(refreshedOpen?.scanError).toBeUndefined();
+    expect(api.readPhysicalSchema).not.toHaveBeenCalled();
   });
 
   it('enqueues a background diff scan once per resource and reuses the inflight task', async () => {
@@ -533,11 +576,172 @@ describe('database resource host helpers', () => {
       force: true,
     });
 
-    await expect(
-      readCachedLocodeDatabaseSchemaBundle(context, api, {
-        fileId: opened!.fileId,
-      }),
-    ).resolves.toEqual(cachedBundle);
+    const cached = await readCachedLocodeDatabaseSchemaBundle(context, api, {
+      fileId: opened!.fileId,
+    });
+    expect(cached?.metadata.tables.map((table) => table.tableName)).toEqual(['CUSTOMER']);
+    expect(cached?.physical.tables.map((table) => table.tableName)).toEqual(['CUSTOMER']);
+    expect(filesystem.files.get('file-2')?.name).toBe(
+      getLocodeDatabaseDbSnapshotFileName('svc-cache-scan-1'),
+    );
+    expect(filesystem.files.get('file-3')?.name).toBe(
+      getLocodeDatabaseMetaSnapshotFileName('svc-cache-scan-1'),
+    );
+    expect(filesystem.files.get('file-2')?.content.type).toBe('database-er-db-snapshot');
+    expect(filesystem.files.get('file-3')?.content.type).toBe('database-er-meta-snapshot');
+  });
+
+  it('hydrates schema bundle from db and meta sidecars without backend reads', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-sidecar-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const api = createApi();
+    const resource = {
+      serviceId: 'svc-sidecar-1',
+      serviceName: '本地缓存库',
+      dbtype: 'postgresql' as const,
+    };
+
+    const opened = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+      includeSchemaBundle: false,
+    });
+    const dbSnapshotFileId = await filesystem.createFile(
+      getLocodeDatabaseDbSnapshotFileName(resource.serviceId),
+      'db',
+      {
+        type: 'database-er-db-snapshot',
+        version: 1,
+        resourceId: resource.serviceId,
+        resourceName: resource.serviceName,
+        scannedAt: '2026-05-20T00:00:00.000Z',
+        snapshot: createPhysicalSnapshot(resource, [
+          {
+            id: 'physical-users',
+            tableName: 'USERS',
+            position: { x: 160, y: 240 },
+            columns: [{ name: 'ID', type: 'BIGINT' }],
+          },
+        ]),
+      },
+    );
+    const metaSnapshotFileId = await filesystem.createFile(
+      getLocodeDatabaseMetaSnapshotFileName(resource.serviceId),
+      'db',
+      {
+        type: 'database-er-meta-snapshot',
+        version: 1,
+        resourceId: resource.serviceId,
+        resourceName: resource.serviceName,
+        scannedAt: '2026-05-20T00:00:00.000Z',
+        snapshot: {
+          id: resource.serviceId,
+          name: resource.serviceName,
+          databaseType: 'postgresql',
+          tables: [
+            {
+              id: 'metadata-users',
+              tableName: 'USERS',
+              position: { x: 80, y: 120 },
+              columns: [{ name: 'ID', type: 'BIGINT' }],
+            },
+          ],
+        },
+      },
+    );
+    await upsertLocodeDatabaseDraftBinding(persistence, {
+      applicationId: 'app-sidecar-1',
+      fileId: opened!.fileId,
+      dbSnapshotFileId,
+      metaSnapshotFileId,
+      ...resource,
+      updatedAt: '2026-05-20T00:00:00.000Z',
+    });
+
+    const reopened = await openLocodeDatabaseResourceDraft(context, api, {
+      fileId: opened!.fileId,
+      openTab: false,
+      includeSchemaBundle: false,
+    });
+
+    expect(reopened?.schemaBundleSource).toBe('sidecar');
+    expect(reopened?.schemaBundle?.physical.tables[0]?.tableName).toBe('USERS');
+    expect(reopened?.schemaBundle?.metadata.tables[0]?.tableName).toBe('USERS');
+    expect(api.readPhysicalSchema).not.toHaveBeenCalled();
+    expect(api.scanSchemaBundle).not.toHaveBeenCalled();
+  });
+
+  it('persists projected table positions into the matching sidecar only', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-position-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'svc-position-1',
+      serviceName: '位置缓存',
+      dbtype: 'postgresql' as const,
+    };
+    const api = createApi({
+      scanSchemaBundle: vi.fn(async () =>
+        createSchemaBundle(resource, {
+          metadataTables: [
+            {
+              id: 'metadata-users',
+              tableName: 'USERS',
+              position: { x: 80, y: 120 },
+              columns: [{ name: 'ID', type: 'BIGINT' }],
+            },
+          ],
+          physicalTables: [
+            {
+              id: 'physical-users',
+              tableName: 'USERS',
+              position: { x: 160, y: 240 },
+              columns: [{ name: 'ID', type: 'BIGINT' }],
+            },
+          ],
+        }),
+      ),
+    });
+
+    const opened = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+    await enqueueLocodeDatabaseDiffScan(context, api, {
+      fileId: opened!.fileId,
+      force: true,
+    });
+    await persistLocodeDatabaseSchemaProjectionPositions(context, api, {
+      fileId: opened!.fileId,
+      positions: [
+        {
+          tableName: 'USERS',
+          source: 'physical',
+          position: { x: 700, y: 800 },
+        },
+        {
+          tableName: 'USERS',
+          source: 'metadata',
+          position: { x: 300, y: 400 },
+        },
+      ],
+    });
+
+    const dbSidecar = filesystem.files.get('file-2')?.content as any;
+    const metaSidecar = filesystem.files.get('file-3')?.content as any;
+    expect(dbSidecar.snapshot.tables[0].position).toEqual({ x: 700, y: 800 });
+    expect(metaSidecar.snapshot.tables[0].position).toEqual({ x: 300, y: 400 });
   });
 
   it('syncs metadata tables through the resolved draft binding', async () => {

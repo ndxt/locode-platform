@@ -195,6 +195,8 @@ interface AppShellProps {
   onOpenProjectManager?: (() => void) | undefined;
   /** Project list for the TitleBar dropdown */
   projectList?: ProjectDropdownItem[] | undefined;
+  /** Tenant application quick access list for the TitleBar dropdown */
+  tenantApplications?: ProjectDropdownItem[] | undefined;
   /** Active project ID for the TitleBar dropdown */
   activeProjectId?: string | undefined;
   /** Switch to a project from the TitleBar dropdown */
@@ -501,6 +503,7 @@ export function AppShell({
   gitlabUrl,
   onOpenProjectManager,
   projectList,
+  tenantApplications,
   activeProjectId,
   onSwitchProject,
   onNewProject,
@@ -2864,6 +2867,7 @@ export function AppShell({
           (onCreateProject ? () => setShowNewProjectWizard(true) : undefined)
         }
         projectList={projectList}
+        tenantApplications={tenantApplications}
         activeProjectId={activeProjectId}
         onSwitchProject={onSwitchProject}
         onNewProject={onNewProject}

@@ -294,8 +294,6 @@ export class LocodeApiClient {
         payload = text;
       }
     }
-    const data = unwrapResponseBody(payload);
-
     if (!response.ok) {
       const error = new Error(
         isRecord(payload) ? extractErrorMessage(payload) : `请求失败：${response.status}`,
@@ -308,6 +306,7 @@ export class LocodeApiClient {
       throw error;
     }
 
+    const data = unwrapResponseBody(payload);
     return data as T;
   }
 

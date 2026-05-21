@@ -370,6 +370,27 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   pointer-events: none !important;
 }
 
+.er-canvas--interacting .er-table-node,
+.er-canvas--interacting .er-table-node__header-actions,
+.er-canvas--interacting .er-table-node__row,
+.er-canvas--interacting .er-table-node__row-handle {
+  transition: none !important;
+}
+
+.er-canvas--interacting .er-table-node {
+  box-shadow: none !important;
+}
+
+.er-canvas--interacting .er-table-node--selected {
+  outline-color: transparent !important;
+}
+
+.er-canvas--interacting .er-table-node__row,
+.er-canvas--interacting .er-table-node__row--display-different,
+.er-canvas--interacting .er-table-node__row--highlighted {
+  box-shadow: none !important;
+}
+
 .er-table-node__action {
   width: 18px;
   height: 18px;
@@ -732,6 +753,11 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 
 .er-table-node__row-handle:hover {
   opacity: 0.9 !important;
+}
+
+.er-canvas--interacting .er-table-node__row-handle {
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 
 .er-canvas {

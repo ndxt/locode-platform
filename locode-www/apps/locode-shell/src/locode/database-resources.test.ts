@@ -871,26 +871,52 @@ describe('database resources adapters', () => {
     ]);
   });
 
-  it('fails the full schema scan when any physical table detail request fails', async () => {
+  it('continues the full schema scan when a physical table detail is empty', async () => {
     const client = {
       request: vi
         .fn()
         .mockResolvedValueOnce([
           {
-            tableName: 'BROKEN_TABLE',
+            tableName: 'CUSTOMER',
+            columns: [],
+          },
+          {
+            tableName: 'USERS',
             columns: [],
           },
         ])
-        .mockRejectedValueOnce(new Error('detail failed')),
+        .mockResolvedValueOnce({
+          tableName: 'CUSTOMER',
+          columns: [
+            {
+              columnName: 'CUSTOMER_ID',
+              fieldType: 'string',
+              maxLength: 32,
+            },
+          ],
+        })
+        .mockResolvedValueOnce(undefined)
+        .mockResolvedValueOnce({ objList: [] })
+        .mockResolvedValueOnce({ objList: [] }),
     } as unknown as LocodeApiClient;
 
-    await expect(
-      scanLocodeDatabaseSchemaBundle(client, {
-        serviceId: 'svc-bundle-fail-1',
-        serviceName: '失败库',
+    const result = await scanLocodeDatabaseSchemaBundle(
+      client,
+      {
+        serviceId: 'svc-bundle-partial-1',
+        serviceName: '部分空表库',
         dbtype: 'postgresql',
-      }),
-    ).rejects.toThrow('真实表读取失败（1 张表）：BROKEN_TABLE: detail failed');
+      },
+      { concurrency: 1 },
+    );
+
+    expect(result.physical.tables).toHaveLength(2);
+    expect(result.physical.tables[0]?.tableName).toBe('CUSTOMER');
+    expect(result.physical.tables[0]?.columns).toHaveLength(1);
+    expect(result.physical.tables[1]).toMatchObject({
+      tableName: 'USERS',
+      columns: [],
+    });
   });
 
   it('encodes resource passwords before testing the connection', async () => {

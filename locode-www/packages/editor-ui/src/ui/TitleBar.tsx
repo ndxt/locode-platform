@@ -20,9 +20,10 @@ import {
   Download,
   Monitor,
   Gitlab,
-  DatabaseZap,
+  Skull,
   CircleHelp,
   Building2,
+  FolderOpen,
 } from 'lucide-react';
 import { type SupportedLocale, useTranslation } from '@shenbi/i18n';
 import { ThemeMode } from './AppShell';
@@ -65,6 +66,38 @@ function getProjectStatusMeta(status?: ProjectSyncStatus): {
     };
   }
   return null;
+}
+
+const projectInitialColorByChar: Record<string, React.CSSProperties> = {
+  考: { background: '#425466', color: '#ffffff' },
+  待: { background: '#5b5fc7', color: '#ffffff' },
+  商: { background: '#2563eb', color: '#ffffff' },
+  合: { background: '#0f766e', color: '#ffffff' },
+  报: { background: '#be4444', color: '#ffffff' },
+};
+
+const projectInitialPalette: React.CSSProperties[] = [
+  { background: '#425466', color: '#ffffff' },
+  { background: '#2563eb', color: '#ffffff' },
+  { background: '#0f766e', color: '#ffffff' },
+  { background: '#7c3aed', color: '#ffffff' },
+  { background: '#be4444', color: '#ffffff' },
+  { background: '#b45309', color: '#ffffff' },
+];
+
+function getProjectInitialStyle(name: string): React.CSSProperties {
+  const initial = name.trim().charAt(0).toUpperCase();
+  const preset = projectInitialColorByChar[initial];
+  if (preset) {
+    return preset;
+  }
+  const hash = Array.from(name).reduce((total, char) => total + char.charCodeAt(0), 0);
+  return (
+    projectInitialPalette[hash % projectInitialPalette.length] ?? {
+      background: '#425466',
+      color: '#ffffff',
+    }
+  );
 }
 
 interface TitleBarProps {
@@ -115,6 +148,8 @@ interface TitleBarProps {
   onOpenProjectManager?: (() => void) | undefined;
   /** Project list for dropdown */
   projectList?: ProjectDropdownItem[] | undefined;
+  /** Tenant applications for dropdown quick access */
+  tenantApplications?: ProjectDropdownItem[] | undefined;
   /** Active project ID */
   activeProjectId?: string | undefined;
   /** Switch to a project */
@@ -162,7 +197,9 @@ export function TitleBar({
   onBranchChange,
   onLogout,
   gitlabUrl,
+  onOpenProjectManager,
   projectList,
+  tenantApplications,
   activeProjectId,
   onSwitchProject,
   onNewProject,
@@ -183,6 +220,7 @@ export function TitleBar({
     (activeProjectId && projectList?.find((p) => p.id === activeProjectId)?.gitlabProjectId) ||
     (!activeProjectId && (!!gitlabUrl || !!branches?.length))
   );
+  const visibleTenantApplications = tenantApplications?.slice(0, 5) ?? [];
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -282,27 +320,40 @@ export function TitleBar({
                 {/* Actions */}
                 {onNewProject && (
                   <button
-                    className="w-full flex items-center gap-2.5 px-3 py-2 !text-[14px] text-text-primary hover:bg-[rgba(255,255,255,0.06)] transition-colors text-left"
+                    className="w-full flex items-center gap-2.5 px-3 py-2 !text-[14px] text-text-primary hover:bg-bg-activity-bar transition-colors text-left"
                     onClick={() => {
                       onNewProject();
                       setIsProjectDropdownOpen(false);
                     }}
                   >
                     <Plus size={14} className="text-primary" />
-                    New Project...
+                    {t('titleBar.newProject')}
                   </button>
                 )}
 
                 {onCloneRepository && (
                   <button
-                    className="w-full flex items-center gap-2.5 px-3 py-2 !text-[14px] text-text-primary hover:bg-[rgba(255,255,255,0.06)] transition-colors text-left"
+                    className="w-full flex items-center gap-2.5 px-3 py-2 !text-[14px] text-text-primary hover:bg-bg-activity-bar transition-colors text-left"
                     onClick={() => {
                       onCloneRepository();
                       setIsProjectDropdownOpen(false);
                     }}
                   >
                     <Download size={14} className="text-text-secondary" />
-                    Clone Repository...
+                    {t('titleBar.cloneRepository')}
+                  </button>
+                )}
+
+                {onOpenProjectManager && (
+                  <button
+                    className="w-full flex items-center gap-2.5 px-3 py-2 !text-[14px] text-text-primary hover:bg-bg-activity-bar transition-colors text-left"
+                    onClick={() => {
+                      onOpenProjectManager();
+                      setIsProjectDropdownOpen(false);
+                    }}
+                  >
+                    <FolderOpen size={14} className="text-text-secondary" />
+                    {t('titleBar.openTenantApplication')}
                   </button>
                 )}
 
@@ -311,7 +362,7 @@ export function TitleBar({
                   <>
                     <div className="mx-2 my-1 border-t border-border-ide" />
                     <div className="px-3 py-1.5 text-[10px] font-bold text-text-secondary uppercase tracking-wider">
-                      Open Projects
+                      {t('titleBar.openProjects')}
                     </div>
                     {projectList.map((p) => {
                       const isActive = p.id === activeProjectId;
@@ -326,7 +377,7 @@ export function TitleBar({
                           className={`w-full flex items-center gap-2.5 px-3 py-2 !text-[14px] transition-colors text-left ${
                             isActive
                               ? 'bg-[rgba(75,158,250,0.12)] text-primary'
-                              : 'text-text-primary hover:bg-[rgba(255,255,255,0.06)]'
+                              : 'text-text-primary hover:bg-bg-activity-bar'
                           }`}
                           onClick={() => {
                             if (!isActive && onSwitchProject) {
@@ -337,7 +388,12 @@ export function TitleBar({
                         >
                           <div className="relative shrink-0">
                             <div
-                              className={`w-[18px] h-[18px] ${p.gitlabProjectId ? 'bg-[#2b727b]' : 'bg-[#444b53]'} text-[rgba(255,255,255,0.85)] rounded flex items-center justify-center text-[11px] font-medium`}
+                              className="w-[18px] h-[18px] rounded flex items-center justify-center text-[11px] font-medium"
+                              style={
+                                p.gitlabProjectId
+                                  ? { background: '#2b727b', color: 'rgba(255,255,255,0.85)' }
+                                  : getProjectInitialStyle(p.name)
+                              }
                             >
                               {p.name.charAt(0).toUpperCase()}
                             </div>
@@ -381,6 +437,60 @@ export function TitleBar({
                             ) : null}
                           </div>
                           {isActive && <Check size={13} className="text-primary shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </>
+                )}
+
+                {visibleTenantApplications.length > 0 && (
+                  <>
+                    <div className="mx-2 my-1 border-t border-border-ide" />
+                    <div className="px-3 py-1.5 text-[10px] font-bold text-text-secondary uppercase tracking-wider">
+                      {t('titleBar.tenantApplications')}
+                    </div>
+                    {visibleTenantApplications.map((p) => {
+                      const tenantLabel = p.tenantName ?? p.topUnit;
+                      const statusMeta = getProjectStatusMeta(p.syncStatus);
+                      return (
+                        <button
+                          key={`tenant-${p.id}`}
+                          className="w-full flex items-center gap-2.5 px-3 py-2 !text-[14px] transition-colors text-left text-text-primary hover:bg-bg-activity-bar"
+                          onClick={() => {
+                            if (onSwitchProject) {
+                              onSwitchProject(p.id);
+                            }
+                            setIsProjectDropdownOpen(false);
+                          }}
+                        >
+                          <div
+                            className="w-[18px] h-[18px] rounded flex items-center justify-center text-[11px] font-medium shrink-0"
+                            style={getProjectInitialStyle(p.name)}
+                          >
+                            {p.name.charAt(0).toUpperCase()}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="truncate font-medium">{p.name}</div>
+                            <div className="text-[10px] text-text-muted mt-0.5 flex items-center gap-1.5 flex-wrap">
+                              {tenantLabel ? (
+                                <span
+                                  className="flex min-w-0 max-w-[132px] items-center gap-1"
+                                  title={tenantLabel}
+                                >
+                                  <Building2 size={9} className="shrink-0" />
+                                  <span className="truncate">{tenantLabel}</span>
+                                </span>
+                              ) : null}
+                              {statusMeta ? (
+                                <span
+                                  className="rounded px-1.5 py-[1px] text-[9px] font-semibold"
+                                  style={statusMeta.style}
+                                >
+                                  {statusMeta.label}
+                                </span>
+                              ) : null}
+                            </div>
+                          </div>
                         </button>
                       );
                     })}
@@ -560,7 +670,7 @@ export function TitleBar({
             onClick={onClearLocalDatabases}
             className="p-1.5 rounded transition-colors text-red-400 hover:text-red-300 hover:bg-red-500/12"
           >
-            <DatabaseZap size={16} />
+            <Skull size={16} />
           </TooltipButton>
         ) : null}
 

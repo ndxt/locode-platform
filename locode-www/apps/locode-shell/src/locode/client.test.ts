@@ -1,3 +1,4 @@
+/** @vitest-environment jsdom */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   LocodeApiClient,
@@ -44,6 +45,45 @@ describe('LocodeApiClient', () => {
     expect(client['resolvePath']('https://example.com/apis/locode/sys/auth/currentUser')).toBe(
       'https://example.com/apis/locode/sys/auth/currentUser',
     );
+  });
+
+  it('clears auth cache and emits auth-required when an http 401 response is returned', async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        storage.set(key, value);
+      },
+      removeItem: (key: string) => {
+        storage.delete(key);
+      },
+      clear: () => {
+        storage.clear();
+      },
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ code: 401, message: '未登录' }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    );
+    const authRequired = vi.fn();
+    window.addEventListener('locode-auth-required', authRequired);
+    localStorage.setItem(
+      'locode2_store',
+      JSON.stringify({ accessToken: 'token-1', user: { userCode: 'u1' } }),
+    );
+
+    await expect(
+      new LocodeApiClient('/apis/locode').request('/sys/auth/currentUser'),
+    ).rejects.toMatchObject({ status: 401 });
+
+    expect(getAccessToken()).toBeUndefined();
+    expect(authRequired).toHaveBeenCalledTimes(1);
+    window.removeEventListener('locode-auth-required', authRequired);
   });
 });
 

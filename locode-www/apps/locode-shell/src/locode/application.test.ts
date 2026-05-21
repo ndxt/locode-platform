@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { getLocodeApplicationDetail, listLocodeApplications } from './application';
+import {
+  getLocodeApplicationDetail,
+  getLocodePersonalAppSet,
+  listLocodeApplications,
+  listLocodeUserTenants,
+  saveLocodePersonalAppSet,
+} from './application';
 import type { LocodeApiClient } from './client';
 
 function createClient(handler: LocodeApiClient['request']): LocodeApiClient {
@@ -88,5 +94,49 @@ describe('locode application tenant metadata', () => {
       expect.objectContaining({ applicationId: 'app-3', tenantName: '已有租户' }),
     ]);
     expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it('loads user appSet and tenant list for locode shell startup', async () => {
+    const request = vi.fn(async (path: string) => {
+      if (path === '/sys/person/appSet/locode') {
+        return {
+          topUnit: 'tenant-1',
+        };
+      }
+      if (path === '/sys/user/listTenant') {
+        return [
+          {
+            topUnit: 'tenant-1',
+            tenantName: '乐扣平台',
+          },
+          {
+            topUnit: 'tenant-2',
+            tenantName: '测试租户',
+          },
+        ];
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    const client = createClient(request as LocodeApiClient['request']);
+
+    await expect(getLocodePersonalAppSet(client)).resolves.toMatchObject({
+      topUnit: 'tenant-1',
+    });
+    await expect(listLocodeUserTenants(client)).resolves.toEqual([
+      expect.objectContaining({ topUnit: 'tenant-1', tenantName: '乐扣平台' }),
+      expect.objectContaining({ topUnit: 'tenant-2', tenantName: '测试租户' }),
+    ]);
+  });
+
+  it('saves the selected locode tenant into user appSet', async () => {
+    const request = vi.fn(async () => undefined);
+    const client = createClient(request as LocodeApiClient['request']);
+
+    await saveLocodePersonalAppSet(client, { topUnit: 'tenant-2' });
+
+    expect(request).toHaveBeenCalledWith('/sys/person/appSet/locode', {
+      method: 'POST',
+      body: { topUnit: 'tenant-2' },
+    });
   });
 });

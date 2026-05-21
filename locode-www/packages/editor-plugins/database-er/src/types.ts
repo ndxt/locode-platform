@@ -316,6 +316,7 @@ export interface DatabaseERDisplayDocument extends Omit<DatabaseERDocument, 'nod
 
 export interface InteractiveTableNodeData extends DisplayTableNodeData {
   highlightedColumnName?: string | null;
+  isInteractionLocked?: boolean;
   onHoverColumn?: (columnName: string | null) => void;
   onEditTable?: () => void;
   onDiffTable?: () => void;
@@ -435,7 +436,7 @@ export interface DatabaseResourceDraftOpenResult {
   fileId: string;
   document: DatabaseERDocument;
   schemaBundle?: DatabaseSchemaBundle;
-  schemaBundleSource?: 'cached' | 'shallow';
+  schemaBundleSource?: 'cached' | 'shallow' | 'sidecar';
   scanError?: string;
 }
 
@@ -444,11 +445,20 @@ export interface DatabaseResourceDraftOpenInput {
   fileId?: string;
   openTab?: boolean;
   refreshSchemaBundle?: boolean;
+  includeSchemaBundle?: boolean;
 }
 
 export interface DatabaseSchemaBundleReadInput {
   resource?: DatabaseResourceSummary;
   fileId?: string;
+}
+
+export interface DatabaseSchemaProjectionPositionPersistInput extends DatabaseSchemaBundleReadInput {
+  positions: Array<{
+    tableName: string;
+    source: 'metadata' | 'physical';
+    position: { x: number; y: number };
+  }>;
 }
 
 export interface DatabaseTableDataReadInput {

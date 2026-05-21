@@ -14,10 +14,14 @@ const mocks = vi.hoisted(() => ({
   ensureLocodeFlowModule: vi.fn(),
   ensureLocodeProjectBootstrap: vi.fn(),
   getLocodeApplicationDetail: vi.fn(),
+  getLocodePersonalAppSet: vi.fn(),
   listLocodeApplications: vi.fn(),
+  listLocodeUserTenants: vi.fn(),
   loadProjectList: vi.fn(),
   notifyWarning: vi.fn(),
+  saveLocodePersonalAppSet: vi.fn(),
   upsertProjectInList: vi.fn(),
+  indexedDBPreferences: undefined as { theme?: string } | undefined,
   vfsOptions: [] as any[],
 }));
 
@@ -25,8 +29,24 @@ vi.mock('@shenbi/editor-core', () => ({
   IndexedDBFileSystemAdapter: class IndexedDBFileSystemAdapter {},
 }));
 
+vi.mock('@shenbi/editor-ui', () => ({
+  IndexedDBWorkspacePersistenceAdapter: class IndexedDBWorkspacePersistenceAdapter {
+    async getJSON() {
+      return mocks.indexedDBPreferences;
+    }
+  },
+}));
+
+vi.mock('../../../preview/src/locode/LocodeLoginBackground', () => ({
+  LocodeLoginBackground: (props: { themeMode?: string }) => (
+    <div data-testid="login-background" data-theme-mode={props.themeMode} />
+  ),
+}));
+
 vi.mock('../../../preview/src/locode/LocodeLoginDialog', () => ({
-  LocodeLoginDialog: () => null,
+  LocodeLoginDialog: (props: { themeMode?: string }) => (
+    <div data-testid="login-dialog" data-theme-mode={props.themeMode} />
+  ),
 }));
 
 vi.mock('./auth', () => ({
@@ -39,7 +59,10 @@ vi.mock('./application', () => ({
   ensureLocodeFileModule: (...args: unknown[]) => mocks.ensureLocodeFileModule(...args),
   ensureLocodeFlowModule: (...args: unknown[]) => mocks.ensureLocodeFlowModule(...args),
   getLocodeApplicationDetail: (...args: unknown[]) => mocks.getLocodeApplicationDetail(...args),
+  getLocodePersonalAppSet: (...args: unknown[]) => mocks.getLocodePersonalAppSet(...args),
   listLocodeApplications: (...args: unknown[]) => mocks.listLocodeApplications(...args),
+  listLocodeUserTenants: (...args: unknown[]) => mocks.listLocodeUserTenants(...args),
+  saveLocodePersonalAppSet: (...args: unknown[]) => mocks.saveLocodePersonalAppSet(...args),
 }));
 
 vi.mock('./client', () => ({
@@ -75,6 +98,19 @@ function createAuth(topUnit?: string) {
         userCode: 'user-1',
         displayName: '用户一',
       },
+    },
+    ldapDirectories: [],
+    ldapDirectoriesLoading: false,
+    loadCaptcha: vi.fn(),
+    login: vi.fn(),
+    logout: vi.fn(),
+  };
+}
+
+function createUnauthenticatedAuth() {
+  return {
+    state: {
+      status: 'unauthenticated',
     },
     ldapDirectories: [],
     ldapDirectoriesLoading: false,
@@ -154,12 +190,16 @@ describe('useLocodePreviewHost topUnit resolution', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.vfsOptions.length = 0;
+    mocks.indexedDBPreferences = undefined;
     mocks.auth = createAuth('user-unit');
     mocks.ensureLocodeFileModule.mockResolvedValue(undefined);
     mocks.ensureLocodeFlowModule.mockResolvedValue(undefined);
     mocks.getLocodeApplicationDetail.mockResolvedValue({ raw: {} });
+    mocks.getLocodePersonalAppSet.mockResolvedValue({});
     mocks.listLocodeApplications.mockResolvedValue([]);
+    mocks.listLocodeUserTenants.mockResolvedValue([]);
     mocks.loadProjectList.mockResolvedValue([]);
+    mocks.saveLocodePersonalAppSet.mockResolvedValue(undefined);
     mocks.upsertProjectInList.mockResolvedValue(undefined);
     mocks.ensureLocodeProjectBootstrap.mockResolvedValue({
       status: 'ready',
@@ -181,6 +221,8 @@ describe('useLocodePreviewHost topUnit resolution', () => {
 
   afterEach(() => {
     document.body.innerHTML = '';
+    document.documentElement.className = '';
+    window.localStorage.clear();
   });
 
   it('prefers the application detail topUnit over the user login topUnit', async () => {
@@ -215,11 +257,8 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     expect((host.result.previewShellProps.vfsAdapter as any).options.getTopUnit()).toBe('Tudaelci');
     await waitForAssertion(() => {
       expect(mocks.listLocodeApplications).toHaveBeenCalledWith(expect.anything(), {
-        topUnit: 'Tudaelci',
+        topUnit: 'user-unit',
       });
-    });
-    expect(mocks.listLocodeApplications).not.toHaveBeenCalledWith(expect.anything(), {
-      topUnit: 'user-unit',
     });
 
     await host.unmount();
@@ -364,6 +403,166 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     });
     expect(host.result.previewShellProps.resolvedTopUnit).toBe('url-unit');
     expect((host.result.previewShellProps.vfsAdapter as any).options.getTopUnit()).toBe('url-unit');
+
+    await host.unmount();
+  });
+
+  it('uses locode appSet as the default tenant for lazy application loading', async () => {
+    mocks.getLocodePersonalAppSet.mockResolvedValue({ topUnit: 'appset-unit', raw: {} });
+    mocks.listLocodeUserTenants.mockResolvedValue([
+      { topUnit: 'appset-unit', tenantName: '偏好租户', raw: {} },
+      { topUnit: 'tenant-2', tenantName: '测试租户', raw: {} },
+    ]);
+
+    const host = await renderHost(createContext('url-unit'));
+
+    await waitForAssertion(() => {
+      expect(host.result.previewShellProps.selectedTopUnit).toBe('appset-unit');
+      expect(mocks.listLocodeApplications).toHaveBeenCalledWith(expect.anything(), {
+        topUnit: 'appset-unit',
+      });
+    });
+    expect(host.result.previewShellProps.tenantOptions).toEqual([
+      expect.objectContaining({ topUnit: 'appset-unit', tenantName: '偏好租户' }),
+      expect.objectContaining({ topUnit: 'tenant-2', tenantName: '测试租户' }),
+    ]);
+
+    await host.unmount();
+  });
+
+  it('filters the system tenant from tenant choices and default selection', async () => {
+    mocks.auth = createAuth('system');
+    mocks.getLocodePersonalAppSet.mockResolvedValue({ topUnit: 'system', raw: {} });
+    mocks.listLocodeUserTenants.mockResolvedValue([
+      { topUnit: 'system', tenantName: '乐扣平台', raw: {} },
+      { topUnit: 'tenant-1', tenantName: '业务租户', raw: {} },
+    ]);
+
+    const host = await renderHost(createContext('system'));
+
+    await waitForAssertion(() => {
+      expect(host.result.previewShellProps.selectedTopUnit).toBe('tenant-1');
+      expect(host.result.previewShellProps.tenantOptions).toEqual([
+        expect.objectContaining({ topUnit: 'tenant-1', tenantName: '业务租户' }),
+      ]);
+      expect(mocks.listLocodeApplications).toHaveBeenCalledWith(expect.anything(), {
+        topUnit: 'tenant-1',
+      });
+    });
+
+    await host.unmount();
+  });
+
+  it('saves selected tenant and lazily loads that tenant application list', async () => {
+    mocks.getLocodePersonalAppSet.mockResolvedValue({ topUnit: 'appset-unit', raw: {} });
+    mocks.listLocodeUserTenants.mockResolvedValue([
+      { topUnit: 'appset-unit', tenantName: '偏好租户', raw: {} },
+      { topUnit: 'tenant-2', tenantName: '测试租户', raw: {} },
+    ]);
+
+    const host = await renderHost(createContext('url-unit'));
+
+    await waitForAssertion(() => {
+      expect(host.result.previewShellProps.selectedTopUnit).toBe('appset-unit');
+    });
+
+    await act(async () => {
+      await host.result.previewShellProps.onSelectTenant('tenant-2');
+    });
+
+    expect(mocks.saveLocodePersonalAppSet).toHaveBeenCalledWith(expect.anything(), {
+      topUnit: 'tenant-2',
+    });
+    await waitForAssertion(() => {
+      expect(mocks.listLocodeApplications).toHaveBeenCalledWith(expect.anything(), {
+        topUnit: 'tenant-2',
+      });
+    });
+
+    await host.unmount();
+  });
+
+  it('uses the cached dark workbench theme for the login dialog', async () => {
+    window.localStorage.setItem(
+      'locode2_store',
+      JSON.stringify({
+        workspacePersistence: {
+          'shenbi-locode-shell:preferences:workbench': {
+            theme: 'dark',
+          },
+        },
+      }),
+    );
+    mocks.auth = createUnauthenticatedAuth();
+
+    const host = await renderHost(createContext());
+
+    await waitForAssertion(() => {
+      expect(mocks.custom).toHaveBeenCalledWith(
+        expect.objectContaining({
+          maskStyle: expect.objectContaining({ background: '#07111f' }),
+        }),
+      );
+    });
+    const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+    expect(dialogOptions.content.props.themeMode).toBe('dark');
+    expect(dialogOptions.maskContent.props.themeMode).toBe('dark');
+
+    await host.unmount();
+  });
+
+  it('uses the indexedDB dark workbench theme for the login dialog', async () => {
+    mocks.indexedDBPreferences = { theme: 'dark' };
+    mocks.auth = createUnauthenticatedAuth();
+
+    const host = await renderHost(createContext());
+
+    await waitForAssertion(() => {
+      const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      expect(dialogOptions.maskStyle).toEqual(expect.objectContaining({ background: '#07111f' }));
+      expect(dialogOptions.content.props.themeMode).toBe('dark');
+      expect(dialogOptions.maskContent.props.themeMode).toBe('dark');
+    });
+
+    await host.unmount();
+  });
+
+  it('keeps the explicit light document theme before persisted dark preferences', async () => {
+    document.documentElement.className = 'theme-light';
+    mocks.indexedDBPreferences = { theme: 'dark' };
+    mocks.auth = createUnauthenticatedAuth();
+
+    const host = await renderHost(createContext());
+
+    await waitForAssertion(() => {
+      const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      expect(dialogOptions.maskStyle).toEqual(expect.objectContaining({ background: '#eaf0f8' }));
+      expect(dialogOptions.content.props.themeMode).toBe('light');
+      expect(dialogOptions.maskContent.props.themeMode).toBe('light');
+    });
+
+    await host.unmount();
+  });
+
+  it('syncs the login dialog theme when the document theme class changes', async () => {
+    mocks.auth = createUnauthenticatedAuth();
+
+    const host = await renderHost(createContext());
+
+    await waitForAssertion(() => {
+      expect(mocks.custom.mock.calls.at(-1)?.[0].content.props.themeMode).toBe('light');
+    });
+
+    await act(async () => {
+      document.documentElement.className = 'theme-dark';
+    });
+
+    await waitForAssertion(() => {
+      const dialogOptions = mocks.custom.mock.calls.at(-1)?.[0];
+      expect(dialogOptions.maskStyle).toEqual(expect.objectContaining({ background: '#07111f' }));
+      expect(dialogOptions.content.props.themeMode).toBe('dark');
+      expect(dialogOptions.maskContent.props.themeMode).toBe('dark');
+    });
 
     await host.unmount();
   });

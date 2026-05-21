@@ -3,8 +3,10 @@ import {
   ReactFlow,
   type Connection,
   type OnEdgesChange,
+  type OnNodeDrag,
   type OnNodesChange,
   type ReactFlowInstance,
+  type Viewport,
   addEdge,
   applyEdgeChanges,
   applyNodeChanges,
@@ -15,7 +17,12 @@ import {
   getPluginFeedbackAccess,
   type CanvasRendererRenderContext,
 } from '@shenbi/editor-plugin-api';
-import { CanvasToolRail, CanvasZoomHud, type CanvasToolMode } from '@shenbi/editor-ui';
+import {
+  CanvasToolRail,
+  CanvasZoomHud,
+  type CanvasToolMode,
+  type MinimapModel,
+} from '@shenbi/editor-ui';
 import {
   Download,
   Focus,
@@ -33,7 +40,6 @@ import {
   createMockRemoteSnapshot,
   getRemoteProjectionNodeId,
 } from '../compare';
-import { syncDocumentWithSchemaBundle } from '../adapters';
 import { RelationEdge } from '../edges/RelationEdge';
 import {
   ALL_DATABASE_GROUP_ID,
@@ -63,6 +69,13 @@ import type {
 } from '../types';
 import { buildInteractiveRelationEdges, buildInteractiveTableNodes } from '../view-model';
 import { buildErMinimapModel } from './er-minimap';
+import { buildErEmphasizedEdgeIds, shouldUpdateErMinimap } from './er-canvas-interaction';
+import {
+  applyCanvasNodePositionsToDocument,
+  collectProjectionPositionPersistItems,
+  hasPersistentCanvasNodeChanges,
+  syncCompareResultProjectionPositions,
+} from './er-canvas-position';
 import '../styles/er.css';
 
 export interface ERCanvasRendererProps {
@@ -86,7 +99,7 @@ const DEFAULT_COMPARE_FILTERS: SchemaStatus[] = [
 const METADATA_SYNCABLE_SCHEMA_STATUSES = new Set(['synced', 'different', 'physical_only']);
 
 type ResourceHydrationResult = {
-  kind: 'not-resource' | 'hydrated' | 'scan-failed';
+  kind: 'not-resource' | 'hydrated' | 'draft-only' | 'scan-failed';
   compareResult?: DatabaseCompareResult;
   schemaBundleSource?: DatabaseResourceDraftOpenResult['schemaBundleSource'];
 };
@@ -124,60 +137,8 @@ function mergeRuntimeNodes(
   });
 }
 
-function hasPersistentNodeChanges(changes: readonly { type: string }[]) {
-  return changes.some((change) => change.type !== 'select' && change.type !== 'dimensions');
-}
-
 function hasPersistentEdgeChanges(changes: readonly { type: string }[]) {
   return changes.some((change) => change.type !== 'select');
-}
-
-function syncRemoteProjectionPositions(
-  compareResult: DatabaseCompareResult,
-  nextCanvasNodes: InteractiveTableNode[],
-): DatabaseCompareResult {
-  const projectionNodeMap = new Map(
-    nextCanvasNodes
-      .filter((node) => node.data.isRemoteProjection)
-      .map((node) => [node.data.tableName, node.position]),
-  );
-
-  if (projectionNodeMap.size === 0) {
-    return compareResult;
-  }
-
-  return {
-    ...compareResult,
-    metadataSnapshot: {
-      ...compareResult.metadataSnapshot,
-      tables: compareResult.metadataSnapshot.tables.map((table) => {
-        const position = projectionNodeMap.get(table.tableName);
-        if (!position) {
-          return table;
-        }
-        return {
-          ...table,
-          position: { ...position },
-        };
-      }),
-    },
-    physicalDrift: {
-      ...compareResult.physicalDrift,
-      tables: compareResult.physicalDrift.tables.map((table) => {
-        const position = projectionNodeMap.get(table.tableName);
-        if (!position || !table.physicalTable) {
-          return table;
-        }
-        return {
-          ...table,
-          physicalTable: {
-            ...table.physicalTable,
-            position: { ...position },
-          },
-        };
-      }),
-    },
-  };
 }
 
 function scopeCompareResult(
@@ -219,6 +180,10 @@ function isEditableTarget(target: EventTarget | null) {
   );
 }
 
+function isSameViewport(first: Viewport, second: Viewport) {
+  return first.x === second.x && first.y === second.y && first.zoom === second.zoom;
+}
+
 export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const fileId = context.file.id ?? '';
   const hasFileId = fileId.length > 0;
@@ -229,15 +194,21 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     InteractiveRelationEdge
   > | null>(null);
   const runtimeReadyRef = useRef(context.canvasHost.interaction?.onRuntimeReady);
-  const viewportRef = useRef({ x: 0, y: 0, zoom: 1 });
+  const viewportRef = useRef<Viewport>({ x: 0, y: 0, zoom: 1 });
+  const scheduledViewportFrameRef = useRef<number | null>(null);
+  const pendingViewportRef = useRef<Viewport | null>(null);
   const zoomMenuRef = useRef<HTMLDivElement>(null);
   const pendingCompareFitRef = useRef(false);
   const autoDiffFileIdsRef = useRef(new Set<string>());
   const mockHydratedFileIdsRef = useRef(new Set<string>());
   const resourceHydrationRef = useRef(new Map<string, Promise<ResourceHydrationResult>>());
   const locodeResourceFileIdsRef = useRef(new Set<string>());
+  const isNodeDraggingRef = useRef(false);
+  const isCanvasInteractingRef = useRef(false);
+  const minimapModelRef = useRef<MinimapModel | undefined>(undefined);
+  const hasPendingNodePositionCommitRef = useRef(false);
 
-  const [viewport, setViewport] = useState({ x: 0, y: 0, zoom: 1 });
+  const [viewport, setViewport] = useState<Viewport>({ x: 0, y: 0, zoom: 1 });
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
   const [zoom, setZoom] = useState(1);
   const [activeTool, setActiveTool] = useState<CanvasToolMode>('select');
@@ -260,6 +231,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const [isNodeDragging, setIsNodeDragging] = useState(false);
   const [isLocodeResourceFile, setIsLocodeResourceFile] = useState(false);
   const [syncingTableName, setSyncingTableName] = useState<string | null>(null);
+  const isCanvasInteracting = isNodeDragging || isViewportPanning;
   const feedbackAccess = useMemo(
     () =>
       context.environment.pluginContext
@@ -304,6 +276,56 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const setComparePanelOpen = useDatabaseErStore((state) => state.setComparePanelOpen);
   const setCompareFilters = useDatabaseErStore((state) => state.setCompareFilters);
   const setFocusedCompareTable = useDatabaseErStore((state) => state.setFocusedCompareTable);
+
+  useEffect(() => {
+    isCanvasInteractingRef.current = isCanvasInteracting;
+    if (isCanvasInteracting) {
+      setHoveredColumn(null);
+      setHoveredEdgeId(null);
+    }
+  }, [isCanvasInteracting]);
+
+  const applyViewportState = useCallback((nextViewport: Viewport) => {
+    viewportRef.current = nextViewport;
+    setViewport((current) => (isSameViewport(current, nextViewport) ? current : nextViewport));
+  }, []);
+
+  const cancelScheduledViewportUpdate = useCallback(() => {
+    if (scheduledViewportFrameRef.current !== null) {
+      cancelAnimationFrame(scheduledViewportFrameRef.current);
+      scheduledViewportFrameRef.current = null;
+    }
+    pendingViewportRef.current = null;
+  }, []);
+
+  const setViewportImmediately = useCallback(
+    (nextViewport: Viewport) => {
+      cancelScheduledViewportUpdate();
+      applyViewportState(nextViewport);
+    },
+    [applyViewportState, cancelScheduledViewportUpdate],
+  );
+
+  const scheduleViewportUpdate = useCallback(
+    (nextViewport: Viewport) => {
+      pendingViewportRef.current = nextViewport;
+      if (scheduledViewportFrameRef.current !== null) {
+        return;
+      }
+
+      scheduledViewportFrameRef.current = requestAnimationFrame(() => {
+        scheduledViewportFrameRef.current = null;
+        const pendingViewport = pendingViewportRef.current;
+        pendingViewportRef.current = null;
+        if (pendingViewport) {
+          applyViewportState(pendingViewport);
+        }
+      });
+    },
+    [applyViewportState],
+  );
+
+  useEffect(() => () => cancelScheduledViewportUpdate(), [cancelScheduledViewportUpdate]);
 
   useEffect(() => {
     setActiveDatabaseId(hasFileId ? fileId : undefined);
@@ -380,25 +402,16 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     () => new Set(visibleGraph.nodes.map((node) => node.id)),
     [visibleGraph.nodes],
   );
-  const emphasizedEdgeIds = useMemo(() => {
-    const edgeIds = new Set<string>();
-    if (hoveredEdgeId) {
-      edgeIds.add(hoveredEdgeId);
-    }
-    if (hoveredColumn) {
-      const sourceHandleId = `source-${hoveredColumn.columnName}`;
-      const targetHandleId = `target-${hoveredColumn.columnName}`;
-      for (const edge of visibleGraph.edges) {
-        if (
-          (edge.source === hoveredColumn.nodeId && edge.sourceHandle === sourceHandleId) ||
-          (edge.target === hoveredColumn.nodeId && edge.targetHandle === targetHandleId)
-        ) {
-          edgeIds.add(edge.id);
-        }
-      }
-    }
-    return edgeIds;
-  }, [hoveredColumn, hoveredEdgeId, visibleGraph.edges]);
+  const emphasizedEdgeIds = useMemo(
+    () =>
+      buildErEmphasizedEdgeIds({
+        edges: visibleGraph.edges,
+        hoveredColumn,
+        hoveredEdgeId,
+        isCanvasInteracting,
+      }),
+    [hoveredColumn, hoveredEdgeId, isCanvasInteracting, visibleGraph.edges],
+  );
   const hasHoverFocus = emphasizedEdgeIds.size > 0;
   const selectedGroupName = useMemo(
     () =>
@@ -408,16 +421,20 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     [document.groups, selectedGroupId],
   );
   const effectivePan = isSpacePressed || activeTool === 'pan';
-  const minimapModel = useMemo(
-    () =>
-      buildErMinimapModel({
-        nodes: visibleGraph.nodes,
-        viewport,
-        viewportWidth: viewportSize.width,
-        viewportHeight: viewportSize.height,
-      }),
-    [viewport, viewportSize.height, viewportSize.width, visibleGraph.nodes],
-  );
+  const shouldUpdateMinimap = shouldUpdateErMinimap(isCanvasInteracting);
+  const minimapModel = useMemo(() => {
+    if (!shouldUpdateMinimap && minimapModelRef.current) {
+      return minimapModelRef.current;
+    }
+    const nextModel = buildErMinimapModel({
+      nodes: visibleGraph.nodes,
+      viewport,
+      viewportWidth: viewportSize.width,
+      viewportHeight: viewportSize.height,
+    });
+    minimapModelRef.current = nextModel;
+    return nextModel;
+  }, [shouldUpdateMinimap, viewport, viewportSize.height, viewportSize.width, visibleGraph.nodes]);
 
   useEffect(() => {
     viewportRef.current = viewport;
@@ -474,6 +491,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         const result = (await commandAccess.execute('locode.database.openResourceDraft', {
           fileId,
           openTab: false,
+          includeSchemaBundle: false,
         })) as DatabaseResourceDraftOpenResult | undefined;
 
         if (!result) {
@@ -484,9 +502,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
 
         locodeResourceFileIdsRef.current.add(result.fileId);
         setIsLocodeResourceFile(true);
-        const nextDocument = result.schemaBundle
-          ? syncDocumentWithSchemaBundle(result.document, result.schemaBundle)
-          : result.document;
+        const nextDocument = result.document;
         setDocument(result.fileId, nextDocument);
         setActiveDatabaseId(result.fileId);
         setFocusedCompareTable(result.fileId, undefined);
@@ -510,13 +526,14 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           };
         }
 
-        clearCompareResult(result.fileId);
         if (result.scanError) {
+          clearCompareResult(result.fileId);
           feedbackAccess?.notifications?.warning?.(
             `物理表读取失败，可稍后重试：${result.scanError}`,
           );
+          return { kind: 'scan-failed' };
         }
-        return { kind: 'scan-failed' };
+        return { kind: 'draft-only' };
       } catch (error) {
         if (error instanceof Error && error.message.includes('Command not found')) {
           return { kind: 'not-resource' };
@@ -611,9 +628,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         return undefined;
       }
 
-      const nextDocument = syncDocumentWithSchemaBundle(document, schemaBundle);
-      replaceDocument(nextDocument, { markDirty: false });
-      const nextResult = compareDatabaseSchemas(nextDocument, schemaBundle.metadata, {
+      const nextResult = compareDatabaseSchemas(document, schemaBundle.metadata, {
         draftSnapshot: schemaBundle.draft,
         physicalDrift: schemaBundle.physicalDrift,
         scannedAt: schemaBundle.scannedAt,
@@ -635,7 +650,6 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       feedbackAccess,
       fileId,
       hasFileId,
-      replaceDocument,
       setComparePanelOpen,
       setCompareResult,
       setFocusedCompareTable,
@@ -657,14 +671,14 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         }
         if (hydrated.kind === 'hydrated') {
           autoDiffFileIdsRef.current.add(fileId);
-          if (hydrated.schemaBundleSource !== 'cached') {
-            await enqueueResourceDiffScan({ notifyOnFailure: false });
-          }
+          return;
+        }
+        if (hydrated.kind === 'draft-only') {
+          autoDiffFileIdsRef.current.add(fileId);
           return;
         }
         if (hydrated.kind === 'scan-failed') {
           autoDiffFileIdsRef.current.add(fileId);
-          await enqueueResourceDiffScan({ notifyOnFailure: false });
           return;
         }
       }
@@ -695,7 +709,6 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     compareResult?.physicalDrift,
     compareResult?.scannedAt,
     currentDocument,
-    enqueueResourceDiffScan,
     fileId,
     hasFileId,
     hydrateResourceDraft,
@@ -902,6 +915,47 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     [commandAccess, feedbackAccess, fileId, hasFileId, isLocodeResourceFile, runDiff],
   );
 
+  const runDiffRef = useRef(runDiff);
+  const executePullRef = useRef(executePull);
+  const executePushRef = useRef(executePush);
+
+  useEffect(() => {
+    runDiffRef.current = runDiff;
+    executePullRef.current = executePull;
+    executePushRef.current = executePush;
+  }, [executePull, executePush, runDiff]);
+
+  const handleHoverColumn = useCallback((nodeId: string, columnName: string | null) => {
+    if (isCanvasInteractingRef.current) {
+      return;
+    }
+    setHoveredColumn((current) => {
+      if (!columnName) {
+        return current === null ? current : null;
+      }
+      if (current?.nodeId === nodeId && current.columnName === columnName) {
+        return current;
+      }
+      return { nodeId, columnName };
+    });
+  }, []);
+
+  const handleEditTable = useCallback((nodeId: string) => {
+    setSelectedNodeId(nodeId);
+  }, []);
+
+  const handleDiffTable = useCallback((tableName: string) => {
+    void runDiffRef.current(tableName, { openPanel: true, forceRemoteScan: true });
+  }, []);
+
+  const handlePullTable = useCallback((tableName: string) => {
+    void executePullRef.current(tableName);
+  }, []);
+
+  const handlePushTable = useCallback((tableName: string) => {
+    void executePushRef.current(tableName);
+  }, []);
+
   const interactiveNodes = useMemo<InteractiveTableNode[]>(
     () =>
       buildInteractiveTableNodes(
@@ -911,28 +965,29 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           data: {
             ...node.data,
             ...(node.data.isReadonly ? { isReadonly: true } : {}),
+            ...(isCanvasInteracting ? { isInteractionLocked: true } : {}),
           },
         })),
         {
-          hoveredColumn,
-          onHoverColumn: (nodeId, columnName) => {
-            setHoveredColumn(columnName ? { nodeId, columnName } : null);
-          },
-          onEditTable: (nodeId) => {
-            setSelectedNodeId(nodeId);
-          },
-          onDiffTable: (tableName) => {
-            void runDiff(tableName, { openPanel: true, forceRemoteScan: true });
-          },
-          onPullTable: (tableName) => {
-            void executePull(tableName);
-          },
-          onPushTable: (tableName) => {
-            void executePush(tableName);
-          },
+          hoveredColumn: isCanvasInteracting ? null : hoveredColumn,
+          onHoverColumn: handleHoverColumn,
+          onEditTable: handleEditTable,
+          onDiffTable: handleDiffTable,
+          onPullTable: handlePullTable,
+          onPushTable: handlePushTable,
         },
       ),
-    [executePull, executePush, hoveredColumn, runDiff, selectedNodeId, visibleGraph.nodes],
+    [
+      handleDiffTable,
+      handleEditTable,
+      handleHoverColumn,
+      handlePullTable,
+      handlePushTable,
+      hoveredColumn,
+      isCanvasInteracting,
+      selectedNodeId,
+      visibleGraph.nodes,
+    ],
   );
   const interactiveEdges = useMemo<InteractiveRelationEdge[]>(
     () =>
@@ -943,6 +998,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     [emphasizedEdgeIds, hasHoverFocus, visibleGraph.edges],
   );
   const [canvasNodes, setCanvasNodes] = useState<InteractiveTableNode[]>(interactiveNodes);
+  const latestCanvasNodesRef = useRef<InteractiveTableNode[]>(canvasNodes);
   const selectedVisibleNodes = useMemo(
     () =>
       selectedNodeId && visibleNodeIds.has(selectedNodeId)
@@ -952,7 +1008,11 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   );
 
   useEffect(() => {
-    setCanvasNodes((previousNodes) => mergeRuntimeNodes(interactiveNodes, previousNodes));
+    setCanvasNodes((previousNodes) => {
+      const nextNodes = mergeRuntimeNodes(interactiveNodes, previousNodes);
+      latestCanvasNodesRef.current = nextNodes;
+      return nextNodes;
+    });
   }, [interactiveNodes]);
 
   useEffect(() => {
@@ -971,8 +1031,8 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     }
 
     void instance.setViewport(document.viewport, { duration: 0 });
-    setViewport(document.viewport);
-  }, [document.viewport, fileId]);
+    setViewportImmediately(document.viewport);
+  }, [document.viewport, fileId, setViewportImmediately]);
 
   useEffect(() => {
     const element = reactFlowWrapper.current;
@@ -1052,6 +1112,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     const handleBlur = () => {
       setIsSpacePressed(false);
       setIsViewportPanning(false);
+      isCanvasInteractingRef.current = isNodeDraggingRef.current;
     };
 
     window.addEventListener('keydown', handleKeyDown, true);
@@ -1065,48 +1126,104 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     };
   }, []);
 
+  const commitCanvasNodePositions = useCallback(
+    (nextCanvasNodes: InteractiveTableNode[], options?: { markDirty?: boolean }) => {
+      if (!hasFileId) {
+        return;
+      }
+
+      const nextDocument = applyCanvasNodePositionsToDocument(document, nextCanvasNodes);
+      if (nextDocument !== document) {
+        setDocument(fileId, nextDocument);
+        if (options?.markDirty ?? true) {
+          context.document?.replaceDocument?.(nextDocument as unknown as Record<string, unknown>);
+          context.document?.markDirty(true);
+        }
+      }
+      if (compareResult) {
+        const nextCompareResult = syncCompareResultProjectionPositions(
+          compareResult,
+          nextCanvasNodes,
+        );
+        if (nextCompareResult !== compareResult) {
+          setCompareResult(fileId, nextCompareResult);
+          if (isLocodeResourceFile && commandAccess) {
+            const positions = collectProjectionPositionPersistItems(nextCanvasNodes);
+            if (positions.length > 0) {
+              void Promise.resolve(
+                commandAccess.execute('locode.database.persistProjectionPositions', {
+                  fileId,
+                  positions,
+                }),
+              ).catch(() => undefined);
+            }
+          }
+        }
+      }
+    },
+    [
+      commandAccess,
+      compareResult,
+      context.document,
+      document,
+      fileId,
+      hasFileId,
+      isLocodeResourceFile,
+      setCompareResult,
+      setDocument,
+    ],
+  );
+
   const onNodesChange: OnNodesChange<InteractiveTableNode> = useCallback(
     (changes) => {
       const nonSelectionChanges = getNonSelectionChanges(changes);
       if (nonSelectionChanges.length === 0) {
         return;
       }
+
       const nextCanvasNodes = applyNodeChanges(
         nonSelectionChanges,
-        canvasNodes,
+        latestCanvasNodesRef.current,
       ) as InteractiveTableNode[];
+      latestCanvasNodesRef.current = nextCanvasNodes;
       setCanvasNodes(nextCanvasNodes);
 
-      const documentNodeIds = new Set(document.nodes.map((node: PersistedTableNode) => node.id));
-      const nextVisibleNodeMap = new Map(
-        nextCanvasNodes
-          .filter((node: InteractiveTableNode) => documentNodeIds.has(node.id))
-          .map((node: InteractiveTableNode) => [node.id, node]),
-      );
-      const nextDocument = {
-        ...document,
-        nodes: document.nodes.map((node: PersistedTableNode) => {
-          const runtimeNode = nextVisibleNodeMap.get(node.id);
-          return runtimeNode
-            ? {
-                ...node,
-                position: { ...runtimeNode.position },
-              }
-            : node;
-        }),
-      };
+      if (!hasPersistentCanvasNodeChanges(nonSelectionChanges)) {
+        return;
+      }
+      if (isNodeDraggingRef.current) {
+        hasPendingNodePositionCommitRef.current = true;
+        return;
+      }
 
-      setDocument(fileId, nextDocument);
-      if (compareResult) {
-        setCompareResult(fileId, syncRemoteProjectionPositions(compareResult, nextCanvasNodes));
-      }
-      if (hasPersistentNodeChanges(nonSelectionChanges)) {
-        context.document?.replaceDocument?.(nextDocument as unknown as Record<string, unknown>);
-        context.document?.markDirty(true);
-      }
+      commitCanvasNodePositions(nextCanvasNodes);
     },
-    [canvasNodes, compareResult, context.document, document, fileId, setCompareResult, setDocument],
+    [commitCanvasNodePositions],
   );
+
+  const onNodeDragStart: OnNodeDrag<InteractiveTableNode> = useCallback(() => {
+    isNodeDraggingRef.current = true;
+    isCanvasInteractingRef.current = true;
+    hasPendingNodePositionCommitRef.current = false;
+    setHoveredColumn(null);
+    setHoveredEdgeId(null);
+    setIsNodeDragging(true);
+    if (comparePanelOpen) {
+      setComparePanelOpen(fileId, false);
+    }
+  }, [comparePanelOpen, fileId, setComparePanelOpen]);
+
+  const onNodeDragStop: OnNodeDrag<InteractiveTableNode> = useCallback(() => {
+    const nextCanvasNodes = latestCanvasNodesRef.current;
+    isNodeDraggingRef.current = false;
+    isCanvasInteractingRef.current = false;
+    setIsNodeDragging(false);
+
+    if (hasPendingNodePositionCommitRef.current) {
+      hasPendingNodePositionCommitRef.current = false;
+      commitCanvasNodePositions(nextCanvasNodes);
+    }
+  }, [commitCanvasNodePositions]);
 
   const onEdgesChange: OnEdgesChange<InteractiveRelationEdge> = useCallback(
     (changes) => {
@@ -1507,9 +1624,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
 
   const handleSelectedTableDataPageChange = useCallback((pageNo: number, pageSize: number) => {
     setSelectedTableDataPage((current) =>
-      current.pageNo === pageNo && current.pageSize === pageSize
-        ? current
-        : { pageNo, pageSize },
+      current.pageNo === pageNo && current.pageSize === pageSize ? current : { pageNo, pageSize },
     );
   }, []);
 
@@ -1521,7 +1636,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   return (
     <div
       ref={reactFlowWrapper}
-      className={`er-canvas${isViewportPanning ? ' er-canvas--panning' : effectivePan ? ' canvas-cursor-grab' : ''}${isNodeDragging ? ' er-canvas--node-dragging' : ''}`}
+      className={`er-canvas${isViewportPanning ? ' er-canvas--panning' : effectivePan ? ' canvas-cursor-grab' : ''}${isNodeDragging ? ' er-canvas--node-dragging' : ''}${isCanvasInteracting ? ' er-canvas--interacting' : ''}`}
     >
       <div className="canvas-toolbar-layer">
         <CanvasToolRail
@@ -1600,15 +1715,8 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
-        onNodeDragStart={() => {
-          setIsNodeDragging(true);
-          if (comparePanelOpen) {
-            setComparePanelOpen(fileId, false);
-          }
-        }}
-        onNodeDragStop={() => {
-          setIsNodeDragging(false);
-        }}
+        onNodeDragStart={onNodeDragStart}
+        onNodeDragStop={onNodeDragStop}
         onDragOver={onDragOver}
         onDrop={onDrop}
         nodeTypes={ER_NODE_TYPES}
@@ -1618,14 +1726,14 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           requestAnimationFrame(() => {
             if (document.viewport) {
               void instance.setViewport(document.viewport, { duration: 0 });
-              setViewport(document.viewport);
+              setViewportImmediately(document.viewport);
             } else if (visibleGraph.nodes.length > 0) {
               void instance.fitView({
                 nodes: visibleGraph.nodes.map((node) => ({ id: node.id })),
                 padding: 0.2,
                 duration: 0,
               });
-              setViewport(instance.toObject().viewport);
+              setViewportImmediately(instance.toObject().viewport);
             }
           });
         }}
@@ -1639,27 +1747,30 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           setSelectedNodeId(null);
         }}
         onEdgeMouseEnter={(_, edge) => {
-          setHoveredEdgeId(edge.id);
+          if (!isCanvasInteractingRef.current) {
+            setHoveredEdgeId(edge.id);
+          }
         }}
         onEdgeMouseLeave={() => {
-          setHoveredEdgeId(null);
+          if (!isCanvasInteractingRef.current) {
+            setHoveredEdgeId(null);
+          }
         }}
         onMove={(_, nextViewport) => {
-          setViewport((current) =>
-            current.x === nextViewport.x &&
-            current.y === nextViewport.y &&
-            current.zoom === nextViewport.zoom
-              ? current
-              : nextViewport,
-          );
+          scheduleViewportUpdate(nextViewport);
         }}
         onMoveStart={() => {
           if (effectivePan) {
+            isCanvasInteractingRef.current = true;
+            setHoveredColumn(null);
+            setHoveredEdgeId(null);
             setIsViewportPanning(true);
           }
         }}
         onMoveEnd={(_, nextViewport) => {
+          isCanvasInteractingRef.current = isNodeDraggingRef.current;
           setIsViewportPanning(false);
+          setViewportImmediately(nextViewport);
           replaceDocument(
             {
               ...document,
@@ -1678,11 +1789,12 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         selectionOnDrag={!effectivePan}
         selectNodesOnDrag={!effectivePan}
         panOnDrag={effectivePan ? [0, 1] : [1]}
+        onlyRenderVisibleElements
       >
         <CanvasZoomHud
           className="nopan"
           scale={zoom}
-          minimapModel={minimapModel}
+          showMinimap
           menuOpen={showZoomMenu}
           menuRef={zoomMenuRef}
           onZoomIn={handleZoomIn}
@@ -1690,6 +1802,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           onToggleMenu={() => setShowZoomMenu((prev) => !prev)}
           onSelectScale={handleZoomTo}
           onFit={handleFitCurrentView}
+          {...(minimapModel ? { minimapModel } : {})}
         />
       </ReactFlow>
 

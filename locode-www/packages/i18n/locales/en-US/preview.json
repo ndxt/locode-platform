@@ -74,8 +74,23 @@
     "newProject": "New Project",
     "open": "Open",
     "cloneRepository": "Clone Repository",
+    "tenantApplications": "Tenant Applications",
+    "tenantApplicationsLoading": "Loading tenant applications...",
+    "noTenantApplications": "No applications in the current tenant",
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
     "recentProjects": "Recent Projects",
+    "noRecentProjects": "No recent projects",
     "noProjects": "No recent projects, please create one first",
+    "status": {
+      "deleted": "Deleted",
+      "cloud": "Cloud",
+      "normal": "Normal",
+      "opened": "Opened"
+    },
+    "projectSource": {
+      "backendApplication": "Backend App"
+    },
     "categories": {
       "web": "Web",
       "mobile": "Mobile",
@@ -110,6 +125,7 @@
       "back": "Back",
       "next": "Next",
       "finish": "Create",
+      "creating": "Creating...",
       "localHint": "Project files are saved locally in the browser and can be linked to GitLab later."
     },
     "clone": {

@@ -5,12 +5,32 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  FilePlus2, FolderOpen, GitBranch, FolderGit2, Clock, ArrowRight, Check,
-  Monitor, Smartphone, LayoutDashboard, FileText,
-  BarChart3, Globe, ShoppingCart, BookOpen,
-  MessageSquare, MapPin, Wallet, Activity,
-  Camera, Gamepad2, Box, ArrowLeft,
-  Search, Loader2, Download,
+  FilePlus2,
+  FolderOpen,
+  GitBranch,
+  FolderGit2,
+  Clock,
+  ArrowRight,
+  Check,
+  Monitor,
+  Smartphone,
+  LayoutDashboard,
+  FileText,
+  BarChart3,
+  Globe,
+  ShoppingCart,
+  BookOpen,
+  MessageSquare,
+  MapPin,
+  Wallet,
+  Activity,
+  Camera,
+  Gamepad2,
+  Box,
+  ArrowLeft,
+  Search,
+  Loader2,
+  Download,
 } from 'lucide-react';
 import { useTranslation } from '@shenbi/i18n';
 import type { ActiveProjectConfig } from './constants';
@@ -18,8 +38,13 @@ import { createLocalProjectConfig } from './constants';
 import { loadProjectList, upsertProjectInList } from './project-registry';
 import { toRuntimeProjectListItem } from './project-catalog';
 import type { RuntimeProjectListItem, RuntimeProjectSyncStatus } from './project-catalog';
-import type { PreviewGitLabService, PreviewGitLabProject, PreviewGitLabAuthStatus } from './preview-types';
+import type {
+  PreviewGitLabService,
+  PreviewGitLabProject,
+  PreviewGitLabAuthStatus,
+} from './preview-types';
 import { getLoginUrl } from '../../../packages/editor-plugins/gitlab-sync/src/gitlab-client';
+import type { LocodeTenantOption } from '../../locode-shell/src/locode/application';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -27,6 +52,11 @@ import { getLoginUrl } from '../../../packages/editor-plugins/gitlab-sync/src/gi
 
 export interface WelcomeScreenProps {
   projects?: RuntimeProjectListItem[] | undefined;
+  tenantApplications?: RuntimeProjectListItem[] | undefined;
+  tenantOptions?: LocodeTenantOption[] | undefined;
+  selectedTopUnit?: string | undefined;
+  tenantApplicationsLoading?: boolean | undefined;
+  onSelectTenant?: ((topUnit: string) => Promise<void> | void) | undefined;
   gitlabUser: { username: string; avatarUrl?: string } | null;
   gitlabService: PreviewGitLabService;
   onSelectProject: (config: ActiveProjectConfig) => void;
@@ -49,27 +79,30 @@ function timeAgo(ts: number, t: any): string {
   return t('welcome.timeAgo.daysAgo', { count: Math.floor(diff / 86400) });
 }
 
-function getProjectStatusMeta(status: RuntimeProjectSyncStatus): {
+function getProjectStatusMeta(
+  status: RuntimeProjectSyncStatus,
+  t: any,
+): {
   label: string;
   color: string;
   background: string;
 } {
   if (status === 'deleted') {
     return {
-      label: '已删除',
+      label: t('welcome.status.deleted'),
       color: 'var(--color-text-muted)',
       background: 'rgba(148, 163, 184, 0.14)',
     };
   }
   if (status === 'cloud') {
     return {
-      label: '云端',
+      label: t('welcome.status.cloud'),
       color: 'var(--color-primary)',
       background: 'rgba(75, 158, 250, 0.14)',
     };
   }
   return {
-    label: '正常',
+    label: t('welcome.status.normal'),
     color: '#6ee7b7',
     background: 'rgba(16, 185, 129, 0.14)',
   };
@@ -110,11 +143,12 @@ function ActionCard({
         borderRadius: 16,
         opacity: disabled ? 0.4 : 1,
         cursor: disabled ? 'not-allowed' : 'pointer',
-        
+
         // Ultra-minimalist styling
-        background: active || (hovered && !disabled)
-          ? 'var(--color-primary-bg)' // Faint transparent light blue background
-          : 'transparent',
+        background:
+          active || (hovered && !disabled)
+            ? 'var(--color-primary-bg)' // Faint transparent light blue background
+            : 'transparent',
         transition: 'background 0.2s ease',
       }}
       onClick={disabled ? undefined : onClick}
@@ -122,29 +156,37 @@ function ActionCard({
       onMouseLeave={() => setHovered(false)}
       title={disabled ? disabledReason : undefined}
     >
-      <div style={{ 
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        height: 32, // Fixed height forces horizontal alignment across all cards
-        color: active || (hovered && !disabled) ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-        transition: 'color 0.2s ease',
-      }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          height: 32, // Fixed height forces horizontal alignment across all cards
+          color:
+            active || (hovered && !disabled)
+              ? 'var(--color-primary)'
+              : 'var(--color-text-secondary)',
+          transition: 'color 0.2s ease',
+        }}
+      >
         {icon}
       </div>
-      <div style={{ 
-        marginTop: 14, // Fixed gap from icon bottom
-        fontSize: 13, 
-        lineHeight: 1.3,
-        textAlign: 'center',
-        maxHeight: 36, // Sufficient for 2 lines
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        color: active || (hovered && !disabled) ? 'var(--color-primary)' : 'var(--color-text-primary)', 
-        fontWeight: 500, // Never change weight on hover (prevents "getting bigger" feel)
-        transition: 'color 0.2s ease',
-      }}>
+      <div
+        style={{
+          marginTop: 14, // Fixed gap from icon bottom
+          fontSize: 13,
+          lineHeight: 1.3,
+          textAlign: 'center',
+          maxHeight: 36, // Sufficient for 2 lines
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color:
+            active || (hovered && !disabled) ? 'var(--color-primary)' : 'var(--color-text-primary)',
+          fontWeight: 500, // Never change weight on hover (prevents "getting bigger" feel)
+          transition: 'color 0.2s ease',
+        }}
+      >
         {title}
       </div>
     </div>
@@ -163,106 +205,153 @@ type CreateStep = 'template' | 'name';
 // ---------------------------------------------------------------------------
 
 const CoverBlank = () => (
-  <div style={{ width: 68, height: 68, border: '2px dashed #6b7fa3', borderRadius: 8, opacity: 0.8 }} />
+  <div
+    style={{ width: 68, height: 68, border: '2px dashed #6b7fa3', borderRadius: 8, opacity: 0.8 }}
+  />
 );
 
 const CoverAdmin = () => (
   <svg width="100" height="68" viewBox="0 0 100 68" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <rect width="100" height="68" rx="6" fill="#F8FAFC"/>
-    <rect width="24" height="68" fill="#1E293B"/>
-    <rect x="6" y="8" width="12" height="2" rx="1" fill="#475569"/>
-    <rect x="6" y="14" width="8" height="2" rx="1" fill="#475569"/>
-    <rect x="6" y="20" width="10" height="2" rx="1" fill="#475569"/>
+    <rect width="100" height="68" rx="6" fill="#F8FAFC" />
+    <rect width="24" height="68" fill="#1E293B" />
+    <rect x="6" y="8" width="12" height="2" rx="1" fill="#475569" />
+    <rect x="6" y="14" width="8" height="2" rx="1" fill="#475569" />
+    <rect x="6" y="20" width="10" height="2" rx="1" fill="#475569" />
     {/* header */}
-    <rect x="28" y="6" width="60" height="4" rx="2" fill="#E2E8F0"/>
+    <rect x="28" y="6" width="60" height="4" rx="2" fill="#E2E8F0" />
     {/* content boxes */}
-    <rect x="28" y="16" width="32" height="20" rx="2" fill="#FFFFFF" stroke="#E2E8F0"/>
-    <rect x="64" y="16" width="28" height="20" rx="2" fill="#FFFFFF" stroke="#E2E8F0"/>
-    <rect x="28" y="40" width="64" height="22" rx="2" fill="#FFFFFF" stroke="#E2E8F0"/>
+    <rect x="28" y="16" width="32" height="20" rx="2" fill="#FFFFFF" stroke="#E2E8F0" />
+    <rect x="64" y="16" width="28" height="20" rx="2" fill="#FFFFFF" stroke="#E2E8F0" />
+    <rect x="28" y="40" width="64" height="22" rx="2" fill="#FFFFFF" stroke="#E2E8F0" />
     {/* fake charts */}
-    <circle cx="44" cy="26" r="6" stroke="#3B82F6" strokeWidth="2"/>
-    <circle cx="78" cy="26" r="6" fill="#10B981"/>
-    <path d="M32 54 L 40 46 L 50 50 L 60 44 L 70 48 L 86 42" stroke="#F59E0B" strokeWidth="1.5" strokeLinejoin="round" fill="none"/>
+    <circle cx="44" cy="26" r="6" stroke="#3B82F6" strokeWidth="2" />
+    <circle cx="78" cy="26" r="6" fill="#10B981" />
+    <path
+      d="M32 54 L 40 46 L 50 50 L 60 44 L 70 48 L 86 42"
+      stroke="#F59E0B"
+      strokeWidth="1.5"
+      strokeLinejoin="round"
+      fill="none"
+    />
     {/* fake user profile */}
-    <circle cx="78" cy="52" r="4" fill="#64748B"/>
-    <path d="M74 58 Q 78 52 82 58" stroke="#64748B" strokeWidth="1.5" fill="none"/>
+    <circle cx="78" cy="52" r="4" fill="#64748B" />
+    <path d="M74 58 Q 78 52 82 58" stroke="#64748B" strokeWidth="1.5" fill="none" />
   </svg>
 );
 
 const CoverPortal = () => (
   <svg width="100" height="68" viewBox="0 0 100 68" fill="none" xmlns="http://www.w3.org/2000/svg">
     {/* Desktop Browser Window Frame (Light) */}
-    <rect width="100" height="68" rx="6" fill="#F8FAFC"/>
+    <rect width="100" height="68" rx="6" fill="#F8FAFC" />
     {/* Header Navbar */}
-    <rect x="0" y="0" width="100" height="8" fill="#FFFFFF" rx="3"/>
-    <rect x="0" y="4" width="100" height="4" fill="#FFFFFF"/> 
-    <rect x="0" y="8" width="100" height="0.5" fill="#E2E8F0"/> 
-    <rect x="6" y="3" width="10" height="2" rx="1" fill="#3B82F6"/> 
-    <rect x="74" y="3.5" width="4" height="1" rx="0.5" fill="#94A3B8"/> 
-    <rect x="80" y="3.5" width="4" height="1" rx="0.5" fill="#94A3B8"/>
-    <rect x="86" y="3.5" width="4" height="1" rx="0.5" fill="#94A3B8"/>
-    <rect x="92" y="3" width="4" height="2" rx="0.5" fill="#3B82F6"/> 
+    <rect x="0" y="0" width="100" height="8" fill="#FFFFFF" rx="3" />
+    <rect x="0" y="4" width="100" height="4" fill="#FFFFFF" />
+    <rect x="0" y="8" width="100" height="0.5" fill="#E2E8F0" />
+    <rect x="6" y="3" width="10" height="2" rx="1" fill="#3B82F6" />
+    <rect x="74" y="3.5" width="4" height="1" rx="0.5" fill="#94A3B8" />
+    <rect x="80" y="3.5" width="4" height="1" rx="0.5" fill="#94A3B8" />
+    <rect x="86" y="3.5" width="4" height="1" rx="0.5" fill="#94A3B8" />
+    <rect x="92" y="3" width="4" height="2" rx="0.5" fill="#3B82F6" />
 
     {/* Hero Section */}
-    <rect x="0" y="8" width="100" height="24" fill="#EFF6FF"/>
+    <rect x="0" y="8" width="100" height="24" fill="#EFF6FF" />
     {/* Hero Text */}
-    <rect x="10" y="14" width="24" height="4" rx="1" fill="#1E293B"/>
-    <rect x="10" y="20" width="30" height="2" rx="1" fill="#475569"/>
-    <rect x="10" y="24" width="18" height="2" rx="1" fill="#475569"/>
-    <rect x="10" y="28" width="12" height="3" rx="1.5" fill="#3B82F6"/>
+    <rect x="10" y="14" width="24" height="4" rx="1" fill="#1E293B" />
+    <rect x="10" y="20" width="30" height="2" rx="1" fill="#475569" />
+    <rect x="10" y="24" width="18" height="2" rx="1" fill="#475569" />
+    <rect x="10" y="28" width="12" height="3" rx="1.5" fill="#3B82F6" />
     {/* Hero Image */}
-    <rect x="60" y="12" width="30" height="16" rx="2" fill="#DBEAFE"/>
-    <circle cx="75" cy="20" r="4" fill="#BFDBFE"/>
+    <rect x="60" y="12" width="30" height="16" rx="2" fill="#DBEAFE" />
+    <circle cx="75" cy="20" r="4" fill="#BFDBFE" />
 
     {/* Features Section (3 columns) */}
-    <rect x="10" y="38" width="22" height="22" rx="2" fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="0.5"/>
-    <circle cx="21" cy="45" r="3" fill="#10B981"/>
-    <rect x="14" y="51" width="14" height="1.5" rx="0.5" fill="#94A3B8"/>
-    <rect x="14" y="54" width="10" height="1.5" rx="0.5" fill="#94A3B8"/>
+    <rect
+      x="10"
+      y="38"
+      width="22"
+      height="22"
+      rx="2"
+      fill="#FFFFFF"
+      stroke="#E2E8F0"
+      strokeWidth="0.5"
+    />
+    <circle cx="21" cy="45" r="3" fill="#10B981" />
+    <rect x="14" y="51" width="14" height="1.5" rx="0.5" fill="#94A3B8" />
+    <rect x="14" y="54" width="10" height="1.5" rx="0.5" fill="#94A3B8" />
 
-    <rect x="39" y="38" width="22" height="22" rx="2" fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="0.5"/>
-    <circle cx="50" cy="45" r="3" fill="#F59E0B"/>
-    <rect x="43" y="51" width="14" height="1.5" rx="0.5" fill="#94A3B8"/>
-    <rect x="43" y="54" width="10" height="1.5" rx="0.5" fill="#94A3B8"/>
+    <rect
+      x="39"
+      y="38"
+      width="22"
+      height="22"
+      rx="2"
+      fill="#FFFFFF"
+      stroke="#E2E8F0"
+      strokeWidth="0.5"
+    />
+    <circle cx="50" cy="45" r="3" fill="#F59E0B" />
+    <rect x="43" y="51" width="14" height="1.5" rx="0.5" fill="#94A3B8" />
+    <rect x="43" y="54" width="10" height="1.5" rx="0.5" fill="#94A3B8" />
 
-    <rect x="68" y="38" width="22" height="22" rx="2" fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="0.5"/>
-    <circle cx="79" cy="45" r="3" fill="#8B5CF6"/>
-    <rect x="72" y="51" width="14" height="1.5" rx="0.5" fill="#94A3B8"/>
-    <rect x="72" y="54" width="10" height="1.5" rx="0.5" fill="#94A3B8"/>
+    <rect
+      x="68"
+      y="38"
+      width="22"
+      height="22"
+      rx="2"
+      fill="#FFFFFF"
+      stroke="#E2E8F0"
+      strokeWidth="0.5"
+    />
+    <circle cx="79" cy="45" r="3" fill="#8B5CF6" />
+    <rect x="72" y="51" width="14" height="1.5" rx="0.5" fill="#94A3B8" />
+    <rect x="72" y="54" width="10" height="1.5" rx="0.5" fill="#94A3B8" />
   </svg>
 );
 
 const CoverDashboard = () => (
   <svg width="100" height="68" viewBox="0 0 100 68" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <rect width="100" height="68" rx="6" fill="#0F172A"/>
-    <rect width="100" height="12" fill="#1E293B"/>
-    <rect x="8" y="4" width="20" height="3" rx="1.5" fill="#3B82F6"/>
-    <rect x="32" y="4" width="10" height="3" rx="1.5" fill="#64748B"/>
-    <rect x="46" y="4" width="12" height="3" rx="1.5" fill="#64748B"/>
+    <rect width="100" height="68" rx="6" fill="#0F172A" />
+    <rect width="100" height="12" fill="#1E293B" />
+    <rect x="8" y="4" width="20" height="3" rx="1.5" fill="#3B82F6" />
+    <rect x="32" y="4" width="10" height="3" rx="1.5" fill="#64748B" />
+    <rect x="46" y="4" width="12" height="3" rx="1.5" fill="#64748B" />
     {/* Main chart */}
-    <rect x="6" y="16" width="56" height="30" rx="2" fill="#1E293B"/>
-    <path d="M10 38 L 22 24 L 30 30 L 42 20 L 56 28" stroke="#3B82F6" strokeWidth="1.5" strokeLinejoin="round" fill="none"/>
-    <path d="M10 42 L 20 34 L 32 38 L 44 28 L 56 36" stroke="#10B981" strokeWidth="1.5" strokeLinejoin="round" fill="none"/>
+    <rect x="6" y="16" width="56" height="30" rx="2" fill="#1E293B" />
+    <path
+      d="M10 38 L 22 24 L 30 30 L 42 20 L 56 28"
+      stroke="#3B82F6"
+      strokeWidth="1.5"
+      strokeLinejoin="round"
+      fill="none"
+    />
+    <path
+      d="M10 42 L 20 34 L 32 38 L 44 28 L 56 36"
+      stroke="#10B981"
+      strokeWidth="1.5"
+      strokeLinejoin="round"
+      fill="none"
+    />
     {/* side charts */}
-    <rect x="66" y="16" width="28" height="13" rx="2" fill="#1E293B"/>
-    <circle cx="80" cy="22.5" r="4" stroke="#F59E0B" strokeWidth="1.5"/>
-    <circle cx="80" cy="22.5" r="1.5" fill="#F59E0B"/>
-    <rect x="66" y="33" width="28" height="13" rx="2" fill="#1E293B"/>
-    <rect x="70" y="38" width="4" height="6" rx="1" fill="#3B82F6"/>
-    <rect x="76" y="36" width="4" height="8" rx="1" fill="#10B981"/>
-    <rect x="82" y="39" width="4" height="5" rx="1" fill="#F59E0B"/>
-    <rect x="88" y="35" width="4" height="9" rx="1" fill="#8B5CF6"/>
+    <rect x="66" y="16" width="28" height="13" rx="2" fill="#1E293B" />
+    <circle cx="80" cy="22.5" r="4" stroke="#F59E0B" strokeWidth="1.5" />
+    <circle cx="80" cy="22.5" r="1.5" fill="#F59E0B" />
+    <rect x="66" y="33" width="28" height="13" rx="2" fill="#1E293B" />
+    <rect x="70" y="38" width="4" height="6" rx="1" fill="#3B82F6" />
+    <rect x="76" y="36" width="4" height="8" rx="1" fill="#10B981" />
+    <rect x="82" y="39" width="4" height="5" rx="1" fill="#F59E0B" />
+    <rect x="88" y="35" width="4" height="9" rx="1" fill="#8B5CF6" />
     {/* bottom panels */}
-    <rect x="6" y="50" width="26" height="14" rx="2" fill="#1E293B"/>
-    <circle cx="19" cy="57" r="4" stroke="#8B5CF6" strokeWidth="1.5"/>
-    <rect x="36" y="50" width="58" height="14" rx="2" fill="#1E293B"/>
+    <rect x="6" y="50" width="26" height="14" rx="2" fill="#1E293B" />
+    <circle cx="19" cy="57" r="4" stroke="#8B5CF6" strokeWidth="1.5" />
+    <rect x="36" y="50" width="58" height="14" rx="2" fill="#1E293B" />
     {/* fake map dots */}
-    <circle cx="50" cy="55" r="1.5" fill="#475569"/>
-    <circle cx="54" cy="58" r="2" fill="#64748B"/>
-    <circle cx="58" cy="54" r="1" fill="#475569"/>
-    <circle cx="68" cy="56" r="2.5" fill="#64748B"/>
-    <circle cx="76" cy="53" r="1.5" fill="#475569"/>
-    <circle cx="82" cy="57" r="1" fill="#475569"/>
+    <circle cx="50" cy="55" r="1.5" fill="#475569" />
+    <circle cx="54" cy="58" r="2" fill="#64748B" />
+    <circle cx="58" cy="54" r="1" fill="#475569" />
+    <circle cx="68" cy="56" r="2.5" fill="#64748B" />
+    <circle cx="76" cy="53" r="1.5" fill="#475569" />
+    <circle cx="82" cy="57" r="1" fill="#475569" />
   </svg>
 );
 
@@ -272,46 +361,95 @@ const CoverDashboard = () => (
 
 const CoverMobileBasic = () => (
   <svg width="100" height="68" viewBox="0 0 100 68" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <rect x="33" y="0" width="34" height="68" rx="6" fill="#1E293B"/>
-    <rect x="35" y="2" width="30" height="64" rx="4" fill="#F8FAFC"/>
-    <rect x="35" y="2" width="30" height="10" rx="4" fill="#3B82F6"/> 
-    <path d="M 39 7 L 43 7" stroke="white" strokeWidth="1.5" strokeLinecap="round"/> 
-    
-    <rect x="39" y="16" width="22" height="12" rx="2" fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="0.5"/>
-    <rect x="42" y="19" width="10" height="2" rx="1" fill="#94A3B8"/>
-    <rect x="42" y="23" width="14" height="2" rx="1" fill="#E2E8F0"/>
-    
-    <rect x="39" y="32" width="22" height="12" rx="2" fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="0.5"/>
-    <rect x="42" y="35" width="16" height="2" rx="1" fill="#94A3B8"/>
-    <rect x="42" y="39" width="8" height="2" rx="1" fill="#E2E8F0"/>
-    
-    <rect x="39" y="48" width="22" height="12" rx="2" fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="0.5"/>
-    <rect x="42" y="51" width="12" height="2" rx="1" fill="#94A3B8"/>
-    <rect x="42" y="55" width="10" height="2" rx="1" fill="#E2E8F0"/>
-    
-    <circle cx="59" cy="58" r="5" fill="#10B981"/> 
-    <path d="M 59 55 L 59 61 M 56 58 L 62 58" stroke="#FFFFFF" strokeWidth="1.5" strokeLinecap="round"/>
+    <rect x="33" y="0" width="34" height="68" rx="6" fill="#1E293B" />
+    <rect x="35" y="2" width="30" height="64" rx="4" fill="#F8FAFC" />
+    <rect x="35" y="2" width="30" height="10" rx="4" fill="#3B82F6" />
+    <path d="M 39 7 L 43 7" stroke="white" strokeWidth="1.5" strokeLinecap="round" />
+
+    <rect
+      x="39"
+      y="16"
+      width="22"
+      height="12"
+      rx="2"
+      fill="#FFFFFF"
+      stroke="#E2E8F0"
+      strokeWidth="0.5"
+    />
+    <rect x="42" y="19" width="10" height="2" rx="1" fill="#94A3B8" />
+    <rect x="42" y="23" width="14" height="2" rx="1" fill="#E2E8F0" />
+
+    <rect
+      x="39"
+      y="32"
+      width="22"
+      height="12"
+      rx="2"
+      fill="#FFFFFF"
+      stroke="#E2E8F0"
+      strokeWidth="0.5"
+    />
+    <rect x="42" y="35" width="16" height="2" rx="1" fill="#94A3B8" />
+    <rect x="42" y="39" width="8" height="2" rx="1" fill="#E2E8F0" />
+
+    <rect
+      x="39"
+      y="48"
+      width="22"
+      height="12"
+      rx="2"
+      fill="#FFFFFF"
+      stroke="#E2E8F0"
+      strokeWidth="0.5"
+    />
+    <rect x="42" y="51" width="12" height="2" rx="1" fill="#94A3B8" />
+    <rect x="42" y="55" width="10" height="2" rx="1" fill="#E2E8F0" />
+
+    <circle cx="59" cy="58" r="5" fill="#10B981" />
+    <path
+      d="M 59 55 L 59 61 M 56 58 L 62 58"
+      stroke="#FFFFFF"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+    />
   </svg>
 );
 
 const CoverMobileBottomNav = () => (
   <svg width="100" height="68" viewBox="0 0 100 68" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <rect x="33" y="0" width="34" height="68" rx="6" fill="#1E293B"/>
-    <rect x="35" y="2" width="30" height="64" rx="4" fill="#F8FAFC"/>
-    <rect x="35" y="2" width="30" height="10" rx="4" fill="#3B82F6"/> 
-    
-    <rect x="39" y="16" width="22" height="32" rx="2" fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="0.5"/>
-    <circle cx="50" cy="24" r="5" fill="#E2E8F0"/>
-    <rect x="44" y="34" width="12" height="2" rx="1" fill="#94A3B8"/>
-    <rect x="42" y="40" width="16" height="2" rx="1" fill="#CBD5E1"/>
-    
-    <rect x="35" y="54" width="30" height="12" rx="4" fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="0.5"/>
-    <circle cx="41" cy="60" r="2.5" fill="#3B82F6"/>
-    <circle cx="50" cy="60" r="2" fill="#94A3B8"/>
-    <circle cx="59" cy="60" r="2" fill="#94A3B8"/>
+    <rect x="33" y="0" width="34" height="68" rx="6" fill="#1E293B" />
+    <rect x="35" y="2" width="30" height="64" rx="4" fill="#F8FAFC" />
+    <rect x="35" y="2" width="30" height="10" rx="4" fill="#3B82F6" />
+
+    <rect
+      x="39"
+      y="16"
+      width="22"
+      height="32"
+      rx="2"
+      fill="#FFFFFF"
+      stroke="#E2E8F0"
+      strokeWidth="0.5"
+    />
+    <circle cx="50" cy="24" r="5" fill="#E2E8F0" />
+    <rect x="44" y="34" width="12" height="2" rx="1" fill="#94A3B8" />
+    <rect x="42" y="40" width="16" height="2" rx="1" fill="#CBD5E1" />
+
+    <rect
+      x="35"
+      y="54"
+      width="30"
+      height="12"
+      rx="4"
+      fill="#FFFFFF"
+      stroke="#E2E8F0"
+      strokeWidth="0.5"
+    />
+    <circle cx="41" cy="60" r="2.5" fill="#3B82F6" />
+    <circle cx="50" cy="60" r="2" fill="#94A3B8" />
+    <circle cx="59" cy="60" r="2" fill="#94A3B8" />
   </svg>
 );
-
 
 // ---------------------------------------------------------------------------
 // Built-in project templates
@@ -335,6 +473,11 @@ interface ProjectTypeCategory {
 
 export function WelcomeScreen({
   projects,
+  tenantApplications = [],
+  tenantOptions = [],
+  selectedTopUnit,
+  tenantApplicationsLoading = false,
+  onSelectTenant,
   gitlabUser,
   gitlabService,
   onSelectProject,
@@ -361,7 +504,11 @@ export function WelcomeScreen({
       templates: [
         { id: 'mobile-blank', name: t('welcome.templates.mobileBlank'), cover: <CoverBlank /> },
         { id: 'mobile-basic', name: t('welcome.templates.basic'), cover: <CoverMobileBasic /> },
-        { id: 'mobile-bottom-nav', name: t('welcome.templates.bottomNav'), cover: <CoverMobileBottomNav /> },
+        {
+          id: 'mobile-bottom-nav',
+          name: t('welcome.templates.bottomNav'),
+          cover: <CoverMobileBottomNav />,
+        },
       ],
     },
   ];
@@ -373,7 +520,8 @@ export function WelcomeScreen({
   const [createStep, setCreateStep] = useState<CreateStep>('template');
   const [activeCategoryId, setActiveCategoryId] = useState(PROJECT_CATEGORIES[0]?.id || 'web');
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
-  const activeCategory = (PROJECT_CATEGORIES.find((c) => c.id === activeCategoryId) || PROJECT_CATEGORIES[0]) as ProjectTypeCategory;
+  const activeCategory = (PROJECT_CATEGORIES.find((c) => c.id === activeCategoryId) ||
+    PROJECT_CATEGORIES[0]) as ProjectTypeCategory;
 
   // Clone flow state
   const [cloneAuthStatus, setCloneAuthStatus] = useState<PreviewGitLabAuthStatus | null>(null);
@@ -383,6 +531,7 @@ export function WelcomeScreen({
   const [cloneProjectsLoading, setCloneProjectsLoading] = useState(false);
   const [cloningId, setCloningId] = useState<number | null>(null);
   const [creatingProject, setCreatingProject] = useState(false);
+  const [tenantApplicationPage, setTenantApplicationPage] = useState(0);
 
   // Load recent projects
   useEffect(() => {
@@ -399,11 +548,16 @@ export function WelcomeScreen({
     });
   }, [projects]);
 
+  useEffect(() => {
+    setTenantApplicationPage(0);
+  }, [selectedTopUnit, tenantApplications.length]);
+
   // When entering clone mode, check auth status
   useEffect(() => {
     if (mode !== 'clone') return;
     setCloneAuthLoading(true);
-    gitlabService.getAuthStatus()
+    gitlabService
+      .getAuthStatus()
       .then((status) => setCloneAuthStatus(status))
       .catch(() => setCloneAuthStatus({ authenticated: false }))
       .finally(() => setCloneAuthLoading(false));
@@ -415,14 +569,19 @@ export function WelcomeScreen({
     const handleRefresh = () => {
       if (mode === 'clone') {
         setCloneAuthLoading(true);
-        gitlabService.getAuthStatus()
+        gitlabService
+          .getAuthStatus()
           .then((status) => setCloneAuthStatus(status))
           .catch(() => setCloneAuthStatus({ authenticated: false }))
           .finally(() => setCloneAuthLoading(false));
       }
     };
     const handleMessageEvent = (event: MessageEvent) => {
-      if (event.data === 'gitlab-login-success' || event.data === 'login-success' || event.data === 'logout-success') {
+      if (
+        event.data === 'gitlab-login-success' ||
+        event.data === 'login-success' ||
+        event.data === 'logout-success'
+      ) {
         handleRefresh();
       }
     };
@@ -437,13 +596,21 @@ export function WelcomeScreen({
 
   // When authenticated in clone mode, load projects
   useEffect(() => {
-    if (mode !== 'clone' || !cloneAuthStatus?.authenticated || !cloneAuthStatus.defaultGroupId) return;
+    if (mode !== 'clone' || !cloneAuthStatus?.authenticated || !cloneAuthStatus.defaultGroupId)
+      return;
     setCloneProjectsLoading(true);
-    gitlabService.listGroupProjects(cloneAuthStatus.defaultGroupId, cloneSearch || undefined)
+    gitlabService
+      .listGroupProjects(cloneAuthStatus.defaultGroupId, cloneSearch || undefined)
       .then(setCloneProjects)
       .catch(() => setCloneProjects([]))
       .finally(() => setCloneProjectsLoading(false));
-  }, [mode, cloneAuthStatus?.authenticated, cloneAuthStatus?.defaultGroupId, cloneSearch, gitlabService]);
+  }, [
+    mode,
+    cloneAuthStatus?.authenticated,
+    cloneAuthStatus?.defaultGroupId,
+    cloneSearch,
+    gitlabService,
+  ]);
 
   const handleCreate = useCallback(async () => {
     if (creatingProject) {
@@ -461,25 +628,33 @@ export function WelcomeScreen({
     }
   }, [creatingProject, newName, onCreateProject, onSelectProject, t]);
 
-  const handleOpenProject = useCallback((config: ActiveProjectConfig) => {
-    void upsertProjectInList({ ...config, lastOpenedAt: Date.now() });
-    onSelectProject(config);
-  }, [onSelectProject]);
+  const handleOpenProject = useCallback(
+    (config: ActiveProjectConfig) => {
+      const openedProject = { ...config, lastOpenedAt: Date.now() };
+      void upsertProjectInList(openedProject);
+      onSelectProject(openedProject);
+    },
+    [onSelectProject],
+  );
 
-  const handleCloneProject = useCallback(async (project: PreviewGitLabProject) => {
-    setCloningId(project.id);
-    try {
-      const config = gitlabService.selectProjectMetadata(project);
-      await upsertProjectInList(config);
-      onSelectProject(config);
-    } finally {
-      setCloningId(null);
-    }
-  }, [gitlabService, onSelectProject]);
+  const handleCloneProject = useCallback(
+    async (project: PreviewGitLabProject) => {
+      setCloningId(project.id);
+      try {
+        const config = gitlabService.selectProjectMetadata(project);
+        await upsertProjectInList(config);
+        onSelectProject(config);
+      } finally {
+        setCloningId(null);
+      }
+    },
+    [gitlabService, onSelectProject],
+  );
 
   const handleConnectGitLab = useCallback(() => {
     // Open OAuth login in a centered popup window
-    const w = 1200, h = 800;
+    const w = 1200,
+      h = 800;
     const left = window.screenX + (window.outerWidth - w) / 2;
     const top = window.screenY + (window.outerHeight - h) / 2;
     const popup = window.open(
@@ -493,7 +668,8 @@ export function WelcomeScreen({
         if (popup.closed) {
           clearInterval(timer);
           setCloneAuthLoading(true);
-          gitlabService.getAuthStatus()
+          gitlabService
+            .getAuthStatus()
             .then((status) => setCloneAuthStatus(status))
             .catch(() => setCloneAuthStatus({ authenticated: false }))
             .finally(() => setCloneAuthLoading(false));
@@ -502,9 +678,135 @@ export function WelcomeScreen({
     }
   }, [gitlabService]);
 
+  const tenantApplicationPageSize = 6;
+  const tenantApplicationPageCount = Math.max(
+    1,
+    Math.ceil(tenantApplications.length / tenantApplicationPageSize),
+  );
+  const tenantApplicationPageIndex = Math.min(
+    tenantApplicationPage,
+    tenantApplicationPageCount - 1,
+  );
+  const visibleTenantApplications = tenantApplications.slice(
+    tenantApplicationPageIndex * tenantApplicationPageSize,
+    tenantApplicationPageIndex * tenantApplicationPageSize + tenantApplicationPageSize,
+  );
+  const visibleRecentProjects = recentProjects.slice(0, 3);
+  const canPageTenantApplications = tenantApplicationPageCount > 1;
+
+  const renderOpenProjectTile = (
+    project: RuntimeProjectListItem,
+    options: { recent: boolean; compact?: boolean },
+  ) => {
+    const key = project.id ?? project.vfsProjectId;
+    const statusMeta = getProjectStatusMeta(project.syncStatus, t);
+    const tenantLabel = project.tenantName ?? project.topUnit;
+    const metaItems: React.ReactNode[] = [];
+    if (options.recent) {
+      metaItems.push(
+        <span key="time" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          <Clock size={10} />
+          {timeAgo(project.lastOpenedAt, t)}
+        </span>,
+      );
+    } else if (tenantLabel) {
+      metaItems.push(<span key="tenant">{tenantLabel}</span>);
+    }
+    if (project.gitlabProjectId) {
+      metaItems.push(
+        <span key="gitlab" style={{ color: 'var(--color-primary)' }}>
+          GitLab
+        </span>,
+      );
+    }
+    return (
+      <button
+        key={`${options.recent ? 'recent' : 'tenant'}-${key}`}
+        type="button"
+        onClick={() => handleOpenProject(project)}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 10,
+          width: '100%',
+          minHeight: options.compact ? 58 : 64,
+          padding: options.compact ? '10px 12px' : '12px 14px',
+          background: 'transparent',
+          border: '1px solid transparent',
+          borderRadius: 8,
+          cursor: 'pointer',
+          textAlign: 'left',
+          color:
+            project.syncStatus === 'deleted'
+              ? 'var(--color-text-secondary)'
+              : 'var(--color-text-primary)',
+          opacity: project.syncStatus === 'deleted' ? 0.82 : 1,
+          transition: 'background 0.15s',
+        }}
+        onMouseEnter={(event) => {
+          event.currentTarget.style.background = 'var(--color-primary-bg)';
+          event.currentTarget.style.borderColor = 'rgba(75, 158, 250, 0.18)';
+        }}
+        onMouseLeave={(event) => {
+          event.currentTarget.style.background = 'transparent';
+          event.currentTarget.style.borderColor = 'transparent';
+        }}
+      >
+        <FolderGit2
+          size={16}
+          style={{
+            color: project.gitlabProjectId ? 'var(--color-primary)' : 'var(--color-text-muted)',
+            flexShrink: 0,
+          }}
+        />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div
+            style={{
+              fontSize: 12,
+              fontWeight: 500,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {project.projectName}
+          </div>
+          <div
+            style={{
+              fontSize: 11,
+              color: 'var(--color-text-muted)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+              flexWrap: 'wrap',
+            }}
+          >
+            {metaItems.map((item) => item)}
+            <span
+              style={{
+                padding: '1px 6px',
+                borderRadius: 999,
+                background: statusMeta.background,
+                color: statusMeta.color,
+                fontSize: 10,
+                fontWeight: 600,
+              }}
+            >
+              {!options.recent && project.hasLocalRecord
+                ? t('welcome.status.opened')
+                : statusMeta.label}
+            </span>
+          </div>
+        </div>
+      </button>
+    );
+  };
+
   return (
     <div
-      onClick={(e) => { if (e.target === e.currentTarget && onClose) onClose(); }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && onClose) onClose();
+      }}
       style={{
         position: 'fixed',
         inset: 0,
@@ -523,8 +825,8 @@ export function WelcomeScreen({
       {/* Dialog Wrapper */}
       <div
         style={{
-          maxWidth: (mode === 'new' || mode === 'clone') ? 720 : 680,
-          minWidth: 560,
+          maxWidth: mode === 'open' ? 800 : mode === 'new' || mode === 'clone' ? 720 : 680,
+          minWidth: mode === 'open' ? 680 : 560,
           background: 'var(--color-bg-editor)',
           borderRadius: 12,
           boxShadow: '0 12px 40px rgba(0,0,0,0.5)',
@@ -536,14 +838,34 @@ export function WelcomeScreen({
         }}
       >
         {/* Dialog Header */}
-        <div style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', borderBottom: '1px solid var(--color-border-ide)', background: 'var(--color-bg-panel)' }}>
+        <div
+          style={{
+            padding: '12px 16px',
+            display: 'flex',
+            alignItems: 'center',
+            borderBottom: '1px solid var(--color-border-ide)',
+            background: 'var(--color-bg-panel)',
+          }}
+        >
           <div style={{ display: 'flex', gap: 6 }}>
             <div style={{ width: 12, height: 12, borderRadius: '50%', background: '#ff5f56' }} />
             <div style={{ width: 12, height: 12, borderRadius: '50%', background: '#ffbd2e' }} />
             <div style={{ width: 12, height: 12, borderRadius: '50%', background: '#27c93f' }} />
           </div>
-          <div style={{ flex: 1, textAlign: 'center', fontSize: 13, color: 'var(--color-text-secondary)', fontWeight: 600 }}>
-            {mode === 'new' ? t('welcome.newProject') : mode === 'clone' ? t('welcome.cloneRepository') : t('welcome.title')}
+          <div
+            style={{
+              flex: 1,
+              textAlign: 'center',
+              fontSize: 13,
+              color: 'var(--color-text-secondary)',
+              fontWeight: 600,
+            }}
+          >
+            {mode === 'new'
+              ? t('welcome.newProject')
+              : mode === 'clone'
+                ? t('welcome.cloneRepository')
+                : t('welcome.title')}
           </div>
           <div style={{ width: 48 }} /> {/* spacer for balance */}
         </div>
@@ -553,7 +875,14 @@ export function WelcomeScreen({
           /* =========================================================
              NEW PROJECT WIZARD
              ========================================================= */
-          <div style={{ display: 'flex', flexDirection: 'column', height: 480, background: 'var(--color-bg-editor)' }}>
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              height: 480,
+              background: 'var(--color-bg-editor)',
+            }}
+          >
             <style>{`
               .category-item:hover {
                 background: rgba(75,158,250,0.15) !important;
@@ -572,22 +901,38 @@ export function WelcomeScreen({
               /* ── Step 1: Template selection ── */
               <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
                 {/* Category sidebar (mockup style) */}
-                <div style={{ width: 140, borderRight: '1px solid var(--color-border-ide)', padding: '16px 0', flexShrink: 0, background: 'var(--color-bg-panel)' }}>
+                <div
+                  style={{
+                    width: 140,
+                    borderRight: '1px solid var(--color-border-ide)',
+                    padding: '16px 0',
+                    flexShrink: 0,
+                    background: 'var(--color-bg-panel)',
+                  }}
+                >
                   {PROJECT_CATEGORIES.map((cat) => {
                     const isActive = cat.id === activeCategoryId;
                     return (
                       <div
                         key={cat.id}
                         className="category-item"
-                        onClick={() => { setActiveCategoryId(cat.id); setSelectedTemplateId(null); }}
+                        onClick={() => {
+                          setActiveCategoryId(cat.id);
+                          setSelectedTemplateId(null);
+                        }}
                         style={{
-                          display: 'flex', alignItems: 'center',
-                          padding: '8px 16px', cursor: 'pointer',
-                          fontSize: 13, transition: 'background 0.15s, color 0.15s',
+                          display: 'flex',
+                          alignItems: 'center',
+                          padding: '8px 16px',
+                          cursor: 'pointer',
+                          fontSize: 13,
+                          transition: 'background 0.15s, color 0.15s',
                           background: isActive ? 'rgba(75,158,250,0.15)' : 'transparent',
                           color: isActive ? 'var(--color-primary)' : 'var(--color-text-primary)',
                           fontWeight: isActive ? 500 : 400,
-                          borderLeft: isActive ? '3px solid var(--color-primary)' : '3px solid transparent',
+                          borderLeft: isActive
+                            ? '3px solid var(--color-primary)'
+                            : '3px solid transparent',
                         }}
                       >
                         {cat.name}
@@ -596,7 +941,14 @@ export function WelcomeScreen({
                   })}
                 </div>
                 {/* Template grid (mockup style) */}
-                <div style={{ flex: 1, padding: '24px 32px', overflowY: 'auto', background: 'var(--color-bg-canvas)' }}>
+                <div
+                  style={{
+                    flex: 1,
+                    padding: '24px 32px',
+                    overflowY: 'auto',
+                    background: 'var(--color-bg-canvas)',
+                  }}
+                >
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
                     {activeCategory.templates.map((tpl) => {
                       const isSelected = selectedTemplateId === tpl.id;
@@ -606,24 +958,42 @@ export function WelcomeScreen({
                           className="template-card"
                           onClick={() => setSelectedTemplateId(tpl.id)}
                           style={{
-                            display: 'flex', flexDirection: 'column',
-                            borderRadius: 8, cursor: 'pointer',
-                            border: isSelected ? '1px solid var(--color-primary)' : '1px solid var(--color-border-ide)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            borderRadius: 8,
+                            cursor: 'pointer',
+                            border: isSelected
+                              ? '1px solid var(--color-primary)'
+                              : '1px solid var(--color-border-ide)',
                             background: 'var(--color-bg-panel)',
                             overflow: 'hidden',
                             height: 140,
                             boxShadow: isSelected ? '0 0 0 1px var(--color-primary)' : 'none',
                           }}
                         >
-                          <div style={{
-                            flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                            background: 'var(--color-bg-activity-bar)', borderBottom: '1px solid var(--color-border-ide)',
-                          }}>
+                          <div
+                            style={{
+                              flex: 1,
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              background: 'var(--color-bg-activity-bar)',
+                              borderBottom: '1px solid var(--color-border-ide)',
+                            }}
+                          >
                             {tpl.cover}
                           </div>
-                          <div style={{ 
-                            height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, color: 'var(--color-text-primary)', fontWeight: 400
-                           }}>
+                          <div
+                            style={{
+                              height: 36,
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              fontSize: 13,
+                              color: 'var(--color-text-primary)',
+                              fontWeight: 400,
+                            }}
+                          >
                             {tpl.name}
                           </div>
                         </div>
@@ -635,22 +1005,41 @@ export function WelcomeScreen({
             ) : (
               /* ── Step 2: Name input ── */
               <div style={{ flex: 1, padding: 40, display: 'flex', flexDirection: 'column' }}>
-                <div style={{ fontSize: 18, fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: 8 }}>
+                <div
+                  style={{
+                    fontSize: 18,
+                    fontWeight: 600,
+                    color: 'var(--color-text-primary)',
+                    marginBottom: 8,
+                  }}
+                >
                   {t('welcome.create.title')}
                 </div>
-                <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 32 }}>
-                  {t('welcome.create.selectTemplate')}: <span style={{ fontWeight: 600, color: 'var(--color-primary)' }}>{activeCategory.templates.find((t) => t.id === selectedTemplateId)?.name}</span>
+                <div
+                  style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 32 }}
+                >
+                  {t('welcome.create.selectTemplate')}:{' '}
+                  <span style={{ fontWeight: 600, color: 'var(--color-primary)' }}>
+                    {activeCategory.templates.find((t) => t.id === selectedTemplateId)?.name}
+                  </span>
                 </div>
-                
+
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 400 }}>
-                  <label style={{ fontSize: 13, fontWeight: 500, color: 'var(--color-text-primary)' }}>{t('welcome.create.projectName')}</label>
+                  <label
+                    style={{ fontSize: 13, fontWeight: 500, color: 'var(--color-text-primary)' }}
+                  >
+                    {t('welcome.create.projectName')}
+                  </label>
                   <input
                     autoFocus
                     type="text"
                     placeholder={t('welcome.templates.blank')}
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Enter' && !creatingProject) handleCreate(); if (e.key === 'Escape' && !creatingProject) setCreateStep('template'); }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !creatingProject) handleCreate();
+                      if (e.key === 'Escape' && !creatingProject) setCreateStep('template');
+                    }}
                     style={{
                       padding: '10px 14px',
                       borderRadius: 6,
@@ -660,8 +1049,12 @@ export function WelcomeScreen({
                       fontSize: 14,
                       outline: 'none',
                     }}
-                    onFocus={(e) => { e.target.style.borderColor = 'var(--color-primary)'; }}
-                    onBlur={(e) => { e.target.style.borderColor = 'var(--color-border-ide)'; }}
+                    onFocus={(e) => {
+                      e.target.style.borderColor = 'var(--color-primary)';
+                    }}
+                    onBlur={(e) => {
+                      e.target.style.borderColor = 'var(--color-border-ide)';
+                    }}
                   />
                   <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>
                     {t('welcome.create.localHint')}
@@ -671,16 +1064,29 @@ export function WelcomeScreen({
             )}
 
             {/* Wizard Footer */}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, padding: '16px 24px', borderTop: '1px solid var(--color-border-ide)', background: 'var(--color-bg-panel)' }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: 12,
+                padding: '16px 24px',
+                borderTop: '1px solid var(--color-border-ide)',
+                background: 'var(--color-bg-panel)',
+              }}
+            >
               {createStep === 'template' ? (
                 <>
                   <button
                     type="button"
-                    onClick={() => onClose ? onClose() : setMode('idle')}
+                    onClick={() => (onClose ? onClose() : setMode('idle'))}
                     style={{
-                      padding: '6px 20px', borderRadius: 4, border: '1px solid var(--color-border-ide)',
-                      background: 'var(--color-bg-activity-bar)', color: 'var(--color-text-primary)',
-                      fontSize: 13, cursor: 'pointer',
+                      padding: '6px 20px',
+                      borderRadius: 4,
+                      border: '1px solid var(--color-border-ide)',
+                      background: 'var(--color-bg-activity-bar)',
+                      color: 'var(--color-text-primary)',
+                      fontSize: 13,
+                      cursor: 'pointer',
                     }}
                   >
                     {t('welcome.create.cancel')}
@@ -690,8 +1096,11 @@ export function WelcomeScreen({
                     disabled={!selectedTemplateId}
                     onClick={() => setCreateStep('name')}
                     style={{
-                      padding: '6px 20px', borderRadius: 4, border: 'none',
-                      background: 'var(--color-primary)', color: 'var(--color-text-inverse)',
+                      padding: '6px 20px',
+                      borderRadius: 4,
+                      border: 'none',
+                      background: 'var(--color-primary)',
+                      color: 'var(--color-text-inverse)',
                       fontSize: 13,
                       cursor: selectedTemplateId ? 'pointer' : 'not-allowed',
                       opacity: selectedTemplateId ? 1 : 0.4,
@@ -707,9 +1116,14 @@ export function WelcomeScreen({
                     onClick={() => setCreateStep('template')}
                     disabled={creatingProject}
                     style={{
-                      padding: '8px 20px', borderRadius: 6, border: '1px solid var(--color-border-ide)',
-                      background: 'transparent', color: 'var(--color-text-secondary)',
-                      fontSize: 13, fontWeight: 500, cursor: 'pointer',
+                      padding: '8px 20px',
+                      borderRadius: 6,
+                      border: '1px solid var(--color-border-ide)',
+                      background: 'transparent',
+                      color: 'var(--color-text-secondary)',
+                      fontSize: 13,
+                      fontWeight: 500,
+                      cursor: 'pointer',
                       opacity: creatingProject ? 0.5 : 1,
                     }}
                   >
@@ -720,14 +1134,18 @@ export function WelcomeScreen({
                     onClick={handleCreate}
                     disabled={!newName.trim() || creatingProject}
                     style={{
-                      padding: '8px 24px', borderRadius: 6, border: 'none',
-                      background: 'var(--color-primary)', color: 'var(--color-text-inverse)',
-                      fontSize: 13, fontWeight: 600,
+                      padding: '8px 24px',
+                      borderRadius: 6,
+                      border: 'none',
+                      background: 'var(--color-primary)',
+                      color: 'var(--color-text-inverse)',
+                      fontSize: 13,
+                      fontWeight: 600,
                       cursor: newName.trim() && !creatingProject ? 'pointer' : 'not-allowed',
                       opacity: newName.trim() && !creatingProject ? 1 : 0.4,
                     }}
                   >
-                    {creatingProject ? '创建中...' : t('welcome.create.finish')}
+                    {creatingProject ? t('welcome.create.creating') : t('welcome.create.finish')}
                   </button>
                 </>
               )}
@@ -737,33 +1155,90 @@ export function WelcomeScreen({
           /* =========================================================
              CLONE REPOSITORY FLOW
              ========================================================= */
-          <div style={{ display: 'flex', flexDirection: 'column', height: 480, background: 'var(--color-bg-editor)' }}>
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              height: 480,
+              background: 'var(--color-bg-editor)',
+            }}
+          >
             {cloneAuthLoading ? (
               /* Loading auth status */
-              <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Loader2 size={24} style={{ color: 'var(--color-primary)', animation: 'spin 1s linear infinite' }} />
+              <div
+                style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Loader2
+                  size={24}
+                  style={{ color: 'var(--color-primary)', animation: 'spin 1s linear infinite' }}
+                />
               </div>
             ) : !cloneAuthStatus?.authenticated ? (
               /* ── Not logged in: Login guidance ── */
-              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 20, padding: 40 }}>
-                <div style={{ width: 72, height: 72, borderRadius: '50%', background: 'var(--color-bg-panel)', border: '1px solid var(--color-border-ide)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <GitBranch size={36} strokeWidth={1.5} style={{ color: 'var(--color-primary)' }} />
+              <div
+                style={{
+                  flex: 1,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 20,
+                  padding: 40,
+                }}
+              >
+                <div
+                  style={{
+                    width: 72,
+                    height: 72,
+                    borderRadius: '50%',
+                    background: 'var(--color-bg-panel)',
+                    border: '1px solid var(--color-border-ide)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <GitBranch
+                    size={36}
+                    strokeWidth={1.5}
+                    style={{ color: 'var(--color-primary)' }}
+                  />
                 </div>
-                <div style={{ fontSize: 18, fontWeight: 600, color: 'var(--color-text-primary)' }}>{t('welcome.clone.connectTitle')}</div>
-                <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', textAlign: 'center', lineHeight: 1.6, maxWidth: 320 }}>
+                <div style={{ fontSize: 18, fontWeight: 600, color: 'var(--color-text-primary)' }}>
+                  {t('welcome.clone.connectTitle')}
+                </div>
+                <div
+                  style={{
+                    fontSize: 13,
+                    color: 'var(--color-text-secondary)',
+                    textAlign: 'center',
+                    lineHeight: 1.6,
+                    maxWidth: 320,
+                  }}
+                >
                   {t('welcome.clone.connectDesc')}
                 </div>
                 <button
                   type="button"
                   onClick={handleConnectGitLab}
                   style={{
-                    marginTop: 8, padding: '10px 32px', borderRadius: 6, border: 'none',
-                    background: 'var(--color-primary)', color: 'var(--color-text-inverse)',
-                    fontSize: 14, fontWeight: 600, cursor: 'pointer',
+                    marginTop: 8,
+                    padding: '10px 32px',
+                    borderRadius: 6,
+                    border: 'none',
+                    background: 'var(--color-primary)',
+                    color: 'var(--color-text-inverse)',
+                    fontSize: 14,
+                    fontWeight: 600,
+                    cursor: 'pointer',
                     transition: 'opacity 0.15s',
                   }}
-                  onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.opacity = '0.9'; }}
-                  onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.opacity = '1'; }}
+                  onMouseEnter={(e) => {
+                    (e.currentTarget as HTMLElement).style.opacity = '0.9';
+                  }}
+                  onMouseLeave={(e) => {
+                    (e.currentTarget as HTMLElement).style.opacity = '1';
+                  }}
                 >
                   {t('welcome.clone.connectBtn')}
                 </button>
@@ -773,16 +1248,27 @@ export function WelcomeScreen({
               <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
                 {/* Search bar */}
                 <div style={{ padding: '16px 24px 0 24px' }}>
-                  <div style={{
-                    display: 'flex', gap: 8, padding: '8px 12px',
-                    background: 'var(--color-bg-panel)', borderRadius: 6,
-                    border: '1px solid var(--color-border-ide)', alignItems: 'center',
-                  }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      gap: 8,
+                      padding: '8px 12px',
+                      background: 'var(--color-bg-panel)',
+                      borderRadius: 6,
+                      border: '1px solid var(--color-border-ide)',
+                      alignItems: 'center',
+                    }}
+                  >
                     <Search size={14} style={{ color: 'var(--color-text-muted)', flexShrink: 0 }} />
                     <input
                       style={{
-                        flex: 1, border: 'none', padding: 0, background: 'transparent',
-                        color: 'var(--color-text-primary)', fontSize: 13, outline: 'none',
+                        flex: 1,
+                        border: 'none',
+                        padding: 0,
+                        background: 'transparent',
+                        color: 'var(--color-text-primary)',
+                        fontSize: 13,
+                        outline: 'none',
                       }}
                       placeholder={t('welcome.clone.searchPlaceholder')}
                       value={cloneSearch}
@@ -794,42 +1280,139 @@ export function WelcomeScreen({
                 {/* Project list */}
                 <div style={{ flex: 1, overflowY: 'auto', padding: '12px 24px' }}>
                   {cloneProjectsLoading ? (
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 40 }}>
-                      <Loader2 size={20} style={{ color: 'var(--color-primary)', animation: 'spin 1s linear infinite' }} />
-                      <span style={{ marginLeft: 8, fontSize: 13, color: 'var(--color-text-secondary)' }}>{t('welcome.clone.loading')}</span>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: 40,
+                      }}
+                    >
+                      <Loader2
+                        size={20}
+                        style={{
+                          color: 'var(--color-primary)',
+                          animation: 'spin 1s linear infinite',
+                        }}
+                      />
+                      <span
+                        style={{
+                          marginLeft: 8,
+                          fontSize: 13,
+                          color: 'var(--color-text-secondary)',
+                        }}
+                      >
+                        {t('welcome.clone.loading')}
+                      </span>
                     </div>
                   ) : cloneProjects.length === 0 ? (
-                    <div style={{ textAlign: 'center', padding: 40, fontSize: 13, color: 'var(--color-text-secondary)' }}>
+                    <div
+                      style={{
+                        textAlign: 'center',
+                        padding: 40,
+                        fontSize: 13,
+                        color: 'var(--color-text-secondary)',
+                      }}
+                    >
                       {cloneSearch ? t('welcome.clone.noResults') : t('welcome.clone.empty')}
                     </div>
                   ) : (
                     cloneProjects.map((p) => {
-                      const alreadyCloned = recentProjects.some((lp) => lp.gitlabProjectId === p.id);
+                      const alreadyCloned = recentProjects.some(
+                        (lp) => lp.gitlabProjectId === p.id,
+                      );
                       return (
                         <div
                           key={p.id}
                           className="template-card"
                           onClick={() => !alreadyCloned && handleCloneProject(p)}
                           style={{
-                            display: 'flex', alignItems: 'center', gap: 12,
-                            padding: '12px 14px', borderRadius: 8, marginBottom: 4,
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 12,
+                            padding: '12px 14px',
+                            borderRadius: 8,
+                            marginBottom: 4,
                             cursor: alreadyCloned ? 'default' : 'pointer',
                             opacity: alreadyCloned ? 0.5 : 1,
                             border: '1px solid var(--color-border-ide)',
                             background: 'var(--color-bg-panel)',
                             transition: 'all 0.15s',
                           }}
-                          onMouseEnter={(e) => { if (!alreadyCloned) { (e.currentTarget as HTMLElement).style.borderColor = 'var(--color-primary)'; (e.currentTarget as HTMLElement).style.background = 'var(--color-bg-activity-bar)'; } }}
-                          onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.borderColor = 'var(--color-border-ide)'; (e.currentTarget as HTMLElement).style.background = 'var(--color-bg-panel)'; }}
+                          onMouseEnter={(e) => {
+                            if (!alreadyCloned) {
+                              (e.currentTarget as HTMLElement).style.borderColor =
+                                'var(--color-primary)';
+                              (e.currentTarget as HTMLElement).style.background =
+                                'var(--color-bg-activity-bar)';
+                            }
+                          }}
+                          onMouseLeave={(e) => {
+                            (e.currentTarget as HTMLElement).style.borderColor =
+                              'var(--color-border-ide)';
+                            (e.currentTarget as HTMLElement).style.background =
+                              'var(--color-bg-panel)';
+                          }}
                         >
-                          <Download size={16} style={{ color: 'var(--color-primary)', flexShrink: 0 }} />
+                          <Download
+                            size={16}
+                            style={{ color: 'var(--color-primary)', flexShrink: 0 }}
+                          />
                           <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--color-text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</div>
-                            <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.path_with_namespace}</div>
+                            <div
+                              style={{
+                                fontSize: 13,
+                                fontWeight: 500,
+                                color: 'var(--color-text-primary)',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {p.name}
+                            </div>
+                            <div
+                              style={{
+                                fontSize: 11,
+                                color: 'var(--color-text-muted)',
+                                marginTop: 2,
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {p.path_with_namespace}
+                            </div>
                           </div>
-                          {cloningId === p.id && <Loader2 size={14} style={{ color: 'var(--color-primary)', animation: 'spin 1s linear infinite' }} />}
-                          {alreadyCloned && <span style={{ fontSize: 10, padding: '2px 6px', borderRadius: 4, background: 'rgba(75,158,250,0.15)', color: 'var(--color-primary)', fontWeight: 600 }}>{t('welcome.clone.alreadyCloned')}</span>}
-                          {!alreadyCloned && cloningId !== p.id && <Check size={14} style={{ color: 'var(--color-primary)', flexShrink: 0 }} />}
+                          {cloningId === p.id && (
+                            <Loader2
+                              size={14}
+                              style={{
+                                color: 'var(--color-primary)',
+                                animation: 'spin 1s linear infinite',
+                              }}
+                            />
+                          )}
+                          {alreadyCloned && (
+                            <span
+                              style={{
+                                fontSize: 10,
+                                padding: '2px 6px',
+                                borderRadius: 4,
+                                background: 'rgba(75,158,250,0.15)',
+                                color: 'var(--color-primary)',
+                                fontWeight: 600,
+                              }}
+                            >
+                              {t('welcome.clone.alreadyCloned')}
+                            </span>
+                          )}
+                          {!alreadyCloned && cloningId !== p.id && (
+                            <Check
+                              size={14}
+                              style={{ color: 'var(--color-primary)', flexShrink: 0 }}
+                            />
+                          )}
                         </div>
                       );
                     })
@@ -838,14 +1421,36 @@ export function WelcomeScreen({
               </div>
             )}
             {/* Clone Footer */}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, padding: '16px 24px', borderTop: '1px solid var(--color-border-ide)', background: 'var(--color-bg-panel)' }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: 12,
+                padding: '16px 24px',
+                borderTop: '1px solid var(--color-border-ide)',
+                background: 'var(--color-bg-panel)',
+              }}
+            >
               <button
                 type="button"
-                onClick={() => { if (onClose) { onClose(); } else { setMode('idle'); setCloneSearch(''); setCloneProjects([]); setCloneAuthStatus(null); } }}
+                onClick={() => {
+                  if (onClose) {
+                    onClose();
+                  } else {
+                    setMode('idle');
+                    setCloneSearch('');
+                    setCloneProjects([]);
+                    setCloneAuthStatus(null);
+                  }
+                }}
                 style={{
-                  padding: '6px 20px', borderRadius: 4, border: '1px solid var(--color-border-ide)',
-                  background: 'var(--color-bg-activity-bar)', color: 'var(--color-text-primary)',
-                  fontSize: 13, cursor: 'pointer',
+                  padding: '6px 20px',
+                  borderRadius: 4,
+                  border: '1px solid var(--color-border-ide)',
+                  background: 'var(--color-bg-activity-bar)',
+                  color: 'var(--color-text-primary)',
+                  fontSize: 13,
+                  cursor: 'pointer',
                 }}
               >
                 {t('welcome.create.cancel')}
@@ -862,120 +1467,242 @@ export function WelcomeScreen({
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
-              gap: 40,
+              gap: mode === 'open' ? 24 : 40,
               width: '100%',
-              padding: '40px 40px 48px',
+              padding: mode === 'open' ? '34px 40px 40px' : '40px 40px 48px',
               color: 'var(--color-text-primary)',
             }}
           >
-        {/* Logo + Title */}
-        <div style={{ textAlign: 'center' }}>
-          <div style={{ fontSize: 32, fontWeight: 700, letterSpacing: '-0.5px', marginBottom: 12, color: 'var(--color-text-primary)' }}>
-            {t('welcome.title')}
-          </div>
-          <div style={{ fontSize: 15, color: 'var(--color-text-secondary)', lineHeight: 1.6, whiteSpace: 'pre-line' }}>
-            {t('welcome.subtitle')}
-          </div>
-        </div>
-
-      {/* Action Cards */}
-      <div style={{ display: 'flex', gap: 24, justifyContent: 'center', width: '100%', marginTop: 8 }}>
-        <ActionCard
-          icon={<FilePlus2 size={28} strokeWidth={1.5} />}
-          title={t('welcome.newProject')}
-          active={false}
-          onClick={() => {
-            setMode('new');
-            setCreateStep('template');
-            setSelectedTemplateId(null);
-          }}
-        />
-        <ActionCard
-          icon={<FolderOpen size={28} strokeWidth={1.5} />}
-          title={t('welcome.open')}
-          disabled={recentProjects.length === 0}
-          disabledReason={t('welcome.noProjects')}
-          active={mode === 'open'}
-          onClick={() => setMode(mode === 'open' ? 'idle' : 'open')}
-        />
-        <ActionCard
-          icon={<GitBranch size={28} strokeWidth={1.5} />}
-          title={t('welcome.cloneRepository')}
-          active={false}
-          onClick={() => setMode('clone')}
-        />
-      </div>
-
-
-
-      {/* Inline: Open Project List */}
-      {mode === 'open' && recentProjects.length > 0 && (
-        <div
-          style={{
-            width: '100%',
-            maxWidth: 480,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 8,
-            marginTop: 16,
-          }}
-        >
-          <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--color-text-secondary)', marginLeft: 2, marginBottom: 4 }}>
-            {t('welcome.recentProjects')}
-          </div>
-          {recentProjects.slice(0, 8).map((p) => {
-            const key = p.id ?? p.vfsProjectId;
-            const statusMeta = getProjectStatusMeta(p.syncStatus);
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => handleOpenProject(p)}
+            {/* Logo + Title */}
+            <div style={{ textAlign: 'center' }}>
+              <div
                 style={{
-                  display: 'flex', alignItems: 'center', gap: 12,
-                  width: '100%', padding: '12px 16px',
-                  background: 'rgba(255,255,255,0.03)', border: 'none',
-                  borderRadius: 10,
-                  cursor: 'pointer', textAlign: 'left',
-                  color: p.syncStatus === 'deleted' ? 'var(--color-text-secondary)' : 'var(--color-text-primary)',
-                  opacity: p.syncStatus === 'deleted' ? 0.82 : 1,
-                  transition: 'background 0.15s',
+                  fontSize: 32,
+                  fontWeight: 700,
+                  letterSpacing: '-0.5px',
+                  marginBottom: 12,
+                  color: 'var(--color-text-primary)',
                 }}
-                onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(255,255,255,0.08)'; }}
-                onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(255,255,255,0.03)'; }}
               >
-                <FolderGit2 size={16} style={{ color: p.gitlabProjectId ? 'var(--color-primary)' : 'var(--color-text-muted)', flexShrink: 0 }} />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {p.projectName}
+                {t('welcome.title')}
+              </div>
+              <div
+                style={{
+                  fontSize: 15,
+                  color: 'var(--color-text-secondary)',
+                  lineHeight: 1.6,
+                  whiteSpace: 'pre-line',
+                }}
+              >
+                {t('welcome.subtitle')}
+              </div>
+            </div>
+
+            {/* Action Cards */}
+            <div
+              style={{
+                display: 'flex',
+                gap: 24,
+                justifyContent: 'center',
+                width: '100%',
+                marginTop: 8,
+              }}
+            >
+              <ActionCard
+                icon={<FilePlus2 size={28} strokeWidth={1.5} />}
+                title={t('welcome.newProject')}
+                active={false}
+                onClick={() => {
+                  setMode('new');
+                  setCreateStep('template');
+                  setSelectedTemplateId(null);
+                }}
+              />
+              <ActionCard
+                icon={<FolderOpen size={28} strokeWidth={1.5} />}
+                title={t('welcome.open')}
+                disabled={
+                  recentProjects.length === 0 &&
+                  tenantApplications.length === 0 &&
+                  !tenantApplicationsLoading &&
+                  tenantOptions.length === 0
+                }
+                disabledReason={t('welcome.noProjects')}
+                active={mode === 'open'}
+                onClick={() => setMode(mode === 'open' ? 'idle' : 'open')}
+              />
+              <ActionCard
+                icon={<GitBranch size={28} strokeWidth={1.5} />}
+                title={t('welcome.cloneRepository')}
+                active={false}
+                onClick={() => setMode('clone')}
+              />
+            </div>
+
+            {/* Inline: Open Project List */}
+            {mode === 'open' && (
+              <div
+                style={{
+                  width: '100%',
+                  maxWidth: 680,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                  marginTop: 8,
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                  }}
+                >
+                  <div
+                    style={{ fontSize: 13, fontWeight: 500, color: 'var(--color-text-secondary)' }}
+                  >
+                    {t('welcome.tenantApplications')}
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--color-text-muted)', display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
-                    <Clock size={10} />
-                    {timeAgo(p.lastOpenedAt, t)}
-                    {p.gitlabProjectId && <span style={{ marginLeft: 6, color: 'var(--color-primary)' }}>GitLab</span>}
-                    {!p.gitlabProjectId && p.applicationId && <span style={{ marginLeft: 6, color: 'var(--color-primary)' }}>后台应用</span>}
-                    <span
-                      style={{
-                        marginLeft: 6,
-                        padding: '1px 6px',
-                        borderRadius: 999,
-                        background: statusMeta.background,
-                        color: statusMeta.color,
-                        fontSize: 10,
-                        fontWeight: 600,
-                      }}
-                    >
-                      {statusMeta.label}
-                    </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    {canPageTenantApplications ? (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                        <button
+                          type="button"
+                          aria-label={t('welcome.previousPage')}
+                          disabled={tenantApplicationPageIndex === 0}
+                          onClick={() => setTenantApplicationPage((page) => Math.max(0, page - 1))}
+                          style={{
+                            width: 24,
+                            height: 24,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            borderRadius: 6,
+                            border: '1px solid var(--color-border-ide)',
+                            background: 'var(--color-bg-panel)',
+                            color: 'var(--color-text-secondary)',
+                            cursor: tenantApplicationPageIndex === 0 ? 'not-allowed' : 'pointer',
+                            opacity: tenantApplicationPageIndex === 0 ? 0.4 : 1,
+                          }}
+                        >
+                          <ArrowLeft size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={t('welcome.nextPage')}
+                          disabled={tenantApplicationPageIndex >= tenantApplicationPageCount - 1}
+                          onClick={() =>
+                            setTenantApplicationPage((page) =>
+                              Math.min(tenantApplicationPageCount - 1, page + 1),
+                            )
+                          }
+                          style={{
+                            width: 24,
+                            height: 24,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            borderRadius: 6,
+                            border: '1px solid var(--color-border-ide)',
+                            background: 'var(--color-bg-panel)',
+                            color: 'var(--color-text-secondary)',
+                            cursor:
+                              tenantApplicationPageIndex >= tenantApplicationPageCount - 1
+                                ? 'not-allowed'
+                                : 'pointer',
+                            opacity:
+                              tenantApplicationPageIndex >= tenantApplicationPageCount - 1
+                                ? 0.4
+                                : 1,
+                          }}
+                        >
+                          <ArrowRight size={13} />
+                        </button>
+                      </div>
+                    ) : null}
+                    {tenantOptions.length > 1 && onSelectTenant ? (
+                      <select
+                        value={selectedTopUnit ?? ''}
+                        onChange={(event) => void onSelectTenant(event.target.value)}
+                        style={{
+                          height: 30,
+                          minWidth: 180,
+                          borderRadius: 6,
+                          border: '1px solid var(--color-border-ide)',
+                          background: 'var(--color-bg-panel)',
+                          color: 'var(--color-text-primary)',
+                          fontSize: 12,
+                          outline: 'none',
+                        }}
+                      >
+                        {tenantOptions.map((tenant) => (
+                          <option key={tenant.topUnit} value={tenant.topUnit}>
+                            {tenant.tenantName ?? tenant.topUnit}
+                          </option>
+                        ))}
+                      </select>
+                    ) : null}
                   </div>
                 </div>
-                <ArrowRight size={14} style={{ color: 'var(--color-text-muted)', flexShrink: 0 }} />
-              </button>
-            );
-          })}
-        </div>
-      )}
-        </div>
+                {tenantApplicationsLoading ? (
+                  <div
+                    style={{ padding: '18px 16px', color: 'var(--color-text-muted)', fontSize: 13 }}
+                  >
+                    {t('welcome.tenantApplicationsLoading')}
+                  </div>
+                ) : tenantApplications.length > 0 ? (
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                      gap: 8,
+                    }}
+                  >
+                    {visibleTenantApplications.map((p) =>
+                      renderOpenProjectTile(p, { recent: false, compact: true }),
+                    )}
+                  </div>
+                ) : (
+                  <div
+                    style={{ padding: '18px 16px', color: 'var(--color-text-muted)', fontSize: 13 }}
+                  >
+                    {t('welcome.noTenantApplications')}
+                  </div>
+                )}
+
+                <div
+                  style={{
+                    fontSize: 13,
+                    fontWeight: 500,
+                    color: 'var(--color-text-secondary)',
+                    marginTop: 12,
+                  }}
+                >
+                  {t('welcome.recentProjects')}
+                </div>
+                {recentProjects.length > 0 ? (
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                      gap: 8,
+                    }}
+                  >
+                    {visibleRecentProjects.map((p) =>
+                      renderOpenProjectTile(p, { recent: true, compact: true }),
+                    )}
+                  </div>
+                ) : (
+                  <div
+                    style={{ padding: '18px 16px', color: 'var(--color-text-muted)', fontSize: 13 }}
+                  >
+                    {t('welcome.noRecentProjects')}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         )}
       </div>
     </div>

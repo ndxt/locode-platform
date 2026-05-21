@@ -16,8 +16,19 @@ export interface LocodeApplicationListItem extends LocodeApplicationDetail {
   creator?: string | undefined;
 }
 
+export interface LocodePersonalAppSet {
+  topUnit?: string | undefined;
+  raw: Record<string, unknown>;
+}
+
 export interface LocodeTenantInfo {
   topUnit?: string | undefined;
+  tenantName?: string | undefined;
+  raw: Record<string, unknown>;
+}
+
+export interface LocodeTenantOption {
+  topUnit: string;
   tenantName?: string | undefined;
   raw: Record<string, unknown>;
 }
@@ -116,6 +127,32 @@ function normalizeTenantInfo(payload: unknown): LocodeTenantInfo | undefined {
     ...(topUnit ? { topUnit } : {}),
     ...(tenantName ? { tenantName } : {}),
     raw: tenantPayload,
+  };
+}
+
+function normalizeTenantOption(payload: unknown): LocodeTenantOption | null {
+  if (!isRecord(payload)) {
+    return null;
+  }
+  const topUnit = firstString(payload, ['topUnit', 'unitCode']);
+  if (!topUnit) {
+    return null;
+  }
+  const tenantName = firstString(payload, ['tenantName', 'topUnitName', 'unitName', 'name']);
+  return {
+    topUnit,
+    ...(tenantName ? { tenantName } : {}),
+    raw: payload,
+  };
+}
+
+function normalizePersonalAppSet(payload: unknown): LocodePersonalAppSet {
+  const parsed = parseOptionalJsonObject(payload) ?? {};
+  const appSetPayload = isRecord(parsed.locode) ? parsed.locode : parsed;
+  const topUnit = firstString(appSetPayload, ['topUnit']);
+  return {
+    ...(topUnit ? { topUnit } : {}),
+    raw: appSetPayload,
   };
 }
 
@@ -315,6 +352,36 @@ export async function listLocodeApplications(
     .map((item) => normalizeApplicationListItem(item))
     .filter((item): item is LocodeApplicationListItem => Boolean(item));
   return hydrateApplicationListTenantNames(client, applications);
+}
+
+export async function getLocodePersonalAppSet(
+  client: LocodeApiClient,
+  applicationId = 'locode',
+): Promise<LocodePersonalAppSet> {
+  const payload = await client.request<unknown>(`/sys/person/appSet/${applicationId}`);
+  return normalizePersonalAppSet(payload);
+}
+
+export async function saveLocodePersonalAppSet(
+  client: LocodeApiClient,
+  input: { applicationId?: string | undefined; topUnit: string },
+): Promise<void> {
+  const applicationId = input.applicationId ?? 'locode';
+  await client.request(`/sys/person/appSet/${applicationId}`, {
+    method: 'POST',
+    body: {
+      topUnit: input.topUnit,
+    },
+  });
+}
+
+export async function listLocodeUserTenants(
+  client: LocodeApiClient,
+): Promise<LocodeTenantOption[]> {
+  const payload = await client.request<unknown>('/sys/user/listTenant');
+  return extractList<unknown>(payload)
+    .map((item) => normalizeTenantOption(item))
+    .filter((item): item is LocodeTenantOption => Boolean(item));
 }
 
 export async function listLocodeModules(

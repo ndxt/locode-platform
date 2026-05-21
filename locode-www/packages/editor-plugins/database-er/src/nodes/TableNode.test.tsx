@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { TableNode } from './TableNode';
@@ -71,7 +71,7 @@ describe('TableNode', () => {
   });
 
   it('keeps single-line rows when no field label is present', () => {
-    renderTableNode(
+    const { container } = renderTableNode(
       {
         id: 'table-2',
         selected: false,
@@ -96,6 +96,42 @@ describe('TableNode', () => {
     expect(screen.getByText('MEASURE').closest('.er-table-node__col-main')).not.toHaveClass(
       'er-table-node__col-main--stacked',
     );
+    expect(container.querySelectorAll('.er-table-node__row-handle')).toHaveLength(2);
+  });
+
+  it('does not emit column hover changes while interaction is locked', () => {
+    const onHoverColumn = vi.fn();
+    renderTableNode(
+      {
+        id: 'table-locked',
+        selected: false,
+        data: {
+          tableName: 'LOCKED_TABLE',
+          columns: [
+            {
+              name: 'LOCKED_FIELD',
+              type: 'VARCHAR(32)',
+              schemaStatus: 'synced',
+              displayStatus: 'synced',
+            },
+          ],
+          schemaStatus: 'synced',
+          displayStatus: 'synced',
+          statusOrigin: 'both',
+          isInteractionLocked: true,
+          onHoverColumn,
+        },
+      } as Parameters<typeof TableNode>[0],
+    );
+
+    const row = screen.getByTestId('column-title-table-locked-LOCKED_FIELD').closest(
+      '.er-table-node__row',
+    );
+    expect(row).not.toBeNull();
+    fireEvent.mouseEnter(row!);
+    fireEvent.mouseLeave(row!);
+
+    expect(onHoverColumn).not.toHaveBeenCalled();
   });
 
   it('uses the selected state class and does not render the legacy edit button', () => {

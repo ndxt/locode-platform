@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, Checkbox, Form, Input, Select, Spin, ConfigProvider, theme } from 'antd';
 
 export interface LocodeLdapDirectoryOption {
@@ -21,18 +21,59 @@ export interface LocodeLoginDialogProps {
   onRefreshCaptcha: () => Promise<string>;
   ldapDirectories?: LocodeLdapDirectoryOption[];
   ldapDirectoriesLoading?: boolean;
+  themeMode?: 'light' | 'dark';
 }
 
 type LoginTabKey = 'password' | 'ldap';
+
+const LOCODE_CACHE_KEY = 'locode2_store';
+const LOCODE_LOGIN_MODE_KEY = 'loginMode';
 
 const inputStyle: React.CSSProperties = {
   height: 42,
   borderRadius: 8,
   fontSize: 14,
-  background: 'var(--color-bg-panel)',
-  borderColor: 'var(--color-border-ide)',
-  color: 'var(--color-text-primary)',
+  background: 'var(--bg-panel)',
+  borderColor: 'var(--border-ide)',
+  color: 'var(--text-primary)',
 };
+
+function readLocodeLoginMode(): LoginTabKey {
+  if (typeof localStorage === 'undefined') {
+    return 'password';
+  }
+  try {
+    const cache = JSON.parse(localStorage.getItem(LOCODE_CACHE_KEY) || '{}') as Record<
+      string,
+      unknown
+    >;
+    return cache[LOCODE_LOGIN_MODE_KEY] === 'ldap' ? 'ldap' : 'password';
+  } catch {
+    return 'password';
+  }
+}
+
+function writeLocodeLoginMode(mode: LoginTabKey): void {
+  if (typeof localStorage === 'undefined') {
+    return;
+  }
+  try {
+    const cache = JSON.parse(localStorage.getItem(LOCODE_CACHE_KEY) || '{}') as Record<
+      string,
+      unknown
+    >;
+    localStorage.setItem(
+      LOCODE_CACHE_KEY,
+      JSON.stringify({ ...cache, [LOCODE_LOGIN_MODE_KEY]: mode }),
+    );
+  } catch {
+    try {
+      localStorage.setItem(LOCODE_CACHE_KEY, JSON.stringify({ [LOCODE_LOGIN_MODE_KEY]: mode }));
+    } catch {
+      // Ignore storage failures so login remains usable when browser storage is unavailable.
+    }
+  }
+}
 
 export function LocodeLoginDialog({
   open,
@@ -41,35 +82,49 @@ export function LocodeLoginDialog({
   onRefreshCaptcha,
   ldapDirectories = [],
   ldapDirectoriesLoading = false,
+  themeMode = 'light',
 }: LocodeLoginDialogProps) {
-  const [activeTab, setActiveTab] = useState<LoginTabKey>('password');
+  const [activeTab, setActiveTab] = useState<LoginTabKey>(() => readLocodeLoginMode());
   const [passwordForm] = Form.useForm();
   const [ldapForm] = Form.useForm();
   const [captchaUrl, setCaptchaUrl] = useState<string>();
   const [captchaLoading, setCaptchaLoading] = useState(false);
   const [submitError, setSubmitError] = useState<string>();
+  const captchaInitializedRef = useRef(false);
 
-  const refreshCaptcha = useMemo(() => async () => {
-    setCaptchaLoading(true);
-    try {
-      const url = await onRefreshCaptcha();
-      setCaptchaUrl((previous) => {
-        if (previous?.startsWith('blob:')) {
-          URL.revokeObjectURL(previous);
-        }
-        return url;
-      });
-    } finally {
-      setCaptchaLoading(false);
-    }
-  }, [onRefreshCaptcha]);
+  const refreshCaptcha = useMemo(
+    () => async () => {
+      setCaptchaLoading(true);
+      try {
+        const url = await onRefreshCaptcha();
+        setCaptchaUrl((previous) => {
+          if (previous?.startsWith('blob:')) {
+            URL.revokeObjectURL(previous);
+          }
+          return url;
+        });
+      } finally {
+        setCaptchaLoading(false);
+      }
+    },
+    [onRefreshCaptcha],
+  );
 
   useEffect(() => {
     if (!open) {
+      captchaInitializedRef.current = false;
       return;
     }
+    if (captchaInitializedRef.current) {
+      return;
+    }
+    captchaInitializedRef.current = true;
     void refreshCaptcha();
-  }, [activeTab, open, refreshCaptcha]);
+  }, [open, refreshCaptcha]);
+
+  useEffect(() => {
+    writeLocodeLoginMode(activeTab);
+  }, [activeTab]);
 
   useEffect(() => {
     if (activeTab !== 'ldap') {
@@ -114,9 +169,19 @@ export function LocodeLoginDialog({
   };
 
   const passwordPanel = (
-    <Form key="passwordForm" form={passwordForm} layout="vertical" requiredMark={false}>
+    <Form
+      key="passwordForm"
+      form={passwordForm}
+      layout="vertical"
+      requiredMark={false}
+      onFinish={() => void handleSubmit('password')}
+    >
       <Form.Item
-        label={<span style={{ color: 'var(--color-text-secondary)', fontWeight: 500, fontSize: 13 }}>登录名</span>}
+        label={
+          <span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: 13 }}>
+            登录名
+          </span>
+        }
         name="username"
         rules={[{ required: true, message: '请输入登录名' }]}
       >
@@ -124,24 +189,32 @@ export function LocodeLoginDialog({
       </Form.Item>
 
       <Form.Item
-        label={<span style={{ color: 'var(--color-text-secondary)', fontWeight: 500, fontSize: 13 }}>密码</span>}
+        label={
+          <span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: 13 }}>
+            密码
+          </span>
+        }
         name="password"
         rules={[{ required: true, message: '请输入密码' }]}
       >
-        <Input.Password placeholder="请输入密码" autoComplete="current-password" style={inputStyle} />
+        <Input.Password
+          placeholder="请输入密码"
+          autoComplete="current-password"
+          style={inputStyle}
+        />
       </Form.Item>
 
       <Form.Item
-        label={<span style={{ color: 'var(--color-text-secondary)', fontWeight: 500, fontSize: 13 }}>验证码</span>}
+        label={
+          <span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: 13 }}>
+            验证码
+          </span>
+        }
         name="checkCode"
         rules={[{ required: true, message: '请输入验证码' }]}
       >
         <div style={{ display: 'flex', gap: 8, alignItems: 'stretch' }}>
-          <Input
-            placeholder="请输入验证码"
-            autoComplete="off"
-            style={{ ...inputStyle, flex: 1 }}
-          />
+          <Input placeholder="请输入验证码" autoComplete="off" style={{ ...inputStyle, flex: 1 }} />
           <button
             type="button"
             onClick={() => void refreshCaptcha()}
@@ -149,8 +222,8 @@ export function LocodeLoginDialog({
               width: 120,
               height: 42,
               borderRadius: 8,
-              border: '1px solid var(--color-border-ide)',
-              background: 'var(--color-bg-activity-bar)',
+              border: '1px solid var(--border-ide)',
+              background: 'var(--bg-activity-bar)',
               overflow: 'hidden',
               cursor: 'pointer',
               padding: 0,
@@ -158,7 +231,14 @@ export function LocodeLoginDialog({
             }}
           >
             {captchaLoading ? (
-              <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <div
+                style={{
+                  height: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
                 <Spin size="small" />
               </div>
             ) : captchaUrl ? (
@@ -168,7 +248,17 @@ export function LocodeLoginDialog({
                 style={{ width: '100%', height: '100%', objectFit: 'cover' }}
               />
             ) : (
-              <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-primary)', fontSize: 12, fontWeight: 600 }}>
+              <div
+                style={{
+                  height: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: 'var(--primary)',
+                  fontSize: 12,
+                  fontWeight: 600,
+                }}
+              >
                 点击刷新
               </div>
             )}
@@ -177,15 +267,15 @@ export function LocodeLoginDialog({
       </Form.Item>
 
       <Form.Item name="autoLogin" valuePropName="checked" initialValue style={{ marginBottom: 20 }}>
-        <Checkbox style={{ color: 'var(--color-text-secondary)', fontSize: 13 }}>记住我</Checkbox>
+        <Checkbox style={{ color: 'var(--text-secondary)', fontSize: 13 }}>记住我</Checkbox>
       </Form.Item>
 
       <Button
+        htmlType="submit"
         type="primary"
         block
         size="large"
         loading={loading}
-        onClick={() => void handleSubmit('password')}
         style={{ height: 42, borderRadius: 8, fontWeight: 600, fontSize: 14 }}
       >
         登录
@@ -199,12 +289,17 @@ export function LocodeLoginDialog({
       form={ldapForm}
       layout="vertical"
       requiredMark={false}
+      onFinish={() => void handleSubmit('ldap')}
       initialValues={{
         directoryId: ldapDirectories[0]?.directoryId,
       }}
     >
       <Form.Item
-        label={<span style={{ color: 'var(--color-text-secondary)', fontWeight: 500, fontSize: 13 }}>企业目录</span>}
+        label={
+          <span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: 13 }}>
+            企业目录
+          </span>
+        }
         name="directoryId"
         rules={[{ required: true, message: '请选择企业目录' }]}
       >
@@ -222,7 +317,11 @@ export function LocodeLoginDialog({
       </Form.Item>
 
       <Form.Item
-        label={<span style={{ color: 'var(--color-text-secondary)', fontWeight: 500, fontSize: 13 }}>登录名</span>}
+        label={
+          <span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: 13 }}>
+            登录名
+          </span>
+        }
         name="username"
         rules={[{ required: true, message: '请输入登录名' }]}
       >
@@ -230,24 +329,32 @@ export function LocodeLoginDialog({
       </Form.Item>
 
       <Form.Item
-        label={<span style={{ color: 'var(--color-text-secondary)', fontWeight: 500, fontSize: 13 }}>密码</span>}
+        label={
+          <span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: 13 }}>
+            密码
+          </span>
+        }
         name="password"
         rules={[{ required: true, message: '请输入密码' }]}
       >
-        <Input.Password placeholder="请输入密码" autoComplete="current-password" style={inputStyle} />
+        <Input.Password
+          placeholder="请输入密码"
+          autoComplete="current-password"
+          style={inputStyle}
+        />
       </Form.Item>
 
       <Form.Item
-        label={<span style={{ color: 'var(--color-text-secondary)', fontWeight: 500, fontSize: 13 }}>验证码</span>}
+        label={
+          <span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: 13 }}>
+            验证码
+          </span>
+        }
         name="checkCode"
         rules={[{ required: true, message: '请输入验证码' }]}
       >
         <div style={{ display: 'flex', gap: 8, alignItems: 'stretch' }}>
-          <Input
-            placeholder="请输入验证码"
-            autoComplete="off"
-            style={{ ...inputStyle, flex: 1 }}
-          />
+          <Input placeholder="请输入验证码" autoComplete="off" style={{ ...inputStyle, flex: 1 }} />
           <button
             type="button"
             onClick={() => void refreshCaptcha()}
@@ -255,8 +362,8 @@ export function LocodeLoginDialog({
               width: 120,
               height: 42,
               borderRadius: 8,
-              border: '1px solid var(--color-border-ide)',
-              background: 'var(--color-bg-activity-bar)',
+              border: '1px solid var(--border-ide)',
+              background: 'var(--bg-activity-bar)',
               overflow: 'hidden',
               cursor: 'pointer',
               padding: 0,
@@ -264,7 +371,14 @@ export function LocodeLoginDialog({
             }}
           >
             {captchaLoading ? (
-              <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <div
+                style={{
+                  height: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
                 <Spin size="small" />
               </div>
             ) : captchaUrl ? (
@@ -274,7 +388,17 @@ export function LocodeLoginDialog({
                 style={{ width: '100%', height: '100%', objectFit: 'cover' }}
               />
             ) : (
-              <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-primary)', fontSize: 12, fontWeight: 600 }}>
+              <div
+                style={{
+                  height: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: 'var(--primary)',
+                  fontSize: 12,
+                  fontWeight: 600,
+                }}
+              >
                 点击刷新
               </div>
             )}
@@ -283,15 +407,15 @@ export function LocodeLoginDialog({
       </Form.Item>
 
       <Form.Item name="autoLogin" valuePropName="checked" initialValue style={{ marginBottom: 20 }}>
-        <Checkbox style={{ color: 'var(--color-text-secondary)', fontSize: 13 }}>记住我</Checkbox>
+        <Checkbox style={{ color: 'var(--text-secondary)', fontSize: 13 }}>记住我</Checkbox>
       </Form.Item>
 
       <Button
+        htmlType="submit"
         type="primary"
         block
         size="large"
         loading={loading}
-        onClick={() => void handleSubmit('ldap')}
         style={{ height: 42, borderRadius: 8, fontWeight: 600, fontSize: 14 }}
       >
         登录
@@ -299,19 +423,46 @@ export function LocodeLoginDialog({
     </Form>
   );
 
+  const antdThemeAlgorithm = themeMode === 'dark' ? theme.darkAlgorithm : theme.defaultAlgorithm;
+  const shellStyle: React.CSSProperties =
+    themeMode === 'dark'
+      ? {
+          background: 'rgba(8, 12, 22, 0.72)',
+          backdropFilter: 'blur(18px) saturate(140%)',
+          WebkitBackdropFilter: 'blur(18px) saturate(140%)',
+          border: '1px solid rgba(148, 163, 184, 0.22)',
+          boxShadow: '0 24px 72px rgba(0, 0, 0, 0.36)',
+        }
+      : {
+          background: 'rgba(255, 255, 255, 0.78)',
+          backdropFilter: 'blur(18px) saturate(132%)',
+          WebkitBackdropFilter: 'blur(18px) saturate(132%)',
+          border: '1px solid rgba(203, 213, 225, 0.62)',
+          boxShadow: '0 22px 64px rgba(71, 85, 105, 0.2)',
+        };
+  const headerStyle: React.CSSProperties =
+    themeMode === 'dark'
+      ? {
+          borderBottom: '1px solid rgba(148, 163, 184, 0.16)',
+          background: 'rgba(8, 12, 22, 0.54)',
+        }
+      : {
+          borderBottom: '1px solid rgba(203, 213, 225, 0.56)',
+          background: 'rgba(255, 255, 255, 0.44)',
+        };
+
   return (
-    <ConfigProvider theme={{ algorithm: theme.darkAlgorithm }}>
+    <ConfigProvider theme={{ algorithm: antdThemeAlgorithm }}>
       <div
+        className={`theme-${themeMode}`}
         style={{
           display: 'flex',
           flexDirection: 'column',
           width: '100%',
           overflow: 'hidden',
-          background: 'var(--color-bg-editor)',
-          color: 'var(--color-text-primary)',
+          color: 'var(--text-primary)',
           borderRadius: 12,
-          boxShadow: '0 12px 40px rgba(0,0,0,0.5)',
-          border: '1px solid var(--color-border-ide)',
+          ...shellStyle,
         }}
       >
         <style>{`
@@ -319,8 +470,8 @@ export function LocodeLoginDialog({
           input:-webkit-autofill:hover, 
           input:-webkit-autofill:focus, 
           input:-webkit-autofill:active {
-            -webkit-box-shadow: 0 0 0 30px var(--color-bg-panel) inset !important;
-            -webkit-text-fill-color: var(--color-text-primary) !important;
+            -webkit-box-shadow: 0 0 0 30px var(--bg-panel) inset !important;
+            -webkit-text-fill-color: var(--text-primary) !important;
             transition: background-color 5000s ease-in-out 0s;
           }
         `}</style>
@@ -330,8 +481,7 @@ export function LocodeLoginDialog({
             alignItems: 'center',
             justifyContent: 'space-between',
             padding: '12px 16px',
-            borderBottom: '1px solid var(--color-border-ide)',
-            background: 'var(--color-bg-panel)',
+            ...headerStyle,
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -339,7 +489,15 @@ export function LocodeLoginDialog({
             <span style={{ width: 12, height: 12, borderRadius: '50%', background: '#ffbd2e' }} />
             <span style={{ width: 12, height: 12, borderRadius: '50%', background: '#27c93f' }} />
           </div>
-          <div style={{ flex: 1, textAlign: 'center', fontSize: 13, color: 'var(--color-text-secondary)', fontWeight: 600 }}>
+          <div
+            style={{
+              flex: 1,
+              textAlign: 'center',
+              fontSize: 13,
+              color: 'var(--text-secondary)',
+              fontWeight: 600,
+            }}
+          >
             乐扣登录
           </div>
           <div style={{ width: 48 }} />
@@ -351,62 +509,68 @@ export function LocodeLoginDialog({
           }}
         >
           <div className="p-8 pb-4">
-          {submitError ? (
-            <Alert
-              style={{ marginBottom: 20, borderRadius: 8 }}
-              type="error"
-              showIcon
-              message={submitError}
-            />
-          ) : null}
+            {submitError ? (
+              <Alert
+                style={{ marginBottom: 20, borderRadius: 8 }}
+                type="error"
+                showIcon
+                title={submitError}
+              />
+            ) : null}
 
-          <div style={{ display: 'flex', borderBottom: '1px solid var(--color-border-ide)', marginBottom: 20 }}>
-            <button
-              type="button"
-              onClick={() => setActiveTab('password')}
+            <div
               style={{
-                flex: 1,
-                height: 40,
-                background: 'transparent',
-                border: 'none',
-                borderBottom: activeTab === 'password' ? '2px solid var(--color-primary)' : '2px solid transparent',
-                color: activeTab === 'password' ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-                fontWeight: 600,
-                fontSize: 15,
-                cursor: 'pointer',
-                transition: 'all 0.2s',
-                margin: 0,
-                padding: 0,
+                display: 'flex',
+                borderBottom: '1px solid var(--border-ide)',
+                marginBottom: 20,
               }}
             >
-              个人登录
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('ldap')}
-              style={{
-                flex: 1,
-                height: 40,
-                background: 'transparent',
-                border: 'none',
-                borderBottom: activeTab === 'ldap' ? '2px solid var(--color-primary)' : '2px solid transparent',
-                color: activeTab === 'ldap' ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-                fontWeight: 600,
-                fontSize: 15,
-                cursor: 'pointer',
-                transition: 'all 0.2s',
-                margin: 0,
-                padding: 0,
-              }}
-            >
-              企业登录
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('password')}
+                style={{
+                  flex: 1,
+                  height: 40,
+                  background: 'transparent',
+                  border: 'none',
+                  borderBottom:
+                    activeTab === 'password' ? '2px solid var(--primary)' : '2px solid transparent',
+                  color: activeTab === 'password' ? 'var(--primary)' : 'var(--text-secondary)',
+                  fontWeight: 600,
+                  fontSize: 15,
+                  cursor: 'pointer',
+                  transition: 'all 0.2s',
+                  margin: 0,
+                  padding: 0,
+                }}
+              >
+                个人登录
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('ldap')}
+                style={{
+                  flex: 1,
+                  height: 40,
+                  background: 'transparent',
+                  border: 'none',
+                  borderBottom:
+                    activeTab === 'ldap' ? '2px solid var(--primary)' : '2px solid transparent',
+                  color: activeTab === 'ldap' ? 'var(--primary)' : 'var(--text-secondary)',
+                  fontWeight: 600,
+                  fontSize: 15,
+                  cursor: 'pointer',
+                  transition: 'all 0.2s',
+                  margin: 0,
+                  padding: 0,
+                }}
+              >
+                企业登录
+              </button>
+            </div>
 
-          <div>
-            {activeTab === 'password' ? passwordPanel : ldapPanel}
+            <div>{activeTab === 'password' ? passwordPanel : ldapPanel}</div>
           </div>
-        </div>
         </div>
       </div>
     </ConfigProvider>
