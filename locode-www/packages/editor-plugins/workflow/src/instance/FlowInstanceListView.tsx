@@ -644,6 +644,16 @@ export function FlowInstanceListView({ pluginContext, tab }: FlowInstanceListVie
     { value: 'F', label: '强制结束', color: 'red' },
   ];
 
+  const TIMER_STATUS_MAP: Record<string, string> = {
+    F: '不计时',
+    T: '计时中',
+    P: '计时暂停',
+    W: '已预警',
+    E: '已逾期处理',
+    N: '未开始',
+    S: '同步节点',
+  };
+
   const stateMap = useMemo(() => getInstanceStateMap(FLOW_INSTANCE_STATES), []);
   const stateOptions = useMemo(() => getInstanceStateOptions(FLOW_INSTANCE_STATES), []);
   const commandAccess = useMemo(
@@ -854,7 +864,7 @@ export function FlowInstanceListView({ pluginContext, tab }: FlowInstanceListVie
       },
       { title: '发起人', dataIndex: 'userCode', align: 'center' },
       { title: '机构', dataIndex: 'unitCode', align: 'center' },
-      { title: '计时状态', dataIndex: 'timerStatus', align: 'center' },
+      { title: '计时状态', dataIndex: 'timerStatus', align: 'center', render: (value: unknown) => TIMER_STATUS_MAP[getString(value)] ?? getString(value) ?? '-' },
       { title: '预警时间', dataIndex: 'warningTime', align: 'center' },
       { title: '暂停时间', dataIndex: 'pauseTime', align: 'center' },
       { title: '最后期限', dataIndex: 'deadlineTime', align: 'center' },

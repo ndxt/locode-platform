@@ -1545,8 +1545,6 @@
   border: none;
   border-radius: 4px;
   background: transparent;
-  color: var(--color-text-secondary, var(--text-secondary, #64748b));
-  cursor: pointer;
   padding: 0;
   transition:
     background 0.15s,

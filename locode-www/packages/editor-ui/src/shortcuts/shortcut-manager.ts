@@ -34,7 +34,8 @@ interface ParsedKeybinding {
   key?: string;
 }
 
-function normalizeKeyToken(token: string): string {
+function normalizeKeyToken(token: string | undefined): string {
+  if (!token) return '';
   if (token.length === 1) {
     return token.toUpperCase();
   }
@@ -232,7 +233,7 @@ export function findMatchingShortcut(
 ): PluginShortcutContribution | undefined {
   return shortcuts
     .map((shortcut, index) => ({ shortcut, index }))
-    .filter(({ shortcut }) => matchesKeybinding(shortcut.keybinding, event))
+    .filter(({ shortcut }) => shortcut.keybinding && matchesKeybinding(shortcut.keybinding, event))
     .filter(({ shortcut }) => evaluateShortcutWhen(shortcut.when, context))
     .sort((left, right) => {
       const priorityGap = (right.shortcut.priority ?? 0) - (left.shortcut.priority ?? 0);

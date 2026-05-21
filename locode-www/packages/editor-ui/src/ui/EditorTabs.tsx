@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { isFileTabState, type FileType, type TabState } from '@shenbi/editor-core';
 import type { ActivityBarItemIconProps } from '@shenbi/editor-plugin-api';
+import { FloatingTooltip } from './FloatingTooltip';
 import { useTranslation } from '@shenbi/i18n';
 
 function getFileTabIcon(fileType?: FileType) {
@@ -108,91 +109,92 @@ function TabItem({
   onDragEnd?: (e: React.DragEvent) => void;
   t: (key: string) => string;
 }) {
+  const tooltipLabel =
+    isSaving
+      ? `${label} - ${t('editorTabs.saving')}`
+      : isDirty
+        ? `${label} - ${t('editorTabs.unsaved')}`
+        : isPreview
+          ? `${label} - ${t('editorTabs.previewTooltip')}`
+          : label;
+
   return (
-    <div
-      className={`
-        group relative h-full px-3 flex items-center gap-2 flex-shrink-0 cursor-pointer min-w-[120px] max-w-[200px] transition-colors border-r border-border-ide
-        ${active ? 'bg-bg-editor text-text-primary' : 'bg-bg-panel text-text-secondary hover:bg-hover-bg hover:text-text-primary'}
-        ${dragging ? 'opacity-50' : ''}
-      `}
-      title={
-        isSaving
-          ? `${label} - ${t('editorTabs.saving')}`
-          : isDirty
-            ? `${label} - ${t('editorTabs.unsaved')}`
-            : isPreview
-              ? `${label} - ${t('editorTabs.previewTooltip')}`
-              : label
-      }
-      onClick={onClick}
-      onDoubleClick={onDoubleClick}
-      onAuxClick={onAuxClick}
-      onContextMenu={onContextMenu}
-      draggable={draggable}
-      onDragStart={onDragStart}
-      onDragOver={onDragOver}
-      onDrop={onDrop}
-      onDragEnd={onDragEnd}
-    >
-      {/* Drop indicator lines */}
-      {dropSide === 'left' && <div className="absolute left-0 top-1 bottom-1 w-[2px] bg-primary z-10" />}
-      {dropSide === 'right' && <div className="absolute right-0 top-1 bottom-1 w-[2px] bg-primary z-10" />}
-      <Icon size={14} className={active ? 'text-primary' : 'text-text-secondary'} />
-      <span className={`text-[12px] truncate flex-1 ${isDirty || isPreview ? 'italic' : ''}`}>{label}</span>
-      {problemCount > 0 ? (
-        <span
-          className="inline-flex h-[16px] min-w-[16px] items-center justify-center rounded-full bg-red-500/20 px-1 text-[10px] text-red-500 border border-red-500/40 shrink-0"
-          title={`${problemCount} problems`}
+    <FloatingTooltip label={tooltipLabel}>
+      {(triggerProps) => (
+        <div
+          {...triggerProps}
+          className={`
+            group relative h-full px-3 flex items-center gap-2 flex-shrink-0 cursor-pointer min-w-[120px] max-w-[200px] transition-colors border-r border-border-ide
+            ${active ? 'bg-bg-editor text-text-primary' : 'bg-bg-panel text-text-secondary hover:bg-hover-bg hover:text-text-primary'}
+            ${dragging ? 'opacity-50' : ''}
+          `}
+          onClick={onClick}
+          onDoubleClick={onDoubleClick}
+          onAuxClick={onAuxClick}
+          onContextMenu={onContextMenu}
+          draggable={draggable}
+          onDragStart={onDragStart}
+          onDragOver={onDragOver}
+          onDrop={onDrop}
+          onDragEnd={onDragEnd}
         >
-          {problemCount > 99 ? '99+' : problemCount}
-        </span>
-      ) : null}
-      {onClose ? (
-        <div className="w-[18px] h-[18px] flex items-center justify-center shrink-0">
-          {isSaving ? (
-            <span data-testid="editor-tab-saving-indicator" title={t('editorTabs.saving')}>
+          {/* Drop indicator lines */}
+          {dropSide === 'left' && <div className="absolute left-0 top-1 bottom-1 w-[2px] bg-primary z-10" />}
+          {dropSide === 'right' && <div className="absolute right-0 top-1 bottom-1 w-[2px] bg-primary z-10" />}
+          <Icon size={14} className={active ? 'text-primary' : 'text-text-secondary'} />
+          <span className={`text-[12px] truncate flex-1 ${isDirty || isPreview ? 'italic' : ''}`}>{label}</span>
+          {problemCount > 0 ? (
+            <span
+              className="inline-flex h-[16px] min-w-[16px] items-center justify-center rounded-full bg-red-500/20 px-1 text-[10px] text-red-500 border border-red-500/40 shrink-0"
+            >
+              {problemCount > 99 ? '99+' : problemCount}
+            </span>
+          ) : null}
+          {onClose ? (
+            <div className="w-[18px] h-[18px] flex items-center justify-center shrink-0">
+              {isSaving ? (
+                <span data-testid="editor-tab-saving-indicator">
+                  <Loader2 size={12} className="animate-spin text-primary" />
+                </span>
+              ) : isDirty ? (
+                <span
+                  className="w-2 h-2 rounded-full bg-text-secondary group-hover:hidden"
+                />
+              ) : null}
+              <div
+                className={`p-0.5 rounded-sm hover:bg-bg-activity-bar ${
+                  isSaving
+                    ? 'hidden'
+                    : isDirty
+                      ? 'hidden group-hover:block'
+                      : active
+                        ? 'opacity-100'
+                        : 'opacity-0 group-hover:opacity-100'
+                }`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onClose();
+                }}
+              >
+                <X size={12} />
+              </div>
+            </div>
+          ) : isSaving ? (
+            <span
+              className="shrink-0"
+              data-testid="editor-tab-saving-indicator"
+            >
               <Loader2 size={12} className="animate-spin text-primary" />
             </span>
           ) : isDirty ? (
             <span
-              className="w-2 h-2 rounded-full bg-text-secondary group-hover:hidden"
-              title={t('editorTabs.unsavedTooltip')}
+              className="w-2 h-2 rounded-full bg-text-secondary shrink-0"
             />
           ) : null}
-          <div
-            className={`p-0.5 rounded-sm hover:bg-bg-activity-bar ${
-              isSaving
-                ? 'hidden'
-                : isDirty
-                  ? 'hidden group-hover:block'
-                  : active
-                    ? 'opacity-100'
-                    : 'opacity-0 group-hover:opacity-100'
-            }`}
-            onClick={(e) => {
-              e.stopPropagation();
-              onClose();
-            }}
-          >
-            <X size={12} />
-          </div>
+          {active && <div className="absolute top-0 left-0 right-0 h-[2px] bg-primary" />}
         </div>
-      ) : isSaving ? (
-        <span
-          className="shrink-0"
-          data-testid="editor-tab-saving-indicator"
-          title={t('editorTabs.saving')}
-        >
-          <Loader2 size={12} className="animate-spin text-primary" />
-        </span>
-      ) : isDirty ? (
-        <span
-          className="w-2 h-2 rounded-full bg-text-secondary shrink-0"
-          title={t('editorTabs.unsavedTooltip')}
-        />
-      ) : null}
-      {active && <div className="absolute top-0 left-0 right-0 h-[2px] bg-primary" />}
-    </div>
+      )}
+    </FloatingTooltip>
   );
 }
 

@@ -236,10 +236,10 @@ export function validateFlowDocumentAttrs(attrs: Record<string, unknown>): FlowV
   const expireOpt = normalizeText(attrs.expireOpt);
   if (expireOpt && expireOpt !== 'O') {
     if (isBlank(attrs.warningParam)) {
-      issues.push({ field: 'warningParam', message: '请输入提前预警时间' });
+      issues.push({ field: 'warningParam', message: '请输入流程配置的提前预警时间' });
     }
     if (expireOpt === 'A' && isBlank(attrs.expireCallApi)) {
-      issues.push({ field: 'expireCallApi', message: '请选择接口API' });
+      issues.push({ field: 'expireCallApi', message: '请选择流程配置的接口API' });
     }
   }
   return issues;
@@ -249,16 +249,17 @@ export function validateEdgeDeadlineProperties(properties: Record<string, unknow
   const issues: FlowValidationIssue[] = [];
   const limitType = normalizeText(properties.limitType);
   const shouldShowTimeLimit = !limitType || (limitType !== 'N' && limitType !== 'I');
+  const edgeName = `连线（${properties.transName}）的`
   if (shouldShowTimeLimit && isBlank(properties.timeLimit)) {
-    issues.push({ field: 'timeLimit', message: '请输入期限设置' });
+    issues.push({ field: 'timeLimit', message: `请输入${edgeName}期限设置` });
   }
   const expireOpt = normalizeText(properties.expireOpt);
   if (expireOpt && expireOpt !== 'O') {
     if (isBlank(properties.warningParam)) {
-      issues.push({ field: 'warningParam', message: '请输入提前预警时间' });
+      issues.push({ field: 'warningParam', message: `请输入${edgeName}提前预警时间` });
     }
     if (expireOpt === 'A' && isBlank(properties.expireCallApi)) {
-      issues.push({ field: 'expireCallApi', message: '请选择接口API' });
+      issues.push({ field: 'expireCallApi', message: `请选择${edgeName}接口API` });
     }
   }
   return issues;

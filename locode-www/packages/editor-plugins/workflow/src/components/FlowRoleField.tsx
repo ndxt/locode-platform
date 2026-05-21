@@ -86,7 +86,7 @@ function buildFlowRoleOptions(
 function buildRoleTypeOptions(options: FlowRoleOption[] | undefined, currentValue: unknown) {
   const normalizedOptions = Array.isArray(options) ? options.filter((option) => option.value) : [];
   const current = typeof currentValue === 'string' ? currentValue.trim() : '';
-  const merged = new Map<string, FlowRoleOption>([['NO', { value: 'NO', label: '不设置' }]]);
+  const merged = new Map<string, FlowRoleOption>([]);
   for (const option of normalizedOptions) {
     if (option.value !== 'NO') {
       merged.set(option.value, option);

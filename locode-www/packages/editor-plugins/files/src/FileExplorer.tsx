@@ -24,6 +24,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import type { FSTreeNode, FileType } from '@shenbi/editor-core';
+import { FloatingTooltip, TooltipButton } from '@shenbi/editor-ui';
 import { useTranslation } from '@shenbi/i18n';
 import './i18n';
 
@@ -867,25 +868,29 @@ function TreeNodeItem({
         {/* Hover action buttons */}
         {!isRenaming && isDir && rowHover && (
           <span className="ml-auto flex items-center gap-0.5 px-1">
-            <span
-              style={{
-                display: 'flex',
-                height: 18,
-                width: 18,
-                alignItems: 'center',
-                justifyContent: 'center',
-                borderRadius: 4,
-                cursor: 'pointer',
-                color: 'var(--text-secondary)',
-              }}
-              title="新建文件"
-              onClick={(e) => {
-                e.stopPropagation();
-                onContextMenu(e as unknown as React.MouseEvent, node);
-              }}
-            >
-              <FolderPlus size={13} />
-            </span>
+            <FloatingTooltip label="新建文件">
+              {(triggerProps) => (
+                <span
+                  {...triggerProps}
+                  style={{
+                    display: 'flex',
+                    height: 18,
+                    width: 18,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: 4,
+                    cursor: 'pointer',
+                    color: 'var(--text-secondary)',
+                  }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onContextMenu(e as unknown as React.MouseEvent, node);
+                  }}
+                >
+                  <FolderPlus size={13} />
+                </span>
+              )}
+            </FloatingTooltip>
           </span>
         )}
       </div>
@@ -966,40 +971,22 @@ function ToolbarBtn({
 }) {
   const [hover, setHover] = useState(false);
   return (
-    <button
-      type="button"
-      title={title}
+    <TooltipButton
+      label={title}
       onClick={onClick}
       disabled={disabled}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
-      style={{
-        display: 'flex',
-        height: 22,
-        width: 22,
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderRadius: 4,
-        border: 'none',
-        cursor: disabled ? 'not-allowed' : 'pointer',
-        color:
-          isActive && !disabled
-            ? 'var(--color-primary)'
-            : hover && !disabled
-              ? 'var(--color-text-primary)'
-              : 'var(--color-text-secondary)',
-        background:
-          isActive && !disabled
-            ? 'var(--color-hover-bg)'
-            : hover && !disabled
-              ? 'var(--color-hover-bg)'
-              : 'transparent',
-        opacity: disabled ? 0.3 : 1,
-        transition: 'background 0.15s, color 0.15s',
-      }}
+      className={`
+        flex h-[22px] w-[22px] items-center justify-center rounded border-0 transition-all
+        ${isActive && !disabled ? 'bg-[var(--color-hover-bg)] text-[var(--color-primary)]' : ''}
+        ${!isActive && hover && !disabled ? 'bg-[var(--color-hover-bg)] text-[var(--color-text-primary)]' : ''}
+        ${!hover && !isActive && !disabled ? 'text-[var(--color-text-secondary)]' : ''}
+        ${disabled ? 'opacity-30' : ''}
+      `}
     >
       <Icon size={15} />
-    </button>
+    </TooltipButton>
   );
 }
 

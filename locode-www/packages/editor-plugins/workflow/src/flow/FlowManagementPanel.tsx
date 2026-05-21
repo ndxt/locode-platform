@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { buildFSTree, type FSNodeMetadata, type FSTreeNode } from '@shenbi/editor-core';
-import { FloatingTooltip } from '@shenbi/editor-ui';
+import { FloatingTooltip, TooltipButton } from '@shenbi/editor-ui';
 import {
   getPluginCommandAccess,
   getPluginFeedbackAccess,
@@ -1196,17 +1196,14 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
   return (
     <div className="workflow-panel" onContextMenu={(event) => handleBlankContextMenu(event)}>
       <div className="workflow-panel__toolbar">
-        <button type="button" title="新建流程" onClick={() => startCreating(null, 'flow')}>
+        <TooltipButton label="新建流程" onClick={() => startCreating(null, 'flow')}>
           <FilePlus size={15} />
-        </button>
-        <button type="button" title="新建文件夹" onClick={() => startCreating(null, 'folder')}>
+        </TooltipButton>
+        <TooltipButton label="新建文件夹" onClick={() => startCreating(null, 'folder')}>
           <FolderPlus size={15} />
-        </button>
+        </TooltipButton>
         <span className="workflow-panel__toolbar-separator" aria-hidden="true" />
-        <button
-          type="button"
-          title="排序设置"
-          onClick={(event) => {
+        <TooltipButton label="排序设置" onClick={(event) => {
             const rect = event.currentTarget.getBoundingClientRect();
             setSortDropdown((current) =>
               current ? null : { top: rect.bottom + 4, left: rect.left },
@@ -1214,10 +1211,9 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
           }}
         >
           <Filter size={15} />
-        </button>
-        <button
-          type="button"
-          title={
+        </TooltipButton>
+        <TooltipButton
+          label={
             sortOrder === 'asc'
               ? '当前：升序排列（点击切换为降序）'
               : '当前：降序排列（点击切换为升序）'
@@ -1225,14 +1221,14 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
           onClick={() => setSortOrder((current) => (current === 'asc' ? 'desc' : 'asc'))}
         >
           {sortOrder === 'asc' ? <ArrowUp size={15} /> : <ArrowDown size={15} />}
-        </button>
+        </TooltipButton>
         <span className="workflow-panel__toolbar-separator" aria-hidden="true" />
-        <button type="button" title="刷新" onClick={refreshFlowTree}>
+        <TooltipButton label="刷新" onClick={refreshFlowTree}>
           <RefreshCw size={15} />
-        </button>
-        <button type="button" title="全部折叠" onClick={collapseAll}>
+        </TooltipButton>
+        <TooltipButton label="全部折叠" onClick={collapseAll}>
           <ChevronsDownUp size={15} />
-        </button>
+        </TooltipButton>
       </div>
       {showInitialLoadingBlank ? (
         <div className="workflow-panel__empty" aria-busy={isLoading} />
