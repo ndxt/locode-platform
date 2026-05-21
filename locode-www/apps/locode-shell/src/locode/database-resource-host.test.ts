@@ -8,7 +8,10 @@ import {
   type DatabaseSchemaBundle,
   type PhysicalDatabaseSnapshot,
 } from '@shenbi/editor-plugin-database-er';
-import type { LocodeDatabaseResourceApi } from './database-resources';
+import type {
+  LocodeDatabaseModuleTableDesignSnapshot,
+  LocodeDatabaseResourceApi,
+} from './database-resources';
 import {
   enqueueLocodeDatabaseDiffScan,
   getLocodeDatabaseMetadataTableSchema,
@@ -238,19 +241,99 @@ function createModuleTableDesignSnapshot(
     groups: options?.groups ?? [],
   });
 
+  const physicalGraph = createGraph(schemaBundle.physical);
+  const metadataGraph = createGraph(schemaBundle.metadata, {
+    ...(options?.metadataRelations ? { relations: options.metadataRelations } : {}),
+    ...(options?.metadataGroups ? { groups: options.metadataGroups } : {}),
+  });
+
   return {
     resourceId: resource.serviceId,
     resourceName: resource.serviceName,
     scannedAt: schemaBundle.scannedAt,
+    draft: schemaBundle.draft,
     physical: schemaBundle.physical,
     metadata: schemaBundle.metadata,
-    physicalGraph: createGraph(schemaBundle.physical),
-    metadataGraph: createGraph(schemaBundle.metadata, {
-      ...(options?.metadataRelations ? { relations: options.metadataRelations } : {}),
-      ...(options?.metadataGroups ? { groups: options.metadataGroups } : {}),
-    }),
+    graph: schemaBundle.metadata.tables.length > 0 ? metadataGraph : physicalGraph,
+    physicalGraph,
+    metadataGraph,
     format: 'split' as const,
     raw: {},
+  } satisfies LocodeDatabaseModuleTableDesignSnapshot;
+}
+
+function createUnifiedModuleTableDesignSnapshot(
+  resource: { serviceId: string; serviceName: string },
+  schemaBundle: DatabaseSchemaBundle,
+  options?: {
+    relations?: Array<{
+      id: string;
+      source: string;
+      target: string;
+      relationType?: '1:1' | '1:N' | 'N:1' | 'N:N';
+    }>;
+    groups?: Array<{ id: string; name: string; order: number }>;
+  },
+): LocodeDatabaseModuleTableDesignSnapshot {
+  const normalizeName = (name: string) => name.trim().toUpperCase();
+  const tableKey = (name: string) => `table:${normalizeName(name)}`;
+  const physicalByName = new Map(
+    schemaBundle.physical.tables.map((table) => [normalizeName(table.tableName), table]),
+  );
+  const metadataByName = new Map(
+    schemaBundle.metadata.tables.map((table) => [normalizeName(table.tableName), table]),
+  );
+  const draftByName = new Map(
+    schemaBundle.draft.tables.map((table) => [normalizeName(table.tableName), table]),
+  );
+  const names: string[] = [];
+  const append = (tableName: string) => {
+    const normalizedName = normalizeName(tableName);
+    if (!names.some((name) => normalizeName(name) === normalizedName)) {
+      names.push(tableName);
+    }
+  };
+  schemaBundle.metadata.tables.forEach((table) => append(table.tableName));
+  schemaBundle.physical.tables.forEach((table) => append(table.tableName));
+  schemaBundle.draft.tables.forEach((table) => append(table.tableName));
+
+  const graph = {
+    id: resource.serviceId,
+    name: resource.serviceName,
+    databaseType: 'postgresql' as const,
+    tableIds: names.map(tableKey),
+    tables: names.map((tableName, index) => {
+      const normalizedName = normalizeName(tableName);
+      const metadataTable = metadataByName.get(normalizedName);
+      const physicalTable = physicalByName.get(normalizedName);
+      const draftTable = draftByName.get(normalizedName);
+      const position = metadataTable?.position ??
+        physicalTable?.position ??
+        draftTable?.position ?? { x: 80 + index * 320, y: 120 };
+      const groupId = metadataTable?.groupId ?? draftTable?.groupId;
+      const layout = {
+        id: tableKey(tableName),
+        tableName,
+        position: { ...position },
+      };
+      return groupId ? { ...layout, groupId } : layout;
+    }),
+    relations: options?.relations ?? [],
+    groups: options?.groups ?? [],
+  };
+
+  return {
+    resourceId: resource.serviceId,
+    resourceName: resource.serviceName,
+    scannedAt: schemaBundle.scannedAt,
+    draft: schemaBundle.draft,
+    physical: schemaBundle.physical,
+    metadata: schemaBundle.metadata,
+    graph,
+    physicalGraph: graph,
+    metadataGraph: graph,
+    format: 'unified',
+    raw: { format: 'unified' },
   };
 }
 
@@ -589,6 +672,99 @@ describe('database resource host helpers', () => {
     expect(api.writeResourceTableDesign).not.toHaveBeenCalled();
     expect(filesystem.files.get('file-2')?.content.type).toBe('database-er-db-snapshot');
     expect(filesystem.files.get('file-3')?.content.type).toBe('database-er-meta-snapshot');
+  });
+
+  it('opens unified module tableDesign with remote draft source and table keys', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-module-unified-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'svc-module-unified-1',
+      serviceName: '统一结构库',
+      dbtype: 'postgresql' as const,
+    };
+    const schemaBundle = createSchemaBundle(resource, {
+      draftTables: [
+        {
+          id: 'draft-users',
+          tableName: 'USERS',
+          publishStatus: 'W',
+          position: { x: 500, y: 600 },
+          columns: [{ name: 'DRAFT_ID', type: 'VARCHAR' }],
+        },
+      ],
+      metadataTables: [
+        {
+          id: 'metadata-users',
+          tableName: 'USERS',
+          position: { x: 80, y: 120 },
+          columns: [{ name: 'ID', type: 'BIGINT' }],
+        },
+      ],
+      physicalTables: [
+        {
+          id: 'physical-users',
+          tableName: 'USERS',
+          position: { x: 160, y: 240 },
+          columns: [{ name: 'ID', type: 'BIGINT' }],
+        },
+      ],
+    });
+    const api = createApi({
+      readResourceTableDesign: vi.fn(async () =>
+        createUnifiedModuleTableDesignSnapshot(resource, schemaBundle),
+      ),
+      writeResourceTableDesign: vi.fn(async () => undefined),
+    });
+
+    const opened = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+
+    expect(opened?.schemaBundleSource).toBe('module');
+    expect(opened?.schemaBundle?.draft.tables[0]).toEqual(
+      expect.objectContaining({
+        id: 'draft-users',
+        publishStatus: 'W',
+        columns: [{ name: 'DRAFT_ID', type: 'VARCHAR' }],
+      }),
+    );
+    expect(opened?.document.nodes[0]).toEqual(
+      expect.objectContaining({
+        id: 'table:USERS',
+        position: { x: 80, y: 120 },
+      }),
+    );
+    expect(filesystem.files.get(opened!.fileId)?.content).toEqual(
+      expect.objectContaining({
+        nodes: [expect.objectContaining({ id: 'table:USERS' })],
+      }),
+    );
+    expect(api.scanSchemaBundle).not.toHaveBeenCalled();
+    expect(api.writeResourceTableDesign).not.toHaveBeenCalled();
+
+    await persistLocodeDatabaseResourceTableDesign(context, api, {
+      fileId: opened!.fileId,
+    });
+
+    expect(api.writeResourceTableDesign).toHaveBeenCalledWith({
+      applicationId: 'app-module-unified-1',
+      resource,
+      schemaBundle: expect.objectContaining({
+        draft: expect.objectContaining({
+          tables: [expect.objectContaining({ id: 'draft-users', publishStatus: 'W' })],
+        }),
+      }),
+      document: expect.objectContaining({
+        nodes: [expect.objectContaining({ id: 'table:USERS' })],
+      }),
+    });
   });
 
   it('restores groups and relations from split module tableDesign', async () => {

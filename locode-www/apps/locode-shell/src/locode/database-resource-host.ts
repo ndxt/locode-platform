@@ -7,6 +7,7 @@ import type {
 } from '@shenbi/schema';
 import {
   cloneDatabaseSchemaBundle,
+  cloneDraftDatabaseSnapshot,
   cloneMetadataDatabaseSnapshot,
   clonePhysicalDatabaseSnapshot,
   computePhysicalDrift,
@@ -41,6 +42,7 @@ import {
   type MetadataDatabaseSnapshot,
   type PhysicalDatabaseSnapshot,
   type PhysicalDriftResult,
+  type DraftDatabaseSnapshot,
 } from '@shenbi/editor-plugin-database-er';
 import {
   bindExistingLocodeDatabaseResourceWorkflow,
@@ -486,6 +488,7 @@ function buildSchemaBundleFromSidecarSnapshots(
   resource: DatabaseResourceSummary,
   document: DatabaseERDocument,
   options?: {
+    draft?: DraftDatabaseSnapshot;
     physical?: PhysicalDatabaseSnapshot;
     metadata?: MetadataDatabaseSnapshot;
     scannedAt?: string;
@@ -510,7 +513,7 @@ function buildSchemaBundleFromSidecarSnapshots(
 
   return createDatabaseSchemaBundle({
     ...(options?.scannedAt ? { scannedAt: options.scannedAt } : {}),
-    draft: createDraftSnapshotFromDocument(document),
+    draft: options?.draft ?? createDraftSnapshotFromDocument(document),
     metadata,
     physical,
     physicalDrift: computePhysicalDrift(metadata, physical),
@@ -523,6 +526,7 @@ function buildSchemaBundleFromModuleTableDesign(
   tableDesign: LocodeDatabaseModuleTableDesignSnapshot,
 ): DatabaseSchemaBundle {
   const schemaBundle = buildSchemaBundleFromSidecarSnapshots(resource, document, {
+    ...(tableDesign.format === 'unified' ? { draft: tableDesign.draft } : {}),
     physical: tableDesign.physical,
     metadata: tableDesign.metadata,
     scannedAt: tableDesign.scannedAt,
@@ -534,6 +538,9 @@ function buildSchemaBundleFromModuleTableDesign(
 function selectModuleTableDesignGraph(
   tableDesign: LocodeDatabaseModuleTableDesignSnapshot,
 ): LocodeDatabaseModuleTableDesignGraph {
+  if (tableDesign.format === 'unified') {
+    return tableDesign.graph;
+  }
   return tableDesign.metadata.tables.length > 0
     ? tableDesign.metadataGraph
     : tableDesign.physicalGraph;
@@ -544,11 +551,12 @@ function buildDocumentFromModuleTableDesign(
   schemaBundle: DatabaseSchemaBundle,
   tableDesign: LocodeDatabaseModuleTableDesignSnapshot,
 ): DatabaseERDocument {
-  if (tableDesign.format !== 'split') {
+  if (tableDesign.format === 'legacy') {
     return document;
   }
 
   const graph = selectModuleTableDesignGraph(tableDesign);
+  const useGraphNodeIds = tableDesign.format === 'unified';
   const syncedDocument = syncDocumentWithSchemaBundle(
     {
       ...document,
@@ -573,6 +581,7 @@ function buildDocumentFromModuleTableDesign(
     }
     return {
       ...node,
+      ...(useGraphNodeIds && layout ? { id: layout.id } : {}),
       ...(layout ? { position: { ...layout.position } } : {}),
       data,
     };
@@ -688,7 +697,25 @@ function applyDocumentLayoutToSchemaBundle(
 
   return createDatabaseSchemaBundle({
     scannedAt: bundle.scannedAt,
-    draft: createDraftSnapshotFromDocument(document),
+    draft:
+      bundle.draft.tables.length > 0
+        ? cloneDraftDatabaseSnapshot({
+            ...bundle.draft,
+            tables: bundle.draft.tables.map((table) => {
+              const documentNode = documentNodeByTableName.get(
+                normalizeTableLookupName(table.tableName),
+              );
+              if (!documentNode) {
+                return table;
+              }
+              return {
+                ...table,
+                ...(documentNode.data.groupId ? { groupId: documentNode.data.groupId } : {}),
+                position: { ...documentNode.position },
+              };
+            }),
+          })
+        : createDraftSnapshotFromDocument(document),
     metadata,
     physical,
     physicalDrift: computePhysicalDrift(metadata, physical),
@@ -808,6 +835,7 @@ async function writeSchemaBundleSidecars(
   );
 
   const persistedBundle = buildSchemaBundleFromSidecarSnapshots(resource, document, {
+    draft: schemaBundle.draft,
     physical: schemaBundle.physical,
     metadata: schemaBundle.metadata,
     scannedAt,
@@ -856,7 +884,7 @@ async function readSchemaBundleFromModuleTableDesign(
   }
   let document = draft.document;
   let schemaBundle = buildSchemaBundleFromModuleTableDesign(resource, document, tableDesign);
-  if (tableDesign.format === 'split') {
+  if (tableDesign.format !== 'legacy') {
     document = buildDocumentFromModuleTableDesign(document, schemaBundle, tableDesign);
     await requireFilesystem(context).writeFile(
       draft.fileId,
@@ -1614,14 +1642,18 @@ export async function persistLocodeDatabaseResourceTableDesign(
   const applicationId = requireApplicationId(context);
   const draft = await ensureLocodeDatabaseResourceDraft(context, resource);
   const schemaBundle =
-    (await readSchemaBundleFromSidecars(context, resource, draft.document)) ??
-    readCachedSchemaBundle(resource);
+    readCachedSchemaBundle(resource) ??
+    (await readSchemaBundleFromSidecars(context, resource, draft.document));
   if (!schemaBundle) {
     return;
   }
 
   const nextSchemaBundle = applyDocumentLayoutToSchemaBundle(schemaBundle, draft.document);
-  const persistedSchemaBundle = await writeSchemaBundleSidecars(context, resource, nextSchemaBundle);
+  const persistedSchemaBundle = await writeSchemaBundleSidecars(
+    context,
+    resource,
+    nextSchemaBundle,
+  );
   await api.ensureResourceModule?.({
     applicationId,
     ...(context.topUnit ? { topUnit: context.topUnit } : {}),

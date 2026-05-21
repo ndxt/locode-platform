@@ -1307,12 +1307,7 @@ describe('database resources adapters', () => {
       resourceId: 'ordinary-module',
     });
 
-    expect(deletedModules).toEqual([
-      'app-1_svc-1-child',
-      'app-1_svc-1',
-      'svc-1-child',
-      'svc-1',
-    ]);
+    expect(deletedModules).toEqual(['app-1_svc-1-child', 'app-1_svc-1', 'svc-1-child', 'svc-1']);
   });
 
   it('reads module tableDesign JSON from the application resource module', async () => {
@@ -1327,7 +1322,15 @@ describe('database resources adapters', () => {
         id: 'svc-1',
         name: 'AI测试库',
         databaseType: 'mysql' as const,
-        tables: [],
+        tables: [
+          {
+            id: 'draft-users',
+            tableName: 'users',
+            publishStatus: 'W' as const,
+            position: { x: 50, y: 60 },
+            columns: [{ name: 'id', type: 'VARCHAR' }],
+          },
+        ],
       },
       metadata: {
         id: 'svc-1',
@@ -1377,10 +1380,18 @@ describe('database resources adapters', () => {
 
     expect(client.request).toHaveBeenCalledWith('/app/module/tableDesign/app-1_svc-1');
     expect(result?.resourceId).toBe('svc-1');
-    expect(result?.format).toBe('split');
+    expect(result?.format).toBe('unified');
     expect(result?.physical.tables[0]?.tableName).toBe('users');
     expect(result?.metadata.tables[0]?.id).toBe('meta-users');
-    expect(result?.physicalGraph.tables[0]?.position).toEqual({ x: 30, y: 40 });
+    expect(result?.draft.tables[0]).toEqual(
+      expect.objectContaining({
+        id: 'draft-users',
+        publishStatus: 'W',
+        columns: [{ name: 'id', type: 'VARCHAR' }],
+      }),
+    );
+    expect(result?.graph.tableIds).toEqual(['table:USERS']);
+    expect(result?.graph.tables[0]?.position).toEqual({ x: 10, y: 20 });
   });
 
   it('writes module tableDesign JSON using the application-scoped resource module id', async () => {
@@ -1391,7 +1402,20 @@ describe('database resources adapters', () => {
     };
     const schemaBundle = {
       scannedAt: '2026-05-21T07:00:00.000Z',
-      draft: { id: 'svc-2', name: 'AI测试库', databaseType: 'mysql' as const, tables: [] },
+      draft: {
+        id: 'svc-2',
+        name: 'AI测试库',
+        databaseType: 'mysql' as const,
+        tables: [
+          {
+            id: 'draft-users',
+            tableName: 'users',
+            publishStatus: 'W' as const,
+            position: { x: 50, y: 60 },
+            columns: [{ name: 'id', type: 'VARCHAR' }],
+          },
+        ],
+      },
       metadata: {
         id: 'svc-2',
         name: 'AI测试库',
@@ -1478,49 +1502,116 @@ describe('database resources adapters', () => {
 
     expect(client.request).toHaveBeenCalledWith('/app/module/tableDesign/app-1_svc-2', {
       method: 'PUT',
-      body: expect.objectContaining({
+      body: expect.any(Object),
+    });
+    const body = (client.request as ReturnType<typeof vi.fn>).mock.calls[0]?.[1]?.body as any;
+    expect(body).toEqual(
+      expect.objectContaining({
         type: 'database-er-module-table-design',
         version: 1,
         resourceId: 'svc-2',
-        db: expect.objectContaining({
-          tableIds: ['physical-users'],
+        format: 'unified',
+        graph: expect.objectContaining({
+          tableIds: ['table:USERS', 'table:ORDERS'],
           tables: [
             expect.objectContaining({
-              id: 'physical-users',
+              id: 'table:USERS',
               tableName: 'users',
-              position: { x: 30, y: 40 },
+              position: { x: 10, y: 20 },
+              groupId: 'group-core',
+            }),
+            expect.objectContaining({
+              id: 'table:ORDERS',
+              tableName: 'orders',
+              position: { x: 360, y: 20 },
               groupId: 'group-core',
             }),
           ],
-        }),
-        dbTables: [
-          expect.not.objectContaining({
-            position: expect.anything(),
-          }),
-        ],
-        meta: expect.objectContaining({
-          tableIds: ['meta-users', 'meta-orders'],
           relations: [
             expect.objectContaining({
-              source: 'meta-users',
-              target: 'meta-orders',
+              source: 'table:USERS',
+              target: 'table:ORDERS',
               relationType: '1:N',
             }),
           ],
           groups: [{ id: 'group-core', name: '核心表', order: 1 }],
         }),
-        metaTables: [
-          expect.not.objectContaining({
-            position: expect.anything(),
-            groupId: expect.anything(),
-          }),
-          expect.not.objectContaining({
-            position: expect.anything(),
-            groupId: expect.anything(),
-          }),
-        ],
       }),
+    );
+    expect(body).not.toHaveProperty('dbTables');
+    expect(body).not.toHaveProperty('metaTables');
+    const usersTable = body.tables.find((table: any) => table.id === 'table:USERS');
+    expect(usersTable).toEqual(
+      expect.objectContaining({
+        tableName: 'users',
+        tableLabelName: '用户表',
+        sources: expect.objectContaining({
+          physical: expect.objectContaining({
+            id: 'physical-users',
+            tableType: 'T',
+          }),
+          metadata: expect.objectContaining({
+            id: 'meta-users',
+          }),
+          draft: expect.objectContaining({
+            id: 'draft-users',
+            publishStatus: 'W',
+          }),
+        }),
+      }),
+    );
+    expect(usersTable.sources.physical).not.toHaveProperty('position');
+    expect(usersTable.sources.metadata).not.toHaveProperty('position');
+    expect(usersTable.sources.metadata).not.toHaveProperty('groupId');
+    expect(usersTable.sources.draft).not.toHaveProperty('position');
+    expect(usersTable.sources.draft).not.toHaveProperty('groupId');
+  });
+
+  it('reads split module tableDesign JSON with db/dbTables and meta/metaTables', async () => {
+    const resource = {
+      serviceId: 'svc-split',
+      serviceName: '拆分结构库',
+      dbtype: 'mysql' as const,
+    };
+    const payload = {
+      type: 'database-er-module-table-design',
+      version: 1,
+      resourceId: 'svc-split',
+      resourceName: '拆分结构库',
+      scannedAt: '2026-05-21T07:00:00.000Z',
+      db: {
+        id: 'svc-split',
+        name: '拆分结构库',
+        tableIds: ['physical-users'],
+        tables: [{ id: 'physical-users', tableName: 'users', position: { x: 30, y: 40 } }],
+        relations: [],
+        groups: [],
+      },
+      dbTables: [{ id: 'physical-users', tableName: 'users', columns: [] }],
+      meta: {
+        id: 'svc-split',
+        name: '拆分结构库',
+        tableIds: ['meta-users'],
+        tables: [{ id: 'meta-users', tableName: 'users', position: { x: 10, y: 20 } }],
+        relations: [],
+        groups: [],
+      },
+      metaTables: [{ id: 'meta-users', tableName: 'users', columns: [] }],
+    };
+    const client = {
+      request: vi.fn(async () => payload),
+    } as unknown as LocodeApiClient;
+
+    const result = await readLocodeDatabaseResourceTableDesign(client, {
+      applicationId: 'app-1',
+      resource,
     });
+
+    expect(result?.format).toBe('split');
+    expect(result?.draft.tables).toEqual([]);
+    expect(result?.physical.tables[0]?.id).toBe('physical-users');
+    expect(result?.metadata.tables[0]?.id).toBe('meta-users');
+    expect(result?.graph.tableIds).toEqual(['meta-users']);
   });
 
   it('reads legacy module tableDesign JSON with db/meta sidecars', async () => {

@@ -1,5 +1,6 @@
 import {
   cloneDatabaseSchemaBundle,
+  cloneDraftDatabaseSnapshot,
   cloneMetadataDatabaseSnapshot,
   clonePhysicalDatabaseSnapshot,
   createDatabaseSchemaBundle,
@@ -81,18 +82,41 @@ export interface LocodeDatabaseModuleTableDesignGraph {
   groups: DatabaseGroup[];
 }
 
-type LocodeDatabaseModulePhysicalTableContent = Omit<PhysicalTableSnapshot, 'position'>;
-type LocodeDatabaseModuleMetadataTableContent = Omit<MetadataTableSnapshot, 'position' | 'groupId'>;
+export type LocodeDatabaseModulePhysicalTableContent = Omit<PhysicalTableSnapshot, 'position'>;
+export type LocodeDatabaseModuleMetadataTableContent = Omit<
+  MetadataTableSnapshot,
+  'position' | 'groupId'
+>;
+export type LocodeDatabaseModuleDraftTableContent = Omit<
+  DraftTableSnapshot,
+  'position' | 'groupId'
+>;
+
+export interface LocodeDatabaseModuleUnifiedTableSources {
+  physical?: LocodeDatabaseModulePhysicalTableContent;
+  metadata?: LocodeDatabaseModuleMetadataTableContent;
+  draft?: LocodeDatabaseModuleDraftTableContent;
+}
+
+export interface LocodeDatabaseModuleUnifiedTableContent {
+  id: string;
+  tableName: string;
+  tableLabelName?: string;
+  tableComment?: string;
+  sources: LocodeDatabaseModuleUnifiedTableSources;
+}
 
 export interface LocodeDatabaseModuleTableDesignSnapshot {
   resourceId: string;
   resourceName: string;
   scannedAt: string;
+  draft: DraftDatabaseSnapshot;
   physical: PhysicalDatabaseSnapshot;
   metadata: MetadataDatabaseSnapshot;
+  graph: LocodeDatabaseModuleTableDesignGraph;
   physicalGraph: LocodeDatabaseModuleTableDesignGraph;
   metadataGraph: LocodeDatabaseModuleTableDesignGraph;
-  format: 'split' | 'legacy';
+  format: 'unified' | 'split' | 'legacy';
   raw: Record<string, unknown>;
 }
 
@@ -111,10 +135,9 @@ export interface LocodeDatabaseModuleTableDesignContent {
   resourceId: string;
   resourceName: string;
   scannedAt: string;
-  db: LocodeDatabaseModuleTableDesignGraph;
-  dbTables: LocodeDatabaseModulePhysicalTableContent[];
-  meta: LocodeDatabaseModuleTableDesignGraph;
-  metaTables: LocodeDatabaseModuleMetadataTableContent[];
+  format: 'unified';
+  graph: LocodeDatabaseModuleTableDesignGraph;
+  tables: LocodeDatabaseModuleUnifiedTableContent[];
 }
 
 function cloneDatabaseResourceSummary(resource: DatabaseResourceSummary): DatabaseResourceSummary {
@@ -1139,6 +1162,10 @@ function normalizeTableDesignName(value: string): string {
   return value.trim().toUpperCase();
 }
 
+function getUnifiedTableDesignKey(tableName: string): string {
+  return `table:${normalizeTableDesignName(tableName)}`;
+}
+
 function cloneTableDesignPosition(position: { x: number; y: number }): { x: number; y: number } {
   return { x: position.x, y: position.y };
 }
@@ -1271,6 +1298,129 @@ function createMetadataTableDesignContent(
   };
 }
 
+function createDraftTableDesignContent(
+  table: DraftTableSnapshot,
+): LocodeDatabaseModuleDraftTableContent {
+  const { position: _position, groupId: _groupId, ...content } = table;
+  return {
+    ...content,
+    columns: table.columns.map((column) => ({ ...column })),
+  };
+}
+
+function collectUnifiedTableDesignNames(bundle: DatabaseSchemaBundle): string[] {
+  const seen = new Set<string>();
+  const orderedNames: string[] = [];
+  const append = (tableName: string): void => {
+    const normalizedName = normalizeTableDesignName(tableName);
+    if (seen.has(normalizedName)) {
+      return;
+    }
+    seen.add(normalizedName);
+    orderedNames.push(tableName);
+  };
+  const primaryTables =
+    bundle.metadata.tables.length > 0
+      ? bundle.metadata.tables
+      : bundle.physical.tables.length > 0
+        ? bundle.physical.tables
+        : bundle.draft.tables;
+  primaryTables.forEach((table) => append(table.tableName));
+  bundle.physical.tables.forEach((table) => append(table.tableName));
+  bundle.metadata.tables.forEach((table) => append(table.tableName));
+  bundle.draft.tables.forEach((table) => append(table.tableName));
+  return orderedNames;
+}
+
+function createUnifiedTableDesignGraph(
+  bundle: DatabaseSchemaBundle,
+  document?: DatabaseERDocument,
+): LocodeDatabaseModuleTableDesignGraph {
+  const documentNodeByTableName = new Map(
+    (document?.nodes ?? []).map((node) => [normalizeTableDesignName(node.data.tableName), node]),
+  );
+  const physicalByName = new Map(
+    bundle.physical.tables.map((table) => [normalizeTableDesignName(table.tableName), table]),
+  );
+  const metadataByName = new Map(
+    bundle.metadata.tables.map((table) => [normalizeTableDesignName(table.tableName), table]),
+  );
+  const draftByName = new Map(
+    bundle.draft.tables.map((table) => [normalizeTableDesignName(table.tableName), table]),
+  );
+  const tables = collectUnifiedTableDesignNames(bundle).map((tableName, index) => {
+    const normalizedName = normalizeTableDesignName(tableName);
+    const documentNode = documentNodeByTableName.get(normalizedName);
+    const metadataTable = metadataByName.get(normalizedName);
+    const physicalTable = physicalByName.get(normalizedName);
+    const draftTable = draftByName.get(normalizedName);
+    const groupId = documentNode?.data.groupId ?? metadataTable?.groupId ?? draftTable?.groupId;
+    return {
+      id: getUnifiedTableDesignKey(tableName),
+      tableName:
+        metadataTable?.tableName ?? physicalTable?.tableName ?? draftTable?.tableName ?? tableName,
+      position: cloneTableDesignPosition(
+        documentNode?.position ??
+          metadataTable?.position ??
+          physicalTable?.position ??
+          draftTable?.position ??
+          buildPhysicalTablePosition(index),
+      ),
+      ...(groupId ? { groupId } : {}),
+    };
+  });
+
+  const databaseType =
+    bundle.metadata.databaseType ?? bundle.physical.databaseType ?? bundle.draft.databaseType;
+
+  return {
+    id: bundle.metadata.id || bundle.physical.id || bundle.draft.id,
+    name: bundle.metadata.name || bundle.physical.name || bundle.draft.name,
+    ...(databaseType ? { databaseType } : {}),
+    tableIds: tables.map((table) => table.id),
+    tables,
+    relations: createModuleTableDesignRelations(tables, document),
+    groups: cloneTableDesignGroups(document),
+  };
+}
+
+function createUnifiedTableDesignTables(
+  bundle: DatabaseSchemaBundle,
+): LocodeDatabaseModuleUnifiedTableContent[] {
+  const physicalByName = new Map(
+    bundle.physical.tables.map((table) => [normalizeTableDesignName(table.tableName), table]),
+  );
+  const metadataByName = new Map(
+    bundle.metadata.tables.map((table) => [normalizeTableDesignName(table.tableName), table]),
+  );
+  const draftByName = new Map(
+    bundle.draft.tables.map((table) => [normalizeTableDesignName(table.tableName), table]),
+  );
+
+  return collectUnifiedTableDesignNames(bundle).map((tableName) => {
+    const normalizedName = normalizeTableDesignName(tableName);
+    const physicalTable = physicalByName.get(normalizedName);
+    const metadataTable = metadataByName.get(normalizedName);
+    const draftTable = draftByName.get(normalizedName);
+    const canonicalTable = metadataTable ?? physicalTable ?? draftTable;
+    const tableLabelName =
+      metadataTable?.tableLabelName ?? physicalTable?.tableLabelName ?? draftTable?.tableLabelName;
+    const tableComment =
+      metadataTable?.tableComment ?? physicalTable?.tableComment ?? draftTable?.tableComment;
+    return {
+      id: getUnifiedTableDesignKey(canonicalTable?.tableName ?? tableName),
+      tableName: canonicalTable?.tableName ?? tableName,
+      ...(tableLabelName ? { tableLabelName } : {}),
+      ...(tableComment ? { tableComment } : {}),
+      sources: {
+        ...(physicalTable ? { physical: createPhysicalTableDesignContent(physicalTable) } : {}),
+        ...(metadataTable ? { metadata: createMetadataTableDesignContent(metadataTable) } : {}),
+        ...(draftTable ? { draft: createDraftTableDesignContent(draftTable) } : {}),
+      },
+    };
+  });
+}
+
 export function createLocodeDatabaseModuleTableDesignContent(
   resource: DatabaseResourceSummary,
   schemaBundle: DatabaseSchemaBundle,
@@ -1284,10 +1434,9 @@ export function createLocodeDatabaseModuleTableDesignContent(
     resourceId: resource.serviceId,
     resourceName: resource.serviceName,
     scannedAt,
-    db: createModuleTableDesignGraph(bundle.physical, document),
-    dbTables: bundle.physical.tables.map(createPhysicalTableDesignContent),
-    meta: createModuleTableDesignGraph(bundle.metadata, document),
-    metaTables: bundle.metadata.tables.map(createMetadataTableDesignContent),
+    format: 'unified',
+    graph: createUnifiedTableDesignGraph(bundle, document),
+    tables: createUnifiedTableDesignTables(bundle),
   };
 }
 
@@ -1477,6 +1626,81 @@ function parseMetadataTableDesignContent(
   };
 }
 
+function parseDraftTableDesignContent(
+  value: unknown,
+): LocodeDatabaseModuleDraftTableContent | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const id = pickString(value, ['id', 'tableId']);
+  const tableName = pickString(value, ['tableName', 'name']);
+  if (!id || !tableName) {
+    return undefined;
+  }
+  const tableLabelName = pickString(value, ['tableLabelName']);
+  const tableComment = pickString(value, ['tableComment']);
+  const publishStatus = pickString(value, ['publishStatus']);
+  return {
+    id,
+    tableName,
+    ...(tableLabelName ? { tableLabelName } : {}),
+    ...(tableComment ? { tableComment } : {}),
+    ...(publishStatus === 'N' || publishStatus === 'W' || publishStatus === 'S'
+      ? { publishStatus }
+      : {}),
+    columns: parseTableDesignColumns<DraftColumnSnapshot>(value.columns),
+  };
+}
+
+function withFallbackTableName(value: unknown, tableName: string): unknown {
+  if (!isRecord(value)) {
+    return value;
+  }
+  if (typeof value.tableName === 'string' || typeof value.name === 'string') {
+    return value;
+  }
+  return {
+    ...value,
+    tableName,
+  };
+}
+
+function parseUnifiedTableDesignContent(
+  value: unknown,
+): LocodeDatabaseModuleUnifiedTableContent | undefined {
+  if (!isRecord(value) || !isRecord(value.sources)) {
+    return undefined;
+  }
+  const tableName = pickString(value, ['tableName', 'name']);
+  if (!tableName) {
+    return undefined;
+  }
+  const id = pickString(value, ['id', 'tableId']) ?? getUnifiedTableDesignKey(tableName);
+  const tableLabelName = pickString(value, ['tableLabelName']);
+  const tableComment = pickString(value, ['tableComment']);
+  const physical = parsePhysicalTableDesignContent(
+    withFallbackTableName(value.sources.physical, tableName),
+  );
+  const metadata = parseMetadataTableDesignContent(
+    withFallbackTableName(value.sources.metadata, tableName),
+  );
+  const draft = parseDraftTableDesignContent(withFallbackTableName(value.sources.draft, tableName));
+  if (!physical && !metadata && !draft) {
+    return undefined;
+  }
+  return {
+    id,
+    tableName,
+    ...(tableLabelName ? { tableLabelName } : {}),
+    ...(tableComment ? { tableComment } : {}),
+    sources: {
+      ...(physical ? { physical } : {}),
+      ...(metadata ? { metadata } : {}),
+      ...(draft ? { draft } : {}),
+    },
+  };
+}
+
 function resolveTableDesignOrder<TTable extends { id: string }>(
   graph: LocodeDatabaseModuleTableDesignGraph,
   tables: TTable[],
@@ -1560,6 +1784,154 @@ function buildMetadataSnapshotFromTableDesign(
   });
 }
 
+function getUnifiedTableLayout(
+  graph: LocodeDatabaseModuleTableDesignGraph,
+  table: LocodeDatabaseModuleUnifiedTableContent,
+): LocodeDatabaseModuleTableDesignTableLayout | undefined {
+  return (
+    graph.tables.find((layout) => layout.id === table.id) ??
+    graph.tables.find(
+      (layout) =>
+        normalizeTableDesignName(layout.tableName) === normalizeTableDesignName(table.tableName),
+    )
+  );
+}
+
+function buildPhysicalSnapshotFromUnifiedTableDesign(
+  graph: LocodeDatabaseModuleTableDesignGraph,
+  tables: LocodeDatabaseModuleUnifiedTableContent[],
+): PhysicalDatabaseSnapshot {
+  const snapshotTables = tables
+    .map((table, index) => {
+      const physical = table.sources.physical;
+      if (!physical) {
+        return undefined;
+      }
+      const layout = getUnifiedTableLayout(graph, table);
+      return {
+        ...physical,
+        position: layout
+          ? cloneTableDesignPosition(layout.position)
+          : buildPhysicalTablePosition(index),
+        columns: physical.columns.map((column) => ({ ...column })),
+      };
+    })
+    .filter((table): table is PhysicalTableSnapshot => Boolean(table));
+
+  return clonePhysicalDatabaseSnapshot({
+    id: graph.id,
+    name: graph.name,
+    ...(graph.databaseType ? { databaseType: graph.databaseType } : {}),
+    tables: snapshotTables,
+  });
+}
+
+function buildMetadataSnapshotFromUnifiedTableDesign(
+  graph: LocodeDatabaseModuleTableDesignGraph,
+  tables: LocodeDatabaseModuleUnifiedTableContent[],
+): MetadataDatabaseSnapshot {
+  const snapshotTables = tables
+    .map((table, index) => {
+      const metadata = table.sources.metadata;
+      if (!metadata) {
+        return undefined;
+      }
+      const layout = getUnifiedTableLayout(graph, table);
+      return {
+        ...metadata,
+        ...(layout?.groupId ? { groupId: layout.groupId } : {}),
+        position: layout
+          ? cloneTableDesignPosition(layout.position)
+          : buildPhysicalTablePosition(index),
+        columns: metadata.columns.map((column) => ({ ...column })),
+      };
+    })
+    .filter((table): table is MetadataTableSnapshot => Boolean(table));
+
+  return cloneMetadataDatabaseSnapshot({
+    id: graph.id,
+    name: graph.name,
+    ...(graph.databaseType ? { databaseType: graph.databaseType } : {}),
+    tables: snapshotTables,
+  });
+}
+
+function buildDraftSnapshotFromUnifiedTableDesign(
+  graph: LocodeDatabaseModuleTableDesignGraph,
+  tables: LocodeDatabaseModuleUnifiedTableContent[],
+): DraftDatabaseSnapshot {
+  const snapshotTables = tables
+    .map((table, index) => {
+      const draft = table.sources.draft;
+      if (!draft) {
+        return undefined;
+      }
+      const layout = getUnifiedTableLayout(graph, table);
+      return {
+        ...draft,
+        ...(layout?.groupId ? { groupId: layout.groupId } : {}),
+        position: layout
+          ? cloneTableDesignPosition(layout.position)
+          : buildPhysicalTablePosition(index),
+        columns: draft.columns.map((column) => ({ ...column })),
+      };
+    })
+    .filter((table): table is DraftTableSnapshot => Boolean(table));
+
+  return cloneDraftDatabaseSnapshot({
+    id: graph.id,
+    name: graph.name,
+    ...(graph.databaseType ? { databaseType: graph.databaseType } : {}),
+    tables: snapshotTables,
+  });
+}
+
+function createEmptyTableDesignDraftSnapshot(
+  resourceId: string,
+  resourceName: string,
+  graph?: LocodeDatabaseModuleTableDesignGraph,
+): DraftDatabaseSnapshot {
+  return createEmptyDraftDatabaseSnapshot({
+    id: resourceId,
+    name: resourceName,
+    ...(graph?.databaseType ? { databaseType: graph.databaseType } : {}),
+  });
+}
+
+function parseUnifiedModuleTableDesignContent(
+  payload: Record<string, unknown>,
+): LocodeDatabaseModuleTableDesignSnapshot | undefined {
+  if (payload.format !== 'unified') {
+    return undefined;
+  }
+  const resourceId = pickString(payload, ['resourceId']) ?? '';
+  const resourceName = pickString(payload, ['resourceName']) ?? '';
+  const scannedAt = pickString(payload, ['scannedAt']) ?? '';
+  if (!resourceId || !resourceName || !scannedAt || !Array.isArray(payload.tables)) {
+    return undefined;
+  }
+  const graph = parseModuleTableDesignGraph(payload.graph, { id: resourceId, name: resourceName });
+  if (!graph) {
+    return undefined;
+  }
+  const tables = payload.tables
+    .map(parseUnifiedTableDesignContent)
+    .filter((table): table is LocodeDatabaseModuleUnifiedTableContent => Boolean(table));
+  return {
+    resourceId,
+    resourceName,
+    scannedAt,
+    draft: buildDraftSnapshotFromUnifiedTableDesign(graph, tables),
+    physical: buildPhysicalSnapshotFromUnifiedTableDesign(graph, tables),
+    metadata: buildMetadataSnapshotFromUnifiedTableDesign(graph, tables),
+    graph,
+    physicalGraph: graph,
+    metadataGraph: graph,
+    format: 'unified',
+    raw: { ...payload },
+  };
+}
+
 function parseSplitModuleTableDesignContent(
   payload: Record<string, unknown>,
 ): LocodeDatabaseModuleTableDesignSnapshot | undefined {
@@ -1591,8 +1963,10 @@ function parseSplitModuleTableDesignContent(
     resourceId,
     resourceName,
     scannedAt,
+    draft: createEmptyTableDesignDraftSnapshot(resourceId, resourceName, metaGraph ?? dbGraph),
     physical: buildPhysicalSnapshotFromTableDesign(dbGraph, dbTables),
     metadata: buildMetadataSnapshotFromTableDesign(metaGraph, metaTables),
+    graph: metaGraph.tables.length > 0 ? metaGraph : dbGraph,
     physicalGraph: dbGraph,
     metadataGraph: metaGraph,
     format: 'split',
@@ -1676,8 +2050,19 @@ function parseLegacyModuleTableDesignContent(
     resourceId,
     resourceName,
     scannedAt,
+    draft: createEmptyTableDesignDraftSnapshot(
+      resourceId,
+      resourceName,
+      meta.snapshot.tables.length > 0
+        ? createLegacyTableDesignGraph(meta.snapshot)
+        : createLegacyTableDesignGraph(db.snapshot),
+    ),
     physical: db.snapshot,
     metadata: meta.snapshot,
+    graph:
+      meta.snapshot.tables.length > 0
+        ? createLegacyTableDesignGraph(meta.snapshot)
+        : createLegacyTableDesignGraph(db.snapshot),
     physicalGraph: createLegacyTableDesignGraph(db.snapshot),
     metadataGraph: createLegacyTableDesignGraph(meta.snapshot),
     format: 'legacy',
@@ -1695,7 +2080,9 @@ export function parseLocodeDatabaseModuleTableDesignContent(
     return undefined;
   }
   return (
-    parseSplitModuleTableDesignContent(payload) ?? parseLegacyModuleTableDesignContent(payload)
+    parseUnifiedModuleTableDesignContent(payload) ??
+    parseSplitModuleTableDesignContent(payload) ??
+    parseLegacyModuleTableDesignContent(payload)
   );
 }
 
@@ -2044,10 +2431,10 @@ export async function syncLocodeDatabaseResourceModules(
     input.resources
       .map((resource) => ({ ...resource, serviceId: resource.serviceId.trim() }))
       .filter((resource) => resource.serviceId)
-      .map((resource) => [
-        getLocodeDatabaseResourceModuleId(applicationId, resource.serviceId),
-        resource,
-      ] as const),
+      .map(
+        (resource) =>
+          [getLocodeDatabaseResourceModuleId(applicationId, resource.serviceId), resource] as const,
+      ),
   );
   let modules = await listLocodeModules(client, { applicationId });
   const topUnit = input.topUnit ?? resourceModule?.topUnit;
@@ -2228,8 +2615,7 @@ export async function readLocodeDatabaseTableData(
     pickNumber(pageDesc, ['totalRows', 'totalCount', 'total', 'recordCount', 'rowsCount']);
   return {
     rows,
-    pageNo:
-      (pageDesc && pickNumber(pageDesc, ['pageNo', 'currentPage', 'pageIndex'])) ?? pageNo,
+    pageNo: (pageDesc && pickNumber(pageDesc, ['pageNo', 'currentPage', 'pageIndex'])) ?? pageNo,
     pageSize: (pageDesc && pickNumber(pageDesc, ['pageSize'])) ?? pageSize,
     ...(total !== undefined ? { total } : {}),
   };
@@ -2540,15 +2926,10 @@ export async function readLocodeDatabaseMetadataTableSchema(
           },
         }),
       ]);
-      const table = normalizeMetadataTableDetail(
-        detailPayload,
-        columnsPayload,
-        0,
-        {
-          tableId,
-          tableName: tableId,
-        },
-      );
+      const table = normalizeMetadataTableDetail(detailPayload, columnsPayload, 0, {
+        tableId,
+        tableName: tableId,
+      });
       if (!table) {
         return {
           kind: 'object',
