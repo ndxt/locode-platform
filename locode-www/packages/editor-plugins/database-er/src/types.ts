@@ -322,6 +322,8 @@ export interface InteractiveTableNodeData extends DisplayTableNodeData {
   onDiffTable?: () => void;
   onPullTable?: () => void;
   onPushTable?: () => void;
+  onSyncMetadata?: () => void;
+  isSyncingMetadata?: boolean;
 }
 
 export interface InteractiveTableNode extends Node<InteractiveTableNodeData> {

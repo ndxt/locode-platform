@@ -4,36 +4,16 @@ import {
   CircleAlert,
   CircleCheck,
   CircleMinus,
-  Download,
-  GitCompareArrows,
   Key,
   LayoutGrid,
-  Upload,
+  LoaderCircle,
+  RefreshCw,
 } from 'lucide-react';
 import type { DisplayColumn, InteractiveTableNode } from '../types';
 import '../styles/er.css';
 
 interface TableNodeProps extends NodeProps<InteractiveTableNode> {
   onDeleteTable?: (nodeId: string) => void;
-}
-
-type TableHeaderAction = 'diff' | 'pull' | 'push';
-
-function getHeaderActions(
-  schemaStatus: InteractiveTableNode['data']['schemaStatus'],
-  isReadonly?: boolean,
-) {
-  switch (schemaStatus) {
-    case 'different':
-      return isReadonly ? (['diff'] as TableHeaderAction[]) : (['diff', 'pull', 'push'] as TableHeaderAction[]);
-    case 'physical_only':
-      return isReadonly ? (['diff'] as TableHeaderAction[]) : (['diff', 'push'] as TableHeaderAction[]);
-    case 'metadata_only':
-      return isReadonly ? (['diff'] as TableHeaderAction[]) : (['diff', 'pull'] as TableHeaderAction[]);
-    case 'synced':
-    default:
-      return [] as TableHeaderAction[];
-  }
 }
 
 function getColumnRoleClass(column: DisplayColumn) {
@@ -186,6 +166,7 @@ function areTableNodePropsEqual(previousProps: TableNodeProps, nextProps: TableN
     previousData.isReadonly === nextData.isReadonly &&
     previousData.highlightedColumnName === nextData.highlightedColumnName &&
     previousData.isInteractionLocked === nextData.isInteractionLocked &&
+    previousData.isSyncingMetadata === nextData.isSyncingMetadata &&
     areColumnsEqual(previousData.columns, nextData.columns)
   );
 }
@@ -195,19 +176,13 @@ function TableNodeComponent({
   data,
   selected,
 }: TableNodeProps) {
-  const headerActions = getHeaderActions(data.schemaStatus, data.isReadonly);
   const tableLabelName = resolveInlineLabel(data.tableName, data.tableLabelName);
   const tableComment = normalizeDisplayText(data.tableComment);
-  const draftIndicator = data.hasDraftTable
-    ? data.publishStatus === 'S'
-      ? '已发布草稿'
-      : '草稿'
-    : undefined;
+  const canSyncMetadata = data.schemaStatus === 'physical_only' && Boolean(data.onSyncMetadata);
   const tableTitle = buildTitleText([
     renderTooltipField('表名', data.tableName),
     renderTooltipField('中文名', tableLabelName),
     renderTooltipField('注释', tableComment),
-    renderTooltipField('草稿', draftIndicator),
   ]);
 
   return (
@@ -242,57 +217,28 @@ function TableNodeComponent({
             ) : null}
           </span>
         </div>
-        <div className="er-table-node__header-meta">
-          {draftIndicator ? (
-            <span className="er-table-node__meta-badge">{draftIndicator}</span>
-          ) : null}
-          {headerActions.length > 0 ? (
-            <div className="er-table-node__header-actions">
-              {headerActions.includes('diff') ? (
-                <button
-                  type="button"
-                  className="er-table-node__action nodrag nopan"
-                  title="查看差异"
-                  onPointerDown={stopNodeActionEvent}
-                  onClick={(event) => {
-                    stopNodeActionEvent(event);
-                    data.onDiffTable?.();
-                  }}
-                >
-                  <GitCompareArrows size={11} />
-                </button>
-              ) : null}
-              {headerActions.includes('pull') ? (
-                <button
-                  type="button"
-                  className="er-table-node__action nodrag nopan"
-                  title="同步该表"
-                  onPointerDown={stopNodeActionEvent}
-                  onClick={(event) => {
-                    stopNodeActionEvent(event);
-                    data.onPullTable?.();
-                  }}
-                >
-                  <Download size={11} />
-                </button>
-              ) : null}
-              {headerActions.includes('push') ? (
-                <button
-                  type="button"
-                  className="er-table-node__action nodrag nopan"
-                  title="发布该表"
-                  onPointerDown={stopNodeActionEvent}
-                  onClick={(event) => {
-                    stopNodeActionEvent(event);
-                    data.onPushTable?.();
-                  }}
-                >
-                  <Upload size={11} />
-                </button>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
+        {canSyncMetadata ? (
+          <div className="er-table-node__header-actions">
+            <button
+              type="button"
+              className="er-table-node__action nodrag nopan"
+              title="同步到元数据"
+              aria-label="同步到元数据"
+              disabled={Boolean(data.isSyncingMetadata)}
+              onPointerDown={stopNodeActionEvent}
+              onClick={(event) => {
+                stopNodeActionEvent(event);
+                data.onSyncMetadata?.();
+              }}
+            >
+              {data.isSyncingMetadata ? (
+                <LoaderCircle size={11} className="er-table-node__action-icon--spinning" />
+              ) : (
+                <RefreshCw size={11} />
+              )}
+            </button>
+          </div>
+        ) : null}
       </div>
 
       <div className="er-table-node__body">

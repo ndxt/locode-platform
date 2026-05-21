@@ -14,6 +14,8 @@ export function buildInteractiveTableNodes(
     onDiffTable: (tableName: string) => void;
     onPullTable: (tableName: string) => void;
     onPushTable: (tableName: string) => void;
+    onSyncMetadata?: (tableName: string) => void;
+    syncingTableName?: string | null;
   },
 ): InteractiveTableNode[] {
   return displayNodes.map((node) => ({
@@ -38,6 +40,14 @@ export function buildInteractiveTableNodes(
       onPushTable: () => {
         options.onPushTable(node.data.tableName);
       },
+      ...(options.onSyncMetadata
+        ? {
+            onSyncMetadata: () => {
+              options.onSyncMetadata?.(node.data.tableName);
+            },
+          }
+        : {}),
+      ...(options.syncingTableName === node.data.tableName ? { isSyncingMetadata: true } : {}),
     },
   }));
 }

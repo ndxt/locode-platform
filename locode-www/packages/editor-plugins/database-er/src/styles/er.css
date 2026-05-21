@@ -359,8 +359,8 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   transition: opacity 0.16s ease;
 }
 
-.er-table-node:hover .er-table-node__header-actions,
-.er-table-node--selected .er-table-node__header-actions {
+.er-table-node__header:hover .er-table-node__header-actions,
+.er-table-node__header:focus-within .er-table-node__header-actions {
   opacity: 1;
   pointer-events: auto;
 }
@@ -406,6 +406,21 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 
 .er-table-node__action:hover {
   background: rgba(255, 255, 255, 0.2);
+}
+
+.er-table-node__action:disabled {
+  cursor: default;
+  opacity: 0.72;
+}
+
+.er-table-node__action-icon--spinning {
+  animation: er-spin 0.8s linear infinite;
+}
+
+@keyframes er-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .er-table-node__body {

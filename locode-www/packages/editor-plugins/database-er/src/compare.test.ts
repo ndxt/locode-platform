@@ -61,7 +61,7 @@ describe('database compare helpers', () => {
     });
   });
 
-  it('projects cached metadata and physical tables that are not yet in the graph', () => {
+  it('prefers metadata projections for cached remote tables unless they are physical only', () => {
     const document = createBlankDatabaseDocument('demo');
     const metadataSnapshot = {
       id: 'metadata',
@@ -111,22 +111,28 @@ describe('database compare helpers', () => {
       scannedAt: '2026-05-20T00:00:00.000Z',
     });
     const displayNodes = buildDisplayNodes(document, compareResult);
+    const usersNode = displayNodes.find((node) => node.data.tableName === 'USERS');
+    const customerNode = displayNodes.find((node) => node.data.tableName === 'CUSTOMER');
+    const aiLogNode = displayNodes.find((node) => node.data.tableName === 'AI_LOG');
 
-    expect(displayNodes.find((node) => node.data.tableName === 'USERS')?.data).toMatchObject({
+    expect(usersNode?.data).toMatchObject({
       schemaStatus: 'synced',
-      projectionSource: 'physical',
+      projectionSource: 'metadata',
       isRemoteProjection: true,
     });
-    expect(displayNodes.find((node) => node.data.tableName === 'CUSTOMER')?.data).toMatchObject({
+    expect(usersNode?.position).toEqual({ x: 80, y: 120 });
+    expect(customerNode?.data).toMatchObject({
       schemaStatus: 'different',
-      projectionSource: 'physical',
+      projectionSource: 'metadata',
       isRemoteProjection: true,
     });
-    expect(displayNodes.find((node) => node.data.tableName === 'AI_LOG')?.data).toMatchObject({
+    expect(customerNode?.position).toEqual({ x: 320, y: 120 });
+    expect(aiLogNode?.data).toMatchObject({
       schemaStatus: 'physical_only',
       projectionSource: 'physical',
       isRemoteProjection: true,
     });
+    expect(aiLogNode?.position).toEqual({ x: 640, y: 220 });
   });
 
   it('keeps remote only tables visible in the all-group graph', () => {

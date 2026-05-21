@@ -134,7 +134,7 @@ describe('TableNode', () => {
     expect(onHoverColumn).not.toHaveBeenCalled();
   });
 
-  it('uses the selected state class and does not render the legacy edit button', () => {
+  it('uses the selected state class and does not render header action buttons', () => {
     renderTableNode(
       {
         id: 'table-3',
@@ -156,12 +156,74 @@ describe('TableNode', () => {
           onDiffTable: vi.fn(),
           onPullTable: vi.fn(),
           onPushTable: vi.fn(),
+          onSyncMetadata: vi.fn(),
         },
       } as Parameters<typeof TableNode>[0],
     );
 
     expect(screen.getByLabelText('ORDERS')).toHaveClass('er-table-node--selected');
     expect(screen.queryByRole('button', { name: '编辑表结构与数据' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '查看差异' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '查看差异' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '同步该表' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '发布该表' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '同步到元数据' })).not.toBeInTheDocument();
   });
+
+  it('renders the metadata sync action only for physical-only tables', () => {
+    const onSyncMetadata = vi.fn();
+    renderTableNode(
+      {
+        id: 'table-physical',
+        selected: false,
+        data: {
+          tableName: 'AI_LOG',
+          columns: [
+            {
+              name: 'ID',
+              type: 'BIGINT',
+              schemaStatus: 'physical_only',
+              displayStatus: 'out_of_sync',
+            },
+          ],
+          schemaStatus: 'physical_only',
+          displayStatus: 'out_of_sync',
+          statusOrigin: 'physical',
+          onSyncMetadata,
+        },
+      } as Parameters<typeof TableNode>[0],
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '同步到元数据' }));
+
+    expect(onSyncMetadata).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['metadata_only', 'different', 'synced'] as const)(
+    'does not render the metadata sync action for %s tables',
+    (schemaStatus) => {
+      renderTableNode(
+        {
+          id: `table-${schemaStatus}`,
+          selected: false,
+          data: {
+            tableName: 'AI_LOG',
+            columns: [
+              {
+                name: 'ID',
+                type: 'BIGINT',
+                schemaStatus,
+                displayStatus: schemaStatus === 'synced' ? 'synced' : 'out_of_sync',
+              },
+            ],
+            schemaStatus,
+            displayStatus: schemaStatus === 'synced' ? 'synced' : 'out_of_sync',
+            statusOrigin: schemaStatus === 'metadata_only' ? 'metadata' : 'both',
+            onSyncMetadata: vi.fn(),
+          },
+        } as Parameters<typeof TableNode>[0],
+      );
+
+      expect(screen.queryByRole('button', { name: '同步到元数据' })).not.toBeInTheDocument();
+    },
+  );
 });

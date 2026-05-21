@@ -141,6 +141,28 @@ function hasPersistentEdgeChanges(changes: readonly { type: string }[]) {
   return changes.some((change) => change.type !== 'select');
 }
 
+function isSameTableName(first: string, second: string) {
+  return first.trim().toUpperCase() === second.trim().toUpperCase();
+}
+
+function findPhysicalProjectionPosition(nodes: readonly InteractiveTableNode[], tableName: string) {
+  return nodes.find(
+    (node) =>
+      node.data.isRemoteProjection &&
+      node.data.projectionSource === 'physical' &&
+      isSameTableName(node.data.tableName, tableName),
+  )?.position;
+}
+
+function findMetadataSnapshotTableName(
+  compareResult: DatabaseCompareResult,
+  tableName: string,
+): string | undefined {
+  return compareResult.metadataSnapshot.tables.find((table) =>
+    isSameTableName(table.tableName, tableName),
+  )?.tableName;
+}
+
 function scopeCompareResult(
   compareResult: DatabaseCompareResult,
   tableName?: string,
@@ -889,6 +911,11 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         return;
       }
 
+      const physicalProjectionPosition = findPhysicalProjectionPosition(
+        latestCanvasNodesRef.current,
+        tableName,
+      );
+
       setSyncingTableName(tableName);
       try {
         await commandAccess.execute('locode.database.syncTables', {
@@ -897,6 +924,46 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         });
         const refreshedResult = await runDiff(tableName, { forceRemoteScan: true });
         if (refreshedResult) {
+          const metadataTableName = findMetadataSnapshotTableName(refreshedResult, tableName);
+          if (physicalProjectionPosition && metadataTableName) {
+            const nextResult = syncCompareResultProjectionPositions(refreshedResult, [
+              {
+                id: getRemoteProjectionNodeId(metadataTableName),
+                type: 'table',
+                position: { ...physicalProjectionPosition },
+                data: {
+                  tableName: metadataTableName,
+                  columns: [],
+                  schemaStatus: 'synced',
+                  displayStatus: 'synced',
+                  statusOrigin: 'both',
+                  isRemoteProjection: true,
+                  projectionSource: 'metadata',
+                },
+              } as InteractiveTableNode,
+            ]);
+            if (nextResult !== refreshedResult) {
+              setCompareResult(fileId, nextResult);
+              try {
+                await commandAccess.execute('locode.database.persistProjectionPositions', {
+                  fileId,
+                  positions: [
+                    {
+                      tableName: metadataTableName,
+                      source: 'metadata',
+                      position: { ...physicalProjectionPosition },
+                    },
+                  ],
+                });
+              } catch (error) {
+                feedbackAccess?.notifications?.warning?.(
+                  error instanceof Error && error.message
+                    ? `表位置保存失败：${error.message}`
+                    : '表位置保存失败',
+                );
+              }
+            }
+          }
           feedbackAccess?.notifications?.success?.(`已同步表「${tableName}」到元数据。`);
         } else {
           feedbackAccess?.notifications?.warning?.(
@@ -911,7 +978,15 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         setSyncingTableName((current) => (current === tableName ? null : current));
       }
     },
-    [commandAccess, feedbackAccess, fileId, hasFileId, isLocodeResourceFile, runDiff],
+    [
+      commandAccess,
+      feedbackAccess,
+      fileId,
+      hasFileId,
+      isLocodeResourceFile,
+      runDiff,
+      setCompareResult,
+    ],
   );
 
   const runDiffRef = useRef(runDiff);
@@ -955,6 +1030,13 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     void executePushRef.current(tableName);
   }, []);
 
+  const handleSyncMetadataTable = useCallback(
+    (tableName: string) => {
+      void executeMetadataSync(tableName);
+    },
+    [executeMetadataSync],
+  );
+
   const interactiveNodes = useMemo<InteractiveTableNode[]>(
     () =>
       buildInteractiveTableNodes(
@@ -974,6 +1056,8 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           onDiffTable: handleDiffTable,
           onPullTable: handlePullTable,
           onPushTable: handlePushTable,
+          ...(isLocodeResourceFile ? { onSyncMetadata: handleSyncMetadataTable } : {}),
+          syncingTableName,
         },
       ),
     [
@@ -982,9 +1066,12 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       handleHoverColumn,
       handlePullTable,
       handlePushTable,
+      handleSyncMetadataTable,
       hoveredColumn,
       isCanvasInteracting,
+      isLocodeResourceFile,
       selectedNodeId,
+      syncingTableName,
       visibleGraph.nodes,
     ],
   );

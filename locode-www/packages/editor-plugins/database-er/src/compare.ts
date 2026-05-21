@@ -1202,7 +1202,7 @@ export function buildDisplayNodes(
     );
     const physicalTable = physicalDriftTable?.physicalTable;
     const projectionSource: 'metadata' | 'physical' =
-      table.status === 'metadata_only' || !physicalTable ? 'metadata' : 'physical';
+      table.status === 'physical_only' && physicalTable ? 'physical' : 'metadata';
     const sourceTable = projectionSource === 'physical' ? physicalTable : metadataTable;
     if (!sourceTable) {
       continue;

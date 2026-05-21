@@ -43,6 +43,39 @@ describe('database ER view model helpers', () => {
     expect(onHoverColumn).toHaveBeenCalledWith('table-1', 'CUSTOMER_ID');
   });
 
+  it('wires table metadata sync callbacks by table name', () => {
+    const displayNodes: DisplayTableNode[] = [
+      {
+        id: 'table-physical',
+        type: 'table',
+        position: { x: 0, y: 0 },
+        data: {
+          tableName: 'AI_LOG',
+          columns: [],
+          schemaStatus: 'physical_only',
+          displayStatus: 'out_of_sync',
+          statusOrigin: 'physical',
+        },
+      },
+    ];
+    const onSyncMetadata = vi.fn();
+
+    const interactiveNodes = buildInteractiveTableNodes(displayNodes, {
+      hoveredColumn: null,
+      onHoverColumn: vi.fn(),
+      onEditTable: vi.fn(),
+      onDiffTable: vi.fn(),
+      onPullTable: vi.fn(),
+      onPushTable: vi.fn(),
+      onSyncMetadata,
+      syncingTableName: 'AI_LOG',
+    });
+
+    expect(interactiveNodes[0]?.data.isSyncingMetadata).toBe(true);
+    interactiveNodes[0]?.data.onSyncMetadata?.();
+    expect(onSyncMetadata).toHaveBeenCalledWith('AI_LOG');
+  });
+
   it('adds edge emphasis flags only to interactive edges', () => {
     const edges: RelationEdge[] = [
       {
