@@ -258,6 +258,8 @@ metadata 层当前用途：
 
 - 现有文档节点按 `draft(/res/table/{tableId}) vs metadata(/res/meta/columns/{tableId})`
   的 compare 状态着色
+- Diff 扫描会继续叠加 `metadata vs physical` 的字段级变化，用于展示物理库新增、
+  修改、删除字段
 - 仅 metadata 存在的表，投影成只读节点
 - 仅 physical 存在、draft/metadata 都不存在的表，投影成只读节点
 - 仅 draft 存在的表会参与主 compare，不再被 physical 差异覆盖

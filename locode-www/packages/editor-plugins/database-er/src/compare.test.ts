@@ -154,6 +154,108 @@ describe('database compare helpers', () => {
     expect(aiLogNode?.position).toEqual({ x: 640, y: 220 });
   });
 
+  it('overlays physical column drift onto existing display tables', () => {
+    const document = {
+      ...createBlankDatabaseDocument('demo'),
+      nodes: [
+        {
+          id: 'users-node',
+          type: 'table' as const,
+          position: { x: 80, y: 120 },
+          data: {
+            tableName: 'users',
+            columns: [
+              { name: 'id', type: 'VARCHAR', isPrimaryKey: true, notNull: true },
+              { name: 'login_name', type: 'VARCHAR', notNull: true },
+              { name: 'legacy_code', type: 'VARCHAR' },
+            ],
+          },
+        },
+      ],
+    };
+    const draftSnapshot = {
+      id: 'draft',
+      name: 'draft',
+      tables: [
+        {
+          id: 'draft-users',
+          tableName: 'users',
+          position: { x: 80, y: 120 },
+          columns: [
+            { name: 'id', type: 'VARCHAR', isPrimaryKey: true, notNull: true },
+            { name: 'login_name', type: 'VARCHAR', notNull: true },
+            { name: 'legacy_code', type: 'VARCHAR' },
+          ],
+        },
+      ],
+    };
+    const metadataSnapshot = {
+      id: 'metadata',
+      name: 'metadata',
+      tables: [
+        {
+          id: 'metadata-users',
+          tableName: 'users',
+          position: { x: 80, y: 120 },
+          columns: [
+            { name: 'id', type: 'VARCHAR', isPrimaryKey: true, notNull: true },
+            { name: 'login_name', type: 'VARCHAR', notNull: true },
+            { name: 'legacy_code', type: 'VARCHAR' },
+          ],
+        },
+      ],
+    };
+    const physicalSnapshot = {
+      id: 'physical',
+      name: 'physical',
+      tables: [
+        {
+          id: 'physical-users',
+          tableName: 'users',
+          position: { x: 80, y: 120 },
+          columns: [
+            { name: 'id', type: 'VARCHAR', isPrimaryKey: true, notNull: true },
+            { name: 'login_name', type: 'TEXT', notNull: true },
+            { name: 'new_not_exist', type: 'VARCHAR' },
+          ],
+        },
+      ],
+    };
+
+    const compareResult = compareDatabaseSchemas(document, metadataSnapshot, {
+      draftSnapshot,
+      physicalDrift: computePhysicalDrift(metadataSnapshot, physicalSnapshot),
+    });
+    const usersTable = compareResult.tables.find((table) => table.tableName === 'users');
+    const displayNode = buildDisplayNodes(document, compareResult).find(
+      (node) => node.data.tableName === 'users',
+    );
+
+    expect(usersTable?.status).toBe('different');
+    expect(usersTable?.columns.map((column) => `${column.columnName}:${column.status}`)).toEqual([
+      'id:synced',
+      'login_name:different',
+      'legacy_code:metadata_only',
+      'new_not_exist:physical_only',
+    ]);
+    expect(displayNode?.data.schemaStatus).toBe('different');
+    expect(displayNode?.data.columns.find((column) => column.name === 'login_name')?.type).toBe(
+      'TEXT',
+    );
+    expect(
+      displayNode?.data.columns.find((column) => column.name === 'new_not_exist'),
+    ).toMatchObject({
+      type: 'VARCHAR',
+      schemaStatus: 'physical_only',
+      displayStatus: 'out_of_sync',
+      isProjected: true,
+    });
+    expect(displayNode?.data.columns.find((column) => column.name === 'legacy_code')).toMatchObject({
+      schemaStatus: 'metadata_only',
+      displayStatus: 'out_of_sync',
+    });
+  });
+
   it('keeps remote only tables visible in the all-group graph', () => {
     const document = createEmptyDatabaseDocument('demo');
     const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));

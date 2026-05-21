@@ -23,6 +23,7 @@ import type {
   RemoteColumnSnapshot,
   RemoteDatabaseSnapshot,
   RemoteTableSnapshot,
+  SchemaSource,
   SchemaStatus,
   TableCompareState,
   TableNode,
@@ -841,19 +842,9 @@ export function createMockRemoteSnapshot(document: DatabaseERDocument): RemoteDa
   };
 }
 
-function compareByPhysicalState(
-  tableName: string,
-  physicalDrift: PhysicalDriftResult | undefined,
-): PhysicalDriftStatus | undefined {
-  return physicalDrift?.tables.find(
-    (table) => normalizeLookupName(table.tableName) === normalizeLookupName(tableName),
-  )?.status;
-}
-
 function buildDraftMetadataCompareTables(
   draftSnapshot: DraftDatabaseSnapshot,
   metadataSnapshot: MetadataDatabaseSnapshot,
-  physicalDrift: PhysicalDriftResult,
   localNodeByName: Map<string, TableNode>,
   deleteIntentActions: DeleteIntentAction[],
 ): TableCompareState[] {
@@ -882,8 +873,145 @@ function buildDraftMetadataCompareTables(
       localNodeByName.get(tableName)?.id,
       deleteIntentActions,
     );
-    const physicalDriftStatus = compareByPhysicalState(table.tableName, physicalDrift);
-    return physicalDriftStatus ? { ...table, physicalDriftStatus } : table;
+    return table;
+  });
+
+  return tables;
+}
+
+function mapPhysicalDriftColumnStatus(status: PhysicalColumnDriftState['status']): SchemaStatus {
+  switch (status) {
+    case 'matched':
+      return 'synced';
+    case 'physical_only':
+      return 'physical_only';
+    case 'metadata_missing_in_physical':
+      return 'metadata_only';
+    case 'different':
+    default:
+      return 'different';
+  }
+}
+
+function mapPhysicalDriftColumnSource(
+  status: PhysicalColumnDriftState['status'],
+): SchemaSource {
+  switch (status) {
+    case 'physical_only':
+      return 'physical';
+    case 'metadata_missing_in_physical':
+      return 'metadata';
+    case 'matched':
+    case 'different':
+    default:
+      return 'both';
+  }
+}
+
+function buildPhysicalDriftColumnCompareState(
+  tableName: string,
+  column: PhysicalColumnDriftState,
+  deleteIntentActions: DeleteIntentAction[],
+): ColumnCompareState {
+  const status = mapPhysicalDriftColumnStatus(column.status);
+  return {
+    tableName,
+    columnName: column.physicalColumn?.name ?? column.metadataColumn?.name ?? column.columnName,
+    status,
+    source: mapPhysicalDriftColumnSource(column.status),
+    ...(column.physicalColumn ? { localColumn: cloneDraftColumn(column.physicalColumn) } : {}),
+    ...(column.metadataColumn ? { remoteColumn: cloneMetadataColumn(column.metadataColumn) } : {}),
+    displayStatus: resolveDisplayStatus(status, deleteIntentActions, tableName, column.columnName),
+  };
+}
+
+function mergePhysicalDriftStatus(
+  baseStatus: SchemaStatus,
+  physicalDriftStatus: PhysicalDriftStatus,
+): SchemaStatus {
+  if (physicalDriftStatus === 'matched') {
+    return baseStatus;
+  }
+  if (baseStatus === 'physical_only' || baseStatus === 'metadata_only') {
+    return baseStatus;
+  }
+  if (physicalDriftStatus === 'metadata_missing_in_physical') {
+    return 'metadata_only';
+  }
+  return 'different';
+}
+
+function resolveSchemaSource(status: SchemaStatus): SchemaSource {
+  if (status === 'physical_only') {
+    return 'physical';
+  }
+  if (status === 'metadata_only') {
+    return 'metadata';
+  }
+  return 'both';
+}
+
+function mergePhysicalDriftColumns(
+  table: TableCompareState,
+  physicalTable: PhysicalDriftResult['tables'][number],
+  deleteIntentActions: DeleteIntentAction[],
+): ColumnCompareState[] {
+  const nextColumns = table.columns.map((column) => ({ ...column }));
+  for (const driftColumn of physicalTable.columns) {
+    if (driftColumn.status === 'matched') {
+      continue;
+    }
+
+    const nextColumn = buildPhysicalDriftColumnCompareState(
+      table.tableName,
+      driftColumn,
+      deleteIntentActions,
+    );
+    const existingIndex = nextColumns.findIndex(
+      (column) =>
+        normalizeLookupName(column.columnName) === normalizeLookupName(nextColumn.columnName),
+    );
+    if (existingIndex < 0) {
+      nextColumns.push(nextColumn);
+      continue;
+    }
+
+    nextColumns[existingIndex] = nextColumn;
+  }
+  return nextColumns;
+}
+
+function mergePhysicalDriftIntoCompareTables(
+  compareTables: TableCompareState[],
+  physicalDrift: PhysicalDriftResult,
+  localNodeByName: Map<string, TableNode>,
+  draftSnapshot: DraftDatabaseSnapshot,
+  deleteIntentActions: DeleteIntentAction[],
+): TableCompareState[] {
+  const draftByName = new Map(
+    draftSnapshot.tables.map((table) => [normalizeLookupName(table.tableName), table]),
+  );
+  const driftByName = new Map(
+    physicalDrift.tables.map((table) => [normalizeLookupName(table.tableName), table]),
+  );
+  const seenTableNames = new Set<string>();
+  const nextTables = compareTables.map((table) => {
+    const tableName = normalizeLookupName(table.tableName);
+    seenTableNames.add(tableName);
+    const physicalTable = driftByName.get(tableName);
+    if (!physicalTable) {
+      return table;
+    }
+
+    const status = mergePhysicalDriftStatus(table.status, physicalTable.status);
+    return {
+      ...table,
+      status,
+      displayStatus: resolveDisplayStatus(status, deleteIntentActions, table.tableName),
+      source: resolveSchemaSource(status),
+      columns: mergePhysicalDriftColumns(table, physicalTable, deleteIntentActions),
+      physicalDriftStatus: physicalTable.status,
+    };
   });
 
   for (const physicalTable of physicalDrift.tables) {
@@ -892,7 +1020,7 @@ function buildDraftMetadataCompareTables(
       continue;
     }
     seenTableNames.add(tableName);
-    tables.push(
+    nextTables.push(
       buildTableCompareStateFromPhysicalDrift(
         physicalTable,
         localNodeByName.get(tableName)?.id,
@@ -902,7 +1030,7 @@ function buildDraftMetadataCompareTables(
     );
   }
 
-  return tables;
+  return nextTables;
 }
 
 export function computePhysicalDrift(
@@ -1169,19 +1297,25 @@ export function compareDatabaseSchemas(
   const localNodeByName = new Map(
     document.nodes.map((node) => [normalizeLookupName(node.data.tableName), node]),
   );
-  const tables = buildDraftMetadataCompareTables(
+  const draftMetadataTables = buildDraftMetadataCompareTables(
     draftSnapshot,
     nextMetadataSnapshot,
-    physicalDrift,
     localNodeByName,
     deleteIntentActions,
   );
 
-  logDraftMetadataDifferences(document, draftSnapshot, tables, {
+  logDraftMetadataDifferences(document, draftSnapshot, draftMetadataTables, {
     enabled: options?.debugDifferences,
     source: options?.debugSource,
     scannedAt: options?.scannedAt,
   });
+  const tables = mergePhysicalDriftIntoCompareTables(
+    draftMetadataTables,
+    physicalDrift,
+    localNodeByName,
+    draftSnapshot,
+    deleteIntentActions,
+  );
 
   return {
     scannedAt: options?.scannedAt ?? new Date().toISOString(),
@@ -1264,7 +1398,9 @@ export function buildDisplayNodes(
             ...(persistedLocalColumn?.syncState
               ? { syncState: persistedLocalColumn.syncState }
               : {}),
-            ...(localColumn || persistedLocalColumn ? {} : { isProjected: true }),
+            ...(persistedLocalColumn || (localColumn && columnState.source !== 'physical')
+              ? {}
+              : { isProjected: true }),
           },
         ),
       );
