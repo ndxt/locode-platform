@@ -51,7 +51,9 @@ import { invalidateGatewaySchema } from '../diagnostics/cross-file-schema-resolv
 import { useDiagnosticStore } from '../store/diagnosticStore';
 import {
   createWorkspacePersistenceService,
+  LocodeCacheWorkspacePersistenceAdapter,
   LocalWorkspacePersistenceAdapter,
+  readWorkbenchPreferencesSnapshot,
   WORKSPACE_LAYOUT_NAMESPACE,
   WORKSPACE_PREFERENCES_NAMESPACE,
   WORKSPACE_WORKBENCH_KEY,
@@ -230,6 +232,48 @@ const THEME_CLASSES = [
   'theme-webstorm-light',
   'theme-webstorm-dark',
 ] as const;
+
+function isThemeMode(value: unknown): value is ThemeMode {
+  return value === 'light' || value === 'dark' || value === 'cursor' || value === 'webstorm-dark';
+}
+
+function resolveThemeModeFromDocument(): ThemeMode | undefined {
+  if (typeof document === 'undefined') {
+    return undefined;
+  }
+
+  if (document.documentElement.classList.contains('theme-light')) {
+    return 'light';
+  }
+  if (document.documentElement.classList.contains('theme-dark')) {
+    return 'dark';
+  }
+  if (document.documentElement.classList.contains('theme-cursor')) {
+    return 'cursor';
+  }
+  if (document.documentElement.classList.contains('theme-webstorm-dark')) {
+    return 'webstorm-dark';
+  }
+  return undefined;
+}
+
+function resolveInitialTheme(
+  workspaceId: string,
+  persistenceAdapter: WorkspacePersistenceAdapter,
+): ThemeMode {
+  const documentTheme = resolveThemeModeFromDocument();
+  if (documentTheme) {
+    return documentTheme;
+  }
+
+  const storedPreferences = readWorkbenchPreferencesSnapshot(workspaceId, {
+    preferredSource:
+      persistenceAdapter instanceof LocodeCacheWorkspacePersistenceAdapter
+        ? 'locode-cache'
+        : 'local-storage',
+  });
+  return isThemeMode(storedPreferences?.theme) ? storedPreferences.theme : 'dark';
+}
 
 const EMPTY_WORKSPACE_SHORTCUTS = [
   { id: 'openCommandPalette', keybinding: 'Mod+Shift+P' },
@@ -548,7 +592,9 @@ export function AppShell({
   const [loadedLayoutState, setLoadedLayoutState] = React.useState<StoredLayoutState | null>(null);
   const [layoutHydrated, setLayoutHydrated] = React.useState(false);
   const [preferencesHydrated, setPreferencesHydrated] = React.useState(false);
-  const [theme, setTheme] = React.useState<ThemeMode>('dark');
+  const [theme, setTheme] = React.useState<ThemeMode>(() =>
+    resolveInitialTheme(workspaceId, resolvedPersistenceAdapter),
+  );
   const currentLocale = useCurrentLocale();
   const currentLocaleRef = React.useRef(currentLocale);
   const [showJsonViewer, setShowJsonViewer] = React.useState(false);
@@ -1713,7 +1759,7 @@ export function AppShell({
           setPanelSidecarSizes(nextState.panelSidecarSizes);
         }
 
-        setTheme(storedPreferences?.theme ?? 'dark');
+        setTheme(isThemeMode(storedPreferences?.theme) ? storedPreferences.theme : 'dark');
 
         const nextLocale = storedPreferences?.locale ?? DEFAULT_LOCALE;
         if (nextLocale !== currentLocaleRef.current) {
@@ -2155,7 +2201,7 @@ export function AppShell({
     };
   }, [canvasSurface, handleSurfacePointerSelection, isDebugInteractionLocked, openContextMenuAt]);
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     const root = document.documentElement;
     root.classList.remove(...THEME_CLASSES);
     const activeThemeClass = `theme-${theme}`;

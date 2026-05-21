@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   LocodeCacheWorkspacePersistenceAdapter,
   LocalWorkspacePersistenceAdapter,
+  readWorkbenchPreferencesSnapshot,
   type WorkspacePersistenceAdapter,
   WORKSPACE_PREFERENCES_NAMESPACE,
   WORKSPACE_WORKBENCH_KEY,
@@ -90,6 +91,33 @@ describe('workspace persistence', () => {
     expect(window.localStorage.getItem('shenbi:workspace:workspace-a:layout:workbench')).toBe(
       JSON.stringify({ showAssistantPanel: true, assistantPanelSize: 480 }),
     );
+  });
+
+  it('可同步读取 Locode 缓存中的工作台偏好快照', () => {
+    window.localStorage.setItem(
+      'shenbi:workspace:workspace-a:preferences:workbench',
+      JSON.stringify({ locale: 'zh-CN' }),
+    );
+    window.localStorage.setItem(
+      'locode2_store',
+      JSON.stringify({
+        workspacePersistence: {
+          'workspace-a:preferences:workbench': {
+            theme: 'light',
+          },
+        },
+      }),
+    );
+
+    expect(
+      readWorkbenchPreferencesSnapshot('workspace-a', {
+        storage: window.localStorage,
+        preferredSource: 'locode-cache',
+      }),
+    ).toEqual({
+      theme: 'light',
+      locale: 'zh-CN',
+    });
   });
 
   it('会把 shell-session 写入 IndexedDB 适配器而不是 locode2_store', async () => {

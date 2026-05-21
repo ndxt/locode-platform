@@ -38,6 +38,8 @@ export const WORKSPACE_LAYOUT_NAMESPACE = 'layout';
 export const WORKSPACE_PREFERENCES_NAMESPACE = 'preferences';
 export const WORKSPACE_WORKBENCH_KEY = 'workbench';
 
+export type WorkbenchPreferencesSnapshotSource = 'local-storage' | 'locode-cache';
+
 const LEGACY_KEY_MAP: Record<string, string[]> = {
   [`${WORKSPACE_LAYOUT_NAMESPACE}:${WORKSPACE_WORKBENCH_KEY}`]: ['shenbi:app-shell:layout'],
   [`${WORKSPACE_PREFERENCES_NAMESPACE}:${WORKSPACE_WORKBENCH_KEY}`]: ['shenbi-locale'],
@@ -290,6 +292,81 @@ function parseLegacyValue<T>(
   }
 
   return parseStoredJSON<T>(rawValue);
+}
+
+function readLocalWorkbenchPreferencesSnapshot(
+  workspaceId: string,
+  storage: Storage,
+): Record<string, unknown> | undefined {
+  const storedValue = parseStoredJSON<unknown>(
+    storage.getItem(
+      getScopedStorageKey(workspaceId, WORKSPACE_PREFERENCES_NAMESPACE, WORKSPACE_WORKBENCH_KEY),
+    ),
+  );
+  if (isPlainRecord(storedValue)) {
+    return storedValue;
+  }
+
+  const legacyPreferences: Record<string, unknown> = {};
+  for (const legacyKey of getLegacyStorageKeys(
+    WORKSPACE_PREFERENCES_NAMESPACE,
+    WORKSPACE_WORKBENCH_KEY,
+  )) {
+    const legacyValue = parseLegacyValue<unknown>(
+      WORKSPACE_PREFERENCES_NAMESPACE,
+      WORKSPACE_WORKBENCH_KEY,
+      legacyKey,
+      storage.getItem(legacyKey),
+    );
+    if (isPlainRecord(legacyValue)) {
+      Object.assign(legacyPreferences, legacyValue);
+    }
+  }
+  return Object.keys(legacyPreferences).length > 0 ? legacyPreferences : undefined;
+}
+
+function readLocodeWorkbenchPreferencesSnapshot(
+  workspaceId: string,
+  storage: Storage,
+): Record<string, unknown> | undefined {
+  const cache = parseStorageRecord(storage.getItem(LOCODE_CACHE_KEY));
+  const workspacePersistence = cache[LOCODE_WORKSPACE_PERSISTENCE_KEY];
+  if (!isPlainRecord(workspacePersistence)) {
+    return undefined;
+  }
+
+  const record =
+    workspacePersistence[
+      getWorkspacePersistenceRecordKey(
+        workspaceId,
+        WORKSPACE_PREFERENCES_NAMESPACE,
+        WORKSPACE_WORKBENCH_KEY,
+      )
+    ];
+  return isPlainRecord(record) ? record : undefined;
+}
+
+export function readWorkbenchPreferencesSnapshot(
+  workspaceId: string,
+  options: {
+    storage?: Storage | undefined;
+    preferredSource?: WorkbenchPreferencesSnapshotSource | undefined;
+  } = {},
+): Record<string, unknown> | undefined {
+  const storage =
+    options.storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);
+  if (!storage) {
+    return undefined;
+  }
+
+  const localPreferences = readLocalWorkbenchPreferencesSnapshot(workspaceId, storage);
+  const locodePreferences = readLocodeWorkbenchPreferencesSnapshot(workspaceId, storage);
+  const mergedPreferences =
+    options.preferredSource === 'locode-cache'
+      ? { ...(localPreferences ?? {}), ...(locodePreferences ?? {}) }
+      : { ...(locodePreferences ?? {}), ...(localPreferences ?? {}) };
+
+  return Object.keys(mergedPreferences).length > 0 ? mergedPreferences : undefined;
 }
 
 export class LocalWorkspacePersistenceAdapter implements WorkspacePersistenceAdapter {
