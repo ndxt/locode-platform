@@ -51,6 +51,8 @@ type LocodeInternalModuleKind = 'file' | 'flow' | 'resource';
 
 const locodeModuleListInflight = new Map<string, Promise<LocodeModuleInfo[]>>();
 const locodeModuleListSuccess = new Map<string, LocodeModuleInfo[]>();
+const locodeTenantDetailInflight = new Map<string, Promise<LocodeTenantInfo | undefined>>();
+const locodeTenantDetailSuccess = new Map<string, LocodeTenantInfo | undefined>();
 
 function extractList<T>(value: unknown): T[] {
   if (Array.isArray(value)) {
@@ -154,6 +156,21 @@ function normalizeTenantOption(payload: unknown): LocodeTenantOption | null {
   };
 }
 
+function cloneLocodeTenantInfo(tenant: LocodeTenantInfo): LocodeTenantInfo {
+  return {
+    ...tenant,
+    raw: { ...tenant.raw },
+  };
+}
+
+function rememberLocodeTenantDetail(tenant: LocodeTenantInfo | undefined): void {
+  const topUnit = tenant?.topUnit?.trim();
+  if (!tenant || !topUnit) {
+    return;
+  }
+  locodeTenantDetailSuccess.set(topUnit, cloneLocodeTenantInfo(tenant));
+}
+
 function normalizePersonalAppSet(payload: unknown): LocodePersonalAppSet {
   const parsed = parseOptionalJsonObject(payload) ?? {};
   const appSetPayload = isRecord(parsed.locode) ? parsed.locode : parsed;
@@ -187,10 +204,38 @@ async function getLocodeTenantDetail(
   client: LocodeApiClient,
   topUnit: string,
 ): Promise<LocodeTenantInfo | undefined> {
-  const payload = await client.request<unknown>('/sys/person/userDetails', {
-    query: { details: ['tenant'], topUnit },
-  });
-  return normalizeTenantInfo(payload);
+  const normalizedTopUnit = topUnit.trim();
+  if (!normalizedTopUnit) {
+    return undefined;
+  }
+  if (locodeTenantDetailSuccess.has(normalizedTopUnit)) {
+    const cached = locodeTenantDetailSuccess.get(normalizedTopUnit);
+    return cached ? cloneLocodeTenantInfo(cached) : undefined;
+  }
+  const inflight = locodeTenantDetailInflight.get(normalizedTopUnit);
+  if (inflight) {
+    const tenant = await inflight;
+    return tenant ? cloneLocodeTenantInfo(tenant) : undefined;
+  }
+
+  const requestPromise = client
+    .request<unknown>('/sys/person/userDetails', {
+      query: { details: ['tenant'], topUnit: normalizedTopUnit },
+    })
+    .then((payload) => {
+      const tenant = normalizeTenantInfo(payload);
+      locodeTenantDetailSuccess.set(
+        normalizedTopUnit,
+        tenant ? cloneLocodeTenantInfo(tenant) : undefined,
+      );
+      return tenant;
+    })
+    .finally(() => {
+      locodeTenantDetailInflight.delete(normalizedTopUnit);
+    });
+  locodeTenantDetailInflight.set(normalizedTopUnit, requestPromise);
+  const tenant = await requestPromise;
+  return tenant ? cloneLocodeTenantInfo(tenant) : undefined;
 }
 
 async function hydrateApplicationTenantName(
@@ -377,6 +422,17 @@ export function clearLocodeModuleListCache(applicationId?: string): void {
   locodeModuleListSuccess.clear();
 }
 
+export function clearLocodeTenantDetailCache(topUnit?: string): void {
+  const normalizedTopUnit = topUnit?.trim();
+  if (normalizedTopUnit) {
+    locodeTenantDetailInflight.delete(normalizedTopUnit);
+    locodeTenantDetailSuccess.delete(normalizedTopUnit);
+    return;
+  }
+  locodeTenantDetailInflight.clear();
+  locodeTenantDetailSuccess.clear();
+}
+
 export async function createLocodeApplication(
   client: LocodeApiClient,
   input: LocodeCreateApplicationInput,
@@ -449,9 +505,13 @@ export async function listLocodeUserTenants(
   client: LocodeApiClient,
 ): Promise<LocodeTenantOption[]> {
   const payload = await client.request<unknown>('/sys/user/listTenant');
-  return extractList<unknown>(payload)
+  const tenants = extractList<unknown>(payload)
     .map((item) => normalizeTenantOption(item))
     .filter((item): item is LocodeTenantOption => Boolean(item));
+  for (const tenant of tenants) {
+    rememberLocodeTenantDetail(tenant);
+  }
+  return tenants;
 }
 
 export async function listLocodeModules(

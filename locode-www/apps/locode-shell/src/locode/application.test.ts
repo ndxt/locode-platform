@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   clearLocodeModuleListCache,
+  clearLocodeTenantDetailCache,
   ensureLocodeResourceModule,
   getLocodeApplicationDetail,
   getLocodeResourceModuleId,
@@ -21,6 +22,7 @@ function createClient(handler: LocodeApiClient['request']): LocodeApiClient {
 describe('locode application tenant metadata', () => {
   beforeEach(() => {
     clearLocodeModuleListCache();
+    clearLocodeTenantDetailCache();
   });
 
   it('hydrates application detail tenantName from the application topUnit', async () => {
@@ -134,6 +136,87 @@ describe('locode application tenant metadata', () => {
       expect.objectContaining({ topUnit: 'tenant-1', tenantName: '乐扣平台' }),
       expect.objectContaining({ topUnit: 'tenant-2', tenantName: '测试租户' }),
     ]);
+  });
+
+  it('deduplicates tenant detail requests across application detail and list hydration', async () => {
+    let resolveTenantDetail: ((value: unknown) => void) | undefined;
+    const tenantDetailPromise = new Promise((resolve) => {
+      resolveTenantDetail = resolve;
+    });
+    const request = vi.fn(async (path: string) => {
+      if (path === '/app/info/app-1') {
+        return {
+          applicationId: 'app-1',
+          appName: '考勤管理系统',
+          topUnit: 'tenant-1',
+        };
+      }
+      if (path === '/app/info') {
+        return {
+          objList: [
+            {
+              applicationId: 'app-1',
+              appName: '考勤管理系统',
+              topUnit: 'tenant-1',
+            },
+          ],
+        };
+      }
+      if (path === '/sys/person/userDetails') {
+        return tenantDetailPromise;
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    const client = createClient(request as LocodeApiClient['request']);
+
+    const detailPromise = getLocodeApplicationDetail(client, 'app-1');
+    const listPromise = listLocodeApplications(client, { topUnit: 'tenant-1' });
+    await Promise.resolve();
+    resolveTenantDetail?.({
+      tenant: {
+        topUnit: 'tenant-1',
+        tenantName: '乐扣平台',
+      },
+    });
+
+    await expect(detailPromise).resolves.toMatchObject({ tenantName: '乐扣平台' });
+    await expect(listPromise).resolves.toEqual([
+      expect.objectContaining({ tenantName: '乐扣平台' }),
+    ]);
+    expect(
+      request.mock.calls.filter(([path]) => path === '/sys/person/userDetails'),
+    ).toHaveLength(1);
+  });
+
+  it('reuses tenant list metadata when hydrating application detail tenantName', async () => {
+    const request = vi.fn(async (path: string) => {
+      if (path === '/sys/user/listTenant') {
+        return [
+          {
+            topUnit: 'tenant-1',
+            tenantName: '乐扣平台',
+          },
+        ];
+      }
+      if (path === '/app/info/app-1') {
+        return {
+          applicationId: 'app-1',
+          appName: '考勤管理系统',
+          topUnit: 'tenant-1',
+        };
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    const client = createClient(request as LocodeApiClient['request']);
+
+    await listLocodeUserTenants(client);
+    await expect(getLocodeApplicationDetail(client, 'app-1')).resolves.toMatchObject({
+      tenantName: '乐扣平台',
+    });
+    expect(request).not.toHaveBeenCalledWith(
+      '/sys/person/userDetails',
+      expect.anything(),
+    );
   });
 
   it('saves the selected locode tenant into user appSet', async () => {
