@@ -1833,8 +1833,52 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   color: var(--color-text-muted);
 }
 
+.er-table-drawer__column-layout-button {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.er-table-drawer__column-layout-button:hover,
+.er-table-drawer__column-layout-button:focus-visible {
+  border-color: color-mix(in srgb, var(--color-primary) 36%, var(--color-border));
+  background: color-mix(in srgb, var(--color-primary) 8%, transparent);
+  color: var(--color-primary);
+  outline: none;
+}
+
+.er-table-drawer__column-layout-button--changed {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: #fff;
+}
+
+.er-table-drawer__column-layout-button--changed:hover,
+.er-table-drawer__column-layout-button--changed:focus-visible {
+  background: color-mix(in srgb, var(--color-primary) 88%, #000);
+  color: #fff;
+}
+
 .er-table-drawer__rdg .er-table-drawer__rdg-index-cell {
   font-size: 11px;
+}
+
+.er-table-drawer__rdg .er-table-drawer__rdg-index-cell--selectable {
+  cursor: pointer;
+  user-select: none;
+}
+
+.er-table-drawer__rdg .er-table-drawer__rdg-index-cell--selectable:hover {
+  color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 10%, #eef1f5);
 }
 
 .er-table-drawer__rdg .rdg-cell[aria-selected='true'] {
@@ -1906,8 +1950,8 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 
 .er-table-drawer__grid-loading {
   position: absolute;
-  top: 8px;
-  right: 10px;
+  right: 14px;
+  bottom: 10px;
   z-index: 2;
   padding: 3px 8px;
   border: 1px solid var(--color-border);
@@ -1915,20 +1959,6 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   background: var(--er-drawer-panel-bg);
   color: var(--color-text-muted);
   font-size: 12px;
-}
-
-.er-table-drawer__grid-load-hint {
-  position: absolute;
-  right: 10px;
-  bottom: 8px;
-  z-index: 2;
-  padding: 2px 7px;
-  border: 1px solid color-mix(in srgb, var(--color-primary) 22%, var(--color-border));
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--er-drawer-panel-bg) 92%, transparent);
-  color: var(--color-text-muted);
-  font-size: 11px;
-  pointer-events: none;
 }
 
 .er-table-drawer__table-footer {
@@ -2132,6 +2162,19 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 .er-table-drawer__rdg .er-table-drawer__row--display-remote_missing,
 .er-table-drawer__rdg .er-table-drawer__row--display-out_of_sync {
   background: color-mix(in srgb, var(--er-status-remote-missing-bg) 88%, var(--er-drawer-panel-bg));
+}
+
+.er-table-drawer__rdg .er-table-drawer__row--selected {
+  background: color-mix(in srgb, var(--color-primary) 14%, var(--er-drawer-panel-bg));
+}
+
+.er-table-drawer__rdg .er-table-drawer__row--selected .rdg-cell {
+  background-color: inherit;
+}
+
+.er-table-drawer__rdg .er-table-drawer__row--selected .er-table-drawer__rdg-index-cell {
+  color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 18%, #eef1f5);
 }
 
 .er-table-drawer__rdg .er-table-drawer__row--display-deleted_intent .er-table-drawer__cell-text {

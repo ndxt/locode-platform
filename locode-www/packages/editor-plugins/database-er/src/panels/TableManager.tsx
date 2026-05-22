@@ -4,6 +4,7 @@ import {
   CircleAlert,
   CircleCheck,
   CircleMinus,
+  Columns3,
   Database,
   Download,
   FileCode2,
@@ -108,6 +109,30 @@ function shouldVirtualizeDataGrid() {
   return !globalThis.navigator?.userAgent?.toLowerCase().includes('jsdom');
 }
 
+function renderColumnLayoutControl(hasChanges: boolean) {
+  return (
+    <button
+      type="button"
+      className={`er-table-drawer__column-layout-button${
+        hasChanges ? ' er-table-drawer__column-layout-button--changed' : ''
+      }`}
+      title={hasChanges ? '列设置已调整' : '列设置'}
+      aria-label={hasChanges ? '列设置已调整' : '列设置'}
+      aria-pressed={hasChanges}
+      onMouseDown={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+      onClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+    >
+      <Columns3 size={14} strokeWidth={2} />
+    </button>
+  );
+}
+
 function renderStatusIcon(status: DisplayTableNode['data']['displayStatus']) {
   switch (status) {
     case 'synced':
@@ -202,9 +227,11 @@ export function TableManager({
   const [drawerHeight, setDrawerHeight] = useState(() =>
     clampDrawerHeight(Math.round(window.innerHeight * 0.52)),
   );
+  const [dataSelectedRows, setDataSelectedRows] = useState<Set<number>>(() => new Set());
   const resizeStateRef = useRef<{ startY: number; startHeight: number } | null>(null);
   const remoteLoadRequestRef = useRef<number | null>(null);
   const dataGridShellRef = useRef<HTMLDivElement | null>(null);
+  const dataSelectionAnchorRef = useRef<number | null>(null);
 
   const displayColumns = displayNode.data.columns;
   const persistedColumns = documentNode?.data.columns ?? [];
@@ -222,6 +249,7 @@ export function TableManager({
   const showActionColumn = !effectiveReadOnly && !singlePaneMode;
   const useRemoteTableData = tableDataMode === 'remote';
   const canShowRemoteDataTab = useRemoteTableData ? Boolean(hasRemoteTableDataSource) : true;
+  const hasDataColumnLayoutChanges = false;
   const structureRows = useMemo(
     () =>
       hasPersistentSource ? displayColumns.filter((column) => !column.isProjected) : displayColumns,
@@ -237,6 +265,11 @@ export function TableManager({
   useEffect(() => {
     setSqlQuery(`SELECT * FROM ${displayNode.data.tableName} LIMIT 100;`);
   }, [displayNode.data.tableName]);
+
+  useEffect(() => {
+    dataSelectionAnchorRef.current = null;
+    setDataSelectedRows(new Set());
+  }, [displayNode.id]);
 
   useEffect(() => {
     const handlePointerMove = (event: PointerEvent) => {
@@ -299,6 +332,47 @@ export function TableManager({
     );
   };
 
+  const handleDataIndexCellClick = useCallback(
+    (rowIndex: number, rowCount: number, event: CellMouseEvent) => {
+      event.preventDefault();
+      event.preventGridDefault();
+
+      const boundedRowIndex = Math.min(Math.max(rowIndex, 0), Math.max(rowCount - 1, 0));
+      const isRangeSelect = event.shiftKey && dataSelectionAnchorRef.current != null;
+      const isToggleSelect = event.ctrlKey || event.metaKey;
+
+      setDataSelectedRows((current) => {
+        const next = isRangeSelect && isToggleSelect ? new Set(current) : new Set<number>();
+
+        if (isRangeSelect && dataSelectionAnchorRef.current != null) {
+          const start = Math.min(dataSelectionAnchorRef.current, boundedRowIndex);
+          const end = Math.max(dataSelectionAnchorRef.current, boundedRowIndex);
+          for (let index = start; index <= end; index += 1) {
+            next.add(index);
+          }
+          return next;
+        }
+
+        if (isToggleSelect) {
+          for (const selectedIndex of current) {
+            next.add(selectedIndex);
+          }
+          if (next.has(boundedRowIndex)) {
+            next.delete(boundedRowIndex);
+          } else {
+            next.add(boundedRowIndex);
+          }
+        } else {
+          next.add(boundedRowIndex);
+        }
+
+        dataSelectionAnchorRef.current = boundedRowIndex;
+        return next;
+      });
+    },
+    [],
+  );
+
   const mockDataRows: TableDataRow[] = [
     { id: 1, name: 'Alice', role: 'Admin' },
     { id: 2, name: 'Bob', role: 'Editor' },
@@ -311,6 +385,13 @@ export function TableManager({
       })),
     [displayNode.data.tableName, tableDataResult?.rows],
   );
+
+  useEffect(() => {
+    setDataSelectedRows((current) => {
+      const next = new Set([...current].filter((rowIndex) => rowIndex < remoteDataRows.length));
+      return next.size === current.size ? current : next;
+    });
+  }, [remoteDataRows.length]);
 
   const ddlColumns = documentNode?.data.columns ?? displayColumns;
   const remotePageNo = tableDataResult?.pageNo ?? 1;
@@ -570,7 +651,9 @@ export function TableManager({
               frozen: true,
               resizable: false,
               headerCellClass: 'er-table-drawer__rdg-index-header',
-              cellClass: 'er-table-drawer__rdg-index-cell',
+              cellClass:
+                'er-table-drawer__rdg-index-cell er-table-drawer__rdg-index-cell--selectable',
+              renderHeaderCell: () => renderColumnLayoutControl(hasDataColumnLayoutChanges),
               renderCell: ({ rowIdx }) => rowIdx + 1,
             },
             ...Array.from(
@@ -600,7 +683,9 @@ export function TableManager({
               frozen: true,
               resizable: false,
               headerCellClass: 'er-table-drawer__rdg-index-header',
-              cellClass: 'er-table-drawer__rdg-index-cell',
+              cellClass:
+                'er-table-drawer__rdg-index-cell er-table-drawer__rdg-index-cell--selectable',
+              renderHeaderCell: () => renderColumnLayoutControl(hasDataColumnLayoutChanges),
               renderCell: ({ rowIdx }) => rowIdx + 1,
             },
             {
@@ -625,7 +710,7 @@ export function TableManager({
               renderCell: ({ row }) => renderReadonlyCell(formatTableDataCellValue(row.role)),
             },
           ],
-    [remoteDataRows, useRemoteTableData],
+    [hasDataColumnLayoutChanges, remoteDataRows, useRemoteTableData],
   );
 
   const handleEditableCellClick = (args: CellMouseArgs<DisplayColumn>, event: CellMouseEvent) => {
@@ -696,9 +781,6 @@ export function TableManager({
       ref={useRemoteTableData ? dataGridShellRef : null}
     >
       {tableDataLoading ? <div className="er-table-drawer__grid-loading">加载中...</div> : null}
-      {useRemoteTableData && !tableDataLoading && remoteHasMore ? (
-        <div className="er-table-drawer__grid-load-hint">向下滚动加载更多</div>
-      ) : null}
       <DataGrid
         className="er-table-drawer__rdg rdg-light er-table-drawer__table--plain"
         columns={dataGridColumns}
@@ -708,7 +790,17 @@ export function TableManager({
         headerRowHeight={30}
         enableVirtualization={shouldVirtualizeDataGrid()}
         defaultColumnOptions={{ resizable: true }}
+        onCellClick={(args, event) => {
+          if (args.column.key === '__rowIndex') {
+            handleDataIndexCellClick(args.rowIdx, rows.length, event);
+          }
+        }}
         onScroll={handleRemoteGridScroll}
+        rowClass={(_, rowIdx) =>
+          dataSelectedRows.has(rowIdx)
+            ? 'er-table-drawer__row er-table-drawer__row--selected'
+            : 'er-table-drawer__row'
+        }
       />
     </div>
   );
