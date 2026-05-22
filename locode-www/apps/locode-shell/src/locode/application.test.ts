@@ -1,10 +1,12 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  clearLocodeModuleListCache,
   ensureLocodeResourceModule,
   getLocodeApplicationDetail,
   getLocodeResourceModuleId,
   getLocodePersonalAppSet,
   listLocodeApplications,
+  listLocodeModules,
   listLocodeUserTenants,
   saveLocodePersonalAppSet,
 } from './application';
@@ -17,6 +19,10 @@ function createClient(handler: LocodeApiClient['request']): LocodeApiClient {
 }
 
 describe('locode application tenant metadata', () => {
+  beforeEach(() => {
+    clearLocodeModuleListCache();
+  });
+
   it('hydrates application detail tenantName from the application topUnit', async () => {
     const request = vi.fn(async (path: string) => {
       if (path === '/app/info/app-1') {
@@ -140,6 +146,37 @@ describe('locode application tenant metadata', () => {
       method: 'POST',
       body: { topUnit: 'tenant-2' },
     });
+  });
+
+  it('deduplicates and caches module list requests per application', async () => {
+    const request = vi.fn(async (path: string) => {
+      if (path === '/app/module/list/app-cache-1') {
+        return [
+          {
+            moduleId: 'module-1',
+            applicationId: 'app-cache-1',
+            moduleName: '模块一',
+          },
+        ];
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    const client = createClient(request as LocodeApiClient['request']);
+
+    const [first, second] = await Promise.all([
+      listLocodeModules(client, { applicationId: 'app-cache-1' }),
+      listLocodeModules(client, { applicationId: 'app-cache-1' }),
+    ]);
+    first[0]!.moduleName = '已修改本地副本';
+    const third = await listLocodeModules(client, { applicationId: 'app-cache-1' });
+
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(second[0]).toMatchObject({ moduleId: 'module-1', moduleName: '模块一' });
+    expect(third[0]).toMatchObject({ moduleId: 'module-1', moduleName: '模块一' });
+
+    clearLocodeModuleListCache('app-cache-1');
+    await listLocodeModules(client, { applicationId: 'app-cache-1' });
+    expect(request).toHaveBeenCalledTimes(2);
   });
 
   it('creates the hidden internal resource module when it is missing', async () => {

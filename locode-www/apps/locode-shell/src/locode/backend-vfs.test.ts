@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { clearLocodeModuleListCache } from './application';
 import { LocodeBackendVfsAdapter } from './backend-vfs';
 import { LocodeApiClient } from './client';
 
 describe('LocodeBackendVfsAdapter', () => {
   afterEach(() => {
+    clearLocodeModuleListCache();
     vi.restoreAllMocks();
   });
 

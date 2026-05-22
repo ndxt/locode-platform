@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearLocodeModuleListCache } from './application';
 import type { LocodeApiClient } from './client';
 import {
   bindLocodeDatabaseResource,
@@ -36,6 +37,10 @@ import {
 } from './database-resources';
 
 describe('database resources adapters', () => {
+  beforeEach(() => {
+    clearLocodeModuleListCache();
+  });
+
   it('maps bound application resources into database resource summaries', async () => {
     const client = {
       request: vi.fn(async () => ({

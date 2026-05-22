@@ -22,9 +22,7 @@ import {
 } from '@shenbi/editor-plugin-workflow';
 import type { PageSchema } from '@shenbi/schema';
 import {
-  ensureLocodeFileModule,
-  ensureLocodeFlowModule,
-  ensureLocodeResourceModule,
+  ensureLocodeInternalModules,
   getLocodeFileModuleId,
   getLocodeFlowModuleId,
 } from './application';
@@ -409,19 +407,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   private async ensureFileModule(): Promise<void> {
     if (!this.ensureFileModulePromise) {
       this.ensureFileModulePromise = (async () => {
-        await ensureLocodeFileModule(this.client, {
-          applicationId: this.options.applicationId,
-          ...(this.options.getTopUnit?.() ? { topUnit: this.options.getTopUnit?.() } : {}),
-          ...(this.options.getUserCode?.() ? { creator: this.options.getUserCode?.() } : {}),
-          createTime: new Date().toISOString(),
-        });
-        await ensureLocodeFlowModule(this.client, {
-          applicationId: this.options.applicationId,
-          ...(this.options.getTopUnit?.() ? { topUnit: this.options.getTopUnit?.() } : {}),
-          ...(this.options.getUserCode?.() ? { creator: this.options.getUserCode?.() } : {}),
-          createTime: new Date().toISOString(),
-        });
-        await ensureLocodeResourceModule(this.client, {
+        await ensureLocodeInternalModules(this.client, {
           applicationId: this.options.applicationId,
           ...(this.options.getTopUnit?.() ? { topUnit: this.options.getTopUnit?.() } : {}),
           ...(this.options.getUserCode?.() ? { creator: this.options.getUserCode?.() } : {}),
@@ -577,8 +563,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const nextDigest = getDraftDigest(node, content);
     const topUnit = this.options.getTopUnit?.();
     const userCode = this.options.getUserCode?.();
+    const hasRemoteFlowDraft = existingLink?.syncStatus === 'synced';
     const body: FlowDraftPayload = {
-      flowCode: remoteId,
+      ...(hasRemoteFlowDraft ? { flowCode: remoteId } : {}),
       flowName: getNodeName(node, content),
       applicationId: this.options.applicationId,
       moduleId: getLocodeFlowModuleId(this.options.applicationId),
@@ -587,7 +574,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       ...(flowDocument
         ? stripUndefined(extractFlowAttrs(flowDocument) as Record<string, unknown>)
         : {}),
-      ...(existingLink?.syncStatus === 'synced'
+      ...(hasRemoteFlowDraft
         ? {}
         : {
             ...(userCode ? { creator: userCode } : {}),
@@ -597,7 +584,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       lastUpdateTime: now,
     };
     const response =
-      existingLink?.syncStatus === 'synced'
+      hasRemoteFlowDraft
         ? await this.client.request<unknown>(`/flow/define/draft`, { method: 'PUT', body })
         : await this.client.request<unknown>('/flow/define/draft', { method: 'POST', body });
     const nextRemoteId = getRemoteId(response, ['flowCode']) ?? remoteId;

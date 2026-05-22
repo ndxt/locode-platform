@@ -39,10 +39,18 @@ export interface LocodeModuleInfo {
   preModuleId?: string | undefined;
   moduleName: string;
   moduleType?: string | undefined;
+  iconUri?: string | undefined;
   orderInd?: number | undefined;
+  createTime?: unknown;
+  lastUpdateTime?: unknown;
   topUnit?: string | undefined;
   raw: Record<string, unknown>;
 }
+
+type LocodeInternalModuleKind = 'file' | 'flow' | 'resource';
+
+const locodeModuleListInflight = new Map<string, Promise<LocodeModuleInfo[]>>();
+const locodeModuleListSuccess = new Map<string, LocodeModuleInfo[]>();
 
 function extractList<T>(value: unknown): T[] {
   if (Array.isArray(value)) {
@@ -283,7 +291,10 @@ function normalizeModuleInfo(payload: unknown): LocodeModuleInfo | null {
     ...(firstString(payload, ['moduleType'])
       ? { moduleType: firstString(payload, ['moduleType']) }
       : {}),
+    ...(firstString(payload, ['iconUri']) ? { iconUri: firstString(payload, ['iconUri']) } : {}),
     ...(typeof orderInd === 'number' ? { orderInd } : {}),
+    ...(payload.createTime !== undefined ? { createTime: payload.createTime } : {}),
+    ...(payload.lastUpdateTime !== undefined ? { lastUpdateTime: payload.lastUpdateTime } : {}),
     ...(firstString(payload, ['topUnit']) ? { topUnit: firstString(payload, ['topUnit']) } : {}),
     raw: payload,
   };
@@ -309,6 +320,61 @@ export function getLocodeFlowModuleId(applicationId: string): string {
 
 export function getLocodeResourceModuleId(applicationId: string): string {
   return `${applicationId}_db`;
+}
+
+function getLocodeInternalModuleSpecs(
+  applicationId: string,
+  kinds?: readonly LocodeInternalModuleKind[],
+): Array<{
+  kind: LocodeInternalModuleKind;
+  moduleId: string;
+  moduleName: string;
+}> {
+  const requestedKinds = new Set<LocodeInternalModuleKind>(kinds ?? ['file', 'flow', 'resource']);
+  const specs: Array<{
+    kind: LocodeInternalModuleKind;
+    moduleId: string;
+    moduleName: string;
+  }> = [
+    {
+      kind: 'file',
+      moduleId: getLocodeFileModuleId(applicationId),
+      moduleName: '内部文件模块（勿删）',
+    },
+    {
+      kind: 'flow',
+      moduleId: getLocodeFlowModuleId(applicationId),
+      moduleName: '内部流程模块（勿删）',
+    },
+    {
+      kind: 'resource',
+      moduleId: getLocodeResourceModuleId(applicationId),
+      moduleName: '内部资源模块（勿删）',
+    },
+  ];
+  return specs.filter((spec) => requestedKinds.has(spec.kind));
+}
+
+function cloneLocodeModuleInfo(module: LocodeModuleInfo): LocodeModuleInfo {
+  return {
+    ...module,
+    raw: { ...module.raw },
+  };
+}
+
+function cloneLocodeModuleInfoList(modules: readonly LocodeModuleInfo[]): LocodeModuleInfo[] {
+  return modules.map((module) => cloneLocodeModuleInfo(module));
+}
+
+export function clearLocodeModuleListCache(applicationId?: string): void {
+  const normalizedApplicationId = applicationId?.trim();
+  if (normalizedApplicationId) {
+    locodeModuleListInflight.delete(normalizedApplicationId);
+    locodeModuleListSuccess.delete(normalizedApplicationId);
+    return;
+  }
+  locodeModuleListInflight.clear();
+  locodeModuleListSuccess.clear();
 }
 
 export async function createLocodeApplication(
@@ -390,13 +456,93 @@ export async function listLocodeUserTenants(
 
 export async function listLocodeModules(
   client: LocodeApiClient,
-  input: { applicationId: string },
+  input: { applicationId: string; force?: boolean | undefined },
 ): Promise<LocodeModuleInfo[]> {
-  const payload = await client.request<unknown>(`/app/module/list/${input.applicationId}`);
-  return extractList<unknown>(payload)
-    .map((item) => normalizeModuleInfo(item))
-    .filter((item): item is LocodeModuleInfo => Boolean(item))
-    .sort(compareModuleOrder);
+  const applicationId = input.applicationId.trim();
+  if (!applicationId) {
+    return [];
+  }
+  if (!input.force) {
+    const cached = locodeModuleListSuccess.get(applicationId);
+    if (cached) {
+      return cloneLocodeModuleInfoList(cached);
+    }
+    const inflight = locodeModuleListInflight.get(applicationId);
+    if (inflight) {
+      return cloneLocodeModuleInfoList(await inflight);
+    }
+  }
+
+  const requestPromise = client
+    .request<unknown>(`/app/module/list/${applicationId}`)
+    .then((payload) => {
+      const modules = extractList<unknown>(payload)
+        .map((item) => normalizeModuleInfo(item))
+        .filter((item): item is LocodeModuleInfo => Boolean(item))
+        .sort(compareModuleOrder);
+      locodeModuleListSuccess.set(applicationId, modules);
+      return modules;
+    })
+    .finally(() => {
+      locodeModuleListInflight.delete(applicationId);
+    });
+  locodeModuleListInflight.set(applicationId, requestPromise);
+  return cloneLocodeModuleInfoList(await requestPromise);
+}
+
+export async function ensureLocodeInternalModules(
+  client: LocodeApiClient,
+  input: {
+    applicationId: string;
+    topUnit?: string | undefined;
+    creator?: string | undefined;
+    createTime?: string | undefined;
+    kinds?: readonly LocodeInternalModuleKind[] | undefined;
+  },
+): Promise<LocodeModuleInfo[]> {
+  const applicationId = input.applicationId.trim();
+  if (!applicationId) {
+    return [];
+  }
+
+  const specs = getLocodeInternalModuleSpecs(applicationId, input.kinds);
+  let modules = await listLocodeModules(client, { applicationId });
+  const existingModuleIds = new Set(modules.map((module) => module.moduleId));
+  const missingSpecs = specs.filter((spec) => !existingModuleIds.has(spec.moduleId));
+  if (missingSpecs.length === 0) {
+    return modules;
+  }
+
+  let creationError: unknown;
+  for (const spec of missingSpecs) {
+    try {
+      await client.request('/app/module', {
+        method: 'POST',
+        body: {
+          moduleId: spec.moduleId,
+          applicationId,
+          preModuleId: '',
+          moduleName: spec.moduleName,
+          moduleType: 'C',
+          isInToolbar: 'F',
+          ...(input.topUnit ? { topUnit: input.topUnit } : {}),
+          ...(input.creator ? { creator: input.creator } : {}),
+          ...(input.createTime ? { createTime: input.createTime } : {}),
+        },
+      });
+    } catch (error) {
+      creationError ??= error;
+    }
+  }
+
+  clearLocodeModuleListCache(applicationId);
+  modules = await listLocodeModules(client, { applicationId });
+  const nextModuleIds = new Set(modules.map((module) => module.moduleId));
+  const unresolvedSpecs = missingSpecs.filter((spec) => !nextModuleIds.has(spec.moduleId));
+  if (unresolvedSpecs.length > 0 && creationError) {
+    throw creationError;
+  }
+  return modules;
 }
 
 export async function ensureLocodeFileModule(
@@ -409,43 +555,12 @@ export async function ensureLocodeFileModule(
   },
 ): Promise<LocodeModuleInfo | undefined> {
   const fileModuleId = getLocodeFileModuleId(input.applicationId);
-  const existingModule = (
-    await listLocodeModules(client, { applicationId: input.applicationId })
+  return (
+    await ensureLocodeInternalModules(client, {
+      ...input,
+      kinds: ['file'],
+    })
   ).find((module) => module.moduleId === fileModuleId);
-  if (existingModule) {
-    return existingModule;
-  }
-
-  let creationError: unknown;
-  try {
-    await client.request('/app/module', {
-      method: 'POST',
-      body: {
-        moduleId: fileModuleId,
-        applicationId: input.applicationId,
-        preModuleId: '',
-        moduleName: '内部文件模块（勿删）',
-        moduleType: 'C',
-        isInToolbar: 'F',
-        ...(input.topUnit ? { topUnit: input.topUnit } : {}),
-        ...(input.creator ? { creator: input.creator } : {}),
-        ...(input.createTime ? { createTime: input.createTime } : {}),
-      },
-    });
-  } catch (error) {
-    creationError = error;
-  }
-
-  const createdModule = (
-    await listLocodeModules(client, { applicationId: input.applicationId })
-  ).find((module) => module.moduleId === fileModuleId);
-  if (createdModule) {
-    return createdModule;
-  }
-  if (creationError) {
-    throw creationError;
-  }
-  return undefined;
 }
 
 export async function ensureLocodeFlowModule(
@@ -458,43 +573,12 @@ export async function ensureLocodeFlowModule(
   },
 ): Promise<LocodeModuleInfo | undefined> {
   const flowModuleId = getLocodeFlowModuleId(input.applicationId);
-  const existingModule = (
-    await listLocodeModules(client, { applicationId: input.applicationId })
+  return (
+    await ensureLocodeInternalModules(client, {
+      ...input,
+      kinds: ['flow'],
+    })
   ).find((module) => module.moduleId === flowModuleId);
-  if (existingModule) {
-    return existingModule;
-  }
-
-  let creationError: unknown;
-  try {
-    await client.request('/app/module', {
-      method: 'POST',
-      body: {
-        moduleId: flowModuleId,
-        applicationId: input.applicationId,
-        preModuleId: '',
-        moduleName: '内部流程模块（勿删）',
-        moduleType: 'C',
-        isInToolbar: 'F',
-        ...(input.topUnit ? { topUnit: input.topUnit } : {}),
-        ...(input.creator ? { creator: input.creator } : {}),
-        ...(input.createTime ? { createTime: input.createTime } : {}),
-      },
-    });
-  } catch (error) {
-    creationError = error;
-  }
-
-  const createdModule = (
-    await listLocodeModules(client, { applicationId: input.applicationId })
-  ).find((module) => module.moduleId === flowModuleId);
-  if (createdModule) {
-    return createdModule;
-  }
-  if (creationError) {
-    throw creationError;
-  }
-  return undefined;
 }
 
 export async function ensureLocodeResourceModule(
@@ -507,43 +591,12 @@ export async function ensureLocodeResourceModule(
   },
 ): Promise<LocodeModuleInfo | undefined> {
   const resourceModuleId = getLocodeResourceModuleId(input.applicationId);
-  const existingModule = (
-    await listLocodeModules(client, { applicationId: input.applicationId })
+  return (
+    await ensureLocodeInternalModules(client, {
+      ...input,
+      kinds: ['resource'],
+    })
   ).find((module) => module.moduleId === resourceModuleId);
-  if (existingModule) {
-    return existingModule;
-  }
-
-  let creationError: unknown;
-  try {
-    await client.request('/app/module', {
-      method: 'POST',
-      body: {
-        moduleId: resourceModuleId,
-        applicationId: input.applicationId,
-        preModuleId: '',
-        moduleName: '内部资源模块（勿删）',
-        moduleType: 'C',
-        isInToolbar: 'F',
-        ...(input.topUnit ? { topUnit: input.topUnit } : {}),
-        ...(input.creator ? { creator: input.creator } : {}),
-        ...(input.createTime ? { createTime: input.createTime } : {}),
-      },
-    });
-  } catch (error) {
-    creationError = error;
-  }
-
-  const createdModule = (
-    await listLocodeModules(client, { applicationId: input.applicationId })
-  ).find((module) => module.moduleId === resourceModuleId);
-  if (createdModule) {
-    return createdModule;
-  }
-  if (creationError) {
-    throw creationError;
-  }
-  return undefined;
 }
 
 export async function createAndHydrateLocodeApplication(

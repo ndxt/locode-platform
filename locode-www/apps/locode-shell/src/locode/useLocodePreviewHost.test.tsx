@@ -10,9 +10,7 @@ const mocks = vi.hoisted(() => ({
   closeCustom: vi.fn(),
   createAndHydrateLocodeApplication: vi.fn(),
   custom: vi.fn(),
-  ensureLocodeFileModule: vi.fn(),
-  ensureLocodeFlowModule: vi.fn(),
-  ensureLocodeResourceModule: vi.fn(),
+  ensureLocodeInternalModules: vi.fn(),
   ensureLocodeProjectBootstrap: vi.fn(),
   getLocodeApplicationDetail: vi.fn(),
   getLocodePersonalAppSet: vi.fn(),
@@ -57,9 +55,8 @@ vi.mock('./auth', () => ({
 vi.mock('./application', () => ({
   createAndHydrateLocodeApplication: (...args: unknown[]) =>
     mocks.createAndHydrateLocodeApplication(...args),
-  ensureLocodeFileModule: (...args: unknown[]) => mocks.ensureLocodeFileModule(...args),
-  ensureLocodeFlowModule: (...args: unknown[]) => mocks.ensureLocodeFlowModule(...args),
-  ensureLocodeResourceModule: (...args: unknown[]) => mocks.ensureLocodeResourceModule(...args),
+  ensureLocodeInternalModules: (...args: unknown[]) =>
+    mocks.ensureLocodeInternalModules(...args),
   getLocodeApplicationDetail: (...args: unknown[]) => mocks.getLocodeApplicationDetail(...args),
   getLocodePersonalAppSet: (...args: unknown[]) => mocks.getLocodePersonalAppSet(...args),
   listLocodeApplications: (...args: unknown[]) => mocks.listLocodeApplications(...args),
@@ -194,9 +191,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     mocks.vfsOptions.length = 0;
     mocks.indexedDBPreferences = undefined;
     mocks.auth = createAuth('user-unit');
-    mocks.ensureLocodeFileModule.mockResolvedValue(undefined);
-    mocks.ensureLocodeFlowModule.mockResolvedValue(undefined);
-    mocks.ensureLocodeResourceModule.mockResolvedValue(undefined);
+    mocks.ensureLocodeInternalModules.mockResolvedValue([]);
     mocks.getLocodeApplicationDetail.mockResolvedValue({ raw: {} });
     mocks.getLocodePersonalAppSet.mockResolvedValue({});
     mocks.listLocodeApplications.mockResolvedValue([]);
@@ -251,15 +246,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     const host = await renderHost(createContext('url-unit'));
 
     await waitForAssertion(() => {
-      expect(mocks.ensureLocodeFileModule).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({ topUnit: 'Tudaelci' }),
-      );
-      expect(mocks.ensureLocodeFlowModule).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({ topUnit: 'Tudaelci' }),
-      );
-      expect(mocks.ensureLocodeResourceModule).toHaveBeenCalledWith(
+      expect(mocks.ensureLocodeInternalModules).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({ topUnit: 'Tudaelci' }),
       );
@@ -358,7 +345,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     const host = await renderHost(createContext('url-unit'));
 
     await waitForAssertion(() => {
-      expect(mocks.ensureLocodeFileModule).toHaveBeenCalledWith(
+      expect(mocks.ensureLocodeInternalModules).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({ topUnit: 'user-unit' }),
       );
@@ -389,7 +376,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
 
     await waitForAssertion(() => {
       expect(host.result.previewShellProps.resolvedTopUnit).toBe('list-unit');
-      const calls = mocks.ensureLocodeFileModule.mock.calls;
+      const calls = mocks.ensureLocodeInternalModules.mock.calls;
       expect(calls.length).toBeGreaterThan(0);
       const lastCall = calls[calls.length - 1];
       expect(lastCall?.[1]).toMatchObject({ topUnit: 'list-unit' });
@@ -407,7 +394,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     const host = await renderHost(createContext('url-unit'));
 
     await waitForAssertion(() => {
-      expect(mocks.ensureLocodeFileModule).toHaveBeenCalledWith(
+      expect(mocks.ensureLocodeInternalModules).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({ topUnit: 'url-unit' }),
       );

@@ -33,7 +33,8 @@ import {
 } from '@shenbi/editor-plugin-database-er';
 import type { ContextValueSchema, ContextValueSchemaKind } from '@shenbi/schema';
 import {
-  ensureLocodeResourceModule,
+  clearLocodeModuleListCache,
+  ensureLocodeInternalModules,
   getLocodeResourceModuleId,
   listLocodeModules,
   type LocodeModuleInfo,
@@ -2350,14 +2351,16 @@ export async function ensureLocodeDatabaseResourceModule(
   }
   const resourceModuleId = getLocodeDatabaseResourceModuleId(applicationId, resourceId);
 
-  const parentModule = await ensureLocodeResourceModule(client, {
+  const modules = await ensureLocodeInternalModules(client, {
     applicationId,
     ...(input.topUnit ? { topUnit: input.topUnit } : {}),
+    kinds: ['resource'],
   });
-  const parentModuleId = parentModule?.moduleId ?? getLocodeResourceModuleId(applicationId);
-  const existingModule = (await listLocodeModules(client, { applicationId })).find(
-    (module) => module.moduleId === resourceModuleId,
+  const parentModule = modules.find(
+    (module) => module.moduleId === getLocodeResourceModuleId(applicationId),
   );
+  const parentModuleId = parentModule?.moduleId ?? getLocodeResourceModuleId(applicationId);
+  const existingModule = modules.find((module) => module.moduleId === resourceModuleId);
   const topUnit = input.topUnit ?? parentModule?.topUnit;
 
   if (existingModule) {
@@ -2379,6 +2382,7 @@ export async function ensureLocodeDatabaseResourceModule(
         ...(topUnit ? { topUnit } : {}),
       },
     });
+    clearLocodeModuleListCache(applicationId);
     return;
   }
 
@@ -2399,6 +2403,7 @@ export async function ensureLocodeDatabaseResourceModule(
     creationError = error;
   }
 
+  clearLocodeModuleListCache(applicationId);
   const createdModule = (await listLocodeModules(client, { applicationId })).find(
     (module) => module.moduleId === resourceModuleId,
   );
@@ -2455,11 +2460,13 @@ async function deleteLocodeModuleTree(
   client: LocodeApiClient,
   modules: readonly LocodeModuleInfo[],
   rootModuleId: string,
+  applicationId: string,
 ): Promise<void> {
   const moduleIds = collectLocodeModuleTreeIds(modules, rootModuleId).reverse();
   for (const moduleId of moduleIds) {
     await client.request(`/app/module/${moduleId}`, { method: 'DELETE' });
   }
+  clearLocodeModuleListCache(applicationId);
 }
 
 export async function syncLocodeDatabaseResourceModules(
@@ -2471,10 +2478,14 @@ export async function syncLocodeDatabaseResourceModules(
     return;
   }
 
-  const resourceModule = await ensureLocodeResourceModule(client, {
+  let modules = await ensureLocodeInternalModules(client, {
     applicationId,
     ...(input.topUnit ? { topUnit: input.topUnit } : {}),
+    kinds: ['resource'],
   });
+  const resourceModule = modules.find(
+    (module) => module.moduleId === getLocodeResourceModuleId(applicationId),
+  );
   const parentModuleId = resourceModule?.moduleId ?? getLocodeResourceModuleId(applicationId);
   const resourcesById = new Map(
     input.resources
@@ -2485,7 +2496,6 @@ export async function syncLocodeDatabaseResourceModules(
           [getLocodeDatabaseResourceModuleId(applicationId, resource.serviceId), resource] as const,
       ),
   );
-  let modules = await listLocodeModules(client, { applicationId });
   const topUnit = input.topUnit ?? resourceModule?.topUnit;
 
   for (const resource of resourcesById.values()) {
@@ -2511,6 +2521,7 @@ export async function syncLocodeDatabaseResourceModules(
           ...(topUnit ? { topUnit } : {}),
         },
       });
+      clearLocodeModuleListCache(applicationId);
       continue;
     }
 
@@ -2525,6 +2536,7 @@ export async function syncLocodeDatabaseResourceModules(
         ...(topUnit ? { topUnit } : {}),
       },
     });
+    clearLocodeModuleListCache(applicationId);
   }
 
   modules = await listLocodeModules(client, { applicationId });
@@ -2532,7 +2544,7 @@ export async function syncLocodeDatabaseResourceModules(
     (module) => module.preModuleId === parentModuleId && !resourcesById.has(module.moduleId),
   );
   for (const orphanModule of orphanModules) {
-    await deleteLocodeModuleTree(client, modules, orphanModule.moduleId);
+    await deleteLocodeModuleTree(client, modules, orphanModule.moduleId, applicationId);
   }
 }
 
@@ -2556,7 +2568,7 @@ export async function deleteLocodeDatabaseResourceModule(
     if (!module || !isLocodeModuleDescendantOf(modulesById, moduleId, parentModuleId)) {
       continue;
     }
-    await deleteLocodeModuleTree(client, modules, moduleId);
+    await deleteLocodeModuleTree(client, modules, moduleId, applicationId);
   }
 }
 
