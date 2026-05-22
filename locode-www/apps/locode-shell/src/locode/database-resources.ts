@@ -343,7 +343,7 @@ function cloneRawRecord(value: Record<string, unknown>): Record<string, unknown>
 }
 
 function normalizeColumnTypeAlias(type: string) {
-  const match = /^([a-zA-Z0-9_]+)(?:\(([^)]+)\))?$/u.exec(type.trim());
+  const match = /^([a-zA-Z0-9_ ]+)(?:\(([^)]+)\))?$/u.exec(type.trim());
   if (!match) {
     return type.trim().toUpperCase();
   }
@@ -357,12 +357,21 @@ function normalizeColumnTypeAlias(type: string) {
     ['CLOB', 'TEXT'],
   ]);
   const base = alias.get(match[1]!.trim().toUpperCase()) ?? match[1]!.trim().toUpperCase();
-  const args = match[2]
-    ?.split(',')
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0)
-    .join(',');
-  return args ? `${base}(${args})` : base;
+  return base;
+}
+
+function parseColumnTypeArgs(type: string | undefined): number[] {
+  if (!type) {
+    return [];
+  }
+  const match = /\(([^)]*)\)/u.exec(type);
+  if (!match) {
+    return [];
+  }
+  return match[1]!
+    .split(',')
+    .map((part) => Number(part.trim()))
+    .filter((value) => Number.isFinite(value) && value > 0);
 }
 
 function formatColumnType(
@@ -380,21 +389,7 @@ function formatColumnType(
 
   const normalizedType = normalizeColumnTypeAlias(explicitType);
 
-  if (normalizedType.includes('(')) {
-    return normalizedType;
-  }
-
-  const maxLength = pickNumber(column, ['maxLength', 'columnLength', 'column_length']);
-  const scale = pickNumber(column, ['scale']);
-  if (maxLength === undefined || maxLength <= 0) {
-    return normalizedType;
-  }
-
-  if (scale !== undefined && scale > 0) {
-    return `${normalizedType}(${maxLength},${scale})`;
-  }
-
-  return `${normalizedType}(${maxLength})`;
+  return normalizedType;
 }
 
 function formatLogicalColumnType(column: Record<string, unknown>): string | undefined {
@@ -406,9 +401,13 @@ function normalizeColumnLength(
   value: Record<string, unknown>,
   source: 'physical' | 'metadata' | 'draft',
 ): number | undefined {
-  return source === 'draft'
+  const explicitLength = source === 'draft'
     ? pickNumber(value, ['maxLength', 'length', 'columnLength', 'column_length'])
     : pickNumber(value, ['columnLength', 'column_length', 'length', 'maxLength']);
+  if (explicitLength !== undefined) {
+    return explicitLength;
+  }
+  return parseColumnTypeArgs(pickString(value, ['columnType', 'type', 'fieldType']))[0];
 }
 
 function normalizeSourceColumnBase(
@@ -432,7 +431,9 @@ function normalizeSourceColumnBase(
     includeBackendAliases ? ['comment', 'columnComment'] : ['comment'],
   );
   const length = normalizeColumnLength(value, source);
-  const scale = pickNumber(value, ['scale']);
+  const scale =
+    pickNumber(value, ['scale']) ??
+    parseColumnTypeArgs(pickString(value, ['columnType', 'type', 'fieldType']))[1];
   const fieldType = pickString(value, ['fieldType']);
   const defaultValue = pickString(value, ['defaultValue']);
   const dictCode = pickString(value, ['dictCode', 'dictionaryCode', 'dictionary', 'dataCode']);

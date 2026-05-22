@@ -148,21 +148,131 @@ function toPersistedColumn(remoteColumn: MetadataColumnSnapshot | RemoteColumnSn
   };
 }
 
+const TYPE_ALIASES = new Map<string, string>([
+  ['STRING', 'VARCHAR'],
+  ['VARCHAR2', 'VARCHAR'],
+  ['CHARACTER VARYING', 'VARCHAR'],
+  ['CHARACTER', 'CHAR'],
+  ['INTEGER', 'INT'],
+  ['INT4', 'INT'],
+  ['LONG', 'BIGINT'],
+  ['INT8', 'BIGINT'],
+  ['BOOL', 'BOOLEAN'],
+  ['CLOB', 'TEXT'],
+]);
+
+const VARIABLE_LENGTH_TYPES = new Set(['VARCHAR', 'NVARCHAR', 'VARBINARY']);
+const FIXED_LENGTH_TYPES = new Set(['CHAR', 'NCHAR', 'BINARY']);
+const DECIMAL_TYPES = new Set(['DECIMAL', 'NUMERIC']);
+const LENGTHLESS_TYPES = new Set([
+  'BIGINT',
+  'INT',
+  'SMALLINT',
+  'TINYINT',
+  'MEDIUMINT',
+  'BOOLEAN',
+  'BOOL',
+  'DATE',
+  'TIME',
+  'DATETIME',
+  'TIMESTAMP',
+  'TEXT',
+  'TINYTEXT',
+  'MEDIUMTEXT',
+  'LONGTEXT',
+  'CLOB',
+  'BLOB',
+  'TINYBLOB',
+  'MEDIUMBLOB',
+  'LONGBLOB',
+  'JSON',
+  'FLOAT',
+  'DOUBLE',
+  'REAL',
+]);
+
+type ColumnTypeLike = Pick<
+  ColumnDef | DraftColumnSnapshot | MetadataColumnSnapshot | PhysicalColumnSnapshot,
+  'type' | 'length' | 'scale'
+>;
+
+type NormalizedColumnType = {
+  base: string;
+  args: string[];
+};
+
+function normalizeTypeBase(base: string) {
+  const normalizedBase = base.trim().toUpperCase();
+  return TYPE_ALIASES.get(normalizedBase) ?? normalizedBase;
+}
+
+function parseNormalizedColumnType(type?: string): NormalizedColumnType {
+  if (!type) {
+    return { base: '', args: [] };
+  }
+  const trimmed = type.trim();
+  if (trimmed.length === 0) {
+    return { base: '', args: [] };
+  }
+  const match = /^([a-zA-Z0-9_ ]+)(?:\(([^)]*)\))?$/u.exec(trimmed);
+  if (!match) {
+    return { base: trimmed.toUpperCase(), args: [] };
+  }
+  return {
+    base: normalizeTypeBase(match[1]!),
+    args:
+      match[2]
+        ?.split(',')
+        .map((part) => part.trim())
+        .filter((part) => part.length > 0) ?? [],
+  };
+}
+
+function resolveDisplayTypeParts(column: ColumnTypeLike): NormalizedColumnType {
+  const parsed = parseNormalizedColumnType(column.type);
+  const length = column.length;
+  const scale = column.scale;
+  if (!parsed.base || LENGTHLESS_TYPES.has(parsed.base)) {
+    return { base: parsed.base, args: [] };
+  }
+  if (DECIMAL_TYPES.has(parsed.base)) {
+    if (length !== undefined && length > 0) {
+      return {
+        base: parsed.base,
+        args: scale !== undefined && scale > 0 ? [String(length), String(scale)] : [String(length)],
+      };
+    }
+    return parsed;
+  }
+  if (VARIABLE_LENGTH_TYPES.has(parsed.base)) {
+    if (length !== undefined && length > 0) {
+      return { base: parsed.base, args: [String(length)] };
+    }
+    return parsed;
+  }
+  if (FIXED_LENGTH_TYPES.has(parsed.base)) {
+    if (length !== undefined && length > 1) {
+      return { base: parsed.base, args: [String(length)] };
+    }
+    if (parsed.args.length === 1 && parsed.args[0] === '1') {
+      return { base: parsed.base, args: [] };
+    }
+    return parsed;
+  }
+  return parsed;
+}
+
+function formatColumnTypeParts(parts: NormalizedColumnType): string {
+  if (!parts.base) {
+    return '';
+  }
+  return parts.args.length > 0 ? `${parts.base}(${parts.args.join(',')})` : parts.base;
+}
+
 function formatColumnTypeForDisplay(
   column: ColumnDef | DraftColumnSnapshot | MetadataColumnSnapshot | PhysicalColumnSnapshot,
 ): string {
-  const type = column.type.trim();
-  if (!type || type.includes('(')) {
-    return type;
-  }
-  const length = column.length;
-  if (length === undefined || length <= 0) {
-    return type;
-  }
-  if (column.scale !== undefined && column.scale > 0) {
-    return `${type}(${length},${column.scale})`;
-  }
-  return `${type}(${length})`;
+  return formatColumnTypeParts(resolveDisplayTypeParts(column));
 }
 
 function toDisplayColumn(
@@ -333,71 +443,11 @@ function resolveComparePresentation(
   };
 }
 
-function normalizeComparableType(type?: string) {
-  if (!type) {
-    return '';
-  }
-  const trimmed = type.trim();
-  if (trimmed.length === 0) {
-    return '';
-  }
-
-  const match = /^([a-zA-Z0-9_]+)(?:\(([^)]+)\))?$/u.exec(trimmed);
-  if (!match) {
-    return trimmed.toUpperCase();
-  }
-
-  const alias = new Map<string, string>([
-    ['STRING', 'VARCHAR'],
-    ['VARCHAR2', 'VARCHAR'],
-    ['CHARACTER VARYING', 'VARCHAR'],
-    ['CHARACTER', 'CHAR'],
-    ['INTEGER', 'INT'],
-    ['INT4', 'INT'],
-    ['LONG', 'BIGINT'],
-    ['INT8', 'BIGINT'],
-    ['BOOL', 'BOOLEAN'],
-    ['CLOB', 'TEXT'],
-  ]);
-  const base = alias.get(match[1]!.trim().toUpperCase()) ?? match[1]!.trim().toUpperCase();
-  const args = match[2]
-    ?.split(',')
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0)
-    .join(',');
-  return args ? `${base}(${args})` : base;
-}
-
-function normalizeComparableTypeName(type?: string) {
-  return normalizeComparableType(type).replace(/\([^)]*\)/gu, '');
-}
-
-type ComparableTypeParts = {
-  base: string;
-  args: string[];
-};
-
-function parseComparableType(type?: string): ComparableTypeParts {
-  const normalizedType = normalizeComparableType(type);
-  const match = /^([A-Z0-9_]+)(?:\(([^)]*)\))?$/u.exec(normalizedType);
-  if (!match) {
-    return { base: normalizedType, args: [] };
-  }
-  return {
-    base: match[1]!,
-    args:
-      match[2]
-        ?.split(',')
-        .map((part) => part.trim())
-        .filter((part) => part.length > 0) ?? [],
-  };
-}
-
-function isVarcharOneType(type: ComparableTypeParts) {
+function isVarcharOneType(type: NormalizedColumnType) {
   return type.base === 'VARCHAR' && type.args.length === 1 && type.args[0] === '1';
 }
 
-function isCharOneType(type: ComparableTypeParts) {
+function isCharOneType(type: NormalizedColumnType) {
   return (
     type.base === 'CHAR' &&
     (type.args.length === 0 || (type.args.length === 1 && type.args[0] === '1'))
@@ -408,34 +458,24 @@ function canTreatTypeArgumentsAsOptional(base: string) {
   return base !== 'DECIMAL' && base !== 'NUMERIC';
 }
 
-function areComparableTypeOptionalArgsEquivalent(
-  left: ComparableTypeParts,
-  right: ComparableTypeParts,
+function areColumnTypesEquivalent(
+  leftColumn: ColumnTypeLike,
+  rightColumn: ColumnTypeLike,
+  options: { ignoreLength?: boolean } = {},
 ) {
-  return (
+  const left = resolveDisplayTypeParts(leftColumn);
+  const right = resolveDisplayTypeParts(rightColumn);
+  if (left.base === right.base && left.args.join(',') === right.args.join(',')) {
+    return true;
+  }
+  if (
+    options.ignoreLength &&
     left.base === right.base &&
     canTreatTypeArgumentsAsOptional(left.base) &&
     (left.args.length === 0 || right.args.length === 0)
-  );
-}
-
-function areComparableTypesEquivalent(
-  leftType?: string,
-  rightType?: string,
-  options: { ignoreLength?: boolean } = {},
-) {
-  const leftComparableType = normalizeComparableType(leftType);
-  const rightComparableType = normalizeComparableType(rightType);
-  if (leftComparableType === rightComparableType) {
+  ) {
     return true;
   }
-
-  const left = parseComparableType(leftType);
-  const right = parseComparableType(rightType);
-  if (options.ignoreLength && areComparableTypeOptionalArgsEquivalent(left, right)) {
-    return true;
-  }
-
   return (
     (isVarcharOneType(left) && isCharOneType(right)) ||
     (isCharOneType(left) && isVarcharOneType(right))
@@ -448,7 +488,7 @@ function areColumnsEquivalent(
 ) {
   return (
     normalizeLookupName(localColumn.name) === normalizeLookupName(remoteColumn.name) &&
-    areComparableTypesEquivalent(localColumn.type, remoteColumn.type, { ignoreLength: true }) &&
+    areColumnTypesEquivalent(localColumn, remoteColumn, { ignoreLength: true }) &&
     Boolean(localColumn.isPrimaryKey) === Boolean(remoteColumn.isPrimaryKey) &&
     Boolean(localColumn.isForeignKey) === Boolean(remoteColumn.isForeignKey) &&
     Boolean(localColumn.notNull) === Boolean(remoteColumn.notNull) &&
@@ -466,7 +506,7 @@ function getDraftMetadataColumnDifferenceKeys(
   if (normalizeLookupName(localColumn.name) !== normalizeLookupName(remoteColumn.name)) {
     differenceKeys.push('name');
   }
-  if (!areComparableTypesEquivalent(localColumn.type, remoteColumn.type, { ignoreLength: true })) {
+  if (!areColumnTypesEquivalent(localColumn, remoteColumn, { ignoreLength: true })) {
     differenceKeys.push('type');
   }
   if (Boolean(localColumn.isPrimaryKey) !== Boolean(remoteColumn.isPrimaryKey)) {
@@ -499,8 +539,8 @@ function buildColumnDebugPayload(
   return {
     name: column.name,
     type: column.type,
-    normalizedType: normalizeComparableType(column.type),
-    normalizedTypeName: normalizeComparableTypeName(column.type),
+    normalizedType: formatColumnTypeForDisplay(column),
+    normalizedTypeName: resolveDisplayTypeParts(column).base,
     isPrimaryKey: Boolean(column.isPrimaryKey),
     isForeignKey: Boolean(column.isForeignKey),
     notNull: Boolean(column.notNull),
@@ -519,7 +559,7 @@ function getPhysicalMetadataColumnDifferenceKeys(
     differenceKeys.push('name');
   }
   if (
-    !areComparableTypesEquivalent(metadataColumn.type, physicalColumn.type, {
+    !areColumnTypesEquivalent(metadataColumn, physicalColumn, {
       ignoreLength: true,
     })
   ) {
@@ -730,7 +770,7 @@ function areMetadataAndPhysicalColumnsEquivalent(
 ) {
   return (
     normalizeLookupName(metadataColumn.name) === normalizeLookupName(physicalColumn.name) &&
-    areComparableTypesEquivalent(metadataColumn.type, physicalColumn.type, {
+    areColumnTypesEquivalent(metadataColumn, physicalColumn, {
       ignoreLength: true,
     }) &&
     Boolean(metadataColumn.isPrimaryKey) === Boolean(physicalColumn.isPrimaryKey) &&

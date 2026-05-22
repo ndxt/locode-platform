@@ -335,6 +335,129 @@ describe('database compare helpers', () => {
     });
   });
 
+  it('formats database column types with type-specific length rules', () => {
+    const tableColumns = [
+      { name: 'USER_CODE', type: 'BIGINT', length: 19 },
+      { name: 'STATUS', type: 'CHAR', length: 1 },
+      { name: 'CODE', type: 'CHAR', length: 8 },
+      { name: 'NAME', type: 'VARCHAR', length: 100 },
+      { name: 'CREATED_AT', type: 'DATETIME', length: 19 },
+      { name: 'AMOUNT', type: 'DECIMAL', length: 18, scale: 2 },
+    ];
+    const document = {
+      ...createBlankDatabaseDocument('demo'),
+      nodes: [
+        {
+          id: 'users-node',
+          type: 'table' as const,
+          position: { x: 80, y: 120 },
+          data: {
+            tableName: 'USERS',
+            columns: tableColumns,
+          },
+        },
+      ],
+    };
+    const metadataSnapshot = {
+      id: 'metadata',
+      name: 'metadata',
+      tables: [
+        {
+          id: 'metadata-users',
+          tableName: 'USERS',
+          position: { x: 80, y: 120 },
+          columns: tableColumns,
+        },
+      ],
+    };
+    const physicalSnapshot = {
+      id: 'physical',
+      name: 'physical',
+      tables: [
+        {
+          id: 'physical-users',
+          tableName: 'USERS',
+          position: { x: 80, y: 120 },
+          columns: tableColumns,
+        },
+      ],
+    };
+    const draftSnapshot = {
+      id: 'draft',
+      name: 'draft',
+      tables: [
+        {
+          id: 'draft-users',
+          tableName: 'USERS',
+          position: { x: 80, y: 120 },
+          columns: tableColumns,
+        },
+      ],
+    };
+
+    const compareResult = compareDatabaseSchemas(document, metadataSnapshot, {
+      draftSnapshot,
+      physicalDrift: computePhysicalDrift(metadataSnapshot, physicalSnapshot),
+    });
+    const displayNode = buildDisplayNodes(document, compareResult).find(
+      (node) => node.data.tableName === 'USERS',
+    );
+    const typesByName = new Map(
+      displayNode?.data.columns.map((column) => [column.name, column.type]) ?? [],
+    );
+
+    expect(typesByName.get('USER_CODE')).toBe('BIGINT|BIGINT|BIGINT');
+    expect(typesByName.get('STATUS')).toBe('CHAR|CHAR|CHAR');
+    expect(typesByName.get('CODE')).toBe('CHAR(8)|CHAR(8)|CHAR(8)');
+    expect(typesByName.get('NAME')).toBe('VARCHAR(100)|VARCHAR(100)|VARCHAR(100)');
+    expect(typesByName.get('CREATED_AT')).toBe('DATETIME|DATETIME|DATETIME');
+    expect(typesByName.get('AMOUNT')).toBe('DECIMAL(18,2)|DECIMAL(18,2)|DECIMAL(18,2)');
+  });
+
+  it('compares meaningful varchar length but ignores integer display width', () => {
+    const metadataSnapshot = {
+      id: 'metadata',
+      name: 'metadata',
+      tables: [
+        {
+          id: 'metadata-users',
+          tableName: 'USERS',
+          position: { x: 80, y: 120 },
+          columns: [
+            { name: 'USER_CODE', type: 'BIGINT', length: 19 },
+            { name: 'USER_NAME', type: 'VARCHAR', length: 100 },
+          ],
+        },
+      ],
+    };
+    const physicalSnapshot = {
+      id: 'physical',
+      name: 'physical',
+      tables: [
+        {
+          id: 'physical-users',
+          tableName: 'USERS',
+          position: { x: 80, y: 120 },
+          columns: [
+            { name: 'USER_CODE', type: 'BIGINT', length: 20 },
+            { name: 'USER_NAME', type: 'VARCHAR', length: 50 },
+          ],
+        },
+      ],
+    };
+
+    const physicalDrift = computePhysicalDrift(metadataSnapshot, physicalSnapshot);
+    const usersDrift = physicalDrift.tables.find((table) => table.tableName === 'USERS');
+
+    expect(usersDrift?.columns.find((column) => column.columnName === 'USER_CODE')?.status).toBe(
+      'matched',
+    );
+    expect(usersDrift?.columns.find((column) => column.columnName === 'USER_NAME')?.status).toBe(
+      'different',
+    );
+    expect(physicalDrift.driftedColumnCount).toBe(1);
+  });
+
   it('treats draft varchar length and metadata varchar type name as equivalent', () => {
     const document = {
       ...createBlankDatabaseDocument('demo'),
