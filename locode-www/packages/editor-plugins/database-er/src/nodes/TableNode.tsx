@@ -333,7 +333,7 @@ function TableNodeComponent({ id, data, selected }: TableNodeProps) {
                   <span
                     className={[
                       'er-table-node__col-main',
-                      columnLabel ? 'er-table-node__col-main--stacked' : '',
+                      columnLabel ? 'er-table-node__col-main--with-label' : '',
                     ]
                       .filter(Boolean)
                       .join(' ')}

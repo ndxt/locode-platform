@@ -156,7 +156,7 @@ describe('TableNode', () => {
 
     expect(screen.queryByText('Label')).not.toBeInTheDocument();
     expect(screen.getByText('MEASURE').closest('.er-table-node__col-main')).not.toHaveClass(
-      'er-table-node__col-main--stacked',
+      'er-table-node__col-main--with-label',
     );
     expect(container.querySelectorAll('.er-table-node__row-handle')).toHaveLength(2);
   });
