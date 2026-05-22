@@ -1,4 +1,4 @@
-import type { FlowDocumentNode, FlowNodeType } from '../types';
+import type { FlowDocumentNode, FlowNodeType } from './types';
 
 export interface FlowValidationIssue {
   field: string;
@@ -47,7 +47,9 @@ function validateCommonlyNode(properties: Record<string, unknown>): FlowValidati
   return issues;
 }
 
-function validateRoleAssignmentProperties(properties: Record<string, unknown>): FlowValidationIssue[] {
+function validateRoleAssignmentProperties(
+  properties: Record<string, unknown>,
+): FlowValidationIssue[] {
   const issues: FlowValidationIssue[] = [];
   const roleType = normalizeText(properties.roleType);
   if (!roleType) {
@@ -245,11 +247,13 @@ export function validateFlowDocumentAttrs(attrs: Record<string, unknown>): FlowV
   return issues;
 }
 
-export function validateEdgeDeadlineProperties(properties: Record<string, unknown>): FlowValidationIssue[] {
+export function validateEdgeDeadlineProperties(
+  properties: Record<string, unknown>,
+): FlowValidationIssue[] {
   const issues: FlowValidationIssue[] = [];
   const limitType = normalizeText(properties.limitType);
   const shouldShowTimeLimit = !limitType || (limitType !== 'N' && limitType !== 'I');
-  const edgeName = `连线（${properties.transName}）的`
+  const edgeName = `连线（${properties.transName}）的`;
   if (shouldShowTimeLimit && isBlank(properties.timeLimit)) {
     issues.push({ field: 'timeLimit', message: `请输入${edgeName}期限设置` });
   }

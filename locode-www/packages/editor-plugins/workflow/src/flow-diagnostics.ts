@@ -4,9 +4,14 @@ import type {
   EditorDiagnostic,
   EditorDiagnosticAnchor,
 } from '@shenbi/editor-plugin-api';
-import type { FlowNodeType } from '../types';
-import { isFlowDocumentSchema } from '../flow-document';
-import { validateFlowDocumentNode, validateFlowEdgeProperties, validateFlowDocumentAttrs, validateEdgeDeadlineProperties } from './flow-validation';
+import type { FlowNodeType } from './types';
+import { isFlowDocumentSchema } from './flow-document';
+import {
+  validateFlowDocumentNode,
+  validateFlowEdgeProperties,
+  validateFlowDocumentAttrs,
+  validateEdgeDeadlineProperties,
+} from './flow-validation';
 
 const FLOW_DIAGNOSTIC_PROVIDER_ID = 'shenbi.flow.validation';
 
@@ -18,7 +23,11 @@ function buildChain(context: DiagnosticProviderContext) {
   };
 }
 
-function createNodeAnchor(fileId: string, nodeId: string, fieldKey?: string): EditorDiagnosticAnchor {
+function createNodeAnchor(
+  fileId: string,
+  nodeId: string,
+  fieldKey?: string,
+): EditorDiagnosticAnchor {
   return {
     fileId,
     nodeId,
@@ -55,12 +64,9 @@ export async function collectFlowDiagnostics(
   const attrsIssues = validateFlowDocumentAttrs(context.content.attrs ?? {});
   for (const issue of attrsIssues) {
     diagnostics.push(
-      createDiagnostic(
-        context,
-        `FLOW_REQUIRED_${issue.field.toUpperCase()}`,
-        issue.message,
-        { fileId: context.file.id },
-      ),
+      createDiagnostic(context, `FLOW_REQUIRED_${issue.field.toUpperCase()}`, issue.message, {
+        fileId: context.file.id,
+      }),
     );
   }
 
@@ -86,12 +92,9 @@ export async function collectFlowDiagnostics(
     const deadlineIssues = validateEdgeDeadlineProperties(edge.properties);
     for (const issue of [...baseIssues, ...deadlineIssues]) {
       diagnostics.push(
-        createDiagnostic(
-          context,
-          `FLOW_REQUIRED_${issue.field.toUpperCase()}`,
-          issue.message,
-          { fileId: context.file.id },
-        ),
+        createDiagnostic(context, `FLOW_REQUIRED_${issue.field.toUpperCase()}`, issue.message, {
+          fileId: context.file.id,
+        }),
       );
     }
   }

@@ -17,10 +17,10 @@ import {
 } from '../flow-store';
 import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
 import {
-  buildFlowInstanceGraphView,
-  buildFlowInstanceNodeProgressResult,
+  buildInstanceGraphView,
+  buildInstanceNodeProgressResult,
   filterNodeProgressRecords,
-} from './flow-instance-runtime';
+} from './instance-runtime';
 import type {
   FlowCanvasEdge,
   FlowCanvasNode,
@@ -141,7 +141,7 @@ export function InstanceEditor({
           nodes: [],
           edges: [],
         };
-        const view = buildFlowInstanceGraphView(result, fallbackDoc as FlowDocumentSchema);
+        const view = buildInstanceGraphView(result, fallbackDoc as FlowDocumentSchema);
         const nextDocument: FlowDocumentSchema = {
           ...view.document,
           attrs: {
@@ -232,7 +232,7 @@ export function InstanceEditor({
         nodeInstId,
       })
         .then((result) => {
-          const progress = buildFlowInstanceNodeProgressResult(result);
+          const progress = buildInstanceNodeProgressResult(result);
           const nextRecords = progress.records.length
             ? filterNodeProgressRecords(progress.records, node.id, nodeInstId)
             : records;

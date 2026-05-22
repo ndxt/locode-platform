@@ -1,13 +1,5 @@
-﻿import React from 'react';
+import { useFlowInspectorState } from '../flow-store';
 import type { FlowCanvasNode, FlowInstanceNodeRecord } from '../types';
-
-export interface FlowNodeProgressPanelProps {
-  node?: FlowCanvasNode | undefined;
-  records?: FlowInstanceNodeRecord[] | undefined;
-  loading?: boolean | undefined;
-  error?: string | undefined;
-  flowInstId?: string | undefined;
-}
 
 const NODE_STATE_LABELS: Record<string, string> = {
   N: '办理中',
@@ -86,13 +78,14 @@ function getNodeTitle(node: FlowCanvasNode): string {
   return node.data.label;
 }
 
-export function FlowNodeProgressPanel({
-  node,
-  records = [],
-  loading,
-  error,
-  flowInstId,
-}: FlowNodeProgressPanelProps) {
+export function InstanceProgressPanel() {
+  const inspectorState = useFlowInspectorState();
+  const node = inspectorState.progressNode ?? inspectorState.selectedNode;
+  const records = inspectorState.progressRecords ?? [];
+  const loading = inspectorState.progressLoading;
+  const error = inspectorState.progressError;
+  const flowInstId = inspectorState.flowInstId;
+
   if (!node) {
     return (
       <div className="flow-progress-panel">

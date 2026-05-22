@@ -1,35 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PluginContext, WorkbenchViewRenderContext } from '@shenbi/editor-plugin-api';
-import {
-  clearFlowInspectorState,
-  publishFlowDocument,
-  publishFlowSelection,
-} from '../flow-store';
+import { clearFlowInspectorState, publishFlowDocument, publishFlowSelection } from '../flow-store';
 import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
-import { buildFlowInstanceGraphView } from './flow-instance-runtime';
-import type {
-  FlowCanvasEdge,
-  FlowCanvasNode,
-  FlowDocumentSchema,
-} from '../types';
+import { buildInstanceGraphView } from './instance-runtime';
+import type { FlowCanvasEdge, FlowCanvasNode, FlowDocumentSchema } from '../types';
 import { InstanceCanvas } from './InstanceCanvas';
 import '../styles/flow.css';
 
-interface FlowInstanceGraphViewProps {
+interface InstanceGraphViewProps {
   pluginContext: PluginContext;
   tab: WorkbenchViewRenderContext;
 }
 
-type Selection =
-  | { kind: 'node'; id: string }
-  | { kind: 'edge'; id: string }
-  | { kind: 'document' };
+type Selection = { kind: 'node'; id: string } | { kind: 'edge'; id: string } | { kind: 'document' };
 
-export function FlowInstanceGraphView({ pluginContext, tab }: FlowInstanceGraphViewProps) {
-  const flowCode = useMemo(
-    () => (tab.params?.flowCode as string | undefined) ?? '',
-    [tab.params],
-  );
+export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps) {
+  const flowCode = useMemo(() => (tab.params?.flowCode as string | undefined) ?? '', [tab.params]);
   const flowInstId = useMemo(
     () => (tab.params?.flowInstId as string | undefined) ?? '',
     [tab.params],
@@ -95,7 +81,7 @@ export function FlowInstanceGraphView({ pluginContext, tab }: FlowInstanceGraphV
           edges: [],
         };
 
-        const view = buildFlowInstanceGraphView(result, fallbackDoc);
+        const view = buildInstanceGraphView(result, fallbackDoc);
 
         const nextDocument: FlowDocumentSchema = {
           ...view.document,
@@ -135,12 +121,9 @@ export function FlowInstanceGraphView({ pluginContext, tab }: FlowInstanceGraphV
     publishFlowSelection(instanceDocument?.id ?? flowCode ?? 'flow', selectedElement);
   }, [flowCode, instanceDocument?.id, selectedElement]);
 
-  const handleSelectElement = useCallback(
-    (selection: Selection) => {
-      setSelectedElement(selection);
-    },
-    [],
-  );
+  const handleSelectElement = useCallback((selection: Selection) => {
+    setSelectedElement(selection);
+  }, []);
 
   if (instanceLoadError) {
     return (

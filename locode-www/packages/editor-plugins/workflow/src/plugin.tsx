@@ -2,20 +2,19 @@ import React from 'react';
 import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-plugin-api';
 import type { CanvasToolMode } from '@shenbi/editor-ui';
 import { useDiagnosticStore } from '@shenbi/editor-ui';
-import { Network } from 'lucide-react';
+import { Activity, Network, Shield } from 'lucide-react';
 import { FlowEditor } from './flow/FlowEditor';
-import { FlowInstanceListView } from './instance/FlowInstanceListView';
-import { FlowInstanceGraphView } from './instance/FlowInstanceGraphView';
-import {
-  createFlowInspectorProgressTab,
-  createFlowInspectorLogicTab,
-  createFlowInspectorPropsTab,
-} from './flow/FlowInspectorPropsTab';
+import { InstanceListView } from './instance/InstanceListView';
+import { InstanceGraphView } from './instance/InstanceGraphView';
+import { InstanceConfigPanel } from './instance/InstanceConfigPanel';
+import { InstanceProgressPanel } from './instance/InstanceProgressPanel';
+import { InstanceLogPanel } from './instance/InstanceLogPanel';
 import { FlowManagementPanel } from './flow/FlowManagementPanel';
 import { FlowNodePanel } from './flow/FlowNodePanel';
 import { FlowOutlinePanel } from './flow/FlowOutlinePanel';
 import { FlowContextPanel } from './flow/FlowContextPanel';
-import { flowDiagnosticProvider } from './flow/flow-diagnostics';
+import { flowDiagnosticProvider } from './flow-diagnostics';
+import { getFlowInspectorState, subscribeFlowStore } from './flow-store';
 import { isFlowDocumentSchema } from './flow-document';
 import type { FlowDocumentSchema, FlowEditorMode } from './types';
 import './styles/flow.css';
@@ -59,14 +58,14 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
           order: 10,
           label: '流程实例列表',
           icon: Network,
-          render: (context, tab) => <FlowInstanceListView pluginContext={context} tab={tab} />,
+          render: (context, tab) => <InstanceListView pluginContext={context} tab={tab} />,
         },
         {
           id: 'workflow.instance',
           order: 11,
           label: '流程实例',
           icon: Network,
-          render: (context, tab) => <FlowInstanceGraphView pluginContext={context} tab={tab} />,
+          render: (context, tab) => <InstanceGraphView pluginContext={context} tab={tab} />,
         },
       ],
       fileContextPanels: [
@@ -95,9 +94,34 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
         },
       ],
       inspectorTabs: [
-        createFlowInspectorPropsTab(),
-        createFlowInspectorProgressTab(),
-        createFlowInspectorLogicTab(),
+        {
+          id: 'flow-props',
+          label: '属性',
+          fileTypes: ['flow'],
+          order: 10,
+          render: (context) => <InstanceConfigPanel context={context} />,
+        },
+        {
+          id: 'flow-progress',
+          label: '进度',
+          icon: Activity,
+          fileTypes: ['flow'],
+          order: 20,
+          shouldRender: () => {
+            const mode = getFlowInspectorState().mode;
+            return mode === 'instance';
+          },
+          subscribe: subscribeFlowStore,
+          render: () => <InstanceProgressPanel />,
+        },
+        {
+          id: 'flow-logic',
+          label: '高级',
+          icon: Shield,
+          fileTypes: ['flow'],
+          order: 30,
+          render: () => <InstanceLogPanel />,
+        },
       ],
       diagnosticProviders: [flowDiagnosticProvider],
       canvasRenderers: [

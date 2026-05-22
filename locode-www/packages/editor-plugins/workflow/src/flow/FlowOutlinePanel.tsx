@@ -21,7 +21,7 @@ import {
   usePublishedFlowSelection,
 } from '../flow-store';
 import { FLOW_NODE_DEFINITION_BY_TYPE, type FlowNodeType } from '../types';
-import { validateFlowDocumentNode } from './flow-validation';
+import { validateFlowDocumentNode } from '../flow-validation';
 
 const NODE_ICONS: Record<FlowNodeType, React.ComponentType<{ size?: number }>> = {
   start: Play,

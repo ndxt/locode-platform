@@ -15,7 +15,16 @@ import {
   TreeSelect,
 } from 'antd';
 import type { TablePaginationConfig, TableProps, TreeSelectProps } from 'antd';
-import { PauseCircle, PlayCircle, RefreshCw, RotateCcw, RotateCw, Search, Square, Trash2 } from 'lucide-react';
+import {
+  PauseCircle,
+  PlayCircle,
+  RefreshCw,
+  RotateCcw,
+  RotateCw,
+  Search,
+  Square,
+  Trash2,
+} from 'lucide-react';
 import type { PluginContext, WorkbenchViewRenderContext } from '@shenbi/editor-plugin-api';
 import { getPluginCommandAccess } from '@shenbi/editor-plugin-api';
 import {
@@ -39,7 +48,7 @@ import type {
 
 const DEFAULT_PAGE_SIZE = 20;
 
-interface FlowInstanceListViewProps {
+interface InstanceListViewProps {
   pluginContext: PluginContext;
   tab: WorkbenchViewRenderContext;
 }
@@ -265,7 +274,13 @@ function FlowInstanceOperation({
             placement="left"
             onConfirm={() => void onRestart(row)}
           >
-            <Button type="text" size="small" title="重新运行" icon={<RotateCcw size={15} />} style={{ display: 'none' }} />
+            <Button
+              type="text"
+              size="small"
+              title="重新运行"
+              icon={<RotateCcw size={15} />}
+              style={{ display: 'none' }}
+            />
           </Popconfirm>
         </>
       ) : null}
@@ -419,11 +434,7 @@ function CreateFlowInstanceModal({
       onCancel={onCancel}
       destroyOnHidden
     >
-      <Form
-        form={form}
-        className="workflow-instance-create"
-        labelCol={{ span: 8 }}
-      >
+      <Form form={form} className="workflow-instance-create" labelCol={{ span: 8 }}>
         <div className="workflow-instance-create__grid">
           <Form.Item name="flowCode" label="流程代码">
             <Input readOnly />
@@ -461,7 +472,11 @@ function CreateFlowInstanceModal({
               disabled={loading}
             />
           </Form.Item>
-          <Form.Item name="unitCode" label="机构" rules={[{ required: true, message: '请选择机构' }]}>
+          <Form.Item
+            name="unitCode"
+            label="机构"
+            rules={[{ required: true, message: '请选择机构' }]}
+          >
             <TreeSelect
               showSearch
               allowClear
@@ -614,7 +629,7 @@ function SelectSection({
   );
 }
 
-export function FlowInstanceListView({ pluginContext, tab }: FlowInstanceListViewProps) {
+export function InstanceListView({ pluginContext, tab }: InstanceListViewProps) {
   const { message } = App.useApp();
   const flowCode = getString(tab.params?.flowCode || tab.instanceId?.replace(/^flow:/, ''));
   const flowName = getString(tab.params?.flowName || tab.fileName || flowCode);
@@ -670,13 +685,11 @@ export function FlowInstanceListView({ pluginContext, tab }: FlowInstanceListVie
   );
 
   const loadMeta = useCallback(async () => {
-    const [moduleContext, userOptionsResult, unitOptionsResult] = await Promise.all(
-      [
-        executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.getModuleContext, undefined),
-        executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listUsers, undefined),
-        executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listUnits, undefined),
-      ],
-    );
+    const [moduleContext, userOptionsResult, unitOptionsResult] = await Promise.all([
+      executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.getModuleContext, undefined),
+      executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listUsers, undefined),
+      executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listUnits, undefined),
+    ]);
     setHostContext(moduleContext);
     setUsers(userOptionsResult);
     setUnits(unitOptionsResult);
@@ -864,7 +877,12 @@ export function FlowInstanceListView({ pluginContext, tab }: FlowInstanceListVie
       },
       { title: '发起人', dataIndex: 'userCode', align: 'center' },
       { title: '机构', dataIndex: 'unitCode', align: 'center' },
-      { title: '计时状态', dataIndex: 'timerStatus', align: 'center', render: (value: unknown) => TIMER_STATUS_MAP[getString(value)] ?? getString(value) ?? '-' },
+      {
+        title: '计时状态',
+        dataIndex: 'timerStatus',
+        align: 'center',
+        render: (value: unknown) => TIMER_STATUS_MAP[getString(value)] ?? getString(value) ?? '-',
+      },
       { title: '预警时间', dataIndex: 'warningTime', align: 'center' },
       { title: '暂停时间', dataIndex: 'pauseTime', align: 'center' },
       { title: '最后期限', dataIndex: 'deadlineTime', align: 'center' },
@@ -916,7 +934,10 @@ export function FlowInstanceListView({ pluginContext, tab }: FlowInstanceListVie
           placeholder="请输入实例名称"
           value={queryRef.current.flowOptName}
           onChange={(event) => {
-            queryRef.current = { ...queryRef.current, flowOptName: event.target.value || undefined };
+            queryRef.current = {
+              ...queryRef.current,
+              flowOptName: event.target.value || undefined,
+            };
           }}
           onPressEnter={() => void handleSearch()}
         />

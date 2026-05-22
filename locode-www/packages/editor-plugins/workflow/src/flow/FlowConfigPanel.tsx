@@ -15,7 +15,12 @@ import {
   UserRoundCheck,
   X,
 } from 'lucide-react';
-import { validateFlowNodeProperties, validateFlowEdgeProperties, validateEdgeDeadlineProperties, type FlowValidationIssue } from './flow-validation';
+import {
+  validateFlowNodeProperties,
+  validateFlowEdgeProperties,
+  validateEdgeDeadlineProperties,
+  type FlowValidationIssue,
+} from '../flow-validation';
 import type {
   FlowCanvasEdge,
   FlowCanvasNode,
@@ -168,7 +173,10 @@ type FlowExprVar = {
   insertText: string;
 };
 
-function buildFlowExpressionVariables(variables: FlowVariable[] | undefined, document: FlowDocumentSchema | undefined): FlowExprVar[] {
+function buildFlowExpressionVariables(
+  variables: FlowVariable[] | undefined,
+  document: FlowDocumentSchema | undefined,
+): FlowExprVar[] {
   const result: FlowExprVar[] = [];
 
   // 1. 流程变量
@@ -513,9 +521,9 @@ export function FlowConfigPanel({
               />
             ) : null}
             {optType &&
-              optType !== 'N' &&
-              optType !== 'S' &&
-              (optType !== 'C' || hasBusinessOperation(properties.optCode)) ? (
+            optType !== 'N' &&
+            optType !== 'S' &&
+            (optType !== 'C' || hasBusinessOperation(properties.optCode)) ? (
               <Field
                 label="操作参数"
                 value={properties.optParam}
@@ -707,11 +715,7 @@ export function FlowConfigPanel({
 
         {shouldShowMessageNotice ? (
           <Section title="消息设置">
-            <FlowMessageField
-              values={properties}
-              readOnly={isReadOnly}
-              onChange={patchNode}
-            />
+            <FlowMessageField values={properties} readOnly={isReadOnly} onChange={patchNode} />
           </Section>
         ) : null}
       </ConfigShell>

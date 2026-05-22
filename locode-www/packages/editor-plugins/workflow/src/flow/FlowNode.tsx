@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import type { FlowCanvasNode, FlowNodeType } from '../types';
 import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
-import { validateFlowNodeProperties } from './flow-validation';
+import { validateFlowNodeProperties } from '../flow-validation';
 
 const NODE_ICONS: Record<FlowNodeType, React.ComponentType<{ size?: number }>> = {
   start: Play,
