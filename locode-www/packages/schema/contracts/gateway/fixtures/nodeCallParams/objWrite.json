@@ -6,6 +6,7 @@
     "fileName": "动态的文件名模版； String",
     "rootName": "XML 根节点名称，仅 fileType=xml 时有效, 默认值为object； String",
     "addTypeAttr": "XML 是否添加类型属性，默认 false； Boolean",
-    "fieldAsKeyAttr": "XML 字段是否作为key属性，默认 false； Boolean"
+    "fieldAsKeyAttr": "XML 字段是否作为key属性，默认 false； Boolean",
+    "flattenArray": "XML 是否扁平化处理数组，默认 false； Boolean"
   }
 }
