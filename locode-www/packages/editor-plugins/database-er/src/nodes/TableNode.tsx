@@ -127,6 +127,7 @@ function areColumnsEqual(previousColumns: DisplayColumn[], nextColumns: DisplayC
 
     return (
       previousColumn.name === nextColumn.name &&
+      previousColumn.displayName === nextColumn.displayName &&
       previousColumn.type === nextColumn.type &&
       previousColumn.label === nextColumn.label &&
       previousColumn.comment === nextColumn.comment &&
@@ -284,10 +285,14 @@ function TableNodeComponent({ id, data, selected }: TableNodeProps) {
       <div className="er-table-node__body">
         {data.columns.map((col) =>
           (() => {
-            const columnLabel = resolveInlineLabel(col.name, col.label);
+            const columnDisplayName = normalizeDisplayText(col.displayName) ?? col.name;
+            const columnLabel = resolveInlineLabel(columnDisplayName, col.label);
             const columnComment = resolveColumnComment(col);
             const columnTitle = buildTitleText([
               renderTooltipField('字段', col.name),
+              col.displayName && col.displayName !== col.name
+                ? renderTooltipField('属性名', columnDisplayName)
+                : undefined,
               renderTooltipField('Label', columnLabel),
               renderTooltipField('非空', col.notNull ? '是' : undefined),
               renderTooltipField('注释', columnComment),
@@ -335,7 +340,7 @@ function TableNodeComponent({ id, data, selected }: TableNodeProps) {
                     data-testid={`column-title-${id}-${col.name}`}
                     title={columnTitle}
                   >
-                    <span className="er-table-node__col-name">{col.name}</span>
+                    <span className="er-table-node__col-name">{columnDisplayName}</span>
                     {columnLabel ? (
                       <span className="er-table-node__col-label">{columnLabel}</span>
                     ) : null}

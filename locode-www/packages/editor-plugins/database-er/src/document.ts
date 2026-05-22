@@ -53,13 +53,16 @@ const DEMO_EDGE_FIXTURES = {
     targetHandle: 'target-SALES_ID',
     relationType: '1:N' as const,
   },
-} satisfies Record<string, {
-  source: string;
-  target: string;
-  sourceHandle: string;
-  targetHandle: string;
-  relationType: RelationType;
-}>;
+} satisfies Record<
+  string,
+  {
+    source: string;
+    target: string;
+    sourceHandle: string;
+    targetHandle: string;
+    relationType: RelationType;
+  }
+>;
 
 const DATABASE_TYPE_ALIASES: Record<string, DatabaseType> = {
   db: 'generic',
@@ -145,7 +148,7 @@ function parseBoolean(value: unknown): boolean | undefined {
 
 function normalizeSyncState(value: unknown): SyncState | undefined {
   return typeof value === 'string' && VALID_SYNC_STATES.has(value as SyncState)
-    ? value as SyncState
+    ? (value as SyncState)
     : undefined;
 }
 
@@ -154,12 +157,10 @@ function normalizeColumn(value: unknown): ColumnDef | null {
     return null;
   }
 
-  const name = typeof value.name === 'string' && value.name.trim().length > 0
-    ? value.name.trim()
-    : undefined;
-  const type = typeof value.type === 'string' && value.type.trim().length > 0
-    ? value.type.trim()
-    : undefined;
+  const name =
+    typeof value.name === 'string' && value.name.trim().length > 0 ? value.name.trim() : undefined;
+  const type =
+    typeof value.type === 'string' && value.type.trim().length > 0 ? value.type.trim() : undefined;
 
   if (!name || !type) {
     return null;
@@ -170,17 +171,16 @@ function normalizeColumn(value: unknown): ColumnDef | null {
   const isPrimaryKey = parseBoolean(value.isPrimaryKey);
   const isForeignKey = parseBoolean(value.isForeignKey);
   const syncState = normalizeSyncState(value.syncState);
-  const label =
-    typeof value.label === 'string' && value.label.length > 0
-      ? value.label
-      : undefined;
+  const label = typeof value.label === 'string' && value.label.length > 0 ? value.label : undefined;
   const comment =
-    typeof value.comment === 'string' && value.comment.length > 0
-      ? value.comment
-      : undefined;
+    typeof value.comment === 'string' && value.comment.length > 0 ? value.comment : undefined;
   const length = parseNumber(value.length);
   const scale = parseNumber(value.scale);
   const raw = isRecord(value.raw) ? { ...value.raw } : undefined;
+  const propertyName =
+    typeof value.propertyName === 'string' && value.propertyName.length > 0
+      ? value.propertyName
+      : undefined;
 
   return {
     name,
@@ -194,6 +194,7 @@ function normalizeColumn(value: unknown): ColumnDef | null {
     ...(typeof value.fieldType === 'string' && value.fieldType.length > 0
       ? { fieldType: value.fieldType }
       : {}),
+    ...(propertyName ? { propertyName } : {}),
     ...(notNull ? { notNull: true } : {}),
     ...(autoIncrement ? { autoIncrement: true } : {}),
     ...(typeof value.defaultValue === 'string' && value.defaultValue.length > 0
@@ -209,9 +210,10 @@ function normalizeTableNodeData(value: unknown): TableNodeData | null {
     return null;
   }
 
-  const tableName = typeof value.tableName === 'string' && value.tableName.trim().length > 0
-    ? value.tableName.trim()
-    : undefined;
+  const tableName =
+    typeof value.tableName === 'string' && value.tableName.trim().length > 0
+      ? value.tableName.trim()
+      : undefined;
 
   if (!tableName) {
     return null;
@@ -219,8 +221,8 @@ function normalizeTableNodeData(value: unknown): TableNodeData | null {
 
   const columns = Array.isArray(value.columns)
     ? value.columns
-      .map((column) => normalizeColumn(column))
-      .filter((column): column is ColumnDef => Boolean(column))
+        .map((column) => normalizeColumn(column))
+        .filter((column): column is ColumnDef => Boolean(column))
     : [];
   const syncState = normalizeSyncState(value.syncState);
 
@@ -262,7 +264,8 @@ function asTableNodes(value: unknown): TableNode[] {
       }
 
       return {
-        id: typeof item.id === 'string' && item.id.trim().length > 0 ? item.id : `table-${index + 1}`,
+        id:
+          typeof item.id === 'string' && item.id.trim().length > 0 ? item.id : `table-${index + 1}`,
         type: 'table' as const,
         position: normalizePosition(item.position),
         data,
@@ -282,20 +285,20 @@ function asRelationEdges(value: unknown): RelationEdge[] {
       return;
     }
 
-    const source = typeof item.source === 'string' && item.source.trim().length > 0
-      ? item.source
-      : undefined;
-    const target = typeof item.target === 'string' && item.target.trim().length > 0
-      ? item.target
-      : undefined;
+    const source =
+      typeof item.source === 'string' && item.source.trim().length > 0 ? item.source : undefined;
+    const target =
+      typeof item.target === 'string' && item.target.trim().length > 0 ? item.target : undefined;
     if (!source || !target) {
       return;
     }
 
-    const relationType = isRecord(item.data) && typeof item.data.relationType === 'string'
-      && VALID_RELATION_TYPES.has(item.data.relationType as RelationType)
-      ? item.data.relationType as RelationType
-      : undefined;
+    const relationType =
+      isRecord(item.data) &&
+      typeof item.data.relationType === 'string' &&
+      VALID_RELATION_TYPES.has(item.data.relationType as RelationType)
+        ? (item.data.relationType as RelationType)
+        : undefined;
 
     const edge: RelationEdge = {
       id: typeof item.id === 'string' && item.id.trim().length > 0 ? item.id : `edge-${index + 1}`,
@@ -318,17 +321,21 @@ function asGroups(value: unknown): DatabaseGroup[] {
     return [];
   }
   return value
-    .filter((item): item is DatabaseGroup => (
-      isRecord(item)
-      && typeof item.id === 'string'
-      && typeof item.name === 'string'
-      && typeof item.order === 'number'
-    ))
+    .filter(
+      (item): item is DatabaseGroup =>
+        isRecord(item) &&
+        typeof item.id === 'string' &&
+        typeof item.name === 'string' &&
+        typeof item.order === 'number',
+    )
     .sort((left, right) => left.order - right.order);
 }
 
 function normalizeTypeAlias(value: string): string {
-  return value.trim().toLowerCase().replace(/[\s_-]+/g, '');
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, '');
 }
 
 export function parseDatabaseType(value: unknown): DatabaseType | undefined {
@@ -350,9 +357,9 @@ export function inferDatabaseType(name: string | undefined): DatabaseType | unde
     return 'oracle';
   }
   if (
-    normalizedName.includes('postgres')
-    || normalizedName.includes('postgresql')
-    || normalizedName.includes('pgsql')
+    normalizedName.includes('postgres') ||
+    normalizedName.includes('postgresql') ||
+    normalizedName.includes('pgsql')
   ) {
     return 'postgresql';
   }
@@ -362,10 +369,7 @@ export function inferDatabaseType(name: string | undefined): DatabaseType | unde
   return undefined;
 }
 
-export function normalizeDatabaseType(
-  value: unknown,
-  fallbackName?: string,
-): DatabaseType {
+export function normalizeDatabaseType(value: unknown, fallbackName?: string): DatabaseType {
   return parseDatabaseType(value) ?? inferDatabaseType(fallbackName) ?? 'generic';
 }
 
@@ -379,7 +383,13 @@ function createDemoNodes(): TableNode[] {
         tableName: 'DEPARTMENT',
         groupId: 'group-organization',
         columns: [
-          { name: 'DEPARTMENT_ID', type: 'INT', isPrimaryKey: true, notNull: true, comment: '部门主键' },
+          {
+            name: 'DEPARTMENT_ID',
+            type: 'INT',
+            isPrimaryKey: true,
+            notNull: true,
+            comment: '部门主键',
+          },
           { name: 'DEPARTMENT_NAME', type: 'VARCHAR(100)', notNull: true, comment: '部门名称' },
           { name: 'MANAGER_ID', type: 'INT', comment: '部门负责人' },
         ],
@@ -407,7 +417,13 @@ function createDemoNodes(): TableNode[] {
         tableName: 'EMPLOYEE',
         groupId: 'group-organization',
         columns: [
-          { name: 'EMPLOYEE_ID', type: 'INT', isPrimaryKey: true, notNull: true, comment: '员工主键' },
+          {
+            name: 'EMPLOYEE_ID',
+            type: 'INT',
+            isPrimaryKey: true,
+            notNull: true,
+            comment: '员工主键',
+          },
           { name: 'EMPLOYEE_NAME', type: 'VARCHAR(100)', notNull: true, comment: '员工姓名' },
           { name: 'EMAIL', type: 'VARCHAR(150)', comment: '邮箱' },
           { name: 'JOB_ID', type: 'INT', isForeignKey: true, comment: '关联岗位' },
@@ -423,7 +439,13 @@ function createDemoNodes(): TableNode[] {
         tableName: 'CUSTOMER',
         groupId: 'group-trade',
         columns: [
-          { name: 'CUSTOMER_ID', type: 'INT', isPrimaryKey: true, notNull: true, comment: '客户主键' },
+          {
+            name: 'CUSTOMER_ID',
+            type: 'INT',
+            isPrimaryKey: true,
+            notNull: true,
+            comment: '客户主键',
+          },
           { name: 'CUSTOMER_NAME', type: 'VARCHAR(100)', notNull: true, comment: '客户名称' },
           { name: 'PHONE', type: 'VARCHAR(30)', comment: '联系电话' },
         ],
@@ -452,7 +474,13 @@ function createDemoNodes(): TableNode[] {
         tableName: 'ORDER_ITEM',
         groupId: 'group-trade',
         columns: [
-          { name: 'ORDER_ITEM_ID', type: 'INT', isPrimaryKey: true, notNull: true, comment: '明细主键' },
+          {
+            name: 'ORDER_ITEM_ID',
+            type: 'INT',
+            isPrimaryKey: true,
+            notNull: true,
+            comment: '明细主键',
+          },
           { name: 'ORDER_ID', type: 'INT', isForeignKey: true, comment: '所属订单' },
           { name: 'PRODUCT_NAME', type: 'VARCHAR(150)', notNull: true, comment: '商品名称' },
           { name: 'QUANTITY', type: 'INT', notNull: true, comment: '数量' },
@@ -505,10 +533,12 @@ function createDemoGroups(): DatabaseGroup[] {
 }
 
 function shouldInjectDemoTemplate(document: DatabaseERDocument): boolean {
-  return !document.templateVersion
-    && document.nodes.length === 0
-    && document.edges.length === 0
-    && document.groups.length === 0;
+  return (
+    !document.templateVersion &&
+    document.nodes.length === 0 &&
+    document.edges.length === 0 &&
+    document.groups.length === 0
+  );
 }
 
 function migrateLegacyDemoTemplate(document: DatabaseERDocument): DatabaseERDocument {
@@ -586,21 +616,26 @@ export function normalizeDatabaseDocument(
       }
     : { x: 0, y: 0, zoom: 1 };
 
-  const templateVersion = typeof content.templateVersion === 'string' ? content.templateVersion : null;
+  const templateVersion =
+    typeof content.templateVersion === 'string' ? content.templateVersion : null;
 
-  const resolvedName = typeof content.name === 'string' && content.name.trim().length > 0
-    ? content.name
-    : fallbackName;
+  const resolvedName =
+    typeof content.name === 'string' && content.name.trim().length > 0
+      ? content.name
+      : fallbackName;
   const locodeResource = normalizeLocodeResourceRef(content.locodeResource);
 
   const document: DatabaseERDocument = {
-    id: typeof content.id === 'string' && content.id.trim().length > 0
-      ? content.id
-      : `db-${Date.now()}`,
+    id:
+      typeof content.id === 'string' && content.id.trim().length > 0
+        ? content.id
+        : `db-${Date.now()}`,
     name: resolvedName,
     databaseType: normalizeDatabaseType(content.databaseType, resolvedName),
     ...(locodeResource ? { locodeResource } : {}),
-    ...(typeof content.mockResourceKey === 'string' ? { mockResourceKey: content.mockResourceKey } : {}),
+    ...(typeof content.mockResourceKey === 'string'
+      ? { mockResourceKey: content.mockResourceKey }
+      : {}),
     ...(typeof content.mockResourceVersion === 'string'
       ? { mockResourceVersion: content.mockResourceVersion }
       : {}),
@@ -644,15 +679,13 @@ export function getVisibleDatabaseGraph<
   }
 
   const visibleNodeIds = new Set(
-    document.nodes
-      .filter((node) => node.data.groupId === selectedGroupId)
-      .map((node) => node.id),
+    document.nodes.filter((node) => node.data.groupId === selectedGroupId).map((node) => node.id),
   );
 
   return {
     nodes: document.nodes.filter((node) => visibleNodeIds.has(node.id)),
-    edges: document.edges.filter((edge) => (
-      visibleNodeIds.has(edge.source) && visibleNodeIds.has(edge.target)
-    )),
+    edges: document.edges.filter(
+      (edge) => visibleNodeIds.has(edge.source) && visibleNodeIds.has(edge.target),
+    ),
   };
 }

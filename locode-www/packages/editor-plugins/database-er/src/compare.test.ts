@@ -242,19 +242,19 @@ describe('database compare helpers', () => {
     ]);
     expect(displayNode?.data.schemaStatus).toBe('different');
     expect(displayNode?.data.columns.find((column) => column.name === 'login_name')?.type).toBe(
-      'TEXT|VARCHAR|VARCHAR',
+      'VARCHAR',
     );
     expect(
       displayNode?.data.columns.find((column) => column.name === 'new_not_exist'),
     ).toMatchObject({
-      type: 'VARCHAR|空|空',
+      type: 'VARCHAR',
       schemaStatus: 'physical_only',
       displayStatus: 'out_of_sync',
       isProjected: true,
     });
     expect(displayNode?.data.columns.find((column) => column.name === 'legacy_code')).toMatchObject(
       {
-        type: '空|VARCHAR|VARCHAR',
+        type: 'VARCHAR',
         schemaStatus: 'metadata_only',
         displayStatus: 'deleted_intent',
         compareKind: 'physical_missing',
@@ -406,12 +406,120 @@ describe('database compare helpers', () => {
       displayNode?.data.columns.map((column) => [column.name, column.type]) ?? [],
     );
 
-    expect(typesByName.get('USER_CODE')).toBe('BIGINT|BIGINT|BIGINT');
-    expect(typesByName.get('STATUS')).toBe('CHAR|CHAR|CHAR');
-    expect(typesByName.get('CODE')).toBe('CHAR(8)|CHAR(8)|CHAR(8)');
-    expect(typesByName.get('NAME')).toBe('VARCHAR(100)|VARCHAR(100)|VARCHAR(100)');
-    expect(typesByName.get('CREATED_AT')).toBe('DATETIME|DATETIME|DATETIME');
-    expect(typesByName.get('AMOUNT')).toBe('DECIMAL(18,2)|DECIMAL(18,2)|DECIMAL(18,2)');
+    expect(typesByName.get('USER_CODE')).toBe('BIGINT');
+    expect(typesByName.get('STATUS')).toBe('CHAR');
+    expect(typesByName.get('CODE')).toBe('CHAR(8)');
+    expect(typesByName.get('NAME')).toBe('VARCHAR(100)');
+    expect(typesByName.get('CREATED_AT')).toBe('DATETIME');
+    expect(typesByName.get('AMOUNT')).toBe('DECIMAL(18,2)');
+  });
+
+  it('uses fieldType labels for draft and metadata columns while keeping physical-only SQL types', () => {
+    const document = {
+      ...createBlankDatabaseDocument('demo'),
+      nodes: [
+        {
+          id: 'users-node',
+          type: 'table' as const,
+          position: { x: 80, y: 120 },
+          data: {
+            tableName: 'USERS',
+            columns: [
+              { name: 'USER_CODE', type: 'BIGINT', length: 19, fieldType: 'long' },
+              { name: 'META_ONLY', type: 'VARCHAR', length: 64, fieldType: 'string' },
+            ],
+          },
+        },
+      ],
+    };
+    const metadataSnapshot = {
+      id: 'metadata',
+      name: 'metadata',
+      tables: [
+        {
+          id: 'metadata-users',
+          tableName: 'USERS',
+          position: { x: 80, y: 120 },
+          columns: [
+            {
+              name: 'USER_CODE',
+              type: 'VARCHAR',
+              length: 100,
+              fieldType: 'string',
+              propertyName: 'userCodeFromMeta',
+            },
+            {
+              name: 'META_ONLY',
+              type: 'VARCHAR',
+              length: 64,
+              fieldType: 'string',
+              propertyName: 'metaOnly',
+            },
+          ],
+        },
+      ],
+    };
+    const draftSnapshot = {
+      id: 'draft',
+      name: 'draft',
+      tables: [
+        {
+          id: 'draft-users',
+          tableName: 'USERS',
+          position: { x: 80, y: 120 },
+          columns: [
+            {
+              name: 'USER_CODE',
+              type: 'BIGINT',
+              length: 19,
+              fieldType: 'long',
+              propertyName: 'userCode',
+            },
+          ],
+        },
+      ],
+    };
+    const physicalSnapshot = {
+      id: 'physical',
+      name: 'physical',
+      tables: [
+        {
+          id: 'physical-users',
+          tableName: 'USERS',
+          position: { x: 80, y: 120 },
+          columns: [
+            { name: 'USER_CODE', type: 'BIGINT' },
+            { name: 'PHYSICAL_ONLY', type: 'VARCHAR', length: 100 },
+          ],
+        },
+      ],
+    };
+
+    const compareResult = compareDatabaseSchemas(document, metadataSnapshot, {
+      draftSnapshot,
+      physicalDrift: computePhysicalDrift(metadataSnapshot, physicalSnapshot),
+    });
+    const displayNode = buildDisplayNodes(document, compareResult, {
+      fieldTypeLabels: {
+        long: '长整型',
+        string: '字符串',
+      },
+    }).find((node) => node.data.tableName === 'USERS');
+    const typesByName = new Map(
+      displayNode?.data.columns.map((column) => [column.name, column.type]) ?? [],
+    );
+
+    expect(typesByName.get('USER_CODE')).toBe('长整型');
+    expect(typesByName.get('META_ONLY')).toBe('字符串(64)');
+    expect(typesByName.get('PHYSICAL_ONLY')).toBe('VARCHAR(100)');
+    expect(displayNode?.data.columns.find((column) => column.name === 'USER_CODE')).toMatchObject({
+      name: 'USER_CODE',
+      displayName: 'userCode',
+    });
+    expect(displayNode?.data.columns.find((column) => column.name === 'META_ONLY')).toMatchObject({
+      name: 'META_ONLY',
+      displayName: 'metaOnly',
+    });
   });
 
   it('compares meaningful varchar length but ignores integer display width', () => {
@@ -595,7 +703,7 @@ describe('database compare helpers', () => {
     });
     expect(displayNode?.data.columns[0]).toMatchObject({
       name: 'Column1',
-      type: '空|VARCHAR|VARCHAR',
+      type: 'VARCHAR',
       schemaStatus: 'metadata_only',
     });
   });
@@ -661,7 +769,7 @@ describe('database compare helpers', () => {
     });
     expect(displayNode?.data.columns[0]).toMatchObject({
       name: 'ID',
-      type: '空|空|VARCHAR(32)',
+      type: 'VARCHAR(32)',
       schemaStatus: 'physical_only',
       displayStatus: 'local_only',
     });
@@ -751,12 +859,12 @@ describe('database compare helpers', () => {
       displayStatus: 'different',
     });
     expect(newDraftColumn).toMatchObject({
-      type: '空|空|VARCHAR(32)',
+      type: 'VARCHAR(32)',
       schemaStatus: 'physical_only',
       displayStatus: 'local_only',
     });
     expect(deletedColumn).toMatchObject({
-      type: 'VARCHAR(1)|VARCHAR|空',
+      type: 'VARCHAR',
       schemaStatus: 'metadata_only',
       displayStatus: 'deleted_intent',
     });

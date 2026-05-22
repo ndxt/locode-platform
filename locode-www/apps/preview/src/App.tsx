@@ -108,6 +108,7 @@ import {
   enqueueLocodeDatabaseDiffScan,
   getLocodeDatabaseMetadataTableSchema,
   getLocodeDatabaseResourceDetail,
+  listLocodeDatabaseFieldTypeLabels,
   listLocodeBoundDatabaseResourceOptions,
   listLocodeDatabaseMetadataTableOptions,
   listLocodeDatabaseResourceList,
@@ -894,6 +895,8 @@ function PreviewShellAppContent({
     () =>
       locodeDatabaseApi && locodeDatabaseCommandContext
         ? {
+            'locode.database.listFieldTypeLabels': () =>
+              listLocodeDatabaseFieldTypeLabels(locodeDatabaseCommandContext, locodeDatabaseApi),
             'locode.database.listResources': () =>
               listLocodeDatabaseResourceList(locodeDatabaseCommandContext, locodeDatabaseApi),
             'locode.database.listBoundResourceOptions': () =>

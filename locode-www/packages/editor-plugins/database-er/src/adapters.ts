@@ -199,6 +199,7 @@ function cloneSchemaColumn<
     length?: number;
     scale?: number;
     fieldType?: string;
+    propertyName?: string;
     notNull?: boolean;
     autoIncrement?: boolean;
     defaultValue?: string;
@@ -215,6 +216,7 @@ function cloneSchemaColumn<
     ...(column.length !== undefined ? { length: column.length } : {}),
     ...(column.scale !== undefined ? { scale: column.scale } : {}),
     ...(column.fieldType ? { fieldType: column.fieldType } : {}),
+    ...(column.propertyName ? { propertyName: column.propertyName } : {}),
     ...(column.notNull ? { notNull: true } : {}),
     ...(column.autoIncrement ? { autoIncrement: true } : {}),
     ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),

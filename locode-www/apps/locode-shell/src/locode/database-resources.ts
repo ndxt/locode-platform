@@ -49,6 +49,8 @@ const metadataTableListInflight = new Map<string, Promise<LocodeDatabaseMetadata
 const metadataTableListSuccess = new Map<string, LocodeDatabaseMetadataTableOption[]>();
 const metadataTableSchemaInflight = new Map<string, Promise<ContextValueSchema>>();
 const metadataTableSchemaSuccess = new Map<string, ContextValueSchema>();
+const fieldTypeLabelInflight = new Map<string, Promise<Record<string, string>>>();
+const fieldTypeLabelSuccess = new Map<string, Record<string, string>>();
 const METADATA_TABLE_SCHEMA_CACHE_VERSION = 'property-key-v2';
 const MODULE_TABLE_DESIGN_TYPE = 'database-er-module-table-design';
 const MODULE_TABLE_DESIGN_VERSION = 1;
@@ -149,6 +151,10 @@ function cloneMetadataTableOptionList(
   options: LocodeDatabaseMetadataTableOption[],
 ): LocodeDatabaseMetadataTableOption[] {
   return options.map((option) => cloneMetadataTableOption(option));
+}
+
+function cloneStringRecord(record: Record<string, string>): Record<string, string> {
+  return { ...record };
 }
 
 function cloneContextValueSchema(schema: ContextValueSchema): ContextValueSchema {
@@ -401,9 +407,10 @@ function normalizeColumnLength(
   value: Record<string, unknown>,
   source: 'physical' | 'metadata' | 'draft',
 ): number | undefined {
-  const explicitLength = source === 'draft'
-    ? pickNumber(value, ['maxLength', 'length', 'columnLength', 'column_length'])
-    : pickNumber(value, ['columnLength', 'column_length', 'length', 'maxLength']);
+  const explicitLength =
+    source === 'draft'
+      ? pickNumber(value, ['maxLength', 'length', 'columnLength', 'column_length'])
+      : pickNumber(value, ['columnLength', 'column_length', 'length', 'maxLength']);
   if (explicitLength !== undefined) {
     return explicitLength;
   }
@@ -1083,8 +1090,7 @@ export interface LocodeDatabaseSingleTableSchemaResult {
   draft?: DraftTableSnapshot;
 }
 
-export interface LocodeDatabaseMetadataSyncTableResult
-  extends LocodeDatabaseSingleTableSchemaResult {
+export interface LocodeDatabaseMetadataSyncTableResult extends LocodeDatabaseSingleTableSchemaResult {
   databaseId: string;
   tableName: string;
   metadataTableId?: string;
@@ -1114,6 +1120,7 @@ export interface LocodeExpressionCalculateInput {
 }
 
 export interface LocodeDatabaseResourceApi {
+  listFieldTypeLabels?: (input: { topUnit: string }) => Promise<Record<string, string>>;
   listResources: (input: { applicationId: string }) => Promise<DatabaseResourceSummary[]>;
   listAllResources: (input: { topUnit: string }) => Promise<DatabaseResourceSummary[]>;
   listMetadataTableOptions: (
@@ -1308,6 +1315,7 @@ function serializeTableDesignColumn<TColumn extends SchemaColumnSnapshot>(
     ...(column.length !== undefined ? { length: column.length } : {}),
     ...(column.scale !== undefined ? { scale: column.scale } : {}),
     ...(column.fieldType ? { fieldType: column.fieldType } : {}),
+    ...(column.propertyName ? { propertyName: column.propertyName } : {}),
     ...(column.notNull ? { notNull: true } : {}),
     ...(column.autoIncrement ? { autoIncrement: true } : {}),
     ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
@@ -1918,6 +1926,64 @@ export interface CreateAndBindLocodeDatabaseResourceWorkflowResult {
   resource: DatabaseResourceSummary;
   physicalSnapshot?: PhysicalDatabaseSnapshot;
   scanError?: string;
+}
+
+function normalizeFieldTypeLabelMap(payload: unknown): Record<string, string> {
+  const labels: Record<string, string> = {};
+  const rawList = isRecord(payload) && Array.isArray(payload.data) ? payload.data : payload;
+  for (const item of extractList<unknown>(rawList)) {
+    if (!isRecord(item)) {
+      continue;
+    }
+    const code = typeof item.dataCode === 'string' ? item.dataCode.trim() : '';
+    const value = typeof item.dataValue === 'string' ? item.dataValue.trim() : '';
+    if (!code || !value) {
+      continue;
+    }
+    labels[code] = value;
+    labels[code.toLowerCase()] = value;
+    labels[code.toUpperCase()] = value;
+  }
+  return labels;
+}
+
+export async function listLocodeFieldTypeLabels(
+  client: LocodeApiClient,
+  input: { topUnit: string },
+): Promise<Record<string, string>> {
+  const topUnit = input.topUnit.trim();
+  if (!topUnit) {
+    return {};
+  }
+  const cached = fieldTypeLabelSuccess.get(topUnit);
+  if (cached) {
+    return cloneStringRecord(cached);
+  }
+  const inflight = fieldTypeLabelInflight.get(topUnit);
+  if (inflight) {
+    return cloneStringRecord(await inflight);
+  }
+
+  const request = client
+    .request<unknown>('/res/dict/details/fieldType', {
+      query: {
+        topUnit,
+        catalogCode: 'fieldType',
+      },
+    })
+    .then((payload) => {
+      const labels = normalizeFieldTypeLabelMap(payload);
+      fieldTypeLabelSuccess.set(topUnit, cloneStringRecord(labels));
+      return labels;
+    })
+    .finally(() => {
+      if (fieldTypeLabelInflight.get(topUnit) === request) {
+        fieldTypeLabelInflight.delete(topUnit);
+      }
+    });
+
+  fieldTypeLabelInflight.set(topUnit, request);
+  return cloneStringRecord(await request);
 }
 
 export async function listLocodeDatabaseResources(
@@ -2567,11 +2633,11 @@ function normalizeSyncTablePayload(
     : undefined;
   const metadata =
     isRecord(metadataPayload) && metadataTableId
-      ? normalizeMetadataTableDetail(metadataPayload, metadataPayload.columns, index, {
+      ? (normalizeMetadataTableDetail(metadataPayload, metadataPayload.columns, index, {
           tableId: metadataTableId,
           tableName,
           ...(metadataTableLabelName ? { tableLabelName: metadataTableLabelName } : {}),
-        }) ?? undefined
+        }) ?? undefined)
       : undefined;
 
   const draftTableId =
@@ -2585,14 +2651,14 @@ function normalizeSyncTablePayload(
     : undefined;
   const draft =
     isRecord(draftPayload) && draftTableId
-      ? normalizeTableStructDetail(draftPayload, index, {
+      ? (normalizeTableStructDetail(draftPayload, index, {
           tableId: draftTableId,
           tableName,
           ...(draftTableLabelName ? { tableLabelName: draftTableLabelName } : {}),
           ...(draftPublishStatus
             ? { publishStatus: draftPublishStatus as DraftPublishStatus }
             : {}),
-        }) ?? undefined
+        }) ?? undefined)
       : undefined;
   const syncStatus = pickString(value, ['syncStatus']);
 
@@ -3128,6 +3194,7 @@ export function createLocodeDatabaseResourceApi(
   client: LocodeApiClient,
 ): LocodeDatabaseResourceApi {
   return {
+    listFieldTypeLabels: (input) => listLocodeFieldTypeLabels(client, input),
     listResources: (input) => listLocodeDatabaseResources(client, input),
     listAllResources: (input) => listLocodeAllDatabaseResources(client, input),
     listMetadataTableOptions: (resource) =>

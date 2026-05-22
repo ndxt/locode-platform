@@ -53,6 +53,7 @@ export interface ColumnDef {
   length?: number;
   scale?: number;
   fieldType?: string;
+  propertyName?: string;
   notNull?: boolean;
   autoIncrement?: boolean;
   defaultValue?: string;
@@ -311,6 +312,7 @@ export interface DatabaseSchemaBundle {
 
 export interface DisplayColumn extends ColumnDef {
   label?: string;
+  displayName?: string;
   schemaStatus: SchemaStatus;
   displayStatus: DisplaySchemaStatus;
   compareKind: DatabaseCompareKind;

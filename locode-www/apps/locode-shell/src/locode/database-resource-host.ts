@@ -462,7 +462,11 @@ async function collectDocumentResourceDraftFileIds(
     if (isDatabaseSnapshotFileOption(option)) {
       continue;
     }
-    const document = await readNormalizedDatabaseDocument(filesystem, option.rawValue, option.label);
+    const document = await readNormalizedDatabaseDocument(
+      filesystem,
+      option.rawValue,
+      option.label,
+    );
     const locodeResource = document?.locodeResource;
     if (
       locodeResource?.applicationId === applicationId &&
@@ -1584,6 +1588,16 @@ export async function listLocodeDatabaseResourceList(
     canCreate: !disabledReason,
     ...(disabledReason ? { disabledReason } : {}),
   };
+}
+
+export async function listLocodeDatabaseFieldTypeLabels(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+): Promise<Record<string, string>> {
+  if (!context.topUnit || !api.listFieldTypeLabels) {
+    return {};
+  }
+  return api.listFieldTypeLabels({ topUnit: context.topUnit });
 }
 
 export async function listLocodeReferenceableDatabaseResources(

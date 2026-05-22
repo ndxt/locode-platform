@@ -39,6 +39,7 @@ import {
   compareDatabaseSchemas,
   createMockRemoteSnapshot,
   getRemoteProjectionNodeId,
+  type FieldTypeLabelMap,
 } from '../compare';
 import { canSyncMetadata, isSinglePaneCompareKind } from '../compare-kind';
 import { RelationEdge } from '../edges/RelationEdge';
@@ -113,6 +114,15 @@ function shouldIgnoreNodeSelection(eventTarget: EventTarget | null) {
 
 function normalizeTableNameForCompare(tableName: string) {
   return tableName.trim().toUpperCase();
+}
+
+function isFieldTypeLabelMap(value: unknown): value is FieldTypeLabelMap {
+  return (
+    Boolean(value) &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    Object.values(value as Record<string, unknown>).every((item) => typeof item === 'string')
+  );
 }
 
 function canSyncMetadataFromNode(node: DisplayTableNode | null | undefined) {
@@ -253,6 +263,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const [isLocodeResourceFile, setIsLocodeResourceFile] = useState(false);
   const [syncingTableName, setSyncingTableName] = useState<string | null>(null);
   const [publishingTableName, setPublishingTableName] = useState<string | null>(null);
+  const [fieldTypeLabels, setFieldTypeLabels] = useState<FieldTypeLabelMap>({});
   const isCanvasInteracting = isNodeDragging || isViewportPanning;
   const feedbackAccess = useMemo(
     () =>
@@ -404,6 +415,34 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     };
   }, [context.document]);
 
+  useEffect(() => {
+    if (!commandAccess) {
+      setFieldTypeLabels({});
+      return;
+    }
+    let cancelled = false;
+    const loadFieldTypeLabels = async () => {
+      try {
+        const result = await commandAccess.execute('locode.database.listFieldTypeLabels');
+        if (!cancelled && isFieldTypeLabelMap(result)) {
+          setFieldTypeLabels(result);
+          return;
+        }
+        if (!cancelled) {
+          setFieldTypeLabels({});
+        }
+      } catch {
+        if (!cancelled) {
+          setFieldTypeLabels({});
+        }
+      }
+    };
+    void loadFieldTypeLabels();
+    return () => {
+      cancelled = true;
+    };
+  }, [commandAccess]);
+
   const document = currentDocument ?? normalizeDatabaseDocument(context.content, fallbackName);
   const shouldDeferDisplayCompare = shouldDeferInitialCompareDisplay({
     hasFileId,
@@ -419,9 +458,11 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     () => ({
       ...document,
       edges: shouldDeferDisplayCompare ? [] : document.edges,
-      nodes: shouldDeferDisplayCompare ? [] : buildDisplayNodes(document, compareResult),
+      nodes: shouldDeferDisplayCompare
+        ? []
+        : buildDisplayNodes(document, compareResult, { fieldTypeLabels }),
     }),
-    [compareResult, document, shouldDeferDisplayCompare],
+    [compareResult, document, fieldTypeLabels, shouldDeferDisplayCompare],
   );
   const visibleGraph = useMemo(
     () => getVisibleDatabaseGraph(displayDocument, selectedGroupId),

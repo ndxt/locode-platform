@@ -104,6 +104,36 @@ describe('TableNode', () => {
     );
   });
 
+  it('renders propertyName as the field display name without changing the internal column id', () => {
+    renderTableNode({
+      id: 'table-property',
+      selected: false,
+      data: {
+        tableName: 'USERS',
+        columns: [
+          {
+            name: 'user_code',
+            displayName: 'userCode',
+            type: '长整型',
+            label: '用户编码',
+            schemaStatus: 'synced',
+            displayStatus: 'synced',
+          },
+        ],
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        statusOrigin: 'both',
+      },
+    } as Parameters<typeof TableNode>[0]);
+
+    expect(screen.getByText('userCode')).toBeInTheDocument();
+    expect(screen.queryByText('user_code')).not.toBeInTheDocument();
+    expect(screen.getByTestId('column-title-table-property-user_code')).toHaveAttribute(
+      'title',
+      '字段：user_code\n属性名：userCode\nLabel：用户编码',
+    );
+  });
+
   it('keeps single-line rows when no field label is present', () => {
     const { container } = renderTableNode({
       id: 'table-2',

@@ -10,6 +10,7 @@ import {
   deleteLocodeDatabaseResourceModule,
   ensureLocodeDatabaseResourceModule,
   getLocodeDatabaseResourceDetail,
+  listLocodeFieldTypeLabels,
   listLocodeAllDatabaseResources,
   listLocodeDatabaseMetadataTableOptions,
   listLocodeDatabaseResources,
@@ -88,6 +89,35 @@ describe('database resources adapters', () => {
 
     expect(first).toEqual(second);
     expect(client.request).toHaveBeenCalledTimes(1);
+  });
+
+  it('loads and caches fieldType dictionary labels by topUnit', async () => {
+    const client = {
+      request: vi.fn(async () => ({
+        data: [
+          { dataCode: 'string', dataValue: '字符串' },
+          { dataCode: 'long', dataValue: '长整型' },
+        ],
+      })),
+    } as unknown as LocodeApiClient;
+
+    const first = await listLocodeFieldTypeLabels(client, { topUnit: 'Tudaelci-test' });
+    const second = await listLocodeFieldTypeLabels(client, { topUnit: 'Tudaelci-test' });
+
+    expect(first).toMatchObject({
+      string: '字符串',
+      STRING: '字符串',
+      long: '长整型',
+      LONG: '长整型',
+    });
+    expect(second).toEqual(first);
+    expect(client.request).toHaveBeenCalledTimes(1);
+    expect(client.request).toHaveBeenCalledWith('/res/dict/details/fieldType', {
+      query: {
+        topUnit: 'Tudaelci-test',
+        catalogCode: 'fieldType',
+      },
+    });
   });
 
   it('clears the bound resource list cache after bind and unbind mutations', async () => {
@@ -1710,8 +1740,10 @@ describe('database resources adapters', () => {
                 label: '用户编码',
                 comment: '用户编码',
                 length: 32,
+                propertyName: 'userCode',
                 raw: {
                   columnName: 'id',
+                  propertyName: 'userCode',
                   columnType: 'VARCHAR',
                   maxLength: 32,
                   fieldLabelName: '用户编码',
@@ -1873,8 +1905,10 @@ describe('database resources adapters', () => {
                 label: '用户编码',
                 comment: '用户编码',
                 length: 32,
+                propertyName: 'userCode',
                 raw: {
                   columnName: 'id',
+                  propertyName: 'userCode',
                   columnType: 'VARCHAR',
                   maxLength: 32,
                   fieldLabelName: '用户编码',
@@ -2088,8 +2122,10 @@ describe('database resources adapters', () => {
         type: 'VARCHAR',
         label: '用户编码',
         length: 32,
+        propertyName: 'userCode',
         raw: expect.objectContaining({
           columnName: 'id',
+          propertyName: 'userCode',
           maxLength: 32,
         }),
       }),

@@ -68,6 +68,7 @@ function clonePersistedColumn(column: ColumnDef): ColumnDef {
     ...(column.length !== undefined ? { length: column.length } : {}),
     ...(column.scale !== undefined ? { scale: column.scale } : {}),
     ...(column.fieldType ? { fieldType: column.fieldType } : {}),
+    ...(column.propertyName ? { propertyName: column.propertyName } : {}),
     ...(column.notNull ? { notNull: true } : {}),
     ...(column.autoIncrement ? { autoIncrement: true } : {}),
     ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
@@ -281,6 +282,7 @@ function toDisplayColumn(
     schemaStatus: SchemaStatus;
     displayStatus: DisplaySchemaStatus;
     compareKind: DatabaseCompareKind;
+    displayName?: string;
     isProjected?: boolean;
     syncState?: ColumnDef['syncState'];
   },
@@ -290,6 +292,7 @@ function toDisplayColumn(
   return {
     name: column.name,
     type: formatColumnTypeForDisplay(column),
+    ...(options.displayName ? { displayName: options.displayName } : {}),
     ...(column.isPrimaryKey ? { isPrimaryKey: true } : {}),
     ...(column.isForeignKey ? { isForeignKey: true } : {}),
     ...(column.comment ? { comment: column.comment } : {}),
@@ -1115,16 +1118,45 @@ function findPhysicalTableSnapshot(
   )?.physicalTable;
 }
 
-function formatDebugTypePart(
-  column: DraftColumnSnapshot | MetadataColumnSnapshot | PhysicalColumnSnapshot | undefined,
-): string {
-  return column ? sanitizeDisplayText(formatColumnTypeForDisplay(column)) ?? '空' : '空';
+export type FieldTypeLabelMap = Record<string, string>;
+
+export interface BuildDisplayNodesOptions {
+  fieldTypeLabels?: FieldTypeLabelMap;
 }
 
-function buildDebugColumnType(
+function lookupFieldTypeLabel(fieldTypeLabels: FieldTypeLabelMap | undefined, fieldType?: string) {
+  const normalizedFieldType = sanitizeDisplayText(fieldType);
+  if (!fieldTypeLabels || !normalizedFieldType) {
+    return undefined;
+  }
+  return (
+    sanitizeDisplayText(fieldTypeLabels[normalizedFieldType]) ??
+    sanitizeDisplayText(fieldTypeLabels[normalizedFieldType.toLowerCase()]) ??
+    sanitizeDisplayText(fieldTypeLabels[normalizedFieldType.toUpperCase()])
+  );
+}
+
+function formatSemanticColumnType(
+  column: DraftColumnSnapshot | MetadataColumnSnapshot,
+  fieldTypeLabels: FieldTypeLabelMap | undefined,
+): string {
+  const typeLabel =
+    lookupFieldTypeLabel(fieldTypeLabels, column.fieldType) ??
+    sanitizeDisplayText(column.fieldType);
+  if (typeLabel) {
+    const displayTypeParts = resolveDisplayTypeParts(column);
+    return displayTypeParts.args.length > 0
+      ? `${typeLabel}(${displayTypeParts.args.join(',')})`
+      : typeLabel;
+  }
+  return sanitizeDisplayText(formatColumnTypeForDisplay(column)) ?? '空';
+}
+
+function buildDisplayColumnType(
   compareResult: DatabaseCompareResult,
   tableName: string,
   columnName: string,
+  fieldTypeLabels: FieldTypeLabelMap | undefined,
 ): string {
   const physicalColumn = findColumn(
     findPhysicalTableSnapshot(compareResult.physicalDrift, tableName)?.columns ?? [],
@@ -1143,11 +1175,38 @@ function buildDebugColumnType(
     columnName,
   );
 
-  return [
-    formatDebugTypePart(physicalColumn),
-    formatDebugTypePart(metadataColumn),
-    formatDebugTypePart(draftColumn),
-  ].join('|');
+  if (draftColumn) {
+    return formatSemanticColumnType(draftColumn, fieldTypeLabels);
+  }
+  if (metadataColumn) {
+    return formatSemanticColumnType(metadataColumn, fieldTypeLabels);
+  }
+  return physicalColumn
+    ? (sanitizeDisplayText(formatColumnTypeForDisplay(physicalColumn)) ?? '空')
+    : '空';
+}
+
+function buildDisplayColumnName(
+  compareResult: DatabaseCompareResult,
+  tableName: string,
+  columnName: string,
+): string | undefined {
+  const draftColumn = findColumn(
+    compareResult.draftSnapshot.tables.find(
+      (table) => normalizeLookupName(table.tableName) === normalizeLookupName(tableName),
+    )?.columns ?? [],
+    columnName,
+  );
+  const metadataColumn = findColumn(
+    compareResult.metadataSnapshot.tables.find(
+      (table) => normalizeLookupName(table.tableName) === normalizeLookupName(tableName),
+    )?.columns ?? [],
+    columnName,
+  );
+  return (
+    sanitizeDisplayText(draftColumn?.propertyName) ??
+    sanitizeDisplayText(metadataColumn?.propertyName)
+  );
 }
 
 function buildSyncedDisplayNode(
@@ -1787,6 +1846,7 @@ export function compareDatabaseSchemas(
 export function buildDisplayNodes(
   document: DatabaseERDocument,
   compareResult: DatabaseCompareResult | undefined,
+  options: BuildDisplayNodesOptions = {},
 ): DisplayTableNode[] {
   if (!compareResult) {
     return document.nodes.map((node) => buildSyncedDisplayNode(node));
@@ -1840,12 +1900,22 @@ export function buildDisplayNodes(
         resolveColumnDisplayComment(localColumn) ??
         resolveColumnDisplayComment(remoteColumn) ??
         resolveColumnDisplayComment(persistedLocalColumn);
+      const columnDisplayName = buildDisplayColumnName(
+        compareResult,
+        tableState.tableName,
+        columnState.columnName,
+      );
 
       displayColumns.push(
         toDisplayColumn(
           {
             ...baseColumn,
-            type: buildDebugColumnType(compareResult, tableState.tableName, columnState.columnName),
+            type: buildDisplayColumnType(
+              compareResult,
+              tableState.tableName,
+              columnState.columnName,
+              options.fieldTypeLabels,
+            ),
             ...(columnLabel ? { label: columnLabel } : {}),
             ...(columnComment ? { comment: columnComment } : {}),
           },
@@ -1853,6 +1923,7 @@ export function buildDisplayNodes(
             schemaStatus: columnState.status,
             displayStatus: columnState.displayStatus,
             compareKind: columnState.compareKind,
+            ...(columnDisplayName ? { displayName: columnDisplayName } : {}),
             ...(persistedLocalColumn?.syncState
               ? { syncState: persistedLocalColumn.syncState }
               : {}),
@@ -1927,34 +1998,52 @@ export function buildDisplayNodes(
         if (!baseColumn) {
           return undefined;
         }
+        const columnDisplayName = buildDisplayColumnName(
+          compareResult,
+          table.tableName,
+          columnState.columnName,
+        );
         return toDisplayColumn(
           {
             ...baseColumn,
-            type: buildDebugColumnType(compareResult, table.tableName, columnState.columnName),
+            type: buildDisplayColumnType(
+              compareResult,
+              table.tableName,
+              columnState.columnName,
+              options.fieldTypeLabels,
+            ),
           },
           {
             schemaStatus: columnState.status,
             displayStatus: columnState.displayStatus,
             compareKind: columnState.compareKind,
+            ...(columnDisplayName ? { displayName: columnDisplayName } : {}),
             isProjected: true,
           },
         );
       })
       .filter((column): column is DisplayColumn => Boolean(column));
-    const fallbackColumns = sourceTable.columns.map((column) =>
-      toDisplayColumn(
+    const fallbackColumns = sourceTable.columns.map((column) => {
+      const columnDisplayName = buildDisplayColumnName(compareResult, table.tableName, column.name);
+      return toDisplayColumn(
         {
           ...column,
-          type: buildDebugColumnType(compareResult, table.tableName, column.name),
+          type: buildDisplayColumnType(
+            compareResult,
+            table.tableName,
+            column.name,
+            options.fieldTypeLabels,
+          ),
         },
         {
           schemaStatus: table.status,
           displayStatus: table.displayStatus,
           compareKind: table.compareKind,
+          ...(columnDisplayName ? { displayName: columnDisplayName } : {}),
           isProjected: true,
         },
-      ),
-    );
+      );
+    });
 
     projectionNodes.push({
       id: getRemoteProjectionNodeId(table.tableName),
