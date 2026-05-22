@@ -77,6 +77,7 @@ import {
   hasPersistentCanvasNodeChanges,
   syncCompareResultProjectionPositions,
 } from './er-canvas-position';
+import { shouldDeferInitialCompareDisplay } from './er-canvas-startup';
 import '../styles/er.css';
 
 export interface ERCanvasRendererProps {
@@ -404,6 +405,12 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   }, [context.document]);
 
   const document = currentDocument ?? normalizeDatabaseDocument(context.content, fallbackName);
+  const shouldDeferDisplayCompare = shouldDeferInitialCompareDisplay({
+    hasFileId,
+    document,
+    compareResult,
+    hasAutoDiffRun: hasFileId && autoDiffFileIdsRef.current.has(fileId),
+  });
   const editableVisibleGraph = useMemo(
     () => getVisibleDatabaseGraph(document, selectedGroupId),
     [document, selectedGroupId],
@@ -411,9 +418,10 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const displayDocument = useMemo<DatabaseERDisplayDocument>(
     () => ({
       ...document,
-      nodes: buildDisplayNodes(document, compareResult),
+      edges: shouldDeferDisplayCompare ? [] : document.edges,
+      nodes: shouldDeferDisplayCompare ? [] : buildDisplayNodes(document, compareResult),
     }),
-    [compareResult, document],
+    [compareResult, document, shouldDeferDisplayCompare],
   );
   const visibleGraph = useMemo(
     () => getVisibleDatabaseGraph(displayDocument, selectedGroupId),
