@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Download, GitCompareArrows, RefreshCw, Upload, X } from 'lucide-react';
+import { Download, GitCompareArrows, Upload, X } from 'lucide-react';
 import { canPublishTable, canSyncMetadata, getPublishActionLabel } from '../compare-kind';
 import type {
   DatabaseCompareResult,
@@ -261,7 +261,7 @@ export function DiffOverviewDrawer({
                           aria-label="同步到元数据"
                           onClick={() => onSyncMetadataTable(table.tableName)}
                         >
-                          <RefreshCw size={14} />
+                          <Download size={14} />
                         </button>
                       ) : null}
                     </div>
