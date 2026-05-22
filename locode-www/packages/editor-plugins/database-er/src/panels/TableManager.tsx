@@ -104,6 +104,10 @@ function formatTableDataCellValue(value: unknown): string {
   }
 }
 
+function shouldVirtualizeDataGrid() {
+  return !globalThis.navigator?.userAgent?.toLowerCase().includes('jsdom');
+}
+
 function renderStatusIcon(status: DisplayTableNode['data']['displayStatus']) {
   switch (status) {
     case 'synced':
@@ -200,6 +204,7 @@ export function TableManager({
   );
   const resizeStateRef = useRef<{ startY: number; startHeight: number } | null>(null);
   const remoteLoadRequestRef = useRef<number | null>(null);
+  const dataGridShellRef = useRef<HTMLDivElement | null>(null);
 
   const displayColumns = displayNode.data.columns;
   const persistedColumns = documentNode?.data.columns ?? [];
@@ -323,6 +328,47 @@ export function TableManager({
       remoteLoadRequestRef.current = null;
     }
   }, [remotePageNo, tableDataLoading, tableDataError]);
+
+  const loadNextRemotePage = useCallback(() => {
+    if (!useRemoteTableData || tableDataLoading || !remoteHasMore || !onTableDataPageChange) {
+      return;
+    }
+
+    const nextPageNo = remotePageNo + 1;
+    if (remoteLoadRequestRef.current === nextPageNo) {
+      return;
+    }
+    remoteLoadRequestRef.current = nextPageNo;
+    onTableDataPageChange(nextPageNo, remotePageSize);
+  }, [
+    onTableDataPageChange,
+    remoteHasMore,
+    remotePageNo,
+    remotePageSize,
+    tableDataLoading,
+    useRemoteTableData,
+  ]);
+
+  useEffect(() => {
+    if (!useRemoteTableData || tableDataLoading || !remoteHasMore) {
+      return;
+    }
+
+    const gridElement = dataGridShellRef.current?.querySelector('[role="grid"]');
+    if (!(gridElement instanceof HTMLElement)) {
+      return;
+    }
+
+    if (gridElement.scrollHeight <= gridElement.clientHeight + 2) {
+      loadNextRemotePage();
+    }
+  }, [
+    loadNextRemotePage,
+    remoteDataRows.length,
+    remoteHasMore,
+    tableDataLoading,
+    useRemoteTableData,
+  ]);
 
   const generateDDL = () => {
     let ddl = `CREATE TABLE ${displayNode.data.tableName} (\n`;
@@ -537,8 +583,8 @@ export function TableManager({
               (columnKey): Column<TableDataRow> => ({
                 key: columnKey,
                 name: columnKey,
-                width: Math.max(140, Math.min(320, columnKey.length * 16 + 80)),
-                minWidth: 110,
+                width: Math.max(180, Math.min(360, columnKey.length * 18 + 120)),
+                minWidth: 160,
                 resizable: true,
                 renderCell: ({ row }) =>
                   renderReadonlyCell(formatTableDataCellValue(row[columnKey])),
@@ -631,33 +677,24 @@ export function TableManager({
 
   const handleRemoteGridScroll = useCallback(
     (event: React.UIEvent<HTMLDivElement>) => {
-      if (!useRemoteTableData || tableDataLoading || !remoteHasMore || !onTableDataPageChange) {
+      if (!useRemoteTableData || tableDataLoading || !remoteHasMore) {
         return;
       }
 
       const element = event.currentTarget;
       const remaining = element.scrollHeight - element.scrollTop - element.clientHeight;
-      const nextPageNo = remotePageNo + 1;
       if (remaining <= 80) {
-        if (remoteLoadRequestRef.current === nextPageNo) {
-          return;
-        }
-        remoteLoadRequestRef.current = nextPageNo;
-        onTableDataPageChange(nextPageNo, remotePageSize);
+        loadNextRemotePage();
       }
     },
-    [
-      onTableDataPageChange,
-      remoteHasMore,
-      remotePageNo,
-      remotePageSize,
-      tableDataLoading,
-      useRemoteTableData,
-    ],
+    [loadNextRemotePage, remoteHasMore, tableDataLoading, useRemoteTableData],
   );
 
   const renderDataGrid = (rows: TableDataRow[], rowKey: (row: TableDataRow) => React.Key) => (
-    <div className="er-table-drawer__grid-shell">
+    <div
+      className="er-table-drawer__grid-shell er-table-drawer__grid-shell--data"
+      ref={useRemoteTableData ? dataGridShellRef : null}
+    >
       {tableDataLoading ? <div className="er-table-drawer__grid-loading">加载中...</div> : null}
       {useRemoteTableData && !tableDataLoading && remoteHasMore ? (
         <div className="er-table-drawer__grid-load-hint">向下滚动加载更多</div>
@@ -669,7 +706,7 @@ export function TableManager({
         rowKeyGetter={rowKey}
         rowHeight={30}
         headerRowHeight={30}
-        enableVirtualization={rows.length > 100}
+        enableVirtualization={shouldVirtualizeDataGrid()}
         defaultColumnOptions={{ resizable: true }}
         onScroll={handleRemoteGridScroll}
       />
@@ -687,6 +724,7 @@ export function TableManager({
         display: 'flex',
         flexDirection: 'column',
         height: '100%',
+        minHeight: 0,
       }}
     >
       {tableDataError ? (
@@ -729,6 +767,7 @@ export function TableManager({
         display: 'flex',
         flexDirection: 'column',
         height: '100%',
+        minHeight: 0,
       }}
     >
       <div
