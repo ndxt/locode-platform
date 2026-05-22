@@ -1,5 +1,6 @@
 import React from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
+import { FloatingTooltip } from '@shenbi/editor-ui';
 import {
   Bot,
   Circle,
@@ -52,6 +53,7 @@ export function InstanceNodeView({ data, selected }: NodeProps<FlowCanvasNode>) 
   const instanceState = data.instance?.state;
   const instanceClass = instanceState ? ` flow-node--instance-${instanceState}` : '';
   const progressClass = data.instance?.progressEnabled ? ' flow-node--progress-enabled' : '';
+  const instanceCount = data.instance?.count;
 
   return (
     <div
@@ -79,10 +81,19 @@ export function InstanceNodeView({ data, selected }: NodeProps<FlowCanvasNode>) 
       {shouldRenderSourceHandle(data.nodeType) ? (
         <Handle type="source" position={Position.Bottom} className="flow-node__handle" />
       ) : null}
-      {data.instance && data.instance.count > 1 ? (
-        <span className="flow-node__instance-count" title="节点实例数量">
-          {data.instance.count}
-        </span>
+      {instanceCount && instanceCount > 1 ? (
+        <FloatingTooltip label={`业务办理次数：${instanceCount}`} placement="top">
+          {(triggerProps) => (
+            <span
+              {...triggerProps}
+              className="flow-node__instance-count"
+              tabIndex={0}
+              aria-label={`节点实例数量：${instanceCount}`}
+            >
+              {instanceCount}
+            </span>
+          )}
+        </FloatingTooltip>
       ) : null}
     </div>
   );

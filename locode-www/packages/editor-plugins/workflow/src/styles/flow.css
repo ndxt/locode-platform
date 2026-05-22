@@ -360,7 +360,8 @@
   background: var(--flow-node-color);
 }
 
-.flow-node__error-badge {
+.flow-node__error-badge,
+.flow-node__instance-count {
   position: absolute;
   top: 6px;
   right: 6px;
@@ -380,22 +381,7 @@
 }
 
 .flow-node__instance-count {
-  position: absolute;
-  right: -6px;
-  bottom: -6px;
-  display: inline-flex;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--color-bg-panel, #fff);
-  border-radius: 999px;
   background: var(--color-primary, #2563eb);
-  color: #fff;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
 }
 
 .flow-config {
@@ -902,11 +888,18 @@
   resize: vertical;
 }
 
-.flow-inspector__input:focus,
-.flow-inspector__textarea:focus,
-.flow-inspector__select:focus {
+.flow-inspector__input:focus:not([readonly]),
+.flow-inspector__textarea:focus:not([readonly]),
+.flow-inspector__select:focus:not([readonly]) {
   border-color: var(--color-primary, #2563eb);
   box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
+}
+
+.flow-inspector__input[readonly],
+.flow-inspector__select[readonly],
+.flow-inspector__textarea[readonly] {
+  background: none;
+  cursor: default;
 }
 
 .flow-inspector__empty {
@@ -1442,34 +1435,10 @@
   word-break: break-all;
 }
 
-.flow-progress-panel__state {
+.flow-progress-panel__state-tag {
   flex-shrink: 0;
-  border: 1px solid var(--color-border-ide, #dbe3ef);
-  border-radius: 999px;
-  background: var(--color-bg-sidebar, #f8fafc);
-  color: var(--color-text-secondary, #64748b);
-  font-size: 11px;
   font-weight: 600;
-  line-height: 1;
-  padding: 5px 8px;
-}
-
-.flow-progress-panel__state--waiting {
-  border-color: rgba(245, 158, 11, 0.35);
-  background: rgba(245, 158, 11, 0.12);
-  color: #b45309;
-}
-
-.flow-progress-panel__state--complete {
-  border-color: rgba(34, 197, 94, 0.35);
-  background: rgba(34, 197, 94, 0.12);
-  color: #15803d;
-}
-
-.flow-progress-panel__state--suspend {
-  border-color: rgba(239, 68, 68, 0.35);
-  background: rgba(239, 68, 68, 0.12);
-  color: #b91c1c;
+  margin-inline-end: 0;
 }
 
 .flow-progress-panel__body {
@@ -1480,8 +1449,8 @@
 }
 
 .flow-progress-panel__record {
-  padding: 0 0 14px;
-  margin-bottom: 14px;
+  padding: 0 0 10px;
+  margin-bottom: 10px;
   border-bottom: 1px solid var(--color-border-ide, #dbe3ef);
 }
 
@@ -1493,7 +1462,7 @@
 .flow-progress-panel__record dl {
   display: grid;
   grid-template-columns: 88px minmax(0, 1fr);
-  gap: 8px 10px;
+  gap: 8px 5px;
   margin: 0;
   font-size: 12px;
   line-height: 1.5;

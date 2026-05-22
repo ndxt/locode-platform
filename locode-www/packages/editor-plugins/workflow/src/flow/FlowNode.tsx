@@ -1,5 +1,6 @@
 import React from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
+import { FloatingTooltip } from '@shenbi/editor-ui';
 import {
   Bot,
   Circle,
@@ -79,9 +80,18 @@ export function FlowNodeView({ data, selected }: NodeProps<FlowCanvasNode>) {
         <Handle type="source" position={Position.Bottom} className="flow-node__handle" />
       ) : null}
       {issueCount > 0 ? (
-        <span className="flow-node__error-badge" title={issues[0]?.message}>
-          {issueCount > 9 ? '9+' : issueCount}
-        </span>
+        <FloatingTooltip label={issues[0]?.message ?? ''} placement="top">
+          {(triggerProps) => (
+            <span
+              {...triggerProps}
+              className="flow-node__error-badge"
+              tabIndex={0}
+              aria-label={`校验问题数量：${issueCount}`}
+            >
+              {issueCount > 9 ? '9+' : issueCount}
+            </span>
+          )}
+        </FloatingTooltip>
       ) : null}
     </div>
   );

@@ -64,7 +64,7 @@ export function FlowPropsPanel({
           />
         </FlowRoleOptionsProvider>
       ) : null}
-      {!inspectorState.selectedNode && inspectorState.selectedEdge ? (
+      {inspectorState.selectedEdge ? (
         <FlowRoleOptionsProvider pluginContext={pluginContext} document={document}>
           <FlowNodeConfigPanel
             selectedEdge={inspectorState.selectedEdge}

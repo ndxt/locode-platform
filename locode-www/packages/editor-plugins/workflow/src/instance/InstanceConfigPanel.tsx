@@ -105,7 +105,6 @@ export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
   const isInstanceMode = inspectorState.mode === 'instance';
 
   const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [userOptions, setUserOptions] = useState<FlowUserOption[]>([]);
   const [unitTree, setUnitTree] = useState<NonNullable<TreeSelectProps['treeData']>>([]);
   const [draft, setDraft] = useState<InstanceDraft | null>(null);
@@ -138,29 +137,7 @@ export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
     }
   }, [instanceDetail]);
 
-  const patchDraft = useCallback(
-    (patch: Partial<InstanceDraft>) => {
-      setDraft((prev) => (prev ? { ...prev, ...patch } : prev));
-    },
-    [],
-  );
-
   const userSelectOptions = useMemo(() => buildUserOptions(userOptions), [userOptions]);
-
-  const handleSave = useCallback(() => {
-    if (!draft || !pluginContext || !flowInstId) return;
-    setSaving(true);
-    executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.updateInstance, {
-      flowInstId,
-      flowOptName: draft.flowOptName,
-      flowOptTag: draft.flowOptTag,
-      userCode: draft.userCode,
-      unitCode: draft.unitCode,
-    })
-      .then(() => msgApi.success('保存成功'))
-      .catch((err) => msgApi.error(err instanceof Error ? err.message : '保存失败'))
-      .finally(() => setSaving(false));
-  }, [draft, pluginContext, flowInstId, msgApi]);
 
   const handleSuspendToggle = useCallback(
     (checked: boolean) => {
@@ -232,7 +209,6 @@ export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
                 className="flow-inspector__input"
                 value={flowInstId ?? ''}
                 readOnly
-                style={{ backgroundColor: '#f5f5f5', cursor: 'default' }}
               />
             </label>
 
@@ -244,9 +220,7 @@ export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
               <input
                 className="flow-inspector__input"
                 value={isReady ? draft.flowOptName : ''}
-                disabled={!isReady}
-                placeholder="请输入实例名称"
-                onChange={(e) => patchDraft({ flowOptName: e.target.value })}
+                readOnly
               />
             </label>
 
@@ -258,9 +232,7 @@ export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
               <input
                 className="flow-inspector__input"
                 value={isReady ? draft.flowOptTag : ''}
-                disabled={!isReady}
-                placeholder="请输入业务号"
-                onChange={(e) => patchDraft({ flowOptTag: e.target.value })}
+                readOnly
               />
             </label>
 
@@ -273,13 +245,12 @@ export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
                 className="flow-config__select"
                 style={{ width: '100%' }}
                 value={isReady ? draft.userCode : undefined}
-                disabled={!isReady}
+                disabled
                 showSearch
                 allowClear
                 placeholder="请选择用户"
                 optionFilterProp="label"
                 options={userSelectOptions}
-                onChange={(value) => patchDraft({ userCode: value ?? '' })}
               />
             </label>
 
@@ -292,23 +263,15 @@ export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
                 className="flow-config__select"
                 style={{ width: '100%' }}
                 value={isReady ? draft.unitCode : undefined}
-                disabled={!isReady}
+                disabled
                 showSearch
                 allowClear
                 treeDefaultExpandAll
                 treeNodeFilterProp="title"
                 treeData={unitTree}
                 placeholder="请选择机构"
-                onChange={(value) => patchDraft({ unitCode: value ?? '' })}
               />
             </label>
-
-            {/* 保存 */}
-            <div style={{ textAlign: 'right', marginTop: 8 }}>
-              <Button type="primary" disabled={!isReady} loading={saving} onClick={handleSave}>
-                保存
-              </Button>
-            </div>
           </div>
 
           {/* ---- 状态管理 ---- */}
@@ -320,7 +283,6 @@ export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
               <Switch
                 size="small"
                 checked={isReady && draft.isSuspended}
-                disabled={!isReady}
                 onChange={(checked) => handleSuspendToggle(checked)}
               />
             </label>
@@ -330,13 +292,12 @@ export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
               <Switch
                 size="small"
                 checked={isReady && draft.isPauseTimer}
-                disabled={!isReady}
                 onChange={(checked) => handlePauseTimerToggle(checked)}
               />
             </label>
 
             <div style={{ textAlign: 'right', marginTop: 8 }}>
-              <Button danger disabled={!isReady} onClick={handleForceEnd}>
+              <Button danger onClick={handleForceEnd}>
                 强制结束
               </Button>
             </div>

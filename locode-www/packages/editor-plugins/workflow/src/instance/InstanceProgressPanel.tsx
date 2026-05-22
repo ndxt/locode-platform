@@ -1,3 +1,4 @@
+import { Tag } from 'antd';
 import {
   Bot,
   Circle,
@@ -13,7 +14,7 @@ import {
 } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { useFlowInspectorState } from '../flow-store';
-import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
+import { FLOW_NODE_DEFINITION_BY_TYPE, NODE_STATE_CONFIG } from '../types';
 import type { FlowCanvasNode, FlowInstanceNodeRecord, FlowNodeType } from '../types';
 
 const NODE_ICONS: Record<FlowNodeType, ComponentType<{ size?: number }>> = {
@@ -28,21 +29,6 @@ const NODE_ICONS: Record<FlowNodeType, ComponentType<{ size?: number }>> = {
   instance: Repeat2,
   converge: GitMerge,
   youli: Route,
-};
-
-const NODE_STATE_LABELS: Record<string, string> = {
-  N: '办理中',
-  B: '已回退',
-  C: '完成',
-  F: '被强制结束',
-  P: '暂停',
-  W: '等待子流程返回',
-  S: '等待前置节点完成',
-  T: '同步节点',
-  ready: '未到达',
-  waiting: '办理中',
-  complete: '完成',
-  suspend: '暂停/挂起',
 };
 
 function formatDate(value: unknown): string {
@@ -101,9 +87,22 @@ function getHandler(record: FlowInstanceNodeRecord): string {
   );
 }
 
-function getNodeStateLabel(record: FlowInstanceNodeRecord): string {
-  const state = record.nodeState ?? record.inststate;
-  return state ? (NODE_STATE_LABELS[state] ?? state) : '-';
+function getNodeState(record: FlowInstanceNodeRecord): string | undefined {
+  return record.nodeState ?? record.inststate;
+}
+
+function getNodeStateLabel(state: string | undefined): string {
+  return state ? (NODE_STATE_CONFIG[state]?.text ?? state) : '-';
+}
+
+function renderNodeStateTag(state: string | undefined) {
+  const config = state ? NODE_STATE_CONFIG[state] : undefined;
+  const color = config?.state ?? 'default';
+  return (
+    <Tag className="flow-progress-panel__state-tag" color={color} variant="filled">
+      {getNodeStateLabel(state)}
+    </Tag>
+  );
 }
 
 function getNodeTitle(node: FlowCanvasNode): string {
@@ -147,13 +146,7 @@ export function InstanceProgressPanel() {
             </div>
           </div>
         </div>
-        {node.data.instance ? (
-          <span
-            className={`flow-progress-panel__state flow-progress-panel__state--${node.data.instance.state}`}
-          >
-            {NODE_STATE_LABELS[node.data.instance.state] ?? node.data.instance.state}
-          </span>
-        ) : null}
+        {node.data.instance ? renderNodeStateTag(node.data.instance.state) : null}
       </div>
       <div className="flow-progress-panel__body">
         {loading ? <div className="flow-progress-panel__empty">正在加载节点进度...</div> : null}
@@ -171,7 +164,7 @@ export function InstanceProgressPanel() {
                   <dt>节点实例 ID：</dt>
                   <dd>{record.nodeInstId ?? '-'}</dd>
                   <dt>环节状态：</dt>
-                  <dd>{getNodeStateLabel(record)}</dd>
+                  <dd>{renderNodeStateTag(getNodeState(record))}</dd>
                   <dt>创建时间：</dt>
                   <dd>{formatDate(record.createTime)}</dd>
                   <dt>办理人：</dt>
