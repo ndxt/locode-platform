@@ -24,12 +24,12 @@ import type { PageSchema } from '@shenbi/schema';
 import type { LocodeShellContext } from './context';
 import { LocodeApiClient } from './client';
 import {
-  ensureLocodeFileModule,
-  ensureLocodeFlowModule,
-  ensureLocodeResourceModule,
+  clearLocodeModuleListCache,
+  ensureLocodeInternalModules,
   getLocodeFileModuleId,
   getLocodeFlowModuleId,
   getLocodeResourceModuleId,
+  listLocodeModules,
 } from './application';
 import { splitPageSchemaForDraft } from './page-draft-payload';
 import { mergeLocodePageDraftToSchema } from './runtime-api';
@@ -189,11 +189,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
 
   private ensureFileModulePromise: Promise<void> | null = null;
 
-  private fileModuleWarningShown = false;
-
-  private flowModuleWarningShown = false;
-
-  private resourceModuleWarningShown = false;
+  private internalModuleWarningShown = false;
 
   constructor(private readonly context: LocodeResourceContext) {}
 
@@ -419,6 +415,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
         topUnit: appInfo.topUnit,
       },
     });
+    clearLocodeModuleListCache(this.context.applicationId);
 
     await this.loadTree();
     const matched = Array.from(this.nodeMap.values()).find(
@@ -452,6 +449,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
     }
 
     await this.client.request(`/app/module/${dirId}`, { method: 'DELETE' });
+    clearLocodeModuleListCache(this.context.applicationId);
     await this.loadTree();
   }
 
@@ -474,6 +472,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
           moduleName: newName,
         },
       });
+      clearLocodeModuleListCache(this.context.applicationId);
     } else if (node.fileType === 'page') {
       const page = await this.fetchPage(nodeId);
       await this.client.request('/page/info/draft', {
@@ -535,6 +534,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
           preModuleId: newParentId ?? this.context.applicationId,
         },
       });
+      clearLocodeModuleListCache(this.context.applicationId);
     } else if (node.fileType === 'page') {
       const page = await this.fetchPage(nodeId);
       await this.client.request('/page/info/draft', {
@@ -654,36 +654,14 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
     );
   }
 
-  private notifyFileModuleWarning(error: unknown): void {
-    if (this.fileModuleWarningShown) {
+  private notifyInternalModuleWarning(error: unknown): void {
+    if (this.internalModuleWarningShown) {
       return;
     }
-    this.fileModuleWarningShown = true;
+    this.internalModuleWarningShown = true;
     const description = error instanceof Error && error.message
-      ? `文件模块初始化失败：${error.message}`
-      : '文件模块初始化失败';
-    message.warning(description);
-  }
-
-  private notifyFlowModuleWarning(error: unknown): void {
-    if (this.flowModuleWarningShown) {
-      return;
-    }
-    this.flowModuleWarningShown = true;
-    const description = error instanceof Error && error.message
-      ? `流程模块初始化失败：${error.message}`
-      : '流程模块初始化失败';
-    message.warning(description);
-  }
-
-  private notifyResourceModuleWarning(error: unknown): void {
-    if (this.resourceModuleWarningShown) {
-      return;
-    }
-    this.resourceModuleWarningShown = true;
-    const description = error instanceof Error && error.message
-      ? `资源模块初始化失败：${error.message}`
-      : '资源模块初始化失败';
+      ? `内部模块初始化失败：${error.message}`
+      : '内部模块初始化失败';
     message.warning(description);
   }
 
@@ -694,28 +672,12 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
     this.ensureFileModulePromise = (async () => {
       const appInfo = await this.ensureApplicationInfo();
       try {
-        await ensureLocodeFileModule(this.client, {
+        await ensureLocodeInternalModules(this.client, {
           applicationId: this.context.applicationId,
           ...(appInfo.topUnit ? { topUnit: appInfo.topUnit } : {}),
         });
       } catch (error) {
-        this.notifyFileModuleWarning(error);
-      }
-      try {
-        await ensureLocodeFlowModule(this.client, {
-          applicationId: this.context.applicationId,
-          ...(appInfo.topUnit ? { topUnit: appInfo.topUnit } : {}),
-        });
-      } catch (error) {
-        this.notifyFlowModuleWarning(error);
-      }
-      try {
-        await ensureLocodeResourceModule(this.client, {
-          applicationId: this.context.applicationId,
-          ...(appInfo.topUnit ? { topUnit: appInfo.topUnit } : {}),
-        });
-      } catch (error) {
-        this.notifyResourceModuleWarning(error);
+        this.notifyInternalModuleWarning(error);
       }
     })();
     return this.ensureFileModulePromise;
@@ -756,8 +718,8 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
     const appInfo = await this.ensureApplicationInfo();
     await this.ensureFileModuleReady();
     const modules = sortByOrder(
-      extractList<ModuleInfo>(
-        await this.client.request(`/app/module/list/${this.context.applicationId}`),
+      (await listLocodeModules(this.client, { applicationId: this.context.applicationId })).map(
+        (module) => module as ModuleInfo,
       ),
     );
     const hiddenModuleIds = new Set<string>();

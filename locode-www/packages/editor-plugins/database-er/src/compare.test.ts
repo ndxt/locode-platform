@@ -335,6 +335,65 @@ describe('database compare helpers', () => {
     });
   });
 
+  it('treats draft varchar length and metadata varchar type name as equivalent', () => {
+    const document = {
+      ...createBlankDatabaseDocument('demo'),
+      nodes: [
+        {
+          id: 'meta-new-node',
+          type: 'table' as const,
+          position: { x: 80, y: 120 },
+          data: {
+            tableName: 'META_NEW',
+            columns: [
+              { name: 'ID', type: 'VARCHAR(32)', isPrimaryKey: true, notNull: true },
+              { name: 'NAME', type: 'VARCHAR(32)', notNull: true },
+            ],
+          },
+        },
+      ],
+    };
+    const metadataSnapshot = {
+      id: 'metadata',
+      name: 'metadata',
+      tables: [
+        {
+          id: 'metadata-meta-new',
+          tableName: 'META_NEW',
+          position: { x: 80, y: 120 },
+          columns: [
+            { name: 'ID', type: 'varchar', isPrimaryKey: true, notNull: true },
+            { name: 'NAME', type: 'varchar', notNull: true },
+          ],
+        },
+      ],
+    };
+    const draftSnapshot = {
+      id: 'draft',
+      name: 'draft',
+      tables: [
+        {
+          id: 'draft-meta-new',
+          tableName: 'META_NEW',
+          position: { x: 80, y: 120 },
+          columns: [
+            { name: 'ID', type: 'VARCHAR(32)', isPrimaryKey: true, notNull: true },
+            { name: 'NAME', type: 'VARCHAR(32)', notNull: true },
+          ],
+        },
+      ],
+    };
+
+    const compareResult = compareDatabaseSchemas(document, metadataSnapshot, { draftSnapshot });
+    const tableState = compareResult.tables.find((table) => table.tableName === 'META_NEW');
+
+    expect(tableState).toMatchObject({
+      status: 'synced',
+      compareKind: 'synced',
+    });
+    expect(tableState?.columns.map((column) => column.status)).toEqual(['synced', 'synced']);
+  });
+
   it('treats backend tableType Z as metadata table missing in physical database', () => {
     const document = {
       ...createBlankDatabaseDocument('demo'),

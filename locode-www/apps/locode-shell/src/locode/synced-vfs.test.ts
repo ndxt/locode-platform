@@ -4,18 +4,12 @@ import { LocodeSyncedVfsAdapter } from './synced-vfs';
 import type { LocodeDraftLink } from './draft-link-store';
 
 const {
-  ensureLocodeFileModuleMock,
-  ensureLocodeFlowModuleMock,
-  ensureLocodeResourceModuleMock,
+  ensureLocodeInternalModulesMock,
   loadLocodeDraftLinkMock,
   saveLocodeDraftLinkMock,
   removeLocodeDraftLinkMock,
 } = vi.hoisted(() => ({
-  ensureLocodeFileModuleMock: vi.fn(async (_client: unknown, _input: unknown) => undefined),
-  ensureLocodeFlowModuleMock: vi.fn(async (_client: unknown, _input: unknown) => undefined),
-  ensureLocodeResourceModuleMock: vi.fn(
-    async (_client: unknown, _input: unknown) => undefined,
-  ),
+  ensureLocodeInternalModulesMock: vi.fn(async (_client: unknown, _input: unknown) => []),
   loadLocodeDraftLinkMock: vi.fn(
     async (_projectId: string, _fileId: string): Promise<LocodeDraftLink | undefined> => undefined,
   ),
@@ -27,12 +21,9 @@ vi.mock('./application', async () => {
   const actual = await vi.importActual<typeof import('./application')>('./application');
   return {
     ...actual,
-    ensureLocodeFileModule: (...args: Parameters<typeof actual.ensureLocodeFileModule>) =>
-      ensureLocodeFileModuleMock(...args),
-    ensureLocodeFlowModule: (...args: Parameters<typeof actual.ensureLocodeFlowModule>) =>
-      ensureLocodeFlowModuleMock(...args),
-    ensureLocodeResourceModule: (...args: Parameters<typeof actual.ensureLocodeResourceModule>) =>
-      ensureLocodeResourceModuleMock(...args),
+    ensureLocodeInternalModules: (
+      ...args: Parameters<typeof actual.ensureLocodeInternalModules>
+    ) => ensureLocodeInternalModulesMock(...args),
   };
 });
 
@@ -252,13 +243,9 @@ function createBaseVfs(node: FSNodeMetadata): VirtualFileSystemAdapter {
 
 describe('LocodeSyncedVfsAdapter', () => {
   beforeEach(() => {
-    ensureLocodeFileModuleMock.mockClear();
-    ensureLocodeFileModuleMock.mockImplementation(async (_client: unknown, _input: unknown) => undefined);
-    ensureLocodeFlowModuleMock.mockClear();
-    ensureLocodeFlowModuleMock.mockImplementation(async (_client: unknown, _input: unknown) => undefined);
-    ensureLocodeResourceModuleMock.mockClear();
-    ensureLocodeResourceModuleMock.mockImplementation(
-      async (_client: unknown, _input: unknown) => undefined,
+    ensureLocodeInternalModulesMock.mockClear();
+    ensureLocodeInternalModulesMock.mockImplementation(
+      async (_client: unknown, _input: unknown) => [],
     );
     loadLocodeDraftLinkMock.mockReset();
     loadLocodeDraftLinkMock.mockResolvedValue(undefined);
@@ -294,7 +281,7 @@ describe('LocodeSyncedVfsAdapter', () => {
     await adapter.writeFile('app-1', 'page-1', content);
 
     expect(baseVfs.writeFile).toHaveBeenCalledWith('app-1', 'page-1', content);
-    expect(ensureLocodeFileModuleMock).not.toHaveBeenCalled();
+    expect(ensureLocodeInternalModulesMock).not.toHaveBeenCalled();
     expect(client.request).not.toHaveBeenCalled();
   });
 
@@ -367,7 +354,7 @@ describe('LocodeSyncedVfsAdapter', () => {
 
     await adapter.writeFile('app-1', 'page-1', nextContent);
 
-    expect(ensureLocodeFileModuleMock).toHaveBeenCalledTimes(1);
+    expect(ensureLocodeInternalModulesMock).toHaveBeenCalledTimes(1);
     expect(client.request).toHaveBeenNthCalledWith(
       1,
       '/page/info/draft',
@@ -451,7 +438,7 @@ describe('LocodeSyncedVfsAdapter', () => {
   });
 
   it('keeps db documents on the local VFS path without remote draft sync', async () => {
-    ensureLocodeFileModuleMock.mockClear();
+    ensureLocodeInternalModulesMock.mockClear();
     saveLocodeDraftLinkMock.mockClear();
     const node = createDbNode();
     const baseVfs = createBaseVfs(node);
@@ -467,7 +454,7 @@ describe('LocodeSyncedVfsAdapter', () => {
     await adapter.writeFile('app-1', 'db-1', content);
 
     expect(baseVfs.writeFile).toHaveBeenCalledWith('app-1', 'db-1', content);
-    expect(ensureLocodeFileModuleMock).not.toHaveBeenCalled();
+    expect(ensureLocodeInternalModulesMock).not.toHaveBeenCalled();
     expect(saveLocodeDraftLinkMock).not.toHaveBeenCalled();
     expect(client.request).not.toHaveBeenCalled();
   });
@@ -476,8 +463,9 @@ describe('LocodeSyncedVfsAdapter', () => {
     const node = createFlowNode();
     const baseVfs = createBaseVfs(node);
     const client = {
-      request: vi.fn(async () => undefined),
-      requestPlatform: vi.fn(async () => ({ flowCode: 'remote-flow-1' })),
+      request: vi.fn(async (path: string) =>
+        path === '/flow/define/draft' ? { flowCode: 'remote-flow-1' } : undefined,
+      ),
     };
     const content = createFlowSchema('Flow 1');
 
@@ -489,7 +477,7 @@ describe('LocodeSyncedVfsAdapter', () => {
 
     await adapter.createFile('app-1', null, 'Flow 1', 'flow', content);
 
-    expect(client.requestPlatform).toHaveBeenNthCalledWith(
+    expect(client.request).toHaveBeenNthCalledWith(
       1,
       '/flow/define/draft',
       expect.objectContaining({
@@ -499,10 +487,9 @@ describe('LocodeSyncedVfsAdapter', () => {
         }),
       }),
     );
-    expect(client.requestPlatform).toHaveBeenNthCalledWith(2, '/flow/define/publish/remote-flow-1', {
+    expect(client.request).toHaveBeenNthCalledWith(2, '/flow/define/publish/remote-flow-1', {
       method: 'POST',
     });
-    expect(client.request).not.toHaveBeenCalled();
     expect(saveLocodeDraftLinkMock).toHaveBeenLastCalledWith(
       expect.objectContaining({
         fileId: 'flow-1',

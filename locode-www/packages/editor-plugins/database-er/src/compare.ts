@@ -373,6 +373,21 @@ function isCharOneType(type: ComparableTypeParts) {
   );
 }
 
+function canTreatTypeArgumentsAsOptional(base: string) {
+  return base !== 'DECIMAL' && base !== 'NUMERIC';
+}
+
+function areComparableTypeOptionalArgsEquivalent(
+  left: ComparableTypeParts,
+  right: ComparableTypeParts,
+) {
+  return (
+    left.base === right.base &&
+    canTreatTypeArgumentsAsOptional(left.base) &&
+    (left.args.length === 0 || right.args.length === 0)
+  );
+}
+
 function areComparableTypesEquivalent(
   leftType?: string,
   rightType?: string,
@@ -383,15 +398,13 @@ function areComparableTypesEquivalent(
   if (leftComparableType === rightComparableType) {
     return true;
   }
-  if (
-    options.ignoreLength &&
-    normalizeComparableTypeName(leftType) === normalizeComparableTypeName(rightType)
-  ) {
-    return true;
-  }
 
   const left = parseComparableType(leftType);
   const right = parseComparableType(rightType);
+  if (options.ignoreLength && areComparableTypeOptionalArgsEquivalent(left, right)) {
+    return true;
+  }
+
   return (
     (isVarcharOneType(left) && isCharOneType(right)) ||
     (isCharOneType(left) && isVarcharOneType(right))
@@ -404,7 +417,7 @@ function areColumnsEquivalent(
 ) {
   return (
     normalizeLookupName(localColumn.name) === normalizeLookupName(remoteColumn.name) &&
-    areComparableTypesEquivalent(localColumn.type, remoteColumn.type) &&
+    areComparableTypesEquivalent(localColumn.type, remoteColumn.type, { ignoreLength: true }) &&
     Boolean(localColumn.isPrimaryKey) === Boolean(remoteColumn.isPrimaryKey) &&
     Boolean(localColumn.isForeignKey) === Boolean(remoteColumn.isForeignKey) &&
     Boolean(localColumn.notNull) === Boolean(remoteColumn.notNull) &&
@@ -422,7 +435,7 @@ function getDraftMetadataColumnDifferenceKeys(
   if (normalizeLookupName(localColumn.name) !== normalizeLookupName(remoteColumn.name)) {
     differenceKeys.push('name');
   }
-  if (!areComparableTypesEquivalent(localColumn.type, remoteColumn.type)) {
+  if (!areComparableTypesEquivalent(localColumn.type, remoteColumn.type, { ignoreLength: true })) {
     differenceKeys.push('type');
   }
   if (Boolean(localColumn.isPrimaryKey) !== Boolean(remoteColumn.isPrimaryKey)) {

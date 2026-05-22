@@ -4,10 +4,10 @@ import {
   CircleAlert,
   CircleCheck,
   CircleMinus,
+  Download,
   Key,
   LayoutGrid,
   LoaderCircle,
-  RefreshCw,
   Upload,
 } from 'lucide-react';
 import { canPublishTable, canSyncMetadata, getPublishActionLabel } from '../compare-kind';
@@ -275,7 +275,7 @@ function TableNodeComponent({ id, data, selected }: TableNodeProps) {
                 {data.isSyncingMetadata ? (
                   <LoaderCircle size={11} className="er-table-node__action-icon--spinning" />
                 ) : (
-                  <RefreshCw size={11} />
+                  <Download size={11} />
                 )}
               </button>
             ) : null}

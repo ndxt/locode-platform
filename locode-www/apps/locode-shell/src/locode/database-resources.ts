@@ -33,7 +33,8 @@ import {
 } from '@shenbi/editor-plugin-database-er';
 import type { ContextValueSchema, ContextValueSchemaKind } from '@shenbi/schema';
 import {
-  ensureLocodeResourceModule,
+  clearLocodeModuleListCache,
+  ensureLocodeInternalModules,
   getLocodeResourceModuleId,
   listLocodeModules,
   type LocodeModuleInfo,
@@ -1090,6 +1091,30 @@ export interface SyncLocodeDatabaseMetadataInput {
   tableNames: string[];
 }
 
+export interface ReadLocodeDatabaseSingleTableSchemaInput {
+  tableName: string;
+}
+
+export interface LocodeDatabaseSingleTableSchemaResult {
+  physical?: PhysicalTableSnapshot;
+  metadata?: MetadataTableSnapshot;
+  draft?: DraftTableSnapshot;
+}
+
+export interface LocodeDatabaseMetadataSyncTableResult
+  extends LocodeDatabaseSingleTableSchemaResult {
+  databaseId: string;
+  tableName: string;
+  metadataTableId?: string;
+  draftTableId?: string;
+  syncStatus?: string;
+}
+
+export interface LocodeDatabaseMetadataSyncResult {
+  databaseId: string;
+  tables: LocodeDatabaseMetadataSyncTableResult[];
+}
+
 export interface PublishLocodeDatabaseTableInput {
   tableId: string;
   databaseId?: string;
@@ -1132,8 +1157,12 @@ export interface LocodeDatabaseResourceApi {
   deleteResource: (input: { resourceId: string }) => Promise<void>;
   readTableData: (input: DatabaseTableDataReadInput) => Promise<DatabaseTableDataReadResult>;
   calculateExpression: (input: LocodeExpressionCalculateInput) => Promise<string | undefined>;
-  syncTables: (input: SyncLocodeDatabaseMetadataInput) => Promise<void>;
+  syncTables: (input: SyncLocodeDatabaseMetadataInput) => Promise<LocodeDatabaseMetadataSyncResult>;
   publishTable: (input: PublishLocodeDatabaseTableInput) => Promise<void>;
+  readSingleTableSchema: (
+    resource: DatabaseResourceSummary,
+    input: ReadLocodeDatabaseSingleTableSchemaInput,
+  ) => Promise<LocodeDatabaseSingleTableSchemaResult>;
   readPhysicalSchema: (
     resource: DatabaseResourceSummary,
     options?: {
@@ -1314,6 +1343,10 @@ function createDraftTableDesignContent(
   };
 }
 
+function isSyntheticDraftTableSnapshot(table: DraftTableSnapshot): boolean {
+  return table.id.trim().toUpperCase().startsWith('TABLE:');
+}
+
 function collectUnifiedTableDesignNames(bundle: DatabaseSchemaBundle): string[] {
   const seen = new Set<string>();
   const orderedNames: string[] = [];
@@ -1407,7 +1440,9 @@ function createUnifiedTableDesignTables(
     const normalizedName = normalizeTableDesignName(tableName);
     const physicalTable = physicalByName.get(normalizedName);
     const metadataTable = metadataByName.get(normalizedName);
-    const draftTable = draftByName.get(normalizedName);
+    const rawDraftTable = draftByName.get(normalizedName);
+    const draftTable =
+      rawDraftTable && !isSyntheticDraftTableSnapshot(rawDraftTable) ? rawDraftTable : undefined;
     const canonicalTable = metadataTable ?? physicalTable ?? draftTable;
     const tableLabelName =
       metadataTable?.tableLabelName ?? physicalTable?.tableLabelName ?? draftTable?.tableLabelName;
@@ -1671,6 +1706,12 @@ function withFallbackTableName(value: unknown, tableName: string): unknown {
   };
 }
 
+function isSyntheticUnifiedDraftContent(
+  draft: LocodeDatabaseModuleDraftTableContent | undefined,
+): boolean {
+  return Boolean(draft && draft.id.trim().toUpperCase().startsWith('TABLE:'));
+}
+
 function parseUnifiedTableDesignContent(
   value: unknown,
 ): LocodeDatabaseModuleUnifiedTableContent | undefined {
@@ -1690,7 +1731,10 @@ function parseUnifiedTableDesignContent(
   const metadata = parseMetadataTableDesignContent(
     withFallbackTableName(value.sources.metadata, tableName),
   );
-  const draft = parseDraftTableDesignContent(withFallbackTableName(value.sources.draft, tableName));
+  const parsedDraft = parseDraftTableDesignContent(
+    withFallbackTableName(value.sources.draft, tableName),
+  );
+  const draft = isSyntheticUnifiedDraftContent(parsedDraft) ? undefined : parsedDraft;
   if (!physical && !metadata && !draft) {
     return undefined;
   }
@@ -2307,14 +2351,16 @@ export async function ensureLocodeDatabaseResourceModule(
   }
   const resourceModuleId = getLocodeDatabaseResourceModuleId(applicationId, resourceId);
 
-  const parentModule = await ensureLocodeResourceModule(client, {
+  const modules = await ensureLocodeInternalModules(client, {
     applicationId,
     ...(input.topUnit ? { topUnit: input.topUnit } : {}),
+    kinds: ['resource'],
   });
-  const parentModuleId = parentModule?.moduleId ?? getLocodeResourceModuleId(applicationId);
-  const existingModule = (await listLocodeModules(client, { applicationId })).find(
-    (module) => module.moduleId === resourceModuleId,
+  const parentModule = modules.find(
+    (module) => module.moduleId === getLocodeResourceModuleId(applicationId),
   );
+  const parentModuleId = parentModule?.moduleId ?? getLocodeResourceModuleId(applicationId);
+  const existingModule = modules.find((module) => module.moduleId === resourceModuleId);
   const topUnit = input.topUnit ?? parentModule?.topUnit;
 
   if (existingModule) {
@@ -2336,6 +2382,7 @@ export async function ensureLocodeDatabaseResourceModule(
         ...(topUnit ? { topUnit } : {}),
       },
     });
+    clearLocodeModuleListCache(applicationId);
     return;
   }
 
@@ -2356,6 +2403,7 @@ export async function ensureLocodeDatabaseResourceModule(
     creationError = error;
   }
 
+  clearLocodeModuleListCache(applicationId);
   const createdModule = (await listLocodeModules(client, { applicationId })).find(
     (module) => module.moduleId === resourceModuleId,
   );
@@ -2412,11 +2460,13 @@ async function deleteLocodeModuleTree(
   client: LocodeApiClient,
   modules: readonly LocodeModuleInfo[],
   rootModuleId: string,
+  applicationId: string,
 ): Promise<void> {
   const moduleIds = collectLocodeModuleTreeIds(modules, rootModuleId).reverse();
   for (const moduleId of moduleIds) {
     await client.request(`/app/module/${moduleId}`, { method: 'DELETE' });
   }
+  clearLocodeModuleListCache(applicationId);
 }
 
 export async function syncLocodeDatabaseResourceModules(
@@ -2428,10 +2478,14 @@ export async function syncLocodeDatabaseResourceModules(
     return;
   }
 
-  const resourceModule = await ensureLocodeResourceModule(client, {
+  let modules = await ensureLocodeInternalModules(client, {
     applicationId,
     ...(input.topUnit ? { topUnit: input.topUnit } : {}),
+    kinds: ['resource'],
   });
+  const resourceModule = modules.find(
+    (module) => module.moduleId === getLocodeResourceModuleId(applicationId),
+  );
   const parentModuleId = resourceModule?.moduleId ?? getLocodeResourceModuleId(applicationId);
   const resourcesById = new Map(
     input.resources
@@ -2442,7 +2496,6 @@ export async function syncLocodeDatabaseResourceModules(
           [getLocodeDatabaseResourceModuleId(applicationId, resource.serviceId), resource] as const,
       ),
   );
-  let modules = await listLocodeModules(client, { applicationId });
   const topUnit = input.topUnit ?? resourceModule?.topUnit;
 
   for (const resource of resourcesById.values()) {
@@ -2468,6 +2521,7 @@ export async function syncLocodeDatabaseResourceModules(
           ...(topUnit ? { topUnit } : {}),
         },
       });
+      clearLocodeModuleListCache(applicationId);
       continue;
     }
 
@@ -2482,6 +2536,7 @@ export async function syncLocodeDatabaseResourceModules(
         ...(topUnit ? { topUnit } : {}),
       },
     });
+    clearLocodeModuleListCache(applicationId);
   }
 
   modules = await listLocodeModules(client, { applicationId });
@@ -2489,7 +2544,7 @@ export async function syncLocodeDatabaseResourceModules(
     (module) => module.preModuleId === parentModuleId && !resourcesById.has(module.moduleId),
   );
   for (const orphanModule of orphanModules) {
-    await deleteLocodeModuleTree(client, modules, orphanModule.moduleId);
+    await deleteLocodeModuleTree(client, modules, orphanModule.moduleId, applicationId);
   }
 }
 
@@ -2513,7 +2568,7 @@ export async function deleteLocodeDatabaseResourceModule(
     if (!module || !isLocodeModuleDescendantOf(modulesById, moduleId, parentModuleId)) {
       continue;
     }
-    await deleteLocodeModuleTree(client, modules, moduleId);
+    await deleteLocodeModuleTree(client, modules, moduleId, applicationId);
   }
 }
 
@@ -2655,7 +2710,7 @@ export async function calculateLocodeExpression(
 export async function syncLocodeDatabaseMetadataTables(
   client: LocodeApiClient,
   input: SyncLocodeDatabaseMetadataInput,
-): Promise<void> {
+): Promise<LocodeDatabaseMetadataSyncResult> {
   const databaseId = input.databaseId.trim();
   if (!databaseId) {
     throw new Error('缺少数据库资源ID');
@@ -2666,7 +2721,7 @@ export async function syncLocodeDatabaseMetadataTables(
     throw new Error('缺少需要同步的表名');
   }
 
-  await client.request('/res/meta/syncTables', {
+  const payload = await client.request<unknown>('/res/meta/syncTables', {
     method: 'POST',
     body: {
       databaseId,
@@ -2674,6 +2729,7 @@ export async function syncLocodeDatabaseMetadataTables(
     },
   });
   clearMetadataTableListCache(databaseId);
+  return normalizeSyncTablesResult(payload, databaseId, tableNames);
 }
 
 export async function publishLocodeDatabaseTable(
@@ -2692,6 +2748,232 @@ export async function publishLocodeDatabaseTable(
     },
   });
   clearMetadataTableListCache(input.databaseId);
+}
+
+function findTableOptionByName<T extends { tableName: string }>(
+  tables: T[],
+  tableName: string,
+): T | undefined {
+  const normalizedName = normalizeTableDesignName(tableName);
+  return tables.find((table) => normalizeTableDesignName(table.tableName) === normalizedName);
+}
+
+function unwrapLocodeResponseData(value: unknown): unknown {
+  if (isRecord(value) && isRecord(value.data) && ('code' in value || 'message' in value)) {
+    return value.data;
+  }
+  return value;
+}
+
+function normalizeSyncTablePayload(
+  value: unknown,
+  index: number,
+  databaseId: string,
+  fallbackTableName: string,
+): LocodeDatabaseMetadataSyncTableResult | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+
+  const tableName = pickString(value, ['tableName']) ?? fallbackTableName;
+  if (!tableName) {
+    return null;
+  }
+
+  const physicalPayload = value.physical;
+  const metadataPayload = value.metadata;
+  const draftPayload = value.draft;
+  const physicalFallback: PhysicalTableSnapshot = {
+    id: `${databaseId}:${tableName}`,
+    tableName,
+    position: buildPhysicalTablePosition(index),
+    columns: [],
+  };
+  const physical =
+    normalizeDetailedPhysicalTable(physicalPayload, index, physicalFallback) ?? undefined;
+
+  const metadataTableId =
+    pickString(value, ['metadataTableId']) ??
+    (isRecord(metadataPayload) ? pickString(metadataPayload, ['tableId', 'id']) : undefined);
+  const metadataTableLabelName = isRecord(metadataPayload)
+    ? pickString(metadataPayload, ['tableLabelName'])
+    : undefined;
+  const metadata =
+    isRecord(metadataPayload) && metadataTableId
+      ? normalizeMetadataTableDetail(metadataPayload, metadataPayload.columns, index, {
+          tableId: metadataTableId,
+          tableName,
+          ...(metadataTableLabelName ? { tableLabelName: metadataTableLabelName } : {}),
+        }) ?? undefined
+      : undefined;
+
+  const draftTableId =
+    pickString(value, ['draftTableId']) ??
+    (isRecord(draftPayload) ? pickString(draftPayload, ['tableId', 'id']) : undefined);
+  const draftTableLabelName = isRecord(draftPayload)
+    ? pickString(draftPayload, ['tableLabelName'])
+    : undefined;
+  const draftPublishStatus = isRecord(draftPayload)
+    ? pickString(draftPayload, ['publishStatus'])
+    : undefined;
+  const draft =
+    isRecord(draftPayload) && draftTableId
+      ? normalizeTableStructDetail(draftPayload, index, {
+          tableId: draftTableId,
+          tableName,
+          ...(draftTableLabelName ? { tableLabelName: draftTableLabelName } : {}),
+          ...(draftPublishStatus
+            ? { publishStatus: draftPublishStatus as DraftPublishStatus }
+            : {}),
+        }) ?? undefined
+      : undefined;
+  const syncStatus = pickString(value, ['syncStatus']);
+
+  return {
+    databaseId,
+    tableName,
+    ...(metadataTableId ? { metadataTableId } : {}),
+    ...(draftTableId ? { draftTableId } : {}),
+    ...(syncStatus ? { syncStatus } : {}),
+    ...(physical ? { physical } : {}),
+    ...(metadata ? { metadata } : {}),
+    ...(draft ? { draft } : {}),
+  };
+}
+
+function normalizeSyncTablesResult(
+  payload: unknown,
+  databaseId: string,
+  tableNames: string[],
+): LocodeDatabaseMetadataSyncResult {
+  const data = unwrapLocodeResponseData(payload);
+  const responseDatabaseId = isRecord(data) ? pickString(data, ['databaseId']) : undefined;
+  const rawTables = isRecord(data) ? extractList<unknown>(data.tables) : [];
+  const normalizedTables = rawTables
+    .map((table, index) =>
+      normalizeSyncTablePayload(
+        table,
+        index,
+        responseDatabaseId ?? databaseId,
+        tableNames[index] ?? '',
+      ),
+    )
+    .filter((table): table is LocodeDatabaseMetadataSyncTableResult => Boolean(table));
+
+  return {
+    databaseId: responseDatabaseId ?? databaseId,
+    tables: normalizedTables,
+  };
+}
+
+export async function readLocodeDatabasePhysicalTableSchema(
+  client: LocodeApiClient,
+  resource: DatabaseResourceSummary,
+  input: ReadLocodeDatabaseSingleTableSchemaInput,
+): Promise<PhysicalTableSnapshot | undefined> {
+  const tableName = input.tableName.trim();
+  if (!resource.serviceId || !tableName) {
+    return undefined;
+  }
+
+  const fallback: PhysicalTableSnapshot = {
+    id: `${resource.serviceId}:${tableName}`,
+    tableName,
+    position: buildPhysicalTablePosition(0),
+    columns: [],
+  };
+  const detailPayload = await client.request<unknown>(
+    `/res/meta/database/${resource.serviceId}/${encodeURIComponent(tableName)}`,
+  );
+  return normalizeDetailedPhysicalTable(detailPayload, 0, fallback) ?? undefined;
+}
+
+export async function readLocodeDatabaseMetadataTableSnapshot(
+  client: LocodeApiClient,
+  resource: DatabaseResourceSummary,
+  input: ReadLocodeDatabaseSingleTableSchemaInput,
+): Promise<MetadataTableSnapshot | undefined> {
+  const tableName = input.tableName.trim();
+  if (!resource.serviceId || !tableName) {
+    return undefined;
+  }
+
+  const listPayload = await client.request<unknown>(`/res/meta/tables/${resource.serviceId}`, {
+    query: {
+      tableName,
+      pageNo: 1,
+      pageSize: 10,
+    },
+  });
+  const table = findTableOptionByName(
+    extractList<unknown>(listPayload)
+      .map((item) => normalizeMetadataTableListItem(item))
+      .filter((item): item is LocodeDatabaseMetadataTableOption => Boolean(item)),
+    tableName,
+  );
+  if (!table) {
+    return undefined;
+  }
+
+  const [detailPayload, columnsPayload] = await Promise.all([
+    client.request<unknown>(`/res/meta/table/${table.tableId}`),
+    client.request<unknown>(`/res/meta/columns/${table.tableId}`, {
+      query: {
+        tableId: table.tableId,
+        pageNo: 1,
+        pageSize: 500,
+      },
+    }),
+  ]);
+  return normalizeMetadataTableDetail(detailPayload, columnsPayload, 0, table) ?? undefined;
+}
+
+export async function readLocodeDatabaseDraftTableSchema(
+  client: LocodeApiClient,
+  resource: DatabaseResourceSummary,
+  input: ReadLocodeDatabaseSingleTableSchemaInput,
+): Promise<DraftTableSnapshot | undefined> {
+  const tableName = input.tableName.trim();
+  if (!resource.serviceId || !tableName) {
+    return undefined;
+  }
+
+  const listPayload = await client.request<unknown>(`/res/table/list/${resource.serviceId}`, {
+    query: {
+      tableName,
+      pageNo: 1,
+      pageSize: 10,
+    },
+  });
+  const table = findTableOptionByName(
+    extractList<unknown>(listPayload)
+      .map((item) => normalizeTableStructListItem(item))
+      .filter((item): item is TableStructListItem => Boolean(item)),
+    tableName,
+  );
+  if (!table) {
+    return undefined;
+  }
+
+  const detailPayload = await client.request<unknown>(`/res/table/${table.tableId}`);
+  return normalizeTableStructDetail(detailPayload, 0, table) ?? undefined;
+}
+
+export async function readLocodeDatabaseSingleTableSchema(
+  client: LocodeApiClient,
+  resource: DatabaseResourceSummary,
+  input: ReadLocodeDatabaseSingleTableSchemaInput,
+): Promise<LocodeDatabaseSingleTableSchemaResult> {
+  const [physical, metadata, draft] = await Promise.all([
+    readLocodeDatabasePhysicalTableSchema(client, resource, input),
+    readLocodeDatabaseMetadataTableSnapshot(client, resource, input),
+    readLocodeDatabaseDraftTableSchema(client, resource, input),
+  ]);
+  return {
+    ...(physical ? { physical } : {}),
+    ...(metadata ? { metadata } : {}),
+    ...(draft ? { draft } : {}),
+  };
 }
 
 export async function readLocodeDatabasePhysicalSchema(
@@ -3101,6 +3383,8 @@ export function createLocodeDatabaseResourceApi(
     calculateExpression: (input) => calculateLocodeExpression(client, input),
     syncTables: (input) => syncLocodeDatabaseMetadataTables(client, input),
     publishTable: (input) => publishLocodeDatabaseTable(client, input),
+    readSingleTableSchema: (resource, input) =>
+      readLocodeDatabaseSingleTableSchema(client, resource, input),
     readPhysicalSchema: (resource, options) =>
       readLocodeDatabasePhysicalSchema(client, resource, options),
     scanSchemaBundle: (resource, options) =>

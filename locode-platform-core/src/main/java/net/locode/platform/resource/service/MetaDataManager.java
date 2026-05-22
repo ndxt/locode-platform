@@ -61,8 +61,9 @@ public interface MetaDataManager {
      * @param databaseCode 数据源id
      * @param recorder 操作人员
      * @param tableNames 同步的表格
+     * @return 同步后的表信息，包含物理表、元数据表和重构表
      */
-    void syncDb(String databaseCode, String recorder, String[] tableNames);
+    JSONArray syncDb(String databaseCode, String recorder, String[] tableNames);
 
     /**
      * 同步数据库中单个表信息，反向工程

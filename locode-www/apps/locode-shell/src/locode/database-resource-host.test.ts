@@ -24,6 +24,7 @@ import {
   persistLocodeDatabaseSchemaProjectionPositions,
   publishLocodeDatabaseDraftTable,
   readCachedLocodeDatabaseSchemaBundle,
+  syncLocodeDatabaseSingleTableMetadata,
   syncLocodeDatabaseMetadataTables,
   testLocodeDatabaseResourceConnection,
   unbindLocodeDatabaseResource,
@@ -368,8 +369,9 @@ function createApi(overrides: Partial<LocodeDatabaseResourceApi> = {}): LocodeDa
       pageSize: 20,
     })),
     calculateExpression: vi.fn(async (input) => input.value),
-    syncTables: vi.fn(async () => undefined),
+    syncTables: vi.fn(async (input) => ({ databaseId: input.databaseId, tables: [] })),
     publishTable: vi.fn(async () => undefined),
+    readSingleTableSchema: vi.fn(async () => ({})),
     readPhysicalSchema: vi.fn(async (resource) => ({
       ...createPhysicalSnapshot(resource),
     })),
@@ -1371,6 +1373,9 @@ describe('database resource host helpers', () => {
       applicationId: 'app-save-position-1',
       resource,
       schemaBundle: expect.objectContaining({
+        draft: expect.objectContaining({
+          tables: [],
+        }),
         metadata: expect.objectContaining({
           tables: [expect.objectContaining({ position: { x: 410, y: 420 } })],
         }),
@@ -1415,6 +1420,172 @@ describe('database resource host helpers', () => {
       databaseId: 'svc-sync-1',
       tableNames: ['users', 'orders'],
     });
+  });
+
+  it('syncs one metadata table and refreshes only that table sources', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-sync-single-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'svc-sync-single-1',
+      serviceName: '局部同步资源',
+      dbtype: 'postgresql' as const,
+    };
+    const initialBundle = createSchemaBundle(resource, {
+      physicalTables: [
+        {
+          id: 'physical-users',
+          tableName: 'users',
+          position: { x: 80, y: 120 },
+          columns: [{ name: 'id', type: 'VARCHAR(32)' }],
+        },
+        {
+          id: 'physical-orders',
+          tableName: 'orders',
+          position: { x: 420, y: 120 },
+          columns: [{ name: 'order_id', type: 'VARCHAR(32)' }],
+        },
+      ],
+      metadataTables: [
+        {
+          id: 'metadata-users-old',
+          tableName: 'users',
+          position: { x: 90, y: 130 },
+          columns: [{ name: 'id', type: 'VARCHAR' }],
+        },
+        {
+          id: 'metadata-orders',
+          tableName: 'orders',
+          position: { x: 430, y: 130 },
+          columns: [{ name: 'order_id', type: 'VARCHAR' }],
+        },
+      ],
+      draftTables: [
+        {
+          id: 'draft-users',
+          tableName: 'users',
+          position: { x: 95, y: 135 },
+          columns: [{ name: 'id', type: 'VARCHAR' }],
+          publishStatus: 'W',
+        },
+        {
+          id: 'draft-orders',
+          tableName: 'orders',
+          position: { x: 440, y: 140 },
+          columns: [{ name: 'order_id', type: 'VARCHAR' }],
+          publishStatus: 'S',
+        },
+      ],
+    });
+    const api = createApi({
+      writeResourceTableDesign: vi.fn(async () => undefined),
+      scanSchemaBundle: vi.fn(async () => initialBundle),
+      syncTables: vi.fn(async (input) => ({
+        databaseId: input.databaseId,
+        tables: [
+          {
+            databaseId: input.databaseId,
+            tableName: 'users',
+            physical: {
+              id: 'physical-users-new',
+              tableName: 'users',
+              position: { x: 1, y: 2 },
+              columns: [{ name: 'id', type: 'BIGINT' }],
+            },
+            metadata: {
+              id: 'metadata-users-new',
+              tableName: 'users',
+              position: { x: 3, y: 4 },
+              columns: [{ name: 'id', type: 'BIGINT' }],
+            },
+          },
+        ],
+      })),
+      readSingleTableSchema: vi.fn(async () => {
+        throw new Error('should not read table sources after syncTables returns them');
+      }),
+    });
+
+    const opened = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+    await enqueueLocodeDatabaseDiffScan(context, api, {
+      fileId: opened!.fileId,
+      force: true,
+    });
+    vi.mocked(api.scanSchemaBundle).mockClear();
+    vi.mocked(api.writeResourceTableDesign!).mockClear();
+
+    const result = await syncLocodeDatabaseSingleTableMetadata(context, api, {
+      fileId: opened!.fileId,
+      tableName: 'users',
+      position: { x: 700, y: 800 },
+    });
+
+    expect(api.syncTables).toHaveBeenCalledWith({
+      databaseId: 'svc-sync-single-1',
+      tableNames: ['users'],
+    });
+    expect(api.readSingleTableSchema).not.toHaveBeenCalled();
+    expect(api.scanSchemaBundle).not.toHaveBeenCalled();
+    expect(result?.physical.tables).toEqual([
+      expect.objectContaining({
+        id: 'physical-users-new',
+        tableName: 'users',
+        position: { x: 80, y: 120 },
+        columns: [expect.objectContaining({ name: 'id', type: 'BIGINT' })],
+      }),
+      expect.objectContaining({ id: 'physical-orders', tableName: 'orders' }),
+    ]);
+    expect(result?.metadata.tables).toEqual([
+      expect.objectContaining({
+        id: 'metadata-users-new',
+        tableName: 'users',
+        position: { x: 700, y: 800 },
+        columns: [expect.objectContaining({ name: 'id', type: 'BIGINT' })],
+      }),
+      expect.objectContaining({ id: 'metadata-orders', tableName: 'orders' }),
+    ]);
+    expect(result?.draft.tables).toEqual([
+      expect.objectContaining({ id: 'draft-orders', tableName: 'orders' }),
+    ]);
+    expect(api.writeResourceTableDesign).toHaveBeenCalledWith({
+      applicationId: 'app-sync-single-1',
+      resource,
+      schemaBundle: expect.objectContaining({
+        metadata: expect.objectContaining({
+          tables: [
+            expect.objectContaining({ tableName: 'users', position: { x: 700, y: 800 } }),
+            expect.objectContaining({ tableName: 'orders' }),
+          ],
+        }),
+        draft: expect.objectContaining({
+          tables: [expect.objectContaining({ tableName: 'orders' })],
+        }),
+      }),
+      document: expect.any(Object),
+    });
+
+    const dbSidecar = filesystem.files.get('file-2')?.content as any;
+    const metaSidecar = filesystem.files.get('file-3')?.content as any;
+    expect(
+      dbSidecar.snapshot.tables.find((table: any) => table.tableName === 'users').columns,
+    ).toEqual([expect.objectContaining({ type: 'BIGINT' })]);
+    expect(
+      metaSidecar.snapshot.tables.find((table: any) => table.tableName === 'users').position,
+    ).toEqual({
+      x: 700,
+      y: 800,
+    });
+    expect(metaSidecar.snapshot.tables.find((table: any) => table.tableName === 'orders')).toEqual(
+      expect.objectContaining({ id: 'metadata-orders' }),
+    );
   });
 
   it('publishes a draft table through the resolved draft binding', async () => {

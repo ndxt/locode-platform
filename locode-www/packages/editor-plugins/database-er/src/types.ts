@@ -498,6 +498,17 @@ export interface DatabaseMetadataSyncInput extends DatabaseSchemaBundleReadInput
   tableNames: string[];
 }
 
+export interface DatabaseSingleTableSchemaReadResult {
+  physical?: PhysicalTableSnapshot;
+  metadata?: MetadataTableSnapshot;
+  draft?: DraftTableSnapshot;
+}
+
+export interface DatabaseSingleTableMetadataSyncInput extends DatabaseSchemaBundleReadInput {
+  tableName: string;
+  position?: { x: number; y: number };
+}
+
 export interface DatabaseTablePublishInput extends DatabaseSchemaBundleReadInput {
   tableId?: string;
   tableName?: string;
