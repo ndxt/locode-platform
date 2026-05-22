@@ -1738,7 +1738,17 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         if (cancelled) {
           return;
         }
-        setSelectedTableData((payload ?? null) as DatabaseTableDataReadResult | null);
+        const nextPayload = (payload ?? null) as DatabaseTableDataReadResult | null;
+        setSelectedTableData((current) => {
+          if (!nextPayload || selectedTableDataPage.pageNo <= 1 || !current) {
+            return nextPayload;
+          }
+
+          return {
+            ...nextPayload,
+            rows: [...current.rows, ...nextPayload.rows],
+          };
+        });
       })
       .catch((error: unknown) => {
         if (cancelled) {

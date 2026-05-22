@@ -43,7 +43,7 @@ describe('TableManager', () => {
     };
   }
 
-  it('adds columns from the persisted node only and ignores projected display rows', () => {
+  it('renders persisted columns and ignores projected display rows', () => {
     const documentNode: TableNode = {
       id: 'table-1',
       type: 'table',
@@ -82,29 +82,21 @@ describe('TableManager', () => {
       },
     };
 
-    const onUpdateColumns = vi.fn();
-
     render(
       <TableManager
         documentNode={documentNode}
         displayNode={withCompareKinds(displayNode)}
         onClose={() => {}}
-        onUpdateColumns={onUpdateColumns}
+        onUpdateColumns={() => {}}
         onUpdateTableName={() => {}}
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '添加字段' }));
-
     expect(screen.getByText('客户表')).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: /中文名/ })).toBeInTheDocument();
-    expect(screen.getByDisplayValue('客户编码')).toBeInTheDocument();
+    expect(screen.getByText('客户编码')).toBeInTheDocument();
     expect(screen.queryByText('状态')).not.toBeInTheDocument();
-    expect(onUpdateColumns).toHaveBeenCalledTimes(1);
-    expect(onUpdateColumns).toHaveBeenCalledWith('table-1', [
-      { name: 'CUSTOMER_ID', type: 'INT', isPrimaryKey: true },
-      { name: 'NEW_FIELD', type: 'VARCHAR(50)', syncState: 'added' },
-    ]);
+    expect(screen.queryByText('REMOTE_ONLY')).not.toBeInTheDocument();
   });
 
   it('keeps remote-only tables readonly even when the panel is open', () => {
@@ -187,8 +179,8 @@ describe('TableManager', () => {
       />,
     );
 
-    expect(screen.queryByText('数据')).not.toBeInTheDocument();
-    expect(screen.queryByText('建表语句')).not.toBeInTheDocument();
+    expect(screen.queryByText('表数据')).not.toBeInTheDocument();
+    expect(screen.queryByText('DDL')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '添加字段' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /同\s*步/ })).toBeInTheDocument();
     expect(screen.queryByDisplayValue('用户编码')).not.toBeInTheDocument();
@@ -227,7 +219,6 @@ describe('TableManager', () => {
         statusOrigin: 'both',
       },
     };
-    const onRefreshTableData = vi.fn();
     const onTableDataPageChange = vi.fn();
 
     render(
@@ -247,7 +238,6 @@ describe('TableManager', () => {
           total: 1,
         }}
         hasRemoteTableDataSource
-        onRefreshTableData={onRefreshTableData}
         onTableDataPageChange={onTableDataPageChange}
         onClose={() => {}}
         onUpdateColumns={() => {}}
@@ -255,17 +245,14 @@ describe('TableManager', () => {
       />,
     );
 
-    fireEvent.click(screen.getByText('数据'));
+    fireEvent.click(screen.getByText('表数据'));
 
-    expect(screen.getByText('数据预览')).toBeInTheDocument();
+    expect(screen.queryByText('数据预览')).not.toBeInTheDocument();
     expect(screen.queryByText('SQL查询')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '刷新' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '刷新' })).not.toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: /user_code/ })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: /user_name/ })).toBeInTheDocument();
     expect(screen.getByText('U0001')).toBeInTheDocument();
     expect(screen.getByText('张三')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: '刷新' }));
-    expect(onRefreshTableData).toHaveBeenCalledTimes(1);
   });
 });
