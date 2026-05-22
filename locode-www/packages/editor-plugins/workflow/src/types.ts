@@ -1063,7 +1063,7 @@ export type FlowHostCommandMap = {
     result: FlowLogEntry[];
   };
   [FLOW_HOST_COMMAND_IDS.listFlowUserLogs]: {
-    payload: { userCode: string };
+    payload: { userCode: string; applicationId?: string };
     result: FlowLogEntry[];
   };
   [FLOW_HOST_COMMAND_IDS.listFlowNodeLogs]: {
@@ -1112,6 +1112,7 @@ export interface FlowInspectorState {
   selectedEdge?: FlowCanvasEdge | undefined;
   unitExpressionOptions?: Array<{ value: string; label: string }> | undefined;
   mode?: FlowEditorMode | undefined;
+  readOnly?: boolean | undefined;
   flowInstId?: string | undefined;
   instanceDetail?: FlowInstanceDetail | undefined;
   progressNode?: FlowCanvasNode | undefined;

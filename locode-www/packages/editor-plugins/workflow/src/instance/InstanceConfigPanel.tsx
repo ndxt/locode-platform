@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FileSliders } from 'lucide-react';
 import { App, Button, Select, Spin, Switch, TreeSelect } from 'antd';
 import type { TreeSelectProps } from 'antd';
 import {
@@ -126,7 +127,7 @@ export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
         setUserOptions(users ?? []);
         setUnitTree(toTreeData(buildUnitTree(units ?? [])));
       })
-      .catch(() => {})
+      .catch(() => { })
       .finally(() => setLoading(false));
   }, [pluginContext, isInstanceMode]);
 
@@ -206,7 +207,7 @@ export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
     <div className="flow-inspector">
       <div className="flow-inspector__header">
         <div className="flow-inspector__icon">
-          <span style={{ fontSize: 14, fontWeight: 600 }}>实例</span>
+          <FileSliders size={14} color="#fff" />
         </div>
         <div className="flow-inspector__title">
           <span>实例配置</span>

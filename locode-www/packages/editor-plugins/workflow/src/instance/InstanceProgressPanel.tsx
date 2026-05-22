@@ -1,5 +1,34 @@
+import {
+  Bot,
+  Circle,
+  GitBranch,
+  GitMerge,
+  Milestone,
+  Play,
+  Repeat2,
+  Route,
+  Split,
+  TimerReset,
+  UserRoundCheck,
+} from 'lucide-react';
+import type { ComponentType } from 'react';
 import { useFlowInspectorState } from '../flow-store';
-import type { FlowCanvasNode, FlowInstanceNodeRecord } from '../types';
+import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
+import type { FlowCanvasNode, FlowInstanceNodeRecord, FlowNodeType } from '../types';
+
+const NODE_ICONS: Record<FlowNodeType, ComponentType<{ size?: number }>> = {
+  start: Play,
+  commonly: UserRoundCheck,
+  auto: Bot,
+  child: Milestone,
+  synchro: TimerReset,
+  end: Circle,
+  branch: GitBranch,
+  parallel: Split,
+  instance: Repeat2,
+  converge: GitMerge,
+  youli: Route,
+};
 
 const NODE_STATE_LABELS: Record<string, string> = {
   N: '办理中',
@@ -17,16 +46,23 @@ const NODE_STATE_LABELS: Record<string, string> = {
 };
 
 function formatDate(value: unknown): string {
+  const format = (date: Date) => {
+    const pad = (part: number) => String(part).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
+      date.getHours(),
+    )}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  };
+
   if (value instanceof Date) {
-    return value.toLocaleString();
+    return format(value);
   }
   if (typeof value === 'number') {
-    return new Date(value).toLocaleString();
+    return format(new Date(value));
   }
   if (typeof value === 'string' && value.trim()) {
     const parsed = Date.parse(value);
     if (Number.isFinite(parsed)) {
-      return new Date(parsed).toLocaleString();
+      return format(new Date(parsed));
     }
     return value.trim();
   }
@@ -85,8 +121,10 @@ export function InstanceProgressPanel() {
   const loading = inspectorState.progressLoading;
   const error = inspectorState.progressError;
   const flowInstId = inspectorState.flowInstId;
+  const definition = node ? FLOW_NODE_DEFINITION_BY_TYPE[node.data.nodeType] : undefined;
+  const Icon = node ? NODE_ICONS[node.data.nodeType] : undefined;
 
-  if (!node) {
+  if (!node || !definition || !Icon) {
     return (
       <div className="flow-progress-panel">
         <div className="flow-progress-panel__empty">请选择实例节点查看业务进度。</div>
@@ -97,11 +135,16 @@ export function InstanceProgressPanel() {
   return (
     <div className="flow-progress-panel">
       <div className="flow-progress-panel__header">
-        <div>
-          <div className="flow-progress-panel__title">{getNodeTitle(node)}</div>
-          <div className="flow-progress-panel__subtitle">
-            <div>{flowInstId ? `实例 ID：${flowInstId}` : ''}</div>
-            <div>节点 ID：{node.id}</div>
+        <div className="flow-progress-panel__node-summary">
+          <div className="flow-progress-panel__icon" style={{ backgroundColor: definition.color }}>
+            <Icon size={14} />
+          </div>
+          <div className="flow-progress-panel__title-content">
+            <div className="flow-progress-panel__title">{getNodeTitle(node)}</div>
+            <div className="flow-progress-panel__subtitle">
+              <div>{flowInstId ? `实例 ID：${flowInstId}` : ''}</div>
+              <div>节点 ID：{node.id}</div>
+            </div>
           </div>
         </div>
         {node.data.instance ? (
@@ -120,24 +163,24 @@ export function InstanceProgressPanel() {
         ) : null}
         {!loading && !error
           ? records.map((record, index) => (
-            <div
-              key={record.nodeInstId ?? `${record.nodeId}-${index}`}
-              className="flow-progress-panel__record"
-            >
-              <dl>
-                <dt>节点实例 ID：</dt>
-                <dd>{record.nodeInstId ?? '-'}</dd>
-                <dt>环节状态：</dt>
-                <dd>{getNodeStateLabel(record)}</dd>
-                <dt>创建时间：</dt>
-                <dd>{formatDate(record.createTime)}</dd>
-                <dt>办理人：</dt>
-                <dd>{getHandler(record)}</dd>
-                <dt>办理时间：</dt>
-                <dd>{formatDate(record.lastUpdateTime)}</dd>
-              </dl>
-            </div>
-          ))
+              <div
+                key={record.nodeInstId ?? `${record.nodeId}-${index}`}
+                className="flow-progress-panel__record"
+              >
+                <dl>
+                  <dt>节点实例 ID：</dt>
+                  <dd>{record.nodeInstId ?? '-'}</dd>
+                  <dt>环节状态：</dt>
+                  <dd>{getNodeStateLabel(record)}</dd>
+                  <dt>创建时间：</dt>
+                  <dd>{formatDate(record.createTime)}</dd>
+                  <dt>办理人：</dt>
+                  <dd>{getHandler(record)}</dd>
+                  <dt>办理时间：</dt>
+                  <dd>{formatDate(record.lastUpdateTime)}</dd>
+                </dl>
+              </div>
+            ))
           : null}
       </div>
     </div>

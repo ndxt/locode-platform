@@ -231,6 +231,16 @@ export function InstanceEditor({
     [flowInstId, instanceProgressRecords, pluginContext],
   );
 
+  const handleSelectElement = useCallback(
+    (selection: FlowSelection) => {
+      setSelectedElement(selection);
+      if (selection.kind === 'document') {
+        renderContext?.canvasHost.interaction.requestInspectorTab?.('flow.props');
+      }
+    },
+    [renderContext],
+  );
+
   const focusRequest = useFlowFocusRequest(flowStoreKey);
   const progressRequest = useFlowProgressRequest(flowStoreKey);
   const lastFocusRequestTokenRef = useRef<number | undefined>(undefined);
@@ -272,7 +282,7 @@ export function InstanceEditor({
         onCanvasRuntimeReady={onCanvasRuntimeReady}
         onNodesChange={setNodes}
         onEdgesChange={setEdges}
-        onSelectElement={setSelectedElement}
+        onSelectElement={handleSelectElement}
         onNodeProgressOpen={handleOpenNodeProgress}
       />
       <div className="flow-instance-mode-badge">流程实例模式</div>

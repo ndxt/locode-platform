@@ -1,8 +1,9 @@
 import type { FlowPropsPanelProps } from '../types';
 import { useFlowInspectorState, usePublishedFlowDocument } from '../flow-store';
+import { validateFlowDocumentAttrs } from '../flow-validation';
 import { FlowConfigPanel } from '../flow/FlowConfigPanel';
 import { FlowNodeConfigPanel } from '../flow/FlowNodeConfigPanel';
-import { validateFlowDocumentAttrs } from '../flow-validation';
+import { InstanceConfigPanel } from '../instance/InstanceConfigPanel';
 import { FlowBusinessOptionsProvider } from './FlowBusinessField';
 import { FlowRoleOptionsProvider } from './FlowRoleField';
 
@@ -22,6 +23,15 @@ export function FlowPropsPanel({
   const inspectorState = useFlowInspectorState();
   const publishedDocument = usePublishedFlowDocument(inspectorState.fileId);
   const document = publishedDocument ?? inspectorState.document;
+
+  if (inspectorState.mode === 'instance') {
+    return <InstanceConfigPanel context={context} />;
+  }
+
+  if (inspectorState.mode !== 'definition') {
+    return null;
+  }
+
   const attrs = document?.attrs ?? {};
   const patchAttrs = inspectorState.onAttrsChange;
   const attrsIssues = validateFlowDocumentAttrs(attrs);

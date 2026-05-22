@@ -164,6 +164,8 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
       setSelectedElement(selection);
       if (selection.kind === 'node') {
         tab.requestInspectorTab?.('instance.progress');
+      } else if (selection.kind === 'document') {
+        tab.requestInspectorTab?.('flow.props');
       }
     },
     [tab],

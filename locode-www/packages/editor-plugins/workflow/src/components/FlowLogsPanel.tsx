@@ -7,6 +7,7 @@ import {
   FLOW_HOST_COMMAND_IDS,
 } from '../flow-host-adapter';
 import { useFlowInspectorState } from '../flow-store';
+import { useFlowHostAdapter } from '../hooks/useFlowHostAdapter';
 import type { FlowLogEntry } from '../types';
 
 function formatDate(value: unknown): string {
@@ -134,6 +135,7 @@ export function FlowLogsPanel({
   const pluginContext = context.environment?.pluginContext;
   const inspectorState = useFlowInspectorState();
   const flowInstId = inspectorState.flowInstId;
+  const { applicationId } = useFlowHostAdapter(pluginContext);
   const [activeTab, setActiveTab] = useState('flow');
 
   const tabItems = useMemo(
@@ -176,8 +178,8 @@ export function FlowLogsPanel({
     pluginContext,
     flowInstId,
     FLOW_HOST_COMMAND_IDS.listFlowUserLogs,
-    { userCode },
-    [flowInstId, userCode],
+    { userCode, applicationId },
+    [flowInstId, userCode, applicationId],
   );
 
   const renderContent = () => {
