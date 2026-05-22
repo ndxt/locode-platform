@@ -1508,12 +1508,68 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 .er-table-drawer__tabs .ant-tabs-content,
 .er-table-drawer__tabs .ant-tabs-tabpane {
   height: 100%;
+  min-height: 0;
 }
 
-.er-table-drawer__tabs .ant-tabs-nav {
+.er-table-drawer__tabs:not(.ant-tabs-left) .ant-tabs-nav {
   margin-bottom: 12px;
   padding: 0 16px;
   background: var(--er-drawer-panel-bg) !important;
+}
+
+.er-table-drawer__tabs.ant-tabs-left > .ant-tabs-nav {
+  flex: 0 0 36px;
+  width: 36px;
+  margin: 0;
+  padding: 0;
+  background: var(--er-drawer-panel-bg) !important;
+  border-right: 1px solid var(--color-border);
+}
+
+.er-table-drawer__tabs.ant-tabs-left > .ant-tabs-nav::before {
+  border-right-color: var(--color-border);
+}
+
+.er-table-drawer__tabs.ant-tabs-left > .ant-tabs-nav .ant-tabs-nav-list {
+  align-items: stretch;
+}
+
+.er-table-drawer__tabs.ant-tabs-left > .ant-tabs-nav .ant-tabs-tab {
+  justify-content: center;
+  margin: 0;
+  padding: 12px 0;
+  border-radius: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-border) 72%, transparent);
+  color: var(--color-text-muted);
+}
+
+.er-table-drawer__tabs.ant-tabs-left > .ant-tabs-nav .ant-tabs-tab + .ant-tabs-tab {
+  margin-top: 0;
+}
+
+.er-table-drawer__tabs.ant-tabs-left > .ant-tabs-nav .ant-tabs-tab-active {
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+  color: var(--color-primary);
+}
+
+.er-table-drawer__tabs.ant-tabs-left > .ant-tabs-nav .ant-tabs-tab-btn {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  line-height: 1;
+  letter-spacing: 0;
+}
+
+.er-table-drawer__tabs.ant-tabs-left > .ant-tabs-content-holder {
+  min-width: 0;
+  border-left: none;
+  border-top: 1px solid var(--color-border);
+}
+
+.er-table-drawer__tabs.ant-tabs-left
+  > .ant-tabs-content-holder
+  > .ant-tabs-content
+  > .ant-tabs-tabpane {
+  padding-left: 0;
 }
 
 .er-table-drawer__tabs .ant-tabs-tab-btn {
@@ -1521,7 +1577,7 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 }
 
 .er-table-drawer__panel {
-  border-radius: 10px;
+  border-radius: 0;
 }
 
 .er-table-drawer__panel--structure,

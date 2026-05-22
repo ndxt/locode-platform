@@ -673,8 +673,9 @@ export function TableManager({
           <Tabs
             activeKey={activeTab}
             onChange={setActiveTab}
+            tabPosition="left"
             className="er-table-drawer__tabs"
-            style={{ flex: 1, display: 'flex', flexDirection: 'column' }}
+            style={{ flex: 1, minHeight: 0 }}
             items={[
               {
                 key: 'structure',
