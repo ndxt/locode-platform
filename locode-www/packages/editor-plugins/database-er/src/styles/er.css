@@ -1560,7 +1560,6 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   min-height: 0;
   overflow: hidden;
   background: var(--er-drawer-panel-bg);
-  box-shadow: inset 1px 0 0 color-mix(in srgb, #ffffff 72%, transparent);
 }
 
 .er-table-drawer__tabs,
@@ -1744,6 +1743,8 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   min-height: 0;
   overflow: hidden;
   background: var(--er-drawer-panel-bg);
+  border-top: 1px solid color-mix(in srgb, var(--color-border) 88%, #9ca3af);
+  border-bottom: none;
 }
 
 .er-table-drawer__rdg {
@@ -1756,7 +1757,7 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   border-radius: 0;
   --rdg-color: var(--color-text);
   --rdg-background-color: var(--er-drawer-panel-bg);
-  --rdg-header-background-color: var(--er-drawer-panel-bg);
+  --rdg-header-background-color: #eef1f5;
   --rdg-header-draggable-background-color: var(--hover-bg);
   --rdg-row-hover-background-color: color-mix(in srgb, var(--color-primary) 5%, transparent);
   --rdg-row-selected-background-color: color-mix(in srgb, var(--color-primary) 10%, transparent);
@@ -1765,7 +1766,8 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
     var(--color-primary) 14%,
     transparent
   );
-  --rdg-border-color: color-mix(in srgb, var(--color-border) 82%, transparent);
+  --rdg-border-width: 1px;
+  --rdg-border-color: #d0d7e2;
   --rdg-selection-color: var(--color-primary);
   --rdg-font-size: 12px;
 }
@@ -1773,13 +1775,54 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 .er-table-drawer__rdg [role='columnheader'] {
   font-weight: 600;
   color: var(--color-text);
-  background: var(--er-drawer-panel-bg);
+  background: var(--rdg-header-background-color);
 }
 
 .er-table-drawer__rdg [role='gridcell'],
 .er-table-drawer__rdg [role='columnheader'] {
   letter-spacing: 0;
   padding-inline: 6px;
+}
+
+.er-table-drawer__rdg .rdg-cell {
+  border-inline-end: 1px solid var(--rdg-border-color) !important;
+  border-block-end: 1px solid var(--rdg-border-color) !important;
+}
+
+.er-table-drawer__rdg .rdg-row .rdg-cell:first-child,
+.er-table-drawer__rdg .rdg-header-row .rdg-cell:first-child {
+  border-inline-start: 1px solid var(--rdg-border-color) !important;
+}
+
+.er-table-drawer__rdg .er-table-drawer__rdg-index-header,
+.er-table-drawer__rdg .er-table-drawer__rdg-index-cell {
+  justify-content: center;
+  text-align: center;
+  color: var(--color-text-muted);
+  background: #eef1f5;
+  font-variant-numeric: tabular-nums;
+}
+
+.er-table-drawer__rdg .er-table-drawer__rdg-index-header {
+  color: var(--color-text-muted);
+}
+
+.er-table-drawer__rdg .er-table-drawer__rdg-index-cell {
+  font-size: 11px;
+}
+
+.er-table-drawer__rdg .rdg-cell[aria-selected='true'] {
+  outline-offset: -2px;
+}
+
+.er-table-drawer__rdg .rdg-cell input:not([type='checkbox']) {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent;
 }
 
 .er-table-drawer__rdg input,
@@ -1792,6 +1835,7 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   height: 100%;
   border: none;
   outline: none;
+  box-shadow: none;
   background: var(--er-drawer-panel-bg);
   color: var(--color-text);
 }
@@ -1861,46 +1905,15 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   pointer-events: none;
 }
 
-.er-table-drawer__grid-footer {
+.er-table-drawer__table-footer {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  min-height: 36px;
-  padding: 6px 0 0;
-  color: var(--color-text-muted);
-  font-size: 12px;
-}
-
-.er-table-drawer__grid-footer-meta {
-  margin-right: 2px;
-}
-
-.er-table-drawer__page-button,
-.er-table-drawer__page-size {
-  height: 26px;
-  border: 1px solid var(--color-border);
-  border-radius: 4px;
-  background: var(--er-drawer-panel-bg);
-  color: var(--color-text);
-  font: inherit;
-}
-
-.er-table-drawer__page-button {
-  padding: 0 8px;
-  cursor: pointer;
-}
-
-.er-table-drawer__page-button:disabled,
-.er-table-drawer__page-size:disabled {
-  cursor: default;
-  color: var(--color-text-muted);
-  opacity: 0.65;
-}
-
-.er-table-drawer__page-size {
-  padding: 0 6px;
+  min-height: 34px;
+  width: 100%;
+  border: none;
+  border-top: 1px solid #d0d7e2;
+  background: #eef1f5;
 }
 
 .er-table-drawer__table-scroll .ant-table-wrapper,

@@ -354,6 +354,17 @@ export function TableManager({
   const structureGridColumns = useMemo<readonly Column<DisplayColumn>[]>(
     () => [
       {
+        key: '__rowIndex',
+        name: '',
+        width: 42,
+        minWidth: 42,
+        frozen: true,
+        resizable: false,
+        headerCellClass: 'er-table-drawer__rdg-index-header',
+        cellClass: 'er-table-drawer__rdg-index-cell',
+        renderCell: ({ rowIdx }) => rowIdx + 1,
+      },
+      {
         key: 'name',
         name: '名称',
         width: 220,
@@ -504,21 +515,48 @@ export function TableManager({
   const dataGridColumns = useMemo<readonly Column<TableDataRow>[]>(
     () =>
       useRemoteTableData
-        ? Array.from(
-            new Set(
-              remoteDataRows.flatMap((row) => Object.keys(row).filter((key) => key !== '__rowKey')),
+        ? [
+            {
+              key: '__rowIndex',
+              name: '',
+              width: 42,
+              minWidth: 42,
+              frozen: true,
+              resizable: false,
+              headerCellClass: 'er-table-drawer__rdg-index-header',
+              cellClass: 'er-table-drawer__rdg-index-cell',
+              renderCell: ({ rowIdx }) => rowIdx + 1,
+            },
+            ...Array.from(
+              new Set(
+                remoteDataRows.flatMap((row) =>
+                  Object.keys(row).filter((key) => key !== '__rowKey'),
+                ),
+              ),
+            ).map(
+              (columnKey): Column<TableDataRow> => ({
+                key: columnKey,
+                name: columnKey,
+                width: Math.max(140, Math.min(320, columnKey.length * 16 + 80)),
+                minWidth: 110,
+                resizable: true,
+                renderCell: ({ row }) =>
+                  renderReadonlyCell(formatTableDataCellValue(row[columnKey])),
+              }),
             ),
-          ).map(
-            (columnKey): Column<TableDataRow> => ({
-              key: columnKey,
-              name: columnKey,
-              width: Math.max(140, Math.min(320, columnKey.length * 16 + 80)),
-              minWidth: 110,
-              resizable: true,
-              renderCell: ({ row }) => renderReadonlyCell(formatTableDataCellValue(row[columnKey])),
-            }),
-          )
+          ]
         : [
+            {
+              key: '__rowIndex',
+              name: '',
+              width: 42,
+              minWidth: 42,
+              frozen: true,
+              resizable: false,
+              headerCellClass: 'er-table-drawer__rdg-index-header',
+              cellClass: 'er-table-drawer__rdg-index-cell',
+              renderCell: ({ rowIdx }) => rowIdx + 1,
+            },
             {
               key: 'id',
               name: 'ID',
@@ -587,6 +625,7 @@ export function TableManager({
           }
         />
       </div>
+      <div className="er-table-drawer__table-footer" aria-label="表结构操作区" />
     </div>
   );
 
@@ -637,6 +676,10 @@ export function TableManager({
     </div>
   );
 
+  const tableDataFooter = (
+    <div className="er-table-drawer__table-footer" aria-label="表数据操作区" />
+  );
+
   const dataPanel = useRemoteTableData ? (
     <div
       className="er-table-drawer__panel er-table-drawer__panel--data"
@@ -677,6 +720,7 @@ export function TableManager({
           )
         )}
       </div>
+      {tableDataFooter}
     </div>
   ) : (
     <div
@@ -736,6 +780,7 @@ export function TableManager({
       >
         {renderDataGrid(mockDataRows, (row) => row.id ?? String(mockDataRows.indexOf(row)))}
       </div>
+      {tableDataFooter}
     </div>
   );
 
