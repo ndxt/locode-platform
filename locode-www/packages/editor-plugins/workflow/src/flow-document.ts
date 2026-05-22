@@ -13,12 +13,7 @@ import type {
   FlowViewport,
 } from './types';
 import { FLOW_DOCUMENT_TYPE, FLOW_NODE_DEFINITION_BY_TYPE, FLOW_NODE_TYPES } from './types';
-
-export interface FlowGraphState {
-  nodes: FlowCanvasNode[];
-  edges: FlowCanvasEdge[];
-  viewport?: FlowViewport | undefined;
-}
+import type { FlowGraphState } from './types';
 
 const FLOW_NODE_TYPE_SET = new Set<string>(FLOW_NODE_TYPES);
 

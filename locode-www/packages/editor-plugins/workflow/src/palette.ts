@@ -5,6 +5,7 @@ import {
   type FlowNodeDefinition,
   type FlowNodeType,
 } from './types';
+import type { FlowNodeDragPayload } from './types';
 
 export const FLOW_NODE_DRAG_MIME = 'application/x-shenbi-flow-node';
 const SHARED_PALETTE_DRAG_MIME = 'application/x-shenbi-palette-item';
@@ -24,15 +25,6 @@ const FLOW_NODE_ICON_BY_TYPE: Record<FlowNodeType, string> = {
   converge: 'GitMerge',
   youli: 'Route',
 };
-
-interface FlowNodeDragPayload {
-  kind: 'workflow-flow-node';
-  type: FlowNodeType;
-  label: string;
-  description?: string;
-  icon?: string;
-  meta?: Record<string, unknown>;
-}
 
 function isFlowNodeType(type: unknown): type is FlowNodeType {
   return typeof type === 'string' && FLOW_NODE_TYPE_SET.has(type);

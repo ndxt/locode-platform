@@ -1,17 +1,7 @@
-import React, { useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { ArrowLeftRight, Copy, Trash2 } from 'lucide-react';
 import { FLOW_NODE_DEFINITION_BY_TYPE, type FlowNodeType } from '../types';
-
-export type FlowNodeMenuAction = 'change' | 'duplicate' | 'delete';
-
-export interface FlowNodeContextMenuProps {
-  nodeId: string;
-  nodeType: FlowNodeType;
-  position: { x: number; y: number };
-  readOnly?: boolean | undefined;
-  onAction: (nodeId: string, action: FlowNodeMenuAction) => void;
-  onClose: () => void;
-}
+import type { FlowNodeContextMenuProps, FlowNodeMenuAction } from '../types';
 
 function getNodeDescription(nodeType: FlowNodeType): string {
   const definition = FLOW_NODE_DEFINITION_BY_TYPE[nodeType];

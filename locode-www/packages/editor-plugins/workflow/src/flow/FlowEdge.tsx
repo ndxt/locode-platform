@@ -1,9 +1,7 @@
 import React from 'react';
-import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath, type EdgeProps } from '@xyflow/react';
-import type { FlowCanvasEdge } from '../types';
+import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath } from '@xyflow/react';
 import { useFlowCanvasCallbacks } from './FlowCanvasContext';
-
-export type FlowEdgeProps = EdgeProps<FlowCanvasEdge>;
+import type { FlowEdgeProps } from '../types';
 
 export function FlowEdge({
   id,
@@ -19,7 +17,6 @@ export function FlowEdge({
   markerEnd,
   selected,
   label,
-  data,
 }: FlowEdgeProps) {
   const { onAddNodeFromEdge, onSelectEdge } = useFlowCanvasCallbacks();
   const [edgePath, labelX, labelY] = getSmoothStepPath({
@@ -48,9 +45,7 @@ export function FlowEdge({
         {...(markerEnd ? { markerEnd } : {})}
         style={{
           ...style,
-          stroke: selected
-            ? 'var(--color-primary, #2563eb)'
-            : 'var(--color-text-muted, #94a3b8)',
+          stroke: selected ? 'var(--color-primary, #2563eb)' : 'var(--color-text-muted, #94a3b8)',
           strokeWidth: selected ? 2 : 1.5,
           transition: 'stroke 0.2s, stroke-width 0.2s',
         }}

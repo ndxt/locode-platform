@@ -21,15 +21,24 @@ import {
   hasFlowNodeDragPayload,
   readFlowNodeDragPayload,
 } from '../palette';
-import type { FlowCanvasEdge, FlowCanvasNode, FlowNodeType, FlowViewport } from '../types';
-import {
-  FlowCanvasProvider,
-  type FlowCanvasCallbacks,
-  type FlowEdgeAddNodePayload,
-} from './FlowCanvasContext';
+import type {
+  FlowCanvasCallbacks,
+  FlowCanvasEdge,
+  FlowCanvasNode,
+  FlowCanvasProps,
+  FlowEdgeAddNodePayload,
+  FlowEdgeContextMenuState,
+  FlowEdgeMenuAction,
+  FlowNodeContextMenuState,
+  FlowNodeMenuAction,
+  FlowNodeSelectorState,
+  FlowNodeType,
+  FlowViewport,
+} from '../types';
+import { FlowCanvasProvider } from './FlowCanvasContext';
 import { FlowEdge } from './FlowEdge';
-import { FlowEdgeContextMenu, type FlowEdgeMenuAction } from './FlowEdgeContextMenu';
-import { FlowNodeContextMenu, type FlowNodeMenuAction } from './FlowNodeContextMenu';
+import { FlowEdgeContextMenu } from './FlowEdgeContextMenu';
+import { FlowNodeContextMenu } from './FlowNodeContextMenu';
 import { FlowNodeView } from './FlowNode';
 import { FlowNodeSelectorPanel } from './FlowNodeSelectorPanel';
 
@@ -220,54 +229,6 @@ function createFlowEdge(args: {
   };
 }
 
-type FlowNodeSelectorState =
-  | {
-      mode: 'edge';
-      position: { x: number; y: number };
-      insertPosition: { x: number; y: number };
-      edgeId: string;
-      sourceNodeId: string;
-      targetNodeId: string;
-    }
-  | {
-      mode: 'replace';
-      position: { x: number; y: number };
-      nodeId: string;
-    };
-
-interface FlowNodeContextMenuState {
-  nodeId: string;
-  nodeType: FlowNodeType;
-  position: { x: number; y: number };
-}
-
-interface FlowEdgeContextMenuState {
-  edgeId: string;
-  about: string;
-  position: { x: number; y: number };
-}
-
-export interface FlowCanvasProps {
-  nodes: FlowCanvasNode[];
-  edges: FlowCanvasEdge[];
-  readOnly?: boolean | undefined;
-  focusNodeRequest?: { nodeId: string; token: number } | undefined;
-  selectedElement:
-    | { kind: 'node'; id: string }
-    | { kind: 'edge'; id: string }
-    | { kind: 'document' };
-  initialViewport?: FlowViewport | undefined;
-  activeCanvasTool?: CanvasToolMode | undefined;
-  onActiveCanvasToolChange?: ((mode: CanvasToolMode) => void) | undefined;
-  onCanvasRuntimeReady?: ((runtime: CanvasRendererHostRuntime | null) => void) | undefined;
-  onNodesChange: (nodes: FlowCanvasNode[]) => void;
-  onEdgesChange: (edges: FlowCanvasEdge[]) => void;
-  onGraphChange: (nodes: FlowCanvasNode[], edges: FlowCanvasEdge[]) => void;
-  onSelectElement: (
-    selection: { kind: 'node'; id: string } | { kind: 'edge'; id: string } | { kind: 'document' },
-  ) => void;
-}
-
 function FlowCanvasInner({
   nodes,
   edges,
@@ -367,7 +328,10 @@ function FlowCanvasInner({
         return;
       }
       const filteredChanges = changes.filter((change) => {
-        return change.type !== 'remove' || Boolean(nodesRef.current.find((item) => item.id === change.id));
+        return (
+          change.type !== 'remove' ||
+          Boolean(nodesRef.current.find((item) => item.id === change.id))
+        );
       });
       const nextNodes = applyNodeChanges(filteredChanges, nodesRef.current);
       nodesRef.current = nextNodes;
@@ -1021,8 +985,7 @@ function FlowCanvasInner({
           minZoom={0.2}
           maxZoom={2}
           proOptions={{ hideAttribution: true }}
-        >
-        </ReactFlow>
+        ></ReactFlow>
       </FlowCanvasProvider>
       {contextMenu ? (
         <FlowNodeContextMenu

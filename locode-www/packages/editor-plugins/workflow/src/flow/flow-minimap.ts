@@ -1,5 +1,6 @@
 import type { MinimapBounds, MinimapModel } from '@shenbi/editor-ui';
 import { FLOW_NODE_DEFINITION_BY_TYPE, type FlowCanvasNode } from '../types';
+import type { FlowMinimapModelOptions } from '../types';
 
 const DEFAULT_FLOW_NODE_WIDTH = 136;
 const DEFAULT_FLOW_NODE_HEIGHT = 58;
@@ -26,19 +27,6 @@ function getNodeWidth(node: FlowCanvasNode) {
 function getNodeHeight(node: FlowCanvasNode) {
   const measured = (node as FlowCanvasNode & { measured?: { height?: number } }).measured;
   return measured?.height ?? node.height ?? DEFAULT_FLOW_NODE_HEIGHT;
-}
-
-export interface FlowMinimapViewport {
-  x: number;
-  y: number;
-  zoom: number;
-}
-
-export interface FlowMinimapModelOptions {
-  nodes: FlowCanvasNode[];
-  viewport: FlowMinimapViewport;
-  viewportWidth: number;
-  viewportHeight: number;
 }
 
 export function buildFlowMinimapModel({

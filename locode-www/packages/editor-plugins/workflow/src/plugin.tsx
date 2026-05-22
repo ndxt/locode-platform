@@ -1,4 +1,3 @@
-import React from 'react';
 import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-plugin-api';
 import type { CanvasToolMode } from '@shenbi/editor-ui';
 import { useDiagnosticStore } from '@shenbi/editor-ui';
@@ -16,7 +15,7 @@ import { FlowContextPanel } from './flow/FlowContextPanel';
 import { flowDiagnosticProvider } from './flow-diagnostics';
 import { getFlowInspectorState, subscribeFlowStore } from './flow-store';
 import { isFlowDocumentSchema } from './flow-document';
-import type { FlowDocumentSchema, FlowEditorMode } from './types';
+import type { FlowDocumentSchema } from './types';
 import './styles/flow.css';
 
 function getFlowOutlineBadgeCount(fileId?: string): number {

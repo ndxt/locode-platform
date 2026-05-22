@@ -1,4 +1,16 @@
-import type { Edge, Node } from '@xyflow/react';
+import type * as React from 'react';
+import type { CanvasToolMode, PaletteAssetGroup, PaletteAssetInsertKind } from '@shenbi/editor-ui';
+import type { FSTreeNode, HistorySnapshot } from '@shenbi/editor-core';
+import type {
+  CanvasRendererDocumentContext,
+  CanvasRendererHostRuntime,
+  CanvasRendererRenderContext,
+  InspectorTabRenderContext,
+  PluginContext,
+  WorkbenchViewRenderContext,
+} from '@shenbi/editor-plugin-api';
+import type { Edge, EdgeProps, Node } from '@xyflow/react';
+import type { FLOW_HOST_COMMAND_IDS } from './flow-host-adapter';
 
 export const FLOW_DOCUMENT_TYPE = 'workflow-flow';
 
@@ -415,3 +427,784 @@ export type FlowCanvasEdge = Edge<{
   properties: Record<string, unknown>;
   instance?: FlowInstanceEdgeRuntime | undefined;
 }>;
+
+export type FlowBusinessSource = 'page' | 'api' | 'flow';
+
+export type FlowBusinessOption = {
+  value: string;
+  label: string;
+};
+
+export interface FlowBusinessOptionsContextValue {
+  pluginContext?: PluginContext | undefined;
+  currentFlowId?: string | undefined;
+  currentFlowDocumentId?: string | undefined;
+}
+
+export interface FlowBusinessFieldProps {
+  label?: string | undefined;
+  source: FlowBusinessSource;
+  value: unknown;
+  disabled?: boolean | undefined;
+  readOnly?: boolean | undefined;
+  required?: boolean | undefined;
+  error?: string | undefined;
+  onChange: (value: string) => void;
+}
+
+export interface FlowBusinessOptionsProviderProps {
+  pluginContext?: PluginContext | undefined;
+  currentFlowId?: string | undefined;
+  currentFlowDocumentId?: string | undefined;
+  children: React.ReactNode;
+}
+
+export type FlowTimeConstraintOption = {
+  value: string;
+  label: string;
+};
+
+export interface FlowDeadlineFieldProps {
+  values: Record<string, unknown>;
+  disabled?: boolean | undefined;
+  readOnly?: boolean | undefined;
+  showLimitType?: boolean | undefined;
+  showInherit?: boolean | undefined;
+  showExpire?: boolean | undefined;
+  showCanIgnore?: boolean | undefined;
+  showIgnoreLimitOption?: boolean | undefined;
+  warningVisibility?: 'always' | 'when-expire-active' | undefined;
+  fieldError?: ((fieldName: string) => string | undefined) | undefined;
+  required?: boolean | undefined;
+  onChange: (patch: Record<string, unknown>) => void;
+}
+
+export interface BaseFieldProps {
+  label: string;
+  value: unknown;
+  disabled?: boolean | undefined;
+  readOnly?: boolean | undefined;
+  placeholder?: string | undefined;
+  textarea?: boolean | undefined;
+  expression?: boolean | undefined;
+  required?: boolean | undefined;
+  error?: string | undefined;
+  onChange: (value: string) => void;
+}
+
+export interface SelectFieldProps {
+  label: string;
+  value: unknown;
+  disabled?: boolean | undefined;
+  readOnly?: boolean | undefined;
+  options: Array<{ value: string; label: string }>;
+  error?: string | undefined;
+  required?: boolean | undefined;
+  showRequiredEmptyOption?: boolean | undefined;
+  onChange: (value: string) => void;
+}
+
+export interface SuggestFieldProps {
+  label: string;
+  value: unknown;
+  disabled?: boolean | undefined;
+  readOnly?: boolean | undefined;
+  placeholder?: string | undefined;
+  options: Array<{ value: string; label: string }>;
+  error?: string | undefined;
+  required?: boolean | undefined;
+  onChange: (value: string) => void;
+}
+
+export interface SwitchFieldProps {
+  label: string;
+  value: boolean | undefined;
+  disabled?: boolean | undefined;
+  readOnly?: boolean | undefined;
+  onChange: (value: boolean) => void;
+}
+
+export type FlowMessageNoticeOption = {
+  value: string;
+  label: string;
+};
+
+export interface FlowMessageFieldProps {
+  values: Record<string, unknown>;
+  disabled?: boolean | undefined;
+  readOnly?: boolean | undefined;
+  onChange: (patch: Record<string, unknown>) => void;
+}
+
+export interface FlowPropsPanelProps {
+  pluginContext?: PluginContext | undefined;
+  currentFlowId?: string | undefined;
+  currentFlowDocumentId?: string | undefined;
+}
+
+export type FlowRoleOption = { value: string; label: string };
+
+export type FlowRoleTypeMode = 'all' | 'post-duty-only';
+
+export interface FlowRoleOptionsContextValue {
+  document?: FlowDocumentSchema | undefined;
+  roleTypeOptions: FlowRoleOption[];
+  listFlowRoleOptions: () => Promise<FlowRoleOption[]>;
+  listRoleOptionsByType: (roleType: string) => Promise<FlowRoleOption[]>;
+  listSystemRoleOptions: () => Promise<FlowRoleOption[]>;
+}
+
+export interface FlowRoleOptionsProviderProps {
+  pluginContext?: PluginContext | undefined;
+  document?: FlowDocumentSchema | undefined;
+  children: React.ReactNode;
+}
+
+export interface FlowRoleFieldProps {
+  roleType: string;
+  roleCode: string;
+  powerExp: string;
+  roleTypeMode?: FlowRoleTypeMode | undefined;
+  disabled?: boolean | undefined;
+  readOnly?: boolean | undefined;
+  fieldError: (fieldName: string) => string | undefined;
+  onChange: (roleType: string, roleCode: string) => void;
+  onPowerExpChange: (powerExp: string) => void;
+}
+
+export type RoleCodeFieldKind =
+  | 'hidden'
+  | 'flow-role'
+  | 'host-role'
+  | 'system-role'
+  | 'permission-expression';
+
+export interface FlowContextSnapshot {
+  variables: FlowVariable[];
+  stages: FlowStage[];
+  roles: FlowRole[];
+  organizes: FlowOrganize[];
+}
+
+export interface FlowMinimapViewport {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export interface FlowMinimapModelOptions {
+  nodes: FlowCanvasNode[];
+  viewport: FlowMinimapViewport;
+  viewportWidth: number;
+  viewportHeight: number;
+}
+
+export type FlowNodeSelectorState =
+  | {
+      mode: 'edge';
+      position: { x: number; y: number };
+      insertPosition: { x: number; y: number };
+      edgeId: string;
+      sourceNodeId: string;
+      targetNodeId: string;
+    }
+  | {
+      mode: 'replace';
+      position: { x: number; y: number };
+      nodeId: string;
+    };
+
+export interface FlowNodeContextMenuState {
+  nodeId: string;
+  nodeType: FlowNodeType;
+  position: { x: number; y: number };
+}
+
+export interface FlowEdgeContextMenuState {
+  edgeId: string;
+  about: string;
+  position: { x: number; y: number };
+}
+
+export interface FlowCanvasProps {
+  nodes: FlowCanvasNode[];
+  edges: FlowCanvasEdge[];
+  readOnly?: boolean | undefined;
+  focusNodeRequest?: { nodeId: string; token: number } | undefined;
+  selectedElement:
+    | { kind: 'node'; id: string }
+    | { kind: 'edge'; id: string }
+    | { kind: 'document' };
+  initialViewport?: FlowViewport | undefined;
+  activeCanvasTool?: CanvasToolMode | undefined;
+  onActiveCanvasToolChange?: ((mode: CanvasToolMode) => void) | undefined;
+  onCanvasRuntimeReady?: ((runtime: CanvasRendererHostRuntime | null) => void) | undefined;
+  onNodesChange: (nodes: FlowCanvasNode[]) => void;
+  onEdgesChange: (edges: FlowCanvasEdge[]) => void;
+  onGraphChange: (nodes: FlowCanvasNode[], edges: FlowCanvasEdge[]) => void;
+  onSelectElement: (
+    selection: { kind: 'node'; id: string } | { kind: 'edge'; id: string } | { kind: 'document' },
+  ) => void;
+}
+
+export interface FlowEdgeAddNodePayload {
+  edgeId: string;
+  sourceNodeId: string;
+  targetNodeId: string;
+  position: { x: number; y: number };
+}
+
+export interface FlowCanvasCallbacks {
+  onAddNodeFromEdge?: ((payload: FlowEdgeAddNodePayload) => void) | undefined;
+  onSelectEdge?: ((edgeId: string) => void) | undefined;
+}
+
+export interface FlowConfigPanelProps {
+  selectedNode?: FlowCanvasNode | undefined;
+  selectedEdge?: FlowCanvasEdge | undefined;
+  document?: FlowDocumentSchema | undefined;
+  unitExpressionOptions?: Array<{ value: string; label: string }> | undefined;
+  readOnly?: boolean | undefined;
+  onNodePropertiesChange: (nodeId: string, patch: Record<string, unknown>) => void;
+  onEdgePropertiesChange: (edgeId: string, patch: Record<string, unknown>) => void;
+  onClose?: (() => void) | undefined;
+  variant?: 'floating' | 'inspector' | undefined;
+}
+
+export type FlowExprVar = {
+  key: string;
+  name: string;
+  label: string;
+  type: string;
+  value: string;
+  insertText: string;
+};
+
+export type FlowContextKey = 'variables' | 'stages' | 'roles' | 'organizes';
+
+export type FlowContextRow = FlowVariable | FlowStage | FlowRole | FlowOrganize;
+
+export interface ColumnConfig {
+  key: string;
+  title: string;
+  className?: string | undefined;
+  render?: (value: unknown, row: FlowContextRow) => React.ReactNode;
+}
+
+export interface FieldConfig {
+  key: string;
+  label: string;
+  type?: 'text' | 'number' | 'select';
+  required?: boolean | undefined;
+  options?: Array<{ value: string; label: string }> | undefined;
+  placeholder?: string | undefined;
+  source?: 'api' | undefined;
+}
+
+export interface SectionConfig {
+  key: FlowContextKey;
+  title: string;
+  rowKey: string;
+  columns: ColumnConfig[];
+  fields: FieldConfig[];
+  createDefault: (nextIndex: number) => FlowContextRow;
+}
+
+export interface EditorState {
+  section: SectionConfig;
+  index?: number | undefined;
+  draft: FlowContextRow;
+  error?: string | undefined;
+}
+
+export type FlowEdgeProps = EdgeProps<FlowCanvasEdge>;
+
+export type FlowEdgeMenuAction = 'delete';
+
+export interface FlowEdgeContextMenuProps {
+  edgeId: string;
+  position: { x: number; y: number };
+  readOnly?: boolean | undefined;
+  about: string;
+  onAction: (edgeId: string, action: FlowEdgeMenuAction) => void;
+  onClose: () => void;
+}
+
+export interface FlowEditorProps {
+  documentSchema?: FlowDocumentSchema | undefined;
+  fileId?: string | undefined;
+  fileName?: string | undefined;
+  pluginContext?: PluginContext | undefined;
+  renderContext?: CanvasRendererRenderContext | undefined;
+  readOnly?: boolean | undefined;
+  activeCanvasTool?: CanvasToolMode | undefined;
+  setActiveCanvasTool?: ((mode: CanvasToolMode) => void) | undefined;
+  onCanvasRuntimeReady?: ((runtime: CanvasRendererHostRuntime | null) => void) | undefined;
+  documentContext?: CanvasRendererDocumentContext | undefined;
+}
+
+export type FlowManagementContextMenu =
+  | { open: false }
+  | {
+      open: true;
+      x: number;
+      y: number;
+      kind: 'blank';
+      parentId: string | null;
+      node?: FSTreeNode;
+    }
+  | {
+      open: true;
+      x: number;
+      y: number;
+      kind: 'flow';
+      node: FSTreeNode;
+      parentId: string | null;
+    };
+
+export type FlowCreatingState = {
+  parentId: string | null;
+  kind: 'flow' | 'folder';
+};
+
+export type FlowCopyingState = {
+  sourceNode: FSTreeNode;
+  parentId: string | null;
+};
+
+export type FlowDropZone = 'before' | 'after' | 'inside';
+
+export type FlowDragState = {
+  dragNodeId: string;
+  targetNodeId: string | null;
+  zone: FlowDropZone;
+};
+
+export type FlowSortOrder = 'asc' | 'desc';
+
+export type FlowSortBy = 'name' | 'type' | 'updatedAt';
+
+export type FlowNodeMenuAction = 'change' | 'duplicate' | 'delete';
+
+export interface FlowNodeContextMenuProps {
+  nodeId: string;
+  nodeType: FlowNodeType;
+  position: { x: number; y: number };
+  readOnly?: boolean | undefined;
+  onAction: (nodeId: string, action: FlowNodeMenuAction) => void;
+  onClose: () => void;
+}
+
+export interface FlowNodeSelectorPanelProps {
+  position: { x: number; y: number };
+  assetGroups: PaletteAssetGroup[];
+  insertKind: PaletteAssetInsertKind;
+  onSelectNode: (type: FlowNodeType) => void;
+  onClose: () => void;
+}
+
+export interface BackendFlowNode {
+  nodeId: string;
+  nodeName: string;
+  nodeCode: string;
+  stageCode?: string | undefined;
+  nodeType: string;
+  optType?: string | undefined;
+  optCode?: string | undefined;
+  optParam?: unknown | undefined;
+  subFlowCode?: string | undefined;
+  roleType?: string | undefined;
+  roleCode?: string | undefined;
+  unitExp?: string | undefined;
+  powerExp?: string | undefined;
+  multiInstType?: string | undefined;
+  convergeType?: string | undefined;
+  convergeParam?: unknown | undefined;
+  limitType?: string | undefined;
+  timeLimit?: string | undefined;
+  expireOpt?: string | undefined;
+  expireCallApi?: string | undefined;
+  warningParam?: string | undefined;
+  noticeType?: string | undefined;
+  noticeUserExp?: string | undefined;
+  noticeMessage?: string | undefined;
+  nodeDesc?: string | undefined;
+  iconPos?: { x: number; y: number } | undefined;
+}
+
+export interface BackendFlowTrans {
+  transId: string;
+  transName?: string | undefined;
+  startNodeId: string;
+  endNodeId: string;
+  transCondition?: string | undefined;
+  limitType?: string | undefined;
+  timeLimit?: string | undefined;
+  canIgnore?: unknown | undefined;
+  transDesc?: string | undefined;
+  lineAttrs?:
+    | {
+        textPos?: { x: number; y: number } | undefined;
+        startPoint?: { x: number; y: number } | undefined;
+        endPoint?: { x: number; y: number } | undefined;
+        pointsList?: Array<{ x: number; y: number }> | undefined;
+      }
+    | undefined;
+}
+
+export interface BackendFlowDocument {
+  nodeList: BackendFlowNode[];
+  transList: BackendFlowTrans[];
+}
+
+export interface BackendFlowAttrs {
+  flowName?: string | undefined;
+  flowTag?: string | undefined;
+  flowDesc?: string | undefined;
+  timeLimit?: string | undefined;
+  expireOpt?: string | undefined;
+  warningParam?: string | undefined;
+}
+
+export interface FlowGraphState {
+  nodes: FlowCanvasNode[];
+  edges: FlowCanvasEdge[];
+  viewport?: FlowViewport | undefined;
+}
+
+export interface FlowHostContext {
+  applicationId?: string;
+  moduleId?: string;
+  topUnit?: string | undefined;
+  userCode?: string | undefined;
+  disabledReason?: string;
+}
+
+export interface FlowHostDeletePayload {
+  code: string;
+}
+
+export interface FlowHostRoleTypePayload {
+  roleType: string;
+}
+
+export type FlowHostCommandMap = {
+  [FLOW_HOST_COMMAND_IDS.getModuleContext]: {
+    payload: undefined;
+    result: FlowHostContext;
+  };
+  [FLOW_HOST_COMMAND_IDS.listInsideUnitExpressions]: {
+    payload: undefined;
+    result: Record<string, string>;
+  };
+  [FLOW_HOST_COMMAND_IDS.listRoleTypes]: {
+    payload: undefined;
+    result: Record<string, string>;
+  };
+  [FLOW_HOST_COMMAND_IDS.listRolesByType]: {
+    payload: FlowHostRoleTypePayload;
+    result: Record<string, string>;
+  };
+  [FLOW_HOST_COMMAND_IDS.listSystemRoles]: {
+    payload: undefined;
+    result: Record<string, string>;
+  };
+  [FLOW_HOST_COMMAND_IDS.listVariables]: {
+    payload: undefined;
+    result: FlowVariable[];
+  };
+  [FLOW_HOST_COMMAND_IDS.createVariable]: {
+    payload: Omit<FlowVariable, 'moduleId'>;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.updateVariable]: {
+    payload: Omit<FlowVariable, 'moduleId'>;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.deleteVariable]: {
+    payload: FlowHostDeletePayload;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.listStages]: {
+    payload: undefined;
+    result: FlowStage[];
+  };
+  [FLOW_HOST_COMMAND_IDS.createStage]: {
+    payload: Omit<FlowStage, 'moduleId'>;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.updateStage]: {
+    payload: Omit<FlowStage, 'moduleId'>;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.deleteStage]: {
+    payload: FlowHostDeletePayload;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.listRoles]: {
+    payload: undefined;
+    result: FlowRole[];
+  };
+  [FLOW_HOST_COMMAND_IDS.createRole]: {
+    payload: Omit<FlowRole, 'moduleId'>;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.updateRole]: {
+    payload: Omit<FlowRole, 'moduleId'>;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.deleteRole]: {
+    payload: FlowHostDeletePayload;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.listOrganizes]: {
+    payload: undefined;
+    result: FlowOrganize[];
+  };
+  [FLOW_HOST_COMMAND_IDS.createOrganize]: {
+    payload: Omit<FlowOrganize, 'moduleId'>;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.updateOrganize]: {
+    payload: Omit<FlowOrganize, 'moduleId'>;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.deleteOrganize]: {
+    payload: FlowHostDeletePayload;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.listInstances]: {
+    payload: FlowInstanceListQuery;
+    result: FlowInstanceListResult;
+  };
+  [FLOW_HOST_COMMAND_IDS.createInstance]: {
+    payload: FlowInstanceCreateInput;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.deleteInstance]: {
+    payload: FlowInstanceOperationPayload;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.deleteInstances]: {
+    payload: FlowInstanceBatchDeletePayload;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.suspendInstance]: {
+    payload: FlowInstanceOperationPayload;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.activateInstance]: {
+    payload: FlowInstanceOperationPayload;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.stopInstance]: {
+    payload: FlowInstanceOperationPayload;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.restartInstance]: {
+    payload: FlowInstanceOperationPayload;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.listUsers]: {
+    payload: undefined;
+    result: FlowUserOption[];
+  };
+  [FLOW_HOST_COMMAND_IDS.listUnits]: {
+    payload: undefined;
+    result: FlowUnitOption[];
+  };
+  [FLOW_HOST_COMMAND_IDS.getInstanceGraph]: {
+    payload: { flowInstId: string; flowCode?: string | undefined };
+    result: FlowInstanceGraphResult;
+  };
+  [FLOW_HOST_COMMAND_IDS.getNodeProgress]: {
+    payload: FlowInstanceNodeProgressPayload;
+    result: FlowInstanceNodeProgressResult;
+  };
+};
+
+export type FlowHostCommandId = keyof FlowHostCommandMap;
+
+export interface FlowHostAdapter {
+  fileId: string;
+  fileName: string;
+  loadDocument: () => Promise<Record<string, unknown> | undefined>;
+  saveDocument: (document: FlowDocumentSchema) => Promise<void>;
+  notifyError: (message: string) => void;
+}
+
+export type FlowSelection =
+  | { kind: 'node'; id: string }
+  | { kind: 'edge'; id: string }
+  | { kind: 'document' };
+
+export interface FlowStoreSnapshot {
+  documents: Map<string, FlowDocumentSchema>;
+  selections: Map<string, FlowSelection>;
+  focusRequests: Map<string, FlowFocusRequest>;
+  progressRequests: Map<string, FlowProgressRequest>;
+  inspectorState: FlowInspectorState;
+}
+
+export interface FlowFocusRequest {
+  nodeId: string;
+  token: number;
+}
+
+export interface FlowProgressRequest {
+  nodeId: string;
+  token: number;
+}
+
+export interface FlowInspectorState {
+  fileId?: string | undefined;
+  document?: FlowDocumentSchema | undefined;
+  selectedNode?: FlowCanvasNode | undefined;
+  selectedEdge?: FlowCanvasEdge | undefined;
+  unitExpressionOptions?: Array<{ value: string; label: string }> | undefined;
+  readOnly?: boolean | undefined;
+  mode?: FlowEditorMode | undefined;
+  flowInstId?: string | undefined;
+  progressNode?: FlowCanvasNode | undefined;
+  progressRecords?: FlowInstanceNodeRecord[] | undefined;
+  progressLoading?: boolean | undefined;
+  progressError?: string | undefined;
+  onAttrsChange?: ((patch: Record<string, unknown>) => void) | undefined;
+  onNodePropertiesChange?: ((nodeId: string, patch: Record<string, unknown>) => void) | undefined;
+  onEdgePropertiesChange?: ((edgeId: string, patch: Record<string, unknown>) => void) | undefined;
+}
+
+export interface FlowValidationIssue {
+  field: string;
+  message: string;
+}
+
+export interface FlowHistoryCacheEntry {
+  snapshot: HistorySnapshot<FlowDocumentSchema>;
+  savedSnapshot: FlowDocumentSchema;
+}
+
+export interface FlowHistoryState {
+  document: FlowDocumentSchema;
+  isDirty: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+  pushState: (document: FlowDocumentSchema) => void;
+  replaceRemoteSnapshot: (document: FlowDocumentSchema) => void;
+  undo: () => FlowDocumentSchema | undefined;
+  redo: () => FlowDocumentSchema | undefined;
+  markSaved: () => void;
+  reset: (document: FlowDocumentSchema) => void;
+}
+
+export type SectionKey = 'variables' | 'stages' | 'roles' | 'organizes';
+
+export interface InstanceGraphView {
+  document: FlowDocumentSchema;
+  nodes: FlowCanvasNode[];
+  edges: FlowCanvasEdge[];
+  progressRecordsByNodeId: Map<string, FlowInstanceNodeRecord[]>;
+}
+
+export interface InstanceCanvasProps {
+  nodes: FlowCanvasNode[];
+  edges: FlowCanvasEdge[];
+  readOnly?: boolean | undefined;
+  focusNodeRequest?: { nodeId: string; token: number } | undefined;
+  selectedElement:
+    | { kind: 'node'; id: string }
+    | { kind: 'edge'; id: string }
+    | { kind: 'document' };
+  initialViewport?: FlowViewport | undefined;
+  activeCanvasTool?: CanvasToolMode | undefined;
+  onActiveCanvasToolChange?: ((mode: CanvasToolMode) => void) | undefined;
+  onCanvasRuntimeReady?: ((runtime: CanvasRendererHostRuntime | null) => void) | undefined;
+  onNodesChange: (nodes: FlowCanvasNode[]) => void;
+  onEdgesChange: (edges: FlowCanvasEdge[]) => void;
+  onSelectElement: (
+    selection: { kind: 'node'; id: string } | { kind: 'edge'; id: string } | { kind: 'document' },
+  ) => void;
+  onNodeProgressOpen?: ((node: FlowCanvasNode) => void) | undefined;
+}
+
+export interface InstanceConfigPanelProps {
+  context: InspectorTabRenderContext;
+}
+
+export type InstanceEdgeProps = EdgeProps<FlowCanvasEdge>;
+
+export interface InstanceEditorProps {
+  documentSchema?: FlowDocumentSchema | undefined;
+  fileId?: string | undefined;
+  fileName?: string | undefined;
+  pluginContext?: PluginContext | undefined;
+  renderContext?: CanvasRendererRenderContext | undefined;
+  readOnly?: boolean | undefined;
+  flowCode?: string | undefined;
+  flowInstId?: string | undefined;
+  mode?: FlowEditorMode | undefined;
+  activeCanvasTool?: CanvasToolMode | undefined;
+  setActiveCanvasTool?: ((mode: CanvasToolMode) => void) | undefined;
+  onCanvasRuntimeReady?: ((runtime: CanvasRendererHostRuntime | null) => void) | undefined;
+  documentContext?: CanvasRendererDocumentContext | undefined;
+}
+
+export interface InstanceGraphViewProps {
+  pluginContext: PluginContext;
+  tab: WorkbenchViewRenderContext;
+}
+
+export type Selection =
+  | { kind: 'node'; id: string }
+  | { kind: 'edge'; id: string }
+  | { kind: 'document' };
+
+export interface InstanceListViewProps {
+  pluginContext: PluginContext;
+  tab: WorkbenchViewRenderContext;
+}
+
+export interface FlowInstanceSearchParams {
+  flowInstId?: string | undefined;
+  flowOptName?: string | undefined;
+  instState?: string | undefined;
+  userCode?: string | undefined;
+}
+
+export type FlowParamSection = 'variables' | 'stages' | 'flowRoleUsers' | 'flowOrganizes';
+
+export interface FlowParamLists {
+  variables: FlowVariable[];
+  stages: FlowStage[];
+  roles: FlowRole[];
+  organizes: FlowOrganize[];
+}
+
+export interface CreateFlowInstanceModalProps {
+  open: boolean;
+  pluginContext: PluginContext;
+  flowCode: string;
+  flowName: string;
+  userOptions: FlowUserOption[];
+  unitOptions: FlowUnitOption[];
+  onCancel: () => void;
+  onCreated: () => void;
+}
+
+export interface InstanceOperationProps {
+  row: FlowInstanceListItem;
+  onSuspend: (row: FlowInstanceListItem) => Promise<void>;
+  onActivate: (row: FlowInstanceListItem) => Promise<void>;
+  onStop: (row: FlowInstanceListItem) => Promise<void>;
+  onRestart: (row: FlowInstanceListItem) => Promise<void>;
+  onRemove: (row: FlowInstanceListItem) => Promise<void>;
+}
+
+export interface FlowNodeDragPayload {
+  kind: 'workflow-flow-node';
+  type: FlowNodeType;
+  label: string;
+  description?: string;
+  icon?: string;
+  meta?: Record<string, unknown>;
+}

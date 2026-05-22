@@ -1,11 +1,6 @@
-import React from 'react';
 import { Field, SelectField, SwitchField } from './FlowFields';
 import { FlowBusinessField } from './FlowBusinessField';
-
-type FlowTimeConstraintOption = {
-  value: string;
-  label: string;
-};
+import type { FlowDeadlineFieldProps, FlowTimeConstraintOption } from '../types';
 
 export const FLOW_EXPIRE_OPTIONS: FlowTimeConstraintOption[] = [
   { value: 'O', label: '不处理' },
@@ -23,7 +18,7 @@ export const FLOW_LIMIT_TYPE_OPTIONS: FlowTimeConstraintOption[] = [
 ];
 
 export const FLOW_IGNORE_LIMIT_TYPE_OPTION: FlowTimeConstraintOption[] = [
-  { value: 'I', label: '忽略' }
+  { value: 'I', label: '忽略' },
 ];
 
 export const FLOW_INHERIT_TYPE_OPTIONS: FlowTimeConstraintOption[] = [
@@ -37,28 +32,12 @@ export const FLOW_CAN_IGNORE_OPTIONS: FlowTimeConstraintOption[] = [
   { value: 'F', label: '不可以' },
 ];
 
-export interface FlowDeadlineFieldProps {
-  values: Record<string, unknown>;
-  disabled?: boolean | undefined;
-  readOnly?: boolean | undefined;
-  showLimitType?: boolean | undefined;
-  showInherit?: boolean | undefined;
-  showExpire?: boolean | undefined;
-  showCanIgnore?: boolean | undefined;
-  showIgnoreLimitOption?: boolean | undefined;
-  warningVisibility?: 'always' | 'when-expire-active' | undefined;
-  fieldError?: ((fieldName: string) => string | undefined) | undefined;
-  required?: boolean | undefined;
-  onChange: (patch: Record<string, unknown>) => void;
-}
-
 function isBlank(value: unknown): boolean {
   return typeof value !== 'string' || value.trim().length === 0;
 }
 
 export function FlowDeadlineField({
   values,
-  disabled,
   readOnly,
   showLimitType = false,
   showInherit = false,
@@ -87,7 +66,9 @@ export function FlowDeadlineField({
     (expireOpt === 'A' && isBlank(values.expireCallApi) ? '请选择接口 API' : undefined);
   const inheritNodeCodeError =
     fieldError?.('inheritNodeCode') ??
-    (required && inheritType === '2' && isBlank(values.inheritNodeCode) ? '请选择继承节点' : undefined);
+    (required && inheritType === '2' && isBlank(values.inheritNodeCode)
+      ? '请选择继承节点'
+      : undefined);
 
   return (
     <>

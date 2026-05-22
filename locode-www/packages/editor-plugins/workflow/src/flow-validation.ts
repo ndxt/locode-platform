@@ -1,9 +1,5 @@
 import type { FlowDocumentNode, FlowNodeType } from './types';
-
-export interface FlowValidationIssue {
-  field: string;
-  message: string;
-}
+import type { FlowValidationIssue } from './types';
 
 function isBlank(value: unknown): boolean {
   return typeof value !== 'string' || value.trim().length === 0;

@@ -1,14 +1,6 @@
 ﻿import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
-import type { FlowHostContext } from '../flow-host-adapter';
-import type { FlowOrganize, FlowRole, FlowStage, FlowVariable } from '../types';
-
-export interface FlowContextSnapshot {
-  variables: FlowVariable[];
-  stages: FlowStage[];
-  roles: FlowRole[];
-  organizes: FlowOrganize[];
-}
+import type { FlowContextSnapshot, FlowHostContext } from '../types';
 
 const contextSnapshotCache = new Map<string, FlowContextSnapshot>();
 const contextSnapshotInflight = new Map<string, Promise<FlowContextSnapshot>>();

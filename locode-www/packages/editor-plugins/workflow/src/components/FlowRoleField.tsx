@@ -1,44 +1,14 @@
 import React from 'react';
-import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
 import type { FlowDocumentSchema, FlowRole } from '../types';
 import { Field, SelectField } from './FlowFields';
-
-type FlowRoleOption = { value: string; label: string };
-type FlowRoleTypeMode = 'all' | 'post-duty-only';
-
-interface FlowRoleOptionsContextValue {
-  document?: FlowDocumentSchema | undefined;
-  roleTypeOptions: FlowRoleOption[];
-  listFlowRoleOptions: () => Promise<FlowRoleOption[]>;
-  listRoleOptionsByType: (roleType: string) => Promise<FlowRoleOption[]>;
-  listSystemRoleOptions: () => Promise<FlowRoleOption[]>;
-}
-
-export interface FlowRoleOptionsProviderProps {
-  pluginContext?: PluginContext | undefined;
-  document?: FlowDocumentSchema | undefined;
-  children: React.ReactNode;
-}
-
-export interface FlowRoleFieldProps {
-  roleType: string;
-  roleCode: string;
-  powerExp: string;
-  roleTypeMode?: FlowRoleTypeMode | undefined;
-  disabled?: boolean | undefined;
-  readOnly?: boolean | undefined;
-  fieldError: (fieldName: string) => string | undefined;
-  onChange: (roleType: string, roleCode: string) => void;
-  onPowerExpChange: (powerExp: string) => void;
-}
-
-type RoleCodeFieldKind =
-  | 'hidden'
-  | 'flow-role'
-  | 'host-role'
-  | 'system-role'
-  | 'permission-expression';
+import type {
+  FlowRoleFieldProps,
+  FlowRoleOption,
+  FlowRoleOptionsContextValue,
+  FlowRoleOptionsProviderProps,
+  RoleCodeFieldKind,
+} from '../types';
 
 const EMPTY_ROLE_OPTIONS_CONTEXT: FlowRoleOptionsContextValue = {
   roleTypeOptions: [],

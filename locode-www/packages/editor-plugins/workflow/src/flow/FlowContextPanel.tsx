@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
 import { App, Popconfirm, Table } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
@@ -21,51 +21,16 @@ import {
 } from '../flow-store';
 import { useFlowHostAdapter } from '../hooks/useFlowHostAdapter';
 import type { FlowDocumentSchema, FlowOrganize, FlowRole, FlowStage, FlowVariable } from '../types';
-import {
-  buildBusinessOptions,
-  queryBusinessOptions,
-} from '../components/FlowBusinessField';
-import {
-  invalidateFlowContextSnapshot,
-  loadFlowContextSnapshot,
-  type FlowContextSnapshot,
-} from './flow-context-data';
-
-type FlowContextKey = 'variables' | 'stages' | 'roles' | 'organizes';
-type FlowContextRow = FlowVariable | FlowStage | FlowRole | FlowOrganize;
-
-interface ColumnConfig {
-  key: string;
-  title: string;
-  className?: string | undefined;
-  render?: (value: unknown, row: FlowContextRow) => React.ReactNode;
-}
-
-interface FieldConfig {
-  key: string;
-  label: string;
-  type?: 'text' | 'number' | 'select';
-  required?: boolean | undefined;
-  options?: Array<{ value: string; label: string }> | undefined;
-  placeholder?: string | undefined;
-  source?: 'api' | undefined;
-}
-
-interface SectionConfig {
-  key: FlowContextKey;
-  title: string;
-  rowKey: string;
-  columns: ColumnConfig[];
-  fields: FieldConfig[];
-  createDefault: (nextIndex: number) => FlowContextRow;
-}
-
-interface EditorState {
-  section: SectionConfig;
-  index?: number | undefined;
-  draft: FlowContextRow;
-  error?: string | undefined;
-}
+import { buildBusinessOptions, queryBusinessOptions } from '../components/FlowBusinessField';
+import { invalidateFlowContextSnapshot, loadFlowContextSnapshot } from './flow-context-data';
+import type {
+  EditorState,
+  FieldConfig,
+  FlowContextKey,
+  FlowContextRow,
+  FlowContextSnapshot,
+  SectionConfig,
+} from '../types';
 
 function getVisibleFields(section: SectionConfig, draft: FlowContextRow): FieldConfig[] {
   if (section.key !== 'stages') return section.fields;
@@ -138,7 +103,13 @@ const CONTEXT_SECTIONS: SectionConfig[] = [
         key: 'expireOpt',
         title: '逾期处理',
         render: (value) => {
-          const map: Record<string, string> = { O: '不处理', N: '仅通知', C: '强制提交', E: '终止流程', A: '调用 API' };
+          const map: Record<string, string> = {
+            O: '不处理',
+            N: '仅通知',
+            C: '强制提交',
+            E: '终止流程',
+            A: '调用 API',
+          };
           return map[String(value ?? '')] ?? '';
         },
       },
@@ -211,11 +182,6 @@ const CONTEXT_SECTIONS: SectionConfig[] = [
     }),
   },
 ];
-
-function getContextRows(document: FlowDocumentSchema | undefined, key: FlowContextKey) {
-  const rows = document?.[key];
-  return Array.isArray(rows) ? (rows as FlowContextRow[]) : [];
-}
 
 function getCellText(value: unknown) {
   if (typeof value === 'string' || typeof value === 'number') {
@@ -347,7 +313,6 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
   const pluginContext = context.environment.pluginContext;
   const {
     moduleId,
-    disabledReason,
     loadingMap,
     listVariables,
     createVariable,
@@ -522,35 +487,6 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
     });
   };
 
-  const commitRows = async (key: FlowContextKey, rows: FlowContextRow[]) => {
-    if (!moduleId) {
-      message.warning(disabledReason || '未找到流程模块');
-      return;
-    }
-
-    try {
-      switch (key) {
-        case 'variables':
-          await Promise.all(rows.map((row) => updateVariable(row as FlowVariable)));
-          break;
-        case 'stages':
-          await Promise.all(rows.map((row) => updateStage(row as FlowStage)));
-          break;
-        case 'roles':
-          await Promise.all(rows.map((row) => updateRole(row as FlowRole)));
-          break;
-        case 'organizes':
-          await Promise.all(rows.map((row) => updateOrganize(row as FlowOrganize)));
-          break;
-      }
-      invalidateFlowContextSnapshot(moduleId);
-      message.success('保存成功');
-      publishContextRows(key, rows);
-    } catch (error) {
-      message.error('保存失败');
-    }
-  };
-
   const startAdd = (section: SectionConfig) => {
     const rows = sectionRows[section.key];
     setEditor({
@@ -717,7 +653,9 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
               <div className="flow-context__table-wrap">
                 <Table<FlowContextRow>
                   className="flow-context__table"
-                  rowKey={(row) => getCellText(row[section.rowKey]) || `${section.key}-${rows.indexOf(row)}`}
+                  rowKey={(row) =>
+                    getCellText(row[section.rowKey]) || `${section.key}-${rows.indexOf(row)}`
+                  }
                   columns={buildTableColumns(section, rows, canEdit, startEdit, removeRow)}
                   dataSource={rows}
                   pagination={false}
@@ -727,7 +665,7 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
                         <Inbox size={34} />
                         <span>暂无数据</span>
                       </div>
-                    )
+                    ),
                   }}
                   size="small"
                 />

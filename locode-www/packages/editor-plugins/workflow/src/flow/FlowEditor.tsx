@@ -1,11 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type {
-  CanvasRendererDocumentContext,
-  CanvasRendererHostRuntime,
-  CanvasRendererRenderContext,
-  PluginContext,
-} from '@shenbi/editor-plugin-api';
-import type { CanvasToolMode } from '@shenbi/editor-ui';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   createDefaultFlowDocument,
   flowDocumentToGraph,
@@ -20,19 +13,18 @@ import {
   publishFlowSelection,
   setFlowInspectorState,
   useFlowFocusRequest,
-  type FlowSelection,
 } from '../flow-store';
 import {
   executeFlowHostCommand,
   FLOW_HOST_COMMAND_IDS,
   createFlowHostAdapter,
-  type FlowHostAdapter,
 } from '../flow-host-adapter';
-import { useFlowHistory } from './useFlowHistory';
-import type { FlowCanvasEdge, FlowCanvasNode, FlowDocumentSchema } from '../types';
+import { useFlowHistory } from '../hooks/useFlowHistory';
+import type { FlowCanvasEdge, FlowCanvasNode, FlowDocumentSchema, FlowSelection } from '../types';
 import { loadFlowContextSnapshot } from './flow-context-data';
 import { FlowCanvas } from './FlowCanvas';
 import '../styles/flow.css';
+import type { FlowEditorProps } from '../types';
 
 function getDocumentSignature(document: FlowDocumentSchema): string {
   return JSON.stringify(document);
@@ -65,19 +57,6 @@ function mergeFlowContext(
     roles: context.roles ?? [],
     organizes: context.organizes ?? [],
   });
-}
-
-export interface FlowEditorProps {
-  documentSchema?: FlowDocumentSchema | undefined;
-  fileId?: string | undefined;
-  fileName?: string | undefined;
-  pluginContext?: PluginContext | undefined;
-  renderContext?: CanvasRendererRenderContext | undefined;
-  readOnly?: boolean | undefined;
-  activeCanvasTool?: CanvasToolMode | undefined;
-  setActiveCanvasTool?: ((mode: CanvasToolMode) => void) | undefined;
-  onCanvasRuntimeReady?: ((runtime: CanvasRendererHostRuntime | null) => void) | undefined;
-  documentContext?: CanvasRendererDocumentContext | undefined;
 }
 
 export function FlowEditor({

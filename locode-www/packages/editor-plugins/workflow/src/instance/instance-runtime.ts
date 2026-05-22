@@ -12,13 +12,7 @@ import type {
   FlowInstanceNodeState,
 } from '../types';
 import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
-
-interface InstanceGraphView {
-  document: FlowDocumentSchema;
-  nodes: FlowCanvasNode[];
-  edges: FlowCanvasEdge[];
-  progressRecordsByNodeId: Map<string, FlowInstanceNodeRecord[]>;
-}
+import type { InstanceGraphView } from '../types';
 
 const NODE_STATE_BY_BACKEND: Record<string, FlowInstanceNodeState> = {
   ready: 'ready',

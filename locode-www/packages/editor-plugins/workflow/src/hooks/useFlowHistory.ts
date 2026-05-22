@@ -1,26 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { History, type HistorySnapshot } from '@shenbi/editor-core';
+import { History } from '@shenbi/editor-core';
 import type { FlowDocumentSchema } from '../types';
-
-interface FlowHistoryCacheEntry {
-  snapshot: HistorySnapshot<FlowDocumentSchema>;
-  savedSnapshot: FlowDocumentSchema;
-}
+import type { FlowHistoryCacheEntry, FlowHistoryState } from '../types';
 
 const flowHistoryCache = new Map<string, FlowHistoryCacheEntry>();
-
-export interface FlowHistoryState {
-  document: FlowDocumentSchema;
-  isDirty: boolean;
-  canUndo: boolean;
-  canRedo: boolean;
-  pushState: (document: FlowDocumentSchema) => void;
-  replaceRemoteSnapshot: (document: FlowDocumentSchema) => void;
-  undo: () => FlowDocumentSchema | undefined;
-  redo: () => FlowDocumentSchema | undefined;
-  markSaved: () => void;
-  reset: (document: FlowDocumentSchema) => void;
-}
 
 export function useFlowHistory(
   initialDocument: FlowDocumentSchema,

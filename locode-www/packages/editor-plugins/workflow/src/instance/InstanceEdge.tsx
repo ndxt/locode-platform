@@ -1,15 +1,10 @@
-import React from 'react';
-import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath, type EdgeProps } from '@xyflow/react';
-import type { FlowCanvasEdge } from '../types';
-
-export type InstanceEdgeProps = EdgeProps<FlowCanvasEdge>;
+import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath } from '@xyflow/react';
+import type { InstanceEdgeProps } from '../types';
 
 export function InstanceEdge({
   id,
-  source,
   sourceX,
   sourceY,
-  target,
   targetX,
   targetY,
   sourcePosition,
@@ -41,11 +36,7 @@ export function InstanceEdge({
         {...(markerEnd ? { markerEnd } : {})}
         style={{
           ...style,
-          stroke: selected
-            ? 'var(--color-primary, #2563eb)'
-            : executed
-              ? '#2563eb'
-              : '#cbd5e1',
+          stroke: selected ? 'var(--color-primary, #2563eb)' : executed ? '#2563eb' : '#cbd5e1',
           strokeWidth: selected || executed ? 2 : 1.5,
           transition: 'stroke 0.2s, stroke-width 0.2s',
         }}

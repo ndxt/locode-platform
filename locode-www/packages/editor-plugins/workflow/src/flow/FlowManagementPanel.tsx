@@ -27,6 +27,15 @@ import {
   Trash2,
   Workflow,
 } from 'lucide-react';
+import type {
+  FlowCopyingState,
+  FlowCreatingState,
+  FlowDragState,
+  FlowDropZone,
+  FlowManagementContextMenu,
+  FlowSortBy,
+  FlowSortOrder,
+} from '../types';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -134,46 +143,6 @@ function getCommandResultId(value: unknown): string | undefined {
 function cloneRecord(value: Record<string, unknown>): Record<string, unknown> {
   return JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
 }
-
-type FlowManagementContextMenu =
-  | { open: false }
-  | {
-      open: true;
-      x: number;
-      y: number;
-      kind: 'blank';
-      parentId: string | null;
-      node?: FSTreeNode;
-    }
-  | {
-      open: true;
-      x: number;
-      y: number;
-      kind: 'flow';
-      node: FSTreeNode;
-      parentId: string | null;
-    };
-
-type FlowCreatingState = {
-  parentId: string | null;
-  kind: 'flow' | 'folder';
-};
-
-type FlowCopyingState = {
-  sourceNode: FSTreeNode;
-  parentId: string | null;
-};
-
-type FlowDropZone = 'before' | 'after' | 'inside';
-
-type FlowDragState = {
-  dragNodeId: string;
-  targetNodeId: string | null;
-  zone: FlowDropZone;
-};
-
-type FlowSortOrder = 'asc' | 'desc';
-type FlowSortBy = 'name' | 'type' | 'updatedAt';
 
 let cachedFlowTree: FSTreeNode[] | undefined;
 let cachedExpandedFolderIds: Set<string> | undefined;
@@ -1203,7 +1172,9 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
           <FolderPlus size={15} />
         </TooltipButton>
         <span className="workflow-panel__toolbar-separator" aria-hidden="true" />
-        <TooltipButton label="排序设置" onClick={(event) => {
+        <TooltipButton
+          label="排序设置"
+          onClick={(event) => {
             const rect = event.currentTarget.getBoundingClientRect();
             setSortDropdown((current) =>
               current ? null : { top: rect.bottom + 4, left: rect.left },

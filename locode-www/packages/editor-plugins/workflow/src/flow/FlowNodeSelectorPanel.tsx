@@ -1,19 +1,7 @@
 import React, { useEffect, useRef } from 'react';
-import {
-  PalettePanel,
-  filterPaletteAssetGroupsByInsertKind,
-  type PaletteAssetGroup,
-  type PaletteAssetInsertKind,
-} from '@shenbi/editor-ui';
+import { PalettePanel, filterPaletteAssetGroupsByInsertKind } from '@shenbi/editor-ui';
 import type { FlowNodeType } from '../types';
-
-export interface FlowNodeSelectorPanelProps {
-  position: { x: number; y: number };
-  assetGroups: PaletteAssetGroup[];
-  insertKind: PaletteAssetInsertKind;
-  onSelectNode: (type: FlowNodeType) => void;
-  onClose: () => void;
-}
+import type { FlowNodeSelectorPanelProps } from '../types';
 
 export function FlowNodeSelectorPanel({
   position,

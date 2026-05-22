@@ -3,7 +3,6 @@ import { Handle, Position, type NodeProps } from '@xyflow/react';
 import {
   Bot,
   Circle,
-  CircleAlert,
   GitBranch,
   GitMerge,
   Milestone,

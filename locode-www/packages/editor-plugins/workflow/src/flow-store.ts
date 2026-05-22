@@ -1,24 +1,12 @@
 import { useSyncExternalStore } from 'react';
+import type { FlowDocumentSchema } from './types';
 import type {
-  FlowCanvasEdge,
-  FlowCanvasNode,
-  FlowDocumentSchema,
-  FlowEditorMode,
-  FlowInstanceNodeRecord,
+  FlowFocusRequest,
+  FlowInspectorState,
+  FlowProgressRequest,
+  FlowSelection,
+  FlowStoreSnapshot,
 } from './types';
-
-export type FlowSelection =
-  | { kind: 'node'; id: string }
-  | { kind: 'edge'; id: string }
-  | { kind: 'document' };
-
-interface FlowStoreSnapshot {
-  documents: Map<string, FlowDocumentSchema>;
-  selections: Map<string, FlowSelection>;
-  focusRequests: Map<string, FlowFocusRequest>;
-  progressRequests: Map<string, FlowProgressRequest>;
-  inspectorState: FlowInspectorState;
-}
 
 const store: FlowStoreSnapshot = {
   documents: new Map(),
@@ -32,34 +20,6 @@ const listeners = new Set<() => void>();
 let focusRequestSeq = 0;
 const EMPTY_SELECTION: FlowSelection = { kind: 'document' };
 const EMPTY_INSPECTOR_STATE: FlowInspectorState = {};
-
-export interface FlowFocusRequest {
-  nodeId: string;
-  token: number;
-}
-
-export interface FlowProgressRequest {
-  nodeId: string;
-  token: number;
-}
-
-export interface FlowInspectorState {
-  fileId?: string | undefined;
-  document?: FlowDocumentSchema | undefined;
-  selectedNode?: FlowCanvasNode | undefined;
-  selectedEdge?: FlowCanvasEdge | undefined;
-  unitExpressionOptions?: Array<{ value: string; label: string }> | undefined;
-  readOnly?: boolean | undefined;
-  mode?: FlowEditorMode | undefined;
-  flowInstId?: string | undefined;
-  progressNode?: FlowCanvasNode | undefined;
-  progressRecords?: FlowInstanceNodeRecord[] | undefined;
-  progressLoading?: boolean | undefined;
-  progressError?: string | undefined;
-  onAttrsChange?: ((patch: Record<string, unknown>) => void) | undefined;
-  onNodePropertiesChange?: ((nodeId: string, patch: Record<string, unknown>) => void) | undefined;
-  onEdgePropertiesChange?: ((edgeId: string, patch: Record<string, unknown>) => void) | undefined;
-}
 
 function emitChange() {
   for (const listener of listeners) {

@@ -25,68 +25,28 @@ import {
   Square,
   Trash2,
 } from 'lucide-react';
-import type { PluginContext, WorkbenchViewRenderContext } from '@shenbi/editor-plugin-api';
 import { getPluginCommandAccess } from '@shenbi/editor-plugin-api';
-import {
-  executeFlowHostCommand,
-  FLOW_HOST_COMMAND_IDS,
-  type FlowHostContext,
-} from '../flow-host-adapter';
+import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
 import type {
   FlowDictOption,
   FlowInstanceCreateInput,
   FlowInstanceListItem,
   FlowInstanceListQuery,
+  FlowHostContext,
   FlowInstanceListResult,
-  FlowOrganize,
-  FlowRole,
-  FlowStage,
   FlowUnitOption,
   FlowUserOption,
-  FlowVariable,
+} from '../types';
+import type {
+  CreateFlowInstanceModalProps,
+  FlowInstanceSearchParams,
+  FlowParamLists,
+  FlowParamSection,
+  InstanceListViewProps,
+  InstanceOperationProps,
 } from '../types';
 
 const DEFAULT_PAGE_SIZE = 20;
-
-interface InstanceListViewProps {
-  pluginContext: PluginContext;
-  tab: WorkbenchViewRenderContext;
-}
-
-interface FlowInstanceSearchParams {
-  flowInstId?: string | undefined;
-  flowOptName?: string | undefined;
-  instState?: string | undefined;
-  userCode?: string | undefined;
-}
-
-type FlowParamSection = 'variables' | 'stages' | 'flowRoleUsers' | 'flowOrganizes';
-interface FlowParamLists {
-  variables: FlowVariable[];
-  stages: FlowStage[];
-  roles: FlowRole[];
-  organizes: FlowOrganize[];
-}
-
-interface CreateFlowInstanceModalProps {
-  open: boolean;
-  pluginContext: PluginContext;
-  flowCode: string;
-  flowName: string;
-  userOptions: FlowUserOption[];
-  unitOptions: FlowUnitOption[];
-  onCancel: () => void;
-  onCreated: () => void;
-}
-
-interface InstanceOperationProps {
-  row: FlowInstanceListItem;
-  onSuspend: (row: FlowInstanceListItem) => Promise<void>;
-  onActivate: (row: FlowInstanceListItem) => Promise<void>;
-  onStop: (row: FlowInstanceListItem) => Promise<void>;
-  onRestart: (row: FlowInstanceListItem) => Promise<void>;
-  onRemove: (row: FlowInstanceListItem) => Promise<void>;
-}
 
 function getString(value: unknown): string {
   return typeof value === 'string'

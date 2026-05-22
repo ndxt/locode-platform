@@ -1,37 +1,13 @@
 ﻿import React from 'react';
 import { getPluginStorageAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import { SelectField } from './FlowFields';
-
-type FlowBusinessSource = 'page' | 'api' | 'flow';
-
-type FlowBusinessOption = {
-  value: string;
-  label: string;
-};
-
-interface FlowBusinessOptionsContextValue {
-  pluginContext?: PluginContext | undefined;
-  currentFlowId?: string | undefined;
-  currentFlowDocumentId?: string | undefined;
-}
-
-export interface FlowBusinessFieldProps {
-  label?: string | undefined;
-  source: FlowBusinessSource;
-  value: unknown;
-  disabled?: boolean | undefined;
-  readOnly?: boolean | undefined;
-  required?: boolean | undefined;
-  error?: string | undefined;
-  onChange: (value: string) => void;
-}
-
-export interface FlowBusinessOptionsProviderProps {
-  pluginContext?: PluginContext | undefined;
-  currentFlowId?: string | undefined;
-  currentFlowDocumentId?: string | undefined;
-  children: React.ReactNode;
-}
+import type {
+  FlowBusinessFieldProps,
+  FlowBusinessOption,
+  FlowBusinessOptionsContextValue,
+  FlowBusinessOptionsProviderProps,
+  FlowBusinessSource,
+} from '../types';
 
 const FlowBusinessOptionsContext = React.createContext<FlowBusinessOptionsContextValue>({});
 
@@ -101,7 +77,8 @@ export function buildBusinessOptions(
   const defaultOption = { value: '', label: EMPTY_OPTION_LABEL_BY_SOURCE[source] };
   const noOperationOption = { value: 'NO', label: '无操作' };
   const optionsWithNoOperation =
-    source !== 'page' || normalizedOptions.some((option) => option.value === noOperationOption.value)
+    source !== 'page' ||
+    normalizedOptions.some((option) => option.value === noOperationOption.value)
       ? normalizedOptions
       : [noOperationOption, ...normalizedOptions];
 
@@ -162,4 +139,3 @@ export function FlowBusinessField({
     />
   );
 }
-

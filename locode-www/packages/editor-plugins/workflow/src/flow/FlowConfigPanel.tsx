@@ -19,15 +19,8 @@ import {
   validateFlowNodeProperties,
   validateFlowEdgeProperties,
   validateEdgeDeadlineProperties,
-  type FlowValidationIssue,
 } from '../flow-validation';
-import type {
-  FlowCanvasEdge,
-  FlowCanvasNode,
-  FlowDocumentSchema,
-  FlowNodeType,
-  FlowVariable,
-} from '../types';
+import type { FlowDocumentSchema, FlowNodeType, FlowValidationIssue, FlowVariable } from '../types';
 import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
 import {
   Field,
@@ -39,18 +32,7 @@ import { FlowBusinessField } from '../components/FlowBusinessField';
 import { FlowRoleField } from '../components/FlowRoleField';
 import { FlowDeadlineField } from '../components/FlowDeadlineField';
 import { FlowMessageField } from '../components/FlowMessageField';
-
-interface FlowConfigPanelProps {
-  selectedNode?: FlowCanvasNode | undefined;
-  selectedEdge?: FlowCanvasEdge | undefined;
-  document?: FlowDocumentSchema | undefined;
-  unitExpressionOptions?: Array<{ value: string; label: string }> | undefined;
-  readOnly?: boolean | undefined;
-  onNodePropertiesChange: (nodeId: string, patch: Record<string, unknown>) => void;
-  onEdgePropertiesChange: (edgeId: string, patch: Record<string, unknown>) => void;
-  onClose?: (() => void) | undefined;
-  variant?: 'floating' | 'inspector' | undefined;
-}
+import type { FlowConfigPanelProps, FlowExprVar } from '../types';
 
 const NODE_ICONS: Record<FlowNodeType, React.ComponentType<{ size?: number; color?: string }>> = {
   start: Play,
@@ -95,11 +77,6 @@ const MULTI_INST_TYPE_OPTIONS = [
   { value: 'U', label: '按照人员' },
   { value: 'V', label: '按照变量' },
 ];
-
-const FLOW_VARIABLE_TYPE_LABELS: Record<string, string> = {
-  S: '单值',
-  E: '集合',
-};
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -164,15 +141,6 @@ function buildFlowStageOptions(document: FlowDocumentSchema | undefined) {
   return [{ value: '', label: '请选择阶段' }, ...options];
 }
 
-type FlowExprVar = {
-  key: string;
-  name: string;
-  label: string;
-  type: string;
-  value: string;
-  insertText: string;
-};
-
 function buildFlowExpressionVariables(
   variables: FlowVariable[] | undefined,
   document: FlowDocumentSchema | undefined,
@@ -184,7 +152,6 @@ function buildFlowExpressionVariables(
     const varName = typeof variable.varName === 'string' ? variable.varName.trim() : '';
     if (!varName) continue;
     const varDesc = typeof variable.varDesc === 'string' ? variable.varDesc.trim() : '';
-    const varType = typeof variable.varType === 'string' ? variable.varType.trim() : '';
     const defaultValue =
       variable.defaultValue === undefined || variable.defaultValue === null
         ? ''

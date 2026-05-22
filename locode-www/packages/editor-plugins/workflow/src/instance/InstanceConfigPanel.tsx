@@ -1,9 +1,5 @@
-import type { InspectorTabRenderContext } from '@shenbi/editor-plugin-api';
 import { FlowPropsPanel } from '../components/FlowPropsPanel';
-
-export interface InstanceConfigPanelProps {
-  context: InspectorTabRenderContext;
-}
+import type { InstanceConfigPanelProps } from '../types';
 
 export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
   return (

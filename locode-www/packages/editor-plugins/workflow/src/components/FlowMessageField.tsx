@@ -1,29 +1,12 @@
-import React from 'react';
 import { Field, SelectField } from './FlowFields';
-
-type FlowMessageNoticeOption = {
-  value: string;
-  label: string;
-};
+import type { FlowMessageFieldProps, FlowMessageNoticeOption } from '../types';
 
 export const FLOW_NOTICE_TYPE_OPTIONS: FlowMessageNoticeOption[] = [
   { value: 'N', label: '无' },
   { value: 'D', label: '默认通知方式' },
 ];
 
-export interface FlowMessageFieldProps {
-  values: Record<string, unknown>;
-  disabled?: boolean | undefined;
-  readOnly?: boolean | undefined;
-  onChange: (patch: Record<string, unknown>) => void;
-}
-
-export function FlowMessageField({
-  values,
-  disabled,
-  readOnly,
-  onChange,
-}: FlowMessageFieldProps) {
+export function FlowMessageField({ values, disabled, readOnly, onChange }: FlowMessageFieldProps) {
   return (
     <>
       <SelectField

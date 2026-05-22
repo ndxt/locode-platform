@@ -1,16 +1,6 @@
-import React, { useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Trash2 } from 'lucide-react';
-
-export type FlowEdgeMenuAction = 'delete';
-
-export interface FlowEdgeContextMenuProps {
-  edgeId: string;
-  position: { x: number; y: number };
-  readOnly?: boolean | undefined;
-  about: string;
-  onAction: (edgeId: string, action: FlowEdgeMenuAction) => void;
-  onClose: () => void;
-}
+import type { FlowEdgeContextMenuProps } from '../types';
 
 export function FlowEdgeContextMenu({
   edgeId,

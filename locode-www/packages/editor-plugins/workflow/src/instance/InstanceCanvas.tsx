@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   MarkerType,
   ReactFlow,
@@ -12,9 +12,10 @@ import {
 import '@xyflow/react/dist/style.css';
 import { CanvasToolRail, CanvasZoomHud, type CanvasToolMode } from '@shenbi/editor-ui';
 import type { CanvasRendererHostRuntime } from '@shenbi/editor-plugin-api';
-import type { FlowCanvasEdge, FlowCanvasNode, FlowViewport } from '../types';
+import type { FlowCanvasEdge, FlowCanvasNode } from '../types';
 import { InstanceNodeView } from './InstanceNode';
 import { InstanceEdge } from './InstanceEdge';
+import type { InstanceCanvasProps } from '../types';
 
 const FLOW_NODE_TYPES = {
   flowNode: InstanceNodeView,
@@ -33,27 +34,6 @@ const DEFAULT_EDGE_OPTIONS = {
     strokeWidth: 2,
   },
 };
-
-export interface InstanceCanvasProps {
-  nodes: FlowCanvasNode[];
-  edges: FlowCanvasEdge[];
-  readOnly?: boolean | undefined;
-  focusNodeRequest?: { nodeId: string; token: number } | undefined;
-  selectedElement:
-    | { kind: 'node'; id: string }
-    | { kind: 'edge'; id: string }
-    | { kind: 'document' };
-  initialViewport?: FlowViewport | undefined;
-  activeCanvasTool?: CanvasToolMode | undefined;
-  onActiveCanvasToolChange?: ((mode: CanvasToolMode) => void) | undefined;
-  onCanvasRuntimeReady?: ((runtime: CanvasRendererHostRuntime | null) => void) | undefined;
-  onNodesChange: (nodes: FlowCanvasNode[]) => void;
-  onEdgesChange: (edges: FlowCanvasEdge[]) => void;
-  onSelectElement: (
-    selection: { kind: 'node'; id: string } | { kind: 'edge'; id: string } | { kind: 'document' },
-  ) => void;
-  onNodeProgressOpen?: ((node: FlowCanvasNode) => void) | undefined;
-}
 
 function InstanceCanvasInner({
   nodes,
@@ -78,10 +58,6 @@ function InstanceCanvasInner({
   const [isSpacePressed, setIsSpacePressed] = useState(false);
   const [isViewportPanning, setIsViewportPanning] = useState(false);
   const [zoom, setZoom] = useState(initialViewport?.zoom ?? 1);
-  const [viewport, setViewport] = useState<FlowViewport>(
-    initialViewport ?? { x: 0, y: 0, zoom: 1 },
-  );
-  const [viewportSize, setViewportSize] = useState({ width: 1, height: 1 });
   const [showZoomMenu, setShowZoomMenu] = useState(false);
   const zoomMenuRef = useRef<HTMLDivElement>(null);
   const activeTool = externalActiveTool ?? localActiveTool;
@@ -95,23 +71,6 @@ function InstanceCanvasInner({
   useEffect(() => {
     edgesRef.current = edges;
   }, [edges]);
-
-  useEffect(() => {
-    const element = wrapperRef.current;
-    if (!element) {
-      return undefined;
-    }
-    const updateViewportSize = () => {
-      setViewportSize({
-        width: element.clientWidth || 1,
-        height: element.clientHeight || 1,
-      });
-    };
-    updateViewportSize();
-    const observer = new ResizeObserver(updateViewportSize);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
 
   const handleNodesChange = useCallback(
     (changes: NodeChange<FlowCanvasNode>[]) => {
@@ -329,7 +288,6 @@ function InstanceCanvasInner({
         onInit={(instance) => {
           instanceRef.current = instance;
           if (initialViewport) {
-            setViewport(initialViewport);
             void instance.setViewport(initialViewport, { duration: 0 });
           } else {
             window.setTimeout(() => {
@@ -339,7 +297,6 @@ function InstanceCanvasInner({
         }}
         onMove={(_, nextViewport) => {
           setZoom(nextViewport.zoom);
-          setViewport(nextViewport);
         }}
         onMoveStart={() => {
           if (effectivePan) {

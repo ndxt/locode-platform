@@ -1,16 +1,5 @@
 import React, { createContext, useContext } from 'react';
-
-export interface FlowEdgeAddNodePayload {
-  edgeId: string;
-  sourceNodeId: string;
-  targetNodeId: string;
-  position: { x: number; y: number };
-}
-
-export interface FlowCanvasCallbacks {
-  onAddNodeFromEdge?: ((payload: FlowEdgeAddNodePayload) => void) | undefined;
-  onSelectEdge?: ((edgeId: string) => void) | undefined;
-}
+import type { FlowCanvasCallbacks } from '../types';
 
 const FlowCanvasContext = createContext<FlowCanvasCallbacks>({});
 

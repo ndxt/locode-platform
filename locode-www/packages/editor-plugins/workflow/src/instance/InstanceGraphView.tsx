@@ -1,18 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { PluginContext, WorkbenchViewRenderContext } from '@shenbi/editor-plugin-api';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { clearFlowInspectorState, publishFlowDocument, publishFlowSelection } from '../flow-store';
 import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
 import { buildInstanceGraphView } from './instance-runtime';
 import type { FlowCanvasEdge, FlowCanvasNode, FlowDocumentSchema } from '../types';
 import { InstanceCanvas } from './InstanceCanvas';
 import '../styles/flow.css';
-
-interface InstanceGraphViewProps {
-  pluginContext: PluginContext;
-  tab: WorkbenchViewRenderContext;
-}
-
-type Selection = { kind: 'node'; id: string } | { kind: 'edge'; id: string } | { kind: 'document' };
+import type { InstanceGraphViewProps, Selection } from '../types';
 
 export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps) {
   const flowCode = useMemo(() => (tab.params?.flowCode as string | undefined) ?? '', [tab.params]);

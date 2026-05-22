@@ -4,14 +4,6 @@ export {
   FLOW_HOST_COMMAND_IDS,
   createFlowHostAdapter,
 } from './flow-host-adapter';
-export type {
-  FlowHostCommandId,
-  FlowHostCommandMap,
-  FlowHostContext,
-  FlowHostDeletePayload,
-  FlowHostRoleTypePayload,
-  FlowHostAdapter,
-} from './flow-host-adapter';
 export { FlowEditor } from './flow/FlowEditor';
 export { InstanceEditor } from './instance/InstanceEditor';
 export { InstanceListView } from './instance/InstanceListView';
@@ -31,12 +23,6 @@ export {
   backendFormatToFlowDocument,
   extractFlowAttrs,
 } from './flow-backend-format';
-export type {
-  BackendFlowDocument,
-  BackendFlowNode,
-  BackendFlowTrans,
-  BackendFlowAttrs,
-} from './flow-backend-format';
 export {
   validateFlowDocumentNode,
   validateFlowNodeProperties,
@@ -44,14 +30,23 @@ export {
   validateFlowDocumentAttrs,
   validateEdgeDeadlineProperties,
 } from './flow-validation';
-export type { FlowValidationIssue } from './flow-validation';
 export type {
+  BackendFlowAttrs,
+  BackendFlowDocument,
+  BackendFlowNode,
+  BackendFlowTrans,
   FlowCanvasEdge,
   FlowCanvasNode,
   FlowDocumentEdge,
   FlowDocumentNode,
   FlowDocumentSchema,
   FlowEditorMode,
+  FlowHostAdapter,
+  FlowHostCommandId,
+  FlowHostCommandMap,
+  FlowHostContext,
+  FlowHostDeletePayload,
+  FlowHostRoleTypePayload,
   FlowDictOption,
   FlowInstanceBatchDeletePayload,
   FlowInstanceCreateInput,
@@ -74,4 +69,5 @@ export type {
   FlowUserOption,
   FlowVariable,
   FlowNodeType,
+  FlowValidationIssue,
 } from './types';

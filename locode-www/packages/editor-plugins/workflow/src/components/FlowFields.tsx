@@ -5,10 +5,14 @@ import { ExpressionDialog } from '@shenbi/expression-dialog';
 import type { ExpressionVariable } from '@shenbi/expression-dialog';
 import { ChevronDown } from 'lucide-react';
 import { flowExpressionFunctions } from './flow-expression-functions';
+import type {
+  BaseFieldProps,
+  SelectFieldProps,
+  SuggestFieldProps,
+  SwitchFieldProps,
+} from '../types';
 
-const FLOW_CUSTOM_FUNCTION_GROUPS = [
-  { title: '流程接口调用', items: flowExpressionFunctions },
-];
+const FLOW_CUSTOM_FUNCTION_GROUPS = [{ title: '流程接口调用', items: flowExpressionFunctions }];
 
 const FlowExpressionVariablesContext = React.createContext<ExpressionVariable[]>([]);
 
@@ -24,51 +28,6 @@ export function FlowExpressionVariablesProvider({
       {children}
     </FlowExpressionVariablesContext.Provider>
   );
-}
-
-export interface BaseFieldProps {
-  label: string;
-  value: unknown;
-  disabled?: boolean | undefined;
-  readOnly?: boolean | undefined;
-  placeholder?: string | undefined;
-  textarea?: boolean | undefined;
-  expression?: boolean | undefined;
-  required?: boolean | undefined;
-  error?: string | undefined;
-  onChange: (value: string) => void;
-}
-
-export interface SelectFieldProps {
-  label: string;
-  value: unknown;
-  disabled?: boolean | undefined;
-  readOnly?: boolean | undefined;
-  options: Array<{ value: string; label: string }>;
-  error?: string | undefined;
-  required?: boolean | undefined;
-  showRequiredEmptyOption?: boolean | undefined;
-  onChange: (value: string) => void;
-}
-
-export interface SuggestFieldProps {
-  label: string;
-  value: unknown;
-  disabled?: boolean | undefined;
-  readOnly?: boolean | undefined;
-  placeholder?: string | undefined;
-  options: Array<{ value: string; label: string }>;
-  error?: string | undefined;
-  required?: boolean | undefined;
-  onChange: (value: string) => void;
-}
-
-export interface SwitchFieldProps {
-  label: string;
-  value: boolean | undefined;
-  disabled?: boolean | undefined;
-  readOnly?: boolean | undefined;
-  onChange: (value: boolean) => void;
 }
 
 export function Field({
@@ -97,7 +56,12 @@ export function Field({
   }, [stringValue]);
 
   React.useEffect(() => {
-    if (disabled || readOnly || isComposingRef.current || draftValue === lastCommittedValueRef.current) {
+    if (
+      disabled ||
+      readOnly ||
+      isComposingRef.current ||
+      draftValue === lastCommittedValueRef.current
+    ) {
       return undefined;
     }
     const timer = window.setTimeout(() => {
@@ -216,13 +180,7 @@ export function Field({
   );
 }
 
-export function SwitchField({
-  label,
-  value,
-  disabled,
-  readOnly,
-  onChange,
-}: SwitchFieldProps) {
+export function SwitchField({ label, value, disabled, readOnly, onChange }: SwitchFieldProps) {
   if (readOnly) {
     return (
       <label className="flow-config__field">
@@ -324,7 +282,12 @@ export function SuggestField({
   }, [stringValue]);
 
   React.useEffect(() => {
-    if (disabled || readOnly || isComposingRef.current || draftValue === lastCommittedValueRef.current) {
+    if (
+      disabled ||
+      readOnly ||
+      isComposingRef.current ||
+      draftValue === lastCommittedValueRef.current
+    ) {
       return undefined;
     }
     const timer = window.setTimeout(() => {

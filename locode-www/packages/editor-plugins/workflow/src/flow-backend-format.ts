@@ -1,71 +1,11 @@
-import type {
-  FlowDocumentEdge,
-  FlowDocumentNode,
-  FlowDocumentSchema,
-  FlowNodeType,
-} from './types';
+import type { FlowDocumentEdge, FlowDocumentNode, FlowDocumentSchema, FlowNodeType } from './types';
 import { FLOW_NODE_DEFINITION_BY_TYPE } from './types';
-
-export interface BackendFlowNode {
-  nodeId: string;
-  nodeName: string;
-  nodeCode: string;
-  stageCode?: string | undefined;
-  nodeType: string;
-  optType?: string | undefined;
-  optCode?: string | undefined;
-  optParam?: unknown | undefined;
-  subFlowCode?: string | undefined;
-  roleType?: string | undefined;
-  roleCode?: string | undefined;
-  unitExp?: string | undefined;
-  powerExp?: string | undefined;
-  multiInstType?: string | undefined;
-  convergeType?: string | undefined;
-  convergeParam?: unknown | undefined;
-  limitType?: string | undefined;
-  timeLimit?: string | undefined;
-  expireOpt?: string | undefined;
-  expireCallApi?: string | undefined;
-  warningParam?: string | undefined;
-  noticeType?: string | undefined;
-  noticeUserExp?: string | undefined;
-  noticeMessage?: string | undefined;
-  nodeDesc?: string | undefined;
-  iconPos?: { x: number; y: number } | undefined;
-}
-
-export interface BackendFlowTrans {
-  transId: string;
-  transName?: string | undefined;
-  startNodeId: string;
-  endNodeId: string;
-  transCondition?: string | undefined;
-  limitType?: string | undefined;
-  timeLimit?: string | undefined;
-  canIgnore?: unknown | undefined;
-  transDesc?: string | undefined;
-  lineAttrs?: {
-    textPos?: { x: number; y: number } | undefined;
-    startPoint?: { x: number; y: number } | undefined;
-    endPoint?: { x: number; y: number } | undefined;
-    pointsList?: Array<{ x: number; y: number }> | undefined;
-  } | undefined;
-}
-
-export interface BackendFlowDocument {
-  nodeList: BackendFlowNode[];
-  transList: BackendFlowTrans[];
-}
-
-export interface BackendFlowAttrs {
-  flowName?: string | undefined;
-  flowTag?: string | undefined;
-  flowDesc?: string | undefined;
-  timeLimit?: string | undefined;
-  expireOpt?: string | undefined;
-  warningParam?: string | undefined;
-}
+import type {
+  BackendFlowAttrs,
+  BackendFlowDocument,
+  BackendFlowNode,
+  BackendFlowTrans,
+} from './types';
 
 const NODE_TYPE_BY_FRONTEND: Record<FlowNodeType, string> = {
   start: 'A',
@@ -78,20 +18,6 @@ const NODE_TYPE_BY_FRONTEND: Record<FlowNodeType, string> = {
   parallel: 'R',
   instance: 'R',
   converge: 'R',
-  youli: 'R',
-};
-
-const ROUTER_TYPE_BY_FRONTEND: Record<FlowNodeType, string | undefined> = {
-  start: undefined,
-  commonly: undefined,
-  auto: undefined,
-  child: undefined,
-  synchro: undefined,
-  end: undefined,
-  branch: 'D',
-  parallel: 'H',
-  instance: 'G',
-  converge: 'E',
   youli: 'R',
 };
 
@@ -125,7 +51,10 @@ function buildBackendNode(node: FlowDocumentNode): BackendFlowNode {
 
   const backendNode: BackendFlowNode = {
     nodeId: node.id,
-    nodeName: typeof props.nodeName === 'string' && props.nodeName.trim() ? props.nodeName.trim() : def.label,
+    nodeName:
+      typeof props.nodeName === 'string' && props.nodeName.trim()
+        ? props.nodeName.trim()
+        : def.label,
     nodeCode: typeof props.nodeCode === 'string' ? props.nodeCode : node.id,
     nodeType: NODE_TYPE_BY_FRONTEND[node.type],
     iconPos: { x: node.x, y: node.y },
@@ -258,11 +187,21 @@ function buildFrontendEdge(backendTrans: BackendFlowTrans): FlowDocumentEdge {
 }
 
 function isBackendFlowNode(value: unknown): value is BackendFlowNode {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value) && 'nodeId' in (value as object);
+  return (
+    Boolean(value) &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    'nodeId' in (value as object)
+  );
 }
 
 function isBackendFlowTrans(value: unknown): value is BackendFlowTrans {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value) && 'transId' in (value as object);
+  return (
+    Boolean(value) &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    'transId' in (value as object)
+  );
 }
 
 export function backendFormatToFlowDocument(
@@ -277,17 +216,12 @@ export function backendFormatToFlowDocument(
   const rawNodes = Array.isArray(data.nodeList) ? data.nodeList : [];
   const rawTransList = Array.isArray(data.transList) ? data.transList : [];
 
-  const nodes = rawNodes
-    .filter(isBackendFlowNode)
-    .map(buildFrontendNode);
+  const nodes = rawNodes.filter(isBackendFlowNode).map(buildFrontendNode);
 
-  const edges = rawTransList
-    .filter(isBackendFlowTrans)
-    .map(buildFrontendEdge);
+  const edges = rawTransList.filter(isBackendFlowTrans).map(buildFrontendEdge);
 
-  const flowName = typeof data.flowName === 'string' && data.flowName.trim()
-    ? data.flowName.trim()
-    : fallbackName;
+  const flowName =
+    typeof data.flowName === 'string' && data.flowName.trim() ? data.flowName.trim() : fallbackName;
 
   const doc: FlowDocumentSchema = {
     id: typeof data.flowCode === 'string' ? data.flowCode : fallbackId,
@@ -323,8 +257,20 @@ function createFallbackDocument(id: string, name: string): FlowDocumentSchema {
     type: 'workflow-flow',
     attrs: { flowName: name, expireOpt: 'O', flowDesc: '' },
     nodes: [
-      { id: 'start-1', type: 'start' as FlowNodeType, x: 120, y: 120, properties: { nodeName: '开始', nodeType: 'A', label: '开始' } },
-      { id: 'end-1', type: 'end' as FlowNodeType, x: 120, y: 420, properties: { nodeName: '结束', nodeType: 'F', label: '结束' } },
+      {
+        id: 'start-1',
+        type: 'start' as FlowNodeType,
+        x: 120,
+        y: 120,
+        properties: { nodeName: '开始', nodeType: 'A', label: '开始' },
+      },
+      {
+        id: 'end-1',
+        type: 'end' as FlowNodeType,
+        x: 120,
+        y: 420,
+        properties: { nodeName: '结束', nodeType: 'F', label: '结束' },
+      },
     ],
     edges: [],
     variables: [],

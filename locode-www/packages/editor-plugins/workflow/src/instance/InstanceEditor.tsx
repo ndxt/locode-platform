@@ -1,11 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type {
-  CanvasRendererDocumentContext,
-  CanvasRendererHostRuntime,
-  CanvasRendererRenderContext,
-  PluginContext,
-} from '@shenbi/editor-plugin-api';
-import type { CanvasToolMode } from '@shenbi/editor-ui';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   clearFlowInspectorState,
   publishFlowDocument,
@@ -13,7 +6,6 @@ import {
   setFlowInspectorState,
   useFlowFocusRequest,
   useFlowProgressRequest,
-  type FlowSelection,
 } from '../flow-store';
 import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
 import {
@@ -25,27 +17,12 @@ import type {
   FlowCanvasEdge,
   FlowCanvasNode,
   FlowDocumentSchema,
-  FlowEditorMode,
   FlowInstanceNodeRecord,
+  FlowSelection,
 } from '../types';
 import { InstanceCanvas } from './InstanceCanvas';
 import '../styles/flow.css';
-
-export interface InstanceEditorProps {
-  documentSchema?: FlowDocumentSchema | undefined;
-  fileId?: string | undefined;
-  fileName?: string | undefined;
-  pluginContext?: PluginContext | undefined;
-  renderContext?: CanvasRendererRenderContext | undefined;
-  readOnly?: boolean | undefined;
-  flowCode?: string | undefined;
-  flowInstId?: string | undefined;
-  mode?: FlowEditorMode | undefined;
-  activeCanvasTool?: CanvasToolMode | undefined;
-  setActiveCanvasTool?: ((mode: CanvasToolMode) => void) | undefined;
-  onCanvasRuntimeReady?: ((runtime: CanvasRendererHostRuntime | null) => void) | undefined;
-  documentContext?: CanvasRendererDocumentContext | undefined;
-}
+import type { InstanceEditorProps } from '../types';
 
 export function InstanceEditor({
   documentSchema,

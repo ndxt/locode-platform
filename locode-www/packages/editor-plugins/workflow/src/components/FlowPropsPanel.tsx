@@ -1,12 +1,12 @@
-import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { CircleAlert, FileSliders } from 'lucide-react';
 import { useFlowInspectorState, usePublishedFlowDocument } from '../flow-store';
 import { FlowConfigPanel } from '../flow/FlowConfigPanel';
-import { validateFlowDocumentAttrs, type FlowValidationIssue } from '../flow-validation';
+import { validateFlowDocumentAttrs } from '../flow-validation';
 import { FlowBusinessOptionsProvider } from './FlowBusinessField';
 import { FlowDeadlineField } from './FlowDeadlineField';
 import { Field } from './FlowFields';
 import { FlowRoleOptionsProvider } from './FlowRoleField';
+import type { FlowPropsPanelProps, FlowValidationIssue } from '../types';
 
 const noopAttrsChange = () => undefined;
 const noopNodePropertiesChange = () => undefined;
@@ -26,12 +26,6 @@ function InspectorIssueList({ issues }: { issues: FlowValidationIssue[] }) {
       ))}
     </div>
   );
-}
-
-export interface FlowPropsPanelProps {
-  pluginContext?: PluginContext | undefined;
-  currentFlowId?: string | undefined;
-  currentFlowDocumentId?: string | undefined;
 }
 
 export function FlowPropsPanel({
