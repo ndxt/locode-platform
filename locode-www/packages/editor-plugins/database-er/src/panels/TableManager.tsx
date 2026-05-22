@@ -745,8 +745,8 @@ export function TableManager({
           columns={structureGridColumns}
           rows={structureRows}
           rowKeyGetter={(row) => `${row.name}-${row.displayStatus}`}
-          rowHeight={34}
-          headerRowHeight={32}
+          rowHeight={28}
+          headerRowHeight={28}
           onCellClick={handleEditableCellClick}
           onRowsChange={handleStructureRowsChange}
           enableVirtualization={structureRows.length > 100}
@@ -786,8 +786,8 @@ export function TableManager({
         columns={dataGridColumns}
         rows={rows}
         rowKeyGetter={rowKey}
-        rowHeight={30}
-        headerRowHeight={30}
+        rowHeight={26}
+        headerRowHeight={28}
         enableVirtualization={shouldVirtualizeDataGrid()}
         defaultColumnOptions={{ resizable: true }}
         onCellClick={(args, event) => {

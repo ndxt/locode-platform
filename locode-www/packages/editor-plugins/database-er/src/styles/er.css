@@ -1807,7 +1807,7 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 .er-table-drawer__rdg [role='gridcell'],
 .er-table-drawer__rdg [role='columnheader'] {
   letter-spacing: 0;
-  padding-inline: 6px;
+  padding-inline: 5px;
 }
 
 .er-table-drawer__rdg .rdg-cell {
@@ -1834,8 +1834,8 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 }
 
 .er-table-drawer__column-layout-button {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1919,8 +1919,8 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 }
 
 .er-table-drawer__rdg-checkbox-cell input {
-  width: 15px;
-  height: 15px;
+  width: 13px;
+  height: 13px;
   margin: 0;
   accent-color: var(--color-primary);
   cursor: pointer;
