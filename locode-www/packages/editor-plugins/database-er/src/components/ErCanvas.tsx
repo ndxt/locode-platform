@@ -161,15 +161,6 @@ function findPhysicalProjectionPosition(nodes: readonly InteractiveTableNode[], 
   )?.position;
 }
 
-function findMetadataSnapshotTableName(
-  compareResult: DatabaseCompareResult,
-  tableName: string,
-): string | undefined {
-  return compareResult.metadataSnapshot.tables.find((table) =>
-    isSameTableName(table.tableName, tableName),
-  )?.tableName;
-}
-
 function scopeCompareResult(
   compareResult: DatabaseCompareResult,
   tableName?: string,
@@ -972,53 +963,24 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
 
       setSyncingTableName(tableName);
       try {
-        await commandAccess.execute('locode.database.syncTables', {
-          fileId,
-          tableNames: [tableName],
-        });
-        const refreshedResult = await runDiff(tableName, { forceRemoteScan: true });
-        if (refreshedResult) {
-          const metadataTableName = findMetadataSnapshotTableName(refreshedResult, tableName);
-          if (physicalProjectionPosition && metadataTableName) {
-            const nextResult = syncCompareResultProjectionPositions(refreshedResult, [
-              {
-                id: getRemoteProjectionNodeId(metadataTableName),
-                type: 'table',
-                position: { ...physicalProjectionPosition },
-                data: {
-                  tableName: metadataTableName,
-                  columns: [],
-                  schemaStatus: 'synced',
-                  displayStatus: 'synced',
-                  compareKind: 'synced',
-                  statusOrigin: 'both',
-                  isRemoteProjection: true,
-                  projectionSource: 'metadata',
-                },
-              } as InteractiveTableNode,
-            ]);
-            if (nextResult !== refreshedResult) {
-              setCompareResult(fileId, nextResult);
-              try {
-                await commandAccess.execute('locode.database.persistProjectionPositions', {
-                  fileId,
-                  positions: [
-                    {
-                      tableName: metadataTableName,
-                      source: 'metadata',
-                      position: { ...physicalProjectionPosition },
-                    },
-                  ],
-                });
-              } catch (error) {
-                feedbackAccess?.notifications?.warning?.(
-                  error instanceof Error && error.message
-                    ? `表位置保存失败：${error.message}`
-                    : '表位置保存失败',
-                );
-              }
-            }
-          }
+        const schemaBundle = (await commandAccess.execute(
+          'locode.database.syncSingleTableMetadata',
+          {
+            fileId,
+            tableName,
+            ...(physicalProjectionPosition ? { position: physicalProjectionPosition } : {}),
+          },
+        )) as DatabaseSchemaBundle | undefined;
+        if (schemaBundle) {
+          const refreshedResult = compareDatabaseSchemas(document, schemaBundle.metadata, {
+            draftSnapshot: schemaBundle.draft,
+            physicalDrift: schemaBundle.physicalDrift,
+            scannedAt: schemaBundle.scannedAt,
+            debugDifferences: true,
+            debugSource: 'syncSingleTableMetadata',
+          });
+          setCompareResult(fileId, refreshedResult);
+          setFocusedCompareTable(fileId, tableName);
           feedbackAccess?.notifications?.success?.(`已同步表「${tableName}」到元数据。`);
         } else {
           feedbackAccess?.notifications?.warning?.(
@@ -1035,12 +997,13 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     },
     [
       commandAccess,
+      document,
       feedbackAccess,
       fileId,
       hasFileId,
       isLocodeResourceFile,
-      runDiff,
       setCompareResult,
+      setFocusedCompareTable,
     ],
   );
 

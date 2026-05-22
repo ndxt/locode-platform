@@ -1090,6 +1090,16 @@ export interface SyncLocodeDatabaseMetadataInput {
   tableNames: string[];
 }
 
+export interface ReadLocodeDatabaseSingleTableSchemaInput {
+  tableName: string;
+}
+
+export interface LocodeDatabaseSingleTableSchemaResult {
+  physical?: PhysicalTableSnapshot;
+  metadata?: MetadataTableSnapshot;
+  draft?: DraftTableSnapshot;
+}
+
 export interface PublishLocodeDatabaseTableInput {
   tableId: string;
   databaseId?: string;
@@ -1134,6 +1144,10 @@ export interface LocodeDatabaseResourceApi {
   calculateExpression: (input: LocodeExpressionCalculateInput) => Promise<string | undefined>;
   syncTables: (input: SyncLocodeDatabaseMetadataInput) => Promise<void>;
   publishTable: (input: PublishLocodeDatabaseTableInput) => Promise<void>;
+  readSingleTableSchema: (
+    resource: DatabaseResourceSummary,
+    input: ReadLocodeDatabaseSingleTableSchemaInput,
+  ) => Promise<LocodeDatabaseSingleTableSchemaResult>;
   readPhysicalSchema: (
     resource: DatabaseResourceSummary,
     options?: {
@@ -1314,6 +1328,10 @@ function createDraftTableDesignContent(
   };
 }
 
+function isSyntheticDraftTableSnapshot(table: DraftTableSnapshot): boolean {
+  return table.id.trim().toUpperCase().startsWith('TABLE:');
+}
+
 function collectUnifiedTableDesignNames(bundle: DatabaseSchemaBundle): string[] {
   const seen = new Set<string>();
   const orderedNames: string[] = [];
@@ -1407,7 +1425,9 @@ function createUnifiedTableDesignTables(
     const normalizedName = normalizeTableDesignName(tableName);
     const physicalTable = physicalByName.get(normalizedName);
     const metadataTable = metadataByName.get(normalizedName);
-    const draftTable = draftByName.get(normalizedName);
+    const rawDraftTable = draftByName.get(normalizedName);
+    const draftTable =
+      rawDraftTable && !isSyntheticDraftTableSnapshot(rawDraftTable) ? rawDraftTable : undefined;
     const canonicalTable = metadataTable ?? physicalTable ?? draftTable;
     const tableLabelName =
       metadataTable?.tableLabelName ?? physicalTable?.tableLabelName ?? draftTable?.tableLabelName;
@@ -1671,6 +1691,12 @@ function withFallbackTableName(value: unknown, tableName: string): unknown {
   };
 }
 
+function isSyntheticUnifiedDraftContent(
+  draft: LocodeDatabaseModuleDraftTableContent | undefined,
+): boolean {
+  return Boolean(draft && draft.id.trim().toUpperCase().startsWith('TABLE:'));
+}
+
 function parseUnifiedTableDesignContent(
   value: unknown,
 ): LocodeDatabaseModuleUnifiedTableContent | undefined {
@@ -1690,7 +1716,10 @@ function parseUnifiedTableDesignContent(
   const metadata = parseMetadataTableDesignContent(
     withFallbackTableName(value.sources.metadata, tableName),
   );
-  const draft = parseDraftTableDesignContent(withFallbackTableName(value.sources.draft, tableName));
+  const parsedDraft = parseDraftTableDesignContent(
+    withFallbackTableName(value.sources.draft, tableName),
+  );
+  const draft = isSyntheticUnifiedDraftContent(parsedDraft) ? undefined : parsedDraft;
   if (!physical && !metadata && !draft) {
     return undefined;
   }
@@ -2694,6 +2723,124 @@ export async function publishLocodeDatabaseTable(
   clearMetadataTableListCache(input.databaseId);
 }
 
+function findTableOptionByName<T extends { tableName: string }>(
+  tables: T[],
+  tableName: string,
+): T | undefined {
+  const normalizedName = normalizeTableDesignName(tableName);
+  return tables.find((table) => normalizeTableDesignName(table.tableName) === normalizedName);
+}
+
+export async function readLocodeDatabasePhysicalTableSchema(
+  client: LocodeApiClient,
+  resource: DatabaseResourceSummary,
+  input: ReadLocodeDatabaseSingleTableSchemaInput,
+): Promise<PhysicalTableSnapshot | undefined> {
+  const tableName = input.tableName.trim();
+  if (!resource.serviceId || !tableName) {
+    return undefined;
+  }
+
+  const fallback: PhysicalTableSnapshot = {
+    id: `${resource.serviceId}:${tableName}`,
+    tableName,
+    position: buildPhysicalTablePosition(0),
+    columns: [],
+  };
+  const detailPayload = await client.request<unknown>(
+    `/res/meta/database/${resource.serviceId}/${encodeURIComponent(tableName)}`,
+  );
+  return normalizeDetailedPhysicalTable(detailPayload, 0, fallback) ?? undefined;
+}
+
+export async function readLocodeDatabaseMetadataTableSnapshot(
+  client: LocodeApiClient,
+  resource: DatabaseResourceSummary,
+  input: ReadLocodeDatabaseSingleTableSchemaInput,
+): Promise<MetadataTableSnapshot | undefined> {
+  const tableName = input.tableName.trim();
+  if (!resource.serviceId || !tableName) {
+    return undefined;
+  }
+
+  const listPayload = await client.request<unknown>(`/res/meta/tables/${resource.serviceId}`, {
+    query: {
+      tableName,
+      pageNo: 1,
+      pageSize: 10,
+    },
+  });
+  const table = findTableOptionByName(
+    extractList<unknown>(listPayload)
+      .map((item) => normalizeMetadataTableListItem(item))
+      .filter((item): item is LocodeDatabaseMetadataTableOption => Boolean(item)),
+    tableName,
+  );
+  if (!table) {
+    return undefined;
+  }
+
+  const [detailPayload, columnsPayload] = await Promise.all([
+    client.request<unknown>(`/res/meta/table/${table.tableId}`),
+    client.request<unknown>(`/res/meta/columns/${table.tableId}`, {
+      query: {
+        tableId: table.tableId,
+        pageNo: 1,
+        pageSize: 500,
+      },
+    }),
+  ]);
+  return normalizeMetadataTableDetail(detailPayload, columnsPayload, 0, table) ?? undefined;
+}
+
+export async function readLocodeDatabaseDraftTableSchema(
+  client: LocodeApiClient,
+  resource: DatabaseResourceSummary,
+  input: ReadLocodeDatabaseSingleTableSchemaInput,
+): Promise<DraftTableSnapshot | undefined> {
+  const tableName = input.tableName.trim();
+  if (!resource.serviceId || !tableName) {
+    return undefined;
+  }
+
+  const listPayload = await client.request<unknown>(`/res/table/list/${resource.serviceId}`, {
+    query: {
+      tableName,
+      pageNo: 1,
+      pageSize: 10,
+    },
+  });
+  const table = findTableOptionByName(
+    extractList<unknown>(listPayload)
+      .map((item) => normalizeTableStructListItem(item))
+      .filter((item): item is TableStructListItem => Boolean(item)),
+    tableName,
+  );
+  if (!table) {
+    return undefined;
+  }
+
+  const detailPayload = await client.request<unknown>(`/res/table/${table.tableId}`);
+  return normalizeTableStructDetail(detailPayload, 0, table) ?? undefined;
+}
+
+export async function readLocodeDatabaseSingleTableSchema(
+  client: LocodeApiClient,
+  resource: DatabaseResourceSummary,
+  input: ReadLocodeDatabaseSingleTableSchemaInput,
+): Promise<LocodeDatabaseSingleTableSchemaResult> {
+  const [physical, metadata, draft] = await Promise.all([
+    readLocodeDatabasePhysicalTableSchema(client, resource, input),
+    readLocodeDatabaseMetadataTableSnapshot(client, resource, input),
+    readLocodeDatabaseDraftTableSchema(client, resource, input),
+  ]);
+  return {
+    ...(physical ? { physical } : {}),
+    ...(metadata ? { metadata } : {}),
+    ...(draft ? { draft } : {}),
+  };
+}
+
 export async function readLocodeDatabasePhysicalSchema(
   client: LocodeApiClient,
   resource: DatabaseResourceSummary,
@@ -3101,6 +3248,8 @@ export function createLocodeDatabaseResourceApi(
     calculateExpression: (input) => calculateLocodeExpression(client, input),
     syncTables: (input) => syncLocodeDatabaseMetadataTables(client, input),
     publishTable: (input) => publishLocodeDatabaseTable(client, input),
+    readSingleTableSchema: (resource, input) =>
+      readLocodeDatabaseSingleTableSchema(client, resource, input),
     readPhysicalSchema: (resource, options) =>
       readLocodeDatabasePhysicalSchema(client, resource, options),
     scanSchemaBundle: (resource, options) =>

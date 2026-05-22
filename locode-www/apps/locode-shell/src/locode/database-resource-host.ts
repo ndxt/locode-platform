@@ -23,6 +23,7 @@ import {
   type DatabaseTableDataReadResult,
   type DatabaseTablePublishInput,
   type DatabaseMetadataSyncInput,
+  type DatabaseSingleTableMetadataSyncInput,
   type DatabaseSchemaBundle,
   type DatabaseSchemaBundleReadInput,
   type DatabaseSchemaProjectionPositionPersistInput,
@@ -40,10 +41,13 @@ import {
   type DatabaseResourceSummary,
   type DatabaseResourceUnbindInput,
   type DatabaseResourceUpdateInput,
+  type DraftTableSnapshot,
   type MetadataDatabaseSnapshot,
+  type MetadataTableSnapshot,
   type PhysicalDatabaseSnapshot,
   type PhysicalDriftResult,
   type DraftDatabaseSnapshot,
+  type PhysicalTableSnapshot,
 } from '@shenbi/editor-plugin-database-er';
 import {
   bindExistingLocodeDatabaseResourceWorkflow,
@@ -352,33 +356,6 @@ function buildDraftBinding(
   };
 }
 
-function createDraftSnapshotFromDocument(
-  document: DatabaseERDocument,
-): DatabaseSchemaBundle['draft'] {
-  return {
-    id: document.id,
-    name: document.name,
-    ...(document.databaseType ? { databaseType: document.databaseType } : {}),
-    tables: document.nodes.map((node) => ({
-      id: node.id,
-      tableName: node.data.tableName,
-      ...(node.data.groupId ? { groupId: node.data.groupId } : {}),
-      position: { ...node.position },
-      columns: node.data.columns.map((column) => ({
-        name: column.name,
-        type: column.type,
-        ...(column.isPrimaryKey ? { isPrimaryKey: true } : {}),
-        ...(column.isForeignKey ? { isForeignKey: true } : {}),
-        ...(column.comment ? { comment: column.comment } : {}),
-        ...(column.fieldLabelName ? { fieldLabelName: column.fieldLabelName } : {}),
-        ...(column.notNull ? { notNull: true } : {}),
-        ...(column.autoIncrement ? { autoIncrement: true } : {}),
-        ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
-      })),
-    })),
-  };
-}
-
 function cloneValidPhysicalSnapshot(value: unknown): PhysicalDatabaseSnapshot | undefined {
   if (!isRecord(value) || !Array.isArray(value.tables)) {
     return undefined;
@@ -514,7 +491,13 @@ function buildSchemaBundleFromSidecarSnapshots(
 
   return createDatabaseSchemaBundle({
     ...(options?.scannedAt ? { scannedAt: options.scannedAt } : {}),
-    draft: options?.draft ?? createDraftSnapshotFromDocument(document),
+    draft:
+      options?.draft ??
+      createEmptyDraftDatabaseSnapshot({
+        id: resource.serviceId,
+        name: resource.serviceName,
+        ...(databaseType ? { databaseType } : {}),
+      }),
     metadata,
     physical,
     physicalDrift: computePhysicalDrift(metadata, physical),
@@ -716,7 +699,7 @@ function applyDocumentLayoutToSchemaBundle(
               };
             }),
           })
-        : createDraftSnapshotFromDocument(document),
+        : cloneDraftDatabaseSnapshot(bundle.draft),
     metadata,
     physical,
     physicalDrift: computePhysicalDrift(metadata, physical),
@@ -850,9 +833,13 @@ async function writeSchemaBundlePersistence(
   api: LocodeDatabaseResourceApi,
   resource: DatabaseResourceSummary,
   schemaBundle: DatabaseSchemaBundle,
+  options?: {
+    document?: DatabaseERDocument;
+  },
 ): Promise<DatabaseSchemaBundle> {
   const applicationId = requireApplicationId(context);
-  const { document } = await ensureLocodeDatabaseResourceDraft(context, resource);
+  const { document: storedDocument } = await ensureLocodeDatabaseResourceDraft(context, resource);
+  const document = options?.document ?? storedDocument;
   await api.writeResourceTableDesign?.({
     applicationId,
     resource,
@@ -975,6 +962,215 @@ function readCachedSchemaBundle(
   const cachedBundle =
     authoritativeSchemaSuccessReads.get(serviceId) ?? shallowSchemaSuccessReads.get(serviceId);
   return cachedBundle ? cloneDatabaseSchemaBundle(cachedBundle) : undefined;
+}
+
+function cloneProjectionPosition(position: { x: number; y: number }): { x: number; y: number } {
+  return {
+    x: position.x,
+    y: position.y,
+  };
+}
+
+function findSnapshotTableByName<T extends { tableName: string }>(
+  tables: T[],
+  tableName: string,
+): T | undefined {
+  const normalizedName = normalizeTableLookupName(tableName);
+  return tables.find((table) => normalizeTableLookupName(table.tableName) === normalizedName);
+}
+
+function replaceSnapshotTable<T extends { tableName: string }>(
+  tables: T[],
+  tableName: string,
+  table: T | undefined,
+  cloneTable: (table: T, existing?: T) => T,
+): T[] {
+  const targetNames = new Set([normalizeTableLookupName(tableName)]);
+  if (table) {
+    targetNames.add(normalizeTableLookupName(table.tableName));
+  }
+
+  let inserted = false;
+  const nextTables: T[] = [];
+  for (const currentTable of tables) {
+    if (!targetNames.has(normalizeTableLookupName(currentTable.tableName))) {
+      nextTables.push(currentTable);
+      continue;
+    }
+    if (table && !inserted) {
+      nextTables.push(cloneTable(table, currentTable));
+      inserted = true;
+    }
+  }
+
+  if (table && !inserted) {
+    nextTables.push(cloneTable(table));
+  }
+
+  return nextTables;
+}
+
+function clonePhysicalTableForMerge(
+  table: PhysicalTableSnapshot,
+  existing: PhysicalTableSnapshot | undefined,
+  preferredPosition?: { x: number; y: number },
+): PhysicalTableSnapshot {
+  return {
+    ...table,
+    position: cloneProjectionPosition(preferredPosition ?? existing?.position ?? table.position),
+    columns: table.columns.map((column) => ({ ...column })),
+  };
+}
+
+function cloneMetadataTableForMerge(
+  table: MetadataTableSnapshot,
+  existing: MetadataTableSnapshot | undefined,
+  options?: {
+    preferredPosition?: { x: number; y: number };
+    fallbackPosition?: { x: number; y: number };
+    fallbackGroupId?: string;
+  },
+): MetadataTableSnapshot {
+  const groupId = existing?.groupId ?? table.groupId ?? options?.fallbackGroupId;
+  const nextTable: MetadataTableSnapshot = {
+    ...table,
+    position: cloneProjectionPosition(
+      options?.preferredPosition ??
+        existing?.position ??
+        options?.fallbackPosition ??
+        table.position,
+    ),
+    columns: table.columns.map((column) => ({ ...column })),
+  };
+  return groupId ? { ...nextTable, groupId } : nextTable;
+}
+
+function cloneDraftTableForMerge(
+  table: DraftTableSnapshot,
+  existing: DraftTableSnapshot | undefined,
+  options?: {
+    fallbackPosition?: { x: number; y: number };
+    fallbackGroupId?: string;
+  },
+): DraftTableSnapshot {
+  const groupId = existing?.groupId ?? table.groupId ?? options?.fallbackGroupId;
+  const nextTable: DraftTableSnapshot = {
+    ...table,
+    position: cloneProjectionPosition(
+      existing?.position ?? options?.fallbackPosition ?? table.position,
+    ),
+    columns: table.columns.map((column) => ({ ...column })),
+  };
+  return groupId ? { ...nextTable, groupId } : nextTable;
+}
+
+function applySingleTableSchemaToBundle(
+  resource: DatabaseResourceSummary,
+  schemaBundle: DatabaseSchemaBundle,
+  tableName: string,
+  tableSchema: {
+    physical?: PhysicalTableSnapshot;
+    metadata?: MetadataTableSnapshot;
+    draft?: DraftTableSnapshot;
+  },
+  preferredPosition?: { x: number; y: number },
+): DatabaseSchemaBundle {
+  const bundle = cloneDatabaseSchemaBundle(schemaBundle);
+  const existingPhysicalTable = findSnapshotTableByName(bundle.physical.tables, tableName);
+  const existingMetadataTable = findSnapshotTableByName(bundle.metadata.tables, tableName);
+  const existingDraftTable = findSnapshotTableByName(bundle.draft.tables, tableName);
+  const fallbackPosition =
+    preferredPosition ??
+    existingMetadataTable?.position ??
+    existingPhysicalTable?.position ??
+    existingDraftTable?.position;
+  const fallbackGroupId = existingMetadataTable?.groupId ?? existingDraftTable?.groupId;
+
+  const physical: PhysicalDatabaseSnapshot = {
+    ...bundle.physical,
+    id: bundle.physical.id || resource.serviceId,
+    name: bundle.physical.name || resource.serviceName,
+    tables: replaceSnapshotTable(
+      bundle.physical.tables,
+      tableName,
+      tableSchema.physical,
+      (table, existing) => clonePhysicalTableForMerge(table, existing, existing?.position),
+    ),
+  };
+
+  const metadata: MetadataDatabaseSnapshot = {
+    ...bundle.metadata,
+    id: bundle.metadata.id || resource.serviceId,
+    name: bundle.metadata.name || resource.serviceName,
+    tables: replaceSnapshotTable(
+      bundle.metadata.tables,
+      tableName,
+      tableSchema.metadata,
+      (table, existing) =>
+        cloneMetadataTableForMerge(table, existing, {
+          ...(preferredPosition ? { preferredPosition } : {}),
+          ...(fallbackPosition ? { fallbackPosition } : {}),
+          ...(fallbackGroupId ? { fallbackGroupId } : {}),
+        }),
+    ),
+  };
+
+  const draft: DraftDatabaseSnapshot = {
+    ...bundle.draft,
+    id: bundle.draft.id || resource.serviceId,
+    name: bundle.draft.name || resource.serviceName,
+    tables: replaceSnapshotTable(
+      bundle.draft.tables,
+      tableName,
+      tableSchema.draft,
+      (table, existing) => {
+        const metadataTable = findSnapshotTableByName(metadata.tables, table.tableName);
+        return cloneDraftTableForMerge(table, existing, {
+          ...(metadataTable?.position
+            ? { fallbackPosition: metadataTable.position }
+            : fallbackPosition
+              ? { fallbackPosition }
+              : {}),
+          ...(fallbackGroupId ? { fallbackGroupId } : {}),
+        });
+      },
+    ),
+  };
+
+  return createDatabaseSchemaBundle({
+    scannedAt: new Date().toISOString(),
+    draft,
+    metadata,
+    physical,
+    physicalDrift: computePhysicalDrift(metadata, physical),
+  });
+}
+
+function applySingleTablePositionToDocument(
+  document: DatabaseERDocument,
+  tableName: string,
+  position: { x: number; y: number } | undefined,
+): DatabaseERDocument {
+  if (!position) {
+    return document;
+  }
+
+  let hasChanges = false;
+  const nodes = document.nodes.map((node) => {
+    if (
+      !isSamePosition(node.position, position) &&
+      normalizeTableLookupName(node.data.tableName) === normalizeTableLookupName(tableName)
+    ) {
+      hasChanges = true;
+      return {
+        ...node,
+        position: cloneProjectionPosition(position),
+      };
+    }
+    return node;
+  });
+
+  return hasChanges ? { ...document, nodes } : document;
 }
 
 async function ensureLocodeDatabaseResourceDraft(
@@ -1805,6 +2001,63 @@ export async function readLocodeDatabaseTableData(
     tableId,
     ...(typeof input.pageNo === 'number' ? { pageNo: input.pageNo } : {}),
     ...(typeof input.pageSize === 'number' ? { pageSize: input.pageSize } : {}),
+  });
+}
+
+export async function syncLocodeDatabaseSingleTableMetadata(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseSingleTableMetadataSyncInput,
+): Promise<DatabaseSchemaBundle | undefined> {
+  const tableName = input.tableName.trim();
+  if (!tableName) {
+    throw new Error('缺少需要同步的表名');
+  }
+
+  const resource = await resolveResourceForDraft(context, api, input);
+  if (!resource?.serviceId) {
+    return undefined;
+  }
+
+  const draft = await ensureLocodeDatabaseResourceDraft(context, resource);
+  const baseSchemaBundle =
+    readCachedSchemaBundle(resource) ??
+    (await readSchemaBundleFromModuleTableDesign(context, api, resource, draft))?.schemaBundle ??
+    (await readSchemaBundleFromSidecars(context, resource, draft.document)) ??
+    buildSchemaBundleFromSidecarSnapshots(resource, draft.document);
+
+  bumpSchemaVersion(resource.serviceId);
+  useBackgroundTaskStore.getState().removeTask(getDatabaseDiffTaskId(resource.serviceId));
+
+  await api.syncTables({
+    databaseId: resource.serviceId,
+    tableNames: [tableName],
+  });
+  clearMetadataTableOptionCache({
+    ...(context.applicationId ? { applicationId: context.applicationId } : {}),
+    resourceId: resource.serviceId,
+  });
+
+  const tableSchema = await api.readSingleTableSchema(resource, { tableName });
+  const document = applySingleTablePositionToDocument(draft.document, tableName, input.position);
+  if (document !== draft.document) {
+    await requireFilesystem(context).writeFile(
+      draft.fileId,
+      document as unknown as Record<string, unknown>,
+    );
+  }
+
+  const mergedSchemaBundle = applySingleTableSchemaToBundle(
+    resource,
+    baseSchemaBundle,
+    tableName,
+    tableSchema,
+    input.position,
+  );
+  const layoutSchemaBundle = applyDocumentLayoutToSchemaBundle(mergedSchemaBundle, document);
+
+  return await writeSchemaBundlePersistence(context, api, resource, layoutSchemaBundle, {
+    document,
   });
 }
 

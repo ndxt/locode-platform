@@ -16,9 +16,13 @@ import {
   readLocodeDatabaseTableData,
   calculateLocodeExpression,
   readLocodeDatabaseDraftSchema,
+  readLocodeDatabaseDraftTableSchema,
   readLocodeDatabaseMetadataSchema,
+  readLocodeDatabaseMetadataTableSnapshot,
   readLocodeDatabasePhysicalSchema,
+  readLocodeDatabasePhysicalTableSchema,
   readLocodeDatabaseResourceTableDesign,
+  readLocodeDatabaseSingleTableSchema,
   scanLocodeDatabaseSchemaBundle,
   publishLocodeDatabaseTable,
   syncLocodeDatabaseResourceModules,
@@ -264,6 +268,231 @@ describe('database resources adapters', () => {
         tableId: 'table-publish-1',
       },
     });
+  });
+
+  it('reads a single physical table through the table detail endpoint only', async () => {
+    const client = {
+      request: vi.fn(async () => ({
+        tableName: 'users',
+        tableLabelName: '用户表',
+        columns: [
+          {
+            columnName: 'user_code',
+            fieldType: 'VARCHAR',
+            columnType: 'VARCHAR',
+            maxLength: 32,
+            primaryKey: true,
+            mandatory: true,
+          },
+        ],
+      })),
+    } as unknown as LocodeApiClient;
+
+    await expect(
+      readLocodeDatabasePhysicalTableSchema(
+        client,
+        { serviceId: 'svc-single-1', serviceName: '单表库', dbtype: 'mysql' },
+        { tableName: 'users' },
+      ),
+    ).resolves.toEqual({
+      id: 'svc-single-1:users',
+      tableName: 'users',
+      tableLabelName: '用户表',
+      position: { x: 80, y: 80 },
+      columns: [
+        expect.objectContaining({
+          name: 'user_code',
+          type: 'VARCHAR(32)',
+          columnType: 'VARCHAR',
+          isPrimaryKey: true,
+          notNull: true,
+        }),
+      ],
+    });
+    expect(client.request).toHaveBeenCalledTimes(1);
+    expect(client.request).toHaveBeenCalledWith('/res/meta/database/svc-single-1/users');
+  });
+
+  it('reads a single metadata table through filtered list and current table endpoints', async () => {
+    const client = {
+      request: vi.fn(async (url: string) => {
+        if (url === '/res/meta/tables/svc-single-2') {
+          return {
+            objList: [
+              { tableId: 'meta-orders', tableName: 'orders' },
+              { tableId: 'meta-users', tableName: 'users', tableLabelName: '用户表' },
+            ],
+          };
+        }
+        if (url === '/res/meta/table/meta-users') {
+          return {
+            tableId: 'meta-users',
+            tableName: 'users',
+            tableLabelName: '用户表',
+            x: 300,
+            y: 400,
+          };
+        }
+        if (url === '/res/meta/columns/meta-users') {
+          return {
+            objList: [
+              {
+                columnName: 'user_code',
+                columnType: 'VARCHAR',
+                columnLength: 32,
+                primaryKey: true,
+              },
+            ],
+          };
+        }
+        throw new Error(`unexpected request: ${url}`);
+      }),
+    } as unknown as LocodeApiClient;
+
+    await expect(
+      readLocodeDatabaseMetadataTableSnapshot(
+        client,
+        { serviceId: 'svc-single-2', serviceName: '单表库', dbtype: 'mysql' },
+        { tableName: 'users' },
+      ),
+    ).resolves.toEqual({
+      id: 'meta-users',
+      tableName: 'users',
+      tableLabelName: '用户表',
+      position: { x: 300, y: 400 },
+      columns: [
+        expect.objectContaining({
+          name: 'user_code',
+          type: 'VARCHAR',
+          isPrimaryKey: true,
+        }),
+      ],
+    });
+    expect(client.request).toHaveBeenCalledTimes(3);
+    expect(client.request).toHaveBeenNthCalledWith(1, '/res/meta/tables/svc-single-2', {
+      query: { tableName: 'users', pageNo: 1, pageSize: 10 },
+    });
+    expect(client.request).toHaveBeenNthCalledWith(2, '/res/meta/table/meta-users');
+    expect(client.request).toHaveBeenNthCalledWith(3, '/res/meta/columns/meta-users', {
+      query: { tableId: 'meta-users', pageNo: 1, pageSize: 500 },
+    });
+  });
+
+  it('reads a single draft table through filtered list and current table detail', async () => {
+    const client = {
+      request: vi.fn(async (url: string) => {
+        if (url === '/res/table/list/svc-single-3') {
+          return {
+            objList: [
+              {
+                tableId: 'draft-users',
+                tableName: 'users',
+                tableLabelName: '用户表',
+                publishStatus: 'W',
+              },
+            ],
+          };
+        }
+        if (url === '/res/table/draft-users') {
+          return {
+            tableId: 'draft-users',
+            tableName: 'users',
+            tableLabelName: '用户表',
+            publishStatus: 'W',
+            metadataJson: {
+              columns: [
+                {
+                  columnName: 'user_code',
+                  columnType: 'VARCHAR',
+                  columnLength: 32,
+                  primaryKey: true,
+                },
+              ],
+            },
+          };
+        }
+        throw new Error(`unexpected request: ${url}`);
+      }),
+    } as unknown as LocodeApiClient;
+
+    await expect(
+      readLocodeDatabaseDraftTableSchema(
+        client,
+        { serviceId: 'svc-single-3', serviceName: '单表库', dbtype: 'mysql' },
+        { tableName: 'users' },
+      ),
+    ).resolves.toEqual({
+      id: 'draft-users',
+      tableName: 'users',
+      tableLabelName: '用户表',
+      position: { x: 80, y: 80 },
+      publishStatus: 'W',
+      columns: [
+        expect.objectContaining({
+          name: 'user_code',
+          type: 'VARCHAR',
+          isPrimaryKey: true,
+        }),
+      ],
+    });
+    expect(client.request).toHaveBeenCalledTimes(2);
+    expect(client.request).toHaveBeenNthCalledWith(1, '/res/table/list/svc-single-3', {
+      query: { tableName: 'users', pageNo: 1, pageSize: 10 },
+    });
+    expect(client.request).toHaveBeenNthCalledWith(2, '/res/table/draft-users');
+  });
+
+  it('returns no draft table when the filtered draft list has no current table match', async () => {
+    const client = {
+      request: vi.fn(async () => ({ objList: [{ tableId: 'draft-orders', tableName: 'orders' }] })),
+    } as unknown as LocodeApiClient;
+
+    await expect(
+      readLocodeDatabaseDraftTableSchema(
+        client,
+        { serviceId: 'svc-single-4', serviceName: '单表库', dbtype: 'mysql' },
+        { tableName: 'users' },
+      ),
+    ).resolves.toBeUndefined();
+    expect(client.request).toHaveBeenCalledTimes(1);
+    expect(client.request).toHaveBeenCalledWith('/res/table/list/svc-single-4', {
+      query: { tableName: 'users', pageNo: 1, pageSize: 10 },
+    });
+  });
+
+  it('reads the three single table sources without scanning other tables', async () => {
+    const client = {
+      request: vi.fn(async (url: string) => {
+        if (url === '/res/meta/database/svc-single-5/users') {
+          return { tableName: 'users', columns: [{ columnName: 'id', columnType: 'BIGINT' }] };
+        }
+        if (url === '/res/meta/tables/svc-single-5') {
+          return { objList: [{ tableId: 'meta-users', tableName: 'users' }] };
+        }
+        if (url === '/res/meta/table/meta-users') {
+          return { tableId: 'meta-users', tableName: 'users' };
+        }
+        if (url === '/res/meta/columns/meta-users') {
+          return { objList: [{ columnName: 'id', columnType: 'BIGINT' }] };
+        }
+        if (url === '/res/table/list/svc-single-5') {
+          return { objList: [] };
+        }
+        throw new Error(`unexpected request: ${url}`);
+      }),
+    } as unknown as LocodeApiClient;
+
+    const result = await readLocodeDatabaseSingleTableSchema(
+      client,
+      { serviceId: 'svc-single-5', serviceName: '单表库', dbtype: 'mysql' },
+      { tableName: 'users' },
+    );
+
+    expect(result.physical?.tableName).toBe('users');
+    expect(result.metadata?.tableName).toBe('users');
+    expect(result.draft).toBeUndefined();
+    expect(client.request).toHaveBeenCalledWith('/res/meta/database/svc-single-5/users');
+    expect(client.request).not.toHaveBeenCalledWith('/res/meta/database/svc-single-5');
   });
 
   it('reads table preview data through the metadata object query endpoint', async () => {
@@ -1413,6 +1642,70 @@ describe('database resources adapters', () => {
     expect(result?.graph.tables[0]?.position).toEqual({ x: 10, y: 20 });
   });
 
+  it('ignores legacy synthetic draft sources in unified module tableDesign JSON', async () => {
+    const resource = {
+      serviceId: 'svc-synthetic-draft',
+      serviceName: 'AI测试库',
+      dbtype: 'mysql' as const,
+    };
+    const client = {
+      request: vi.fn(async () => ({
+        type: 'database-er-module-table-design',
+        version: 1,
+        resourceId: 'svc-synthetic-draft',
+        resourceName: 'AI测试库',
+        scannedAt: '2026-05-21T07:00:00.000Z',
+        format: 'unified',
+        graph: {
+          id: 'svc-synthetic-draft',
+          name: 'AI测试库',
+          tableIds: ['table:USERS'],
+          tables: [
+            {
+              id: 'table:USERS',
+              tableName: 'users',
+              position: { x: 10, y: 20 },
+            },
+          ],
+          relations: [],
+          groups: [],
+        },
+        tables: [
+          {
+            id: 'table:USERS',
+            tableName: 'users',
+            sources: {
+              physical: {
+                id: 'physical-users',
+                tableName: 'users',
+                columns: [{ name: 'id', type: 'BIGINT' }],
+              },
+              metadata: {
+                id: 'meta-users',
+                tableName: 'users',
+                columns: [{ name: 'id', type: 'BIGINT' }],
+              },
+              draft: {
+                id: 'table:USERS',
+                tableName: 'users',
+                columns: [{ name: 'id', type: 'BIGINT' }],
+              },
+            },
+          },
+        ],
+      })),
+    } as unknown as LocodeApiClient;
+
+    const result = await readLocodeDatabaseResourceTableDesign(client, {
+      applicationId: 'app-1',
+      resource,
+    });
+
+    expect(result?.draft.tables).toEqual([]);
+    expect(result?.metadata.tables[0]?.tableName).toBe('users');
+    expect(result?.physical.tables[0]?.tableName).toBe('users');
+  });
+
   it('writes module tableDesign JSON using the application-scoped resource module id', async () => {
     const resource = {
       serviceId: 'svc-2',
@@ -1750,6 +2043,7 @@ describe('createAndBindLocodeDatabaseResourceWorkflow', () => {
         pageSize: 20,
       })),
       calculateExpression: vi.fn(async (input) => input.value),
+      readSingleTableSchema: vi.fn(async () => ({})),
       readPhysicalSchema: vi.fn(async () => ({
         id: 'svc-1',
         name: '本地 PostgreSQL',
