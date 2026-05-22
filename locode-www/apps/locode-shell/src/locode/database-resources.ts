@@ -1100,6 +1100,20 @@ export interface LocodeDatabaseSingleTableSchemaResult {
   draft?: DraftTableSnapshot;
 }
 
+export interface LocodeDatabaseMetadataSyncTableResult
+  extends LocodeDatabaseSingleTableSchemaResult {
+  databaseId: string;
+  tableName: string;
+  metadataTableId?: string;
+  draftTableId?: string;
+  syncStatus?: string;
+}
+
+export interface LocodeDatabaseMetadataSyncResult {
+  databaseId: string;
+  tables: LocodeDatabaseMetadataSyncTableResult[];
+}
+
 export interface PublishLocodeDatabaseTableInput {
   tableId: string;
   databaseId?: string;
@@ -1142,7 +1156,7 @@ export interface LocodeDatabaseResourceApi {
   deleteResource: (input: { resourceId: string }) => Promise<void>;
   readTableData: (input: DatabaseTableDataReadInput) => Promise<DatabaseTableDataReadResult>;
   calculateExpression: (input: LocodeExpressionCalculateInput) => Promise<string | undefined>;
-  syncTables: (input: SyncLocodeDatabaseMetadataInput) => Promise<void>;
+  syncTables: (input: SyncLocodeDatabaseMetadataInput) => Promise<LocodeDatabaseMetadataSyncResult>;
   publishTable: (input: PublishLocodeDatabaseTableInput) => Promise<void>;
   readSingleTableSchema: (
     resource: DatabaseResourceSummary,
@@ -2684,7 +2698,7 @@ export async function calculateLocodeExpression(
 export async function syncLocodeDatabaseMetadataTables(
   client: LocodeApiClient,
   input: SyncLocodeDatabaseMetadataInput,
-): Promise<void> {
+): Promise<LocodeDatabaseMetadataSyncResult> {
   const databaseId = input.databaseId.trim();
   if (!databaseId) {
     throw new Error('缺少数据库资源ID');
@@ -2695,7 +2709,7 @@ export async function syncLocodeDatabaseMetadataTables(
     throw new Error('缺少需要同步的表名');
   }
 
-  await client.request('/res/meta/syncTables', {
+  const payload = await client.request<unknown>('/res/meta/syncTables', {
     method: 'POST',
     body: {
       databaseId,
@@ -2703,6 +2717,7 @@ export async function syncLocodeDatabaseMetadataTables(
     },
   });
   clearMetadataTableListCache(databaseId);
+  return normalizeSyncTablesResult(payload, databaseId, tableNames);
 }
 
 export async function publishLocodeDatabaseTable(
@@ -2729,6 +2744,114 @@ function findTableOptionByName<T extends { tableName: string }>(
 ): T | undefined {
   const normalizedName = normalizeTableDesignName(tableName);
   return tables.find((table) => normalizeTableDesignName(table.tableName) === normalizedName);
+}
+
+function unwrapLocodeResponseData(value: unknown): unknown {
+  if (isRecord(value) && isRecord(value.data) && ('code' in value || 'message' in value)) {
+    return value.data;
+  }
+  return value;
+}
+
+function normalizeSyncTablePayload(
+  value: unknown,
+  index: number,
+  databaseId: string,
+  fallbackTableName: string,
+): LocodeDatabaseMetadataSyncTableResult | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+
+  const tableName = pickString(value, ['tableName']) ?? fallbackTableName;
+  if (!tableName) {
+    return null;
+  }
+
+  const physicalPayload = value.physical;
+  const metadataPayload = value.metadata;
+  const draftPayload = value.draft;
+  const physicalFallback: PhysicalTableSnapshot = {
+    id: `${databaseId}:${tableName}`,
+    tableName,
+    position: buildPhysicalTablePosition(index),
+    columns: [],
+  };
+  const physical =
+    normalizeDetailedPhysicalTable(physicalPayload, index, physicalFallback) ?? undefined;
+
+  const metadataTableId =
+    pickString(value, ['metadataTableId']) ??
+    (isRecord(metadataPayload) ? pickString(metadataPayload, ['tableId', 'id']) : undefined);
+  const metadataTableLabelName = isRecord(metadataPayload)
+    ? pickString(metadataPayload, ['tableLabelName'])
+    : undefined;
+  const metadata =
+    isRecord(metadataPayload) && metadataTableId
+      ? normalizeMetadataTableDetail(metadataPayload, metadataPayload.columns, index, {
+          tableId: metadataTableId,
+          tableName,
+          ...(metadataTableLabelName ? { tableLabelName: metadataTableLabelName } : {}),
+        }) ?? undefined
+      : undefined;
+
+  const draftTableId =
+    pickString(value, ['draftTableId']) ??
+    (isRecord(draftPayload) ? pickString(draftPayload, ['tableId', 'id']) : undefined);
+  const draftTableLabelName = isRecord(draftPayload)
+    ? pickString(draftPayload, ['tableLabelName'])
+    : undefined;
+  const draftPublishStatus = isRecord(draftPayload)
+    ? pickString(draftPayload, ['publishStatus'])
+    : undefined;
+  const draft =
+    isRecord(draftPayload) && draftTableId
+      ? normalizeTableStructDetail(draftPayload, index, {
+          tableId: draftTableId,
+          tableName,
+          ...(draftTableLabelName ? { tableLabelName: draftTableLabelName } : {}),
+          ...(draftPublishStatus
+            ? { publishStatus: draftPublishStatus as DraftPublishStatus }
+            : {}),
+        }) ?? undefined
+      : undefined;
+  const syncStatus = pickString(value, ['syncStatus']);
+
+  return {
+    databaseId,
+    tableName,
+    ...(metadataTableId ? { metadataTableId } : {}),
+    ...(draftTableId ? { draftTableId } : {}),
+    ...(syncStatus ? { syncStatus } : {}),
+    ...(physical ? { physical } : {}),
+    ...(metadata ? { metadata } : {}),
+    ...(draft ? { draft } : {}),
+  };
+}
+
+function normalizeSyncTablesResult(
+  payload: unknown,
+  databaseId: string,
+  tableNames: string[],
+): LocodeDatabaseMetadataSyncResult {
+  const data = unwrapLocodeResponseData(payload);
+  const responseDatabaseId = isRecord(data) ? pickString(data, ['databaseId']) : undefined;
+  const rawTables = isRecord(data) ? extractList<unknown>(data.tables) : [];
+  const normalizedTables = rawTables
+    .map((table, index) =>
+      normalizeSyncTablePayload(
+        table,
+        index,
+        responseDatabaseId ?? databaseId,
+        tableNames[index] ?? '',
+      ),
+    )
+    .filter((table): table is LocodeDatabaseMetadataSyncTableResult => Boolean(table));
+
+  return {
+    databaseId: responseDatabaseId ?? databaseId,
+    tables: normalizedTables,
+  };
 }
 
 export async function readLocodeDatabasePhysicalTableSchema(

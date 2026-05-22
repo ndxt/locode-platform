@@ -173,18 +173,22 @@ public class MetaDataController extends BaseController {
     @Operation(summary = "反向工程接口，对指定的表进行数据库结构同步，以数据库中的表结构为准",
             description = "请求体 tablesDesc 包含以下字段：\n" +
                     "- databaseId (String): 数据库资源ID，必填\n" +
-                    "- tableNames (String[]): 要同步的表名数组，必填")
+                    "- tableNames (String[]): 要同步的表名数组，必填\n" +
+                    "返回同步后的 physical、metadata、draft 数据和对应表ID。")
     @PostMapping("/syncTables")
     @WrapUpResponseBody
-    public void syncTablesMateData(@RequestBody JSONObject tablesDesc, HttpServletRequest request) {
+    public JSONObject syncTablesMateData(@RequestBody JSONObject tablesDesc, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         String databaseId = tablesDesc.getString("databaseId");
         String[] tableNames = StringBaseOpt.objectToStringArray(tablesDesc.get("tableNames"));
         if(tableNames == null || tableNames.length == 0){
-            return;
+            JSONObject result = new JSONObject();
+            result.put("databaseId", databaseId);
+            result.put("tables", new JSONArray());
+            return result;
         }
         applicationResourcesManager.assertDataServicePower(databaseId, currentUser.getUserCode());
-        metaDataManager.syncDb(databaseId, currentUser.getUserCode(), tableNames);
+        JSONArray tables = metaDataManager.syncDb(databaseId, currentUser.getUserCode(), tableNames);
         DataService dataService = metaDataCache.getDataService(databaseId);
         OperationLogCenter.log(OperationLog.create()
             .module("metadata").method("syncTables")
@@ -192,6 +196,10 @@ public class MetaDataController extends BaseController {
             .topUnit(dataService != null ? dataService.getTopUnit() : null)
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("同步数据库表结构"));
+        JSONObject result = new JSONObject();
+        result.put("databaseId", databaseId);
+        result.put("tables", tables);
+        return result;
     }
 
     @Operation(summary = "反向工程接口，反向工程数据库中所有的表")

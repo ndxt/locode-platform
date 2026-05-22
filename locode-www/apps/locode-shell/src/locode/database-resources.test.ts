@@ -235,10 +235,40 @@ describe('database resources adapters', () => {
 
   it('syncs selected tables into metadata through the reverse-engineering endpoint', async () => {
     const client = {
-      request: vi.fn(async () => undefined),
+      request: vi.fn(async () => ({
+        databaseId: 'svc-sync-meta-1',
+        tables: [
+          {
+            databaseId: 'svc-sync-meta-1',
+            tableName: 'users',
+            metadataTableId: 'meta-users',
+            draftTableId: 'draft-users',
+            syncStatus: 'synced',
+            physical: {
+              tableName: 'users',
+              tableLabelName: '用户表',
+              columns: [{ columnName: 'id', columnType: 'BIGINT', primaryKey: true }],
+            },
+            metadata: {
+              tableId: 'meta-users',
+              tableName: 'users',
+              tableLabelName: '用户表',
+              columns: [{ columnName: 'id', columnType: 'BIGINT', primaryKey: true }],
+            },
+            draft: {
+              tableId: 'draft-users',
+              tableName: 'users',
+              publishStatus: 'S',
+              metadataJson: {
+                columns: [{ columnName: 'id', columnType: 'BIGINT', primaryKey: true }],
+              },
+            },
+          },
+        ],
+      })),
     } as unknown as LocodeApiClient;
 
-    await syncLocodeDatabaseMetadataTables(client, {
+    const result = await syncLocodeDatabaseMetadataTables(client, {
       databaseId: 'svc-sync-meta-1',
       tableNames: ['users', 'users', ' orders '],
     });
@@ -250,6 +280,28 @@ describe('database resources adapters', () => {
         tableNames: ['users', 'orders'],
       },
     });
+    expect(result.tables).toEqual([
+      expect.objectContaining({
+        databaseId: 'svc-sync-meta-1',
+        tableName: 'users',
+        metadataTableId: 'meta-users',
+        draftTableId: 'draft-users',
+        syncStatus: 'synced',
+        physical: expect.objectContaining({
+          tableName: 'users',
+          columns: [expect.objectContaining({ name: 'id', type: 'BIGINT' })],
+        }),
+        metadata: expect.objectContaining({
+          id: 'meta-users',
+          columns: [expect.objectContaining({ name: 'id', type: 'BIGINT' })],
+        }),
+        draft: expect.objectContaining({
+          id: 'draft-users',
+          publishStatus: 'S',
+          columns: [expect.objectContaining({ name: 'id', type: 'BIGINT' })],
+        }),
+      }),
+    ]);
   });
 
   it('publishes a draft table through the table publish endpoint', async () => {
@@ -2035,7 +2087,7 @@ describe('createAndBindLocodeDatabaseResourceWorkflow', () => {
       deleteResourceModule: vi.fn(async () => undefined),
       unbindResource: vi.fn(async () => undefined),
       deleteResource: vi.fn(async () => undefined),
-      syncTables: vi.fn(async () => undefined),
+      syncTables: vi.fn(async (input) => ({ databaseId: input.databaseId, tables: [] })),
       publishTable: vi.fn(async () => undefined),
       readTableData: vi.fn(async () => ({
         rows: [],

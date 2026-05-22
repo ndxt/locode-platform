@@ -369,7 +369,7 @@ function createApi(overrides: Partial<LocodeDatabaseResourceApi> = {}): LocodeDa
       pageSize: 20,
     })),
     calculateExpression: vi.fn(async (input) => input.value),
-    syncTables: vi.fn(async () => undefined),
+    syncTables: vi.fn(async (input) => ({ databaseId: input.databaseId, tables: [] })),
     publishTable: vi.fn(async () => undefined),
     readSingleTableSchema: vi.fn(async () => ({})),
     readPhysicalSchema: vi.fn(async (resource) => ({
@@ -1485,20 +1485,30 @@ describe('database resource host helpers', () => {
     const api = createApi({
       writeResourceTableDesign: vi.fn(async () => undefined),
       scanSchemaBundle: vi.fn(async () => initialBundle),
-      readSingleTableSchema: vi.fn(async () => ({
-        physical: {
-          id: 'physical-users-new',
-          tableName: 'users',
-          position: { x: 1, y: 2 },
-          columns: [{ name: 'id', type: 'BIGINT' }],
-        },
-        metadata: {
-          id: 'metadata-users-new',
-          tableName: 'users',
-          position: { x: 3, y: 4 },
-          columns: [{ name: 'id', type: 'BIGINT' }],
-        },
+      syncTables: vi.fn(async (input) => ({
+        databaseId: input.databaseId,
+        tables: [
+          {
+            databaseId: input.databaseId,
+            tableName: 'users',
+            physical: {
+              id: 'physical-users-new',
+              tableName: 'users',
+              position: { x: 1, y: 2 },
+              columns: [{ name: 'id', type: 'BIGINT' }],
+            },
+            metadata: {
+              id: 'metadata-users-new',
+              tableName: 'users',
+              position: { x: 3, y: 4 },
+              columns: [{ name: 'id', type: 'BIGINT' }],
+            },
+          },
+        ],
       })),
+      readSingleTableSchema: vi.fn(async () => {
+        throw new Error('should not read table sources after syncTables returns them');
+      }),
     });
 
     const opened = await openLocodeDatabaseResourceDraft(context, api, {
@@ -1522,7 +1532,7 @@ describe('database resource host helpers', () => {
       databaseId: 'svc-sync-single-1',
       tableNames: ['users'],
     });
-    expect(api.readSingleTableSchema).toHaveBeenCalledWith(resource, { tableName: 'users' });
+    expect(api.readSingleTableSchema).not.toHaveBeenCalled();
     expect(api.scanSchemaBundle).not.toHaveBeenCalled();
     expect(result?.physical.tables).toEqual([
       expect.objectContaining({

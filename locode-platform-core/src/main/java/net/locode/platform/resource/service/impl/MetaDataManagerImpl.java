@@ -1,5 +1,6 @@
 package net.locode.platform.resource.service.impl;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.CollectionsOpt;
@@ -30,7 +31,9 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -78,7 +81,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
     }
 
     @Override
-    public void syncDb(String databaseCode, String recorder, String[] tableNames) {
+    public JSONArray syncDb(String databaseCode, String recorder, String[] tableNames) {
         List<SimpleTableInfo> dbTables;
         List<MetaTable> metaTables;
         if (tableNames != null) {
@@ -101,6 +104,10 @@ public class MetaDataManagerImpl implements MetaDataManager {
         if (triple.getMiddle() != null && !triple.getMiddle().isEmpty()) {
             updateSyncData(recorder, triple.getMiddle());
         }
+        if (tableNames == null) {
+            return new JSONArray();
+        }
+        return buildSyncDbResult(databaseCode, tableNames, dbTables);
     }
 
     @Override
@@ -136,6 +143,132 @@ public class MetaDataManagerImpl implements MetaDataManager {
             logger.error("连接数据库【{}】出错", sourceInfo.getDatabaseName());
             throw new ObjectException(I18nSupport.getMessage("error.500.db_connect_failed", e.getMessage()), e);
         }
+    }
+
+    private JSONArray buildSyncDbResult(String databaseCode, String[] tableNames,
+                                        List<SimpleTableInfo> physicalTables) {
+        JSONArray result = new JSONArray();
+        Map<String, SimpleTableInfo> physicalTableMap = new LinkedHashMap<>();
+        if (physicalTables != null) {
+            for (SimpleTableInfo physicalTable : physicalTables) {
+                if (physicalTable != null && StringUtils.isNotBlank(physicalTable.getTableName())) {
+                    physicalTableMap.put(normalizeTableNameKey(physicalTable.getTableName()), physicalTable);
+                }
+            }
+        }
+
+        Map<String, MetaTable> currentMetaTableMap = new LinkedHashMap<>();
+        List<MetaTable> currentMetaTables = metaTableDao.listObjectsByProperties(
+            CollectionsOpt.createHashMap("serviceId", databaseCode));
+        if (currentMetaTables != null) {
+            for (MetaTable metaTable : currentMetaTables) {
+                if (metaTable != null && StringUtils.isNotBlank(metaTable.getTableName())) {
+                    currentMetaTableMap.put(normalizeTableNameKey(metaTable.getTableName()), metaTable);
+                }
+            }
+        }
+
+        List<String> resultTableNames = new ArrayList<>();
+        for (String tableName : tableNames) {
+            addSyncResultTableName(resultTableNames, tableName);
+        }
+
+        for (String tableName : resultTableNames) {
+            String tableKey = normalizeTableNameKey(tableName);
+            SimpleTableInfo physicalTable = physicalTableMap.get(tableKey);
+            MetaTable metaTable = currentMetaTableMap.get(tableKey);
+            TableStruct tableStruct = tableStructDao.getTableByName(databaseCode, tableName);
+            if (tableStruct != null) {
+                tableStruct = tableStructDao.getObjectById(tableStruct.getTableId());
+            }
+
+            JSONObject tableResult = new JSONObject();
+            tableResult.put("databaseId", databaseCode);
+            tableResult.put("tableName", physicalTable != null ? physicalTable.getTableName() : tableName);
+            tableResult.put("metadataTableId", metaTable != null ? metaTable.getTableId() : null);
+            tableResult.put("draftTableId", tableStruct != null ? tableStruct.getTableId() : null);
+            tableResult.put("syncStatus", buildSyncStatus(physicalTable, metaTable));
+            tableResult.put("physical", physicalTable);
+            tableResult.put("metadata", buildMetaTablePayload(metaTable));
+            tableResult.put("draft", buildTableStructPayload(tableStruct));
+            result.add(tableResult);
+        }
+        return result;
+    }
+
+    private void addSyncResultTableName(List<String> tableNames, String tableName) {
+        if (StringUtils.isBlank(tableName)) {
+            return;
+        }
+        for (String existsTableName : tableNames) {
+            if (StringUtils.equalsIgnoreCase(existsTableName, tableName)) {
+                return;
+            }
+        }
+        tableNames.add(tableName);
+    }
+
+    private String normalizeTableNameKey(String tableName) {
+        return tableName.toLowerCase(Locale.ROOT);
+    }
+
+    private String buildSyncStatus(SimpleTableInfo physicalTable, MetaTable metaTable) {
+        if (physicalTable == null) {
+            return "physical_missing";
+        }
+        return metaTable == null ? "not_found" : "synced";
+    }
+
+    private JSONObject buildMetaTablePayload(MetaTable metaTable) {
+        if (metaTable == null) {
+            return null;
+        }
+        JSONObject json = new JSONObject();
+        json.put("tableId", metaTable.getTableId());
+        json.put("serviceId", metaTable.getServiceId());
+        json.put("tableName", metaTable.getTableName());
+        json.put("tableLabelName", metaTable.getTableLabelName());
+        json.put("tableComment", metaTable.getTableComment());
+        json.put("tableType", metaTable.getTableType());
+        json.put("accessType", metaTable.getAccessType());
+        json.put("lastUpdateTime", metaTable.getLastUpdateTime());
+        json.put("lastUpdator", metaTable.getLastUpdator());
+        json.put("fulltextSearch", metaTable.getFulltextSearch());
+        json.put("writeOptLog", metaTable.getWriteOptLog());
+        json.put("objectTitle", metaTable.getObjectTitle());
+        json.put("tableState", metaTable.getTableState());
+        json.put("deleteTagField", metaTable.getDeleteTagField());
+        json.put("updateCheckTimestamp", metaTable.getUpdateCheckTimestamp());
+        json.put("checkVersionField", metaTable.getCheckVersionField());
+        json.put("tableSummary", metaTable.getTableSummary());
+        json.put("columns", JSON.toJSON(metaColumnDao.listObjectsByProperties(
+            CollectionsOpt.createHashMap("tableId", metaTable.getTableId()))));
+        json.put("relations", JSON.toJSON(metaRelationDao.listObjectsByProperties(
+            CollectionsOpt.createHashMap("parentTableId", metaTable.getTableId()))));
+        return json;
+    }
+
+    private JSONObject buildTableStructPayload(TableStruct tableStruct) {
+        if (tableStruct == null) {
+            return null;
+        }
+        JSONObject json = new JSONObject();
+        json.put("tableId", tableStruct.getTableId());
+        json.put("serviceId", tableStruct.getServiceId());
+        json.put("tableName", tableStruct.getTableName());
+        json.put("tableLabelName", tableStruct.getTableLabelName());
+        json.put("tableComment", tableStruct.getTableComment());
+        json.put("tableType", tableStruct.getTableType());
+        json.put("publishStatus", tableStruct.getPublishStatus());
+        json.put("lastUpdateTime", tableStruct.getLastUpdateTime());
+        json.put("lastUpdator", tableStruct.getLastUpdator());
+        json.put("metadataJson", tableStruct.getMetadataJson());
+        if (tableStruct.getMetadataJson() != null) {
+            json.put("columns", tableStruct.getMetadataJson().getJSONArray("columns"));
+            json.put("indexes", tableStruct.getMetadataJson().getJSONArray("indexes"));
+            json.put("viewSql", tableStruct.getMetadataJson().getString("viewSql"));
+        }
+        return json;
     }
 
     @Override

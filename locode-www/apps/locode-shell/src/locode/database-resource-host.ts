@@ -56,6 +56,7 @@ import {
   type LocodeDatabaseModuleTableDesignSnapshot,
   type LocodeDatabaseMetadataTableSchemaInput,
   type LocodeDatabaseMetadataTableOption,
+  type LocodeDatabaseSingleTableSchemaResult,
   updateLocodeDatabaseResourceWorkflow,
   type LocodeDatabaseResourceApi,
 } from './database-resources';
@@ -1068,11 +1069,7 @@ function applySingleTableSchemaToBundle(
   resource: DatabaseResourceSummary,
   schemaBundle: DatabaseSchemaBundle,
   tableName: string,
-  tableSchema: {
-    physical?: PhysicalTableSnapshot;
-    metadata?: MetadataTableSnapshot;
-    draft?: DraftTableSnapshot;
-  },
+  tableSchema: LocodeDatabaseSingleTableSchemaResult,
   preferredPosition?: { x: number; y: number },
 ): DatabaseSchemaBundle {
   const bundle = cloneDatabaseSchemaBundle(schemaBundle);
@@ -1144,6 +1141,22 @@ function applySingleTableSchemaToBundle(
     physical,
     physicalDrift: computePhysicalDrift(metadata, physical),
   });
+}
+
+function findSingleTableSchemaResult(
+  tables: Array<LocodeDatabaseSingleTableSchemaResult & { tableName: string }>,
+  tableName: string,
+): LocodeDatabaseSingleTableSchemaResult | undefined {
+  const normalizedName = normalizeTableLookupName(tableName);
+  const table = tables.find((item) => normalizeTableLookupName(item.tableName) === normalizedName);
+  if (!table || (!table.physical && !table.metadata && !table.draft)) {
+    return undefined;
+  }
+  return {
+    ...(table.physical ? { physical: table.physical } : {}),
+    ...(table.metadata ? { metadata: table.metadata } : {}),
+    ...(table.draft ? { draft: table.draft } : {}),
+  };
 }
 
 function applySingleTablePositionToDocument(
@@ -2029,7 +2042,7 @@ export async function syncLocodeDatabaseSingleTableMetadata(
   bumpSchemaVersion(resource.serviceId);
   useBackgroundTaskStore.getState().removeTask(getDatabaseDiffTaskId(resource.serviceId));
 
-  await api.syncTables({
+  const syncResult = await api.syncTables({
     databaseId: resource.serviceId,
     tableNames: [tableName],
   });
@@ -2038,7 +2051,9 @@ export async function syncLocodeDatabaseSingleTableMetadata(
     resourceId: resource.serviceId,
   });
 
-  const tableSchema = await api.readSingleTableSchema(resource, { tableName });
+  const tableSchema =
+    findSingleTableSchemaResult(syncResult.tables, tableName) ??
+    (await api.readSingleTableSchema(resource, { tableName }));
   const document = applySingleTablePositionToDocument(draft.document, tableName, input.position);
   if (document !== draft.document) {
     await requireFilesystem(context).writeFile(
