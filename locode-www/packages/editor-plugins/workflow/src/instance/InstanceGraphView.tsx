@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { clearFlowInspectorState, publishFlowDocument, publishFlowSelection } from '../flow-store';
+import {
+  clearFlowInspectorState,
+  publishFlowDocument,
+  publishFlowSelection,
+  setFlowInspectorState,
+} from '../flow-store';
 import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
 import { buildInstanceGraphView } from './instance-runtime';
 import type { FlowCanvasEdge, FlowCanvasNode, FlowDocumentSchema } from '../types';
@@ -26,6 +31,7 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
   const pluginContextRef = useRef(pluginContext);
   const loadGenRef = useRef(0);
   const isStrictModeStableRef = useRef(false);
+  const flowStoreKey = instanceDocument?.id ?? flowCode ?? 'flow';
 
   useEffect(() => {
     pluginContextRef.current = pluginContext;
@@ -111,12 +117,42 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
   }, []);
 
   useEffect(() => {
-    publishFlowSelection(instanceDocument?.id ?? flowCode ?? 'flow', selectedElement);
-  }, [flowCode, instanceDocument?.id, selectedElement]);
+    publishFlowSelection(flowStoreKey, selectedElement);
+  }, [flowStoreKey, selectedElement]);
 
-  const handleSelectElement = useCallback((selection: Selection) => {
-    setSelectedElement(selection);
-  }, []);
+  const selectedNode =
+    selectedElement.kind === 'node'
+      ? nodes.find((node) => node.id === selectedElement.id)
+      : undefined;
+  const selectedEdge =
+    selectedElement.kind === 'edge'
+      ? edges.find((edge) => edge.id === selectedElement.id)
+      : undefined;
+
+  useEffect(() => {
+    setFlowInspectorState({
+      fileId: flowStoreKey,
+      document: instanceDocument ?? undefined,
+      selectedNode,
+      selectedEdge,
+      readOnly: true,
+      mode: 'instance',
+      flowInstId,
+      progressNode: selectedNode,
+      progressRecords: selectedNode?.data.instance?.records,
+    });
+    return () => clearFlowInspectorState(flowStoreKey);
+  }, [flowInstId, flowStoreKey, instanceDocument, selectedEdge, selectedNode]);
+
+  const handleSelectElement = useCallback(
+    (selection: Selection) => {
+      setSelectedElement(selection);
+      if (selection.kind === 'node') {
+        tab.requestInspectorTab?.('instance.progress');
+      }
+    },
+    [tab],
+  );
 
   if (instanceLoadError) {
     return (

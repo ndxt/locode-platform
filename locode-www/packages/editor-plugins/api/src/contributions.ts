@@ -246,6 +246,7 @@ export interface WorkbenchViewRenderContext {
   viewId: string;
   instanceId?: string | undefined;
   params?: Record<string, unknown> | undefined;
+  requestInspectorTab?: ((tabId: string) => void) | undefined;
 }
 
 export interface WorkbenchViewContribution extends OrderedContribution {

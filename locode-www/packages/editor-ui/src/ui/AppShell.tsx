@@ -1083,7 +1083,7 @@ export function AppShell({
     const activeTabExists = fileContextTabs.some((tab) => tab.id === activeFileContextTabId);
     const nextActiveTab = activeTabExists
       ? defaultFileContextTab
-      : defaultFileContextTab ?? fileContextTabs[0];
+      : (defaultFileContextTab ?? fileContextTabs[0]);
     if (!nextActiveTab) {
       return;
     }
@@ -3116,6 +3116,7 @@ export function AppShell({
                           ? { instanceId: activeWorkbenchTab.instanceId }
                           : {}),
                         ...(activeWorkbenchTab.params ? { params: activeWorkbenchTab.params } : {}),
+                        requestInspectorTab: handleRequestInspectorTab,
                       })
                     : null}
                 </div>

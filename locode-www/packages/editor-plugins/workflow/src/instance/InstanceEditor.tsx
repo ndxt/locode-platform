@@ -197,7 +197,7 @@ export function InstanceEditor({
     (node: FlowCanvasNode) => {
       const records = node.data.instance?.records ?? instanceProgressRecords.get(node.id) ?? [];
       setProgressPanel({ node, records, loading: false });
-      renderContext?.canvasHost.interaction.requestInspectorTab?.('flow-progress');
+      renderContext?.canvasHost.interaction.requestInspectorTab?.('instance.progress');
       const nodeInstId = records[0]?.nodeInstId;
       if (!flowInstId?.trim() || !nodeInstId) {
         return;

@@ -1,7 +1,11 @@
-import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-plugin-api';
+import {
+  defineEditorPlugin,
+  type EditorPluginManifest,
+  type InspectorTabRenderContext,
+} from '@shenbi/editor-plugin-api';
 import type { CanvasToolMode } from '@shenbi/editor-ui';
 import { useDiagnosticStore } from '@shenbi/editor-ui';
-import { Activity, Network, Shield } from 'lucide-react';
+import { Activity, Network, Shield, SlidersHorizontal } from 'lucide-react';
 import { FlowEditor } from './flow/FlowEditor';
 import { InstanceListView } from './instance/InstanceListView';
 import { InstanceGraphView } from './instance/InstanceGraphView';
@@ -18,6 +22,19 @@ import { isFlowDocumentSchema } from './flow-document';
 import type { FlowDocumentSchema } from './types';
 import './styles/flow.css';
 
+function isFlowInspectorTabVisible(context: InspectorTabRenderContext): boolean {
+  if (context.file?.type) {
+    return context.file.type === 'flow';
+  }
+  return getFlowInspectorState().mode === 'instance';
+}
+
+function isFlowInstanceInspectorTabVisible(context: InspectorTabRenderContext): boolean {
+  if (context.file?.type && context.file.type !== 'flow') {
+    return false;
+  }
+  return getFlowInspectorState().mode === 'instance';
+}
 function getFlowOutlineBadgeCount(fileId?: string): number {
   if (!fileId) {
     return 0;
@@ -94,31 +111,30 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
       ],
       inspectorTabs: [
         {
-          id: 'flow-props',
+          id: 'instance.props',
           label: '属性',
-          fileTypes: ['flow'],
+          icon: SlidersHorizontal,
           order: 10,
+          shouldRender: isFlowInspectorTabVisible,
+          subscribe: subscribeFlowStore,
           render: (context) => <InstanceConfigPanel context={context} />,
         },
         {
-          id: 'flow-progress',
+          id: 'instance.progress',
           label: '进度',
           icon: Activity,
-          fileTypes: ['flow'],
           order: 20,
-          shouldRender: () => {
-            const mode = getFlowInspectorState().mode;
-            return mode === 'instance';
-          },
+          shouldRender: isFlowInstanceInspectorTabVisible,
           subscribe: subscribeFlowStore,
           render: () => <InstanceProgressPanel />,
         },
         {
-          id: 'flow-logic',
+          id: 'instance.logic',
           label: '高级',
           icon: Shield,
-          fileTypes: ['flow'],
           order: 30,
+          shouldRender: isFlowInspectorTabVisible,
+          subscribe: subscribeFlowStore,
           render: () => <InstanceLogPanel />,
         },
       ],
