@@ -1,4 +1,4 @@
-import {
+﻿import {
   defineEditorPlugin,
   type EditorPluginManifest,
   type InspectorTabRenderContext,
@@ -11,7 +11,7 @@ import { InstanceListView } from './instance/InstanceListView';
 import { InstanceGraphView } from './instance/InstanceGraphView';
 import { InstanceConfigPanel } from './instance/InstanceConfigPanel';
 import { InstanceProgressPanel } from './instance/InstanceProgressPanel';
-import { InstanceLogPanel } from './instance/InstanceLogPanel';
+import { FlowLogicPanel } from './components/FlowLogicPanel';
 import { FlowManagementPanel } from './flow/FlowManagementPanel';
 import { FlowNodePanel } from './flow/FlowNodePanel';
 import { FlowOutlinePanel } from './flow/FlowOutlinePanel';
@@ -111,7 +111,7 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
       ],
       inspectorTabs: [
         {
-          id: 'instance.props',
+          id: 'flow.props',
           label: '属性',
           icon: SlidersHorizontal,
           order: 10,
@@ -129,13 +129,13 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
           render: () => <InstanceProgressPanel />,
         },
         {
-          id: 'instance.logic',
+          id: 'flow.logic',
           label: '高级',
           icon: Shield,
           order: 30,
           shouldRender: isFlowInspectorTabVisible,
           subscribe: subscribeFlowStore,
-          render: () => <InstanceLogPanel />,
+          render: () => <FlowLogicPanel />,
         },
       ],
       diagnosticProviders: [flowDiagnosticProvider],

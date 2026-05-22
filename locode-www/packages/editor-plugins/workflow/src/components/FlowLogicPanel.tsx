@@ -7,7 +7,7 @@ function toComponentName(type: string) {
   return `Workflow.${type.slice(0, 1).toUpperCase()}${type.slice(1)}`;
 }
 
-export function InstanceLogPanel() {
+export function FlowLogicPanel() {
   const inspectorState = useFlowInspectorState();
   const selectedNode = inspectorState.selectedNode;
   const setterNode = React.useMemo<SchemaNode | undefined>(() => {
