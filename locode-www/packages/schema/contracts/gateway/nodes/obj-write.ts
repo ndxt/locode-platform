@@ -39,6 +39,13 @@ export const objWriteProps: ContractProps = [
       dependsOn: { field: 'fileType', value: 'xml' },
     }),
   ),
+  propEntry(
+    'flattenArray',
+    booleanProp('XML是否扁平化处理数组，默认 false； Boolean', {
+      default: false,
+      dependsOn: { field: 'fileType', value: 'xml' },
+    }),
+  ),
 ];
 
 export const objWriteContract: GatewayNodeContract = {

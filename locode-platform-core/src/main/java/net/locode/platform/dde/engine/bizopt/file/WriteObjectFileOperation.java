@@ -1,6 +1,7 @@
 package net.locode.platform.dde.engine.bizopt.file;
 
 import com.alibaba.fastjson2.JSON;
+import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.xml.XMLObject;
@@ -42,7 +43,7 @@ public class WriteObjectFileOperation implements BizOperation {
      * rootName: "XML 根节点名称，仅 fileType=xml 时有效, 默认值为object； String",
      * addTypeAttr: "XML 是否添加类型属性，默认 false； Boolean",
      * fieldAsKeyAttr: "XML 字段是否作为key属性，默认 false； Boolean"
-     *
+     * flattenArray: "XML 是否扁平化处理数组，默认 false； Boolean"
      * @param bizModel 业务模型数据
      * @param bizOptNode 操作节点配置信息
      * @param dataOptContext 数据操作上下文
@@ -65,9 +66,10 @@ public class WriteObjectFileOperation implements BizOperation {
             if ("xml".equalsIgnoreCase(fileType)) {
                 // XML 格式转换
                 String rootName = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "rootName", "object");
-                boolean addTypeAttr = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "addTypeAttr", false);
+                boolean addTypeAttr = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "addTypeAttr", true);
                 boolean fieldAsKey = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "fieldAsKeyAttr", false);
-                objBytes = XMLObject.objectToXMLString(rootName, data, addTypeAttr, fieldAsKey).getBytes();
+                boolean flattenArray = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "flattenArray", false);
+                objBytes = XMLObject.objectToXMLString(rootName, data, addTypeAttr, fieldAsKey, flattenArray).getBytes();
             } else {
                 // JSON 格式转换（默认）
                 if (data instanceof String str) {
