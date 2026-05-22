@@ -1,7 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Tabs, Button, Input, Select, Checkbox, Alert, Empty } from 'antd';
 import type { TableProps } from 'antd';
-import { X, ExternalLink, Play, Plus, Trash2 } from 'lucide-react';
+import {
+  CircleAlert,
+  CircleCheck,
+  CircleMinus,
+  Download,
+  LayoutGrid,
+  LoaderCircle,
+  Play,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react';
 import {
   canSyncMetadata,
   isMetadataReadonlyCompareKind,
@@ -84,6 +95,20 @@ function formatTableDataCellValue(value: unknown): string {
   }
 }
 
+function renderStatusIcon(status: DisplayTableNode['data']['displayStatus']) {
+  switch (status) {
+    case 'synced':
+      return <CircleCheck size={13} strokeWidth={2.4} />;
+    case 'different':
+      return <CircleAlert size={13} strokeWidth={2.2} />;
+    case 'deleted_intent':
+    case 'out_of_sync':
+      return <CircleMinus size={13} strokeWidth={2.15} />;
+    default:
+      return <LayoutGrid size={12} strokeWidth={2.1} />;
+  }
+}
+
 type TableDataRow = Record<string, unknown> & {
   __rowKey?: string;
   id?: number;
@@ -124,9 +149,11 @@ export function TableManager({
   const tableLabelName = normalizeDisplayText(displayNode.data.tableLabelName);
   const compareKind = displayNode.data.compareKind;
   const singlePaneMode = isSinglePaneCompareKind(compareKind);
-  const syncOnlyMode =
+  const canSyncMetadataAction =
     Boolean(showMetadataSyncAction) &&
-    canSyncMetadata(compareKind, displayNode.data.physicalDriftStatus);
+    canSyncMetadata(compareKind, displayNode.data.physicalDriftStatus) &&
+    Boolean(onSyncMetadata);
+  const syncOnlyMode = Boolean(showMetadataSyncAction) && canSyncMetadataAction;
   const effectiveReadOnly =
     Boolean(readOnly) || syncOnlyMode || isMetadataReadonlyCompareKind(compareKind);
   const showActionColumn = !effectiveReadOnly && !singlePaneMode;
@@ -514,46 +541,19 @@ export function TableManager({
         minHeight: 0,
       }}
     >
-      <div
-        style={{
-          marginBottom: '8px',
-          flexShrink: 0,
-          padding: '0 16px 8px',
-          display: 'flex',
-          justifyContent: singlePaneMode ? 'flex-end' : 'space-between',
-          gap: '8px',
-        }}
-      >
-        {singlePaneMode ? (
-          showMetadataSyncAction && onSyncMetadata ? (
-            <Button
-              size="small"
-              type="primary"
-              loading={Boolean(isSyncingMetadata)}
-              onClick={onSyncMetadata}
-            >
-              同步
-            </Button>
-          ) : null
-        ) : (
-          <>
-            <Button
-              size="small"
-              type="primary"
-              icon={<Plus size={14} />}
-              onClick={handleAddColumn}
-              disabled={!documentNode || effectiveReadOnly}
-            >
-              添加字段
-            </Button>
-            {showMetadataSyncAction && onSyncMetadata ? (
-              <Button size="small" loading={Boolean(isSyncingMetadata)} onClick={onSyncMetadata}>
-                同步元数据
-              </Button>
-            ) : null}
-          </>
-        )}
-      </div>
+      {!singlePaneMode ? (
+        <div className="er-table-drawer__structure-toolbar">
+          <Button
+            size="small"
+            type="primary"
+            icon={<Plus size={14} />}
+            onClick={handleAddColumn}
+            disabled={!documentNode || effectiveReadOnly}
+          >
+            添加字段
+          </Button>
+        </div>
+      ) : null}
       <div ref={structureTableContainerRef} className="er-table-drawer__table-scroll">
         <ErDataTable
           className={[
@@ -609,12 +609,6 @@ export function TableManager({
           `er-table-drawer__header--display-${displayNode.data.displayStatus}`,
           `er-table-drawer__header--kind-${displayNode.data.compareKind}`,
         ].join(' ')}
-        style={{
-          padding: '8px 16px',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-        }}
       >
         <div
           className="er-table-drawer__title"
@@ -624,17 +618,47 @@ export function TableManager({
               : displayNode.data.tableName
           }
         >
-          <span className="er-table-drawer__title-main">{displayNode.data.tableName}</span>
-          {tableLabelName ? (
-            <span className="er-table-drawer__title-label">{tableLabelName}</span>
-          ) : null}
+          <span
+            className={[
+              'er-table-drawer__icon',
+              `er-table-drawer__icon--${displayNode.data.displayStatus}`,
+            ].join(' ')}
+            aria-hidden="true"
+          >
+            {renderStatusIcon(displayNode.data.displayStatus)}
+          </span>
+          <span className="er-table-drawer__title-text">
+            <span className="er-table-drawer__title-main">{displayNode.data.tableName}</span>
+            {tableLabelName ? (
+              <span className="er-table-drawer__title-label">{tableLabelName}</span>
+            ) : null}
+          </span>
         </div>
         <div className="er-table-drawer__header-actions">
-          <button title="在标签页中打开" className="er-table-drawer__header-action">
-            <ExternalLink size={16} />
-          </button>
-          <button onClick={onClose} className="er-table-drawer__header-action">
-            <X size={16} />
+          {canSyncMetadataAction ? (
+            <button
+              type="button"
+              title="同步到元数据"
+              aria-label="同步到元数据"
+              className="er-table-drawer__header-action"
+              disabled={Boolean(isSyncingMetadata)}
+              onClick={onSyncMetadata}
+            >
+              {isSyncingMetadata ? (
+                <LoaderCircle size={13} className="er-table-drawer__action-icon--spinning" />
+              ) : (
+                <Download size={13} />
+              )}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            title="关闭"
+            aria-label="关闭"
+            onClick={onClose}
+            className="er-table-drawer__header-action"
+          >
+            <X size={13} />
           </button>
         </div>
       </div>
