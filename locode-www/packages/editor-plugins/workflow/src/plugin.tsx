@@ -5,14 +5,15 @@
 } from '@shenbi/editor-plugin-api';
 import type { CanvasToolMode } from '@shenbi/editor-ui';
 import { useDiagnosticStore } from '@shenbi/editor-ui';
-import { Activity, Network, Shield, SlidersHorizontal } from 'lucide-react';
+import { Activity, FileText, Network, Shield, SlidersHorizontal } from 'lucide-react';
 import { FlowEditor } from './flow/FlowEditor';
 import { InstanceListView } from './instance/InstanceListView';
 import { InstanceGraphView } from './instance/InstanceGraphView';
 import { InstanceConfigPanel } from './instance/InstanceConfigPanel';
 import { InstanceProgressPanel } from './instance/InstanceProgressPanel';
+import { FlowLogsPanel } from './components/FlowLogsPanel';
 import { FlowLogicPanel } from './components/FlowLogicPanel';
-import { FlowManagementPanel } from './flow/FlowManagementPanel';
+import { FlowManagementPanel } from './components/FlowManagementPanel';
 import { FlowNodePanel } from './flow/FlowNodePanel';
 import { FlowOutlinePanel } from './flow/FlowOutlinePanel';
 import { FlowContextPanel } from './flow/FlowContextPanel';
@@ -22,16 +23,18 @@ import { isFlowDocumentSchema } from './flow-document';
 import type { FlowDocumentSchema } from './types';
 import './styles/flow.css';
 
-function isFlowInspectorTabVisible(context: InspectorTabRenderContext): boolean {
-  if (context.file?.type) {
-    return context.file.type === 'flow';
-  }
-  return getFlowInspectorState().mode === 'instance';
-}
-
-function isFlowInstanceInspectorTabVisible(context: InspectorTabRenderContext): boolean {
+function isFlowInspectorTabVisible(
+  context: InspectorTabRenderContext,
+  options?: { instanceOnly?: boolean },
+): boolean {
   if (context.file?.type && context.file.type !== 'flow') {
     return false;
+  }
+  if (options?.instanceOnly) {
+    return getFlowInspectorState().mode === 'instance';
+  }
+  if (context.file?.type === 'flow') {
+    return true;
   }
   return getFlowInspectorState().mode === 'instance';
 }
@@ -124,9 +127,18 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
           label: '进度',
           icon: Activity,
           order: 20,
-          shouldRender: isFlowInstanceInspectorTabVisible,
+          shouldRender: (ctx) => isFlowInspectorTabVisible(ctx, { instanceOnly: true }),
           subscribe: subscribeFlowStore,
           render: () => <InstanceProgressPanel />,
+        },
+        {
+          id: 'flow.logs',
+          label: '日志',
+          icon: FileText,
+          order: 25,
+          shouldRender: (ctx) => isFlowInspectorTabVisible(ctx, { instanceOnly: true }),
+          subscribe: subscribeFlowStore,
+          render: (context) => <FlowLogsPanel context={context} />,
         },
         {
           id: 'flow.logic',

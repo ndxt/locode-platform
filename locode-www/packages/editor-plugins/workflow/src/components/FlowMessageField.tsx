@@ -6,14 +6,13 @@ export const FLOW_NOTICE_TYPE_OPTIONS: FlowMessageNoticeOption[] = [
   { value: 'D', label: '默认通知方式' },
 ];
 
-export function FlowMessageField({ values, disabled, readOnly, onChange }: FlowMessageFieldProps) {
+export function FlowMessageField({ values, disabled, onChange }: FlowMessageFieldProps) {
   return (
     <>
       <SelectField
         label="消息通知"
         value={values.noticeType}
         disabled={disabled}
-        readOnly={readOnly}
         options={FLOW_NOTICE_TYPE_OPTIONS}
         onChange={(value) => onChange({ noticeType: value })}
       />
@@ -21,14 +20,12 @@ export function FlowMessageField({ values, disabled, readOnly, onChange }: FlowM
         label="接收人"
         value={values.noticeUserExp}
         disabled={disabled}
-        readOnly={readOnly}
         onChange={(value) => onChange({ noticeUserExp: value })}
       />
       <Field
         label="消息模板"
         value={values.noticeMessage}
         disabled={disabled}
-        readOnly={readOnly}
         textarea
         onChange={(value) => onChange({ noticeMessage: value })}
       />

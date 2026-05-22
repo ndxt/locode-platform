@@ -4,6 +4,7 @@ import type {
   FlowStage,
   FlowVariable,
   FlowHostContext,
+  FlowLogEntry,
 } from '@shenbi/editor-plugin-workflow';
 import { getLocodeFlowModuleId, ensureLocodeFlowModule } from './application';
 import type { LocodeApiClient } from './client';
@@ -18,6 +19,7 @@ import {
   type FlowVariableCreateInput,
   type FlowVariableUpdateInput,
 } from './flow-module-resources';
+import type { LocodeFlowInstanceApi } from './flow-instance-resources';
 
 export interface LocodeFlowCommandContext {
   applicationId?: string;
@@ -412,4 +414,49 @@ export async function deleteLocodeFlowOrganize(
 ): Promise<void> {
   const moduleId = await ensureFlowModuleId(context, client);
   await api.deleteOrganize(moduleId, roleCode);
+}
+
+export async function listLocodeFlowLogs(
+  _context: LocodeFlowCommandContext,
+  instanceApi: LocodeFlowInstanceApi | undefined,
+  flowInstId: string,
+): Promise<FlowLogEntry[]> {
+  if (!instanceApi) {
+    throw new Error('流程实例 API 未初始化');
+  }
+  return await instanceApi.listFlowLogs(flowInstId);
+}
+
+export async function listLocodeFlowWarnings(
+  _context: LocodeFlowCommandContext,
+  instanceApi: LocodeFlowInstanceApi | undefined,
+  flowInstId: string,
+): Promise<FlowLogEntry[]> {
+  if (!instanceApi) {
+    throw new Error('流程实例 API 未初始化');
+  }
+  return await instanceApi.listFlowWarnings(flowInstId);
+}
+
+export async function listLocodeFlowUserLogs(
+  _context: LocodeFlowCommandContext,
+  instanceApi: LocodeFlowInstanceApi | undefined,
+  userCode: string,
+): Promise<FlowLogEntry[]> {
+  if (!instanceApi) {
+    throw new Error('流程实例 API 未初始化');
+  }
+  return await instanceApi.listFlowUserLogs(userCode);
+}
+
+export async function listLocodeFlowNodeLogs(
+  _context: LocodeFlowCommandContext,
+  instanceApi: LocodeFlowInstanceApi | undefined,
+  flowInstId: string,
+  nodeInstId: string,
+): Promise<FlowLogEntry[]> {
+  if (!instanceApi) {
+    throw new Error('流程实例 API 未初始化');
+  }
+  return await instanceApi.listFlowNodeLogs(flowInstId, nodeInstId);
 }

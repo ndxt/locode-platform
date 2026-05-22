@@ -58,7 +58,6 @@ export function FlowPropsPanel({
             selectedNode={inspectorState.selectedNode}
             document={document}
             unitExpressionOptions={inspectorState.unitExpressionOptions}
-            readOnly={inspectorState.readOnly || !inspectorState.onNodePropertiesChange}
             onNodePropertiesChange={
               inspectorState.onNodePropertiesChange ?? noopNodePropertiesChange
             }
@@ -75,7 +74,6 @@ export function FlowPropsPanel({
             selectedEdge={inspectorState.selectedEdge}
             document={document}
             unitExpressionOptions={inspectorState.unitExpressionOptions}
-            readOnly={inspectorState.readOnly || !inspectorState.onEdgePropertiesChange}
             onNodePropertiesChange={
               inspectorState.onNodePropertiesChange ?? noopNodePropertiesChange
             }
@@ -91,7 +89,6 @@ export function FlowPropsPanel({
           attrs={attrs}
           attrsIssues={attrsIssues}
           attrsIssueMap={attrsIssueMap}
-          readOnly={inspectorState.readOnly || !patchAttrs}
           onAttrsChange={patchAttrs ?? noopAttrsChange}
           hasDocument={Boolean(document)}
         />
@@ -104,14 +101,12 @@ function FlowDocumentPropsPanel({
   attrs,
   attrsIssues,
   attrsIssueMap,
-  readOnly,
   onAttrsChange,
   hasDocument,
 }: {
   attrs: Record<string, unknown>;
   attrsIssues: FlowValidationIssue[];
   attrsIssueMap: Record<string, string>;
-  readOnly: boolean;
   onAttrsChange: (patch: Record<string, unknown>) => void;
   hasDocument: boolean;
 }) {
@@ -141,14 +136,12 @@ function FlowDocumentPropsPanel({
           label="标签"
           value={attrs.flowTag}
           placeholder="多个标签用逗号分隔"
-          readOnly={readOnly}
           onChange={(value) => onAttrsChange({ flowTag: value })}
         />
         <Field
           label="流程描述"
           value={attrs.flowDesc}
           textarea
-          readOnly={readOnly}
           onChange={(value) => onAttrsChange({ flowDesc: value })}
         />
       </div>
@@ -156,7 +149,6 @@ function FlowDocumentPropsPanel({
         <div className="flow-inspector__section-title">时间约束</div>
         <FlowDeadlineField
           values={attrs}
-          readOnly={readOnly}
           required={false}
           warningVisibility="always"
           fieldError={(field) => attrsIssueMap[field]}

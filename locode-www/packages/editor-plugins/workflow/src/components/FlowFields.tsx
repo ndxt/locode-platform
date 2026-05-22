@@ -34,7 +34,6 @@ export function Field({
   label,
   value,
   disabled,
-  readOnly,
   placeholder,
   textarea,
   expression,
@@ -58,7 +57,6 @@ export function Field({
   React.useEffect(() => {
     if (
       disabled ||
-      readOnly ||
       isComposingRef.current ||
       draftValue === lastCommittedValueRef.current
     ) {
@@ -69,7 +67,7 @@ export function Field({
       onChange(draftValue);
     }, 180);
     return () => window.clearTimeout(timer);
-  }, [disabled, readOnly, draftValue, onChange]);
+  }, [disabled, draftValue, onChange]);
 
   const flushDraft = React.useCallback(() => {
     if (draftValue === lastCommittedValueRef.current) {
@@ -81,20 +79,6 @@ export function Field({
 
   const controlClassName = `${textarea ? 'flow-config__textarea' : 'flow-config__input'}${error ? ' flow-config__control--invalid' : ''}`;
 
-  if (readOnly) {
-    return (
-      <label className="flow-config__field">
-        <span className="flow-config__field-label">
-          {label}
-          {required ? <span className="flow-config__field-required">*</span> : null}
-        </span>
-        <div className={textarea ? 'flow-config__readonly-textarea' : 'flow-config__readonly'}>
-          {stringValue || '-'}
-        </div>
-      </label>
-    );
-  }
-
   return (
     <label className="flow-config__field">
       <span className="flow-config__field-label">
@@ -105,7 +89,6 @@ export function Field({
         <ExpressionDialog
           value={draftValue}
           disabled={disabled}
-          readOnly={readOnly}
           placeholder={placeholder}
           variables={expressionVariables.length > 0 ? expressionVariables : undefined}
           customFunctionGroups={FLOW_CUSTOM_FUNCTION_GROUPS}
@@ -143,7 +126,6 @@ export function Field({
         <textarea
           value={draftValue}
           disabled={disabled}
-          readOnly={readOnly}
           placeholder={placeholder}
           className={controlClassName}
           aria-invalid={Boolean(error)}
@@ -180,15 +162,7 @@ export function Field({
   );
 }
 
-export function SwitchField({ label, value, disabled, readOnly, onChange }: SwitchFieldProps) {
-  if (readOnly) {
-    return (
-      <label className="flow-config__field">
-        <span className="flow-config__field-label">{label}</span>
-        <div className="flow-config__readonly">{value === true ? '开启' : '关闭'}</div>
-      </label>
-    );
-  }
+export function SwitchField({ label, value, disabled, onChange }: SwitchFieldProps) {
   return (
     <label className="flow-config__field">
       <span className="flow-config__field-label">{label}</span>
@@ -207,7 +181,6 @@ export function SelectField({
   label,
   value,
   disabled,
-  readOnly,
   options,
   error,
   required,
@@ -220,19 +193,6 @@ export function SelectField({
     }
     return [{ value: '', label: `请选择${label}` }, ...options];
   }, [label, options, required, showRequiredEmptyOption]);
-
-  if (readOnly) {
-    const displayValue = resolvedOptions.find((opt) => opt.value === value)?.label || value || '-';
-    return (
-      <label className="flow-config__field">
-        <span className="flow-config__field-label">
-          {label}
-          {required ? <span className="flow-config__field-required">*</span> : null}
-        </span>
-        <div className="flow-config__readonly">{String(displayValue)}</div>
-      </label>
-    );
-  }
 
   return (
     <label className="flow-config__field">
@@ -262,7 +222,6 @@ export function SuggestField({
   label,
   value,
   disabled,
-  readOnly,
   placeholder,
   options,
   error,
@@ -284,7 +243,6 @@ export function SuggestField({
   React.useEffect(() => {
     if (
       disabled ||
-      readOnly ||
       isComposingRef.current ||
       draftValue === lastCommittedValueRef.current
     ) {
@@ -295,7 +253,7 @@ export function SuggestField({
       onChange(draftValue);
     }, 180);
     return () => window.clearTimeout(timer);
-  }, [disabled, readOnly, draftValue, onChange]);
+  }, [disabled, draftValue, onChange]);
 
   const flushDraft = React.useCallback(() => {
     if (draftValue === lastCommittedValueRef.current) {
@@ -304,18 +262,6 @@ export function SuggestField({
     lastCommittedValueRef.current = draftValue;
     onChange(draftValue);
   }, [draftValue, onChange]);
-
-  if (readOnly) {
-    return (
-      <label className="flow-config__field">
-        <span className="flow-config__field-label">
-          {label}
-          {required ? <span className="flow-config__field-required">*</span> : null}
-        </span>
-        <div className="flow-config__readonly">{stringValue || '-'}</div>
-      </label>
-    );
-  }
 
   const menuItems = React.useMemo<NonNullable<MenuProps['items']>>(
     () =>

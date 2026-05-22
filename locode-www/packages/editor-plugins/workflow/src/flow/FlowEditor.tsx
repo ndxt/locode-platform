@@ -460,7 +460,6 @@ export function FlowEditor({
       selectedNode,
       selectedEdge,
       unitExpressionOptions,
-      readOnly: effectiveReadOnly,
       mode: 'definition',
       onAttrsChange: handleAttrsChange,
       onNodePropertiesChange: handleNodePropertiesChange,
@@ -474,7 +473,6 @@ export function FlowEditor({
     handleNodePropertiesChange,
     history.document,
     unitExpressionOptions,
-    effectiveReadOnly,
     selectedEdge,
     selectedNode,
   ]);

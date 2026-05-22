@@ -36,6 +36,10 @@ export const FLOW_HOST_COMMAND_IDS = {
   listUnits: 'locode.flow.listUnits',
   getInstanceGraph: 'locode.flow.getInstanceGraph',
   getNodeProgress: 'locode.flow.getNodeProgress',
+  listFlowLogs: 'locode.flow.listFlowLogs',
+  listFlowWarnings: 'locode.flow.listFlowWarnings',
+  listFlowUserLogs: 'locode.flow.listFlowUserLogs',
+  listFlowNodeLogs: 'locode.flow.listFlowNodeLogs',
 } as const;
 
 export async function executeFlowHostCommand<TCommandId extends FlowHostCommandId>(

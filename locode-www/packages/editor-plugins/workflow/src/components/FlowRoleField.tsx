@@ -266,7 +266,6 @@ export function FlowRoleField({
   powerExp,
   roleTypeMode = 'all',
   disabled,
-  readOnly,
   fieldError,
   onChange,
   onPowerExpChange,
@@ -423,7 +422,6 @@ export function FlowRoleField({
         label="角色类别"
         value={effectiveRoleType}
         disabled={disabled || lockRoleType}
-        readOnly={readOnly}
         options={resolvedRoleTypeOptions}
         required
         showRequiredEmptyOption={!lockRoleType}
@@ -436,7 +434,6 @@ export function FlowRoleField({
             label="权限表达式"
             value={powerExp}
             disabled={disabled || !effectiveRoleType}
-            readOnly={readOnly}
             textarea
             required
             error={fieldError('powerExp')}
@@ -447,7 +444,6 @@ export function FlowRoleField({
             label={roleCodeLabel}
             value={roleCode}
             disabled={disabled || !effectiveRoleType}
-            readOnly={readOnly}
             options={roleCodeOptions}
             required
             error={fieldError('roleCode')}

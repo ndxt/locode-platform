@@ -61,6 +61,7 @@ export type {
   FlowInstanceEdgeRuntime,
   FlowInstanceNodeState,
   FlowInstanceOperationPayload,
+  FlowLogEntry,
   FlowLookupOption,
   FlowOrganize,
   FlowRole,

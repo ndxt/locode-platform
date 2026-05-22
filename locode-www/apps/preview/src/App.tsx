@@ -134,13 +134,17 @@ import {
   deleteLocodeFlowVariable,
   getLocodeFlowModuleContext,
   listLocodeFlowInsideUnitExpressions,
+  listLocodeFlowLogs,
+  listLocodeFlowNodeLogs,
   listLocodeFlowOrganizes,
   listLocodeFlowRoles,
   listLocodeFlowRolesByType,
   listLocodeFlowSystemRoles,
   listLocodeFlowRoleTypes,
   listLocodeFlowStages,
+  listLocodeFlowUserLogs,
   listLocodeFlowVariables,
+  listLocodeFlowWarnings,
   type LocodeFlowCommandContext,
   updateLocodeFlowOrganize,
   updateLocodeFlowRole,
@@ -1150,6 +1154,33 @@ function PreviewShellAppContent({
               locodeFlowInstanceApi?.getNodeProgress(
                 (payload ?? {}) as { flowInstId: string; nodeId: string; nodeInstId?: string },
               ),
+            [FLOW_HOST_COMMAND_IDS.listFlowLogs]: (payload) =>
+              listLocodeFlowLogs(
+                locodeFlowCommandContext,
+                locodeFlowInstanceApi,
+                String((payload as { flowInstId?: string } | undefined)?.flowInstId ?? ''),
+              ),
+            [FLOW_HOST_COMMAND_IDS.listFlowWarnings]: (payload) =>
+              listLocodeFlowWarnings(
+                locodeFlowCommandContext,
+                locodeFlowInstanceApi,
+                String((payload as { flowInstId?: string } | undefined)?.flowInstId ?? ''),
+              ),
+            [FLOW_HOST_COMMAND_IDS.listFlowUserLogs]: (payload) =>
+              listLocodeFlowUserLogs(
+                locodeFlowCommandContext,
+                locodeFlowInstanceApi,
+                String((payload as { userCode?: string } | undefined)?.userCode ?? ''),
+              ),
+            [FLOW_HOST_COMMAND_IDS.listFlowNodeLogs]: (payload) => {
+              const p = (payload ?? {}) as { flowInstId?: string; nodeInstId?: string };
+              return listLocodeFlowNodeLogs(
+                locodeFlowCommandContext,
+                locodeFlowInstanceApi,
+                String(p.flowInstId ?? ''),
+                String(p.nodeInstId ?? ''),
+              );
+            },
           }
         : {},
     [locodeDatabaseApiClient, locodeFlowApi, locodeFlowCommandContext, locodeFlowInstanceApi],

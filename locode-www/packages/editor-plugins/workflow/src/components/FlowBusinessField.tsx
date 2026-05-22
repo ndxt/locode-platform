@@ -112,7 +112,6 @@ export function FlowBusinessField({
   source,
   value,
   disabled,
-  readOnly,
   required,
   error,
   onChange,
@@ -131,7 +130,6 @@ export function FlowBusinessField({
       label={label}
       value={value}
       disabled={disabled}
-      readOnly={readOnly}
       options={businessOptions}
       required={required}
       error={error}

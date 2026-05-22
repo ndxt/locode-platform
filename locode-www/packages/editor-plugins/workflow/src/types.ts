@@ -400,6 +400,21 @@ export interface FlowInstanceNodeProgressResult {
   logs?: Array<Record<string, unknown>> | undefined;
 }
 
+export interface FlowLogEntry extends Record<string, unknown> {
+  logId?: string | undefined;
+  flowInstId?: string | undefined;
+  nodeInstId?: string | undefined;
+  nodeId?: string | undefined;
+  nodeName?: string | undefined;
+  logType?: string | undefined;
+  logDesc?: string | undefined;
+  optCode?: string | undefined;
+  optName?: string | undefined;
+  userCode?: string | undefined;
+  userName?: string | undefined;
+  createTime?: string | number | Date | undefined;
+}
+
 export interface FlowDocumentSchema {
   id: string;
   name: string;
@@ -446,7 +461,6 @@ export interface FlowBusinessFieldProps {
   source: FlowBusinessSource;
   value: unknown;
   disabled?: boolean | undefined;
-  readOnly?: boolean | undefined;
   required?: boolean | undefined;
   error?: string | undefined;
   onChange: (value: string) => void;
@@ -467,7 +481,6 @@ export type FlowTimeConstraintOption = {
 export interface FlowDeadlineFieldProps {
   values: Record<string, unknown>;
   disabled?: boolean | undefined;
-  readOnly?: boolean | undefined;
   showLimitType?: boolean | undefined;
   showInherit?: boolean | undefined;
   showExpire?: boolean | undefined;
@@ -483,7 +496,6 @@ export interface BaseFieldProps {
   label: string;
   value: unknown;
   disabled?: boolean | undefined;
-  readOnly?: boolean | undefined;
   placeholder?: string | undefined;
   textarea?: boolean | undefined;
   expression?: boolean | undefined;
@@ -496,7 +508,6 @@ export interface SelectFieldProps {
   label: string;
   value: unknown;
   disabled?: boolean | undefined;
-  readOnly?: boolean | undefined;
   options: Array<{ value: string; label: string }>;
   error?: string | undefined;
   required?: boolean | undefined;
@@ -508,7 +519,6 @@ export interface SuggestFieldProps {
   label: string;
   value: unknown;
   disabled?: boolean | undefined;
-  readOnly?: boolean | undefined;
   placeholder?: string | undefined;
   options: Array<{ value: string; label: string }>;
   error?: string | undefined;
@@ -520,7 +530,6 @@ export interface SwitchFieldProps {
   label: string;
   value: boolean | undefined;
   disabled?: boolean | undefined;
-  readOnly?: boolean | undefined;
   onChange: (value: boolean) => void;
 }
 
@@ -532,7 +541,6 @@ export type FlowMessageNoticeOption = {
 export interface FlowMessageFieldProps {
   values: Record<string, unknown>;
   disabled?: boolean | undefined;
-  readOnly?: boolean | undefined;
   onChange: (patch: Record<string, unknown>) => void;
 }
 
@@ -566,7 +574,6 @@ export interface FlowRoleFieldProps {
   powerExp: string;
   roleTypeMode?: FlowRoleTypeMode | undefined;
   disabled?: boolean | undefined;
-  readOnly?: boolean | undefined;
   fieldError: (fieldName: string) => string | undefined;
   onChange: (roleType: string, roleCode: string) => void;
   onPowerExpChange: (powerExp: string) => void;
@@ -664,7 +671,6 @@ export interface FlowConfigPanelProps {
   selectedEdge?: FlowCanvasEdge | undefined;
   document?: FlowDocumentSchema | undefined;
   unitExpressionOptions?: Array<{ value: string; label: string }> | undefined;
-  readOnly?: boolean | undefined;
   onNodePropertiesChange: (nodeId: string, patch: Record<string, unknown>) => void;
   onEdgePropertiesChange: (edgeId: string, patch: Record<string, unknown>) => void;
   onClose?: (() => void) | undefined;
@@ -1021,6 +1027,22 @@ export type FlowHostCommandMap = {
     payload: FlowInstanceNodeProgressPayload;
     result: FlowInstanceNodeProgressResult;
   };
+  [FLOW_HOST_COMMAND_IDS.listFlowLogs]: {
+    payload: { flowInstId: string };
+    result: FlowLogEntry[];
+  };
+  [FLOW_HOST_COMMAND_IDS.listFlowWarnings]: {
+    payload: { flowInstId: string };
+    result: FlowLogEntry[];
+  };
+  [FLOW_HOST_COMMAND_IDS.listFlowUserLogs]: {
+    payload: { userCode: string };
+    result: FlowLogEntry[];
+  };
+  [FLOW_HOST_COMMAND_IDS.listFlowNodeLogs]: {
+    payload: { flowInstId: string; nodeInstId: string };
+    result: FlowLogEntry[];
+  };
 };
 
 export type FlowHostCommandId = keyof FlowHostCommandMap;
@@ -1062,7 +1084,6 @@ export interface FlowInspectorState {
   selectedNode?: FlowCanvasNode | undefined;
   selectedEdge?: FlowCanvasEdge | undefined;
   unitExpressionOptions?: Array<{ value: string; label: string }> | undefined;
-  readOnly?: boolean | undefined;
   mode?: FlowEditorMode | undefined;
   flowInstId?: string | undefined;
   progressNode?: FlowCanvasNode | undefined;

@@ -9,6 +9,7 @@ import type {
   FlowInstanceNodeProgressPayload,
   FlowInstanceNodeProgressResult,
   FlowInstanceNodeRecord,
+  FlowLogEntry,
   FlowUnitOption,
   FlowUserOption,
 } from '@shenbi/editor-plugin-workflow';
@@ -339,5 +340,39 @@ export class LocodeFlowInstanceApi {
       `/flow/manager/nodeLogs/${flowInstId}/${payload.nodeInstId.trim()}`,
     );
     return normalizeProgressResponse(flowInstId, nodeId, response);
+  }
+
+  async listFlowLogs(flowInstId: string): Promise<FlowLogEntry[]> {
+    const id = getFlowInstId({ flowInstId });
+    const response = await this.client.request<unknown>(`/flow/manager/flowLogs/${id}`);
+    return normalizeList(response) as FlowLogEntry[];
+  }
+
+  async listFlowWarnings(flowInstId: string): Promise<FlowLogEntry[]> {
+    const id = getFlowInstId({ flowInstId });
+    const response = await this.client.request<unknown>(`/flow/manager/warnings/${id}`);
+    return normalizeList(response) as FlowLogEntry[];
+  }
+
+  async listFlowUserLogs(userCode: string): Promise<FlowLogEntry[]> {
+    if (!userCode?.trim()) {
+      throw new Error('用户代码 userCode 不能为空');
+    }
+    const response = await this.client.request<unknown>(`/flow/manager/userLogs/${userCode.trim()}`);
+    return normalizeList(response) as FlowLogEntry[];
+  }
+
+  async listFlowNodeLogs(
+    flowInstId: string,
+    nodeInstId: string,
+  ): Promise<FlowLogEntry[]> {
+    const id = getFlowInstId({ flowInstId });
+    if (!nodeInstId?.trim()) {
+      throw new Error('节点实例代码 nodeInstId 不能为空');
+    }
+    const response = await this.client.request<unknown>(
+      `/flow/manager/nodeLogs/${id}/${nodeInstId.trim()}`,
+    );
+    return normalizeList(response) as FlowLogEntry[];
   }
 }

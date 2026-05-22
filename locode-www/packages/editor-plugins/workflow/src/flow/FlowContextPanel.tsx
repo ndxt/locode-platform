@@ -352,7 +352,7 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
   const lastRefreshKeysRef = useRef(refreshKeys);
 
   const canEditDocument =
-    Boolean(document) && !inspectorState.readOnly && inspectorState.fileId === fileId;
+    Boolean(document) && inspectorState.fileId === fileId;
 
   const canEdit = Boolean(moduleId) && canEditDocument;
 
