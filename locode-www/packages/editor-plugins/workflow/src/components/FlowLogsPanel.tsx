@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Tabs, Spin, Empty } from 'antd';
 import type { InspectorTabRenderContext, PluginContext } from '@shenbi/editor-plugin-api';
+import { ListChecks, CircleDot, AlertTriangle, Users } from 'lucide-react';
 import {
   executeFlowHostCommand,
   FLOW_HOST_COMMAND_IDS,
@@ -67,39 +68,62 @@ function LogItemRow({ entry }: { entry: FlowLogEntry }) {
   );
 }
 
+type LogTabKey = 'flow' | 'node' | 'warning' | 'user';
+
+interface LogState {
+  entries: FlowLogEntry[];
+  loading: boolean;
+  error: string | undefined;
+}
+
 function useLogFetch(
   pluginContext: PluginContext | undefined,
   flowInstId: string | undefined,
   commandId: string,
-  getPayload: () => Record<string, unknown>,
+  payload: Record<string, unknown>,
+  deps: React.DependencyList,
 ) {
-  const [entries, setEntries] = useState<FlowLogEntry[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | undefined>();
-  const hasFetchedRef = useRef(false);
+  const [state, setState] = useState<LogState>({
+    entries: [],
+    loading: false,
+    error: undefined,
+  });
 
   useEffect(() => {
-    if (!flowInstId || hasFetchedRef.current) return;
-    hasFetchedRef.current = true;
+    if (!flowInstId) {
+      setState({ entries: [], loading: false, error: undefined });
+      return;
+    }
+
     let cancelled = false;
-    setLoading(true);
-    setError(undefined);
-    void executeFlowHostCommand(pluginContext, commandId as any, getPayload())
+    setState({ entries: [], loading: true, error: undefined });
+
+    void executeFlowHostCommand(pluginContext, commandId as any, payload)
       .then((result) => {
-        if (!cancelled) setEntries(Array.isArray(result) ? result : []);
+        if (!cancelled) {
+          setState({
+            entries: Array.isArray(result) ? result : [],
+            loading: false,
+            error: undefined,
+          });
+        }
       })
       .catch((e) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : '加载失败');
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setState({
+            entries: [],
+            loading: false,
+            error: e instanceof Error ? e.message : '加载失败',
+          });
+        }
       });
+
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, deps);
 
-  return { entries, loading, error };
+  return state;
 }
 
 export function FlowLogsPanel({
@@ -114,45 +138,46 @@ export function FlowLogsPanel({
 
   const tabItems = useMemo(
     () => [
-      { label: '流程', key: 'flow' },
-      { label: '节点', key: 'node' },
-      { label: '预警', key: 'warning' },
-      { label: '用户', key: 'user' },
+      { label: <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}><ListChecks size={12} />流程</span>, key: 'flow' },
+      { label: <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}><CircleDot size={12} />节点</span>, key: 'node' },
+      { label: <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}><AlertTriangle size={12} />预警</span>, key: 'warning' },
+      { label: <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}><Users size={12} />用户</span>, key: 'user' },
     ],
     [],
   );
+
+  const nodeInstId =
+    inspectorState.selectedNode?.data?.instance?.records?.[0]?.nodeInstId ?? '';
+  const userCode =
+    inspectorState.selectedNode?.data?.instance?.records?.[0]?.userCode ?? '';
 
   const flowLogs = useLogFetch(
     pluginContext,
     flowInstId,
     FLOW_HOST_COMMAND_IDS.listFlowLogs,
-    () => ({ flowInstId }),
+    { flowInstId },
+    [flowInstId],
   );
   const nodeLogs = useLogFetch(
     pluginContext,
     flowInstId,
     FLOW_HOST_COMMAND_IDS.listFlowNodeLogs,
-    () => {
-      const nodeInstId =
-        inspectorState.selectedNode?.data?.instance?.records?.[0]?.nodeInstId ?? '';
-      return { flowInstId, nodeInstId };
-    },
+    { flowInstId, nodeInstId },
+    [flowInstId, nodeInstId],
   );
   const warningLogs = useLogFetch(
     pluginContext,
     flowInstId,
     FLOW_HOST_COMMAND_IDS.listFlowWarnings,
-    () => ({ flowInstId }),
+    { flowInstId },
+    [flowInstId],
   );
   const userLogs = useLogFetch(
     pluginContext,
     flowInstId,
     FLOW_HOST_COMMAND_IDS.listFlowUserLogs,
-    () => {
-      const userCode =
-        inspectorState.selectedNode?.data?.instance?.records?.[0]?.userCode ?? '';
-      return { userCode };
-    },
+    { userCode },
+    [flowInstId, userCode],
   );
 
   const renderContent = () => {

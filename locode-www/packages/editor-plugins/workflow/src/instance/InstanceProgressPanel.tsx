@@ -89,7 +89,7 @@ export function InstanceProgressPanel() {
   if (!node) {
     return (
       <div className="flow-progress-panel">
-        <div className="flow-progress-panel__empty">请选择流程节点查看实例进度。</div>
+        <div className="flow-progress-panel__empty">请选择实例节点查看业务进度。</div>
       </div>
     );
   }
@@ -100,8 +100,8 @@ export function InstanceProgressPanel() {
         <div>
           <div className="flow-progress-panel__title">{getNodeTitle(node)}</div>
           <div className="flow-progress-panel__subtitle">
-            节点 ID：{node.id}
-            {flowInstId ? ` · 实例 ID：${flowInstId}` : ''}
+            <div>{flowInstId ? `实例 ID：${flowInstId}` : ''}</div>
+            <div>节点 ID：{node.id}</div>
           </div>
         </div>
         {node.data.instance ? (
@@ -120,24 +120,24 @@ export function InstanceProgressPanel() {
         ) : null}
         {!loading && !error
           ? records.map((record, index) => (
-              <div
-                key={record.nodeInstId ?? `${record.nodeId}-${index}`}
-                className="flow-progress-panel__record"
-              >
-                <dl>
-                  <dt>环节状态：</dt>
-                  <dd>{getNodeStateLabel(record)}</dd>
-                  <dt>创建时间：</dt>
-                  <dd>{formatDate(record.createTime)}</dd>
-                  <dt>办理人：</dt>
-                  <dd>{getHandler(record)}</dd>
-                  <dt>办理时间：</dt>
-                  <dd>{formatDate(record.lastUpdateTime)}</dd>
-                  <dt>节点实例 ID：</dt>
-                  <dd>{record.nodeInstId ?? '-'}</dd>
-                </dl>
-              </div>
-            ))
+            <div
+              key={record.nodeInstId ?? `${record.nodeId}-${index}`}
+              className="flow-progress-panel__record"
+            >
+              <dl>
+                <dt>节点实例 ID：</dt>
+                <dd>{record.nodeInstId ?? '-'}</dd>
+                <dt>环节状态：</dt>
+                <dd>{getNodeStateLabel(record)}</dd>
+                <dt>创建时间：</dt>
+                <dd>{formatDate(record.createTime)}</dd>
+                <dt>办理人：</dt>
+                <dd>{getHandler(record)}</dd>
+                <dt>办理时间：</dt>
+                <dd>{formatDate(record.lastUpdateTime)}</dd>
+              </dl>
+            </div>
+          ))
           : null}
       </div>
     </div>

@@ -7,10 +7,19 @@ import {
 } from '../flow-store';
 import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
 import { buildInstanceGraphView } from './instance-runtime';
-import type { FlowCanvasEdge, FlowCanvasNode, FlowDocumentSchema } from '../types';
+import type {
+  FlowCanvasEdge,
+  FlowCanvasNode,
+  FlowDocumentSchema,
+  FlowInstanceDetail,
+} from '../types';
 import { InstanceCanvas } from './InstanceCanvas';
 import '../styles/flow.css';
 import type { InstanceGraphViewProps, Selection } from '../types';
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
 
 export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps) {
   const flowCode = useMemo(() => (tab.params?.flowCode as string | undefined) ?? '', [tab.params]);
@@ -27,6 +36,7 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
   const [edges, setEdges] = useState<FlowCanvasEdge[]>([]);
   const [selectedElement, setSelectedElement] = useState<Selection>({ kind: 'document' });
   const [instanceDocument, setInstanceDocument] = useState<FlowDocumentSchema | null>(null);
+  const [instanceDetail, setInstanceDetail] = useState<FlowInstanceDetail | undefined>();
   const [instanceLoadError, setInstanceLoadError] = useState<string | undefined>();
   const pluginContextRef = useRef(pluginContext);
   const loadGenRef = useRef(0);
@@ -80,6 +90,10 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
           edges: [],
         };
 
+        const detail: FlowInstanceDetail | undefined = isRecord(result.flowInst)
+          ? result.flowInst
+          : undefined;
+
         const view = buildInstanceGraphView(result, fallbackDoc);
 
         const nextDocument: FlowDocumentSchema = {
@@ -92,6 +106,7 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
         };
 
         setInstanceDocument(nextDocument);
+        setInstanceDetail(detail);
         setNodes(view.nodes);
         setEdges(view.edges);
         publishFlowDocument(flowCode ?? 'flow', nextDocument);
@@ -135,14 +150,14 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
       document: instanceDocument ?? undefined,
       selectedNode,
       selectedEdge,
-      readOnly: true,
       mode: 'instance',
       flowInstId,
+      instanceDetail,
       progressNode: selectedNode,
       progressRecords: selectedNode?.data.instance?.records,
     });
     return () => clearFlowInspectorState(flowStoreKey);
-  }, [flowInstId, flowStoreKey, instanceDocument, selectedEdge, selectedNode]);
+  }, [flowInstId, flowStoreKey, instanceDetail, instanceDocument, selectedEdge, selectedNode]);
 
   const handleSelectElement = useCallback(
     (selection: Selection) => {

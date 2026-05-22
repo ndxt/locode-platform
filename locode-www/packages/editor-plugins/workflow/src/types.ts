@@ -264,6 +264,24 @@ export interface FlowInstanceListItem extends Record<string, unknown> {
   createTime?: string | number | Date | undefined;
 }
 
+export interface FlowInstanceDetail extends Record<string, unknown> {
+  flowInstId?: string | undefined;
+  flowCode?: string | undefined;
+  flowOptName?: string | undefined;
+  flowOptTag?: string | undefined;
+  flowName?: string | undefined;
+  userCode?: string | undefined;
+  userName?: string | undefined;
+  unitCode?: string | undefined;
+  unitName?: string | undefined;
+  instState?: string | undefined;
+  timerStatus?: string | undefined;
+  warningTime?: string | number | Date | undefined;
+  pauseTime?: string | number | Date | undefined;
+  deadlineTime?: string | number | Date | undefined;
+  createTime?: string | number | Date | undefined;
+}
+
 export interface FlowInstanceListResult {
   rows: FlowInstanceListItem[];
   total: number;
@@ -545,9 +563,14 @@ export interface FlowMessageFieldProps {
 }
 
 export interface FlowPropsPanelProps {
+  context: InspectorTabRenderContext;
   pluginContext?: PluginContext | undefined;
   currentFlowId?: string | undefined;
   currentFlowDocumentId?: string | undefined;
+}
+
+export interface InstanceConfigPanelProps {
+  context: InspectorTabRenderContext;
 }
 
 export type FlowRoleOption = { value: string; label: string };
@@ -666,7 +689,7 @@ export interface FlowCanvasCallbacks {
   onSelectEdge?: ((edgeId: string) => void) | undefined;
 }
 
-export interface FlowConfigPanelProps {
+export interface FlowNodeConfigPanelProps {
   selectedNode?: FlowCanvasNode | undefined;
   selectedEdge?: FlowCanvasEdge | undefined;
   document?: FlowDocumentSchema | undefined;
@@ -1011,6 +1034,10 @@ export type FlowHostCommandMap = {
     payload: FlowInstanceOperationPayload;
     result: void;
   };
+  [FLOW_HOST_COMMAND_IDS.updateInstance]: {
+    payload: FlowInstanceDetail;
+    result: void;
+  };
   [FLOW_HOST_COMMAND_IDS.listUsers]: {
     payload: undefined;
     result: FlowUserOption[];
@@ -1086,6 +1113,7 @@ export interface FlowInspectorState {
   unitExpressionOptions?: Array<{ value: string; label: string }> | undefined;
   mode?: FlowEditorMode | undefined;
   flowInstId?: string | undefined;
+  instanceDetail?: FlowInstanceDetail | undefined;
   progressNode?: FlowCanvasNode | undefined;
   progressRecords?: FlowInstanceNodeRecord[] | undefined;
   progressLoading?: boolean | undefined;
@@ -1146,10 +1174,6 @@ export interface InstanceCanvasProps {
     selection: { kind: 'node'; id: string } | { kind: 'edge'; id: string } | { kind: 'document' },
   ) => void;
   onNodeProgressOpen?: ((node: FlowCanvasNode) => void) | undefined;
-}
-
-export interface InstanceConfigPanelProps {
-  context: InspectorTabRenderContext;
 }
 
 export type InstanceEdgeProps = EdgeProps<FlowCanvasEdge>;

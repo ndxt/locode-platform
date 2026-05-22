@@ -698,26 +698,6 @@
   box-shadow: 0 0 0 2px color-mix(in srgb, #ef4444 12%, transparent);
 }
 
-.flow-config__readonly,
-.flow-config__readonly-textarea {
-  width: 100%;
-  border: 1px solid var(--color-border-ide, #dbe3ef);
-  border-radius: 4px;
-  color: var(--color-text-primary, var(--text-primary, #142033));
-  font-size: 12px;
-  line-height: 16px;
-  padding: 4px 8px;
-  min-height: 24px;
-  word-break: break-all;
-  cursor: default;
-  user-select: text;
-}
-
-.flow-config__readonly-textarea {
-  min-height: 50px;
-  white-space: pre-wrap;
-}
-
 .flow-config__field-error {
   color: var(--color-danger, #ef4444);
   font-size: 11px;
@@ -2055,14 +2035,4 @@
 
 .workflow-instance-create__params .ant-form-item {
   margin-bottom: 12px;
-}
-
-.workflow-instance-create .ant-input[readOnly] {
-  border: none;
-}
-
-/* Override the flow-config disabled stripes for readOnly inputs in create modal */
-.workflow-instance-create .ant-input[readOnly]:disabled {
-  background: var(--color-bg-canvas, #eef3f9);
-  background-image: none;
 }

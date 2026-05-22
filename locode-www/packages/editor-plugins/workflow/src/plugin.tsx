@@ -9,7 +9,7 @@ import { Activity, FileText, Network, Shield, SlidersHorizontal } from 'lucide-r
 import { FlowEditor } from './flow/FlowEditor';
 import { InstanceListView } from './instance/InstanceListView';
 import { InstanceGraphView } from './instance/InstanceGraphView';
-import { InstanceConfigPanel } from './instance/InstanceConfigPanel';
+import { FlowPropsPanel } from './components/FlowPropsPanel';
 import { InstanceProgressPanel } from './instance/InstanceProgressPanel';
 import { FlowLogsPanel } from './components/FlowLogsPanel';
 import { FlowLogicPanel } from './components/FlowLogicPanel';
@@ -120,7 +120,7 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
           order: 10,
           shouldRender: isFlowInspectorTabVisible,
           subscribe: subscribeFlowStore,
-          render: (context) => <InstanceConfigPanel context={context} />,
+          render: (context) => <FlowPropsPanel context={context} />,
         },
         {
           id: 'instance.progress',

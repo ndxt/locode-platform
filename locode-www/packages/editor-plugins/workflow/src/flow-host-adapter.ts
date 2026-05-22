@@ -32,6 +32,7 @@ export const FLOW_HOST_COMMAND_IDS = {
   activateInstance: 'locode.flow.activateInstance',
   stopInstance: 'locode.flow.stopInstance',
   restartInstance: 'locode.flow.restartInstance',
+  updateInstance: 'locode.flow.updateInstance',
   listUsers: 'locode.flow.listUsers',
   listUnits: 'locode.flow.listUnits',
   getInstanceGraph: 'locode.flow.getInstanceGraph',

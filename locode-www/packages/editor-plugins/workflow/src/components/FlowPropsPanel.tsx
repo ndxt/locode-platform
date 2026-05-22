@@ -1,38 +1,24 @@
-import { CircleAlert, FileSliders } from 'lucide-react';
+import type { FlowPropsPanelProps } from '../types';
 import { useFlowInspectorState, usePublishedFlowDocument } from '../flow-store';
 import { FlowConfigPanel } from '../flow/FlowConfigPanel';
+import { FlowNodeConfigPanel } from '../flow/FlowNodeConfigPanel';
 import { validateFlowDocumentAttrs } from '../flow-validation';
 import { FlowBusinessOptionsProvider } from './FlowBusinessField';
-import { FlowDeadlineField } from './FlowDeadlineField';
-import { Field } from './FlowFields';
 import { FlowRoleOptionsProvider } from './FlowRoleField';
-import type { FlowPropsPanelProps, FlowValidationIssue } from '../types';
 
 const noopAttrsChange = () => undefined;
 const noopNodePropertiesChange = () => undefined;
 const noopEdgePropertiesChange = () => undefined;
 
-function InspectorIssueList({ issues }: { issues: FlowValidationIssue[] }) {
-  if (issues.length === 0) {
-    return null;
-  }
-  return (
-    <div className="flow-config__issues" role="status">
-      {issues.map((issue) => (
-        <div key={`${issue.field}-${issue.message}`} className="flow-config__issue">
-          <CircleAlert size={13} />
-          <span>{issue.message}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 export function FlowPropsPanel({
-  pluginContext,
-  currentFlowId,
-  currentFlowDocumentId,
+  context,
+  pluginContext: explicitPluginContext,
+  currentFlowId: explicitFlowId,
+  currentFlowDocumentId: explicitDocumentId,
 }: FlowPropsPanelProps) {
+  const pluginContext = explicitPluginContext ?? context?.environment?.pluginContext;
+  const currentFlowId = explicitFlowId ?? context?.file?.id;
+  const currentFlowDocumentId = explicitDocumentId ?? context?.document?.schema?.id;
   const inspectorState = useFlowInspectorState();
   const publishedDocument = usePublishedFlowDocument(inspectorState.fileId);
   const document = publishedDocument ?? inspectorState.document;
@@ -54,7 +40,7 @@ export function FlowPropsPanel({
     >
       {inspectorState.selectedNode ? (
         <FlowRoleOptionsProvider pluginContext={pluginContext} document={document}>
-          <FlowConfigPanel
+          <FlowNodeConfigPanel
             selectedNode={inspectorState.selectedNode}
             document={document}
             unitExpressionOptions={inspectorState.unitExpressionOptions}
@@ -70,7 +56,7 @@ export function FlowPropsPanel({
       ) : null}
       {!inspectorState.selectedNode && inspectorState.selectedEdge ? (
         <FlowRoleOptionsProvider pluginContext={pluginContext} document={document}>
-          <FlowConfigPanel
+          <FlowNodeConfigPanel
             selectedEdge={inspectorState.selectedEdge}
             document={document}
             unitExpressionOptions={inspectorState.unitExpressionOptions}
@@ -85,7 +71,7 @@ export function FlowPropsPanel({
         </FlowRoleOptionsProvider>
       ) : null}
       {!inspectorState.selectedNode && !inspectorState.selectedEdge ? (
-        <FlowDocumentPropsPanel
+        <FlowConfigPanel
           attrs={attrs}
           attrsIssues={attrsIssues}
           attrsIssueMap={attrsIssueMap}
@@ -94,67 +80,5 @@ export function FlowPropsPanel({
         />
       ) : null}
     </FlowBusinessOptionsProvider>
-  );
-}
-
-function FlowDocumentPropsPanel({
-  attrs,
-  attrsIssues,
-  attrsIssueMap,
-  onAttrsChange,
-  hasDocument,
-}: {
-  attrs: Record<string, unknown>;
-  attrsIssues: FlowValidationIssue[];
-  attrsIssueMap: Record<string, string>;
-  onAttrsChange: (patch: Record<string, unknown>) => void;
-  hasDocument: boolean;
-}) {
-  if (!hasDocument) {
-    return (
-      <div className="flow-inspector">
-        <div className="flow-inspector__empty">打开流程文件后显示流程属性。</div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flow-inspector">
-      <div className="flow-inspector__header">
-        <div className="flow-inspector__icon">
-          <FileSliders size={14} color="#fff" />
-        </div>
-        <div className="flow-inspector__title">
-          <span>流程配置</span>
-          <small>WORKFLOW.FLOW</small>
-        </div>
-      </div>
-      <div className="flow-inspector__section">
-        <InspectorIssueList issues={attrsIssues} />
-        <div className="flow-inspector__section-title">基础属性</div>
-        <Field
-          label="标签"
-          value={attrs.flowTag}
-          placeholder="多个标签用逗号分隔"
-          onChange={(value) => onAttrsChange({ flowTag: value })}
-        />
-        <Field
-          label="流程描述"
-          value={attrs.flowDesc}
-          textarea
-          onChange={(value) => onAttrsChange({ flowDesc: value })}
-        />
-      </div>
-      <div className="flow-inspector__section">
-        <div className="flow-inspector__section-title">时间约束</div>
-        <FlowDeadlineField
-          values={attrs}
-          required={false}
-          warningVisibility="always"
-          fieldError={(field) => attrsIssueMap[field]}
-          onChange={onAttrsChange}
-        />
-      </div>
-    </div>
   );
 }
