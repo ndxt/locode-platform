@@ -109,6 +109,26 @@ function DatabaseTypeIcon({ type }: { type: DatabaseType }) {
   );
 }
 
+function isLocodeResourceActive(
+  resource: DatabaseResourceListItem,
+  activeDatabaseId: string | undefined,
+  activeServiceId: string | undefined,
+) {
+  const serviceId = resource.serviceId.trim();
+  if (serviceId && activeServiceId === serviceId) {
+    return true;
+  }
+  if (!activeDatabaseId) {
+    return false;
+  }
+  if (resource.draftFileId === activeDatabaseId) {
+    return true;
+  }
+  return Boolean(
+    serviceId && (activeDatabaseId === serviceId || activeDatabaseId.endsWith(`_${serviceId}`)),
+  );
+}
+
 export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
   const pluginContext = context.environment.pluginContext;
   const commandAccess = useMemo(
@@ -162,6 +182,11 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
 
   const activeDatabaseId = useDatabaseErStore((state) => state.activeDatabaseId);
   const documentsByFileId = useDatabaseErStore((state) => state.documentsByFileId);
+  const currentFileId = typeof context.file?.id === 'string' ? context.file.id.trim() : '';
+  const activeFileId =
+    context.file?.type === 'db' && currentFileId.length > 0 ? currentFileId : undefined;
+  const activeLocodeDatabaseId = activeFileId ?? activeDatabaseId;
+  const [activeLocodeServiceId, setActiveLocodeServiceId] = useState<string | undefined>();
   const setActiveDatabaseId = useDatabaseErStore((state) => state.setActiveDatabaseId);
   const setDocument = useDatabaseErStore((state) => state.setDocument);
   const removeDocument = useDatabaseErStore((state) => state.removeDocument);
@@ -213,6 +238,43 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
   const locodeResourcesLoadPromiseRef = useRef<Promise<
     DatabaseResourceListResult | undefined
   > | null>(null);
+
+  useEffect(() => {
+    if (!activeFileId) {
+      setActiveLocodeServiceId(undefined);
+      return undefined;
+    }
+
+    const cachedServiceId = documentsByFileId[activeFileId]?.locodeResource?.serviceId;
+    if (cachedServiceId) {
+      setActiveLocodeServiceId(cachedServiceId);
+      return undefined;
+    }
+
+    const readFile = storageAccess?.filesystem?.readFile;
+    if (!readFile) {
+      setActiveLocodeServiceId(undefined);
+      return undefined;
+    }
+
+    let canceled = false;
+    void Promise.resolve(readFile(activeFileId))
+      .then((content) => {
+        if (canceled) {
+          return;
+        }
+        const document = normalizeDatabaseDocument(content);
+        setActiveLocodeServiceId(document.locodeResource?.serviceId);
+      })
+      .catch(() => {
+        if (!canceled) {
+          setActiveLocodeServiceId(undefined);
+        }
+      });
+    return () => {
+      canceled = true;
+    };
+  }, [activeFileId, documentsByFileId, storageAccess]);
 
   const applyResourceDraftResult = useCallback(
     (
@@ -1057,7 +1119,11 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
             ? locodeResourceItems.length === 0
               ? renderEmptyState()
               : locodeResourceItems.map((resource) => {
-                  const isActive = resource.draftFileId === activeDatabaseId;
+                  const isActive = isLocodeResourceActive(
+                    resource,
+                    activeLocodeDatabaseId,
+                    activeLocodeServiceId,
+                  );
                   return (
                     <div
                       key={resource.serviceId}

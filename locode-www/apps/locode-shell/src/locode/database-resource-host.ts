@@ -52,6 +52,7 @@ import {
 import {
   bindExistingLocodeDatabaseResourceWorkflow,
   createAndBindLocodeDatabaseResourceWorkflow,
+  getLocodeDatabaseResourceModuleId,
   type LocodeDatabaseModuleTableDesignGraph,
   type LocodeDatabaseModuleTableDesignSnapshot,
   type LocodeDatabaseMetadataTableSchemaInput,
@@ -66,6 +67,7 @@ import {
   getLocodeDatabaseDbSnapshotFileName,
   getLocodeDatabaseDraftFileName,
   getLocodeDatabaseMetaSnapshotFileName,
+  isLocodeDatabaseSnapshotFileName,
   listLocodeDatabaseDraftBindings,
   removeLocodeDatabaseDraftBindingByServiceId,
   upsertLocodeDatabaseDraftBinding,
@@ -76,6 +78,9 @@ import {
 interface FileOptionLike {
   label: string;
   rawValue: string;
+  fileName?: string;
+  filePath?: string;
+  path?: string;
 }
 
 export interface LocodeDatabaseCommandContext {
@@ -300,18 +305,41 @@ function buildMetadataTableOptionLabel(option: LocodeDatabaseMetadataTableOption
   return option.tableLabelName?.trim() || option.tableName;
 }
 
+function buildLocodeResourceDocumentRef(
+  applicationId: string,
+  resource: DatabaseResourceSummary,
+): NonNullable<DatabaseERDocument['locodeResource']> {
+  const serviceId = resource.serviceId.trim();
+  return {
+    applicationId,
+    serviceId,
+    moduleId: getLocodeDatabaseResourceModuleId(applicationId, serviceId),
+    serviceName: resource.serviceName,
+  };
+}
+
 function syncDraftDocumentMetadata(
   document: DatabaseERDocument,
+  applicationId: string,
   resource: DatabaseResourceSummary,
 ): DatabaseERDocument {
   const nextDatabaseType = mapBackendDatabaseTypeToDatabaseType(resource.dbtype);
-  if (document.name === resource.serviceName && document.databaseType === nextDatabaseType) {
+  const locodeResource = buildLocodeResourceDocumentRef(applicationId, resource);
+  if (
+    document.name === resource.serviceName &&
+    document.databaseType === nextDatabaseType &&
+    document.locodeResource?.applicationId === locodeResource.applicationId &&
+    document.locodeResource?.serviceId === locodeResource.serviceId &&
+    document.locodeResource?.moduleId === locodeResource.moduleId &&
+    document.locodeResource?.serviceName === locodeResource.serviceName
+  ) {
     return document;
   }
   return {
     ...document,
     name: resource.serviceName,
     databaseType: nextDatabaseType,
+    locodeResource,
   };
 }
 
@@ -354,6 +382,125 @@ function buildDraftBinding(
     ...(resource.serviceDesc ? { serviceDesc: resource.serviceDesc } : {}),
     ...(resource.asDefault ? { asDefault: resource.asDefault } : {}),
     updatedAt: new Date().toISOString(),
+  };
+}
+
+function mapDocumentDatabaseTypeToBackendDatabaseType(
+  databaseType: DatabaseERDocument['databaseType'],
+): DatabaseResourceSummary['dbtype'] | undefined {
+  switch (databaseType) {
+    case 'mysql':
+    case 'oracle':
+    case 'postgresql':
+    case 'sqlserver':
+      return databaseType;
+    default:
+      return undefined;
+  }
+}
+
+function getFileOptionNameCandidates(option: FileOptionLike): string[] {
+  return [option.label, option.fileName, option.filePath, option.path]
+    .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
+    .map((value) => value.trim());
+}
+
+function getFileOptionBaseName(value: string): string {
+  const normalized = value.replace(/\\/g, '/');
+  const baseName = normalized.slice(normalized.lastIndexOf('/') + 1);
+  return baseName.endsWith('.db.json') ? baseName.slice(0, -'.db.json'.length) : baseName;
+}
+
+function isDatabaseSnapshotFileOption(option: FileOptionLike): boolean {
+  return getFileOptionNameCandidates(option)
+    .map((candidate) => getFileOptionBaseName(candidate))
+    .some((candidate) => isLocodeDatabaseSnapshotFileName(candidate));
+}
+
+function findLegacyDraftFileId(
+  fileOptions: readonly FileOptionLike[],
+  serviceId: string,
+): string | undefined {
+  const expectedName = getLocodeDatabaseDraftFileName(serviceId);
+  return fileOptions.find((option) =>
+    getFileOptionNameCandidates(option)
+      .map((candidate) => getFileOptionBaseName(candidate))
+      .some((candidate) => candidate === expectedName),
+  )?.rawValue;
+}
+
+function extractLegacyDraftServiceId(option: FileOptionLike): string | undefined {
+  if (isDatabaseSnapshotFileOption(option)) {
+    return undefined;
+  }
+  const prefix = getLocodeDatabaseDraftFileName('');
+  for (const candidate of getFileOptionNameCandidates(option)) {
+    const baseName = getFileOptionBaseName(candidate);
+    if (baseName.startsWith(prefix) && baseName.length > prefix.length) {
+      return baseName.slice(prefix.length);
+    }
+  }
+  return undefined;
+}
+
+async function readNormalizedDatabaseDocument(
+  filesystem: PluginFileSystemService,
+  fileId: string,
+  fallbackName: string,
+): Promise<DatabaseERDocument | undefined> {
+  const content = await filesystem.readFile(fileId).catch(() => undefined);
+  return content ? normalizeDatabaseDocument(content, fallbackName) : undefined;
+}
+
+async function collectDocumentResourceDraftFileIds(
+  filesystem: PluginFileSystemService,
+  applicationId: string,
+  fileOptions: readonly FileOptionLike[],
+): Promise<Map<string, string>> {
+  const result = new Map<string, string>();
+  for (const option of fileOptions) {
+    if (isDatabaseSnapshotFileOption(option)) {
+      continue;
+    }
+    const document = await readNormalizedDatabaseDocument(filesystem, option.rawValue, option.label);
+    const locodeResource = document?.locodeResource;
+    if (
+      locodeResource?.applicationId === applicationId &&
+      locodeResource.serviceId &&
+      !result.has(locodeResource.serviceId)
+    ) {
+      result.set(locodeResource.serviceId, option.rawValue);
+    }
+  }
+  return result;
+}
+
+async function findDraftFileIdByDocumentResource(
+  filesystem: PluginFileSystemService,
+  applicationId: string,
+  serviceId: string,
+  fileOptions: readonly FileOptionLike[],
+): Promise<string | undefined> {
+  const fileIdsByServiceId = await collectDocumentResourceDraftFileIds(
+    filesystem,
+    applicationId,
+    fileOptions,
+  );
+  return fileIdsByServiceId.get(serviceId);
+}
+
+function buildResourceSummaryFromDocument(
+  document: DatabaseERDocument,
+  fallbackServiceId: string,
+): DatabaseResourceSummary {
+  const locodeResource = document.locodeResource;
+  const serviceId = locodeResource?.serviceId || fallbackServiceId;
+  const serviceName = locodeResource?.serviceName || document.name || serviceId;
+  const dbtype = mapDocumentDatabaseTypeToBackendDatabaseType(document.databaseType);
+  return {
+    serviceId,
+    serviceName,
+    ...(dbtype ? { dbtype } : {}),
   };
 }
 
@@ -1195,7 +1342,6 @@ async function ensureLocodeDatabaseResourceDraft(
   const persistence = requirePersistence(context);
   const fileOptions = getAvailableDatabaseFileOptions(filesystem);
   const existingFileIds = new Set(fileOptions.map((item) => item.rawValue));
-  const expectedDraftFileName = getLocodeDatabaseDraftFileName(resource.serviceId);
 
   const binding = await findLocodeDatabaseDraftBindingByServiceId(
     persistence,
@@ -1204,12 +1350,24 @@ async function ensureLocodeDatabaseResourceDraft(
   );
   let fileId = binding && existingFileIds.has(binding.fileId) ? binding.fileId : undefined;
   if (!fileId) {
-    fileId = fileOptions.find((item) => item.label === expectedDraftFileName)?.rawValue;
+    fileId = await findDraftFileIdByDocumentResource(
+      filesystem,
+      applicationId,
+      resource.serviceId,
+      fileOptions,
+    );
+  }
+  if (!fileId) {
+    fileId = findLegacyDraftFileId(fileOptions, resource.serviceId);
   }
 
-  const blankDocument = createBlankDatabaseDocument(
-    resource.serviceName,
-    mapBackendDatabaseTypeToDatabaseType(resource.dbtype),
+  const blankDocument = syncDraftDocumentMetadata(
+    createBlankDatabaseDocument(
+      resource.serviceName,
+      mapBackendDatabaseTypeToDatabaseType(resource.dbtype),
+    ),
+    applicationId,
+    resource,
   );
 
   let document = blankDocument;
@@ -1218,17 +1376,15 @@ async function ensureLocodeDatabaseResourceDraft(
     const content = await filesystem.readFile(fileId).catch(() => undefined);
     if (content) {
       const normalizedDocument = normalizeDatabaseDocument(content, resource.serviceName);
-      document = syncDraftDocumentMetadata(normalizedDocument, resource);
-      shouldWriteDocument =
-        document.name !== normalizedDocument.name ||
-        document.databaseType !== normalizedDocument.databaseType;
+      document = syncDraftDocumentMetadata(normalizedDocument, applicationId, resource);
+      shouldWriteDocument = document !== normalizedDocument;
     } else {
       document = blankDocument;
       shouldWriteDocument = true;
     }
   } else {
     fileId = await filesystem.createFile(
-      expectedDraftFileName,
+      getLocodeDatabaseDraftFileName(resource.serviceId),
       'db',
       blankDocument as unknown as Record<string, unknown>,
     );
@@ -1272,11 +1428,37 @@ async function resolveResourceForDraft(
     applicationId,
     input.fileId,
   );
-  if (!binding) {
+  if (binding) {
+    return buildStoredResourceSummary(binding);
+  }
+
+  const filesystem = context.filesystem;
+  if (!filesystem) {
     return undefined;
   }
 
-  return buildStoredResourceSummary(binding);
+  const fileOptions = getAvailableDatabaseFileOptions(filesystem);
+  const matchedOption = fileOptions.find((option) => option.rawValue === input.fileId);
+  const document = await readNormalizedDatabaseDocument(
+    filesystem,
+    input.fileId,
+    matchedOption?.label ?? input.fileId,
+  );
+  if (document?.locodeResource?.applicationId === applicationId) {
+    return buildResourceSummaryFromDocument(document, document.locodeResource.serviceId);
+  }
+
+  if (matchedOption) {
+    const legacyServiceId = extractLegacyDraftServiceId(matchedOption);
+    if (legacyServiceId) {
+      return buildResourceSummaryFromDocument(
+        document ?? createBlankDatabaseDocument(legacyServiceId),
+        legacyServiceId,
+      );
+    }
+  }
+
+  return undefined;
 }
 
 async function resolveDraftFileId(
@@ -1297,7 +1479,21 @@ async function resolveDraftFileId(
     context.applicationId,
     resource.serviceId,
   );
-  return binding?.fileId;
+  if (binding?.fileId) {
+    return binding.fileId;
+  }
+  if (!context.filesystem) {
+    return undefined;
+  }
+  const fileOptions = getAvailableDatabaseFileOptions(context.filesystem);
+  return (
+    (await findDraftFileIdByDocumentResource(
+      context.filesystem,
+      context.applicationId,
+      resource.serviceId,
+      fileOptions,
+    )) ?? findLegacyDraftFileId(fileOptions, resource.serviceId)
+  );
 }
 
 async function finalizeDraftOpen(
@@ -1373,14 +1569,22 @@ export async function listLocodeDatabaseResourceList(
           const bindingByServiceId = new Map(
             bindings.map((binding) => [binding.serviceId, binding]),
           );
+          const documentFileIdsByServiceId = await collectDocumentResourceDraftFileIds(
+            context.filesystem!,
+            context.applicationId!,
+            fileOptions,
+          );
 
           return resources.map((resource) => {
             const binding = bindingByServiceId.get(resource.serviceId);
+            const draftFileId =
+              binding && existingFileIds.has(binding.fileId)
+                ? binding.fileId
+                : (documentFileIdsByServiceId.get(resource.serviceId) ??
+                  findLegacyDraftFileId(fileOptions, resource.serviceId));
             return {
               ...resource,
-              ...(binding && existingFileIds.has(binding.fileId)
-                ? { draftFileId: binding.fileId }
-                : {}),
+              ...(draftFileId ? { draftFileId } : {}),
             };
           });
         })()

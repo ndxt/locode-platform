@@ -114,6 +114,13 @@ export interface DatabaseResourceListResult {
   disabledReason?: string;
 }
 
+export interface LocodeDatabaseResourceDocumentRef {
+  applicationId: string;
+  serviceId: string;
+  moduleId: string;
+  serviceName?: string;
+}
+
 export interface DatabaseResourceCreateInput {
   serviceName: string;
   serviceUrl: string;
@@ -156,6 +163,7 @@ export interface DatabaseERDocument {
   id: string;
   name: string;
   databaseType?: DatabaseType;
+  locodeResource?: LocodeDatabaseResourceDocumentRef;
   mockResourceKey?: string;
   mockResourceVersion?: string;
   nodes: TableNode[];

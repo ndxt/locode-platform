@@ -1620,6 +1620,40 @@ describe('database resource host helpers', () => {
     });
   });
 
+  it('writes locode resource identity into the local db draft document', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-identity-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'svc-identity-1',
+      serviceName: '身份资源',
+      dbtype: 'mysql' as const,
+    };
+
+    const opened = await openLocodeDatabaseResourceDraft(context, createApi(), {
+      resource,
+      openTab: false,
+    });
+
+    expect(filesystem.files.get(opened!.fileId)?.content).toEqual(
+      expect.objectContaining({
+        name: '身份资源',
+        databaseType: 'mysql',
+        locodeResource: {
+          applicationId: 'app-identity-1',
+          serviceId: 'svc-identity-1',
+          moduleId: 'app-identity-1_svc-identity-1',
+          serviceName: '身份资源',
+        },
+      }),
+    );
+  });
+
   it('merges persisted draft bindings into the resource list and disables create without runtime context', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();
@@ -1683,6 +1717,198 @@ describe('database resource host helpers', () => {
       disabledReason: '当前登录态缺少 topUnit，暂时无法创建数据库资源',
     });
     expect(api.syncResourceModules).not.toHaveBeenCalled();
+  });
+
+  it('uses document locode resource identity as draft ids when bindings are not ready', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    filesystem.files.set('local-db-1', {
+      name: 'AI测试库',
+      content: {
+        id: 'db-1',
+        name: 'AI测试库',
+        databaseType: 'mysql',
+        locodeResource: {
+          applicationId: 'app-1',
+          serviceId: 'svc-1',
+          moduleId: 'app-1_svc-1',
+          serviceName: 'AI测试库',
+        },
+        nodes: [],
+        edges: [],
+        groups: [],
+      },
+    });
+    const api = createApi({
+      listResources: vi.fn(async () => [
+        {
+          serviceId: 'svc-1',
+          serviceName: 'AI测试库',
+          dbtype: 'mysql' as const,
+        },
+      ]),
+    });
+
+    await expect(
+      listLocodeDatabaseResourceList(
+        {
+          applicationId: 'app-1',
+          filesystem,
+          persistence,
+        },
+        api,
+      ),
+    ).resolves.toEqual({
+      resources: [
+        {
+          serviceId: 'svc-1',
+          serviceName: 'AI测试库',
+          dbtype: 'mysql',
+          draftFileId: 'local-db-1',
+        },
+      ],
+      canCreate: false,
+      disabledReason: '当前登录态缺少 topUnit，暂时无法创建数据库资源',
+    });
+  });
+
+  it('opens a resource draft by document identity when the binding is missing', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    filesystem.files.set('random-db-file', {
+      name: 'AI测试库',
+      content: {
+        id: 'db-1',
+        name: 'AI测试库',
+        databaseType: 'mysql',
+        locodeResource: {
+          applicationId: 'app-1',
+          serviceId: 'svc-1',
+          moduleId: 'app-1_svc-1',
+          serviceName: 'AI测试库',
+        },
+        nodes: [],
+        edges: [],
+        groups: [],
+      },
+    });
+
+    const opened = await openLocodeDatabaseResourceDraft(
+      {
+        applicationId: 'app-1',
+        topUnit: 'unit-1',
+        filesystem,
+        persistence,
+      },
+      createApi(),
+      {
+        fileId: 'random-db-file',
+        openTab: false,
+      },
+    );
+
+    expect(opened).toEqual(
+      expect.objectContaining({
+        fileId: 'random-db-file',
+        resource: expect.objectContaining({
+          serviceId: 'svc-1',
+          serviceName: 'AI测试库',
+          dbtype: 'mysql',
+        }),
+      }),
+    );
+    expect(filesystem.createFile).not.toHaveBeenCalled();
+  });
+
+  it('keeps legacy __db_resource__ path fallback without relying on the display label', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    filesystem.files.set('legacy-db-file', {
+      name: 'AI测试库',
+      content: {
+        id: 'db-1',
+        name: 'AI测试库',
+        databaseType: 'postgresql',
+        nodes: [],
+        edges: [],
+        groups: [],
+      },
+    });
+    filesystem.queryFileOptions = vi.fn(() => [
+      {
+        label: 'AI测试库',
+        rawValue: 'legacy-db-file',
+        filePath: '/__db_resource__svc-legacy.db.json',
+      } as any,
+    ]);
+
+    const opened = await openLocodeDatabaseResourceDraft(
+      {
+        applicationId: 'app-1',
+        topUnit: 'unit-1',
+        filesystem,
+        persistence,
+      },
+      createApi(),
+      {
+        fileId: 'legacy-db-file',
+        openTab: false,
+      },
+    );
+
+    expect(opened?.fileId).toBe('legacy-db-file');
+    expect(opened?.resource.serviceId).toBe('svc-legacy');
+    expect(filesystem.files.get('legacy-db-file')?.content.locodeResource).toEqual({
+      applicationId: 'app-1',
+      serviceId: 'svc-legacy',
+      moduleId: 'app-1_svc-legacy',
+      serviceName: 'AI测试库',
+    });
+  });
+
+  it('does not treat resource module ids as stable local draft ids by themselves', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    filesystem.files.set('app-1_svc-1', {
+      name: 'AI测试库',
+      content: {
+        id: 'db-1',
+        name: 'AI测试库',
+        nodes: [],
+        edges: [],
+        groups: [],
+      },
+    });
+    const api = createApi({
+      listResources: vi.fn(async () => [
+        {
+          serviceId: 'svc-1',
+          serviceName: 'AI测试库',
+          dbtype: 'mysql' as const,
+        },
+      ]),
+    });
+
+    await expect(
+      listLocodeDatabaseResourceList(
+        {
+          applicationId: 'app-1',
+          filesystem,
+          persistence,
+        },
+        api,
+      ),
+    ).resolves.toEqual({
+      resources: [
+        {
+          serviceId: 'svc-1',
+          serviceName: 'AI测试库',
+          dbtype: 'mysql',
+        },
+      ],
+      canCreate: false,
+      disabledReason: '当前登录态缺少 topUnit，暂时无法创建数据库资源',
+    });
   });
 
   it('syncs internal resource directories when listing bound database resources', async () => {

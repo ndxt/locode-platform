@@ -8,6 +8,7 @@ import { DatabaseSidebarPanel } from './DatabaseSidebarPanel';
 const {
   executeMock,
   queryFileOptionsMock,
+  readFileMock,
   getPluginCommandAccessMock,
   feedbackAccess,
   getPluginFeedbackAccessMock,
@@ -15,6 +16,7 @@ const {
 } = vi.hoisted(() => {
   const executeMock = vi.fn();
   const queryFileOptionsMock = vi.fn(() => []);
+  const readFileMock = vi.fn();
   const feedbackAccess = {
     notifications: {
       warning: vi.fn(),
@@ -29,13 +31,14 @@ const {
   return {
     executeMock,
     queryFileOptionsMock,
+    readFileMock,
     getPluginCommandAccessMock: vi.fn(() => ({ execute: executeMock })),
     feedbackAccess,
     getPluginFeedbackAccessMock: vi.fn(() => feedbackAccess),
     getPluginStorageAccessMock: vi.fn(() => ({
       filesystem: {
         queryFileOptions: queryFileOptionsMock,
-        readFile: vi.fn(),
+        readFile: readFileMock,
         writeFile: vi.fn(),
       },
     })),
@@ -80,7 +83,7 @@ function resetStore() {
   });
 }
 
-function createContext() {
+function createContext(file?: { id: string; name: string; type: string }) {
   return {
     environment: {
       pluginContext: {
@@ -89,6 +92,7 @@ function createContext() {
         },
       },
     },
+    ...(file ? { file } : {}),
   } as any;
 }
 
@@ -97,6 +101,7 @@ describe('DatabaseSidebarPanel', () => {
     resetStore();
     executeMock.mockReset();
     queryFileOptionsMock.mockClear();
+    readFileMock.mockReset();
     feedbackAccess.notifications.warning.mockReset();
     feedbackAccess.notifications.error.mockReset();
     feedbackAccess.notifications.success.mockReset();
@@ -172,6 +177,88 @@ describe('DatabaseSidebarPanel', () => {
     });
 
     expect(await screen.findByText('测试数据库')).toBeInTheDocument();
+  });
+
+  it('marks the active locode resource by module file id before draft binding is hydrated', async () => {
+    executeMock.mockImplementation(async (command: string) => {
+      if (command === 'locode.database.listResources') {
+        return {
+          resources: [
+            {
+              serviceId: 'svc-1',
+              serviceName: 'AI测试库',
+              dbtype: 'mysql',
+            },
+          ],
+          canCreate: true,
+        };
+      }
+      return undefined;
+    });
+
+    render(
+      <DatabaseSidebarPanel
+        context={createContext({
+          id: 'app-1_svc-1',
+          name: 'AI测试库',
+          type: 'db',
+        })}
+      />,
+    );
+
+    const resourceTitle = await screen.findByText('AI测试库');
+    expect(resourceTitle.closest('.database-sidebar__resource-item')).toHaveClass(
+      'database-sidebar__resource-item--active',
+    );
+  });
+
+  it('marks the active locode resource by the current db document identity', async () => {
+    readFileMock.mockResolvedValue({
+      id: 'db-1',
+      name: 'AI测试库',
+      databaseType: 'mysql',
+      locodeResource: {
+        applicationId: 'app-1',
+        serviceId: 'svc-1',
+        moduleId: 'app-1_svc-1',
+        serviceName: 'AI测试库',
+      },
+      nodes: [],
+      edges: [],
+      groups: [],
+    });
+    executeMock.mockImplementation(async (command: string) => {
+      if (command === 'locode.database.listResources') {
+        return {
+          resources: [
+            {
+              serviceId: 'svc-1',
+              serviceName: 'AI测试库',
+              dbtype: 'mysql',
+            },
+          ],
+          canCreate: true,
+        };
+      }
+      return undefined;
+    });
+
+    render(
+      <DatabaseSidebarPanel
+        context={createContext({
+          id: 'random-local-db-file',
+          name: 'AI测试库',
+          type: 'db',
+        })}
+      />,
+    );
+
+    const resourceTitle = await screen.findByText('AI测试库');
+    await waitFor(() => {
+      expect(resourceTitle.closest('.database-sidebar__resource-item')).toHaveClass(
+        'database-sidebar__resource-item--active',
+      );
+    });
   });
 
   it('uses the shared confirm dialog before unbinding a resource', async () => {

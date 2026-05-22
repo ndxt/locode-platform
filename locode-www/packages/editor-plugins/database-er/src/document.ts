@@ -81,6 +81,38 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+function normalizeLocodeResourceRef(
+  value: unknown,
+): DatabaseERDocument['locodeResource'] | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+
+  const applicationId =
+    typeof value.applicationId === 'string' && value.applicationId.trim()
+      ? value.applicationId.trim()
+      : undefined;
+  const serviceId =
+    typeof value.serviceId === 'string' && value.serviceId.trim()
+      ? value.serviceId.trim()
+      : undefined;
+  const moduleId =
+    typeof value.moduleId === 'string' && value.moduleId.trim() ? value.moduleId.trim() : undefined;
+
+  if (!applicationId || !serviceId || !moduleId) {
+    return undefined;
+  }
+
+  return {
+    applicationId,
+    serviceId,
+    moduleId,
+    ...(typeof value.serviceName === 'string' && value.serviceName.trim()
+      ? { serviceName: value.serviceName.trim() }
+      : {}),
+  };
+}
+
 function parseNumber(value: unknown): number | undefined {
   if (typeof value === 'number' && Number.isFinite(value)) {
     return value;
@@ -544,6 +576,7 @@ export function normalizeDatabaseDocument(
   const resolvedName = typeof content.name === 'string' && content.name.trim().length > 0
     ? content.name
     : fallbackName;
+  const locodeResource = normalizeLocodeResourceRef(content.locodeResource);
 
   const document: DatabaseERDocument = {
     id: typeof content.id === 'string' && content.id.trim().length > 0
@@ -551,6 +584,7 @@ export function normalizeDatabaseDocument(
       : `db-${Date.now()}`,
     name: resolvedName,
     databaseType: normalizeDatabaseType(content.databaseType, resolvedName),
+    ...(locodeResource ? { locodeResource } : {}),
     ...(typeof content.mockResourceKey === 'string' ? { mockResourceKey: content.mockResourceKey } : {}),
     ...(typeof content.mockResourceVersion === 'string'
       ? { mockResourceVersion: content.mockResourceVersion }
@@ -567,6 +601,7 @@ export function normalizeDatabaseDocument(
       ...createEmptyDatabaseDocument(document.name, document.databaseType),
       id: document.id,
       name: document.name,
+      ...(document.locodeResource ? { locodeResource: document.locodeResource } : {}),
     };
   }
 
