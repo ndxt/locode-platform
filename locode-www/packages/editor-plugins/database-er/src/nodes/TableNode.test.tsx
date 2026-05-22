@@ -77,8 +77,8 @@ describe('TableNode', () => {
           {
             name: 'INTEGER_FIELD',
             type: 'integer(32)',
-            fieldLabelName: '整型字段',
-            columnComment: '字段说明',
+            label: '整型字段',
+            comment: '字段说明',
             notNull: true,
             schemaStatus: 'synced',
             displayStatus: 'synced',

@@ -289,8 +289,8 @@ export function TableManager({
       },
       {
         title: '中文名',
-        dataIndex: 'fieldLabelName',
-        key: 'fieldLabelName',
+        dataIndex: 'label',
+        key: 'label',
         width: 180,
         render: (text: string | undefined, record: DisplayColumn) =>
           isReadonlyColumn(record, hasPersistentSource, effectiveReadOnly) ? (
@@ -301,7 +301,7 @@ export function TableManager({
               size="small"
               placeholder="中文名"
               onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                handleUpdateColumn(record.name, { fieldLabelName: e.target.value })
+                handleUpdateColumn(record.name, { label: e.target.value })
               }
             />
           ),

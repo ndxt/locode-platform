@@ -658,7 +658,7 @@ function buildSchemaBundleFromModuleTableDesign(
   tableDesign: LocodeDatabaseModuleTableDesignSnapshot,
 ): DatabaseSchemaBundle {
   const schemaBundle = buildSchemaBundleFromSidecarSnapshots(resource, document, {
-    ...(tableDesign.format === 'unified' ? { draft: tableDesign.draft } : {}),
+    draft: tableDesign.draft,
     physical: tableDesign.physical,
     metadata: tableDesign.metadata,
     scannedAt: tableDesign.scannedAt,
@@ -670,12 +670,7 @@ function buildSchemaBundleFromModuleTableDesign(
 function selectModuleTableDesignGraph(
   tableDesign: LocodeDatabaseModuleTableDesignSnapshot,
 ): LocodeDatabaseModuleTableDesignGraph {
-  if (tableDesign.format === 'unified') {
-    return tableDesign.graph;
-  }
-  return tableDesign.metadata.tables.length > 0
-    ? tableDesign.metadataGraph
-    : tableDesign.physicalGraph;
+  return tableDesign.graph;
 }
 
 function buildDocumentFromModuleTableDesign(
@@ -683,12 +678,8 @@ function buildDocumentFromModuleTableDesign(
   schemaBundle: DatabaseSchemaBundle,
   tableDesign: LocodeDatabaseModuleTableDesignSnapshot,
 ): DatabaseERDocument {
-  if (tableDesign.format === 'legacy') {
-    return document;
-  }
-
   const graph = selectModuleTableDesignGraph(tableDesign);
-  const useGraphNodeIds = tableDesign.format === 'unified';
+  const useGraphNodeIds = true;
   const syncedDocument = syncDocumentWithSchemaBundle(
     {
       ...document,
@@ -1020,14 +1011,12 @@ async function readSchemaBundleFromModuleTableDesign(
   }
   let document = draft.document;
   let schemaBundle = buildSchemaBundleFromModuleTableDesign(resource, document, tableDesign);
-  if (tableDesign.format !== 'legacy') {
-    document = buildDocumentFromModuleTableDesign(document, schemaBundle, tableDesign);
-    await requireFilesystem(context).writeFile(
-      draft.fileId,
-      document as unknown as Record<string, unknown>,
-    );
-    schemaBundle = buildSchemaBundleFromModuleTableDesign(resource, document, tableDesign);
-  }
+  document = buildDocumentFromModuleTableDesign(document, schemaBundle, tableDesign);
+  await requireFilesystem(context).writeFile(
+    draft.fileId,
+    document as unknown as Record<string, unknown>,
+  );
+  schemaBundle = buildSchemaBundleFromModuleTableDesign(resource, document, tableDesign);
   return {
     schemaBundle: await writeSchemaBundleSidecars(context, resource, schemaBundle),
     document,

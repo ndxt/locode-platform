@@ -63,7 +63,7 @@ describe('TableManager', () => {
           {
             name: 'CUSTOMER_ID',
             type: 'INT',
-            fieldLabelName: '客户编码',
+            label: '客户编码',
             isPrimaryKey: true,
             schemaStatus: 'synced',
             displayStatus: 'synced',
@@ -163,7 +163,7 @@ describe('TableManager', () => {
           {
             name: 'USER_CODE',
             type: 'string(100)',
-            fieldLabelName: '用户编码',
+            label: '用户编码',
             schemaStatus: 'physical_only',
             displayStatus: 'out_of_sync',
           },
@@ -216,7 +216,7 @@ describe('TableManager', () => {
           {
             name: 'USER_CODE',
             type: 'string(100)',
-            fieldLabelName: '用户编码',
+            label: '用户编码',
             isPrimaryKey: true,
             schemaStatus: 'synced',
             displayStatus: 'synced',

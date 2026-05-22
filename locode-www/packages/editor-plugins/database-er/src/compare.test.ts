@@ -741,8 +741,7 @@ describe('database compare helpers', () => {
                 type: 'integer(32)',
                 isPrimaryKey: true,
                 comment: '描述',
-                fieldLabelName: '整型字段',
-                columnComment: '描述',
+                label: '整型字段',
               },
             ],
           },
@@ -765,8 +764,7 @@ describe('database compare helpers', () => {
                   type: 'integer(32)',
                   isPrimaryKey: true,
                   comment: '描述',
-                  fieldLabelName: '整型字段',
-                  columnComment: '描述',
+                  label: '整型字段',
                 },
               ],
             },
@@ -782,8 +780,7 @@ describe('database compare helpers', () => {
     expect(table?.data.tableLabelName).toBe('第二张');
     expect(table?.data.tableComment).toBe('表结构说明');
     expect(column).toMatchObject({
-      fieldLabelName: '整型字段',
-      columnComment: '描述',
+      label: '整型字段',
       comment: '描述',
     });
     expect(document.nodes[0]?.data).not.toHaveProperty('tableLabelName');

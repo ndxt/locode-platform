@@ -65,13 +65,9 @@ function resolveInlineLabel(primary: string, secondary?: string | null) {
 }
 
 function resolveColumnComment(column: DisplayColumn) {
-  const explicitComment = normalizeDisplayText(column.columnComment);
-  if (explicitComment) {
-    return explicitComment;
-  }
   const fallbackComment = normalizeDisplayText(column.comment);
-  const fieldLabelName = normalizeDisplayText(column.fieldLabelName);
-  if (!fallbackComment || fallbackComment === fieldLabelName) {
+  const columnLabel = normalizeDisplayText(column.label);
+  if (!fallbackComment || fallbackComment === columnLabel) {
     return undefined;
   }
   return fallbackComment;
@@ -132,9 +128,11 @@ function areColumnsEqual(previousColumns: DisplayColumn[], nextColumns: DisplayC
     return (
       previousColumn.name === nextColumn.name &&
       previousColumn.type === nextColumn.type &&
-      previousColumn.fieldLabelName === nextColumn.fieldLabelName &&
-      previousColumn.columnComment === nextColumn.columnComment &&
+      previousColumn.label === nextColumn.label &&
       previousColumn.comment === nextColumn.comment &&
+      previousColumn.length === nextColumn.length &&
+      previousColumn.scale === nextColumn.scale &&
+      previousColumn.fieldType === nextColumn.fieldType &&
       previousColumn.isPrimaryKey === nextColumn.isPrimaryKey &&
       previousColumn.isForeignKey === nextColumn.isForeignKey &&
       previousColumn.notNull === nextColumn.notNull &&
@@ -286,11 +284,11 @@ function TableNodeComponent({ id, data, selected }: TableNodeProps) {
       <div className="er-table-node__body">
         {data.columns.map((col) =>
           (() => {
-            const fieldLabelName = resolveInlineLabel(col.name, col.fieldLabelName);
+            const columnLabel = resolveInlineLabel(col.name, col.label);
             const columnComment = resolveColumnComment(col);
             const columnTitle = buildTitleText([
               renderTooltipField('字段', col.name),
-              renderTooltipField('Label', fieldLabelName),
+              renderTooltipField('Label', columnLabel),
               renderTooltipField('非空', col.notNull ? '是' : undefined),
               renderTooltipField('注释', columnComment),
             ]);
@@ -300,7 +298,7 @@ function TableNodeComponent({ id, data, selected }: TableNodeProps) {
                 key={col.name}
                 className={[
                   getRowClassName(col),
-                  fieldLabelName ? 'er-table-node__row--has-secondary' : '',
+                  columnLabel ? 'er-table-node__row--has-secondary' : '',
                   data.highlightedColumnName === col.name ? 'er-table-node__row--highlighted' : '',
                 ]
                   .filter(Boolean)
@@ -330,7 +328,7 @@ function TableNodeComponent({ id, data, selected }: TableNodeProps) {
                   <span
                     className={[
                       'er-table-node__col-main',
-                      fieldLabelName ? 'er-table-node__col-main--stacked' : '',
+                      columnLabel ? 'er-table-node__col-main--stacked' : '',
                     ]
                       .filter(Boolean)
                       .join(' ')}
@@ -338,8 +336,8 @@ function TableNodeComponent({ id, data, selected }: TableNodeProps) {
                     title={columnTitle}
                   >
                     <span className="er-table-node__col-name">{col.name}</span>
-                    {fieldLabelName ? (
-                      <span className="er-table-node__col-label">{fieldLabelName}</span>
+                    {columnLabel ? (
+                      <span className="er-table-node__col-label">{columnLabel}</span>
                     ) : null}
                   </span>
                   <span className="er-table-node__col-type">{col.type}</span>

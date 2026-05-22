@@ -217,51 +217,25 @@ function createModuleTableDesignSnapshot(
     metadataGroups?: Array<{ id: string; name: string; order: number }>;
   },
 ) {
-  const createGraph = (
-    snapshot: DatabaseSchemaBundle['physical'] | DatabaseSchemaBundle['metadata'],
-    options?: {
-      relations?: Array<{
-        id: string;
-        source: string;
-        target: string;
-        relationType?: '1:1' | '1:N' | 'N:1' | 'N:N';
-      }>;
-      groups?: Array<{ id: string; name: string; order: number }>;
-    },
-  ) => ({
-    id: snapshot.id,
-    name: snapshot.name,
-    ...(snapshot.databaseType ? { databaseType: snapshot.databaseType } : {}),
-    tableIds: snapshot.tables.map((table) => table.id),
-    tables: snapshot.tables.map((table) => ({
-      id: table.id,
-      tableName: table.tableName,
-      position: { ...table.position },
-      ...('groupId' in table && table.groupId ? { groupId: table.groupId } : {}),
-    })),
-    relations: options?.relations ?? [],
-    groups: options?.groups ?? [],
-  });
-
-  const physicalGraph = createGraph(schemaBundle.physical);
-  const metadataGraph = createGraph(schemaBundle.metadata, {
-    ...(options?.metadataRelations ? { relations: options.metadataRelations } : {}),
+  const toTableKey = (tableId: string) => {
+    const table =
+      schemaBundle.metadata.tables.find((item) => item.id === tableId) ??
+      schemaBundle.physical.tables.find((item) => item.id === tableId) ??
+      schemaBundle.draft.tables.find((item) => item.id === tableId);
+    return table ? `table:${table.tableName.trim().toUpperCase()}` : tableId;
+  };
+  return createUnifiedModuleTableDesignSnapshot(resource, schemaBundle, {
     ...(options?.metadataGroups ? { groups: options.metadataGroups } : {}),
+    ...(options?.metadataRelations
+      ? {
+          relations: options.metadataRelations.map((relation) => ({
+            ...relation,
+            source: toTableKey(relation.source),
+            target: toTableKey(relation.target),
+          })),
+        }
+      : {}),
   });
-
-  return {
-    resourceId: resource.serviceId,
-    resourceName: resource.serviceName,
-    scannedAt: schemaBundle.scannedAt,
-    draft: schemaBundle.draft,
-    physical: schemaBundle.physical,
-    metadata: schemaBundle.metadata,
-    graph: schemaBundle.metadata.tables.length > 0 ? metadataGraph : physicalGraph,
-    physicalGraph,
-    metadataGraph,
-    format: 'split' as const,
-    raw: {},
-  } satisfies LocodeDatabaseModuleTableDesignSnapshot;
 }
 
 function createUnifiedModuleTableDesignSnapshot(
@@ -771,7 +745,7 @@ describe('database resource host helpers', () => {
     });
   });
 
-  it('restores groups and relations from split module tableDesign', async () => {
+  it('restores groups and relations from unified module tableDesign', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();
     const context: LocodeDatabaseCommandContext = {
@@ -826,10 +800,7 @@ describe('database resource host helpers', () => {
     });
 
     expect(opened?.document.groups).toEqual([{ id: 'group-core', name: '核心表', order: 1 }]);
-    expect(opened?.document.nodes.map((node) => node.id)).toEqual([
-      'metadata-users',
-      'metadata-orders',
-    ]);
+    expect(opened?.document.nodes.map((node) => node.id)).toEqual(['table:USERS', 'table:ORDERS']);
     expect(opened?.document.nodes.map((node) => node.data.groupId)).toEqual([
       'group-core',
       'group-core',
@@ -837,8 +808,8 @@ describe('database resource host helpers', () => {
     expect(opened?.document.edges).toEqual([
       expect.objectContaining({
         id: 'relation-users-orders',
-        source: 'metadata-users',
-        target: 'metadata-orders',
+        source: 'table:USERS',
+        target: 'table:ORDERS',
         data: { relationType: '1:N' },
       }),
     ]);

@@ -67,7 +67,25 @@ describe('database schema adapters', () => {
       normalizeDatabaseSchemaReadResponseDto(snakePayload),
     );
 
-    expect(camelSnapshot).toEqual(snakeSnapshot);
+    const stripRaw = (value: unknown): unknown => {
+      if (Array.isArray(value)) {
+        return value.map(stripRaw);
+      }
+      if (value && typeof value === 'object') {
+        return Object.fromEntries(
+          Object.entries(value)
+            .filter(([key]) => key !== 'raw')
+            .map(([key, entry]) => [key, stripRaw(entry)]),
+        );
+      }
+      return value;
+    };
+
+    expect(stripRaw(camelSnapshot)).toEqual(stripRaw(snakeSnapshot));
+    expect(camelSnapshot.tables[0]?.columns[0]?.raw).toEqual(camelPayload.tables[0]?.columns[0]);
+    expect(snakeSnapshot.tables[0]?.columns[0]?.raw).toEqual(
+      snakePayload.table_list[0]?.fields[0],
+    );
   });
 
   it('builds a stable apply request from the persistent document and compare result', () => {

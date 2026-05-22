@@ -64,10 +64,15 @@ function clonePersistedColumn(column: ColumnDef): ColumnDef {
     ...(column.isPrimaryKey ? { isPrimaryKey: true } : {}),
     ...(column.isForeignKey ? { isForeignKey: true } : {}),
     ...(column.comment ? { comment: column.comment } : {}),
+    ...(column.label ? { label: column.label } : {}),
+    ...(column.length !== undefined ? { length: column.length } : {}),
+    ...(column.scale !== undefined ? { scale: column.scale } : {}),
+    ...(column.fieldType ? { fieldType: column.fieldType } : {}),
     ...(column.notNull ? { notNull: true } : {}),
     ...(column.autoIncrement ? { autoIncrement: true } : {}),
     ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
     ...(column.syncState ? { syncState: column.syncState } : {}),
+    ...(column.raw ? { raw: { ...column.raw } } : {}),
   };
 }
 
@@ -78,11 +83,14 @@ function cloneDraftColumn(column: DraftColumnSnapshot): DraftColumnSnapshot {
     ...(column.isPrimaryKey ? { isPrimaryKey: true } : {}),
     ...(column.isForeignKey ? { isForeignKey: true } : {}),
     ...(column.comment ? { comment: column.comment } : {}),
-    ...(column.fieldLabelName ? { fieldLabelName: column.fieldLabelName } : {}),
-    ...(column.columnComment ? { columnComment: column.columnComment } : {}),
+    ...(column.label ? { label: column.label } : {}),
+    ...(column.length !== undefined ? { length: column.length } : {}),
+    ...(column.scale !== undefined ? { scale: column.scale } : {}),
+    ...(column.fieldType ? { fieldType: column.fieldType } : {}),
     ...(column.notNull ? { notNull: true } : {}),
     ...(column.autoIncrement ? { autoIncrement: true } : {}),
     ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
+    ...(column.raw ? { raw: { ...column.raw } } : {}),
   };
 }
 
@@ -93,11 +101,14 @@ function cloneMetadataColumn(column: MetadataColumnSnapshot): MetadataColumnSnap
     ...(column.isPrimaryKey ? { isPrimaryKey: true } : {}),
     ...(column.isForeignKey ? { isForeignKey: true } : {}),
     ...(column.comment ? { comment: column.comment } : {}),
-    ...(column.fieldLabelName ? { fieldLabelName: column.fieldLabelName } : {}),
-    ...(column.columnComment ? { columnComment: column.columnComment } : {}),
+    ...(column.label ? { label: column.label } : {}),
+    ...(column.length !== undefined ? { length: column.length } : {}),
+    ...(column.scale !== undefined ? { scale: column.scale } : {}),
+    ...(column.fieldType ? { fieldType: column.fieldType } : {}),
     ...(column.notNull ? { notNull: true } : {}),
     ...(column.autoIncrement ? { autoIncrement: true } : {}),
     ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
+    ...(column.raw ? { raw: { ...column.raw } } : {}),
   };
 }
 
@@ -108,9 +119,14 @@ function toDraftColumn(column: ColumnDef): DraftColumnSnapshot {
     ...(column.isPrimaryKey ? { isPrimaryKey: true } : {}),
     ...(column.isForeignKey ? { isForeignKey: true } : {}),
     ...(column.comment ? { comment: column.comment } : {}),
+    ...(column.label ? { label: column.label } : {}),
+    ...(column.length !== undefined ? { length: column.length } : {}),
+    ...(column.scale !== undefined ? { scale: column.scale } : {}),
+    ...(column.fieldType ? { fieldType: column.fieldType } : {}),
     ...(column.notNull ? { notNull: true } : {}),
     ...(column.autoIncrement ? { autoIncrement: true } : {}),
     ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
+    ...(column.raw ? { raw: { ...column.raw } } : {}),
   };
 }
 
@@ -121,10 +137,32 @@ function toPersistedColumn(remoteColumn: MetadataColumnSnapshot | RemoteColumnSn
     ...(remoteColumn.isPrimaryKey ? { isPrimaryKey: true } : {}),
     ...(remoteColumn.isForeignKey ? { isForeignKey: true } : {}),
     ...(remoteColumn.comment ? { comment: remoteColumn.comment } : {}),
+    ...(remoteColumn.label ? { label: remoteColumn.label } : {}),
+    ...(remoteColumn.length !== undefined ? { length: remoteColumn.length } : {}),
+    ...(remoteColumn.scale !== undefined ? { scale: remoteColumn.scale } : {}),
+    ...(remoteColumn.fieldType ? { fieldType: remoteColumn.fieldType } : {}),
     ...(remoteColumn.notNull ? { notNull: true } : {}),
     ...(remoteColumn.autoIncrement ? { autoIncrement: true } : {}),
     ...(remoteColumn.defaultValue ? { defaultValue: remoteColumn.defaultValue } : {}),
+    ...(remoteColumn.raw ? { raw: { ...remoteColumn.raw } } : {}),
   };
+}
+
+function formatColumnTypeForDisplay(
+  column: ColumnDef | DraftColumnSnapshot | MetadataColumnSnapshot | PhysicalColumnSnapshot,
+): string {
+  const type = column.type.trim();
+  if (!type || type.includes('(')) {
+    return type;
+  }
+  const length = column.length;
+  if (length === undefined || length <= 0) {
+    return type;
+  }
+  if (column.scale !== undefined && column.scale > 0) {
+    return `${type}(${length},${column.scale})`;
+  }
+  return `${type}(${length})`;
 }
 
 function toDisplayColumn(
@@ -137,29 +175,22 @@ function toDisplayColumn(
     syncState?: ColumnDef['syncState'];
   },
 ): DisplayColumn {
-  const fieldLabelName =
-    'fieldLabelName' in column && typeof column.fieldLabelName === 'string'
-      ? column.fieldLabelName
-      : undefined;
-  const explicitColumnComment =
-    'columnComment' in column && typeof column.columnComment === 'string'
-      ? column.columnComment
-      : undefined;
-  const columnComment =
-    explicitColumnComment ??
-    (column.comment && column.comment !== fieldLabelName ? column.comment : undefined);
+  const label = 'label' in column && typeof column.label === 'string' ? column.label : undefined;
 
   return {
     name: column.name,
-    type: column.type,
+    type: formatColumnTypeForDisplay(column),
     ...(column.isPrimaryKey ? { isPrimaryKey: true } : {}),
     ...(column.isForeignKey ? { isForeignKey: true } : {}),
     ...(column.comment ? { comment: column.comment } : {}),
-    ...(fieldLabelName ? { fieldLabelName } : {}),
-    ...(columnComment ? { columnComment } : {}),
+    ...(label ? { label } : {}),
+    ...(column.length !== undefined ? { length: column.length } : {}),
+    ...(column.scale !== undefined ? { scale: column.scale } : {}),
+    ...(column.fieldType ? { fieldType: column.fieldType } : {}),
     ...(column.notNull ? { notNull: true } : {}),
     ...(column.autoIncrement ? { autoIncrement: true } : {}),
     ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
+    ...(column.raw ? { raw: { ...column.raw } } : {}),
     ...(options.syncState ? { syncState: options.syncState } : {}),
     schemaStatus: options.schemaStatus,
     displayStatus: options.displayStatus,
@@ -1004,25 +1035,13 @@ function resolveColumnDisplayComment(
   column:
     | {
         comment?: string;
-        fieldLabelName?: string;
-        columnComment?: string;
       }
     | undefined,
 ): string | undefined {
   if (!column) {
     return undefined;
   }
-  return (
-    sanitizeDisplayText(column.columnComment) ??
-    (() => {
-      const comment = sanitizeDisplayText(column.comment);
-      const fieldLabelName = sanitizeDisplayText(column.fieldLabelName);
-      if (!comment || comment === fieldLabelName) {
-        return undefined;
-      }
-      return comment;
-    })()
-  );
+  return sanitizeDisplayText(column.comment);
 }
 
 function findDraftTableSnapshot(
@@ -1056,8 +1075,10 @@ function findPhysicalTableSnapshot(
   )?.physicalTable;
 }
 
-function formatDebugTypePart(type: string | undefined): string {
-  return sanitizeDisplayText(type) ?? '空';
+function formatDebugTypePart(
+  column: DraftColumnSnapshot | MetadataColumnSnapshot | PhysicalColumnSnapshot | undefined,
+): string {
+  return column ? sanitizeDisplayText(formatColumnTypeForDisplay(column)) ?? '空' : '空';
 }
 
 function buildDebugColumnType(
@@ -1083,9 +1104,9 @@ function buildDebugColumnType(
   );
 
   return [
-    formatDebugTypePart(physicalColumn?.type),
-    formatDebugTypePart(metadataColumn?.type),
-    formatDebugTypePart(draftColumn?.type),
+    formatDebugTypePart(physicalColumn),
+    formatDebugTypePart(metadataColumn),
+    formatDebugTypePart(draftColumn),
   ].join('|');
 }
 
@@ -1769,10 +1790,11 @@ export function buildDisplayNodes(
         continue;
       }
 
-      const fieldLabelName = resolveDisplayLabel(
+      const columnLabel = resolveDisplayLabel(
         baseColumn.name,
-        localColumn?.fieldLabelName,
-        remoteColumn?.fieldLabelName,
+        localColumn?.label,
+        remoteColumn?.label,
+        persistedLocalColumn?.label,
       );
       const columnComment =
         resolveColumnDisplayComment(localColumn) ??
@@ -1784,8 +1806,8 @@ export function buildDisplayNodes(
           {
             ...baseColumn,
             type: buildDebugColumnType(compareResult, tableState.tableName, columnState.columnName),
-            ...(fieldLabelName ? { fieldLabelName } : {}),
-            ...(columnComment ? { columnComment } : {}),
+            ...(columnLabel ? { label: columnLabel } : {}),
+            ...(columnComment ? { comment: columnComment } : {}),
           },
           {
             schemaStatus: columnState.status,

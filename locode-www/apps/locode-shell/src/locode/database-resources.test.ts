@@ -337,9 +337,11 @@ describe('database resources adapters', () => {
             columnName: 'user_code',
             fieldType: 'VARCHAR',
             columnType: 'VARCHAR',
-            maxLength: 32,
+            columnLength: 32,
             primaryKey: true,
             mandatory: true,
+            columnComment: '用户编码',
+            fieldLabelName: '用户编码',
           },
         ],
       })),
@@ -359,10 +361,19 @@ describe('database resources adapters', () => {
       columns: [
         expect.objectContaining({
           name: 'user_code',
-          type: 'VARCHAR(32)',
+          type: 'VARCHAR',
           columnType: 'VARCHAR',
+          length: 32,
           isPrimaryKey: true,
           notNull: true,
+          comment: '用户编码',
+          label: '用户编码',
+          raw: expect.objectContaining({
+            columnName: 'user_code',
+            columnLength: 32,
+            columnComment: '用户编码',
+            fieldLabelName: '用户编码',
+          }),
         }),
       ],
     });
@@ -398,6 +409,9 @@ describe('database resources adapters', () => {
                 columnType: 'VARCHAR',
                 columnLength: 32,
                 primaryKey: true,
+                mandatory: true,
+                columnComment: '用户编码',
+                fieldLabelName: '用户编码',
               },
             ],
           };
@@ -421,7 +435,17 @@ describe('database resources adapters', () => {
         expect.objectContaining({
           name: 'user_code',
           type: 'VARCHAR',
+          length: 32,
           isPrimaryKey: true,
+          notNull: true,
+          comment: '用户编码',
+          label: '用户编码',
+          raw: expect.objectContaining({
+            columnName: 'user_code',
+            columnLength: 32,
+            columnComment: '用户编码',
+            fieldLabelName: '用户编码',
+          }),
         }),
       ],
     });
@@ -461,8 +485,11 @@ describe('database resources adapters', () => {
                 {
                   columnName: 'user_code',
                   columnType: 'VARCHAR',
-                  columnLength: 32,
+                  maxLength: 32,
                   primaryKey: true,
+                  mandatory: true,
+                  columnComment: '用户编码',
+                  fieldLabelName: '用户编码',
                 },
               ],
             },
@@ -488,7 +515,17 @@ describe('database resources adapters', () => {
         expect.objectContaining({
           name: 'user_code',
           type: 'VARCHAR',
+          length: 32,
           isPrimaryKey: true,
+          notNull: true,
+          comment: '用户编码',
+          label: '用户编码',
+          raw: expect.objectContaining({
+            columnName: 'user_code',
+            maxLength: 32,
+            columnComment: '用户编码',
+            fieldLabelName: '用户编码',
+          }),
         }),
       ],
     });
@@ -720,30 +757,39 @@ describe('database resources adapters', () => {
           columns: [
             {
               name: 'CUSTOMER_ID',
-              type: 'INT(10)',
+              type: 'DECIMAL',
               fieldType: 'integer',
               columnType: 'DECIMAL',
-              maxLength: 10,
+              length: 10,
               scale: 0,
               isPrimaryKey: true,
               notNull: true,
               comment: '客户主键',
-              columnComment: '客户主键',
               propertyName: 'customerId',
               lazyFetch: false,
+              raw: expect.objectContaining({
+                columnName: 'CUSTOMER_ID',
+                maxLength: 10,
+                columnComment: '客户主键',
+              }),
             },
             {
               name: 'CUSTOMER_NAME',
-              type: 'VARCHAR(100)',
+              type: 'VARCHAR',
               fieldType: 'string',
               columnType: 'VARCHAR',
-              maxLength: 100,
+              length: 100,
               notNull: true,
-              comment: '客户名称',
-              fieldLabelName: '客户名称',
-              columnComment: '客户姓名字段',
+              label: '客户名称',
+              comment: '客户姓名字段',
               propertyName: 'customerName',
               lazyFetch: false,
+              raw: expect.objectContaining({
+                columnName: 'CUSTOMER_NAME',
+                maxLength: 100,
+                fieldLabelName: '客户名称',
+                columnComment: '客户姓名字段',
+              }),
             },
           ],
         },
@@ -838,8 +884,14 @@ describe('database resources adapters', () => {
               isPrimaryKey: true,
               notNull: true,
               comment: '客户主键',
-              fieldLabelName: '客户编号',
-              columnComment: '客户主键',
+              label: '客户编号',
+              length: 10,
+              raw: expect.objectContaining({
+                columnName: 'CUSTOMER_ID',
+                columnLength: 10,
+                fieldLabelName: '客户编号',
+                columnComment: '客户主键',
+              }),
             },
           ],
         },
@@ -851,10 +903,16 @@ describe('database resources adapters', () => {
           columns: [
             {
               name: 'ORDER_ID',
-              type: 'VARCHAR(32)',
+              type: 'VARCHAR',
+              fieldType: 'VARCHAR',
+              label: '订单编号',
+              length: 32,
               notNull: true,
-              comment: '订单编号',
-              fieldLabelName: '订单编号',
+              raw: expect.objectContaining({
+                columnName: 'ORDER_ID',
+                maxLength: 32,
+                fieldLabelName: '订单编号',
+              }),
             },
           ],
         },
@@ -963,18 +1021,30 @@ describe('database resources adapters', () => {
           columns: [
             {
               name: 'CUSTOMER_ID',
-              type: 'integer',
+              type: 'INT',
               isPrimaryKey: true,
               notNull: true,
               comment: '客户主键',
-              fieldLabelName: '客户编号',
-              columnComment: '客户主键',
+              label: '客户编号',
+              length: 32,
+              raw: expect.objectContaining({
+                columnName: 'CUSTOMER_ID',
+                columnLength: 32,
+                fieldLabelName: '客户编号',
+                columnComment: '客户主键',
+              }),
             },
             {
               name: 'CUSTOMER_NAME',
-              type: 'VARCHAR(100)',
-              comment: '客户名称',
-              fieldLabelName: '客户名称',
+              type: 'VARCHAR',
+              fieldType: 'string',
+              label: '客户名称',
+              length: 100,
+              raw: expect.objectContaining({
+                columnName: 'CUSTOMER_NAME',
+                columnLength: 100,
+                fieldLabelName: '客户名称',
+              }),
             },
           ],
         },
@@ -1633,7 +1703,22 @@ describe('database resources adapters', () => {
             tableName: 'users',
             publishStatus: 'W' as const,
             position: { x: 50, y: 60 },
-            columns: [{ name: 'id', type: 'VARCHAR' }],
+            columns: [
+              {
+                name: 'id',
+                type: 'VARCHAR',
+                label: '用户编码',
+                comment: '用户编码',
+                length: 32,
+                raw: {
+                  columnName: 'id',
+                  columnType: 'VARCHAR',
+                  maxLength: 32,
+                  fieldLabelName: '用户编码',
+                  columnComment: '用户编码',
+                },
+              },
+            ],
           },
         ],
       },
@@ -1692,7 +1777,7 @@ describe('database resources adapters', () => {
       expect.objectContaining({
         id: 'draft-users',
         publishStatus: 'W',
-        columns: [{ name: 'id', type: 'VARCHAR' }],
+        columns: [expect.objectContaining({ name: 'id', type: 'VARCHAR' })],
       }),
     );
     expect(result?.graph.tableIds).toEqual(['table:USERS']);
@@ -1781,7 +1866,22 @@ describe('database resources adapters', () => {
             tableName: 'users',
             publishStatus: 'W' as const,
             position: { x: 50, y: 60 },
-            columns: [{ name: 'id', type: 'VARCHAR' }],
+            columns: [
+              {
+                name: 'id',
+                type: 'VARCHAR',
+                label: '用户编码',
+                comment: '用户编码',
+                length: 32,
+                raw: {
+                  columnName: 'id',
+                  columnType: 'VARCHAR',
+                  maxLength: 32,
+                  fieldLabelName: '用户编码',
+                  columnComment: '用户编码',
+                },
+              },
+            ],
           },
         ],
       },
@@ -1796,7 +1896,24 @@ describe('database resources adapters', () => {
             tableLabelName: '用户表',
             groupId: 'group-core',
             position: { x: 10, y: 20 },
-            columns: [{ name: 'id', type: 'BIGINT', isPrimaryKey: true }],
+            columns: [
+              {
+                name: 'id',
+                type: 'BIGINT',
+                isPrimaryKey: true,
+                label: '用户编码',
+                comment: '用户编码',
+                length: 19,
+                raw: {
+                  columnName: 'id',
+                  columnType: 'BIGINT',
+                  columnLength: 19,
+                  fieldLabelName: '用户编码',
+                  columnComment: '用户编码',
+                  primaryKey: true,
+                },
+              },
+            ],
           },
           {
             id: 'meta-orders',
@@ -1816,7 +1933,20 @@ describe('database resources adapters', () => {
             tableName: 'users',
             tableType: 'T',
             position: { x: 30, y: 40 },
-            columns: [{ name: 'id', type: 'BIGINT', fieldType: 'long' }],
+            columns: [
+              {
+                name: 'id',
+                type: 'BIGINT',
+                fieldType: 'long',
+                length: 19,
+                raw: {
+                  columnName: 'id',
+                  columnType: 'BIGINT',
+                  columnLength: 19,
+                  fieldType: 'long',
+                },
+              },
+            ],
           },
         ],
       },
@@ -1934,111 +2064,99 @@ describe('database resources adapters', () => {
     expect(usersTable.sources.metadata).not.toHaveProperty('groupId');
     expect(usersTable.sources.draft).not.toHaveProperty('position');
     expect(usersTable.sources.draft).not.toHaveProperty('groupId');
+    expect(usersTable.sources.metadata.columns[0]).toEqual(
+      expect.objectContaining({
+        name: 'id',
+        type: 'BIGINT',
+        label: '用户编码',
+        comment: '用户编码',
+        length: 19,
+        raw: expect.objectContaining({
+          columnName: 'id',
+          columnType: 'BIGINT',
+          columnLength: 19,
+          fieldLabelName: '用户编码',
+          columnComment: '用户编码',
+        }),
+      }),
+    );
+    expect(usersTable.sources.metadata.columns[0]).not.toHaveProperty('columnComment');
+    expect(usersTable.sources.metadata.columns[0]).not.toHaveProperty('fieldLabelName');
+    expect(usersTable.sources.draft.columns[0]).toEqual(
+      expect.objectContaining({
+        name: 'id',
+        type: 'VARCHAR',
+        label: '用户编码',
+        length: 32,
+        raw: expect.objectContaining({
+          columnName: 'id',
+          maxLength: 32,
+        }),
+      }),
+    );
+    expect(usersTable.sources.physical.columns[0]).toEqual(
+      expect.objectContaining({
+        name: 'id',
+        type: 'BIGINT',
+        length: 19,
+        fieldType: 'long',
+        raw: expect.objectContaining({
+          columnName: 'id',
+          columnLength: 19,
+        }),
+      }),
+    );
   });
 
-  it('reads split module tableDesign JSON with db/dbTables and meta/metaTables', async () => {
+  it('treats non-unified module tableDesign payloads as missing data', async () => {
     const resource = {
-      serviceId: 'svc-split',
-      serviceName: '拆分结构库',
-      dbtype: 'mysql' as const,
-    };
-    const payload = {
-      type: 'database-er-module-table-design',
-      version: 1,
-      resourceId: 'svc-split',
-      resourceName: '拆分结构库',
-      scannedAt: '2026-05-21T07:00:00.000Z',
-      db: {
-        id: 'svc-split',
-        name: '拆分结构库',
-        tableIds: ['physical-users'],
-        tables: [{ id: 'physical-users', tableName: 'users', position: { x: 30, y: 40 } }],
-        relations: [],
-        groups: [],
-      },
-      dbTables: [{ id: 'physical-users', tableName: 'users', columns: [] }],
-      meta: {
-        id: 'svc-split',
-        name: '拆分结构库',
-        tableIds: ['meta-users'],
-        tables: [{ id: 'meta-users', tableName: 'users', position: { x: 10, y: 20 } }],
-        relations: [],
-        groups: [],
-      },
-      metaTables: [{ id: 'meta-users', tableName: 'users', columns: [] }],
-    };
-    const client = {
-      request: vi.fn(async () => payload),
-    } as unknown as LocodeApiClient;
-
-    const result = await readLocodeDatabaseResourceTableDesign(client, {
-      applicationId: 'app-1',
-      resource,
-    });
-
-    expect(result?.format).toBe('split');
-    expect(result?.draft.tables).toEqual([]);
-    expect(result?.physical.tables[0]?.id).toBe('physical-users');
-    expect(result?.metadata.tables[0]?.id).toBe('meta-users');
-    expect(result?.graph.tableIds).toEqual(['meta-users']);
-  });
-
-  it('reads legacy module tableDesign JSON with db/meta sidecars', async () => {
-    const resource = {
-      serviceId: 'svc-legacy',
+      serviceId: 'svc-old',
       serviceName: '旧结构库',
       dbtype: 'mysql' as const,
     };
-    const payload = {
-      type: 'database-er-module-table-design',
-      version: 1,
-      resourceId: 'svc-legacy',
-      resourceName: '旧结构库',
-      scannedAt: '2026-05-21T07:00:00.000Z',
-      db: {
-        type: 'database-er-db-snapshot',
+    const payloads = [
+      {
+        type: 'database-er-module-table-design',
         version: 1,
-        resourceId: 'svc-legacy',
+        resourceId: 'svc-old',
         resourceName: '旧结构库',
         scannedAt: '2026-05-21T07:00:00.000Z',
-        snapshot: {
-          id: 'svc-legacy',
-          name: '旧结构库',
-          tables: [
-            {
-              id: 'legacy-users',
-              tableName: 'users',
-              position: { x: 10, y: 20 },
-              columns: [{ name: 'id', type: 'BIGINT' }],
-            },
-          ],
-        },
+        dbTables: [],
+        metaTables: [],
       },
-      meta: {
-        type: 'database-er-meta-snapshot',
+      {
+        type: 'database-er-module-table-design',
         version: 1,
-        resourceId: 'svc-legacy',
+        resourceId: 'svc-old',
         resourceName: '旧结构库',
         scannedAt: '2026-05-21T07:00:00.000Z',
-        snapshot: {
-          id: 'svc-legacy',
-          name: '旧结构库',
-          tables: [],
+        db: {
+          type: 'database-er-db-snapshot',
+          version: 1,
+          resourceId: 'svc-old',
+          resourceName: '旧结构库',
+          scannedAt: '2026-05-21T07:00:00.000Z',
+          snapshot: {
+            id: 'svc-old',
+            name: '旧结构库',
+            tables: [],
+          },
         },
       },
-    };
-    const client = {
-      request: vi.fn(async () => payload),
-    } as unknown as LocodeApiClient;
+    ];
 
-    const result = await readLocodeDatabaseResourceTableDesign(client, {
-      applicationId: 'app-1',
-      resource,
-    });
+    for (const payload of payloads) {
+      const client = {
+        request: vi.fn(async () => payload),
+      } as unknown as LocodeApiClient;
 
-    expect(result?.format).toBe('legacy');
-    expect(result?.physical.tables[0]?.id).toBe('legacy-users');
-    expect(result?.physicalGraph.tableIds).toEqual(['legacy-users']);
+      await expect(
+        readLocodeDatabaseResourceTableDesign(client, {
+          applicationId: 'app-1',
+          resource,
+        }),
+      ).resolves.toBeUndefined();
+    }
   });
 
   it('treats empty module tableDesign payloads as missing data', async () => {

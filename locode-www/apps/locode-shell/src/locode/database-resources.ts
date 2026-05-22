@@ -4,7 +4,6 @@ import {
   cloneMetadataDatabaseSnapshot,
   clonePhysicalDatabaseSnapshot,
   createDatabaseSchemaBundle,
-  createEmptyDraftDatabaseSnapshot,
   createEmptyMetadataDatabaseSnapshot,
   createEmptyPhysicalDatabaseSnapshot,
   mapBackendDatabaseTypeToDatabaseType,
@@ -30,6 +29,7 @@ import {
   type PhysicalDriftResult,
   type PhysicalTableSnapshot,
   type RelationType,
+  type SchemaColumnSnapshot,
 } from '@shenbi/editor-plugin-database-er';
 import type { ContextValueSchema, ContextValueSchemaKind } from '@shenbi/schema';
 import {
@@ -52,9 +52,6 @@ const metadataTableSchemaSuccess = new Map<string, ContextValueSchema>();
 const METADATA_TABLE_SCHEMA_CACHE_VERSION = 'property-key-v2';
 const MODULE_TABLE_DESIGN_TYPE = 'database-er-module-table-design';
 const MODULE_TABLE_DESIGN_VERSION = 1;
-const DB_SNAPSHOT_SIDECAR_TYPE = 'database-er-db-snapshot';
-const META_SNAPSHOT_SIDECAR_TYPE = 'database-er-meta-snapshot';
-const SCHEMA_SNAPSHOT_SIDECAR_VERSION = 1;
 const TABLE_DESIGN_RELATION_TYPES = new Set<RelationType>(['1:1', '1:N', 'N:1', 'N:N']);
 
 export interface LocodeDatabaseModuleTableDesignTableLayout {
@@ -117,17 +114,8 @@ export interface LocodeDatabaseModuleTableDesignSnapshot {
   graph: LocodeDatabaseModuleTableDesignGraph;
   physicalGraph: LocodeDatabaseModuleTableDesignGraph;
   metadataGraph: LocodeDatabaseModuleTableDesignGraph;
-  format: 'unified' | 'split' | 'legacy';
+  format: 'unified';
   raw: Record<string, unknown>;
-}
-
-interface LocodeDatabaseModuleTableDesignSidecar<TSnapshot> {
-  type: string;
-  version: number;
-  resourceId: string;
-  resourceName: string;
-  scannedAt: string;
-  snapshot: TSnapshot;
 }
 
 export interface LocodeDatabaseModuleTableDesignContent {
@@ -350,35 +338,39 @@ function pickRecord(
   return undefined;
 }
 
+function cloneRawRecord(value: Record<string, unknown>): Record<string, unknown> {
+  return { ...value };
+}
+
+function normalizeColumnTypeAlias(type: string) {
+  const match = /^([a-zA-Z0-9_]+)(?:\(([^)]+)\))?$/u.exec(type.trim());
+  if (!match) {
+    return type.trim().toUpperCase();
+  }
+
+  const alias = new Map<string, string>([
+    ['STRING', 'VARCHAR'],
+    ['VARCHAR2', 'VARCHAR'],
+    ['INTEGER', 'INT'],
+    ['LONG', 'BIGINT'],
+    ['BOOL', 'BOOLEAN'],
+    ['CLOB', 'TEXT'],
+  ]);
+  const base = alias.get(match[1]!.trim().toUpperCase()) ?? match[1]!.trim().toUpperCase();
+  const args = match[2]
+    ?.split(',')
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0)
+    .join(',');
+  return args ? `${base}(${args})` : base;
+}
+
 function formatColumnType(
   column: Record<string, unknown>,
   options: {
     preferFieldType?: boolean;
   } = {},
 ): string | undefined {
-  function normalizeColumnTypeAlias(type: string) {
-    const match = /^([a-zA-Z0-9_]+)(?:\(([^)]+)\))?$/u.exec(type.trim());
-    if (!match) {
-      return type.trim().toUpperCase();
-    }
-
-    const alias = new Map<string, string>([
-      ['STRING', 'VARCHAR'],
-      ['VARCHAR2', 'VARCHAR'],
-      ['INTEGER', 'INT'],
-      ['LONG', 'BIGINT'],
-      ['BOOL', 'BOOLEAN'],
-      ['CLOB', 'TEXT'],
-    ]);
-    const base = alias.get(match[1]!.trim().toUpperCase()) ?? match[1]!.trim().toUpperCase();
-    const args = match[2]
-      ?.split(',')
-      .map((part) => part.trim())
-      .filter((part) => part.length > 0)
-      .join(',');
-    return args ? `${base}(${args})` : base;
-  }
-
   const explicitType = options.preferFieldType
     ? pickString(column, ['fieldType', 'type', 'columnType'])
     : pickString(column, ['columnType', 'fieldType', 'type']);
@@ -406,7 +398,68 @@ function formatColumnType(
 }
 
 function formatLogicalColumnType(column: Record<string, unknown>): string | undefined {
-  return pickString(column, ['columnType']) ?? formatColumnType(column);
+  const columnType = pickString(column, ['columnType', 'type', 'fieldType']);
+  return columnType ? normalizeColumnTypeAlias(columnType) : formatColumnType(column);
+}
+
+function normalizeColumnLength(
+  value: Record<string, unknown>,
+  source: 'physical' | 'metadata' | 'draft',
+): number | undefined {
+  return source === 'draft'
+    ? pickNumber(value, ['maxLength', 'length', 'columnLength', 'column_length'])
+    : pickNumber(value, ['columnLength', 'column_length', 'length', 'maxLength']);
+}
+
+function normalizeSourceColumnBase(
+  value: Record<string, unknown>,
+  source: 'physical' | 'metadata' | 'draft',
+  options: { includeBackendAliases?: boolean } = {},
+) {
+  const includeBackendAliases = options.includeBackendAliases !== false;
+  const name = pickString(
+    value,
+    includeBackendAliases ? ['columnName', 'name', 'propertyName', 'fieldName'] : ['name'],
+  );
+  const type = includeBackendAliases ? formatLogicalColumnType(value) : pickString(value, ['type']);
+  if (!name || !type) {
+    return undefined;
+  }
+
+  const label = pickString(value, includeBackendAliases ? ['label', 'fieldLabelName'] : ['label']);
+  const comment = pickString(
+    value,
+    includeBackendAliases ? ['comment', 'columnComment'] : ['comment'],
+  );
+  const length = normalizeColumnLength(value, source);
+  const scale = pickNumber(value, ['scale']);
+  const fieldType = pickString(value, ['fieldType']);
+  const defaultValue = pickString(value, ['defaultValue']);
+  const dictCode = pickString(value, ['dictCode', 'dictionaryCode', 'dictionary', 'dataCode']);
+  const entityRef = pickString(value, ['entityRef', 'referenceEntity', 'refEntity']);
+  const format = pickString(value, ['format', 'fieldFormat', 'displayFormat']);
+  const propertyName = pickColumnPropertyName(value);
+  const notNull = pickBoolean(value, ['mandatory', 'notNull', 'isNotNull']);
+
+  return {
+    name,
+    type,
+    ...(pickBoolean(value, ['primaryKey', 'isPrimaryKey']) ? { isPrimaryKey: true } : {}),
+    ...(pickBoolean(value, ['foreignKey', 'isForeignKey']) ? { isForeignKey: true } : {}),
+    ...(comment ? { comment } : {}),
+    ...(label ? { label } : {}),
+    ...(length !== undefined ? { length } : {}),
+    ...(scale !== undefined ? { scale } : {}),
+    ...(fieldType ? { fieldType } : {}),
+    ...(propertyName ? { propertyName } : {}),
+    ...(dictCode ? { dictCode } : {}),
+    ...(entityRef ? { entityRef } : {}),
+    ...(format ? { format } : {}),
+    ...(notNull ? { notNull: true } : {}),
+    ...(pickBoolean(value, ['autoIncrement', 'isAutoIncrement']) ? { autoIncrement: true } : {}),
+    ...(defaultValue ? { defaultValue } : {}),
+    raw: cloneRawRecord(value),
+  };
 }
 
 function normalizePhysicalColumn(value: unknown): PhysicalColumnSnapshot | null {
@@ -414,40 +467,18 @@ function normalizePhysicalColumn(value: unknown): PhysicalColumnSnapshot | null 
     return null;
   }
 
-  const name = pickString(value, ['columnName', 'propertyName', 'name']);
-  const type = formatColumnType(value, { preferFieldType: true });
-  if (!name || !type) {
+  const base = normalizeSourceColumnBase(value, 'physical');
+  if (!base) {
     return null;
   }
 
-  const fieldType = pickString(value, ['fieldType', 'type']);
   const columnType = pickString(value, ['columnType']);
-  const maxLength = pickNumber(value, ['maxLength', 'columnLength', 'column_length']);
-  const scale = pickNumber(value, ['scale']);
-  const columnComment = pickString(value, ['columnComment', 'comment']);
-  const fieldLabelName = pickString(value, ['fieldLabelName']);
-  const propertyName = pickString(value, ['propertyName']);
   const lazyFetch = pickBoolean(value, ['lazyFetch', 'isLazyFetch']);
-  const comment = fieldLabelName ?? columnComment ?? pickString(value, ['comment']);
-  const defaultValue = pickString(value, ['defaultValue']);
-  const primaryKey = pickBoolean(value, ['primaryKey', 'isPrimaryKey']);
-  const notNull = pickBoolean(value, ['mandatory', 'notNull', 'isNotNull']);
 
   return {
-    name,
-    type,
-    ...(fieldType ? { fieldType } : {}),
+    ...base,
     ...(columnType ? { columnType } : {}),
-    ...(maxLength !== undefined ? { maxLength } : {}),
-    ...(scale !== undefined ? { scale } : {}),
-    ...(columnComment ? { columnComment } : {}),
-    ...(fieldLabelName ? { fieldLabelName } : {}),
-    ...(propertyName ? { propertyName } : {}),
     ...(lazyFetch !== undefined ? { lazyFetch } : {}),
-    ...(primaryKey ? { isPrimaryKey: true } : {}),
-    ...(comment ? { comment } : {}),
-    ...(notNull ? { notNull: true } : {}),
-    ...(defaultValue ? { defaultValue } : {}),
   };
 }
 
@@ -587,34 +618,7 @@ function normalizeDraftColumn(value: unknown): DraftColumnSnapshot | null {
     return null;
   }
 
-  const name = pickString(value, ['columnName', 'propertyName', 'fieldName', 'name']);
-  const type = formatLogicalColumnType(value);
-  if (!name || !type) {
-    return null;
-  }
-  const fieldLabelName = pickString(value, ['fieldLabelName']);
-  const columnComment = pickString(value, ['columnComment', 'comment']);
-  const comment = pickString(value, ['columnComment', 'fieldLabelName', 'comment']);
-  const defaultValue = pickString(value, ['defaultValue']);
-  const dictCode = pickString(value, ['dictCode', 'dictionaryCode', 'dictionary', 'dataCode']);
-  const entityRef = pickString(value, ['entityRef', 'referenceEntity', 'refEntity']);
-  const format = pickString(value, ['format', 'fieldFormat', 'displayFormat']);
-
-  return {
-    name,
-    type,
-    ...(pickBoolean(value, ['primaryKey', 'isPrimaryKey']) ? { isPrimaryKey: true } : {}),
-    ...(pickBoolean(value, ['foreignKey', 'isForeignKey']) ? { isForeignKey: true } : {}),
-    ...(comment ? { comment } : {}),
-    ...(fieldLabelName ? { fieldLabelName } : {}),
-    ...(columnComment ? { columnComment } : {}),
-    ...(dictCode ? { dictCode } : {}),
-    ...(entityRef ? { entityRef } : {}),
-    ...(format ? { format } : {}),
-    ...(pickBoolean(value, ['mandatory', 'notNull', 'isNotNull']) ? { notNull: true } : {}),
-    ...(pickBoolean(value, ['autoIncrement', 'isAutoIncrement']) ? { autoIncrement: true } : {}),
-    ...(defaultValue ? { defaultValue } : {}),
-  };
+  return normalizeSourceColumnBase(value, 'draft') ?? null;
 }
 
 function normalizeTableStructDetail(
@@ -696,30 +700,7 @@ function normalizeMetadataColumn(value: unknown): MetadataColumnSnapshot | null 
     return null;
   }
 
-  const name = pickString(value, ['columnName', 'name']);
-  const type = formatLogicalColumnType(value);
-  if (!name || !type) {
-    return null;
-  }
-  const fieldLabelName = pickString(value, ['fieldLabelName']);
-  const columnComment = pickString(value, ['columnComment', 'comment']);
-  const comment = pickString(value, ['columnComment', 'fieldLabelName', 'comment']);
-  const defaultValue = pickString(value, ['defaultValue']);
-  const propertyName = pickColumnPropertyName(value);
-
-  return {
-    name,
-    type,
-    ...(pickBoolean(value, ['primaryKey', 'isPrimaryKey']) ? { isPrimaryKey: true } : {}),
-    ...(pickBoolean(value, ['foreignKey', 'isForeignKey']) ? { isForeignKey: true } : {}),
-    ...(comment ? { comment } : {}),
-    ...(fieldLabelName ? { fieldLabelName } : {}),
-    ...(columnComment ? { columnComment } : {}),
-    ...(propertyName ? { propertyName } : {}),
-    ...(pickBoolean(value, ['mandatory', 'notNull', 'isNotNull']) ? { notNull: true } : {}),
-    ...(pickBoolean(value, ['autoIncrement', 'isAutoIncrement']) ? { autoIncrement: true } : {}),
-    ...(defaultValue ? { defaultValue } : {}),
-  };
+  return normalizeSourceColumnBase(value, 'metadata') ?? null;
 }
 
 function normalizeMetadataTableDetail(
@@ -790,7 +771,7 @@ function metadataTableToContextSchema(table: MetadataTableSnapshot): ContextValu
   const properties: Record<string, ContextValueSchema> = {};
   for (const column of table.columns) {
     const kind = mapMetadataColumnTypeToContextKind(column.type);
-    const description = column.comment ?? column.fieldLabelName;
+    const description = column.comment ?? column.label;
     const propertyKey = column.propertyName?.trim() || toLowerCamelIdentifier(column.name);
     properties[propertyKey] = {
       kind,
@@ -801,7 +782,7 @@ function metadataTableToContextSchema(table: MetadataTableSnapshot): ContextValu
       source: {
         type: 'metadata-table',
         id: `${table.id}.${column.name}`,
-        label: column.fieldLabelName ?? column.name,
+        label: column.label ?? column.name,
         description: [
           propertyKey !== column.name ? `property=${propertyKey}` : '',
           column.name ? `column=${column.name}` : '',
@@ -809,7 +790,7 @@ function metadataTableToContextSchema(table: MetadataTableSnapshot): ContextValu
           column.dictCode ? `dict=${column.dictCode}` : '',
           column.entityRef ? `entity=${column.entityRef}` : '',
           column.format ? `format=${column.format}` : '',
-          column.columnComment ?? '',
+          column.comment ?? '',
         ]
           .filter(Boolean)
           .join('; '),
@@ -1313,13 +1294,33 @@ function createModuleTableDesignGraph<
   };
 }
 
+function serializeTableDesignColumn<TColumn extends SchemaColumnSnapshot>(
+  column: TColumn,
+): TColumn {
+  return {
+    name: column.name,
+    type: column.type,
+    ...(column.isPrimaryKey ? { isPrimaryKey: true } : {}),
+    ...(column.isForeignKey ? { isForeignKey: true } : {}),
+    ...(column.comment ? { comment: column.comment } : {}),
+    ...(column.label ? { label: column.label } : {}),
+    ...(column.length !== undefined ? { length: column.length } : {}),
+    ...(column.scale !== undefined ? { scale: column.scale } : {}),
+    ...(column.fieldType ? { fieldType: column.fieldType } : {}),
+    ...(column.notNull ? { notNull: true } : {}),
+    ...(column.autoIncrement ? { autoIncrement: true } : {}),
+    ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
+    ...(column.raw ? { raw: cloneRawRecord(column.raw) } : {}),
+  } as TColumn;
+}
+
 function createPhysicalTableDesignContent(
   table: PhysicalTableSnapshot,
 ): LocodeDatabaseModulePhysicalTableContent {
   const { position: _position, ...content } = table;
   return {
     ...content,
-    columns: table.columns.map((column) => ({ ...column })),
+    columns: table.columns.map((column) => serializeTableDesignColumn(column)),
   };
 }
 
@@ -1329,7 +1330,7 @@ function createMetadataTableDesignContent(
   const { position: _position, groupId: _groupId, ...content } = table;
   return {
     ...content,
-    columns: table.columns.map((column) => ({ ...column })),
+    columns: table.columns.map((column) => serializeTableDesignColumn(column)),
   };
 }
 
@@ -1339,7 +1340,7 @@ function createDraftTableDesignContent(
   const { position: _position, groupId: _groupId, ...content } = table;
   return {
     ...content,
-    columns: table.columns.map((column) => ({ ...column })),
+    columns: table.columns.map((column) => serializeTableDesignColumn(column)),
   };
 }
 
@@ -1596,8 +1597,9 @@ function parseModuleTableDesignGraph(
   };
 }
 
-function parseTableDesignColumns<TColumn extends { name: string; type: string }>(
+function parseTableDesignColumns<TColumn extends SchemaColumnSnapshot>(
   value: unknown,
+  source: 'physical' | 'metadata' | 'draft',
 ): TColumn[] {
   if (!Array.isArray(value)) {
     return [];
@@ -1607,15 +1609,16 @@ function parseTableDesignColumns<TColumn extends { name: string; type: string }>
       if (!isRecord(item)) {
         return undefined;
       }
-      const name = pickString(item, ['name', 'columnName']);
-      const type = pickString(item, ['type', 'columnType', 'fieldType']);
-      if (!name || !type) {
+      const raw = isRecord(item.raw) ? cloneRawRecord(item.raw) : undefined;
+      const normalized = normalizeSourceColumnBase(raw ? { ...raw, ...item } : item, source, {
+        includeBackendAliases: Boolean(raw),
+      });
+      if (!normalized) {
         return undefined;
       }
       return {
-        ...item,
-        name,
-        type,
+        ...normalized,
+        raw: raw ?? cloneRawRecord(item),
       } as TColumn;
     })
     .filter((column): column is TColumn => Boolean(column));
@@ -1641,7 +1644,7 @@ function parsePhysicalTableDesignContent(
     ...(tableLabelName ? { tableLabelName } : {}),
     ...(tableComment ? { tableComment } : {}),
     ...(tableType ? { tableType } : {}),
-    columns: parseTableDesignColumns<PhysicalColumnSnapshot>(value.columns),
+    columns: parseTableDesignColumns<PhysicalColumnSnapshot>(value.columns, 'physical'),
   };
 }
 
@@ -1663,7 +1666,7 @@ function parseMetadataTableDesignContent(
     tableName,
     ...(tableLabelName ? { tableLabelName } : {}),
     ...(tableComment ? { tableComment } : {}),
-    columns: parseTableDesignColumns<MetadataColumnSnapshot>(value.columns),
+    columns: parseTableDesignColumns<MetadataColumnSnapshot>(value.columns, 'metadata'),
   };
 }
 
@@ -1689,7 +1692,7 @@ function parseDraftTableDesignContent(
     ...(publishStatus === 'N' || publishStatus === 'W' || publishStatus === 'S'
       ? { publishStatus }
       : {}),
-    columns: parseTableDesignColumns<DraftColumnSnapshot>(value.columns),
+    columns: parseTableDesignColumns<DraftColumnSnapshot>(value.columns, 'draft'),
   };
 }
 
@@ -1749,89 +1752,6 @@ function parseUnifiedTableDesignContent(
       ...(draft ? { draft } : {}),
     },
   };
-}
-
-function resolveTableDesignOrder<TTable extends { id: string }>(
-  graph: LocodeDatabaseModuleTableDesignGraph,
-  tables: TTable[],
-): string[] {
-  const tableIdSet = new Set(tables.map((table) => table.id));
-  const orderedIds = graph.tableIds.filter((tableId) => tableIdSet.has(tableId));
-  if (orderedIds.length > 0) {
-    return orderedIds;
-  }
-  return tables.map((table) => table.id);
-}
-
-function buildPhysicalSnapshotFromTableDesign(
-  graph: LocodeDatabaseModuleTableDesignGraph,
-  tables: LocodeDatabaseModulePhysicalTableContent[],
-): PhysicalDatabaseSnapshot {
-  const tableById = new Map(tables.map((table) => [table.id, table]));
-  const layoutById = new Map(graph.tables.map((table) => [table.id, table]));
-  const layoutByName = new Map(
-    graph.tables.map((table) => [normalizeTableDesignName(table.tableName), table]),
-  );
-  const snapshotTables = resolveTableDesignOrder(graph, tables)
-    .map((tableId, index) => {
-      const table = tableById.get(tableId);
-      if (!table) {
-        return undefined;
-      }
-      const layout =
-        layoutById.get(table.id) ?? layoutByName.get(normalizeTableDesignName(table.tableName));
-      return {
-        ...table,
-        position: layout
-          ? cloneTableDesignPosition(layout.position)
-          : buildPhysicalTablePosition(index),
-        columns: table.columns.map((column) => ({ ...column })),
-      };
-    })
-    .filter((table): table is PhysicalTableSnapshot => Boolean(table));
-
-  return clonePhysicalDatabaseSnapshot({
-    id: graph.id,
-    name: graph.name,
-    ...(graph.databaseType ? { databaseType: graph.databaseType } : {}),
-    tables: snapshotTables,
-  });
-}
-
-function buildMetadataSnapshotFromTableDesign(
-  graph: LocodeDatabaseModuleTableDesignGraph,
-  tables: LocodeDatabaseModuleMetadataTableContent[],
-): MetadataDatabaseSnapshot {
-  const tableById = new Map(tables.map((table) => [table.id, table]));
-  const layoutById = new Map(graph.tables.map((table) => [table.id, table]));
-  const layoutByName = new Map(
-    graph.tables.map((table) => [normalizeTableDesignName(table.tableName), table]),
-  );
-  const snapshotTables = resolveTableDesignOrder(graph, tables)
-    .map((tableId, index) => {
-      const table = tableById.get(tableId);
-      if (!table) {
-        return undefined;
-      }
-      const layout =
-        layoutById.get(table.id) ?? layoutByName.get(normalizeTableDesignName(table.tableName));
-      return {
-        ...table,
-        ...(layout?.groupId ? { groupId: layout.groupId } : {}),
-        position: layout
-          ? cloneTableDesignPosition(layout.position)
-          : buildPhysicalTablePosition(index),
-        columns: table.columns.map((column) => ({ ...column })),
-      };
-    })
-    .filter((table): table is MetadataTableSnapshot => Boolean(table));
-
-  return cloneMetadataDatabaseSnapshot({
-    id: graph.id,
-    name: graph.name,
-    ...(graph.databaseType ? { databaseType: graph.databaseType } : {}),
-    tables: snapshotTables,
-  });
 }
 
 function getUnifiedTableLayout(
@@ -1936,18 +1856,6 @@ function buildDraftSnapshotFromUnifiedTableDesign(
   });
 }
 
-function createEmptyTableDesignDraftSnapshot(
-  resourceId: string,
-  resourceName: string,
-  graph?: LocodeDatabaseModuleTableDesignGraph,
-): DraftDatabaseSnapshot {
-  return createEmptyDraftDatabaseSnapshot({
-    id: resourceId,
-    name: resourceName,
-    ...(graph?.databaseType ? { databaseType: graph.databaseType } : {}),
-  });
-}
-
 function parseUnifiedModuleTableDesignContent(
   payload: Record<string, unknown>,
 ): LocodeDatabaseModuleTableDesignSnapshot | undefined {
@@ -1982,144 +1890,6 @@ function parseUnifiedModuleTableDesignContent(
   };
 }
 
-function parseSplitModuleTableDesignContent(
-  payload: Record<string, unknown>,
-): LocodeDatabaseModuleTableDesignSnapshot | undefined {
-  const resourceId = pickString(payload, ['resourceId']) ?? '';
-  const resourceName = pickString(payload, ['resourceName']) ?? '';
-  const scannedAt = pickString(payload, ['scannedAt']) ?? '';
-  if (!resourceId || !resourceName || !scannedAt) {
-    return undefined;
-  }
-  const fallback = { id: resourceId, name: resourceName };
-  const dbGraph = parseModuleTableDesignGraph(payload.db, fallback);
-  const metaGraph = parseModuleTableDesignGraph(payload.meta, fallback);
-  if (
-    !dbGraph ||
-    !metaGraph ||
-    !Array.isArray(payload.dbTables) ||
-    !Array.isArray(payload.metaTables)
-  ) {
-    return undefined;
-  }
-  const dbTables = payload.dbTables
-    .map(parsePhysicalTableDesignContent)
-    .filter((table): table is LocodeDatabaseModulePhysicalTableContent => Boolean(table));
-  const metaTables = payload.metaTables
-    .map(parseMetadataTableDesignContent)
-    .filter((table): table is LocodeDatabaseModuleMetadataTableContent => Boolean(table));
-
-  return {
-    resourceId,
-    resourceName,
-    scannedAt,
-    draft: createEmptyTableDesignDraftSnapshot(resourceId, resourceName, metaGraph ?? dbGraph),
-    physical: buildPhysicalSnapshotFromTableDesign(dbGraph, dbTables),
-    metadata: buildMetadataSnapshotFromTableDesign(metaGraph, metaTables),
-    graph: metaGraph.tables.length > 0 ? metaGraph : dbGraph,
-    physicalGraph: dbGraph,
-    metadataGraph: metaGraph,
-    format: 'split',
-    raw: { ...payload },
-  };
-}
-
-function parseModuleTableDesignSidecar<TSnapshot>(
-  value: unknown,
-  expectedType: typeof DB_SNAPSHOT_SIDECAR_TYPE | typeof META_SNAPSHOT_SIDECAR_TYPE,
-  cloneSnapshot: (snapshot: TSnapshot) => TSnapshot,
-): LocodeDatabaseModuleTableDesignSidecar<TSnapshot> | undefined {
-  if (!isRecord(value) || value.type !== expectedType || !isRecord(value.snapshot)) {
-    return undefined;
-  }
-  const resourceId = typeof value.resourceId === 'string' ? value.resourceId : '';
-  const resourceName = typeof value.resourceName === 'string' ? value.resourceName : '';
-  const scannedAt = typeof value.scannedAt === 'string' ? value.scannedAt : '';
-  if (!resourceId || !resourceName || !scannedAt) {
-    return undefined;
-  }
-  try {
-    return {
-      type: expectedType,
-      version: typeof value.version === 'number' ? value.version : SCHEMA_SNAPSHOT_SIDECAR_VERSION,
-      resourceId,
-      resourceName,
-      scannedAt,
-      snapshot: cloneSnapshot(value.snapshot as TSnapshot),
-    };
-  } catch {
-    return undefined;
-  }
-}
-
-function createLegacyTableDesignGraph<
-  TTable extends {
-    id: string;
-    tableName: string;
-    position: { x: number; y: number };
-    groupId?: string;
-  },
->(snapshot: {
-  id: string;
-  name: string;
-  databaseType?: PhysicalDatabaseSnapshot['databaseType'];
-  tables: TTable[];
-}): LocodeDatabaseModuleTableDesignGraph {
-  return createModuleTableDesignGraph(snapshot);
-}
-
-function parseLegacyModuleTableDesignContent(
-  payload: Record<string, unknown>,
-): LocodeDatabaseModuleTableDesignSnapshot | undefined {
-  const db = parseModuleTableDesignSidecar(
-    payload.db,
-    DB_SNAPSHOT_SIDECAR_TYPE,
-    clonePhysicalDatabaseSnapshot,
-  );
-  const meta = parseModuleTableDesignSidecar(
-    payload.meta,
-    META_SNAPSHOT_SIDECAR_TYPE,
-    cloneMetadataDatabaseSnapshot,
-  );
-  if (!db || !meta) {
-    return undefined;
-  }
-  const resourceId =
-    typeof payload.resourceId === 'string' && payload.resourceId.trim()
-      ? payload.resourceId.trim()
-      : db.resourceId;
-  const resourceName =
-    typeof payload.resourceName === 'string' && payload.resourceName.trim()
-      ? payload.resourceName.trim()
-      : db.resourceName;
-  const scannedAt =
-    typeof payload.scannedAt === 'string' && payload.scannedAt.trim()
-      ? payload.scannedAt.trim()
-      : db.scannedAt;
-  return {
-    resourceId,
-    resourceName,
-    scannedAt,
-    draft: createEmptyTableDesignDraftSnapshot(
-      resourceId,
-      resourceName,
-      meta.snapshot.tables.length > 0
-        ? createLegacyTableDesignGraph(meta.snapshot)
-        : createLegacyTableDesignGraph(db.snapshot),
-    ),
-    physical: db.snapshot,
-    metadata: meta.snapshot,
-    graph:
-      meta.snapshot.tables.length > 0
-        ? createLegacyTableDesignGraph(meta.snapshot)
-        : createLegacyTableDesignGraph(db.snapshot),
-    physicalGraph: createLegacyTableDesignGraph(db.snapshot),
-    metadataGraph: createLegacyTableDesignGraph(meta.snapshot),
-    format: 'legacy',
-    raw: { ...payload },
-  };
-}
-
 export function parseLocodeDatabaseModuleTableDesignContent(
   payload: unknown,
 ): LocodeDatabaseModuleTableDesignSnapshot | undefined {
@@ -2129,11 +1899,7 @@ export function parseLocodeDatabaseModuleTableDesignContent(
   if (payload.type !== MODULE_TABLE_DESIGN_TYPE) {
     return undefined;
   }
-  return (
-    parseUnifiedModuleTableDesignContent(payload) ??
-    parseSplitModuleTableDesignContent(payload) ??
-    parseLegacyModuleTableDesignContent(payload)
-  );
+  return parseUnifiedModuleTableDesignContent(payload);
 }
 
 export interface UpdateLocodeDatabaseResourceInput extends CreateLocodeDatabaseResourceInput {

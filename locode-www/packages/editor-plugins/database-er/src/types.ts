@@ -46,14 +46,18 @@ export interface DeleteIntentAction {
 export interface ColumnDef {
   name: string;
   type: string;
-  fieldLabelName?: string;
+  label?: string;
   isPrimaryKey?: boolean;
   isForeignKey?: boolean;
   comment?: string;
+  length?: number;
+  scale?: number;
+  fieldType?: string;
   notNull?: boolean;
   autoIncrement?: boolean;
   defaultValue?: string;
   syncState?: SyncState;
+  raw?: Record<string, unknown>;
 }
 
 export interface TableNodeData extends Record<string, unknown> {
@@ -181,15 +185,18 @@ export interface SchemaColumnSnapshot {
   isPrimaryKey?: boolean;
   isForeignKey?: boolean;
   comment?: string;
-  fieldLabelName?: string;
-  columnComment?: string;
+  label?: string;
   dictCode?: string;
   entityRef?: string;
   format?: string;
   propertyName?: string;
+  length?: number;
+  scale?: number;
+  fieldType?: string;
   notNull?: boolean;
   autoIncrement?: boolean;
   defaultValue?: string;
+  raw?: Record<string, unknown>;
 }
 
 export interface DraftColumnSnapshot extends SchemaColumnSnapshot {}
@@ -201,8 +208,6 @@ export interface PhysicalColumnSnapshot extends SchemaColumnSnapshot {
   columnType?: string;
   maxLength?: number;
   scale?: number;
-  columnComment?: string;
-  fieldLabelName?: string;
   propertyName?: string;
   lazyFetch?: boolean;
 }
@@ -305,8 +310,7 @@ export interface DatabaseSchemaBundle {
 }
 
 export interface DisplayColumn extends ColumnDef {
-  fieldLabelName?: string;
-  columnComment?: string;
+  label?: string;
   schemaStatus: SchemaStatus;
   displayStatus: DisplaySchemaStatus;
   compareKind: DatabaseCompareKind;
@@ -366,14 +370,17 @@ export interface InteractiveRelationEdge extends Edge<InteractiveRelationEdgeDat
 export interface DatabaseSchemaReadColumnDto {
   name: string;
   type: string;
+  label?: string;
   primaryKey?: boolean;
   foreignKey?: boolean;
   comment?: string;
-  fieldLabelName?: string;
-  columnComment?: string;
+  length?: number;
+  scale?: number;
+  fieldType?: string;
   notNull?: boolean;
   autoIncrement?: boolean;
   defaultValue?: string;
+  raw?: Record<string, unknown>;
 }
 
 export interface DatabaseSchemaReadTableDto {

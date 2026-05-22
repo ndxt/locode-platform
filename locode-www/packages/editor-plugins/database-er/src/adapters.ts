@@ -86,6 +86,10 @@ function pickArray(record: Record<string, unknown>, keys: string[]): unknown[] {
   return Array.isArray(value) ? value : [];
 }
 
+function cloneRawRecord(value: Record<string, unknown>): Record<string, unknown> {
+  return { ...value };
+}
+
 function toPosition(record: Record<string, unknown>) {
   const position = isRecord(record.position) ? record.position : undefined;
   const x = position
@@ -111,15 +115,17 @@ function normalizeReadColumnDto(value: unknown, index: number): DatabaseSchemaRe
     return null;
   }
 
-  const comment = pickString(value, ['comment', 'columnComment', 'column_comment', 'remark']);
-  const fieldLabelName = pickString(value, ['fieldLabelName', 'field_label_name', 'label']);
-  const columnComment = pickString(value, ['columnComment', 'column_comment', 'remark', 'comment']);
+  const comment = pickString(value, ['columnComment', 'column_comment', 'comment', 'remark']);
+  const label = pickString(value, ['label', 'fieldLabelName', 'field_label_name']);
   const defaultValue = pickString(value, [
     'defaultValue',
     'default_value',
     'columnDefault',
     'column_default',
   ]);
+  const length = pickNumber(value, ['length', 'columnLength', 'column_length', 'maxLength']);
+  const scale = pickNumber(value, ['scale']);
+  const fieldType = pickString(value, ['fieldType', 'field_type']);
   const primaryKey = pickBoolean(value, ['primaryKey', 'isPrimaryKey', 'is_primary_key', 'pk']);
   const foreignKey = pickBoolean(value, ['foreignKey', 'isForeignKey', 'is_foreign_key', 'fk']);
   const notNull = pickBoolean(value, ['notNull', 'isNotNull', 'is_not_null']);
@@ -137,11 +143,14 @@ function normalizeReadColumnDto(value: unknown, index: number): DatabaseSchemaRe
     ...(primaryKey ? { primaryKey: true } : {}),
     ...(foreignKey ? { foreignKey: true } : {}),
     ...(comment ? { comment } : {}),
-    ...(fieldLabelName ? { fieldLabelName } : {}),
-    ...(columnComment ? { columnComment } : {}),
+    ...(label ? { label } : {}),
+    ...(length !== undefined ? { length } : {}),
+    ...(scale !== undefined ? { scale } : {}),
+    ...(fieldType ? { fieldType } : {}),
     ...(notNull || nullable === false ? { notNull: true } : {}),
     ...(autoIncrement ? { autoIncrement: true } : {}),
     ...(defaultValue ? { defaultValue } : {}),
+    raw: { ...value },
   };
 }
 
@@ -186,11 +195,14 @@ function cloneSchemaColumn<
     isPrimaryKey?: boolean;
     isForeignKey?: boolean;
     comment?: string;
-    fieldLabelName?: string;
-    columnComment?: string;
+    label?: string;
+    length?: number;
+    scale?: number;
+    fieldType?: string;
     notNull?: boolean;
     autoIncrement?: boolean;
     defaultValue?: string;
+    raw?: Record<string, unknown>;
   },
 >(column: T): T {
   return {
@@ -199,11 +211,14 @@ function cloneSchemaColumn<
     ...(column.isPrimaryKey ? { isPrimaryKey: true } : {}),
     ...(column.isForeignKey ? { isForeignKey: true } : {}),
     ...(column.comment ? { comment: column.comment } : {}),
-    ...(column.fieldLabelName ? { fieldLabelName: column.fieldLabelName } : {}),
-    ...(column.columnComment ? { columnComment: column.columnComment } : {}),
+    ...(column.label ? { label: column.label } : {}),
+    ...(column.length !== undefined ? { length: column.length } : {}),
+    ...(column.scale !== undefined ? { scale: column.scale } : {}),
+    ...(column.fieldType ? { fieldType: column.fieldType } : {}),
     ...(column.notNull ? { notNull: true } : {}),
     ...(column.autoIncrement ? { autoIncrement: true } : {}),
     ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
+    ...(column.raw ? { raw: cloneRawRecord(column.raw) } : {}),
   } as T;
 }
 
@@ -214,8 +229,6 @@ function clonePhysicalColumn(column: PhysicalColumnSnapshot): PhysicalColumnSnap
     ...(column.columnType ? { columnType: column.columnType } : {}),
     ...(column.maxLength !== undefined ? { maxLength: column.maxLength } : {}),
     ...(column.scale !== undefined ? { scale: column.scale } : {}),
-    ...(column.columnComment ? { columnComment: column.columnComment } : {}),
-    ...(column.fieldLabelName ? { fieldLabelName: column.fieldLabelName } : {}),
     ...(column.propertyName ? { propertyName: column.propertyName } : {}),
     ...(column.lazyFetch !== undefined ? { lazyFetch: column.lazyFetch } : {}),
   };
@@ -241,11 +254,14 @@ function toRemoteColumnSnapshot(column: DatabaseSchemaReadColumnDto): RemoteColu
     ...(column.primaryKey ? { isPrimaryKey: true } : {}),
     ...(column.foreignKey ? { isForeignKey: true } : {}),
     ...(column.comment ? { comment: column.comment } : {}),
-    ...(column.fieldLabelName ? { fieldLabelName: column.fieldLabelName } : {}),
-    ...(column.columnComment ? { columnComment: column.columnComment } : {}),
+    ...(column.label ? { label: column.label } : {}),
+    ...(column.length !== undefined ? { length: column.length } : {}),
+    ...(column.scale !== undefined ? { scale: column.scale } : {}),
+    ...(column.fieldType ? { fieldType: column.fieldType } : {}),
     ...(column.notNull ? { notNull: true } : {}),
     ...(column.autoIncrement ? { autoIncrement: true } : {}),
     ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
+    ...(column.raw ? { raw: cloneRawRecord(column.raw) } : {}),
   };
 }
 

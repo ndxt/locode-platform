@@ -170,22 +170,37 @@ function normalizeColumn(value: unknown): ColumnDef | null {
   const isPrimaryKey = parseBoolean(value.isPrimaryKey);
   const isForeignKey = parseBoolean(value.isForeignKey);
   const syncState = normalizeSyncState(value.syncState);
+  const label =
+    typeof value.label === 'string' && value.label.length > 0
+      ? value.label
+      : undefined;
+  const comment =
+    typeof value.comment === 'string' && value.comment.length > 0
+      ? value.comment
+      : undefined;
+  const length = parseNumber(value.length);
+  const scale = parseNumber(value.scale);
+  const raw = isRecord(value.raw) ? { ...value.raw } : undefined;
 
   return {
     name,
     type,
-    ...(typeof value.fieldLabelName === 'string' && value.fieldLabelName.length > 0
-      ? { fieldLabelName: value.fieldLabelName }
-      : {}),
+    ...(label ? { label } : {}),
     ...(isPrimaryKey ? { isPrimaryKey: true } : {}),
     ...(isForeignKey ? { isForeignKey: true } : {}),
-    ...(typeof value.comment === 'string' && value.comment.length > 0 ? { comment: value.comment } : {}),
+    ...(comment ? { comment } : {}),
+    ...(length !== undefined ? { length } : {}),
+    ...(scale !== undefined ? { scale } : {}),
+    ...(typeof value.fieldType === 'string' && value.fieldType.length > 0
+      ? { fieldType: value.fieldType }
+      : {}),
     ...(notNull ? { notNull: true } : {}),
     ...(autoIncrement ? { autoIncrement: true } : {}),
     ...(typeof value.defaultValue === 'string' && value.defaultValue.length > 0
       ? { defaultValue: value.defaultValue }
       : {}),
     ...(syncState ? { syncState } : {}),
+    ...(raw ? { raw } : {}),
   };
 }
 
