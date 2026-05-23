@@ -9,6 +9,7 @@ import {
   type CanvasRendererSidebarPointerDragRequest,
   type EditorDiagnostic,
   type EditorDiagnosticFileContext,
+  type InspectorTabRequestOptions,
   type CanvasRendererHostRuntime,
   type CanvasRendererHostContext,
   collectPluginContributes,
@@ -639,6 +640,7 @@ export function AppShell({
   const [inspectorActiveTabRequest, setInspectorActiveTabRequest] = React.useState<
     { tabId: string; requestId: number } | undefined
   >();
+  const [activeInspectorTabId, setActiveInspectorTabId] = React.useState<string | undefined>();
   const [eventAssistOpenRequest, setEventAssistOpenRequest] = React.useState<
     { eventName: string; requestId: number } | undefined
   >();
@@ -1659,12 +1661,18 @@ export function AppShell({
     },
     [sidebarProps],
   );
-  const handleRequestInspectorTab = React.useCallback((tabId: string) => {
-    const requestId = quickInsertFollowupIdRef.current + 1;
-    quickInsertFollowupIdRef.current = requestId;
-    setShowInspector(true);
-    setInspectorActiveTabRequest({ tabId, requestId });
-  }, []);
+  const handleRequestInspectorTab = React.useCallback(
+    (tabId: string, options?: InspectorTabRequestOptions) => {
+      if (options?.onlyIfActiveTabId && activeInspectorTabId !== options.onlyIfActiveTabId) {
+        return;
+      }
+      const requestId = quickInsertFollowupIdRef.current + 1;
+      quickInsertFollowupIdRef.current = requestId;
+      setShowInspector(true);
+      setInspectorActiveTabRequest({ tabId, requestId });
+    },
+    [activeInspectorTabId],
+  );
   const handleSidebarStartDragComponentWithUsage = React.useCallback(
     (componentType: string, request?: CanvasRendererSidebarPointerDragRequest) => {
       if (request) {
@@ -3251,6 +3259,7 @@ export function AppShell({
                   pluginContext={resolvedPluginContext}
                   {...(selectedNodeTreeId ? { selectedNodeTreeId } : {})}
                   onEventAssistNavigate={handleEventAssistNavigate}
+                  onActiveTabChange={setActiveInspectorTabId}
                   {...(inspectorActiveTabRequest
                     ? { activeTabRequest: inspectorActiveTabRequest }
                     : {})}

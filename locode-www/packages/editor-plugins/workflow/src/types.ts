@@ -674,8 +674,8 @@ export interface InstanceVariableDraft {
 }
 
 export type InstanceContextEditorState =
-  | { kind: 'role'; draft: InstanceRoleDraft; error?: string | undefined }
-  | { kind: 'variable'; draft: InstanceVariableDraft; error?: string | undefined };
+  | { kind: 'role'; draft: InstanceRoleDraft }
+  | { kind: 'variable'; draft: InstanceVariableDraft };
 
 export type FlowRoleOption = { value: string; label: string };
 
@@ -847,7 +847,6 @@ export interface EditorState {
   section: SectionConfig;
   index?: number | undefined;
   draft: FlowContextRow;
-  error?: string | undefined;
 }
 
 export type FlowEdgeProps = EdgeProps<FlowCanvasEdge>;
@@ -1175,7 +1174,11 @@ export type FlowHostCommandMap = {
     result: FlowUnitOption[];
   };
   [FLOW_HOST_COMMAND_IDS.getInstanceGraph]: {
-    payload: { flowInstId: string; flowCode?: string | undefined; runtimeOnly?: boolean | undefined };
+    payload: {
+      flowInstId: string;
+      flowCode?: string | undefined;
+      runtimeOnly?: boolean | undefined;
+    };
     result: FlowInstanceGraphResult;
   };
   [FLOW_HOST_COMMAND_IDS.getNodeProgress]: {

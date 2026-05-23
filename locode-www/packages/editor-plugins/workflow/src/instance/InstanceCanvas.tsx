@@ -48,6 +48,7 @@ function InstanceCanvasInner({
   onNodesChange,
   onEdgesChange,
   onSelectElement,
+  onNodeProgressOpen,
 }: InstanceCanvasProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const instanceRef = useRef<ReactFlowInstance<FlowCanvasNode, FlowCanvasEdge> | null>(null);
@@ -128,8 +129,9 @@ function InstanceCanvasInner({
   const handleNodeClick = useCallback(
     (node: FlowCanvasNode) => {
       onSelectElement({ kind: 'node', id: node.id });
+      onNodeProgressOpen?.(node);
     },
-    [onSelectElement],
+    [onNodeProgressOpen, onSelectElement],
   );
 
   const handleZoomIn = useCallback(() => {

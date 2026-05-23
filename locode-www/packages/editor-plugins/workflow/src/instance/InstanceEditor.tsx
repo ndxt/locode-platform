@@ -197,7 +197,9 @@ export function InstanceEditor({
     (node: FlowCanvasNode) => {
       const records = node.data.instance?.records ?? instanceProgressRecords.get(node.id) ?? [];
       setProgressPanel({ node, records, loading: false });
-      renderContext?.canvasHost.interaction.requestInspectorTab?.('instance.progress');
+      renderContext?.canvasHost.interaction.requestInspectorTab?.('instance.progress', {
+        onlyIfActiveTabId: 'flow.props',
+      });
       const nodeInstId = records[0]?.nodeInstId;
       if (!flowInstId?.trim() || !nodeInstId) {
         return;
@@ -231,9 +233,15 @@ export function InstanceEditor({
     [flowInstId, instanceProgressRecords, pluginContext],
   );
 
-  const handleSelectElement = useCallback((selection: FlowSelection) => {
-    setSelectedElement(selection);
-  }, []);
+  const handleSelectElement = useCallback(
+    (selection: FlowSelection) => {
+      setSelectedElement(selection);
+      if (selection.kind === 'document') {
+        renderContext?.canvasHost.interaction.requestInspectorTab?.('flow.props');
+      }
+    },
+    [renderContext],
+  );
 
   const focusRequest = useFlowFocusRequest(flowStoreKey);
   const progressRequest = useFlowProgressRequest(flowStoreKey);

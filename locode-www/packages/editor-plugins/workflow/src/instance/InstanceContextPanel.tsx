@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { InspectorTabRenderContext } from '@shenbi/editor-plugin-api';
-import { App, Popconfirm, Select, Table } from 'antd';
+import { App, Form, Input, Modal, Popconfirm, Select, Table } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { Inbox, Loader2, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import { Inbox, Loader2, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
 import { useFlowInspectorState } from '../flow-store';
 import type {
@@ -10,6 +10,8 @@ import type {
   FlowInstanceVariable,
   FlowUserOption,
   InstanceContextEditorState,
+  InstanceRoleDraft,
+  InstanceVariableDraft,
 } from '../types';
 
 const INSTANCE_CONTEXT_CACHE_TTL = 800;
@@ -70,7 +72,10 @@ function formatUserLabel(option: FlowUserOption): string {
 }
 
 function getRecordKey(prefix: string, row: Record<string, unknown>, fields: string[]): string {
-  const fieldKey = fields.map((field) => getString(row[field])).filter(Boolean).join(':');
+  const fieldKey = fields
+    .map((field) => getString(row[field]))
+    .filter(Boolean)
+    .join(':');
   return fieldKey || `${prefix}:${JSON.stringify(row)}`;
 }
 
@@ -93,6 +98,7 @@ function renderEmpty(text: string) {
 
 export function InstanceContextPanel({ context }: { context: InspectorTabRenderContext }) {
   const { message } = App.useApp();
+  const [form] = Form.useForm<Partial<InstanceRoleDraft & InstanceVariableDraft>>();
   const pluginContext = context.environment?.pluginContext;
   const inspectorState = useFlowInspectorState();
   const flowInstId = inspectorState.flowInstId;
@@ -105,6 +111,12 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
   const [editor, setEditor] = useState<InstanceContextEditorState | null>(null);
 
   const canOperate = Boolean(pluginContext && flowInstId);
+
+  useEffect(() => {
+    if (editor) {
+      form.setFieldsValue(editor.draft);
+    }
+  }, [editor, form]);
 
   const userSelectOptions = useMemo(
     () =>
@@ -137,43 +149,51 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
     }
   }, [message, pluginContext]);
 
-  const loadRoles = useCallback(async (force = false) => {
-    if (!pluginContext || !flowInstId) {
-      setRoles([]);
-      return;
-    }
-    setLoadingRoles(true);
-    try {
-      const nextRoles = await executeCachedRows(`roles:${flowInstId}`, force, () =>
-        executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listInstanceRoles, { flowInstId }),
-      );
-      setRoles(nextRoles ?? []);
-    } catch (error) {
-      message.error(error instanceof Error ? error.message : '角色列表加载失败');
-    } finally {
-      setLoadingRoles(false);
-    }
-  }, [flowInstId, message, pluginContext]);
+  const loadRoles = useCallback(
+    async (force = false) => {
+      if (!pluginContext || !flowInstId) {
+        setRoles([]);
+        return;
+      }
+      setLoadingRoles(true);
+      try {
+        const nextRoles = await executeCachedRows(`roles:${flowInstId}`, force, () =>
+          executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listInstanceRoles, {
+            flowInstId,
+          }),
+        );
+        setRoles(nextRoles ?? []);
+      } catch (error) {
+        message.error(error instanceof Error ? error.message : '角色列表加载失败');
+      } finally {
+        setLoadingRoles(false);
+      }
+    },
+    [flowInstId, message, pluginContext],
+  );
 
-  const loadVariables = useCallback(async (force = false) => {
-    if (!pluginContext || !flowInstId) {
-      setVariables([]);
-      return;
-    }
-    setLoadingVariables(true);
-    try {
-      const nextVariables = await executeCachedRows(`variables:${flowInstId}`, force, () =>
-        executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listInstanceVariables, {
-          flowInstId,
-        }),
-      );
-      setVariables(nextVariables ?? []);
-    } catch (error) {
-      message.error(error instanceof Error ? error.message : '变量列表加载失败');
-    } finally {
-      setLoadingVariables(false);
-    }
-  }, [flowInstId, message, pluginContext]);
+  const loadVariables = useCallback(
+    async (force = false) => {
+      if (!pluginContext || !flowInstId) {
+        setVariables([]);
+        return;
+      }
+      setLoadingVariables(true);
+      try {
+        const nextVariables = await executeCachedRows(`variables:${flowInstId}`, force, () =>
+          executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listInstanceVariables, {
+            flowInstId,
+          }),
+        );
+        setVariables(nextVariables ?? []);
+      } catch (error) {
+        message.error(error instanceof Error ? error.message : '变量列表加载失败');
+      } finally {
+        setLoadingVariables(false);
+      }
+    },
+    [flowInstId, message, pluginContext],
+  );
 
   useEffect(() => {
     void loadRoles();
@@ -310,19 +330,22 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
 
   const submitEditor = async () => {
     if (!editor || !pluginContext || !flowInstId) return;
+    let values: Partial<InstanceRoleDraft & InstanceVariableDraft>;
+    try {
+      values = await form.validateFields();
+    } catch (error) {
+      return;
+    }
     try {
       if (editor.kind === 'role') {
-        const roleCode = editor.draft.roleCode.trim();
-        const userCode = editor.draft.userCode.trim();
-        if (!roleCode || !userCode) {
-          setEditor({ ...editor, error: '角色代码和用户不能为空' });
-          return;
-        }
+        const draft = { ...editor.draft, ...values };
+        const roleCode = draft.roleCode.trim();
+        const userCode = draft.userCode.trim();
         await executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.createInstanceRole, {
           flowInstId,
           roleCode,
           userCode,
-          ...(editor.draft.runToken.trim() ? { runToken: editor.draft.runToken.trim() } : {}),
+          ...(draft.runToken.trim() ? { runToken: draft.runToken.trim() } : {}),
         });
         message.success('新增成功');
         setEditor(null);
@@ -330,16 +353,13 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
         return;
       }
 
-      const varName = editor.draft.varName.trim();
-      if (!varName) {
-        setEditor({ ...editor, error: '变量名称不能为空' });
-        return;
-      }
+      const draft = { ...editor.draft, ...values };
+      const varName = draft.varName.trim();
       await executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.saveInstanceVariable, {
         flowInstId,
         varName,
-        varValue: editor.draft.varValue,
-        ...(editor.draft.runToken.trim() ? { runToken: editor.draft.runToken.trim() } : {}),
+        varValue: draft.varValue,
+        ...(draft.runToken.trim() ? { runToken: draft.runToken.trim() } : {}),
       });
       message.success('保存成功');
       setEditor(null);
@@ -370,7 +390,9 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
               className="flow-context__text-button flow-context__text-button--primary"
               title="新增"
               disabled={!canOperate}
-              onClick={() => setEditor({ kind: 'role', draft: { roleCode: '', userCode: '', runToken: '' } })}
+              onClick={() =>
+                setEditor({ kind: 'role', draft: { roleCode: '', userCode: '', runToken: '' } })
+              }
             >
               <Plus size={13} />
             </button>
@@ -381,7 +403,11 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
               disabled={loadingRoles}
               onClick={() => void loadRoles(true)}
             >
-              {loadingRoles ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
+              {loadingRoles ? (
+                <Loader2 size={13} className="animate-spin" />
+              ) : (
+                <RefreshCw size={13} />
+              )}
             </button>
           </div>
         </div>
@@ -410,7 +436,9 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
               className="flow-context__text-button flow-context__text-button--primary"
               title="新增"
               disabled={!canOperate}
-              onClick={() => setEditor({ kind: 'variable', draft: { varName: '', varValue: '', runToken: '' } })}
+              onClick={() =>
+                setEditor({ kind: 'variable', draft: { varName: '', varValue: '', runToken: '' } })
+              }
             >
               <Plus size={13} />
             </button>
@@ -421,7 +449,11 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
               disabled={loadingVariables}
               onClick={() => void loadVariables(true)}
             >
-              {loadingVariables ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
+              {loadingVariables ? (
+                <Loader2 size={13} className="animate-spin" />
+              ) : (
+                <RefreshCw size={13} />
+              )}
             </button>
           </div>
         </div>
@@ -440,92 +472,95 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
       </section>
 
       {editor ? (
-        <div className="flow-context-modal" role="presentation">
-          <div className="flow-context-modal__panel" role="dialog" aria-modal="true">
-            <div className="flow-context-modal__header">
-              <span>{editor.kind === 'role' ? '新增角色' : '新增变量'}</span>
-              <button type="button" title="关闭" onClick={() => setEditor(null)}>
-                <X size={14} />
-              </button>
-            </div>
-            <div className="flow-context-modal__body">
-              {editor.kind === 'role' ? (
-                <>
-                  <label className="flow-context-modal__field">
-                    <span>角色代码<b>*</b></span>
-                    <input
-                      value={editor.draft.roleCode}
-                      onChange={(event) =>
-                        setEditor({ ...editor, error: undefined, draft: { ...editor.draft, roleCode: event.target.value } })
-                      }
-                    />
-                  </label>
-                  <label className="flow-context-modal__field">
-                    <span>用户<b>*</b></span>
-                    <Select
-                      size="small"
-                      allowClear
-                      showSearch
-                      popupMatchSelectWidth={false}
-                      placeholder="请选择用户"
-                      value={editor.draft.userCode || undefined}
-                      loading={loadingUsers}
-                      optionFilterProp="label"
-                      options={userSelectOptions}
-                      onChange={(value) =>
-                        setEditor({ ...editor, error: undefined, draft: { ...editor.draft, userCode: value ?? '' } })
-                      }
-                    />
-                  </label>
-                  <label className="flow-context-modal__field">
-                    <span>令牌</span>
-                    <input
-                      value={editor.draft.runToken}
-                      onChange={(event) =>
-                        setEditor({ ...editor, error: undefined, draft: { ...editor.draft, runToken: event.target.value } })
-                      }
-                    />
-                  </label>
-                </>
-              ) : (
-                <>
-                  <label className="flow-context-modal__field">
-                    <span>变量名称<b>*</b></span>
-                    <input
-                      value={editor.draft.varName}
-                      onChange={(event) =>
-                        setEditor({ ...editor, error: undefined, draft: { ...editor.draft, varName: event.target.value } })
-                      }
-                    />
-                  </label>
-                  <label className="flow-context-modal__field">
-                    <span>变量值</span>
-                    <input
-                      value={editor.draft.varValue}
-                      onChange={(event) =>
-                        setEditor({ ...editor, error: undefined, draft: { ...editor.draft, varValue: event.target.value } })
-                      }
-                    />
-                  </label>
-                  <label className="flow-context-modal__field">
-                    <span>令牌</span>
-                    <input
-                      value={editor.draft.runToken}
-                      onChange={(event) =>
-                        setEditor({ ...editor, error: undefined, draft: { ...editor.draft, runToken: event.target.value } })
-                      }
-                    />
-                  </label>
-                </>
-              )}
-              {editor.error ? <div className="flow-context-modal__error">{editor.error}</div> : null}
-            </div>
-            <div className="flow-context-modal__footer">
-              <button type="button" onClick={() => setEditor(null)}>取消</button>
-              <button type="button" disabled={!canOperate} onClick={submitEditor}>确定</button>
-            </div>
-          </div>
-        </div>
+        <Modal
+          title={editor.kind === 'role' ? '新增角色' : '新增变量'}
+          open
+          centered
+          onOk={() => void submitEditor()}
+          onCancel={() => setEditor(null)}
+          okButtonProps={{ disabled: !canOperate }}
+          destroyOnHidden
+          forceRender
+        >
+          <Form
+            form={form}
+            layout="horizontal"
+            labelCol={{ span: 6 }}
+            wrapperCol={{ span: 18 }}
+            onValuesChange={(_, values) => {
+              if (!editor) return;
+              if (editor.kind === 'role') {
+                setEditor({
+                  ...editor,
+                  draft: { ...editor.draft, ...values } as InstanceRoleDraft,
+                });
+                return;
+              }
+              setEditor({
+                ...editor,
+                draft: { ...editor.draft, ...values } as InstanceVariableDraft,
+              });
+            }}
+          >
+            {editor.kind === 'role' ? (
+              <>
+                <Form.Item
+                  name="roleCode"
+                  label="角色代码"
+                  rules={[{ required: true, message: '请输入角色代码' }]}
+                >
+                  <Input />
+                </Form.Item>
+                <Form.Item
+                  name="userCode"
+                  label="用户"
+                  rules={[{ required: true, message: '请选择用户' }]}
+                >
+                  <Select
+                    allowClear
+                    showSearch
+                    popupMatchSelectWidth={false}
+                    placeholder="请选择用户"
+                    loading={loadingUsers}
+                    optionFilterProp="label"
+                    options={userSelectOptions}
+                  />
+                </Form.Item>
+                <Form.Item
+                  name="runToken"
+                  label="令牌"
+                  rules={[{ required: true, message: '请输入令牌' }]}
+                >
+                  <Input />
+                </Form.Item>
+              </>
+            ) : (
+              <>
+                <Form.Item
+                  name="varName"
+                  label="变量名称"
+                  rules={[{ required: true, message: '请输入变量名称' }]}
+                >
+                  <Input />
+                </Form.Item>
+                <Form.Item
+                  name="varValue"
+                  label="变量值"
+                  rules={[{ required: true, message: '请输入变量值' }]}
+                >
+                  <Input />
+                </Form.Item>
+                <Form.Item
+                  name="runToken"
+                  label="令牌"
+                  rules={[{ required: true, message: '请输入令牌' }]}
+                >
+                  <Input />
+                </Form.Item>
+              </>
+            )}
+          </Form>
+        </Modal>
       ) : null}
     </div>
   );

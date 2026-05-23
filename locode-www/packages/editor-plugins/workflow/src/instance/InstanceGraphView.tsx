@@ -226,9 +226,17 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
     selectedNode,
   ]);
 
-  const handleSelectElement = useCallback((selection: Selection) => {
-    setSelectedElement(selection);
-  }, []);
+  const handleSelectElement = useCallback(
+    (selection: Selection) => {
+      setSelectedElement(selection);
+      if (selection.kind === 'node') {
+        tab.requestInspectorTab?.('instance.progress', { onlyIfActiveTabId: 'flow.props' });
+      } else if (selection.kind === 'document') {
+        tab.requestInspectorTab?.('flow.props');
+      }
+    },
+    [tab],
+  );
 
   if (instanceLoadError) {
     return (

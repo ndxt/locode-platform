@@ -31,6 +31,7 @@ export interface InspectorProps {
   selectedNodeTreeId?: string | undefined;
   onEventAssistNavigate?: (target: EventAssistNavigateTarget) => void;
   activeTabRequest?: { tabId: string; requestId: number } | undefined;
+  onActiveTabChange?: ((tabId: string) => void) | undefined;
   eventAssistOpenRequest?: EventAssistOpenRequest | undefined;
   tabs?: InspectorTabContribution[];
   pluginContext?: PluginContext;
@@ -50,6 +51,7 @@ export function Inspector({
   selectedNodeTreeId,
   onEventAssistNavigate,
   activeTabRequest,
+  onActiveTabChange,
   eventAssistOpenRequest,
   tabs,
   pluginContext,
@@ -179,6 +181,10 @@ export function Inspector({
       setActiveTab(fallbackTabId);
     }
   }, [activeTab, availableTabs]);
+
+  useEffect(() => {
+    onActiveTabChange?.(activeTab);
+  }, [activeTab, onActiveTabChange]);
 
   const activeTabDefinition =
     availableTabs.find((tab) => tab.id === activeTab) ?? availableTabs[0] ?? undefined;
