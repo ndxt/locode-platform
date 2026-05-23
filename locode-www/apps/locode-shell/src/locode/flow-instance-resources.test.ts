@@ -84,4 +84,48 @@ describe('LocodeFlowInstanceApi', () => {
     expect(request).not.toHaveBeenCalledWith('/flow/view/flowGraph/inst-1');
     expect(request).not.toHaveBeenCalledWith('/flow/view/nodes/inst-1');
   });
+
+  it('maps instance context role and variable endpoints', async () => {
+    const request = vi.fn(async (path: string) => {
+      if (path === '/flow/engine/workTeam/inst-1') {
+        return [{ roleCode: 'ysr', userCode: 'u1' }];
+      }
+      if (path === '/flow/engine/flowVariables/inst-1') {
+        return [{ varName: 'v1', varValue: 'x' }];
+      }
+      return undefined;
+    });
+    const api = new LocodeFlowInstanceApi(
+      createClient(request as unknown as LocodeApiClient['request']),
+    );
+
+    await expect(api.listInstanceRoles({ flowInstId: 'inst-1' })).resolves.toEqual([
+      { roleCode: 'ysr', userCode: 'u1' },
+    ]);
+    await api.createInstanceRole({ flowInstId: 'inst-1', roleCode: 'ysr', userCode: 'u2' });
+    await api.deleteInstanceRole({ flowInstId: 'inst-1', roleCode: 'ysr', userCode: 'u2' });
+    await expect(api.listInstanceVariables({ flowInstId: 'inst-1' })).resolves.toEqual([
+      { varName: 'v1', varValue: 'x' },
+    ]);
+    await api.saveInstanceVariable({ flowInstId: 'inst-1', varName: 'v2', varValue: 'y' });
+    await api.deleteInstanceVariable({ flowInstId: 'inst-1', varName: 'v2' });
+
+    expect(request).toHaveBeenCalledWith('/flow/engine/workTeam/inst-1');
+    expect(request).toHaveBeenCalledWith('/flow/engine/workTeam/single', {
+      method: 'POST',
+      body: { flowInstId: 'inst-1', roleCode: 'ysr', userCode: 'u2' },
+    });
+    expect(request).toHaveBeenCalledWith('/flow/engine/workTeam/inst-1/ysr/u2', {
+      method: 'DELETE',
+    });
+    expect(request).toHaveBeenCalledWith('/flow/engine/flowVariables/inst-1');
+    expect(request).toHaveBeenCalledWith('/flow/engine/flowVariable', {
+      method: 'POST',
+      body: { flowInstId: 'inst-1', varName: 'v2', varValue: 'y' },
+    });
+    expect(request).toHaveBeenCalledWith('/flow/engine/flowVariable', {
+      method: 'DELETE',
+      body: { flowInstId: 'inst-1', varName: 'v2' },
+    });
+  });
 });

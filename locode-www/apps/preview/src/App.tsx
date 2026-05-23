@@ -52,6 +52,8 @@ import {
   type FlowInstanceCreateInput,
   type FlowInstanceListQuery,
   type FlowInstanceOperationPayload,
+  type FlowInstanceRolePayload,
+  type FlowInstanceVariablePayload,
 } from '@shenbi/editor-plugin-workflow';
 import { PREVIEW_WORKSPACE_ID, getProjectDisplayName } from './constants';
 import type { ActiveProjectConfig } from './constants';
@@ -1156,6 +1158,30 @@ function PreviewShellAppContent({
             [FLOW_HOST_COMMAND_IDS.updateInstance]: (payload) =>
               locodeFlowInstanceApi?.updateInstance(
                 (payload ?? {}) as FlowInstanceOperationPayload & { timerStatus?: string },
+              ),
+            [FLOW_HOST_COMMAND_IDS.listInstanceRoles]: (payload) =>
+              locodeFlowInstanceApi?.listInstanceRoles(
+                (payload ?? {}) as FlowInstanceOperationPayload,
+              ),
+            [FLOW_HOST_COMMAND_IDS.createInstanceRole]: (payload) =>
+              locodeFlowInstanceApi?.createInstanceRole(
+                (payload ?? {}) as FlowInstanceRolePayload,
+              ),
+            [FLOW_HOST_COMMAND_IDS.deleteInstanceRole]: (payload) =>
+              locodeFlowInstanceApi?.deleteInstanceRole(
+                (payload ?? {}) as FlowInstanceRolePayload,
+              ),
+            [FLOW_HOST_COMMAND_IDS.listInstanceVariables]: (payload) =>
+              locodeFlowInstanceApi?.listInstanceVariables(
+                (payload ?? {}) as FlowInstanceOperationPayload,
+              ),
+            [FLOW_HOST_COMMAND_IDS.saveInstanceVariable]: (payload) =>
+              locodeFlowInstanceApi?.saveInstanceVariable(
+                (payload ?? {}) as FlowInstanceVariablePayload,
+              ),
+            [FLOW_HOST_COMMAND_IDS.deleteInstanceVariable]: (payload) =>
+              locodeFlowInstanceApi?.deleteInstanceVariable(
+                (payload ?? {}) as FlowInstanceVariablePayload,
               ),
             [FLOW_HOST_COMMAND_IDS.listUsers]: () =>
               locodeFlowInstanceApi?.listUsers(locodeFlowCommandContext.topUnit),

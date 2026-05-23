@@ -330,6 +330,39 @@ export interface FlowInstanceBatchDeletePayload {
   flowInstIds: string[];
 }
 
+export interface FlowInstanceRole extends Record<string, unknown> {
+  flowInstId?: string | undefined;
+  roleCode?: string | undefined;
+  roleName?: string | undefined;
+  userCode?: string | undefined;
+  userName?: string | undefined;
+  runToken?: string | undefined;
+  userOrder?: number | string | undefined;
+  authDesc?: string | undefined;
+  authTime?: string | number | Date | undefined;
+}
+
+export interface FlowInstanceVariable extends Record<string, unknown> {
+  flowInstId?: string | undefined;
+  runToken?: string | undefined;
+  varName?: string | undefined;
+  varValue?: string | undefined;
+  varType?: string | undefined;
+}
+
+export interface FlowInstanceRolePayload extends FlowInstanceOperationPayload {
+  roleCode: string;
+  userCode?: string | undefined;
+  runToken?: string | undefined;
+}
+
+export interface FlowInstanceVariablePayload extends FlowInstanceOperationPayload {
+  runToken?: string | undefined;
+  varName: string;
+  varValue?: string | undefined;
+  varType?: string | undefined;
+}
+
 export interface FlowLookupOption extends Record<string, unknown> {
   value: string;
   label: string;
@@ -1056,6 +1089,30 @@ export type FlowHostCommandMap = {
   };
   [FLOW_HOST_COMMAND_IDS.updateInstance]: {
     payload: FlowInstanceDetail;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.listInstanceRoles]: {
+    payload: FlowInstanceOperationPayload;
+    result: FlowInstanceRole[];
+  };
+  [FLOW_HOST_COMMAND_IDS.createInstanceRole]: {
+    payload: FlowInstanceRolePayload;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.deleteInstanceRole]: {
+    payload: FlowInstanceRolePayload;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.listInstanceVariables]: {
+    payload: FlowInstanceOperationPayload;
+    result: FlowInstanceVariable[];
+  };
+  [FLOW_HOST_COMMAND_IDS.saveInstanceVariable]: {
+    payload: FlowInstanceVariablePayload;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.deleteInstanceVariable]: {
+    payload: FlowInstanceVariablePayload;
     result: void;
   };
   [FLOW_HOST_COMMAND_IDS.listUsers]: {

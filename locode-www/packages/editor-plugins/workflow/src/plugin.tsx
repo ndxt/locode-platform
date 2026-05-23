@@ -14,9 +14,10 @@ import { InstanceProgressPanel } from './instance/InstanceProgressPanel';
 import { FlowLogsPanel } from './components/FlowLogsPanel';
 import { FlowLogicPanel } from './components/FlowLogicPanel';
 import { FlowManagementPanel } from './components/FlowManagementPanel';
+import { FlowParamsPanel } from './components/FlowParamsPanel';
 import { FlowNodePanel } from './flow/FlowNodePanel';
 import { FlowOutlinePanel } from './flow/FlowOutlinePanel';
-import { FlowContextPanel } from './flow/FlowContextPanel';
+import { InstanceContextPanel } from './instance/InstanceContextPanel';
 import { flowDiagnosticProvider } from './flow-diagnostics';
 import { getFlowInspectorState, subscribeFlowStore } from './flow-store';
 import { isFlowDocumentSchema } from './flow-document';
@@ -109,7 +110,7 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
           label: '上下文',
           fileTypes: ['flow'],
           order: 30,
-          render: (context) => <FlowContextPanel context={context} />,
+          render: (context) => <FlowParamsPanel context={context} />,
         },
       ],
       inspectorTabs: [
@@ -121,6 +122,15 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
           shouldRender: isFlowInspectorTabVisible,
           subscribe: subscribeFlowStore,
           render: (context) => <FlowPropsPanel context={context} />,
+        },
+        {
+          id: 'instance.context',
+          label: '上下文',
+          icon: SlidersHorizontal,
+          order: 15,
+          shouldRender: (ctx) => isFlowInspectorTabVisible(ctx, { instanceOnly: true }),
+          subscribe: subscribeFlowStore,
+          render: (context) => <InstanceContextPanel context={context} />,
         },
         {
           id: 'instance.progress',

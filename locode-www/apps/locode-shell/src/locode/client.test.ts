@@ -126,6 +126,26 @@ describe('LocodeApiClient', () => {
     expect(authRequired).not.toHaveBeenCalled();
     window.removeEventListener('locode-auth-required', authRequired);
   });
+
+  it('sends JSON body for DELETE requests when provided', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ code: 0, data: null }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await new LocodeApiClient('/apis/locode').request('/flow/engine/flowVariable', {
+      method: 'DELETE',
+      body: { flowInstId: 'inst-1', varName: 'v1' },
+    });
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(init.method).toBe('DELETE');
+    expect(init.body).toBe(JSON.stringify({ flowInstId: 'inst-1', varName: 'v1' }));
+    expect((init.headers as Headers).get('Content-Type')).toBe('application/json');
+  });
 });
 
 describe('locode bootstrap auth cache', () => {

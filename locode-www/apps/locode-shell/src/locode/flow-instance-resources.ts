@@ -6,6 +6,10 @@ import type {
   FlowInstanceListQuery,
   FlowInstanceListResult,
   FlowInstanceOperationPayload,
+  FlowInstanceRole,
+  FlowInstanceRolePayload,
+  FlowInstanceVariable,
+  FlowInstanceVariablePayload,
   FlowInstanceNodeProgressPayload,
   FlowInstanceNodeProgressResult,
   FlowInstanceNodeRecord,
@@ -17,6 +21,10 @@ import type { LocodeApiClient } from './client';
 
 interface FlowInstanceUpdatePayload extends FlowInstanceOperationPayload {
   timerStatus?: string | undefined;
+}
+
+function encodePath(value: string): string {
+  return encodeURIComponent(value);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -253,6 +261,90 @@ export class LocodeFlowInstanceApi {
       return;
     }
     throw new Error('暂不支持的流程实例更新操作');
+  }
+
+  async listInstanceRoles(payload: FlowInstanceOperationPayload): Promise<FlowInstanceRole[]> {
+    const flowInstId = getFlowInstId(payload);
+    return normalizeList(
+      await this.client.request<unknown>(`/flow/engine/workTeam/${encodePath(flowInstId)}`),
+    ) as FlowInstanceRole[];
+  }
+
+  async createInstanceRole(payload: FlowInstanceRolePayload): Promise<void> {
+    const flowInstId = getFlowInstId(payload);
+    const roleCode = payload.roleCode?.trim();
+    const userCode = payload.userCode?.trim();
+    if (!roleCode) {
+      throw new Error('角色代码 roleCode 不能为空');
+    }
+    if (!userCode) {
+      throw new Error('用户代码 userCode 不能为空');
+    }
+    await this.client.request('/flow/engine/workTeam/single', {
+      method: 'POST',
+      body: {
+        flowInstId,
+        roleCode,
+        userCode,
+        ...(payload.runToken?.trim() ? { runToken: payload.runToken.trim() } : {}),
+      },
+    });
+  }
+
+  async deleteInstanceRole(payload: FlowInstanceRolePayload): Promise<void> {
+    const flowInstId = getFlowInstId(payload);
+    const roleCode = payload.roleCode?.trim();
+    const userCode = payload.userCode?.trim();
+    if (!roleCode) {
+      throw new Error('角色代码 roleCode 不能为空');
+    }
+    const path = userCode
+      ? `/flow/engine/workTeam/${encodePath(flowInstId)}/${encodePath(roleCode)}/${encodePath(userCode)}`
+      : `/flow/engine/workTeam/${encodePath(flowInstId)}/${encodePath(roleCode)}`;
+    await this.client.request(path, { method: 'DELETE' });
+  }
+
+  async listInstanceVariables(
+    payload: FlowInstanceOperationPayload,
+  ): Promise<FlowInstanceVariable[]> {
+    const flowInstId = getFlowInstId(payload);
+    return normalizeList(
+      await this.client.request<unknown>(`/flow/engine/flowVariables/${encodePath(flowInstId)}`),
+    ) as FlowInstanceVariable[];
+  }
+
+  async saveInstanceVariable(payload: FlowInstanceVariablePayload): Promise<void> {
+    const flowInstId = getFlowInstId(payload);
+    const varName = payload.varName?.trim();
+    if (!varName) {
+      throw new Error('变量名称 varName 不能为空');
+    }
+    await this.client.request('/flow/engine/flowVariable', {
+      method: 'POST',
+      body: {
+        flowInstId,
+        varName,
+        varValue: payload.varValue ?? '',
+        ...(payload.varType?.trim() ? { varType: payload.varType.trim() } : {}),
+        ...(payload.runToken?.trim() ? { runToken: payload.runToken.trim() } : {}),
+      },
+    });
+  }
+
+  async deleteInstanceVariable(payload: FlowInstanceVariablePayload): Promise<void> {
+    const flowInstId = getFlowInstId(payload);
+    const varName = payload.varName?.trim();
+    if (!varName) {
+      throw new Error('变量名称 varName 不能为空');
+    }
+    await this.client.request('/flow/engine/flowVariable', {
+      method: 'DELETE',
+      body: {
+        flowInstId,
+        varName,
+        ...(payload.runToken?.trim() ? { runToken: payload.runToken.trim() } : {}),
+      },
+    });
   }
 
   async listUsers(topUnit?: string | undefined): Promise<FlowUserOption[]> {
