@@ -7,6 +7,7 @@ import type {
   CanvasRendererRenderContext,
   InspectorTabRenderContext,
   PluginContext,
+  SidebarTabRenderContext,
   WorkbenchViewRenderContext,
 } from '@shenbi/editor-plugin-api';
 import type { Edge, EdgeProps, Node } from '@xyflow/react';
@@ -24,21 +25,6 @@ export interface NodeStateConfig {
   text: string;
   state: string;
 }
-
-export const NODE_STATE_CONFIG: Record<string, NodeStateConfig> = {
-  N: { text: '办理中', state: 'processing' },
-  B: { text: '已回退', state: 'warning' },
-  C: { text: '完成', state: 'success' },
-  F: { text: '被强制结束', state: 'error' },
-  P: { text: '暂停', state: 'orange' },
-  W: { text: '等待子流程返回', state: 'blue' },
-  S: { text: '等待前置节点完成', state: 'cyan' },
-  T: { text: '同步节点', state: 'purple' },
-  ready: { text: '未到达', state: 'default' },
-  waiting: { text: '办理中', state: 'processing' },
-  complete: { text: '完成', state: 'success' },
-  suspend: { text: '暂停/挂起', state: 'orange' },
-};
 
 export const FLOW_NODE_TYPES = [
   'start',
@@ -486,6 +472,44 @@ export interface FlowLogEntry extends Record<string, unknown> {
   createTime?: string | number | Date | undefined;
 }
 
+export type FlowLogTabKey = 'flow' | 'node' | 'warning' | 'user';
+
+export interface FlowLogState {
+  entries: FlowLogEntry[];
+  loading: boolean;
+  error: string | undefined;
+}
+
+export type EnabledFlowLogRequest =
+  | {
+      enabled: true;
+      commandId: typeof FLOW_HOST_COMMAND_IDS.listFlowLogs;
+      payload: { flowInstId: string };
+      cacheKey: string;
+    }
+  | {
+      enabled: true;
+      commandId: typeof FLOW_HOST_COMMAND_IDS.listFlowWarnings;
+      payload: { flowInstId: string };
+      cacheKey: string;
+    }
+  | {
+      enabled: true;
+      commandId: typeof FLOW_HOST_COMMAND_IDS.listFlowNodeLogs;
+      payload: { flowInstId: string; nodeInstId: string };
+      cacheKey: string;
+    }
+  | {
+      enabled: true;
+      commandId: typeof FLOW_HOST_COMMAND_IDS.listFlowUserLogs;
+      payload: { userCode: string; applicationId?: string };
+      cacheKey: string;
+    };
+
+export type FlowLogRequest =
+  | EnabledFlowLogRequest
+  | { enabled: false; cacheKey: string; placeholder?: string };
+
 export interface FlowDocumentSchema {
   id: string;
   name: string;
@@ -625,6 +649,33 @@ export interface FlowPropsPanelProps {
 export interface InstanceConfigPanelProps {
   context: InspectorTabRenderContext;
 }
+
+export interface InstanceConfigDraft {
+  flowOptName: string;
+  flowOptTag: string;
+  userCode: string;
+  unitCode: string;
+  isSuspended: boolean;
+  isPauseTimer: boolean;
+}
+
+export type FlowParamsPanelContext = SidebarTabRenderContext | InspectorTabRenderContext;
+
+export interface InstanceRoleDraft {
+  roleCode: string;
+  userCode: string;
+  runToken: string;
+}
+
+export interface InstanceVariableDraft {
+  varName: string;
+  varValue: string;
+  runToken: string;
+}
+
+export type InstanceContextEditorState =
+  | { kind: 'role'; draft: InstanceRoleDraft; error?: string | undefined }
+  | { kind: 'variable'; draft: InstanceVariableDraft; error?: string | undefined };
 
 export type FlowRoleOption = { value: string; label: string };
 

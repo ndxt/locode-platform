@@ -12,6 +12,7 @@ import type {
   FlowInstanceDetail,
   FlowUnitOption,
   FlowUserOption,
+  InstanceConfigDraft,
   InstanceConfigPanelProps,
 } from '../types';
 
@@ -78,16 +79,7 @@ function toTreeData(
   }));
 }
 
-interface InstanceDraft {
-  flowOptName: string;
-  flowOptTag: string;
-  userCode: string;
-  unitCode: string;
-  isSuspended: boolean;
-  isPauseTimer: boolean;
-}
-
-function buildDraftFromDetail(detail: FlowInstanceDetail): InstanceDraft {
+function buildDraftFromDetail(detail: FlowInstanceDetail): InstanceConfigDraft {
   return {
     flowOptName: getString(detail.flowOptName),
     flowOptTag: getString(detail.flowOptTag),
@@ -108,7 +100,7 @@ export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
   const [loading, setLoading] = useState(false);
   const [userOptions, setUserOptions] = useState<FlowUserOption[]>([]);
   const [unitTree, setUnitTree] = useState<NonNullable<TreeSelectProps['treeData']>>([]);
-  const [draft, setDraft] = useState<InstanceDraft | null>(null);
+  const [draft, setDraft] = useState<InstanceConfigDraft | null>(null);
 
   const pluginCtxRef = useRef(pluginContext);
   useEffect(() => {

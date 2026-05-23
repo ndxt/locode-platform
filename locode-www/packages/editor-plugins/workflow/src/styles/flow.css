@@ -1341,6 +1341,11 @@
   height: 28px;
 }
 
+.flow-context-modal__field .ant-select {
+  min-width: 0;
+  width: 100%;
+}
+
 .flow-context-modal__field input:focus,
 .flow-context-modal__field select:focus {
   border-color: var(--color-primary, #2563eb);

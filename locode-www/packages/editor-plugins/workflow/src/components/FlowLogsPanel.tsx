@@ -5,7 +5,13 @@ import { ListChecks, CircleDot, AlertTriangle, Users } from 'lucide-react';
 import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
 import { useFlowInspectorState } from '../flow-store';
 import { useFlowHostAdapter } from '../hooks/useFlowHostAdapter';
-import type { FlowLogEntry } from '../types';
+import type {
+  EnabledFlowLogRequest,
+  FlowLogEntry,
+  FlowLogRequest,
+  FlowLogState,
+  FlowLogTabKey,
+} from '../types';
 
 function formatDate(value: unknown): string {
   if (value instanceof Date) return value.toLocaleString();
@@ -63,47 +69,11 @@ function LogItemRow({ entry }: { entry: FlowLogEntry }) {
   );
 }
 
-type LogTabKey = 'flow' | 'node' | 'warning' | 'user';
-
-interface LogState {
-  entries: FlowLogEntry[];
-  loading: boolean;
-  error: string | undefined;
-}
-
-type EnabledLogRequest =
-  | {
-      enabled: true;
-      commandId: typeof FLOW_HOST_COMMAND_IDS.listFlowLogs;
-      payload: { flowInstId: string };
-      cacheKey: string;
-    }
-  | {
-      enabled: true;
-      commandId: typeof FLOW_HOST_COMMAND_IDS.listFlowWarnings;
-      payload: { flowInstId: string };
-      cacheKey: string;
-    }
-  | {
-      enabled: true;
-      commandId: typeof FLOW_HOST_COMMAND_IDS.listFlowNodeLogs;
-      payload: { flowInstId: string; nodeInstId: string };
-      cacheKey: string;
-    }
-  | {
-      enabled: true;
-      commandId: typeof FLOW_HOST_COMMAND_IDS.listFlowUserLogs;
-      payload: { userCode: string; applicationId?: string };
-      cacheKey: string;
-    };
-
-type LogRequest = EnabledLogRequest | { enabled: false; cacheKey: string; placeholder?: string };
-
 const logRequestInflight = new Map<string, Promise<FlowLogEntry[]>>();
 
 function executeLogRequest(
   pluginContext: PluginContext | undefined,
-  request: EnabledLogRequest,
+  request: EnabledFlowLogRequest,
 ): Promise<FlowLogEntry[]> {
   switch (request.commandId) {
     case FLOW_HOST_COMMAND_IDS.listFlowLogs:
@@ -121,7 +91,7 @@ function executeLogRequest(
 
 function executeCachedLogRequest(
   pluginContext: PluginContext | undefined,
-  request: EnabledLogRequest,
+  request: EnabledFlowLogRequest,
 ): Promise<FlowLogEntry[]> {
   const existingRequest = logRequestInflight.get(request.cacheKey);
   if (existingRequest) {
@@ -139,8 +109,8 @@ function executeCachedLogRequest(
   return nextRequest;
 }
 
-function useLogFetch(pluginContext: PluginContext | undefined, request: LogRequest) {
-  const [state, setState] = useState<LogState>({
+function useLogFetch(pluginContext: PluginContext | undefined, request: FlowLogRequest) {
+  const [state, setState] = useState<FlowLogState>({
     entries: [],
     loading: false,
     error: undefined,
@@ -188,7 +158,7 @@ export function FlowLogsPanel({ context }: { context: InspectorTabRenderContext 
   const inspectorState = useFlowInspectorState();
   const flowInstId = inspectorState.flowInstId;
   const { applicationId } = useFlowHostAdapter(pluginContext);
-  const [activeTab, setActiveTab] = useState<LogTabKey>('flow');
+  const [activeTab, setActiveTab] = useState<FlowLogTabKey>('flow');
 
   const tabItems = useMemo(
     () => [
@@ -237,7 +207,7 @@ export function FlowLogsPanel({ context }: { context: InspectorTabRenderContext 
   const nodeInstId = selectedNode?.data?.instance?.records?.[0]?.nodeInstId ?? '';
   const userCode = selectedNode?.data?.instance?.records?.[0]?.userCode ?? '';
 
-  const logRequest = useMemo<LogRequest>(() => {
+  const logRequest = useMemo<FlowLogRequest>(() => {
     const normalizedFlowInstId = flowInstId?.trim();
     if (!normalizedFlowInstId) {
       return { enabled: false, cacheKey: 'empty' };
@@ -364,7 +334,7 @@ export function FlowLogsPanel({ context }: { context: InspectorTabRenderContext 
       <Tabs
         size="small"
         activeKey={activeTab}
-        onChange={(key) => setActiveTab(key as LogTabKey)}
+        onChange={(key) => setActiveTab(key as FlowLogTabKey)}
         items={tabItems}
         tabBarStyle={{ padding: '0 8px', marginBottom: 0 }}
       />

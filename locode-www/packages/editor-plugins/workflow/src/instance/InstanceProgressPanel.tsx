@@ -14,8 +14,23 @@ import {
 } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { useFlowInspectorState } from '../flow-store';
-import { FLOW_NODE_DEFINITION_BY_TYPE, NODE_STATE_CONFIG } from '../types';
-import type { FlowCanvasNode, FlowInstanceNodeRecord, FlowNodeType } from '../types';
+import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
+import type { FlowCanvasNode, FlowInstanceNodeRecord, FlowNodeType, NodeStateConfig } from '../types';
+
+const NODE_STATE_CONFIG: Record<string, NodeStateConfig> = {
+  N: { text: '办理中', state: 'processing' },
+  B: { text: '已回退', state: 'warning' },
+  C: { text: '完成', state: 'success' },
+  F: { text: '被强制结束', state: 'error' },
+  P: { text: '暂停', state: 'orange' },
+  W: { text: '等待子流程返回', state: 'blue' },
+  S: { text: '等待前置节点完成', state: 'cyan' },
+  T: { text: '同步节点', state: 'purple' },
+  ready: { text: '未到达', state: 'default' },
+  waiting: { text: '办理中', state: 'processing' },
+  complete: { text: '完成', state: 'success' },
+  suspend: { text: '暂停/挂起', state: 'orange' },
+};
 
 const NODE_ICONS: Record<FlowNodeType, ComponentType<{ size?: number }>> = {
   start: Play,

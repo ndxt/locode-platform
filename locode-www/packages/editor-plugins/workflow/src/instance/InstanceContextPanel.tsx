@@ -1,27 +1,56 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { InspectorTabRenderContext } from '@shenbi/editor-plugin-api';
-import { App, Popconfirm, Table } from 'antd';
+import { App, Popconfirm, Select, Table } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { Inbox, Loader2, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
 import { useFlowInspectorState } from '../flow-store';
-import type { FlowInstanceRole, FlowInstanceVariable } from '../types';
+import type {
+  FlowInstanceRole,
+  FlowInstanceVariable,
+  FlowUserOption,
+  InstanceContextEditorState,
+} from '../types';
 
-type RoleDraft = {
-  roleCode: string;
-  userCode: string;
-  runToken: string;
-};
+const INSTANCE_CONTEXT_CACHE_TTL = 800;
+const instanceContextRequestCache = new Map<
+  string,
+  { promise: Promise<FlowInstanceRole[] | FlowInstanceVariable[]>; expiresAt: number }
+>();
 
-type VariableDraft = {
-  varName: string;
-  varValue: string;
-  runToken: string;
-};
+function executeCachedRows<T extends FlowInstanceRole[] | FlowInstanceVariable[]>(
+  cacheKey: string,
+  force: boolean,
+  request: () => Promise<T>,
+): Promise<T> {
+  const now = Date.now();
+  const cached = instanceContextRequestCache.get(cacheKey);
+  if (!force && cached && cached.expiresAt > now) {
+    return cached.promise as Promise<T>;
+  }
 
-type EditorState =
-  | { kind: 'role'; draft: RoleDraft; error?: string | undefined }
-  | { kind: 'variable'; draft: VariableDraft; error?: string | undefined };
+  const promise = request();
+  instanceContextRequestCache.set(cacheKey, {
+    promise,
+    expiresAt: now + INSTANCE_CONTEXT_CACHE_TTL,
+  });
+
+  promise
+    .then(() => {
+      const current = instanceContextRequestCache.get(cacheKey);
+      if (current?.promise === promise) {
+        current.expiresAt = Date.now() + INSTANCE_CONTEXT_CACHE_TTL;
+      }
+    })
+    .catch(() => {
+      const current = instanceContextRequestCache.get(cacheKey);
+      if (current?.promise === promise) {
+        instanceContextRequestCache.delete(cacheKey);
+      }
+    });
+
+  return promise;
+}
 
 function getString(value: unknown): string {
   return typeof value === 'string'
@@ -31,12 +60,26 @@ function getString(value: unknown): string {
       : String(value);
 }
 
-function getRoleRowKey(row: FlowInstanceRole, index?: number): string {
-  return [row.roleCode, row.userCode, row.runToken, index ?? 0].map(getString).join(':');
+function formatUserLabel(option: FlowUserOption): string {
+  const userName = getString(option.userName || option.label).trim();
+  const loginName = getString(option.loginName).trim();
+  const userCode = getString(option.userCode || option.value).trim();
+  const name = userName || loginName || userCode;
+  const account = loginName || userCode;
+  return name && account && name !== account ? `${name} (${account})` : name || account;
 }
 
-function getVariableRowKey(row: FlowInstanceVariable, index?: number): string {
-  return [row.varName, row.runToken, index ?? 0].map(getString).join(':');
+function getRecordKey(prefix: string, row: Record<string, unknown>, fields: string[]): string {
+  const fieldKey = fields.map((field) => getString(row[field])).filter(Boolean).join(':');
+  return fieldKey || `${prefix}:${JSON.stringify(row)}`;
+}
+
+function getRoleRowKey(row: FlowInstanceRole): string {
+  return getRecordKey('role', row, ['flowInstId', 'roleCode', 'userCode', 'runToken', 'userOrder']);
+}
+
+function getVariableRowKey(row: FlowInstanceVariable): string {
+  return getRecordKey('variable', row, ['flowInstId', 'varName', 'runToken']);
 }
 
 function renderEmpty(text: string) {
@@ -57,21 +100,52 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
   const [variables, setVariables] = useState<FlowInstanceVariable[]>([]);
   const [loadingRoles, setLoadingRoles] = useState(false);
   const [loadingVariables, setLoadingVariables] = useState(false);
-  const [editor, setEditor] = useState<EditorState | null>(null);
+  const [loadingUsers, setLoadingUsers] = useState(false);
+  const [userOptions, setUserOptions] = useState<FlowUserOption[]>([]);
+  const [editor, setEditor] = useState<InstanceContextEditorState | null>(null);
 
   const canOperate = Boolean(pluginContext && flowInstId);
 
-  const loadRoles = useCallback(async () => {
+  const userSelectOptions = useMemo(
+    () =>
+      userOptions
+        .map((item) => ({
+          value: getString(item.userCode || item.value),
+          label: formatUserLabel(item),
+        }))
+        .filter((item) => item.value),
+    [userOptions],
+  );
+
+  const loadUsers = useCallback(async () => {
+    if (!pluginContext) {
+      setUserOptions([]);
+      return;
+    }
+    setLoadingUsers(true);
+    try {
+      const nextUsers = await executeFlowHostCommand(
+        pluginContext,
+        FLOW_HOST_COMMAND_IDS.listUsers,
+        undefined,
+      );
+      setUserOptions(nextUsers ?? []);
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : '用户列表加载失败');
+    } finally {
+      setLoadingUsers(false);
+    }
+  }, [message, pluginContext]);
+
+  const loadRoles = useCallback(async (force = false) => {
     if (!pluginContext || !flowInstId) {
       setRoles([]);
       return;
     }
     setLoadingRoles(true);
     try {
-      const nextRoles = await executeFlowHostCommand(
-        pluginContext,
-        FLOW_HOST_COMMAND_IDS.listInstanceRoles,
-        { flowInstId },
+      const nextRoles = await executeCachedRows(`roles:${flowInstId}`, force, () =>
+        executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listInstanceRoles, { flowInstId }),
       );
       setRoles(nextRoles ?? []);
     } catch (error) {
@@ -81,17 +155,17 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
     }
   }, [flowInstId, message, pluginContext]);
 
-  const loadVariables = useCallback(async () => {
+  const loadVariables = useCallback(async (force = false) => {
     if (!pluginContext || !flowInstId) {
       setVariables([]);
       return;
     }
     setLoadingVariables(true);
     try {
-      const nextVariables = await executeFlowHostCommand(
-        pluginContext,
-        FLOW_HOST_COMMAND_IDS.listInstanceVariables,
-        { flowInstId },
+      const nextVariables = await executeCachedRows(`variables:${flowInstId}`, force, () =>
+        executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listInstanceVariables, {
+          flowInstId,
+        }),
       );
       setVariables(nextVariables ?? []);
     } catch (error) {
@@ -106,6 +180,13 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
     void loadVariables();
   }, [loadRoles, loadVariables]);
 
+  useEffect(() => {
+    if (editor?.kind !== 'role' || userOptions.length > 0 || loadingUsers) {
+      return;
+    }
+    void loadUsers();
+  }, [editor?.kind, loadUsers, loadingUsers, userOptions.length]);
+
   const removeRole = useCallback(
     async (row: FlowInstanceRole) => {
       if (!pluginContext || !flowInstId) return;
@@ -119,7 +200,7 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
           ...(userCode ? { userCode } : {}),
         });
         message.success('删除成功');
-        await loadRoles();
+        await loadRoles(true);
       } catch (error) {
         message.error(error instanceof Error ? error.message : '删除失败');
       }
@@ -140,7 +221,7 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
           ...(runToken ? { runToken } : {}),
         });
         message.success('删除成功');
-        await loadVariables();
+        await loadVariables(true);
       } catch (error) {
         message.error(error instanceof Error ? error.message : '删除失败');
       }
@@ -245,7 +326,7 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
         });
         message.success('新增成功');
         setEditor(null);
-        await loadRoles();
+        await loadRoles(true);
         return;
       }
 
@@ -262,7 +343,7 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
       });
       message.success('保存成功');
       setEditor(null);
-      await loadVariables();
+      await loadVariables(true);
     } catch (error) {
       message.error(error instanceof Error ? error.message : '操作失败');
     }
@@ -298,7 +379,7 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
               className="flow-context__text-button"
               title="刷新"
               disabled={loadingRoles}
-              onClick={() => void loadRoles()}
+              onClick={() => void loadRoles(true)}
             >
               {loadingRoles ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
             </button>
@@ -338,7 +419,7 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
               className="flow-context__text-button"
               title="刷新"
               disabled={loadingVariables}
-              onClick={() => void loadVariables()}
+              onClick={() => void loadVariables(true)}
             >
               {loadingVariables ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
             </button>
@@ -381,10 +462,18 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
                   </label>
                   <label className="flow-context-modal__field">
                     <span>用户<b>*</b></span>
-                    <input
-                      value={editor.draft.userCode}
-                      onChange={(event) =>
-                        setEditor({ ...editor, error: undefined, draft: { ...editor.draft, userCode: event.target.value } })
+                    <Select
+                      size="small"
+                      allowClear
+                      showSearch
+                      popupMatchSelectWidth={false}
+                      placeholder="请选择用户"
+                      value={editor.draft.userCode || undefined}
+                      loading={loadingUsers}
+                      optionFilterProp="label"
+                      options={userSelectOptions}
+                      onChange={(value) =>
+                        setEditor({ ...editor, error: undefined, draft: { ...editor.draft, userCode: value ?? '' } })
                       }
                     />
                   </label>

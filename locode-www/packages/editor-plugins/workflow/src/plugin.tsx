@@ -17,7 +17,6 @@ import { FlowManagementPanel } from './components/FlowManagementPanel';
 import { FlowParamsPanel } from './components/FlowParamsPanel';
 import { FlowNodePanel } from './flow/FlowNodePanel';
 import { FlowOutlinePanel } from './flow/FlowOutlinePanel';
-import { InstanceContextPanel } from './instance/InstanceContextPanel';
 import { flowDiagnosticProvider } from './flow-diagnostics';
 import { getFlowInspectorState, subscribeFlowStore } from './flow-store';
 import { isFlowDocumentSchema } from './flow-document';
@@ -108,7 +107,8 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
         {
           id: 'flow.context',
           label: '上下文',
-          fileTypes: ['flow'],
+          fileTypes: ['flow', 'workflow.instance'],
+          defaultActive: true,
           order: 30,
           render: (context) => <FlowParamsPanel context={context} />,
         },
@@ -122,15 +122,6 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
           shouldRender: isFlowInspectorTabVisible,
           subscribe: subscribeFlowStore,
           render: (context) => <FlowPropsPanel context={context} />,
-        },
-        {
-          id: 'instance.context',
-          label: '上下文',
-          icon: SlidersHorizontal,
-          order: 15,
-          shouldRender: (ctx) => isFlowInspectorTabVisible(ctx, { instanceOnly: true }),
-          subscribe: subscribeFlowStore,
-          render: (context) => <InstanceContextPanel context={context} />,
         },
         {
           id: 'instance.progress',
