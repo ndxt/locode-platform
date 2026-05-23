@@ -1067,7 +1067,7 @@ export type FlowHostCommandMap = {
     result: FlowUnitOption[];
   };
   [FLOW_HOST_COMMAND_IDS.getInstanceGraph]: {
-    payload: { flowInstId: string; flowCode?: string | undefined };
+    payload: { flowInstId: string; flowCode?: string | undefined; runtimeOnly?: boolean | undefined };
     result: FlowInstanceGraphResult;
   };
   [FLOW_HOST_COMMAND_IDS.getNodeProgress]: {
@@ -1139,6 +1139,7 @@ export interface FlowInspectorState {
   progressRecords?: FlowInstanceNodeRecord[] | undefined;
   progressLoading?: boolean | undefined;
   progressError?: string | undefined;
+  onInstanceRefresh?: (() => void | Promise<void>) | undefined;
   onAttrsChange?: ((patch: Record<string, unknown>) => void) | undefined;
   onNodePropertiesChange?: ((nodeId: string, patch: Record<string, unknown>) => void) | undefined;
   onEdgePropertiesChange?: ((edgeId: string, patch: Record<string, unknown>) => void) | undefined;

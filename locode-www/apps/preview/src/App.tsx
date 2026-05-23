@@ -1153,13 +1153,21 @@ function PreviewShellAppContent({
               locodeFlowInstanceApi?.restartInstance(
                 (payload ?? {}) as FlowInstanceOperationPayload,
               ),
+            [FLOW_HOST_COMMAND_IDS.updateInstance]: (payload) =>
+              locodeFlowInstanceApi?.updateInstance(
+                (payload ?? {}) as FlowInstanceOperationPayload & { timerStatus?: string },
+              ),
             [FLOW_HOST_COMMAND_IDS.listUsers]: () =>
               locodeFlowInstanceApi?.listUsers(locodeFlowCommandContext.topUnit),
             [FLOW_HOST_COMMAND_IDS.listUnits]: () =>
               locodeFlowInstanceApi?.listUnits(locodeFlowCommandContext.topUnit),
             [FLOW_HOST_COMMAND_IDS.getInstanceGraph]: (payload) =>
               locodeFlowInstanceApi?.getInstanceGraph(
-                (payload ?? {}) as { flowInstId?: string; flowCode?: string },
+                (payload ?? {}) as {
+                  flowInstId?: string;
+                  flowCode?: string;
+                  runtimeOnly?: boolean;
+                },
               ),
             [FLOW_HOST_COMMAND_IDS.getNodeProgress]: (payload) =>
               locodeFlowInstanceApi?.getNodeProgress(

@@ -40,4 +40,48 @@ describe('LocodeFlowInstanceApi', () => {
       query: { topUnit: 'tenant-1', pageSize: -1 },
     });
   });
+
+  it('maps instance timer updates to suspend and activate endpoints', async () => {
+    const request = vi.fn(async () => undefined);
+    const api = new LocodeFlowInstanceApi(
+      createClient(request as unknown as LocodeApiClient['request']),
+    );
+
+    await api.updateInstance({ flowInstId: 'inst-1', timerStatus: 'P' });
+    await api.updateInstance({ flowInstId: 'inst-1', timerStatus: 'T' });
+
+    expect(request).toHaveBeenNthCalledWith(1, '/flow/manager/instance/inst-1/timer/suspend', {
+      method: 'POST',
+    });
+    expect(request).toHaveBeenNthCalledWith(2, '/flow/manager/instance/inst-1/timer/activate', {
+      method: 'POST',
+    });
+  });
+
+  it('loads runtime-only instance graph without definition endpoints', async () => {
+    const request = vi.fn(async (path: string) => {
+      if (path === '/flow/manager/instance/inst-1') {
+        return { flowInst: { flowInstId: 'inst-1', flowCode: 'flow-1', instState: 'P' } };
+      }
+      if (path === '/flow/manager/instance/inst-1/nodeList') {
+        return [{ nodeId: 'node-1', nodeInstId: 'node-inst-1', nodeState: 'P' }];
+      }
+      return undefined;
+    });
+    const api = new LocodeFlowInstanceApi(
+      createClient(request as unknown as LocodeApiClient['request']),
+    );
+
+    const result = await api.getInstanceGraph({ flowInstId: 'inst-1', runtimeOnly: true });
+
+    expect(result.flowInst?.instState).toBe('P');
+    expect(result.nodeRecords).toEqual([
+      { nodeId: 'node-1', nodeInstId: 'node-inst-1', nodeState: 'P' },
+    ]);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenCalledWith('/flow/manager/instance/inst-1');
+    expect(request).toHaveBeenCalledWith('/flow/manager/instance/inst-1/nodeList');
+    expect(request).not.toHaveBeenCalledWith('/flow/view/flowGraph/inst-1');
+    expect(request).not.toHaveBeenCalledWith('/flow/view/nodes/inst-1');
+  });
 });

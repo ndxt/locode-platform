@@ -6,11 +6,12 @@ import {
   setFlowInspectorState,
 } from '../flow-store';
 import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
-import { buildInstanceGraphView } from './instance-runtime';
+import { applyInstanceRuntimeToGraph, buildInstanceGraphView } from './instance-runtime';
 import type {
   FlowCanvasEdge,
   FlowCanvasNode,
   FlowDocumentSchema,
+  FlowInstanceGraphResult,
   FlowInstanceDetail,
 } from '../types';
 import { InstanceCanvas } from './InstanceCanvas';
@@ -39,13 +40,123 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
   const [instanceDetail, setInstanceDetail] = useState<FlowInstanceDetail | undefined>();
   const [instanceLoadError, setInstanceLoadError] = useState<string | undefined>();
   const pluginContextRef = useRef(pluginContext);
+  const nodesRef = useRef<FlowCanvasNode[]>([]);
+  const edgesRef = useRef<FlowCanvasEdge[]>([]);
   const loadGenRef = useRef(0);
   const isStrictModeStableRef = useRef(false);
   const flowStoreKey = instanceDocument?.id ?? flowCode ?? 'flow';
 
+  const applyInstanceGraphResult = useCallback(
+    (result: FlowInstanceGraphResult) => {
+      const fallbackDoc: FlowDocumentSchema = {
+        id: flowCode ?? 'flow',
+        name: fileName ?? '工作流程',
+        type: 'workflow-flow',
+        attrs: {},
+        nodes: [],
+        edges: [],
+      };
+
+      const detail: FlowInstanceDetail | undefined = isRecord(result.flowInst)
+        ? result.flowInst
+        : undefined;
+
+      const view = buildInstanceGraphView(result, fallbackDoc);
+
+      const nextDocument: FlowDocumentSchema = {
+        ...view.document,
+        attrs: {
+          ...view.document.attrs,
+          editorMode: 'instance',
+          workflowMode: 'instance',
+        },
+      };
+
+      setInstanceDocument(nextDocument);
+      setInstanceDetail(detail);
+      setNodes(view.nodes);
+      setEdges(view.edges);
+      publishFlowDocument(flowCode ?? 'flow', nextDocument);
+    },
+    [fileName, flowCode],
+  );
+
+  const loadInstanceGraph = useCallback(async () => {
+    if (!flowInstId?.trim()) {
+      return;
+    }
+    const gen = ++loadGenRef.current;
+    setInstanceLoadError(undefined);
+    try {
+      const result = await executeFlowHostCommand(
+        pluginContextRef.current,
+        FLOW_HOST_COMMAND_IDS.getInstanceGraph,
+        {
+          flowInstId: flowInstId.trim(),
+          ...(flowCode?.trim() ? { flowCode: flowCode.trim() } : {}),
+        },
+      );
+
+      if (loadGenRef.current !== gen) {
+        return;
+      }
+
+      applyInstanceGraphResult(result);
+    } catch (error) {
+      if (loadGenRef.current !== gen) return;
+      setInstanceLoadError(error instanceof Error ? error.message : '实例图加载失败');
+    }
+  }, [applyInstanceGraphResult, flowCode, flowInstId]);
+
+  const refreshInstanceGraph = useCallback(async () => {
+    if (!flowInstId?.trim()) {
+      return;
+    }
+    if (nodesRef.current.length === 0) {
+      await loadInstanceGraph();
+      return;
+    }
+    const gen = ++loadGenRef.current;
+    setInstanceLoadError(undefined);
+    try {
+      const result = await executeFlowHostCommand(
+        pluginContextRef.current,
+        FLOW_HOST_COMMAND_IDS.getInstanceGraph,
+        {
+          flowInstId: flowInstId.trim(),
+          ...(flowCode?.trim() ? { flowCode: flowCode.trim() } : {}),
+          runtimeOnly: true,
+        },
+      );
+
+      if (loadGenRef.current !== gen) {
+        return;
+      }
+
+      const detail: FlowInstanceDetail | undefined = isRecord(result.flowInst)
+        ? result.flowInst
+        : undefined;
+      const runtimeView = applyInstanceRuntimeToGraph(nodesRef.current, edgesRef.current, result);
+      setInstanceDetail(detail);
+      setNodes(runtimeView.nodes);
+      setEdges(runtimeView.edges);
+    } catch (error) {
+      if (loadGenRef.current !== gen) return;
+      setInstanceLoadError(error instanceof Error ? error.message : '实例图加载失败');
+    }
+  }, [flowCode, flowInstId, loadInstanceGraph]);
+
   useEffect(() => {
     pluginContextRef.current = pluginContext;
   }, [pluginContext]);
+
+  useEffect(() => {
+    nodesRef.current = nodes;
+  }, [nodes]);
+
+  useEffect(() => {
+    edgesRef.current = edges;
+  }, [edges]);
 
   // 标记组件已通过 StrictMode 的双重挂载验证，避免开发模式下重复请求
   useEffect(() => {
@@ -63,61 +174,8 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
       return;
     }
 
-    const gen = ++loadGenRef.current;
-    setInstanceLoadError(undefined);
-
-    const loadInstanceGraph = async () => {
-      try {
-        const result = await executeFlowHostCommand(
-          pluginContextRef.current,
-          FLOW_HOST_COMMAND_IDS.getInstanceGraph,
-          {
-            flowInstId: flowInstId.trim(),
-            ...(flowCode?.trim() ? { flowCode: flowCode.trim() } : {}),
-          },
-        );
-
-        if (loadGenRef.current !== gen) {
-          return;
-        }
-
-        const fallbackDoc: FlowDocumentSchema = {
-          id: flowCode ?? 'flow',
-          name: fileName ?? '工作流程',
-          type: 'workflow-flow',
-          attrs: {},
-          nodes: [],
-          edges: [],
-        };
-
-        const detail: FlowInstanceDetail | undefined = isRecord(result.flowInst)
-          ? result.flowInst
-          : undefined;
-
-        const view = buildInstanceGraphView(result, fallbackDoc);
-
-        const nextDocument: FlowDocumentSchema = {
-          ...view.document,
-          attrs: {
-            ...view.document.attrs,
-            editorMode: 'instance',
-            workflowMode: 'instance',
-          },
-        };
-
-        setInstanceDocument(nextDocument);
-        setInstanceDetail(detail);
-        setNodes(view.nodes);
-        setEdges(view.edges);
-        publishFlowDocument(flowCode ?? 'flow', nextDocument);
-      } catch (error) {
-        if (loadGenRef.current !== gen) return;
-        setInstanceLoadError(error instanceof Error ? error.message : '实例图加载失败');
-      }
-    };
-
     void loadInstanceGraph();
-  }, [flowCode, flowInstId, fileName]);
+  }, [flowInstId, loadInstanceGraph]);
 
   useEffect(() => {
     if (instanceDocument) {
@@ -155,21 +213,22 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
       instanceDetail,
       progressNode: selectedNode,
       progressRecords: selectedNode?.data.instance?.records,
+      onInstanceRefresh: refreshInstanceGraph,
     });
     return () => clearFlowInspectorState(flowStoreKey);
-  }, [flowInstId, flowStoreKey, instanceDetail, instanceDocument, selectedEdge, selectedNode]);
+  }, [
+    flowInstId,
+    flowStoreKey,
+    instanceDetail,
+    instanceDocument,
+    refreshInstanceGraph,
+    selectedEdge,
+    selectedNode,
+  ]);
 
-  const handleSelectElement = useCallback(
-    (selection: Selection) => {
-      setSelectedElement(selection);
-      if (selection.kind === 'node') {
-        tab.requestInspectorTab?.('instance.progress');
-      } else if (selection.kind === 'document') {
-        tab.requestInspectorTab?.('flow.props');
-      }
-    },
-    [tab],
-  );
+  const handleSelectElement = useCallback((selection: Selection) => {
+    setSelectedElement(selection);
+  }, []);
 
   if (instanceLoadError) {
     return (
