@@ -596,7 +596,6 @@
 }
 
 .flow-config__field-required,
-.flow-inspector__field-required,
 .flow-context-modal__field-required {
   margin-left: 4px;
   color: var(--color-danger, #ef4444);
@@ -895,11 +894,16 @@
   box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
 }
 
+.ant-select-disabled,
 .flow-inspector__input[readonly],
 .flow-inspector__select[readonly],
 .flow-inspector__textarea[readonly] {
   background: none;
   cursor: default;
+}
+
+.ant-select-disabled .ant-select-suffix {
+  display: none;
 }
 
 .flow-inspector__empty {

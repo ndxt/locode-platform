@@ -82,7 +82,7 @@ export function InstanceNodeView({ data, selected }: NodeProps<FlowCanvasNode>) 
         <Handle type="source" position={Position.Bottom} className="flow-node__handle" />
       ) : null}
       {instanceCount && instanceCount > 1 ? (
-        <FloatingTooltip label={`业务办理次数：${instanceCount}`} placement="top">
+        <FloatingTooltip label={`节点办理次数：${instanceCount}`} placement="top">
           {(triggerProps) => (
             <span
               {...triggerProps}

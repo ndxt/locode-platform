@@ -231,15 +231,9 @@ export function InstanceEditor({
     [flowInstId, instanceProgressRecords, pluginContext],
   );
 
-  const handleSelectElement = useCallback(
-    (selection: FlowSelection) => {
-      setSelectedElement(selection);
-      if (selection.kind === 'document') {
-        renderContext?.canvasHost.interaction.requestInspectorTab?.('flow.props');
-      }
-    },
-    [renderContext],
-  );
+  const handleSelectElement = useCallback((selection: FlowSelection) => {
+    setSelectedElement(selection);
+  }, []);
 
   const focusRequest = useFlowFocusRequest(flowStoreKey);
   const progressRequest = useFlowProgressRequest(flowStoreKey);
