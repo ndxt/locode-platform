@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentContract, PageSchema, SchemaNode } from '@shenbi/schema';
 import type {
   EventAssistNavigateTarget,
@@ -31,6 +31,7 @@ export interface InspectorProps {
   selectedNodeTreeId?: string | undefined;
   onEventAssistNavigate?: (target: EventAssistNavigateTarget) => void;
   activeTabRequest?: { tabId: string; requestId: number } | undefined;
+  onActiveTabChange?: ((tabId: string) => void) | undefined;
   eventAssistOpenRequest?: EventAssistOpenRequest | undefined;
   tabs?: InspectorTabContribution[];
   pluginContext?: PluginContext;
@@ -50,6 +51,7 @@ export function Inspector({
   selectedNodeTreeId,
   onEventAssistNavigate,
   activeTabRequest,
+  onActiveTabChange,
   eventAssistOpenRequest,
   tabs,
   pluginContext,
@@ -60,6 +62,7 @@ export function Inspector({
       'props'
     );
   });
+  const handledActiveTabRequestIdRef = useRef<number | undefined>(undefined);
   const handlePatchSchema = useMemo(() => {
     return (patch: Partial<PageSchema>) => {
       const document = pluginContext?.document;
@@ -159,7 +162,11 @@ export function Inspector({
     if (!activeTabRequest) {
       return;
     }
+    if (handledActiveTabRequestIdRef.current === activeTabRequest.requestId) {
+      return;
+    }
     if (availableTabs.some((tab) => tab.id === activeTabRequest.tabId)) {
+      handledActiveTabRequestIdRef.current = activeTabRequest.requestId;
       setActiveTab(activeTabRequest.tabId);
     }
   }, [activeTabRequest, availableTabs]);
@@ -174,6 +181,10 @@ export function Inspector({
       setActiveTab(fallbackTabId);
     }
   }, [activeTab, availableTabs]);
+
+  useEffect(() => {
+    onActiveTabChange?.(activeTab);
+  }, [activeTab, onActiveTabChange]);
 
   const activeTabDefinition =
     availableTabs.find((tab) => tab.id === activeTab) ?? availableTabs[0] ?? undefined;

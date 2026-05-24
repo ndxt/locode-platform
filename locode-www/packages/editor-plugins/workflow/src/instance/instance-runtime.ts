@@ -290,6 +290,70 @@ function isProgressNode(node: FlowCanvasNode): boolean {
   );
 }
 
+export function applyInstanceRuntimeToGraph(
+  nodes: FlowCanvasNode[],
+  edges: FlowCanvasEdge[],
+  result: FlowInstanceGraphResult,
+): InstanceGraphView {
+  const nodeStateMap = buildNodeStateMap(result);
+  const edgeStateMap = buildEdgeStateMap(result);
+  const recordsByNodeId = buildRecordsByNodeId(result);
+  const nextNodes = nodes.map((node) => {
+    const state = nodeStateMap.get(node.id);
+    const records = recordsByNodeId.get(node.id) ?? [];
+    const firstRecord = records[0];
+    const previousInstance = node.data.instance;
+    const resolvedState =
+      state?.state && state.state !== 'unknown'
+        ? state.state
+        : records.length > 0
+          ? resolveNodeStateFromRecords(records)
+          : 'ready';
+    const runtime: FlowInstanceNodeRuntime = {
+      flowInstId: result.flowInstId,
+      ...(result.flowCode ? { flowCode: result.flowCode } : {}),
+      state: resolvedState,
+      ...((state?.rawState ?? firstRecord?.nodeState)
+        ? { rawState: state?.rawState ?? firstRecord?.nodeState }
+        : {}),
+      count: state?.count ?? records.length,
+      records,
+      progressEnabled: isProgressNode(node) && (records.length > 0 || resolvedState !== 'ready'),
+    };
+    return {
+      ...node,
+      data: {
+        ...node.data,
+        instance: {
+          ...previousInstance,
+          ...runtime,
+        },
+      },
+    } satisfies FlowCanvasNode;
+  });
+  const nextEdges = edges.map((edge) => ({
+    ...edge,
+    data: {
+      properties: edge.data?.properties ?? {},
+      instance: edgeStateMap.get(edge.id) ?? edge.data?.instance ?? { state: 'ready' },
+    },
+  })) satisfies FlowCanvasEdge[];
+
+  return {
+    document: {
+      id: result.flowCode ?? 'flow',
+      name: result.flowCode ?? '工作流程',
+      type: 'workflow-flow',
+      attrs: {},
+      nodes: [],
+      edges: [],
+    },
+    nodes: nextNodes,
+    edges: nextEdges,
+    progressRecordsByNodeId: recordsByNodeId,
+  };
+}
+
 export function buildInstanceGraphView(
   result: FlowInstanceGraphResult,
   fallbackDocument: FlowDocumentSchema,

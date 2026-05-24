@@ -7,6 +7,7 @@ import type {
   CanvasRendererRenderContext,
   InspectorTabRenderContext,
   PluginContext,
+  SidebarTabRenderContext,
   WorkbenchViewRenderContext,
 } from '@shenbi/editor-plugin-api';
 import type { Edge, EdgeProps, Node } from '@xyflow/react';
@@ -24,21 +25,6 @@ export interface NodeStateConfig {
   text: string;
   state: string;
 }
-
-export const NODE_STATE_CONFIG: Record<string, NodeStateConfig> = {
-  N: { text: '办理中', state: 'processing' },
-  B: { text: '已回退', state: 'warning' },
-  C: { text: '完成', state: 'success' },
-  F: { text: '被强制结束', state: 'error' },
-  P: { text: '暂停', state: 'orange' },
-  W: { text: '等待子流程返回', state: 'blue' },
-  S: { text: '等待前置节点完成', state: 'cyan' },
-  T: { text: '同步节点', state: 'purple' },
-  ready: { text: '未到达', state: 'default' },
-  waiting: { text: '办理中', state: 'processing' },
-  complete: { text: '完成', state: 'success' },
-  suspend: { text: '暂停/挂起', state: 'orange' },
-};
 
 export const FLOW_NODE_TYPES = [
   'start',
@@ -330,6 +316,39 @@ export interface FlowInstanceBatchDeletePayload {
   flowInstIds: string[];
 }
 
+export interface FlowInstanceRole extends Record<string, unknown> {
+  flowInstId?: string | undefined;
+  roleCode?: string | undefined;
+  roleName?: string | undefined;
+  userCode?: string | undefined;
+  userName?: string | undefined;
+  runToken?: string | undefined;
+  userOrder?: number | string | undefined;
+  authDesc?: string | undefined;
+  authTime?: string | number | Date | undefined;
+}
+
+export interface FlowInstanceVariable extends Record<string, unknown> {
+  flowInstId?: string | undefined;
+  runToken?: string | undefined;
+  varName?: string | undefined;
+  varValue?: string | undefined;
+  varType?: string | undefined;
+}
+
+export interface FlowInstanceRolePayload extends FlowInstanceOperationPayload {
+  roleCode: string;
+  userCode?: string | undefined;
+  runToken?: string | undefined;
+}
+
+export interface FlowInstanceVariablePayload extends FlowInstanceOperationPayload {
+  runToken?: string | undefined;
+  varName: string;
+  varValue?: string | undefined;
+  varType?: string | undefined;
+}
+
 export interface FlowLookupOption extends Record<string, unknown> {
   value: string;
   label: string;
@@ -452,6 +471,44 @@ export interface FlowLogEntry extends Record<string, unknown> {
   userName?: string | undefined;
   createTime?: string | number | Date | undefined;
 }
+
+export type FlowLogTabKey = 'flow' | 'node' | 'warning' | 'user';
+
+export interface FlowLogState {
+  entries: FlowLogEntry[];
+  loading: boolean;
+  error: string | undefined;
+}
+
+export type EnabledFlowLogRequest =
+  | {
+      enabled: true;
+      commandId: typeof FLOW_HOST_COMMAND_IDS.listFlowLogs;
+      payload: { flowInstId: string };
+      cacheKey: string;
+    }
+  | {
+      enabled: true;
+      commandId: typeof FLOW_HOST_COMMAND_IDS.listFlowWarnings;
+      payload: { flowInstId: string };
+      cacheKey: string;
+    }
+  | {
+      enabled: true;
+      commandId: typeof FLOW_HOST_COMMAND_IDS.listFlowNodeLogs;
+      payload: { flowInstId: string; nodeInstId: string };
+      cacheKey: string;
+    }
+  | {
+      enabled: true;
+      commandId: typeof FLOW_HOST_COMMAND_IDS.listFlowUserLogs;
+      payload: { userCode: string; applicationId?: string };
+      cacheKey: string;
+    };
+
+export type FlowLogRequest =
+  | EnabledFlowLogRequest
+  | { enabled: false; cacheKey: string; placeholder?: string };
 
 export interface FlowDocumentSchema {
   id: string;
@@ -592,6 +649,33 @@ export interface FlowPropsPanelProps {
 export interface InstanceConfigPanelProps {
   context: InspectorTabRenderContext;
 }
+
+export interface InstanceConfigDraft {
+  flowOptName: string;
+  flowOptTag: string;
+  userCode: string;
+  unitCode: string;
+  isSuspended: boolean;
+  isPauseTimer: boolean;
+}
+
+export type FlowParamsPanelContext = SidebarTabRenderContext | InspectorTabRenderContext;
+
+export interface InstanceRoleDraft {
+  roleCode: string;
+  userCode: string;
+  runToken: string;
+}
+
+export interface InstanceVariableDraft {
+  varName: string;
+  varValue: string;
+  runToken: string;
+}
+
+export type InstanceContextEditorState =
+  | { kind: 'role'; draft: InstanceRoleDraft }
+  | { kind: 'variable'; draft: InstanceVariableDraft };
 
 export type FlowRoleOption = { value: string; label: string };
 
@@ -763,7 +847,6 @@ export interface EditorState {
   section: SectionConfig;
   index?: number | undefined;
   draft: FlowContextRow;
-  error?: string | undefined;
 }
 
 export type FlowEdgeProps = EdgeProps<FlowCanvasEdge>;
@@ -1058,6 +1141,30 @@ export type FlowHostCommandMap = {
     payload: FlowInstanceDetail;
     result: void;
   };
+  [FLOW_HOST_COMMAND_IDS.listInstanceRoles]: {
+    payload: FlowInstanceOperationPayload;
+    result: FlowInstanceRole[];
+  };
+  [FLOW_HOST_COMMAND_IDS.createInstanceRole]: {
+    payload: FlowInstanceRolePayload;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.deleteInstanceRole]: {
+    payload: FlowInstanceRolePayload;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.listInstanceVariables]: {
+    payload: FlowInstanceOperationPayload;
+    result: FlowInstanceVariable[];
+  };
+  [FLOW_HOST_COMMAND_IDS.saveInstanceVariable]: {
+    payload: FlowInstanceVariablePayload;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.deleteInstanceVariable]: {
+    payload: FlowInstanceVariablePayload;
+    result: void;
+  };
   [FLOW_HOST_COMMAND_IDS.listUsers]: {
     payload: undefined;
     result: FlowUserOption[];
@@ -1067,7 +1174,11 @@ export type FlowHostCommandMap = {
     result: FlowUnitOption[];
   };
   [FLOW_HOST_COMMAND_IDS.getInstanceGraph]: {
-    payload: { flowInstId: string; flowCode?: string | undefined };
+    payload: {
+      flowInstId: string;
+      flowCode?: string | undefined;
+      runtimeOnly?: boolean | undefined;
+    };
     result: FlowInstanceGraphResult;
   };
   [FLOW_HOST_COMMAND_IDS.getNodeProgress]: {
@@ -1139,6 +1250,7 @@ export interface FlowInspectorState {
   progressRecords?: FlowInstanceNodeRecord[] | undefined;
   progressLoading?: boolean | undefined;
   progressError?: string | undefined;
+  onInstanceRefresh?: (() => void | Promise<void>) | undefined;
   onAttrsChange?: ((patch: Record<string, unknown>) => void) | undefined;
   onNodePropertiesChange?: ((nodeId: string, patch: Record<string, unknown>) => void) | undefined;
   onEdgePropertiesChange?: ((edgeId: string, patch: Record<string, unknown>) => void) | undefined;

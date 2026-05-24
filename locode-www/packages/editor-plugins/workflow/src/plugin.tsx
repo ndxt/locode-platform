@@ -14,9 +14,9 @@ import { InstanceProgressPanel } from './instance/InstanceProgressPanel';
 import { FlowLogsPanel } from './components/FlowLogsPanel';
 import { FlowLogicPanel } from './components/FlowLogicPanel';
 import { FlowManagementPanel } from './components/FlowManagementPanel';
+import { FlowParamsPanel } from './components/FlowParamsPanel';
 import { FlowNodePanel } from './flow/FlowNodePanel';
 import { FlowOutlinePanel } from './flow/FlowOutlinePanel';
-import { FlowContextPanel } from './flow/FlowContextPanel';
 import { flowDiagnosticProvider } from './flow-diagnostics';
 import { getFlowInspectorState, subscribeFlowStore } from './flow-store';
 import { isFlowDocumentSchema } from './flow-document';
@@ -107,9 +107,10 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
         {
           id: 'flow.context',
           label: '上下文',
-          fileTypes: ['flow'],
+          fileTypes: ['flow', 'workflow.instance'],
+          defaultActive: true,
           order: 30,
-          render: (context) => <FlowContextPanel context={context} />,
+          render: (context) => <FlowParamsPanel context={context} />,
         },
       ],
       inspectorTabs: [

@@ -268,7 +268,7 @@ export class LocodeApiClient {
     if (token) {
       headers.set('x-auth-token', token);
     }
-    if (options.body !== undefined && method !== 'GET' && method !== 'DELETE') {
+    if (options.body !== undefined && method !== 'GET') {
       headers.set('Content-Type', 'application/json');
     }
 
@@ -276,7 +276,7 @@ export class LocodeApiClient {
       method,
       credentials: 'include',
       headers,
-      ...(options.body !== undefined && method !== 'GET' && method !== 'DELETE'
+      ...(options.body !== undefined && method !== 'GET'
         ? { body: JSON.stringify(options.body) }
         : {}),
     });

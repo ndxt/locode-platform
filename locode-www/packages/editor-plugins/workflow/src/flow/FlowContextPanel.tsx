@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
-import { App, Popconfirm, Table } from 'antd';
+import { App, Form, Input, InputNumber, Modal, Popconfirm, Select, Table } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
   ChevronDown,
@@ -11,7 +11,6 @@ import {
   Plus,
   RefreshCw,
   Trash2,
-  X,
 } from 'lucide-react';
 import {
   getPublishedFlowDocument,
@@ -210,23 +209,17 @@ function normalizeDraft(draft: FlowContextRow, fields: FieldConfig[]): FlowConte
   );
 }
 
-function validateDraft(draft: FlowContextRow, fields: FieldConfig[]): string | undefined {
-  for (const field of fields) {
-    if (!field.required) {
-      continue;
-    }
-    const value = draft[field.key];
-    if (typeof value !== 'string' || value.trim().length === 0) {
-      return `${field.label} 是必填项`;
-    }
-  }
-  return undefined;
+function buildFormValues(row: FlowContextRow): Record<string, string | number | undefined> {
+  return Object.entries(row).reduce<Record<string, string | number | undefined>>(
+    (record, [key, value]) => {
+      if (typeof value === 'string' || typeof value === 'number') {
+        record[key] = value;
+      }
+      return record;
+    },
+    {},
+  );
 }
-
-function buildRequiredEmptyLabel(label: string): string {
-  return `请选择${label}`;
-}
-
 function pickContextRows(snapshot: FlowContextSnapshot, key: FlowContextKey): FlowContextRow[] {
   return snapshot[key].map((row) => ({ ...row })) as FlowContextRow[];
 }
@@ -307,6 +300,7 @@ function buildTableColumns(
 
 export function FlowContextPanel({ context }: { context: SidebarTabRenderContext }) {
   const { message } = App.useApp();
+  const [form] = Form.useForm<Record<string, string | number | undefined>>();
   const fileId = context.file?.id;
   const document = usePublishedFlowDocument(fileId);
   const inspectorState = useFlowInspectorState();
@@ -351,10 +345,15 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
   const loadedRef = useRef(false);
   const lastRefreshKeysRef = useRef(refreshKeys);
 
-  const canEditDocument =
-    Boolean(document) && inspectorState.fileId === fileId;
+  const canEditDocument = Boolean(document) && inspectorState.fileId === fileId;
 
   const canEdit = Boolean(moduleId) && canEditDocument;
+
+  useEffect(() => {
+    if (editor) {
+      form.setFieldsValue(buildFormValues(editor.draft));
+    }
+  }, [editor, form]);
 
   const publishContextRows = useCallback(
     (key: FlowContextKey, rows: FlowContextRow[]) => {
@@ -539,13 +538,16 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
     if (!editor || !canEdit || !moduleId) {
       return;
     }
-    const visibleFields = getVisibleFields(editor.section, editor.draft);
-    const error = validateDraft(editor.draft, visibleFields);
-    if (error) {
-      setEditor({ ...editor, error });
+    let values: Record<string, string | number | undefined>;
+    try {
+      values = await form.validateFields();
+    } catch (error) {
       return;
     }
-    const nextRow = normalizeDraft(editor.draft, editor.section.fields);
+    const nextRow = normalizeDraft(
+      { ...editor.draft, ...values } as FlowContextRow,
+      editor.section.fields,
+    );
 
     try {
       if (typeof editor.index === 'number') {
@@ -675,111 +677,75 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
         );
       })}
       {editor ? (
-        <div className="flow-context-modal" role="dialog" aria-modal="true">
-          <div className="flow-context-modal__panel">
-            <div className="flow-context-modal__header">
-              <span>
-                {typeof editor.index === 'number' ? '编辑' : '新增'}
-                {editor.section.title}
-              </span>
-              <button type="button" title="关闭" onClick={() => setEditor(null)}>
-                <X size={14} />
-              </button>
-            </div>
-
-            <div className="flow-context-modal__body">
-              {getVisibleFields(editor.section, editor.draft).map((field) => {
-                const value = editor.draft[field.key];
-                const stringValue =
-                  typeof value === 'string' || typeof value === 'number' ? String(value) : '';
-                return (
-                  <label key={field.key} className="flow-context-modal__field">
-                    <span>
-                      {field.label}
-                      {field.required ? (
-                        <span className="flow-context-modal__field-required">*</span>
-                      ) : null}
-                    </span>
-                    {field.type === 'select' ? (
-                      <select
-                        value={stringValue}
-                        disabled={!canEdit}
-                        onChange={(event) =>
-                          setEditor({
-                            ...editor,
-                            error: undefined,
-                            draft: {
-                              ...editor.draft,
-                              [field.key]: event.target.value,
-                            },
-                          })
-                        }
-                      >
-                        {field.required ? (
-                          <option value="">{buildRequiredEmptyLabel(field.label)}</option>
-                        ) : null}
-                        {(field.options ?? []).map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
-                    ) : field.source === 'api' ? (
-                      <select
-                        value={stringValue}
-                        disabled={!canEdit}
-                        onChange={(event) =>
-                          setEditor({
-                            ...editor,
-                            error: undefined,
-                            draft: {
-                              ...editor.draft,
-                              [field.key]: event.target.value,
-                            },
-                          })
-                        }
-                      >
-                        {apiOptions.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input
-                        type={field.type === 'number' ? 'number' : 'text'}
-                        value={stringValue}
-                        placeholder={field.placeholder}
-                        disabled={!canEdit}
-                        onChange={(event) =>
-                          setEditor({
-                            ...editor,
-                            error: undefined,
-                            draft: {
-                              ...editor.draft,
-                              [field.key]: event.target.value,
-                            },
-                          })
-                        }
-                      />
-                    )}
-                  </label>
-                );
-              })}
-              {editor.error ? (
-                <div className="flow-context-modal__error">{editor.error}</div>
-              ) : null}
-            </div>
-            <div className="flow-context-modal__footer">
-              <button type="button" onClick={() => setEditor(null)}>
-                取消
-              </button>
-              <button type="button" disabled={!canEdit} onClick={submitEditor}>
-                确定
-              </button>
-            </div>
-          </div>
-        </div>
+        <Modal
+          title={`${typeof editor.index === 'number' ? '编辑' : '新增'}${editor.section.title}`}
+          open
+          centered
+          onOk={() => void submitEditor()}
+          onCancel={() => setEditor(null)}
+          okButtonProps={{ disabled: !canEdit }}
+          destroyOnHidden
+          forceRender
+        >
+          <Form
+            form={form}
+            layout="horizontal"
+            labelCol={{ span: 6 }}
+            wrapperCol={{ span: 18 }}
+            onValuesChange={(_, values: Record<string, string | number | undefined>) => {
+              if (!editor) return;
+              setEditor({ ...editor, draft: { ...editor.draft, ...values } });
+            }}
+          >
+            {getVisibleFields(editor.section, editor.draft).map((field) => (
+              <Form.Item
+                key={field.key}
+                name={field.key}
+                label={field.label}
+                rules={
+                  field.required
+                    ? [
+                        {
+                          required: true,
+                          message:
+                            field.type === 'select' || field.source === 'api'
+                              ? `请选择${field.label}`
+                              : `请输入${field.label}`,
+                        },
+                      ]
+                    : []
+                }
+              >
+                {field.type === 'select' ? (
+                  <Select
+                    allowClear={!field.required}
+                    disabled={!canEdit}
+                    options={field.options ?? []}
+                    placeholder={`请选择${field.label}`}
+                  />
+                ) : field.source === 'api' ? (
+                  <Select
+                    allowClear={!field.required}
+                    disabled={!canEdit}
+                    options={apiOptions}
+                    placeholder={`请选择${field.label}`}
+                    showSearch
+                    optionFilterProp="label"
+                    popupMatchSelectWidth={false}
+                  />
+                ) : field.type === 'number' ? (
+                  <InputNumber
+                    disabled={!canEdit}
+                    placeholder={field.placeholder}
+                    style={{ width: '100%' }}
+                  />
+                ) : (
+                  <Input disabled={!canEdit} placeholder={field.placeholder} />
+                )}
+              </Form.Item>
+            ))}
+          </Form>
+        </Modal>
       ) : null}
     </div>
   );

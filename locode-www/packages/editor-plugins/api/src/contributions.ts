@@ -246,7 +246,11 @@ export interface WorkbenchViewRenderContext {
   viewId: string;
   instanceId?: string | undefined;
   params?: Record<string, unknown> | undefined;
-  requestInspectorTab?: ((tabId: string) => void) | undefined;
+  requestInspectorTab?: ((tabId: string, options?: InspectorTabRequestOptions) => void) | undefined;
+}
+
+export interface InspectorTabRequestOptions {
+  onlyIfActiveTabId?: string | undefined;
 }
 
 export interface WorkbenchViewContribution extends OrderedContribution {
@@ -329,7 +333,7 @@ interface CanvasRendererInteractionContext {
   activeTool?: string | undefined;
   setActiveTool?: ((mode: string) => void) | undefined;
   onRuntimeReady?: ((runtime: CanvasRendererHostRuntime | null) => void) | undefined;
-  requestInspectorTab?: ((tabId: string) => void) | undefined;
+  requestInspectorTab?: ((tabId: string, options?: InspectorTabRequestOptions) => void) | undefined;
 }
 
 export interface CanvasRendererHostContext {

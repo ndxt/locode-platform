@@ -490,6 +490,16 @@ export function FlowEditor({
     }
   }, [focusRequest]);
 
+  const handleSelectElement = useCallback(
+    (selection: FlowSelection) => {
+      setSelectedElement(selection);
+      if (selection.kind === 'document') {
+        renderContext?.canvasHost.interaction.requestInspectorTab?.('flow.props');
+      }
+    },
+    [renderContext],
+  );
+
   return (
     <div className="flow-editor">
       <FlowCanvas
@@ -505,7 +515,7 @@ export function FlowEditor({
         onNodesChange={setNodes}
         onEdgesChange={setEdges}
         onGraphChange={handleGraphChange}
-        onSelectElement={setSelectedElement}
+        onSelectElement={handleSelectElement}
       />
     </div>
   );

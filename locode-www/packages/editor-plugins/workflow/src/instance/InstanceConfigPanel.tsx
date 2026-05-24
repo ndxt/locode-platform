@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileSliders } from 'lucide-react';
-import { App, Button, Select, Spin, Switch, TreeSelect } from 'antd';
+import { App, Button, Popconfirm, Select, Spin, TreeSelect } from 'antd';
 import type { TreeSelectProps } from 'antd';
+import { SwitchField } from '../components/FlowFields';
 import {
   executeFlowHostCommand,
   FLOW_HOST_COMMAND_IDS,
@@ -11,6 +12,7 @@ import type {
   FlowInstanceDetail,
   FlowUnitOption,
   FlowUserOption,
+  InstanceConfigDraft,
   InstanceConfigPanelProps,
 } from '../types';
 
@@ -77,23 +79,14 @@ function toTreeData(
   }));
 }
 
-interface InstanceDraft {
-  flowOptName: string;
-  flowOptTag: string;
-  userCode: string;
-  unitCode: string;
-  isSuspended: boolean;
-  isPauseTimer: boolean;
-}
-
-function buildDraftFromDetail(detail: FlowInstanceDetail): InstanceDraft {
+function buildDraftFromDetail(detail: FlowInstanceDetail): InstanceConfigDraft {
   return {
     flowOptName: getString(detail.flowOptName),
     flowOptTag: getString(detail.flowOptTag),
     userCode: getString(detail.userCode),
     unitCode: getString(detail.unitCode),
     isSuspended: detail.instState === 'P',
-    isPauseTimer: detail.timerStatus === 'pause',
+    isPauseTimer: detail.timerStatus === 'P' || detail.timerStatus === 'pause',
   };
 }
 
@@ -101,13 +94,13 @@ export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
   const { message: msgApi } = App.useApp();
   const pluginContext = context.environment?.pluginContext;
   const inspectorState = useFlowInspectorState();
-  const { flowInstId, instanceDetail } = inspectorState;
+  const { flowInstId, instanceDetail, onInstanceRefresh } = inspectorState;
   const isInstanceMode = inspectorState.mode === 'instance';
 
   const [loading, setLoading] = useState(false);
   const [userOptions, setUserOptions] = useState<FlowUserOption[]>([]);
   const [unitTree, setUnitTree] = useState<NonNullable<TreeSelectProps['treeData']>>([]);
-  const [draft, setDraft] = useState<InstanceDraft | null>(null);
+  const [draft, setDraft] = useState<InstanceConfigDraft | null>(null);
 
   const pluginCtxRef = useRef(pluginContext);
   useEffect(() => {
@@ -146,29 +139,44 @@ export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
         ? FLOW_HOST_COMMAND_IDS.suspendInstance
         : FLOW_HOST_COMMAND_IDS.activateInstance;
       executeFlowHostCommand(pluginContext, cmd, { flowInstId })
-        .then(() => msgApi.success(checked ? '已暂停' : '已唤醒'))
+        .then(async () => {
+          setDraft((previous) =>
+            previous ? { ...previous, isSuspended: checked } : previous,
+          );
+          await onInstanceRefresh?.();
+          msgApi.success(checked ? '已暂停' : '已唤醒');
+        })
         .catch((err) => msgApi.error(err instanceof Error ? err.message : '操作失败'));
     },
-    [pluginContext, flowInstId, msgApi],
+    [pluginContext, flowInstId, onInstanceRefresh, msgApi],
   );
 
   const handlePauseTimerToggle = useCallback(
     (checked: boolean) => {
       if (!pluginContext || !flowInstId) return;
-      const payload = { flowInstId, timerStatus: checked ? 'pause' : 'run' };
+      const payload = { flowInstId, timerStatus: checked ? 'P' : 'T' };
       executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.updateInstance, payload)
-        .then(() => msgApi.success(checked ? '已暂停计时' : '已恢复计时'))
+        .then(async () => {
+          setDraft((previous) =>
+            previous ? { ...previous, isPauseTimer: checked } : previous,
+          );
+          await onInstanceRefresh?.();
+          msgApi.success(checked ? '已暂停计时' : '已恢复计时');
+        })
         .catch((err) => msgApi.error(err instanceof Error ? err.message : '操作失败'));
     },
-    [pluginContext, flowInstId, msgApi],
+    [pluginContext, flowInstId, onInstanceRefresh, msgApi],
   );
 
   const handleForceEnd = useCallback(() => {
     if (!pluginContext || !flowInstId) return;
     executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.stopInstance, { flowInstId })
-      .then(() => msgApi.success('已强制结束'))
+      .then(async () => {
+        await onInstanceRefresh?.();
+        msgApi.success('已强制结束');
+      })
       .catch((err) => msgApi.error(err instanceof Error ? err.message : '操作失败'));
-  }, [pluginContext, flowInstId, msgApi]);
+  }, [pluginContext, flowInstId, onInstanceRefresh, msgApi]);
 
   if (!isInstanceMode || !instanceDetail) {
     return (
@@ -201,8 +209,6 @@ export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
           {/* ---- 基本信息 ---- */}
           <div className="flow-inspector__section">
             <div className="flow-inspector__section-title">基本信息</div>
-
-            {/* 流程实例号 */}
             <label className="flow-inspector__field">
               <span className="flow-inspector__field-label">流程实例号</span>
               <input
@@ -211,95 +217,68 @@ export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
                 readOnly
               />
             </label>
-
-            {/* 实例名称 */}
             <label className="flow-inspector__field">
-              <span className="flow-inspector__field-label">
-                <span className="flow-inspector__field-required">*</span>实例名称
-              </span>
+              <span className="flow-inspector__field-label">实例名称</span>
               <input
                 className="flow-inspector__input"
                 value={isReady ? draft.flowOptName : ''}
                 readOnly
               />
             </label>
-
-            {/* 业务号 */}
             <label className="flow-inspector__field">
-              <span className="flow-inspector__field-label">
-                <span className="flow-inspector__field-required">*</span>业务号
-              </span>
+              <span className="flow-inspector__field-label">业务号</span>
               <input
                 className="flow-inspector__input"
                 value={isReady ? draft.flowOptTag : ''}
                 readOnly
               />
             </label>
-
-            {/* 用户 */}
             <label className="flow-inspector__field">
-              <span className="flow-inspector__field-label">
-                <span className="flow-inspector__field-required">*</span>用户
-              </span>
+              <span className="flow-inspector__field-label">用户</span>
               <Select
-                className="flow-config__select"
+                className="flow-inspector__select"
                 style={{ width: '100%' }}
                 value={isReady ? draft.userCode : undefined}
                 disabled
-                showSearch
-                allowClear
-                placeholder="请选择用户"
-                optionFilterProp="label"
                 options={userSelectOptions}
               />
             </label>
-
-            {/* 机构 */}
             <label className="flow-inspector__field">
-              <span className="flow-inspector__field-label">
-                <span className="flow-inspector__field-required">*</span>机构
-              </span>
+              <span className="flow-inspector__field-label">机构</span>
               <TreeSelect
-                className="flow-config__select"
+                className="flow-inspector__select"
                 style={{ width: '100%' }}
                 value={isReady ? draft.unitCode : undefined}
                 disabled
-                showSearch
-                allowClear
                 treeDefaultExpandAll
-                treeNodeFilterProp="title"
                 treeData={unitTree}
-                placeholder="请选择机构"
               />
             </label>
           </div>
-
-          {/* ---- 状态管理 ---- */}
           <div className="flow-inspector__section">
             <div className="flow-inspector__section-title">状态管理</div>
-
-            <label className="flow-inspector__field" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span className="flow-inspector__field-label">暂停</span>
-              <Switch
-                size="small"
-                checked={isReady && draft.isSuspended}
-                onChange={(checked) => handleSuspendToggle(checked)}
-              />
-            </label>
-
-            <label className="flow-inspector__field" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span className="flow-inspector__field-label">暂停计时</span>
-              <Switch
-                size="small"
-                checked={isReady && draft.isPauseTimer}
-                onChange={(checked) => handlePauseTimerToggle(checked)}
-              />
-            </label>
-
+            <SwitchField
+              label="暂停"
+              value={isReady && draft.isSuspended}
+              onChange={handleSuspendToggle}
+            />
+            <SwitchField
+              label="暂停计时"
+              value={isReady && draft.isPauseTimer}
+              onChange={handlePauseTimerToggle}
+            />
             <div style={{ textAlign: 'right', marginTop: 8 }}>
-              <Button danger onClick={handleForceEnd}>
-                强制结束
-              </Button>
+              <Popconfirm
+                title="确认强制结束该流程实例？"
+                placement="topRight"
+                okText="确认"
+                cancelText="取消"
+                onConfirm={handleForceEnd}
+              >
+                <Button danger size="small">
+                  强制结束
+                </Button>
+              </Popconfirm>
             </div>
           </div>
         </>

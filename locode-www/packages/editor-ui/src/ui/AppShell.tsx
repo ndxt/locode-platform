@@ -9,6 +9,7 @@ import {
   type CanvasRendererSidebarPointerDragRequest,
   type EditorDiagnostic,
   type EditorDiagnosticFileContext,
+  type InspectorTabRequestOptions,
   type CanvasRendererHostRuntime,
   type CanvasRendererHostContext,
   collectPluginContributes,
@@ -639,6 +640,7 @@ export function AppShell({
   const [inspectorActiveTabRequest, setInspectorActiveTabRequest] = React.useState<
     { tabId: string; requestId: number } | undefined
   >();
+  const [activeInspectorTabId, setActiveInspectorTabId] = React.useState<string | undefined>();
   const [eventAssistOpenRequest, setEventAssistOpenRequest] = React.useState<
     { eventName: string; requestId: number } | undefined
   >();
@@ -848,6 +850,26 @@ export function AppShell({
     () => workbenchViews.find((view) => view.id === activeWorkbenchTab?.viewId),
     [activeWorkbenchTab?.viewId, workbenchViews],
   );
+  const activeFileContext = React.useMemo(() => {
+    if (activeFileTab) {
+      return {
+        id: activeFileTab.fileId,
+        name: activeFileTab.fileName,
+        type: activeFileTab.fileType,
+        path: activeFileTab.filePath,
+        isWorkbench: false,
+      };
+    }
+    if (activeWorkbenchTab && activeWorkbenchView) {
+      return {
+        id: activeWorkbenchTab.fileId,
+        name: activeWorkbenchTab.fileName,
+        type: activeWorkbenchTab.viewId,
+        isWorkbench: true,
+      };
+    }
+    return undefined;
+  }, [activeFileTab, activeWorkbenchTab, activeWorkbenchView]);
   const shouldShowWorkbenchToolbar = React.useMemo(() => {
     if (!isTabWorkspace) {
       return true;
@@ -1008,12 +1030,12 @@ export function AppShell({
     pluginContributes.canvasRenderers,
   ]);
   const fileContextTabs = React.useMemo<FileContextSidebarTabContribution[]>(() => {
-    const fileType = activeFileTab?.fileType;
+    const fileType = activeFileContext?.type;
     // Show file context panels for page files and for files that have a canvas renderer
-    if (!fileType) {
+    if (!activeFileContext || !fileType) {
       return [];
     }
-    if (fileType !== 'page' && !activeCanvasRenderer) {
+    if (!activeFileContext.isWorkbench && fileType !== 'page' && !activeCanvasRenderer) {
       return [];
     }
     const contextualTabs = pluginContributes.fileContextPanels
@@ -1037,10 +1059,10 @@ export function AppShell({
                 panel.badgeCount?.({
                   ...context,
                   file: {
-                    id: activeFileTab.fileId,
-                    name: activeFileTab.fileName,
-                    type: activeFileTab.fileType,
-                    path: activeFileTab.filePath,
+                    id: activeFileContext.id,
+                    name: activeFileContext.name,
+                    type: activeFileContext.type,
+                    ...(activeFileContext.path ? { path: activeFileContext.path } : {}),
                   },
                 }),
             }
@@ -1049,10 +1071,10 @@ export function AppShell({
           panel.render({
             ...context,
             file: {
-              id: activeFileTab.fileId,
-              name: activeFileTab.fileName,
-              type: activeFileTab.fileType,
-              path: activeFileTab.filePath,
+              id: activeFileContext.id,
+              name: activeFileContext.name,
+              type: activeFileContext.type,
+              ...(activeFileContext.path ? { path: activeFileContext.path } : {}),
             },
           }),
       }));
@@ -1061,7 +1083,7 @@ export function AppShell({
     }
     return contextualTabs;
   }, [
-    activeFileTab,
+    activeFileContext,
     activeCanvasRenderer,
     fileContextLegacyTabs,
     pluginContributes.fileContextPanels,
@@ -1071,8 +1093,8 @@ export function AppShell({
     [fileContextTabs],
   );
   const defaultFileContextKey =
-    activeFileTab && defaultFileContextTab
-      ? `${activeFileTab.fileId}:${defaultFileContextTab.id}`
+    activeFileContext && defaultFileContextTab
+      ? `${activeFileContext.id}:${defaultFileContextTab.id}`
       : '';
   React.useEffect(() => {
     if (fileContextTabs.length === 0) {
@@ -1639,12 +1661,18 @@ export function AppShell({
     },
     [sidebarProps],
   );
-  const handleRequestInspectorTab = React.useCallback((tabId: string) => {
-    const requestId = quickInsertFollowupIdRef.current + 1;
-    quickInsertFollowupIdRef.current = requestId;
-    setShowInspector(true);
-    setInspectorActiveTabRequest({ tabId, requestId });
-  }, []);
+  const handleRequestInspectorTab = React.useCallback(
+    (tabId: string, options?: InspectorTabRequestOptions) => {
+      if (options?.onlyIfActiveTabId && activeInspectorTabId !== options.onlyIfActiveTabId) {
+        return;
+      }
+      const requestId = quickInsertFollowupIdRef.current + 1;
+      quickInsertFollowupIdRef.current = requestId;
+      setShowInspector(true);
+      setInspectorActiveTabRequest({ tabId, requestId });
+    },
+    [activeInspectorTabId],
+  );
   const handleSidebarStartDragComponentWithUsage = React.useCallback(
     (componentType: string, request?: CanvasRendererSidebarPointerDragRequest) => {
       if (request) {
@@ -3231,6 +3259,7 @@ export function AppShell({
                   pluginContext={resolvedPluginContext}
                   {...(selectedNodeTreeId ? { selectedNodeTreeId } : {})}
                   onEventAssistNavigate={handleEventAssistNavigate}
+                  onActiveTabChange={setActiveInspectorTabId}
                   {...(inspectorActiveTabRequest
                     ? { activeTabRequest: inspectorActiveTabRequest }
                     : {})}

@@ -388,6 +388,7 @@ function CreateFlowInstanceModal({
     <Modal
       title="创建流程实例"
       open={open}
+      centered
       width={900}
       confirmLoading={loading}
       onOk={() => void handleOk()}
