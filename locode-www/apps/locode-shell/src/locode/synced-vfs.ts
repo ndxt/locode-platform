@@ -173,10 +173,17 @@ async function decorateDbNodeDisplayName(
 }
 
 function getRemoteId(payload: unknown, keys: string[]): string | undefined {
+  if (typeof payload === 'string' && payload.trim()) {
+    return payload.trim();
+  }
   if (!isRecord(payload)) {
     return undefined;
   }
   return firstString(payload, keys);
+}
+
+function isFlowNotFoundError(error: unknown): boolean {
+  return error instanceof Error && error.message.includes('流程不存在');
 }
 
 export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
@@ -579,8 +586,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const topUnit = this.options.getTopUnit?.();
     const userCode = this.options.getUserCode?.();
     const hasRemoteFlowDraft = existingLink?.syncStatus === 'synced';
-    const body: FlowDraftPayload = {
-      ...(hasRemoteFlowDraft ? { flowCode: remoteId } : {}),
+    const buildBody = (useRemoteFlowDraft: boolean): FlowDraftPayload => ({
+      flowCode: remoteId,
       flowName: getNodeName(node, content),
       applicationId: this.options.applicationId,
       moduleId: getLocodeFlowModuleId(this.options.applicationId),
@@ -589,7 +596,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       ...(flowDocument
         ? stripUndefined(extractFlowAttrs(flowDocument) as Record<string, unknown>)
         : {}),
-      ...(hasRemoteFlowDraft
+      ...(useRemoteFlowDraft
         ? {}
         : {
             ...(userCode ? { creator: userCode } : {}),
@@ -597,11 +604,28 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           }),
       ...(userCode ? { lastUpdator: userCode } : {}),
       lastUpdateTime: now,
-    };
-    const response = hasRemoteFlowDraft
-      ? await this.client.request<unknown>(`/flow/define/draft`, { method: 'PUT', body })
-      : await this.client.request<unknown>('/flow/define/draft', { method: 'POST', body });
-    const nextRemoteId = getRemoteId(response, ['flowCode']) ?? remoteId;
+    });
+    let response: unknown;
+    try {
+      const body = buildBody(hasRemoteFlowDraft);
+      response = hasRemoteFlowDraft
+        ? await this.client.request<unknown>(`/flow/define/draft`, { method: 'PUT', body })
+        : await this.client.request<unknown>('/flow/define/draft', { method: 'POST', body });
+    } catch (error) {
+      if (!hasRemoteFlowDraft || remoteId !== node.id || !isFlowNotFoundError(error)) {
+        throw error;
+      }
+      await removeLocodeDraftLink(projectId, node.id);
+      response = await this.client.request<unknown>('/flow/define/draft', {
+        method: 'POST',
+        body: buildBody(false),
+      });
+    }
+    const returnedRemoteId = getRemoteId(response, ['flowCode']);
+    if (returnedRemoteId && returnedRemoteId !== remoteId) {
+      throw new Error(`后台返回的流程代码与请求不一致: ${remoteId} -> ${returnedRemoteId}`);
+    }
+    const nextRemoteId = returnedRemoteId ?? remoteId;
     const nextLink: LocodeDraftLink = {
       projectId,
       fileId: node.id,

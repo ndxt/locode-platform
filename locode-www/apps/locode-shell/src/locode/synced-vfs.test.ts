@@ -584,13 +584,11 @@ describe('LocodeSyncedVfsAdapter', () => {
     expect(client.request).not.toHaveBeenCalled();
   });
 
-  it('creates workflow drafts without sending a client-generated flowCode', async () => {
+  it('creates workflow drafts with the frontend file id as flowCode', async () => {
     const node = createFlowNode();
     const baseVfs = createBaseVfs(node);
     const client = {
-      request: vi.fn(async (path: string) =>
-        path === '/flow/define/draft' ? { flowCode: 'remote-flow-1' } : undefined,
-      ),
+      request: vi.fn(async () => undefined),
     };
     const content = createFlowSchema('Flow 1');
 
@@ -607,18 +605,114 @@ describe('LocodeSyncedVfsAdapter', () => {
       '/flow/define/draft',
       expect.objectContaining({
         method: 'POST',
-        body: expect.not.objectContaining({
-          flowCode: expect.anything(),
+        body: expect.objectContaining({
+          flowCode: 'flow-1',
         }),
       }),
     );
-    expect(client.request).toHaveBeenNthCalledWith(2, '/flow/define/publish/remote-flow-1', {
+    expect(client.request).toHaveBeenNthCalledWith(2, '/flow/define/publish/flow-1', {
       method: 'POST',
     });
     expect(saveLocodeDraftLinkMock).toHaveBeenLastCalledWith(
       expect.objectContaining({
         fileId: 'flow-1',
-        remoteId: 'remote-flow-1',
+        remoteId: 'flow-1',
+        lastPublishedDigest: createDraftDigest(node, content),
+      }),
+    );
+  });
+
+  it('keeps the frontend flowCode when backend omits a response id', async () => {
+    const node = createFlowNode();
+    const baseVfs = createBaseVfs(node);
+    const client = {
+      request: vi.fn(async () => undefined),
+    };
+    const content = createFlowSchema('Flow 1');
+
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+
+    await adapter.createFile('app-1', null, 'Flow 1', 'flow', content);
+
+    expect(client.request).toHaveBeenNthCalledWith(
+      1,
+      '/flow/define/draft',
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.objectContaining({ flowCode: 'flow-1' }),
+      }),
+    );
+    expect(client.request).toHaveBeenNthCalledWith(2, '/flow/define/publish/flow-1', {
+      method: 'POST',
+    });
+    expect(saveLocodeDraftLinkMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        fileId: 'flow-1',
+        remoteId: 'flow-1',
+        syncStatus: 'synced',
+        lastPublishedDigest: createDraftDigest(node, content),
+      }),
+    );
+  });
+
+  it('recovers workflow drafts from a stale local-id mapping when the remote draft is missing', async () => {
+    const node = createFlowNode();
+    const baseVfs = createBaseVfs(node);
+    const staleLink: LocodeDraftLink = {
+      projectId: 'app-1',
+      fileId: 'flow-1',
+      fileType: 'flow',
+      remoteId: 'flow-1',
+      syncStatus: 'synced',
+      lastSyncedDigest: 'old',
+    };
+    loadLocodeDraftLinkMock.mockResolvedValue(staleLink);
+    const client = {
+      request: vi.fn(async (path: string, options?: { method?: string }) => {
+        if (path === '/flow/define/draft' && options?.method === 'PUT') {
+          throw new Error('流程不存在！');
+        }
+        return undefined;
+      }),
+    };
+    const content = createFlowSchema('Flow 1');
+
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+
+    await adapter.writeFile('app-1', 'flow-1', content);
+
+    expect(removeLocodeDraftLinkMock).toHaveBeenCalledWith('app-1', 'flow-1');
+    expect(client.request).toHaveBeenNthCalledWith(
+      1,
+      '/flow/define/draft',
+      expect.objectContaining({
+        method: 'PUT',
+        body: expect.objectContaining({ flowCode: 'flow-1' }),
+      }),
+    );
+    expect(client.request).toHaveBeenNthCalledWith(
+      2,
+      '/flow/define/draft',
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.objectContaining({ flowCode: 'flow-1' }),
+      }),
+    );
+    expect(client.request).toHaveBeenNthCalledWith(3, '/flow/define/publish/flow-1', {
+      method: 'POST',
+    });
+    expect(saveLocodeDraftLinkMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        fileId: 'flow-1',
+        remoteId: 'flow-1',
         lastPublishedDigest: createDraftDigest(node, content),
       }),
     );
