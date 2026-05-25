@@ -15,6 +15,7 @@ import {
 } from '@shenbi/engine';
 import { usePageDebugStore } from '@shenbi/editor-ui';
 import { installMockFetch } from '../mock/mock-fetch';
+import { normalizeAntdTableProps } from './antdTableProps';
 import { AntdSchemaIcon } from './AntdSchemaIcon';
 
 const resolver = antdResolver(antd);
@@ -25,6 +26,7 @@ const OriginalForm = antd.Form;
 const OriginalModal = antd.Modal;
 const OriginalDrawer = antd.Drawer;
 const OriginalSelect = antd.Select;
+const OriginalTable = antd.Table;
 const noMotionTheme = { token: { motion: false } };
 
 function isRecord(value: unknown): value is Record<string, any> {
@@ -186,14 +188,19 @@ const SafeSelect = forwardRef(function SafeSelect(props: any, ref: any) {
   }
   return <OriginalSelect {...nextProps} ref={ref} />;
 });
+const SafeTable = forwardRef(function SafeTable(props: any, ref: any) {
+  return <OriginalTable {...normalizeAntdTableProps(props)} ref={ref} />;
+});
 Object.assign(SafeForm, OriginalForm);
 Object.assign(SafeModal, OriginalModal);
 Object.assign(SafeDrawer, OriginalDrawer);
 Object.assign(SafeSelect, OriginalSelect);
+Object.assign(SafeTable, OriginalTable);
 resolver.register('Form', SafeForm as any);
 resolver.register('Modal', SafeModal as any);
 resolver.register('Drawer', SafeDrawer as any);
 resolver.register('Select', SafeSelect as any);
+resolver.register('Table', SafeTable as any);
 
 // Ant Design Charts
 resolver.register('Chart.Line', Line);

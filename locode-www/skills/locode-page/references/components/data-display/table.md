@@ -41,7 +41,24 @@ Source: `packages/schema/contracts/page`
 - `onChange` Params: pagination:any, filters:any, sorter:any, extra:any.
 - `rowSelection.onChange` Params: selectedRowKeys:any[], selectedRows:any[], info:any.
 
+## Notes
+
+- `pagination.showTotal` is an AntD function-valued option. Do not set it to `true` or `false`. Omit it, or use a JSFunction object, for example:
+
+```json
+{
+  "pagination": {
+    "current": 1,
+    "pageSize": 20,
+    "showTotal": {
+      "type": "JSFunction",
+      "params": ["total"],
+      "body": "return '共 ' + total + ' 条';"
+    }
+  }
+}
+```
+
 ## Children
 
 - type: `none`
-

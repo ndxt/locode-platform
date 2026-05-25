@@ -50,6 +50,7 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 - Keep generated component ids stable and unique within the page.
 - Component ids are page-local and do not use the 8-character document id rule.
 - Use progressive disclosure for component contracts: read the component index first, then read only the contracts for components actually used in the page.
+- For AntD function-valued props, never use boolean placeholders. In particular, `Table.props.pagination.showTotal` must be omitted or written as a `JSFunction` object, not `true` / `false`.
 
 ## Reference Index
 

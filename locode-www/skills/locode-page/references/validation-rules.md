@@ -24,6 +24,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - List pages should have `query`, a table data state, and dialogs for nested form/detail pages.
 - Form pages should have `handleSubmit`.
 - Detail pages should have `params.id` and a detail loading method.
+- `Table.props.pagination.showTotal` must not be boolean. Omit it, or define it as `{ "type": "JSFunction", "params": ["total"], "body": "return '共 ' + total + ' 条';" }`.
 
 ## Known Limits
 
