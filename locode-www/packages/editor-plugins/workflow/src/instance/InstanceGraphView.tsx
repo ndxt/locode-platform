@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   clearFlowInspectorState,
   publishFlowDocument,
@@ -9,6 +9,11 @@ import {
 } from '../flow-store';
 import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
 import { applyInstanceRuntimeToGraph, buildInstanceGraphView } from './instance-runtime';
+import {
+  buildFlowExportFileName,
+  buildFlowJsonExportPayload,
+  downloadFlowJsonFile,
+} from '../flow-export';
 import type {
   FlowCanvasEdge,
   FlowCanvasNode,
@@ -45,6 +50,7 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
   const pluginContextRef = useRef(pluginContext);
   const nodesRef = useRef<FlowCanvasNode[]>([]);
   const edgesRef = useRef<FlowCanvasEdge[]>([]);
+  const exportImageRef = useRef<((fileName: string) => Promise<void>) | null>(null);
   const loadGenRef = useRef(0);
   const lastFocusRequestTokenRef = useRef<number | undefined>(undefined);
   const lastProgressRequestTokenRef = useRef<number | undefined>(undefined);
@@ -212,6 +218,36 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
       ? edges.find((edge) => edge.id === selectedElement.id)
       : undefined;
 
+  const getExportFileName = useCallback(
+    () =>
+      buildFlowExportFileName({
+        kind: 'instance',
+        flowInstId,
+        instanceDetail,
+        document: instanceDocument ?? undefined,
+      }),
+    [flowInstId, instanceDetail, instanceDocument],
+  );
+
+  const handleExportFlowJson = useCallback(() => {
+    const payload = buildFlowJsonExportPayload({
+      kind: 'instance',
+      flowInstId,
+      instanceDetail,
+      document: instanceDocument ?? undefined,
+      nodes: nodesRef.current,
+      edges: edgesRef.current,
+    });
+    downloadFlowJsonFile(payload, getExportFileName());
+  }, [flowInstId, getExportFileName, instanceDetail, instanceDocument]);
+
+  const handleExportFlowImage = useCallback(async () => {
+    if (!exportImageRef.current) {
+      throw new Error('实例画布尚未准备好');
+    }
+    await exportImageRef.current(getExportFileName());
+  }, [getExportFileName]);
+
   useEffect(() => {
     setFlowInspectorState({
       fileId: flowStoreKey,
@@ -225,6 +261,8 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
       progressRecords: selectedNode?.data.instance?.records,
       instanceRefreshVersion,
       onInstanceRefresh: refreshInstanceGraph,
+      onExportFlowImage: handleExportFlowImage,
+      onExportFlowJson: handleExportFlowJson,
     });
     return () => clearFlowInspectorState(flowStoreKey);
   }, [
@@ -233,6 +271,8 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
     instanceDetail,
     instanceDocument,
     instanceRefreshVersion,
+    handleExportFlowImage,
+    handleExportFlowJson,
     refreshInstanceGraph,
     selectedEdge,
     selectedNode,
@@ -294,6 +334,9 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
         onSelectElement={handleSelectElement}
         onNodesChange={setNodes}
         onEdgesChange={setEdges}
+        onCanvasExportReady={(exportImage) => {
+          exportImageRef.current = exportImage;
+        }}
       />
     </div>
   );

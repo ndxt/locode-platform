@@ -19,6 +19,11 @@ import {
   FLOW_HOST_COMMAND_IDS,
   createFlowHostAdapter,
 } from '../flow-host-adapter';
+import {
+  buildFlowExportFileName,
+  buildFlowJsonExportPayload,
+  downloadFlowJsonFile,
+} from '../flow-export';
 import { useFlowHistory } from '../hooks/useFlowHistory';
 import type { FlowCanvasEdge, FlowCanvasNode, FlowDocumentSchema, FlowSelection } from '../types';
 import { loadFlowContextSnapshot } from './flow-context-data';
@@ -104,6 +109,7 @@ export function FlowEditor({
   const edgesRef = useRef(edges);
   const historyDocumentRef = useRef(history.document);
   const historyDirtyRef = useRef(history.isDirty);
+  const exportImageRef = useRef<((fileName: string) => Promise<void>) | null>(null);
   const lastLocalDocumentRef = useRef<FlowDocumentSchema | null>(null);
   const currentFileIdRef = useRef(fileId ?? documentSchema?.id);
   const pluginContextRef = useRef(pluginContext);
@@ -333,6 +339,32 @@ export function FlowEditor({
     [buildDocument, history.document.attrs, persistDocument],
   );
 
+  const getExportFileName = useCallback(
+    () =>
+      buildFlowExportFileName({
+        kind: 'definition',
+        document: historyDocumentRef.current,
+      }),
+    [],
+  );
+
+  const handleExportFlowJson = useCallback(() => {
+    const payload = buildFlowJsonExportPayload({
+      kind: 'definition',
+      document: historyDocumentRef.current,
+      nodes: nodesRef.current,
+      edges: edgesRef.current,
+    });
+    downloadFlowJsonFile(payload, getExportFileName());
+  }, [getExportFileName]);
+
+  const handleExportFlowImage = useCallback(async () => {
+    if (!exportImageRef.current) {
+      throw new Error('流程画布尚未准备好');
+    }
+    await exportImageRef.current(getExportFileName());
+  }, [getExportFileName]);
+
   useEffect(() => {
     if (!documentContext) {
       return undefined;
@@ -461,6 +493,8 @@ export function FlowEditor({
       selectedEdge,
       unitExpressionOptions,
       mode: 'definition',
+      onExportFlowImage: handleExportFlowImage,
+      onExportFlowJson: handleExportFlowJson,
       onAttrsChange: handleAttrsChange,
       onNodePropertiesChange: handleNodePropertiesChange,
       onEdgePropertiesChange: handleEdgePropertiesChange,
@@ -470,6 +504,8 @@ export function FlowEditor({
     flowStoreKey,
     handleAttrsChange,
     handleEdgePropertiesChange,
+    handleExportFlowImage,
+    handleExportFlowJson,
     handleNodePropertiesChange,
     history.document,
     unitExpressionOptions,
@@ -512,6 +548,9 @@ export function FlowEditor({
         activeCanvasTool={activeCanvasTool}
         onActiveCanvasToolChange={setActiveCanvasTool}
         onCanvasRuntimeReady={onCanvasRuntimeReady}
+        onCanvasExportReady={(exportImage) => {
+          exportImageRef.current = exportImage;
+        }}
         onNodesChange={setNodes}
         onEdgesChange={setEdges}
         onGraphChange={handleGraphChange}

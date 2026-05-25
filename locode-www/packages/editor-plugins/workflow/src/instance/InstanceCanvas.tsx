@@ -15,6 +15,7 @@ import type { CanvasRendererHostRuntime } from '@shenbi/editor-plugin-api';
 import type { FlowCanvasEdge, FlowCanvasNode } from '../types';
 import { InstanceNodeView } from './InstanceNode';
 import { InstanceEdge } from './InstanceEdge';
+import { exportFlowCanvasImage } from '../flow-export';
 import type { InstanceCanvasProps } from '../types';
 
 const FLOW_NODE_TYPES = {
@@ -45,6 +46,7 @@ function InstanceCanvasInner({
   activeCanvasTool: externalActiveTool,
   onActiveCanvasToolChange,
   onCanvasRuntimeReady,
+  onCanvasExportReady,
   onNodesChange,
   onEdgesChange,
   onSelectElement,
@@ -170,6 +172,14 @@ function InstanceCanvasInner({
     focusNodeById(selectedElement.id);
   }, [focusNodeById, selectedElement]);
 
+  const handleExportImage = useCallback((fileName: string) => {
+    return exportFlowCanvasImage({
+      wrapper: wrapperRef.current,
+      instance: instanceRef.current,
+      fileName,
+    });
+  }, []);
+
   useEffect(() => {
     if (!focusNodeRequest) {
       return;
@@ -247,6 +257,16 @@ function InstanceCanvasInner({
     onCanvasRuntimeReady,
     zoom,
   ]);
+
+  useEffect(() => {
+    if (!onCanvasExportReady) {
+      return undefined;
+    }
+    onCanvasExportReady(handleExportImage);
+    return () => {
+      onCanvasExportReady(null);
+    };
+  }, [handleExportImage, onCanvasExportReady]);
 
   return (
     <div

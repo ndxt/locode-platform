@@ -13,6 +13,11 @@ import {
   buildInstanceNodeProgressResult,
   filterNodeProgressRecords,
 } from './instance-runtime';
+import {
+  buildFlowExportFileName,
+  buildFlowJsonExportPayload,
+  downloadFlowJsonFile,
+} from '../flow-export';
 import type {
   FlowCanvasEdge,
   FlowCanvasNode,
@@ -58,6 +63,7 @@ export function InstanceEditor({
   const edgesRef = useRef(edges);
   const pluginContextRef = useRef(pluginContext);
   const documentContextRef = useRef(documentContext);
+  const exportImageRef = useRef<((fileName: string) => Promise<void>) | null>(null);
   const instanceLoadSignatureRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
@@ -167,6 +173,34 @@ export function InstanceEditor({
   const flowStoreKey = fileId ?? instanceDocument?.id ?? 'flow';
   const activeDocument = instanceDocument;
 
+  const getExportFileName = useCallback(
+    () =>
+      buildFlowExportFileName({
+        kind: 'instance',
+        flowInstId,
+        document: activeDocument ?? undefined,
+      }),
+    [activeDocument, flowInstId],
+  );
+
+  const handleExportFlowJson = useCallback(() => {
+    const payload = buildFlowJsonExportPayload({
+      kind: 'instance',
+      flowInstId,
+      document: activeDocument ?? undefined,
+      nodes: nodesRef.current,
+      edges: edgesRef.current,
+    });
+    downloadFlowJsonFile(payload, getExportFileName());
+  }, [activeDocument, flowInstId, getExportFileName]);
+
+  const handleExportFlowImage = useCallback(async () => {
+    if (!exportImageRef.current) {
+      throw new Error('实例画布尚未准备好');
+    }
+    await exportImageRef.current(getExportFileName());
+  }, [getExportFileName]);
+
   useEffect(() => {
     setFlowInspectorState({
       fileId: flowStoreKey,
@@ -180,6 +214,8 @@ export function InstanceEditor({
       progressRecords: progressPanel?.records ?? selectedNode?.data.instance?.records,
       progressLoading: progressPanel?.loading,
       progressError: progressPanel?.error,
+      onExportFlowImage: handleExportFlowImage,
+      onExportFlowJson: handleExportFlowJson,
     });
     return () => clearFlowInspectorState(flowStoreKey);
   }, [
@@ -189,6 +225,8 @@ export function InstanceEditor({
     selectedEdge,
     effectiveReadOnly,
     flowInstId,
+    handleExportFlowImage,
+    handleExportFlowJson,
     mode,
     progressPanel,
   ]);
@@ -282,6 +320,9 @@ export function InstanceEditor({
         activeCanvasTool={activeCanvasTool}
         onActiveCanvasToolChange={setActiveCanvasTool}
         onCanvasRuntimeReady={onCanvasRuntimeReady}
+        onCanvasExportReady={(exportImage) => {
+          exportImageRef.current = exportImage;
+        }}
         onNodesChange={setNodes}
         onEdgesChange={setEdges}
         onSelectElement={handleSelectElement}

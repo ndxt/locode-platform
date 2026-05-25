@@ -10,6 +10,8 @@ import type {
   FlowInstanceNodeRecord,
   FlowInstanceNodeRuntime,
   FlowInstanceNodeState,
+  FlowInstanceNodeStateOption,
+  NodeStateConfig,
 } from '../types';
 import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
 import type { InstanceGraphView } from '../types';
@@ -31,6 +33,43 @@ const NODE_STATE_BY_BACKEND: Record<string, FlowInstanceNodeState> = {
   '1': 'complete',
   '-1': 'ready',
 };
+
+export const FLOW_INSTANCE_NODE_STATE_OPTIONS: FlowInstanceNodeStateOption[] = [
+  { value: 'N', label: '办理中', color: 'blue' },
+  { value: 'B', label: '已退回', color: 'orange' },
+  { value: 'C', label: '完成', color: 'success' },
+  { value: 'F', label: '被强制结束', color: 'error' },
+  { value: 'P', label: '暂停', color: 'warning' },
+  { value: 'W', label: '等待子流程返回', color: 'processing' },
+  { value: 'S', label: '等待前置节点完成', color: 'cyan' },
+  { value: 'T', label: '同步节点，等待消息触发', color: 'purple' },
+  { value: 'ready', label: 'ready', color: 'default' },
+  { value: 'waiting', label: '办理中', color: 'blue' },
+  { value: 'complete', label: '完成', color: 'success' },
+  { value: 'suspend', label: '暂停/挂起', color: 'warning' },
+];
+
+export const FLOW_INSTANCE_NODE_STATE_CONFIG: Record<string, NodeStateConfig> =
+  FLOW_INSTANCE_NODE_STATE_OPTIONS.reduce<Record<string, NodeStateConfig>>((record, option) => {
+    record[option.value] = {
+      text: option.label,
+      state: option.color ?? 'default',
+    };
+    return record;
+  }, {});
+
+export function getFlowInstanceNodeStateOption(
+  value: string | undefined,
+): FlowInstanceNodeStateOption | undefined {
+  const normalized = value?.trim();
+  if (!normalized) {
+    return undefined;
+  }
+  return FLOW_INSTANCE_NODE_STATE_OPTIONS.find(
+    (option) =>
+      option.value === normalized || option.value.toLowerCase() === normalized.toLowerCase(),
+  );
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);

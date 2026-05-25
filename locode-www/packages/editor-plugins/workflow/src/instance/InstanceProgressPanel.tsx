@@ -15,22 +15,8 @@ import {
 import type { ComponentType } from 'react';
 import { useFlowInspectorState } from '../flow-store';
 import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
-import type { FlowCanvasNode, FlowInstanceNodeRecord, FlowNodeType, NodeStateConfig } from '../types';
-
-const NODE_STATE_CONFIG: Record<string, NodeStateConfig> = {
-  N: { text: '办理中', state: 'processing' },
-  B: { text: '已回退', state: 'warning' },
-  C: { text: '完成', state: 'success' },
-  F: { text: '被强制结束', state: 'error' },
-  P: { text: '暂停', state: 'orange' },
-  W: { text: '等待子流程返回', state: 'blue' },
-  S: { text: '等待前置节点完成', state: 'cyan' },
-  T: { text: '同步节点', state: 'purple' },
-  ready: { text: '未到达', state: 'default' },
-  waiting: { text: '办理中', state: 'processing' },
-  complete: { text: '完成', state: 'success' },
-  suspend: { text: '暂停/挂起', state: 'orange' },
-};
+import type { FlowCanvasNode, FlowInstanceNodeRecord, FlowNodeType } from '../types';
+import { FLOW_INSTANCE_NODE_STATE_CONFIG } from './instance-runtime';
 
 const NODE_ICONS: Record<FlowNodeType, ComponentType<{ size?: number }>> = {
   start: Play,
@@ -107,11 +93,11 @@ function getNodeState(record: FlowInstanceNodeRecord): string | undefined {
 }
 
 function getNodeStateLabel(state: string | undefined): string {
-  return state ? (NODE_STATE_CONFIG[state]?.text ?? state) : '-';
+  return state ? (FLOW_INSTANCE_NODE_STATE_CONFIG[state]?.text ?? state) : '-';
 }
 
 function renderNodeStateTag(state: string | undefined) {
-  const config = state ? NODE_STATE_CONFIG[state] : undefined;
+  const config = state ? FLOW_INSTANCE_NODE_STATE_CONFIG[state] : undefined;
   const color = config?.state ?? 'default';
   return (
     <Tag className="flow-progress-panel__state-tag" color={color} variant="filled">

@@ -21,6 +21,7 @@ import {
   hasFlowNodeDragPayload,
   readFlowNodeDragPayload,
 } from '../palette';
+import { exportFlowCanvasImage } from '../flow-export';
 import type {
   FlowCanvasCallbacks,
   FlowCanvasEdge,
@@ -239,6 +240,7 @@ function FlowCanvasInner({
   activeCanvasTool: externalActiveTool,
   onActiveCanvasToolChange,
   onCanvasRuntimeReady,
+  onCanvasExportReady,
   onNodesChange,
   onEdgesChange,
   onGraphChange,
@@ -778,6 +780,14 @@ function FlowCanvasInner({
     focusNodeById(selectedElement.id);
   }, [focusNodeById, selectedElement]);
 
+  const handleExportImage = useCallback((fileName: string) => {
+    return exportFlowCanvasImage({
+      wrapper: wrapperRef.current,
+      instance: instanceRef.current,
+      fileName,
+    });
+  }, []);
+
   useEffect(() => {
     if (!focusNodeRequest) {
       return;
@@ -855,6 +865,16 @@ function FlowCanvasInner({
     onCanvasRuntimeReady,
     zoom,
   ]);
+
+  useEffect(() => {
+    if (!onCanvasExportReady) {
+      return undefined;
+    }
+    onCanvasExportReady(handleExportImage);
+    return () => {
+      onCanvasExportReady(null);
+    };
+  }, [handleExportImage, onCanvasExportReady]);
 
   return (
     <div

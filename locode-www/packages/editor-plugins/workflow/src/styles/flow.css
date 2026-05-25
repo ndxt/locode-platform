@@ -841,6 +841,12 @@
   text-transform: uppercase;
 }
 
+.flow-inspector__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
 .flow-inspector__field {
   display: flex;
   min-width: 0;
@@ -1155,7 +1161,19 @@
 }
 
 .flow-context__table .ant-table {
+  background: transparent;
+  color: var(--color-text-primary, var(--text-primary, #142033));
   font-size: 11px;
+}
+
+.flow-context__table .ant-table-container,
+.flow-context__table .ant-table-content,
+.flow-context__table .ant-table-thead,
+.flow-context__table .ant-table-tbody,
+.flow-context__table .ant-table-placeholder,
+.flow-context__table .ant-table-cell,
+.flow-context__table .ant-empty-normal {
+  background: transparent !important;
 }
 
 .flow-context__table .ant-table-thead > tr > th {
@@ -1170,6 +1188,7 @@
 }
 
 .flow-context__table .ant-table-tbody > tr > td {
+  background: transparent !important;
   padding: 7px 6px !important;
   border-bottom: 1px solid var(--color-border-ide, #dbe3ef) !important;
   color: var(--color-text-secondary, var(--text-secondary, #64748b)) !important;
@@ -1177,6 +1196,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.flow-context__table .ant-table-tbody > tr:hover > td {
+  background: var(--color-hover-bg, var(--hover-bg, rgba(255, 255, 255, 0.08))) !important;
+}
+
+.flow-context__table .ant-table-cell-row-hover {
+  background: var(--color-hover-bg, var(--hover-bg, rgba(255, 255, 255, 0.08))) !important;
 }
 
 .flow-context__table .ant-table-tbody > tr:last-child > td {
@@ -1250,7 +1277,7 @@
 }
 
 .flow-context__empty svg {
-  color: #d1d5db;
+  color: var(--color-text-muted, var(--text-muted, #94a3b8));
 }
 
 .flow-progress-panel {
@@ -1916,13 +1943,33 @@
   gap: 8px;
 }
 
-.flow-outline__refresh.ant-btn {
+.flow-outline__refresh {
   display: inline-flex;
   width: 24px;
   height: 24px;
   align-items: center;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-secondary, #64748b);
+  cursor: pointer;
   justify-content: center;
   padding: 0;
+}
+
+.flow-outline__refresh:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.flow-outline__spin {
+  animation: flow-outline-spin 0.85s linear infinite;
+}
+
+@keyframes flow-outline-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .flow-outline__row:focus-visible {
@@ -1951,6 +1998,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 10px;
+  font-weight: 600;
   line-height: 18px;
 }
 
@@ -1961,23 +2009,32 @@
   gap: 2px;
 }
 
-.flow-outline__action.ant-btn {
+.flow-outline__action {
   display: inline-flex;
   width: 22px;
   height: 22px;
   align-items: center;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
   justify-content: center;
   padding: 0;
   color: var(--color-text-secondary, #64748b);
+  cursor: pointer;
 }
 
-.flow-outline__action.ant-btn:hover {
+.flow-outline__action:hover:not(:disabled) {
   color: var(--color-primary, #2563eb);
   background: color-mix(in srgb, var(--color-primary, #2563eb) 10%, transparent);
 }
 
-.flow-outline__action.ant-btn-dangerous,
-.flow-outline__action.ant-btn-dangerous:hover {
+.flow-outline__action:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.flow-outline__action--danger,
+.flow-outline__action--danger:hover:not(:disabled) {
   color: #dc2626;
 }
 

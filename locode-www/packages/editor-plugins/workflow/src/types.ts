@@ -1,4 +1,4 @@
-﻿import type * as React from 'react';
+import type * as React from 'react';
 import type { CanvasToolMode, PaletteAssetGroup, PaletteAssetInsertKind } from '@shenbi/editor-ui';
 import type { FSTreeNode, HistorySnapshot } from '@shenbi/editor-core';
 import type {
@@ -841,6 +841,8 @@ export interface FlowCanvasProps {
   activeCanvasTool?: CanvasToolMode | undefined;
   onActiveCanvasToolChange?: ((mode: CanvasToolMode) => void) | undefined;
   onCanvasRuntimeReady?: ((runtime: CanvasRendererHostRuntime | null) => void) | undefined;
+  onCanvasExportReady?:
+    ((exportImage: ((fileName: string) => Promise<void>) | null) => void) | undefined;
   onNodesChange: (nodes: FlowCanvasNode[]) => void;
   onEdgesChange: (edges: FlowCanvasEdge[]) => void;
   onGraphChange: (nodes: FlowCanvasNode[], edges: FlowCanvasEdge[]) => void;
@@ -1348,6 +1350,8 @@ export interface FlowInspectorState {
   progressError?: string | undefined;
   instanceRefreshVersion?: number | undefined;
   onInstanceRefresh?: (() => void | Promise<void>) | undefined;
+  onExportFlowImage?: (() => Promise<void>) | undefined;
+  onExportFlowJson?: (() => void) | undefined;
   onAttrsChange?: ((patch: Record<string, unknown>) => void) | undefined;
   onNodePropertiesChange?: ((nodeId: string, patch: Record<string, unknown>) => void) | undefined;
   onEdgePropertiesChange?: ((edgeId: string, patch: Record<string, unknown>) => void) | undefined;
@@ -1398,6 +1402,8 @@ export interface InstanceCanvasProps {
   activeCanvasTool?: CanvasToolMode | undefined;
   onActiveCanvasToolChange?: ((mode: CanvasToolMode) => void) | undefined;
   onCanvasRuntimeReady?: ((runtime: CanvasRendererHostRuntime | null) => void) | undefined;
+  onCanvasExportReady?:
+    ((exportImage: ((fileName: string) => Promise<void>) | null) => void) | undefined;
   onNodesChange: (nodes: FlowCanvasNode[]) => void;
   onEdgesChange: (edges: FlowCanvasEdge[]) => void;
   onSelectElement: (

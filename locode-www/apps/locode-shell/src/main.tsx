@@ -5,6 +5,7 @@ import zhCN from 'antd/locale/zh_CN';
 import 'antd/dist/reset.css';
 import { useAntdLocale } from '@shenbi/i18n';
 import { bootstrapWorkspaceLocale } from '../../preview/src/bootstrap-locale';
+import { useWorkbenchAntdTheme } from '../../preview/src/useWorkbenchAntdTheme';
 import { App } from './App';
 
 const LOCODE_SHELL_WORKSPACE_ID = 'shenbi-locode-shell';
@@ -16,10 +17,11 @@ if (!container) {
 
 function Root() {
   const antdLocale = useAntdLocale();
+  const antdTheme = useWorkbenchAntdTheme();
 
   return (
     <StrictMode>
-      <ConfigProvider locale={antdLocale ?? zhCN}>
+      <ConfigProvider locale={antdLocale ?? zhCN} theme={antdTheme}>
         <App />
       </ConfigProvider>
     </StrictMode>

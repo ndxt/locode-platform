@@ -7,6 +7,7 @@ import { useAntdLocale } from '@shenbi/i18n';
 import { App } from './App';
 import { bootstrapWorkspaceLocale } from './bootstrap-locale';
 import { PREVIEW_WORKSPACE_ID } from './constants';
+import { useWorkbenchAntdTheme } from './useWorkbenchAntdTheme';
 
 const container = document.getElementById('root');
 
@@ -18,10 +19,11 @@ const rootContainer = container;
 
 function Root() {
   const antdLocale = useAntdLocale();
+  const antdTheme = useWorkbenchAntdTheme();
 
   return (
     <StrictMode>
-      <ConfigProvider locale={antdLocale ?? zhCN}>
+      <ConfigProvider locale={antdLocale ?? zhCN} theme={antdTheme}>
         <App />
       </ConfigProvider>
     </StrictMode>
