@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { BrowserRouter } from 'react-router-dom';
+import { BrowserRouter, HashRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 
@@ -70,6 +70,14 @@ function renderApp() {
     <BrowserRouter>
       <App />
     </BrowserRouter>,
+  );
+}
+
+function renderHashApp() {
+  return render(
+    <HashRouter>
+      <App />
+    </HashRouter>,
   );
 }
 
@@ -214,6 +222,86 @@ describe('applications App', () => {
         applicationId: 'app-from-page',
         bootstrapTopUnit: 'page-unit',
         bootstrapToken: 'token-1',
+      }),
+      expect.anything(),
+    );
+  });
+
+  it('loads and renders a page from the hash runtime route', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/locode/v2/applications/#/app/app-from-hash/page/page-from-hash?unit=hash-unit&token=hash-token',
+    );
+    mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
+      pageId: 'page-from-hash',
+      pageName: 'Hash 运行页面',
+      applicationId: 'app-from-hash',
+      topUnit: 'hash-unit',
+      schema: {
+        id: 'page-from-hash',
+        name: 'Hash 运行页面',
+        body: [],
+      },
+      raw: {},
+    });
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-from-hash',
+      appName: 'Hash 应用',
+      topUnit: 'hash-unit',
+      raw: {},
+    });
+
+    renderHashApp();
+
+    expect(await screen.findByTestId('runtime-page')).toHaveTextContent('Hash 运行页面');
+    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('page-from-hash');
+    expect(mocks.loadLocodeRuntimeApplication).toHaveBeenCalledWith('app-from-hash');
+    expect(mocks.useLocodeAuth).toHaveBeenCalledWith(
+      expect.objectContaining({
+        applicationId: 'app-from-hash',
+        bootstrapTopUnit: 'hash-unit',
+        bootstrapToken: 'hash-token',
+      }),
+      expect.anything(),
+    );
+  });
+
+  it('loads a hash runtime route even when the router pathname is the deployment root', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/locode/v2/applications/#/app/app-from-browser-hash/page/page-from-browser-hash?unit=browser-hash-unit&token=browser-hash-token',
+    );
+    mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
+      pageId: 'page-from-browser-hash',
+      pageName: 'Browser Hash 运行页面',
+      applicationId: 'app-from-browser-hash',
+      topUnit: 'browser-hash-unit',
+      schema: {
+        id: 'page-from-browser-hash',
+        name: 'Browser Hash 运行页面',
+        body: [],
+      },
+      raw: {},
+    });
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-from-browser-hash',
+      appName: 'Browser Hash 应用',
+      topUnit: 'browser-hash-unit',
+      raw: {},
+    });
+
+    renderApp();
+
+    expect(await screen.findByTestId('runtime-page')).toHaveTextContent('Browser Hash 运行页面');
+    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('page-from-browser-hash');
+    expect(mocks.loadLocodeRuntimeApplication).toHaveBeenCalledWith('app-from-browser-hash');
+    expect(mocks.useLocodeAuth).toHaveBeenCalledWith(
+      expect.objectContaining({
+        applicationId: 'app-from-browser-hash',
+        bootstrapTopUnit: 'browser-hash-unit',
+        bootstrapToken: 'browser-hash-token',
       }),
       expect.anything(),
     );

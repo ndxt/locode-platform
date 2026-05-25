@@ -18,6 +18,7 @@ import type {
 } from '@shenbi/editor-core';
 import {
   PreviewShellApp,
+  buildApplicationsRuntimePageUrl,
   canSchemaNodeAcceptCanvasChildren,
   resolveCanvasDropPosition,
   selectTitleBarTenantApplications,
@@ -660,6 +661,21 @@ describe('title bar tenant application selection', () => {
 
     expect(result).toHaveLength(5);
     expect(result.map((item) => item.id)).toEqual(['app-2', 'app-3', 'app-4', 'app-5', 'app-6']);
+  });
+});
+
+describe('buildApplicationsRuntimePageUrl', () => {
+  it('builds hash runtime page urls for applications deployment', () => {
+    const url = buildApplicationsRuntimePageUrl({
+      applicationId: 'app-1',
+      pageId: 'page-1',
+      token: 'token-1',
+      unit: 'unit-1',
+    });
+
+    expect(url).toContain('/applications/#/app/app-1/page/page-1?');
+    expect(url).toContain('token=token-1');
+    expect(url).toContain('unit=unit-1');
   });
 });
 

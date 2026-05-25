@@ -236,7 +236,7 @@ function resolveApplicationsRuntimeUrl(): URL {
     url.port = '5175';
     url.pathname = '/applications/';
   } else {
-    url.pathname = '/locode/applications/';
+    url.pathname = '/locode/v2/applications/';
   }
 
   url.search = '';
@@ -244,19 +244,25 @@ function resolveApplicationsRuntimeUrl(): URL {
   return url;
 }
 
-function buildApplicationsRuntimePageUrl(input: {
+export function buildApplicationsRuntimePageUrl(input: {
   pageId: string;
+  applicationId?: string | undefined;
   token?: string | undefined;
   unit?: string | undefined;
 }): string {
   const url = resolveApplicationsRuntimeUrl();
-  url.searchParams.set('pageId', input.pageId);
+  const params = new URLSearchParams();
   if (input.token) {
-    url.searchParams.set('token', input.token);
+    params.set('token', input.token);
   }
   if (input.unit) {
-    url.searchParams.set('unit', input.unit);
+    params.set('unit', input.unit);
   }
+  const path = input.applicationId
+    ? `/app/${encodeURIComponent(input.applicationId)}/page/${encodeURIComponent(input.pageId)}`
+    : `/page/${encodeURIComponent(input.pageId)}`;
+  const query = params.toString();
+  url.hash = query ? `${path}?${query}` : path;
   return url.toString();
 }
 
@@ -739,6 +745,7 @@ function PreviewShellAppContent({
       const token = getAccessToken();
       const runtimeUrl = buildApplicationsRuntimePageUrl({
         pageId: file.fileId,
+        ...(runtimeProjectId ? { applicationId: runtimeProjectId } : {}),
         ...(token ? { token } : {}),
         ...(locodeDatabaseHost?.topUnit ? { unit: locodeDatabaseHost.topUnit } : {}),
       });
@@ -747,7 +754,7 @@ function PreviewShellAppContent({
         void messageApi.warning('浏览器阻止了新窗口，请允许弹出窗口后重试');
       }
     },
-    [locodeDatabaseHost?.topUnit, messageApi],
+    [locodeDatabaseHost?.topUnit, messageApi, runtimeProjectId],
   );
 
   const gatewayLoader = useCallback(
