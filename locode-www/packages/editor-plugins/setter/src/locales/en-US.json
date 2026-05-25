@@ -10,6 +10,7 @@
     "placeholder": "Placeholder",
     "dataSource": "Data Source",
     "columns": "Columns",
+    "items": "Items",
     "children": "Children",
     "props": "Props",
     "style": "Style",
@@ -543,6 +544,7 @@
   "empty": {
     "noProps": "This component has no declared props.",
     "noColumns": "No columns yet. Click \"Add Column\" to create one.",
+    "noDescriptionItems": "No description items yet. Click \"Add Item\" to create one.",
     "noEvents": "No events on the current node. Click \"Add\" to add onClick first.",
     "commandEnumOptions": "No options available"
   },
@@ -620,6 +622,26 @@
     "fixed": "Fix the column to the left or right.",
     "hidden": "Whether to hide this column.",
     "ellipsis": "Whether to ellipsis overflow content."
+  },
+  "descriptions": {
+    "items": "Items",
+    "newItem": "Add Item",
+    "item": "Item",
+    "itemWithIndex": "Item {{index}}",
+    "label": "Label",
+    "field": "Field",
+    "content": "Content / Binding",
+    "span": "Span",
+    "labelStyle": "Label Style",
+    "contentStyle": "Content Style"
+  },
+  "descriptionItemDescriptions": {
+    "label": "Description item label.",
+    "field": "Bound data source field. Editing writes the content binding expression.",
+    "content": "Description item content, supports expression or plain text.",
+    "span": "Column span for this description item.",
+    "labelStyle": "JSON style for this item's label cell.",
+    "contentStyle": "JSON style for this item's content cell."
   },
   "compactList": {
     "add": "Add",

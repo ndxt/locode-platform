@@ -772,6 +772,7 @@ exports[`contract-keys snapshot > Descriptions keys snapshot 1`] = `
     "colon",
     "column",
     "contentStyle",
+    "dataSource",
     "extra",
     "items",
     "labelStyle",
@@ -786,7 +787,7 @@ exports[`contract-keys snapshot > Descriptions keys snapshot 1`] = `
 exports[`contract-keys snapshot > Descriptions.Item keys snapshot 1`] = `
 {
   "category": "data-display",
-  "childrenType": "nodes",
+  "childrenType": "mixed",
   "componentType": "Descriptions.Item",
   "eventKeys": [],
   "propKeys": [

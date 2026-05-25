@@ -5,6 +5,8 @@ import type { PluginContext } from '@shenbi/editor-plugin-api';
 import type { ComponentContract, PageSchema, SchemaNode } from '@shenbi/schema';
 import {
   buttonContract,
+  descriptionsContract,
+  descriptionsItemContract,
   defineContractProps,
   formContract,
   formItemContract,
@@ -998,13 +1000,224 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    const input = screen.getByLabelText('children') as HTMLInputElement;
-    expect(input.value).toBe('{{text}}');
+    expect(screen.getByText('表达式')).toBeInTheDocument();
 
-    fireEvent.change(input, { target: { value: '{{record.status}}' } });
-    fireEvent.blur(input);
-
+    editExpressionField('children', '{{record.status}}');
     expect(onPatchChildren).toHaveBeenCalledWith('{{record.status}}');
+  });
+
+  it('Descriptions.Item 文本 children 会显示为内容绑定字段并通过独立通道回写', () => {
+    const onPatchChildren = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'desc-item-children-1',
+      component: 'Descriptions.Item',
+      props: {
+        label: '员工姓名',
+      },
+      children: '{{ state.detail.employeeName }}',
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={descriptionsItemContract}
+        onPatchChildren={onPatchChildren}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.getByText('内容/绑定值')).toBeInTheDocument();
+    expect(screen.getByText('表达式')).toBeInTheDocument();
+
+    editExpressionField('children', '{{ state.detail.department }}');
+    expect(onPatchChildren).toHaveBeenCalledWith('{{ state.detail.department }}');
+  });
+
+  it('Descriptions.Item 已有非空子节点数组时不展示内容绑定字段', () => {
+    const selectedNode: SchemaNode = {
+      id: 'desc-item-children-2',
+      component: 'Descriptions.Item',
+      props: {
+        label: '员工姓名',
+      },
+      children: [{ id: 'text-1', component: 'Typography.Text', children: '张三' }],
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={descriptionsItemContract}
+        onPatchChildren={vi.fn()}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.queryByText('内容/绑定值')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('children')).toBeNull();
+  });
+
+  it('Descriptions 父级显示数据源和子项配置', () => {
+    const selectedNode: SchemaNode = {
+      id: 'desc-1',
+      component: 'Descriptions',
+      props: {
+        dataSource: '{{ state.detail }}',
+      },
+      children: [
+        {
+          id: 'desc-item-1',
+          component: 'Descriptions.Item',
+          props: { label: '员工姓名', span: 1 },
+          children: '{{ state.detail.employeeName }}',
+        },
+      ],
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={descriptionsContract}
+        onPatchChildren={vi.fn()}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.getByTestId('setter-group-basic')).toBeInTheDocument();
+    expect(screen.getByTestId('setter-group-items')).toBeInTheDocument();
+    expect(screen.getByTestId('setter-group-visual')).toBeInTheDocument();
+    expect(screen.getByLabelText('dataSource')).toHaveTextContent('{{ state.detail }}');
+
+    expandSetterGroup('项目设置');
+
+    expect(screen.getByLabelText('项1 标题')).toHaveValue('员工姓名');
+    expect(screen.getByLabelText('项1 字段')).toHaveValue('employeeName');
+    expect(screen.getByLabelText('项1 内容/绑定值')).toHaveValue('{{ state.detail.employeeName }}');
+  });
+
+  it('Descriptions 父级修改字段时写回 Descriptions.Item children', () => {
+    const onPatchChildren = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'desc-2',
+      component: 'Descriptions',
+      props: {
+        dataSource: '{{ state.detail }}',
+      },
+      children: [
+        {
+          id: 'desc-item-2',
+          component: 'Descriptions.Item',
+          props: { label: '员工姓名', span: 1 },
+          children: '{{ state.detail.employeeName }}',
+        },
+      ],
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={descriptionsContract}
+        onPatchChildren={onPatchChildren}
+        activeTab="props"
+      />,
+    );
+
+    expandSetterGroup('项目设置');
+
+    const fieldInput = screen.getByLabelText('项1 字段');
+    fireEvent.change(fieldInput, { target: { value: 'department' } });
+    fireEvent.blur(fieldInput);
+
+    const nextChildren = onPatchChildren.mock.calls.at(-1)?.[0] as SchemaNode[];
+    expect(nextChildren[0]).toMatchObject({
+      id: 'desc-item-2',
+      component: 'Descriptions.Item',
+      props: { label: '员工姓名', span: 1 },
+      children: '{{ state.detail.department }}',
+    });
+  });
+
+  it('Descriptions 修改数据源时只重写自动绑定的子项', () => {
+    const onPatchProps = vi.fn();
+    const onPatchChildren = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'desc-3',
+      component: 'Descriptions',
+      props: {
+        dataSource: '{{ state.detail }}',
+      },
+      children: [
+        {
+          id: 'desc-item-3',
+          component: 'Descriptions.Item',
+          props: { label: '员工姓名' },
+          children: '{{ state.detail.employeeName }}',
+        },
+        {
+          id: 'desc-item-custom',
+          component: 'Descriptions.Item',
+          props: { label: '说明' },
+          children: '{{ formatStatus(state.detail.status) }}',
+        },
+      ],
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={descriptionsContract}
+        onPatchProps={onPatchProps}
+        onPatchChildren={onPatchChildren}
+        activeTab="props"
+      />,
+    );
+
+    editExpressionField('dataSource', '{{ state.employee }}');
+
+    expect(onPatchProps).toHaveBeenLastCalledWith({ dataSource: '{{ state.employee }}' });
+    const nextChildren = onPatchChildren.mock.calls.at(-1)?.[0] as SchemaNode[];
+    expect(nextChildren[0]?.children).toBe('{{ state.employee.employeeName }}');
+    expect(nextChildren[1]?.children).toBe('{{ formatStatus(state.detail.status) }}');
+  });
+
+  it('Descriptions 删除项目时保留非 Descriptions.Item 子节点', () => {
+    const onPatchChildren = vi.fn();
+    const unmanagedChild: SchemaNode = {
+      id: 'extra-text',
+      component: 'Typography.Text',
+      children: '备注',
+    };
+    const selectedNode: SchemaNode = {
+      id: 'desc-4',
+      component: 'Descriptions',
+      props: {
+        dataSource: '{{ state.detail }}',
+      },
+      children: [
+        {
+          id: 'desc-item-4',
+          component: 'Descriptions.Item',
+          props: { label: '员工姓名' },
+          children: '{{ state.detail.employeeName }}',
+        },
+        unmanagedChild,
+      ],
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={descriptionsContract}
+        onPatchChildren={onPatchChildren}
+        activeTab="props"
+      />,
+    );
+
+    expandSetterGroup('项目设置');
+
+    fireEvent.click(screen.getByRole('button', { name: '删除项1' }));
+    fireEvent.click(screen.getByTestId('confirm-delete-descriptions-item-0'));
+
+    expect(onPatchChildren).toHaveBeenCalledWith([unmanagedChild]);
   });
 
   it('Button 已有非空子节点数组时不展示文本 children 输入', () => {

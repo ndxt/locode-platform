@@ -10,6 +10,7 @@
     "placeholder": "占位符",
     "dataSource": "数据源",
     "columns": "列配置",
+    "items": "项目配置",
     "children": "子节点",
     "props": "属性",
     "style": "样式",
@@ -543,6 +544,7 @@
   "empty": {
     "noProps": "该组件未声明 props。",
     "noColumns": "暂无列，点击「新增列」创建。",
+    "noDescriptionItems": "暂无描述项，点击「新增项」创建。",
     "noEvents": "当前节点暂无事件。点击「新增」可先添加 onClick。",
     "commandEnumOptions": "暂无可选项"
   },
@@ -620,6 +622,26 @@
     "fixed": "固定列到左侧或右侧。",
     "hidden": "是否隐藏该列。",
     "ellipsis": "内容过长时是否省略。"
+  },
+  "descriptions": {
+    "items": "项目配置",
+    "newItem": "新增项",
+    "item": "项",
+    "itemWithIndex": "项 {{index}}",
+    "label": "标题",
+    "field": "字段",
+    "content": "内容/绑定值",
+    "span": "跨度",
+    "labelStyle": "标题样式",
+    "contentStyle": "内容样式"
+  },
+  "descriptionItemDescriptions": {
+    "label": "描述项标题。",
+    "field": "绑定数据源字段，编辑后写入内容/绑定值表达式。",
+    "content": "描述项内容，支持表达式或普通文本。",
+    "span": "描述项占用的列数。",
+    "labelStyle": "当前描述项标题单元格样式 JSON。",
+    "contentStyle": "当前描述项内容单元格样式 JSON。"
   },
   "compactList": {
     "add": "新增",

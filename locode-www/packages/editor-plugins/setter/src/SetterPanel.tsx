@@ -216,7 +216,7 @@ function shouldShowChildrenField(selectedNode: SchemaNode, contract: ComponentCo
     return true;
   }
   return (
-    contract.componentType === 'Button' &&
+    (contract.componentType === 'Button' || contract.componentType === 'Descriptions.Item') &&
     contract.children.type === 'mixed' &&
     isEditableChildrenValue(selectedNode.children)
   );
@@ -373,6 +373,8 @@ const TABLE_VISUAL_STYLE_KEYS = new Set([
 ]);
 const TABLE_VISUAL_SWITCH_KEYS = new Set(['bordered', 'showHeader', 'rowHoverable']);
 const TABLE_VISUAL_SEGMENTED_KEYS = new Set(['size', 'tableLayout']);
+const DESCRIPTIONS_ITEM_COMPONENT = 'Descriptions.Item';
+const DESCRIPTIONS_ITEM_ROW_ID_KEY = '__nodeId';
 const COMPONENT_STYLE_PROP_KEYS = new Set([
   'className',
   'rootClassName',
@@ -706,6 +708,9 @@ function isEmptyConfigurationValue(value: unknown): boolean {
 }
 
 function isPropConfigured(node: SchemaNode, propName: string, propMeta: ContractProp): boolean {
+  if (node.component === 'Descriptions' && propName === 'items') {
+    return getDescriptionsItemChildren(node).length > 0;
+  }
   const explicitValue = getNodePropExplicitValue(node, propName);
   if (explicitValue.exists) {
     return !isEmptyConfigurationValue(explicitValue.value);
@@ -816,6 +821,9 @@ function getSetterGroupSummary(
   if (node.component === 'Table' && group.key === 'columns') {
     const columns = getNodePropCurrentValue(node, 'columns', []);
     return `${Array.isArray(columns) ? columns.length : 0} 列`;
+  }
+  if (node.component === 'Descriptions' && group.key === 'items') {
+    return `${getDescriptionsItemChildren(node).length} 项`;
   }
   const configuredCount = entries.filter(([propName, propMeta]) =>
     isPropConfigured(node, propName, propMeta),
@@ -1147,6 +1155,7 @@ function PropsSetter({
     selectedNode,
     t,
   ]);
+  const patchChildren = onPatchChildren ?? pluginContext?.document?.patchSelectedNode?.children;
 
   const commitPropChange = (propName: string, propMeta: ContractProp, next: unknown) => {
     if (!selectedNode) {
@@ -1167,6 +1176,16 @@ function PropsSetter({
         onPatchProps?.({
           [propName]: parsed,
         });
+        if (selectedNode.component === 'Descriptions' && propName === 'dataSource') {
+          const rebasedChildren = rebaseDescriptionsAutoBindings(
+            selectedNode.children,
+            selectedNode.props?.dataSource,
+            parsed,
+          );
+          if (rebasedChildren && !isSameValue(rebasedChildren, selectedNode.children)) {
+            patchChildren?.(rebasedChildren);
+          }
+        }
       }
       setErrors((prev) => ({ ...prev, [propName]: undefined }));
     } catch (err) {
@@ -1192,7 +1211,6 @@ function PropsSetter({
     contract.children && Object.prototype.hasOwnProperty.call(contract.children, 'default'),
   );
   const childrenDefault = hasChildrenDefault ? contract.children?.default : '';
-  const patchChildren = onPatchChildren ?? pluginContext?.document?.patchSelectedNode?.children;
   const renderChildrenInBasicGroup =
     selectedNode.component === 'Button' && showChildrenField && hasSetterGroups;
   const childrenField =
@@ -1443,6 +1461,7 @@ function PropsSetter({
                             pluginContext={pluginContext}
                             variableOptions={variableOptions}
                             currentFileId={currentFileId}
+                            onPatchChildren={patchChildren}
                             singleSetterGroupEntry={originalGroupEntryCount === 1}
                             hiddenCompactObjectToggleKeys={
                               groupToggle ? new Set([groupToggle.propName]) : undefined
@@ -1471,6 +1490,7 @@ function PropsSetter({
                 pluginContext={pluginContext}
                 variableOptions={variableOptions}
                 currentFileId={currentFileId}
+                onPatchChildren={patchChildren}
                 onChangeDraft={(propName, next) => {
                   setDrafts((prev) => ({ ...prev, [propName]: next }));
                 }}
@@ -1521,6 +1541,7 @@ function ChildrenField({
       value={value}
       schema={schema}
       controlType="input"
+      isExpression={isExpressionLiteral(value)}
       {...(description ? { description } : {})}
       {...(error ? { error } : {})}
       canReset={hasDefault && !isSameValue(currentValue, defaultValue)}
@@ -1547,6 +1568,7 @@ interface PropsGroupProps {
   pluginContext?: PluginContext | undefined;
   variableOptions?: VariableOption[] | undefined;
   currentFileId?: string | undefined;
+  onPatchChildren?: ((children: unknown) => void) | undefined;
   singleSetterGroupEntry?: boolean | undefined;
   hiddenCompactObjectToggleKeys?: ReadonlySet<string> | undefined;
 }
@@ -1566,9 +1588,11 @@ function PropsGroup({
   pluginContext,
   variableOptions,
   currentFileId,
+  onPatchChildren,
   singleSetterGroupEntry = false,
   hiddenCompactObjectToggleKeys,
 }: PropsGroupProps) {
+  const { t } = useTranslation('pluginSetter');
   const storageAccess = useMemo(
     () => (pluginContext ? getPluginStorageAccess(pluginContext) : undefined),
     [pluginContext],
@@ -1742,6 +1766,25 @@ function PropsGroup({
                     onChangeDraft(propName, nextValue);
                     onCommit(propName, propMeta, nextValue);
                   }}
+                />
+                {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
+              </div>
+            );
+          }
+
+          const isDescriptionsItemsField =
+            selectedNode.component === 'Descriptions' && propName === 'items';
+          if (isDescriptionsItemsField) {
+            const error = errors[propName] ?? fieldErrors[propName];
+            return (
+              <div key={propName} className="flex flex-col gap-1">
+                <DescriptionsItemsField
+                  label={t('descriptions.items')}
+                  selectedNode={selectedNode}
+                  dataSource={selectedNode.props?.dataSource}
+                  unwrapWrapper={shouldUnwrapStructuredWrapper}
+                  readOnly={!onPatchChildren}
+                  onChange={(children) => onPatchChildren?.(children)}
                 />
                 {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
               </div>
@@ -4873,6 +4916,201 @@ function toTableColumn(row: CompactObjectListRow): ColumnSchema {
   );
 }
 
+function isDescriptionsItemNode(value: unknown): value is SchemaNode {
+  return (
+    isRecord(value) &&
+    value.component === DESCRIPTIONS_ITEM_COMPONENT &&
+    (value.props === undefined || isRecord(value.props))
+  );
+}
+
+function getDescriptionsItemChildren(node: SchemaNode): SchemaNode[] {
+  if (!Array.isArray(node.children)) {
+    return [];
+  }
+  return node.children.filter(isDescriptionsItemNode);
+}
+
+function stripExpressionBraces(value: unknown): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  if (!isExpressionLiteral(trimmed)) {
+    return undefined;
+  }
+  return trimmed.slice(2, -2).trim();
+}
+
+function getDescriptionsDataSourcePath(dataSource: unknown): string | undefined {
+  const expression = stripExpressionBraces(dataSource);
+  if (expression) {
+    return expression;
+  }
+  if (typeof dataSource === 'string') {
+    return dataSource.trim() || undefined;
+  }
+  return undefined;
+}
+
+function isIdentifierPath(value: string): boolean {
+  return /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(value);
+}
+
+function buildDescriptionsFieldExpression(dataSource: unknown, field: string): string {
+  const sourcePath = getDescriptionsDataSourcePath(dataSource) ?? 'state.detail';
+  const fieldName = field.trim();
+  if (!fieldName) {
+    return '';
+  }
+  const accessPath = isIdentifierPath(fieldName)
+    ? `.${fieldName}`
+    : `[${JSON.stringify(fieldName)}]`;
+  return `{{ ${sourcePath}${accessPath} }}`;
+}
+
+function extractDescriptionsFieldFromChildren(
+  children: unknown,
+  dataSource: unknown,
+): string | undefined {
+  const sourcePath = getDescriptionsDataSourcePath(dataSource);
+  const expression = stripExpressionBraces(children);
+  if (!sourcePath || !expression) {
+    return undefined;
+  }
+  if (expression.startsWith(`${sourcePath}.`)) {
+    const field = expression.slice(sourcePath.length + 1).trim();
+    return field || undefined;
+  }
+  if (expression.startsWith(`${sourcePath}[`) && expression.endsWith(']')) {
+    const bracketContent = expression.slice(sourcePath.length + 1, -1).trim();
+    try {
+      const parsed = JSON.parse(bracketContent) as unknown;
+      return typeof parsed === 'string' && parsed.length > 0 ? parsed : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+function createDescriptionsItemId(parentId: string | undefined, rows: CompactObjectListRow[]) {
+  const prefix = parentId ? `${parentId}-item` : 'descriptions-item';
+  const existingIds = new Set(
+    rows
+      .map((row) => row[DESCRIPTIONS_ITEM_ROW_ID_KEY])
+      .filter((value): value is string => typeof value === 'string' && value.length > 0),
+  );
+  let index = rows.length + 1;
+  let candidate = `${prefix}-${index}`;
+  while (existingIds.has(candidate)) {
+    index += 1;
+    candidate = `${prefix}-${index}`;
+  }
+  return candidate;
+}
+
+function toDescriptionsItemRow(node: SchemaNode, dataSource: unknown): CompactObjectListRow {
+  const props = isRecord(node.props) ? node.props : {};
+  return {
+    [DESCRIPTIONS_ITEM_ROW_ID_KEY]: node.id,
+    label: props.label ?? '',
+    field: extractDescriptionsFieldFromChildren(node.children, dataSource) ?? '',
+    span: props.span ?? 1,
+    children: node.children ?? '',
+    labelStyle: props.labelStyle,
+    contentStyle: props.contentStyle,
+  };
+}
+
+function toDescriptionsItemNode(
+  row: CompactObjectListRow,
+  index: number,
+  dataSource: unknown,
+  usedIds: Set<string>,
+): SchemaNode {
+  const rawId = row[DESCRIPTIONS_ITEM_ROW_ID_KEY];
+  let id =
+    typeof rawId === 'string' && rawId.trim() ? rawId.trim() : `descriptions-item-${index + 1}`;
+  while (usedIds.has(id)) {
+    id = `${id}-${index + 1}`;
+  }
+  usedIds.add(id);
+
+  const props: Record<string, unknown> = {};
+  if (row.label !== undefined && row.label !== '') {
+    props.label = row.label;
+  }
+  if (row.span !== undefined && row.span !== '') {
+    props.span = row.span;
+  }
+  if (!isEmptyConfigurationValue(row.labelStyle)) {
+    props.labelStyle = row.labelStyle;
+  }
+  if (!isEmptyConfigurationValue(row.contentStyle)) {
+    props.contentStyle = row.contentStyle;
+  }
+
+  const field = typeof row.field === 'string' ? row.field.trim() : String(row.field ?? '').trim();
+  const children =
+    row.children !== undefined && row.children !== ''
+      ? row.children
+      : buildDescriptionsFieldExpression(dataSource, field);
+
+  const itemNode: SchemaNode = {
+    id,
+    component: DESCRIPTIONS_ITEM_COMPONENT,
+  };
+  if (Object.keys(props).length > 0) {
+    itemNode.props = props as NonNullable<SchemaNode['props']>;
+  }
+  itemNode.children = children as NonNullable<SchemaNode['children']>;
+  return itemNode;
+}
+
+function toDescriptionsChildren(
+  sourceChildren: unknown,
+  rows: CompactObjectListRow[],
+  dataSource: unknown,
+): SchemaNode[] {
+  const usedIds = new Set<string>();
+  const items = rows.map((row, index) => toDescriptionsItemNode(row, index, dataSource, usedIds));
+  const unmanagedChildren = Array.isArray(sourceChildren)
+    ? sourceChildren.filter((child) => !isDescriptionsItemNode(child))
+    : [];
+  return [...items, ...unmanagedChildren];
+}
+
+function rebaseDescriptionsAutoBindings(
+  sourceChildren: unknown,
+  previousDataSource: unknown,
+  nextDataSource: unknown,
+): SchemaNode[] | undefined {
+  if (!Array.isArray(sourceChildren)) {
+    return undefined;
+  }
+  let changed = false;
+  const nextChildren = sourceChildren.map((child) => {
+    if (!isDescriptionsItemNode(child)) {
+      return child;
+    }
+    const field = extractDescriptionsFieldFromChildren(child.children, previousDataSource);
+    if (!field) {
+      return child;
+    }
+    const nextExpression = buildDescriptionsFieldExpression(nextDataSource, field);
+    if (!nextExpression || nextExpression === child.children) {
+      return child;
+    }
+    changed = true;
+    return {
+      ...child,
+      children: nextExpression,
+    };
+  });
+  return changed ? nextChildren : undefined;
+}
+
 const DEFAULT_BUTTON_ICON_NAME = 'SearchOutlined';
 const DEFAULT_ICON_COLOR = '#1677ff';
 type ButtonIconStyle = 'Outlined' | 'Filled' | 'TwoTone';
@@ -5550,6 +5788,135 @@ function ButtonIconField({
         </>
       ) : null}
     </div>
+  );
+}
+
+function DescriptionsItemsField({
+  label,
+  selectedNode,
+  dataSource,
+  unwrapWrapper = false,
+  readOnly = false,
+  onChange,
+}: {
+  label: string;
+  selectedNode: SchemaNode;
+  dataSource: unknown;
+  unwrapWrapper?: boolean;
+  readOnly?: boolean;
+  onChange: (children: SchemaNode[]) => void;
+}) {
+  const { t } = useTranslation('pluginSetter');
+  const rows = getDescriptionsItemChildren(selectedNode).map((item) =>
+    toDescriptionsItemRow(item, dataSource),
+  );
+  const itemFields: ContractStructuredColumn[] = [
+    {
+      key: 'label',
+      label: t('descriptions.label'),
+      prop: {
+        type: 'string',
+        default: '',
+        allowExpression: true,
+        description: t('descriptionItemDescriptions.label'),
+      },
+    },
+    {
+      key: 'field',
+      label: t('descriptions.field'),
+      prop: {
+        type: 'string',
+        default: '',
+        description: t('descriptionItemDescriptions.field'),
+      },
+    },
+    {
+      key: 'children',
+      label: t('descriptions.content'),
+      prop: {
+        type: 'any',
+        default: '',
+        allowExpression: true,
+        setter: 'expression',
+        description: t('descriptionItemDescriptions.content'),
+      },
+    },
+    {
+      key: 'span',
+      label: t('descriptions.span'),
+      placement: 'advanced',
+      summary: true,
+      prop: {
+        type: 'any',
+        default: 1,
+        allowExpression: true,
+        description: t('descriptionItemDescriptions.span'),
+      },
+    },
+    {
+      key: 'labelStyle',
+      label: t('descriptions.labelStyle'),
+      placement: 'advanced',
+      prop: {
+        type: 'object',
+        setter: 'textarea',
+        description: t('descriptionItemDescriptions.labelStyle'),
+      },
+    },
+    {
+      key: 'contentStyle',
+      label: t('descriptions.contentStyle'),
+      placement: 'advanced',
+      prop: {
+        type: 'object',
+        setter: 'textarea',
+        description: t('descriptionItemDescriptions.contentStyle'),
+      },
+    },
+  ];
+  const fieldAdapters: Record<string, CompactObjectListFieldAdapter> = {
+    field: {
+      setValue: (row, value) => {
+        const fieldValue = typeof value === 'string' ? value : String(value ?? '');
+        return {
+          ...row,
+          field: fieldValue,
+          children: buildDescriptionsFieldExpression(dataSource, fieldValue),
+        };
+      },
+    },
+  };
+  const nextIndex = rows.length + 1;
+  const nextField = `field${nextIndex}`;
+
+  return (
+    <CompactObjectListField
+      label={label}
+      rows={rows}
+      columns={itemFields}
+      rowTemplate={{
+        [DESCRIPTIONS_ITEM_ROW_ID_KEY]: createDescriptionsItemId(selectedNode.id, rows),
+        label: t('descriptions.itemWithIndex', { index: nextIndex }),
+        field: nextField,
+        span: 1,
+        children: buildDescriptionsFieldExpression(dataSource, nextField),
+      }}
+      readOnly={readOnly}
+      unwrapWrapper={unwrapWrapper}
+      showAdvancedSummary={false}
+      rowTitleKey="label"
+      sortable
+      confirmDelete
+      addLabel={t('descriptions.newItem')}
+      emptyLabel={t('empty.noDescriptionItems')}
+      rowLabel={(index) => `${t('descriptions.item')}${index + 1}`}
+      testIdPrefix="descriptions-item"
+      deleteTestIdPrefix="delete-descriptions-item"
+      fieldAdapters={fieldAdapters}
+      onChange={(nextRows) =>
+        onChange(toDescriptionsChildren(selectedNode.children, nextRows, dataSource))
+      }
+    />
   );
 }
 

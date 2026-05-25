@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { builtinContracts, builtinContractMap, contractPropsToRecord, getContractPropEntries } from '../types';
+import {
+  builtinContracts,
+  builtinContractMap,
+  contractPropsToRecord,
+  getContractPropEntries,
+} from '../types';
 
 /**
  * Snapshot 测试：锁定每个组件契约的 props/events/slots key 列表。
@@ -11,7 +16,9 @@ describe('contract-keys snapshot', () => {
       const snapshot = {
         componentType: contract.componentType,
         category: contract.category,
-        propKeys: getContractPropEntries(contract).map((entry) => entry.key).sort(),
+        propKeys: getContractPropEntries(contract)
+          .map((entry) => entry.key)
+          .sort(),
         eventKeys: Object.keys(contract.events ?? {}).sort(),
         slotKeys: Object.keys(contract.slots ?? {}).sort(),
         childrenType: contract.children?.type ?? null,
@@ -46,6 +53,35 @@ describe('contract-keys snapshot', () => {
 
     expect(props.type).toBe(entries.find((entry) => entry.key === 'type')?.prop);
     expect(props.loading).toBe(entries.find((entry) => entry.key === 'loading')?.prop);
+  });
+
+  it('Descriptions.Item exposes editable mixed children for content binding', () => {
+    const descriptionsItem = builtinContractMap['Descriptions.Item'];
+
+    expect(descriptionsItem.children).toMatchObject({
+      type: 'mixed',
+      description: '内容/绑定值',
+    });
+  });
+
+  it('Descriptions contract exposes parent data and item setter groups', () => {
+    const descriptions = builtinContractMap.Descriptions;
+    const props = contractPropsToRecord(descriptions.props);
+
+    expect(descriptions.setterGroups?.map((group) => group.key)).toEqual([
+      'basic',
+      'items',
+      'visual',
+      'advanced',
+    ]);
+    expect(descriptions.setterGroups?.find((group) => group.key === 'basic')?.defaultOpen).toBe(
+      true,
+    );
+    expect(props.dataSource?.setterGroup).toBe('basic');
+    expect(props.items?.setterGroup).toBe('items');
+    expect(props.bordered?.setterGroup).toBe('visual');
+    expect(props.column?.setterGroup).toBe('visual');
+    expect(props.extra?.setterGroup).toBe('advanced');
   });
 
   it('Table contract exposes setter groups for the grouped setter panel', () => {
