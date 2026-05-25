@@ -931,6 +931,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   async function clearSessionHistory() {
     const nextHost = hostRef.current;
     if (!nextHost) return;
+    const sessionId = nextHost.session.id;
     await nextHost.db.sessions.update(nextHost.session.id, {
       updatedAt: new Date().toISOString(),
       messageCount: 0,
@@ -941,6 +942,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     setPendingPermission(undefined);
     clearRunTimer();
     await refreshSessions(nextHost);
+    setSessionTarget({ sessionId, resume: false });
   }
 
   async function openWorkspaceFile(path: string) {
