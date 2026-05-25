@@ -22,6 +22,7 @@ export * from './store/backgroundTaskStore';
 export * from './store/diagnosticStore';
 export * from './store/pageDebugStore';
 export * from './store/runtimeLogStore';
+export * from './context-schema-editor';
 
 export * from './panels';
 export * from './persistence';

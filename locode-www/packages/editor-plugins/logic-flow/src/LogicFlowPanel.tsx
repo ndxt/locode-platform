@@ -18,13 +18,14 @@ import {
   Check,
   Globe,
 } from 'lucide-react';
-import { ContextTypePicker, type PaletteAssetGroup } from '@shenbi/editor-ui';
 import {
+  ContextTypePicker,
   ContextSchemaEditor,
   ContextSchemaFieldListEditor,
   createContextSchemaForKind,
   type ContextSchemaField,
-} from '@shenbi/editor-ui/context-schema-editor';
+  type PaletteAssetGroup,
+} from '@shenbi/editor-ui';
 import type {
   PageSchema,
   Action,

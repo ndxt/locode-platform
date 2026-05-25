@@ -11,7 +11,7 @@
     "lint:fix": "eslint . --fix --cache",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "prepare": "husky install",
+    "prepare": "cd .. && husky locode-www/.husky",
     "build": "pnpm -r run build",
     "type-check": "pnpm -r run type-check && pnpm lint:plugin-context-boundaries",
     "lint:plugin-context-boundaries": "node scripts/check-plugin-context-boundaries.mjs",

@@ -13,7 +13,6 @@
   },
   "dependencies": {
     "@shenbi/editor-plugin-api": "workspace:*",
-    "@shenbi/editor-ui": "workspace:*",
     "@shenbi/expression-input": "workspace:*",
     "@shenbi/schema": "workspace:*",
     "@shenbi/i18n": "workspace:*",
