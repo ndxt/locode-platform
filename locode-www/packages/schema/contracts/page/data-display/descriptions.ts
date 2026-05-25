@@ -47,7 +47,8 @@ export const descriptionsContract: ComponentContract = {
     dataSource: {
       type: 'any',
       allowExpression: true,
-      description: '详情数据源对象，例如 {{ state.detail }}',
+      description:
+        '详情数据源对象，例如 {{ state.detail }}；子级 Descriptions.Item.props.name 会从这里取值。',
       setter: 'expression',
       setterGroup: 'basic',
     },

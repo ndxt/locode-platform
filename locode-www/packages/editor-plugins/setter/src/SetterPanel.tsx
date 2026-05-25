@@ -1180,7 +1180,6 @@ function PropsSetter({
           const rebasedChildren = rebaseDescriptionsAutoBindings(
             selectedNode.children,
             selectedNode.props?.dataSource,
-            parsed,
           );
           if (rebasedChildren && !isSameValue(rebasedChildren, selectedNode.children)) {
             patchChildren?.(rebasedChildren);
@@ -4953,20 +4952,19 @@ function getDescriptionsDataSourcePath(dataSource: unknown): string | undefined 
   return undefined;
 }
 
-function isIdentifierPath(value: string): boolean {
-  return /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(value);
-}
-
-function buildDescriptionsFieldExpression(dataSource: unknown, field: string): string {
-  const sourcePath = getDescriptionsDataSourcePath(dataSource) ?? 'state.detail';
-  const fieldName = field.trim();
-  if (!fieldName) {
-    return '';
+function formatDescriptionsItemName(value: unknown): string | undefined {
+  if (typeof value === 'string' || typeof value === 'number') {
+    const text = String(value).trim();
+    return text || undefined;
   }
-  const accessPath = isIdentifierPath(fieldName)
-    ? `.${fieldName}`
-    : `[${JSON.stringify(fieldName)}]`;
-  return `{{ ${sourcePath}${accessPath} }}`;
+  if (Array.isArray(value)) {
+    const segments = value
+      .filter((segment) => typeof segment === 'string' || typeof segment === 'number')
+      .map((segment) => String(segment).trim())
+      .filter(Boolean);
+    return segments.length > 0 ? segments.join('.') : undefined;
+  }
+  return undefined;
 }
 
 function extractDescriptionsFieldFromChildren(
@@ -5012,12 +5010,14 @@ function createDescriptionsItemId(parentId: string | undefined, rows: CompactObj
 
 function toDescriptionsItemRow(node: SchemaNode, dataSource: unknown): CompactObjectListRow {
   const props = isRecord(node.props) ? node.props : {};
+  const fieldFromName = formatDescriptionsItemName(props.name);
+  const fieldFromChildren = extractDescriptionsFieldFromChildren(node.children, dataSource);
   return {
     [DESCRIPTIONS_ITEM_ROW_ID_KEY]: node.id,
     label: props.label ?? '',
-    field: extractDescriptionsFieldFromChildren(node.children, dataSource) ?? '',
+    field: fieldFromName ?? fieldFromChildren ?? '',
     span: props.span ?? 1,
-    children: node.children ?? '',
+    children: fieldFromChildren && !fieldFromName ? '' : (node.children ?? ''),
     labelStyle: props.labelStyle,
     contentStyle: props.contentStyle,
   };
@@ -5044,18 +5044,16 @@ function toDescriptionsItemNode(
   if (row.span !== undefined && row.span !== '') {
     props.span = row.span;
   }
+  const field = typeof row.field === 'string' ? row.field.trim() : String(row.field ?? '').trim();
+  if (field) {
+    props.name = field;
+  }
   if (!isEmptyConfigurationValue(row.labelStyle)) {
     props.labelStyle = row.labelStyle;
   }
   if (!isEmptyConfigurationValue(row.contentStyle)) {
     props.contentStyle = row.contentStyle;
   }
-
-  const field = typeof row.field === 'string' ? row.field.trim() : String(row.field ?? '').trim();
-  const children =
-    row.children !== undefined && row.children !== ''
-      ? row.children
-      : buildDescriptionsFieldExpression(dataSource, field);
 
   const itemNode: SchemaNode = {
     id,
@@ -5064,7 +5062,9 @@ function toDescriptionsItemNode(
   if (Object.keys(props).length > 0) {
     itemNode.props = props as NonNullable<SchemaNode['props']>;
   }
-  itemNode.children = children as NonNullable<SchemaNode['children']>;
+  if (row.children !== undefined && row.children !== '') {
+    itemNode.children = row.children as NonNullable<SchemaNode['children']>;
+  }
   return itemNode;
 }
 
@@ -5084,7 +5084,6 @@ function toDescriptionsChildren(
 function rebaseDescriptionsAutoBindings(
   sourceChildren: unknown,
   previousDataSource: unknown,
-  nextDataSource: unknown,
 ): SchemaNode[] | undefined {
   if (!Array.isArray(sourceChildren)) {
     return undefined;
@@ -5098,14 +5097,16 @@ function rebaseDescriptionsAutoBindings(
     if (!field) {
       return child;
     }
-    const nextExpression = buildDescriptionsFieldExpression(nextDataSource, field);
-    if (!nextExpression || nextExpression === child.children) {
-      return child;
-    }
     changed = true;
+    const nextProps = {
+      ...(isRecord(child.props) ? child.props : {}),
+      name: field,
+    };
+    const restChild = { ...child };
+    delete restChild.children;
     return {
-      ...child,
-      children: nextExpression,
+      ...restChild,
+      props: nextProps,
     };
   });
   return changed ? nextChildren : undefined;
@@ -5823,22 +5824,11 @@ function DescriptionsItemsField({
     },
     {
       key: 'field',
-      label: t('descriptions.field'),
+      label: t('descriptions.name'),
       prop: {
         type: 'string',
         default: '',
         description: t('descriptionItemDescriptions.field'),
-      },
-    },
-    {
-      key: 'children',
-      label: t('descriptions.content'),
-      prop: {
-        type: 'any',
-        default: '',
-        allowExpression: true,
-        setter: 'expression',
-        description: t('descriptionItemDescriptions.content'),
       },
     },
     {
@@ -5881,7 +5871,6 @@ function DescriptionsItemsField({
         return {
           ...row,
           field: fieldValue,
-          children: buildDescriptionsFieldExpression(dataSource, fieldValue),
         };
       },
     },
@@ -5899,7 +5888,6 @@ function DescriptionsItemsField({
         label: t('descriptions.itemWithIndex', { index: nextIndex }),
         field: nextField,
         span: 1,
-        children: buildDescriptionsFieldExpression(dataSource, nextField),
       }}
       readOnly={readOnly}
       unwrapWrapper={unwrapWrapper}

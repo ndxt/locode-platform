@@ -15,14 +15,10 @@
         { "type": "setState", "key": "loading", "value": true },
         {
           "type": "callGateway",
-        "gatewayFileId": "4d8c2e5f",
+          "gatewayFileId": "4d8c2e5f",
           "params": "{{ { id: params.id } }}",
-          "onSuccess": [
-            { "type": "setState", "key": "detail", "value": "{{ response }}" }
-          ],
-          "onFinally": [
-            { "type": "setState", "key": "loading", "value": false }
-          ]
+          "onSuccess": [{ "type": "setState", "key": "detail", "value": "{{ response }}" }],
+          "onFinally": [{ "type": "setState", "key": "loading", "value": false }]
         }
       ]
     }
@@ -31,9 +27,7 @@
     {
       "watch": "params.id",
       "immediate": true,
-      "handler": [
-        { "type": "callMethod", "name": "fetchDetail" }
-      ]
+      "handler": [{ "type": "callMethod", "name": "fetchDetail" }]
     }
   ],
   "body": {
@@ -48,19 +42,17 @@
           {
             "id": "detail",
             "component": "Descriptions",
-            "props": { "bordered": true, "column": 2 },
+            "props": { "bordered": true, "column": 2, "dataSource": "{{ state.detail }}" },
             "children": [
               {
                 "id": "employee-name",
                 "component": "Descriptions.Item",
-                "props": { "label": "员工姓名" },
-                "children": "{{ state.detail.employeeName }}"
+                "props": { "label": "员工姓名", "name": "employeeName" }
               },
               {
                 "id": "approval-status",
                 "component": "Descriptions.Item",
-                "props": { "label": "审批状态" },
-                "children": "{{ state.detail.approvalStatus }}"
+                "props": { "label": "审批状态", "name": "approvalStatus" }
               }
             ]
           }

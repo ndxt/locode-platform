@@ -630,6 +630,7 @@
     "itemWithIndex": "项 {{index}}",
     "label": "标题",
     "field": "字段",
+    "name": "name",
     "content": "内容/绑定值",
     "span": "跨度",
     "labelStyle": "标题样式",
@@ -637,7 +638,7 @@
   },
   "descriptionItemDescriptions": {
     "label": "描述项标题。",
-    "field": "绑定数据源字段，编辑后写入内容/绑定值表达式。",
+    "field": "绑定父级数据源字段，编辑后写入 Descriptions.Item.props.name。",
     "content": "描述项内容，支持表达式或普通文本。",
     "span": "描述项占用的列数。",
     "labelStyle": "当前描述项标题单元格样式 JSON。",

@@ -1013,6 +1013,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
       component: 'Descriptions.Item',
       props: {
         label: '员工姓名',
+        name: 'employeeName',
       },
       children: '{{ state.detail.employeeName }}',
     };
@@ -1028,6 +1029,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     expect(screen.getByText('内容/绑定值')).toBeInTheDocument();
     expect(screen.getByText('表达式')).toBeInTheDocument();
+    expect(screen.getByLabelText('name')).toHaveValue('employeeName');
 
     editExpressionField('children', '{{ state.detail.department }}');
     expect(onPatchChildren).toHaveBeenCalledWith('{{ state.detail.department }}');
@@ -1067,8 +1069,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
         {
           id: 'desc-item-1',
           component: 'Descriptions.Item',
-          props: { label: '员工姓名', span: 1 },
-          children: '{{ state.detail.employeeName }}',
+          props: { label: '员工姓名', name: 'employeeName', span: 1 },
         },
       ],
     };
@@ -1085,16 +1086,16 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(screen.getByTestId('setter-group-basic')).toBeInTheDocument();
     expect(screen.getByTestId('setter-group-items')).toBeInTheDocument();
     expect(screen.getByTestId('setter-group-visual')).toBeInTheDocument();
-    expect(screen.getByLabelText('dataSource')).toHaveTextContent('{{ state.detail }}');
+    expect(screen.getByLabelText('dataSource')).toHaveTextContent('state.detail');
 
     expandSetterGroup('项目设置');
 
     expect(screen.getByLabelText('项1 标题')).toHaveValue('员工姓名');
-    expect(screen.getByLabelText('项1 字段')).toHaveValue('employeeName');
-    expect(screen.getByLabelText('项1 内容/绑定值')).toHaveValue('{{ state.detail.employeeName }}');
+    expect(screen.getByLabelText('项1 name')).toHaveValue('employeeName');
+    expect(screen.queryByLabelText('项1 内容/绑定值')).toBeNull();
   });
 
-  it('Descriptions 父级修改字段时写回 Descriptions.Item children', () => {
+  it('Descriptions 父级修改字段时写回 Descriptions.Item name', () => {
     const onPatchChildren = vi.fn();
     const selectedNode: SchemaNode = {
       id: 'desc-2',
@@ -1106,8 +1107,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
         {
           id: 'desc-item-2',
           component: 'Descriptions.Item',
-          props: { label: '员工姓名', span: 1 },
-          children: '{{ state.detail.employeeName }}',
+          props: { label: '员工姓名', name: 'employeeName', span: 1 },
         },
       ],
     };
@@ -1123,7 +1123,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     expandSetterGroup('项目设置');
 
-    const fieldInput = screen.getByLabelText('项1 字段');
+    const fieldInput = screen.getByLabelText('项1 name');
     fireEvent.change(fieldInput, { target: { value: 'department' } });
     fireEvent.blur(fieldInput);
 
@@ -1131,12 +1131,12 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(nextChildren[0]).toMatchObject({
       id: 'desc-item-2',
       component: 'Descriptions.Item',
-      props: { label: '员工姓名', span: 1 },
-      children: '{{ state.detail.department }}',
+      props: { label: '员工姓名', name: 'department', span: 1 },
     });
+    expect(nextChildren[0]?.children).toBeUndefined();
   });
 
-  it('Descriptions 修改数据源时只重写自动绑定的子项', () => {
+  it('Descriptions 修改数据源时只迁移旧自动绑定的子项', () => {
     const onPatchProps = vi.fn();
     const onPatchChildren = vi.fn();
     const selectedNode: SchemaNode = {
@@ -1175,7 +1175,11 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     expect(onPatchProps).toHaveBeenLastCalledWith({ dataSource: '{{ state.employee }}' });
     const nextChildren = onPatchChildren.mock.calls.at(-1)?.[0] as SchemaNode[];
-    expect(nextChildren[0]?.children).toBe('{{ state.employee.employeeName }}');
+    expect(nextChildren[0]).toMatchObject({
+      component: 'Descriptions.Item',
+      props: { label: '员工姓名', name: 'employeeName' },
+    });
+    expect(nextChildren[0]?.children).toBeUndefined();
     expect(nextChildren[1]?.children).toBe('{{ formatStatus(state.detail.status) }}');
   });
 
@@ -1196,8 +1200,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
         {
           id: 'desc-item-4',
           component: 'Descriptions.Item',
-          props: { label: '员工姓名' },
-          children: '{{ state.detail.employeeName }}',
+          props: { label: '员工姓名', name: 'employeeName' },
         },
         unmanagedChild,
       ],

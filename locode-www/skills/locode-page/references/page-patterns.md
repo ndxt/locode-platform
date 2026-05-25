@@ -50,6 +50,7 @@ Required behavior:
 - Method `fetchDetail` calls the detail API.
 - A watcher on `params.id` or `lifecycle.onMount` loads detail.
 - Use `Descriptions`, read-only `Form`, or display components.
+- When using `Descriptions`, bind `props.dataSource` to the detail object and set each `Descriptions.Item.props.name` to a field path. Do not duplicate simple field expressions in item `children`.
 
 ## Anti-Patterns
 

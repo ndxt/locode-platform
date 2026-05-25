@@ -30,5 +30,24 @@ Source: `packages/schema/contracts/page`
 
 ## Binding Pattern
 
-- Detail pages should set `Descriptions.props.dataSource` to a detail object such as `{{ state.leaveDetail }}`.
-- Each `Descriptions.Item` should set `props.name` to a field path such as `applicant` or `department.name` instead of duplicating `{{ state.leaveDetail.applicant }}` in children.
+- 详情页应把 `Descriptions.props.dataSource` 绑定到详情对象，例如 `{{ state.leaveDetail }}`。
+- 每个 `Descriptions.Item` 用 `props.name` 写字段路径，例如 `applicant` 或 `department.name`。
+- 不要把 `{{ state.leaveDetail.applicant }}` 这类字段表达式重复写到 `Descriptions.Item.children`；`children` 只用于自定义展示内容。
+
+## Example
+
+```json
+{
+  "component": "Descriptions",
+  "props": {
+    "dataSource": "{{ state.leaveDetail }}",
+    "bordered": true
+  },
+  "children": [
+    {
+      "component": "Descriptions.Item",
+      "props": { "label": "申请人", "name": "applicant" }
+    }
+  ]
+}
+```
