@@ -212,6 +212,7 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
         userUnitDao.deleteUserUnitByUser(topUnit, userInfo.getUserCode());
         workGroupDao.deleteUserFromTenant(topUnit, userInfo.getUserCode());
         userRoleDao.deleteUserRoleByUserCode(topUnit, userInfo.getUserCode());
+        SecurityMetadata.evictUserPowerInfo(userInfo.getUserCode());
     }
 
 }

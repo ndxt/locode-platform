@@ -7,6 +7,7 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.certification.PasswordEncoder;
+import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
@@ -315,6 +316,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
         CodeRepositoryCache.evictCache("UnitInfo", topUnit);
         CodeRepositoryCache.evictCache("UserUnit", topUnit);
         CodeRepositoryCache.evictCache("RoleUser", topUnit);
+        SecurityMetadata.evictUserPowerInfo(userCode);
     }
 
 }

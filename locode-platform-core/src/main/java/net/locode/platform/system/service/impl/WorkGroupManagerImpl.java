@@ -2,6 +2,7 @@ package net.locode.platform.system.service.impl;
 
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.system.dao.WorkGroupDao;
 import net.locode.platform.system.po.WorkGroup;
 import net.locode.platform.system.service.WorkGroupManager;
@@ -26,21 +27,25 @@ public class WorkGroupManagerImpl implements WorkGroupManager {
     @Override
     public void createGroupMember(WorkGroup workGroup) {
         workGroupDao.saveNewObject(workGroup);
+        SecurityMetadata.evictUserPowerInfo(workGroup.getUserCode());
     }
 
     @Override
     public void updateGroupMember(WorkGroup workGroup) {
         workGroupDao.updateObject(workGroup);
+        SecurityMetadata.evictUserPowerInfo(workGroup.getUserCode());
     }
 
     @Override
     public void leaderHandOver(WorkGroup workGroup, String grantor, String replaceRole) {
         workGroupDao.leaderHandOver(workGroup, grantor, replaceRole);
+        SecurityMetadata.evictUserPowerInfo(grantor);
     }
 
     @Override
     public void deleteGroupMember(String groupId, String userCode) {
         workGroupDao.deleteMember(groupId, userCode);
+        SecurityMetadata.evictUserPowerInfo(userCode);
     }
 
     @Override
@@ -48,6 +53,5 @@ public class WorkGroupManagerImpl implements WorkGroupManager {
         return workGroupDao.listObjectsByProperties(
                 CollectionsOpt.createHashMap("groupId", groupId), pageDesc);
     }
-
-
+    
 }

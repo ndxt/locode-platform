@@ -84,7 +84,7 @@ public class RolePowerManagerImpl implements RolePowerManager {
     public void saveRolePower(RolePower rolePower) {
         rolePower.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         rolePowerDao.mergeObject(rolePower);
-        SecurityMetadata.evictCache("apiSecurity", rolePower.getOptApiId());
+        SecurityMetadata.evictRolePowerCache(rolePower.getOptApiId());
     }
 
     @Override
@@ -93,7 +93,7 @@ public class RolePowerManagerImpl implements RolePowerManager {
         pk.setRoleCode(roleCode);
         pk.setOptApiId(optApiId);
         rolePowerDao.deleteObject(pk);
-        SecurityMetadata.evictCache("apiSecurity", optApiId);
+        SecurityMetadata.evictRolePowerCache(optApiId);
     }
 
     @Override
@@ -121,7 +121,7 @@ public class RolePowerManagerImpl implements RolePowerManager {
         }
         userRoleDao.mergeObject(userRole);
         CodeRepositoryCache.evictCache("RoleUser", userRole.getTopUnit());
-        SecurityMetadata.evictCache("UserRole", userRole.getUserCode());
+        SecurityMetadata.evictUserPowerInfo(userRole.getUserCode());
     }
 
     @Override
@@ -134,7 +134,7 @@ public class RolePowerManagerImpl implements RolePowerManager {
         UserRole userRole = getUserRoleById(userCode, roleCode);
         userRoleDao.deleteUserRoleById(userCode, roleCode);
         CodeRepositoryCache.evictCache("RoleUser", userRole.getTopUnit());
-        SecurityMetadata.evictCache("UserRole", userCode);
+        SecurityMetadata.evictUserPowerInfo(userRole.getUserCode());
     }
 
     @Override

@@ -163,6 +163,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
         workGroup.setCreator(currentUser.getUserCode());
         workGroup.setCreateTime(DatetimeOpt.currentUtilDate());
         workGroupDao.saveNewObject(workGroup);
+        SecurityMetadata.evictUserPowerInfo(projectManager);
     }
     private void createDefaultModules(String applicationId, UserInfo currentUser) {
         Date currentTime = DatetimeOpt.currentUtilDate();

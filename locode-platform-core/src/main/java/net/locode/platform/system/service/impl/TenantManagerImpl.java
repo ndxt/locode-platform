@@ -8,6 +8,7 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.config.ApplicationProperties;
+import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.logbook.OperationLog;
@@ -225,6 +226,7 @@ public class TenantManagerImpl implements TenantManager {
         workGroup.setUserOrder(1);
         workGroup.setAuthDesc("创建租户时指定");
         workGroupDao.saveNewObject(workGroup);
+        SecurityMetadata.evictUserPowerInfo(tenantInfo.getOwnUser());
         UnitInfo unitInfo = saveUnitInfoByTenantInfo(tenantInfo);
         saveUserUnitByTenantAndUnit(tenantInfo.getOwnUser(), unitInfo);
         initTenantDictionary(tenantInfo.getTopUnit(), tenantInfo.getOwnUser());
@@ -238,6 +240,7 @@ public class TenantManagerImpl implements TenantManager {
             workGroup.setRoleCode(ConstValueRepo.GROUP_ROLE_TENANT_ADMIN);
         }
         workGroupDao.mergeObject(workGroup);
+        SecurityMetadata.evictUserPowerInfo(workGroup.getUserCode());
     }
 
     @Override
@@ -256,6 +259,7 @@ public class TenantManagerImpl implements TenantManager {
             return;// 不能删除所有者
         }
         workGroupDao.deleteMember(topUnit, userCode);
+        SecurityMetadata.evictUserPowerInfo(userCode);
     }
 
     @Override
@@ -273,6 +277,8 @@ public class TenantManagerImpl implements TenantManager {
             workGroup.setAuthDesc("租户转移时指定");
         }
         workGroupDao.leaderHandOver(workGroup, ownerUser, ConstValueRepo.GROUP_ROLE_TENANT_ADMIN);
+        SecurityMetadata.evictUserPowerInfo(ownerUser);
+        SecurityMetadata.evictUserPowerInfo(newOwnerUser);
         OperationLogCenter.log(
                 OperationLog.create().level(OperationLog.LEVEL_INFO)
                         .user(ownerUser)//.getString("userCode"))

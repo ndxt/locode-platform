@@ -30,35 +30,33 @@ public class SecurityMetadata {
         SecurityMetadata.cachedDataSupplier = cachedDataSupplier;
     }
 
-    private final static CachedMap<String, List<String>> apiSecurityMetadata
+    private final static CachedMap<String, List<String>> apiRolesRepo
             = new CachedMap<>( (apiId) -> SecurityMetadata.cachedDataSupplier.listRoleCodesByApiId(apiId),
             ICachedObject.DEFAULT_REFRESH_PERIOD);
 
-    private final static ConcurrentMap<String, CachedMap<String, UserPowerInfo>> userRolesRepo
+    private final static ConcurrentMap<String, CachedMap<String, UserPowerInfo>> userPowersRepo
             = new ConcurrentHashMap<>();
 
     public static CachedMap<String, UserPowerInfo> fetchUserPowerInfo(String userCode) {
-        return userRolesRepo.computeIfAbsent(userCode,
+        return userPowersRepo.computeIfAbsent(userCode,
             uc -> new CachedMap<>((topUnit) -> SecurityMetadata.fetchUserRoles(topUnit, uc),
                     ICachedObject.DEFAULT_REFRESH_PERIOD));
     }
 
-    public static void evictCache(String cacheName, String mapKey){
-        if(cacheName.equals("UserRole")) {
-            if(StringUtils.isNotBlank(mapKey)){
-                if(userRolesRepo.containsKey(mapKey)) {
-                    userRolesRepo.get(mapKey).evictCache();
-                }
-            }
-        } else if(cacheName.equals("apiSecurity")) {
-            if(StringUtils.isNotBlank(mapKey)){
-                apiSecurityMetadata.evictIdentifiedCache(mapKey);
-            }
+    public static void evictUserPowerInfo(String userCode) {
+        if(userPowersRepo.containsKey(userCode)) {
+            userPowersRepo.get(userCode).evictCache();
+        }
+    }
+
+    public static void evictRolePowerCache(String mapKey){
+        if(StringUtils.isNotBlank(mapKey)){
+            apiRolesRepo.evictIdentifiedCache(mapKey);
         }
     }
 
     public static List<String> getApiRoleList(String apiId){
-        return apiSecurityMetadata.getCachedValue(apiId);
+        return apiRolesRepo.getCachedValue(apiId);
     }
 
     public static UserPowerInfo getUserPowerInfo(String topUnit, String userCode){
@@ -104,7 +102,7 @@ public class SecurityMetadata {
     }
 
     public static void releaseUserRoles(String userCode){
-        userRolesRepo.remove(userCode);
+        userPowersRepo.remove(userCode);
     }
 
 
