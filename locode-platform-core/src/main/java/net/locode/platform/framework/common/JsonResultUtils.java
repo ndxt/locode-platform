@@ -384,8 +384,7 @@ public class JsonResultUtils {
             param.put(ResponseData.RES_DATA_FILED, objValue);
         }
         String text = JSON.toJSONString(param, simplePropertyPreFilter);
-
-        writeOriginalJson(text,response);
+        writeOriginalJson(text, response);
     }
 
 
@@ -396,7 +395,7 @@ public class JsonResultUtils {
      * @param objValue 返回数据对象
      * @param response HttpServletResponse
      */
-    public static void writeSingleDataXml(int code,String message, Object objValue, HttpServletResponse response) {
+    public static void writeSingleDataXml(int code, String message, Object objValue, HttpServletResponse response) {
 
         Map<String, Object> param = new HashMap<>();
         param.put(ResponseData.RES_CODE_FILED, code );
@@ -405,7 +404,6 @@ public class JsonResultUtils {
             param.put(ResponseData.RES_DATA_FILED, objValue);
         }
         String text = XMLObject.objectToXMLString("response", param);
-
         writeOriginalXml(text,response);
     }
 
@@ -417,8 +415,7 @@ public class JsonResultUtils {
      */
     public static void writeResponseDataAsJson(ResponseData resData, HttpServletResponse response,
                                                PropertyPreFilter propertyPreFilter) {
-        writeSingleDataJson(resData.getCode(),resData.getMessage(),
-                resData.getData(), response, propertyPreFilter);
+        writeOriginalJson(resData.toJSONString(propertyPreFilter), response);
     }
 
     /**
@@ -427,8 +424,7 @@ public class JsonResultUtils {
      * @param response HttpServletResponse
      */
     public static void writeResponseDataAsJson(ResponseData resData, HttpServletResponse response) {
-        writeSingleDataJson(resData.getCode(),resData.getMessage(),
-                resData.getData(), response, null);
+        writeOriginalJson(resData.toJSONString(), response);
     }
 
     /**
