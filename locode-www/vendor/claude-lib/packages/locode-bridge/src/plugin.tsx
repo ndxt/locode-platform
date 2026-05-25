@@ -42,7 +42,7 @@ export function createLocodeAgentPlugin(
           id: 'locode-ai-agents',
           label: 'AI Agents',
           order: 10,
-          defaultOpen: false,
+          defaultOpen: true,
           defaultWidth: 420,
           titleBarButton: {
             icon: Bot,

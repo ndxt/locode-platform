@@ -273,7 +273,7 @@ function resolveInitialTheme(
         ? 'locode-cache'
         : 'local-storage',
   });
-  return isThemeMode(storedPreferences?.theme) ? storedPreferences.theme : 'dark';
+  return isThemeMode(storedPreferences?.theme) ? storedPreferences.theme : 'light';
 }
 
 const EMPTY_WORKSPACE_SHORTCUTS = [
@@ -614,7 +614,7 @@ export function AppShell({
   // Panel Visibility State
   const [showSidebar, setShowSidebar] = React.useState(true);
   const [showInspector, setShowInspector] = React.useState(true);
-  const [showConsole, setShowConsole] = React.useState(true);
+  const [showConsole, setShowConsole] = React.useState(false);
   const [showAssistantPanel, setShowAssistantPanel] = React.useState(false);
   const [showCommandPalette, setShowCommandPalette] = React.useState(false);
   const [showComponentQuickInsert, setShowComponentQuickInsert] = React.useState(false);
@@ -659,7 +659,7 @@ export function AppShell({
     sidebar: true,
     fileContextPanel: true,
     inspector: true,
-    console: true,
+    console: false,
     assistantPanel: false,
   });
 
@@ -1802,7 +1802,7 @@ export function AppShell({
         setLoadedLayoutState(nextState);
         setShowSidebar(nextState.showSidebar ?? true);
         setShowInspector(nextState.showInspector ?? true);
-        setShowConsole(nextState.showConsole ?? true);
+        setShowConsole(nextState.showConsole ?? false);
         if (nextState.activePrimaryPanelId !== undefined) {
           setActivePrimaryPanelId(nextState.activePrimaryPanelId);
         }
@@ -1837,7 +1837,7 @@ export function AppShell({
           setPanelSidecarSizes(nextState.panelSidecarSizes);
         }
 
-        setTheme(isThemeMode(storedPreferences?.theme) ? storedPreferences.theme : 'dark');
+        setTheme(isThemeMode(storedPreferences?.theme) ? storedPreferences.theme : 'light');
 
         const nextLocale = storedPreferences?.locale ?? DEFAULT_LOCALE;
         if (nextLocale !== currentLocaleRef.current) {

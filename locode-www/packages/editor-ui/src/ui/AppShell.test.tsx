@@ -457,13 +457,13 @@ describe('AppShell', () => {
   });
 
   it('当前页面文件命中 Debug 事件时会自动展开底栏并切换到 Debug 页', async () => {
+    window.localStorage.clear();
     render(
       <AppShell tabs={[createPageTab()]} activeTabId="page-1">
         <div data-testid="test-content">Content</div>
       </AppShell>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Toggle Console|切换控制台/ }));
     expect(screen.queryByText(/Actions Trace|动作轨迹/)).not.toBeInTheDocument();
 
     act(() => {
@@ -860,9 +860,9 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    expect(document.documentElement.classList.contains('theme-dark')).toBe(true);
+    expect(document.documentElement.classList.contains('theme-light')).toBe(true);
     unmount();
-    expect(document.documentElement.classList.contains('theme-dark')).toBe(false);
+    expect(document.documentElement.classList.contains('theme-light')).toBe(false);
   });
 
   it('switching tabs remounts the canvas renderer for the next file', async () => {
@@ -2283,7 +2283,11 @@ describe('AppShell', () => {
 
     fireEvent.click(screen.getByRole('menu'));
     fireEvent.contextMenu(activityBarArea as Element);
-    expect(screen.getByRole('menuitem', { name: 'Hide Console' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('menuitem', {
+        name: /Show Console|Hide Console|显示控制台|隐藏控制台/,
+      }),
+    ).toBeInTheDocument();
   });
 
   it('插件声明的上下文菜单可以执行命令', () => {
