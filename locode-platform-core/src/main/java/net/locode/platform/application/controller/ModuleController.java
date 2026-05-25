@@ -218,7 +218,7 @@ public class ModuleController extends BaseController {
      * 10. 获取子功能（层级获取、树状结构）
      */
     @Operation(summary = "获取指定目录下的子模块列表", description = "获取指定目录下的子模块列表")
-    @GetMapping("/list/{parentModuleId}")
+    @GetMapping("/subModules/{parentModuleId}")
     @WrapUpResponseBody
     public List<ModuleInfo> listSubModules(
             @Parameter(description = "父目录ID", required = true) @PathVariable String parentModuleId, String onlyMenu,
