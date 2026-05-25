@@ -33,6 +33,7 @@
   "body": {
     "id": "root",
     "component": "Container",
+    "props": { "style": { "padding": 8 } },
     "children": [
       {
         "id": "detail-spin",

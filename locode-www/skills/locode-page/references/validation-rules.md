@@ -20,6 +20,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Page must include `body`.
 - `methods.*.body` must be an array.
 - `dialogs`, when present, must be an array.
+- Every component node must include `id`, including nested nodes in `Table.columns[].render` and `Table.columns[].editRender`.
 - `callGateway` actions must include a string `gatewayFileId`.
 - `Model` components must include string `props.fileId`.
 - List pages should have `query`, a table data state, and dialogs for nested form/detail pages.

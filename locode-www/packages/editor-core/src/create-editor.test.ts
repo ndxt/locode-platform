@@ -234,6 +234,24 @@ describe('createEditor', () => {
     ).rejects.toThrow('schema.id must be a string');
   });
 
+  it('schema.replace 会统一补齐缺失的组件节点 id', async () => {
+    const editor = createEditor();
+    await editor.commands.execute('schema.replace', {
+      schema: {
+        id: 'missing-node-id-page',
+        name: 'missing-node-id-page',
+        body: {
+          component: 'Container',
+          children: [{ component: 'Button', children: '查询' }],
+        },
+      },
+    });
+
+    const body = editor.state.getSchema().body as { id: string; children: Array<{ id: string }> };
+    expect(body.id).toBe('__auto_body');
+    expect(body.children[0]?.id).toBe('__auto_body_children_0');
+  });
+
   it('file.openSchema updates state and records only one history snapshot', async () => {
     const editor = createEditor({
       initialSchema: createSchema('initial'),

@@ -17,6 +17,8 @@ A page document is a JSON object. Common fields:
 - `dialogs`: Modal/Drawer definitions for nested page composition.
 
 Component nodes use `component` for the registered component name. Do not use `_component`.
+Every component node must include a stable page-local `id`, including nodes nested under
+`Table.columns[].render`, `Table.columns[].editRender`, `dialogs`, `slots`, and prop-node content.
 
 ## Action Basics
 
@@ -30,8 +32,9 @@ Component nodes use `component` for the registered component name. Do not use `_
 
 ## Component Basics
 
-- `body` should start with a layout component such as `Container`, `Space`, `Row`, or `Col`.
-- A blank page can use `{ "component": "Container", "children": [] }` or an array containing that node.
+- `body` should start with a layout component such as `Container`, `Flex`, `Space`, `Row`, or `Col`.
+- The root layout node should include `props.style.padding: 8` by default so generated pages do not touch the canvas edges.
+- A blank page can use `{ "component": "Container", "props": { "style": { "padding": 8 } }, "children": [] }` or an array containing that node.
 - Use `Form` and `Form.Item` for editable forms.
 - Use `Table` for list pages and keep row actions in method calls.
 - Use `Descriptions` for detail pages; bind `Descriptions.props.dataSource` to the detail object and set each `Descriptions.Item.props.name` to the field path.

@@ -36,6 +36,13 @@ Source: `packages/schema/contracts/page`
 - `getPopupContainer`: function - 设置表格内浮层渲染父节点
 - `editable`: object; expression - 扩展字段：editingKey 等
 
+## Hard Rules
+
+- `pagination.showTotal` is a function-valued AntD option. Never set it to `true` or `false`; doing so causes `TypeError: showTotal is not a function` at runtime.
+- If total text is not required, omit `pagination.showTotal`.
+- If total text is required, define `pagination.showTotal` as a `JSFunction` object.
+- Component nodes inside `columns[].render` and `columns[].editRender` must include stable `id` values so they can be selected in the editor canvas.
+
 ## Events
 
 - `onChange` Params: pagination:any, filters:any, sorter:any, extra:any.

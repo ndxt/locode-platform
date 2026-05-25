@@ -34,6 +34,221 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+function sanitizeAutoIdSegment(value: string): string {
+  return value
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
+function createAutoNodeId(path: string): string {
+  const normalized = sanitizeAutoIdSegment(path);
+  return `__auto_${normalized || 'root'}`;
+}
+
+function collectExistingNodeIds(value: unknown, ids: Set<string>): void {
+  if (isSchemaNode(value) && typeof value.id === 'string' && value.id.trim().length > 0) {
+    ids.add(value.id.trim());
+  }
+
+  if (Array.isArray(value)) {
+    value.forEach((item) => collectExistingNodeIds(item, ids));
+    return;
+  }
+
+  if (isRecord(value)) {
+    Object.values(value).forEach((item) => collectExistingNodeIds(item, ids));
+  }
+}
+
+function schemaNeedsNodeIdNormalization(value: unknown, usedIds = new Set<string>()): boolean {
+  let needsNormalization = false;
+
+  if (isSchemaNode(value)) {
+    const rawId = typeof value.id === 'string' ? value.id : '';
+    const trimmedId = rawId.trim();
+    if (!trimmedId || trimmedId !== rawId || usedIds.has(trimmedId)) {
+      needsNormalization = true;
+    } else {
+      usedIds.add(trimmedId);
+    }
+  }
+
+  if (Array.isArray(value)) {
+    return (
+      value.some((item) => schemaNeedsNodeIdNormalization(item, usedIds)) || needsNormalization
+    );
+  }
+
+  if (isRecord(value)) {
+    return (
+      Object.values(value).some((item) => schemaNeedsNodeIdNormalization(item, usedIds)) ||
+      needsNormalization
+    );
+  }
+
+  return needsNormalization;
+}
+
+function resolveUniqueAutoNodeId(
+  path: string,
+  usedIds: Set<string>,
+  reservedIds: Set<string>,
+): string {
+  const baseId = createAutoNodeId(path);
+  if (!usedIds.has(baseId) && !reservedIds.has(baseId)) {
+    usedIds.add(baseId);
+    return baseId;
+  }
+
+  let index = 2;
+  let nextId = `${baseId}_${index}`;
+  while (usedIds.has(nextId) || reservedIds.has(nextId)) {
+    index += 1;
+    nextId = `${baseId}_${index}`;
+  }
+  usedIds.add(nextId);
+  return nextId;
+}
+
+function normalizeSchemaNodeId(
+  node: SchemaNode,
+  path: string,
+  usedIds: Set<string>,
+  reservedIds: Set<string>,
+): string {
+  const rawId = typeof node.id === 'string' ? node.id.trim() : '';
+  if (rawId && !usedIds.has(rawId)) {
+    node.id = rawId;
+    usedIds.add(rawId);
+    return rawId;
+  }
+
+  node.id = resolveUniqueAutoNodeId(path, usedIds, reservedIds);
+  return node.id;
+}
+
+function normalizeNodeArrayIds(
+  nodes: unknown,
+  path: string,
+  usedIds: Set<string>,
+  reservedIds: Set<string>,
+): void {
+  if (!Array.isArray(nodes)) {
+    return;
+  }
+
+  nodes.forEach((item, index) => {
+    if (isSchemaNode(item)) {
+      normalizeSchemaNodeIds(item, `${path}.${index}`, usedIds, reservedIds);
+    }
+  });
+}
+
+function normalizePropSchemaNodeIds(
+  value: unknown,
+  path: string,
+  usedIds: Set<string>,
+  reservedIds: Set<string>,
+): void {
+  if (isSchemaNode(value)) {
+    normalizeSchemaNodeIds(value, path, usedIds, reservedIds);
+    return;
+  }
+
+  if (Array.isArray(value)) {
+    value.forEach((item, index) =>
+      normalizePropSchemaNodeIds(item, `${path}.${index}`, usedIds, reservedIds),
+    );
+    return;
+  }
+
+  if (!isRecord(value)) {
+    return;
+  }
+
+  for (const [key, child] of Object.entries(value)) {
+    normalizePropSchemaNodeIds(child, `${path}.${key}`, usedIds, reservedIds);
+  }
+}
+
+function normalizeColumnRenderIds(
+  columns: unknown,
+  path: string,
+  usedIds: Set<string>,
+  reservedIds: Set<string>,
+): void {
+  const normalizedColumns = normalizeColumnsValue(columns);
+  if (!normalizedColumns) {
+    return;
+  }
+
+  normalizedColumns.forEach((column, index) => {
+    if (isSchemaNode(column.render)) {
+      normalizeSchemaNodeIds(column.render, `${path}.${index}.render`, usedIds, reservedIds);
+    }
+    if (isSchemaNode(column.editRender)) {
+      normalizeSchemaNodeIds(
+        column.editRender,
+        `${path}.${index}.editRender`,
+        usedIds,
+        reservedIds,
+      );
+    }
+  });
+}
+
+function normalizeSchemaNodeIds(
+  node: SchemaNode,
+  path: string,
+  usedIds: Set<string>,
+  reservedIds: Set<string>,
+): void {
+  const rawId = typeof node.id === 'string' ? node.id.trim() : '';
+  const hasUniqueExplicitId = Boolean(rawId && !usedIds.has(rawId));
+  normalizeSchemaNodeId(node, path, usedIds, reservedIds);
+  const childPathBase = hasUniqueExplicitId ? (node.id ?? path) : path;
+
+  normalizeNodeArrayIds(node.children, `${childPathBase}.children`, usedIds, reservedIds);
+
+  if (isRecord(node.slots)) {
+    for (const [slotName, slotValue] of Object.entries(node.slots)) {
+      normalizePropSchemaNodeIds(
+        slotValue,
+        `${childPathBase}.slots.${slotName}`,
+        usedIds,
+        reservedIds,
+      );
+    }
+  }
+
+  if (isRecord(node.props)) {
+    for (const [propName, propValue] of Object.entries(node.props)) {
+      if (propName === 'columns') {
+        continue;
+      }
+      normalizePropSchemaNodeIds(
+        propValue,
+        `${childPathBase}.props.${propName}`,
+        usedIds,
+        reservedIds,
+      );
+    }
+    normalizeColumnRenderIds(node.props.columns, `${childPathBase}.columns`, usedIds, reservedIds);
+  }
+
+  normalizeColumnRenderIds(node.columns, `${childPathBase}.columns`, usedIds, reservedIds);
+
+  if (isSchemaNode(node.errorBoundary?.fallback)) {
+    normalizeSchemaNodeIds(
+      node.errorBoundary.fallback,
+      `${childPathBase}.errorBoundary.fallback`,
+      usedIds,
+      reservedIds,
+    );
+  }
+}
+
 function isColumnLike(value: unknown): value is Record<string, unknown> {
   if (!isRecord(value)) {
     return false;
@@ -52,57 +267,14 @@ function normalizeColumnsValue(value: unknown) {
   return isColumnLike(value) ? [value] : undefined;
 }
 
-function extractColumnsFromChildren(children: unknown) {
-  if (isRecord(children) && typeof children.component !== 'string') {
-    const columns: Record<string, unknown>[] = [];
-    const wrappedColumns = normalizeColumnsValue(children.columns);
-    if (wrappedColumns) {
-      columns.push(...wrappedColumns);
-    }
+function getNodeColumnEntries(node: SchemaNode, nodePath: string) {
+  const entries: Array<{ column: Record<string, unknown>; path: string }> = [];
 
-    const directColumnCandidate = Object.fromEntries(
-      Object.entries(children).filter(([key]) => key !== 'columns'),
-    );
-    if (isColumnLike(directColumnCandidate)) {
-      columns.push(directColumnCandidate);
-    }
-
-    return columns.length > 0 ? columns : undefined;
-  }
-
-  if (!Array.isArray(children)) {
-    return undefined;
-  }
-
-  const columns = children.flatMap((child) => {
-    if (!isRecord(child) || typeof child.component === 'string') {
-      return [];
-    }
-
-    const columns: Record<string, unknown>[] = [];
-    const wrappedColumns = normalizeColumnsValue(child.columns);
-    if (wrappedColumns) {
-      columns.push(...wrappedColumns);
-    }
-
-    const directColumnCandidate = Object.fromEntries(
-      Object.entries(child).filter(([key]) => key !== 'columns'),
-    );
-    if (isColumnLike(directColumnCandidate)) {
-      columns.push(directColumnCandidate);
-    }
-
-    return columns;
-  });
-
-  return columns.length > 0 ? columns : undefined;
-}
-
-function getNodeColumns(node: SchemaNode) {
   const directColumns = normalizeColumnsValue(node.columns);
-  if (Array.isArray(directColumns) && directColumns.length > 0) {
-    const childColumns = extractColumnsFromChildren(node.children);
-    return childColumns ? [...directColumns, ...childColumns] : directColumns;
+  if (directColumns) {
+    directColumns.forEach((column, index) => {
+      entries.push({ column, path: `${nodePath}.columns.${index}` });
+    });
   }
 
   const propColumns =
@@ -110,13 +282,65 @@ function getNodeColumns(node: SchemaNode) {
       ? (node.props as Record<string, unknown>).columns
       : undefined;
   const normalizedPropColumns = normalizeColumnsValue(propColumns);
-  const childColumns = extractColumnsFromChildren(node.children);
-
-  if (Array.isArray(normalizedPropColumns) && normalizedPropColumns.length > 0) {
-    return childColumns ? [...normalizedPropColumns, ...childColumns] : normalizedPropColumns;
+  if (normalizedPropColumns) {
+    normalizedPropColumns.forEach((column, index) => {
+      entries.push({ column, path: `${nodePath}.props.columns.${index}` });
+    });
   }
 
-  return childColumns;
+  collectChildColumnEntries(node.children, `${nodePath}.children`, entries);
+
+  return entries;
+}
+
+function collectChildColumnEntries(
+  children: unknown,
+  path: string,
+  entries: Array<{ column: Record<string, unknown>; path: string }>,
+): void {
+  if (isRecord(children) && typeof children.component !== 'string') {
+    const wrappedColumns = normalizeColumnsValue(children.columns);
+    if (wrappedColumns) {
+      wrappedColumns.forEach((column, index) => {
+        entries.push({
+          column,
+          path: Array.isArray(children.columns) ? `${path}.columns.${index}` : `${path}.columns`,
+        });
+      });
+    }
+
+    if (isColumnLike(children)) {
+      entries.push({ column: children, path });
+    }
+    return;
+  }
+
+  if (!Array.isArray(children)) {
+    return;
+  }
+
+  children.forEach((child, childIndex) => {
+    if (!isRecord(child) || typeof child.component === 'string') {
+      return;
+    }
+
+    const childPath = `${path}.${childIndex}`;
+    const wrappedColumns = normalizeColumnsValue(child.columns);
+    if (wrappedColumns) {
+      wrappedColumns.forEach((column, columnIndex) => {
+        entries.push({
+          column,
+          path: Array.isArray(child.columns)
+            ? `${childPath}.columns.${columnIndex}`
+            : `${childPath}.columns`,
+        });
+      });
+    }
+
+    if (isColumnLike(child)) {
+      entries.push({ column: child, path: childPath });
+    }
+  });
 }
 
 function getNodeLabel(node: SchemaNode): string {
@@ -126,6 +350,37 @@ function getNodeLabel(node: SchemaNode): string {
   return node.component;
 }
 
+export function normalizePageSchemaNodeIds(schema: PageSchema): PageSchema {
+  if (!schemaNeedsNodeIdNormalization(schema)) {
+    return schema;
+  }
+
+  const nextSchema = deepCloneSchema(schema);
+  const usedIds = new Set<string>();
+  const reservedIds = new Set<string>();
+  collectExistingNodeIds(schema, reservedIds);
+
+  if (Array.isArray(nextSchema.body)) {
+    nextSchema.body.forEach((node, index) => {
+      if (isSchemaNode(node)) {
+        normalizeSchemaNodeIds(node, `body.${index}`, usedIds, reservedIds);
+      }
+    });
+  } else if (isSchemaNode(nextSchema.body)) {
+    normalizeSchemaNodeIds(nextSchema.body, 'body', usedIds, reservedIds);
+  }
+
+  if (Array.isArray(nextSchema.dialogs)) {
+    nextSchema.dialogs.forEach((node, index) => {
+      if (isSchemaNode(node)) {
+        normalizeSchemaNodeIds(node, `dialogs.${index}`, usedIds, reservedIds);
+      }
+    });
+  }
+
+  return nextSchema;
+}
+
 function buildTreeNode(node: SchemaNode, path: string): EditorTreeNode {
   const children = Array.isArray(node.children)
     ? node.children
@@ -133,10 +388,9 @@ function buildTreeNode(node: SchemaNode, path: string): EditorTreeNode {
         .map((child, index) => buildTreeNode(child, `${path}.children.${index}`))
     : [];
 
-  const columns = getNodeColumns(node);
-  if (Array.isArray(columns)) {
-    columns.forEach((col, index) => {
-      const colPath = `${path}.columns.${index}`;
+  const columnEntries = getNodeColumnEntries(node, path);
+  if (columnEntries.length > 0) {
+    columnEntries.forEach(({ column: col, path: colPath }, index) => {
       const colChildren: EditorTreeNode[] = [];
 
       if (isSchemaNode(col.render)) {
@@ -178,12 +432,11 @@ function findTreePathBySchemaId(
     return path;
   }
 
-  const columns = getNodeColumns(node);
-  if (Array.isArray(columns)) {
-    for (let index = 0; index < columns.length; index += 1) {
-      const col = columns[index];
+  const columnEntries = getNodeColumnEntries(node, path);
+  if (columnEntries.length > 0) {
+    for (let index = 0; index < columnEntries.length; index += 1) {
+      const { column: col, path: colPath } = columnEntries[index]!;
       if (!col) continue;
-      const colPath = `${path}.columns.${index}`;
       if (isSchemaNode(col.render)) {
         const matched = findTreePathBySchemaId(col.render, `${colPath}.render`, schemaNodeId);
         if (matched) return matched;
@@ -351,7 +604,7 @@ export function appendSchemaNode(
       const colTreeId = isRenderSlot
         ? parentTreeId.split('.').slice(0, -1).join('.')
         : parentTreeId;
-      const column = getValueByPath(nextSchema, colTreeId) as Record<string, any>;
+      const column = getValueByPath(nextSchema, colTreeId) as Record<string, unknown>;
 
       if (column && typeof column === 'object') {
         const slotName = isRenderSlot ? parentTreeId.split('.').pop()! : 'render';
@@ -429,7 +682,7 @@ export function insertSchemaNodeAt(
       const colTreeId = isRenderSlot
         ? parentTreeId.split('.').slice(0, -1).join('.')
         : parentTreeId;
-      const column = getValueByPath(nextSchema, colTreeId) as Record<string, any>;
+      const column = getValueByPath(nextSchema, colTreeId) as Record<string, unknown>;
 
       if (column && typeof column === 'object') {
         const slotName = isRenderSlot ? parentTreeId.split('.').pop()! : 'render';
@@ -494,7 +747,7 @@ export function removeSchemaNode(schema: PageSchema, treeId: string | undefined)
   if (lastToken === 'render' || lastToken === 'editRender') {
     const parentValue = getValueByPath(nextSchema, parentPath);
     if (parentValue && typeof parentValue === 'object') {
-      delete (parentValue as any)[lastToken];
+      delete (parentValue as Record<string, unknown>)[lastToken];
       return nextSchema;
     }
     return schema;
@@ -535,8 +788,10 @@ export function moveSchemaNode(
     const parentPath = tokens.slice(0, -1).join('.');
     const parentValue = getValueByPath(nextSchema, parentPath);
     if (parentValue && typeof parentValue === 'object') {
-      movedNode = (parentValue as any)[lastToken];
-      delete (parentValue as any)[lastToken];
+      const parentRecord = parentValue as Record<string, unknown>;
+      const candidate = parentRecord[lastToken];
+      movedNode = isSchemaNode(candidate) ? candidate : undefined;
+      delete parentRecord[lastToken];
     }
   } else {
     const sourceInfo = getParentArrayInfo(sourceTreeId);

@@ -2244,6 +2244,7 @@ export function AppShell({
         isCanvasInteractiveTarget(event.target) &&
         event.target.closest('[data-shenbi-node-id]')
       ) {
+        handleSurfacePointerSelection(event.target);
         // Swallow the earliest pointer interaction so inputs/selects/buttons do not
         // focus, open, or begin native interactions in design mode.
         event.preventDefault();

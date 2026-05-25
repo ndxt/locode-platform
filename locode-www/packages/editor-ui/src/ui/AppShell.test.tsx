@@ -1302,6 +1302,24 @@ describe('AppShell', () => {
     expect(onButtonClick).not.toHaveBeenCalled();
   });
 
+  it('交互控件 pointerdown 被拦截时仍会选中节点', () => {
+    const onCanvasSelectNode = vi.fn();
+    const onButtonClick = vi.fn();
+    render(
+      <AppShell onCanvasSelectNode={onCanvasSelectNode}>
+        <button type="button" data-shenbi-node-id="node-1" onClick={onButtonClick}>
+          Canvas Button
+        </button>
+      </AppShell>,
+    );
+
+    const button = screen.getByRole('button', { name: 'Canvas Button' });
+    fireEvent.pointerDown(button);
+
+    expect(onCanvasSelectNode).toHaveBeenCalledWith('node-1');
+    expect(onButtonClick).not.toHaveBeenCalled();
+  });
+
   it('点击画布空白会触发 onCanvasDeselectNode', () => {
     const onCanvasDeselectNode = vi.fn();
     render(
@@ -2244,7 +2262,9 @@ describe('AppShell', () => {
     expect(screen.getByRole('menu', { name: 'Canvas Context Menu' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Save File' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Undo' })).toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: /Open Command Palette|打开命令面板/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole('menuitem', { name: /Open Command Palette|打开命令面板/ }),
+    ).toBeInTheDocument();
   });
 
   it('宿主上下文菜单会按区域切换菜单项', () => {
@@ -2279,7 +2299,9 @@ describe('AppShell', () => {
     expect(inspectorArea).not.toBeNull();
     fireEvent.contextMenu(inspectorArea as Element);
     expect(screen.getByRole('menuitem', { name: 'Hide Inspector' })).toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: /Toggle Sidebar|切换侧边栏/ })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('menuitem', { name: /Toggle Sidebar|切换侧边栏/ }),
+    ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('menu'));
     fireEvent.contextMenu(activityBarArea as Element);
@@ -4507,4 +4529,3 @@ function TestCanvasRenderer({
 
   return <div data-testid="test-canvas-renderer">{fileId}</div>;
 }
-

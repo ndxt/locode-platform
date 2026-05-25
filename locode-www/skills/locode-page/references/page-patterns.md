@@ -17,6 +17,7 @@ Required behavior:
 - Edit row button calls `handleEditRow(record)`.
 - View row button calls `handleViewDetail(record)`.
 - Delete row button confirms, then calls the delete API.
+- Table components should set `props.bordered: true` by default.
 
 Dialog composition:
 

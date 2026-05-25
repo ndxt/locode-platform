@@ -24,6 +24,7 @@ import {
   appendSchemaNode,
   insertSchemaNodeAt,
   moveSchemaNode,
+  normalizePageSchemaNodeIds,
   patchSchemaNodeColumns,
   patchSchemaNodeChildren,
   patchSchemaNodeEventMeta,
@@ -100,13 +101,17 @@ function validateFileContent(fileType: FileType, content: unknown): asserts cont
   }
 }
 
+function normalizePageFileContent(fileType: FileType, content: FileContent): FileContent {
+  return fileType === 'page' ? normalizePageSchemaNodeIds(content as PageSchema) : content;
+}
+
 function extractSchemaFromArgs(args: unknown): PageSchema {
   if (!isRecord(args) || !('schema' in args)) {
     throw new Error('schema.replace expects args: { schema }');
   }
   const schema = args.schema;
   validatePageSchema(schema);
-  return schema;
+  return normalizePageSchemaNodeIds(schema);
 }
 
 function extractRestoreArgs(args: unknown): { schema: PageSchema; isDirty?: boolean } {
@@ -115,13 +120,14 @@ function extractRestoreArgs(args: unknown): { schema: PageSchema; isDirty?: bool
   }
   const schema = args.schema;
   validatePageSchema(schema);
+  const normalizedSchema = normalizePageSchemaNodeIds(schema);
   if (Object.prototype.hasOwnProperty.call(args, 'isDirty')) {
     if (typeof args.isDirty !== 'boolean') {
       throw new Error('schema.restore expects args: { schema, isDirty?: boolean }');
     }
-    return { schema, isDirty: args.isDirty };
+    return { schema: normalizedSchema, isDirty: args.isDirty };
   }
-  return { schema };
+  return { schema: normalizedSchema };
 }
 
 function extractEditorSnapshotArgs(args: unknown): EditorStateSnapshot {
@@ -135,6 +141,7 @@ function extractEditorSnapshotArgs(args: unknown): EditorStateSnapshot {
 
   const schema = snapshot.schema;
   validatePageSchema(schema);
+  const normalizedSchema = normalizePageSchemaNodeIds(schema);
 
   if (snapshot.selectedNodeId !== undefined && typeof snapshot.selectedNodeId !== 'string') {
     throw new Error('editor.restoreSnapshot expects snapshot.selectedNodeId to be a string');
@@ -149,7 +156,7 @@ function extractEditorSnapshotArgs(args: unknown): EditorStateSnapshot {
   }
 
   return {
-    schema,
+    schema: normalizedSchema,
     ...(typeof snapshot.selectedNodeId === 'string'
       ? { selectedNodeId: snapshot.selectedNodeId }
       : {}),
@@ -304,7 +311,7 @@ function extractWriteSchemaArgs(args: unknown): { fileId: string; schema: PageSc
   validatePageSchema(schema);
   return {
     fileId: args.fileId.trim(),
-    schema,
+    schema: normalizePageSchemaNodeIds(schema),
   };
 }
 
@@ -338,7 +345,7 @@ function extractTabSyncStateArgs(
 
   if (Object.prototype.hasOwnProperty.call(args, 'schema')) {
     validateFileContent(fileType, args.schema);
-    result.schema = args.schema;
+    result.schema = normalizePageFileContent(fileType, args.schema);
   }
   if (Object.prototype.hasOwnProperty.call(args, 'selectedNodeId')) {
     if (args.selectedNodeId !== undefined && typeof args.selectedNodeId !== 'string') {
@@ -883,7 +890,8 @@ function registerBuiltinCommands(
     recordHistory: false,
     async execute(_currentState, args) {
       const fileId = extractFileIdFromArgs(args);
-      return fileStorage.read(fileId);
+      const schema = await fileStorage.read(fileId);
+      return normalizePageSchemaNodeIds(schema);
     },
   });
 
@@ -1826,7 +1834,7 @@ function registerTabCommands(
 }
 
 export function createEditor(options: CreateEditorOptions = {}): EditorInstance {
-  const initialSchema = options.initialSchema ?? createEmptySchema();
+  const initialSchema = normalizePageSchemaNodeIds(options.initialSchema ?? createEmptySchema());
   const state = new EditorState(initialSchema);
   const sessions = new DocumentSessionManager();
   const history = new History<EditorStateSnapshot>(
