@@ -9,6 +9,7 @@ const appDir = path.resolve(currentDir, '..')
 const workspaceRoot = path.resolve(appDir, '../..')
 const locodeWwwRoot = path.resolve(workspaceRoot, '../..')
 const distDir = path.join(appDir, 'dist')
+const distSkillsDir = path.join(distDir, 'skills')
 
 function resolveEsbuild() {
   const searchRoots = [workspaceRoot, locodeWwwRoot]
@@ -73,4 +74,9 @@ const envSource = envCandidates.find((candidate) => fs.existsSync(candidate))
 if (envSource) {
   fs.copyFileSync(envSource, path.join(distDir, '.env.local'))
   fs.copyFileSync(envSource, path.join(distDir, 'env.local'))
+}
+
+const skillsSource = path.join(locodeWwwRoot, 'skills')
+if (fs.existsSync(skillsSource)) {
+  fs.cpSync(skillsSource, distSkillsDir, { recursive: true })
 }

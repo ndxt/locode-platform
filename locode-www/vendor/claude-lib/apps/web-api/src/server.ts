@@ -1250,6 +1250,13 @@ function parentDirs(startDir: string): string[] {
 function resolveLocodeWwwRoot(startDir: string): string {
   for (const candidateStart of [startDir, dirname(fileURLToPath(import.meta.url))]) {
     for (const dir of parentDirs(candidateStart)) {
+      if (existsSync(resolve(dir, 'skills'))) {
+        return dir;
+      }
+    }
+  }
+  for (const candidateStart of [startDir, dirname(fileURLToPath(import.meta.url))]) {
+    for (const dir of parentDirs(candidateStart)) {
       if (isLocodeWwwRoot(dir)) {
         return dir;
       }
