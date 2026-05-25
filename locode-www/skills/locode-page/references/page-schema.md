@@ -34,7 +34,7 @@ Component nodes use `component` for the registered component name. Do not use `_
 - A blank page can use `{ "component": "Container", "children": [] }` or an array containing that node.
 - Use `Form` and `Form.Item` for editable forms.
 - Use `Table` for list pages and keep row actions in method calls.
-- Use `Descriptions` for detail pages.
+- Use `Descriptions` for detail pages; bind `Descriptions.props.dataSource` to the detail object and set each `Descriptions.Item.props.name` to the field path.
 - Use `Modal` or `Drawer` in `dialogs` for nested workflows.
 - Use `Model` only to embed another page by `props.fileId`.
 

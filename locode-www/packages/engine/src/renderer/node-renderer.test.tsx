@@ -360,6 +360,77 @@ describe('NodeRenderer', () => {
     expect(screen.getByTestId('value-item-status').textContent).toBe('在职');
   });
 
+  it('Descriptions.Item name 会从父级 dataSource 读取显示值', () => {
+    const DescComp = (props: any) => {
+      const items = props.items ?? [];
+      return createElement(
+        'div',
+        { 'data-testid': 'descriptions' },
+        ...items.map((item: any) =>
+          createElement(
+            'div',
+            {
+              key: item.key,
+              'data-testid': `item-${item.key}`,
+              'data-shenbi-binding-name': item['data-shenbi-binding-name'],
+            },
+            createElement('span', { 'data-testid': `label-${item.key}` }, item.label),
+            createElement('span', { 'data-testid': `value-${item.key}` }, item.children),
+          ),
+        ),
+      );
+    };
+
+    const node: CompiledNode = {
+      Component: DescComp,
+      componentType: 'Descriptions',
+      staticProps: {
+        dataSource: {
+          applicant: '张三',
+          department: { name: '技术研发部' },
+          approved: true,
+        },
+      },
+      dynamicProps: {},
+      compiledChildren: [
+        {
+          id: 'item-applicant',
+          Component: 'div',
+          componentType: 'Descriptions.Item',
+          staticProps: { label: '申请人', name: 'applicant', children: '占位值' },
+          dynamicProps: {},
+          allDeps: [],
+        },
+        {
+          id: 'item-department',
+          Component: 'div',
+          componentType: 'Descriptions.Item',
+          staticProps: { label: '部门', name: 'department.name' },
+          dynamicProps: {},
+          allDeps: [],
+        },
+        {
+          id: 'item-approved',
+          Component: 'div',
+          componentType: 'Descriptions.Item',
+          staticProps: { label: '审批', name: 'approved' },
+          dynamicProps: {},
+          allDeps: [],
+        },
+      ],
+      allDeps: [],
+    };
+
+    renderWithContext(node);
+
+    expect(screen.getByTestId('value-item-applicant').textContent).toBe('张三');
+    expect(screen.getByTestId('value-item-department').textContent).toBe('技术研发部');
+    expect(screen.getByTestId('value-item-approved').textContent).toBe('true');
+    expect(screen.getByTestId('item-item-applicant').getAttribute('data-shenbi-binding-name')).toBe(
+      'applicant',
+    );
+  });
+
   it('Timeline 将 compiledChildren 转换为 items prop，确保 content 不丢失', () => {
     const TimelineComp = (props: any) => {
       const items = props.items ?? [];

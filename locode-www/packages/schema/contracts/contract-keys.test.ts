@@ -57,10 +57,15 @@ describe('contract-keys snapshot', () => {
 
   it('Descriptions.Item exposes editable mixed children for content binding', () => {
     const descriptionsItem = builtinContractMap['Descriptions.Item'];
+    const props = contractPropsToRecord(descriptionsItem.props);
 
     expect(descriptionsItem.children).toMatchObject({
       type: 'mixed',
       description: '内容/绑定值',
+    });
+    expect(props.name).toMatchObject({
+      setter: 'text',
+      allowExpression: true,
     });
   });
 
