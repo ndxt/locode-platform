@@ -485,8 +485,7 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
           <Form
             form={form}
             layout="horizontal"
-            labelCol={{ span: 6 }}
-            wrapperCol={{ span: 18 }}
+            labelCol={{ span: 4 }}
             onValuesChange={(_, values) => {
               if (!editor) return;
               if (editor.kind === 'role') {

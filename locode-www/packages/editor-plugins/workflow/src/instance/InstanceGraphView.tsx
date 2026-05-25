@@ -4,6 +4,8 @@ import {
   publishFlowDocument,
   publishFlowSelection,
   setFlowInspectorState,
+  useFlowFocusRequest,
+  useFlowProgressRequest,
 } from '../flow-store';
 import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
 import { applyInstanceRuntimeToGraph, buildInstanceGraphView } from './instance-runtime';
@@ -43,8 +45,10 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
   const nodesRef = useRef<FlowCanvasNode[]>([]);
   const edgesRef = useRef<FlowCanvasEdge[]>([]);
   const loadGenRef = useRef(0);
+  const lastFocusRequestTokenRef = useRef<number | undefined>(undefined);
+  const lastProgressRequestTokenRef = useRef<number | undefined>(undefined);
   const isStrictModeStableRef = useRef(false);
-  const flowStoreKey = instanceDocument?.id ?? flowCode ?? 'flow';
+  const flowStoreKey = tab.fileId || instanceDocument?.id || flowCode || 'flow';
 
   const applyInstanceGraphResult = useCallback(
     (result: FlowInstanceGraphResult) => {
@@ -69,6 +73,7 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
           ...view.document.attrs,
           editorMode: 'instance',
           workflowMode: 'instance',
+          flowInstId: flowInstId.trim(),
         },
       };
 
@@ -76,9 +81,10 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
       setInstanceDetail(detail);
       setNodes(view.nodes);
       setEdges(view.edges);
-      publishFlowDocument(flowCode ?? 'flow', nextDocument);
+      publishFlowDocument(tab.fileId, nextDocument);
+      publishFlowDocument(flowCode || 'flow', nextDocument);
     },
-    [fileName, flowCode],
+    [fileName, flowCode, flowInstId, tab.fileId],
   );
 
   const loadInstanceGraph = useCallback(async () => {
@@ -179,9 +185,10 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
 
   useEffect(() => {
     if (instanceDocument) {
-      publishFlowDocument(flowCode ?? 'flow', instanceDocument);
+      publishFlowDocument(flowStoreKey, instanceDocument);
+      publishFlowDocument(flowCode || 'flow', instanceDocument);
     }
-  }, [flowCode, instanceDocument]);
+  }, [flowCode, flowStoreKey, instanceDocument]);
 
   useEffect(() => {
     return () => {
@@ -238,6 +245,31 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
     [tab],
   );
 
+  const focusRequest = useFlowFocusRequest(flowStoreKey);
+  const progressRequest = useFlowProgressRequest(flowStoreKey);
+
+  useEffect(() => {
+    if (!focusRequest || lastFocusRequestTokenRef.current === focusRequest.token) {
+      return;
+    }
+    lastFocusRequestTokenRef.current = focusRequest.token;
+    if (nodesRef.current.some((node) => node.id === focusRequest.nodeId)) {
+      setSelectedElement({ kind: 'node', id: focusRequest.nodeId });
+    }
+  }, [focusRequest]);
+
+  useEffect(() => {
+    if (!progressRequest || lastProgressRequestTokenRef.current === progressRequest.token) {
+      return;
+    }
+    lastProgressRequestTokenRef.current = progressRequest.token;
+    const node = nodesRef.current.find((item) => item.id === progressRequest.nodeId);
+    if (node) {
+      setSelectedElement({ kind: 'node', id: node.id });
+      tab.requestInspectorTab?.('instance.progress', { onlyIfActiveTabId: 'flow.props' });
+    }
+  }, [progressRequest, tab]);
+
   if (instanceLoadError) {
     return (
       <div className="flow-instance-error" role="alert">
@@ -253,6 +285,7 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
         edges={edges}
         readOnly
         selectedElement={selectedElement}
+        focusNodeRequest={focusRequest}
         onSelectElement={handleSelectElement}
         onNodesChange={setNodes}
         onEdgesChange={setEdges}

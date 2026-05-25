@@ -814,7 +814,7 @@ export function InstanceListView({ pluginContext, tab }: InstanceListViewProps) 
               onClick={() => {
                 void commandAccess?.execute('workbench.openView', {
                   viewId: 'workflow.instance',
-                  label: `【实例】 ${getString(value)}`,
+                  label: `「实例」${getString(value)}`,
                   instanceId: `flow:${flowCode}:${flowInstId}`,
                   params: {
                     flowCode,

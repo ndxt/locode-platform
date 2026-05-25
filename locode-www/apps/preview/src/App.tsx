@@ -51,6 +51,11 @@ import {
   type FlowInstanceBatchDeletePayload,
   type FlowInstanceCreateInput,
   type FlowInstanceListQuery,
+  type FlowInstanceNodeOperationPayload,
+  type FlowInstanceNodeRollbackPayload,
+  type FlowInstanceNodeStateUpdatePayload,
+  type FlowInstanceNodeSubmitPayload,
+  type FlowInstanceNodeTaskMovePayload,
   type FlowInstanceOperationPayload,
   type FlowInstanceRolePayload,
   type FlowInstanceVariablePayload,
@@ -1164,13 +1169,9 @@ function PreviewShellAppContent({
                 (payload ?? {}) as FlowInstanceOperationPayload,
               ),
             [FLOW_HOST_COMMAND_IDS.createInstanceRole]: (payload) =>
-              locodeFlowInstanceApi?.createInstanceRole(
-                (payload ?? {}) as FlowInstanceRolePayload,
-              ),
+              locodeFlowInstanceApi?.createInstanceRole((payload ?? {}) as FlowInstanceRolePayload),
             [FLOW_HOST_COMMAND_IDS.deleteInstanceRole]: (payload) =>
-              locodeFlowInstanceApi?.deleteInstanceRole(
-                (payload ?? {}) as FlowInstanceRolePayload,
-              ),
+              locodeFlowInstanceApi?.deleteInstanceRole((payload ?? {}) as FlowInstanceRolePayload),
             [FLOW_HOST_COMMAND_IDS.listInstanceVariables]: (payload) =>
               locodeFlowInstanceApi?.listInstanceVariables(
                 (payload ?? {}) as FlowInstanceOperationPayload,
@@ -1195,10 +1196,41 @@ function PreviewShellAppContent({
                   runtimeOnly?: boolean;
                 },
               ),
+            [FLOW_HOST_COMMAND_IDS.listInstanceNodes]: (payload) =>
+              locodeFlowInstanceApi?.listInstanceNodes(
+                (payload ?? {}) as FlowInstanceOperationPayload,
+              ),
             [FLOW_HOST_COMMAND_IDS.getNodeProgress]: (payload) =>
               locodeFlowInstanceApi?.getNodeProgress(
                 (payload ?? {}) as { flowInstId: string; nodeId: string; nodeInstId?: string },
               ),
+            [FLOW_HOST_COMMAND_IDS.listInstanceNodeOperators]: (payload) =>
+              locodeFlowInstanceApi?.listInstanceNodeOperators({
+                ...((payload ?? {}) as FlowInstanceNodeOperationPayload),
+                applicationId: locodeFlowCommandContext.applicationId,
+              }),
+            [FLOW_HOST_COMMAND_IDS.updateInstanceNodeState]: (payload) =>
+              locodeFlowInstanceApi?.updateInstanceNodeState(
+                (payload ?? {}) as FlowInstanceNodeStateUpdatePayload,
+              ),
+            [FLOW_HOST_COMMAND_IDS.rollbackInstanceNode]: (payload) =>
+              locodeFlowInstanceApi?.rollbackInstanceNode(
+                (payload ?? {}) as FlowInstanceNodeRollbackPayload,
+              ),
+            [FLOW_HOST_COMMAND_IDS.resetInstanceNode]: (payload) =>
+              locodeFlowInstanceApi?.resetInstanceNode(
+                (payload ?? {}) as FlowInstanceNodeOperationPayload,
+              ),
+            [FLOW_HOST_COMMAND_IDS.submitInstanceNode]: (payload) =>
+              locodeFlowInstanceApi?.submitInstanceNode(
+                (payload ?? {}) as FlowInstanceNodeSubmitPayload,
+              ),
+            [FLOW_HOST_COMMAND_IDS.moveInstanceNodeTasks]: (payload) =>
+              locodeFlowInstanceApi?.moveInstanceNodeTasks({
+                ...((payload ?? {}) as FlowInstanceNodeTaskMovePayload),
+                applicationId: locodeFlowCommandContext.applicationId,
+                operatorUser: locodeFlowCommandContext.userCode,
+              }),
             [FLOW_HOST_COMMAND_IDS.listFlowLogs]: (payload) =>
               listLocodeFlowLogs(
                 locodeFlowCommandContext,

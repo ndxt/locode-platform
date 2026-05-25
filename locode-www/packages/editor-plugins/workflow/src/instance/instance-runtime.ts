@@ -87,11 +87,18 @@ function normalizeRecord(value: unknown): FlowInstanceNodeRecord | undefined {
     'state',
     'inststate',
   ]);
+  const startTime = value.startTime ?? value.START_TIME ?? value.start_time ?? value.starttime;
   const createTime = value.createTime ?? value.CREATE_TIME ?? value.create_time ?? value.createtime;
   const lastUpdateTime =
     value.lastUpdateTime ?? value.LAST_UPDATE_TIME ?? value.last_update_time ?? value.updatetime;
+  const warningTime = value.warningTime ?? value.WARNING_TIME ?? value.warning_time;
+  const pauseTime = value.pauseTime ?? value.PAUSE_TIME ?? value.pause_time;
+  const deadlineTime = value.deadlineTime ?? value.DEADLINE_TIME ?? value.deadline_time;
+  const timerStatus = readString(value, ['timerStatus', 'TIMER_STATUS', 'timer_status']);
   const userCode = readString(value, ['userCode', 'USER_CODE', 'user_code']);
   const userName = readString(value, ['userName', 'USER_NAME', 'user_name', 'users']);
+  const unitCode = readString(value, ['unitCode', 'UNIT_CODE', 'unit_code']);
+  const unitName = readString(value, ['unitName', 'UNIT_NAME', 'unit_name']);
   const lastUpdator = readString(value, ['lastUpdator', 'LAST_UPDATOR', 'last_updator']);
   const lastUpdateUser = readString(value, [
     'lastUpdateUser',
@@ -106,6 +113,7 @@ function normalizeRecord(value: unknown): FlowInstanceNodeRecord | undefined {
   ]);
   const roleCode = readString(value, ['roleCode', 'ROLE_CODE', 'role_code']);
   const roleName = readString(value, ['roleName', 'ROLE_NAME', 'role_name', 'rolename']);
+  const roleType = readString(value, ['roleType', 'ROLE_TYPE', 'role_type']);
   const taskAssigned = readString(value, [
     'taskAssigned',
     'TASK_ASSIGNED',
@@ -117,6 +125,10 @@ function normalizeRecord(value: unknown): FlowInstanceNodeRecord | undefined {
     'SUB_FLOW_INST_ID',
     'sub_flow_inst_id',
   ]);
+  const nodeOptTag = readString(value, ['nodeOptTag', 'NODE_OPT_TAG', 'node_opt_tag']);
+  const nodeOptDesc = readString(value, ['nodeOptDesc', 'NODE_OPT_DESC', 'node_opt_desc']);
+  const runToken = readString(value, ['runToken', 'RUN_TOKEN', 'run_token']);
+  const grantor = readString(value, ['grantor', 'GRANTOR']);
   const userTasks = Array.isArray(value.userTasks)
     ? value.userTasks.filter(isRecord).map((item) => ({ ...item }))
     : undefined;
@@ -129,17 +141,29 @@ function normalizeRecord(value: unknown): FlowInstanceNodeRecord | undefined {
     ...(nodeCode ? { nodeCode } : {}),
     ...(nodeName ? { nodeName } : {}),
     ...(nodeState ? { nodeState } : {}),
+    ...(startTime != null ? { startTime: startTime as string | number | Date } : {}),
     ...(createTime != null ? { createTime: createTime as string | number | Date } : {}),
     ...(lastUpdateTime != null ? { lastUpdateTime: lastUpdateTime as string | number | Date } : {}),
+    ...(warningTime != null ? { warningTime: warningTime as string | number | Date } : {}),
+    ...(pauseTime != null ? { pauseTime: pauseTime as string | number | Date } : {}),
+    ...(deadlineTime != null ? { deadlineTime: deadlineTime as string | number | Date } : {}),
+    ...(timerStatus ? { timerStatus } : {}),
     ...(userCode ? { userCode } : {}),
     ...(userName ? { userName } : {}),
+    ...(unitCode ? { unitCode } : {}),
+    ...(unitName ? { unitName } : {}),
     ...(lastUpdator ? { lastUpdator } : {}),
     ...(lastUpdateUser ? { lastUpdateUser } : {}),
     ...(lastUpdateUserName ? { lastUpdateUserName } : {}),
     ...(roleCode ? { roleCode } : {}),
     ...(roleName ? { roleName } : {}),
+    ...(roleType ? { roleType } : {}),
     ...(taskAssigned ? { taskAssigned } : {}),
     ...(subFlowInstId ? { subFlowInstId } : {}),
+    ...(nodeOptTag ? { nodeOptTag } : {}),
+    ...(nodeOptDesc ? { nodeOptDesc } : {}),
+    ...(runToken ? { runToken } : {}),
+    ...(grantor ? { grantor } : {}),
     ...(userTasks ? { userTasks } : {}),
   };
 }

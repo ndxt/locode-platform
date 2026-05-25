@@ -1,4 +1,4 @@
-import type * as React from 'react';
+﻿import type * as React from 'react';
 import type { CanvasToolMode, PaletteAssetGroup, PaletteAssetInsertKind } from '@shenbi/editor-ui';
 import type { FSTreeNode, HistorySnapshot } from '@shenbi/editor-core';
 import type {
@@ -349,6 +349,62 @@ export interface FlowInstanceVariablePayload extends FlowInstanceOperationPayloa
   varType?: string | undefined;
 }
 
+export interface FlowInstanceNodeOperationPayload {
+  nodeInstId: string;
+  flowInstId?: string | undefined;
+  nodeId?: string | undefined;
+}
+
+export interface FlowInstanceNodeStateUpdatePayload extends FlowInstanceNodeOperationPayload {
+  newState: string;
+}
+
+export interface FlowInstanceNodeRollbackPayload extends FlowInstanceNodeOperationPayload {
+  managerUserCode?: string | undefined;
+}
+
+export interface FlowInstanceNodeSubmitPayload extends FlowInstanceNodeOperationPayload {
+  unitCode?: string | undefined;
+  userCode?: string | undefined;
+  variables?: Record<string, unknown> | undefined;
+  stages?: Record<string, unknown> | undefined;
+  flowRoleUsers?: Record<string, unknown> | undefined;
+  flowOrganizes?: Record<string, unknown> | undefined;
+}
+
+export interface FlowInstanceNodeTaskMovePayload extends FlowInstanceNodeOperationPayload {
+  nodeInstIds: string[];
+  applicationId?: string | undefined;
+  formUser?: string | undefined;
+  toUser: string;
+  operatorUser?: string | undefined;
+  moveDesc?: string | undefined;
+  taskAssigned?: string | undefined;
+  unitCode?: string | undefined;
+  roleType?: string | undefined;
+  roleCode?: string | undefined;
+}
+
+export interface FlowInstanceNodeOperator extends Record<string, unknown> {
+  nodeInstId?: string | undefined;
+  flowInstId?: string | undefined;
+  userCode?: string | undefined;
+  userName?: string | undefined;
+  unitCode?: string | undefined;
+  unitName?: string | undefined;
+  taskAssigned?: string | undefined;
+  authDesc?: string | undefined;
+  roleType?: string | undefined;
+  roleCode?: string | undefined;
+  roleName?: string | undefined;
+}
+
+export interface FlowInstanceNodeStateOption {
+  value: string;
+  label: string;
+  color?: string | undefined;
+}
+
 export interface FlowLookupOption extends Record<string, unknown> {
   value: string;
   label: string;
@@ -403,17 +459,29 @@ export interface FlowInstanceNodeRecord extends Record<string, unknown> {
   nodeName?: string | undefined;
   nodeState?: string | undefined;
   inststate?: string | undefined;
+  startTime?: string | number | Date | undefined;
   createTime?: string | number | Date | undefined;
   lastUpdateTime?: string | number | Date | undefined;
+  warningTime?: string | number | Date | undefined;
+  pauseTime?: string | number | Date | undefined;
+  deadlineTime?: string | number | Date | undefined;
+  timerStatus?: string | undefined;
   userCode?: string | undefined;
   userName?: string | undefined;
+  unitCode?: string | undefined;
+  unitName?: string | undefined;
   lastUpdator?: string | undefined;
   lastUpdateUser?: string | undefined;
   lastUpdateUserName?: string | undefined;
   roleCode?: string | undefined;
   roleName?: string | undefined;
+  roleType?: string | undefined;
   taskAssigned?: string | undefined;
   subFlowInstId?: string | undefined;
+  nodeOptTag?: string | undefined;
+  nodeOptDesc?: string | undefined;
+  runToken?: string | undefined;
+  grantor?: string | undefined;
   userTasks?: Array<Record<string, unknown>> | undefined;
 }
 
@@ -1181,9 +1249,37 @@ export type FlowHostCommandMap = {
     };
     result: FlowInstanceGraphResult;
   };
+  [FLOW_HOST_COMMAND_IDS.listInstanceNodes]: {
+    payload: FlowInstanceOperationPayload;
+    result: FlowInstanceNodeRecord[];
+  };
   [FLOW_HOST_COMMAND_IDS.getNodeProgress]: {
     payload: FlowInstanceNodeProgressPayload;
     result: FlowInstanceNodeProgressResult;
+  };
+  [FLOW_HOST_COMMAND_IDS.listInstanceNodeOperators]: {
+    payload: FlowInstanceNodeOperationPayload & { applicationId?: string | undefined };
+    result: FlowInstanceNodeOperator[];
+  };
+  [FLOW_HOST_COMMAND_IDS.updateInstanceNodeState]: {
+    payload: FlowInstanceNodeStateUpdatePayload;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.rollbackInstanceNode]: {
+    payload: FlowInstanceNodeRollbackPayload;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.resetInstanceNode]: {
+    payload: FlowInstanceNodeOperationPayload;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.submitInstanceNode]: {
+    payload: FlowInstanceNodeSubmitPayload;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.moveInstanceNodeTasks]: {
+    payload: FlowInstanceNodeTaskMovePayload;
+    result: void;
   };
   [FLOW_HOST_COMMAND_IDS.listFlowLogs]: {
     payload: { flowInstId: string };
@@ -1376,6 +1472,78 @@ export interface InstanceOperationProps {
   onStop: (row: FlowInstanceListItem) => Promise<void>;
   onRestart: (row: FlowInstanceListItem) => Promise<void>;
   onRemove: (row: FlowInstanceListItem) => Promise<void>;
+}
+
+export interface FlowCatalogsPanelProps {
+  context: SidebarTabRenderContext;
+}
+
+export interface InstanceOutlinePanelProps {
+  context: SidebarTabRenderContext;
+}
+
+export interface InstanceNodeStateDraft {
+  newState?: string | undefined;
+}
+
+export interface InstanceNodeTaskMoveDraft {
+  taskAssigned?: string | undefined;
+  unitCode?: string | undefined;
+  roleType?: string | undefined;
+  roleCode?: string | undefined;
+  toUser?: string | undefined;
+  moveDesc?: string | undefined;
+}
+
+export interface InstanceNodeSubmitDraft {
+  userCode?: string | undefined;
+  unitCode?: string | undefined;
+  variables?: Record<string, unknown> | undefined;
+  stages?: Record<string, unknown> | undefined;
+  flowRoleUsers?: Record<string, unknown> | undefined;
+  flowOrganizes?: Record<string, unknown> | undefined;
+}
+
+export interface FlowInstanceOutlineItem {
+  id: string;
+  nodeId: string;
+  nodeType: FlowNodeType;
+  label: string;
+  typeLabel: string;
+  record?: FlowInstanceNodeRecord | undefined;
+  documentNode?: FlowDocumentNode | undefined;
+  missingRuntime?: boolean | undefined;
+}
+
+export interface InstanceNodeStateModalProps {
+  open: boolean;
+  record?: FlowInstanceNodeRecord | undefined;
+  pluginContext?: PluginContext | undefined;
+  onCancel: () => void;
+  onSubmitted: () => void | Promise<void>;
+}
+
+export interface InstanceNodeTaskMoveModalProps {
+  open: boolean;
+  record?: FlowInstanceNodeRecord | undefined;
+  pluginContext?: PluginContext | undefined;
+  applicationId?: string | undefined;
+  currentUserCode?: string | undefined;
+  userOptions: FlowUserOption[];
+  unitOptions: FlowUnitOption[];
+  roleTypeOptions: FlowRoleOption[];
+  onCancel: () => void;
+  onSubmitted: () => void | Promise<void>;
+}
+
+export interface InstanceNodeSubmitModalProps {
+  open: boolean;
+  record?: FlowInstanceNodeRecord | undefined;
+  pluginContext?: PluginContext | undefined;
+  userOptions: FlowUserOption[];
+  unitOptions: FlowUnitOption[];
+  onCancel: () => void;
+  onSubmitted: () => void | Promise<void>;
 }
 
 export interface FlowNodeDragPayload {

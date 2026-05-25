@@ -85,6 +85,38 @@ describe('LocodeFlowInstanceApi', () => {
     expect(request).not.toHaveBeenCalledWith('/flow/view/nodes/inst-1');
   });
 
+  it('dedupes concurrent instance node list requests', async () => {
+    const request = vi.fn(async (path: string) => {
+      if (path === '/flow/view/flowGraph/inst-1') {
+        return {};
+      }
+      if (path === '/flow/manager/instance/inst-1') {
+        return { flowInst: { flowInstId: 'inst-1', flowCode: 'flow-1' } };
+      }
+      if (path === '/flow/view/nodes/inst-1') {
+        return [];
+      }
+      if (path === '/flow/manager/instance/inst-1/nodeList') {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        return [{ nodeId: 'node-1', nodeInstId: 'node-inst-1', nodeState: 'N' }];
+      }
+      return undefined;
+    });
+    const api = new LocodeFlowInstanceApi(
+      createClient(request as unknown as LocodeApiClient['request']),
+    );
+
+    const [, nodes] = await Promise.all([
+      api.getInstanceGraph({ flowInstId: 'inst-1' }),
+      api.listInstanceNodes({ flowInstId: 'inst-1' }),
+    ]);
+
+    expect(nodes).toEqual([{ nodeId: 'node-1', nodeInstId: 'node-inst-1', nodeState: 'N' }]);
+    expect(
+      request.mock.calls.filter(([path]) => path === '/flow/manager/instance/inst-1/nodeList'),
+    ).toHaveLength(1);
+  });
+
   it('maps instance context role and variable endpoints', async () => {
     const request = vi.fn(async (path: string) => {
       if (path === '/flow/engine/workTeam/inst-1') {
@@ -126,6 +158,75 @@ describe('LocodeFlowInstanceApi', () => {
     expect(request).toHaveBeenCalledWith('/flow/engine/flowVariable', {
       method: 'DELETE',
       body: { flowInstId: 'inst-1', varName: 'v2' },
+    });
+  });
+
+  it('maps instance node operation endpoints', async () => {
+    const request = vi.fn(async (path: string) => {
+      if (path === '/flow/manager/instance/inst-1/nodeList') {
+        return [{ nodeId: 'node-1', nodeInstId: 'node-inst-1', nodeState: 'N' }];
+      }
+      if (path === '/flow/task/nodeOperators/node-inst-1') {
+        return [{ nodeInstId: 'node-inst-1', userCode: 'u1', userName: 'User One' }];
+      }
+      return undefined;
+    });
+    const api = new LocodeFlowInstanceApi(
+      createClient(request as unknown as LocodeApiClient['request']),
+    );
+
+    await expect(api.listInstanceNodes({ flowInstId: 'inst-1' })).resolves.toEqual([
+      { nodeId: 'node-1', nodeInstId: 'node-inst-1', nodeState: 'N' },
+    ]);
+    await expect(
+      api.listInstanceNodeOperators({ nodeInstId: 'node-inst-1', applicationId: 'app-1' }),
+    ).resolves.toEqual([{ nodeInstId: 'node-inst-1', userCode: 'u1', userName: 'User One' }]);
+    await api.updateInstanceNodeState({ nodeInstId: 'node-inst-1', newState: 'C' });
+    await api.rollbackInstanceNode({ nodeInstId: 'node-inst-1', managerUserCode: 'u1' });
+    await api.resetInstanceNode({ nodeInstId: 'node-inst-1' });
+    await api.submitInstanceNode({ nodeInstId: 'node-inst-1', userCode: 'u1' });
+    await api.moveInstanceNodeTasks({
+      nodeInstId: 'node-inst-1',
+      nodeInstIds: [],
+      applicationId: 'app-1',
+      toUser: 'u2',
+      operatorUser: 'admin',
+    });
+
+    expect(request).toHaveBeenCalledWith('/flow/manager/instance/inst-1/nodeList');
+    expect(request).toHaveBeenCalledWith('/flow/task/nodeOperators/node-inst-1', {
+      query: { applicationId: 'app-1' },
+    });
+    expect(request).toHaveBeenCalledWith('/flow/manager/node/node-inst-1/state/C', {
+      method: 'PUT',
+    });
+    expect(request).toHaveBeenCalledWith('/flow/engine/rollBackNode', {
+      method: 'POST',
+      body: { nodeInstId: 'node-inst-1', managerUserCode: 'u1' },
+    });
+    expect(request).toHaveBeenCalledWith('/flow/manager/node/node-inst-1/forceCommit', {
+      method: 'POST',
+    });
+    expect(request).toHaveBeenCalledWith('/flow/engine/submitOpt', {
+      method: 'POST',
+      body: {
+        nodeInstId: 'node-inst-1',
+        userCode: 'u1',
+        variables: {},
+        stages: {},
+        flowRoleUsers: {},
+        flowOrganizes: {},
+      },
+    });
+    expect(request).toHaveBeenCalledWith('/flow/task/moveSelectedUserTaskTo', {
+      method: 'POST',
+      body: {
+        nodeInstId: 'node-inst-1',
+        nodeInstIds: ['node-inst-1'],
+        applicationId: 'app-1',
+        toUser: 'u2',
+        operatorUser: 'admin',
+      },
     });
   });
 });

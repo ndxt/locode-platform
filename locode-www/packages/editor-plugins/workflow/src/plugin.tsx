@@ -16,7 +16,7 @@ import { FlowLogicPanel } from './components/FlowLogicPanel';
 import { FlowManagementPanel } from './components/FlowManagementPanel';
 import { FlowParamsPanel } from './components/FlowParamsPanel';
 import { FlowNodePanel } from './flow/FlowNodePanel';
-import { FlowOutlinePanel } from './flow/FlowOutlinePanel';
+import { FlowCatalogsPanel } from './components/FlowCatalogsPanel';
 import { flowDiagnosticProvider } from './flow-diagnostics';
 import { getFlowInspectorState, subscribeFlowStore } from './flow-store';
 import { isFlowDocumentSchema } from './flow-document';
@@ -27,7 +27,11 @@ function isFlowInspectorTabVisible(
   context: InspectorTabRenderContext,
   options?: { instanceOnly?: boolean },
 ): boolean {
-  if (context.file?.type && context.file.type !== 'flow') {
+  if (
+    context.file?.type &&
+    context.file.type !== 'flow' &&
+    context.file.type !== 'workflow.instance'
+  ) {
     return false;
   }
   if (options?.instanceOnly) {
@@ -99,10 +103,11 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
         {
           id: 'flow.outline',
           label: '大纲',
-          fileTypes: ['flow'],
+          fileTypes: ['flow', 'workflow.instance'],
+          defaultActive: true,
           order: 20,
           badgeCount: (context) => getFlowOutlineBadgeCount(context.file?.id),
-          render: (context) => <FlowOutlinePanel context={context} />,
+          render: (context) => <FlowCatalogsPanel context={context} />,
         },
         {
           id: 'flow.context',

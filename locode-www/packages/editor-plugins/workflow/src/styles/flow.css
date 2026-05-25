@@ -1908,3 +1908,85 @@
 .workflow-instance-create__params .ant-form-item {
   margin-bottom: 12px;
 }
+
+.flow-outline__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.flow-outline__refresh.ant-btn {
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.flow-outline__row:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--color-primary, #2563eb) 36%, transparent);
+  outline-offset: 1px;
+}
+
+.flow-outline__notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  border: 1px solid color-mix(in srgb, #f97316 28%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, #f97316 8%, transparent);
+  color: #c2410c;
+  font-size: 11px;
+  line-height: 1.45;
+  padding: 8px;
+}
+
+.flow-outline__state-tag.ant-tag {
+  max-width: 88px;
+  flex: 0 0 auto;
+  margin-inline-end: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  line-height: 18px;
+}
+
+.flow-outline__actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+}
+
+.flow-outline__action.ant-btn {
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  color: var(--color-text-secondary, #64748b);
+}
+
+.flow-outline__action.ant-btn:hover {
+  color: var(--color-primary, #2563eb);
+  background: color-mix(in srgb, var(--color-primary, #2563eb) 10%, transparent);
+}
+
+.flow-outline__action.ant-btn-dangerous,
+.flow-outline__action.ant-btn-dangerous:hover {
+  color: #dc2626;
+}
+
+.flow-outline__modal-hint {
+  margin-bottom: 12px;
+  border-radius: 8px;
+  background: var(--bg-canvas, #f5f7fa);
+  color: var(--color-text-secondary, #64748b);
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 8px 10px;
+}

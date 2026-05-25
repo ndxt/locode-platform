@@ -529,7 +529,7 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
     (node: FSTreeNode) => {
       void commandAccess?.execute('workbench.openView', {
         viewId: 'workflow.instances',
-        label: `【${node.name}】流程实例`,
+        label: `「${node.name}」流程实例`,
         instanceId: `flow:${node.id}`,
         params: {
           flowCode: node.id,

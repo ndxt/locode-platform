@@ -13,6 +13,12 @@ import type {
   FlowInstanceNodeProgressPayload,
   FlowInstanceNodeProgressResult,
   FlowInstanceNodeRecord,
+  FlowInstanceNodeOperationPayload,
+  FlowInstanceNodeOperator,
+  FlowInstanceNodeRollbackPayload,
+  FlowInstanceNodeStateUpdatePayload,
+  FlowInstanceNodeSubmitPayload,
+  FlowInstanceNodeTaskMovePayload,
   FlowLogEntry,
   FlowUnitOption,
   FlowUserOption,
@@ -22,6 +28,8 @@ import type { LocodeApiClient } from './client';
 interface FlowInstanceUpdatePayload extends FlowInstanceOperationPayload {
   timerStatus?: string | undefined;
 }
+
+const INSTANCE_NODE_RECORDS_CACHE_TTL = 800;
 
 function encodePath(value: string): string {
   return encodeURIComponent(value);
@@ -162,6 +170,14 @@ function getFlowInstId(payload: { flowInstId?: string | undefined }): string {
   return flowInstId;
 }
 
+function getNodeInstId(payload: { nodeInstId?: string | undefined }): string {
+  const nodeInstId = payload.nodeInstId?.trim();
+  if (!nodeInstId) {
+    throw new Error('节点实例代码 nodeInstId 不能为空');
+  }
+  return nodeInstId;
+}
+
 function normalizeProgressResponse(
   flowInstId: string,
   nodeId: string,
@@ -187,8 +203,54 @@ function normalizeProgressResponse(
 export class LocodeFlowInstanceApi {
   private readonly userOptionsCache = new Map<string, Promise<FlowUserOption[]>>();
   private readonly unitOptionsCache = new Map<string, Promise<FlowUnitOption[]>>();
+  private readonly nodeRecordsCache = new Map<
+    string,
+    { promise: Promise<FlowInstanceNodeRecord[]>; expiresAt: number }
+  >();
 
   constructor(private readonly client: LocodeApiClient) {}
+
+  private requestInstanceNodeRecords(flowInstId: string): Promise<FlowInstanceNodeRecord[]> {
+    const now = Date.now();
+    const cached = this.nodeRecordsCache.get(flowInstId);
+    if (cached && cached.expiresAt > now) {
+      return cached.promise.then((records) => records.map((record) => ({ ...record })));
+    }
+
+    const promise = this.client
+      .request<unknown>(`/flow/manager/instance/${flowInstId}/nodeList`)
+      .then((response) => normalizeList(response) as FlowInstanceNodeRecord[]);
+
+    this.nodeRecordsCache.set(flowInstId, {
+      promise,
+      expiresAt: now + INSTANCE_NODE_RECORDS_CACHE_TTL,
+    });
+
+    promise
+      .then(() => {
+        const current = this.nodeRecordsCache.get(flowInstId);
+        if (current?.promise === promise) {
+          current.expiresAt = Date.now() + INSTANCE_NODE_RECORDS_CACHE_TTL;
+        }
+      })
+      .catch(() => {
+        const current = this.nodeRecordsCache.get(flowInstId);
+        if (current?.promise === promise) {
+          this.nodeRecordsCache.delete(flowInstId);
+        }
+      });
+
+    return promise.then((records) => records.map((record) => ({ ...record })));
+  }
+
+  private invalidateInstanceNodeRecords(flowInstId?: string | undefined): void {
+    const normalizedFlowInstId = flowInstId?.trim();
+    if (normalizedFlowInstId) {
+      this.nodeRecordsCache.delete(normalizedFlowInstId);
+      return;
+    }
+    this.nodeRecordsCache.clear();
+  }
 
   async listInstances(payload: FlowInstanceListQuery): Promise<FlowInstanceListResult> {
     const response = await this.client.request<unknown>('/flow/manager', {
@@ -410,16 +472,15 @@ export class LocodeFlowInstanceApi {
     if (payload.runtimeOnly) {
       const [instanceResponse, nodeRecordsResponse] = await Promise.all([
         this.client.request<unknown>(`/flow/manager/instance/${flowInstId}`).catch(() => undefined),
-        this.client
-          .request<unknown>(`/flow/manager/instance/${flowInstId}/nodeList`)
-          .catch(() => undefined),
+        this.requestInstanceNodeRecords(flowInstId).catch(() => []),
       ]);
 
       const instance = isRecord(instanceResponse) ? instanceResponse : undefined;
       const flowInst = isRecord(instance?.flowInst) ? instance.flowInst : undefined;
       const viewFlowInst = isRecord(instance?.viewFlowInst) ? instance.viewFlowInst : undefined;
       const resolvedFlowCode =
-        payload.flowCode ?? (flowInst ? readString(flowInst, ['flowCode', 'FLOW_CODE']) : undefined);
+        payload.flowCode ??
+        (flowInst ? readString(flowInst, ['flowCode', 'FLOW_CODE']) : undefined);
 
       return {
         flowInstId,
@@ -437,9 +498,7 @@ export class LocodeFlowInstanceApi {
         this.client.request<unknown>(`/flow/view/flowGraph/${flowInstId}`),
         this.client.request<unknown>(`/flow/manager/instance/${flowInstId}`).catch(() => undefined),
         this.client.request<unknown>(`/flow/view/nodes/${flowInstId}`).catch(() => undefined),
-        this.client
-          .request<unknown>(`/flow/manager/instance/${flowInstId}/nodeList`)
-          .catch(() => undefined),
+        this.requestInstanceNodeRecords(flowInstId).catch(() => []),
       ]);
 
     const instance = isRecord(instanceResponse) ? instanceResponse : undefined;
@@ -464,6 +523,13 @@ export class LocodeFlowInstanceApi {
     };
   }
 
+  async listInstanceNodes(
+    payload: FlowInstanceOperationPayload,
+  ): Promise<FlowInstanceNodeRecord[]> {
+    const flowInstId = getFlowInstId(payload);
+    return this.requestInstanceNodeRecords(flowInstId);
+  }
+
   async getNodeProgress(
     payload: FlowInstanceNodeProgressPayload,
   ): Promise<FlowInstanceNodeProgressResult> {
@@ -479,6 +545,91 @@ export class LocodeFlowInstanceApi {
       `/flow/manager/nodeLogs/${flowInstId}/${payload.nodeInstId.trim()}`,
     );
     return normalizeProgressResponse(flowInstId, nodeId, response);
+  }
+
+  async listInstanceNodeOperators(
+    payload: FlowInstanceNodeOperationPayload & { applicationId?: string | undefined },
+  ): Promise<FlowInstanceNodeOperator[]> {
+    const nodeInstId = getNodeInstId(payload);
+    if (!payload.applicationId?.trim()) {
+      return [];
+    }
+    const response = await this.client.request<unknown>(`/flow/task/nodeOperators/${nodeInstId}`, {
+      query: { applicationId: payload.applicationId.trim() },
+    });
+    return normalizeList(response) as FlowInstanceNodeOperator[];
+  }
+
+  async updateInstanceNodeState(payload: FlowInstanceNodeStateUpdatePayload): Promise<void> {
+    const nodeInstId = getNodeInstId(payload);
+    const newState = payload.newState?.trim();
+    if (!newState) {
+      throw new Error('节点状态 newState 不能为空');
+    }
+    await this.client.request(
+      `/flow/manager/node/${encodePath(nodeInstId)}/state/${encodePath(newState)}`,
+      { method: 'PUT' },
+    );
+    this.invalidateInstanceNodeRecords(payload.flowInstId);
+  }
+
+  async rollbackInstanceNode(payload: FlowInstanceNodeRollbackPayload): Promise<void> {
+    const nodeInstId = getNodeInstId(payload);
+    await this.client.request('/flow/engine/rollBackNode', {
+      method: 'POST',
+      body: {
+        nodeInstId,
+        ...(payload.managerUserCode?.trim()
+          ? { managerUserCode: payload.managerUserCode.trim() }
+          : {}),
+      },
+    });
+    this.invalidateInstanceNodeRecords(payload.flowInstId);
+  }
+
+  async resetInstanceNode(payload: FlowInstanceNodeOperationPayload): Promise<void> {
+    const nodeInstId = getNodeInstId(payload);
+    await this.client.request(`/flow/manager/node/${encodePath(nodeInstId)}/forceCommit`, {
+      method: 'POST',
+    });
+    this.invalidateInstanceNodeRecords(payload.flowInstId);
+  }
+
+  async submitInstanceNode(payload: FlowInstanceNodeSubmitPayload): Promise<void> {
+    const nodeInstId = getNodeInstId(payload);
+    await this.client.request('/flow/engine/submitOpt', {
+      method: 'POST',
+      body: {
+        ...payload,
+        nodeInstId,
+        variables: payload.variables ?? {},
+        stages: payload.stages ?? {},
+        flowRoleUsers: payload.flowRoleUsers ?? {},
+        flowOrganizes: payload.flowOrganizes ?? {},
+      },
+    });
+    this.invalidateInstanceNodeRecords(payload.flowInstId);
+  }
+
+  async moveInstanceNodeTasks(payload: FlowInstanceNodeTaskMovePayload): Promise<void> {
+    const nodeInstId = getNodeInstId(payload);
+    if (!payload.applicationId?.trim()) {
+      throw new Error('应用代码 applicationId 不能为空');
+    }
+    if (!payload.toUser?.trim()) {
+      throw new Error('目标用户 toUser 不能为空');
+    }
+    await this.client.request('/flow/task/moveSelectedUserTaskTo', {
+      method: 'POST',
+      body: {
+        ...payload,
+        nodeInstId,
+        applicationId: payload.applicationId.trim(),
+        nodeInstIds: payload.nodeInstIds.length ? payload.nodeInstIds : [nodeInstId],
+        toUser: payload.toUser.trim(),
+      },
+    });
+    this.invalidateInstanceNodeRecords(payload.flowInstId);
   }
 
   async listFlowLogs(flowInstId: string): Promise<FlowLogEntry[]> {
@@ -497,14 +648,13 @@ export class LocodeFlowInstanceApi {
     if (!userCode?.trim()) {
       throw new Error('用户代码 userCode 不能为空');
     }
-    const response = await this.client.request<unknown>(`/flow/manager/userLogs/${userCode.trim()}`);
+    const response = await this.client.request<unknown>(
+      `/flow/manager/userLogs/${userCode.trim()}`,
+    );
     return normalizeList(response) as FlowLogEntry[];
   }
 
-  async listFlowNodeLogs(
-    flowInstId: string,
-    nodeInstId: string,
-  ): Promise<FlowLogEntry[]> {
+  async listFlowNodeLogs(flowInstId: string, nodeInstId: string): Promise<FlowLogEntry[]> {
     const id = getFlowInstId({ flowInstId });
     if (!nodeInstId?.trim()) {
       throw new Error('节点实例代码 nodeInstId 不能为空');
