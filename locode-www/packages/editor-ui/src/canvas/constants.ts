@@ -5,6 +5,7 @@ export const STAGE_DEFAULT_WIDTH = 1200;
 export const STAGE_MIN_HEIGHT = 800;
 export const MIN_CANVAS_SCALE = 0.25;
 export const MAX_CANVAS_SCALE = 2;
+export const MAX_CANVAS_FIT_SCALE = 1;
 export const CANVAS_ZOOM_PRESETS = [0.25, 0.5, 0.75, 1, 1.5, 2] as const;
 export const CANVAS_WHEEL_ZOOM_SENSITIVITY = 0.0015;
 

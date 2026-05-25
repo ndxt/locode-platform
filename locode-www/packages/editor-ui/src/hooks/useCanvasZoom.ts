@@ -4,6 +4,7 @@ import {
   STAGE_MIN_HEIGHT,
   MIN_CANVAS_SCALE,
   MAX_CANVAS_SCALE,
+  MAX_CANVAS_FIT_SCALE,
   CANVAS_WHEEL_ZOOM_SENSITIVITY,
 } from '../canvas/constants';
 
@@ -101,8 +102,8 @@ export function useCanvasZoom({
   const canvasStageLeft = Math.round((workspaceBaseSize - stageWidth * canvasScale) / 2);
 
   const canvasWorkspaceHeight = React.useMemo(() => {
-    const stageVisualBottom = workspaceStageTop
-      + Math.max(stageContentHeight, STAGE_MIN_HEIGHT) * canvasScale;
+    const stageVisualBottom =
+      workspaceStageTop + Math.max(stageContentHeight, STAGE_MIN_HEIGHT) * canvasScale;
     return Math.max(workspaceBaseSize, stageVisualBottom + 5000);
   }, [canvasScale, stageContentHeight, workspaceBaseSize, workspaceStageTop]);
 
@@ -120,96 +121,97 @@ export function useCanvasZoom({
     });
   }, [canvasScale, canvasScrollRef]);
 
-  React.useEffect(() => () => {
-    if (canvasScaleRafRef.current !== null) {
-      cancelAnimationFrame(canvasScaleRafRef.current);
-    }
-  }, []);
+  React.useEffect(
+    () => () => {
+      if (canvasScaleRafRef.current !== null) {
+        cancelAnimationFrame(canvasScaleRafRef.current);
+      }
+    },
+    [],
+  );
 
-  const centerCanvasOnStage = React.useCallback((nextScale: number) => {
-    const element = canvasScrollRef.current;
-    if (!element) {
-      return;
-    }
-    const scaledWidth = stageWidth * nextScale;
-    const stageHeight = Math.max(stageContentHeightRef.current, STAGE_MIN_HEIGHT);
-    const scaledHeight = stageHeight * nextScale;
-    const wsStageLeft = Math.round((workspaceBaseSize - scaledWidth) / 2);
-    const nextScrollLeft = Math.max(
-      0,
-      wsStageLeft + scaledWidth / 2 - element.clientWidth / 2,
-    );
-    const nextScrollTop = Math.max(
-      0,
-      workspaceStageTop + scaledHeight / 2 - element.clientHeight / 2,
-    );
-    element.scrollLeft = nextScrollLeft;
-    element.scrollTop = nextScrollTop;
-    setCanvasViewportState({
-      scale: nextScale,
-      scrollLeft: nextScrollLeft,
-      scrollTop: nextScrollTop,
-      viewportWidth: element.clientWidth,
-      viewportHeight: element.clientHeight,
-    });
-  }, [canvasScrollRef, stageWidth, workspaceBaseSize, workspaceStageTop]);
-
-  const updateCanvasScale = React.useCallback((
-    nextScaleInput: number,
-    anchor?: { clientX: number; clientY: number },
-  ) => {
-    const element = canvasScrollRef.current;
-    const previousScale = canvasScaleRef.current;
-    const nextScale = clamp(nextScaleInput, MIN_CANVAS_SCALE, MAX_CANVAS_SCALE);
-    if (!element || nextScale === previousScale) {
-      canvasScaleRef.current = nextScale;
-      setCanvasScale(nextScale);
-      return;
-    }
-    if (canvasScaleRafRef.current !== null) {
-      cancelAnimationFrame(canvasScaleRafRef.current);
-      canvasScaleRafRef.current = null;
-    }
-
-    if (!anchor) {
-      canvasScaleRef.current = nextScale;
-      setCanvasScale(nextScale);
-      canvasScaleRafRef.current = requestAnimationFrame(() => {
-        centerCanvasOnStage(nextScale);
-        canvasScaleRafRef.current = null;
-      });
-      return;
-    }
-
-    const viewportRect = element.getBoundingClientRect();
-    const pointerX = anchor.clientX - viewportRect.left;
-    const pointerY = anchor.clientY - viewportRect.top;
-    const currentStageLeft = Math.round((workspaceBaseSize - stageWidth * previousScale) / 2);
-    const stageRelativeX = element.scrollLeft + pointerX - currentStageLeft;
-    const stageRelativeY = element.scrollTop + pointerY - workspaceStageTop;
-    const scaledX = (stageRelativeX / previousScale) * nextScale;
-    const scaledY = (stageRelativeY / previousScale) * nextScale;
-
-    canvasScaleRef.current = nextScale;
-    setCanvasScale(nextScale);
-    canvasScaleRafRef.current = requestAnimationFrame(() => {
-      const nextStageCenterX = Math.round(
-        (workspaceBaseSize - stageWidth * nextScale) / 2,
+  const centerCanvasOnStage = React.useCallback(
+    (nextScale: number) => {
+      const element = canvasScrollRef.current;
+      if (!element) {
+        return;
+      }
+      const scaledWidth = stageWidth * nextScale;
+      const stageHeight = Math.max(stageContentHeightRef.current, STAGE_MIN_HEIGHT);
+      const scaledHeight = stageHeight * nextScale;
+      const wsStageLeft = Math.round((workspaceBaseSize - scaledWidth) / 2);
+      const nextScrollLeft = Math.max(0, wsStageLeft + scaledWidth / 2 - element.clientWidth / 2);
+      const nextScrollTop = Math.max(
+        0,
+        workspaceStageTop + scaledHeight / 2 - element.clientHeight / 2,
       );
-      const nextScrollLeft = nextStageCenterX + scaledX - pointerX;
-      const nextScrollTop = workspaceStageTop + scaledY - pointerY;
-      element.scrollLeft = Math.max(0, nextScrollLeft);
-      element.scrollTop = Math.max(0, nextScrollTop);
+      element.scrollLeft = nextScrollLeft;
+      element.scrollTop = nextScrollTop;
       setCanvasViewportState({
         scale: nextScale,
-        scrollLeft: element.scrollLeft,
-        scrollTop: element.scrollTop,
+        scrollLeft: nextScrollLeft,
+        scrollTop: nextScrollTop,
         viewportWidth: element.clientWidth,
         viewportHeight: element.clientHeight,
       });
-      canvasScaleRafRef.current = null;
-    });
-  }, [canvasScrollRef, centerCanvasOnStage, stageWidth, workspaceBaseSize, workspaceStageTop]);
+    },
+    [canvasScrollRef, stageWidth, workspaceBaseSize, workspaceStageTop],
+  );
+
+  const updateCanvasScale = React.useCallback(
+    (nextScaleInput: number, anchor?: { clientX: number; clientY: number }) => {
+      const element = canvasScrollRef.current;
+      const previousScale = canvasScaleRef.current;
+      const nextScale = clamp(nextScaleInput, MIN_CANVAS_SCALE, MAX_CANVAS_SCALE);
+      if (!element || nextScale === previousScale) {
+        canvasScaleRef.current = nextScale;
+        setCanvasScale(nextScale);
+        return;
+      }
+      if (canvasScaleRafRef.current !== null) {
+        cancelAnimationFrame(canvasScaleRafRef.current);
+        canvasScaleRafRef.current = null;
+      }
+
+      if (!anchor) {
+        canvasScaleRef.current = nextScale;
+        setCanvasScale(nextScale);
+        canvasScaleRafRef.current = requestAnimationFrame(() => {
+          centerCanvasOnStage(nextScale);
+          canvasScaleRafRef.current = null;
+        });
+        return;
+      }
+
+      const viewportRect = element.getBoundingClientRect();
+      const pointerX = anchor.clientX - viewportRect.left;
+      const pointerY = anchor.clientY - viewportRect.top;
+      const currentStageLeft = Math.round((workspaceBaseSize - stageWidth * previousScale) / 2);
+      const stageRelativeX = element.scrollLeft + pointerX - currentStageLeft;
+      const stageRelativeY = element.scrollTop + pointerY - workspaceStageTop;
+      const scaledX = (stageRelativeX / previousScale) * nextScale;
+      const scaledY = (stageRelativeY / previousScale) * nextScale;
+
+      canvasScaleRef.current = nextScale;
+      setCanvasScale(nextScale);
+      canvasScaleRafRef.current = requestAnimationFrame(() => {
+        const nextStageCenterX = Math.round((workspaceBaseSize - stageWidth * nextScale) / 2);
+        const nextScrollLeft = nextStageCenterX + scaledX - pointerX;
+        const nextScrollTop = workspaceStageTop + scaledY - pointerY;
+        element.scrollLeft = Math.max(0, nextScrollLeft);
+        element.scrollTop = Math.max(0, nextScrollTop);
+        setCanvasViewportState({
+          scale: nextScale,
+          scrollLeft: element.scrollLeft,
+          scrollTop: element.scrollTop,
+          viewportWidth: element.clientWidth,
+          viewportHeight: element.clientHeight,
+        });
+        canvasScaleRafRef.current = null;
+      });
+    },
+    [canvasScrollRef, centerCanvasOnStage, stageWidth, workspaceBaseSize, workspaceStageTop],
+  );
 
   const zoomCanvasIn = React.useCallback(() => {
     updateCanvasScale(canvasScale + 0.1);
@@ -233,7 +235,7 @@ export function useCanvasZoom({
     const nextScale = clamp(
       Math.min(availableWidth / stageWidth, availableHeight / STAGE_MIN_HEIGHT),
       MIN_CANVAS_SCALE,
-      MAX_CANVAS_SCALE,
+      MAX_CANVAS_FIT_SCALE,
     );
     setCanvasScale(nextScale);
     requestAnimationFrame(() => {
@@ -257,37 +259,53 @@ export function useCanvasZoom({
     }
 
     const rect = canvasSurface.getRelativeRect(selectedElement);
-    const nextScrollLeft = canvasStageLeft + (rect.left + rect.width / 2) * canvasScale - element.clientWidth / 2;
-    const nextScrollTop = workspaceStageTop + (rect.top + rect.height / 2) * canvasScale - element.clientHeight / 2;
+    const nextScrollLeft =
+      canvasStageLeft + (rect.left + rect.width / 2) * canvasScale - element.clientWidth / 2;
+    const nextScrollTop =
+      workspaceStageTop + (rect.top + rect.height / 2) * canvasScale - element.clientHeight / 2;
     element.scrollLeft = Math.max(0, nextScrollLeft);
     element.scrollTop = Math.max(0, nextScrollTop);
     syncCanvasViewportState();
-  }, [canvasScale, canvasScrollRef, canvasStageLeft, canvasSurface, selectedNodeSchemaId, syncCanvasViewportState, workspaceStageTop]);
+  }, [
+    canvasScale,
+    canvasScrollRef,
+    canvasStageLeft,
+    canvasSurface,
+    selectedNodeSchemaId,
+    syncCanvasViewportState,
+    workspaceStageTop,
+  ]);
 
-  const updateCanvasScalePreset = React.useCallback((nextScale: number) => {
-    updateCanvasScale(nextScale);
-    setZoomMenuState({ open: false });
-  }, [updateCanvasScale]);
+  const updateCanvasScalePreset = React.useCallback(
+    (nextScale: number) => {
+      updateCanvasScale(nextScale);
+      setZoomMenuState({ open: false });
+    },
+    [updateCanvasScale],
+  );
 
-  const handleCanvasWheelEvent = React.useCallback((event: {
-    ctrlKey: boolean;
-    metaKey: boolean;
-    deltaY: number;
-    clientX: number;
-    clientY: number;
-    preventDefault: () => void;
-    stopPropagation?: () => void;
-  }) => {
-    if (!(event.ctrlKey || event.metaKey)) {
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation?.();
-    updateCanvasScale(resolveWheelZoomScale(canvasScale, event.deltaY), {
-      clientX: event.clientX,
-      clientY: event.clientY,
-    });
-  }, [canvasScale, updateCanvasScale]);
+  const handleCanvasWheelEvent = React.useCallback(
+    (event: {
+      ctrlKey: boolean;
+      metaKey: boolean;
+      deltaY: number;
+      clientX: number;
+      clientY: number;
+      preventDefault: () => void;
+      stopPropagation?: () => void;
+    }) => {
+      if (!(event.ctrlKey || event.metaKey)) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation?.();
+      updateCanvasScale(resolveWheelZoomScale(canvasScale, event.deltaY), {
+        clientX: event.clientX,
+        clientY: event.clientY,
+      });
+    },
+    [canvasScale, updateCanvasScale],
+  );
 
   // Close zoom menu on outside click
   React.useEffect(() => {
@@ -296,10 +314,7 @@ export function useCanvasZoom({
     }
     const handlePointerDown = (event: PointerEvent) => {
       const target = event.target as Node | null;
-      if (
-        zoomMenuRef.current?.contains(target)
-        || canvasChromeRef.current?.contains(target)
-      ) {
+      if (zoomMenuRef.current?.contains(target) || canvasChromeRef.current?.contains(target)) {
         return;
       }
       setZoomMenuState({ open: false });
@@ -324,7 +339,6 @@ export function useCanvasZoom({
       return;
     }
     centerCanvasOnStage(canvasScale);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [centerCanvasOnStage]);
 
   // Sync viewport state on scroll
@@ -357,9 +371,12 @@ export function useCanvasZoom({
       }
     };
     sync();
-    const observer = typeof ResizeObserver === 'function'
-      ? new ResizeObserver(() => { sync(); })
-      : null;
+    const observer =
+      typeof ResizeObserver === 'function'
+        ? new ResizeObserver(() => {
+            sync();
+          })
+        : null;
     observer?.observe(stage);
     return () => {
       observer?.disconnect();

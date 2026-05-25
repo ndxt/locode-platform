@@ -99,11 +99,22 @@ const DEFAULT_COMPARE_FILTERS: SchemaStatus[] = [
   'physical_only',
   'metadata_only',
 ];
+const FIT_VIEW_MAX_ZOOM = 1;
 type ResourceHydrationResult = {
   kind: 'not-resource' | 'hydrated' | 'draft-only' | 'scan-failed';
   compareResult?: DatabaseCompareResult;
   schemaBundleSource?: DatabaseResourceDraftOpenResult['schemaBundleSource'];
 };
+
+function capInitialViewportZoom(viewport: Viewport): Viewport {
+  if (viewport.zoom <= FIT_VIEW_MAX_ZOOM) {
+    return viewport;
+  }
+  return {
+    ...viewport,
+    zoom: FIT_VIEW_MAX_ZOOM,
+  };
+}
 
 function shouldIgnoreNodeSelection(eventTarget: EventTarget | null) {
   const target = eventTarget as HTMLElement | null;
@@ -528,7 +539,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       padding: 0.2,
       duration: 220,
       minZoom: 0.35,
-      maxZoom: 1.1,
+      maxZoom: FIT_VIEW_MAX_ZOOM,
     });
   }, [visibleGraph.nodes]);
 
@@ -863,7 +874,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         padding: 0.3,
         duration: 180,
         minZoom: 0.4,
-        maxZoom: 1.25,
+        maxZoom: FIT_VIEW_MAX_ZOOM,
       });
     },
     [document.nodes, fileId, hasFileId, setFocusedCompareTable],
@@ -1176,17 +1187,18 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       return;
     }
 
+    const nextViewport = capInitialViewportZoom(document.viewport);
     const current = viewportRef.current;
     if (
-      current.x === document.viewport.x &&
-      current.y === document.viewport.y &&
-      current.zoom === document.viewport.zoom
+      current.x === nextViewport.x &&
+      current.y === nextViewport.y &&
+      current.zoom === nextViewport.zoom
     ) {
       return;
     }
 
-    void instance.setViewport(document.viewport, { duration: 0 });
-    setViewportImmediately(document.viewport);
+    void instance.setViewport(nextViewport, { duration: 0 });
+    setViewportImmediately(nextViewport);
   }, [document.viewport, fileId, setViewportImmediately]);
 
   useEffect(() => {
@@ -1471,6 +1483,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       nodes: visibleGraph.nodes.map((node) => ({ id: node.id })),
       padding: 0.2,
       duration: 200,
+      maxZoom: FIT_VIEW_MAX_ZOOM,
     });
     setShowZoomMenu(false);
   }, [visibleGraph.nodes]);
@@ -1488,7 +1501,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       padding: 0.3,
       duration: 200,
       minZoom: 0.5,
-      maxZoom: 1.4,
+      maxZoom: FIT_VIEW_MAX_ZOOM,
     });
   }, [selectedVisibleNodes]);
 
@@ -1884,13 +1897,15 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           reactFlowInstance.current = instance;
           requestAnimationFrame(() => {
             if (document.viewport) {
-              void instance.setViewport(document.viewport, { duration: 0 });
-              setViewportImmediately(document.viewport);
+              const initialViewport = capInitialViewportZoom(document.viewport);
+              void instance.setViewport(initialViewport, { duration: 0 });
+              setViewportImmediately(initialViewport);
             } else if (visibleGraph.nodes.length > 0) {
               void instance.fitView({
                 nodes: visibleGraph.nodes.map((node) => ({ id: node.id })),
                 padding: 0.2,
                 duration: 0,
+                maxZoom: FIT_VIEW_MAX_ZOOM,
               });
               setViewportImmediately(instance.toObject().viewport);
             }

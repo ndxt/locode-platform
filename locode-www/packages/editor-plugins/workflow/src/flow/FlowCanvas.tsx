@@ -68,6 +68,7 @@ const FLOW_INSERT_PANEL_WIDTH = 360;
 const FLOW_INSERT_PANEL_HEIGHT = 440;
 const FLOW_CONTEXT_MENU_WIDTH = 200;
 const FLOW_CONTEXT_MENU_HEIGHT = 188;
+const FIT_VIEW_MAX_ZOOM = 1;
 
 const DEFAULT_FLOW_EDGE_PROPERTIES = {
   label: '',
@@ -257,9 +258,13 @@ function FlowCanvasInner({
   const [localActiveTool, setLocalActiveTool] = useState<CanvasToolMode>('select');
   const [isSpacePressed, setIsSpacePressed] = useState(false);
   const [isViewportPanning, setIsViewportPanning] = useState(false);
-  const [zoom, setZoom] = useState(initialViewport?.zoom ?? 1);
+  const [zoom, setZoom] = useState(
+    initialViewport ? Math.min(initialViewport.zoom, FIT_VIEW_MAX_ZOOM) : 1,
+  );
   const [viewport, setViewport] = useState<FlowViewport>(
-    initialViewport ?? { x: 0, y: 0, zoom: 1 },
+    initialViewport
+      ? { ...initialViewport, zoom: Math.min(initialViewport.zoom, FIT_VIEW_MAX_ZOOM) }
+      : { x: 0, y: 0, zoom: 1 },
   );
   const [viewportSize, setViewportSize] = useState({ width: 1, height: 1 });
   const [showZoomMenu, setShowZoomMenu] = useState(false);
@@ -758,7 +763,11 @@ function FlowCanvasInner({
   }, []);
 
   const handleFit = useCallback(() => {
-    void instanceRef.current?.fitView({ padding: 0.25, duration: 180 });
+    void instanceRef.current?.fitView({
+      padding: 0.25,
+      duration: 180,
+      maxZoom: FIT_VIEW_MAX_ZOOM,
+    });
     setShowZoomMenu(false);
   }, []);
 
@@ -770,6 +779,7 @@ function FlowCanvasInner({
       nodes: [{ id: nodeId }],
       padding: 0.35,
       duration: 180,
+      maxZoom: FIT_VIEW_MAX_ZOOM,
     });
   }, []);
 
@@ -922,11 +932,19 @@ function FlowCanvasInner({
           onInit={(instance) => {
             instanceRef.current = instance;
             if (initialViewport) {
-              setViewport(initialViewport);
-              void instance.setViewport(initialViewport, { duration: 0 });
+              const nextViewport = {
+                ...initialViewport,
+                zoom: Math.min(initialViewport.zoom, FIT_VIEW_MAX_ZOOM),
+              };
+              setViewport(nextViewport);
+              void instance.setViewport(nextViewport, { duration: 0 });
             } else {
               window.setTimeout(() => {
-                void instance.fitView({ padding: 0.25, duration: 0 });
+                void instance.fitView({
+                  padding: 0.25,
+                  duration: 0,
+                  maxZoom: FIT_VIEW_MAX_ZOOM,
+                });
               }, 0);
             }
           }}
@@ -999,7 +1017,7 @@ function FlowCanvasInner({
           selectionOnDrag={!effectivePan}
           deleteKeyCode={readOnly ? null : ['Backspace', 'Delete']}
           multiSelectionKeyCode="Shift"
-          fitView={!initialViewport}
+          fitView={false}
           snapToGrid
           snapGrid={[16, 16]}
           minZoom={0.2}

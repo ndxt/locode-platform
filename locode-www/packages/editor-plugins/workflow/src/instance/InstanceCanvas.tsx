@@ -35,6 +35,7 @@ const DEFAULT_EDGE_OPTIONS = {
     strokeWidth: 2,
   },
 };
+const FIT_VIEW_MAX_ZOOM = 1;
 
 function InstanceCanvasInner({
   nodes,
@@ -59,7 +60,9 @@ function InstanceCanvasInner({
   const [localActiveTool, setLocalActiveTool] = useState<CanvasToolMode>('select');
   const [isSpacePressed, setIsSpacePressed] = useState(false);
   const [isViewportPanning, setIsViewportPanning] = useState(false);
-  const [zoom, setZoom] = useState(initialViewport?.zoom ?? 1);
+  const [zoom, setZoom] = useState(
+    initialViewport ? Math.min(initialViewport.zoom, FIT_VIEW_MAX_ZOOM) : 1,
+  );
   const [showZoomMenu, setShowZoomMenu] = useState(false);
   const zoomMenuRef = useRef<HTMLDivElement>(null);
   const activeTool = externalActiveTool ?? localActiveTool;
@@ -150,7 +153,11 @@ function InstanceCanvasInner({
   }, []);
 
   const handleFit = useCallback(() => {
-    void instanceRef.current?.fitView({ padding: 0.25, duration: 180 });
+    void instanceRef.current?.fitView({
+      padding: 0.25,
+      duration: 180,
+      maxZoom: FIT_VIEW_MAX_ZOOM,
+    });
     setShowZoomMenu(false);
   }, []);
 
@@ -162,6 +169,7 @@ function InstanceCanvasInner({
       nodes: [{ id: nodeId }],
       padding: 0.35,
       duration: 180,
+      maxZoom: FIT_VIEW_MAX_ZOOM,
     });
   }, []);
 
@@ -308,10 +316,20 @@ function InstanceCanvasInner({
         onInit={(instance) => {
           instanceRef.current = instance;
           if (initialViewport) {
-            void instance.setViewport(initialViewport, { duration: 0 });
+            void instance.setViewport(
+              {
+                ...initialViewport,
+                zoom: Math.min(initialViewport.zoom, FIT_VIEW_MAX_ZOOM),
+              },
+              { duration: 0 },
+            );
           } else {
             window.setTimeout(() => {
-              void instance.fitView({ padding: 0.25, duration: 0 });
+              void instance.fitView({
+                padding: 0.25,
+                duration: 0,
+                maxZoom: FIT_VIEW_MAX_ZOOM,
+              });
             }, 0);
           }
         }}
@@ -336,7 +354,7 @@ function InstanceCanvasInner({
         elementsSelectable={!effectivePan}
         panOnDrag={effectivePan ? [0, 1] : [1]}
         selectionOnDrag={!effectivePan}
-        fitView={!initialViewport}
+        fitView={false}
         snapToGrid
         snapGrid={[16, 16]}
         minZoom={0.2}

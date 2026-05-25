@@ -68,6 +68,7 @@ type SelectorPanelState = {
 
 const INSERT_NODE_GAP_X = 280;
 const DEFAULT_GATEWAY_VIEWPORT: GatewayViewport = { x: 0, y: 0, zoom: 1 };
+const FIT_VIEW_MAX_ZOOM = 1;
 const SHORT_NODE_ID_SPACE = 36 ** 6;
 
 function collectDownstreamNodeIds(startNodeId: string, edges: GatewayEdge[]): Set<string> {
@@ -272,6 +273,7 @@ export function GatewayCanvas({
             nodes: [{ id: focusedNodeId }],
             padding: 0.3,
             duration: 400,
+            maxZoom: FIT_VIEW_MAX_ZOOM,
           });
         }
       });
@@ -621,7 +623,11 @@ export function GatewayCanvas({
         title: 'Fit Graph (Shift+1)',
         icon: <Focus size={14} />,
         onClick: () => {
-          reactFlowInstance.current?.fitView({ padding: 0.2, duration: 200 });
+          reactFlowInstance.current?.fitView({
+            padding: 0.2,
+            duration: 200,
+            maxZoom: FIT_VIEW_MAX_ZOOM,
+          });
         },
       },
       {
@@ -637,6 +643,7 @@ export function GatewayCanvas({
             nodes: selectedNodes.map((node) => ({ id: node.id })),
             padding: 0.3,
             duration: 200,
+            maxZoom: FIT_VIEW_MAX_ZOOM,
           });
         },
       },
@@ -655,10 +662,14 @@ export function GatewayCanvas({
         reactFlowInstance.current?.zoomTo(1);
       },
       fitCanvas: () => {
-        reactFlowInstance.current?.fitView({ padding: 0.2 });
+        reactFlowInstance.current?.fitView({ padding: 0.2, maxZoom: FIT_VIEW_MAX_ZOOM });
       },
       centerCanvas: () => {
-        reactFlowInstance.current?.fitView({ padding: 0.2, duration: 0 });
+        reactFlowInstance.current?.fitView({
+          padding: 0.2,
+          duration: 0,
+          maxZoom: FIT_VIEW_MAX_ZOOM,
+        });
       },
       focusSelection: () => {
         const selected = selectedNodesRef.current;
@@ -669,6 +680,7 @@ export function GatewayCanvas({
           nodes: selected.map((node) => ({ id: node.id })),
           padding: 0.3,
           duration: 200,
+          maxZoom: FIT_VIEW_MAX_ZOOM,
         });
       },
       getScale: () => zoomRef.current,
@@ -1151,7 +1163,7 @@ export function GatewayCanvas({
   }, []);
 
   const handleZoomToFit = useCallback(() => {
-    reactFlowInstance.current?.fitView({ padding: 0.2 });
+    reactFlowInstance.current?.fitView({ padding: 0.2, maxZoom: FIT_VIEW_MAX_ZOOM });
     setShowZoomMenu(false);
   }, []);
 
@@ -1293,6 +1305,7 @@ export function GatewayCanvas({
               nodes: selectedNodes.map((node) => ({ id: node.id })),
               padding: 0.3,
               duration: 200,
+              maxZoom: FIT_VIEW_MAX_ZOOM,
             });
           }}
           actions={railActions}
