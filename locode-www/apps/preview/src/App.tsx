@@ -219,7 +219,7 @@ type ImportMetaWithOptionalEnv = ImportMeta & {
   };
 };
 
-const DEFAULT_DOCUMENTS_URL = '/documents/';
+const DEFAULT_DOCUMENTS_URL = 'https://cloud.centit.com/locode/shenbi/documents/';
 
 function resolveDocumentsUrl(): string {
   const configuredUrl = (import.meta as ImportMetaWithOptionalEnv).env?.VITE_DOCUMENTS_URL?.trim();

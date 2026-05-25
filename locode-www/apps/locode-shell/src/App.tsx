@@ -7,7 +7,7 @@ import { parseLocodeShellContext } from './locode/context';
 import { useLocodePreviewHost } from './locode/useLocodePreviewHost';
 
 const LOCODE_SHELL_WORKSPACE_ID = 'shenbi-locode-shell';
-const DEFAULT_DOCUMENTS_URL = '/documents/';
+const DEFAULT_DOCUMENTS_URL = 'https://cloud.centit.com/locode/shenbi/documents/';
 
 type ImportMetaWithOptionalEnv = ImportMeta & {
   env?: {
