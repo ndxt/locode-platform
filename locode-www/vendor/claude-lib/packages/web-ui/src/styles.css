@@ -2834,6 +2834,17 @@ button:disabled {
   box-shadow: 0 16px 42px rgba(23, 32, 27, 0.14);
 }
 
+.chat-history-panel {
+  width: 100%;
+  max-height: min(240px, calc(100vh - 240px));
+  overflow: auto;
+  border: 1px solid #d8d2c7;
+  border-radius: 9px;
+  padding: 6px;
+  background: #ffffff;
+  box-shadow: 0 12px 30px rgba(23, 32, 27, 0.1);
+}
+
 .chat-history-empty {
   padding: 12px;
   color: #66736d;
