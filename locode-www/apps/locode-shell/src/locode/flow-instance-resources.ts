@@ -269,6 +269,7 @@ export class LocodeFlowInstanceApi {
   async deleteInstance(payload: FlowInstanceOperationPayload): Promise<void> {
     const flowInstId = getFlowInstId(payload);
     await this.client.request(`/flow/manager/instance/${flowInstId}`, { method: 'DELETE' });
+    this.invalidateInstanceNodeRecords(flowInstId);
   }
 
   async deleteInstances(payload: { flowInstIds?: string[] | undefined }): Promise<void> {
@@ -282,6 +283,7 @@ export class LocodeFlowInstanceApi {
       method: 'POST',
       body: { flowInstId },
     });
+    this.invalidateInstanceNodeRecords(flowInstId);
   }
 
   async activateInstance(payload: FlowInstanceOperationPayload): Promise<void> {
@@ -290,6 +292,7 @@ export class LocodeFlowInstanceApi {
       method: 'POST',
       body: { flowInstId },
     });
+    this.invalidateInstanceNodeRecords(flowInstId);
   }
 
   async stopInstance(payload: FlowInstanceOperationPayload): Promise<void> {
@@ -298,6 +301,7 @@ export class LocodeFlowInstanceApi {
       method: 'POST',
       body: { flowInstId },
     });
+    this.invalidateInstanceNodeRecords(flowInstId);
   }
 
   async restartInstance(payload: FlowInstanceOperationPayload): Promise<void> {
@@ -306,6 +310,7 @@ export class LocodeFlowInstanceApi {
       method: 'POST',
       body: { flowInstId },
     });
+    this.invalidateInstanceNodeRecords(flowInstId);
   }
 
   async updateInstance(payload: FlowInstanceUpdatePayload): Promise<void> {
@@ -314,12 +319,14 @@ export class LocodeFlowInstanceApi {
       await this.client.request(`/flow/manager/instance/${flowInstId}/timer/suspend`, {
         method: 'POST',
       });
+      this.invalidateInstanceNodeRecords(flowInstId);
       return;
     }
     if (payload.timerStatus === 'T' || payload.timerStatus === 'run') {
       await this.client.request(`/flow/manager/instance/${flowInstId}/timer/activate`, {
         method: 'POST',
       });
+      this.invalidateInstanceNodeRecords(flowInstId);
       return;
     }
     throw new Error('暂不支持的流程实例更新操作');

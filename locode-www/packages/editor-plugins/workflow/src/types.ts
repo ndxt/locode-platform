@@ -1346,6 +1346,7 @@ export interface FlowInspectorState {
   progressRecords?: FlowInstanceNodeRecord[] | undefined;
   progressLoading?: boolean | undefined;
   progressError?: string | undefined;
+  instanceRefreshVersion?: number | undefined;
   onInstanceRefresh?: (() => void | Promise<void>) | undefined;
   onAttrsChange?: ((patch: Record<string, unknown>) => void) | undefined;
   onNodePropertiesChange?: ((nodeId: string, patch: Record<string, unknown>) => void) | undefined;

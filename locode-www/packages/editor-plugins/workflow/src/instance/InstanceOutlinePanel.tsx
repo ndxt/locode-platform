@@ -10,10 +10,11 @@ import {
   Select,
   Spin,
   Tag,
-  Tooltip,
   TreeSelect,
+  Tooltip,
 } from 'antd';
 import type { TreeSelectProps } from 'antd';
+import { TooltipButton } from '@shenbi/editor-ui';
 import {
   Bot,
   Circle,
@@ -430,7 +431,7 @@ function InstanceNodeStateModal({
       const values = await form.validateFields();
       const newState = getTrimmedString(values.newState);
       if (!newState) {
-        message.error('请选择新的节点状态');
+        message.error('请选择节点新状态');
         return;
       }
       setSubmitting(true);
@@ -476,8 +477,8 @@ function InstanceNodeStateModal({
         </Form.Item>
         <Form.Item
           name="newState"
-          label="新的状态"
-          rules={[{ required: true, message: '请选择新的节点状态' }]}
+          label="新状态"
+          rules={[{ required: true, message: '请选择节点新状态' }]}
         >
           <Select options={NODE_STATE_OPTIONS.map(({ value, label }) => ({ value, label }))} />
         </Form.Item>
@@ -617,7 +618,7 @@ function InstanceNodeTaskMoveModal({
 
   return (
     <Modal
-      title="修改办理人"
+      title="修改节点"
       open={open}
       centered
       confirmLoading={submitting}
@@ -646,6 +647,12 @@ function InstanceNodeTaskMoveModal({
           moveDesc: '',
         }}
       >
+        <Form.Item label="节点名称">
+          <span>{getRecordNodeName(record) || '未命名节点'}</span>
+        </Form.Item>
+        <Form.Item label="当前状态">
+          <InstanceStateTag value={getRecordNodeState(record)} />
+        </Form.Item>
         <Form.Item name="taskAssigned" label="分配类型">
           <Select allowClear options={TASK_ASSIGNED_OPTIONS} />
         </Form.Item>
@@ -848,7 +855,7 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
 
   useEffect(() => {
     void loadNodeRecords();
-  }, [loadNodeRecords]);
+  }, [inspectorState.instanceRefreshVersion, loadNodeRecords]);
 
   useEffect(() => {
     if (!pluginContext) {
@@ -1004,16 +1011,15 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
       <div className="flow-outline">
         <div className="flow-outline__header">
           <div className="flow-outline__section-title">实例大纲</div>
-          <Tooltip title="刷新节点实例">
+          <TooltipButton label="刷新节点实例" className="flow-outline__refresh">
             <Button
               type="text"
               size="small"
-              className="flow-outline__refresh"
               icon={<RefreshCw size={13} />}
               loading={loading || lookupLoading}
               onClick={() => void loadNodeRecords()}
             />
-          </Tooltip>
+          </TooltipButton>
         </div>
         {loadError ? (
           <div className="flow-outline__notice" role="alert">
@@ -1074,56 +1080,51 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
                               cancelButtonProps={{ size: 'small' }}
                               onConfirm={() => handleRollback(record)}
                             >
-                              <Tooltip title="退回">
+                              <TooltipButton label="退回" className="flow-outline__action">
                                 <Button
                                   type="text"
                                   size="small"
-                                  className="flow-outline__action"
                                   icon={<Undo2 size={13} />}
                                   loading={operatingKey === `rollback:${nodeInstId}`}
                                 />
-                              </Tooltip>
+                              </TooltipButton>
                             </Popconfirm>
-                            <Tooltip title="修改">
+                            <TooltipButton label="修改" className="flow-outline__action">
                               <Button
                                 type="text"
                                 size="small"
-                                className="flow-outline__action"
                                 icon={<Edit3 size={13} />}
                                 onClick={() => setMoveRecord(record)}
                               />
-                            </Tooltip>
-                            <Tooltip title="提交">
+                            </TooltipButton>
+                            <TooltipButton label="提交" className="flow-outline__action">
                               <Button
                                 type="text"
                                 size="small"
                                 danger
-                                className="flow-outline__action"
                                 icon={<Send size={13} />}
                                 onClick={() => setSubmitRecord(record)}
                               />
-                            </Tooltip>
-                            <Tooltip title="设置状态">
+                            </TooltipButton>
+                            <TooltipButton label="修改状态" className="flow-outline__action">
                               <Button
                                 type="text"
                                 size="small"
-                                className="flow-outline__action"
                                 icon={<Settings2 size={13} />}
                                 onClick={() => setStateRecord(record)}
                               />
-                            </Tooltip>
+                            </TooltipButton>
                           </>
                         ) : (
                           <>
-                            <Tooltip title="设置状态">
+                            <TooltipButton label="修改状态" className="flow-outline__action">
                               <Button
                                 type="text"
                                 size="small"
-                                className="flow-outline__action"
                                 icon={<Settings2 size={13} />}
                                 onClick={() => setStateRecord(record)}
                               />
-                            </Tooltip>
+                            </TooltipButton>
                             <Popconfirm
                               title={`确认重新运行「${item.label}」？`}
                               placement="left"
@@ -1131,15 +1132,14 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
                               cancelButtonProps={{ size: 'small' }}
                               onConfirm={() => handleReset(record)}
                             >
-                              <Tooltip title="重新运行">
+                              <TooltipButton label="重新运行" className="flow-outline__action">
                                 <Button
                                   type="text"
                                   size="small"
-                                  className="flow-outline__action"
                                   icon={<RotateCcw size={13} />}
                                   loading={operatingKey === `reset:${nodeInstId}`}
                                 />
-                              </Tooltip>
+                              </TooltipButton>
                             </Popconfirm>
                           </>
                         )

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   clearFlowInspectorState,
   publishFlowDocument,
@@ -41,6 +41,7 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
   const [instanceDocument, setInstanceDocument] = useState<FlowDocumentSchema | null>(null);
   const [instanceDetail, setInstanceDetail] = useState<FlowInstanceDetail | undefined>();
   const [instanceLoadError, setInstanceLoadError] = useState<string | undefined>();
+  const [instanceRefreshVersion, setInstanceRefreshVersion] = useState(0);
   const pluginContextRef = useRef(pluginContext);
   const nodesRef = useRef<FlowCanvasNode[]>([]);
   const edgesRef = useRef<FlowCanvasEdge[]>([]);
@@ -83,6 +84,7 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
       setEdges(view.edges);
       publishFlowDocument(tab.fileId, nextDocument);
       publishFlowDocument(flowCode || 'flow', nextDocument);
+      setInstanceRefreshVersion((version) => version + 1);
     },
     [fileName, flowCode, flowInstId, tab.fileId],
   );
@@ -146,6 +148,7 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
       setInstanceDetail(detail);
       setNodes(runtimeView.nodes);
       setEdges(runtimeView.edges);
+      setInstanceRefreshVersion((version) => version + 1);
     } catch (error) {
       if (loadGenRef.current !== gen) return;
       setInstanceLoadError(error instanceof Error ? error.message : '实例图加载失败');
@@ -220,6 +223,7 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
       instanceDetail,
       progressNode: selectedNode,
       progressRecords: selectedNode?.data.instance?.records,
+      instanceRefreshVersion,
       onInstanceRefresh: refreshInstanceGraph,
     });
     return () => clearFlowInspectorState(flowStoreKey);
@@ -228,6 +232,7 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
     flowStoreKey,
     instanceDetail,
     instanceDocument,
+    instanceRefreshVersion,
     refreshInstanceGraph,
     selectedEdge,
     selectedNode,
