@@ -65,9 +65,9 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 - `references/components/<category>/<component>.md`: detailed contract for one selected component.
 - `references/checklist.md`: page review checklist.
 - `references/validation-rules.md`: manual and script validation rules.
-- `references/examples/list-modal-page.json`: list page with Modal/Drawer nested pages.
-- `references/examples/form-page.json`: form page with load and submit.
-- `references/examples/detail-drawer-page.json`: detail page loaded by id.
+- `references/examples/list.json`: list page with Modal/Drawer nested pages.
+- `references/examples/form.json`: form page with load and submit.
+- `references/examples/detail.json`: detail page loaded by id.
 - `tools/generate_locode_id.tool.json`: Web Skill declarative tool for 8-character lowercase hex page document ids.
 
 ## Validation
