@@ -1,6 +1,6 @@
 {
   "id": "82e4a1c9",
-  "name": "考勤审批列表",
+  "name": "列表",
   "state": {
     "loading": { "type": "boolean", "default": false },
     "tableData": { "type": "array", "default": [] },
@@ -17,37 +17,47 @@
         { "type": "setState", "key": "loading", "value": true },
         {
           "type": "callGateway",
-        "gatewayFileId": "9f1b6a72",
+          "gatewayFileId": "9f1b6a72",
           "params": "{{ Object.assign({}, state.pagination, state.filterValues) }}",
           "onSuccess": [
             { "type": "setState", "key": "tableData", "value": "{{ response.objList || [] }}" },
-            { "type": "setState", "key": "pagination", "value": "{{ response.pageDesc || state.pagination }}" }
+            {
+              "type": "setState",
+              "key": "pagination",
+              "value": "{{ response.pageDesc || state.pagination }}"
+            }
           ],
           "onError": [
             { "type": "message", "level": "error", "content": "{{ '查询失败: ' + error.message }}" }
           ],
-          "onFinally": [
-            { "type": "setState", "key": "loading", "value": false }
-          ]
+          "onFinally": [{ "type": "setState", "key": "loading", "value": false }]
         }
       ]
     },
     "handleOpenForm": {
       "params": [],
-      "body": [
-        { "type": "modal", "id": "attendance-form", "open": true, "payload": {} }
-      ]
+      "body": [{ "type": "modal", "id": "attendance-form", "open": true, "payload": {} }]
     },
     "handleEditRow": {
       "params": ["record"],
       "body": [
-        { "type": "modal", "id": "attendance-form", "open": true, "payload": "{{ { id: params.record.id } }}" }
+        {
+          "type": "modal",
+          "id": "attendance-form",
+          "open": true,
+          "payload": "{{ { id: params.record.id } }}"
+        }
       ]
     },
     "handleViewDetail": {
       "params": ["record"],
       "body": [
-        { "type": "drawer", "id": "attendance-detail", "open": true, "payload": "{{ { id: params.record.id } }}" }
+        {
+          "type": "drawer",
+          "id": "attendance-detail",
+          "open": true,
+          "payload": "{{ { id: params.record.id } }}"
+        }
       ]
     },
     "handleDeleteRow": {
@@ -60,7 +70,7 @@
           "onOk": [
             {
               "type": "callGateway",
-        "gatewayFileId": "6c5f8d20",
+              "gatewayFileId": "6c5f8d20",
               "data": "{{ { id: params.record.id } }}",
               "onSuccess": [
                 { "type": "message", "level": "success", "content": "删除成功" },
@@ -73,9 +83,7 @@
     }
   },
   "lifecycle": {
-    "onMount": [
-      { "type": "callMethod", "name": "query" }
-    ]
+    "onMount": [{ "type": "callMethod", "name": "query" }]
   },
   "body": {
     "id": "root",
@@ -86,9 +94,7 @@
         "component": "Button",
         "props": { "type": "primary" },
         "events": {
-          "onClick": [
-            { "type": "callMethod", "name": "handleOpenForm" }
-          ]
+          "onClick": [{ "type": "callMethod", "name": "handleOpenForm" }]
         },
         "children": "新增"
       },
@@ -122,7 +128,7 @@
           "id": "model-attendance-form",
           "component": "Model",
           "props": {
-          "fileId": "5b7d2f10",
+            "fileId": "5b7d2f10",
             "params": "{{ state.__dialogPayloads?.['attendance-form'] || {} }}"
           }
         }
@@ -141,7 +147,7 @@
           "id": "model-attendance-detail",
           "component": "Model",
           "props": {
-          "fileId": "c3a9e460",
+            "fileId": "c3a9e460",
             "params": "{{ state.__dialogPayloads?.['attendance-detail'] || {} }}"
           }
         }
