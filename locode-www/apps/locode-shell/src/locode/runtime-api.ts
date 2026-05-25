@@ -8,6 +8,7 @@ import {
   resolveLocodeApiPrefix,
   setAccessToken,
 } from './client';
+import { normalizeLocodePageDefinition } from './page-schema-normalize';
 
 const LOCODE_AUTH_REQUIRED_EVENT = 'locode-auth-required';
 
@@ -105,29 +106,27 @@ export function mergeLocodePageDraftToSchema(draft: LocodePageDraft): PageSchema
     },
   };
   const rawPageDefinition =
-    parseOptionalJsonObject(draft.pageDefinition)
-    ?? parseOptionalJsonObject(draft.appPageDefinition)
-    ?? parseOptionalJsonObject(draft.page)
-    ?? (fallback as unknown as Record<string, unknown>);
-  const pageDefinition =
-    isRecord(rawPageDefinition.page)
-      ? rawPageDefinition.page
-      : rawPageDefinition;
+    parseOptionalJsonObject(draft.pageDefinition) ??
+    parseOptionalJsonObject(draft.appPageDefinition) ??
+    parseOptionalJsonObject(draft.page) ??
+    (fallback as unknown as Record<string, unknown>);
+  const pageDefinition = isRecord(rawPageDefinition.page)
+    ? rawPageDefinition.page
+    : rawPageDefinition;
   const rawDataStructure =
-    parseOptionalJsonObject(draft.dataStructure)
-    ?? parseOptionalJsonObject(draft.structure)
-    ?? parseOptionalJsonObject(rawPageDefinition.structure)
-    ?? {};
-  const dataStructure =
-    isRecord(rawDataStructure.structure)
-      ? rawDataStructure.structure
-      : rawDataStructure;
-  const merged: Record<string, unknown> = {
+    parseOptionalJsonObject(draft.dataStructure) ??
+    parseOptionalJsonObject(draft.structure) ??
+    parseOptionalJsonObject(rawPageDefinition.structure) ??
+    {};
+  const dataStructure = isRecord(rawDataStructure.structure)
+    ? rawDataStructure.structure
+    : rawDataStructure;
+  const merged: Record<string, unknown> = normalizeLocodePageDefinition({
     ...pageDefinition,
     ...dataStructure,
     ...(draft.pageId ? { id: draft.pageId } : {}),
     ...(draft.pageName ? { name: draft.pageName } : {}),
-  };
+  });
 
   if (!('body' in merged)) {
     merged.body = fallback.body;
@@ -173,18 +172,17 @@ export async function loadLocodeRuntimeApplication(
 
 export function createLocodeAuthorizedFetch(baseFetch: typeof fetch = fetch): typeof fetch {
   return async (input, init) => {
-    const method =
-      init?.method ?? (input instanceof Request ? input.method : undefined) ?? 'GET';
+    const method = init?.method ?? (input instanceof Request ? input.method : undefined) ?? 'GET';
     const headers = readHeaders(input, init);
     const token = getAccessToken();
     if (token) {
       headers.set('x-auth-token', token);
     }
     if (
-      init?.body !== undefined
-      && method.toUpperCase() !== 'GET'
-      && method.toUpperCase() !== 'DELETE'
-      && !headers.has('Content-Type')
+      init?.body !== undefined &&
+      method.toUpperCase() !== 'GET' &&
+      method.toUpperCase() !== 'DELETE' &&
+      !headers.has('Content-Type')
     ) {
       headers.set('Content-Type', 'application/json');
     }

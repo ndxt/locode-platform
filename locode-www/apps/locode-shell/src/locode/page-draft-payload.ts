@@ -1,4 +1,5 @@
 import type { PageSchema } from '@shenbi/schema';
+import { normalizeLocodePageSchema } from './page-schema-normalize';
 
 export interface PageDraftSplitPayload {
   pageDefinition: Record<string, unknown>;
@@ -6,15 +7,15 @@ export interface PageDraftSplitPayload {
 }
 
 export function splitPageSchemaForDraft(schema: PageSchema): PageDraftSplitPayload {
-  const {
-    id: _id,
-    name: _name,
-    state,
-    params,
-    methods,
-    lifecycle,
-    ...pageDefinition
-  } = schema;
+  const normalizedSchema = normalizeLocodePageSchema(schema);
+  const { state, params, methods, lifecycle } = normalizedSchema;
+  const pageDefinition = { ...normalizedSchema } as Record<string, unknown>;
+  delete pageDefinition.id;
+  delete pageDefinition.name;
+  delete pageDefinition.state;
+  delete pageDefinition.params;
+  delete pageDefinition.methods;
+  delete pageDefinition.lifecycle;
 
   return {
     pageDefinition,
