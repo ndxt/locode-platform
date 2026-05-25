@@ -668,6 +668,7 @@ button:disabled {
 .assistant-bubble {
   min-width: 0;
   max-width: 100%;
+  overflow: hidden;
   padding: 10px 13px 8px;
   border: 1px solid #e4ded5;
   border-radius: 15px;
@@ -680,6 +681,40 @@ button:disabled {
 .result-card p {
   margin: 4px 0;
   line-height: 1.36;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.assistant-message code,
+.timeline-card code,
+.result-card code,
+.assistant-message a,
+.timeline-card a,
+.result-card a {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.assistant-message table,
+.timeline-card table,
+.result-card table {
+  width: 100%;
+  max-width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.assistant-message th,
+.assistant-message td,
+.timeline-card th,
+.timeline-card td,
+.result-card th,
+.result-card td {
+  min-width: 0;
+  padding: 3px 4px;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+  word-break: break-word;
 }
 
 .assistant-message :first-child {
