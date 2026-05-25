@@ -16,6 +16,11 @@ export interface LocodeApplicationListItem extends LocodeApplicationDetail {
   creator?: string | undefined;
 }
 
+export interface LocodeApplicationListInput {
+  topUnit: string;
+  involved?: boolean | undefined;
+}
+
 export interface LocodePersonalAppSet {
   topUnit?: string | undefined;
   raw: Record<string, unknown>;
@@ -466,10 +471,13 @@ export async function getLocodeApplicationDetail(
 
 export async function listLocodeApplications(
   client: LocodeApiClient,
-  input: { topUnit: string },
+  input: LocodeApplicationListInput,
 ): Promise<LocodeApplicationListItem[]> {
   const payload = await client.request<unknown>('/app/info', {
-    query: { topUnit: input.topUnit },
+    query: {
+      topUnit: input.topUnit,
+      ...(input.involved === undefined ? {} : { involved: input.involved }),
+    },
   });
   if (!isRecord(payload) || !Array.isArray(payload.objList)) {
     return [];

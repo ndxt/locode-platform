@@ -106,6 +106,17 @@ describe('locode application tenant metadata', () => {
     expect(request).toHaveBeenCalledTimes(2);
   });
 
+  it('passes the involved filter when listing locode applications', async () => {
+    const request = vi.fn(async () => ({ objList: [] }));
+    const client = createClient(request as LocodeApiClient['request']);
+
+    await listLocodeApplications(client, { topUnit: 'tenant-1', involved: true });
+
+    expect(request).toHaveBeenCalledWith('/app/info', {
+      query: { topUnit: 'tenant-1', involved: true },
+    });
+  });
+
   it('loads user appSet and tenant list for locode shell startup', async () => {
     const request = vi.fn(async (path: string) => {
       if (path === '/sys/person/appSet/locode') {
@@ -183,9 +194,9 @@ describe('locode application tenant metadata', () => {
     await expect(listPromise).resolves.toEqual([
       expect.objectContaining({ tenantName: '乐扣平台' }),
     ]);
-    expect(
-      request.mock.calls.filter(([path]) => path === '/sys/person/userDetails'),
-    ).toHaveLength(1);
+    expect(request.mock.calls.filter(([path]) => path === '/sys/person/userDetails')).toHaveLength(
+      1,
+    );
   });
 
   it('reuses tenant list metadata when hydrating application detail tenantName', async () => {
@@ -213,10 +224,7 @@ describe('locode application tenant metadata', () => {
     await expect(getLocodeApplicationDetail(client, 'app-1')).resolves.toMatchObject({
       tenantName: '乐扣平台',
     });
-    expect(request).not.toHaveBeenCalledWith(
-      '/sys/person/userDetails',
-      expect.anything(),
-    );
+    expect(request).not.toHaveBeenCalledWith('/sys/person/userDetails', expect.anything());
   });
 
   it('saves the selected locode tenant into user appSet', async () => {
