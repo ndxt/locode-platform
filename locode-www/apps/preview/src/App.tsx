@@ -460,7 +460,8 @@ function PreviewShellAppContent({
   // Sync browser tab title with project name
   useEffect(() => {
     const displayName = title ?? getProjectDisplayName(projectState.activeProjectConfig);
-    document.title = displayName ? `${displayName} — 乐扣 IDE` : '乐扣 IDE';
+    const titleSuffix = import.meta.env.DEV ? '本地开发' : '乐扣 IDE';
+    document.title = displayName ? `${displayName} — ${titleSuffix}` : titleSuffix;
   }, [projectState.activeProjectConfig, title]);
   const vfs = useMemo(() => vfsAdapter ?? new IndexedDBFileSystemAdapter(), [vfsAdapter]);
   const tabManager = useMemo(() => new TabManager(), []);

@@ -390,6 +390,30 @@ button:disabled {
   color: #66736d;
 }
 
+.model-modality-icon {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+}
+
+.model-modality-icon svg {
+  color: inherit;
+}
+
+.model-modality-icon.multimodal {
+  color: #2d8a63;
+  background: transparent;
+}
+
+.model-modality-icon.text {
+  color: #8a918c;
+  background: transparent;
+}
+
 .model-selector-trigger:hover:not(:disabled),
 .model-selector-trigger[aria-expanded="true"] {
   border-color: #9bb7a4;
@@ -459,6 +483,21 @@ button:disabled {
   white-space: nowrap;
 }
 
+.model-selector-option-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.model-selector-option .model-modality-icon.multimodal {
+  color: #2d8a63;
+}
+
+.model-selector-option .model-modality-icon.text {
+  color: #8a918c;
+}
+
 .model-selector-option:hover {
   background: #eef4f0;
 }
@@ -469,7 +508,7 @@ button:disabled {
   font-weight: 750;
 }
 
-.model-selector-option.selected svg {
+.model-selector-option.selected > svg {
   color: #2f7a50;
 }
 

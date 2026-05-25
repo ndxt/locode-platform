@@ -1,7 +1,12 @@
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, LetterText, Sparkles } from 'lucide-react';
 import { useTranslation } from '@shenbi/i18n';
-import type { ModelOptions, ModelSelection } from './modelOptions.js';
+import {
+  modelContextForSelection,
+  type ModelContextMetadata,
+  type ModelOptions,
+  type ModelSelection,
+} from './modelOptions.js';
 
 export function ModelSelector({
   options,
@@ -23,6 +28,7 @@ export function ModelSelector({
   const [open, setOpen] = useState(false);
   const value = modelSelectionKey(selection);
   const label = `${selection.provider}/${selection.model}`;
+  const selectedMetadata = modelContextForSelection(options, selection);
   const hasCurrentOption = options.providers.some(
     (provider) =>
       provider.provider === selection.provider && provider.models.includes(selection.model),
@@ -83,6 +89,7 @@ export function ModelSelector({
         onKeyDown={openWithKeyboard}
         title={t('model.label')}
       >
+        <ModelModalityIcon metadata={selectedMetadata} />
         <span>{label}</span>
         <ChevronDown size={14} aria-hidden="true" />
       </button>
@@ -99,6 +106,7 @@ export function ModelSelector({
               selection={selection}
               selectedValue={value}
               models={[selection.model]}
+              options={options}
               onApply={applySelection}
             />
           )}
@@ -109,6 +117,7 @@ export function ModelSelector({
               selection={{ provider: provider.provider, model: '' }}
               selectedValue={value}
               models={provider.models}
+              options={options}
               onApply={applySelection}
             />
           ))}
@@ -123,12 +132,14 @@ function ModelSelectorGroup({
   selection,
   selectedValue,
   models,
+  options,
   onApply,
 }: {
   label: string;
   selection: ModelSelection;
   selectedValue: string;
   models: string[];
+  options: ModelOptions;
   onApply(selection: ModelSelection): void;
 }) {
   return (
@@ -138,6 +149,7 @@ function ModelSelectorGroup({
         const optionSelection = { provider: selection.provider, model };
         const optionValue = modelSelectionKey(optionSelection);
         const selected = optionValue === selectedValue;
+        const metadata = modelContextForSelection(options, optionSelection);
         return (
           <button
             key={optionValue}
@@ -147,12 +159,36 @@ function ModelSelectorGroup({
             className={selected ? 'model-selector-option selected' : 'model-selector-option'}
             onClick={() => onApply(optionSelection)}
           >
-            <span>{model}</span>
+            <span className="model-selector-option-main">
+              <ModelModalityIcon metadata={metadata} />
+              <span>{model}</span>
+            </span>
             {selected && <Check size={14} aria-hidden="true" />}
           </button>
         );
       })}
     </div>
+  );
+}
+
+function ModelModalityIcon({ metadata }: { metadata?: ModelContextMetadata }) {
+  const multimodal = hasVisualInput(metadata?.modalities);
+  const label = multimodal ? '多模态：支持图像/视频输入' : '纯文本模型';
+  const Icon = multimodal ? Sparkles : LetterText;
+  return (
+    <span
+      className={multimodal ? 'model-modality-icon multimodal' : 'model-modality-icon text'}
+      title={label}
+      aria-label={label}
+    >
+      <Icon size={13} aria-hidden="true" />
+    </span>
+  );
+}
+
+function hasVisualInput(modalities: string[] | undefined): boolean {
+  return Boolean(
+    modalities?.some((item) => ['image', 'video', 'audio', 'vision'].includes(item.toLowerCase())),
   );
 }
 
