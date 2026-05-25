@@ -45,6 +45,7 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 - Static `Model.props.fileId` and `callGateway.gatewayFileId` references must use the target file's actual id, not a file name, path, or temporary alias.
 - List pages own table query state and open add/edit/detail modules through dialogs.
 - Form pages own submit logic and save API calls.
+- Form field wrappers must use the exact registered component name `Form.Item`; never use `FormItem`, `FormItemItem`, or other aliases.
 - Detail pages own read-only loading logic.
 - Use `callGateway` for API calls; do not use direct fetch-style actions unless explicitly requested.
 - Use `Model` inside `Modal` or `Drawer` to embed a form or detail page.
