@@ -30,11 +30,11 @@ const CANVAS_CONTROL_SELECTOR = [
   '.selection-overlay',
 ].join(',');
 
-interface ImportMetaWithRuntimeEnv extends ImportMeta {
+type ImportMetaWithRuntimeEnv = ImportMeta & {
   env?: {
     VITE_APPLICATIONS_RUNTIME_BASE?: string | undefined;
   };
-}
+};
 
 interface DropIndicatorOverlayProps {
   indicator: CanvasDropIndicator | null;
