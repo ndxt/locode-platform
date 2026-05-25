@@ -155,6 +155,63 @@ function toDescriptionsItemContent(value: unknown): ReactNode {
   }
 }
 
+function toStyleRecord(value: unknown): Record<string, any> {
+  return isPlainRecord(value) ? value : {};
+}
+
+function withPositionRelativeStyle(value: unknown): Record<string, any> {
+  return {
+    ...toStyleRecord(value),
+    position: 'relative',
+  };
+}
+
+function wrapDescriptionsDesignSlot(
+  children: ReactNode,
+  options: {
+    overlayId: string;
+    selectNodeId: string;
+    componentType: string;
+    bindingName?: string | undefined;
+  },
+): ReactNode {
+  const markerProps = {
+    'data-shenbi-node-id': options.overlayId,
+    'data-shenbi-select-node-id': options.selectNodeId,
+    'data-shenbi-component-type': options.componentType,
+    'data-shenbi-overlay-group': options.overlayId,
+    'data-shenbi-overlay-cell': 'descriptions-cell',
+    ...(options.bindingName ? { 'data-shenbi-binding-name': options.bindingName } : {}),
+  };
+
+  return (
+    <>
+      <span
+        {...markerProps}
+        style={{
+          position: 'absolute',
+          inset: 0,
+          zIndex: 0,
+          display: 'block',
+          cursor: 'pointer',
+        }}
+      />
+      <span
+        {...markerProps}
+        style={{
+          position: 'relative',
+          zIndex: 1,
+          display: 'block',
+          width: '100%',
+          minHeight: '1.2em',
+        }}
+      >
+        {children}
+      </span>
+    </>
+  );
+}
+
 // ===== ErrorBoundary =====
 
 interface ErrorBoundaryProps {
@@ -936,17 +993,42 @@ export function NodeRenderer({
       }
 
       if (itemNode.id) {
-        resolvedItemProps['data-shenbi-node-id'] = itemNode.id;
-        resolvedItemProps['data-shenbi-component-type'] = itemNode.componentType;
-        resolvedItemProps.children = (
-          <span
-            style={{ display: 'block', width: '100%', height: '100%', minHeight: '1.2em' }}
-            data-shenbi-node-id={itemNode.id}
-            data-shenbi-component-type={itemNode.componentType}
-          >
-            {resolvedItemProps.children}
-          </span>
-        );
+        if (node.componentType === 'Descriptions' && isDesign) {
+          const currentStyles = toStyleRecord(resolvedItemProps.styles);
+          resolvedItemProps.styles = {
+            ...currentStyles,
+            label: withPositionRelativeStyle(currentStyles.label),
+            content: withPositionRelativeStyle(currentStyles.content),
+          };
+          resolvedItemProps.labelStyle = withPositionRelativeStyle(resolvedItemProps.labelStyle);
+          resolvedItemProps.contentStyle = withPositionRelativeStyle(
+            resolvedItemProps.contentStyle,
+          );
+          resolvedItemProps.label = wrapDescriptionsDesignSlot(resolvedItemProps.label, {
+            overlayId: `__DESCRIPTIONS_LABEL_${itemNode.id}`,
+            selectNodeId: itemNode.id,
+            componentType: 'Descriptions.Item.Label',
+            bindingName,
+          });
+          resolvedItemProps.children = wrapDescriptionsDesignSlot(resolvedItemProps.children, {
+            overlayId: `__DESCRIPTIONS_CONTENT_${itemNode.id}`,
+            selectNodeId: itemNode.id,
+            componentType: 'Descriptions.Item.Content',
+            bindingName,
+          });
+        } else {
+          resolvedItemProps['data-shenbi-node-id'] = itemNode.id;
+          resolvedItemProps['data-shenbi-component-type'] = itemNode.componentType;
+          resolvedItemProps.children = (
+            <span
+              style={{ display: 'block', width: '100%', height: '100%', minHeight: '1.2em' }}
+              data-shenbi-node-id={itemNode.id}
+              data-shenbi-component-type={itemNode.componentType}
+            >
+              {resolvedItemProps.children}
+            </span>
+          );
+        }
       }
 
       return resolvedItemProps;

@@ -4312,6 +4312,74 @@ describe('AppShell', () => {
     }
   });
 
+  it('Descriptions.Item 虚拟覆盖层会使用整格矩形并保留字段标签', async () => {
+    const rootElement = document.createElement('div');
+    const contentCell = document.createElement('td');
+    contentCell.className = 'ant-descriptions-item-content';
+    const contentMarker = document.createElement('span');
+    contentMarker.setAttribute('data-shenbi-node-id', '__DESCRIPTIONS_CONTENT_item-applicant');
+    contentMarker.setAttribute('data-shenbi-select-node-id', 'item-applicant');
+    contentMarker.setAttribute('data-shenbi-component-type', 'Descriptions.Item.Content');
+    contentMarker.setAttribute('data-shenbi-binding-name', 'applicant');
+    contentMarker.setAttribute('data-shenbi-overlay-cell', 'descriptions-cell');
+    contentCell.appendChild(contentMarker);
+    rootElement.appendChild(contentCell);
+    document.body.appendChild(rootElement);
+
+    const getRelativeRect = vi.fn((element: Element) =>
+      element === contentCell
+        ? {
+            top: 80,
+            left: 120,
+            width: 300,
+            height: 52,
+          }
+        : {
+            top: 96,
+            left: 148,
+            width: 32,
+            height: 16,
+          },
+    );
+
+    try {
+      render(
+        <SelectionOverlay
+          surface={
+            {
+              mode: 'direct',
+              hostElement: rootElement,
+              rootElement,
+              ownerWindow: window,
+              ownerDocument: document,
+              findNodeElement: (nodeId: string) =>
+                nodeId === '__DESCRIPTIONS_CONTENT_item-applicant' ? contentMarker : null,
+              getRelativeRect,
+              elementFromPoint: () => contentMarker,
+            } as CanvasSurfaceHandle
+          }
+          selectedNodeSchemaId="item-applicant"
+          selectedOverlayNodeSchemaId="__DESCRIPTIONS_CONTENT_item-applicant"
+        />,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Descriptions.Item.Content')).toBeInTheDocument();
+        expect(screen.getByText('applicant')).toBeInTheDocument();
+      });
+      const selectedOverlay = document.querySelector(
+        '.selection-overlay__selected',
+      ) as HTMLElement | null;
+      expect(selectedOverlay?.style.top).toBe('80px');
+      expect(selectedOverlay?.style.left).toBe('120px');
+      expect(selectedOverlay?.style.width).toBe('300px');
+      expect(selectedOverlay?.style.height).toBe('52px');
+      expect(getRelativeRect).toHaveBeenCalledWith(contentCell);
+    } finally {
+      document.body.removeChild(rootElement);
+    }
+  });
+
   it('会渲染画布浮动工具栏和缩放 HUD', () => {
     render(
       <AppShell>
