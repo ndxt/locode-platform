@@ -19,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
@@ -98,11 +99,34 @@ public class ModuleManagerImpl implements ModuleManager {
     }
 
     @Override
-    public List<ModuleInfo> listModulesByApp(String applicationId) {
-        List<ModuleInfo> modules = moduleInfoDao.listModulesByApp(applicationId);
+    public List<ModuleInfo> listModulesByApp(String applicationId, boolean onlyInToolbar) {
+        List<ModuleInfo> modules = moduleInfoDao.listModulesByApp(applicationId, onlyInToolbar);
         CollectionsOpt.sortAsTree(modules, CollectionsOpt.mapParentAndChild(
                 ModuleInfo::getModuleId , ModuleInfo::getPreModuleId));
         return modules;
+    }
+
+    @Override
+    public List<ModuleInfo> listSubModules(String moduleId, boolean onlyInToolbar) {
+        List<ModuleInfo> result = new ArrayList<>();
+        List<String> currentLevelIds = new ArrayList<>();
+        currentLevelIds.add(moduleId);
+        while (!currentLevelIds.isEmpty()) {
+            List<ModuleInfo> children = moduleInfoDao.listSubModulesByParentIds(currentLevelIds, false);
+            if (children == null || children.isEmpty()) {
+                break;
+            }
+            currentLevelIds = new ArrayList<>();
+            for (ModuleInfo child : children) {
+                if (!onlyInToolbar || "T".equals(child.getIsInToolbar())) {
+                    result.add(child);
+                }
+                currentLevelIds.add(child.getModuleId());
+            }
+        }
+        CollectionsOpt.sortAsTree(result, CollectionsOpt.mapParentAndChild(
+                ModuleInfo::getModuleId, ModuleInfo::getPreModuleId));
+        return result;
     }
 
     @Override
