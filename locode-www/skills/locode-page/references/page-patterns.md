@@ -23,7 +23,7 @@ Dialog composition:
 - `dialogs` contains a `Modal` for form page composition.
 - `dialogs` contains a `Drawer` or read-only `Modal` for detail page composition.
 - Each dialog renders `component: "Model"`.
-- `Model.props.fileId` references the form/detail page `id`.
+- `Model.props.fileId` references the form/detail page's actual `fileId`, which must equal its page document `id` for newly generated files.
 - `Model.props.params` passes the dialog payload, usually an id.
 
 ## Form Page
@@ -56,4 +56,4 @@ Required behavior:
 - Do not duplicate full form fields directly inside the list page dialog when a reusable form page exists.
 - Do not call save APIs directly from list page add/edit buttons.
 - Do not put row-specific API calls in every table button when a page method can centralize the logic.
-- Do not reference pages by file name when `Model.props.fileId` should use a page id.
+- Do not reference pages by file name, file path, or temporary alias when `Model.props.fileId` should use the target page's actual id.

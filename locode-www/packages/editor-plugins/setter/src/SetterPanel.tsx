@@ -30,7 +30,7 @@ import type {
 } from '@shenbi/editor-plugin-api';
 import { i18n, useTranslation } from '@shenbi/i18n';
 import { ExpressionInput, MethodBindInput, VariableSelectInput } from '@shenbi/expression-input';
-import type { VariableOption } from '@shenbi/expression-input';
+import type { VariableCategory, VariableOption } from '@shenbi/expression-input';
 import { getPluginStorageAccess } from '@shenbi/editor-plugin-api';
 import {
   ArrowRight,
@@ -1700,7 +1700,10 @@ function PropsGroup({
           // --- Model.fileId: file picker ---
           const isModelFileIdField = selectedNode.component === 'Model' && propName === 'fileId';
           if (isModelFileIdField) {
-            const fileOptions = storageAccess?.filesystem?.queryFileOptions?.('page') ?? [];
+            const fileOptions = normalizeFileVariableOptions(
+              storageAccess?.filesystem?.queryFileOptions?.('page') ?? [],
+              'page',
+            );
             const rawValue = drafts[propName] ?? formatValue(currentValue, propMeta.default);
             const error = errors[propName] ?? fieldErrors[propName];
             return (
@@ -4766,6 +4769,47 @@ function CompactObjectField({
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isVariableCategory(value: unknown): value is VariableCategory {
+  return (
+    value === 'state' ||
+    value === 'params' ||
+    value === 'computed' ||
+    value === 'methods' ||
+    value === 'ds' ||
+    value === 'gateway' ||
+    value === 'page'
+  );
+}
+
+function normalizeFileVariableOptions(
+  options: readonly unknown[],
+  defaultCategory: VariableCategory,
+): VariableOption[] {
+  return options.flatMap((option) => {
+    if (!isRecord(option)) {
+      return [];
+    }
+    const rawValue = String(option.rawValue ?? option.value ?? option.id ?? option.path ?? '');
+    if (!rawValue) {
+      return [];
+    }
+    const category = isVariableCategory(option.category) ? option.category : defaultCategory;
+    const path =
+      typeof option.path === 'string' && option.path ? option.path : `${category}.${rawValue}`;
+    const normalized: VariableOption = {
+      label: String(option.label ?? option.name ?? rawValue),
+      path,
+      rawValue,
+      category,
+      status: option.status === 'missing' ? 'missing' : 'available',
+    };
+    if (typeof option.typeHint === 'string') {
+      normalized.typeHint = option.typeHint;
+    }
+    return [normalized];
+  });
 }
 
 function parseWidthValue(raw: string): number | string | undefined {

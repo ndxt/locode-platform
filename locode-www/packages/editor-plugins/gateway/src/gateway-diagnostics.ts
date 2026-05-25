@@ -21,7 +21,11 @@ import {
   resolveContextSchemaPath,
 } from '@shenbi/schema';
 import { applyGatewayMetaToDocument, isHttpGatewayTaskType } from './backend-flow';
-import { buildGatewayContextProjection, getSchemaPathSegments, isGatewaySchemaPathValid } from './gateway-context';
+import {
+  buildGatewayContextProjection,
+  getSchemaPathSegments,
+  isGatewaySchemaPathValid,
+} from './gateway-context';
 import type { GatewayDocumentSchema, GatewayNodeKind, GatewayTaskType } from './types';
 import { getNodeContract, getNodeInputs, getNodeOutputs } from './types';
 import { isPortTypeCompatible } from './validation';
@@ -49,16 +53,20 @@ function isEnumPrimitiveValue(value: unknown): value is CommandEnumPrimitive {
 
 function isCommandEnumOption(value: unknown): value is ContractCommandEnumOption {
   return Boolean(
-    value
-    && typeof value === 'object'
-    && 'value' in value
-    && isEnumPrimitiveValue((value as { value?: unknown }).value)
-    && typeof (value as { label?: unknown }).label === 'string',
+    value &&
+    typeof value === 'object' &&
+    'value' in value &&
+    isEnumPrimitiveValue((value as { value?: unknown }).value) &&
+    typeof (value as { label?: unknown }).label === 'string',
   );
 }
 
 function normalizeCommandEnumResult(value: unknown): ContractCommandEnumResult | undefined {
-  if (!value || typeof value !== 'object' || !Array.isArray((value as { options?: unknown[] }).options)) {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    !Array.isArray((value as { options?: unknown[] }).options)
+  ) {
     return undefined;
   }
   const rawOptions = (value as { options: unknown[] }).options;
@@ -80,9 +88,7 @@ function normalizeCommandEnumResult(value: unknown): ContractCommandEnumResult |
 
 function isContextValueSchema(value: unknown): value is ContextValueSchema {
   return Boolean(
-    value
-    && typeof value === 'object'
-    && typeof (value as { kind?: unknown }).kind === 'string',
+    value && typeof value === 'object' && typeof (value as { kind?: unknown }).kind === 'string',
   );
 }
 
@@ -140,7 +146,7 @@ async function resolveCommandEnum(
     return { status: 'skip' };
   }
 
-  let payloadKey = 'null';
+  let payloadKey: string;
   try {
     payloadKey = JSON.stringify(commandPayload ?? null);
   } catch {
@@ -158,10 +164,10 @@ async function resolveCommandEnum(
     .then((result) => {
       const normalized = normalizeCommandEnumResult(result);
       return normalized
-        ? { status: 'ok', result: normalized } satisfies CommandEnumResolution
-        : { status: 'skip' } satisfies CommandEnumResolution;
+        ? ({ status: 'ok', result: normalized } satisfies CommandEnumResolution)
+        : ({ status: 'skip' } satisfies CommandEnumResolution);
     })
-    .catch(() => ({ status: 'skip' } satisfies CommandEnumResolution));
+    .catch(() => ({ status: 'skip' }) satisfies CommandEnumResolution);
 
   cache.set(cacheKey, request);
   return request;
@@ -169,11 +175,11 @@ async function resolveCommandEnum(
 
 export function isGatewayDocumentSchema(value: unknown): value is GatewayDocumentSchema {
   return Boolean(
-    value
-    && typeof value === 'object'
-    && (value as { type?: unknown }).type === 'api-gateway'
-    && Array.isArray((value as { nodes?: unknown }).nodes)
-    && Array.isArray((value as { edges?: unknown }).edges),
+    value &&
+    typeof value === 'object' &&
+    (value as { type?: unknown }).type === 'api-gateway' &&
+    Array.isArray((value as { nodes?: unknown }).nodes) &&
+    Array.isArray((value as { edges?: unknown }).edges),
   );
 }
 
@@ -191,10 +197,11 @@ function createDiagnostic(
   message: string,
   anchors?: EditorDiagnosticAnchor | undefined,
   typeContext?: EditorDiagnostic['typeContext'] | undefined,
+  level: EditorDiagnostic['level'] = 'error',
 ): EditorDiagnostic {
   return {
     id: [context.file.id, code, anchors?.nodeId ?? anchors?.fieldKey ?? 'file', message].join(':'),
-    level: 'error',
+    level,
     code,
     message,
     file: context.file,
@@ -204,7 +211,35 @@ function createDiagnostic(
   };
 }
 
-function createNodeAnchor(fileId: string, nodeId: string, fieldKey?: string): EditorDiagnosticAnchor {
+function collectDocumentIdDiagnostics(
+  context: DiagnosticProviderContext,
+  document: GatewayDocumentSchema,
+  output: EditorDiagnostic[],
+): void {
+  if (
+    typeof document.id !== 'string' ||
+    document.id.trim() === '' ||
+    document.id === context.file.id
+  ) {
+    return;
+  }
+  output.push(
+    createDiagnostic(
+      context,
+      'gateway-document-id-mismatch',
+      `接口文档 id (${document.id}) 与真实 fileId (${context.file.id}) 不一致，页面调用应以真实 fileId 为准。`,
+      { fileId: context.file.id },
+      undefined,
+      'warning',
+    ),
+  );
+}
+
+function createNodeAnchor(
+  fileId: string,
+  nodeId: string,
+  fieldKey?: string,
+): EditorDiagnosticAnchor {
   return {
     fileId,
     nodeId,
@@ -234,9 +269,7 @@ function unwrapTypedValueVariableReference(value: unknown): string | undefined {
   if (!isRecord(value) || value.__type__ !== 'variable') {
     return undefined;
   }
-  return typeof value.value === 'string' && value.value.trim()
-    ? value.value.trim()
-    : undefined;
+  return typeof value.value === 'string' && value.value.trim() ? value.value.trim() : undefined;
 }
 
 function collectTypedValueVariableReferences(
@@ -275,16 +308,15 @@ function collectTypedValueVariableReferences(
 
 function documentReferencesQueryNode(document: GatewayDocumentSchema): boolean {
   const queryNodeIds = new Set(
-    document.nodes
-      .filter((node) => node.kind === 'query')
-      .map((node) => node.id),
+    document.nodes.filter((node) => node.kind === 'query').map((node) => node.id),
   );
   if (queryNodeIds.size === 0) {
     return false;
   }
 
   const visit = (value: unknown): boolean => {
-    const directReference = unwrapStructuredReference(value) ?? unwrapTypedValueVariableReference(value);
+    const directReference =
+      unwrapStructuredReference(value) ?? unwrapTypedValueVariableReference(value);
     const root = directReference?.split('.')[0];
     if (root && queryNodeIds.has(root)) {
       return true;
@@ -304,9 +336,9 @@ function documentReferencesQueryNode(document: GatewayDocumentSchema): boolean {
 function looksLikeReference(reference: string): boolean {
   const invalidReferenceChars = '[]{}()=+-*/><';
   if (
-    !reference
-    || /\s/.test(reference)
-    || [...reference].some((char) => invalidReferenceChars.includes(char))
+    !reference ||
+    /\s/.test(reference) ||
+    [...reference].some((char) => invalidReferenceChars.includes(char))
   ) {
     return false;
   }
@@ -347,23 +379,29 @@ function collectMetaDiagnostics(
 ) {
   const meta = document.meta;
   if (!meta?.taskType) {
-    output.push(createDiagnostic(context, 'GW_META_TASK_TYPE_REQUIRED', '接口类型未配置', {
-      fileId: context.file.id,
-      fieldKey: 'taskType',
-    }));
+    output.push(
+      createDiagnostic(context, 'GW_META_TASK_TYPE_REQUIRED', '接口类型未配置', {
+        fileId: context.file.id,
+        fieldKey: 'taskType',
+      }),
+    );
   }
   if (isHttpGatewayTaskType(meta?.taskType as GatewayTaskType | undefined)) {
     if (!meta?.routeUrl?.trim()) {
-      output.push(createDiagnostic(context, 'GW_META_ROUTE_REQUIRED', 'HTTP 接口必须配置路由地址', {
-        fileId: context.file.id,
-        fieldKey: 'routeUrl',
-      }));
+      output.push(
+        createDiagnostic(context, 'GW_META_ROUTE_REQUIRED', 'HTTP 接口必须配置路由地址', {
+          fileId: context.file.id,
+          fieldKey: 'routeUrl',
+        }),
+      );
     }
     if (!meta?.requestBodyType?.trim()) {
-      output.push(createDiagnostic(context, 'GW_META_BODY_TYPE_REQUIRED', 'HTTP 接口必须配置请求体类型', {
-        fileId: context.file.id,
-        fieldKey: 'requestBodyType',
-      }));
+      output.push(
+        createDiagnostic(context, 'GW_META_BODY_TYPE_REQUIRED', 'HTTP 接口必须配置请求体类型', {
+          fileId: context.file.id,
+          fieldKey: 'requestBodyType',
+        }),
+      );
     }
   }
 }
@@ -385,12 +423,14 @@ function collectRequiredNodeDiagnostics(
         continue;
       }
       if (isMissingValue(node.config[field])) {
-        output.push(createDiagnostic(
-          context,
-          `GW_NODE_REQUIRED_${node.kind}_${field}`,
-          `${node.label} 缺少必填配置：${field}`,
-          createNodeAnchor(context.file.id, node.id, field),
-        ));
+        output.push(
+          createDiagnostic(
+            context,
+            `GW_NODE_REQUIRED_${node.kind}_${field}`,
+            `${node.label} 缺少必填配置：${field}`,
+            createNodeAnchor(context.file.id, node.id, field),
+          ),
+        );
       }
     }
   }
@@ -422,12 +462,7 @@ async function collectCommandEnumDiagnostics(
         continue;
       }
 
-      const resolved = await resolveCommandEnum(
-        context,
-        commandId,
-        setter.commandPayload,
-        cache,
-      );
+      const resolved = await resolveCommandEnum(context, commandId, setter.commandPayload, cache);
       if (resolved.status !== 'ok') {
         continue;
       }
@@ -436,26 +471,34 @@ async function collectCommandEnumDiagnostics(
       const anchor = createNodeAnchor(context.file.id, node.id, fieldKey);
 
       if (
-        isNonEmptyEnumValue(rawValue)
-        && !resolved.result.options.some((option) => areEnumValuesEqual(option.value, rawValue))
+        isNonEmptyEnumValue(rawValue) &&
+        !resolved.result.options.some((option) => areEnumValuesEqual(option.value, rawValue))
       ) {
-        output.push(createDiagnostic(
-          context,
-          COMMAND_ENUM_SELECTED_VALUE_MISSING_CODE,
-          COMMAND_ENUM_SELECTED_VALUE_MISSING_MESSAGE,
-          anchor,
-        ));
+        output.push(
+          createDiagnostic(
+            context,
+            COMMAND_ENUM_SELECTED_VALUE_MISSING_CODE,
+            COMMAND_ENUM_SELECTED_VALUE_MISSING_MESSAGE,
+            anchor,
+          ),
+        );
         continue;
       }
 
-      if (prop.required === true && isMissingValue(rawValue) && resolved.result.options.length === 0) {
+      if (
+        prop.required === true &&
+        isMissingValue(rawValue) &&
+        resolved.result.options.length === 0
+      ) {
         suppressedRequiredFields.add(createFieldAnchorKey(node.id, fieldKey));
-        output.push(createDiagnostic(
-          context,
-          COMMAND_ENUM_REQUIRED_OPTIONS_EMPTY_CODE,
-          COMMAND_ENUM_REQUIRED_OPTIONS_EMPTY_MESSAGE,
-          anchor,
-        ));
+        output.push(
+          createDiagnostic(
+            context,
+            COMMAND_ENUM_REQUIRED_OPTIONS_EMPTY_CODE,
+            COMMAND_ENUM_REQUIRED_OPTIONS_EMPTY_MESSAGE,
+            anchor,
+          ),
+        );
       }
     }
   }
@@ -517,48 +560,55 @@ function collectConnectionDiagnostics(
     const targetNode = nodesById.get(edge.target);
 
     if (!sourceNode || !targetNode) {
-      output.push(createDiagnostic(
-        context,
-        'GW_EDGE_NODE_MISSING',
-        `连线 ${edge.id} 指向了不存在的节点`,
-        { fileId: context.file.id },
-      ));
+      output.push(
+        createDiagnostic(context, 'GW_EDGE_NODE_MISSING', `连线 ${edge.id} 指向了不存在的节点`, {
+          fileId: context.file.id,
+        }),
+      );
       continue;
     }
 
     if (edge.source === edge.target) {
-      output.push(createDiagnostic(
-        context,
-        'GW_EDGE_SELF_LOOP',
-        `${sourceNode.label} 存在非法自环`,
-        createNodeAnchor(context.file.id, sourceNode.id),
-      ));
+      output.push(
+        createDiagnostic(
+          context,
+          'GW_EDGE_SELF_LOOP',
+          `${sourceNode.label} 存在非法自环`,
+          createNodeAnchor(context.file.id, sourceNode.id),
+        ),
+      );
     }
 
     const sourceContract = getNodeContract(sourceNode.kind);
     const targetContract = getNodeContract(targetNode.kind);
-    const sourcePort = getNodeOutputs(sourceNode.kind, sourceNode.config, sourceContract)
-      .find((port) => port.id === edge.sourceHandle);
-    const targetPort = getNodeInputs(targetNode.kind, targetNode.config, targetContract)
-      .find((port) => port.id === edge.targetHandle);
+    const sourcePort = getNodeOutputs(sourceNode.kind, sourceNode.config, sourceContract).find(
+      (port) => port.id === edge.sourceHandle,
+    );
+    const targetPort = getNodeInputs(targetNode.kind, targetNode.config, targetContract).find(
+      (port) => port.id === edge.targetHandle,
+    );
 
     if (!sourcePort || !targetPort) {
-      output.push(createDiagnostic(
-        context,
-        'GW_EDGE_PORT_MISSING',
-        `连线 ${edge.id} 使用了不存在的端口`,
-        createNodeAnchor(context.file.id, !sourcePort ? sourceNode.id : targetNode.id),
-      ));
+      output.push(
+        createDiagnostic(
+          context,
+          'GW_EDGE_PORT_MISSING',
+          `连线 ${edge.id} 使用了不存在的端口`,
+          createNodeAnchor(context.file.id, !sourcePort ? sourceNode.id : targetNode.id),
+        ),
+      );
       continue;
     }
 
     if (!isPortTypeCompatible(sourcePort.dataType, targetPort.dataType)) {
-      output.push(createDiagnostic(
-        context,
-        'GW_EDGE_TYPE_MISMATCH',
-        `${sourceNode.label} 到 ${targetNode.label} 的连线端口类型不兼容`,
-        createNodeAnchor(context.file.id, targetNode.id),
-      ));
+      output.push(
+        createDiagnostic(
+          context,
+          'GW_EDGE_TYPE_MISMATCH',
+          `${sourceNode.label} 到 ${targetNode.label} 的连线端口类型不兼容`,
+          createNodeAnchor(context.file.id, targetNode.id),
+        ),
+      );
     }
 
     const targetKey = `${edge.target}:${edge.targetHandle}`;
@@ -574,12 +624,14 @@ function collectConnectionDiagnostics(
     if (!node) {
       continue;
     }
-    output.push(createDiagnostic(
-      context,
-      'GW_EDGE_MULTI_INPUT',
-      `${node.label} 的输入端口只能连接一条上游边`,
-      createNodeAnchor(context.file.id, node.id),
-    ));
+    output.push(
+      createDiagnostic(
+        context,
+        'GW_EDGE_MULTI_INPUT',
+        `${node.label} 的输入端口只能连接一条上游边`,
+        createNodeAnchor(context.file.id, node.id),
+      ),
+    );
   }
 }
 
@@ -610,17 +662,19 @@ function collectStructuredReferenceDiagnostics(
     if (mismatches.length === 0) {
       return;
     }
-    output.push(createDiagnostic(
-      context,
-      code,
-      `${node.label} 的 ${label} 类型不正确：${mismatches[0]?.reason ?? '类型不兼容'}`,
-      createNodeAnchor(context.file.id, node.id, fieldKey),
-      {
-        actual: resolved.schema,
-        expected,
-        sourcePath: reference,
-      },
-    ));
+    output.push(
+      createDiagnostic(
+        context,
+        code,
+        `${node.label} 的 ${label} 类型不正确：${mismatches[0]?.reason ?? '类型不兼容'}`,
+        createNodeAnchor(context.file.id, node.id, fieldKey),
+        {
+          actual: resolved.schema,
+          expected,
+          sourcePath: reference,
+        },
+      ),
+    );
   };
 
   for (const node of document.nodes) {
@@ -659,17 +713,20 @@ function collectStructuredReferenceDiagnostics(
             continue;
           }
           if (!isGatewaySchemaPathValid(contextProjection.schemaRoots, typedReference.reference)) {
-            const rowPrefix = typeof typedReference.rowIndex === 'number'
-              ? `第 ${typedReference.rowIndex + 1} 行${typedReference.rowKey ? `（${typedReference.rowKey}）` : ''}`
-              : '';
-            output.push(createDiagnostic(
-              context,
-              'GW_TYPED_VALUE_REF_NOT_FOUND',
-              rowPrefix
-                ? `${node.label} ${rowPrefix} 引用了不存在的返回数据源：${typedReference.reference}`
-                : `${node.label} 引用了不存在的返回数据源：${typedReference.reference}`,
-              createNodeAnchor(context.file.id, node.id, fieldKey),
-            ));
+            const rowPrefix =
+              typeof typedReference.rowIndex === 'number'
+                ? `第 ${typedReference.rowIndex + 1} 行${typedReference.rowKey ? `（${typedReference.rowKey}）` : ''}`
+                : '';
+            output.push(
+              createDiagnostic(
+                context,
+                'GW_TYPED_VALUE_REF_NOT_FOUND',
+                rowPrefix
+                  ? `${node.label} ${rowPrefix} 引用了不存在的返回数据源：${typedReference.reference}`
+                  : `${node.label} 引用了不存在的返回数据源：${typedReference.reference}`,
+                createNodeAnchor(context.file.id, node.id, fieldKey),
+              ),
+            );
           }
         }
         continue;
@@ -681,30 +738,35 @@ function collectStructuredReferenceDiagnostics(
           continue;
         }
         if (!isGatewaySchemaPathValid(contextProjection.schemaRoots, reference)) {
-          output.push(createDiagnostic(
-            context,
-            'GW_REF_NOT_FOUND',
-            `${node.label} 引用了不存在的上下文字段：${reference}`,
-            createNodeAnchor(context.file.id, node.id, fieldKey),
-          ));
+          output.push(
+            createDiagnostic(
+              context,
+              'GW_REF_NOT_FOUND',
+              `${node.label} 引用了不存在的上下文字段：${reference}`,
+              createNodeAnchor(context.file.id, node.id, fieldKey),
+            ),
+          );
         }
         continue;
       }
 
       if (setterType === 'file') {
-        const reference = isRecord(rawValue) && rawValue.__type__ === 'variable'
-          ? unwrapStructuredReference(rawValue)
-          : undefined;
+        const reference =
+          isRecord(rawValue) && rawValue.__type__ === 'variable'
+            ? unwrapStructuredReference(rawValue)
+            : undefined;
         if (!reference || !looksLikeReference(reference)) {
           continue;
         }
         if (!isGatewaySchemaPathValid(contextProjection.schemaRoots, reference)) {
-          output.push(createDiagnostic(
-            context,
-            'GW_FILE_REF_NOT_FOUND',
-            `${node.label} 引用了不存在的文件变量：${reference}`,
-            createNodeAnchor(context.file.id, node.id, fieldKey),
-          ));
+          output.push(
+            createDiagnostic(
+              context,
+              'GW_FILE_REF_NOT_FOUND',
+              `${node.label} 引用了不存在的文件变量：${reference}`,
+              createNodeAnchor(context.file.id, node.id, fieldKey),
+            ),
+          );
         }
         continue;
       }
@@ -712,8 +774,8 @@ function collectStructuredReferenceDiagnostics(
       if (setterType === 'mapTable' && isRecord(rawValue)) {
         for (const [mapKey, mapValue] of Object.entries(rawValue)) {
           if (
-            !isRecord(mapValue)
-            || (mapValue.__type__ !== 'variable' && mapValue.__type__ !== 'template')
+            !isRecord(mapValue) ||
+            (mapValue.__type__ !== 'variable' && mapValue.__type__ !== 'template')
           ) {
             continue;
           }
@@ -722,18 +784,23 @@ function collectStructuredReferenceDiagnostics(
             continue;
           }
           if (!isGatewaySchemaPathValid(contextProjection.schemaRoots, reference)) {
-            output.push(createDiagnostic(
-              context,
-              'GW_MAP_REF_NOT_FOUND',
-              `${node.label} 的字段映射 ${mapKey} 引用了不存在的字段：${reference}`,
-              createNodeAnchor(context.file.id, node.id, fieldKey),
-            ));
+            output.push(
+              createDiagnostic(
+                context,
+                'GW_MAP_REF_NOT_FOUND',
+                `${node.label} 的字段映射 ${mapKey} 引用了不存在的字段：${reference}`,
+                createNodeAnchor(context.file.id, node.id, fieldKey),
+              ),
+            );
           }
         }
       }
 
-      if ((setterType === 'objectList' || setterType === 'keyValueList') && Array.isArray(rawValue)) {
-        const columns = typeof prop.setter === 'object' ? prop.setter.columns ?? [] : [];
+      if (
+        (setterType === 'objectList' || setterType === 'keyValueList') &&
+        Array.isArray(rawValue)
+      ) {
+        const columns = typeof prop.setter === 'object' ? (prop.setter.columns ?? []) : [];
         const rowMeta = Object.fromEntries(columns.map((column) => [column.key, column.prop]));
         for (let rowIndex = 0; rowIndex < rawValue.length; rowIndex += 1) {
           const row = rawValue[rowIndex];
@@ -741,35 +808,47 @@ function collectStructuredReferenceDiagnostics(
             continue;
           }
           for (const column of columns) {
-            const columnSetter = typeof column.prop.setter === 'string' ? column.prop.setter : column.prop.setter?.type;
-            if (columnSetter !== 'variable' && columnSetter !== 'leftValue' && columnSetter !== 'file') {
+            const columnSetter =
+              typeof column.prop.setter === 'string'
+                ? column.prop.setter
+                : column.prop.setter?.type;
+            if (
+              columnSetter !== 'variable' &&
+              columnSetter !== 'leftValue' &&
+              columnSetter !== 'file'
+            ) {
               continue;
             }
-            if (!isContractPropVisible(column.prop, {
-              props: node.config,
-              propsMeta: props,
-              row,
-              rowMeta,
-              defaultScope: 'row',
-            })) {
+            if (
+              !isContractPropVisible(column.prop, {
+                props: node.config,
+                propsMeta: props,
+                row,
+                rowMeta,
+                defaultScope: 'row',
+              })
+            ) {
               continue;
             }
             const columnValue = row[column.key];
-            const reference = columnSetter === 'file'
-              ? (isRecord(columnValue) && columnValue.__type__ === 'variable'
-                ? unwrapStructuredReference(columnValue)
-                : undefined)
-              : unwrapStructuredReference(columnValue);
+            const reference =
+              columnSetter === 'file'
+                ? isRecord(columnValue) && columnValue.__type__ === 'variable'
+                  ? unwrapStructuredReference(columnValue)
+                  : undefined
+                : unwrapStructuredReference(columnValue);
             if (!reference || !looksLikeReference(reference)) {
               continue;
             }
             if (!isGatewaySchemaPathValid(contextProjection.schemaRoots, reference)) {
-              output.push(createDiagnostic(
-                context,
-                'GW_LIST_REF_NOT_FOUND',
-                `${node.label} 第 ${rowIndex + 1} 行的 ${column.key} 引用了不存在的字段：${reference}`,
-                createNodeAnchor(context.file.id, node.id, fieldKey),
-              ));
+              output.push(
+                createDiagnostic(
+                  context,
+                  'GW_LIST_REF_NOT_FOUND',
+                  `${node.label} 第 ${rowIndex + 1} 行的 ${column.key} 引用了不存在的字段：${reference}`,
+                  createNodeAnchor(context.file.id, node.id, fieldKey),
+                ),
+              );
             }
           }
         }
@@ -788,12 +867,14 @@ function collectStructuredReferenceDiagnostics(
           }
           const fieldName = rule.fieldName.trim();
           if (!targetSchema.properties?.[fieldName]) {
-            output.push(createDiagnostic(
-              context,
-              'GW_CHECK_FIELD_NOT_FOUND',
-              `${node.label} 校验规则引用了不存在的字段：${fieldName}`,
-              createNodeAnchor(context.file.id, node.id, 'checkRules'),
-            ));
+            output.push(
+              createDiagnostic(
+                context,
+                'GW_CHECK_FIELD_NOT_FOUND',
+                `${node.label} 校验规则引用了不存在的字段：${fieldName}`,
+                createNodeAnchor(context.file.id, node.id, 'checkRules'),
+              ),
+            );
           }
         }
       }
@@ -817,12 +898,14 @@ function collectContextParseDiagnostics(
     try {
       JSON.parse(jsonValue);
     } catch {
-      output.push(createDiagnostic(
-        context,
-        'GW_CONTEXT_PARSE_DEFINE_DATA',
-        `${node.label} 的 JSON 数据无法解析，相关上下文推导会退化为宽松对象`,
-        createNodeAnchor(context.file.id, node.id, 'jsonValue'),
-      ));
+      output.push(
+        createDiagnostic(
+          context,
+          'GW_CONTEXT_PARSE_DEFINE_DATA',
+          `${node.label} 的 JSON 数据无法解析，相关上下文推导会退化为宽松对象`,
+          createNodeAnchor(context.file.id, node.id, 'jsonValue'),
+        ),
+      );
     }
   }
 }
@@ -837,8 +920,13 @@ export async function collectGatewayDiagnostics(
   const document = applyGatewayMetaToDocument(context.content);
   const diagnostics: EditorDiagnostic[] = [];
 
+  collectDocumentIdDiagnostics(context, document, diagnostics);
   collectMetaDiagnostics(context, document, diagnostics);
-  const suppressedRequiredFields = await collectCommandEnumDiagnostics(context, document, diagnostics);
+  const suppressedRequiredFields = await collectCommandEnumDiagnostics(
+    context,
+    document,
+    diagnostics,
+  );
   const nodeSchemas = documentReferencesQueryNode(document)
     ? await resolveGatewayNodeSchemas(context, document)
     : {};

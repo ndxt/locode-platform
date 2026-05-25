@@ -25,6 +25,8 @@ Do not create root technical-layer folders such as `api/`, `pages/`, `flow/`, `m
 - DB/page/API/flow document ids, the single menu document id, and DB table node ids are 8-character lowercase hex ids.
 - Generate ids with `skill_locode_generate_locode_id` and `count`.
 - Keep a key-to-id map such as `menu`, `db`, `table`, `list`, `form`, `detail`, `query`, `get`, `save`, and `delete`.
+- For new files, the generated document id is the real workspace/backend `fileId`; write it as the JSON top-level `id` before creating the file.
+- For existing files, preserve the existing real `fileId` / top-level `id` and do not regenerate document ids.
 - Component ids, menu item ids, method names, Gateway node ids, workflow node ids, and edge ids are readable local ids, not 8-character document ids.
 
 ## Ordinary CRUD Shape
@@ -54,6 +56,7 @@ For menus, do not repeat the shape per business folder. Maintain one root `ËèúÂç
 
 - Page to API: `callGateway.gatewayFileId` equals the target API document `id`.
 - Page to page: `Model.props.fileId` equals the target page document `id`.
+- The target document `id` must be the target file's actual `fileId`; do not use file names, paths, or temporary aliases in static references.
 - API to DB metadata: Gateway `query`/`update` node `config.tableId` equals the DB table node `id`.
 - Menu to page: menu `component` points to the visible page id when no file path convention is supplied.
 - Flow to approval page: workflow interaction node `commonly.properties.optCode` points to the approval handling page id or workspace file option value.

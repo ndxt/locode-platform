@@ -118,14 +118,18 @@ function createMemoryVFS(
     async listTree() {
       return [...nodes.values()];
     },
-    async createFile(_projectId, parentId, name, fileType, content) {
+    async createFile(_projectId, parentId, name, fileType, content, options) {
+      const id = options?.id ?? `file-${name}`;
+      if (nodes.has(id)) {
+        throw new Error(`File id already exists: ${id}`);
+      }
       const node = {
-        id: `file-${name}`,
+        id,
         name,
         type: 'file' as const,
         fileType,
         parentId,
-        path: `/${name}.page.json`,
+        path: `/${name}.${fileType}.json`,
         createdAt: Date.now(),
         updatedAt: Date.now(),
       };
@@ -428,6 +432,7 @@ describe('createEditor', () => {
     expect(editor.commands.has('tab.closeSaved')).toBe(true);
     expect(editor.commands.has('tab.save')).toBe(true);
     expect(editor.commands.has('tab.syncState')).toBe(true);
+    expect(editor.commands.has('tab.reloadFromVfs')).toBe(true);
     expect(editor.commands.has('tab.pin')).toBe(true);
     expect(editor.commands.has('workbench.openView')).toBe(true);
   });
@@ -706,6 +711,34 @@ describe('createEditor', () => {
     ).resolves.toMatchObject({
       name: '订单列表页-v2',
     });
+  });
+
+  it('fs.createFile accepts a requested file id and rejects duplicates', async () => {
+    const vfs = createMemoryVFS(createSchema('page-a'));
+    const editor = createEditor({
+      initialSchema: createSchema('empty'),
+      vfs,
+      projectId: 'project-1',
+    });
+
+    const created = (await editor.commands.execute('fs.createFile', {
+      id: '3f2a1b0c',
+      parentId: null,
+      name: '指定ID页面',
+      fileType: 'page',
+      content: createSchema('指定ID页面'),
+    })) as { id: string };
+
+    expect(created.id).toBe('3f2a1b0c');
+    await expect(
+      editor.commands.execute('fs.createFile', {
+        id: '3f2a1b0c',
+        parentId: null,
+        name: '重复ID页面',
+        fileType: 'page',
+        content: createSchema('重复ID页面'),
+      }),
+    ).rejects.toThrow('File id already exists: 3f2a1b0c');
   });
 
   it('creates menu files with the permission menu document shape', async () => {
@@ -987,6 +1020,71 @@ describe('createEditor', () => {
       generationUpdatedAt: 456,
     });
     expect(dirtyChanged).toHaveBeenCalledWith({ fileId: 'demo', isDirty: true });
+  });
+
+  it('tab.reloadFromVfs refreshes an open page tab and clears dirty state', async () => {
+    const vfs = createMemoryVFS(createSchema('page-a'));
+    const tabManager = new TabManager();
+    const editor = createEditor({
+      initialSchema: createSchema('empty'),
+      tabManager,
+      vfs,
+      projectId: 'project-1',
+    });
+    const saved = vi.fn();
+    editor.eventBus.on('file:saved', saved);
+
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    await editor.commands.execute('tab.syncState', {
+      fileId: 'demo',
+      schema: createSchema('page-a-dirty'),
+      isDirty: true,
+    });
+    await vfs.writeFile('project-1', 'demo', createSchema('page-a-agent'));
+
+    await expect(
+      editor.commands.execute('tab.reloadFromVfs', {
+        fileId: 'demo',
+        source: 'agent',
+        force: true,
+      }),
+    ).resolves.toEqual({ reloaded: true });
+
+    expect(editor.state.getSchema()).toMatchObject({ name: 'page-a-agent' });
+    expect(editor.state.getIsDirty()).toBe(false);
+    expect(tabManager.getTab('demo')).toMatchObject({ isDirty: false });
+    expect(saved).toHaveBeenCalledWith({ fileId: 'demo', source: 'agent' });
+  });
+
+  it('tab.reloadFromVfs refreshes an open renderer tab session and clears dirty state', async () => {
+    const vfs = createMemoryVFS(createGatewaySchema('gateway-a'));
+    const tabManager = new TabManager();
+    const editor = createEditor({
+      initialSchema: createSchema('empty'),
+      tabManager,
+      vfs,
+      projectId: 'project-1',
+    });
+
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    await editor.commands.execute('tab.syncState', {
+      fileId: 'demo',
+      schema: createGatewaySchema('gateway-dirty'),
+      isDirty: true,
+    });
+    await vfs.writeFile('project-1', 'demo', createGatewaySchema('gateway-agent'));
+
+    await editor.commands.execute('tab.reloadFromVfs', {
+      fileId: 'demo',
+      source: 'agent',
+      force: true,
+    });
+
+    expect(editor.sessions.getSession('demo')?.workingContent).toMatchObject({
+      name: 'gateway-agent',
+    });
+    expect(tabManager.getTab('demo')).toMatchObject({ isDirty: false });
+    expect(editor.state.getCurrentFileId()).toBe('demo');
   });
 
   it('tab.syncState accepts renderer-owned documents without page validation and keeps the page editor isolated', async () => {

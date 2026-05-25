@@ -75,7 +75,7 @@ function validatePageSchema(schema: unknown): asserts schema is PageSchema {
   if (schema.name !== undefined && typeof schema.name !== 'string') {
     throw new Error('schema.name must be a string');
   }
-  const isPage = !('type' in schema) || (schema as any).type === 'page';
+  const isPage = !('type' in schema) || schema.type === 'page';
   if (isPage) {
     if (!('body' in schema)) {
       throw new Error('schema.body is required');
@@ -380,6 +380,34 @@ function extractTabSyncStateArgs(
   }
 
   return result;
+}
+
+function extractTabReloadFromVfsArgs(args: unknown): {
+  fileId: string;
+  content?: FileContent;
+  source?: 'agent' | 'external';
+  force: boolean;
+} {
+  const fileId = extractFileIdFromArgs(args);
+  if (!isRecord(args)) {
+    throw new Error('tab.reloadFromVfs expects args: { fileId, content?, source?, force? }');
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(args, 'source') &&
+    args.source !== 'agent' &&
+    args.source !== 'external'
+  ) {
+    throw new Error('tab.reloadFromVfs source must be "agent" or "external"');
+  }
+  if (Object.prototype.hasOwnProperty.call(args, 'force') && typeof args.force !== 'boolean') {
+    throw new Error('tab.reloadFromVfs force must be a boolean');
+  }
+  return {
+    fileId,
+    ...(isRecord(args.content) ? { content: args.content as FileContent } : {}),
+    ...(args.source === 'agent' || args.source === 'external' ? { source: args.source } : {}),
+    force: args.force === true,
+  };
 }
 
 function createVFSFileStorageAdapter(
@@ -1005,10 +1033,12 @@ function registerVFSCommands(
     recordHistory: false,
     async execute(_currentState, args) {
       if (!isRecord(args) || typeof args.name !== 'string') {
-        throw new Error('fs.createFile expects args: { name, fileType, parentId? }');
+        throw new Error('fs.createFile expects args: { name, fileType, parentId?, id? }');
       }
       const parentId = typeof args.parentId === 'string' ? args.parentId : null;
       const fileType = (typeof args.fileType === 'string' ? args.fileType : 'page') as FileType;
+      const requestedId =
+        typeof args.id === 'string' && args.id.trim() ? args.id.trim() : undefined;
       const content = isRecord(args.content)
         ? args.content
         : fileType === 'api'
@@ -1018,7 +1048,14 @@ function registerVFSCommands(
             : fileType === 'menu'
               ? createDefaultMenuContent(args.name)
               : createRootContainerPageSchema({ id: 'page', name: args.name });
-      const node = await vfs.createFile(projectId, parentId, args.name, fileType, content);
+      const node = await vfs.createFile(
+        projectId,
+        parentId,
+        args.name,
+        fileType,
+        content,
+        requestedId ? { id: requestedId } : undefined,
+      );
       eventBus.emit('fs:nodeCreated', { node });
       eventBus.emit('fs:treeChanged', undefined);
       return node;
@@ -1588,6 +1625,76 @@ function registerTabCommands(
   });
 
   commands.register({
+    id: 'tab.reloadFromVfs',
+    label: 'Reload Tab From VFS',
+    recordHistory: false,
+    async execute(currentState, args) {
+      const { fileId, content: suppliedContent, source, force } = extractTabReloadFromVfsArgs(args);
+      const existingTab = tabManager.getTab(fileId);
+      if (!existingTab || !isFileTabState(existingTab)) {
+        return { reloaded: false, reason: 'not-open' };
+      }
+      if (existingTab.isDirty && !force) {
+        return { reloaded: false, reason: 'dirty' };
+      }
+      if (!vfs || !projectId) {
+        throw new Error('VFS not configured, cannot reload tab');
+      }
+
+      const node = await vfs.getNode(projectId, fileId);
+      if (!node || node.type !== 'file') {
+        throw new Error(`File node not found: ${fileId}`);
+      }
+      const fileType = node.fileType ?? existingTab.fileType ?? 'page';
+      const content = suppliedContent ?? (await vfs.readFile(projectId, fileId));
+      validateFileContent(fileType, content);
+
+      const currentTab = tabManager.getActiveTab();
+      if (currentTab && currentTab.fileId !== fileId) {
+        syncEditorStateToTab(currentTab, currentState);
+      }
+
+      sessions.ensureSession({ fileId, fileType, content });
+      sessions.replacePersistedContent(fileId, content);
+      tabManager.clearHistorySnapshot(fileId);
+      tabManager.updateTab(fileId, {
+        filePath: node.path,
+        fileType,
+        fileName: node.name,
+        isDirty: false,
+      });
+
+      if (tabManager.getActiveTabId() === fileId) {
+        const latestTab = tabManager.getTab(fileId);
+        if (latestTab) {
+          await restoreEditorForTab(latestTab);
+        }
+      }
+
+      if (existingTab.isDirty) {
+        eventBus.emit('tab:dirtyChanged', { fileId, isDirty: false });
+      }
+      const reloadedTab = tabManager.getTab(fileId);
+      eventBus.emit('tab:stateChanged', {
+        fileId,
+        isDirty: reloadedTab?.isDirty ?? false,
+        ...(reloadedTab && isFileTabState(reloadedTab) && reloadedTab.isPreview !== undefined
+          ? { isPreview: reloadedTab.isPreview }
+          : {}),
+        ...(reloadedTab?.isGenerating !== undefined
+          ? { isGenerating: reloadedTab.isGenerating }
+          : {}),
+        ...(reloadedTab?.readOnlyReason ? { readOnlyReason: reloadedTab.readOnlyReason } : {}),
+        ...(reloadedTab?.generationUpdatedAt !== undefined
+          ? { generationUpdatedAt: reloadedTab.generationUpdatedAt }
+          : {}),
+      });
+      eventBus.emit('file:saved', { fileId, source: source ?? 'external' });
+      return { reloaded: true };
+    },
+  });
+
+  commands.register({
     id: 'tab.closeOthers',
     label: 'Close Other Tabs',
     recordHistory: false,
@@ -1630,6 +1737,7 @@ function registerTabCommands(
     label: 'Close All Tabs',
     recordHistory: false,
     async execute(currentState) {
+      void currentState;
       const closedIds = tabManager.getTabs().map((t) => t.fileId);
       tabManager.closeAllTabs();
       for (const closedId of closedIds) {

@@ -1,5 +1,6 @@
 import {
   IndexedDBFileSystemAdapter,
+  type CreateFileOptions,
   type FileContent,
   type FileType,
   type FSNodeMetadata,
@@ -14,10 +15,8 @@ import {
   type GatewayDocumentSchema,
 } from '@shenbi/editor-plugin-gateway';
 import {
-  backendFormatToFlowDocument,
   extractFlowAttrs,
   flowDocumentToBackendFormat,
-  isFlowDocumentSchema,
   type FlowDocumentSchema,
 } from '@shenbi/editor-plugin-workflow';
 import type { PageSchema } from '@shenbi/schema';
@@ -215,8 +214,16 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     name: string,
     fileType: FileType,
     content: FileContent,
+    options?: CreateFileOptions,
   ): Promise<FSNodeMetadata> {
-    const node = await this.baseVfs.createFile(projectId, parentId, name, fileType, content);
+    const node = await this.baseVfs.createFile(
+      projectId,
+      parentId,
+      name,
+      fileType,
+      content,
+      options,
+    );
     if (fileType === 'page' || fileType === 'api' || fileType === 'flow') {
       const lastSyncedDigest = getDraftDigest(node, content);
       const pendingLink: LocodeDraftLink = {
@@ -454,7 +461,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       existingLink?.syncStatus === 'synced'
         ? await this.client.request<unknown>('/page/info/draft', { method: 'PUT', body })
         : await this.client.request<unknown>('/page/info/draft', { method: 'POST', body });
-    const nextRemoteId = getRemoteId(response, ['pageId']) ?? remoteId;
+    const returnedRemoteId = getRemoteId(response, ['pageId']);
+    if (returnedRemoteId && returnedRemoteId !== remoteId) {
+      throw new Error(`后台返回的页面ID与请求不一致: ${remoteId} -> ${returnedRemoteId}`);
+    }
+    const nextRemoteId = returnedRemoteId ?? remoteId;
     const nextLink: LocodeDraftLink = {
       projectId,
       fileId: node.id,
@@ -525,7 +536,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       existingLink?.syncStatus === 'synced'
         ? await this.client.request<unknown>('/dde/info/draft', { method: 'PUT', body })
         : await this.client.request<unknown>('/dde/info/draft', { method: 'POST', body });
-    const nextRemoteId = getRemoteId(response, ['optApiId']) ?? remoteId;
+    const returnedRemoteId = getRemoteId(response, ['optApiId']);
+    if (returnedRemoteId && returnedRemoteId !== remoteId) {
+      throw new Error(`后台返回的接口ID与请求不一致: ${remoteId} -> ${returnedRemoteId}`);
+    }
+    const nextRemoteId = returnedRemoteId ?? remoteId;
     const nextLink: LocodeDraftLink = {
       projectId,
       fileId: node.id,
@@ -583,10 +598,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       ...(userCode ? { lastUpdator: userCode } : {}),
       lastUpdateTime: now,
     };
-    const response =
-      hasRemoteFlowDraft
-        ? await this.client.request<unknown>(`/flow/define/draft`, { method: 'PUT', body })
-        : await this.client.request<unknown>('/flow/define/draft', { method: 'POST', body });
+    const response = hasRemoteFlowDraft
+      ? await this.client.request<unknown>(`/flow/define/draft`, { method: 'PUT', body })
+      : await this.client.request<unknown>('/flow/define/draft', { method: 'POST', body });
     const nextRemoteId = getRemoteId(response, ['flowCode']) ?? remoteId;
     const nextLink: LocodeDraftLink = {
       projectId,

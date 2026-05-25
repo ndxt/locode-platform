@@ -53,6 +53,9 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 - The most common business API nodes should be `query`, `update`, and `sql-query`; use other nodes only when the workflow needs their contract.
 - Keep API document ids stable 8-character lowercase hex short UUIDs because pages call them with `callGateway.gatewayFileId`.
 - Use the declarative id tool instead of inventing API document ids in model text.
+- For new API files, the generated API document id must become the real workspace/backend `fileId`; write it as the JSON top-level `id` before creating the file.
+- When editing an existing API file, read it first and preserve its real `fileId` / top-level `id`; do not generate a replacement API id.
+- Page `callGateway.gatewayFileId` references must use the target API file's actual id, not a file name, path, or temporary alias.
 - Gateway node ids and edge ids are graph-local ids; keep them unique and contract-compatible, but they do not use the 8-character document id rule.
 - Use progressive disclosure for Gateway node contracts: read the node index first, then read only the contracts for nodes actually used in the API.
 - Node `kind`, `config` props, ports, and max-instance limits must follow the selected node contract.

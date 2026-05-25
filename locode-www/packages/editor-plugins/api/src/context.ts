@@ -65,12 +65,25 @@ export interface PluginFileExecutionResult {
   error?: unknown;
 }
 
+export interface PluginFileOption {
+  label: string;
+  path?: string;
+  filePath?: string;
+  fileName?: string;
+  fileType?: string;
+  rawValue: string;
+  category?: 'state' | 'params' | 'computed' | 'methods' | 'ds' | 'gateway' | 'page';
+  status?: 'available' | 'missing';
+  typeHint?: string;
+}
+
 export interface PluginFileSystemService {
   createFile(
     name: string,
     fileType: string,
     content: Record<string, unknown>,
     parentId?: string,
+    options?: { id?: string | undefined },
   ): Promise<string>;
   readFile(fileId: string): Promise<Record<string, unknown>>;
   writeFile(fileId: string, content: Record<string, unknown>): Promise<void>;
@@ -83,7 +96,7 @@ export interface PluginFileSystemService {
       ) => Promise<PluginFileExecutionResult>)
     | undefined;
   queryFileOptions?:
-    | ((type: 'api' | 'flow' | 'page' | 'db' | 'dict' | 'menu') => any[])
+    | ((type: 'api' | 'flow' | 'page' | 'db' | 'dict' | 'menu') => PluginFileOption[])
     | undefined;
 }
 

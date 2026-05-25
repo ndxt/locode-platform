@@ -6,7 +6,7 @@ Use this reference before writing or reviewing a page JSON document.
 
 A page document is a JSON object. Common fields:
 
-- `id`: stable 8-character lowercase hex page id used by `Model.props.fileId`.
+- `id`: stable 8-character lowercase hex page id used by `Model.props.fileId`; for new files it must also be the real workspace/backend `fileId`.
 - `name`: user-facing page name.
 - `state`: page-local state fields with `type` and `default`.
 - `params`: values passed from parent pages, usually through `Model.props.params`.

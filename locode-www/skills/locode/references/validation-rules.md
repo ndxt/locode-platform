@@ -17,6 +17,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Menu documents should be JSON objects with `id`, `name`, `type: "permission-menu"`, and `menus`.
 - Flow documents must be JSON objects with `id`, `name`, `type: "workflow-flow"`, `attrs`, `nodes`, and `edges`.
 - Page/API/DB/menu/flow document ids, DB table node ids, metadata `config.tableId`, and static `Model.props.fileId` / `callGateway.gatewayFileId` references must be unique 8-character lowercase hex ids.
+- In a real workspace, each document top-level `id` should match that file's actual `fileId`; do not silently rewrite mismatches during review.
 - API nodes must include one `start` node and one `end` node.
 - API edges must reference existing node ids.
 - `start.config.httpMethod` must be a valid HTTP method.

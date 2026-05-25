@@ -40,6 +40,9 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 - Use `id`, `name`, `state`, `params`, `methods`, `watchers`, `lifecycle`, `body`, and `dialogs` according to the page role.
 - Page document ids and static `Model.props.fileId` / `callGateway.gatewayFileId` references must be 8-character lowercase hex short UUIDs.
 - Use the declarative id tool instead of inventing page document ids in model text.
+- For new page files, the generated page document id must become the real workspace/backend `fileId`; write it as the JSON top-level `id` before creating the file.
+- When editing an existing page file, read it first and preserve its real `fileId` / top-level `id`; do not generate a replacement page id.
+- Static `Model.props.fileId` and `callGateway.gatewayFileId` references must use the target file's actual id, not a file name, path, or temporary alias.
 - List pages own table query state and open add/edit/detail modules through dialogs.
 - Form pages own submit logic and save API calls.
 - Detail pages own read-only loading logic.

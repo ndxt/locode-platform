@@ -192,9 +192,8 @@ export class TabManager {
   updateTab(fileId: string, patch: TabStatePatch): void {
     const tab = this.tabs.get(fileId);
     if (!tab) return;
-    const normalizedPatch = isFileTabState(tab) && patch.isDirty === true
-      ? { ...patch, isPreview: false }
-      : patch;
+    const normalizedPatch =
+      isFileTabState(tab) && patch.isDirty === true ? { ...patch, isPreview: false } : patch;
     // Skip notification if nothing actually changed
     const keys = Object.keys(normalizedPatch) as (keyof typeof normalizedPatch)[];
     const currentTab = tab as unknown as Record<string, unknown>;
@@ -322,6 +321,12 @@ export class TabManager {
     const tab = this.tabs.get(fileId);
     if (!tab) return;
     tab.historySnapshot = snapshot;
+  }
+
+  clearHistorySnapshot(fileId: string): void {
+    const tab = this.tabs.get(fileId);
+    if (!tab || tab.historySnapshot === undefined) return;
+    tab.historySnapshot = undefined;
   }
 
   getHistorySnapshot(fileId: string): HistorySnapshot<unknown> | undefined {

@@ -2,7 +2,6 @@ import {
   backendDraftToGatewayDocument,
   buildGatewayExtProps,
   buildGatewaySchemaProps,
-  createDefaultGatewayDocument,
   gatewayDocumentToBackendFlow,
   type GatewayDocumentSchema,
 } from '@shenbi/editor-plugin-gateway';
@@ -15,6 +14,7 @@ import {
 } from '@shenbi/editor-plugin-workflow';
 import { message } from 'antd';
 import type {
+  CreateFileOptions,
   FileContent,
   FileType,
   FSNodeMetadata,
@@ -118,6 +118,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+function normalizeRequestedFileId(id: string | undefined): string | undefined {
+  const normalized = id?.trim();
+  return normalized ? normalized : undefined;
+}
+
 function extractList<T>(value: unknown): T[] {
   if (Array.isArray(value)) {
     return value as T[];
@@ -194,10 +199,12 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
   constructor(private readonly context: LocodeResourceContext) {}
 
   async initialize(_projectId: string): Promise<void> {
+    void _projectId;
     await this.loadTree();
   }
 
   async listTree(_projectId: string): Promise<FSNodeMetadata[]> {
+    void _projectId;
     await this.loadTree();
     return Array.from(this.nodeMap.values()).map((node) => ({ ...node }));
   }
@@ -208,15 +215,19 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
     name: string,
     fileType: FileType,
     content: FileContent,
+    options?: CreateFileOptions,
   ): Promise<FSNodeMetadata> {
     const moduleId = this.resolveModuleId(parentId);
     const appInfo = await this.ensureApplicationInfo();
+    const requestedFileId = normalizeRequestedFileId(options?.id);
+    let responseId: string | undefined;
 
     if (fileType === 'page') {
       const { pageDefinition, dataStructure } = splitPageSchemaForDraft(content as PageSchema);
-      await this.client.request<PageDraft>('/page/info/draft', {
+      const response = await this.client.request<PageDraft>('/page/info/draft', {
         method: 'POST',
         body: {
+          ...(requestedFileId ? { pageId: requestedFileId } : {}),
           applicationId: this.context.applicationId,
           moduleId,
           pageName: name,
@@ -226,11 +237,13 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
           appName: appInfo.appName,
         },
       });
+      responseId = response.pageId;
     } else if (fileType === 'api') {
       const gatewayDocument = content as unknown as GatewayDocumentSchema;
-      await this.client.request<OptApiDraft>('/dde/info/draft', {
+      const response = await this.client.request<OptApiDraft>('/dde/info/draft', {
         method: 'POST',
         body: {
+          ...(requestedFileId ? { optApiId: requestedFileId } : {}),
           applicationId: this.context.applicationId,
           moduleId,
           optName: name,
@@ -250,15 +263,18 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
           appName: appInfo.appName,
         },
       });
+      responseId = response.optApiId;
     } else if (fileType === 'flow') {
-      const flowDocument = isFlowDocumentSchema(content) ? content : (content as unknown as FlowDocumentSchema);
+      const flowDocument = isFlowDocumentSchema(content)
+        ? content
+        : (content as unknown as FlowDocumentSchema);
       const attrs = extractFlowAttrs(flowDocument);
-      await this.client.request<FlowDraft>('/flow/define/draft', {
+      const response = await this.client.request<FlowDraft>('/flow/define/draft', {
         method: 'POST',
         body: {
           applicationId: this.context.applicationId,
           moduleId: getLocodeFlowModuleId(this.context.applicationId),
-          flowCode: name,
+          flowCode: requestedFileId ?? name,
           flowName: name,
           flowJsonDesc: flowDocumentToBackendFormat(flowDocument),
           ...attrs,
@@ -266,17 +282,34 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
           appName: appInfo.appName,
         },
       });
+      responseId = response.flowCode;
     } else {
       throw new Error(`locode-shell 暂不支持创建 ${fileType} 文件`);
     }
 
+    if (requestedFileId && responseId && responseId !== requestedFileId) {
+      throw new Error(`后台返回的文件ID与请求不一致: ${requestedFileId} -> ${responseId}`);
+    }
+
     await this.loadTree();
-    const matched = Array.from(this.nodeMap.values()).find(
-      (node) =>
-        node.parentId === moduleId && node.type === 'file' && node.fileType === fileType && node.name === name,
-    );
+    const matched = requestedFileId
+      ? this.nodeMap.get(requestedFileId)
+      : Array.from(this.nodeMap.values()).find(
+          (node) =>
+            node.parentId === moduleId &&
+            node.type === 'file' &&
+            node.fileType === fileType &&
+            node.name === name,
+        );
     if (!matched) {
-      throw new Error('文件已创建，但未能重新定位到新节点');
+      throw new Error(
+        requestedFileId
+          ? `文件已创建，但未能按指定ID重新定位到新节点: ${requestedFileId}`
+          : '文件已创建，但未能重新定位到新节点',
+      );
+    }
+    if (requestedFileId && matched.id !== requestedFileId) {
+      throw new Error(`后台未按指定文件ID创建: ${requestedFileId}`);
     }
     return { ...matched };
   }
@@ -344,7 +377,10 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
           optName: this.extractSchemaName(content, node.name),
           dataOptDescJson: gatewayDocumentToBackendFlow(gatewayDocument),
           schemaProps: buildGatewaySchemaProps(gatewayDocument),
-          extProps: buildGatewayExtProps(gatewayDocument, parseJsonObject<Record<string, unknown>>(api.extProps, {})),
+          extProps: buildGatewayExtProps(
+            gatewayDocument,
+            parseJsonObject<Record<string, unknown>>(api.extProps, {}),
+          ),
           routeUrl: gatewayDocument.meta?.routeUrl,
           taskType: gatewayDocument.meta?.taskType,
           taskCron: gatewayDocument.meta?.taskCron,
@@ -361,9 +397,9 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
     }
 
     if (node.fileType === 'flow') {
-      debugger
-      const flow = await this.fetchFlow(fileId);
-      const flowDocument = isFlowDocumentSchema(content) ? content : (content as unknown as FlowDocumentSchema);
+      const flowDocument = isFlowDocumentSchema(content)
+        ? content
+        : (content as unknown as FlowDocumentSchema);
       const attrs = extractFlowAttrs(flowDocument);
       await this.client.request('/flow/define/draft', {
         method: 'PUT',
@@ -516,6 +552,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
     newParentId: string | null,
     _afterNodeId?: string | null,
   ): Promise<FSNodeMetadata> {
+    void _afterNodeId;
     await this.loadTree();
     const node = this.nodeMap.get(nodeId);
     if (!node) {
@@ -611,9 +648,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
     try {
       const data = await this.client.request(path, {
         method,
-        ...(method === 'GET' || method === 'DELETE'
-          ? { query }
-          : { query, body }),
+        ...(method === 'GET' || method === 'DELETE' ? { query } : { query, body }),
       });
       return {
         status: 200,
@@ -659,9 +694,10 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
       return;
     }
     this.internalModuleWarningShown = true;
-    const description = error instanceof Error && error.message
-      ? `内部模块初始化失败：${error.message}`
-      : '内部模块初始化失败';
+    const description =
+      error instanceof Error && error.message
+        ? `内部模块初始化失败：${error.message}`
+        : '内部模块初始化失败';
     message.warning(description);
   }
 
@@ -685,32 +721,30 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
 
   private async fetchPage(pageId: string): Promise<PageDraft> {
     const page =
-      this.pageMap.get(pageId)
-      ?? await this.client.request<PageDraft>(`/page/info/draft/${pageId}`);
+      this.pageMap.get(pageId) ??
+      (await this.client.request<PageDraft>(`/page/info/draft/${pageId}`));
     this.pageMap.set(pageId, page);
     return page;
   }
 
   private async fetchApi(optApiId: string): Promise<OptApiDraft> {
     const api =
-      this.apiMap.get(optApiId)
-      ?? await this.client.request<OptApiDraft>(`/dde/info/draft/${optApiId}`);
+      this.apiMap.get(optApiId) ??
+      (await this.client.request<OptApiDraft>(`/dde/info/draft/${optApiId}`));
     this.apiMap.set(optApiId, api);
     return api;
   }
 
   private async fetchFlow(flowCode: string): Promise<FlowDraft> {
     const flow =
-      this.flowMap.get(flowCode)
-      ?? await this.client.request<FlowDraft>(`/flow/define/draft/${flowCode}`);
+      this.flowMap.get(flowCode) ??
+      (await this.client.request<FlowDraft>(`/flow/define/draft/${flowCode}`));
     this.flowMap.set(flowCode, flow);
     return flow;
   }
 
   private readFlowContent(flow: FlowDraft): FlowDocumentSchema {
-    const flowJsonDesc = isRecord(flow.flowJsonDesc)
-      ? flow.flowJsonDesc
-      : {};
+    const flowJsonDesc = isRecord(flow.flowJsonDesc) ? flow.flowJsonDesc : {};
     return backendFormatToFlowDocument(flowJsonDesc, flow.flowCode, flow.flowName);
   }
 

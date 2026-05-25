@@ -16,6 +16,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Page must not use `type: "api-gateway"`.
 - Page must include string `id` and `name`.
 - Page `id` must be unique in the checked output root, and static `Model.props.fileId` / `callGateway.gatewayFileId` references must be 8-character lowercase hex ids.
+- In a real workspace, the page top-level `id` should match that file's actual `fileId`; report mismatches instead of silently rewriting them.
 - Page must include `body`.
 - `methods.*.body` must be an array.
 - `dialogs`, when present, must be an array.

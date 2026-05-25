@@ -31,7 +31,15 @@ export interface LocodeWorkspaceAdapterOptions {
   projectId: string;
   vfs: VirtualFileSystemAdapter;
   root?: string;
-  onDidChange?: (() => void) | undefined;
+  onDidChange?: ((change?: LocodeWorkspaceChange) => void | Promise<void>) | undefined;
+}
+
+export interface LocodeWorkspaceChange {
+  operation: 'create' | 'write' | 'delete';
+  fileId: string;
+  path: string;
+  fileType?: FileType | undefined;
+  content?: Record<string, unknown> | undefined;
 }
 
 export type LocodeWorkspaceAdapter = WorkspaceAdapter & {
@@ -230,7 +238,13 @@ export function createLocodeWorkspaceAdapter({
       if (existingNode) {
         if (existingNode.type !== 'file') throw new Error(`Cannot write a directory: ${fullPath}`);
         await vfs.writeFile(projectId, existingNode.id, parsedContent);
-        onDidChange?.();
+        await onDidChange?.({
+          operation: 'write',
+          fileId: existingNode.id,
+          path: fullPath,
+          fileType: existingNode.fileType,
+          content: parsedContent,
+        });
         return {
           mtimeMs: Date.now(),
           contentHash: hashText(content),
@@ -241,14 +255,22 @@ export function createLocodeWorkspaceAdapter({
       const fileInfo = inferLocodeFile(fullPath);
       const parentNodePath = dirnameNodePath(nodePath);
       const parentId = await ensureDirectoryPath(parentNodePath, options.createDirs === true);
+      const requestedFileId = extractRequestedFileId(parsedContent);
       const created = await vfs.createFile(
         projectId,
         parentId,
         fileInfo.name,
         fileInfo.fileType,
         parsedContent,
+        requestedFileId ? { id: requestedFileId } : undefined,
       );
-      onDidChange?.();
+      await onDidChange?.({
+        operation: 'create',
+        fileId: created.id,
+        path: fullPath,
+        fileType: created.fileType,
+        content: parsedContent,
+      });
       return {
         mtimeMs: created.updatedAt,
         contentHash: hashText(content),
@@ -337,7 +359,16 @@ export function createLocodeWorkspaceAdapter({
       } else {
         await vfs.deleteFile(projectId, node.id);
       }
-      onDidChange?.();
+      await onDidChange?.(
+        node.type === 'file'
+          ? {
+              operation: 'delete',
+              fileId: node.id,
+              path: fullPath,
+              fileType: node.fileType,
+            }
+          : undefined,
+      );
     },
     async listFiles() {
       return (await listNodes())
@@ -432,6 +463,10 @@ function parseLocodeFileContent(content: string, path: string): Record<string, u
     );
   }
   throw new Error(`Locode workspace files must be JSON objects: ${path}`);
+}
+
+function extractRequestedFileId(content: Record<string, unknown>): string | undefined {
+  return typeof content.id === 'string' && content.id.trim() ? content.id.trim() : undefined;
 }
 
 function inferLocodeFile(path: string): { name: string; fileType: FileType } {

@@ -669,6 +669,32 @@ function createDiagnostic(
   };
 }
 
+function collectDocumentIdDiagnostics(
+  context: DiagnosticProviderContext,
+  schema: PageSchema,
+  page: string,
+  diagnostics: Map<string, EditorDiagnostic>,
+): void {
+  if (typeof schema.id !== 'string' || schema.id.trim() === '' || schema.id === context.file.id) {
+    return;
+  }
+  addDiagnostic(
+    diagnostics,
+    createDiagnostic(
+      context,
+      'page-document-id-mismatch',
+      `页面文档 id (${schema.id}) 与真实 fileId (${context.file.id}) 不一致，引用应以真实 fileId 为准。`,
+      'schema.id',
+      'document',
+      page,
+      'id',
+      { fileId: context.file.id },
+      undefined,
+      'warning',
+    ),
+  );
+}
+
 function collectUnusedContextReferenceDiagnostics(
   context: DiagnosticProviderContext,
   schema: PageSchema,
@@ -1558,6 +1584,7 @@ export async function collectPageSchemaDiagnostics(
   const referenceIndex = buildReferenceIndex(schema);
   const diagnostics = new Map<string, EditorDiagnostic>();
 
+  collectDocumentIdDiagnostics(context, schema, page, diagnostics);
   collectUnusedContextReferenceDiagnostics(context, schema, page, diagnostics);
   await collectContextTypeRefDiagnostics(context, rawSchema, page, diagnostics);
 

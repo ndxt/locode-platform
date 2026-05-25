@@ -1,6 +1,7 @@
 export type {
   PluginDialogService,
   PluginPersistenceService,
+  PluginFileOption,
   PluginFileSystemService,
   PluginContext,
 } from './context';

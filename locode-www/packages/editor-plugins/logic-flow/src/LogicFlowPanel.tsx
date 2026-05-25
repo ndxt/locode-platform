@@ -69,6 +69,7 @@ import {
   VariableSelectInput,
   MethodBindInput,
   useExpressionSchema,
+  type VariableCategory,
   type VariableOption,
 } from '@shenbi/expression-input';
 
@@ -293,6 +294,47 @@ function getScopedSuggestions(
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isVariableCategory(value: unknown): value is VariableCategory {
+  return (
+    value === 'state' ||
+    value === 'params' ||
+    value === 'computed' ||
+    value === 'methods' ||
+    value === 'ds' ||
+    value === 'gateway' ||
+    value === 'page'
+  );
+}
+
+function normalizeFileVariableOptions(
+  options: readonly unknown[],
+  defaultCategory: VariableCategory,
+): VariableOption[] {
+  return options.flatMap((option) => {
+    if (!isRecord(option)) {
+      return [];
+    }
+    const rawValue = String(option.rawValue ?? option.value ?? option.id ?? option.path ?? '');
+    if (!rawValue) {
+      return [];
+    }
+    const category = isVariableCategory(option.category) ? option.category : defaultCategory;
+    const path =
+      typeof option.path === 'string' && option.path ? option.path : `${category}.${rawValue}`;
+    const normalized: VariableOption = {
+      label: String(option.label ?? option.name ?? rawValue),
+      path,
+      rawValue,
+      category,
+      status: option.status === 'missing' ? 'missing' : 'available',
+    };
+    if (typeof option.typeHint === 'string') {
+      normalized.typeHint = option.typeHint;
+    }
+    return [normalized];
+  });
 }
 
 function isSchemaNode(value: unknown): value is SchemaNode {
@@ -1216,7 +1258,10 @@ function InlineActionSetter({
     () => schemaNodeRefsToPageVariableOptions(formRefNodes, 'page.form'),
     [formRefNodes],
   );
-  const gatewayFileOptions = storageAccess?.filesystem?.queryFileOptions?.('api') ?? [];
+  const gatewayFileOptions = normalizeFileVariableOptions(
+    storageAccess?.filesystem?.queryFileOptions?.('api') ?? [],
+    'gateway',
+  );
 
   if (!contract) {
     return (

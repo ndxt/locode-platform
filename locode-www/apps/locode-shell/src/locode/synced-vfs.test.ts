@@ -9,21 +9,32 @@ const {
   saveLocodeDraftLinkMock,
   removeLocodeDraftLinkMock,
 } = vi.hoisted(() => ({
-  ensureLocodeInternalModulesMock: vi.fn(async (_client: unknown, _input: unknown) => []),
+  ensureLocodeInternalModulesMock: vi.fn(async (...args: unknown[]) => {
+    void args;
+    return [];
+  }),
   loadLocodeDraftLinkMock: vi.fn(
-    async (_projectId: string, _fileId: string): Promise<LocodeDraftLink | undefined> => undefined,
+    async (...args: unknown[]): Promise<LocodeDraftLink | undefined> => {
+      void args;
+      return undefined;
+    },
   ),
-  saveLocodeDraftLinkMock: vi.fn(async (_link: LocodeDraftLink) => undefined),
-  removeLocodeDraftLinkMock: vi.fn(async (_projectId: string, _fileId: string) => undefined),
+  saveLocodeDraftLinkMock: vi.fn(async (...args: unknown[]) => {
+    void args;
+    return undefined;
+  }),
+  removeLocodeDraftLinkMock: vi.fn(async (...args: unknown[]) => {
+    void args;
+    return undefined;
+  }),
 }));
 
 vi.mock('./application', async () => {
   const actual = await vi.importActual<typeof import('./application')>('./application');
   return {
     ...actual,
-    ensureLocodeInternalModules: (
-      ...args: Parameters<typeof actual.ensureLocodeInternalModules>
-    ) => ensureLocodeInternalModulesMock(...args),
+    ensureLocodeInternalModules: (...args: Parameters<typeof actual.ensureLocodeInternalModules>) =>
+      ensureLocodeInternalModulesMock(...args),
   };
 });
 
@@ -244,15 +255,129 @@ function createBaseVfs(node: FSNodeMetadata): VirtualFileSystemAdapter {
 describe('LocodeSyncedVfsAdapter', () => {
   beforeEach(() => {
     ensureLocodeInternalModulesMock.mockClear();
-    ensureLocodeInternalModulesMock.mockImplementation(
-      async (_client: unknown, _input: unknown) => [],
-    );
+    ensureLocodeInternalModulesMock.mockImplementation(async (...args: unknown[]) => {
+      void args;
+      return [];
+    });
     loadLocodeDraftLinkMock.mockReset();
     loadLocodeDraftLinkMock.mockResolvedValue(undefined);
     saveLocodeDraftLinkMock.mockReset();
-    saveLocodeDraftLinkMock.mockImplementation(async (_link: LocodeDraftLink) => undefined);
+    saveLocodeDraftLinkMock.mockImplementation(async (...args: unknown[]) => {
+      void args;
+      return undefined;
+    });
     removeLocodeDraftLinkMock.mockReset();
-    removeLocodeDraftLinkMock.mockImplementation(async (_projectId: string, _fileId: string) => undefined);
+    removeLocodeDraftLinkMock.mockImplementation(async (...args: unknown[]) => {
+      void args;
+      return undefined;
+    });
+  });
+
+  it('passes a requested page id to local VFS and remote draft sync', async () => {
+    const node = {
+      ...createNode(),
+      id: 'page-json-id',
+      path: '/指定页面.page.json',
+    };
+    const baseVfs = createBaseVfs(node);
+    const client = { request: vi.fn(async () => ({ pageId: 'page-json-id' })) };
+    const content = {
+      ...createPageSchema('指定页面'),
+      id: 'page-json-id',
+    };
+
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+
+    await adapter.createFile('app-1', null, '指定页面', 'page', content, { id: 'page-json-id' });
+
+    expect(baseVfs.createFile).toHaveBeenCalledWith('app-1', null, '指定页面', 'page', content, {
+      id: 'page-json-id',
+    });
+    expect(client.request).toHaveBeenNthCalledWith(
+      1,
+      '/page/info/draft',
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.objectContaining({
+          pageId: 'page-json-id',
+        }),
+      }),
+    );
+    expect(saveLocodeDraftLinkMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        fileId: 'page-json-id',
+        remoteId: 'page-json-id',
+      }),
+    );
+  });
+
+  it('passes a requested api id to local VFS and remote draft sync', async () => {
+    const node = {
+      ...createApiNode(),
+      id: 'api-json-id',
+      path: '/指定接口.api.json',
+    };
+    const baseVfs = createBaseVfs(node);
+    const client = { request: vi.fn(async () => ({ optApiId: 'api-json-id' })) };
+    const content = {
+      ...createGatewaySchema('指定接口'),
+      id: 'api-json-id',
+    };
+
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+
+    await adapter.createFile('app-1', null, '指定接口', 'api', content, { id: 'api-json-id' });
+
+    expect(baseVfs.createFile).toHaveBeenCalledWith('app-1', null, '指定接口', 'api', content, {
+      id: 'api-json-id',
+    });
+    expect(client.request).toHaveBeenNthCalledWith(
+      1,
+      '/dde/info/draft',
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.objectContaining({
+          optApiId: 'api-json-id',
+        }),
+      }),
+    );
+    expect(saveLocodeDraftLinkMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        fileId: 'api-json-id',
+        remoteId: 'api-json-id',
+      }),
+    );
+  });
+
+  it('rejects new page sync when backend returns a different requested id', async () => {
+    const node = {
+      ...createNode(),
+      id: 'page-json-id',
+    };
+    const baseVfs = createBaseVfs(node);
+    const client = { request: vi.fn(async () => ({ pageId: 'backend-page-id' })) };
+    const content = {
+      ...createPageSchema('指定页面'),
+      id: 'page-json-id',
+    };
+
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+
+    await expect(
+      adapter.createFile('app-1', null, '指定页面', 'page', content, { id: 'page-json-id' }),
+    ).rejects.toThrow('后台返回的页面ID与请求不一致: page-json-id -> backend-page-id');
   });
 
   it('skips remote draft sync when saved content is unchanged from the last synced payload', async () => {

@@ -47,6 +47,7 @@ import type { WebAttachmentRecord, WebSessionRecord } from '@local/claude-code-a
 import {
   createLocodeWorkspaceAdapter,
   type LocodeWorkspaceAdapter,
+  type LocodeWorkspaceChange,
 } from './locodeWorkspaceAdapter.js';
 import {
   createLocodeRuntimeHost,
@@ -176,14 +177,21 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     pluginContextRef.current = pluginContext;
   }, [options, pluginContext]);
 
+  const handleWorkspaceDidChange = useCallback(async (change?: LocodeWorkspaceChange) => {
+    if (change) {
+      await syncWorkspaceChangeToEditor(change);
+    }
+    optionsRef.current.refreshWorkspace?.();
+  }, []);
+
   const workspace = useMemo(() => {
     if (!projectId) return undefined;
     return createLocodeWorkspaceAdapter({
       projectId,
       vfs: options.vfs,
-      onDidChange: () => optionsRef.current.refreshWorkspace?.(),
+      onDidChange: handleWorkspaceDidChange,
     });
-  }, [options.vfs, projectId]);
+  }, [handleWorkspaceDidChange, options.vfs, projectId]);
 
   const activeFilePath = useMemo(() => {
     const activeFile = options.getActiveFile?.();
@@ -446,6 +454,33 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   async function refreshWorkspaceFiles(nextHost = hostRef.current) {
     if (!nextHost) return;
     setWorkspaceFiles(await nextHost.workspace.listFiles());
+  }
+
+  async function syncWorkspaceChangeToEditor(change: LocodeWorkspaceChange) {
+    if (change.operation === 'delete') {
+      return;
+    }
+    await pluginContextRef.current.commands?.execute?.('tab.reloadFromVfs', {
+      fileId: change.fileId,
+      ...(change.content ? { content: change.content } : {}),
+      source: 'agent',
+      force: true,
+    });
+  }
+
+  async function syncWorkspaceEventToEditor(nextHost: LocodeRuntimeHost, event: AgentStreamEvent) {
+    if (event.type !== 'file_write_applied' && event.type !== 'file_edit_applied') {
+      return;
+    }
+    const fileId = await nextHost.workspace.fileIdForPath(event.filePath);
+    if (!fileId) {
+      return;
+    }
+    await pluginContextRef.current.commands?.execute?.('tab.reloadFromVfs', {
+      fileId,
+      source: 'agent',
+      force: true,
+    });
   }
 
   async function refreshAttachmentHistory(nextHost = hostRef.current) {
@@ -787,6 +822,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         if (event.type === 'permission_request') pauseRunTimer();
         if (event.type === 'permission_resolved') resumeRunTimer();
         if (isWorkspaceChangeEvent(event)) {
+          await syncWorkspaceEventToEditor(nextHost, event);
           await refreshWorkspaceFiles(nextHost);
           optionsRef.current.refreshWorkspace?.();
           scheduleResourceOpen(event);

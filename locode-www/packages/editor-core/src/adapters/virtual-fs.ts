@@ -1,5 +1,9 @@
 import type { FileContent, FileType, FSNodeMetadata } from './file-storage';
 
+export interface CreateFileOptions {
+  id?: string | undefined;
+}
+
 export interface VirtualFileSystemAdapter {
   initialize(projectId: string): Promise<void>;
   listTree(projectId: string): Promise<FSNodeMetadata[]>;
@@ -11,6 +15,7 @@ export interface VirtualFileSystemAdapter {
     name: string,
     fileType: FileType,
     content: FileContent,
+    options?: CreateFileOptions,
   ): Promise<FSNodeMetadata>;
   readFile(projectId: string, fileId: string): Promise<FileContent>;
   writeFile(projectId: string, fileId: string, content: FileContent): Promise<void>;

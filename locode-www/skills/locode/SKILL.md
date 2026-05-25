@@ -36,12 +36,15 @@ For ordinary generation:
 
 - Generate Locode JSON definition files only unless the user explicitly asks for code or documentation.
 - Use the declarative id tool for document ids and DB table node ids; never invent these ids in model text.
+- For new Locode files, the generated document id is also the real workspace/backend `fileId`; write it as the JSON top-level `id` before creating the file.
+- When editing an existing file, read it first and preserve its real `fileId` / top-level `id`; do not generate a replacement document id.
 - Create DB metadata only for custom, non-built-in business storage. Built-in employees/personnel/users, organizations/units, roles, and permissions are referenced, not generated.
 - Create one application-level `菜单.menu.json` for visible business entries unless the user explicitly rejects menus. Do not create one menu file per business folder.
 - Do not generate folders, metadata, pages, APIs, menus, or workflow files for built-in employees/personnel/users, organizations/units, roles, permissions, or approval runtime capabilities unless the user explicitly asks for a custom extension.
 - Group files by business capability, not by technical layer. Do not create root technical-layer folders such as `api/`, `pages/`, `flow/`, `menu/`, or `db/` for generated deliverables unless the user explicitly requests that layout.
 - In multi-capability systems, create one folder per custom business capability and keep that capability's page/API/DB/flow files together; avoid one broad folder that mixes unrelated business concepts.
 - Keep page-to-API, page-to-page, API-to-DB, menu-to-page, and flow-to-page references consistent across the generated business set. The application menu file may live at the workspace root.
+- Static cross-file references must use the target file's actual id, not a file name, path, temporary alias, or post-create substitute.
 - Ordinary CRUD does not need workflow files. Add workflow files only when the user explicitly needs approval.
 - Pages call APIs through `callGateway`; nested page modules are embedded with `Model.props.fileId`.
 

@@ -85,3 +85,4 @@ Use for row delete or batch delete.
 - Do not omit the `end` node.
 - Do not leave an edge pointing to a missing node.
 - Do not use unstable random ids for API document ids because pages reference them.
+- When editing an existing API, preserve the existing real `fileId` / document `id`; when creating a new API, the generated document `id` must be the real file id used by page references.

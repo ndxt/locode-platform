@@ -19,7 +19,7 @@ import {
   hasSchemaContent,
   type VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
-import type { PluginFileSystemService } from '@shenbi/editor-plugin-api';
+import type { PluginFileOption, PluginFileSystemService } from '@shenbi/editor-plugin-api';
 import { useFileWorkspace } from '@shenbi/editor-plugin-files';
 import type { PageSchema } from '@shenbi/schema';
 import { useTabManager } from './useTabManager';
@@ -54,7 +54,7 @@ function findNodeAncestors(
   return undefined;
 }
 
-type SaveSource = 'manual' | 'auto';
+type SaveSource = 'manual' | 'auto' | 'agent' | 'external';
 
 const MIN_SAVE_PENDING_MS = 300;
 
@@ -198,7 +198,10 @@ export interface UseWorkspaceHostOptions {
     };
     eventBus?:
       | {
-          on?: (event: string, handler: (...args: any[]) => void) => (() => void) | undefined;
+          on?: <TArgs extends unknown[]>(
+            event: string,
+            handler: (...args: TArgs) => void,
+          ) => (() => void) | undefined;
         }
       | undefined;
   };
@@ -528,6 +531,7 @@ export function useWorkspaceHost({
         fileType: string,
         content: Record<string, unknown>,
         parentId?: string,
+        options?: { id?: string | undefined },
       ) => {
         const node = await vfs.createFile(
           activeProjectId,
@@ -535,6 +539,7 @@ export function useWorkspaceHost({
           name,
           fileType as FileType,
           content,
+          options?.id ? { id: options.id } : undefined,
         );
         refreshFsTree();
         return node.id;
@@ -544,6 +549,12 @@ export function useWorkspaceHost({
       },
       writeFile: async (fileId: string, content: Record<string, unknown>) => {
         await vfs.writeFile(activeProjectId, fileId, content);
+        await fileEditor.commands.execute('tab.reloadFromVfs', {
+          fileId,
+          content,
+          source: 'external',
+          force: true,
+        });
       },
       deleteFile: async (fileId: string) => {
         await vfs.deleteFile(activeProjectId, fileId);
@@ -567,8 +578,8 @@ export function useWorkspaceHost({
           }
         : {}),
       queryFileOptions: (type: 'api' | 'flow' | 'page' | 'db' | 'dict' | 'menu') => {
-        const options: any[] = [];
-        const traverse = (nodes: any[]) => {
+        const options: PluginFileOption[] = [];
+        const traverse = (nodes: FSTreeNode[]) => {
           for (const node of nodes) {
             if (node.type === 'directory' && node.children) {
               traverse(node.children);
@@ -584,9 +595,9 @@ export function useWorkspaceHost({
                 path: `${type === 'api' ? 'gateway' : type}.${node.id}`,
                 filePath: node.path,
                 fileName: node.name,
-                fileType: node.fileType,
+                fileType: node.fileType ?? type,
                 rawValue: node.id,
-                category: type === 'api' ? 'gateway' : type,
+                category: type === 'api' ? 'gateway' : type === 'page' ? 'page' : 'ds',
                 status: 'available',
                 typeHint: type,
               });
@@ -599,7 +610,7 @@ export function useWorkspaceHost({
         return options;
       },
     };
-  }, [activeProjectId, refreshFsTree, vfs, vfsInitialized, fsTree]);
+  }, [activeProjectId, fileEditor.commands, refreshFsTree, vfs, vfsInitialized, fsTree]);
 
   const handleActivateTab = useCallback(
     (fileId: string) => {
@@ -717,8 +728,8 @@ export function useWorkspaceHost({
     (parentId: string | null, name: string, fileType: string) => {
       void fileEditor.commands
         .execute('fs.createFile', { parentId, name, fileType })
-        .then((result: any) => {
-          if (result?.id) {
+        .then((result: unknown) => {
+          if (isRecord(result) && typeof result.id === 'string') {
             void fileEditor.commands.execute('tab.open', { fileId: result.id });
           }
         });

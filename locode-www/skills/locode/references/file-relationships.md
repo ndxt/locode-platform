@@ -98,6 +98,8 @@ Example:
 
 - Page to API: use `callGateway.gatewayFileId` with the target API document `id`.
 - Page to page: use a `Model` component with `props.fileId` equal to the target page document `id`.
+- For new generated files, the target document `id` is also the real workspace/backend `fileId`; references must use that actual id, not a file name, file path, or temporary alias.
+- For existing files, preserve and reference the existing real `fileId` / document `id`; do not regenerate ids during edits.
 - API to metadata: use Gateway `query`/`update` node `config.tableId` equal to the intended metadata table node `id`; generated table node ids must be 8-character lowercase hex ids.
 - Menu to page: use the root `菜单.menu.json` item `component` equal to the page file option value; in generated JSON, prefer the visible page document id when no filePath convention is provided.
 - Flow to approval page: use `.flow` `commonly.properties.optCode` equal to the approval handling page id or workspace file option value.

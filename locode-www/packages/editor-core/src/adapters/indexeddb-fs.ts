@@ -1,10 +1,6 @@
-import type {
-  FileContent,
-  FileType,
-  FSNodeMetadata,
-} from './file-storage';
+import type { FileContent, FileType, FSNodeMetadata } from './file-storage';
 import { FILE_TYPE_EXTENSIONS as EXTENSIONS } from './file-storage';
-import type { VirtualFileSystemAdapter } from './virtual-fs';
+import type { CreateFileOptions, VirtualFileSystemAdapter } from './virtual-fs';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -58,9 +54,11 @@ function tx<T>(
       };
       maybeResult.onerror = () => reject(maybeResult.error);
     } else {
-      void (maybeResult as Promise<T>).then((value) => {
-        result = value;
-      }).catch(reject);
+      void (maybeResult as Promise<T>)
+        .then((value) => {
+          result = value;
+        })
+        .catch(reject);
     }
 
     transaction.oncomplete = () => {
@@ -84,7 +82,11 @@ function getAll<T>(store: IDBObjectStore): Promise<T[]> {
   });
 }
 
-function getAllByIndex<T>(store: IDBObjectStore, indexName: string, key: IDBValidKey): Promise<T[]> {
+function getAllByIndex<T>(
+  store: IDBObjectStore,
+  indexName: string,
+  key: IDBValidKey,
+): Promise<T[]> {
   return new Promise((resolve, reject) => {
     const request = store.index(indexName).getAll(key);
     request.onsuccess = () => resolve(request.result as T[]);
@@ -100,7 +102,11 @@ function getByKey<T>(store: IDBObjectStore, key: IDBValidKey): Promise<T | undef
   });
 }
 
-function getByIndex<T>(store: IDBObjectStore, indexName: string, key: IDBValidKey): Promise<T | undefined> {
+function getByIndex<T>(
+  store: IDBObjectStore,
+  indexName: string,
+  key: IDBValidKey,
+): Promise<T | undefined> {
   return new Promise((resolve, reject) => {
     const request = store.index(indexName).get(key);
     request.onsuccess = () => resolve(request.result as T | undefined);
@@ -164,13 +170,10 @@ export class IndexedDBFileSystemAdapter implements VirtualFileSystemAdapter {
     const db = await this.getDB(projectId);
 
     // Check if there are any nodes already
-    const existingNodes = await tx<FSNodeMetadata[]>(
-      db, 'fs_nodes', 'readonly',
-      (transaction) => {
-        const store = transaction.objectStore('fs_nodes');
-        return getAll(store);
-      },
-    );
+    const existingNodes = await tx<FSNodeMetadata[]>(db, 'fs_nodes', 'readonly', (transaction) => {
+      const store = transaction.objectStore('fs_nodes');
+      return getAll(store);
+    });
 
     if (existingNodes.length > 0) {
       removeLegacyFiles();
@@ -193,10 +196,18 @@ export class IndexedDBFileSystemAdapter implements VirtualFileSystemAdapter {
     name: string,
     fileType: FileType,
     content: FileContent,
+    options?: CreateFileOptions,
   ): Promise<FSNodeMetadata> {
     const db = await this.getDB(projectId);
     const now = Date.now();
-    const nodeId = generateId();
+    const requestedId = normalizeRequestedNodeId(options?.id);
+    let nodeId = requestedId ?? generateId();
+    while (!requestedId && (await this.getNode(projectId, nodeId))) {
+      nodeId = generateId();
+    }
+    if (requestedId && (await this.getNode(projectId, requestedId))) {
+      throw new Error(`File id already exists: ${requestedId}`);
+    }
     const parentPath = parentId ? await this.getNodePath(db, parentId) : '';
     const ext = EXTENSIONS[fileType] ?? EXTENSIONS.page;
     const path = `${parentPath}/${name}${ext}`;
@@ -224,8 +235,10 @@ export class IndexedDBFileSystemAdapter implements VirtualFileSystemAdapter {
 
     await new Promise<void>((resolve, reject) => {
       transaction.oncomplete = () => resolve();
-      transaction.onerror = () => reject(transaction.error ?? new Error('IndexedDB createFile transaction error'));
-      transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB createFile transaction aborted'));
+      transaction.onerror = () =>
+        reject(transaction.error ?? new Error('IndexedDB createFile transaction error'));
+      transaction.onabort = () =>
+        reject(transaction.error ?? new Error('IndexedDB createFile transaction aborted'));
     });
 
     return node;
@@ -234,7 +247,9 @@ export class IndexedDBFileSystemAdapter implements VirtualFileSystemAdapter {
   async readFile(projectId: string, fileId: string): Promise<FileContent> {
     const db = await this.getDB(projectId);
     const record = await tx<{ fileId: string; content: FileContent } | undefined>(
-      db, 'fs_content', 'readonly',
+      db,
+      'fs_content',
+      'readonly',
       (transaction) => {
         const store = transaction.objectStore('fs_content');
         return getByKey(store, fileId);
@@ -372,7 +387,6 @@ export class IndexedDBFileSystemAdapter implements VirtualFileSystemAdapter {
       throw new Error(`Node not found: ${nodeId}`);
     }
 
-    const oldName = node.name;
     const oldPath = node.path;
     let newPath: string;
 
@@ -491,9 +505,10 @@ export class IndexedDBFileSystemAdapter implements VirtualFileSystemAdapter {
     }
 
     const oldPath = node.path;
-    const fileName = node.type === 'file' && node.fileType
-      ? `${node.name}${EXTENSIONS[node.fileType] ?? EXTENSIONS.page}`
-      : node.name;
+    const fileName =
+      node.type === 'file' && node.fileType
+        ? `${node.name}${EXTENSIONS[node.fileType] ?? EXTENSIONS.page}`
+        : node.name;
     const newPath = `${newParentPath}/${fileName}`;
     const now = Date.now();
 
@@ -559,7 +574,9 @@ export class IndexedDBFileSystemAdapter implements VirtualFileSystemAdapter {
     oldParentPath: string,
     newParentPath: string,
   ): void {
-    const descendants = allNodes.filter((n) => n.path.startsWith(oldParentPath + '/') && n.id !== parentId);
+    const descendants = allNodes.filter(
+      (n) => n.path.startsWith(oldParentPath + '/') && n.id !== parentId,
+    );
     for (const desc of descendants) {
       desc.path = newParentPath + desc.path.slice(oldParentPath.length);
       store.put(desc);
@@ -599,8 +616,13 @@ export class IndexedDBFileSystemAdapter implements VirtualFileSystemAdapter {
     if (allNodes.length === 0) return;
 
     const allContent = await tx<{ fileId: string; content: FileContent }[]>(
-      sourceDb, 'fs_content', 'readonly', (transaction) => {
-        return getAll<{ fileId: string; content: FileContent }>(transaction.objectStore('fs_content'));
+      sourceDb,
+      'fs_content',
+      'readonly',
+      (transaction) => {
+        return getAll<{ fileId: string; content: FileContent }>(
+          transaction.objectStore('fs_content'),
+        );
       },
     );
 
@@ -645,4 +667,9 @@ export class IndexedDBFileSystemAdapter implements VirtualFileSystemAdapter {
       });
     });
   }
+}
+
+function normalizeRequestedNodeId(id: string | undefined): string | undefined {
+  const normalized = id?.trim();
+  return normalized ? normalized : undefined;
 }
