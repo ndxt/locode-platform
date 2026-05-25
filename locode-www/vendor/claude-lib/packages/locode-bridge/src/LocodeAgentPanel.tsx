@@ -59,13 +59,14 @@ import {
   shouldAutoAllowPermission,
   type LocodePermissionScope,
 } from './permissions.js';
+import { resolveAgentApiPath } from './agentApi.js';
 import type { CreateLocodeAgentPluginOptions } from './plugin.js';
 
 const DEFAULT_MODEL_OPTIONS = normalizeModelOptions({});
 const TITLE_METADATA_KEY = 'locodeAgentTitle';
 const TITLE_SOURCE_METADATA_KEY = 'locodeAgentTitleSource';
 const TITLE_PROMPT_HASH_METADATA_KEY = 'locodeAgentTitlePromptHash';
-const SESSION_TITLE_ENDPOINT = '/api/agent/session/title';
+const SESSION_TITLE_ENDPOINT = resolveAgentApiPath('/api/agent/session/title');
 const DEFAULT_THINKING_EFFORT = 'medium';
 const AGENT_PREFERENCES_NAMESPACE = 'ai-agents';
 const AGENT_RUNTIME_PREFERENCES_KEY = 'runtime-preferences';
@@ -214,7 +215,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
 
   useEffect(() => {
     let disposed = false;
-    void loadModelOptions('/api/agent/model/options')
+    void loadModelOptions(resolveAgentApiPath('/api/agent/model/options'))
       .then((options) => {
         if (disposed) return;
         debugAgentPreferences('model options loaded', {

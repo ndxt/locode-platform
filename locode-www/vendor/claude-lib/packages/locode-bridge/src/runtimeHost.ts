@@ -8,7 +8,7 @@ import {
   type RuntimeAttachment,
   type ThinkingRuntimeOptions,
   type ToolPermissionRequest,
-} from '@local/claude-code-agent-runtime/browser'
+} from '@local/claude-code-agent-runtime/browser';
 import {
   ClaudeWebDatabase,
   createBrowserAgentProvider,
@@ -22,47 +22,51 @@ import {
   createProxyWebFetchServiceFactory,
   runtimeAttachmentFromFile,
   type WebAttachmentRecord,
-} from '@local/claude-code-agent-web'
-import type { LocodeWorkspaceAdapter } from './locodeWorkspaceAdapter.js'
-import type { LocodeAgentContext } from './plugin.js'
+} from '@local/claude-code-agent-web';
+import { resolveAgentApiPath } from './agentApi.js';
+import type { LocodeWorkspaceAdapter } from './locodeWorkspaceAdapter.js';
+import type { LocodeAgentContext } from './plugin.js';
 
 export interface LocodeRuntimeHost {
-  runtime: ClaudeCodeAgentRuntime
-  session: ClaudeCodeAgentSession
-  workspace: LocodeWorkspaceAdapter
-  db: ClaudeWebDatabase
-  provider?: string | undefined
-  model?: string | undefined
-  projectId: string
+  runtime: ClaudeCodeAgentRuntime;
+  session: ClaudeCodeAgentSession;
+  workspace: LocodeWorkspaceAdapter;
+  db: ClaudeWebDatabase;
+  provider?: string | undefined;
+  model?: string | undefined;
+  projectId: string;
 }
 
 export interface LocodeRuntimeHostOptions {
-  projectId: string
-  workspace: LocodeWorkspaceAdapter
-  provider?: string | undefined
-  model?: string | undefined
-  sessionId?: string | undefined
-  resume?: boolean | undefined
-  subagentsEnabled?: boolean | undefined
-  thinking?: ThinkingRuntimeOptions | undefined
-  context?: ContextRuntimeOptions | undefined
-  locodeContext?: LocodeAgentContext | undefined
-  applicationName?: string | undefined
-  creditMultiplier?: number | undefined
-  metadata?: Record<string, unknown> | undefined
-  allowAllPermissions?: ((request: ToolPermissionRequest) => boolean) | undefined
+  projectId: string;
+  workspace: LocodeWorkspaceAdapter;
+  provider?: string | undefined;
+  model?: string | undefined;
+  sessionId?: string | undefined;
+  resume?: boolean | undefined;
+  subagentsEnabled?: boolean | undefined;
+  thinking?: ThinkingRuntimeOptions | undefined;
+  context?: ContextRuntimeOptions | undefined;
+  locodeContext?: LocodeAgentContext | undefined;
+  applicationName?: string | undefined;
+  creditMultiplier?: number | undefined;
+  metadata?: Record<string, unknown> | undefined;
+  allowAllPermissions?: ((request: ToolPermissionRequest) => boolean) | undefined;
 }
 
 export async function createLocodeRuntimeHost(
   options: LocodeRuntimeHostOptions,
 ): Promise<LocodeRuntimeHost> {
-  const db = new ClaudeWebDatabase(`claude-code-agent-locode-${safeDbName(options.projectId)}`)
-  const storage = createIndexedDbStorageAdapter({ db })
-  let activeSessionId = options.sessionId
+  const db = new ClaudeWebDatabase(`claude-code-agent-locode-${safeDbName(options.projectId)}`);
+  const storage = createIndexedDbStorageAdapter({ db });
+  let activeSessionId = options.sessionId;
   const permissionAdapter: PermissionAdapter = {
     async decide(request) {
-      if (request.toolName !== ASK_USER_QUESTION_TOOL_NAME && options.allowAllPermissions?.(request)) {
-        return { behavior: 'allow' }
+      if (
+        request.toolName !== ASK_USER_QUESTION_TOOL_NAME &&
+        options.allowAllPermissions?.(request)
+      ) {
+        return { behavior: 'allow' };
       }
       return {
         behavior: 'ask',
@@ -71,9 +75,9 @@ export async function createLocodeRuntimeHost(
           { label: 'Allow', decision: { behavior: 'allow' } },
           { label: 'Deny', decision: { behavior: 'deny', message: 'Denied by user.' } },
         ],
-      }
+      };
     },
-  }
+  };
 
   const runtime = await createClaudeCodeAgentRuntime({
     defaultModel: options.model,
@@ -91,7 +95,7 @@ export async function createLocodeRuntimeHost(
     subagents: { enabled: options.subagentsEnabled === true },
     adapters: {
       model: createProxyModelAdapter({
-        endpoint: '/api/agent/model/stream',
+        endpoint: resolveAgentApiPath('/api/agent/model/stream'),
         provider: options.provider,
         model: options.model,
         usageLog: {
@@ -112,10 +116,10 @@ export async function createLocodeRuntimeHost(
       agents: createBrowserAgentProvider(),
       skills: createBrowserSkillProvider(),
       mcp: createProxyMcpAdapter({
-        listEndpoint: '/api/agent/mcp/resources',
-        readEndpoint: '/api/agent/mcp/resource',
-        listSkillsEndpoint: '/api/agent/mcp/skills',
-        loadSkillEndpoint: '/api/agent/mcp/skill',
+        listEndpoint: resolveAgentApiPath('/api/agent/mcp/resources'),
+        readEndpoint: resolveAgentApiPath('/api/agent/mcp/resource'),
+        listSkillsEndpoint: resolveAgentApiPath('/api/agent/mcp/skills'),
+        loadSkillEndpoint: resolveAgentApiPath('/api/agent/mcp/skill'),
         enableSkills: true,
       }),
       lsp: createBrowserLspAdapter({ workspace: options.workspace }),
@@ -123,15 +127,15 @@ export async function createLocodeRuntimeHost(
     services: {
       createAttachmentService: createIndexedDbAttachmentServiceFactory({
         db,
-        serverExtractionEndpoint: '/api/agent/attachments/extract-text',
+        serverExtractionEndpoint: resolveAgentApiPath('/api/agent/attachments/extract-text'),
       }),
       createMemoryService: createLocodeMemoryServiceFactory(),
       createWebFetchService: createProxyWebFetchServiceFactory({
-        fetchEndpoint: '/api/agent/webfetch/fetch',
-        applyEndpoint: '/api/agent/webfetch/apply',
+        fetchEndpoint: resolveAgentApiPath('/api/agent/webfetch/fetch'),
+        applyEndpoint: resolveAgentApiPath('/api/agent/webfetch/apply'),
       }),
     },
-  })
+  });
 
   const session = await runtime.createSession({
     cwd: options.workspace.cwd(),
@@ -146,8 +150,8 @@ export async function createLocodeRuntimeHost(
       subagentsEnabled: options.subagentsEnabled,
       thinking: options.thinking,
     },
-  })
-  activeSessionId = session.id
+  });
+  activeSessionId = session.id;
 
   await ensureSessionRecord({
     db,
@@ -159,7 +163,7 @@ export async function createLocodeRuntimeHost(
       ...(options.metadata ?? {}),
       locodeProjectId: options.projectId,
     },
-  })
+  });
 
   return {
     runtime,
@@ -169,48 +173,52 @@ export async function createLocodeRuntimeHost(
     provider: options.provider,
     model: options.model,
     projectId: options.projectId,
-  }
+  };
 }
 
 export async function runtimeAttachmentsFromFiles(
   files: FileList | File[],
   source: 'uploaded' | 'pasted' = 'uploaded',
 ): Promise<RuntimeAttachment[]> {
-  const attachments = await Promise.all(Array.from(files).map((file) => runtimeAttachmentFromFile(file)))
+  const attachments = await Promise.all(
+    Array.from(files).map((file) => runtimeAttachmentFromFile(file)),
+  );
   return attachments.map((attachment) => ({
     ...attachment,
     metadata: {
       ...(attachment.metadata ?? {}),
       source,
     },
-  }))
+  }));
 }
 
-export async function listRuntimeAttachmentHistory(host: LocodeRuntimeHost): Promise<WebAttachmentRecord[]> {
-  const records = await host.db.attachments.toArray()
-  const seen = new Set<string>()
+export async function listRuntimeAttachmentHistory(
+  host: LocodeRuntimeHost,
+): Promise<WebAttachmentRecord[]> {
+  const records = await host.db.attachments.toArray();
+  const seen = new Set<string>();
   return records
     .filter((record) => record.sessions.includes(host.session.id))
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     .filter((record) => {
-      const key = record.hash || record.id
-      if (seen.has(key)) return false
-      seen.add(key)
-      return true
-    })
+      const key = record.hash || record.id;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
 }
 
 async function ensureSessionRecord(input: {
-  db: ClaudeWebDatabase
-  sessionId: string
-  cwd: string
-  provider?: string | undefined
-  model?: string | undefined
-  metadata: Record<string, unknown>
+  db: ClaudeWebDatabase;
+  sessionId: string;
+  cwd: string;
+  provider?: string | undefined;
+  model?: string | undefined;
+  metadata: Record<string, unknown>;
 }): Promise<void> {
-  const existing = await input.db.sessions.get(input.sessionId)
-  if (existing) return
-  const now = new Date().toISOString()
+  const existing = await input.db.sessions.get(input.sessionId);
+  if (existing) return;
+  const now = new Date().toISOString();
   await input.db.sessions.put({
     sessionId: input.sessionId,
     cwd: input.cwd,
@@ -221,60 +229,68 @@ async function ensureSessionRecord(input: {
     model: input.model,
     metadata: input.metadata,
     messages: [],
-  })
+  });
 }
 
-function createLocodeMemoryServiceFactory(): ReturnType<typeof createBrowserWorkspaceMemoryServiceFactory> {
-  const createWorkspaceMemoryService = createBrowserWorkspaceMemoryServiceFactory()
-  return async input => {
-    const workspaceMemoryService = await createWorkspaceMemoryService(input)
+function createLocodeMemoryServiceFactory(): ReturnType<
+  typeof createBrowserWorkspaceMemoryServiceFactory
+> {
+  const createWorkspaceMemoryService = createBrowserWorkspaceMemoryServiceFactory();
+  return async (input) => {
+    const workspaceMemoryService = await createWorkspaceMemoryService(input);
     return {
       async loadSystemPromptBlock() {
         const [workspaceBlock, sidecarBlock] = await Promise.all([
           workspaceMemoryService.loadSystemPromptBlock(),
-          loadSidecarInstructionBlock('/api/agent/instructions'),
-        ])
-        return [workspaceBlock, sidecarBlock].filter(Boolean).join('\n\n') || undefined
+          loadSidecarInstructionBlock(resolveAgentApiPath('/api/agent/instructions')),
+        ]);
+        return [workspaceBlock, sidecarBlock].filter(Boolean).join('\n\n') || undefined;
       },
-    }
-  }
+    };
+  };
 }
 
 async function loadSidecarInstructionBlock(endpoint: string): Promise<string | undefined> {
   try {
-    const response = await fetch(endpoint, { cache: 'no-store' })
-    if (!response.ok) return undefined
-    const payload = await response.json() as {
+    const response = await fetch(endpoint, { cache: 'no-store' });
+    if (!response.ok) return undefined;
+    const payload = (await response.json()) as {
       instructions?: Array<{
-        path?: string
-        relativePath?: string
-        content?: string
-        truncated?: boolean
-      }>
-    }
+        path?: string;
+        relativePath?: string;
+        content?: string;
+        truncated?: boolean;
+      }>;
+    };
     const instructions = payload.instructions
-      ?.map(file => ({
+      ?.map((file) => ({
         title: file.relativePath || file.path || 'AGENTS.md',
         content: file.content?.trim(),
         truncated: file.truncated === true,
       }))
-      .filter((file): file is { title: string; content: string; truncated: boolean } => Boolean(file.content))
-    if (!instructions?.length) return undefined
+      .filter((file): file is { title: string; content: string; truncated: boolean } =>
+        Boolean(file.content),
+      );
+    if (!instructions?.length) return undefined;
     return [
       'Default Locode skill instructions are shown below. Treat them as fallback defaults; current project workspace instructions take precedence.',
       '',
-      ...instructions.map(file => [
-        `## Default Locode instructions: ${file.title}`,
-        file.content,
-        file.truncated ? '[Instruction file truncated by agent sidecar.]' : '',
-        '',
-      ].filter(Boolean).join('\n')),
-    ].join('\n')
+      ...instructions.map((file) =>
+        [
+          `## Default Locode instructions: ${file.title}`,
+          file.content,
+          file.truncated ? '[Instruction file truncated by agent sidecar.]' : '',
+          '',
+        ]
+          .filter(Boolean)
+          .join('\n'),
+      ),
+    ].join('\n');
   } catch {
-    return undefined
+    return undefined;
   }
 }
 
 function safeDbName(projectId: string): string {
-  return projectId.replace(/[^A-Za-z0-9_-]/g, '_') || 'default'
+  return projectId.replace(/[^A-Za-z0-9_-]/g, '_') || 'default';
 }

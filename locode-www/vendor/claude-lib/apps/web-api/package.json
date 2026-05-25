@@ -11,12 +11,12 @@
     "word-extractor": "^1.0.4"
   },
   "scripts": {
-    "build": "pnpm --filter @local/claude-code-agent-runtime build && tsc -p tsconfig.json",
+    "build": "pnpm --filter @local/claude-code-agent-runtime build && tsc -p tsconfig.json --noEmit && node scripts/build.mjs",
     "check": "pnpm --filter @local/claude-code-agent-runtime build && tsc -p tsconfig.json --noEmit",
     "type-check": "pnpm run check",
     "test": "node --import tsx --test test/web-skill-registry.test.ts test/session-title.test.ts",
     "dev": "pnpm --filter @local/claude-code-agent-runtime build && pnpm exec tsx src/server.ts",
-    "start": "node dist/server.js"
+    "start": "node dist/server.cjs"
   },
   "devDependencies": {
     "@types/turndown": "^5.0.6",

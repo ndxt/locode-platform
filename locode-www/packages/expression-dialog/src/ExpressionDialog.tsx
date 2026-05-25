@@ -558,10 +558,14 @@ export function ExpressionDialog({
               },
               ...(hasCustomGroups
                 ? customFunctionGroups!.map((group) => ({
-                  key: group.title,
-                  label: group.title,
-                  children: buildCustomGroupTabItems(group, insertCustomFunction, selectedCustomFunction),
-                }))
+                    key: group.title,
+                    label: group.title,
+                    children: buildCustomGroupTabItems(
+                      group,
+                      insertCustomFunction,
+                      selectedCustomFunction,
+                    ),
+                  }))
                 : []),
               ...(showVariableTab
                 ? [

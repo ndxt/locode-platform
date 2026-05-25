@@ -11,6 +11,7 @@ import type {
   FSNodeMetadata,
   VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
+import { resolveAgentApiPath } from './agentApi.js';
 
 const WORKSPACE_ROOT = '/workspace';
 const DEFAULT_MAX_BYTES = 256 * 1024;
@@ -366,7 +367,7 @@ export function createLocodeWorkspaceAdapter({
 }
 
 async function readSkillResourceWithMetadata(uri: string) {
-  const response = await fetch('/api/agent/mcp/resource', {
+  const response = await fetch(resolveAgentApiPath('/api/agent/mcp/resource'), {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ uri, server: SKILL_RESOURCE_SERVER }),
@@ -427,6 +428,7 @@ function parseLocodeFileContent(content: string, path: string): Record<string, u
   } catch (error) {
     throw new Error(
       `Locode workspace files must be valid JSON (${path}): ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
     );
   }
   throw new Error(`Locode workspace files must be JSON objects: ${path}`);
