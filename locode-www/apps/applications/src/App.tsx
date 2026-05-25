@@ -57,11 +57,45 @@ function RuntimeSpin({ tip }: { tip: string }) {
   );
 }
 
-function parseRuntimeRouteContext(search = window.location.search): RuntimeRouteContext {
+function parseRuntimePathContext(pathname = window.location.pathname): RuntimeRouteContext {
+  const segments = pathname.split('/').filter(Boolean);
+  const applicationsIndex = segments.lastIndexOf('applications');
+  const routeSegments = applicationsIndex >= 0 ? segments.slice(applicationsIndex + 1) : segments;
+  const context: RuntimeRouteContext = {};
+
+  for (let index = 0; index < routeSegments.length; index += 1) {
+    const segment = routeSegments[index];
+    const next = routeSegments[index + 1]?.trim();
+    if (!next) {
+      continue;
+    }
+    if (segment === 'app' || segment === 'apps' || segment === 'application') {
+      context.applicationId = decodeURIComponent(next);
+      index += 1;
+      continue;
+    }
+    if (segment === 'page' || segment === 'pages') {
+      context.pageId = decodeURIComponent(next);
+      index += 1;
+    }
+  }
+
+  return context;
+}
+
+function parseRuntimeRouteContext(
+  search = window.location.search,
+  pathname = window.location.pathname,
+): RuntimeRouteContext {
+  const pathContext = parseRuntimePathContext(pathname);
   const params = new URLSearchParams(search);
-  const pageId = params.get('pageId')?.trim() || params.get('fileId')?.trim() || undefined;
+  const pageId =
+    params.get('pageId')?.trim() || params.get('fileId')?.trim() || pathContext.pageId || undefined;
   const applicationId =
-    params.get('applicationId')?.trim() || params.get('id')?.trim() || undefined;
+    params.get('applicationId')?.trim() ||
+    params.get('id')?.trim() ||
+    pathContext.applicationId ||
+    undefined;
   const unit = params.get('unit')?.trim() || undefined;
   const token = params.get('token')?.trim() || undefined;
 
@@ -140,7 +174,10 @@ function pickEnterpriseDirectoryId(directories: LocodeLdapDirectory[]): string |
 export function App() {
   const location = useLocation();
   const navigate = useNavigate();
-  const routeContext = useMemo(() => parseRuntimeRouteContext(location.search), [location.search]);
+  const routeContext = useMemo(
+    () => parseRuntimeRouteContext(location.search, location.pathname),
+    [location.pathname, location.search],
+  );
   const locodeContext = useMemo(
     () => toLocodeShellContext(routeContext),
     [routeContext.applicationId, routeContext.token, routeContext.unit],
@@ -158,10 +195,10 @@ export function App() {
   const gatewayExecutor = useMemo(() => createLocodeGatewayExecutor(), []);
   const [loadState, setLoadState] = useState<PageLoadState>({ loading: false });
   const runtimeShellApplicationId =
-    loadState.applicationId
-    ?? loadState.pageDetail?.applicationId
-    ?? applicationPreload.applicationId
-    ?? routeContext.applicationId;
+    loadState.applicationId ??
+    loadState.pageDetail?.applicationId ??
+    applicationPreload.applicationId ??
+    routeContext.applicationId;
   const runtimeShellApplicationName =
     loadState.application?.appName ?? applicationPreload.application?.appName;
   const runtimeShellLogoFileId =
@@ -414,11 +451,7 @@ export function App() {
         <h1 className="runtime-page-title">
           {loadState.page.name ?? loadState.application?.appName ?? '应用页面'}
         </h1>
-        <Suspense
-          fallback={
-            <RuntimeSpin tip="页面运行时加载中..." />
-          }
-        >
+        <Suspense fallback={<RuntimeSpin tip="页面运行时加载中..." />}>
           <RuntimePageView
             schema={loadState.page}
             fetcher={runtimeFetch}

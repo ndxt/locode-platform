@@ -22,12 +22,19 @@ import { usePageDebugStore } from '../store/pageDebugStore';
 export type PageCanvasRendererProps = CanvasRendererRenderContext;
 
 const BACKGROUND_CLICK_MOVE_TOLERANCE = 4;
+const DEFAULT_APPLICATIONS_RUNTIME_BASE = '/locode/v2/applications';
 const CANVAS_CONTROL_SELECTOR = [
   '.canvas-tool-rail',
   '.canvas-zoom-hud',
   '.device-preview-bar',
   '.selection-overlay',
 ].join(',');
+
+interface ImportMetaWithRuntimeEnv extends ImportMeta {
+  env?: {
+    VITE_APPLICATIONS_RUNTIME_BASE?: string | undefined;
+  };
+}
 
 interface DropIndicatorOverlayProps {
   indicator: CanvasDropIndicator | null;
@@ -69,6 +76,34 @@ function isElementTarget(target: EventTarget | null): target is Element {
 function isPrimaryPointerButton(event: React.PointerEvent<HTMLElement>): boolean {
   const button = event.button;
   return button === 0 || button === undefined;
+}
+
+function getApplicationsRuntimeBase(): string {
+  const configuredBase = (
+    import.meta as ImportMetaWithRuntimeEnv
+  ).env?.VITE_APPLICATIONS_RUNTIME_BASE?.trim();
+  return configuredBase || DEFAULT_APPLICATIONS_RUNTIME_BASE;
+}
+
+function buildApplicationsRuntimeUrl(pageId: string): string {
+  const currentParams = new URLSearchParams(window.location.search);
+  const applicationId =
+    currentParams.get('applicationId')?.trim() || currentParams.get('id')?.trim() || undefined;
+  const unit = currentParams.get('unit')?.trim();
+  const token = currentParams.get('token')?.trim();
+  const base = getApplicationsRuntimeBase();
+  const baseWithSlash = base.endsWith('/') ? base : `${base}/`;
+  const route = applicationId
+    ? `app/${encodeURIComponent(applicationId)}/page/${encodeURIComponent(pageId)}`
+    : `page/${encodeURIComponent(pageId)}`;
+  const url = new URL(`${baseWithSlash}${route}`, window.location.origin);
+  if (unit) {
+    url.searchParams.set('unit', unit);
+  }
+  if (token) {
+    url.searchParams.set('token', token);
+  }
+  return url.toString();
 }
 
 function hasPointerMovedBeyondThreshold(
@@ -132,6 +167,12 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
   const debugPauseActionKey = usePageDebugStore((state) =>
     activeFileId ? (state.files[activeFileId]?.currentActionKey ?? null) : null,
   );
+  const handleOpenRuntimePage = React.useCallback(() => {
+    if (!activeFileId) {
+      return;
+    }
+    window.open(buildApplicationsRuntimeUrl(activeFileId), '_blank', 'noopener,noreferrer');
+  }, [activeFileId]);
 
   const [canvasSurface, setCanvasSurface] = React.useState<CanvasSurfaceHandle | null>(null);
   const canvasScrollRef = React.useRef<HTMLElement | null>(null);
@@ -763,6 +804,7 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
               onToggleFrame={() => setShowDeviceFrame((value) => !value)}
               onSelectScale={updateCanvasScalePreset}
               onFit={fitCanvasToViewport}
+              onRun={activeFileId ? handleOpenRuntimePage : undefined}
             />
           </div>
         </div>

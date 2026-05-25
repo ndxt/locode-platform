@@ -179,6 +179,46 @@ describe('applications App', () => {
     expect(mocks.gatewayExecutor).toHaveBeenCalled();
   });
 
+  it('loads and renders a page from the path runtime route', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/applications/app/app-from-page/page/page-1?unit=page-unit&token=token-1',
+    );
+    mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
+      pageId: 'page-1',
+      pageName: '运行页面',
+      applicationId: 'app-from-page',
+      topUnit: 'page-unit',
+      schema: {
+        id: 'page-1',
+        name: '运行页面',
+        body: [],
+      },
+      raw: {},
+    });
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-from-page',
+      appName: '应用一',
+      topUnit: 'app-unit',
+      raw: {},
+    });
+
+    renderApp();
+
+    expect(await screen.findByTestId('runtime-page')).toHaveTextContent('运行页面');
+    expect(mocks.loadLocodeRuntimeApplication).toHaveBeenCalledWith('app-from-page');
+    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('page-1');
+    expect(mocks.useLocodeAuth).toHaveBeenCalledWith(
+      expect.objectContaining({
+        applicationId: 'app-from-page',
+        bootstrapTopUnit: 'page-unit',
+        bootstrapToken: 'token-1',
+      }),
+      expect.anything(),
+    );
+  });
+
   it('navigates between menu pages with history state without reloading the whole app', async () => {
     window.history.replaceState(
       null,
