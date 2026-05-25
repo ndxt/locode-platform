@@ -28,6 +28,7 @@ type LoginTabKey = 'password' | 'ldap';
 
 const LOCODE_CACHE_KEY = 'locode2_store';
 const LOCODE_LOGIN_MODE_KEY = 'loginMode';
+const DEFAULT_LOCODE_LOGIN_MODE: LoginTabKey = 'ldap';
 
 const inputStyle: React.CSSProperties = {
   height: 34,
@@ -38,18 +39,22 @@ const inputStyle: React.CSSProperties = {
   color: 'var(--text-primary)',
 };
 
+export function normalizeLocodeLoginMode(value: unknown): LoginTabKey {
+  return value === 'password' ? 'password' : DEFAULT_LOCODE_LOGIN_MODE;
+}
+
 function readLocodeLoginMode(): LoginTabKey {
   if (typeof localStorage === 'undefined') {
-    return 'password';
+    return DEFAULT_LOCODE_LOGIN_MODE;
   }
   try {
     const cache = JSON.parse(localStorage.getItem(LOCODE_CACHE_KEY) || '{}') as Record<
       string,
       unknown
     >;
-    return cache[LOCODE_LOGIN_MODE_KEY] === 'ldap' ? 'ldap' : 'password';
+    return normalizeLocodeLoginMode(cache[LOCODE_LOGIN_MODE_KEY]);
   } catch {
-    return 'password';
+    return DEFAULT_LOCODE_LOGIN_MODE;
   }
 }
 
