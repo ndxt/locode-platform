@@ -75,10 +75,12 @@ function DictType({ value }: DictTypeProps) {
 function DictOperation({ row, onReload, onRemove }: DictOperationProps) {
   if (!row) return null;
 
+  const canDelete = !['F'].includes(String(row.catalogStyle ?? ''));
+
   return (
     <>
       <SetDict row={row} onOk={() => void onReload()} />
-      {!['S', 'F'].includes(String(row.catalogStyle ?? '')) ? (
+      {canDelete ? (
         <Popconfirm
           title={`删除字典（${String(row.catalogName ?? '')}）？`}
           onConfirm={() => void onRemove(row)}

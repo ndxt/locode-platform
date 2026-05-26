@@ -78,6 +78,7 @@ public class ApplicationInfo {
 
     @Column(name = "LAST_UPDATOR")
     @Schema(title = "最后修改人")
+    @DictionaryMap(value = "userCode", fieldName = "lastUpdatorName")
     private String lastUpdator;
 
     @Column(name = "LAST_UPDATE_TIME")

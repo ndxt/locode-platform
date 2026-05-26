@@ -285,6 +285,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
         JSONArray result = applicationInfoDao.listApplications(filterMap, pageDesc);
         return DictionaryMapUtils.mapJsonArray(topUnit, result,
                 List.of(new DictionaryMapColumn("creator","creatorName", "userCode"),
+                        new DictionaryMapColumn("lastUpdator","lastUpdatorName", "userCode"),
                         new DictionaryMapColumn("projectManager", "projectManagerName", "userCode")));
     }
 
