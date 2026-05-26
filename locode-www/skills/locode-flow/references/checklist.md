@@ -31,3 +31,24 @@ Use this checklist before finalizing workflow JSON.
 - Approval `commonly.properties.optCode` points to the approval handling page id/file option value.
 - Approval `commonly` node has `optType`, `roleType`, and the required `roleCode` or `powerExp`.
 - If the user did not specify approver assignment, ask for it before generating the `.flow`.
+
+## Workflow Instance List
+
+- Built-in instance lists use workbench view `workflow.instances` with `params.flowCode` and `params.flowName`.
+- Instance list behavior does not generate a `.flow.json`, `.page.json`, or `.menu.json` unless the user explicitly asked for a separate business page.
+- List queries call `locode.flow.listInstances` with `applicationId`, `flowCode`, paging, and supported filters.
+- Create instance payloads include `flowCode`, `flowName`, `flowOptName`, `flowOptTag`, `userCode`, `unitCode`, `variables`, `stages`, `flowRoleUsers`, and `flowOrganizes`.
+- Every configured runtime role has a selected user before calling `createInstance`.
+- Row operations use `flowInstId` and refresh the list after success.
+- Clicking an instance opens `workflow.instance` with `params.flowCode`, `params.flowInstId`, and `params.flowName`.
+
+## Workflow Instance Graph
+
+- Built-in runtime graphs use workbench view `workflow.instance`; `flowInstId` is required.
+- Instance graph code calls `locode.flow.getInstanceGraph`; refresh uses `runtimeOnly: true` only after a full graph is loaded.
+- Runtime node/edge state is kept in canvas `data.instance`, not persisted into the `.flow.json` workflow definition.
+- Node progress and node operations use a non-empty `nodeInstId`.
+- Task reassignment has `applicationId` and `toUser`.
+- Instance context role/variable operations use the instance commands, not page ActionChains.
+- Logs use `listFlowLogs`, `listFlowWarnings`, `listFlowNodeLogs`, or `listFlowUserLogs` according to the selected tab.
+- Workflow plugin UI code calls host commands from `FLOW_HOST_COMMAND_IDS`; backend endpoint calls stay in host adapters.

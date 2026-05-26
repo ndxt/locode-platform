@@ -32,4 +32,16 @@ Use these rules to interpret bundled validator output or to manually validate fi
 
 ## Known Limits
 
-The validator checks structure and common workflow conventions. It does not prove visual behavior, real Gateway availability, backend persistence, or business authorization.
+The validator checks structure and common workflow conventions. It does not prove visual behavior, real Gateway availability, backend persistence, workflow instance runtime behavior, or business authorization.
+
+## Workflow Instance Manual Checks
+
+The bundled validator does not validate instance list or instance graph behavior because those are runtime workbench views rather than generated JSON documents. Check these manually:
+
+- Instance list entries use `workflow.instances` and pass `flowCode`.
+- Instance graph entries use `workflow.instance` and pass `flowInstId`.
+- Workflow plugin UI calls `FLOW_HOST_COMMAND_IDS` commands rather than backend endpoints.
+- Instance list create/operate payloads match `FlowInstanceCreateInput`, `FlowInstanceListQuery`, and `FlowInstanceOperationPayload`.
+- Instance graph result handling accepts `flow`, `flowInst`, `viewFlowInst`, `nodeRecords`, `nodeViews`, and `stageList`.
+- Node operations include `nodeInstId`; task reassignment includes `applicationId` and `toUser`.
+- Runtime state is not written back into design-time `.flow.json` documents.
