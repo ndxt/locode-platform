@@ -117,7 +117,7 @@ export default function FlowList() {
       reloadParams('role'),
       reloadParams('organize'),
     ]);
-    setActiveKeys(['variable']);
+    setActiveKeys(['role', 'stage']);
   }, [moduleId]);
 
   const paramExtra = (type: FlowParamType) => (
@@ -131,21 +131,20 @@ export default function FlowList() {
 
   const collapseItems = [
     {
-      key: 'variable',
-      label: '流程变量',
-      extra: paramExtra('variable'),
+      key: 'role',
+      label: '办件角色',
+      extra: paramExtra('role'),
       children: (
         <Table
-          ref={variableTableRef}
-          query={flowModuleApi.listVariables}
-          columns={developFlowVariableColumns}
+          ref={roleTableRef}
+          query={flowModuleApi.listRoles}
+          columns={developFlowRoleColumns}
           useOrder={false}
           scroll={false}
         >
-          <VarType key="varType" />
           <FlowParamOperation
             key="operation"
-            type="variable"
+            type="role"
             onReload={reloadParams}
             onRemove={removeParams}
           />
@@ -174,20 +173,21 @@ export default function FlowList() {
       ),
     },
     {
-      key: 'role',
-      label: '办件角色',
-      extra: paramExtra('role'),
+      key: 'variable',
+      label: '流程变量',
+      extra: paramExtra('variable'),
       children: (
         <Table
-          ref={roleTableRef}
-          query={flowModuleApi.listRoles}
-          columns={developFlowRoleColumns}
+          ref={variableTableRef}
+          query={flowModuleApi.listVariables}
+          columns={developFlowVariableColumns}
           useOrder={false}
           scroll={false}
         >
+          <VarType key="varType" />
           <FlowParamOperation
             key="operation"
-            type="role"
+            type="variable"
             onReload={reloadParams}
             onRemove={removeParams}
           />

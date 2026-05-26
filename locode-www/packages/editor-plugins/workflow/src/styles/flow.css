@@ -1061,7 +1061,6 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  overflow: hidden;
   border: 1px solid var(--color-border-ide, #dbe3ef);
   border-radius: 10px;
   background: var(--color-bg-panel, #fff);

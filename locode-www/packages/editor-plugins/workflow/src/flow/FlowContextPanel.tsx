@@ -66,29 +66,26 @@ const OPTION_LABELS = [...VAR_TYPE_OPTIONS, ...EXPIRE_OPTIONS].reduce<Record<str
 
 const CONTEXT_SECTIONS: SectionConfig[] = [
   {
-    key: 'variables',
-    title: '流程变量',
-    rowKey: 'varName',
+    key: 'roles',
+    title: '办件角色',
+    rowKey: 'roleCode',
     columns: [
-      { key: 'varName', title: '名称' },
-      {
-        key: 'varType',
-        title: '类型',
-        render: (value) => OPTION_LABELS[String(value ?? '')] ?? '',
-      },
-      { key: 'varDesc', title: '说明' },
+      { key: 'roleName', title: '名称' },
+      { key: 'roleCode', title: '代码' },
+      { key: 'formulaCode', title: '表达式' },
+      { key: 'roleOrder', title: '排序', className: 'flow-context__cell--number' },
     ],
     fields: [
-      { key: 'varName', label: '名称', required: true, placeholder: '变量代码' },
-      { key: 'varType', label: '类型', type: 'select', required: true, options: VAR_TYPE_OPTIONS },
-      { key: 'varDesc', label: '说明', required: true, placeholder: '变量说明' },
-      { key: 'defaultValue', label: '默认值', placeholder: '默认值' },
+      { key: 'roleCode', label: '代码', required: true, placeholder: '角色代码' },
+      { key: 'roleName', label: '名称', required: true, placeholder: '角色名称' },
+      { key: 'formulaCode', label: '约束范围', placeholder: '表达式' },
+      { key: 'roleOrder', label: '排序', type: 'number' },
     ],
-    createDefault: () => ({
-      varName: '',
-      varType: 'S',
-      varDesc: '',
-      defaultValue: '',
+    createDefault: (nextIndex) => ({
+      roleCode: '',
+      roleName: '',
+      formulaCode: '',
+      roleOrder: nextIndex,
     }),
   },
   {
@@ -138,26 +135,29 @@ const CONTEXT_SECTIONS: SectionConfig[] = [
     }),
   },
   {
-    key: 'roles',
-    title: '办件角色',
-    rowKey: 'roleCode',
+    key: 'variables',
+    title: '流程变量',
+    rowKey: 'varName',
     columns: [
-      { key: 'roleName', title: '名称' },
-      { key: 'roleCode', title: '代码' },
-      { key: 'formulaCode', title: '表达式' },
-      { key: 'roleOrder', title: '排序', className: 'flow-context__cell--number' },
+      { key: 'varName', title: '名称' },
+      {
+        key: 'varType',
+        title: '类型',
+        render: (value) => OPTION_LABELS[String(value ?? '')] ?? '',
+      },
+      { key: 'varDesc', title: '说明' },
     ],
     fields: [
-      { key: 'roleCode', label: '代码', required: true, placeholder: '角色代码' },
-      { key: 'roleName', label: '名称', required: true, placeholder: '角色名称' },
-      { key: 'formulaCode', label: '约束范围', placeholder: '表达式' },
-      { key: 'roleOrder', label: '排序', type: 'number' },
+      { key: 'varName', label: '名称', required: true, placeholder: '变量代码' },
+      { key: 'varType', label: '类型', type: 'select', required: true, options: VAR_TYPE_OPTIONS },
+      { key: 'varDesc', label: '说明', required: true, placeholder: '变量说明' },
+      { key: 'defaultValue', label: '默认值', placeholder: '默认值' },
     ],
-    createDefault: (nextIndex) => ({
-      roleCode: '',
-      roleName: '',
-      formulaCode: '',
-      roleOrder: nextIndex,
+    createDefault: () => ({
+      varName: '',
+      varType: 'S',
+      varDesc: '',
+      defaultValue: '',
     }),
   },
   {
@@ -267,11 +267,10 @@ function buildTableColumns(
               <Edit3 size={13} />
             </button>
             <Popconfirm
-              title={`确定删除${section.title}「${
-                getCellText(row[section.rowKey]) ||
+              title={`确定删除${section.title}「${getCellText(row[section.rowKey]) ||
                 getCellText(row[section.columns[0]?.key ?? '']) ||
                 section.title
-              }」吗？`}
+                }」吗？`}
               okText="删除"
               cancelText="取消"
               okButtonProps={{ danger: true, size: 'small' }}
@@ -704,14 +703,14 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
                 rules={
                   field.required
                     ? [
-                        {
-                          required: true,
-                          message:
-                            field.type === 'select' || field.source === 'api'
-                              ? `请选择${field.label}`
-                              : `请输入${field.label}`,
-                        },
-                      ]
+                      {
+                        required: true,
+                        message:
+                          field.type === 'select' || field.source === 'api'
+                            ? `请选择${field.label}`
+                            : `请输入${field.label}`,
+                      },
+                    ]
                     : []
                 }
               >
