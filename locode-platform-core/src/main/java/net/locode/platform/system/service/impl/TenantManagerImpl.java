@@ -140,7 +140,7 @@ public class TenantManagerImpl implements TenantManager {
         dataCatalog.setCatalogCode(topUnitCode + catalogCodeSuffix);
         dataCatalog.setCatalogDesc(catalogDesc);
         dataCatalog.setCatalogType("L");
-        dataCatalog.setCatalogStyle("S");
+        dataCatalog.setCatalogStyle("F");//固定的数据字典，不可以删除
         dataCatalog.setFieldDesc(JSONObject.parseObject("""
                 {"dataCode":{"isUse":"T","value":"编码"},
                 "dataOrder":{"isUse":"T","value":"排序"},
