@@ -3,7 +3,6 @@ import { Button, message, Popconfirm, Space, Tooltip } from 'antd';
 import { useMemo, useRef, useState } from 'react';
 import { appApi } from '@/api';
 import {
-  type FormRef,
   type TableRef,
   DictSelect,
   Form,
@@ -39,7 +38,6 @@ function nextFrame(): Promise<void> {
 }
 
 export default function SetDispense({ app, onOk }: SetDispenseProps) {
-  const formRef = useRef<FormRef>(null);
   const databaseRef = useRef<TableRef>(null);
   const dictRef = useRef<TableRef>(null);
   const userInfo = useStore((state) => state.userInfo);
@@ -48,7 +46,7 @@ export default function SetDispense({ app, onOk }: SetDispenseProps) {
   const [formData, setFormData] = useState<ApplicationRow>(app);
   const [databaseList, setDatabaseList] = useState<AppResourceRow[]>([]);
   const [dictList, setDictList] = useState<AppResourceRow[]>([]);
-  const disabledCreators = useMemo(() => [formData.creator], [formData.creator]);
+  const disabledCreators = useMemo(() => [formData.projectManager], [formData.projectManager]);
   const disabledDatabases = useMemo(
     () => databaseList.map((item) => String(item.serviceId ?? item.resourceId ?? '')),
     [databaseList],
@@ -74,25 +72,21 @@ export default function SetDispense({ app, onOk }: SetDispenseProps) {
   };
 
   const afterOpen = async (read: () => void): Promise<void> => {
-    const response = await appApi.get(String(app.applicationId ?? ''));
-    const { code, data } = readPayload<ApplicationRow>(response);
-    setFormData(code === 0 && data ? data : app);
+    const response = await appApi.getManager(String(app.applicationId ?? ''));
+    const { code, data } = readPayload<{ userCode?: string; userName?: string }>(response);
+    setFormData({
+      ...app,
+      projectManager: (code === 0 && data?.userCode) ? data.userCode : '',
+      managerName: (code === 0 && data?.userName) ? data.userName : '',
+    });
     read();
     await nextFrame();
     await Promise.all([reloadDatabase(), reloadDict()]);
   };
 
   const transfer = async (): Promise<void> => {
-    let values: Record<string, unknown>;
-    try {
-      values = (await formRef.current?.validate()) ?? {};
-    } catch {
-      return;
-    }
-
-    const creator = String(app.creator ?? '');
-    const newManagerId = String(values.creator ?? formData.creator ?? '');
-    if (!newManagerId || creator === newManagerId) return;
+    const newManagerId = String(formData.projectManager ?? '');
+    if (!newManagerId) return;
 
     setLoading(true);
     try {
@@ -102,9 +96,9 @@ export default function SetDispense({ app, onOk }: SetDispenseProps) {
       });
       const { code, message: msg } = readPayload(response);
       if (code === 0) {
-        message.success('转交成功');
+        message.success('更换成功');
       } else {
-        message.error(msg || '转交失败');
+        message.error(msg || '更换失败');
       }
     } finally {
       setLoading(false);
@@ -147,8 +141,7 @@ export default function SetDispense({ app, onOk }: SetDispenseProps) {
   };
 
   const handleClose = (): void => {
-  formRef.current?.reset();
-  onOk?.();
+    onOk?.();
   };
 
   return (
@@ -164,7 +157,6 @@ export default function SetDispense({ app, onOk }: SetDispenseProps) {
         <DatabaseOutlined className="blue" />
       </Tooltip>
       <Form
-        ref={formRef}
         className="inline_form"
         items={setDispenseItems}
         data={formData}
@@ -173,10 +165,11 @@ export default function SetDispense({ app, onOk }: SetDispenseProps) {
         onChange={setFormData}
       >
         <CreatorEditor
-          key="creator"
+          key="projectManager"
           disabled={loading}
           disabledOption={disabledCreators}
           loading={loading}
+          onChange={(val) => setFormData({ ...formData, projectManager: String(val ?? '') })}
           onSave={() => void transfer()}
         />
       </Form>
@@ -271,7 +264,7 @@ function CreatorEditor({
         {...(onChange ? { onChange } : {})}
       />
       <Button className="blue" loading={loading} onClick={onSave}>
-        保存
+        更换
       </Button>
     </Space.Compact>
   );

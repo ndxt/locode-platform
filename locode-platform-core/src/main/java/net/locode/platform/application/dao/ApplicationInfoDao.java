@@ -1,6 +1,7 @@
 package net.locode.platform.application.dao;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.core.dao.CodeBook;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
@@ -28,14 +29,6 @@ public class ApplicationInfoDao extends BaseDaoImpl<ApplicationInfo, String> {
         return filterField;
     }
 
-    @Transactional
-    public List<ApplicationInfo> listApplicationInfoByUnit(String topUnit){
-        return super.listObjectsByFilter(
-            " where IS_DELETE = 'F' AND TOP_UNIT = ?",
-            new Object[]{topUnit});
-    }
-
-    @Transactional
     public boolean isExistApplication(String appId){
         return NumberBaseOpt.castObjectToInteger(
                 DatabaseOptUtils.getScalarObjectQuery(this,
@@ -98,4 +91,5 @@ public class ApplicationInfoDao extends BaseDaoImpl<ApplicationInfo, String> {
         }
         return super.listObjectsByFilterAsJson(filterSql, params.toArray(), "a", pageDesc);
     }
+
 }

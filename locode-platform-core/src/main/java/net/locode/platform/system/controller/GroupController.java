@@ -48,11 +48,12 @@ public class GroupController extends BaseController {
     public PageQueryResult<WorkGroup> listMembers(@PathVariable String groupId,
                                                   HttpServletRequest request, PageDesc pageDesc) {
         List<WorkGroup> members = workGroupManager.listMembers(groupId, pageDesc);
-        if(members!=null && !members.isEmpty()){
-            SecurityMetadata.assertTenantUser(members.get(0).getTopUnit(),
-                    SessionDataUtils.getSessionUserCode(request));
+        if(members==null || members.isEmpty()) {
+            return PageQueryResult.createResult(members, pageDesc);
         }
-        return PageQueryResult.createResult(members, pageDesc);
+        String topUnit = members.get(0).getTopUnit();
+        SecurityMetadata.assertTenantUser(topUnit, SessionDataUtils.getSessionUserCode(request));
+        return PageQueryResult.createResultMapDict(topUnit, members, pageDesc);
     }
 
     private void checkUserCanManageGroup(String userCode, String topUnit, String groupId) {

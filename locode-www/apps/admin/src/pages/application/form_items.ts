@@ -28,8 +28,8 @@ export const setAppItems = (uploadOk: UploadOk): FormItemConfig[] => [
 ];
 
 export const setDispenseItems = [
-  { key: 'appName', label: '名称', readonly: true },
-  { key: 'creator', label: '负责人', type: 'UserSelect', validate: true },
+  { key: 'appName', label: '项目名称', readonly: true },
+  { key: 'projectManager', label: '项目经理' },
 ];
 
 export const pullDispenseItems = ({

@@ -1,6 +1,7 @@
 package net.locode.platform.application.controller;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
@@ -20,16 +21,20 @@ import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
+import net.locode.platform.framework.dictionary.DictionaryMapUtils;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.logbook.RecordOperationLog;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.system.po.WorkGroup;
+import net.locode.platform.system.service.WorkGroupManager;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -46,6 +51,8 @@ public class ApplicationController  extends BaseController {
 
     @Autowired
     private ApplicationManager applicationManager;
+    @Autowired
+    private WorkGroupManager workGroupManager;
 
     /**
      * 1. 新增应用（项目）：创建项目、项目组成员、内置模块（应用入口和通用模块）
@@ -55,12 +62,11 @@ public class ApplicationController  extends BaseController {
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, topUnit = "applicationInfo.topUnit")
     @RecordOperationLog(content = "创建应用：{applicationInfo.appName}", module = "application", method = "create", topUnit = "applicationInfo.topUnit")
-    public ResponseData createApplication(
+    public String createApplication(
             @Parameter(description = "应用信息") @RequestBody ApplicationInfo applicationInfo,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        String applicationId = applicationManager.createApplication(applicationInfo, currentUser);
-        return ResponseData.makeResponseData(applicationId);
+        return applicationManager.createApplication(applicationInfo, currentUser);
     }
 
     /**
@@ -70,13 +76,12 @@ public class ApplicationController  extends BaseController {
     @PutMapping
     @WrapUpResponseBody
     @RecordOperationLog(content = "修改应用：{applicationInfo.appName}", module = "application", method = "update", topUnit = "applicationInfo.topUnit")
-    public ResponseData updateApplication(
+    public void updateApplication(
             @Parameter(description = "应用信息") @RequestBody ApplicationInfo applicationInfo,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         applicationManager.checkApplicationDeveloper(applicationInfo, currentUser.getUserCode());
         applicationManager.updateApplicationInfo(applicationInfo, currentUser);
-        return ResponseData.makeSuccessResponse();
     }
 
     /**
@@ -85,7 +90,7 @@ public class ApplicationController  extends BaseController {
     @Operation(summary = "删除应用", description = "删除指定的应用项目")
     @DeleteMapping("/{applicationId}")
     @WrapUpResponseBody
-    public ResponseData deleteApplication(
+    public void deleteApplication(
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
@@ -101,7 +106,6 @@ public class ApplicationController  extends BaseController {
             .topUnit(applicationInfo.getTopUnit())
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("删除应用：" + applicationInfo.getAppName() + "(" + applicationId + ")"));
-        return ResponseData.makeSuccessResponse();
     }
 
     /**
@@ -156,12 +160,32 @@ public class ApplicationController  extends BaseController {
     }
 
     /**
+     * 5. 获取应用项目经理
+     */
+    @Operation(summary = "获取应用项目经理", description = "获取应用项目经理")
+    @GetMapping("/manager/{applicationId}")
+    @WrapUpResponseBody
+    public Object getApplicationManager(
+            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId, HttpServletRequest request) {
+        ApplicationInfo applicationInfo = applicationManager.getAppRunningInfoById(applicationId);
+        if (null == applicationInfo) {
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, I18nSupport.getMessage("error.604.application_not_found"));
+        }
+        SecurityMetadata.assertTenantUser(applicationInfo.getTopUnit(), SessionDataUtils.assertGetSessionUserCode(request));
+        List<WorkGroup> members = workGroupManager.listMembersByRole(applicationId, ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER);
+        if(members==null || members.isEmpty()){
+            return null;
+        }
+        return DictionaryMapUtils.objectToJSON(applicationInfo.getTopUnit(), members.get(0));
+    }
+
+    /**
      * 6. 修改应用前端相关配置信息
      */
     @Operation(summary = "修改应用前端配置", description = "更新应用的前端相关配置信息")
     @PutMapping("/config/{applicationId}")
     @WrapUpResponseBody
-    public ResponseData updateApplicationFrontendConfig(
+    public void updateApplicationFrontendConfig(
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             @Parameter(description = "前端配置信息") @RequestBody String frontendConfig,
             HttpServletRequest request) {
@@ -175,7 +199,6 @@ public class ApplicationController  extends BaseController {
             .topUnit(applicationInfo != null ? applicationInfo.getTopUnit() : null)
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("修改应用前端配置：" + applicationId));
-        return ResponseData.makeSuccessResponse();
     }
 
     /**
@@ -184,21 +207,22 @@ public class ApplicationController  extends BaseController {
     @Operation(summary = "更换应用负责人", description = "更换应用的项目经理")
     @PutMapping("/chgPM/{applicationId}")
     @WrapUpResponseBody
-    public ResponseData changeApplicationManager(
+    public void changeApplicationManager(
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
-            @Parameter(description = "新负责人用户ID", required = true) @RequestParam String newManagerId,
+            @RequestBody JSONObject requestBody,
             HttpServletRequest request) {
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         SecurityMetadata.assertTenantAdmin(applicationInfo.getTopUnit(), currentUser.getUserCode());
-        applicationManager.changeApplicationManager(applicationId, newManagerId, currentUser);
-        OperationLogCenter.log(OperationLog.create()
-            .module("application").method("changePM")
-            .user(currentUser.getUserCode())
-            .topUnit(applicationInfo.getTopUnit())
-            .loginIp(WebOptUtils.getRequestAddr(request))
-            .content("更换应用负责人：" + applicationId));
-        return ResponseData.makeSuccessResponse();
+        boolean result = applicationManager.changeApplicationManager(applicationId, requestBody.getString("newManagerId"), currentUser);
+        if(result) { // false 说明前后一样无需更换
+            OperationLogCenter.log(OperationLog.create()
+                    .module("application").method("changePM")
+                    .user(currentUser.getUserCode())
+                    .topUnit(applicationInfo.getTopUnit())
+                    .loginIp(WebOptUtils.getRequestAddr(request))
+                    .content("更换应用负责人：" + applicationId));
+        }
     }
 
     /**
@@ -209,25 +233,23 @@ public class ApplicationController  extends BaseController {
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN, topUnit = "applicationResources.topUnit")
     @RecordOperationLog(content = "配置项目资源：{applicationResources.applicationId}", module = "application", method = "configResources", topUnit = "applicationResources.topUnit")
-    public ResponseData configureApplicationResources(
+    public void configureApplicationResources(
             @Parameter(description = "资源配置信息") @RequestBody ApplicationResources applicationResources,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         applicationResourcesManager.configureApplicationResources(applicationResources, currentUser);
-        return ResponseData.makeSuccessResponse();
     }
 
     @Operation(summary = "配置项目资源", description = "为应用分配项目资源")
     @DeleteMapping("/resources/{applicationId}/{resourceId}")
     @WrapUpResponseBody
-    public ResponseData deleteApplicationResources(
+    public void deleteApplicationResources(
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             @Parameter(description = "资源ID", required = true) @PathVariable String resourceId,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
         applicationResourcesManager.deleteApplicationResource(applicationId, resourceId);
-        return ResponseData.makeSuccessResponse();
     }
 
     /**

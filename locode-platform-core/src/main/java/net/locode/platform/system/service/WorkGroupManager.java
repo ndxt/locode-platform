@@ -17,4 +17,6 @@ public interface WorkGroupManager {
     void deleteGroupMember(String groupId, String userCode);
 
     List<WorkGroup> listMembers(String groupId, PageDesc pageDesc);
+
+    List<WorkGroup> listMembersByRole(String groupId, String role);
 }

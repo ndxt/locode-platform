@@ -53,5 +53,11 @@ public class WorkGroupManagerImpl implements WorkGroupManager {
         return workGroupDao.listObjectsByProperties(
                 CollectionsOpt.createHashMap("groupId", groupId), pageDesc);
     }
-    
+
+    @Override
+    public List<WorkGroup> listMembersByRole(String groupId, String role) {
+        return workGroupDao.listObjectsByProperties(CollectionsOpt.createHashMap(
+                "groupId", groupId, "roleCode", role));
+    }
+
 }

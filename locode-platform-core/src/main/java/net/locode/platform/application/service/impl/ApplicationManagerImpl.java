@@ -297,7 +297,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
     }
 
     @Override
-    public void changeApplicationManager(String applicationId, String newManagerId, UserInfo currentUser) {
+    public boolean changeApplicationManager(String applicationId, String newManagerId, UserInfo currentUser) {
         ApplicationInfo existingApp = applicationInfoDao.getObjectById(applicationId);
         if (existingApp == null) {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.application_not_found"));
@@ -306,6 +306,9 @@ public class ApplicationManagerImpl implements ApplicationManager {
         List<WorkGroup> pm = workGroupDao.listMemberByRole(applicationId, ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER);
         if(pm!=null && !pm.isEmpty()){
             for(WorkGroup workGroup : pm){
+                if(StringUtils.equals(workGroup.getUserCode(), newManagerId)){
+                    return false; // 无需更换
+                }
                 workGroup.setRoleCode(ConstValueRepo.GROUP_ROLE_PROJECT_MEMBER);
                 workGroup.setAuthDesc("管理员更换项目经理！");
                 workGroupDao.updateObject(workGroup);
@@ -320,6 +323,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
             workGroup.setAuthDesc("管理员指定项目经理");
             workGroupDao.updateObject(workGroup);
         }
+        return true;
     }
 
     @Override
