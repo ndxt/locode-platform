@@ -2,7 +2,10 @@ export type ApplicationRow = {
   applicationId?: string;
   appName?: string;
   creator?: string;
+  creatorName?: string;
+  createTime?: string;
   projectManager?: string;
+  projectManagerName?: string;
   managerName?: string;
   topUnit?: string;
   logoFileId?: string;

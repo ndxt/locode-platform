@@ -22,6 +22,8 @@ import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
+import net.locode.platform.framework.dictionary.DictionaryMapColumn;
+import net.locode.platform.framework.dictionary.DictionaryMapUtils;
 import net.locode.platform.im.dao.ImGroupDao;
 import net.locode.platform.im.po.ImGroup;
 import net.locode.platform.resource.dao.DataCatalogDao;
@@ -280,7 +282,10 @@ public class ApplicationManagerImpl implements ApplicationManager {
         if (StringUtils.isNotBlank(topUnit)) {
             filterMap.put("topUnit", topUnit);
         }
-        return applicationInfoDao.listApplications(filterMap, pageDesc);
+        JSONArray result = applicationInfoDao.listApplications(filterMap, pageDesc);
+        return DictionaryMapUtils.mapJsonArray(topUnit, result,
+                List.of(new DictionaryMapColumn("creator","creatorName", "userCode"),
+                        new DictionaryMapColumn("projectManager", "projectManagerName", "userCode")));
     }
 
     @Override
