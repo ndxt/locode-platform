@@ -900,11 +900,10 @@
 }
 
 .ant-select-disabled,
-.flow-inspector__input[readonly],
-.flow-inspector__select[readonly],
-.flow-inspector__textarea[readonly] {
+[readonly] {
   background: none;
   cursor: default;
+  border: none;
 }
 
 .ant-select-disabled .ant-select-suffix {
