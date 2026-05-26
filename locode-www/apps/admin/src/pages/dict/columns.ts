@@ -4,7 +4,7 @@ export const dictColumns = [
   { title: '类别', dataIndex: 'catalogType', width: 80, align: 'center' },
   { title: '描述', dataIndex: 'catalogDesc' },
   { title: '更新时间', dataIndex: 'lastUpdateTime' },
-  { title: '操作', dataIndex: 'operation', width: 80 },
+  { title: '操作', dataIndex: 'operation', width: 120 },
 ];
 
 export const dictDetailColumns = [

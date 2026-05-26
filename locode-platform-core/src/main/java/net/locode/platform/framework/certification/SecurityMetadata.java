@@ -101,11 +101,6 @@ public class SecurityMetadata {
         return roleInfo.getParams();
     }
 
-    public static void releaseUserRoles(String userCode){
-        userPowersRepo.remove(userCode);
-    }
-
-
     public static UserPowerInfo fetchUserRoles(String topUnit, String userCode){
         if(cachedDataSupplier==null) return null;
         JSONArray roles = SecurityMetadata.cachedDataSupplier.listUserRolesByTenant(topUnit, userCode);

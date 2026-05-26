@@ -11,11 +11,11 @@ export default defineConfig(({ command }) => ({
   plugins: [react(), tailwindcss()],
   server: {
     proxy: {
-      '/apis/locode': {
-        target: 'https://cloud.centit.com/locode/v2',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/apis\/locode/, '/api'),
-      },
+      // '/apis/locode': {
+      //   target: 'https://cloud.centit.com/locode/v2',
+      //   changeOrigin: true,
+      //   rewrite: (path) => path.replace(/^\/apis\/locode/, '/api'),
+      // },
       '/api/agent': {
         target: process.env.WEB_API_ORIGIN ?? 'http://127.0.0.1:3100',
         changeOrigin: true,
@@ -25,11 +25,11 @@ export default defineConfig(({ command }) => ({
       //   changeOrigin: true,
       //   rewrite: (path) => path.replace(/^\/apis\/locode/, '/apis'),
       // },
-      // '/apis/locode': {
-      //   target: 'http://192.168.133.23:8080',
-      //   changeOrigin: true,
-      //   rewrite: (path) => path.replace(/^\/apis\/locode/, '/apis'),
-      // },
+      '/apis/locode': {
+        target: 'http://192.168.133.23:8080',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/apis\/locode/, '/apis'),
+      },
       // '/apis/locode': {
       //   target: 'http://192.168.137.10:8888', // zk
       //   changeOrigin: true,

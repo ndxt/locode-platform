@@ -51,7 +51,7 @@ public interface ApplicationManager {
     /**
      * 7. 更换应用负责人（项目经理）
      */
-    void changeApplicationManager(String applicationId, String newManagerId, UserInfo currentUser);
+    boolean changeApplicationManager(String applicationId, String newManagerId, UserInfo currentUser);
 
     /**
      * 检查应用是否存在并验证用户权限

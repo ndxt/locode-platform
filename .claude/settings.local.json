@@ -62,7 +62,8 @@
       "Bash(jar tf *)",
       "Read(//private/tmp/**)",
       "Bash(jar xf *)",
-      "Read(//tmp/com/centit/framework/jdbc/dao/**)"
+      "Read(//tmp/com/centit/framework/jdbc/dao/**)",
+      "Bash(npx tsc *)"
     ],
     "deny": [],
     "ask": []

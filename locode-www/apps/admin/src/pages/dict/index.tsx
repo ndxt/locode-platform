@@ -1,5 +1,5 @@
 import { DeleteOutlined } from '@ant-design/icons';
-import { message, Popconfirm } from 'antd';
+import { message, Popconfirm, Space } from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { dictApi } from '@/api';
 import { type TableRef, Form, Table } from '@/components';
@@ -75,10 +75,12 @@ function DictType({ value }: DictTypeProps) {
 function DictOperation({ row, onReload, onRemove }: DictOperationProps) {
   if (!row) return null;
 
+  const canDelete = !['F'].includes(String(row.catalogStyle ?? ''));
+
   return (
-    <>
+    <Space align="center" size={0}>
       <SetDict row={row} onOk={() => void onReload()} />
-      {!['S', 'F'].includes(String(row.catalogStyle ?? '')) ? (
+      {canDelete ? (
         <Popconfirm
           title={`删除字典（${String(row.catalogName ?? '')}）？`}
           onConfirm={() => void onRemove(row)}
@@ -87,6 +89,6 @@ function DictOperation({ row, onReload, onRemove }: DictOperationProps) {
           <DeleteOutlined className="red" style={{ marginLeft: 8 }} />
         </Popconfirm>
       ) : null}
-    </>
+    </Space>
   );
 }

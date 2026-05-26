@@ -62,4 +62,11 @@ public interface DictionaryManager {
      * @return 附加信息后的列表
      */
     List<DataCatalog> appendRelativeAppInfo(List<DataCatalog> listObjects);
+
+    /**
+     * 删除数据字典项
+     * @param dictionaryCode 数据字典项代码
+     * @return 数据字典项
+     */
+    void deleteDataDictionary(String dictionaryCode);
 }

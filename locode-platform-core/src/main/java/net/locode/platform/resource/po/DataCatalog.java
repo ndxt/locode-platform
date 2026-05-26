@@ -28,7 +28,7 @@ public class DataCatalog {
     private String catalogName;
 
     @Column(name = "CATALOG_STYLE")
-    @Schema(title = "类别状态", description = "F : 框架固有的  D:租户 S：系统  G国标")
+    @Schema(title = "类别状态", description = "F : 框架固有的  D:租户  S：系统")
     private String catalogStyle;
 
     @Column(name = "CATALOG_TYPE")

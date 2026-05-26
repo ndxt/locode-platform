@@ -104,6 +104,18 @@ public class DictionaryManagerImpl implements DictionaryManager {
 
 
     @Override
+    public void deleteDataDictionary(String catalogCode) {
+        DataCatalog dataCatalog = dataCatalogDao.getObjectById(catalogCode);
+        if (dataCatalog == null) {
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                    I18nSupport.getMessage("error.604.object_not_found"));
+        }
+        dataDictionaryDao.mergeDictionaries(catalogCode, null);
+        dataCatalogDao.deleteCatalog(catalogCode);
+        CodeRepositoryCache.evictCache("DataDictionary", catalogCode);
+    }
+
+    @Override
     public List<DataCatalog> appendRelativeAppInfo(List<DataCatalog> listObjects) {
         // 这里可以添加附加信息的逻辑
         // 添加和资源关联的信息

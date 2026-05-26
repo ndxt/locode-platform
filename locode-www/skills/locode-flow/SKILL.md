@@ -1,6 +1,6 @@
 ---
 name: locode-flow
-description: Creates, reviews, and validates Locode page ActionChain JSON and standalone workflow .flow JSON when Codex needs page methods, lifecycle flows, watchers, datasource callbacks, action nodes, approval workflows, todo approval pages, or workflow-flow files.
+description: Creates, reviews, and validates Locode page ActionChain JSON, standalone workflow .flow JSON, and workflow instance list/graph behavior when Codex needs page methods, lifecycle flows, watchers, datasource callbacks, action nodes, approval workflows, todo approval pages, workflow-flow files, process instance lists, runtime instance graphs, node progress, or workflow instance operations.
 ---
 
 # Locode Flow
@@ -9,6 +9,7 @@ Use this skill for Locode workflow JSON. It covers two different formats:
 
 - Page ActionChain arrays stored inside PageSchema methods, lifecycle hooks, watchers, or datasource callbacks.
 - Standalone workflow `.flow.json` documents for approval/business process definitions.
+- Workflow instance runtime features, including the built-in instance list workbench view and read-only instance graph view.
 
 Keep file relationships in `locode`, page layout in `locode-page`, and Gateway API documents in `locode-api`.
 
@@ -33,13 +34,15 @@ After this skill loads, use the declarative tool `skill_locode-flow_generate_loc
 3. Read `references/flow-patterns.md` before choosing list query, submit, delete, load-detail, dialog, branch, loop, debounce, or error-handling behavior.
 4. For page ActionChain actions, read `references/nodes/index.md`, then only the matching Action node contract files listed there.
 5. For `.flow` workflow nodes, read `references/workflow-nodes/index.md`, then read `references/workflow-nodes/base.md` or `references/workflow-nodes/route.md` only for the node group being used.
-6. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
-7. Before finalizing, check `references/checklist.md`.
-8. Validate according to the Environment Rule.
+6. For workflow instance list behavior, read `references/flow-instance-list.md`.
+7. For workflow instance graph, progress, logs, or node operations, read `references/flow-instance-graph.md`.
+8. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
+9. Before finalizing, check `references/checklist.md`.
+10. Validate according to the Environment Rule.
 
 ## Hard Rules
 
-- Generate Locode JSON definitions, `.flow.json` documents, or ActionChain fragments only; do not generate React, Vue, backend, runtime, README, or extra documentation unless explicitly requested.
+- Generate Locode JSON definitions, `.flow.json` documents, ActionChain fragments, or workflow instance workbench/host-command guidance only; do not generate React, Vue, backend, runtime, README, or extra documentation unless explicitly requested.
 - Write standalone workflow `.flow.json` files inside the owning business capability folder alongside the related pages, APIs, and metadata. Do not write generated flows under a root `flow/` folder unless the user explicitly requested a technical-layer layout.
 - When the user explicitly says approval, workflow approval, pending approval, todo approval, or an equivalent approval process, generate a standalone `<业务>流程.flow.json` document.
 - Local files must use the `.flow.json` suffix. Web/IndexedDB file creation must set `fileType: "flow"`.
@@ -52,6 +55,11 @@ After this skill loads, use the declarative tool `skill_locode-flow_generate_loc
 - Use `roleType: "NO"` only when the user explicitly says the approval node should not set a role.
 - Do not create approval/workflow engine metadata or built-in approval APIs; the system already integrates approval/workflow runtime capabilities. For custom Gateway workflow operation APIs, use `locode-api` and its `gateway-workflow` node contracts.
 - Do not create a menu entry or `.menu.json` file for the workflow definition itself. `.flow.json` files are design-time workflow editor resources opened by the workflow panel/canvas. Business menus should point to visible todo/list/handling entry pages only.
+- Do not generate a custom PageSchema table or `.flow.json` document for the built-in workflow instance list unless the user explicitly asks for a separate business page. Use the `workflow.instances` workbench view pattern from `references/flow-instance-list.md`.
+- Do not generate a design-time `.flow.json` document for an individual runtime instance graph. Runtime instance graphs are opened with `workflow.instance` and require `flowInstId`.
+- Instance list and instance graph features must call workflow host commands from `FLOW_HOST_COMMAND_IDS`; do not call Locode backend endpoints directly from workflow plugin UI code.
+- Instance graph views are read-only runtime views. Do not persist runtime node state, progress records, or log data back into the workflow definition document.
+- Node instance operations require a non-empty `nodeInstId`; graph/list operations require a non-empty `flowInstId`.
 - Every action node must use a `type` listed in `references/nodes/index.md`.
 - Every action node config field and nested ActionChain must follow its selected node contract.
 - Keep ActionChains as arrays. Do not invent graph-style `nodes` / `edges` for page logic flows.
@@ -69,6 +77,8 @@ After this skill loads, use the declarative tool `skill_locode-flow_generate_loc
 - `references/flow-schema.md`: PageSchema locations and ActionChain shape.
 - `references/flow-document-schema.md`: standalone workflow `.flow.json` shape from the workflow plugin.
 - `references/approval-flow-patterns.md`: approval flow, todo page, approval handling page, and business form relationship patterns.
+- `references/flow-instance-list.md`: built-in workflow instance list view, query/create/operation commands, and host/backend mappings.
+- `references/flow-instance-graph.md`: read-only runtime instance graph, progress, logs, context, node operations, and graph result shape.
 - `references/flow-patterns.md`: query/submit/delete/detail/dialog/error-handling workflow patterns.
 - `references/nodes/index.md`: lightweight Action node index generated from `packages/schema/contracts/action-contracts.ts`.
 - `references/nodes/<group>/<type>.md`: detailed contract for one selected Action node.

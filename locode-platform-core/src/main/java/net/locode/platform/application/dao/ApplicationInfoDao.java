@@ -1,6 +1,7 @@
 package net.locode.platform.application.dao;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.core.dao.CodeBook;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
@@ -11,6 +12,7 @@ import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.database.utils.PageDesc;
 import com.centit.support.database.utils.QueryUtils;
 import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,14 +30,6 @@ public class ApplicationInfoDao extends BaseDaoImpl<ApplicationInfo, String> {
         return filterField;
     }
 
-    @Transactional
-    public List<ApplicationInfo> listApplicationInfoByUnit(String topUnit){
-        return super.listObjectsByFilter(
-            " where IS_DELETE = 'F' AND TOP_UNIT = ?",
-            new Object[]{topUnit});
-    }
-
-    @Transactional
     public boolean isExistApplication(String appId){
         return NumberBaseOpt.castObjectToInteger(
                 DatabaseOptUtils.getScalarObjectQuery(this,
@@ -84,7 +78,7 @@ public class ApplicationInfoDao extends BaseDaoImpl<ApplicationInfo, String> {
         boolean isInvolved = BooleanBaseOpt.castObjectToBoolean(filterParams.get("involved"), false);
         String appName = StringBaseOpt.castObjectToString(filterParams.get("appName"));
         List<Object> params = new java.util.ArrayList<>(4);
-        String filterSql = "where a.APP_STATUS = 'T' AND a.TOP_UNIT = ? ";
+        String filterSql = "and a.APP_STATUS = 'T' AND a.TOP_UNIT = ? ";
         params.add(topUnit);
         if(StringUtils.isNotBlank(appName)){
             filterSql += " AND a.APP_NAME like ? ";
@@ -96,6 +90,13 @@ public class ApplicationInfoDao extends BaseDaoImpl<ApplicationInfo, String> {
             String userCode = StringBaseOpt.castObjectToString(filterParams.get("userCode"));
             params.add(userCode);
         }
-        return super.listObjectsByFilterAsJson(filterSql, params.toArray(), "a", pageDesc);
+        String sql = "select a.APPLICATION_ID, a.APP_NAME, a.TOP_UNIT, a.APP_STATUS, a.APP_TYPE," +
+                " a.IM_GROUP_ID, a.LOGO_FILE_ID, a.APPLICATION_DESC, a.CREATOR, a.CREATE_TIME," +
+                " a.LAST_UPDATOR, a.LAST_UPDATE_TIME, b.USER_CODE as project_Manager " +
+                " from F_APPLICATION_INFO a left join f_work_group b on (a.APPLICATION_ID = b.group_id) " +
+                " where b.role_code = '" + ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER + "' "
+                + filterSql;
+        return DatabaseOptUtils.listObjectsBySqlAsJson(this, sql, params.toArray(), pageDesc);
     }
+
 }

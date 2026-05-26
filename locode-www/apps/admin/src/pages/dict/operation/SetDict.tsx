@@ -67,7 +67,7 @@ export default function SetDict({ row, onOk }: SetDictProps) {
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState<DictRow>({
     topUnit,
-    catalogStyle: 'F',
+    catalogStyle: 'D',
     catalogType: 'L',
     dataDictionaries: [],
   });
@@ -77,7 +77,7 @@ export default function SetDict({ row, onOk }: SetDictProps) {
     if (!row?.catalogCode) {
       setFormData({
         topUnit,
-        catalogStyle: 'F',
+        catalogStyle: 'D',
         catalogType: 'L',
         dataDictionaries: [],
       });

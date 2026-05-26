@@ -1,9 +1,9 @@
 export const applicationColumns = [
   { title: 'Logo', dataIndex: 'logoFileId', align: 'center', width: 110 },
-  { title: '名称', dataIndex: 'appName' },
-  { title: '创建人', dataIndex: 'creator', align: 'center', width: 90 },
-  { title: '修改时间', dataIndex: 'lastUpdateTime', align: 'center', width: 170 },
-  { title: '修改人', dataIndex: 'lastUpdator', align: 'center', width: 90 },
+  { title: '应用名称', dataIndex: 'appName' },
+  { title: '项目经理', dataIndex: 'projectManagerName', align: 'center', width: 110 },
+  { title: '创建人', dataIndex: 'creatorName', align: 'center', width: 90 },
+  { title: '创建时间', dataIndex: 'createTime', align: 'center', width: 170 },
   { title: '操作', dataIndex: 'operation', width: 160 },
 ];
 

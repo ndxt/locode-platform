@@ -2,7 +2,7 @@ import type { FormItemConfig } from '@/components/types';
 import type { PullDispenseResourceType, UploadOk } from './types';
 
 export const reloadApplicationItems = [
-  { key: 'appName', label: '名称', type: 'Input', property: { allowClear: true } },
+  { key: 'appName', label: '应用名称', type: 'Input', property: { allowClear: true } },
   {
     key: 'button',
     type: 'Button',
@@ -11,8 +11,8 @@ export const reloadApplicationItems = [
 ];
 
 export const setAppItems = (uploadOk: UploadOk): FormItemConfig[] => [
-  { key: 'appName', label: '名称', type: 'Input', validate: true },
-  { key: 'projectManager', label: '负责人', type: 'UserSelect', validate: true },
+  { key: 'appName', label: '应用名称', type: 'Input', validate: true },
+  { key: 'projectManager', label: '项目经理', type: 'UserSelect', validate: true },
   { key: 'applicationId', label: '指定应用ID', type: 'Input' },
   {
     key: 'logoFileId',
@@ -28,8 +28,8 @@ export const setAppItems = (uploadOk: UploadOk): FormItemConfig[] => [
 ];
 
 export const setDispenseItems = [
-  { key: 'appName', label: '名称', readonly: true },
-  { key: 'creator', label: '负责人', type: 'UserSelect', validate: true },
+  { key: 'appName', label: '应用名称', readonly: true },
+  { key: 'projectManager', label: '项目经理' },
 ];
 
 export const pullDispenseItems = ({
@@ -39,7 +39,7 @@ export const pullDispenseItems = ({
   resourceType: PullDispenseResourceType;
   disabledOption?: string[];
 }) => {
-  const items: FormItemConfig[] = [{ key: 'appName', label: '名称', readonly: true }];
+  const items: FormItemConfig[] = [{ key: 'appName', label: '应用名称', readonly: true }];
 
   if (resourceType === '1') {
     items.push({

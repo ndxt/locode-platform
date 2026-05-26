@@ -22,6 +22,8 @@ import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
+import net.locode.platform.framework.dictionary.DictionaryMapColumn;
+import net.locode.platform.framework.dictionary.DictionaryMapUtils;
 import net.locode.platform.im.dao.ImGroupDao;
 import net.locode.platform.im.po.ImGroup;
 import net.locode.platform.resource.dao.DataCatalogDao;
@@ -280,7 +282,11 @@ public class ApplicationManagerImpl implements ApplicationManager {
         if (StringUtils.isNotBlank(topUnit)) {
             filterMap.put("topUnit", topUnit);
         }
-        return applicationInfoDao.listApplications(filterMap, pageDesc);
+        JSONArray result = applicationInfoDao.listApplications(filterMap, pageDesc);
+        return DictionaryMapUtils.mapJsonArray(topUnit, result,
+                List.of(new DictionaryMapColumn("creator","creatorName", "userCode"),
+                        new DictionaryMapColumn("lastUpdator","lastUpdatorName", "userCode"),
+                        new DictionaryMapColumn("projectManager", "projectManagerName", "userCode")));
     }
 
     @Override
@@ -297,7 +303,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
     }
 
     @Override
-    public void changeApplicationManager(String applicationId, String newManagerId, UserInfo currentUser) {
+    public boolean changeApplicationManager(String applicationId, String newManagerId, UserInfo currentUser) {
         ApplicationInfo existingApp = applicationInfoDao.getObjectById(applicationId);
         if (existingApp == null) {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.application_not_found"));
@@ -306,6 +312,9 @@ public class ApplicationManagerImpl implements ApplicationManager {
         List<WorkGroup> pm = workGroupDao.listMemberByRole(applicationId, ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER);
         if(pm!=null && !pm.isEmpty()){
             for(WorkGroup workGroup : pm){
+                if(StringUtils.equals(workGroup.getUserCode(), newManagerId)){
+                    return false; // 无需更换
+                }
                 workGroup.setRoleCode(ConstValueRepo.GROUP_ROLE_PROJECT_MEMBER);
                 workGroup.setAuthDesc("管理员更换项目经理！");
                 workGroupDao.updateObject(workGroup);
@@ -320,6 +329,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
             workGroup.setAuthDesc("管理员指定项目经理");
             workGroupDao.updateObject(workGroup);
         }
+        return true;
     }
 
     @Override

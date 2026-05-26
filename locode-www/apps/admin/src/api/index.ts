@@ -369,6 +369,7 @@ export const appApi = {
   list: (params: ApiParams = {}) => http.get(app, { params }),
   get: (applicationId = '') => http.get(`${app}/${applicationId}`),
   getDetail: (applicationId = '') => http.get(`${app}/detail/${applicationId}`),
+  getManager: (applicationId = '') => http.get(`${app}/manager/${applicationId}`),
   add: (data: ApiParams = {}) => http.post(app, data),
   set: (data: ApiParams = {}) => http.put(app, data),
   chgPM: (data: ApiParams = {}) => http.put(`${app}/chgPM/${value(data, 'applicationId')}`, data),
@@ -496,10 +497,13 @@ export const flowDefineApi = {
   recycle: (flowCode = '') => http.put(`${flowDefine}/recycle/${flowCode}`),
   recover: (flowCode = '') => http.put(`${flowDefine}/recover/${flowCode}`),
   clear: (data?: ApiParams | unknown[]) => http.post(`${flowDefine}/clearRecycle`, data),
-  listVersions: (params: ApiParams = {}) => http.get(`${flowDefine}/versions/${value(params, 'flowCode')}`, { params }),
-  getVersion: (flowCode = '', version = '') => http.get(`${flowDefine}/detail/${flowCode}/${version}`),
+  listVersions: (params: ApiParams = {}) =>
+    http.get(`${flowDefine}/versions/${value(params, 'flowCode')}`, { params }),
+  getVersion: (flowCode = '', version = '') =>
+    http.get(`${flowDefine}/detail/${flowCode}/${version}`),
   getRoles: (params: ApiParams = {}) => http.get(`${flowDefine}/roles`, { params }),
-  getRolesByType: (params: ApiParams = {}) => http.get(`${flowDefine}/roles/${params.roleType}`, { params }),
+  getRolesByType: (params: ApiParams = {}) =>
+    http.get(`${flowDefine}/roles/${params.roleType}`, { params }),
   getRoleTypes: (params: ApiParams = {}) => http.get(`${flowDefine}/roleTypes`, { params }),
   getOptTypes: () => http.get(`${flowDefine}/optTypes`),
   getNodeTypes: () => http.get(`${flowDefine}/nodeTypes`),
@@ -644,4 +648,3 @@ export const flowEngineApi = {
   deleteOrganizeByUnit: (flowInstId = '', roleCode = '', unitCode = '') =>
     http.delete(`${flowEngine}/organize/${flowInstId}/${roleCode}/${unitCode}`),
 };
-

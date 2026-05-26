@@ -7,6 +7,7 @@ import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
+import net.locode.platform.framework.dictionary.DictionaryMap;
 
 import java.util.Date;
 
@@ -63,11 +64,12 @@ public class ApplicationInfo {
     private String requirementDesc;
 
     @Column(name = "APPLICATION_DESC")
-    @Schema(title = "总体需求描述")
+    @Schema(title = "应用描述")
     private String applicationDesc;
 
     @Column(name = "CREATOR")
     @Schema(title = "创建人")
+    @DictionaryMap(value = "userCode", fieldName = "creatorName")
     private String creator;
 
     @Column(name = "CREATE_TIME")
@@ -76,6 +78,7 @@ public class ApplicationInfo {
 
     @Column(name = "LAST_UPDATOR")
     @Schema(title = "最后修改人")
+    @DictionaryMap(value = "userCode", fieldName = "lastUpdatorName")
     private String lastUpdator;
 
     @Column(name = "LAST_UPDATE_TIME")
