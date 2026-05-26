@@ -78,7 +78,7 @@ function DictOperation({ row, onReload, onRemove }: DictOperationProps) {
   const canDelete = !['F'].includes(String(row.catalogStyle ?? ''));
 
   return (
-    <>
+    <span style={{ whiteSpace: 'nowrap' }}>
       <SetDict row={row} onOk={() => void onReload()} />
       {canDelete ? (
         <Popconfirm
@@ -89,6 +89,6 @@ function DictOperation({ row, onReload, onRemove }: DictOperationProps) {
           <DeleteOutlined className="red" style={{ marginLeft: 8 }} />
         </Popconfirm>
       ) : null}
-    </>
+    </span>
   );
 }
