@@ -411,10 +411,6 @@ public class PersonalSettingController extends BaseController {
             @RequestParam String topUnit,
             HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
-        if(!ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType())){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    I18nSupport.getMessage("error.403.self_register_cannot_exit"));
-        }
         personalSettingManager.exitTenant(topUnit, userInfo);
     }
 

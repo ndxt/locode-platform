@@ -1,4 +1,4 @@
-import type { ColumnSchema, PropValue, SchemaNode } from '@shenbi/schema';
+import type { ColumnSchema, ExpressionContext, PropValue, SchemaNode } from '@shenbi/schema';
 import type {
   ComponentResolver,
   CompiledColumn,
@@ -31,6 +31,18 @@ function isSchemaNode(value: unknown): value is SchemaNode {
   return isObject(value) && typeof value.component === 'string';
 }
 
+function sanitizeAutoIdSegment(value: string): string {
+  return value
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
+function createAutoNodeId(path: string): string {
+  const normalized = sanitizeAutoIdSegment(path);
+  return `__auto_${normalized || 'root'}`;
+}
+
 function isPrimitiveChild(value: unknown): value is string | number | boolean | null {
   return (
     value == null ||
@@ -61,7 +73,7 @@ function isJSFunctionDef(value: unknown): value is MaybeJSFunctionDef {
   );
 }
 
-function createStaticExpression(value: any, raw = '{{__static__}}'): CompiledExpression {
+function createStaticExpression(value: unknown, raw = '{{__static__}}'): CompiledExpression {
   return {
     raw,
     deps: [],
@@ -81,13 +93,13 @@ function collectDeps(depsList: Array<string[] | undefined>): string[] {
 
 interface CompiledPropResult {
   isStatic: boolean;
-  value: any;
+  value: unknown;
   deps: string[];
 }
 
 function compileFunctionToExpression(
   rawValue: unknown,
-  compiledFn: (ctx: any, ...args: any[]) => any,
+  compiledFn: ReturnType<typeof compileJSFunction>,
 ): CompiledExpression {
   const body = isJSFunctionDef(rawValue) ? (rawValue.body ?? '') : '';
   const deps = body ? extractDeps(body) : [];
@@ -96,12 +108,12 @@ function compileFunctionToExpression(
     deps,
     fn:
       (ctx) =>
-      (...args: any[]) =>
+      (...args: unknown[]) =>
         compiledFn(ctx, ...args),
   };
 }
 
-function resolveCompiledPropResult(result: CompiledPropResult, ctx: any): any {
+function resolveCompiledPropResult(result: CompiledPropResult, ctx: ExpressionContext): unknown {
   if (result.isStatic) {
     return result.value;
   }
@@ -170,7 +182,7 @@ function compilePropRuntimeValue(value: unknown): CompiledPropResult {
       raw: '{{[Object]}}',
       deps,
       fn: (ctx) => {
-        const output: Record<string, any> = {};
+        const output: Record<string, unknown> = {};
         for (const entry of fields) {
           output[entry.key] = resolveCompiledPropResult(entry.result, ctx);
         }
@@ -204,7 +216,7 @@ function compileAnyToExpression(value: PropValue | unknown): CompiledExpression 
       deps: functionBody ? extractDeps(functionBody) : [],
       fn:
         (ctx) =>
-        (...args: any[]) =>
+        (...args: unknown[]) =>
           compiled(ctx, ...args),
     };
   }
@@ -234,7 +246,7 @@ function compileClassName(
 
 function compileStyle(
   style: SchemaNode['style'],
-): Record<string, any> | CompiledExpression | undefined {
+): Record<string, unknown> | CompiledExpression | undefined {
   if (style == null) {
     return undefined;
   }
@@ -248,7 +260,7 @@ function compileStyle(
     return createStaticExpression(style);
   }
 
-  const staticStyle: Record<string, any> = {};
+  const staticStyle: Record<string, unknown> = {};
   const dynamicStyle: Record<string, CompiledExpression> = {};
 
   for (const [key, value] of Object.entries(style)) {
@@ -256,7 +268,7 @@ function compileStyle(
     if (isCompiledExpression(compiled)) {
       dynamicStyle[key] = compiled;
     } else if (typeof compiled === 'function') {
-      staticStyle[key] = (...args: any[]) => compiled(EMPTY_EXPRESSION_CONTEXT, ...args);
+      staticStyle[key] = (...args: unknown[]) => compiled(EMPTY_EXPRESSION_CONTEXT, ...args);
     } else {
       staticStyle[key] = value;
     }
@@ -282,7 +294,7 @@ function compileStyle(
 function compileColumns(
   columns: SchemaNode['columns'],
   resolver: ComponentResolver,
-  parentNodeId?: string,
+  parentPath = 'columns',
 ): CompiledColumn[] | undefined {
   if (!Array.isArray(columns) || columns.length === 0) {
     return undefined;
@@ -297,7 +309,7 @@ function compileColumns(
       ...config
     } = column as ColumnSchema & { renderParams?: string[]; editRenderParams?: string[] };
 
-    const staticConfig: Record<string, any> = {};
+    const staticConfig: Record<string, unknown> = {};
     const dynamicConfig: Record<string, CompiledExpression> = {};
 
     for (const [key, value] of Object.entries(config)) {
@@ -326,12 +338,11 @@ function compileColumns(
     }
 
     if (isSchemaNode(render)) {
-      // 为缺少 id 的 render 节点自动生成确定性 ID，使画布选中/hover 可用
-      const renderWithId =
-        !render.id && parentNodeId
-          ? { ...render, id: `__col_render_${parentNodeId}_${i}` }
-          : render;
-      compiled.compiledRender = compileNode(renderWithId as SchemaNode, resolver);
+      compiled.compiledRender = compileNode(
+        render as SchemaNode,
+        resolver,
+        `${parentPath}_${i}_render`,
+      );
       const renderParams = (column as { renderParams?: string[] }).renderParams;
       if (Array.isArray(renderParams)) {
         compiled.renderParams = [...renderParams];
@@ -339,11 +350,11 @@ function compileColumns(
     }
 
     if (isSchemaNode(editRender)) {
-      const editRenderWithId =
-        !editRender.id && parentNodeId
-          ? { ...editRender, id: `__col_editrender_${parentNodeId}_${i}` }
-          : editRender;
-      compiled.compiledEditRender = compileNode(editRenderWithId as SchemaNode, resolver);
+      compiled.compiledEditRender = compileNode(
+        editRender as SchemaNode,
+        resolver,
+        `${parentPath}_${i}_editRender`,
+      );
       const editRenderParams = (column as { editRenderParams?: string[] }).editRenderParams;
       if (Array.isArray(editRenderParams)) {
         compiled.editRenderParams = [...editRenderParams];
@@ -441,8 +452,9 @@ function resolveNodeColumns(node: SchemaNode): SchemaNode['columns'] {
 function compileChildren(
   node: SchemaNode,
   resolver: ComponentResolver,
+  nodePath: string,
 ): Pick<CompiledNode, 'childrenFn' | 'compiledChildren'> & {
-  staticChildren?: any;
+  staticChildren?: unknown;
   deps: string[];
 } {
   const children = node.children;
@@ -451,7 +463,9 @@ function compileChildren(
   }
 
   if (Array.isArray(children)) {
-    const schemaChildren = children.filter(isSchemaNode);
+    const schemaChildren = children
+      .map((child, index) => ({ child, index }))
+      .filter((entry): entry is { child: SchemaNode; index: number } => isSchemaNode(entry.child));
     if (schemaChildren.length === 0 && children.every(isPrimitiveChild)) {
       return {
         staticChildren: children,
@@ -459,7 +473,9 @@ function compileChildren(
       };
     }
 
-    const compiledChildren = schemaChildren.map((child) => compileNode(child, resolver));
+    const compiledChildren = schemaChildren.map(({ child, index }) =>
+      compileNode(child, resolver, `${nodePath}_children_${index}`),
+    );
     return {
       compiledChildren,
       deps: collectDeps(compiledChildren.map((child) => child.allDeps)),
@@ -467,7 +483,7 @@ function compileChildren(
   }
 
   if (isSchemaNode(children)) {
-    const compiledChild = compileNode(children, resolver);
+    const compiledChild = compileNode(children, resolver, `${nodePath}_children`);
     return {
       compiledChildren: [compiledChild],
       deps: [...compiledChild.allDeps],
@@ -512,6 +528,7 @@ function compileChildren(
 function compileSlots(
   slots: SchemaNode['slots'],
   resolver: ComponentResolver,
+  nodePath: string,
 ): Record<string, CompiledNode | CompiledNode[]> | undefined {
   if (!slots) {
     return undefined;
@@ -522,12 +539,14 @@ function compileSlots(
     if (Array.isArray(slotValue)) {
       compiled[slotName] = slotValue
         .filter(isSchemaNode)
-        .map((item) => compileNode(item, resolver));
+        .map((item, index) =>
+          compileNode(item, resolver, `${nodePath}_slots_${slotName}_${index}`),
+        );
       continue;
     }
 
     if (isSchemaNode(slotValue)) {
-      compiled[slotName] = compileNode(slotValue, resolver);
+      compiled[slotName] = compileNode(slotValue, resolver, `${nodePath}_slots_${slotName}`);
     }
   }
 
@@ -537,6 +556,7 @@ function compileSlots(
 function compilePropNodes(
   props: SchemaNode['props'],
   resolver: ComponentResolver,
+  nodePath: string,
 ): Record<string, CompiledNode | CompiledNode[]> | undefined {
   if (!props) {
     return undefined;
@@ -547,13 +567,15 @@ function compilePropNodes(
     if (Array.isArray(propValue)) {
       const schemaNodes = (propValue as unknown[]).filter(isSchemaNode) as SchemaNode[];
       if (schemaNodes.length > 0) {
-        compiled[propName] = schemaNodes.map((item) => compileNode(item, resolver));
+        compiled[propName] = schemaNodes.map((item, index) =>
+          compileNode(item, resolver, `${nodePath}_props_${propName}_${index}`),
+        );
       }
       continue;
     }
 
     if (isSchemaNode(propValue)) {
-      compiled[propName] = compileNode(propValue, resolver);
+      compiled[propName] = compileNode(propValue, resolver, `${nodePath}_props_${propName}`);
     }
   }
 
@@ -615,7 +637,12 @@ function collectColumnDeps(compiledColumns: CompiledColumn[] | undefined): strin
   return [...new Set(deps)];
 }
 
-function compileLoop(loop: SchemaNode['loop'], node: SchemaNode, resolver: ComponentResolver) {
+function compileLoop(
+  loop: SchemaNode['loop'],
+  node: SchemaNode,
+  resolver: ComponentResolver,
+  nodePath: string,
+) {
   if (!loop) {
     return undefined;
   }
@@ -627,8 +654,9 @@ function compileLoop(loop: SchemaNode['loop'], node: SchemaNode, resolver: Compo
     ? compileAnyToExpression(loop.key)
     : compileExpression(`{{${itemKey}.id ?? ${indexKey}}}`);
 
-  const { loop: _removed, ...bodyNode } = node;
-  const body = compileNode(bodyNode as SchemaNode, resolver);
+  const bodyNode: SchemaNode = { ...node };
+  delete bodyNode.loop;
+  const body = compileNode(bodyNode as SchemaNode, resolver, `${nodePath}_loop_body`);
 
   return {
     dataFn,
@@ -639,11 +667,18 @@ function compileLoop(loop: SchemaNode['loop'], node: SchemaNode, resolver: Compo
   };
 }
 
-function compileNode(node: SchemaNode, resolver: ComponentResolver): CompiledNode {
-  const staticProps: Record<string, any> = {};
+function compileNode(
+  node: SchemaNode,
+  resolver: ComponentResolver,
+  nodePath = 'root',
+): CompiledNode {
+  const nodeId =
+    typeof node.id === 'string' && node.id.trim() ? node.id : createAutoNodeId(nodePath);
+  const childPathBase = typeof node.id === 'string' && node.id.trim() ? node.id : nodePath;
+  const staticProps: Record<string, unknown> = {};
   const dynamicProps: Record<string, CompiledExpression> = {};
   const propDeps: string[][] = [];
-  const compiledPropNodes = compilePropNodes(node.props, resolver);
+  const compiledPropNodes = compilePropNodes(node.props, resolver, childPathBase);
 
   for (const [key, value] of Object.entries(node.props ?? {})) {
     if (compiledPropNodes?.[key]) {
@@ -662,10 +697,14 @@ function compileNode(node: SchemaNode, resolver: ComponentResolver): CompiledNod
   const showFn = node.show !== undefined ? compileAnyToExpression(node.show) : undefined;
   const className = compileClassName(node.className);
   const style = compileStyle(node.style);
-  const compiledChildrenInfo = compileChildren(node, resolver);
-  const compiledSlots = compileSlots(node.slots, resolver);
-  const compiledColumns = compileColumns(resolveNodeColumns(node), resolver, node.id);
-  const loop = compileLoop(node.loop, node, resolver);
+  const compiledChildrenInfo = compileChildren(node, resolver, childPathBase);
+  const compiledSlots = compileSlots(node.slots, resolver, childPathBase);
+  const compiledColumns = compileColumns(
+    resolveNodeColumns(node),
+    resolver,
+    `${childPathBase}_columns`,
+  );
+  const loop = compileLoop(node.loop, node, resolver, childPathBase);
 
   if (compiledChildrenInfo.staticChildren !== undefined) {
     staticProps.children = compiledChildrenInfo.staticChildren;
@@ -674,7 +713,11 @@ function compileNode(node: SchemaNode, resolver: ComponentResolver): CompiledNod
   let errorBoundary: CompiledNode['errorBoundary'];
   if (node.errorBoundary?.fallback && isSchemaNode(node.errorBoundary.fallback)) {
     errorBoundary = {
-      fallback: compileNode(node.errorBoundary.fallback, resolver),
+      fallback: compileNode(
+        node.errorBoundary.fallback,
+        resolver,
+        `${childPathBase}_errorBoundary_fallback`,
+      ),
     };
   }
 
@@ -702,11 +745,9 @@ function compileNode(node: SchemaNode, resolver: ComponentResolver): CompiledNod
     dynamicProps,
     allDeps: deps,
     __raw: node,
+    id: nodeId,
   };
 
-  if (node.id !== undefined) {
-    compiledNode.id = node.id;
-  }
   if (ifFn) {
     compiledNode.ifFn = ifFn;
   }
@@ -758,7 +799,7 @@ export function compileSchema(
   resolver: ComponentResolver,
 ): CompiledNode | CompiledNode[] {
   if (Array.isArray(node)) {
-    return node.map((item) => compileNode(item, resolver));
+    return node.map((item, index) => compileNode(item, resolver, `root_${index}`));
   }
   return compileNode(node, resolver);
 }

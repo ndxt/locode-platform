@@ -198,6 +198,15 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
 
     @Override
     public void exitTenant(String topUnit, UserInfo userInfo) {
+        TenantInfo tenantInfo = tenantManager.getTenant(topUnit);
+        if (tenantInfo == null) {
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                    I18nSupport.getMessage("error.604.tenant_not_found", topUnit));
+        }
+        if (!userUnitDao.isInTenant(topUnit, userInfo.getUserCode())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.403.user_not_in_tenant_unit", topUnit));
+        }
         if(ConstValueRepo.USER_TYPE_ADMIN_CREATE.equals(userInfo.getUserType()) &&
                 StringUtils.equals(topUnit, UserInfoUtil.extraTopUnitFromUserWord(userInfo.getUserWord()))){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
@@ -205,7 +214,8 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
         }
         //判断用户和租户的关系
         WorkGroup workGroup = workGroupDao.getMember(topUnit, userInfo.getUserCode());
-        if(workGroup.getRoleCode().equals(ConstValueRepo.GROUP_ROLE_TENANT_OWNER)){
+        if(StringUtils.equals(tenantInfo.getOwnUser(), userInfo.getUserCode())
+                || (workGroup != null && ConstValueRepo.GROUP_ROLE_TENANT_OWNER.equals(workGroup.getRoleCode()))){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.610.cannot_remove_tenant_owner"));
         }

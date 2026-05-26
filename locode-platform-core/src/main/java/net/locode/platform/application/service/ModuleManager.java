@@ -24,8 +24,9 @@ public interface ModuleManager {
 
     void updateModuleTableDesignJson(ModuleInfo moduleInfo, JSONObject tableDesignJson, UserInfo currentUser);
 
-    List<ModuleInfo> listModulesByApp(String applicationId);
+    List<ModuleInfo> listModulesByApp(String applicationId, boolean onlyInToolbar);
 
+    List<ModuleInfo> listSubModules(String moduleId, boolean onlyInToolbar);
     /**
      * 检查应用是否存在并验证用户权限
      * @param moduleId 应用模块ID

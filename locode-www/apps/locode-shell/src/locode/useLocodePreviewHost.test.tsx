@@ -256,6 +256,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     await waitForAssertion(() => {
       expect(mocks.listLocodeApplications).toHaveBeenCalledWith(expect.anything(), {
         topUnit: 'user-unit',
+        involved: true,
       });
     });
 
@@ -418,6 +419,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
       expect(host.result.previewShellProps.selectedTopUnit).toBe('appset-unit');
       expect(mocks.listLocodeApplications).toHaveBeenCalledWith(expect.anything(), {
         topUnit: 'appset-unit',
+        involved: true,
       });
     });
     expect(host.result.previewShellProps.tenantOptions).toEqual([
@@ -445,6 +447,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
       ]);
       expect(mocks.listLocodeApplications).toHaveBeenCalledWith(expect.anything(), {
         topUnit: 'tenant-1',
+        involved: true,
       });
     });
 
@@ -474,6 +477,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     await waitForAssertion(() => {
       expect(mocks.listLocodeApplications).toHaveBeenCalledWith(expect.anything(), {
         topUnit: 'tenant-2',
+        involved: true,
       });
     });
 

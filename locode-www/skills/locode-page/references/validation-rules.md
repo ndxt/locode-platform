@@ -20,11 +20,13 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Page must include `body`.
 - `methods.*.body` must be an array.
 - `dialogs`, when present, must be an array.
+- Every component node must include `id`, including nested nodes in `Table.columns[].render` and `Table.columns[].editRender`.
 - `callGateway` actions must include a string `gatewayFileId`.
 - `Model` components must include string `props.fileId`.
 - List pages should have `query`, a table data state, and dialogs for nested form/detail pages.
 - Form pages should have `handleSubmit`.
 - Detail pages should have `params.id` and a detail loading method.
+- Detail `Descriptions` should bind `props.dataSource` once and use `Descriptions.Item.props.name` for simple fields.
 - `Table.props.pagination.showTotal` must not be boolean. Omit it, or define it as `{ "type": "JSFunction", "params": ["total"], "body": "return '共 ' + total + ' 条';" }`.
 
 ## Known Limits

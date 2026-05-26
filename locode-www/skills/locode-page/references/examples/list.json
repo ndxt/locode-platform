@@ -1,0 +1,378 @@
+{
+  "id": "82e4a1c9",
+  "name": "列表",
+  "state": {
+    "loading": { "type": "boolean", "default": false },
+    "tableData": { "type": "array", "default": [] },
+    "pagination": {
+      "type": "object",
+      "default": { "current": 1, "pageSize": 20, "total": 0 }
+    },
+    "filterValues": { "type": "object", "default": {} }
+  },
+  "methods": {
+    "query": {
+      "params": ["filters", "pagination"],
+      "body": [
+        { "type": "setState", "key": "loading", "value": true },
+        {
+          "type": "callGateway",
+          "gatewayFileId": "9f1b6a72",
+          "params": "{{ Object.assign({}, params.pagination || state.pagination, params.filters || state.filterValues) }}",
+          "onSuccess": [
+            { "type": "setState", "key": "tableData", "value": "{{ response.objList || [] }}" },
+            {
+              "type": "setState",
+              "key": "pagination",
+              "value": "{{ response.pageDesc || params.pagination || state.pagination }}"
+            }
+          ],
+          "onError": [
+            { "type": "message", "level": "error", "content": "{{ '查询失败: ' + error.message }}" }
+          ],
+          "onFinally": [{ "type": "setState", "key": "loading", "value": false }]
+        }
+      ]
+    },
+    "handleSearch": {
+      "params": ["values"],
+      "body": [
+        { "type": "setState", "key": "filterValues", "value": "{{ params.values || {} }}" },
+        {
+          "type": "setState",
+          "key": "pagination",
+          "value": "{{ Object.assign({}, state.pagination, { current: 1 }) }}"
+        },
+        {
+          "type": "callMethod",
+          "name": "query",
+          "params": {
+            "filters": "{{ params.values || {} }}",
+            "pagination": "{{ Object.assign({}, state.pagination, { current: 1 }) }}"
+          }
+        }
+      ]
+    },
+    "handleReset": {
+      "params": [],
+      "body": [
+        { "type": "setState", "key": "filterValues", "value": {} },
+        {
+          "type": "setState",
+          "key": "pagination",
+          "value": "{{ Object.assign({}, state.pagination, { current: 1 }) }}"
+        },
+        {
+          "type": "callMethod",
+          "name": "query",
+          "params": {
+            "filters": {},
+            "pagination": "{{ Object.assign({}, state.pagination, { current: 1 }) }}"
+          }
+        }
+      ]
+    },
+    "handleOpenForm": {
+      "params": [],
+      "body": [{ "type": "modal", "id": "attendance-form", "open": true, "payload": {} }]
+    },
+    "handleEditRow": {
+      "params": ["record"],
+      "body": [
+        {
+          "type": "modal",
+          "id": "attendance-form",
+          "open": true,
+          "payload": "{{ { id: params.record.id } }}"
+        }
+      ]
+    },
+    "handleViewDetail": {
+      "params": ["record"],
+      "body": [
+        {
+          "type": "drawer",
+          "id": "attendance-detail",
+          "open": true,
+          "payload": "{{ { id: params.record.id } }}"
+        }
+      ]
+    },
+    "handleDeleteRow": {
+      "params": ["record"],
+      "body": [
+        {
+          "type": "confirm",
+          "title": "删除确认",
+          "content": "{{ '确认删除 ' + params.record.employeeName + ' 的考勤审批？' }}",
+          "onOk": [
+            {
+              "type": "callGateway",
+              "gatewayFileId": "6c5f8d20",
+              "data": "{{ { id: params.record.id } }}",
+              "onSuccess": [
+                { "type": "message", "level": "success", "content": "删除成功" },
+                { "type": "callMethod", "name": "query" }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "lifecycle": {
+    "onMount": [{ "type": "callMethod", "name": "query" }]
+  },
+  "body": {
+    "id": "root",
+    "component": "Flex",
+    "props": {
+      "vertical": true,
+      "gap": 16,
+      "style": { "height": "100%", "minHeight": 0, "padding": 8, "boxSizing": "border-box" }
+    },
+    "children": [
+      {
+        "id": "search-form",
+        "component": "Form",
+        "props": {
+          "layout": "inline",
+          "labelCol": { "flex": "76px" },
+          "wrapperCol": { "flex": "180px" },
+          "initialValues": "{{ state.filterValues }}",
+          "style": { "flex": "none" }
+        },
+        "events": {
+          "onFinish": [
+            {
+              "type": "callMethod",
+              "name": "handleSearch",
+              "params": { "values": "{{ event }}" }
+            }
+          ]
+        },
+        "children": [
+          {
+            "id": "filter-employee-name",
+            "component": "Form.Item",
+            "props": { "label": "员工姓名", "name": "employeeName" },
+            "children": [
+              {
+                "id": "filter-employee-name-input",
+                "component": "Input",
+                "props": { "placeholder": "请输入员工姓名", "allowClear": true }
+              }
+            ]
+          },
+          {
+            "id": "filter-approval-status",
+            "component": "Form.Item",
+            "props": { "label": "审批状态", "name": "approvalStatus" },
+            "children": [
+              {
+                "id": "filter-approval-status-select",
+                "component": "Select",
+                "props": {
+                  "placeholder": "请选择状态",
+                  "allowClear": true,
+                  "options": [
+                    { "label": "审批中", "value": "pending" },
+                    { "label": "已通过", "value": "approved" },
+                    { "label": "已驳回", "value": "rejected" }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "id": "filter-date-range",
+            "component": "Form.Item",
+            "props": { "label": "申请日期", "name": "dateRange" },
+            "children": [
+              {
+                "id": "filter-date-range-picker",
+                "component": "DatePicker.RangePicker",
+                "props": { "style": { "width": "100%" } }
+              }
+            ]
+          },
+          {
+            "id": "filter-actions",
+            "component": "Form.Item",
+            "props": { "wrapperCol": { "flex": "none" } },
+            "children": [
+              {
+                "id": "filter-actions-space",
+                "component": "Space",
+                "children": [
+                  {
+                    "id": "btn-search",
+                    "component": "Button",
+                    "props": { "type": "primary", "htmlType": "submit" },
+                    "children": "查询"
+                  },
+                  {
+                    "id": "btn-reset",
+                    "component": "Button",
+                    "props": { "htmlType": "reset" },
+                    "events": {
+                      "onClick": [{ "type": "callMethod", "name": "handleReset" }]
+                    },
+                    "children": "清空"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "list-actions",
+        "component": "Flex",
+        "props": {
+          "justify": "space-between",
+          "align": "center",
+          "style": { "flex": "none" }
+        },
+        "children": [
+          {
+            "id": "btn-add",
+            "component": "Button",
+            "props": { "type": "primary" },
+            "events": {
+              "onClick": [{ "type": "callMethod", "name": "handleOpenForm" }]
+            },
+            "children": "新增"
+          }
+        ]
+      },
+      {
+        "id": "table-region",
+        "component": "Flex",
+        "props": {
+          "vertical": true,
+          "flex": "1 1 auto",
+          "style": { "minHeight": 0, "overflow": "hidden" }
+        },
+        "children": [
+          {
+            "id": "table",
+            "component": "Table",
+            "props": {
+              "rowKey": "id",
+              "loading": "{{ state.loading }}",
+              "dataSource": "{{ state.tableData }}",
+              "bordered": true,
+              "pagination": "{{ state.pagination }}",
+              "scroll": { "x": "max-content", "y": "100%" },
+              "style": { "height": "100%" },
+              "columns": [
+                { "title": "员工", "dataIndex": "employeeName", "width": 160 },
+                { "title": "部门", "dataIndex": "departmentName", "width": 180 },
+                { "title": "状态", "dataIndex": "approvalStatus", "width": 120 },
+                { "title": "申请时间", "dataIndex": "applyTime", "width": 180 },
+                {
+                  "title": "操作",
+                  "key": "actions",
+                  "fixed": "right",
+                  "width": 180,
+                  "render": {
+                    "id": "table-row-actions",
+                    "component": "Space",
+                    "children": [
+                      {
+                        "id": "btn-view-row",
+                        "component": "Button",
+                        "props": { "type": "link", "size": "small" },
+                        "events": {
+                          "onClick": [
+                            {
+                              "type": "callMethod",
+                              "name": "handleViewDetail",
+                              "params": { "record": "{{ record }}" }
+                            }
+                          ]
+                        },
+                        "children": "详情"
+                      },
+                      {
+                        "id": "btn-edit-row",
+                        "component": "Button",
+                        "props": { "type": "link", "size": "small" },
+                        "events": {
+                          "onClick": [
+                            {
+                              "type": "callMethod",
+                              "name": "handleEditRow",
+                              "params": { "record": "{{ record }}" }
+                            }
+                          ]
+                        },
+                        "children": "编辑"
+                      },
+                      {
+                        "id": "btn-delete-row",
+                        "component": "Button",
+                        "props": { "type": "link", "size": "small", "danger": true },
+                        "events": {
+                          "onClick": [
+                            {
+                              "type": "callMethod",
+                              "name": "handleDeleteRow",
+                              "params": { "record": "{{ record }}" }
+                            }
+                          ]
+                        },
+                        "children": "删除"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "dialogs": [
+    {
+      "id": "attendance-form",
+      "component": "Modal",
+      "props": {
+        "title": "{{ state.__dialogPayloads?.['attendance-form']?.id ? '编辑考勤' : '新增考勤' }}",
+        "open": "{{ state.__modal_attendance_form || false }}",
+        "width": 640
+      },
+      "children": [
+        {
+          "id": "model-attendance-form",
+          "component": "Model",
+          "props": {
+            "fileId": "5b7d2f10",
+            "params": "{{ state.__dialogPayloads?.['attendance-form'] || {} }}"
+          }
+        }
+      ]
+    },
+    {
+      "id": "attendance-detail",
+      "component": "Drawer",
+      "props": {
+        "title": "考勤审批详情",
+        "open": "{{ state.__drawer_attendance_detail || false }}",
+        "width": 640
+      },
+      "children": [
+        {
+          "id": "model-attendance-detail",
+          "component": "Model",
+          "props": {
+            "fileId": "c3a9e460",
+            "params": "{{ state.__dialogPayloads?.['attendance-detail'] || {} }}"
+          }
+        }
+      ]
+    }
+  ]
+}

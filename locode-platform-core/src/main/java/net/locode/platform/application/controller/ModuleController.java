@@ -1,6 +1,7 @@
 package net.locode.platform.application.controller;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.common.ObjectException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -202,7 +203,7 @@ public class ModuleController extends BaseController {
     @GetMapping("/list/{applicationId}")
     @WrapUpResponseBody
     public List<ModuleInfo> listModulesByApp(
-            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
+            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId, String onlyMenu,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
@@ -210,7 +211,20 @@ public class ModuleController extends BaseController {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.604.application_not_found"));
         }
         SecurityMetadata.assertTenantUser(applicationInfo.getTopUnit(), currentUser.getUserCode());
-        return moduleManager.listModulesByApp(applicationId);
+        return moduleManager.listModulesByApp(applicationId, BooleanBaseOpt.castObjectToBoolean(onlyMenu, false));
     }
 
+    /**
+     * 10. 获取子功能（层级获取、树状结构）
+     */
+    @Operation(summary = "获取指定目录下的子模块列表", description = "获取指定目录下的子模块列表")
+    @GetMapping("/subModules/{parentModuleId}")
+    @WrapUpResponseBody
+    public List<ModuleInfo> listSubModules(
+            @Parameter(description = "父目录ID", required = true) @PathVariable String parentModuleId, String onlyMenu,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        checkModuleAndPower(parentModuleId, currentUser, false);
+        return moduleManager.listSubModules(parentModuleId, BooleanBaseOpt.castObjectToBoolean(onlyMenu, false));
+    }
 }

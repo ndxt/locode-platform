@@ -7,6 +7,12 @@ import {
   loadLocodeRuntimePageDetail,
 } from './runtime-api';
 
+type RuntimeClient = NonNullable<Parameters<typeof loadLocodeRuntimePage>[1]>;
+
+function createClient(request: unknown): RuntimeClient {
+  return { request } as unknown as RuntimeClient;
+}
+
 describe('locode runtime page loader', () => {
   it('merges object pageDefinition with dataStructure', () => {
     const schema = mergeLocodePageDraftToSchema({
@@ -64,6 +70,40 @@ describe('locode runtime page loader', () => {
         onMount: [],
       },
     });
+  });
+
+  it('normalizes legacy _component nodes returned by backend drafts', () => {
+    const schema = mergeLocodePageDraftToSchema({
+      pageId: 'page-legacy',
+      pageName: '旧页面',
+      pageDefinition: {
+        body: [
+          {
+            id: 'root',
+            _component: 'Container',
+            children: [
+              {
+                id: 'child-1',
+                _component: 'Typography.Text',
+              },
+            ],
+          },
+        ],
+      },
+    });
+
+    expect(schema.body).toEqual([
+      {
+        id: 'root',
+        component: 'Container',
+        children: [
+          {
+            id: 'child-1',
+            component: 'Typography.Text',
+          },
+        ],
+      },
+    ]);
   });
 
   it('parses string pageDefinition and falls back to appPageDefinition', () => {
@@ -153,7 +193,7 @@ describe('locode runtime page loader', () => {
       },
     });
 
-    const schema = await loadLocodeRuntimePage('page-3', { request } as any);
+    const schema = await loadLocodeRuntimePage('page-3', createClient(request));
 
     expect(request).toHaveBeenCalledWith('/page/info/draft/page-3');
     expect(schema).toMatchObject({
@@ -174,7 +214,7 @@ describe('locode runtime page loader', () => {
       },
     });
 
-    const detail = await loadLocodeRuntimePageDetail('page-detail', { request } as any);
+    const detail = await loadLocodeRuntimePageDetail('page-detail', createClient(request));
 
     expect(request).toHaveBeenCalledWith('/page/info/draft/page-detail');
     expect(detail).toMatchObject({
@@ -201,7 +241,7 @@ describe('locode runtime page loader', () => {
       },
     });
 
-    const schema = await loadLocodeRuntimePage('page-compat', { request } as any);
+    const schema = await loadLocodeRuntimePage('page-compat', createClient(request));
 
     expect(schema).toEqual({
       id: 'page-compat',
@@ -224,14 +264,14 @@ describe('locode runtime page loader', () => {
     });
 
     await expect(
-      loadLocodeRuntimeApplication('app-object', { request: objectRequest } as any),
+      loadLocodeRuntimeApplication('app-object', createClient(objectRequest)),
     ).resolves.toMatchObject({
       applicationId: 'app-object',
       logoFileId: 'logo-object',
       appSetUp: { pageCode: 'page-object' },
     });
     await expect(
-      loadLocodeRuntimeApplication('app-string', { request: stringRequest } as any),
+      loadLocodeRuntimeApplication('app-string', createClient(stringRequest)),
     ).resolves.toMatchObject({
       applicationId: 'app-string',
       appSetUp: { pageCode: 'page-string' },
@@ -240,7 +280,7 @@ describe('locode runtime page loader', () => {
 
   it('executes runtime gateway through locode run endpoint', async () => {
     const request = vi.fn().mockResolvedValue({ objList: [{ id: 'row-1' }] });
-    const executeGateway = createLocodeGatewayExecutor({ request } as any);
+    const executeGateway = createLocodeGatewayExecutor(createClient(request));
 
     const result = await executeGateway('gateway-1', {
       method: 'GET',
@@ -268,7 +308,7 @@ describe('locode runtime page loader', () => {
       .fn()
       .mockRejectedValueOnce(unavailableError)
       .mockResolvedValueOnce({ ok: true });
-    const executeGateway = createLocodeGatewayExecutor({ request } as any);
+    const executeGateway = createLocodeGatewayExecutor(createClient(request));
 
     const result = await executeGateway('gateway-2', {
       method: 'POST',

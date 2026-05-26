@@ -38,6 +38,7 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 - Generate JSON page definitions only; do not generate React, Vue, backend, runtime, README, or extra documentation unless explicitly requested.
 - Write each page file inside the owning business capability folder alongside the APIs, metadata, and flow files it uses. Do not write generated pages under a root `pages/` folder unless the user explicitly requested a technical-layer layout. Visible navigation belongs in the single root `菜单.menu.json`.
 - Use `id`, `name`, `state`, `params`, `methods`, `watchers`, `lifecycle`, `body`, and `dialogs` according to the page role.
+- Component nodes must use `component` for the component name. Never write `_component`; it is not a valid PageSchema node field.
 - Page document ids and static `Model.props.fileId` / `callGateway.gatewayFileId` references must be 8-character lowercase hex short UUIDs.
 - Use the declarative id tool instead of inventing page document ids in model text.
 - For new page files, the generated page document id must become the real workspace/backend `fileId`; write it as the JSON top-level `id` before creating the file.
@@ -45,6 +46,7 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 - Static `Model.props.fileId` and `callGateway.gatewayFileId` references must use the target file's actual id, not a file name, path, or temporary alias.
 - List pages own table query state and open add/edit/detail modules through dialogs.
 - Form pages own submit logic and save API calls.
+- Form field wrappers must use the exact registered component name `Form.Item`; never use `FormItem`, `FormItemItem`, or other aliases.
 - Detail pages own read-only loading logic.
 - Use `callGateway` for API calls; do not use direct fetch-style actions unless explicitly requested.
 - Use `Model` inside `Modal` or `Drawer` to embed a form or detail page.
@@ -63,9 +65,9 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 - `references/components/<category>/<component>.md`: detailed contract for one selected component.
 - `references/checklist.md`: page review checklist.
 - `references/validation-rules.md`: manual and script validation rules.
-- `references/examples/list-modal-page.json`: list page with Modal/Drawer nested pages.
-- `references/examples/form-page.json`: form page with load and submit.
-- `references/examples/detail-drawer-page.json`: detail page loaded by id.
+- `references/examples/list.json`: list page with Modal/Drawer nested pages.
+- `references/examples/form.json`: form page with load and submit.
+- `references/examples/detail.json`: detail page loaded by id.
 - `tools/generate_locode_id.tool.json`: Web Skill declarative tool for 8-character lowercase hex page document ids.
 
 ## Validation

@@ -200,6 +200,10 @@ function ActionCard({
 export type Mode = 'idle' | 'new' | 'open' | 'clone';
 type CreateStep = 'template' | 'name';
 
+export function resolveWelcomeInitialMode(initialMode?: Mode | undefined): Mode {
+  return initialMode ?? 'open';
+}
+
 // ---------------------------------------------------------------------------
 // Custom Cover Components for Mockup Precision
 // ---------------------------------------------------------------------------
@@ -513,7 +517,7 @@ export function WelcomeScreen({
     },
   ];
 
-  const [mode, setMode] = useState<Mode>(initialMode ?? 'idle');
+  const [mode, setMode] = useState<Mode>(() => resolveWelcomeInitialMode(initialMode));
   const [newName, setNewName] = useState('');
   const [recentProjects, setRecentProjects] = useState<RuntimeProjectListItem[]>(projects ?? []);
   // Template wizard state

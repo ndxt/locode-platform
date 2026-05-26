@@ -630,6 +630,7 @@
     "itemWithIndex": "Item {{index}}",
     "label": "Label",
     "field": "Field",
+    "name": "name",
     "content": "Content / Binding",
     "span": "Span",
     "labelStyle": "Label Style",
@@ -637,7 +638,7 @@
   },
   "descriptionItemDescriptions": {
     "label": "Description item label.",
-    "field": "Bound data source field. Editing writes the content binding expression.",
+    "field": "Bound parent data source field. Editing writes Descriptions.Item.props.name.",
     "content": "Description item content, supports expression or plain text.",
     "span": "Column span for this description item.",
     "labelStyle": "JSON style for this item's label cell.",

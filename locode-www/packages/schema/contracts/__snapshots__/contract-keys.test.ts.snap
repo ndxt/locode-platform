@@ -794,6 +794,7 @@ exports[`contract-keys snapshot > Descriptions.Item keys snapshot 1`] = `
     "contentStyle",
     "label",
     "labelStyle",
+    "name",
     "span",
   ],
   "slotKeys": [],

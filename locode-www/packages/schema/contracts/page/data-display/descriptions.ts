@@ -47,7 +47,8 @@ export const descriptionsContract: ComponentContract = {
     dataSource: {
       type: 'any',
       allowExpression: true,
-      description: '详情数据源对象，例如 {{ state.detail }}',
+      description:
+        '详情数据源对象，例如 {{ state.detail }}；子级 Descriptions.Item.props.name 会从这里取值。',
       setter: 'expression',
       setterGroup: 'basic',
     },
@@ -136,6 +137,12 @@ export const descriptionsItemContract: ComponentContract = {
   icon: 'Minus',
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: defineContractProps({
+    name: {
+      type: 'any',
+      allowExpression: true,
+      description: '绑定父级 Descriptions.dataSource 中的字段，支持 applicant 或 department.name。',
+      setter: 'text',
+    },
     label: {
       type: 'SchemaNode',
       description: '内容的描述',

@@ -86,9 +86,43 @@ function parseRuntimePathContext(pathname = window.location.pathname): RuntimeRo
 function parseRuntimeRouteContext(
   search = window.location.search,
   pathname = window.location.pathname,
+  hash = window.location.hash,
 ): RuntimeRouteContext {
   const pathContext = parseRuntimePathContext(pathname);
+  const hashContext = parseRuntimeHashContext(hash);
   const params = new URLSearchParams(search);
+  const pageId =
+    params.get('pageId')?.trim() ||
+    params.get('fileId')?.trim() ||
+    pathContext.pageId ||
+    hashContext.pageId ||
+    undefined;
+  const applicationId =
+    params.get('applicationId')?.trim() ||
+    params.get('id')?.trim() ||
+    pathContext.applicationId ||
+    hashContext.applicationId ||
+    undefined;
+  const unit = params.get('unit')?.trim() || hashContext.unit || undefined;
+  const token = params.get('token')?.trim() || hashContext.token || undefined;
+
+  return {
+    ...(pageId ? { pageId } : {}),
+    ...(applicationId ? { applicationId } : {}),
+    ...(unit ? { unit } : {}),
+    ...(token ? { token } : {}),
+  };
+}
+
+function parseRuntimeHashContext(hash = window.location.hash): RuntimeRouteContext {
+  const rawHash = hash.startsWith('#') ? hash.slice(1) : hash;
+  if (!rawHash) {
+    return {};
+  }
+
+  const [hashPath = '', hashSearch = ''] = rawHash.split('?');
+  const pathContext = parseRuntimePathContext(hashPath);
+  const params = new URLSearchParams(hashSearch);
   const pageId =
     params.get('pageId')?.trim() || params.get('fileId')?.trim() || pathContext.pageId || undefined;
   const applicationId =
@@ -175,8 +209,8 @@ export function App() {
   const location = useLocation();
   const navigate = useNavigate();
   const routeContext = useMemo(
-    () => parseRuntimeRouteContext(location.search, location.pathname),
-    [location.pathname, location.search],
+    () => parseRuntimeRouteContext(location.search, location.pathname, location.hash),
+    [location.hash, location.pathname, location.search],
   );
   const locodeContext = useMemo(
     () => toLocodeShellContext(routeContext),

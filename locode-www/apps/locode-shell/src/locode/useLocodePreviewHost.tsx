@@ -582,7 +582,10 @@ export function useLocodePreviewHost({
     }
     let cancelled = false;
     setTenantApplicationsLoading(true);
-    void listLocodeApplications(locodeClient, { topUnit: applicationListTopUnit })
+    void listLocodeApplications(locodeClient, {
+      topUnit: applicationListTopUnit,
+      involved: true,
+    })
       .then((applications) => {
         if (!cancelled) {
           const normalizedApplications = applications.map((application) => ({

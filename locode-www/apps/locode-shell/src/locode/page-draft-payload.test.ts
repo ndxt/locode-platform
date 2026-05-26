@@ -46,4 +46,44 @@ describe('splitPageSchemaForDraft', () => {
       lifecycle: schema.lifecycle,
     });
   });
+
+  it('normalizes legacy _component fields before sending pageDefinition to the backend', () => {
+    const schema = {
+      id: 'page-1',
+      name: 'Page 1',
+      body: [
+        {
+          id: 'root',
+          _component: 'Container',
+          children: [
+            {
+              id: 'text-1',
+              _component: 'Typography.Text',
+              props: {
+                children: 'Hello',
+              },
+            },
+          ],
+        },
+      ],
+    } as unknown as PageSchema;
+
+    const result = splitPageSchemaForDraft(schema);
+
+    expect(result.pageDefinition.body).toEqual([
+      {
+        id: 'root',
+        component: 'Container',
+        children: [
+          {
+            id: 'text-1',
+            component: 'Typography.Text',
+            props: {
+              children: 'Hello',
+            },
+          },
+        ],
+      },
+    ]);
+  });
 });

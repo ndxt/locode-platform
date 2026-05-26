@@ -81,6 +81,23 @@ describe('AppShell persistence', () => {
     await changeLanguage('en-US');
   });
 
+  it('无缓存首次进入时默认隐藏底栏并打开默认辅助面板', async () => {
+    const plugins = [createAuxiliaryPanelPlugin()];
+
+    render(
+      <AppShell workspaceId={TEST_WORKSPACE_ID} plugins={plugins}>
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(screen.queryByText('No active file selected.')).not.toBeInTheDocument();
+    expect(await screen.findByText('Plugin Tool Width Panel')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(document.documentElement.classList.contains('theme-light')).toBe(true);
+      expect(screen.getByRole('button', { name: /切换主题/ })).toBeInTheDocument();
+    });
+  });
+
   it('会恢复面板显示状态和辅助面板宽度', async () => {
     const plugins = [createAuxiliaryPanelPlugin()];
 
@@ -309,7 +326,7 @@ describe('AppShell persistence', () => {
     );
 
     await waitFor(() => {
-      expect(document.documentElement.classList.contains('theme-dark')).toBe(true);
+      expect(document.documentElement.classList.contains('theme-light')).toBe(true);
       expect(screen.getByRole('button', { name: /Change Theme|切换主题/ })).toBeInTheDocument();
     });
   });

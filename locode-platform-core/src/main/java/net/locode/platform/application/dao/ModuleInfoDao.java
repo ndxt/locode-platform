@@ -99,11 +99,18 @@ public class ModuleInfoDao extends BaseDaoImpl<ModuleInfo, String> {
                 new Object[]{moduleId}));
     }
 
-    public List<ModuleInfo> listModulesByApp(String applicationId){
-        List<ModuleInfo> modules = this.listObjectsByProperties(CollectionsOpt.createHashMap("applicationId", applicationId));
-        CollectionsOpt.sortAsTree(modules, CollectionsOpt.mapParentAndChild(
-                ModuleInfo::getModuleId , ModuleInfo::getPreModuleId));
-        return modules;
+    public List<ModuleInfo> listModulesByApp(String applicationId, boolean onlyInToolbar){
+        return onlyInToolbar?
+                this.listObjectsByProperties(CollectionsOpt.createHashMap(
+                "applicationId", applicationId, "isInToolbar", "T"))
+                : this.listObjectsByProperties(CollectionsOpt.createHashMap("applicationId", applicationId));
+    }
+
+    public List<ModuleInfo> listSubModulesByParentIds(List<String> parentIds, boolean onlyInToolbar){
+        String placeholders = String.join(",", java.util.Collections.nCopies(parentIds.size(), "?"));
+        String filter = " where PRE_MODULE_ID in (" + placeholders + ")" +
+                (onlyInToolbar ? " and IS_IN_TOOLBAR = 'T'" : "");
+        return this.listObjectsByFilter(filter, parentIds.toArray());
     }
 
     public List<ModuleInfo> listModulesWithDesignByApp(String applicationId){

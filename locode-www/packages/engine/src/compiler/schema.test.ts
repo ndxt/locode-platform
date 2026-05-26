@@ -3,8 +3,13 @@ import type { ExpressionContext, SchemaNode } from '@shenbi/schema';
 import type { ComponentResolver } from '../types/contracts';
 import { compileSchema } from './schema';
 
-function createResolver(map: Record<string, any> = {}): ComponentResolver & { __resolve: ReturnType<typeof vi.fn> } {
-  const components = { ...map };
+type ResolvedComponent = ReturnType<ComponentResolver['resolve']>;
+type JsFunctionProp = { type: 'JSFunction'; params?: string[]; body: string };
+
+function createResolver(
+  map: Record<string, ResolvedComponent> = {},
+): ComponentResolver & { __resolve: ReturnType<typeof vi.fn> } {
+  const components: Record<string, ResolvedComponent> = { ...map };
   const resolve = vi.fn((componentType: string) => components[componentType] ?? null);
   return {
     __resolve: resolve,
@@ -21,7 +26,7 @@ function createResolver(map: Record<string, any> = {}): ComponentResolver & { __
   };
 }
 
-function createCtx(state: Record<string, any> = {}): ExpressionContext {
+function createCtx(state: Record<string, unknown> = {}): ExpressionContext {
   return {
     state,
     params: {},
@@ -105,7 +110,7 @@ describe('compiler/schema', () => {
             type: 'JSFunction',
             params: ['total'],
             body: 'total + state.offset',
-          } as any,
+          } satisfies JsFunctionProp,
         },
       },
     };
@@ -180,9 +185,9 @@ describe('compiler/schema', () => {
 
     expect(compiled.compiledChildren).toHaveLength(1);
     expect(compiled.compiledChildren?.[0]?.componentType).toBe('Button');
-    expect(compiled.compiledChildren?.[0]?.dynamicProps.disabled?.fn(createCtx({ loading: true }))).toBe(
-      true,
-    );
+    expect(
+      compiled.compiledChildren?.[0]?.dynamicProps.disabled?.fn(createCtx({ loading: true })),
+    ).toBe(true);
   });
 
   it('文本 children 表达式会编译为 childrenFn', () => {
@@ -222,7 +227,10 @@ describe('compiler/schema', () => {
       component: 'Card',
       slots: {
         title: { component: 'Text', children: '标题' },
-        extra: [{ component: 'Button', children: 'A' }, { component: 'Button', children: 'B' }],
+        extra: [
+          { component: 'Button', children: 'A' },
+          { component: 'Button', children: 'B' },
+        ],
       },
     };
 
@@ -233,7 +241,11 @@ describe('compiler/schema', () => {
 
     expect(compiled.compiledSlots?.title).toBeTruthy();
     expect(Array.isArray(compiled.compiledSlots?.extra)).toBe(true);
-    expect((compiled.compiledSlots?.extra as any[])?.length).toBe(2);
+    const extraSlot = compiled.compiledSlots?.extra;
+    if (!Array.isArray(extraSlot)) {
+      throw new Error('预期 extra slot 为节点数组');
+    }
+    expect(extraSlot).toHaveLength(2);
   });
 
   it('SchemaNode 类型 props 会编译为 compiledPropNodes', () => {
@@ -265,7 +277,7 @@ describe('compiler/schema', () => {
           dataIndex: 'name',
           render: { component: 'Tag', children: '{{text}}' },
           renderParams: ['text', 'record', 'index'],
-        } as any,
+        },
       ],
     };
 
@@ -278,6 +290,81 @@ describe('compiler/schema', () => {
     expect(compiled.compiledColumns?.[0]?.compiledRender?.componentType).toBe('Tag');
     expect(compiled.compiledColumns?.[0]?.renderParams).toEqual(['text', 'record', 'index']);
     expect(compiled.compiledColumns?.[0]?.config.dataIndex).toBe('name');
+  });
+
+  it('缺少 id 的组件节点会按路径生成稳定 id', () => {
+    const resolver = createResolver({ Container: 'div', Button: 'button', Text: 'span' });
+    const schema: SchemaNode = {
+      component: 'Container',
+      children: [
+        { component: 'Button', children: '提交' },
+        {
+          component: 'Text',
+          props: {
+            suffix: { component: 'Button', children: '后缀' },
+          },
+        },
+      ],
+    };
+
+    const compiled = compileSchema(schema, resolver);
+    if (Array.isArray(compiled)) {
+      throw new Error('预期编译结果为单节点');
+    }
+
+    expect(compiled.id).toBe('__auto_root');
+    expect(compiled.compiledChildren?.[0]?.id).toBe('__auto_root_children_0');
+    expect(compiled.compiledChildren?.[1]?.id).toBe('__auto_root_children_1');
+    expect(compiled.compiledChildren?.[1]?.compiledPropNodes?.suffix).toMatchObject({
+      id: '__auto_root_children_1_props_suffix',
+    });
+  });
+
+  it('Table columns render 内部缺少 id 的组件节点会递归生成稳定 id', () => {
+    const resolver = createResolver({
+      Table: 'table',
+      Space: 'div',
+      Button: 'button',
+      Tag: 'span',
+    });
+    const schema: SchemaNode = {
+      id: 'leave-table',
+      component: 'Table',
+      columns: [
+        {
+          title: '操作',
+          key: 'actions',
+          render: {
+            component: 'Space',
+            children: [
+              { component: 'Button', children: '详情' },
+              { component: 'Button', children: '编辑' },
+            ],
+          },
+        },
+        {
+          title: '状态',
+          key: 'status',
+          render: { component: 'Tag', children: '{{record.status}}' },
+        },
+      ],
+    };
+
+    const compiled = compileSchema(schema, resolver);
+    if (Array.isArray(compiled)) {
+      throw new Error('预期编译结果为单节点');
+    }
+
+    const actionsRender = compiled.compiledColumns?.[0]?.compiledRender;
+    const statusRender = compiled.compiledColumns?.[1]?.compiledRender;
+    expect(actionsRender?.id).toBe('__auto_leave-table_columns_0_render');
+    expect(actionsRender?.compiledChildren?.[0]?.id).toBe(
+      '__auto_leave-table_columns_0_render_children_0',
+    );
+    expect(actionsRender?.compiledChildren?.[1]?.id).toBe(
+      '__auto_leave-table_columns_0_render_children_1',
+    );
+    expect(statusRender?.id).toBe('__auto_leave-table_columns_1_render');
   });
 
   it('columns 的 editRender 会编译为 compiledEditRender', () => {
@@ -334,7 +421,7 @@ describe('compiler/schema', () => {
             render: { component: 'Tag', children: '{{text}}' },
           },
         ],
-      } as any,
+      },
     };
 
     const compiled = compileSchema(schema, resolver);
@@ -362,7 +449,7 @@ describe('compiler/schema', () => {
           },
         },
       ],
-    } as any;
+    };
 
     const compiled = compileSchema(schema, resolver);
     if (Array.isArray(compiled)) {
@@ -376,10 +463,10 @@ describe('compiler/schema', () => {
 
   it('遇到不像列定义的非数组 columns 配置时不会崩溃', () => {
     const resolver = createResolver({ Table: 'table' });
-    const schema: SchemaNode = {
+    const schema = {
       component: 'Table',
-      columns: { foo: 'bar' } as any,
-    };
+      columns: { foo: 'bar' },
+    } as unknown as SchemaNode;
 
     const compiled = compileSchema(schema, resolver);
     if (Array.isArray(compiled)) {
@@ -413,9 +500,9 @@ describe('compiler/schema', () => {
     expect(compiled.loop).toBeTruthy();
     expect(compiled.loop?.dataFn.fn(createCtx({ tags: [{ id: 1 }] }))).toEqual([{ id: 1 }]);
     expect(compiled.loop?.keyFn.fn({ ...createCtx(), item: { id: 9 }, idx: 2 })).toBe(9);
-    expect(compiled.loop?.body.dynamicProps.color?.fn({ ...createCtx(), item: { color: 'blue' } })).toBe(
-      'blue',
-    );
+    expect(
+      compiled.loop?.body.dynamicProps.color?.fn({ ...createCtx(), item: { color: 'blue' } }),
+    ).toBe('blue');
     expect(compiled.loop?.body.childrenFn?.fn({ ...createCtx(), item: { label: 'A' } })).toBe('A');
   });
 
@@ -472,7 +559,7 @@ describe('compiler/schema', () => {
           type: 'JSFunction',
           params: ['a', 'b'],
           body: 'return a.v - b.v + state.offset;',
-        } as any,
+        } satisfies JsFunctionProp,
       },
     };
 
@@ -561,9 +648,12 @@ describe('compiler/schema', () => {
 
     const compiled = compileSchema(schema, resolver);
     expect(Array.isArray(compiled)).toBe(true);
-    expect((compiled as any[]).length).toBe(2);
-    expect((compiled as any[])[0]?.componentType).toBe('Button');
-    expect((compiled as any[])[1]?.componentType).toBe('Text');
+    if (!Array.isArray(compiled)) {
+      throw new Error('预期编译结果为节点数组');
+    }
+    expect(compiled).toHaveLength(2);
+    expect(compiled[0]?.componentType).toBe('Button');
+    expect(compiled[1]?.componentType).toBe('Text');
   });
 
   it('JSFunction 对象作为 children 时编译为 childrenFn 而非 staticChildren', () => {
@@ -574,7 +664,7 @@ describe('compiler/schema', () => {
         type: 'JSFunction',
         params: ['total'],
         body: 'return `共 ${total} 条`',
-      } as any,
+      } satisfies JsFunctionProp,
     };
 
     const compiled = compileSchema(schema, resolver);

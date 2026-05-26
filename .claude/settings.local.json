@@ -58,7 +58,11 @@
       "Bash(git push:*)",
       "Bash(awk 'NF')",
       "Bash(awk ' *)",
-      "Bash(awk -F'\\\\t' '{print $1}')"
+      "Bash(awk -F'\\\\t' '{print $1}')",
+      "Bash(jar tf *)",
+      "Read(//private/tmp/**)",
+      "Bash(jar xf *)",
+      "Read(//tmp/com/centit/framework/jdbc/dao/**)"
     ],
     "deny": [],
     "ask": []

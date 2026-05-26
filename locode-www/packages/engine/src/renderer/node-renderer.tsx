@@ -100,6 +100,118 @@ function formatFormItemNamePath(value: unknown): string | undefined {
   return undefined;
 }
 
+function parseNamePath(value: unknown): Array<string | number> {
+  if (typeof value === 'number') {
+    return [value];
+  }
+  if (Array.isArray(value)) {
+    return value
+      .filter((segment) => typeof segment === 'string' || typeof segment === 'number')
+      .map((segment) => (typeof segment === 'number' ? segment : segment.trim()))
+      .filter((segment) => segment !== '');
+  }
+  if (typeof value !== 'string') {
+    return [];
+  }
+
+  return value
+    .replace(/\[(\d+|[^\]]+)\]/g, '.$1')
+    .split('.')
+    .map((segment) => segment.trim())
+    .filter(Boolean)
+    .map((segment) => (/^\d+$/.test(segment) ? Number(segment) : segment));
+}
+
+function getValueByNamePath(source: unknown, path: unknown): unknown {
+  const segments = parseNamePath(path);
+  if (segments.length === 0) {
+    return undefined;
+  }
+
+  let current = source as any;
+  for (const segment of segments) {
+    if (current == null) {
+      return undefined;
+    }
+    current = current[segment as any];
+  }
+  return current;
+}
+
+function toDescriptionsItemContent(value: unknown): ReactNode {
+  if (value == null || typeof value === 'string' || typeof value === 'number') {
+    return value as ReactNode;
+  }
+  if (typeof value === 'boolean') {
+    return String(value);
+  }
+  if (isValidElement(value)) {
+    return value;
+  }
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+}
+
+function toStyleRecord(value: unknown): Record<string, any> {
+  return isPlainRecord(value) ? value : {};
+}
+
+function withPositionRelativeStyle(value: unknown): Record<string, any> {
+  return {
+    ...toStyleRecord(value),
+    position: 'relative',
+  };
+}
+
+function wrapDescriptionsDesignSlot(
+  children: ReactNode,
+  options: {
+    overlayId: string;
+    selectNodeId: string;
+    componentType: string;
+    bindingName?: string | undefined;
+  },
+): ReactNode {
+  const markerProps = {
+    'data-shenbi-node-id': options.overlayId,
+    'data-shenbi-select-node-id': options.selectNodeId,
+    'data-shenbi-component-type': options.componentType,
+    'data-shenbi-overlay-group': options.overlayId,
+    'data-shenbi-overlay-cell': 'descriptions-cell',
+    ...(options.bindingName ? { 'data-shenbi-binding-name': options.bindingName } : {}),
+  };
+
+  return (
+    <>
+      <span
+        {...markerProps}
+        style={{
+          position: 'absolute',
+          inset: 0,
+          zIndex: 0,
+          display: 'block',
+          cursor: 'pointer',
+        }}
+      />
+      <span
+        {...markerProps}
+        style={{
+          position: 'relative',
+          zIndex: 1,
+          display: 'block',
+          width: '100%',
+          minHeight: '1.2em',
+        }}
+      >
+        {children}
+      </span>
+    </>
+  );
+}
+
 // ===== ErrorBoundary =====
 
 interface ErrorBoundaryProps {
@@ -860,23 +972,63 @@ export function NodeRenderer({
           renderChild(child, child.id ?? idx, extraContext),
         );
       }
+      if (
+        node.componentType === 'Descriptions' &&
+        !itemNode.childrenFn &&
+        (!itemNode.compiledChildren || itemNode.compiledChildren.length === 0) &&
+        resolvedItemProps.name !== undefined
+      ) {
+        const dataSourceValue = getValueByNamePath(resolvedProps.dataSource, resolvedItemProps.name);
+        if (dataSourceValue !== undefined) {
+          itemChildren = toDescriptionsItemContent(dataSourceValue);
+        }
+      }
       resolvedItemProps.children = itemChildren;
 
       // 确保有 key
       resolvedItemProps.key = resolvedItemProps.key ?? itemNode.id ?? `item-${i}`;
+      const bindingName = formatFormItemNamePath(resolvedItemProps.name);
+      if (node.componentType === 'Descriptions' && bindingName) {
+        resolvedItemProps['data-shenbi-binding-name'] = bindingName;
+      }
 
       if (itemNode.id) {
-        resolvedItemProps['data-shenbi-node-id'] = itemNode.id;
-        resolvedItemProps['data-shenbi-component-type'] = itemNode.componentType;
-        resolvedItemProps.children = (
-          <span
-            style={{ display: 'block', width: '100%', height: '100%', minHeight: '1.2em' }}
-            data-shenbi-node-id={itemNode.id}
-            data-shenbi-component-type={itemNode.componentType}
-          >
-            {resolvedItemProps.children}
-          </span>
-        );
+        if (node.componentType === 'Descriptions' && isDesign) {
+          const currentStyles = toStyleRecord(resolvedItemProps.styles);
+          resolvedItemProps.styles = {
+            ...currentStyles,
+            label: withPositionRelativeStyle(currentStyles.label),
+            content: withPositionRelativeStyle(currentStyles.content),
+          };
+          resolvedItemProps.labelStyle = withPositionRelativeStyle(resolvedItemProps.labelStyle);
+          resolvedItemProps.contentStyle = withPositionRelativeStyle(
+            resolvedItemProps.contentStyle,
+          );
+          resolvedItemProps.label = wrapDescriptionsDesignSlot(resolvedItemProps.label, {
+            overlayId: `__DESCRIPTIONS_LABEL_${itemNode.id}`,
+            selectNodeId: itemNode.id,
+            componentType: 'Descriptions.Item.Label',
+            bindingName,
+          });
+          resolvedItemProps.children = wrapDescriptionsDesignSlot(resolvedItemProps.children, {
+            overlayId: `__DESCRIPTIONS_CONTENT_${itemNode.id}`,
+            selectNodeId: itemNode.id,
+            componentType: 'Descriptions.Item.Content',
+            bindingName,
+          });
+        } else {
+          resolvedItemProps['data-shenbi-node-id'] = itemNode.id;
+          resolvedItemProps['data-shenbi-component-type'] = itemNode.componentType;
+          resolvedItemProps.children = (
+            <span
+              style={{ display: 'block', width: '100%', height: '100%', minHeight: '1.2em' }}
+              data-shenbi-node-id={itemNode.id}
+              data-shenbi-component-type={itemNode.componentType}
+            >
+              {resolvedItemProps.children}
+            </span>
+          );
+        }
       }
 
       return resolvedItemProps;

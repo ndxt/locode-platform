@@ -18,7 +18,10 @@ function walkJsonFiles(dir) {
   const entries = fs.readdirSync(dir, { withFileTypes: true });
   const files = [];
   for (const entry of entries) {
-    if (entry.name.startsWith('.') || ['node_modules', 'dist', 'build', 'coverage'].includes(entry.name)) {
+    if (
+      entry.name.startsWith('.') ||
+      ['node_modules', 'dist', 'build', 'coverage'].includes(entry.name)
+    ) {
       continue;
     }
     const fullPath = path.join(dir, entry.name);
@@ -68,7 +71,7 @@ function visit(value, callback) {
 
 function findActions(doc, type) {
   const actions = [];
-  visit(doc, item => {
+  visit(doc, (item) => {
     if (item.type === type) actions.push(item);
   });
   return actions;
@@ -76,10 +79,63 @@ function findActions(doc, type) {
 
 function findComponents(doc, component) {
   const nodes = [];
-  visit(doc, item => {
+  visit(doc, (item) => {
     if (item.component === component) nodes.push(item);
   });
   return nodes;
+}
+
+function componentPath(parentPath, key) {
+  if (!parentPath) return key;
+  if (/^\[\d+\]$/.test(key)) return `${parentPath}${key}`;
+  return `${parentPath}.${key}`;
+}
+
+function validateComponentIds(filePath, doc) {
+  const usedIds = new Map();
+
+  function walkComponent(value, currentPath) {
+    if (Array.isArray(value)) {
+      value.forEach((item, index) => walkComponent(item, componentPath(currentPath, `[${index}]`)));
+      return;
+    }
+    if (!isObject(value)) return;
+
+    if (typeof value.component === 'string') {
+      if (typeof value.id !== 'string' || !value.id.trim()) {
+        errors.push(
+          `${filePath}: component at ${currentPath || '<root>'} (${value.component}) must include id`,
+        );
+      } else {
+        const firstPath = usedIds.get(value.id);
+        if (firstPath) {
+          errors.push(
+            `${filePath}: duplicate component id "${value.id}" at ${currentPath}, first used at ${firstPath}`,
+          );
+        } else {
+          usedIds.set(value.id, currentPath || '<root>');
+        }
+      }
+    }
+
+    for (const [key, child] of Object.entries(value)) {
+      walkComponent(child, componentPath(currentPath, key));
+    }
+  }
+
+  walkComponent(doc, '');
+}
+
+function validateTablePagination(filePath, doc) {
+  for (const table of findComponents(doc, 'Table')) {
+    const pagination = table.props?.pagination;
+    if (!isObject(pagination)) continue;
+    if (typeof pagination.showTotal === 'boolean') {
+      errors.push(
+        `${filePath}: Table.props.pagination.showTotal must be omitted or a JSFunction object, not boolean`,
+      );
+    }
+  }
 }
 
 function methodNames(doc) {
@@ -87,7 +143,9 @@ function methodNames(doc) {
 }
 
 function hasMethod(doc, name) {
-  return isObject(doc.methods) && isObject(doc.methods[name]) && Array.isArray(doc.methods[name].body);
+  return (
+    isObject(doc.methods) && isObject(doc.methods[name]) && Array.isArray(doc.methods[name].body)
+  );
 }
 
 function validatePage(filePath, doc) {
@@ -97,11 +155,14 @@ function validatePage(filePath, doc) {
   }
   if (doc.type === 'api-gateway') return;
   validateLocodeId(filePath, 'page id', doc.id);
-  if (typeof doc.name !== 'string' || !doc.name.trim()) errors.push(`${filePath}: missing string name`);
+  if (typeof doc.name !== 'string' || !doc.name.trim())
+    errors.push(`${filePath}: missing string name`);
   if (!('body' in doc)) errors.push(`${filePath}: missing body`);
   if (doc.dialogs !== undefined && !Array.isArray(doc.dialogs)) {
     errors.push(`${filePath}: dialogs must be an array when present`);
   }
+  validateComponentIds(filePath, doc);
+  validateTablePagination(filePath, doc);
 
   for (const name of methodNames(doc)) {
     if (!Array.isArray(doc.methods[name].body)) {
@@ -110,7 +171,9 @@ function validatePage(filePath, doc) {
   }
 
   for (const action of findActions(doc, 'callGateway')) {
-    validateLocodeId(filePath, 'callGateway.gatewayFileId', action.gatewayFileId, { allowDynamic: true });
+    validateLocodeId(filePath, 'callGateway.gatewayFileId', action.gatewayFileId, {
+      allowDynamic: true,
+    });
   }
 
   for (const model of findComponents(doc, 'Model')) {
@@ -140,8 +203,11 @@ function validatePage(filePath, doc) {
   }
 
   if (isForm) {
-    if (!hasMethod(doc, 'handleSubmit')) errors.push(`${filePath}: form page should define methods.handleSubmit`);
-    const submitActions = hasMethod(doc, 'handleSubmit') ? findActions(doc.methods.handleSubmit, 'callGateway') : [];
+    if (!hasMethod(doc, 'handleSubmit'))
+      errors.push(`${filePath}: form page should define methods.handleSubmit`);
+    const submitActions = hasMethod(doc, 'handleSubmit')
+      ? findActions(doc.methods.handleSubmit, 'callGateway')
+      : [];
     if (submitActions.length === 0) {
       errors.push(`${filePath}: form page handleSubmit should call a Gateway API`);
     }

@@ -7,6 +7,7 @@ import {
   getTreeIdBySchemaNodeId,
   insertSchemaNodeAt,
   moveSchemaNode,
+  normalizePageSchemaNodeIds,
   patchSchemaNodeColumns,
   patchSchemaNodeChildren,
   patchSchemaNodeEventMeta,
@@ -39,6 +40,98 @@ function createSchema(): PageSchema {
 }
 
 describe('schema-editor/patchSchemaNodeEvents', () => {
+  it('能统一补齐缺失的组件节点 id', () => {
+    const schema: PageSchema = {
+      id: 'leave-list',
+      name: 'leave-list',
+      body: {
+        component: 'Container',
+        children: [
+          {
+            component: 'Table',
+            props: {
+              columns: [
+                {
+                  title: '操作',
+                  render: {
+                    component: 'Space',
+                    children: [
+                      {
+                        component: 'Button',
+                        children: '查看',
+                      },
+                    ],
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      } as SchemaNode,
+    };
+
+    const normalized = normalizePageSchemaNodeIds(schema);
+    const body = normalized.body as SchemaNode;
+    const table = (body.children as SchemaNode[])[0];
+    const tableProps = table.props as { columns: Array<{ render: SchemaNode }> };
+    const render = tableProps.columns[0].render;
+    const button = (render.children as SchemaNode[])[0];
+
+    expect(body.id).toBe('__auto_body');
+    expect(table.id).toBe('__auto_body_children_0');
+    expect(render.id).toBe('__auto_body_children_0_columns_0_render');
+    expect(button.id).toBe('__auto_body_children_0_columns_0_render_children_0');
+    expect((schema.body as SchemaNode).id).toBeUndefined();
+  });
+
+  it('保留已有 id，重复 id 会按路径补成唯一 id', () => {
+    const schema: PageSchema = {
+      id: 'duplicate-page',
+      name: 'duplicate-page',
+      body: [
+        { id: 'duplicate-node', component: 'Container' },
+        { id: 'duplicate-node', component: 'Button' },
+      ],
+    };
+
+    const normalized = normalizePageSchemaNodeIds(schema);
+    const body = normalized.body as SchemaNode[];
+
+    expect(body[0]?.id).toBe('duplicate-node');
+    expect(body[1]?.id).toBe('__auto_body_1');
+  });
+
+  it('父节点已有 id 时使用父 id 作为子节点自动 id 基准', () => {
+    const schema: PageSchema = {
+      id: 'table-page',
+      name: 'table-page',
+      body: {
+        id: 'leave-table',
+        component: 'Table',
+        props: {
+          columns: [
+            {
+              title: '操作',
+              render: {
+                component: 'Space',
+                children: [{ component: 'Button', children: '查看' }],
+              },
+            },
+          ],
+        },
+      },
+    };
+
+    const normalized = normalizePageSchemaNodeIds(schema);
+    const body = normalized.body as SchemaNode;
+    const tableProps = body.props as { columns: Array<{ render: SchemaNode }> };
+    const render = tableProps.columns[0].render;
+    const button = (render.children as SchemaNode[])[0];
+
+    expect(render.id).toBe('__auto_leave-table_columns_0_render');
+    expect(button.id).toBe('__auto_leave-table_columns_0_render_children_0');
+  });
+
   it('能按 treeId 回写事件链', () => {
     const schema = createSchema();
     const next = patchSchemaNodeEvents(schema, 'body.children.0', {
@@ -165,7 +258,45 @@ describe('schema-editor/patchSchemaNodeEvents', () => {
 
     const tree = buildEditorTree(schema);
     expect(tree[0]?.children?.map((node) => node.name)).toEqual(['姓名', '状态']);
-    expect(getTreeIdBySchemaNodeId(schema, 'status-tag')).toBe('body.columns.1.render');
+    expect(getTreeIdBySchemaNodeId(schema, 'status-tag')).toBe('body.props.columns.1.render');
+    expect(getSchemaNodeByTreeId(schema, 'body.props.columns.1.render')?.id).toBe('status-tag');
+  });
+
+  it('props.columns render 内的子节点能通过真实 treeId 选中', () => {
+    const schema: PageSchema = {
+      id: 'table-page',
+      name: 'table-page',
+      body: {
+        id: 'table-node',
+        component: 'Table',
+        props: {
+          columns: [
+            {
+              title: '操作',
+              render: {
+                id: 'action-space',
+                component: 'Space',
+                children: [
+                  {
+                    id: 'action-edit',
+                    component: 'Button',
+                    children: '编辑',
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    };
+
+    expect(getTreeIdBySchemaNodeId(schema, 'action-space')).toBe('body.props.columns.0.render');
+    expect(getTreeIdBySchemaNodeId(schema, 'action-edit')).toBe(
+      'body.props.columns.0.render.children.0',
+    );
+    expect(getSchemaNodeByTreeId(schema, 'body.props.columns.0.render.children.0')?.id).toBe(
+      'action-edit',
+    );
   });
 
   it('能回写表格列 render 节点 children', () => {
@@ -223,7 +354,7 @@ describe('schema-editor/patchSchemaNodeEvents', () => {
 
     const tree = buildEditorTree(schema);
     expect(tree[0]?.children?.map((node) => node.name)).toEqual(['姓名', '状态']);
-    expect(getTreeIdBySchemaNodeId(schema, 'status-tag')).toBe('body.columns.1.render');
+    expect(getTreeIdBySchemaNodeId(schema, 'status-tag')).toBe('body.children.1.columns.render');
   });
 
   it('能向根 body 追加节点，且会把单节点 body 提升为数组', () => {

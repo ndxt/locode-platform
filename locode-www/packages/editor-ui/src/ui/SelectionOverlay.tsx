@@ -137,6 +137,9 @@ function computeUnionRelativeRect(elements: Element[], surface: CanvasSurfaceHan
  * 避免选中框覆盖整个画布。
  */
 function resolveOverlayContent(el: Element): Element {
+  if (el.getAttribute('data-shenbi-overlay-cell') === 'descriptions-cell') {
+    return el.closest('.ant-descriptions-item-label, .ant-descriptions-item-content') ?? el;
+  }
   const componentType = el.getAttribute('data-shenbi-component-type');
   if (componentType === 'Modal') {
     return el.querySelector('.ant-modal') ?? el;
@@ -148,8 +151,7 @@ function resolveOverlayContent(el: Element): Element {
 }
 
 function findNodeElement(surface: CanvasSurfaceHandle, nodeId: string): Element | null {
-  const el = surface.findNodeElement(nodeId);
-  return el ? resolveOverlayContent(el) : null;
+  return surface.findNodeElement(nodeId);
 }
 
 function getComponentType(element: Element): string {
