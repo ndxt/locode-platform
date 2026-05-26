@@ -1041,40 +1041,43 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
                 const state = getRecordNodeState(record);
                 const active = isActiveRecord(record);
                 const meta = getRecordMeta(record);
+                const hasNodeActions = Boolean(record && nodeInstId);
                 return (
                   <div
                     key={item.id}
                     role="button"
                     tabIndex={0}
-                    className={`flow-outline__row${isSelected ? ' flow-outline__row--selected' : ''}${item.missingRuntime ? ' flow-outline__row--warning' : ''}`}
+                    className={`flow-outline__row${hasNodeActions ? ' flow-outline__row--with-actions' : ''}${isSelected ? ' flow-outline__row--selected' : ''}${item.missingRuntime ? ' flow-outline__row--warning' : ''}`}
                     title={item.label}
                     aria-pressed={isSelected}
                     onClick={() => handleRowActivate(item.nodeId)}
                     onKeyDown={(event) => handleRowKeyDown(event, item.nodeId)}
                   >
-                    <span className="flow-outline__icon">
-                      <Icon size={14} />
-                    </span>
-                    <span className="flow-outline__content">
-                      <span className="flow-outline__label">{item.label}</span>
-                      <span className="flow-outline__type">
-                        {item.typeLabel}
-                        {meta ? ` · ${meta}` : record ? '' : ' · 未产生实例'}
+                    <span className="flow-outline__row-main">
+                      <span className="flow-outline__icon">
+                        <Icon size={14} />
                       </span>
+                      <span className="flow-outline__content">
+                        <span className="flow-outline__label">{item.label}</span>
+                        <span className="flow-outline__type">
+                          {item.typeLabel}
+                          {meta ? ` · ${meta}` : record ? '' : ' · 未产生实例'}
+                        </span>
+                      </span>
+                      <InstanceStateTag value={state || (record ? undefined : 'ready')} />
+                      {item.missingRuntime ? (
+                        <Tooltip title="运行节点未匹配到当前流程设计">
+                          <CircleAlert className="flow-outline__warning" size={13} />
+                        </Tooltip>
+                      ) : null}
                     </span>
-                    <InstanceStateTag value={state || (record ? undefined : 'ready')} />
-                    {item.missingRuntime ? (
-                      <Tooltip title="运行节点未匹配到当前流程设计">
-                        <CircleAlert className="flow-outline__warning" size={13} />
-                      </Tooltip>
-                    ) : null}
-                    <span
-                      className="flow-outline__actions"
-                      onClick={(event) => event.stopPropagation()}
-                      onKeyDown={(event) => event.stopPropagation()}
-                    >
-                      {record && nodeInstId ? (
-                        active ? (
+                    {record && nodeInstId ? (
+                      <span
+                        className="flow-outline__actions"
+                        onClick={(event) => event.stopPropagation()}
+                        onKeyDown={(event) => event.stopPropagation()}
+                      >
+                        {active ? (
                           <>
                             <Popconfirm
                               title={`确认退回「${item.label}」？`}
@@ -1138,9 +1141,9 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
                               </TooltipButton>
                             </Popconfirm>
                           </>
-                        )
-                      ) : null}
-                    </span>
+                        )}
+                      </span>
+                    ) : null}
                   </div>
                 );
               })}

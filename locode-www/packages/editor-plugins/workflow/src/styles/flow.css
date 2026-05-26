@@ -974,6 +974,20 @@
     border-color 0.15s ease;
 }
 
+.flow-outline__row--with-actions {
+  align-items: stretch;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.flow-outline__row-main {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
 .flow-outline__row:hover,
 .flow-outline__row--selected {
   border-color: color-mix(in srgb, var(--color-primary, #2563eb) 28%, transparent);
@@ -2005,6 +2019,11 @@
   flex: 0 0 auto;
   align-items: center;
   gap: 2px;
+}
+
+.flow-outline__row--with-actions .flow-outline__actions {
+  width: 100%;
+  justify-content: flex-end;
 }
 
 .flow-outline__action {
