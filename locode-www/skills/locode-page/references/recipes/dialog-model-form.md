@@ -68,4 +68,4 @@ Use this when a list page opens a reusable add/edit form page in a Modal.
 - Replace `Model.props.fileId` with the actual child form page id.
 - Pass `dialogPayload` into `Model.props.params`; the child page reads it as `params.id`.
 - In `page.dialogs`, keep `props.open` as `false` or omit runtime state binding; `ShenbiPage` injects the real `open` value.
-- Do not use `state.__modal_*`. The modal action uses runtime key `__dialog_${id}` internally.
+- Do not invent modal visibility state names. The modal action uses runtime key `__dialog_${id}` internally.

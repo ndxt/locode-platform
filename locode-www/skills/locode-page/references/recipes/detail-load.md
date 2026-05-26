@@ -7,7 +7,10 @@ Use this for a reusable read-only detail page embedded by `Model`.
 ```json
 {
   "params": {
-    "id": { "type": "string", "description": "详情记录ID" }
+    "id": ""
+  },
+  "paramsSchema": {
+    "id": { "kind": "string", "description": "详情记录ID" }
   },
   "state": {
     "loading": { "type": "boolean", "default": false },
@@ -74,6 +77,7 @@ Use this for a reusable read-only detail page embedded by `Model`.
 
 ## Rules
 
+- `params` stores runtime defaults. Put parameter types and descriptions in `paramsSchema`.
 - Replace `4d8c2e5f` with the actual detail API id.
 - Use `Descriptions.props.dataSource` once and `Descriptions.Item.props.name` for fields.
 - Prefer watcher with `immediate: true` when the same detail page can receive different `params.id` values.

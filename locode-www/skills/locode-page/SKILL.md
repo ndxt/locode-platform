@@ -65,6 +65,8 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 - `references/page-patterns.md`: list/form/detail page patterns and dialog composition.
 - `references/recipes/index.md`: small page recipe index for list shells, query/search/table/dialog/delete/batch/form/detail fragments.
 - `references/recipes/<recipe>.md`: focused PageSchema fragments to assemble into one complete page JSON.
+- `references/recipes/runtime-context.md`: runtime variables available in events, Table renderers, dialogs, methods, Gateway callbacks, and watchers.
+- `references/recipes/context-schema.md`: minimum typing guidance for params, state, method params, and method returns.
 - `references/components/index.md`: lightweight page component index generated from `packages/schema/contracts/page`.
 - `references/components/<category>/<component>.md`: detailed contract for one selected component.
 - `references/checklist.md`: page review checklist.

@@ -41,7 +41,7 @@ Dialog composition:
 - Each dialog renders `component: "Model"`.
 - `Model.props.fileId` references the form/detail page's actual `fileId`, which must equal its page document `id` for newly generated files.
 - `Model.props.params` passes the dialog payload, usually an id.
-- In `page.dialogs`, prefer static `props.open: false` or omit explicit runtime state expressions. `ShenbiPage` injects the real open state. Do not write `state.__modal_*`.
+- In `page.dialogs`, prefer static `props.open: false` or omit explicit runtime state expressions. `ShenbiPage` injects the real open state. Do not invent modal visibility state names.
 
 ## Form Page
 

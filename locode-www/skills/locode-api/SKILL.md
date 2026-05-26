@@ -68,6 +68,7 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 - `references/recipes/index.md`: lightweight page-to-API wiring and CRUD set recipe index.
 - `references/recipes/page-callgateway-map.md`: maps page methods to query/detail/save/delete API ids.
 - `references/recipes/crud-api-set.md`: consistent CRUD API set for list/form/detail pages.
+- `references/recipes/response-shapes.md`: expected API response shapes consumed by generated pages.
 - `references/nodes/index.md`: lightweight Gateway node index generated from `packages/schema/contracts/gateway`.
 - `references/nodes/<category>/<kind>.md`: detailed contract for one selected Gateway node kind.
 - `references/checklist.md`: API review checklist.

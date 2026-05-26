@@ -34,6 +34,6 @@ the actual list-query API id.
 ## Rules
 
 - Keep `loading` cleanup in `onFinally`.
-- Query APIs should return `{ objList, pageDesc }`.
+- Query APIs should return `{ objList, pageDesc }`; see `locode-api/references/recipes/response-shapes.md`.
 - Pass filters and pagination through `params`, not direct fetch actions.
 - For custom API response shapes, adapt only the two `onSuccess` assignments.

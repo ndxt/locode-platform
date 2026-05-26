@@ -7,7 +7,10 @@ Use this for a reusable add/edit form page embedded by `Model`.
 ```json
 {
   "params": {
-    "id": { "type": "string", "description": "编辑时传入的记录ID" }
+    "id": ""
+  },
+  "paramsSchema": {
+    "id": { "kind": "string", "description": "编辑时传入的记录ID" }
   },
   "state": {
     "loading": { "type": "boolean", "default": false },
@@ -83,6 +86,7 @@ Use this for a reusable add/edit form page embedded by `Model`.
 
 ## Rules
 
+- `params` stores runtime defaults. Put parameter types and descriptions in `paramsSchema`.
 - Replace `4d8c2e5f` and `e7a30b91` with actual detail and save API ids.
 - Use exact component name `Form.Item`.
 - Bind `Form.props.initialValues` to `{{ state.formValues }}`.

@@ -21,6 +21,11 @@ the page being generated, then assemble one complete PageSchema JSON file.
 - `form-submit.md`: reusable form page with `params.id`, detail loading, and submit.
 - `detail-load.md`: reusable detail page with `params.id` watcher or lifecycle loading.
 
+## Context and schema helpers
+
+- `runtime-context.md`: runtime variables available in events, Table renders, dialogs, methods, Gateway callbacks, and watchers.
+- `context-schema.md`: minimum `paramsSchema`, `state.*.schema`, method `paramSchema`, and `returnSchema` guidance.
+
 ## Selection guide
 
 - Basic list: read `list-shell.md`, `list-query-method.md`, and `table-pagination.md`.
@@ -30,6 +35,8 @@ the page being generated, then assemble one complete PageSchema JSON file.
 - Detail through a child page: add `drawer-model-detail.md` and `detail-load.md`.
 - Delete: add `delete-confirm.md`.
 - Batch operations: add `batch-selection.md` and the relevant request recipe.
+- Expressions or callbacks: add `runtime-context.md`.
+- Typed params/state/methods: add `context-schema.md`.
 
 The complete examples in `references/examples/` are end-to-end anchors. Use them as
 final comparison material, not as the default first reference.
