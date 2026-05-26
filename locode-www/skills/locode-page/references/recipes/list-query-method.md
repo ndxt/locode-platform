@@ -1,0 +1,39 @@
+# List Query Method Recipe
+
+Use this for the list page `methods.query`. Replace the sample `gatewayFileId` with
+the actual list-query API id.
+
+## Method
+
+```json
+{
+  "params": ["filters", "pagination"],
+  "body": [
+    { "type": "setState", "key": "loading", "value": true },
+    {
+      "type": "callGateway",
+      "gatewayFileId": "9f1b6a72",
+      "params": "{{ Object.assign({}, params.pagination || state.pagination, params.filters || state.filterValues) }}",
+      "onSuccess": [
+        { "type": "setState", "key": "tableData", "value": "{{ response.objList || [] }}" },
+        {
+          "type": "setState",
+          "key": "pagination",
+          "value": "{{ response.pageDesc || params.pagination || state.pagination }}"
+        }
+      ],
+      "onError": [
+        { "type": "message", "level": "error", "content": "{{ '查询失败: ' + error.message }}" }
+      ],
+      "onFinally": [{ "type": "setState", "key": "loading", "value": false }]
+    }
+  ]
+}
+```
+
+## Rules
+
+- Keep `loading` cleanup in `onFinally`.
+- Query APIs should return `{ objList, pageDesc }`.
+- Pass filters and pagination through `params`, not direct fetch actions.
+- For custom API response shapes, adapt only the two `onSuccess` assignments.

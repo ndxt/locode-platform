@@ -19,6 +19,21 @@ Required behavior:
 - Delete row button confirms, then calls the delete API.
 - Table components should set `props.bordered: true` by default.
 
+Generation order:
+
+1. Define state and root layout from `recipes/list-shell.md`.
+2. Add `query` from `recipes/list-query-method.md`.
+3. Add search methods and form from `recipes/list-search-form.md` when filters exist.
+4. Add Table pagination events from `recipes/table-pagination.md`.
+5. Add business columns, then add row operations from `recipes/table-row-actions.md`.
+6. Add `dialogs` with `Model` from `recipes/dialog-model-form.md` and/or `recipes/drawer-model-detail.md`.
+7. Add delete and batch behavior from `recipes/delete-confirm.md` and `recipes/batch-selection.md` when needed.
+8. Add `lifecycle.onMount` last so startup calls the final `query` method.
+
+Recipe fragments are reference material only. The generated artifact must still be one
+complete PageSchema JSON document with one top-level `id`, `name`, `state`, `methods`,
+`body`, and optional `dialogs`.
+
 Dialog composition:
 
 - `dialogs` contains a `Modal` for form page composition.
@@ -26,6 +41,7 @@ Dialog composition:
 - Each dialog renders `component: "Model"`.
 - `Model.props.fileId` references the form/detail page's actual `fileId`, which must equal its page document `id` for newly generated files.
 - `Model.props.params` passes the dialog payload, usually an id.
+- In `page.dialogs`, prefer static `props.open: false` or omit explicit runtime state expressions. `ShenbiPage` injects the real open state. Do not write `state.__modal_*`.
 
 ## Form Page
 

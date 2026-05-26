@@ -1,0 +1,113 @@
+# List Search Form Recipe
+
+Use this when a list page has filters. Add the methods to `methods` and place the
+Form before the table region in the root layout.
+
+## Methods
+
+```json
+{
+  "handleSearch": {
+    "params": ["values"],
+    "body": [
+      { "type": "setState", "key": "filterValues", "value": "{{ params.values || {} }}" },
+      {
+        "type": "setState",
+        "key": "pagination",
+        "value": "{{ Object.assign({}, state.pagination, { current: 1 }) }}"
+      },
+      {
+        "type": "callMethod",
+        "name": "query",
+        "params": {
+          "filters": "{{ params.values || {} }}",
+          "pagination": "{{ Object.assign({}, state.pagination, { current: 1 }) }}"
+        }
+      }
+    ]
+  },
+  "handleReset": {
+    "params": [],
+    "body": [
+      { "type": "setState", "key": "filterValues", "value": {} },
+      {
+        "type": "setState",
+        "key": "pagination",
+        "value": "{{ Object.assign({}, state.pagination, { current: 1 }) }}"
+      },
+      {
+        "type": "callMethod",
+        "name": "query",
+        "params": {
+          "filters": {},
+          "pagination": "{{ Object.assign({}, state.pagination, { current: 1 }) }}"
+        }
+      }
+    ]
+  }
+}
+```
+
+## Form skeleton
+
+```json
+{
+  "id": "search-form",
+  "component": "Form",
+  "props": {
+    "layout": "inline",
+    "initialValues": "{{ state.filterValues }}",
+    "style": { "flex": "none" }
+  },
+  "events": {
+    "onFinish": [
+      { "type": "callMethod", "name": "handleSearch", "params": { "values": "{{ event }}" } }
+    ]
+  },
+  "children": [
+    {
+      "id": "filter-keyword",
+      "component": "Form.Item",
+      "props": { "label": "关键词", "name": "keyword" },
+      "children": [
+        {
+          "id": "filter-keyword-input",
+          "component": "Input",
+          "props": { "placeholder": "请输入关键词", "allowClear": true }
+        }
+      ]
+    },
+    {
+      "id": "filter-actions",
+      "component": "Form.Item",
+      "children": [
+        {
+          "id": "filter-actions-space",
+          "component": "Space",
+          "children": [
+            {
+              "id": "btn-search",
+              "component": "Button",
+              "props": { "type": "primary", "htmlType": "submit" },
+              "children": "查询"
+            },
+            {
+              "id": "btn-reset",
+              "component": "Button",
+              "props": { "htmlType": "reset" },
+              "events": { "onClick": [{ "type": "callMethod", "name": "handleReset" }] },
+              "children": "清空"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+## Rules
+
+- Add one `Form.Item` per filter and bind its `props.name`.
+- Search must reset `pagination.current` to `1`.
+- Reset must clear `filterValues` and call `query`.

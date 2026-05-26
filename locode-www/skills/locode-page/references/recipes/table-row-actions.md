@@ -1,0 +1,102 @@
+# Table Row Actions Recipe
+
+Use this for a standard operation column. The action column must live in
+`Table.props.columns[].render`, not in a separate page area. Runtime injects
+`text`, `record`, `item`, and `index` into the render node context.
+
+## Operation column
+
+```json
+{
+  "title": "操作",
+  "key": "actions",
+  "fixed": "right",
+  "width": 180,
+  "render": {
+    "id": "table-row-actions",
+    "component": "Space",
+    "children": [
+      {
+        "id": "btn-view-row",
+        "component": "Button",
+        "props": { "type": "link", "size": "small" },
+        "events": {
+          "onClick": [
+            {
+              "type": "callMethod",
+              "name": "handleViewDetail",
+              "params": { "record": "{{ record }}" }
+            }
+          ]
+        },
+        "children": "详情"
+      },
+      {
+        "id": "btn-edit-row",
+        "component": "Button",
+        "props": { "type": "link", "size": "small" },
+        "events": {
+          "onClick": [
+            {
+              "type": "callMethod",
+              "name": "handleEditRow",
+              "params": { "record": "{{ record }}" }
+            }
+          ]
+        },
+        "children": "编辑"
+      },
+      {
+        "id": "btn-delete-row",
+        "component": "Button",
+        "props": { "type": "link", "size": "small", "danger": true },
+        "events": {
+          "onClick": [
+            {
+              "type": "callMethod",
+              "name": "handleDeleteRow",
+              "params": { "record": "{{ record }}" }
+            }
+          ]
+        },
+        "children": "删除"
+      }
+    ]
+  }
+}
+```
+
+## Matching methods
+
+```json
+{
+  "handleEditRow": {
+    "params": ["record"],
+    "body": [
+      {
+        "type": "modal",
+        "id": "record-form",
+        "open": true,
+        "payload": "{{ { id: params.record.id, record: params.record } }}"
+      }
+    ]
+  },
+  "handleViewDetail": {
+    "params": ["record"],
+    "body": [
+      {
+        "type": "drawer",
+        "id": "record-detail",
+        "open": true,
+        "payload": "{{ { id: params.record.id, record: params.record } }}"
+      }
+    ]
+  }
+}
+```
+
+## Rules
+
+- Always pass the full row as `{ "record": "{{ record }}" }` to page methods.
+- Keep row buttons thin; do not embed `callGateway` directly in every button.
+- Use `delete-confirm.md` for `handleDeleteRow`.
