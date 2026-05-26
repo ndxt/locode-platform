@@ -75,8 +75,8 @@ function ToggleSwitch({
     >
       <span
         className={cx(
-          'absolute top-1/2 h-[22px] w-[22px] -translate-y-1/2 rounded-full bg-white shadow-sm transition-transform',
-          checked ? 'translate-x-[26px]' : 'translate-x-[3px]',
+          'absolute left-[3px] top-1/2 h-[22px] w-[22px] -translate-y-1/2 rounded-full bg-white shadow-sm transition-transform',
+          checked ? 'translate-x-[26px]' : 'translate-x-0',
         )}
       />
     </button>
