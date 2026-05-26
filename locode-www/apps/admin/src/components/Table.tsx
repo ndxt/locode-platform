@@ -37,9 +37,10 @@ function withEllipsis(column: Record<string, unknown>): Record<string, unknown> 
 }
 
 function normalizeColumn(column: Record<string, unknown>): Record<string, unknown> {
-  const nextColumn = withEllipsis(column);
-  if (String(nextColumn.dataIndex ?? '') !== 'operation') return nextColumn;
-  return { ...nextColumn, align: 'left' };
+  if (String(column.dataIndex ?? '') === 'operation') {
+    return { ...column, ellipsis: false, align: 'left' };
+  }
+  return withEllipsis(column);
 }
 
 function readRows(response: unknown): { list: TableRow[]; total: number } {
