@@ -139,12 +139,12 @@ public class DictionaryController extends BaseController {
     @RecordOperationLog(content = "修改字典类别：{catalogCode}", module = "dictionary", method = "update", topUnit = "dataCatalog.topUnit")
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER, topUnit = "dataCatalog.topUnit")
-    public ResponseData updateCatalog(
+    public void updateCatalog(
             @Parameter(description = "数据字典的类别代码", required = true) @ParamName("catalogCode") @PathVariable String catalogCode,
             @RequestBody DataCatalog dataCatalog, HttpServletRequest request) {
         DataCatalog dbDataCatalog = dictionaryManager.getDataCatalog(catalogCode);
         if (null == dbDataCatalog) {
-            return ResponseData.makeErrorMessage(604,
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     getI18nMessage("error.604.object_not_found", request,
                             "DataCatalog", catalogCode));
         }
@@ -152,7 +152,6 @@ public class DictionaryController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         dbDataCatalog.setLastUpdator(currentUser.getUserCode());
         dictionaryManager.updateDataCatalog(dbDataCatalog);
-        return ResponseData.successResponse;
     }
 
     @Operation(summary = "删除字典类别", description = "删除指定字典类别及其所有数据项，catalogStyle 为 S 或 F 的系统字典不允许删除")
