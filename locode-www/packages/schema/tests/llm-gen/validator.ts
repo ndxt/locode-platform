@@ -125,6 +125,20 @@ export class SchemaValidator {
       this.validateSchemaNode(schema.body, 'body');
     }
 
+    if (schema.dialogs !== undefined) {
+      if (!Array.isArray(schema.dialogs)) {
+        this.addError(
+          'PageSchema.dialogs 必须是数组，不能使用对象字典',
+          'DIALOGS_NOT_ARRAY',
+          'dialogs',
+        );
+      } else {
+        schema.dialogs.forEach((node, index) => {
+          this.validateSchemaNode(node, `dialogs[${index}]`);
+        });
+      }
+    }
+
     // 验证 state 字段
     if (schema.state) {
       this.validateState(schema.state);

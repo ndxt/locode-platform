@@ -31,6 +31,15 @@ function isSchemaNode(value: unknown): value is SchemaNode {
   return isObject(value) && typeof value.component === 'string';
 }
 
+function isSchemaNodeRecord(value: unknown): value is Record<string, SchemaNode> {
+  return (
+    isPlainObject(value) &&
+    !isSchemaNode(value) &&
+    Object.values(value).length > 0 &&
+    Object.values(value).every(isSchemaNode)
+  );
+}
+
 function sanitizeAutoIdSegment(value: string): string {
   return value
     .trim()
@@ -672,6 +681,7 @@ function compileNode(
   resolver: ComponentResolver,
   nodePath = 'root',
 ): CompiledNode {
+  const componentType = typeof node.component === 'string' ? node.component : '';
   const nodeId =
     typeof node.id === 'string' && node.id.trim() ? node.id : createAutoNodeId(nodePath);
   const childPathBase = typeof node.id === 'string' && node.id.trim() ? node.id : nodePath;
@@ -739,8 +749,8 @@ function compileNode(
   ]);
 
   const compiledNode: CompiledNode = {
-    Component: resolver.resolve(node.component),
-    componentType: node.component,
+    Component: resolver.resolve(componentType),
+    componentType,
     staticProps,
     dynamicProps,
     allDeps: deps,
@@ -795,11 +805,18 @@ function compileNode(
 }
 
 export function compileSchema(
-  node: SchemaNode | SchemaNode[],
+  node: SchemaNode | SchemaNode[] | Record<string, SchemaNode>,
   resolver: ComponentResolver,
 ): CompiledNode | CompiledNode[] {
   if (Array.isArray(node)) {
     return node.map((item, index) => compileNode(item, resolver, `root_${index}`));
+  }
+  if (isSchemaNodeRecord(node)) {
+    return Object.entries(node).map(([key, item]) => {
+      const nodeWithFallbackId =
+        typeof item.id === 'string' && item.id.trim() ? item : { ...item, id: key };
+      return compileNode(nodeWithFallbackId, resolver, `root_${key}`);
+    });
   }
   return compileNode(node, resolver);
 }

@@ -656,6 +656,36 @@ describe('compiler/schema', () => {
     expect(compiled[1]?.componentType).toBe('Text');
   });
 
+  it('兼容旧版对象字典形式的节点集合并使用 key 作为兜底 id', () => {
+    const resolver = createResolver({ Modal: 'modal' });
+    const schema: Record<string, SchemaNode> = {
+      'result-modal': { component: 'Modal', props: { title: '结果' } },
+    };
+
+    const compiled = compileSchema(schema, resolver);
+    expect(Array.isArray(compiled)).toBe(true);
+    if (!Array.isArray(compiled)) {
+      throw new Error('预期编译结果为节点数组');
+    }
+    expect(compiled[0]?.id).toBe('result-modal');
+    expect(compiled[0]?.componentType).toBe('Modal');
+  });
+
+  it('缺失 component 的异常节点不会让 resolver 崩溃', () => {
+    const resolver = createResolver({ Button: 'button' });
+    expect(resolver.resolve(undefined as unknown as string)).toBeNull();
+
+    const compiled = compileSchema(
+      { props: { title: '异常节点' } } as unknown as SchemaNode,
+      resolver,
+    );
+    if (Array.isArray(compiled)) {
+      throw new Error('预期编译结果为单节点');
+    }
+    expect(compiled.Component).toBeNull();
+    expect(compiled.componentType).toBe('');
+  });
+
   it('JSFunction 对象作为 children 时编译为 childrenFn 而非 staticChildren', () => {
     const resolver = createResolver({ Text: 'span' });
     const schema: SchemaNode = {

@@ -39,6 +39,7 @@ Dialog composition:
 
 - `dialogs` contains a `Modal` for form page composition.
 - `dialogs` contains a `Drawer` or read-only `Modal` for detail page composition.
+- `dialogs` is always an array. Do not generate `{ "dialog-id": { "component": "Modal" } }`.
 - Each dialog renders `component: "Model"`.
 - `Model.props.fileId` references the form/detail page's actual `fileId`, which must equal its page document `id` for newly generated files.
 - `Model.props.params` passes the dialog payload, usually an id.

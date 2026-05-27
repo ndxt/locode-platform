@@ -21,6 +21,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - `methods.*.body` must be an array.
 - `watchers`, when present, must be an array; each enabled watcher needs a valid watch path (`watch` or `sourcePath`) and either `methodName` or a non-empty `handler` array.
 - `dialogs`, when present, must be an array.
+- `dialogs` must not be an object dictionary keyed by dialog id; each dialog id belongs in the dialog SchemaNode's `id` field.
 - Every component node must include `id`, including nested nodes in `Table.columns[].render` and `Table.columns[].editRender`.
 - Component `id` values must be unique within the whole page document, including dialogs, slots, prop-node content, and table column renderers.
 - `callGateway` actions must include a string `gatewayFileId`.

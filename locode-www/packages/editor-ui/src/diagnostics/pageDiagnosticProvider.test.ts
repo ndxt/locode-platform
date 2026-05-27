@@ -729,6 +729,25 @@ describe('collectPageSchemaDiagnostics', () => {
     expect(warnings.some((item) => item.chain.reference === 'methods.usedMethod')).toBe(false);
   });
 
+  it('会诊断对象字典形式的 dialogs，避免运行时按缺失 component 的节点编译', async () => {
+    const diagnostics = await collectPageSchemaDiagnostics(
+      createContext({
+        id: 'page-demo',
+        name: 'Demo Page',
+        body: { id: 'root', component: 'Container' },
+        dialogs: {
+          'result-modal': {
+            id: 'result-modal',
+            component: 'Modal',
+            props: { title: '结果' },
+          },
+        },
+      }),
+    );
+
+    expect(diagnostics.some((item) => item.code === 'PAGE_DIALOGS_NOT_ARRAY')).toBe(true);
+  });
+
   it('非 page 文件不产出诊断', async () => {
     const diagnostics = await collectPageSchemaDiagnostics({
       file: {

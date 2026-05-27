@@ -386,6 +386,17 @@ describe('LLM Generation Tests', () => {
 
       expect(diagnostics.some((item) => item.code === 'FORM_ITEM_MISSING_NAME')).toBe(false);
     });
+
+    it('should require dialogs to be an array', () => {
+      const diagnostics = validateSchema({
+        body: { component: 'Container' },
+        dialogs: {
+          'result-modal': { component: 'Modal', props: { title: '结果' } },
+        },
+      });
+
+      expect(diagnostics.some((item) => item.code === 'DIALOGS_NOT_ARRAY')).toBe(true);
+    });
   });
 });
 

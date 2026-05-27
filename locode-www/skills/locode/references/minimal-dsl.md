@@ -68,6 +68,7 @@ For menus, do not repeat the shape per business folder. Maintain one root `èœå
 - Query and submit forms collect values through named `Form.Item` fields. Search Forms pass `Form.events.onFinish` `event` values into `handleSearch`; submit Forms pass them into `handleSubmit`.
 - Detail page owns read-only loading and display.
 - Form/detail module pages should be opened by a list page through `Modal` or `Drawer` with a nested `Model`.
+- Page `dialogs` must be an array of `Modal` / `Drawer` SchemaNodes, not an object keyed by dialog id.
 
 ## Read More Only When Needed
 

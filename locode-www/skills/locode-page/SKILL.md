@@ -42,6 +42,7 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 - Generate JSON page definitions only; do not generate React, Vue, backend, runtime, README, or extra documentation unless explicitly requested.
 - Write each page file inside the owning business capability folder alongside the APIs, metadata, and flow files it uses. Do not write generated pages under a root `pages/` folder unless the user explicitly requested a technical-layer layout. Visible navigation belongs in the single root `菜单.menu.json`.
 - Use `id`, `name`, `state`, `params`, `methods`, `watchers`, `lifecycle`, `body`, and `dialogs` according to the page role.
+- When `dialogs` is present, write it as an array of `Modal` / `Drawer` SchemaNodes; never write an object dictionary keyed by dialog id.
 - When `watchers` is present, write it as an array. Do not use a single object shortcut; each enabled watcher must have a valid `watch`/`sourcePath` and `methodName` or a non-empty `handler` action array.
 - Component nodes must use `component` for the component name. Never write `_component`; it is not a valid PageSchema node field.
 - Page document ids and static `Model.props.fileId` / `callGateway.gatewayFileId` references must be 8-character lowercase hex short UUIDs.

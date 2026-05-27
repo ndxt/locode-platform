@@ -15,7 +15,7 @@ A page document is a JSON object. Common fields:
 - `watchers`: reactive handlers, often used by detail pages to reload on `params.id`. When present, it must be an array. Each watcher needs `watch` as a non-empty string/string array or `sourcePath`, plus `methodName` or a non-empty `handler` action array.
 - `lifecycle`: page lifecycle actions such as `onMount`.
 - `body`: root component or component array.
-- `dialogs`: Modal/Drawer definitions for nested page composition.
+- `dialogs`: Modal/Drawer definitions for nested page composition. When present, this must be an array of SchemaNodes such as `[{ "id": "form-dialog", "component": "Modal", ... }]`, not an object dictionary.
 
 Component nodes use `component` for the registered component name. Do not use `_component`.
 Every component node must include a stable page-local `id`, and every component `id` must be
