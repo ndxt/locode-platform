@@ -41,6 +41,7 @@ Source: `packages/schema/contracts/page`
 - `pagination.showTotal` is a function-valued AntD option. Never set it to `true` or `false`; doing so causes `TypeError: showTotal is not a function` at runtime.
 - If total text is not required, omit `pagination.showTotal`.
 - If total text is required, define `pagination.showTotal` as a `JSFunction` object.
+- Table callback ActionChains must be stored in the component `events` map. Write pagination/sort changes as `events.onChange`, not `props.onChange`.
 - `rowSelection` is a props object for selection state/options only. Keep `selectedRowKeys`, `type`, and similar data options there.
 - Do not put an ActionChain at `props.rowSelection.onChange`. The row selection callback must be written as `events["rowSelection.onChange"]`.
 - Component nodes inside `columns[].render` and `columns[].editRender` must include stable `id` values so they can be selected in the editor canvas.

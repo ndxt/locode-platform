@@ -13,6 +13,8 @@ Use this when a list page supports batch actions.
 
 ## Table props and event
 
+Place the first object under `Table.props`, and place the second object under `Table.events`.
+
 ```json
 {
   "rowSelection": {
@@ -48,5 +50,6 @@ Use this when a list page supports batch actions.
 ## Rules
 
 - Table dotted events such as `rowSelection.onChange` are valid PageSchema event keys.
+- Do not put `rowSelection.onChange` inside `Table.props.rowSelection`; if it stays in props, `selectedRowKeys` state will not update and batch buttons bound to that state remain disabled.
 - The event receives `selectedRowKeys`, `selectedRows`, and `info`; read the first two from `event[0]` and `event[1]`.
 - Pair this recipe with `delete-confirm.md` or another batch request method.
