@@ -49,6 +49,7 @@ For ordinary generation:
 - When pages or APIs use DB metadata columns, use the column `propertyName` as the runtime field key. Keep physical `name` / `columnName` values only for `.db.json` metadata, table creation, and SQL-specific contexts.
 - Static cross-file references must use the target file's actual id, not a file name, path, temporary alias, or post-create substitute.
 - Standard backend list, form, and detail pages must follow the page template generator shape unless the user requests a custom page layout.
+- New standard backend pages must include top-level `viewport`: list/table pages use `{ "mode": "fixed", "width": 1200, "height": 800 }`; form/detail pages use `{ "mode": "content", "widthMode": "fill" }` so the editor shows `100% × auto`.
 - Standard backend list pages must occupy the available page height by default: full-height root shell, fixed search panel, flex-column table panel, flexing table region, and `Table.props.scroll.y` for internal table-body scrolling.
 - Standard backend list pages must wire search values end to end: `Form.events.onFinish` passes `event` values into `handleSearch`, `handleSearch` stores `state.filterValues`, `query` merges `params.filters || state.filterValues`, and reset calls `resetForm` before clearing filters.
 - Search filter controls must be collected through named `Form.Item` nodes; do not use child Input/Select `props.value` plus `events.onChange` as the primary query-value path.

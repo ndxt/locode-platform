@@ -872,6 +872,14 @@ body {
   color: var(--color-text-muted);
 }
 
+.device-preview-bar__dim-editable {
+  cursor: text;
+}
+
+.device-preview-bar__dim-editable:hover {
+  color: var(--color-text-primary);
+}
+
 .device-preview-bar__dim-input {
   width: 40px;
   padding: 2px 4px;

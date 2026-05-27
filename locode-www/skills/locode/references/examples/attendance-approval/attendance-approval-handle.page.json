@@ -1,6 +1,10 @@
 {
   "id": "6e3d9a21",
   "name": "考勤审批处理",
+  "viewport": {
+    "mode": "content",
+    "widthMode": "fill"
+  },
   "params": {
     "taskId": { "type": "string", "description": "待办任务ID" },
     "businessId": { "type": "string", "description": "考勤审批业务ID" }

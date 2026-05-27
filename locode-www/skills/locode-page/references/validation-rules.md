@@ -15,6 +15,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Page must be an object.
 - Page must not use `type: "api-gateway"`.
 - Page must include string `id` and `name`.
+- New standard list/table pages should include top-level `viewport` fixed at `1200 × 800`; new form/detail pages should include content viewport with `widthMode: "fill"` so editor height is `auto`. Legacy pages may omit `viewport` and rely on runtime defaults.
 - Page `id` must be unique in the checked output root, and static `Model.props.fileId` / `callGateway.gatewayFileId` references must be 8-character lowercase hex ids.
 - In a real workspace, the page top-level `id` should match that file's actual `fileId`; report mismatches instead of silently rewriting them.
 - Page must include `body`.

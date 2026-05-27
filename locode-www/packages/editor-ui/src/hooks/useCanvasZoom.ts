@@ -26,6 +26,10 @@ export interface UseCanvasZoomOptions {
   canvasSurface: CanvasSurfaceHandle | null;
   /** Current stage width in design pixels */
   stageWidth: number;
+  /** Current stage height or content-mode minimum height in design pixels */
+  stageHeight?: number | undefined;
+  /** Fixed stages ignore measured overflow; content stages grow with measured content. */
+  stageHeightMode?: 'fixed' | 'content' | undefined;
   /** ID of the currently selected node (for focus‐selection) */
   selectedNodeSchemaId?: string | undefined;
   /** Base workspace dimension (typically 20000) */
@@ -74,16 +78,19 @@ export function useCanvasZoom({
   stageRef,
   canvasSurface,
   stageWidth,
+  stageHeight = STAGE_MIN_HEIGHT,
+  stageHeightMode = 'fixed',
   selectedNodeSchemaId,
   workspaceBaseSize = 20000,
   workspaceStageTop = 5000,
 }: UseCanvasZoomOptions): UseCanvasZoomReturn {
+  const normalizedStageHeight = Math.max(1, Math.round(stageHeight));
   const [canvasScale, setCanvasScale] = React.useState(1);
   const canvasScaleRef = React.useRef(1);
   canvasScaleRef.current = canvasScale;
 
-  const [stageContentHeight, setStageContentHeight] = React.useState(STAGE_MIN_HEIGHT);
-  const stageContentHeightRef = React.useRef(STAGE_MIN_HEIGHT);
+  const [stageContentHeight, setStageContentHeight] = React.useState(normalizedStageHeight);
+  const stageContentHeightRef = React.useRef(normalizedStageHeight);
 
   const [canvasViewportState, setCanvasViewportState] = React.useState<CanvasViewportState>({
     scale: 1,
@@ -101,11 +108,28 @@ export function useCanvasZoom({
   const canvasWorkspaceWidth = workspaceBaseSize;
   const canvasStageLeft = Math.round((workspaceBaseSize - stageWidth * canvasScale) / 2);
 
+  const getEffectiveStageHeight = React.useCallback(() => {
+    if (stageHeightMode === 'fixed') {
+      return normalizedStageHeight;
+    }
+    return Math.max(stageContentHeightRef.current, normalizedStageHeight);
+  }, [normalizedStageHeight, stageHeightMode]);
+
   const canvasWorkspaceHeight = React.useMemo(() => {
-    const stageVisualBottom =
-      workspaceStageTop + Math.max(stageContentHeight, STAGE_MIN_HEIGHT) * canvasScale;
+    const effectiveStageHeight =
+      stageHeightMode === 'fixed'
+        ? normalizedStageHeight
+        : Math.max(stageContentHeight, normalizedStageHeight);
+    const stageVisualBottom = workspaceStageTop + effectiveStageHeight * canvasScale;
     return Math.max(workspaceBaseSize, stageVisualBottom + 5000);
-  }, [canvasScale, stageContentHeight, workspaceBaseSize, workspaceStageTop]);
+  }, [
+    canvasScale,
+    normalizedStageHeight,
+    stageContentHeight,
+    stageHeightMode,
+    workspaceBaseSize,
+    workspaceStageTop,
+  ]);
 
   const syncCanvasViewportState = React.useCallback(() => {
     const element = canvasScrollRef.current;
@@ -137,8 +161,7 @@ export function useCanvasZoom({
         return;
       }
       const scaledWidth = stageWidth * nextScale;
-      const stageHeight = Math.max(stageContentHeightRef.current, STAGE_MIN_HEIGHT);
-      const scaledHeight = stageHeight * nextScale;
+      const scaledHeight = getEffectiveStageHeight() * nextScale;
       const wsStageLeft = Math.round((workspaceBaseSize - scaledWidth) / 2);
       const nextScrollLeft = Math.max(0, wsStageLeft + scaledWidth / 2 - element.clientWidth / 2);
       const nextScrollTop = Math.max(
@@ -155,7 +178,7 @@ export function useCanvasZoom({
         viewportHeight: element.clientHeight,
       });
     },
-    [canvasScrollRef, stageWidth, workspaceBaseSize, workspaceStageTop],
+    [canvasScrollRef, getEffectiveStageHeight, stageWidth, workspaceBaseSize, workspaceStageTop],
   );
 
   const updateCanvasScale = React.useCallback(
@@ -232,8 +255,9 @@ export function useCanvasZoom({
     }
     const availableWidth = Math.max(element.clientWidth - 160, 320);
     const availableHeight = Math.max(element.clientHeight - 160, 240);
+    const effectiveStageHeight = getEffectiveStageHeight();
     const nextScale = clamp(
-      Math.min(availableWidth / stageWidth, availableHeight / STAGE_MIN_HEIGHT),
+      Math.min(availableWidth / stageWidth, availableHeight / effectiveStageHeight),
       MIN_CANVAS_SCALE,
       MAX_CANVAS_FIT_SCALE,
     );
@@ -241,7 +265,7 @@ export function useCanvasZoom({
     requestAnimationFrame(() => {
       centerCanvasOnStage(nextScale);
     });
-  }, [canvasScrollRef, centerCanvasOnStage, stageWidth]);
+  }, [canvasScrollRef, centerCanvasOnStage, getEffectiveStageHeight, stageWidth]);
 
   const centerCanvasStage = React.useCallback(() => {
     centerCanvasOnStage(canvasScale);
@@ -357,6 +381,15 @@ export function useCanvasZoom({
     };
   }, [canvasScrollRef, syncCanvasViewportState]);
 
+  // Reset the base height when the schema viewport switches mode or dimensions.
+  React.useEffect(() => {
+    const nextHeight = normalizedStageHeight;
+    if (nextHeight !== stageContentHeightRef.current) {
+      stageContentHeightRef.current = nextHeight;
+      setStageContentHeight(nextHeight);
+    }
+  }, [normalizedStageHeight, stageHeightMode]);
+
   // Track actual stage content height for dynamic workspace sizing
   React.useEffect(() => {
     const stage = stageRef.current;
@@ -364,7 +397,10 @@ export function useCanvasZoom({
       return;
     }
     const sync = () => {
-      const measured = stage.scrollHeight;
+      const measured =
+        stageHeightMode === 'fixed'
+          ? normalizedStageHeight
+          : Math.max(stage.scrollHeight, normalizedStageHeight);
       if (measured !== stageContentHeightRef.current) {
         stageContentHeightRef.current = measured;
         setStageContentHeight(measured);
@@ -378,10 +414,13 @@ export function useCanvasZoom({
           })
         : null;
     observer?.observe(stage);
+    if (canvasSurface?.rootElement && canvasSurface.rootElement !== stage) {
+      observer?.observe(canvasSurface.rootElement);
+    }
     return () => {
       observer?.disconnect();
     };
-  }, [canvasSurface, stageRef]);
+  }, [canvasSurface, normalizedStageHeight, stageHeightMode, stageRef]);
 
   // Wheel zoom on main canvas viewport
   React.useEffect(() => {

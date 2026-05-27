@@ -1,6 +1,10 @@
 {
   "id": "2b3c4d5e",
   "name": "请假申请表单",
+  "viewport": {
+    "mode": "content",
+    "widthMode": "fill"
+  },
   "params": {
     "id": ""
   },

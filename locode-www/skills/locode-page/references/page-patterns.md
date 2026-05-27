@@ -8,6 +8,7 @@ Use a list page as the business entry.
 
 Required behavior:
 
+- Set top-level `viewport` to `{ "mode": "fixed", "width": 1200, "height": 800 }` so the table shell has a fixed simulation area and internal table scrolling.
 - Maintain `loading`, `tableData`, `pagination`, and `filterValues`.
 - Method `query` calls the query API and writes `tableData` plus `pagination`.
 - Method `handleSearch(values)` writes filters, resets page number, then calls `query`.
@@ -52,6 +53,7 @@ Use a form page as a reusable add/edit module.
 
 Required behavior:
 
+- Set top-level `viewport` to `{ "mode": "content", "widthMode": "fill" }` so the editor displays `100% × auto` and the form height is determined by content.
 - Accept `params.id` for edit mode.
 - Maintain `loading`, `submitting`, `isEdit`, `recordId`, and `formValues`.
 - Method `loadDetail` calls the detail API when `recordId` exists.
@@ -66,6 +68,7 @@ Use a detail page as a reusable read-only module.
 
 Required behavior:
 
+- Set top-level `viewport` to `{ "mode": "content", "widthMode": "fill" }` so the editor displays `100% × auto` and detail height is determined by content.
 - Accept `params.id`.
 - Maintain `loading` and `detail`.
 - Method `fetchDetail` calls the detail API.

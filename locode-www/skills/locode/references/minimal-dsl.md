@@ -74,6 +74,7 @@ For menus, do not repeat the shape per business folder. Maintain one root `菜�
 - Form page owns edit loading, form submit, validation state, and save API calls.
 - Query and submit forms collect values through named `Form.Item` fields. Search Forms pass `Form.events.onFinish` `event` values into `handleSearch`; submit Forms pass them into `handleSubmit`.
 - Detail page owns read-only loading and display.
+- New page JSON must include `viewport`: list/table pages use fixed `1200 × 800`; form/detail pages use content mode with fill width so editor chrome displays `100% × auto`.
 - Form/detail module pages should be opened by a list page through `Modal` or `Drawer` with a nested `Model`.
 - Page `dialogs` must be an array of `Modal` / `Drawer` SchemaNodes, not an object keyed by dialog id.
 

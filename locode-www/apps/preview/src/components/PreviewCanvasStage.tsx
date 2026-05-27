@@ -48,18 +48,26 @@ export function PreviewCanvasStage(props: PreviewCanvasStageProps) {
       return undefined;
     }
   }, [mockParamsJson]);
+  const isContentViewport = schema.viewport?.mode === 'content';
+  const rootClassName = isContentViewport
+    ? 'relative flex w-full flex-col'
+    : 'relative flex h-full min-h-screen w-full flex-col';
+  const runtimeSlotClassName = [
+    'min-h-0',
+    isContentViewport ? '' : 'flex-1',
+    shellGenerationLock ? 'pointer-events-none select-none' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
-    // 设计态需要把 iframe 根节点的高度继续传给页面运行时，否则页面内 100% 高度会塌成内容高度。
-    <div className="relative flex h-full min-h-screen w-full flex-col">
+    <div className={rootClassName}>
       {shellGenerationLock ? (
         <div className="absolute right-3 top-3 z-20 rounded border border-blue-500/40 bg-bg-panel/90 px-3 py-1.5 text-[11px] text-text-secondary shadow-sm">
           {shellGenerationReason}
         </div>
       ) : null}
-      <div
-        className={`min-h-0 flex-1 ${shellGenerationLock ? 'pointer-events-none select-none' : ''}`}
-      >
+      <div className={runtimeSlotClassName}>
         <ScenarioRuntimeView
           key={`${appMode}:${currentFileId}:${effectiveDebugRunEpoch}:${mockParamsJson || ''}`}
           schema={schema}

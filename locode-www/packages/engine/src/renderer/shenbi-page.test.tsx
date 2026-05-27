@@ -89,6 +89,22 @@ describe('ShenbiPage', () => {
     expect(root?.style.boxSizing).toBe('border-box');
   });
 
+  it('内容自适应页面根容器不强制撑满固定高度', () => {
+    const { container } = renderPage({
+      schema: {
+        ...mockPageSchema,
+        viewport: { mode: 'content', widthMode: 'fill' },
+      },
+      compiledBody: makeSimpleBody('页面内容'),
+    });
+    const root = container.querySelector('[data-shenbi-page-root]') as HTMLElement | null;
+
+    expect(root?.style.width).toBe('100%');
+    expect(root?.style.height).toBe('auto');
+    expect(root?.style.minHeight).toBe('0');
+    expect(root?.style.boxSizing).toBe('border-box');
+  });
+
   it('dialog 未打开时不渲染', () => {
     const dialog: CompiledNode = {
       id: 'dlg1',

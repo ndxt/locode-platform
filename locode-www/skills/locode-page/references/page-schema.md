@@ -8,6 +8,7 @@ A page document is a JSON object. Common fields:
 
 - `id`: stable 8-character lowercase hex page id used by `Model.props.fileId`; for new files it must also be the real workspace/backend `fileId`.
 - `name`: user-facing page name.
+- `viewport`: editor simulation viewport. Omit only for legacy compatibility; new standard pages must set it. List/table management pages use `{ "mode": "fixed", "width": 1200, "height": 800 }`. Form/detail content pages use `{ "mode": "content", "widthMode": "fill" }`; content mode height is always treated as `auto`.
 - `state`: page-local state fields with `type` and `default`.
 - `params`: runtime default values passed from parent pages, usually through `Model.props.params`.
 - `paramsSchema`: parameter type descriptions; use this for `params.id` type and description instead of placing type metadata in `params`.

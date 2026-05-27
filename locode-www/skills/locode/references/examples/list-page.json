@@ -1,6 +1,11 @@
 {
   "id": "1a2b3c4d",
   "name": "请假申请列表",
+  "viewport": {
+    "mode": "fixed",
+    "width": 1200,
+    "height": 800
+  },
   "state": {
     "loading": {
       "type": "boolean",

@@ -12,6 +12,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 ## Structural Rules
 
 - Page documents must be JSON objects with `id`, `name`, and `body`.
+- New standard page documents should include `viewport`: list/table pages fixed at `1200 × 800`; form/detail pages content-mode fill width so the editor displays `100% × auto`. Legacy pages may omit it.
 - API documents must be JSON objects with `id`, `name`, `type: "api-gateway"`, `nodes`, and `edges`.
 - DB metadata documents should be JSON objects with `id`, `name`, `nodes`, `edges`, and `groups`.
 - Menu documents should be JSON objects with `id`, `name`, `type: "permission-menu"`, and `menus`.

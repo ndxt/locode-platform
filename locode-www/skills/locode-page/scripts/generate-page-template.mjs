@@ -6,6 +6,14 @@ import { pathToFileURL } from 'node:url';
 const LOCODE_ID_PATTERN = /^[0-9a-f]{8}$/;
 const TIMELINE_TEXT_PATTERN = /动态|日志|记录|进展|审批意见|history|log|record|progress/i;
 
+function fixedListViewport() {
+  return { mode: 'fixed', width: 1200, height: 800 };
+}
+
+function contentAutoViewport() {
+  return { mode: 'content', widthMode: 'fill' };
+}
+
 function usage() {
   console.error(
     [
@@ -864,6 +872,7 @@ function generateListPage(spec) {
   return {
     id: spec.pageId,
     name: spec.pageName ?? `${spec.entityName}列表`,
+    viewport: fixedListViewport(),
     state,
     methods,
     lifecycle: { onMount: [{ type: 'callMethod', name: 'query' }] },
@@ -977,6 +986,7 @@ function generateFormPage(spec) {
   return {
     id: spec.pageId,
     name: spec.pageName ?? `${spec.entityName}表单`,
+    viewport: contentAutoViewport(),
     params: { id: '' },
     paramsSchema: { id: { kind: 'string', description: '编辑时传入的记录ID' } },
     state: {
@@ -1111,6 +1121,7 @@ function generateDetailPage(spec) {
   return {
     id: spec.pageId,
     name: spec.pageName ?? `${spec.entityName}详情`,
+    viewport: contentAutoViewport(),
     params: { id: '' },
     paramsSchema: { id: { kind: 'string', description: '详情记录ID' } },
     state: {
