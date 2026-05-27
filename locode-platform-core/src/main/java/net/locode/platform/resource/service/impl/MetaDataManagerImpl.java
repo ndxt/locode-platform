@@ -134,9 +134,9 @@ public class MetaDataManagerImpl implements MetaDataManager {
         try (Connection conn = AbstractDBConnectPools.getDbcpConnect(sourceInfo)) {
             jdbcMetadata.setDBConfig(conn);
             if (sourceInfo.getExtProps() != null && sourceInfo.getExtProps().containsKey(CONTAIN_SCHEMA)) {
-                jdbcMetadata.setDBSchema(sourceInfo.getExtProps().getString(CONTAIN_SCHEMA).toUpperCase());
+                jdbcMetadata.setDBSchema(sourceInfo.getExtProps().getString(CONTAIN_SCHEMA));
             } else if (StringUtils.contains(sourceInfo.getDatabaseUrl(), CONTAIN_ORACLE)) {
-                jdbcMetadata.setDBSchema(sourceInfo.getUsername().toUpperCase());
+                jdbcMetadata.setDBSchema(sourceInfo.getUsername());
             }
             return jdbcMetadata.listTables(withColumn, tableNames);
         } catch (SQLException  e) {
