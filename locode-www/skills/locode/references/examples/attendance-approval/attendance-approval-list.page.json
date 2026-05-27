@@ -209,7 +209,9 @@
         "background": "#f5f7fa",
         "padding": 24,
         "minHeight": "100%",
-        "boxSizing": "border-box"
+        "boxSizing": "border-box",
+        "height": "100%",
+        "overflow": "hidden"
       }
     },
     "children": [
@@ -221,7 +223,8 @@
           "style": {
             "width": "100%",
             "borderRadius": 8,
-            "border": "1px solid #edf0f5"
+            "border": "1px solid #edf0f5",
+            "flex": "0 0 auto"
           },
           "variant": "borderless"
         },
@@ -354,9 +357,22 @@
             "flex": "1 1 auto",
             "minHeight": 0,
             "borderRadius": 8,
-            "border": "1px solid #edf0f5"
+            "border": "1px solid #edf0f5",
+            "display": "flex",
+            "flexDirection": "column",
+            "overflow": "hidden"
           },
-          "variant": "borderless"
+          "variant": "borderless",
+          "styles": {
+            "body": {
+              "height": "100%",
+              "display": "flex",
+              "flexDirection": "column",
+              "flex": 1,
+              "minHeight": 0,
+              "overflow": "hidden"
+            }
+          }
         },
         "children": [
           {
@@ -368,7 +384,8 @@
               "gap": 12,
               "wrap": "wrap",
               "style": {
-                "marginBottom": 12
+                "marginBottom": 12,
+                "flex": "0 0 auto"
               }
             },
             "children": [
@@ -436,7 +453,8 @@
               "style": {
                 "width": "100%",
                 "minHeight": 0,
-                "overflow": "hidden"
+                "overflow": "hidden",
+                "flex": "1 1 auto"
               }
             },
             "children": [
@@ -549,12 +567,18 @@
                   "size": "small",
                   "tableLayout": "fixed",
                   "scroll": {
-                    "x": "max-content"
+                    "x": "max-content",
+                    "y": "calc(100% - 56px)"
                   },
                   "pagination": {
                     "current": "{{ state.pagination.current }}",
                     "pageSize": "{{ state.pagination.pageSize }}",
                     "total": "{{ state.pagination.total }}"
+                  },
+                  "style": {
+                    "width": "100%",
+                    "flex": "1 1 auto",
+                    "minHeight": 0
                   }
                 },
                 "events": {

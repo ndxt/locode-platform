@@ -48,6 +48,7 @@ For ordinary generation:
 - Keep page-to-API, page-to-page, API-to-DB, menu-to-page, and flow-to-page references consistent across the generated business set. The application menu file may live at the workspace root.
 - Static cross-file references must use the target file's actual id, not a file name, path, temporary alias, or post-create substitute.
 - Standard backend list, form, and detail pages must follow the page template generator shape unless the user requests a custom page layout.
+- Standard backend list pages must occupy the available page height by default: full-height root shell, fixed search panel, flex-column table panel, flexing table region, and `Table.props.scroll.y` for internal table-body scrolling.
 - Ordinary CRUD does not need workflow files. Add workflow files only when the user explicitly needs approval.
 - Pages call APIs through `callGateway`; nested page modules are embedded with `Model.props.fileId`.
 - Page `watchers` must be arrays, never a single watcher object shortcut.

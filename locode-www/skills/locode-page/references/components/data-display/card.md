@@ -14,6 +14,7 @@ Source: `packages/schema/contracts/page`
 - `variant`: enum; expression; default=outlined; enum=outlined | borderless
 - `size`: enum; expression; enum=default | small
 - `hoverable`: boolean; expression; default=false
+- `styles`: object; expression - Ant Design semantic DOM styles, for example `{ body: { display: "flex" } }`.
 
 ## Events
 

@@ -317,6 +317,59 @@ function hasFullWidthOrFlex(node) {
   );
 }
 
+function styleOf(node) {
+  return isObject(node?.props?.style) ? node.props.style : {};
+}
+
+function hasFullPageHeight(node) {
+  const style = styleOf(node);
+  return style.height === '100%' || style.height === '100vh';
+}
+
+function hasOverflowHidden(node) {
+  const style = styleOf(node);
+  return style.overflow === 'hidden' || style.overflowY === 'hidden';
+}
+
+function hasColumnFlexShell(node) {
+  const style = styleOf(node);
+  return style.display === 'flex' && style.flexDirection === 'column';
+}
+
+function semanticBodyStyleOf(node) {
+  return isObject(node?.props?.styles?.body) ? node.props.styles.body : {};
+}
+
+function hasCardBodyFlexShell(node) {
+  const style = semanticBodyStyleOf(node);
+  return (
+    style.display === 'flex' &&
+    style.flexDirection === 'column' &&
+    (style.height === '100%' || style.flex !== undefined || style.flexGrow !== undefined) &&
+    (style.minHeight === 0 || style.minHeight === '0') &&
+    (style.overflow === 'hidden' || style.overflowY === 'hidden')
+  );
+}
+
+function hasFlexFillStyle(node) {
+  const style = styleOf(node);
+  return style.flex !== undefined || style.flexGrow !== undefined || style.height === '100%';
+}
+
+function hasMinHeightZero(node) {
+  const style = styleOf(node);
+  return style.minHeight === 0 || style.minHeight === '0';
+}
+
+function findTableRegions(node) {
+  const regions = [];
+  visit(node, (item) => {
+    if (item === node || item.component === 'Table' || item.component === 'Card') return;
+    if (hasTable(item)) regions.push(item);
+  });
+  return regions;
+}
+
 function validateListLayout(filePath, doc) {
   const root = doc.body;
   if (!isObject(root)) return;
@@ -330,6 +383,18 @@ function validateListLayout(filePath, doc) {
     errors.push(
       `${filePath}: list page root layout must be vertical; search, toolbar, and table sections must not be horizontal siblings`,
     );
+  }
+  if (findComponents(doc.body, 'Table').length > 0) {
+    if (!hasFullPageHeight(root)) {
+      errors.push(
+        `${filePath}: list page root must set style.height to "100%" or "100vh" so the table can fill the page`,
+      );
+    }
+    if (!hasOverflowHidden(root)) {
+      errors.push(
+        `${filePath}: list page root must hide outer overflow; the table panel should own scrolling`,
+      );
+    }
   }
 
   for (const child of topChildren) {
@@ -367,11 +432,56 @@ function validateListLayout(filePath, doc) {
         `${filePath}: list page table Card/panel must contain the table toolbar above the Table`,
       );
     }
+    if (!hasColumnFlexShell(tableCard)) {
+      errors.push(
+        `${filePath}: list page table Card/panel must use style.display: "flex" and flexDirection: "column" so the table region can fill remaining height`,
+      );
+    }
+    if (!hasOverflowHidden(tableCard)) {
+      errors.push(`${filePath}: list page table Card/panel must set overflow: "hidden"`);
+    }
+    if (tableCard.component === 'Card' && !hasCardBodyFlexShell(tableCard)) {
+      errors.push(
+        `${filePath}: list page table Card must set props.styles.body as a full-height flex column; AntD Card wraps children in ant-card-body`,
+      );
+    }
+    const tableRegions = findTableRegions(tableCard);
+    if (tableRegions.length === 0) {
+      errors.push(`${filePath}: list page table Card/panel must contain a table region wrapper`);
+    }
+    for (const tableRegion of tableRegions) {
+      if (!hasFlexFillStyle(tableRegion)) {
+        errors.push(`${filePath}: list page table region must flex to fill remaining height`);
+      }
+      if (!hasMinHeightZero(tableRegion)) {
+        errors.push(`${filePath}: list page table region must set minHeight: 0`);
+      }
+      if (!hasOverflowHidden(tableRegion)) {
+        errors.push(`${filePath}: list page table region must set overflow: "hidden"`);
+      }
+    }
   }
 
   for (const searchCard of findComponents(doc.body, 'Card').filter(isSearchSection)) {
     if (!hasFullWidthOrFlex(searchCard)) {
       errors.push(`${filePath}: list page search Card must be full-width`);
+    }
+    const flex = styleOf(searchCard).flex;
+    if (flex !== '0 0 auto') {
+      errors.push(
+        `${filePath}: list page search Card must not consume table height; use flex: "0 0 auto"`,
+      );
+    }
+  }
+
+  for (const table of findComponents(doc.body, 'Table')) {
+    if (table.props?.scroll?.y === undefined) {
+      errors.push(
+        `${filePath}: list page Table must set props.scroll.y so the table body fills and scrolls within the remaining height`,
+      );
+    }
+    if (!hasFlexFillStyle(table)) {
+      errors.push(`${filePath}: list page Table must flex or set height to fill its table region`);
     }
   }
 }

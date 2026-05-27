@@ -540,7 +540,8 @@ function generateListPage(spec) {
     columns,
     size: 'small',
     tableLayout: 'fixed',
-    scroll: { x: 'max-content' },
+    style: { width: '100%', flex: '1 1 auto', minHeight: 0 },
+    scroll: { x: 'max-content', y: 'calc(100% - 56px)' },
     pagination: {
       current: '{{ state.pagination.current }}',
       pageSize: '{{ state.pagination.pageSize }}',
@@ -572,7 +573,12 @@ function generateListPage(spec) {
       props: {
         size: 'small',
         variant: 'borderless',
-        style: { width: '100%', borderRadius: 8, border: '1px solid #edf0f5' },
+        style: {
+          width: '100%',
+          flex: '0 0 auto',
+          borderRadius: 8,
+          border: '1px solid #edf0f5',
+        },
       },
       children: [
         {
@@ -627,10 +633,23 @@ function generateListPage(spec) {
     component: 'Card',
     props: {
       variant: 'borderless',
+      styles: {
+        body: {
+          height: '100%',
+          display: 'flex',
+          flexDirection: 'column',
+          flex: 1,
+          minHeight: 0,
+          overflow: 'hidden',
+        },
+      },
       style: {
         width: '100%',
         flex: '1 1 auto',
         minHeight: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
         borderRadius: 8,
         border: '1px solid #edf0f5',
       },
@@ -644,7 +663,7 @@ function generateListPage(spec) {
           align: 'center',
           gap: 12,
           wrap: 'wrap',
-          style: { marginBottom: 12 },
+          style: { flex: '0 0 auto', marginBottom: 12 },
         },
         children: [
           {
@@ -679,7 +698,12 @@ function generateListPage(spec) {
         component: 'Flex',
         props: {
           vertical: true,
-          style: { width: '100%', minHeight: 0, overflow: 'hidden' },
+          style: {
+            width: '100%',
+            flex: '1 1 auto',
+            minHeight: 0,
+            overflow: 'hidden',
+          },
         },
         children: [
           {
@@ -767,7 +791,9 @@ function generateListPage(spec) {
         style: {
           background: '#f5f7fa',
           padding: 24,
+          height: '100%',
           minHeight: '100%',
+          overflow: 'hidden',
           boxSizing: 'border-box',
         },
       },

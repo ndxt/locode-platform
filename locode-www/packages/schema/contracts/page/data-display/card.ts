@@ -43,6 +43,11 @@ export const cardContract: ComponentContract = {
       default: false,
       allowExpression: true,
     },
+    styles: {
+      type: 'object',
+      allowExpression: true,
+      description: 'Ant Design semantic DOM styles, for example { body: { display: "flex" } }.',
+    },
   }),
   events: {},
   slots: {

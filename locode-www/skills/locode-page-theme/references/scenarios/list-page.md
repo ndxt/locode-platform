@@ -8,12 +8,15 @@ List pages must be vertical. Do not place `search-card`, toolbar, and table pane
 
 Required shell:
 
-1. Root `Container` with `direction: "column"`, neutral background, `gap: 16`, and page padding `16` or `24`.
-2. Optional `search-card` full-width Card above the table panel.
-3. Required `table-card` full-width Card below the search panel.
+1. Root `Container` with `direction: "column"`, neutral background, `gap: 16`, page padding `16` or `24`, `height: "100%"`, and `overflow: "hidden"`.
+2. Optional `search-card` full-width Card above the table panel. It is fixed-height content with `flex: "0 0 auto"`.
+3. Required `table-card` full-width Card below the search panel. It must use `flex: "1 1 auto"`, `minHeight: 0`, `display: "flex"`, `flexDirection: "column"`, and `overflow: "hidden"`.
 4. `table-card` contains `table-toolbar` first, then the table region.
-5. `table-toolbar` places title/summary on the left and create/import/export/batch actions on the right.
-6. `Table` is the main content, dense, full-width, and allowed to scroll horizontally only inside the table panel.
+5. `table-toolbar` places title/summary on the left and create/import/export/batch actions on the right. It is fixed-height content with `flex: "0 0 auto"`.
+6. `table-region` fills the remaining table-card height with `flex: "1 1 auto"`, `minHeight: 0`, and `overflow: "hidden"`.
+7. `Table` is the main content, dense, full-width, fills the table region, and scrolls internally with both `scroll.x` and `scroll.y`.
+
+Because AntD Card wraps children in `ant-card-body`, `table-card.props.styles.body` must also be a flex column with `height: "100%"`, `flex: 1`, `minHeight: 0`, and `overflow: "hidden"`. Setting only the outer Card style is not enough.
 
 Invalid layout:
 
@@ -22,6 +25,8 @@ Invalid layout:
 - A standalone toolbar Card/Flex between a search Card and table Card.
 - A narrow search Card beside the table.
 - A table Card without full width/flex sizing.
+- A table panel where the toolbar and table consume only natural content height, leaving a large blank area below.
+- A Table without `props.scroll.y` in a full-page list.
 
 ## Visual Rules
 
@@ -33,6 +38,7 @@ Invalid layout:
 - Use `Empty` only for true no-data states. Loading and errors belong to the behavior layer.
 - Do not create an empty action column. A visible operation column without `columns[].render` fails theme review because users cannot act on rows.
 - The operation column must set `fixed: "right"` and a stable `width` so it remains visible in the default canvas viewport.
+- The page should not rely on document scrolling for record browsing. The outer page shell is fixed to the available canvas height; only the table body scrolls for long data.
 
 ## Canonical Shell Fragment
 
@@ -46,7 +52,9 @@ Invalid layout:
     "style": {
       "background": "#f5f7fa",
       "padding": 24,
+      "height": "100%",
       "minHeight": "100%",
+      "overflow": "hidden",
       "boxSizing": "border-box"
     }
   },
@@ -59,6 +67,7 @@ Invalid layout:
         "variant": "borderless",
         "style": {
           "width": "100%",
+          "flex": "0 0 auto",
           "borderRadius": 8,
           "border": "1px solid #edf0f5"
         }
@@ -70,10 +79,23 @@ Invalid layout:
       "component": "Card",
       "props": {
         "variant": "borderless",
+        "styles": {
+          "body": {
+            "height": "100%",
+            "display": "flex",
+            "flexDirection": "column",
+            "flex": 1,
+            "minHeight": 0,
+            "overflow": "hidden"
+          }
+        },
         "style": {
           "width": "100%",
           "flex": "1 1 auto",
           "minHeight": 0,
+          "display": "flex",
+          "flexDirection": "column",
+          "overflow": "hidden",
           "borderRadius": 8,
           "border": "1px solid #edf0f5"
         }
@@ -87,7 +109,7 @@ Invalid layout:
             "align": "center",
             "gap": 12,
             "wrap": "wrap",
-            "style": { "marginBottom": 12 }
+            "style": { "flex": "0 0 auto", "marginBottom": 12 }
           },
           "children": []
         },
@@ -96,9 +118,23 @@ Invalid layout:
           "component": "Flex",
           "props": {
             "vertical": true,
-            "style": { "width": "100%", "minHeight": 0, "overflow": "hidden" }
+            "style": {
+              "width": "100%",
+              "flex": "1 1 auto",
+              "minHeight": 0,
+              "overflow": "hidden"
+            }
           },
-          "children": []
+          "children": [
+            {
+              "id": "table",
+              "component": "Table",
+              "props": {
+                "style": { "width": "100%", "flex": "1 1 auto", "minHeight": 0 },
+                "scroll": { "x": "max-content", "y": "calc(100% - 56px)" }
+              }
+            }
+          ]
         }
       ]
     }

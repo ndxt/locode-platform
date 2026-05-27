@@ -38,7 +38,9 @@ The final output must still be one complete PageSchema JSON file.
     "style": {
       "background": "#f5f7fa",
       "padding": 24,
+      "height": "100%",
       "minHeight": "100%",
+      "overflow": "hidden",
       "boxSizing": "border-box"
     }
   },
@@ -49,7 +51,12 @@ The final output must still be one complete PageSchema JSON file.
       "props": {
         "size": "small",
         "variant": "borderless",
-        "style": { "width": "100%", "borderRadius": 8, "border": "1px solid #edf0f5" }
+        "style": {
+          "width": "100%",
+          "flex": "0 0 auto",
+          "borderRadius": 8,
+          "border": "1px solid #edf0f5"
+        }
       },
       "children": []
     },
@@ -58,10 +65,23 @@ The final output must still be one complete PageSchema JSON file.
       "component": "Card",
       "props": {
         "variant": "borderless",
+        "styles": {
+          "body": {
+            "height": "100%",
+            "display": "flex",
+            "flexDirection": "column",
+            "flex": 1,
+            "minHeight": 0,
+            "overflow": "hidden"
+          }
+        },
         "style": {
           "width": "100%",
           "flex": "1 1 auto",
           "minHeight": 0,
+          "display": "flex",
+          "flexDirection": "column",
+          "overflow": "hidden",
           "borderRadius": 8,
           "border": "1px solid #edf0f5"
         }
@@ -75,7 +95,7 @@ The final output must still be one complete PageSchema JSON file.
             "align": "center",
             "gap": 12,
             "wrap": "wrap",
-            "style": { "marginBottom": 12 }
+            "style": { "flex": "0 0 auto", "marginBottom": 12 }
           },
           "children": []
         },
@@ -84,7 +104,12 @@ The final output must still be one complete PageSchema JSON file.
           "component": "Flex",
           "props": {
             "vertical": true,
-            "style": { "width": "100%", "minHeight": 0, "overflow": "hidden" }
+            "style": {
+              "width": "100%",
+              "flex": "1 1 auto",
+              "minHeight": 0,
+              "overflow": "hidden"
+            }
           },
           "children": [
             {
@@ -97,7 +122,8 @@ The final output must still be one complete PageSchema JSON file.
                 "pagination": "{{ state.pagination }}",
                 "size": "small",
                 "tableLayout": "fixed",
-                "scroll": { "x": "max-content" },
+                "style": { "width": "100%", "flex": "1 1 auto", "minHeight": 0 },
+                "scroll": { "x": "max-content", "y": "calc(100% - 56px)" },
                 "columns": []
               }
             }
@@ -117,3 +143,4 @@ The final output must still be one complete PageSchema JSON file.
 - Add `table-row-actions.md` when rows need view, edit, or delete operations.
 - Do not set `pagination.showTotal` to a boolean.
 - Do not place `search-card`, toolbar, and table card as horizontal siblings.
+- Keep the full-height chain intact: root has `height: "100%"` and `overflow: "hidden"`, search-card is `flex: "0 0 auto"`, table-card is a flex column with `overflow: "hidden"`, `table-card.props.styles.body` is also a full-height flex column, table-region flexes with `minHeight: 0`, and Table sets `scroll.y`.

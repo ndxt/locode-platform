@@ -28,6 +28,7 @@ Use this skill to make Locode PageSchema admin pages production-quality without 
 - Use AntD Card `props.variant` (`"outlined"` or `"borderless"`) for Card panel style; do not generate deprecated `props.bordered`.
 - Do not create marketing heroes, decorative gradient blobs, large illustration-led layouts, or one-hue decorative palettes for backend management pages.
 - Keep operational pages dense and scannable: tables first for records, forms for input, descriptions for detail, cards/statistics/charts for summary and analysis.
+- Backend list pages must fill the available page height by default. The root page shell owns height, the search area is fixed-height content, the table panel is a flex column that fills remaining height, and the Table body scrolls internally with `scroll.y`.
 - Use `Timeline` for latest activity, operation logs, update records, progress records, approval opinions, and other time-sequence data unless the user explicitly asks for a tabular log.
 - If a table exposes row operations, the operation column must render compact row buttons inside `Table.props.columns[].render`, set `fixed: "right"`, and include a stable width.
 - For forms embedded in a parent `Modal` through `Model`, the parent Modal footer owns save/cancel by default; do not add visible save/cancel buttons inside the child form unless requested.
