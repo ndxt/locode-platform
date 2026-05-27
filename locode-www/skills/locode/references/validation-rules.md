@@ -48,10 +48,12 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Each `Model.props.fileId` should resolve to a page document id in the same generated output root.
 - Each visible menu leaf `component` should resolve to a generated page id or to the page filePath convention used by the workspace.
 - A business list page should reference its form/detail pages through dialogs, not inline duplicate form/detail structures.
+- Business list page search Forms with named fields must submit through `Form.events.onFinish`; the search button must use `htmlType: "submit"`, and filter controls must not use child `props.value` / `events.onChange` as the primary value path.
 - Business list pages should use the template generator shape: vertical root, full-width search panel, full-width table panel, toolbar inside the table panel, and Table as the primary content.
 - Business list pages should preserve the full-height flex chain: root `height: "100%"` with hidden outer overflow, fixed search Card, flex-column table Card plus flex-column `props.styles.body`, flexing table region, and `Table.props.style.height: "100%"` plus `Table.props.scroll.y` for internal table scrolling.
 - Operation columns titled `操作` should include `render`, `fixed: "right"`, and a stable width so row actions stay visible.
 - A form page should reference save and detail APIs from its own methods.
+- Any page `Form.Item` wrapping a value control (`Input`, `InputNumber`, `Select`, `DatePicker`, `Checkbox`, `Radio`, `Switch`, `Upload`, `Cascader`, `TreeSelect`, etc.) must set `props.name` so AntD Form can collect, validate, reset, and submit the value.
 
 ## Known Limits
 

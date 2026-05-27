@@ -345,9 +345,9 @@ export const componentCasesL1: TestCase[] = [
     category: 'component',
     subCategory: 'Form.Item',
     level: 'L1',
-    prompt: '创建一个必填的表单项',
+    prompt: '创建一个字段名为 username 的必填表单项',
     expectedComponent: 'Form.Item',
-    expectedProps: ['rules'],
+    expectedProps: ['name', 'rules'],
   },
   {
     id: 'form-item-003',
@@ -355,9 +355,9 @@ export const componentCasesL1: TestCase[] = [
     category: 'component',
     subCategory: 'Form.Item',
     level: 'L1',
-    prompt: '创建一个带邮箱验证规则的表单项',
+    prompt: '创建一个字段名为 email 的邮箱表单项，并带邮箱验证规则',
     expectedComponent: 'Form.Item',
-    expectedProps: ['rules'],
+    expectedProps: ['name', 'rules'],
   },
 
   // ==================== Table ====================
@@ -878,7 +878,7 @@ export const componentCasesL2: TestCase[] = [
     category: 'component',
     subCategory: 'Form',
     level: 'L2',
-    prompt: '创建一个垂直布局的表单，包含用户名和密码两个必填项',
+    prompt: '创建一个垂直布局的表单，包含用户名和密码两个必填项，字段名分别为 username 和 password',
     expectedComponent: 'Form',
     expectedProps: ['layout'],
   },
@@ -888,7 +888,7 @@ export const componentCasesL2: TestCase[] = [
     category: 'component',
     subCategory: 'Form',
     level: 'L2',
-    prompt: '创建一个内联布局的搜索表单',
+    prompt: '创建一个内联布局的搜索表单，查询字段名为 keyword',
     expectedComponent: 'Form',
     expectedProps: ['layout'],
   },
@@ -1027,7 +1027,4 @@ export const componentCasesL2: TestCase[] = [
 /**
  * 所有组件测试用例（L1 + L2）
  */
-export const componentCases: TestCase[] = [
-  ...componentCasesL1,
-  ...componentCasesL2,
-];
+export const componentCases: TestCase[] = [...componentCasesL1, ...componentCasesL2];

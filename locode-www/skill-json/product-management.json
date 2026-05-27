@@ -29,12 +29,8 @@
             { "type": "setState", "key": "productList", "value": "{{response.data.list}}" },
             { "type": "setState", "key": "total", "value": "{{response.data.total}}" }
           ],
-          "onError": [
-            { "type": "message", "level": "error", "content": "获取商品列表失败" }
-          ],
-          "onFinally": [
-            { "type": "setState", "key": "loading", "value": false }
-          ]
+          "onError": [{ "type": "message", "level": "error", "content": "获取商品列表失败" }],
+          "onFinally": [{ "type": "setState", "key": "loading", "value": false }]
         }
       ]
     },
@@ -62,13 +58,26 @@
       ]
     },
     "handleSearch": {
+      "params": ["values"],
       "body": [
+        { "type": "setState", "key": "nameKeyword", "value": "{{params.values?.name || \"\"}}" },
+        {
+          "type": "setState",
+          "key": "categoryFilter",
+          "value": "{{params.values?.category ?? null}}"
+        },
+        {
+          "type": "setState",
+          "key": "priceRange",
+          "value": "{{[params.values?.priceMin ?? null, params.values?.priceMax ?? null]}}"
+        },
         { "type": "setState", "key": "pagination.current", "value": 1 },
         { "type": "callMethod", "name": "fetchProducts" }
       ]
     },
     "handleReset": {
       "body": [
+        { "type": "resetForm", "formRef": "search-form" },
         { "type": "setState", "key": "nameKeyword", "value": "" },
         { "type": "setState", "key": "categoryFilter", "value": null },
         { "type": "setState", "key": "priceRange", "value": [null, null] },
@@ -123,26 +132,32 @@
           {
             "id": "search-form",
             "component": "Form",
-            "props": { "layout": "inline" },
+            "props": {
+              "layout": "inline",
+              "initialValues": "{{ { name: state.nameKeyword, category: state.categoryFilter, priceMin: state.priceRange[0], priceMax: state.priceRange[1] } }}"
+            },
+            "events": {
+              "onFinish": [
+                {
+                  "type": "callMethod",
+                  "name": "handleSearch",
+                  "params": { "values": "{{event}}" }
+                }
+              ]
+            },
             "children": [
               {
                 "id": "name-form-item",
                 "component": "Form.Item",
-                "props": { "label": "商品名称" },
+                "props": { "label": "商品名称", "name": "name" },
                 "children": [
                   {
                     "id": "name-input",
                     "component": "Input",
                     "props": {
                       "placeholder": "请输入商品名称",
-                      "value": "{{state.nameKeyword}}",
                       "allowClear": true,
                       "style": { "width": 200 }
-                    },
-                    "events": {
-                      "onChange": [
-                        { "type": "setState", "key": "nameKeyword", "value": "{{event.target.value}}" }
-                      ]
                     }
                   }
                 ]
@@ -150,14 +165,13 @@
               {
                 "id": "category-form-item",
                 "component": "Form.Item",
-                "props": { "label": "分类" },
+                "props": { "label": "分类", "name": "category" },
                 "children": [
                   {
                     "id": "category-select",
                     "component": "Select",
                     "props": {
                       "placeholder": "请选择分类",
-                      "value": "{{state.categoryFilter}}",
                       "allowClear": true,
                       "style": { "width": 160 },
                       "options": [
@@ -167,11 +181,6 @@
                         { "label": "家居", "value": "home" },
                         { "label": "运动", "value": "sports" }
                       ]
-                    },
-                    "events": {
-                      "onChange": [
-                        { "type": "setState", "key": "categoryFilter", "value": "{{event}}" }
-                      ]
                     }
                   }
                 ]
@@ -179,21 +188,15 @@
               {
                 "id": "price-min-form-item",
                 "component": "Form.Item",
-                "props": { "label": "价格区间" },
+                "props": { "label": "价格区间", "name": "priceMin" },
                 "children": [
                   {
                     "id": "price-min-input",
                     "component": "InputNumber",
                     "props": {
                       "placeholder": "最低价",
-                      "value": "{{state.priceRange[0]}}",
                       "min": 0,
                       "style": { "width": 110 }
-                    },
-                    "events": {
-                      "onChange": [
-                        { "type": "setState", "key": "priceRange", "value": "{{[event, state.priceRange[1]]}}" }
-                      ]
                     }
                   }
                 ]
@@ -213,20 +216,15 @@
               {
                 "id": "price-max-form-item",
                 "component": "Form.Item",
+                "props": { "name": "priceMax" },
                 "children": [
                   {
                     "id": "price-max-input",
                     "component": "InputNumber",
                     "props": {
                       "placeholder": "最高价",
-                      "value": "{{state.priceRange[1]}}",
                       "min": 0,
                       "style": { "width": 110 }
-                    },
-                    "events": {
-                      "onChange": [
-                        { "type": "setState", "key": "priceRange", "value": "{{[state.priceRange[0], event]}}" }
-                      ]
                     }
                   }
                 ]
@@ -242,15 +240,13 @@
                       {
                         "id": "search-btn",
                         "component": "Button",
-                        "props": { "type": "primary" },
-                        "children": "查询",
-                        "events": {
-                          "onClick": [{ "type": "callMethod", "name": "handleSearch" }]
-                        }
+                        "props": { "type": "primary", "htmlType": "submit" },
+                        "children": "查询"
                       },
                       {
                         "id": "reset-btn",
                         "component": "Button",
+                        "props": { "htmlType": "button" },
                         "children": "重置",
                         "events": {
                           "onClick": [{ "type": "callMethod", "name": "handleReset" }]
@@ -296,13 +292,25 @@
                 "pageSize": "{{state.pagination.pageSize}}",
                 "total": "{{state.total}}",
                 "showSizeChanger": true,
-                "showTotal": { "type": "JSFunction", "params": ["total"], "body": "return `共 ${total} 条`;" }
+                "showTotal": {
+                  "type": "JSFunction",
+                  "params": ["total"],
+                  "body": "return `共 ${total} 条`;"
+                }
               }
             },
             "events": {
               "onChange": [
-                { "type": "setState", "key": "pagination.current", "value": "{{event[0]?.current}}" },
-                { "type": "setState", "key": "pagination.pageSize", "value": "{{event[0]?.pageSize}}" },
+                {
+                  "type": "setState",
+                  "key": "pagination.current",
+                  "value": "{{event[0]?.current}}"
+                },
+                {
+                  "type": "setState",
+                  "key": "pagination.pageSize",
+                  "value": "{{event[0]?.pageSize}}"
+                },
                 { "type": "callMethod", "name": "fetchProducts" }
               ]
             },
@@ -441,9 +449,7 @@
                       { "type": "callMethod", "name": "closeDialog" },
                       { "type": "callMethod", "name": "fetchProducts" }
                     ],
-                    "onError": [
-                      { "type": "message", "level": "error", "content": "编辑失败" }
-                    ]
+                    "onError": [{ "type": "message", "level": "error", "content": "编辑失败" }]
                   }
                 ],
                 "else": [
@@ -455,9 +461,7 @@
                       { "type": "callMethod", "name": "closeDialog" },
                       { "type": "callMethod", "name": "fetchProducts" }
                     ],
-                    "onError": [
-                      { "type": "message", "level": "error", "content": "新增失败" }
-                    ]
+                    "onError": [{ "type": "message", "level": "error", "content": "新增失败" }]
                   }
                 ]
               }

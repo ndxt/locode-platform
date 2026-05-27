@@ -7,7 +7,7 @@ Source: `packages/schema/contracts/page`
 
 ## Props
 
-- `name`: any; expression - 字段路径，支持 string 或 string[]
+- `name`: any; expression - 字段路径，支持 string 或 string[]；包裹 Input、Select、DatePicker 等需要被 Form 收集的控件时必须设置
 - `id`: string; expression - 字段 DOM id
 - `label`: any; expression - 标签文本或自定义内容
 - `labelAlign`: enum; expression; enum=left | right - 标签文本对齐方式
@@ -54,3 +54,7 @@ Source: `packages/schema/contracts/page`
 
 - If the field only needs a required marker/basic required validation, generate `props.required: true` and do not generate `props.rules`.
 - Use `props.rules` only for complex validation such as pattern, length, custom validator, or multiple validation triggers.
+- A `Form.Item` that wraps a value control such as `Input`, `InputNumber`, `Select`, `DatePicker`, `Checkbox`, `Radio`, `Switch`, `Upload`, `Cascader`, or `TreeSelect` must set `props.name`; this is how AntD Form collects, validates, resets, and submits the value.
+- Omit `props.name` only for action areas, pure layout/help text, or outer wrapper items that do not directly collect a field.
+- For boolean controls such as `Switch` and `Checkbox`, set `props.valuePropName: "checked"` together with `props.name`.
+- Do not bind child control `props.value` and `events.onChange` when the value is meant to be collected by Form; let `Form.events.onFinish` or the `validate` action receive the named field values.

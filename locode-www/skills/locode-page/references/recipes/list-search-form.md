@@ -112,6 +112,7 @@ the Form inside the full-width `search-card`, above `table-card`.
 - Add one `Form.Item` per filter and bind its `props.name`.
 - Search Form must have a stable `id`, usually `search-form`, so reset actions can target it.
 - Search button uses `htmlType: "submit"`; `Form.events.onFinish` receives AntD Form values in `event` and must pass them into `handleSearch`.
+- Filter child controls should not bind `props.value` or `events.onChange` for normal collection; the named `Form.Item` owns collection and `handleSearch(event)` owns filter state updates.
 - Search must reset `pagination.current` to `1`.
 - Query must merge `params.filters || state.filterValues` with pagination before `callGateway`.
 - Reset must call `resetForm`, clear `filterValues`, reset pagination, and call `query`; do not rely on `htmlType: "reset"` alone.

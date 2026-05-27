@@ -436,8 +436,8 @@ describe('collectPageSchemaDiagnostics', () => {
       }),
       pluginContext: {
         filesystem: {
-          queryFileOptions: () => [{ rawValue: 'api-orders' }],
-        } as any,
+          queryFileOptions: () => [{ label: 'Orders API', rawValue: 'api-orders' }],
+        } as NonNullable<DiagnosticProviderContext['pluginContext']>['filesystem'],
         commands: {
           execute: async (commandId: string) => {
             if (commandId !== 'locode.schema.resolveGatewaySchema') {
@@ -459,7 +459,7 @@ describe('collectPageSchemaDiagnostics', () => {
             };
           },
         },
-      } as any,
+      },
     });
 
     expect(diagnostics.some((item) => item.code === 'GATEWAY_PARAM_TYPE_MISMATCH')).toBe(true);
@@ -537,6 +537,49 @@ describe('collectPageSchemaDiagnostics', () => {
     expect(diagnostics.some((item) => item.code === 'FORM_ITEM_FIELD_NOT_FOUND')).toBe(true);
   });
 
+  it('会提示承载输入控件的 Form.Item 必须配置 name', async () => {
+    const diagnostics = await collectPageSchemaDiagnostics(
+      createContext({
+        id: 'page-demo',
+        name: 'Demo Page',
+        body: [
+          {
+            id: 'form-1',
+            component: 'Form',
+            children: [
+              {
+                id: 'form-item-1',
+                component: 'Form.Item',
+                props: { label: '用户名' },
+                children: [{ component: 'Input' }],
+              },
+              {
+                id: 'form-item-actions',
+                component: 'Form.Item',
+                children: [
+                  {
+                    component: 'Space',
+                    children: [
+                      { component: 'Button', props: { htmlType: 'submit' }, children: '提交' },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+
+    expect(diagnostics.some((item) => item.code === 'FORM_ITEM_MISSING_NAME')).toBe(true);
+    expect(
+      diagnostics.some(
+        (item) =>
+          item.code === 'FORM_ITEM_MISSING_NAME' && item.schemaPath === 'body[0].children[1]',
+      ),
+    ).toBe(false);
+  });
+
   it('会按 typeRef 解析最新元数据并发现已删除字段引用', async () => {
     const diagnostics = await collectPageSchemaDiagnostics({
       ...createContext({
@@ -597,7 +640,7 @@ describe('collectPageSchemaDiagnostics', () => {
             };
           },
         },
-      } as any,
+      },
     });
 
     expect(

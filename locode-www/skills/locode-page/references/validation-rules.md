@@ -26,6 +26,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - `callGateway` actions must include a string `gatewayFileId`.
 - `Model` components must include string `props.fileId`.
 - List pages should have `query`, a table data state, and dialogs for nested form/detail pages.
+- List page search Forms with named fields must submit through `Form.events.onFinish`; the search button must use `htmlType: "submit"`, and filter controls must not use child `props.value` / `events.onChange` as the primary value path.
 - List page root layout must be vertical when search, toolbar, and table sections are present.
 - List page search Card must be full-width; table Card/panel must be full-width or flex to fill the main area.
 - List page toolbar must be inside the table Card/panel above the Table, not a standalone top-level section.
@@ -37,6 +38,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - List page Table must set `props.style.height: "100%"`, `props.style.flex: "1 1 0%"`, `props.style.overflow: "hidden"`, and `props.scroll.y` for internal body scrolling.
 - Table columns titled `操作` must include `render`, `fixed: "right"`, and a stable `width`.
 - Form pages should have `handleSubmit`.
+- Any `Form.Item` wrapping a value control (`Input`, `InputNumber`, `Select`, `DatePicker`, `Checkbox`, `Radio`, `Switch`, `Upload`, `Cascader`, `TreeSelect`, etc.) must set `props.name` so AntD Form can collect, validate, reset, and submit the value.
 - Detail pages should have `params.id` and a detail loading method.
 - Page input defaults should live in `params`; type metadata such as `{ "kind": "string" }` should live in `paramsSchema`.
 - Detail `Descriptions` should bind `props.dataSource` once and use `Descriptions.Item.props.name` for simple fields.

@@ -65,6 +65,7 @@ For menus, do not repeat the shape per business folder. Maintain one root `èœå
 
 - List page owns query state, filters, table data, pagination, row actions, and dialog open/close.
 - Form page owns edit loading, form submit, validation state, and save API calls.
+- Query and submit forms collect values through named `Form.Item` fields. Search Forms pass `Form.events.onFinish` `event` values into `handleSearch`; submit Forms pass them into `handleSubmit`.
 - Detail page owns read-only loading and display.
 - Form/detail module pages should be opened by a list page through `Modal` or `Drawer` with a nested `Model`.
 

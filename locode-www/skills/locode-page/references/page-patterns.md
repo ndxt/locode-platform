@@ -11,6 +11,7 @@ Required behavior:
 - Maintain `loading`, `tableData`, `pagination`, and `filterValues`.
 - Method `query` calls the query API and writes `tableData` plus `pagination`.
 - Method `handleSearch(values)` writes filters, resets page number, then calls `query`.
+- Search filters use `Form.Item.props.name` and `Form.events.onFinish` values; do not wire filter Inputs through child `value/onChange` when Form should collect values.
 - Method `handleReset` clears filters and calls `query`.
 - Method `handleTableChange` writes pagination/sorter and calls `query`.
 - Add button calls `handleOpenForm`.
@@ -54,6 +55,7 @@ Required behavior:
 - Method `loadDetail` calls the detail API when `recordId` exists.
 - Method `handleSubmit(values)` calls the save API.
 - `Form.events.onFinish` calls `handleSubmit`.
+- Every editable `Form.Item` has `props.name` matching the field key collected in `values`.
 - Success feedback should be inside the form page.
 
 ## Detail Page

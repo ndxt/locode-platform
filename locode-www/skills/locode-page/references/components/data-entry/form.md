@@ -45,3 +45,9 @@ Source: `packages/schema/contracts/page`
 
 - type: `nodes` - 通常为 Form.Item 列表
 
+## Generation Rules
+
+- `Form.events.onFinish` receives the values collected from named child `Form.Item` nodes as `event`.
+- Search Forms must pass `{{ event }}` to `handleSearch`, then query with those filter values.
+- Submit Forms must pass `{{ event }}` to `handleSubmit`, and every editable field `Form.Item.props.name` must match the save API payload key.
+- Do not rely on child Input/Select `value` plus `onChange` state wiring for normal Form collection; use `Form.Item.props.name` and Form submit/validate values.
