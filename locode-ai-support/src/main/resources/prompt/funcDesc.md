@@ -406,7 +406,7 @@ addTime("2023-12-25 12:00:00", "10D5H")  // 2024-01-04 17:00:00
 
 ### 日期差值
 **功能**: 计算两个日期之间的差值  
-**语法**: `dayspan(date1, date2)` / `datespan(date1, date2)`  
+**语法**: `dayspan(date1, date2)` / `timespan(date1, date2)`  
 **参数**: 两个日期
 
 **示例**:

@@ -106,6 +106,9 @@ public class CheckRuleController extends BaseController {
             return null;
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        if(ConstValueRepo.SYSTEM_TENANT_TOP_UNIT.equals(dbRule.getTopUnit())){
+            return dbRule;
+        }
         SecurityMetadata.assertAnyTeamMember(dbRule.getTopUnit(), currentUser.getUserCode());
         return dbRule;
     }
