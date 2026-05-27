@@ -1084,11 +1084,7 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
                       ) : null}
                     </span>
                     {record && nodeInstId ? (
-                      <span
-                        className="flow-outline__actions"
-                        onClick={(event) => event.stopPropagation()}
-                        onKeyDown={(event) => event.stopPropagation()}
-                      >
+                      <span className="flow-outline__actions">
                         {active ? (
                           <>
                             <Popconfirm
