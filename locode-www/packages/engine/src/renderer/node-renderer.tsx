@@ -10,7 +10,7 @@ import {
   useEffect,
   useRef,
 } from 'react';
-import type { ExpressionContext } from '@shenbi/schema';
+import type { ActionChain, ExpressionContext } from '@shenbi/schema';
 import type {
   CompiledNode,
   CompiledColumn,
@@ -42,6 +42,38 @@ const POPUP_COMPONENTS = new Set([
   'TimePicker',
   'Mentions',
 ]);
+
+function isActionChainValue(value: unknown): value is ActionChain {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every(
+      (item) =>
+        Boolean(item) &&
+        typeof item === 'object' &&
+        !Array.isArray(item) &&
+        typeof (item as Record<string, unknown>).type === 'string',
+    )
+  );
+}
+
+function normalizePropActionChains(
+  value: unknown,
+  makeHandler: (chain: ActionChain) => (...args: any[]) => void,
+): void {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || isValidElement(value)) {
+    return;
+  }
+
+  const record = value as Record<string, unknown>;
+  for (const [key, child] of Object.entries(record)) {
+    if (/^on[A-Z]/.test(key) && isActionChainValue(child)) {
+      record[key] = makeHandler(child);
+      continue;
+    }
+    normalizePropActionChains(child, makeHandler);
+  }
+}
 
 export function useGetPopupContainer(): (() => HTMLElement) | undefined {
   const ctx = useContext(ShenbiContext);
@@ -626,18 +658,25 @@ export function NodeRenderer({
   }
   Object.assign(resolvedProps, injectedProps);
 
+  const makeActionHandler = (chain: ActionChain) => {
+    return (...args: any[]) => {
+      const eventData = args.length > 1 ? args : args[0];
+      void runtime.executeActions(chain, eventData, extraContext).catch((error) => {
+        console.error('[shenbi] executeActions failed', error);
+      });
+    };
+  };
+  if (!isDesign) {
+    normalizePropActionChains(resolvedProps, makeActionHandler);
+  }
+
   // Step 6: 绑定 events — 编辑模式不绑定事件处理器
   if (!isDesign && node.events) {
     for (const [eventName, chain] of Object.entries(node.events)) {
       if (node.eventMeta?.[eventName]?.enabled === false) {
         continue;
       }
-      const handler = (...args: any[]) => {
-        const eventData = args.length > 1 ? args : args[0];
-        void runtime.executeActions(chain, eventData, extraContext).catch((error) => {
-          console.error('[shenbi] executeActions failed', error);
-        });
-      };
+      const handler = makeActionHandler(chain);
       if (eventName.includes('.')) {
         setByPathMutable(resolvedProps, eventName, handler);
       } else {

@@ -905,6 +905,45 @@ describe('NodeRenderer', () => {
     expect(runtime.__executedActions[0]?.eventData).toEqual([1, 2]);
   });
 
+  it('事件绑定: 兼容误写在 props 内的嵌套 ActionChain 事件', async () => {
+    const chain = [
+      { type: 'setState' as const, key: 'selectedRowKeys', value: '{{event[0]}}' },
+      { type: 'setState' as const, key: 'selectedRows', value: '{{event[1]}}' },
+    ];
+    const TableLike = (props: {
+      rowSelection?: {
+        selectedRowKeys?: number[];
+        onChange?: (keys: number[], rows: any[]) => void;
+      };
+    }) =>
+      createElement(
+        'button',
+        {
+          onClick: () => props.rowSelection?.onChange?.([3], [{ id: 3 }]),
+        },
+        'trigger-prop-select',
+      );
+
+    const node: CompiledNode = {
+      Component: TableLike,
+      componentType: 'Table',
+      staticProps: {
+        rowSelection: {
+          selectedRowKeys: [],
+          onChange: chain,
+        },
+      },
+      dynamicProps: {},
+      allDeps: [],
+    };
+
+    const { runtime } = renderWithContext(node);
+    await userEvent.click(screen.getByText('trigger-prop-select'));
+    expect(runtime.__executedActions).toHaveLength(1);
+    expect(runtime.__executedActions[0]?.actions).toBe(chain);
+    expect(runtime.__executedActions[0]?.eventData).toEqual([[3], [{ id: 3 }]]);
+  });
+
   it('事件绑定: 多参数事件会注入 event 参数数组', async () => {
     const chain = [{ type: 'callMethod' as const, name: 'handleTableChange' }];
     const TableLike = (props: { onChange?: (...args: any[]) => void }) =>
