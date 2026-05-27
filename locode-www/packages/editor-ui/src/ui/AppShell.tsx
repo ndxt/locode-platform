@@ -346,6 +346,47 @@ function EmptyWorkspaceShortcutKey({ keys }: { keys: readonly string[] }) {
   );
 }
 
+class CanvasRendererErrorBoundary extends React.Component<
+  { children: React.ReactNode; resetKey?: string | undefined },
+  { error: Error | null }
+> {
+  state: { error: Error | null } = { error: null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  componentDidUpdate(previousProps: { resetKey?: string | undefined }) {
+    if (previousProps.resetKey !== this.props.resetKey && this.state.error) {
+      this.setState({ error: null });
+    }
+  }
+
+  componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
+    console.error('Canvas renderer crashed', error, errorInfo);
+  }
+
+  render() {
+    if (!this.state.error) {
+      return this.props.children;
+    }
+
+    return (
+      <div className="flex h-full min-h-0 flex-1 items-center justify-center bg-bg-canvas p-6">
+        <div className="max-w-[520px] rounded-lg border border-red-500/30 bg-bg-panel p-4 text-left shadow-sm">
+          <div className="mb-2 text-[13px] font-semibold text-red-500">画布渲染失败</div>
+          <div className="mb-3 text-[12px] leading-5 text-text-secondary">
+            当前文件渲染时发生异常，工作台已拦截该错误。切换文件或修复数据后会自动重试。
+          </div>
+          <pre className="max-h-[160px] overflow-auto rounded border border-border-ide bg-bg-sidebar p-2 text-[11px] leading-5 text-text-secondary">
+            {this.state.error.message || String(this.state.error)}
+          </pre>
+        </div>
+      </div>
+    );
+  }
+}
+
 function EmptyWorkspaceState() {
   const { t } = useTranslation('editorUi');
   const applePlatform = isApplePlatform();
@@ -3169,7 +3210,7 @@ export function AppShell({
                 </div>
               ) : activeCanvasRenderer ? (
                 <div className="flex-1 flex flex-col overflow-hidden">
-                  <React.Fragment>
+                  <CanvasRendererErrorBoundary resetKey={activeFileTab?.fileId}>
                     {activeCanvasRenderer.render({
                       file: canvasRendererFile,
                       ...(canvasRendererContent ? { content: canvasRendererContent } : {}),
@@ -3178,7 +3219,7 @@ export function AppShell({
                       canvasHost,
                       document: canvasDocContext.context,
                     })}
-                  </React.Fragment>
+                  </CanvasRendererErrorBoundary>
                 </div>
               ) : (
                 <div className="flex-1 flex items-center justify-center text-text-secondary">
