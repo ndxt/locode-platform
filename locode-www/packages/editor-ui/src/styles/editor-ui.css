@@ -18,11 +18,13 @@
 }
 
 .shenbi-runtime-table-fill.ant-table-wrapper > .ant-spin-nested-loading,
+.shenbi-runtime-table-fill.ant-table-wrapper > .ant-spin-container,
 .shenbi-runtime-table-fill.ant-table-wrapper > .ant-spin-nested-loading > .ant-spin-container {
   display: flex;
   flex: 1 1 0%;
   flex-direction: column;
   min-height: 0;
+  height: 100%;
   overflow: hidden;
 }
 
@@ -31,6 +33,7 @@
   flex: 1 1 0%;
   flex-direction: column;
   min-height: 0;
+  height: 100%;
   overflow: hidden;
 }
 
@@ -39,6 +42,7 @@
   flex: 1 1 0%;
   flex-direction: column;
   min-height: 0;
+  height: 100%;
   overflow: hidden;
 }
 
