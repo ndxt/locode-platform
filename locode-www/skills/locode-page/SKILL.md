@@ -1,11 +1,11 @@
 ---
 name: locode-page
-description: Creates, reviews, and validates Locode PageSchema JSON files when Codex needs list pages, form pages, detail pages, dialogs, nested Model components, page state, or page layout definitions.
+description: Creates, reviews, and validates Locode PageSchema JSON files when Codex needs list pages, form pages, detail pages, dashboards, dialogs, nested Model components, page state, or page layout definitions. For visible backend/admin pages, use locode-page-theme after this skill by default to apply the admin page shell, panels, density, spacing, timelines, and visual hierarchy.
 ---
 
 # Locode Page
 
-Use this skill for concrete Locode page JSON files. Keep PageSchema structure and behavior rules here; use `locode-page-theme` after structure and behavior are clear when a backend management page needs stronger Ant Design-style visual layout and polish. Use `locode` for cross-file organization, `locode-flow` for page methods/action chains, and `locode-api` for Gateway API JSON.
+Use this skill for concrete Locode page JSON files. Keep PageSchema structure and behavior rules here; use `locode-page-theme` after structure and behavior are clear for every visible backend/admin page. `locode-page` owns state, params, methods, API wiring, dialogs, and reusable page composition; `locode-page-theme` owns the page shell, Card panels, statistics cards, Timeline usage, table density, form density, spacing, and visual hierarchy. Use `locode` for cross-file organization, `locode-flow` for page methods/action chains, and `locode-api` for Gateway API JSON.
 
 ## Environment Rule
 
@@ -31,7 +31,7 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 6. Use `locode-flow` before writing non-trivial `methods`, `watchers`, `lifecycle`, or datasource callback ActionChains.
 7. Generate page document ids with the declarative id tool in one batch by passing `count`, then record the resulting key map.
 8. Read the smallest relevant complete file in `references/examples/` only as a final end-to-end comparison anchor.
-9. If the user asks for visual polish, admin layout quality, dashboard composition, or prettier Ant Design-style pages, use `locode-page-theme` for visual recipes without changing the page behavior contract.
+9. For every visible backend/admin page, use `locode-page-theme` for visual recipes without changing the page behavior contract. Select the scenario by page role: list, form, detail, dashboard, analysis dashboard, or workbench. This is required by default for full business systems, even when the user does not mention theme or visual polish.
 10. Before finalizing, check `references/checklist.md`.
 11. Validate according to the Environment Rule.
 

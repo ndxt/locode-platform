@@ -1,5 +1,6 @@
 使用locode skill创建项目
 页面生成使用locode-page
+Locode后台管理页面、列表页、表单页、详情页、看板页生成后必须使用locode-page-theme补齐页面壳、面板、密度、间距和视觉层级；完整业务系统默认使用theme，不需要用户额外要求“美化”或“主题”。
 接口生成使用locode-api
 菜单生成使用locode-menu
 工作流审批流使用locode-flow

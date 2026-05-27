@@ -20,11 +20,16 @@ Use this checklist before finalizing Locode JSON definition output.
 - Metadata `query`/`update` nodes use `config.tableId` equal to the generated 8-character DB table node id.
 - List page owns query, filters, pagination, table data, and row action methods.
 - List page opens add/edit through `Modal` and detail through `Drawer` or read-only `Modal`.
+- List page row operations live in `Table.props.columns[].render`; a visible column titled `操作` without `render` is invalid.
 - Each Modal/Drawer child uses `component: "Model"` with `props.fileId`.
 - `Model.props.fileId` references an existing generated page id.
 - Form page owns `loadDetail` and `handleSubmit`.
 - Form page submit calls the save API through `callGateway`.
+- Forms embedded through Modal/Drawer do not include visible save/cancel buttons in the form body by default. The parent Modal footer owns save/cancel, calls the child form with `callModuleMethod`, and reacts to the child `emit("save")`.
 - Detail page loads by `params.id` and calls the detail API through `callGateway`.
+- Dashboard/detail pages that show latest activity, operation logs, update records, progress records, or approval opinions use `Timeline` / `Timeline.Item`.
+- Visible backend/admin pages apply `locode-page-theme` layout quality: themed page shell, Card/panel grouping, consistent spacing, dense tables/forms, and clear visual hierarchy.
+- `style` and `props.style` are JSON objects, not stringified object literals.
 - Every `callGateway.gatewayFileId` references an existing generated API id.
 - API documents use `type: "api-gateway"` and include `start` and `end` nodes.
 - Gateway `edges` reference existing node ids.

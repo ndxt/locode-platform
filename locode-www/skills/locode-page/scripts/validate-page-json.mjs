@@ -85,6 +85,29 @@ function findComponents(doc, component) {
   return nodes;
 }
 
+function getText(value) {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (Array.isArray(value)) return value.map(getText).join(' ');
+  if (isObject(value)) return Object.values(value).map(getText).join(' ');
+  return '';
+}
+
+function hasTimelineIntent(doc) {
+  const text = getText(doc);
+  return /最新动态|动态|操作日志|日志|更新记录|进展记录|历史记录|审批意见|进展/.test(text);
+}
+
+function isOperationColumn(column) {
+  return typeof column?.title === 'string' && column.title.includes('操作');
+}
+
+function buttonLooksLikeFormAction(button) {
+  const label = getText(button.children).trim();
+  const htmlType = isObject(button.props) ? button.props.htmlType : undefined;
+  return /保存|取消|提交|确定/.test(label) || htmlType === 'submit';
+}
+
 function componentPath(parentPath, key) {
   if (!parentPath) return key;
   if (/^\[\d+\]$/.test(key)) return `${parentPath}${key}`;
@@ -126,6 +149,19 @@ function validateComponentIds(filePath, doc) {
   walkComponent(doc, '');
 }
 
+function validateStyleObjects(filePath, doc) {
+  visit(doc, (item) => {
+    for (const [key, value] of Object.entries(item)) {
+      if (key !== 'style') continue;
+      if (typeof value === 'string' && value.trim().startsWith('{') && value.trim().endsWith('}')) {
+        errors.push(
+          `${filePath}: style values must be JSON objects or expressions, not stringified object literals`,
+        );
+      }
+    }
+  });
+}
+
 function validateTablePagination(filePath, doc) {
   for (const table of findComponents(doc, 'Table')) {
     const pagination = table.props?.pagination;
@@ -133,6 +169,41 @@ function validateTablePagination(filePath, doc) {
     if (typeof pagination.showTotal === 'boolean') {
       errors.push(
         `${filePath}: Table.props.pagination.showTotal must be omitted or a JSFunction object, not boolean`,
+      );
+    }
+  }
+}
+
+function validateOperationColumns(filePath, doc) {
+  for (const table of findComponents(doc, 'Table')) {
+    const columns = table.props?.columns;
+    if (!Array.isArray(columns)) continue;
+    for (const column of columns) {
+      if (!isOperationColumn(column)) continue;
+      if (!isObject(column.render)) {
+        errors.push(
+          `${filePath}: Table column titled "操作" must include a SchemaNode render with row action buttons`,
+        );
+      }
+    }
+  }
+}
+
+function validateTimelineUsage(filePath, doc, { isTimelineSensitive = false } = {}) {
+  if (!isTimelineSensitive || !hasTimelineIntent(doc)) return;
+  if (findComponents(doc, 'Timeline').length === 0) {
+    errors.push(
+      `${filePath}: pages with latest activity, logs, update records, progress, or approval opinions should use Timeline`,
+    );
+  }
+}
+
+function validateEmbeddedFormActions(filePath, doc, { isEmbeddedForm = false } = {}) {
+  if (!isEmbeddedForm) return;
+  for (const button of findComponents(doc.body ?? [], 'Button')) {
+    if (buttonLooksLikeFormAction(button)) {
+      errors.push(
+        `${filePath}: form pages embedded in Modal/Drawer through Model should not include visible save/cancel/submit buttons in the form body; use parent Modal footer + callModuleMethod instead`,
       );
     }
   }
@@ -162,7 +233,9 @@ function validatePage(filePath, doc) {
     errors.push(`${filePath}: dialogs must be an array when present`);
   }
   validateComponentIds(filePath, doc);
+  validateStyleObjects(filePath, doc);
   validateTablePagination(filePath, doc);
+  validateOperationColumns(filePath, doc);
 
   for (const name of methodNames(doc)) {
     if (!Array.isArray(doc.methods[name].body)) {
@@ -188,6 +261,9 @@ function validatePage(filePath, doc) {
   const isList = roleText.includes('list') || roleText.includes('列表');
   const isForm = roleText.includes('form') || roleText.includes('表单');
   const isDetail = roleText.includes('detail') || roleText.includes('详情');
+  const isDashboard =
+    roleText.includes('dashboard') || roleText.includes('看板') || roleText.includes('工作台');
+  validateTimelineUsage(filePath, doc, { isTimelineSensitive: isDetail || isDashboard });
 
   if (isList) {
     if (!hasMethod(doc, 'query')) errors.push(`${filePath}: list page should define methods.query`);
@@ -226,6 +302,7 @@ function validatePage(filePath, doc) {
 const files = walkJsonFiles(rootPath);
 let pageCount = 0;
 const pageIds = new Map();
+const pages = [];
 
 for (const file of files) {
   const doc = readJson(file);
@@ -233,6 +310,7 @@ for (const file of files) {
   if (isObject(doc) && doc.type === 'api-gateway') continue;
   if (isObject(doc) && ('body' in doc || 'methods' in doc || 'dialogs' in doc)) {
     pageCount += 1;
+    pages.push({ file, doc });
     validatePage(file, doc);
     if (typeof doc.id === 'string' && doc.id.trim()) {
       const firstFile = pageIds.get(doc.id);
@@ -243,6 +321,28 @@ for (const file of files) {
       }
     }
   }
+}
+
+const pagesById = new Map(
+  pages
+    .filter(({ doc }) => typeof doc.id === 'string' && doc.id.trim())
+    .map(({ file, doc }) => [doc.id, { file, doc }]),
+);
+const embeddedPageIds = new Set();
+for (const { doc } of pages) {
+  for (const dialog of doc.dialogs ?? []) {
+    if (!isObject(dialog) || !['Modal', 'Drawer'].includes(dialog.component)) continue;
+    for (const model of findComponents(dialog, 'Model')) {
+      const fileId = model.props?.fileId;
+      if (typeof fileId === 'string' && !isDynamicRef(fileId)) embeddedPageIds.add(fileId);
+    }
+  }
+}
+
+for (const [pageId, { file, doc }] of pagesById.entries()) {
+  const roleText = `${path.basename(file)} ${doc.id ?? ''} ${doc.name ?? ''}`.toLowerCase();
+  const isForm = roleText.includes('form') || roleText.includes('表单');
+  validateEmbeddedFormActions(file, doc, { isEmbeddedForm: embeddedPageIds.has(pageId) && isForm });
 }
 
 if (pageCount === 0) errors.push(`${rootPath}: no page JSON files found`);

@@ -16,6 +16,8 @@ Use for overview dashboards, operation dashboards, and monitor pages inside an a
 - One card should own one topic. Closely related metrics can share one card with `Divider`.
 - Pick chart types by question: trend uses line/area, comparison uses column/bar, proportion uses pie, completion uses gauge.
 - Keep chart panels at stable heights such as `280` or `320`.
+- For latest activity, operation logs, update records, progress records, or approval opinions, use `Timeline` / `Timeline.Item` inside a panel. Do not substitute an empty Card, plain Text block, or generic Table unless the data truly needs column comparison.
+- A dashboard with KPI cards and an activity area must still include a real activity component; a titled but empty "latest activity" panel fails visual review.
 
 ## KPI Row Fragment
 

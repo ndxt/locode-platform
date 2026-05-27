@@ -22,7 +22,8 @@ For ordinary generation:
    - Menu JSON: `references/examples/menu.json`
 4. Generate every required DB/page/API/flow document id, the single application menu document id when a menu is needed, and DB table node ids with `skill_locode_generate_locode_id` in one batch by passing `count`; `count > 1` returns `{ ids: [...] }` and a single id returns `{ id }`. Map returned ids to task-local keys in order.
 5. Use the specialized skills only for the artifact details actually being written: `locode-db`, `locode-menu`, `locode-page`, `locode-flow`, and `locode-api`.
-6. At final review only, read `references/checklist.md` and `references/validation-rules.md`, then validate according to the environment.
+6. For every visible backend/admin `.page.json`, use `locode-page-theme` after `locode-page`: read the scenario recipe matching the page role (`list-page`, `form-page`, `detail-page`, `dashboard-page`, or `workbench`) and apply its layout, density, panel, and component-choice guidance before writing or finalizing the page. This is the default for full business systems; do not wait for the user to ask for "theme", "visual polish", or "prettier" pages.
+7. At final review only, read `references/checklist.md` and `references/validation-rules.md`, then validate according to the environment.
 
 ## Deep Reference Router
 
@@ -47,6 +48,7 @@ For ordinary generation:
 - Static cross-file references must use the target file's actual id, not a file name, path, temporary alias, or post-create substitute.
 - Ordinary CRUD does not need workflow files. Add workflow files only when the user explicitly needs approval.
 - Pages call APIs through `callGateway`; nested page modules are embedded with `Model.props.fileId`.
+- Visible backend/admin pages must not be bare control layouts. They need a themed page shell, panel/card grouping, consistent 8px-based spacing, dense table/form settings, and a clear visual hierarchy from `locode-page-theme`.
 
 ## Validation
 

@@ -102,6 +102,92 @@ function findModels(doc) {
   return models;
 }
 
+function findComponents(doc, component) {
+  const nodes = [];
+  visit(doc, item => {
+    if (item.component === component) nodes.push(item);
+  });
+  return nodes;
+}
+
+function getText(value) {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (Array.isArray(value)) return value.map(getText).join(' ');
+  if (isObject(value)) return Object.values(value).map(getText).join(' ');
+  return '';
+}
+
+function hasTimelineIntent(doc) {
+  const text = getText(doc);
+  return /最新动态|动态|操作日志|日志|更新记录|进展记录|历史记录|审批意见|进展/.test(text);
+}
+
+function isOperationColumn(column) {
+  return typeof column?.title === 'string' && column.title.includes('操作');
+}
+
+function buttonLooksLikeFormAction(button) {
+  const label = getText(button.children).trim();
+  const htmlType = isObject(button.props) ? button.props.htmlType : undefined;
+  return /保存|取消|提交|确定/.test(label) || htmlType === 'submit';
+}
+
+function validateStyleObjects(filePath, doc) {
+  visit(doc, item => {
+    for (const [key, value] of Object.entries(item)) {
+      if (key !== 'style') continue;
+      if (typeof value === 'string' && value.trim().startsWith('{') && value.trim().endsWith('}')) {
+        errors.push(
+          `${filePath}: style values must be JSON objects or expressions, not stringified object literals`,
+        );
+      }
+    }
+  });
+}
+
+function validateOperationColumns(filePath, doc) {
+  for (const table of findComponents(doc, 'Table')) {
+    const columns = table.props?.columns;
+    if (!Array.isArray(columns)) continue;
+    for (const column of columns) {
+      if (!isOperationColumn(column)) continue;
+      if (!isObject(column.render)) {
+        errors.push(
+          `${filePath}: Table column titled "操作" must include a SchemaNode render with row action buttons`,
+        );
+      }
+    }
+  }
+}
+
+function validateTimelineUsage(filePath, doc) {
+  const roleText = `${path.basename(filePath)} ${doc.id ?? ''} ${doc.name ?? ''}`.toLowerCase();
+  const isTimelineSensitive =
+    roleText.includes('detail')
+    || roleText.includes('详情')
+    || roleText.includes('dashboard')
+    || roleText.includes('看板')
+    || roleText.includes('工作台');
+  if (!isTimelineSensitive || !hasTimelineIntent(doc)) return;
+  if (findComponents(doc, 'Timeline').length === 0) {
+    errors.push(
+      `${filePath}: pages with latest activity, logs, update records, progress, or approval opinions should use Timeline`,
+    );
+  }
+}
+
+function validateEmbeddedFormActions(filePath, doc, { isEmbeddedForm = false } = {}) {
+  if (!isEmbeddedForm) return;
+  for (const button of findComponents(doc.body ?? [], 'Button')) {
+    if (buttonLooksLikeFormAction(button)) {
+      errors.push(
+        `${filePath}: form pages embedded in Modal/Drawer through Model should not include visible save/cancel/submit buttons in the form body; use parent Modal footer + callModuleMethod instead`,
+      );
+    }
+  }
+}
+
 function validateApi(filePath, doc) {
   if (doc.type !== 'api-gateway') errors.push(`${filePath}: API type must be "api-gateway"`);
   validateLocodeId(filePath, 'API id', doc.id);
@@ -145,6 +231,9 @@ function validatePage(filePath, doc) {
   if (typeof doc.name !== 'string' || !doc.name.trim()) errors.push(`${filePath}: page missing string name`);
   if (!('body' in doc)) errors.push(`${filePath}: page missing body`);
   if (doc.dialogs !== undefined && !Array.isArray(doc.dialogs)) errors.push(`${filePath}: dialogs must be an array`);
+  validateStyleObjects(filePath, doc);
+  validateOperationColumns(filePath, doc);
+  validateTimelineUsage(filePath, doc);
   for (const action of findActions(doc, 'callGateway')) {
     validateLocodeId(filePath, 'callGateway.gatewayFileId', action.gatewayFileId, { allowDynamic: true });
   }
@@ -418,6 +507,11 @@ if (pages.length === 0) errors.push(`${rootPath}: no page JSON files found`);
 
 const apiIds = new Set(apis.map(api => api.doc.id).filter(Boolean));
 const pageIds = new Set(pages.map(page => page.doc.id).filter(Boolean));
+const pagesById = new Map(
+  pages
+    .filter(({ doc }) => typeof doc.id === 'string' && doc.id.trim())
+    .map(({ file, doc }) => [doc.id, { file, doc }]),
+);
 const tableIds = new Set(dbs.flatMap(db => (Array.isArray(db.doc.nodes) ? db.doc.nodes : [])
   .filter(node => isObject(node) && node.type === 'table' && typeof node.id === 'string')
   .map(node => node.id)));
@@ -431,6 +525,23 @@ for (const { file, doc } of [...pages, ...apis, ...dbs, ...menus, ...flows]) {
   } else {
     documentIds.set(doc.id, file);
   }
+}
+
+const embeddedPageIds = new Set();
+for (const { doc } of pages) {
+  for (const dialog of doc.dialogs ?? []) {
+    if (!isObject(dialog) || !['Modal', 'Drawer'].includes(dialog.component)) continue;
+    for (const model of findModels(dialog)) {
+      const fileId = model.props?.fileId;
+      if (typeof fileId === 'string' && !isDynamicRef(fileId)) embeddedPageIds.add(fileId);
+    }
+  }
+}
+
+for (const [pageId, { file, doc }] of pagesById.entries()) {
+  const roleText = `${path.basename(file)} ${doc.id ?? ''} ${doc.name ?? ''}`.toLowerCase();
+  const isForm = roleText.includes('form') || roleText.includes('表单');
+  validateEmbeddedFormActions(file, doc, { isEmbeddedForm: embeddedPageIds.has(pageId) && isForm });
 }
 
 const flowApprovalPageRefs = new Set();

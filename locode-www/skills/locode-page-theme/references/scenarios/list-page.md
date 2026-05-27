@@ -9,6 +9,7 @@ Use for query tables, management lists, member management, audit lists, and reco
 - Toolbar: place title/summary on the left and create/import/export actions on the right.
 - Batch hint: if row selection exists, show a compact status/action strip between toolbar and table.
 - Table: full width, `size: "small"` for dense management pages, action column fixed visually at the right when the contract allows it.
+- Row actions: if the table has an `操作` column, that column must define `render` with compact action buttons inside the cell.
 
 ## Visual Rules
 
@@ -17,6 +18,7 @@ Use for query tables, management lists, member management, audit lists, and reco
 - Keep operation buttons compact and text-based inside the table; use primary buttons only in the toolbar.
 - Use status `Tag` or `Badge` in table cells for state fields.
 - Use `Empty` only for true no-data states. Loading and errors belong to the behavior layer.
+- Do not create an empty action column. A visible operation column without `columns[].render` fails theme review because users cannot act on rows.
 
 ## Shell Fragment
 
