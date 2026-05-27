@@ -247,7 +247,7 @@ function inferColumnWidth(field) {
   return Math.max(120, Math.min(220, String(field.label).length * 18 + 80));
 }
 
-function actionColumn(operations, makeId) {
+function actionColumn(operations, makeId, spec) {
   const buttons = [];
   if (operations.has('view')) {
     buttons.push({
@@ -277,15 +277,29 @@ function actionColumn(operations, makeId) {
   }
   if (operations.has('delete')) {
     buttons.push({
-      id: makeId('btn-delete-row'),
-      component: 'Button',
-      props: { type: 'link', size: 'small', danger: true },
+      id: makeId('confirm-delete-row'),
+      component: 'Popconfirm',
+      props: {
+        title: '删除确认',
+        description: `{{ '确认删除该${spec.entityName}？' }}`,
+        okText: '删除',
+        cancelText: '取消',
+        okButtonProps: { danger: true },
+        placement: 'topRight',
+      },
       events: {
-        onClick: [
+        onConfirm: [
           { type: 'callMethod', name: 'handleDeleteRow', params: { record: '{{ record }}' } },
         ],
       },
-      children: '删除',
+      children: [
+        {
+          id: makeId('btn-delete-row'),
+          component: 'Button',
+          props: { type: 'link', size: 'small', danger: true },
+          children: '删除',
+        },
+      ],
     });
   }
   if (buttons.length === 0) return undefined;
@@ -322,7 +336,7 @@ function generateListPage(spec) {
   const searchFields = visibleFields(spec.fields, 'searchable', spec.primaryKey);
   const tableFields = visibleFields(spec.fields, 'table', spec.primaryKey);
   const columns = tableFields.map(tableColumnFor);
-  const opColumn = actionColumn(operations, makeId);
+  const opColumn = actionColumn(operations, makeId, spec);
   if (opColumn) columns.push(opColumn);
 
   const state = {
@@ -390,6 +404,7 @@ function generateListPage(spec) {
     handleReset: {
       params: [],
       body: [
+        { type: 'resetForm', formRef: 'search-form' },
         { type: 'setState', key: 'filterValues', value: {} },
         {
           type: 'setState',
@@ -465,19 +480,12 @@ function generateListPage(spec) {
       params: ['record'],
       body: [
         {
-          type: 'confirm',
-          title: '删除确认',
-          content: `{{ '确认删除该${spec.entityName}？' }}`,
-          onOk: [
-            {
-              type: 'callGateway',
-              gatewayFileId: deleteApi,
-              data: `{{ { id: params.record.${spec.primaryKey} } }}`,
-              onSuccess: [
-                { type: 'message', level: 'success', content: '删除成功' },
-                { type: 'callMethod', name: 'query' },
-              ],
-            },
+          type: 'callGateway',
+          gatewayFileId: deleteApi,
+          data: `{{ { id: params.record.${spec.primaryKey} } }}`,
+          onSuccess: [
+            { type: 'message', level: 'success', content: '删除成功' },
+            { type: 'callMethod', name: 'query' },
           ],
         },
       ],
@@ -488,10 +496,10 @@ function generateListPage(spec) {
       params: [],
       body: [
         {
-          type: 'confirm',
-          title: '批量删除确认',
-          content: "{{ '确认删除已选择的 ' + (state.selectedRowKeys || []).length + ' 条记录？' }}",
-          onOk: [
+          type: 'condition',
+          if: '{{ !state.selectedRowKeys || state.selectedRowKeys.length === 0 }}',
+          then: [{ type: 'message', level: 'warning', content: '请先选择要删除的数据' }],
+          else: [
             {
               type: 'callGateway',
               gatewayFileId: deleteApi,
@@ -520,15 +528,32 @@ function generateListPage(spec) {
     });
   }
   if (operations.has('batchDelete')) {
+    const disabledExpr = '{{ !state.selectedRowKeys || state.selectedRowKeys.length === 0 }}';
     toolbarActions.push({
-      id: makeId('btn-batch-delete'),
-      component: 'Button',
+      id: makeId('confirm-batch-delete'),
+      component: 'Popconfirm',
       props: {
-        danger: true,
-        disabled: '{{ !state.selectedRowKeys || state.selectedRowKeys.length === 0 }}',
+        title: '批量删除确认',
+        description:
+          "{{ '确认删除已选择的 ' + (state.selectedRowKeys || []).length + ' 条记录？' }}",
+        okText: '删除',
+        cancelText: '取消',
+        okButtonProps: { danger: true },
+        placement: 'topRight',
+        disabled: disabledExpr,
       },
-      events: { onClick: [{ type: 'callMethod', name: 'handleBatchDelete' }] },
-      children: '批量删除',
+      events: { onConfirm: [{ type: 'callMethod', name: 'handleBatchDelete' }] },
+      children: [
+        {
+          id: makeId('btn-batch-delete'),
+          component: 'Button',
+          props: {
+            danger: true,
+            disabled: disabledExpr,
+          },
+          children: '批量删除',
+        },
+      ],
     });
   }
 
@@ -622,7 +647,7 @@ function generateListPage(spec) {
                     {
                       id: makeId('btn-reset'),
                       component: 'Button',
-                      props: { htmlType: 'reset' },
+                      props: { htmlType: 'button' },
                       events: { onClick: [{ type: 'callMethod', name: 'handleReset' }] },
                       children: '清空',
                     },

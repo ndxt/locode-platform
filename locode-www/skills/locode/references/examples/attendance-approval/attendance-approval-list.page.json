@@ -92,6 +92,10 @@
       "params": [],
       "body": [
         {
+          "type": "resetForm",
+          "formRef": "search-form"
+        },
+        {
           "type": "setState",
           "key": "filterValues",
           "value": {}
@@ -166,25 +170,18 @@
       "params": ["record"],
       "body": [
         {
-          "type": "confirm",
-          "title": "删除确认",
-          "content": "{{ '确认删除该考勤审批？' }}",
-          "onOk": [
+          "type": "callGateway",
+          "gatewayFileId": "6c5f8d20",
+          "data": "{{ { id: params.record.id } }}",
+          "onSuccess": [
             {
-              "type": "callGateway",
-              "gatewayFileId": "6c5f8d20",
-              "data": "{{ { id: params.record.id } }}",
-              "onSuccess": [
-                {
-                  "type": "message",
-                  "level": "success",
-                  "content": "删除成功"
-                },
-                {
-                  "type": "callMethod",
-                  "name": "query"
-                }
-              ]
+              "type": "message",
+              "level": "success",
+              "content": "删除成功"
+            },
+            {
+              "type": "callMethod",
+              "name": "query"
             }
           ]
         }
@@ -208,10 +205,10 @@
       "style": {
         "background": "#f5f7fa",
         "padding": 24,
-        "minHeight": "100%",
-        "boxSizing": "border-box",
         "height": "100%",
-        "overflow": "hidden"
+        "minHeight": "100%",
+        "overflow": "hidden",
+        "boxSizing": "border-box"
       }
     },
     "children": [
@@ -220,13 +217,13 @@
         "component": "Card",
         "props": {
           "size": "small",
+          "variant": "borderless",
           "style": {
             "width": "100%",
+            "flex": "0 0 auto",
             "borderRadius": 8,
-            "border": "1px solid #edf0f5",
-            "flex": "0 0 auto"
-          },
-          "variant": "borderless"
+            "border": "1px solid #edf0f5"
+          }
         },
         "children": [
           {
@@ -271,6 +268,38 @@
                 ]
               },
               {
+                "id": "filter-attendance-type",
+                "component": "Form.Item",
+                "props": {
+                  "label": "考勤类型",
+                  "name": "attendanceType"
+                },
+                "children": [
+                  {
+                    "id": "attendance-type-input",
+                    "component": "Select",
+                    "props": {
+                      "placeholder": "请选择考勤类型",
+                      "allowClear": true,
+                      "options": [
+                        {
+                          "label": "请假",
+                          "value": "leave"
+                        },
+                        {
+                          "label": "加班",
+                          "value": "overtime"
+                        },
+                        {
+                          "label": "出差",
+                          "value": "businessTrip"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
                 "id": "filter-approval-status",
                 "component": "Form.Item",
                 "props": {
@@ -286,7 +315,7 @@
                       "allowClear": true,
                       "options": [
                         {
-                          "label": "审批中",
+                          "label": "待审批",
                           "value": "pending"
                         },
                         {
@@ -328,7 +357,7 @@
                         "id": "btn-reset",
                         "component": "Button",
                         "props": {
-                          "htmlType": "reset"
+                          "htmlType": "button"
                         },
                         "events": {
                           "onClick": [
@@ -352,16 +381,6 @@
         "id": "table-card",
         "component": "Card",
         "props": {
-          "style": {
-            "width": "100%",
-            "flex": "1 1 auto",
-            "minHeight": 0,
-            "borderRadius": 8,
-            "border": "1px solid #edf0f5",
-            "display": "flex",
-            "flexDirection": "column",
-            "overflow": "hidden"
-          },
           "variant": "borderless",
           "styles": {
             "body": {
@@ -372,6 +391,16 @@
               "minHeight": 0,
               "overflow": "hidden"
             }
+          },
+          "style": {
+            "width": "100%",
+            "flex": "1 1 0%",
+            "minHeight": 0,
+            "display": "flex",
+            "flexDirection": "column",
+            "overflow": "hidden",
+            "borderRadius": 8,
+            "border": "1px solid #edf0f5"
           }
         },
         "children": [
@@ -384,8 +413,8 @@
               "gap": 12,
               "wrap": "wrap",
               "style": {
-                "marginBottom": 12,
-                "flex": "0 0 auto"
+                "flex": "0 0 auto",
+                "marginBottom": 12
               }
             },
             "children": [
@@ -393,8 +422,8 @@
                 "id": "table-title-wrap",
                 "component": "Space",
                 "props": {
-                  "size": 0,
-                  "orientation": "vertical"
+                  "orientation": "vertical",
+                  "size": 0
                 },
                 "children": [
                   {
@@ -452,9 +481,9 @@
               "vertical": true,
               "style": {
                 "width": "100%",
+                "flex": "1 1 0%",
                 "minHeight": 0,
-                "overflow": "hidden",
-                "flex": "1 1 auto"
+                "overflow": "hidden"
               }
             },
             "children": [
@@ -474,6 +503,48 @@
                       "ellipsis": true
                     },
                     {
+                      "title": "所属部门",
+                      "dataIndex": "department",
+                      "key": "department",
+                      "width": 152,
+                      "ellipsis": true
+                    },
+                    {
+                      "title": "考勤类型",
+                      "dataIndex": "attendanceType",
+                      "key": "attendanceType",
+                      "width": 152,
+                      "ellipsis": true
+                    },
+                    {
+                      "title": "开始时间",
+                      "dataIndex": "startTime",
+                      "key": "startTime",
+                      "width": 170,
+                      "ellipsis": true
+                    },
+                    {
+                      "title": "结束时间",
+                      "dataIndex": "endTime",
+                      "key": "endTime",
+                      "width": 170,
+                      "ellipsis": true
+                    },
+                    {
+                      "title": "时长",
+                      "dataIndex": "duration",
+                      "key": "duration",
+                      "width": 120,
+                      "ellipsis": true
+                    },
+                    {
+                      "title": "申请原因",
+                      "dataIndex": "reason",
+                      "key": "reason",
+                      "width": 152,
+                      "ellipsis": true
+                    },
+                    {
                       "title": "审批状态",
                       "dataIndex": "approvalStatus",
                       "key": "approvalStatus",
@@ -481,9 +552,9 @@
                       "ellipsis": true
                     },
                     {
-                      "title": "创建时间",
-                      "dataIndex": "createTime",
-                      "key": "createTime",
+                      "title": "提交时间",
+                      "dataIndex": "submittedAt",
+                      "key": "submittedAt",
                       "width": 170,
                       "ellipsis": true
                     },
@@ -540,15 +611,20 @@
                             "children": "编辑"
                           },
                           {
-                            "id": "btn-delete-row",
-                            "component": "Button",
+                            "id": "confirm-delete-row",
+                            "component": "Popconfirm",
                             "props": {
-                              "type": "link",
-                              "size": "small",
-                              "danger": true
+                              "title": "删除确认",
+                              "description": "{{ '确认删除该考勤审批？' }}",
+                              "okText": "删除",
+                              "cancelText": "取消",
+                              "okButtonProps": {
+                                "danger": true
+                              },
+                              "placement": "topRight"
                             },
                             "events": {
-                              "onClick": [
+                              "onConfirm": [
                                 {
                                   "type": "callMethod",
                                   "name": "handleDeleteRow",
@@ -558,7 +634,18 @@
                                 }
                               ]
                             },
-                            "children": "删除"
+                            "children": [
+                              {
+                                "id": "btn-delete-row",
+                                "component": "Button",
+                                "props": {
+                                  "type": "link",
+                                  "size": "small",
+                                  "danger": true
+                                },
+                                "children": "删除"
+                              }
+                            ]
                           }
                         ]
                       }
@@ -566,6 +653,16 @@
                   ],
                   "size": "small",
                   "tableLayout": "fixed",
+                  "className": "shenbi-runtime-table-fill",
+                  "style": {
+                    "width": "100%",
+                    "height": "100%",
+                    "flex": "1 1 0%",
+                    "minHeight": 0,
+                    "display": "flex",
+                    "flexDirection": "column",
+                    "overflow": "hidden"
+                  },
                   "scroll": {
                     "x": "max-content",
                     "y": "calc(100% - 56px)"
@@ -574,11 +671,6 @@
                     "current": "{{ state.pagination.current }}",
                     "pageSize": "{{ state.pagination.pageSize }}",
                     "total": "{{ state.pagination.total }}"
-                  },
-                  "style": {
-                    "width": "100%",
-                    "flex": "1 1 auto",
-                    "minHeight": 0
                   }
                 },
                 "events": {

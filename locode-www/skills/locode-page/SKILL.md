@@ -52,6 +52,8 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 - List pages own table query state and open add/edit/detail modules through dialogs.
 - Standard backend list, form, and detail pages should be generated from the template spec path before hand-written recipes are considered.
 - Standard backend list pages must occupy the available page height by default: root `height: "100%"` + `overflow: "hidden"`, fixed-height search panel, flex-column table panel, flexing table region, and `Table.props.style.height: "100%"` plus `Table.props.scroll.y` for internal body scrolling.
+- Standard backend list search Forms must pass AntD `onFinish` values from `event` into `handleSearch`, store them in `state.filterValues`, and merge `params.filters || state.filterValues` into `query` before `callGateway`. Reset must call `resetForm` and clear `state.filterValues`; `htmlType: "reset"` alone is insufficient.
+- Visible list row delete and batch delete controls must use `Popconfirm` by default, with the real delete request executed from `events.onConfirm`. Do not generate visible delete buttons that directly call delete methods without confirmation, and do not add a second `confirm` action inside methods already invoked by `Popconfirm`.
 - Form pages own submit logic and save API calls.
 - Form field wrappers must use the exact registered component name `Form.Item`; never use `FormItem`, `FormItemItem`, or other aliases.
 - For simple required fields, use `Form.Item.props.required: true` and do not generate `rules: [{ required: true, ... }]`. Reserve `rules` for complex validation such as pattern, length, custom validator, or multiple validation triggers.

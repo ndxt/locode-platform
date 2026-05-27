@@ -33,12 +33,13 @@ Invalid layout:
 
 - Search fields use inline Form or Row/Col style density in the top full-width search Card.
 - Keep search fields in one or two rows. Move uncommon filters into a collapsed or secondary area only if the page already supports it.
-- Put table row operations in this order: view, edit, delete. Destructive actions are visually last and use danger styling.
+- Put table row operations in this order: view, edit, delete. Destructive actions are visually last, use danger styling, and are wrapped by `Popconfirm` when the action is visible in the table or toolbar.
 - Keep operation buttons compact and text-based inside the table; use primary buttons only in the toolbar.
 - Use status `Tag` or `Badge` in table cells for state fields.
 - Use `Empty` only for true no-data states. Loading and errors belong to the behavior layer.
 - Do not create an empty action column. A visible operation column without `columns[].render` fails theme review because users cannot act on rows.
 - The operation column must set `fixed: "right"` and a stable `width` so it remains visible in the default canvas viewport.
+- Batch delete controls in the toolbar also use `Popconfirm.events.onConfirm`; do not attach direct delete calls to the visible Button.
 - The page should not rely on document scrolling for record browsing. The outer page shell is fixed to the available canvas height; only the table body scrolls for long data.
 
 ## Canonical Shell Fragment

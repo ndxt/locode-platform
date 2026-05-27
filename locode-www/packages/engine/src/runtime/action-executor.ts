@@ -766,7 +766,18 @@ export async function executeActions(
           if (options.getPopupContainer) {
             antdConfirmConfig.getContainer = options.getPopupContainer;
           }
-          modalFn?.(antdConfirmConfig);
+          if (typeof modalFn === 'function') {
+            modalFn(antdConfirmConfig);
+          } else if (typeof options.message?.warning === 'function') {
+            options.message.warning(`确认框不可用：${String(title ?? '未命名确认')}`);
+          } else if (typeof options.message?.error === 'function') {
+            options.message.error(`确认框不可用：${String(title ?? '未命名确认')}`);
+          } else {
+            console.warn(
+              '[shenbi] confirm action ignored because no confirm adapter or AntD Modal.confirm is available',
+              { title, content, confirmType },
+            );
+          }
           break;
         }
         case 'modal': {

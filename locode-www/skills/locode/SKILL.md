@@ -49,6 +49,8 @@ For ordinary generation:
 - Static cross-file references must use the target file's actual id, not a file name, path, temporary alias, or post-create substitute.
 - Standard backend list, form, and detail pages must follow the page template generator shape unless the user requests a custom page layout.
 - Standard backend list pages must occupy the available page height by default: full-height root shell, fixed search panel, flex-column table panel, flexing table region, and `Table.props.scroll.y` for internal table-body scrolling.
+- Standard backend list pages must wire search values end to end: `Form.events.onFinish` passes `event` values into `handleSearch`, `handleSearch` stores `state.filterValues`, `query` merges `params.filters || state.filterValues`, and reset calls `resetForm` before clearing filters.
+- Visible row delete and batch delete controls use `Popconfirm.events.onConfirm` by default. Keep the `confirm` action for non-visual or special workflow confirmations; do not put direct delete calls on visible delete buttons.
 - Form fields that only need a required marker/basic required validation should use `Form.Item.props.required: true`; do not generate `rules: [{ required: true, ... }]` unless the field also needs complex validation.
 - Ordinary CRUD does not need workflow files. Add workflow files only when the user explicitly needs approval.
 - Pages call APIs through `callGateway`; nested page modules are embedded with `Model.props.fileId`.

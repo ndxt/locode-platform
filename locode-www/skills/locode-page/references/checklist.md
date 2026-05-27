@@ -17,6 +17,9 @@ Use this checklist before finalizing page JSON.
 - Watchers are arrays, and each watcher uses a valid `watch`/`sourcePath` plus `methodName` or a non-empty `handler` array.
 - `callGateway` actions include `gatewayFileId`.
 - List page has `query` and table data state.
+- List page search Form has a stable id such as `search-form`; every search field has `Form.Item.props.name`; `onFinish` passes AntD values from `event` into `handleSearch`.
+- List page `handleSearch` writes `state.filterValues`, resets pagination to page 1, and calls `query`; `query` merges `params.filters || state.filterValues` before `callGateway`.
+- List page reset calls `resetForm`, clears `state.filterValues`, resets pagination, and queries again; do not rely only on `htmlType: "reset"`.
 - List page root layout is vertical; search, toolbar, and table sections are not horizontal siblings.
 - List page search Card is full-width, and the table Card/panel is full-width or flexes to fill the main area.
 - List page toolbar is inside the table Card/panel above the Table, not a standalone narrow card.
@@ -24,6 +27,7 @@ Use this checklist before finalizing page JSON.
 - List page Table uses dense management settings such as `size: "small"`, `tableLayout: "fixed"`, and internal horizontal scroll when needed.
 - List page Tables that expose row operations have an operation column in `Table.props.columns[]` with a `render` node, `fixed: "right"`, and a stable `width`. Do not leave an empty column titled `操作`.
 - Row operation buttons appear inside the operation column render node, usually ordered `详情` / `编辑` / `删除`, with destructive actions last.
+- Visible row delete and batch delete controls use `Popconfirm.events.onConfirm` by default; delete methods execute the request after confirmation and do not include a second nested `confirm`.
 - Table `pagination.showTotal` is omitted or a `JSFunction`, never `true` or `false`.
 - List page opens form/detail through `dialogs`.
 - Dialog children use `component: "Model"`.
@@ -38,5 +42,5 @@ Use this checklist before finalizing page JSON.
 - Card panels use `props.variant` instead of deprecated `props.bordered`.
 - Space groups use `props.orientation` instead of deprecated `props.direction`.
 - `style` and `props.style` values are JSON objects, not stringified object literals such as `"{ marginBottom: 16 }"`.
-- Destructive row actions use `confirm`.
+- Non-visual destructive flows may still use the `confirm` action, but visible list delete buttons should use `Popconfirm`.
 - Output is JSON only unless the user asked for other artifacts.

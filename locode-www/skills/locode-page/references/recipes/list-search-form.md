@@ -29,6 +29,7 @@ the Form inside the full-width `search-card`, above `table-card`.
   "handleReset": {
     "params": [],
     "body": [
+      { "type": "resetForm", "formRef": "search-form" },
       { "type": "setState", "key": "filterValues", "value": {} },
       {
         "type": "setState",
@@ -94,7 +95,7 @@ the Form inside the full-width `search-card`, above `table-card`.
             {
               "id": "btn-reset",
               "component": "Button",
-              "props": { "htmlType": "reset" },
+              "props": { "htmlType": "button" },
               "events": { "onClick": [{ "type": "callMethod", "name": "handleReset" }] },
               "children": "清空"
             }
@@ -109,6 +110,9 @@ the Form inside the full-width `search-card`, above `table-card`.
 ## Rules
 
 - Add one `Form.Item` per filter and bind its `props.name`.
+- Search Form must have a stable `id`, usually `search-form`, so reset actions can target it.
+- Search button uses `htmlType: "submit"`; `Form.events.onFinish` receives AntD Form values in `event` and must pass them into `handleSearch`.
 - Search must reset `pagination.current` to `1`.
-- Reset must clear `filterValues` and call `query`.
+- Query must merge `params.filters || state.filterValues` with pagination before `callGateway`.
+- Reset must call `resetForm`, clear `filterValues`, reset pagination, and call `query`; do not rely on `htmlType: "reset"` alone.
 - Do not place the search Form in a narrow side card beside the table.

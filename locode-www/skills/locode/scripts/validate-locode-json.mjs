@@ -113,6 +113,26 @@ function findComponents(doc, component) {
   return nodes;
 }
 
+function findComponentsWithAncestors(doc, component) {
+  const nodes = [];
+
+  function walk(value, ancestors) {
+    if (Array.isArray(value)) {
+      value.forEach((item) => walk(item, ancestors));
+      return;
+    }
+    if (!isObject(value)) return;
+    const nextAncestors = typeof value.component === 'string' ? [...ancestors, value] : ancestors;
+    if (value.component === component) {
+      nodes.push({ node: value, ancestors });
+    }
+    for (const child of Object.values(value)) walk(child, nextAncestors);
+  }
+
+  walk(doc, []);
+  return nodes;
+}
+
 function getText(value) {
   if (typeof value === 'string') return value;
   if (typeof value === 'number' || typeof value === 'boolean') return String(value);
@@ -543,6 +563,72 @@ function validateEmbeddedFormActions(filePath, doc, { isEmbeddedForm = false } =
   }
 }
 
+function hasNamedFormItems(form) {
+  return hasDescendant(form, (item) => {
+    if (item.component !== 'Form.Item' || !isObject(item.props)) return false;
+    return typeof item.props.name === 'string' && item.props.name.trim().length > 0;
+  });
+}
+
+function validateListSearchFlow(filePath, doc) {
+  const searchForms = findComponents(doc.body, 'Form').filter(
+    (form) => isSearchSection(form) && hasNamedFormItems(form),
+  );
+  if (searchForms.length === 0) return;
+
+  const searchEventText = searchForms.map((form) => getText(form.events?.onFinish)).join(' ');
+  if (!/handleSearch/.test(searchEventText) || !/event/.test(searchEventText)) {
+    errors.push(
+      `${filePath}: list search Form with named fields must call handleSearch from events.onFinish and pass AntD Form values from event`,
+    );
+  }
+
+  const handleSearchText = getText(doc.methods?.handleSearch);
+  if (!/filterValues/.test(handleSearchText) || !/query/.test(handleSearchText)) {
+    errors.push(
+      `${filePath}: methods.handleSearch must store search values in state.filterValues and call query`,
+    );
+  }
+
+  const queryText = getText(doc.methods?.query);
+  if (!/params\.filters/.test(queryText) || !/state\.filterValues/.test(queryText)) {
+    errors.push(
+      `${filePath}: methods.query must merge params.filters with state.filterValues before callGateway`,
+    );
+  }
+
+  const resetText = `${getText(doc.methods?.handleReset)} ${getText(doc.body)}`;
+  if (!/resetForm/.test(resetText) || !/filterValues/.test(getText(doc.methods?.handleReset))) {
+    errors.push(
+      `${filePath}: list reset action must reset the search Form and clear state.filterValues before querying`,
+    );
+  }
+}
+
+function validateDeleteConfirmations(filePath, doc) {
+  for (const { node: button, ancestors } of findComponentsWithAncestors(doc.body, 'Button')) {
+    const label = getText(button.children).trim();
+    if (!/删除/.test(label)) continue;
+    const eventText = getText(button.events);
+    if (!/handleDelete|delete|删除|callGateway/.test(eventText)) continue;
+    const wrappedByPopconfirm = ancestors.some((ancestor) => ancestor.component === 'Popconfirm');
+    const hasConfirmAction = findActions(button.events, 'confirm').length > 0;
+    if (!wrappedByPopconfirm && !hasConfirmAction) {
+      errors.push(
+        `${filePath}: visible delete buttons must use Popconfirm (preferred) or a confirm action before executing deletion`,
+      );
+    }
+  }
+
+  for (const popconfirm of findComponents(doc.body, 'Popconfirm')) {
+    const text = getText(popconfirm);
+    if (!/删除/.test(text)) continue;
+    if (!Array.isArray(popconfirm.events?.onConfirm) || popconfirm.events.onConfirm.length === 0) {
+      errors.push(`${filePath}: delete Popconfirm must execute deletion from events.onConfirm`);
+    }
+  }
+}
+
 function validateApi(filePath, doc) {
   if (doc.type !== 'api-gateway') errors.push(`${filePath}: API type must be "api-gateway"`);
   validateLocodeId(filePath, 'API id', doc.id);
@@ -604,6 +690,8 @@ function validatePage(filePath, doc) {
   const roleText = `${path.basename(filePath)} ${doc.id ?? ''} ${doc.name ?? ''}`.toLowerCase();
   if (roleText.includes('list') || roleText.includes('列表')) {
     validateListLayout(filePath, doc);
+    validateListSearchFlow(filePath, doc);
+    validateDeleteConfirmations(filePath, doc);
   }
   for (const action of findActions(doc, 'callGateway')) {
     validateLocodeId(filePath, 'callGateway.gatewayFileId', action.gatewayFileId, {
