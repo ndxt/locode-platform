@@ -55,11 +55,15 @@ vi.mock('./runtime/RuntimePageView', async () => {
       schema: { name?: string };
       fetcher: typeof fetch;
       gatewayExecutor: () => Promise<unknown>;
+      fileLoader?: (fileId: string) => Promise<{ name?: string }>;
     }) => {
       React.useEffect(() => {
         void props.fetcher('/api/runtime-check');
         void props.gatewayExecutor();
-      }, [props.fetcher, props.gatewayExecutor]);
+        if (props.schema.name === '包含子页面') {
+          void props.fileLoader?.('child-page');
+        }
+      }, [props.fetcher, props.fileLoader, props.gatewayExecutor, props.schema.name]);
       return <div data-testid="runtime-page">{props.schema.name}</div>;
     },
   };
@@ -185,6 +189,35 @@ describe('applications App', () => {
     });
     expect(mocks.createLocodeGatewayExecutor).toHaveBeenCalled();
     expect(mocks.gatewayExecutor).toHaveBeenCalled();
+  });
+
+  it('provides a page file loader for nested Model components', async () => {
+    window.history.replaceState(null, '', '/applications/?pageId=page-1');
+    mocks.loadLocodeRuntimePageDetail.mockImplementation(async (pageId: string) => ({
+      pageId,
+      pageName: pageId === 'child-page' ? '子页面' : '包含子页面',
+      applicationId: 'app-from-page',
+      topUnit: 'page-unit',
+      schema: {
+        id: pageId,
+        name: pageId === 'child-page' ? '子页面' : '包含子页面',
+        body: [],
+      },
+      raw: {},
+    }));
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-from-page',
+      appName: '应用一',
+      topUnit: 'app-unit',
+      raw: {},
+    });
+
+    renderApp();
+
+    expect(await screen.findByTestId('runtime-page')).toHaveTextContent('包含子页面');
+    await waitFor(() => {
+      expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('child-page');
+    });
   });
 
   it('loads and renders a page from the path runtime route', async () => {

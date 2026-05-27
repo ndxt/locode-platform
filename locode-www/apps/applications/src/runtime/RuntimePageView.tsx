@@ -21,9 +21,15 @@ export interface RuntimePageViewProps {
   schema: PageSchema;
   fetcher: typeof fetch;
   gatewayExecutor: GatewayExecutor;
+  fileLoader?: ((fileId: string) => Promise<PageSchema>) | undefined;
 }
 
-export function RuntimePageView({ schema, fetcher, gatewayExecutor }: RuntimePageViewProps) {
+export function RuntimePageView({
+  schema,
+  fetcher,
+  gatewayExecutor,
+  fileLoader,
+}: RuntimePageViewProps) {
   const [pageRoot, setPageRoot] = useState<HTMLElement | null>(null);
   const nestedModuleRegistryRef = useRef(new Map<string, NestedModuleInvoker>());
   const resolver = useMemo(() => createRuntimeResolver(schema), [schema]);
@@ -74,6 +80,7 @@ export function RuntimePageView({ schema, fetcher, gatewayExecutor }: RuntimePag
             runtime={runtime}
             compiledBody={compiledBody}
             compiledDialogs={compiledDialogs as any}
+            fileLoader={fileLoader}
             gatewayExecutor={gatewayExecutor}
             onRootReady={setPageRoot}
             mode="runtime"
