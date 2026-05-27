@@ -230,9 +230,9 @@ export const expressionFunctionGroups: ExpressionFunctionGroup[] = [
         key: '0-4-11',
       },
       { title: '加时间段（addTime）', label: 'addTime', info: '加天数', key: '0-4-12' },
-      { title: '加天数（addDays）', label: 'adddays', info: '加天数', key: '0-4-13' },
-      { title: '加月数（addMonths）', label: 'addmonths', info: '加月数', key: '0-4-14' },
-      { title: '加年数（addYears）', label: 'addyears', info: '加年数', key: '0-4-15' },
+      { title: '加天数（addDays）', label: 'addDays', info: '加天数', key: '0-4-13' },
+      { title: '加月数（addMonths）', label: 'addMonths', info: '加月数', key: '0-4-14' },
+      { title: '加年数（addYears）', label: 'addYears', info: '加年数', key: '0-4-15' },
       {
         title: '截断日期（truncDate）',
         label: 'truncDate',
