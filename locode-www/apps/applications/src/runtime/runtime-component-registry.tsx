@@ -2,6 +2,7 @@ import { forwardRef, lazy, type ComponentType, type LazyExoticComponent } from '
 import dayjs, { type Dayjs } from 'dayjs';
 import AntdApp from 'antd/es/app';
 import ConfigProvider from 'antd/es/config-provider';
+import DatePicker from 'antd/es/date-picker';
 import Form from 'antd/es/form';
 import message from 'antd/es/message';
 import notification from 'antd/es/notification';
@@ -24,12 +25,6 @@ function lazyDefault(loader: () => Promise<{ default: ComponentType<any> }>): La
 }
 
 const LazySelect = lazyDefault(() => import('antd/es/select'));
-const LazyDatePicker = lazyDefault(() => import('antd/es/date-picker'));
-const LazyRangePicker = lazyDefault(() =>
-  import('antd/es/date-picker').then((module) => ({
-    default: module.default.RangePicker as ComponentType<any>,
-  })),
-);
 
 const lazyAntdComponents: RuntimeComponentMap = {
   Affix: lazyDefault(() => import('antd/es/affix')),
@@ -300,7 +295,7 @@ const SafeDatePicker = forwardRef(function SafeDatePicker(props: any, ref: any) 
   ]) {
     if (key in nextProps) nextProps[key] = normalizeRuntimeDatePickerValue(nextProps[key]);
   }
-  return <LazyDatePicker {...nextProps} ref={ref} />;
+  return <DatePicker {...nextProps} ref={ref} />;
 });
 
 const SafeRangePicker = forwardRef(function SafeRangePicker(props: any, ref: any) {
@@ -311,7 +306,7 @@ const SafeRangePicker = forwardRef(function SafeRangePicker(props: any, ref: any
   for (const key of ['minDate', 'maxDate']) {
     if (key in nextProps) nextProps[key] = normalizeRuntimeDatePickerValue(nextProps[key]);
   }
-  return <LazyRangePicker {...nextProps} ref={ref} />;
+  return <DatePicker.RangePicker {...nextProps} ref={ref} />;
 });
 
 Object.assign(SafeForm, Form);
