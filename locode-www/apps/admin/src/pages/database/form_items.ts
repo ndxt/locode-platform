@@ -9,7 +9,9 @@ const dataService = (readonly = true) => ({
   property: { readonly },
 });
 
-export const reloadDatabaseItems = (reload: (nextData?: Record<string, unknown>) => void): FormItemConfig[] => [
+export const reloadDatabaseItems = (
+  reload: (nextData?: Record<string, unknown>) => void,
+): FormItemConfig[] => [
   {
     key: 'serviceName',
     label: '名称',
@@ -72,7 +74,9 @@ export const setUrlItems = (changeType: (value: unknown) => void): FormItemConfi
   { key: 'port', label: '端口', type: 'Input', validate: true },
 ];
 
-export const reloadTableItems = (reload: (nextData?: Record<string, unknown>) => void): FormItemConfig[] => [
+export const reloadTableItems = (
+  reload: (nextData?: Record<string, unknown>) => void,
+): FormItemConfig[] => [
   {
     key: 'likeTableNameOrLabel',
     label: '名称',
@@ -167,9 +171,20 @@ export const setTableAttrItems: FormItemConfig[] = [
 ];
 
 export const setTableFieldItems = (useBatch = false): FormItemConfig[] => [
-  { key: 'serviceName', label: '资源库', readonly: true, attrs: { className: 'full-width', labelCol: { span: 3 } } },
+  {
+    key: 'serviceName',
+    label: '资源库',
+    readonly: true,
+    attrs: { className: 'full-width', labelCol: { span: 3 } },
+  },
   ...(useBatch
-    ? [{ key: 'tables', label: '已选表', attrs: { className: 'full-width', labelCol: { span: 3 } } } as FormItemConfig]
+    ? [
+        {
+          key: 'tables',
+          label: '已选表',
+          attrs: { className: 'full-width', labelCol: { span: 3 } },
+        } as FormItemConfig,
+      ]
     : []),
   {
     key: 'fieldLabelName',
@@ -216,21 +231,21 @@ export const setRollbackItems = (
   formData: Record<string, unknown>,
   tableOptions: Array<Record<string, unknown>> = [],
 ): FormItemConfig[] => [
-    { key: 'serviceName', label: '资源库', readonly: true },
-    {
-      key: 'tableMode',
-      label: '方式',
-      type: 'RadioGroup',
-      validate: true,
-      property: {
-        options: [
-          { value: '1', label: '全部' },
-          { value: '2', label: '可选' },
-        ],
-      },
+  { key: 'serviceName', label: '资源库', readonly: true },
+  {
+    key: 'tableMode',
+    label: '方式',
+    type: 'RadioGroup',
+    validate: true,
+    property: {
+      options: [
+        { value: '1', label: '全部' },
+        { value: '2', label: '可选' },
+      ],
     },
-    ...(formData.tableMode === '2'
-      ? [
+  },
+  ...(formData.tableMode === '2'
+    ? [
         {
           key: 'tableType',
           label: '类型',
@@ -245,7 +260,7 @@ export const setRollbackItems = (
           },
         },
         {
-          key: 'tables',
+          key: 'tableNames',
           label: '数据',
           type: 'Select',
           validate: true,
@@ -259,8 +274,8 @@ export const setRollbackItems = (
           },
         },
       ]
-      : []),
-  ];
+    : []),
+];
 
 export const resetTableItems = ({ formData } = {} as MetadataItemsContext) => [
   dataService(!['N', 'W'].includes(String(formData?.publishStatus ?? ''))),
@@ -293,9 +308,9 @@ export const updateMetadataItems = ({ fieldOptions = [] } = {} as MetadataItemsC
 export const setFieldInfoItems = (
   { useBatch, formData, onRuleChange, ruleParamsItems = [] } = {} as MetadataItemsContext,
 ) => [
-    dataService(),
-    ...(useBatch
-      ? [
+  dataService(),
+  ...(useBatch
+    ? [
         {
           key: 'tables',
           label: '已选表',
@@ -309,7 +324,7 @@ export const setFieldInfoItems = (
           attrs: { className: 'full-width', labelCol: { span: 3 } },
         },
       ]
-      : [
+    : [
         { key: 'columnName', label: '代码', readonly: true },
         { key: 'fieldLabelName', label: '名称', type: 'Input', validate: true },
         {
@@ -320,71 +335,71 @@ export const setFieldInfoItems = (
           property: { catalogCode: 'fieldType' },
         },
       ]),
-    {
-      key: 'autoCreateRule',
-      label: '生成规则',
-      type: 'DictSelect',
-      property: { catalogCode: 'AUTO_RULE_TYPE' },
-    },
-    { key: 'autoCreateParam', label: '生成参数', type: 'Input' },
-    {
-      key: 'sensitiveType',
-      label: '脱敏操作',
-      type: 'DictSelect',
-      property: { catalogCode: 'SENSITIVE_TYPE' },
-    },
-    {
-      key: 'checkRuleId',
-      label: '校验规则',
-      type: 'RuleSelect',
-      property: { onChange: onRuleChange },
-    },
-    ...ruleParamsItems,
-    {
-      key: 'referenceType',
-      label: '引用类型',
-      type: 'DictSelect',
-      property: { catalogCode: 'QUOTE_TYPE' },
-    },
-    formData?.referenceType === '1'
-      ? { key: 'referenceData', label: '关联数据', type: 'DictListSelect' }
-      : {
+  {
+    key: 'autoCreateRule',
+    label: '生成规则',
+    type: 'DictSelect',
+    property: { catalogCode: 'AUTO_RULE_TYPE' },
+  },
+  { key: 'autoCreateParam', label: '生成参数', type: 'Input' },
+  {
+    key: 'sensitiveType',
+    label: '脱敏操作',
+    type: 'DictSelect',
+    property: { catalogCode: 'SENSITIVE_TYPE' },
+  },
+  {
+    key: 'checkRuleId',
+    label: '校验规则',
+    type: 'RuleSelect',
+    property: { onChange: onRuleChange },
+  },
+  ...ruleParamsItems,
+  {
+    key: 'referenceType',
+    label: '引用类型',
+    type: 'DictSelect',
+    property: { catalogCode: 'QUOTE_TYPE' },
+  },
+  formData?.referenceType === '1'
+    ? { key: 'referenceData', label: '关联数据', type: 'DictListSelect' }
+    : {
         key: 'referenceData',
         label: '引用数据',
         type: 'CodeEditor',
         property: { style: { width: '255px', margin: '0 -5px' } },
       },
-    { key: 'lazyFetch', label: '延迟加载', type: 'Switch' },
-    { key: 'mandatory', label: '必填', type: 'Switch' },
-    {
-      key: 'columnComment',
-      label: '描述',
-      type: 'Textarea',
-      attrs: { className: 'full-width', labelCol: { span: 3 } },
-      property: { rows: 3 },
-    },
-  ];
+  { key: 'lazyFetch', label: '延迟加载', type: 'Switch' },
+  { key: 'mandatory', label: '必填', type: 'Switch' },
+  {
+    key: 'columnComment',
+    label: '描述',
+    type: 'Textarea',
+    attrs: { className: 'full-width', labelCol: { span: 3 } },
+    property: { rows: 3 },
+  },
+];
 
 export const setFieldRelItems = (
   { tableOptions = [], changeTable } = {} as MetadataItemsContext,
 ) => [
-    dataService(),
-    { key: 'parentTable', label: '引用表', readonly: true },
-    {
-      key: 'childTableId',
-      label: '被引用表',
-      type: 'Select',
-      validate: true,
-      property: {
-        showSearch: true,
-        options: tableOptions,
-        onChange: changeTable,
-        optionFilterProp: 'label',
-      },
+  dataService(),
+  { key: 'parentTable', label: '引用表', readonly: true },
+  {
+    key: 'childTableId',
+    label: '被引用表',
+    type: 'Select',
+    validate: true,
+    property: {
+      showSearch: true,
+      options: tableOptions,
+      onChange: changeTable,
+      optionFilterProp: 'label',
     },
-    { key: 'relationName', label: '引用名称', type: 'Input', validate: true },
-    { key: 'relationComment', label: '描述', type: 'Textarea', property: { rows: 3 } },
-  ];
+  },
+  { key: 'relationName', label: '引用名称', type: 'Input', validate: true },
+  { key: 'relationComment', label: '描述', type: 'Textarea', property: { rows: 3 } },
+];
 
 export const setFieldDataItems = ({ fieldItems = [] } = {} as MetadataItemsContext) => [
   dataService(),

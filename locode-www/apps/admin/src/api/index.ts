@@ -300,6 +300,7 @@ export const metaApi = {
     http.get(`${meta}/tables/${value(params, 'databaseId')}`, { params }),
   queryTable: (serviceId = '') => http.get(`${meta}/database/${serviceId}`),
   syncTables: (data: ApiParams = {}) => http.post(`${meta}/syncTables`, data),
+  syncDatabase: (databaseId = '') => http.post(`${meta}/syncDatabase/${databaseId}`),
   getTable: (tableId = '') => http.get(`${meta}/table/${tableId}`),
   setTable: (data: ApiParams = {}) => http.put(`${meta}/table/${value(data, 'tableId')}`, data),
   listField: (params: ApiParams = {}) =>

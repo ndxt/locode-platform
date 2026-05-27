@@ -10,6 +10,7 @@ export default function SetRollback({ database, onOk }: SetRollbackProps) {
   const [formData, setFormData] = useState<Record<string, unknown>>({
     tableMode: '1',
     tableType: 'T',
+    tableNames: [],
   });
   const [tableOptions, setTableOptions] = useState<Array<Record<string, unknown>>>([]);
   const filteredTableOptions = tableOptions.filter(
@@ -18,11 +19,14 @@ export default function SetRollback({ database, onOk }: SetRollbackProps) {
 
   const submit = async (): Promise<boolean> => {
     await formRef.current?.validate();
-    const tables = Array.isArray(formData.tables) ? formData.tables.join(',') : '';
-    const response = await metaApi.syncTables({
-      databaseId: database.serviceId,
-      tables,
-    });
+    const databaseId = String(database.serviceId ?? '');
+    const isAll = formData.tableMode === '1';
+    const response = isAll
+      ? await metaApi.syncDatabase(databaseId)
+      : await metaApi.syncTables({
+          databaseId,
+          tableNames: Array.isArray(formData.tableNames) ? formData.tableNames.join(',') : '',
+        });
     const payload = response?.data as { code?: number; message?: string } | undefined;
     if (payload?.code === 0) {
       message.success('同步成功');
@@ -39,7 +43,7 @@ export default function SetRollback({ database, onOk }: SetRollbackProps) {
       serviceName: database.serviceName,
       tableMode: '1',
       tableType: 'T',
-      tables: [],
+      tableNames: [],
     });
     const response = await metaApi.queryTable(String(database.serviceId ?? ''));
     const payload = response?.data as
