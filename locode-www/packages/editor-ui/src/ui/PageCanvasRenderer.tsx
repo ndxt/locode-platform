@@ -574,13 +574,14 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
     showDeviceFrame && activeDevice.frame ? DEVICE_FRAME_PADDING[activeDevice.frame] : undefined;
   const framePadH = framePad ? framePad[1] + framePad[3] : 0;
   const framePadV = framePad ? framePad[0] + framePad[2] : 0;
+  const stageViewportHeight = Math.max(stageContentHeight, STAGE_MIN_HEIGHT);
   const minimapModel = React.useMemo(
     () =>
       buildPageMinimapModel({
         viewportState: canvasViewportState,
         canvasScale,
         stageWidth,
-        stageHeight: Math.max(stageContentHeight, STAGE_MIN_HEIGHT),
+        stageHeight: stageViewportHeight,
         stageLeft: canvasStageLeft,
         stageTop: canvasWorkspaceStageTop,
       }),
@@ -589,6 +590,7 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
       canvasStageLeft,
       canvasViewportState,
       stageContentHeight,
+      stageViewportHeight,
       stageWidth,
       canvasWorkspaceStageTop,
     ],
@@ -670,7 +672,11 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
               <div className={`device-frame device-frame--${activeDevice.frame}`}>
                 <div
                   className={stageViewportClassName}
-                  style={{ width: `${stageWidth}px`, minHeight: `${STAGE_MIN_HEIGHT}px` }}
+                  style={{
+                    width: `${stageWidth}px`,
+                    minHeight: `${STAGE_MIN_HEIGHT}px`,
+                    height: `${stageViewportHeight}px`,
+                  }}
                 >
                   {stageDebugIndicator}
                   {stagePauseOverlay}
@@ -688,7 +694,11 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
             ) : (
               <div
                 className={stageViewportClassName}
-                style={{ width: `${stageWidth}px`, minHeight: `${STAGE_MIN_HEIGHT}px` }}
+                style={{
+                  width: `${stageWidth}px`,
+                  minHeight: `${STAGE_MIN_HEIGHT}px`,
+                  height: `${stageViewportHeight}px`,
+                }}
               >
                 {stageDebugIndicator}
                 {stagePauseOverlay}
@@ -711,7 +721,7 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
               left: `${canvasStageLeft + (framePad ? framePad[3] * canvasScale : 0)}px`,
               top: `${canvasWorkspaceStageTop + (framePad ? framePad[0] * canvasScale : 0)}px`,
               width: `${stageWidth * canvasScale}px`,
-              height: `${Math.max(stageContentHeight, STAGE_MIN_HEIGHT) * canvasScale}px`,
+              height: `${stageViewportHeight * canvasScale}px`,
               pointerEvents: 'none',
               zIndex: 20,
             }}
