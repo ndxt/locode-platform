@@ -3091,11 +3091,9 @@ export function AppShell({
               breadcrumbItems={breadcrumbItems ?? []}
               onBreadcrumbSelect={onBreadcrumbSelect}
               onBreadcrumbHover={onBreadcrumbHover}
-              runActive={pageDebugLockActive}
               onRunMenuCommand={(commandId) => {
                 void runCommand(commandId);
               }}
-              onRun={handleGlobalRun}
               onShowCode={() => setShowJsonViewer(true)}
               canOpenRuntimePage={Boolean(activeFileTab?.fileType === 'page' && onOpenRuntimePage)}
               onOpenRuntimePage={() => {

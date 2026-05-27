@@ -1,4 +1,4 @@
-import { DatabaseZap, FileDown, FileUp, Loader2, Redo2, Save, Undo2 } from 'lucide-react';
+import { FileDown, FileUp, Loader2, Redo2, Save, Undo2 } from 'lucide-react';
 import { TooltipButton } from '@shenbi/editor-ui';
 import type { ChangeEvent, RefObject } from 'react';
 import type { AppMode, ScenarioKey } from '../preview-types';
@@ -25,7 +25,6 @@ interface PreviewToolbarProps {
   onSave: () => void;
   onUndo: () => void;
   onRedo: () => void;
-  onClearLocalDatabases?: () => void | Promise<void>;
 }
 
 export function PreviewToolbar({
@@ -45,7 +44,6 @@ export function PreviewToolbar({
   onSave,
   onUndo,
   onRedo,
-  onClearLocalDatabases,
 }: PreviewToolbarProps) {
   const saveLabel = isSaving ? previewT('toolbar.saving') : previewT('toolbar.save');
 
@@ -122,15 +120,6 @@ export function PreviewToolbar({
             onClick={onRedo}
           >
             <Redo2 size={15} />
-          </TooltipButton>
-          <TooltipButton
-            label={previewT('toolbar.clearLocalDatabases')}
-            className="p-1.5 rounded text-red-400 transition-colors hover:bg-red-500/12 hover:text-red-300"
-            onClick={() => {
-              void onClearLocalDatabases?.();
-            }}
-          >
-            <DatabaseZap size={15} />
           </TooltipButton>
         </>
       ) : null}

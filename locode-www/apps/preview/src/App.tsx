@@ -1612,7 +1612,6 @@ function PreviewShellAppContent({
             onSave={workspaceState.handleSaveGuarded}
             onUndo={workspaceState.handleUndoGuarded}
             onRedo={workspaceState.handleRedoGuarded}
-            onClearLocalDatabases={handleClearLocalDatabases}
           />
         }
       >
