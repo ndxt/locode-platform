@@ -19,6 +19,7 @@ Use this checklist before finalizing Locode JSON definition output.
 - Single-table APIs use metadata `query` and `update` nodes unless special logic requires SQL.
 - Metadata `query`/`update` nodes use `config.tableId` equal to the generated 8-character DB table node id.
 - List page owns query, filters, pagination, table data, and row action methods.
+- Page component ActionChains are stored only in `events`; nested callbacks use dotted event keys such as `rowSelection.onChange`, not `props.rowSelection.onChange`.
 - Standard backend list/form/detail pages use the page template generator shape or manually match it when scripts cannot run.
 - List page layout is vertical: full-width search Card, full-width table Card, toolbar inside table Card, and Table as the visual priority.
 - List page height chain is complete: root fills the available page height, search Card is fixed-height content, table Card and its `props.styles.body` are flex columns, table region flexes to the remaining height, and Table sets both `props.style.height: "100%"` and `props.scroll.y`.

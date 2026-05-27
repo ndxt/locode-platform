@@ -166,6 +166,50 @@ function validateAntdCompatibility(filePath, doc) {
   }
 }
 
+function isActionChain(value) {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every((item) => isObject(item) && typeof item.type === 'string' && item.type.trim())
+  );
+}
+
+function eventPathFromPropPath(parts) {
+  return parts.filter((part) => !/^\[\d+\]$/.test(part)).join('.');
+}
+
+function validatePropsDoNotContainActionChains(filePath, doc) {
+  const eventKeyPattern = /^on[A-Z]/;
+  const skipKeys = new Set(['events', 'methods', 'lifecycle', 'watchers']);
+
+  function walkProps(value, component, parts) {
+    if (Array.isArray(value)) {
+      value.forEach((item, index) => walkProps(item, component, [...parts, `[${index}]`]));
+      return;
+    }
+    if (!isObject(value)) return;
+
+    for (const [key, child] of Object.entries(value)) {
+      if (skipKeys.has(key)) continue;
+      const nextParts = [...parts, key];
+      if (eventKeyPattern.test(key) && isActionChain(child)) {
+        const propPath = nextParts.join('.');
+        const eventPath = eventPathFromPropPath(nextParts);
+        errors.push(
+          `${filePath}: ${component.component} ${component.id ?? '<unknown>'} puts an ActionChain in props.${propPath}; move it to events["${eventPath}"]`,
+        );
+        continue;
+      }
+      walkProps(child, component, nextParts);
+    }
+  }
+
+  visit(doc, (item) => {
+    if (typeof item.component !== 'string' || !isObject(item.props)) return;
+    walkProps(item.props, item, []);
+  });
+}
+
 function validateWatchers(filePath, doc) {
   if (doc.watchers === undefined) return;
   if (!Array.isArray(doc.watchers)) {
@@ -553,6 +597,7 @@ function validatePage(filePath, doc) {
     errors.push(`${filePath}: dialogs must be an array`);
   validateStyleObjects(filePath, doc);
   validateAntdCompatibility(filePath, doc);
+  validatePropsDoNotContainActionChains(filePath, doc);
   validateWatchers(filePath, doc);
   validateOperationColumns(filePath, doc);
   validateTimelineUsage(filePath, doc);

@@ -62,6 +62,7 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 - Keep table row buttons calling page methods instead of embedding gateway calls directly in every button.
 - Keep generated component ids stable and unique within the page.
 - Component ids are page-local and do not use the 8-character document id rule, but they must still be unique across the whole page document, including dialogs, slots, prop-node content, and `Table.columns[].render` nodes. Do not reuse simple ids such as `button`, `space`, or `actions` in repeated render nodes.
+- Component ActionChains must be stored in `events`, never in `props`. For nested component callbacks, use dotted event keys such as `events["rowSelection.onChange"]`; do not generate `props.rowSelection.onChange: [...]` or `props.onClick: [...]`.
 - Use progressive disclosure for component contracts: read the component index first, then read only the contracts for components actually used in the page.
 - Use progressive disclosure for page examples: prefer small recipes first, then use complete examples only to compare the assembled PageSchema.
 - For AntD function-valued props, never use boolean placeholders. In particular, `Table.props.pagination.showTotal` must be omitted or written as a `JSFunction` object, not `true` / `false`.

@@ -52,6 +52,7 @@ For ordinary generation:
 - Form fields that only need a required marker/basic required validation should use `Form.Item.props.required: true`; do not generate `rules: [{ required: true, ... }]` unless the field also needs complex validation.
 - Ordinary CRUD does not need workflow files. Add workflow files only when the user explicitly needs approval.
 - Pages call APIs through `callGateway`; nested page modules are embedded with `Model.props.fileId`.
+- Page component ActionChains belong in `events`, not in `props`. Nested component callbacks use dotted event keys such as `events["rowSelection.onChange"]`; do not generate `props.rowSelection.onChange: [...]` or other `props.onXxx` ActionChain arrays.
 - Page `watchers` must be arrays, never a single watcher object shortcut.
 - Card panels use AntD `props.variant` and must not generate deprecated `props.bordered`.
 - Space groups use AntD `props.orientation` and must not generate deprecated `props.direction`.

@@ -32,6 +32,13 @@ can cause editor selection ambiguity and React list key warnings.
 - Use `confirm` before destructive actions.
 - Use `message` for success, warning, and error feedback.
 - Use `tryCatch` when a method has loading state and error handling.
+- Component interaction ActionChains are stored under `node.events`, not under `node.props`.
+- Nested component callbacks use dotted event keys. For example, Table row selection writes
+  `events["rowSelection.onChange"]`, while `props.rowSelection` only keeps data options such as
+  `selectedRowKeys`.
+- Do not generate event-like ActionChain props such as `props.onClick: [...]` or
+  `props.rowSelection.onChange: [...]`. Those are runtime functions in AntD, but Locode page
+  actions must go through the PageSchema `events` map.
 
 ## Component Basics
 

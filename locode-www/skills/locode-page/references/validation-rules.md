@@ -43,6 +43,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - `Table.props.pagination.showTotal` must not be boolean. Omit it, or define it as `{ "type": "JSFunction", "params": ["total"], "body": "return '共 ' + total + ' 条';" }`.
 - `Card.props.bordered` is deprecated; generated Card nodes must use `props.variant: "outlined"` or `"borderless"` instead.
 - `Space.props.direction` and `Space.Compact.props.direction` are deprecated; generated nodes must use `props.orientation` instead.
+- Component ActionChain arrays must not be placed in event-like `props` keys such as `props.onClick` or `props.rowSelection.onChange`. Put them in `events`, using dotted event names such as `events["rowSelection.onChange"]` for nested callbacks.
 
 ## Known Limits
 
