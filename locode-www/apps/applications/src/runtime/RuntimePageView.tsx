@@ -73,7 +73,7 @@ export function RuntimePageView({
       <AntdApp style={{ height: '100%', minHeight: '100%', width: '100%' }}>
         {messageContextHolder}
         {notificationContextHolder}
-        <Suspense fallback={<div className="applications-runtime-loading">页面组件加载中...</div>}>
+        <Suspense fallback={null}>
           <ShenbiPage
             schema={schema}
             resolver={resolver}
