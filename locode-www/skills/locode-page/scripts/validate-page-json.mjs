@@ -356,6 +356,14 @@ function hasFlexFillStyle(node) {
   return style.flex !== undefined || style.flexGrow !== undefined || style.height === '100%';
 }
 
+function hasStableRemainingFlex(node) {
+  const style = styleOf(node);
+  if (style.flex === '1 1 0%' || style.flex === '1 1 0') return true;
+  const flexGrowOk = style.flexGrow === 1 || style.flexGrow === '1';
+  const flexBasisOk = style.flexBasis === 0 || style.flexBasis === '0' || style.flexBasis === '0%';
+  return flexGrowOk && flexBasisOk;
+}
+
 function hasExplicitFullHeight(node) {
   return styleOf(node).height === '100%';
 }
@@ -441,6 +449,11 @@ function validateListLayout(filePath, doc) {
         `${filePath}: list page table Card/panel must use style.display: "flex" and flexDirection: "column" so the table region can fill remaining height`,
       );
     }
+    if (!hasStableRemainingFlex(tableCard)) {
+      errors.push(
+        `${filePath}: list page table Card/panel must use flex: "1 1 0%" so table content fills remaining height from a zero basis`,
+      );
+    }
     if (!hasOverflowHidden(tableCard)) {
       errors.push(`${filePath}: list page table Card/panel must set overflow: "hidden"`);
     }
@@ -454,8 +467,8 @@ function validateListLayout(filePath, doc) {
       errors.push(`${filePath}: list page table Card/panel must contain a table region wrapper`);
     }
     for (const tableRegion of tableRegions) {
-      if (!hasFlexFillStyle(tableRegion)) {
-        errors.push(`${filePath}: list page table region must flex to fill remaining height`);
+      if (!hasStableRemainingFlex(tableRegion)) {
+        errors.push(`${filePath}: list page table region must use flex: "1 1 0%"`);
       }
       if (!hasMinHeightZero(tableRegion)) {
         errors.push(`${filePath}: list page table region must set minHeight: 0`);
@@ -487,6 +500,9 @@ function validateListLayout(filePath, doc) {
     if (!hasFlexFillStyle(table)) {
       errors.push(`${filePath}: list page Table must flex or set height to fill its table region`);
     }
+    if (!hasStableRemainingFlex(table)) {
+      errors.push(`${filePath}: list page Table must set props.style.flex to "1 1 0%"`);
+    }
     if (!hasExplicitFullHeight(table)) {
       errors.push(
         `${filePath}: list page Table must set props.style.height to "100%"; AntD Table keeps natural content height without it`,
@@ -494,6 +510,9 @@ function validateListLayout(filePath, doc) {
     }
     if (!hasMinHeightZero(table)) {
       errors.push(`${filePath}: list page Table must set props.style.minHeight to 0`);
+    }
+    if (!hasOverflowHidden(table)) {
+      errors.push(`${filePath}: list page Table must set props.style.overflow to "hidden"`);
     }
   }
 }

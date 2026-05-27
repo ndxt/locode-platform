@@ -21,10 +21,22 @@ function appendClassName(value: unknown, className: string): string {
 function shouldUseFullHeightTable(props: TableRuntimeProps): boolean {
   const scroll = props.scroll;
   const style = props.style;
-  if (!isRecord(scroll) || scroll.y === undefined || !isRecord(style)) {
+  if (!isRecord(scroll) || scroll.y === undefined) {
     return false;
   }
-  return style.height === '100%' || style.flex !== undefined || style.flexGrow !== undefined;
+  const scrollY = scroll.y;
+  const hasPercentageHeight =
+    typeof scrollY === 'string' &&
+    ['%', 'vh', 'dvh', 'svh', 'lvh'].some((unit) => scrollY.toLowerCase().includes(unit));
+  if (!isRecord(style)) {
+    return hasPercentageHeight;
+  }
+  return (
+    style.height === '100%' ||
+    style.flex !== undefined ||
+    style.flexGrow !== undefined ||
+    hasPercentageHeight
+  );
 }
 
 export function normalizeAntdTableProps(props: TableRuntimeProps): TableRuntimeProps {
@@ -51,10 +63,12 @@ export function normalizeAntdTableProps(props: TableRuntimeProps): TableRuntimeP
       className: appendClassName(nextProps.className, FULL_HEIGHT_TABLE_CLASS),
       style: {
         ...style,
+        flex: '1 1 0%',
         height: style.height ?? '100%',
         minHeight: style.minHeight ?? 0,
         display: style.display ?? 'flex',
         flexDirection: style.flexDirection ?? 'column',
+        overflow: style.overflow ?? 'hidden',
       },
     };
   }

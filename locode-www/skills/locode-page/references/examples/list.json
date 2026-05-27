@@ -428,7 +428,7 @@
         "props": {
           "style": {
             "width": "100%",
-            "flex": "1 1 auto",
+            "flex": "1 1 0%",
             "minHeight": 0,
             "borderRadius": 8,
             "border": "1px solid #edf0f5",
@@ -545,7 +545,7 @@
                 "width": "100%",
                 "minHeight": 0,
                 "overflow": "hidden",
-                "flex": "1 1 auto"
+                "flex": "1 1 0%"
               }
             },
             "children": [
@@ -685,6 +685,7 @@
                   ],
                   "size": "small",
                   "tableLayout": "fixed",
+                  "className": "shenbi-runtime-table-fill",
                   "scroll": {
                     "x": "max-content",
                     "y": "calc(100% - 56px)"
@@ -699,8 +700,12 @@
                   },
                   "style": {
                     "width": "100%",
-                    "flex": "1 1 auto",
-                    "minHeight": 0
+                    "height": "100%",
+                    "flex": "1 1 0%",
+                    "minHeight": 0,
+                    "display": "flex",
+                    "flexDirection": "column",
+                    "overflow": "hidden"
                   }
                 },
                 "events": {

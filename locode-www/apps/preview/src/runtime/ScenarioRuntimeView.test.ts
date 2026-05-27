@@ -60,7 +60,26 @@ describe('normalizeAntdTableProps', () => {
       throw new Error('style should be an object');
     }
     expect(props.style.height).toBe('100%');
+    expect(props.style.flex).toBe('1 1 0%');
     expect(props.style.display).toBe('flex');
     expect(props.style.flexDirection).toBe('column');
+    expect(props.style.overflow).toBe('hidden');
+  });
+
+  it('旧 JSON 只有百分比纵向 scroll 时也补齐全高表格样式', () => {
+    const props = normalizeAntdTableProps({
+      scroll: { x: 'max-content', y: 'calc(100% - 56px)' },
+    });
+
+    expect(props.className).toBe('shenbi-runtime-table-fill');
+    expect(isRecord(props.style)).toBe(true);
+    if (!isRecord(props.style)) {
+      throw new Error('style should be an object');
+    }
+    expect(props.style.height).toBe('100%');
+    expect(props.style.flex).toBe('1 1 0%');
+    expect(props.style.display).toBe('flex');
+    expect(props.style.flexDirection).toBe('column');
+    expect(props.style.overflow).toBe('hidden');
   });
 });

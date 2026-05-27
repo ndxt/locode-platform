@@ -159,6 +159,42 @@ function toStyleRecord(value: unknown): Record<string, any> {
   return isPlainRecord(value) ? value : {};
 }
 
+const FULL_HEIGHT_TABLE_CLASS = 'shenbi-runtime-table-fill';
+
+function appendClassName(value: unknown, className: string): string {
+  const current = typeof value === 'string' ? value.trim() : '';
+  if (!current) return className;
+  if (current.split(/\s+/).includes(className)) return current;
+  return `${current} ${className}`;
+}
+
+function isPercentageHeight(value: unknown): boolean {
+  if (typeof value !== 'string') {
+    return false;
+  }
+  const normalized = value.trim().toLowerCase();
+  return (
+    normalized.includes('%') ||
+    normalized.includes('vh') ||
+    normalized.includes('dvh') ||
+    normalized.includes('svh') ||
+    normalized.includes('lvh')
+  );
+}
+
+function shouldUseFullHeightTable(props: Record<string, any>): boolean {
+  if (!isPlainRecord(props.scroll) || props.scroll.y === undefined) {
+    return false;
+  }
+  const style = toStyleRecord(props.style);
+  return (
+    style.height === '100%' ||
+    style.flex !== undefined ||
+    style.flexGrow !== undefined ||
+    isPercentageHeight(props.scroll.y)
+  );
+}
+
 function normalizeAntdCompatProps(componentType: string, props: Record<string, any>): void {
   if (componentType === 'Card' && 'bordered' in props) {
     if (props.variant === undefined) {
@@ -174,6 +210,19 @@ function normalizeAntdCompatProps(componentType: string, props: Record<string, a
       props.orientation = props.direction;
     }
     delete props.direction;
+  }
+  if (componentType === 'Table' && shouldUseFullHeightTable(props)) {
+    const style = toStyleRecord(props.style);
+    props.className = appendClassName(props.className, FULL_HEIGHT_TABLE_CLASS);
+    props.style = {
+      ...style,
+      flex: '1 1 0%',
+      height: style.height ?? '100%',
+      minHeight: style.minHeight ?? 0,
+      display: style.display ?? 'flex',
+      flexDirection: style.flexDirection ?? 'column',
+      overflow: style.overflow ?? 'hidden',
+    };
   }
 }
 

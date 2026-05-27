@@ -544,10 +544,11 @@ function generateListPage(spec) {
     style: {
       width: '100%',
       height: '100%',
-      flex: '1 1 auto',
+      flex: '1 1 0%',
       minHeight: 0,
       display: 'flex',
       flexDirection: 'column',
+      overflow: 'hidden',
     },
     scroll: { x: 'max-content', y: 'calc(100% - 56px)' },
     pagination: {
@@ -653,7 +654,7 @@ function generateListPage(spec) {
       },
       style: {
         width: '100%',
-        flex: '1 1 auto',
+        flex: '1 1 0%',
         minHeight: 0,
         display: 'flex',
         flexDirection: 'column',
@@ -708,7 +709,7 @@ function generateListPage(spec) {
           vertical: true,
           style: {
             width: '100%',
-            flex: '1 1 auto',
+            flex: '1 1 0%',
             minHeight: 0,
             overflow: 'hidden',
           },

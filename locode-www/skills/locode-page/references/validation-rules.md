@@ -33,8 +33,8 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - List page search Card must use `flex: "0 0 auto"` so it does not consume the table region's remaining height.
 - List page table Card/panel must be a flex column with `minHeight: 0` and `overflow: "hidden"`.
 - List page table Card must also set `props.styles.body` to a full-height flex column, because AntD Card wraps children in `ant-card-body`.
-- List page table region must flex to fill remaining height, set `minHeight: 0`, and hide overflow.
-- List page Table must set `props.style.height: "100%"`, flex inside the table region, and set `props.scroll.y` for internal body scrolling.
+- List page table region must use `flex: "1 1 0%"`, set `minHeight: 0`, and hide overflow so it fills remaining height without content-basis shrink issues.
+- List page Table must set `props.style.height: "100%"`, `props.style.flex: "1 1 0%"`, `props.style.overflow: "hidden"`, and `props.scroll.y` for internal body scrolling.
 - Table columns titled `操作` must include `render`, `fixed: "right"`, and a stable `width`.
 - Form pages should have `handleSubmit`.
 - Detail pages should have `params.id` and a detail loading method.

@@ -137,6 +137,40 @@ describe('NodeRenderer', () => {
     expect(screen.getByTestId('space').getAttribute('data-direction')).toBe('missing');
   });
 
+  it('Table 百分比纵向滚动自动补齐全高运行时样式', () => {
+    const TableComp = ({ className, style, scroll }: any) =>
+      createElement(
+        'div',
+        {
+          'data-testid': 'table',
+          'data-scroll-y': scroll?.y,
+          className,
+          style,
+        },
+        'table',
+      );
+    const node: CompiledNode = {
+      Component: TableComp,
+      componentType: 'Table',
+      staticProps: {
+        scroll: { x: 'max-content', y: 'calc(100% - 56px)' },
+      },
+      dynamicProps: {},
+      allDeps: [],
+    };
+
+    renderWithContext(node);
+
+    const table = screen.getByTestId('table');
+    expect(table.className).toContain('shenbi-runtime-table-fill');
+    expect(table.style.height).toBe('100%');
+    expect(table.style.flex).toBe('1 1 0%');
+    expect(table.style.display).toBe('flex');
+    expect(table.style.flexDirection).toBe('column');
+    expect(table.style.overflow).toBe('hidden');
+    expect(table.getAttribute('data-scroll-y')).toBe('calc(100% - 56px)');
+  });
+
   it('设计态 Form.Item 不改写 label 展示 name 标识', () => {
     const FormItemComp = ({ label, children, ...rest }: any) =>
       createElement('div', { ...rest, 'data-testid': 'form-item' }, label, children);
