@@ -418,6 +418,7 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
         }
       />
       <Modal
+        mask={{ blur: true, closable: false }}
         title="新增角色"
         open={createRoleOpen}
         width={620}

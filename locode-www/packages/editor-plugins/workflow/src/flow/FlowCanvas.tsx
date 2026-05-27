@@ -43,6 +43,21 @@ import { FlowNodeContextMenu } from './FlowNodeContextMenu';
 import { FlowNodeView } from './FlowNode';
 import { FlowNodeSelectorPanel } from './FlowNodeSelectorPanel';
 
+function getKeyboardKey(event: KeyboardEvent): string {
+  return typeof event.key === 'string' ? event.key.toLowerCase() : '';
+}
+
+function isEditableKeyboardTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+  if (target.isContentEditable) {
+    return true;
+  }
+  const tagName = target.tagName.toLowerCase();
+  return tagName === 'input' || tagName === 'textarea' || tagName === 'select';
+}
+
 const FLOW_NODE_TYPES = {
   flowNode: FlowNodeView,
 };
@@ -824,13 +839,17 @@ function FlowCanvasInner({
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (isEditableKeyboardTarget(event.target)) {
+        return;
+      }
       if (event.code === 'Space') {
         setIsSpacePressed(true);
       }
-      if (event.key.toLowerCase() === 'v') {
+      const key = getKeyboardKey(event);
+      if (key === 'v') {
         setActiveTool('select');
       }
-      if (event.key.toLowerCase() === 'h') {
+      if (key === 'h') {
         setActiveTool('pan');
       }
     };

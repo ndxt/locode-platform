@@ -685,6 +685,7 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
       })}
       {editor ? (
         <Modal
+          mask={{ blur: true, closable: false }}
           title={`${typeof editor.index === 'number' ? '编辑' : '新增'}${editor.section.title}`}
           open
           centered

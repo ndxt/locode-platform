@@ -473,6 +473,7 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
 
       {editor ? (
         <Modal
+          mask={{ blur: true, closable: false }}
           title={editor.kind === 'role' ? '新增角色' : '新增变量'}
           open
           centered

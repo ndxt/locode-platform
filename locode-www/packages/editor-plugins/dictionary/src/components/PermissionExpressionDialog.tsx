@@ -167,6 +167,7 @@ export function PermissionExpressionDialog({
   return (
     <>
       <Modal
+        mask={{ blur: true, closable: false }}
         width={1240}
         centered
         className="dictionary-permission-expression-modal"

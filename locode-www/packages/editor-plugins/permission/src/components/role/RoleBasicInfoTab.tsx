@@ -198,9 +198,9 @@ export function RoleBasicInfoTab({
       draft.memberGrants.map((grant) =>
         grant.userId === userId
           ? {
-              ...grant,
-              ...patch,
-            }
+            ...grant,
+            ...patch,
+          }
           : grant,
       ),
     );
@@ -397,6 +397,7 @@ export function RoleBasicInfoTab({
       </div>
 
       <Modal
+        mask={{ blur: true, closable: false }}
         title="编辑关联有效期"
         open={Boolean(editingGrant)}
         width={460}
@@ -437,6 +438,7 @@ export function RoleBasicInfoTab({
       </Modal>
 
       <Modal
+        mask={{ blur: true, closable: false }}
         title="添加用户关联"
         open={associateOpen}
         width={680}

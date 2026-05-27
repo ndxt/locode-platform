@@ -147,9 +147,8 @@ function buildCustomGroupTabItems(
             <Tooltip key={item.key} title={item.info} placement="top">
               <button
                 type="button"
-                className={`dictionary-expression-helper__item ${
-                  item.key === selectedKey ? 'dictionary-expression-helper__item--active' : ''
-                }`}
+                className={`dictionary-expression-helper__item ${item.key === selectedKey ? 'dictionary-expression-helper__item--active' : ''
+                  }`}
                 onClick={() => onInsert(item)}
               >
                 <strong>{item.label}</strong>
@@ -469,6 +468,7 @@ export function ExpressionDialog({
     <>
       {triggerNode}
       <Modal
+        mask={{ blur: true, closable: false }}
         width={modalWidth}
         centered
         className={`dictionary-expression-modal ${modalClassName}`.trim()}
@@ -558,14 +558,14 @@ export function ExpressionDialog({
               },
               ...(hasCustomGroups
                 ? customFunctionGroups!.map((group) => ({
-                    key: group.title,
-                    label: group.title,
-                    children: buildCustomGroupTabItems(
-                      group,
-                      insertCustomFunction,
-                      selectedCustomFunction,
-                    ),
-                  }))
+                  key: group.title,
+                  label: group.title,
+                  children: buildCustomGroupTabItems(
+                    group,
+                    insertCustomFunction,
+                    selectedCustomFunction,
+                  ),
+                }))
                 : []),
               ...(showVariableTab
                 ? [

@@ -179,6 +179,7 @@ export function UserRoleRelationsTab({ user, roles, onChangeRoles }: UserRoleRel
       </div>
 
       <Modal
+        mask={{ blur: true, closable: false }}
         title="编辑角色有效期"
         open={Boolean(editingGrant)}
         width={460}
@@ -220,6 +221,7 @@ export function UserRoleRelationsTab({ user, roles, onChangeRoles }: UserRoleRel
       </Modal>
 
       <Modal
+        mask={{ blur: true, closable: false }}
         title="添加角色关联"
         open={associateOpen}
         width={680}

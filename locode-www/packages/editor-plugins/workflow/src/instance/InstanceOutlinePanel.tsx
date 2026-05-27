@@ -455,6 +455,7 @@ function InstanceNodeStateModal({
 
   return (
     <Modal
+      mask={{ blur: true, closable: false }}
       title="修改节点状态"
       open={open}
       centered
@@ -626,6 +627,7 @@ function InstanceNodeTaskMoveModal({
 
   return (
     <Modal
+      mask={{ blur: true, closable: false }}
       title="修改节点"
       open={open}
       centered
@@ -760,6 +762,7 @@ function InstanceNodeSubmitModal({
 
   return (
     <Modal
+      mask={{ blur: true, closable: false }}
       title="调试流程"
       open={open}
       centered

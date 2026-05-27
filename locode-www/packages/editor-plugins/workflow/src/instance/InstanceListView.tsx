@@ -386,6 +386,7 @@ function CreateFlowInstanceModal({
 
   return (
     <Modal
+      mask={{ blur: true, closable: false }}
       title="创建流程实例"
       open={open}
       centered

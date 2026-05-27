@@ -86,6 +86,7 @@ export function OrgMemberRelationModal({
 
   return (
     <Modal
+      mask={{ blur: true, closable: false }}
       title={title}
       open={open}
       width={680}

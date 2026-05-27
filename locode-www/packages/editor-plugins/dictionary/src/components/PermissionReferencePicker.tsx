@@ -64,9 +64,8 @@ function getKindItems(kind: PermissionReferenceKind): PermissionReferenceItem[] 
 function renderCheckButton(checked: boolean) {
   return (
     <span
-      className={`dictionary-permission-picker__check ${
-        checked ? 'dictionary-permission-picker__check--checked' : ''
-      }`}
+      className={`dictionary-permission-picker__check ${checked ? 'dictionary-permission-picker__check--checked' : ''
+        }`}
     >
       {checked ? '✓' : ''}
     </span>
@@ -119,6 +118,7 @@ export function PermissionReferencePicker({
 
   return (
     <Modal
+      mask={{ blur: true, closable: false }}
       width={920}
       centered
       className={`dictionary-permission-picker-modal dictionary-permission-picker-modal--${kind}`}
@@ -246,11 +246,10 @@ export function PermissionReferencePicker({
                         <button
                           key={item.id}
                           type="button"
-                          className={`dictionary-permission-user-table__row ${
-                            selectedIds.includes(item.id)
+                          className={`dictionary-permission-user-table__row ${selectedIds.includes(item.id)
                               ? 'dictionary-permission-user-table__row--selected'
                               : ''
-                          }`}
+                            }`}
                           onClick={() => toggleItem(item)}
                         >
                           {renderCheckButton(selectedIds.includes(item.id))}
@@ -299,11 +298,10 @@ export function PermissionReferencePicker({
                         <button
                           key={item.id}
                           type="button"
-                          className={`dictionary-permission-picker__org-option ${
-                            selectedIds.includes(item.id)
+                          className={`dictionary-permission-picker__org-option ${selectedIds.includes(item.id)
                               ? 'dictionary-permission-picker__org-option--selected'
                               : ''
-                          }`}
+                            }`}
                           onClick={() => toggleItem(item)}
                         >
                           {renderCheckButton(selectedIds.includes(item.id))}
@@ -376,11 +374,10 @@ export function PermissionReferencePicker({
                             <button
                               key={item.id}
                               type="button"
-                              className={`dictionary-permission-job-list__item ${
-                                selectedIds.includes(item.id)
+                              className={`dictionary-permission-job-list__item ${selectedIds.includes(item.id)
                                   ? 'dictionary-permission-job-list__item--selected'
                                   : ''
-                              }`}
+                                }`}
                               onClick={() => toggleItem(item)}
                             >
                               {renderCheckButton(selectedIds.includes(item.id))}

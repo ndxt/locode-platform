@@ -48,6 +48,7 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
 
   return (
     <Modal
+      mask={{ blur: true, closable: false }}
       confirmLoading={loading}
       destroyOnHidden
       open={open}
