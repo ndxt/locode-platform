@@ -174,6 +174,56 @@ function validateTablePagination(filePath, doc) {
   }
 }
 
+function validateAntdCompatibility(filePath, doc) {
+  for (const card of findComponents(doc, 'Card')) {
+    if (card.props?.bordered !== undefined) {
+      errors.push(
+        `${filePath}: Card.props.bordered is deprecated in Ant Design; use props.variant ("outlined" or "borderless") instead`,
+      );
+    }
+  }
+}
+
+function validateWatchers(filePath, doc) {
+  if (doc.watchers === undefined) return;
+  if (!Array.isArray(doc.watchers)) {
+    errors.push(`${filePath}: watchers must be an array when present`);
+    return;
+  }
+
+  doc.watchers.forEach((watcher, index) => {
+    const label = `watchers[${index}]`;
+    if (!isObject(watcher)) {
+      errors.push(`${filePath}: ${label} must be an object`);
+      return;
+    }
+
+    const watch = watcher.watch;
+    const hasValidWatch =
+      (typeof watch === 'string' && watch.trim().length > 0) ||
+      (Array.isArray(watch) &&
+        watch.length > 0 &&
+        watch.every((item) => typeof item === 'string' && item.trim().length > 0));
+    const hasValidSourcePath =
+      typeof watcher.sourcePath === 'string' && watcher.sourcePath.trim().length > 0;
+    if (!hasValidWatch && !hasValidSourcePath) {
+      errors.push(
+        `${filePath}: ${label} must include watch as a non-empty string/string[] or sourcePath`,
+      );
+    }
+
+    const hasMethodName =
+      typeof watcher.methodName === 'string' && watcher.methodName.trim().length > 0;
+    const hasHandler = Array.isArray(watcher.handler) && watcher.handler.length > 0;
+    if (watcher.handler !== undefined && !Array.isArray(watcher.handler)) {
+      errors.push(`${filePath}: ${label}.handler must be an action array when present`);
+    }
+    if (watcher.enabled !== false && !hasMethodName && !hasHandler) {
+      errors.push(`${filePath}: ${label} must include methodName or a non-empty handler array`);
+    }
+  });
+}
+
 function validateOperationColumns(filePath, doc) {
   for (const table of findComponents(doc, 'Table')) {
     const columns = table.props?.columns;
@@ -191,8 +241,8 @@ function validateOperationColumns(filePath, doc) {
       const width = column.width;
       if (
         !(
-          (typeof width === 'number' && width >= 96)
-          || (typeof width === 'string' && width.trim().length > 0)
+          (typeof width === 'number' && width >= 96) ||
+          (typeof width === 'string' && width.trim().length > 0)
         )
       ) {
         errors.push(`${filePath}: Table column titled "操作" must include a stable width`);
@@ -224,8 +274,13 @@ function hasTable(node) {
 }
 
 function isSearchSection(node) {
-  return /search|filter|query|搜索|筛选|查询/.test(nodeIdText(node))
-    || hasDescendant(node, (item) => item.component === 'Form' && /search|filter|query/.test(nodeIdText(item)));
+  return (
+    /search|filter|query|搜索|筛选|查询/.test(nodeIdText(node)) ||
+    hasDescendant(
+      node,
+      (item) => item.component === 'Form' && /search|filter|query/.test(nodeIdText(item)),
+    )
+  );
 }
 
 function isToolbarSection(node) {
@@ -248,10 +303,10 @@ function hasFullWidthOrFlex(node) {
   const style = node?.props?.style;
   if (!isObject(style)) return false;
   return (
-    style.width === '100%'
-    || style.flex !== undefined
-    || style.flexGrow !== undefined
-    || style.alignSelf === 'stretch'
+    style.width === '100%' ||
+    style.flex !== undefined ||
+    style.flexGrow !== undefined ||
+    style.alignSelf === 'stretch'
   );
 }
 
@@ -273,9 +328,10 @@ function validateListLayout(filePath, doc) {
   for (const child of topChildren) {
     const nested = childrenOf(child);
     const hasHorizontalListSections =
-      isHorizontalContainer(child)
-      && nested.filter((node) => isSearchSection(node) || isToolbarSection(node) || isTableSection(node))
-        .length >= 2;
+      isHorizontalContainer(child) &&
+      nested.filter(
+        (node) => isSearchSection(node) || isToolbarSection(node) || isTableSection(node),
+      ).length >= 2;
     if (hasHorizontalListSections) {
       errors.push(
         `${filePath}: list page must not place search, toolbar, and table sections in a horizontal sub-layout`,
@@ -295,10 +351,14 @@ function validateListLayout(filePath, doc) {
   }
   for (const tableCard of tableCards) {
     if (!hasFullWidthOrFlex(tableCard)) {
-      errors.push(`${filePath}: list page table Card/panel must be full-width or flex to fill the main area`);
+      errors.push(
+        `${filePath}: list page table Card/panel must be full-width or flex to fill the main area`,
+      );
     }
     if (!hasDescendant(tableCard, isToolbarSection)) {
-      errors.push(`${filePath}: list page table Card/panel must contain the table toolbar above the Table`);
+      errors.push(
+        `${filePath}: list page table Card/panel must contain the table toolbar above the Table`,
+      );
     }
   }
 
@@ -355,6 +415,8 @@ function validatePage(filePath, doc) {
   validateComponentIds(filePath, doc);
   validateStyleObjects(filePath, doc);
   validateTablePagination(filePath, doc);
+  validateAntdCompatibility(filePath, doc);
+  validateWatchers(filePath, doc);
   validateOperationColumns(filePath, doc);
 
   for (const name of methodNames(doc)) {

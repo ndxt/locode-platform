@@ -64,7 +64,7 @@ Use for create, edit, settings, and long input tasks.
   "component": "Card",
   "props": {
     "title": "基本信息",
-    "bordered": false,
+    "variant": "borderless",
     "style": {
       "maxWidth": 960,
       "borderRadius": 8,

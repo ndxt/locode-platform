@@ -13,6 +13,7 @@ Use this checklist before finalizing page JSON.
 - State fields have useful defaults.
 - Page input defaults live in `params`; page input types and descriptions live in `paramsSchema`.
 - Methods use action chains and avoid duplicated inline logic.
+- Watchers are arrays, and each watcher uses a valid `watch`/`sourcePath` plus `methodName` or a non-empty `handler` array.
 - `callGateway` actions include `gatewayFileId`.
 - List page has `query` and table data state.
 - List page root layout is vertical; search, toolbar, and table sections are not horizontal siblings.
@@ -32,6 +33,7 @@ Use this checklist before finalizing page JSON.
 - Detail page accepts `params.id` and loads detail.
 - Detail, dashboard, and activity pages that show latest activity, logs, update records, progress records, or approval opinions use `Timeline` / `Timeline.Item` rather than empty Cards or plain text placeholders.
 - Visible backend/admin pages have a themed page shell, panels/cards, density, spacing, and visual hierarchy from `locode-page-theme`.
+- Card panels use `props.variant` instead of deprecated `props.bordered`.
 - `style` and `props.style` values are JSON objects, not stringified object literals such as `"{ marginBottom: 16 }"`.
 - Destructive row actions use `confirm`.
 - Output is JSON only unless the user asked for other artifacts.

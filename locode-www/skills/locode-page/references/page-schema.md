@@ -12,7 +12,7 @@ A page document is a JSON object. Common fields:
 - `params`: runtime default values passed from parent pages, usually through `Model.props.params`.
 - `paramsSchema`: parameter type descriptions; use this for `params.id` type and description instead of placing type metadata in `params`.
 - `methods`: named action chains for query, submit, open dialog, and row actions.
-- `watchers`: reactive handlers, often used by detail pages to reload on `params.id`.
+- `watchers`: reactive handlers, often used by detail pages to reload on `params.id`. When present, it must be an array. Each watcher needs `watch` as a non-empty string/string array or `sourcePath`, plus `methodName` or a non-empty `handler` action array.
 - `lifecycle`: page lifecycle actions such as `onMount`.
 - `body`: root component or component array.
 - `dialogs`: Modal/Drawer definitions for nested page composition.
@@ -41,6 +41,7 @@ Every component node must include a stable page-local `id`, including nodes nest
 - Use `Descriptions` for detail pages; bind `Descriptions.props.dataSource` to the detail object and set each `Descriptions.Item.props.name` to the field path.
 - Use `Modal` or `Drawer` in `dialogs` for nested workflows.
 - Use `Model` only to embed another page by `props.fileId`.
+- For `Card`, use `props.variant: "outlined"` or `"borderless"` instead of deprecated `props.bordered`.
 
 ## Expressions
 

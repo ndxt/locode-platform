@@ -19,6 +19,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - In a real workspace, the page top-level `id` should match that file's actual `fileId`; report mismatches instead of silently rewriting them.
 - Page must include `body`.
 - `methods.*.body` must be an array.
+- `watchers`, when present, must be an array; each enabled watcher needs a valid watch path (`watch` or `sourcePath`) and either `methodName` or a non-empty `handler` array.
 - `dialogs`, when present, must be an array.
 - Every component node must include `id`, including nested nodes in `Table.columns[].render` and `Table.columns[].editRender`.
 - `callGateway` actions must include a string `gatewayFileId`.
@@ -33,6 +34,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Page input defaults should live in `params`; type metadata such as `{ "kind": "string" }` should live in `paramsSchema`.
 - Detail `Descriptions` should bind `props.dataSource` once and use `Descriptions.Item.props.name` for simple fields.
 - `Table.props.pagination.showTotal` must not be boolean. Omit it, or define it as `{ "type": "JSFunction", "params": ["total"], "body": "return '共 ' + total + ' 条';" }`.
+- `Card.props.bordered` is deprecated; generated Card nodes must use `props.variant: "outlined"` or `"borderless"` instead.
 
 ## Known Limits
 

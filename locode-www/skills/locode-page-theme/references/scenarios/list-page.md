@@ -56,7 +56,7 @@ Invalid layout:
       "component": "Card",
       "props": {
         "size": "small",
-        "bordered": false,
+        "variant": "borderless",
         "style": {
           "width": "100%",
           "borderRadius": 8,
@@ -69,7 +69,7 @@ Invalid layout:
       "id": "table-card",
       "component": "Card",
       "props": {
-        "bordered": false,
+        "variant": "borderless",
         "style": {
           "width": "100%",
           "flex": "1 1 auto",

@@ -87,6 +87,31 @@ describe('NodeRenderer', () => {
     expect(el.style.display).toBe('none');
   });
 
+  it('Card bordered 兼容转换为 variant，避免透传废弃属性', () => {
+    const CardComp = ({ variant, bordered }: any) =>
+      createElement(
+        'div',
+        {
+          'data-testid': 'card',
+          'data-variant': variant,
+          'data-bordered': bordered === undefined ? 'missing' : String(bordered),
+        },
+        'card',
+      );
+    const node: CompiledNode = {
+      Component: CardComp,
+      componentType: 'Card',
+      staticProps: { bordered: false },
+      dynamicProps: {},
+      allDeps: [],
+    };
+
+    renderWithContext(node);
+
+    expect(screen.getByTestId('card').getAttribute('data-variant')).toBe('borderless');
+    expect(screen.getByTestId('card').getAttribute('data-bordered')).toBe('missing');
+  });
+
   it('设计态 Form.Item 不改写 label 展示 name 标识', () => {
     const FormItemComp = ({ label, children, ...rest }: any) =>
       createElement('div', { ...rest, 'data-testid': 'form-item' }, label, children);
@@ -365,7 +390,10 @@ describe('NodeRenderer', () => {
       const items = props.items ?? [];
       return createElement(
         'div',
-        { 'data-testid': 'descriptions' },
+        {
+          'data-testid': 'descriptions',
+          'data-has-datasource': String('dataSource' in props),
+        },
         ...items.map((item: any) =>
           createElement(
             'div',
@@ -426,6 +454,7 @@ describe('NodeRenderer', () => {
     expect(screen.getByTestId('value-item-applicant').textContent).toBe('张三');
     expect(screen.getByTestId('value-item-department').textContent).toBe('技术研发部');
     expect(screen.getByTestId('value-item-approved').textContent).toBe('true');
+    expect(screen.getByTestId('descriptions').getAttribute('data-has-datasource')).toBe('false');
     expect(screen.getByTestId('item-item-applicant').getAttribute('data-shenbi-binding-name')).toBe(
       'applicant',
     );
@@ -508,9 +537,7 @@ describe('NodeRenderer', () => {
 
     expect(labelMarker).not.toBeNull();
     expect(labelMarker?.getAttribute('data-shenbi-select-node-id')).toBe('item-applicant');
-    expect(labelMarker?.getAttribute('data-shenbi-component-type')).toBe(
-      'Descriptions.Item.Label',
-    );
+    expect(labelMarker?.getAttribute('data-shenbi-component-type')).toBe('Descriptions.Item.Label');
     expect(labelMarker?.getAttribute('data-shenbi-binding-name')).toBe('applicant');
     expect(labelMarker?.getAttribute('data-shenbi-overlay-cell')).toBe('descriptions-cell');
     expect(contentMarker).not.toBeNull();

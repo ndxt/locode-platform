@@ -44,7 +44,7 @@ Use for overview dashboards, operation dashboards, and monitor pages inside an a
       "component": "Card",
       "props": {
         "size": "small",
-        "bordered": false,
+        "variant": "borderless",
         "style": {
           "borderRadius": 8,
           "border": "1px solid #edf0f5"
@@ -63,7 +63,7 @@ Use for overview dashboards, operation dashboards, and monitor pages inside an a
   "component": "Card",
   "props": {
     "title": "趋势分析",
-    "bordered": false,
+    "variant": "borderless",
     "style": {
       "borderRadius": 8,
       "border": "1px solid #edf0f5",

@@ -152,10 +152,13 @@ function hasOperation(spec, name) {
 function visibleFields(fields, area, primaryKey) {
   return fields.filter((field) => {
     if (field[area] === false || field[`hiddenIn${capitalize(area)}`] === true) return false;
-    if (area === 'table') return field.table === true || (!field.isPrimaryKey && field.table !== false);
+    if (area === 'table')
+      return field.table === true || (!field.isPrimaryKey && field.table !== false);
     if (area === 'searchable') return field.searchable === true || field.search === true;
-    if (area === 'form') return field.form === true || (!field.isPrimaryKey && field.form !== false);
-    if (area === 'detail') return field.detail === true || (!field.isPrimaryKey && field.detail !== false);
+    if (area === 'form')
+      return field.form === true || (!field.isPrimaryKey && field.form !== false);
+    if (area === 'detail')
+      return field.detail === true || (!field.isPrimaryKey && field.detail !== false);
     return field.name !== primaryKey;
   });
 }
@@ -266,7 +269,9 @@ function actionColumn(operations, makeId) {
       component: 'Button',
       props: { type: 'link', size: 'small' },
       events: {
-        onClick: [{ type: 'callMethod', name: 'handleEditRow', params: { record: '{{ record }}' } }],
+        onClick: [
+          { type: 'callMethod', name: 'handleEditRow', params: { record: '{{ record }}' } },
+        ],
       },
       children: '编辑',
     });
@@ -346,7 +351,11 @@ function generateListPage(spec) {
           params:
             '{{ Object.assign({}, params.pagination || state.pagination, params.filters || state.filterValues) }}',
           onSuccess: [
-            { type: 'setState', key: 'tableData', value: '{{ response.objList || response.list || [] }}' },
+            {
+              type: 'setState',
+              key: 'tableData',
+              value: '{{ response.objList || response.list || [] }}',
+            },
             {
               type: 'setState',
               key: 'pagination',
@@ -562,7 +571,7 @@ function generateListPage(spec) {
       component: 'Card',
       props: {
         size: 'small',
-        bordered: false,
+        variant: 'borderless',
         style: { width: '100%', borderRadius: 8, border: '1px solid #edf0f5' },
       },
       children: [
@@ -617,7 +626,7 @@ function generateListPage(spec) {
     id: 'table-card',
     component: 'Card',
     props: {
-      bordered: false,
+      variant: 'borderless',
       style: {
         width: '100%',
         flex: '1 1 auto',
@@ -820,7 +829,7 @@ function generateFormPage(spec) {
           component: 'Card',
           props: {
             title: '基本信息',
-            bordered: false,
+            variant: 'borderless',
             style: {
               width: '100%',
               maxWidth: 960,
@@ -949,7 +958,7 @@ function generateDetailPage(spec) {
       component: 'Card',
       props: {
         title: '基本信息',
-        bordered: false,
+        variant: 'borderless',
         style: { width: '100%', borderRadius: 8, border: '1px solid #edf0f5' },
       },
       children: [
@@ -973,7 +982,7 @@ function generateDetailPage(spec) {
       component: 'Card',
       props: {
         title: section.label,
-        bordered: false,
+        variant: 'borderless',
         style: { width: '100%', borderRadius: 8, border: '1px solid #edf0f5' },
       },
       children: [
@@ -1008,7 +1017,11 @@ function generateDetailPage(spec) {
             params: '{{ { id: params.id } }}',
             onSuccess: [{ type: 'setState', key: 'detail', value: '{{ response || {} }}' }],
             onError: [
-              { type: 'message', level: 'error', content: "{{ '加载详情失败: ' + error.message }}" },
+              {
+                type: 'message',
+                level: 'error',
+                content: "{{ '加载详情失败: ' + error.message }}",
+              },
             ],
             onFinally: [{ type: 'setState', key: 'loading', value: false }],
           },

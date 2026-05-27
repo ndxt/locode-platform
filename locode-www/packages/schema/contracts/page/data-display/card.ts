@@ -24,6 +24,14 @@ export const cardContract: ComponentContract = {
       type: 'boolean',
       default: true,
       allowExpression: true,
+      deprecated: true,
+      deprecatedMessage: 'Use variant instead.',
+    },
+    variant: {
+      type: 'enum',
+      enum: ['outlined', 'borderless'],
+      default: 'outlined',
+      allowExpression: true,
     },
     size: {
       type: 'enum',

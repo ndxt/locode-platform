@@ -218,12 +218,12 @@
         "component": "Card",
         "props": {
           "size": "small",
-          "bordered": false,
           "style": {
             "width": "100%",
             "borderRadius": 8,
             "border": "1px solid #edf0f5"
-          }
+          },
+          "variant": "borderless"
         },
         "children": [
           {
@@ -349,14 +349,14 @@
         "id": "table-card",
         "component": "Card",
         "props": {
-          "bordered": false,
           "style": {
             "width": "100%",
             "flex": "1 1 auto",
             "minHeight": 0,
             "borderRadius": 8,
             "border": "1px solid #edf0f5"
-          }
+          },
+          "variant": "borderless"
         },
         "children": [
           {

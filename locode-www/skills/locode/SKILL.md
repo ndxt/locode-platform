@@ -50,6 +50,8 @@ For ordinary generation:
 - Standard backend list, form, and detail pages must follow the page template generator shape unless the user requests a custom page layout.
 - Ordinary CRUD does not need workflow files. Add workflow files only when the user explicitly needs approval.
 - Pages call APIs through `callGateway`; nested page modules are embedded with `Model.props.fileId`.
+- Page `watchers` must be arrays, never a single watcher object shortcut.
+- Card panels use AntD `props.variant` and must not generate deprecated `props.bordered`.
 - Visible backend/admin pages must not be bare control layouts. They need a themed page shell, panel/card grouping, consistent 8px-based spacing, dense table/form settings, and a clear visual hierarchy from `locode-page-theme`.
 
 ## Validation

@@ -28,7 +28,7 @@ Use for read-only object pages, approval details, audit details, and detail draw
 {
   "component": "Card",
   "props": {
-    "bordered": false,
+    "variant": "borderless",
     "style": {
       "borderRadius": 8,
       "border": "1px solid #edf0f5"

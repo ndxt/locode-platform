@@ -96,12 +96,12 @@
             "component": "Card",
             "props": {
               "title": "基本信息",
-              "bordered": false,
               "style": {
                 "width": "100%",
                 "borderRadius": 8,
                 "border": "1px solid #edf0f5"
-              }
+              },
+              "variant": "borderless"
             },
             "children": [
               {
@@ -149,12 +149,12 @@
             "component": "Card",
             "props": {
               "title": "审批记录",
-              "bordered": false,
               "style": {
                 "width": "100%",
                 "borderRadius": 8,
                 "border": "1px solid #edf0f5"
-              }
+              },
+              "variant": "borderless"
             },
             "children": [
               {

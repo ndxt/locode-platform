@@ -159,6 +159,18 @@ function toStyleRecord(value: unknown): Record<string, any> {
   return isPlainRecord(value) ? value : {};
 }
 
+function normalizeAntdCompatProps(componentType: string, props: Record<string, any>): void {
+  if (componentType === 'Card' && 'bordered' in props) {
+    if (props.variant === undefined) {
+      props.variant = props.bordered === false ? 'borderless' : 'outlined';
+    }
+    delete props.bordered;
+  }
+  if (componentType === 'Descriptions') {
+    delete props.dataSource;
+  }
+}
+
 function withPositionRelativeStyle(value: unknown): Record<string, any> {
   return {
     ...toStyleRecord(value),
@@ -978,7 +990,10 @@ export function NodeRenderer({
         (!itemNode.compiledChildren || itemNode.compiledChildren.length === 0) &&
         resolvedItemProps.name !== undefined
       ) {
-        const dataSourceValue = getValueByNamePath(resolvedProps.dataSource, resolvedItemProps.name);
+        const dataSourceValue = getValueByNamePath(
+          resolvedProps.dataSource,
+          resolvedItemProps.name,
+        );
         if (dataSourceValue !== undefined) {
           itemChildren = toDescriptionsItemContent(dataSourceValue);
         }
@@ -1106,6 +1121,8 @@ export function NodeRenderer({
       return item;
     });
   }
+
+  normalizeAntdCompatProps(node.componentType, resolvedProps);
 
   // Step 11: children
   let children: ReactNode = resolvedProps.children;

@@ -34,7 +34,10 @@ function walkJsonFiles(dir) {
   const entries = fs.readdirSync(dir, { withFileTypes: true });
   const files = [];
   for (const entry of entries) {
-    if (entry.name.startsWith('.') || ['node_modules', 'dist', 'build', 'coverage'].includes(entry.name)) {
+    if (
+      entry.name.startsWith('.') ||
+      ['node_modules', 'dist', 'build', 'coverage'].includes(entry.name)
+    ) {
       continue;
     }
     const fullPath = path.join(dir, entry.name);
@@ -88,7 +91,7 @@ function visit(value, callback) {
 
 function findActions(doc, type) {
   const actions = [];
-  visit(doc, item => {
+  visit(doc, (item) => {
     if (item.type === type) actions.push(item);
   });
   return actions;
@@ -96,7 +99,7 @@ function findActions(doc, type) {
 
 function findModels(doc) {
   const models = [];
-  visit(doc, item => {
+  visit(doc, (item) => {
     if (item.component === 'Model') models.push(item);
   });
   return models;
@@ -104,7 +107,7 @@ function findModels(doc) {
 
 function findComponents(doc, component) {
   const nodes = [];
-  visit(doc, item => {
+  visit(doc, (item) => {
     if (item.component === component) nodes.push(item);
   });
   return nodes;
@@ -134,7 +137,7 @@ function buttonLooksLikeFormAction(button) {
 }
 
 function validateStyleObjects(filePath, doc) {
-  visit(doc, item => {
+  visit(doc, (item) => {
     for (const [key, value] of Object.entries(item)) {
       if (key !== 'style') continue;
       if (typeof value === 'string' && value.trim().startsWith('{') && value.trim().endsWith('}')) {
@@ -142,6 +145,56 @@ function validateStyleObjects(filePath, doc) {
           `${filePath}: style values must be JSON objects or expressions, not stringified object literals`,
         );
       }
+    }
+  });
+}
+
+function validateAntdCompatibility(filePath, doc) {
+  for (const card of findComponents(doc, 'Card')) {
+    if (card.props?.bordered !== undefined) {
+      errors.push(
+        `${filePath}: Card.props.bordered is deprecated in Ant Design; use props.variant ("outlined" or "borderless") instead`,
+      );
+    }
+  }
+}
+
+function validateWatchers(filePath, doc) {
+  if (doc.watchers === undefined) return;
+  if (!Array.isArray(doc.watchers)) {
+    errors.push(`${filePath}: watchers must be an array when present`);
+    return;
+  }
+
+  doc.watchers.forEach((watcher, index) => {
+    const label = `watchers[${index}]`;
+    if (!isObject(watcher)) {
+      errors.push(`${filePath}: ${label} must be an object`);
+      return;
+    }
+
+    const watch = watcher.watch;
+    const hasValidWatch =
+      (typeof watch === 'string' && watch.trim().length > 0) ||
+      (Array.isArray(watch) &&
+        watch.length > 0 &&
+        watch.every((item) => typeof item === 'string' && item.trim().length > 0));
+    const hasValidSourcePath =
+      typeof watcher.sourcePath === 'string' && watcher.sourcePath.trim().length > 0;
+    if (!hasValidWatch && !hasValidSourcePath) {
+      errors.push(
+        `${filePath}: ${label} must include watch as a non-empty string/string[] or sourcePath`,
+      );
+    }
+
+    const hasMethodName =
+      typeof watcher.methodName === 'string' && watcher.methodName.trim().length > 0;
+    const hasHandler = Array.isArray(watcher.handler) && watcher.handler.length > 0;
+    if (watcher.handler !== undefined && !Array.isArray(watcher.handler)) {
+      errors.push(`${filePath}: ${label}.handler must be an action array when present`);
+    }
+    if (watcher.enabled !== false && !hasMethodName && !hasHandler) {
+      errors.push(`${filePath}: ${label} must include methodName or a non-empty handler array`);
     }
   });
 }
@@ -163,8 +216,8 @@ function validateOperationColumns(filePath, doc) {
       const width = column.width;
       if (
         !(
-          (typeof width === 'number' && width >= 96)
-          || (typeof width === 'string' && width.trim().length > 0)
+          (typeof width === 'number' && width >= 96) ||
+          (typeof width === 'string' && width.trim().length > 0)
         )
       ) {
         errors.push(`${filePath}: Table column titled "操作" must include a stable width`);
@@ -184,7 +237,7 @@ function nodeIdText(node) {
 function hasDescendant(node, predicate) {
   if (!isObject(node)) return false;
   if (predicate(node)) return true;
-  return childrenOf(node).some(child => hasDescendant(child, predicate));
+  return childrenOf(node).some((child) => hasDescendant(child, predicate));
 }
 
 function isTableNode(node) {
@@ -192,15 +245,17 @@ function isTableNode(node) {
 }
 
 function hasTable(node) {
-  return hasDescendant(node, item => item.component === 'Table');
+  return hasDescendant(node, (item) => item.component === 'Table');
 }
 
 function isSearchSection(node) {
-  return /search|filter|query|搜索|筛选|查询/.test(nodeIdText(node))
-    || hasDescendant(
+  return (
+    /search|filter|query|搜索|筛选|查询/.test(nodeIdText(node)) ||
+    hasDescendant(
       node,
-      item => item.component === 'Form' && /search|filter|query/.test(nodeIdText(item)),
-    );
+      (item) => item.component === 'Form' && /search|filter|query/.test(nodeIdText(item)),
+    )
+  );
 }
 
 function isToolbarSection(node) {
@@ -222,10 +277,12 @@ function isHorizontalContainer(node) {
 function hasFullWidthOrFlex(node) {
   const style = node?.props?.style;
   if (!isObject(style)) return false;
-  return style.width === '100%'
-    || style.flex !== undefined
-    || style.flexGrow !== undefined
-    || style.alignSelf === 'stretch';
+  return (
+    style.width === '100%' ||
+    style.flex !== undefined ||
+    style.flexGrow !== undefined ||
+    style.alignSelf === 'stretch'
+  );
 }
 
 function validateListLayout(filePath, doc) {
@@ -233,7 +290,7 @@ function validateListLayout(filePath, doc) {
   if (!isObject(root)) return;
   const topChildren = childrenOf(root);
   const topSearch = topChildren.filter(isSearchSection);
-  const topToolbar = topChildren.filter(node => isToolbarSection(node) && !hasTable(node));
+  const topToolbar = topChildren.filter((node) => isToolbarSection(node) && !hasTable(node));
   const topTable = topChildren.filter(isTableSection);
   const hasListSections = topSearch.length + topToolbar.length + topTable.length >= 2;
 
@@ -245,9 +302,11 @@ function validateListLayout(filePath, doc) {
 
   for (const child of topChildren) {
     const nested = childrenOf(child);
-    const hasHorizontalListSections = isHorizontalContainer(child)
-      && nested.filter(node => isSearchSection(node) || isToolbarSection(node) || isTableSection(node))
-        .length >= 2;
+    const hasHorizontalListSections =
+      isHorizontalContainer(child) &&
+      nested.filter(
+        (node) => isSearchSection(node) || isToolbarSection(node) || isTableSection(node),
+      ).length >= 2;
     if (hasHorizontalListSections) {
       errors.push(
         `${filePath}: list page must not place search, toolbar, and table sections in a horizontal sub-layout`,
@@ -261,16 +320,20 @@ function validateListLayout(filePath, doc) {
     );
   }
 
-  const tableCards = findComponents(doc.body, 'Card').filter(node => hasTable(node));
+  const tableCards = findComponents(doc.body, 'Card').filter((node) => hasTable(node));
   if (findComponents(doc.body, 'Table').length > 0 && tableCards.length === 0) {
     errors.push(`${filePath}: list page Table must be wrapped by a full-width table Card/panel`);
   }
   for (const tableCard of tableCards) {
     if (!hasFullWidthOrFlex(tableCard)) {
-      errors.push(`${filePath}: list page table Card/panel must be full-width or flex to fill the main area`);
+      errors.push(
+        `${filePath}: list page table Card/panel must be full-width or flex to fill the main area`,
+      );
     }
     if (!hasDescendant(tableCard, isToolbarSection)) {
-      errors.push(`${filePath}: list page table Card/panel must contain the table toolbar above the Table`);
+      errors.push(
+        `${filePath}: list page table Card/panel must contain the table toolbar above the Table`,
+      );
     }
   }
 
@@ -284,11 +347,11 @@ function validateListLayout(filePath, doc) {
 function validateTimelineUsage(filePath, doc) {
   const roleText = `${path.basename(filePath)} ${doc.id ?? ''} ${doc.name ?? ''}`.toLowerCase();
   const isTimelineSensitive =
-    roleText.includes('detail')
-    || roleText.includes('详情')
-    || roleText.includes('dashboard')
-    || roleText.includes('看板')
-    || roleText.includes('工作台');
+    roleText.includes('detail') ||
+    roleText.includes('详情') ||
+    roleText.includes('dashboard') ||
+    roleText.includes('看板') ||
+    roleText.includes('工作台');
   if (!isTimelineSensitive || !hasTimelineIntent(doc)) return;
   if (findComponents(doc, 'Timeline').length === 0) {
     errors.push(
@@ -311,14 +374,15 @@ function validateEmbeddedFormActions(filePath, doc, { isEmbeddedForm = false } =
 function validateApi(filePath, doc) {
   if (doc.type !== 'api-gateway') errors.push(`${filePath}: API type must be "api-gateway"`);
   validateLocodeId(filePath, 'API id', doc.id);
-  if (typeof doc.name !== 'string' || !doc.name.trim()) errors.push(`${filePath}: API missing string name`);
+  if (typeof doc.name !== 'string' || !doc.name.trim())
+    errors.push(`${filePath}: API missing string name`);
   if (!Array.isArray(doc.nodes)) errors.push(`${filePath}: API nodes must be an array`);
   if (!Array.isArray(doc.edges)) errors.push(`${filePath}: API edges must be an array`);
   if (!Array.isArray(doc.nodes) || !Array.isArray(doc.edges)) return;
 
-  const nodeIds = new Set(doc.nodes.map(node => node?.id).filter(Boolean));
-  const startNode = doc.nodes.find(node => node.kind === 'start');
-  const endNode = doc.nodes.find(node => node.kind === 'end');
+  const nodeIds = new Set(doc.nodes.map((node) => node?.id).filter(Boolean));
+  const startNode = doc.nodes.find((node) => node.kind === 'start');
+  const endNode = doc.nodes.find((node) => node.kind === 'end');
   if (!startNode) errors.push(`${filePath}: API missing start node`);
   if (!endNode) errors.push(`${filePath}: API missing end node`);
   if (startNode) {
@@ -332,26 +396,36 @@ function validateApi(filePath, doc) {
     }
   }
   for (const edge of doc.edges) {
-    if (!nodeIds.has(edge.source)) errors.push(`${filePath}: edge ${edge.id ?? '<unknown>'} has missing source ${edge.source}`);
-    if (!nodeIds.has(edge.target)) errors.push(`${filePath}: edge ${edge.id ?? '<unknown>'} has missing target ${edge.target}`);
+    if (!nodeIds.has(edge.source))
+      errors.push(`${filePath}: edge ${edge.id ?? '<unknown>'} has missing source ${edge.source}`);
+    if (!nodeIds.has(edge.target))
+      errors.push(`${filePath}: edge ${edge.id ?? '<unknown>'} has missing target ${edge.target}`);
   }
   for (const node of doc.nodes) {
     if (node?.kind !== 'query' && node?.kind !== 'update') continue;
     const tableId = node.config?.tableId;
     if (typeof tableId !== 'string' || !tableId.trim()) {
-      errors.push(`${filePath}: ${node.kind} node ${node.id ?? '<unknown>'} must include config.tableId`);
+      errors.push(
+        `${filePath}: ${node.kind} node ${node.id ?? '<unknown>'} must include config.tableId`,
+      );
     } else if (!LOCODE_ID_PATTERN.test(tableId)) {
-      errors.push(`${filePath}: ${node.kind} node ${node.id ?? '<unknown>'} config.tableId must be an 8-character lowercase hex metadata table id`);
+      errors.push(
+        `${filePath}: ${node.kind} node ${node.id ?? '<unknown>'} config.tableId must be an 8-character lowercase hex metadata table id`,
+      );
     }
   }
 }
 
 function validatePage(filePath, doc) {
   validateLocodeId(filePath, 'page id', doc.id);
-  if (typeof doc.name !== 'string' || !doc.name.trim()) errors.push(`${filePath}: page missing string name`);
+  if (typeof doc.name !== 'string' || !doc.name.trim())
+    errors.push(`${filePath}: page missing string name`);
   if (!('body' in doc)) errors.push(`${filePath}: page missing body`);
-  if (doc.dialogs !== undefined && !Array.isArray(doc.dialogs)) errors.push(`${filePath}: dialogs must be an array`);
+  if (doc.dialogs !== undefined && !Array.isArray(doc.dialogs))
+    errors.push(`${filePath}: dialogs must be an array`);
   validateStyleObjects(filePath, doc);
+  validateAntdCompatibility(filePath, doc);
+  validateWatchers(filePath, doc);
   validateOperationColumns(filePath, doc);
   validateTimelineUsage(filePath, doc);
   const roleText = `${path.basename(filePath)} ${doc.id ?? ''} ${doc.name ?? ''}`.toLowerCase();
@@ -359,7 +433,9 @@ function validatePage(filePath, doc) {
     validateListLayout(filePath, doc);
   }
   for (const action of findActions(doc, 'callGateway')) {
-    validateLocodeId(filePath, 'callGateway.gatewayFileId', action.gatewayFileId, { allowDynamic: true });
+    validateLocodeId(filePath, 'callGateway.gatewayFileId', action.gatewayFileId, {
+      allowDynamic: true,
+    });
   }
   for (const model of findModels(doc)) {
     if (!isObject(model.props)) {
@@ -377,8 +453,10 @@ function looksLikeFlowDocument(filePath, doc) {
 
 function validateFlow(filePath, doc) {
   validateLocodeId(filePath, 'flow document id', doc.id);
-  if (typeof doc.name !== 'string' || !doc.name.trim()) errors.push(`${filePath}: flow document missing string name`);
-  if (doc.type !== 'workflow-flow') errors.push(`${filePath}: flow document type must be "workflow-flow"`);
+  if (typeof doc.name !== 'string' || !doc.name.trim())
+    errors.push(`${filePath}: flow document missing string name`);
+  if (doc.type !== 'workflow-flow')
+    errors.push(`${filePath}: flow document type must be "workflow-flow"`);
   if (!isObject(doc.attrs)) errors.push(`${filePath}: flow attrs must be an object`);
   if (!Array.isArray(doc.nodes)) errors.push(`${filePath}: flow nodes must be an array`);
   if (!Array.isArray(doc.edges)) errors.push(`${filePath}: flow edges must be an array`);
@@ -418,22 +496,32 @@ function validateFlow(filePath, doc) {
       errors.push(`${filePath}: ${nodeLabel}.properties.nodeType must be "${definition.nodeType}"`);
     }
     if (definition.routerType && node.properties.routerType !== definition.routerType) {
-      errors.push(`${filePath}: ${nodeLabel}.properties.routerType must be "${definition.routerType}"`);
+      errors.push(
+        `${filePath}: ${nodeLabel}.properties.routerType must be "${definition.routerType}"`,
+      );
     }
     if (node.type === 'commonly') {
-      if (isBlank(node.properties.optCode)) errors.push(`${filePath}: ${nodeLabel}.properties.optCode is required`);
-      if (isBlank(node.properties.optType)) errors.push(`${filePath}: ${nodeLabel}.properties.optType is required`);
-      const roleType = typeof node.properties.roleType === 'string' ? node.properties.roleType.trim() : '';
+      if (isBlank(node.properties.optCode))
+        errors.push(`${filePath}: ${nodeLabel}.properties.optCode is required`);
+      if (isBlank(node.properties.optType))
+        errors.push(`${filePath}: ${nodeLabel}.properties.optType is required`);
+      const roleType =
+        typeof node.properties.roleType === 'string' ? node.properties.roleType.trim() : '';
       if (!roleType) {
         errors.push(`${filePath}: ${nodeLabel}.properties.roleType is required`);
       } else if (roleType === 'EN' && isBlank(node.properties.powerExp)) {
-        errors.push(`${filePath}: ${nodeLabel}.properties.powerExp is required when roleType is EN`);
+        errors.push(
+          `${filePath}: ${nodeLabel}.properties.powerExp is required when roleType is EN`,
+        );
       } else if (roleType !== 'NO' && roleType !== 'EN' && isBlank(node.properties.roleCode)) {
-        errors.push(`${filePath}: ${nodeLabel}.properties.roleCode is required when roleType is ${roleType}`);
+        errors.push(
+          `${filePath}: ${nodeLabel}.properties.roleCode is required when roleType is ${roleType}`,
+        );
       }
     }
   }
-  if (startCount !== 1) errors.push(`${filePath}: flow document must include exactly one start node`);
+  if (startCount !== 1)
+    errors.push(`${filePath}: flow document must include exactly one start node`);
   if (endCount < 1) errors.push(`${filePath}: flow document must include at least one end node`);
   for (const [index, edge] of doc.edges.entries()) {
     const edgeLabel = `flow edges[${index}]`;
@@ -442,10 +530,14 @@ function validateFlow(filePath, doc) {
       continue;
     }
     if (!nodeIds.has(edge.startNodeId)) {
-      errors.push(`${filePath}: ${edgeLabel}.startNodeId "${edge.startNodeId}" does not match any flow node`);
+      errors.push(
+        `${filePath}: ${edgeLabel}.startNodeId "${edge.startNodeId}" does not match any flow node`,
+      );
     }
     if (!nodeIds.has(edge.endNodeId)) {
-      errors.push(`${filePath}: ${edgeLabel}.endNodeId "${edge.endNodeId}" does not match any flow node`);
+      errors.push(
+        `${filePath}: ${edgeLabel}.endNodeId "${edge.endNodeId}" does not match any flow node`,
+      );
     }
   }
 }
@@ -453,20 +545,25 @@ function validateFlow(filePath, doc) {
 function looksLikeDbDocument(filePath, doc) {
   if (!isObject(doc)) return false;
   if (filePath.endsWith('.db.json')) return true;
-  return Array.isArray(doc.nodes)
-    && doc.nodes.some(node => isObject(node) && node.type === 'table' && isObject(node.data));
+  return (
+    Array.isArray(doc.nodes) &&
+    doc.nodes.some((node) => isObject(node) && node.type === 'table' && isObject(node.data))
+  );
 }
 
 function validateDb(filePath, doc) {
   validateLocodeId(filePath, 'DB document id', doc.id);
-  if (typeof doc.name !== 'string' || !doc.name.trim()) errors.push(`${filePath}: DB document missing string name`);
+  if (typeof doc.name !== 'string' || !doc.name.trim())
+    errors.push(`${filePath}: DB document missing string name`);
   if (!Array.isArray(doc.nodes)) errors.push(`${filePath}: DB nodes must be an array`);
   if (!Array.isArray(doc.edges)) errors.push(`${filePath}: DB edges must be an array`);
   if (!Array.isArray(doc.groups)) errors.push(`${filePath}: DB groups must be an array`);
   if (!Array.isArray(doc.nodes) || !Array.isArray(doc.edges)) return;
 
   const nodeIds = new Set();
-  const groupIds = new Set(Array.isArray(doc.groups) ? doc.groups.map(group => group?.id).filter(Boolean) : []);
+  const groupIds = new Set(
+    Array.isArray(doc.groups) ? doc.groups.map((group) => group?.id).filter(Boolean) : [],
+  );
   for (const node of doc.nodes) {
     if (!isObject(node)) {
       errors.push(`${filePath}: DB node must be an object`);
@@ -477,12 +574,18 @@ function validateDb(filePath, doc) {
       continue;
     }
     if (!LOCODE_ID_PATTERN.test(node.id)) {
-      errors.push(`${filePath}: DB table node id "${node.id}" must be an 8-character lowercase hex id`);
+      errors.push(
+        `${filePath}: DB table node id "${node.id}" must be an 8-character lowercase hex id`,
+      );
     }
     if (nodeIds.has(node.id)) errors.push(`${filePath}: duplicate DB table node id "${node.id}"`);
     nodeIds.add(node.id);
     if (node.type !== 'table') errors.push(`${filePath}: DB node ${node.id} type must be "table"`);
-    if (!isObject(node.position) || typeof node.position.x !== 'number' || typeof node.position.y !== 'number') {
+    if (
+      !isObject(node.position) ||
+      typeof node.position.x !== 'number' ||
+      typeof node.position.y !== 'number'
+    ) {
       errors.push(`${filePath}: DB node ${node.id}.position must include numeric x and y`);
     }
     if (!isObject(node.data)) {
@@ -493,14 +596,19 @@ function validateDb(filePath, doc) {
       errors.push(`${filePath}: DB node ${node.id} missing data.tableName`);
     }
     if (node.data.groupId !== undefined && !groupIds.has(node.data.groupId)) {
-      errors.push(`${filePath}: DB node ${node.id} groupId "${node.data.groupId}" does not match any group`);
+      errors.push(
+        `${filePath}: DB node ${node.id} groupId "${node.data.groupId}" does not match any group`,
+      );
     }
     if (!Array.isArray(node.data.columns) || node.data.columns.length === 0) {
       errors.push(`${filePath}: DB node ${node.id} data.columns must be a non-empty array`);
       continue;
     }
-    const primaryKeys = node.data.columns.filter(column => isObject(column) && column.isPrimaryKey === true);
-    if (primaryKeys.length === 0) errors.push(`${filePath}: DB node ${node.id} should declare a primary key column`);
+    const primaryKeys = node.data.columns.filter(
+      (column) => isObject(column) && column.isPrimaryKey === true,
+    );
+    if (primaryKeys.length === 0)
+      errors.push(`${filePath}: DB node ${node.id} should declare a primary key column`);
     for (const column of node.data.columns) {
       if (!isObject(column)) {
         errors.push(`${filePath}: DB node ${node.id} column must be an object`);
@@ -510,10 +618,14 @@ function validateDb(filePath, doc) {
         errors.push(`${filePath}: DB node ${node.id} column missing string name`);
       }
       if (typeof column.type !== 'string' || !column.type.trim()) {
-        errors.push(`${filePath}: DB node ${node.id} column ${column.name ?? '<unknown>'} missing string type`);
+        errors.push(
+          `${filePath}: DB node ${node.id} column ${column.name ?? '<unknown>'} missing string type`,
+        );
       }
       if (column.isPrimaryKey === true && column.notNull !== true) {
-        errors.push(`${filePath}: DB node ${node.id} primary key ${column.name ?? '<unknown>'} must set notNull: true`);
+        errors.push(
+          `${filePath}: DB node ${node.id} primary key ${column.name ?? '<unknown>'} must set notNull: true`,
+        );
       }
     }
   }
@@ -522,8 +634,14 @@ function validateDb(filePath, doc) {
       errors.push(`${filePath}: DB edge must be an object`);
       continue;
     }
-    if (!nodeIds.has(edge.source)) errors.push(`${filePath}: DB edge ${edge.id ?? '<unknown>'} has missing source ${edge.source}`);
-    if (!nodeIds.has(edge.target)) errors.push(`${filePath}: DB edge ${edge.id ?? '<unknown>'} has missing target ${edge.target}`);
+    if (!nodeIds.has(edge.source))
+      errors.push(
+        `${filePath}: DB edge ${edge.id ?? '<unknown>'} has missing source ${edge.source}`,
+      );
+    if (!nodeIds.has(edge.target))
+      errors.push(
+        `${filePath}: DB edge ${edge.id ?? '<unknown>'} has missing target ${edge.target}`,
+      );
     if (edge.data?.relationType !== undefined && !RELATION_TYPES.has(edge.data.relationType)) {
       errors.push(`${filePath}: DB edge ${edge.id ?? '<unknown>'} relationType is invalid`);
     }
@@ -532,11 +650,16 @@ function validateDb(filePath, doc) {
 
 function looksLikeMenuDocument(filePath, doc) {
   if (!isObject(doc)) return false;
-  return filePath.endsWith('.menu.json') || doc.type === 'permission-menu' || Array.isArray(doc.menus);
+  return (
+    filePath.endsWith('.menu.json') || doc.type === 'permission-menu' || Array.isArray(doc.menus)
+  );
 }
 
 function flattenMenus(items) {
-  return items.flatMap(item => [item, ...(Array.isArray(item?.children) ? flattenMenus(item.children) : [])]);
+  return items.flatMap((item) => [
+    item,
+    ...(Array.isArray(item?.children) ? flattenMenus(item.children) : []),
+  ]);
 }
 
 function validateMenuItem(filePath, item, parentId, ids) {
@@ -552,23 +675,49 @@ function validateMenuItem(filePath, item, parentId, ids) {
     ids.add(item.id);
   }
   if (item.parentId !== parentId) {
-    errors.push(`${filePath}: menu ${item.id ?? '<unknown>'} parentId must be ${parentId === null ? 'null' : `"${parentId}"`}`);
+    errors.push(
+      `${filePath}: menu ${item.id ?? '<unknown>'} parentId must be ${parentId === null ? 'null' : `"${parentId}"`}`,
+    );
   }
-  if (typeof item.name !== 'string' || !item.name.trim()) errors.push(`${filePath}: menu ${item.id ?? '<unknown>'} missing string name`);
-  if (typeof item.order !== 'number') errors.push(`${filePath}: menu ${item.id ?? '<unknown>'}.order must be a number`);
-  if (!MENU_STATUSES.has(item.status)) errors.push(`${filePath}: menu ${item.id ?? '<unknown>'}.status is invalid`);
-  if (typeof item.route !== 'string' || !item.route.startsWith('/')) errors.push(`${filePath}: menu ${item.id ?? '<unknown>'}.route must start with /`);
-  if (typeof item.component !== 'string') errors.push(`${filePath}: menu ${item.id ?? '<unknown>'}.component must be a string`);
-  if (typeof item.permission !== 'string') errors.push(`${filePath}: menu ${item.id ?? '<unknown>'}.permission must be a string`);
-  if (typeof item.visible !== 'boolean') errors.push(`${filePath}: menu ${item.id ?? '<unknown>'}.visible must be boolean`);
-  if (typeof item.cache !== 'boolean') errors.push(`${filePath}: menu ${item.id ?? '<unknown>'}.cache must be boolean`);
-  if (typeof item.external !== 'boolean') errors.push(`${filePath}: menu ${item.id ?? '<unknown>'}.external must be boolean`);
-  if (!MENU_OPEN_MODES.has(item.openMode)) errors.push(`${filePath}: menu ${item.id ?? '<unknown>'}.openMode is invalid`);
-  if (item.status === 'enabled' && item.visible !== true) errors.push(`${filePath}: menu ${item.id ?? '<unknown>'} enabled status must use visible: true`);
-  if (item.status === 'hidden' && item.visible !== false) errors.push(`${filePath}: menu ${item.id ?? '<unknown>'} hidden status must use visible: false`);
+  if (typeof item.name !== 'string' || !item.name.trim())
+    errors.push(`${filePath}: menu ${item.id ?? '<unknown>'} missing string name`);
+  if (typeof item.order !== 'number')
+    errors.push(`${filePath}: menu ${item.id ?? '<unknown>'}.order must be a number`);
+  if (!MENU_STATUSES.has(item.status))
+    errors.push(`${filePath}: menu ${item.id ?? '<unknown>'}.status is invalid`);
+  if (typeof item.route !== 'string' || !item.route.startsWith('/'))
+    errors.push(`${filePath}: menu ${item.id ?? '<unknown>'}.route must start with /`);
+  if (typeof item.component !== 'string')
+    errors.push(`${filePath}: menu ${item.id ?? '<unknown>'}.component must be a string`);
+  if (typeof item.permission !== 'string')
+    errors.push(`${filePath}: menu ${item.id ?? '<unknown>'}.permission must be a string`);
+  if (typeof item.visible !== 'boolean')
+    errors.push(`${filePath}: menu ${item.id ?? '<unknown>'}.visible must be boolean`);
+  if (typeof item.cache !== 'boolean')
+    errors.push(`${filePath}: menu ${item.id ?? '<unknown>'}.cache must be boolean`);
+  if (typeof item.external !== 'boolean')
+    errors.push(`${filePath}: menu ${item.id ?? '<unknown>'}.external must be boolean`);
+  if (!MENU_OPEN_MODES.has(item.openMode))
+    errors.push(`${filePath}: menu ${item.id ?? '<unknown>'}.openMode is invalid`);
+  if (item.status === 'enabled' && item.visible !== true)
+    errors.push(
+      `${filePath}: menu ${item.id ?? '<unknown>'} enabled status must use visible: true`,
+    );
+  if (item.status === 'hidden' && item.visible !== false)
+    errors.push(
+      `${filePath}: menu ${item.id ?? '<unknown>'} hidden status must use visible: false`,
+    );
   const hasChildren = Array.isArray(item.children) && item.children.length > 0;
-  if (!hasChildren && item.external !== true && item.visible === true && typeof item.component === 'string' && !item.component.trim()) {
-    errors.push(`${filePath}: visible internal leaf menu ${item.id ?? '<unknown>'} must reference a component/page file`);
+  if (
+    !hasChildren &&
+    item.external !== true &&
+    item.visible === true &&
+    typeof item.component === 'string' &&
+    !item.component.trim()
+  ) {
+    errors.push(
+      `${filePath}: visible internal leaf menu ${item.id ?? '<unknown>'} must reference a component/page file`,
+    );
   }
   if (Array.isArray(item.children)) {
     for (const child of item.children) validateMenuItem(filePath, child, item.id, ids);
@@ -577,19 +726,27 @@ function validateMenuItem(filePath, item, parentId, ids) {
 
 function validateMenu(filePath, doc) {
   validateLocodeId(filePath, 'menu document id', doc.id);
-  if (typeof doc.name !== 'string' || !doc.name.trim()) errors.push(`${filePath}: menu document missing string name`);
-  if (doc.type !== 'permission-menu') errors.push(`${filePath}: menu document type must be "permission-menu"`);
+  if (typeof doc.name !== 'string' || !doc.name.trim())
+    errors.push(`${filePath}: menu document missing string name`);
+  if (doc.type !== 'permission-menu')
+    errors.push(`${filePath}: menu document type must be "permission-menu"`);
   if (!Array.isArray(doc.menus) || doc.menus.length === 0) {
     errors.push(`${filePath}: menus must be a non-empty array`);
     return;
   }
   const ids = new Set();
   for (const item of doc.menus) validateMenuItem(filePath, item, null, ids);
-  const knownIds = new Set(flattenMenus(doc.menus).map(item => item.id).filter(Boolean));
+  const knownIds = new Set(
+    flattenMenus(doc.menus)
+      .map((item) => item.id)
+      .filter(Boolean),
+  );
   if (Array.isArray(doc.menuRoleGrants)) {
     for (const grant of doc.menuRoleGrants) {
       if (!knownIds.has(grant?.menuId)) {
-        errors.push(`${filePath}: menuRoleGrant.menuId "${grant?.menuId}" does not match any menu id`);
+        errors.push(
+          `${filePath}: menuRoleGrant.menuId "${grant?.menuId}" does not match any menu id`,
+        );
       }
     }
   }
@@ -629,16 +786,20 @@ for (const flow of flows) validateFlow(flow.file, flow.doc);
 
 if (pages.length === 0) errors.push(`${rootPath}: no page JSON files found`);
 
-const apiIds = new Set(apis.map(api => api.doc.id).filter(Boolean));
-const pageIds = new Set(pages.map(page => page.doc.id).filter(Boolean));
+const apiIds = new Set(apis.map((api) => api.doc.id).filter(Boolean));
+const pageIds = new Set(pages.map((page) => page.doc.id).filter(Boolean));
 const pagesById = new Map(
   pages
     .filter(({ doc }) => typeof doc.id === 'string' && doc.id.trim())
     .map(({ file, doc }) => [doc.id, { file, doc }]),
 );
-const tableIds = new Set(dbs.flatMap(db => (Array.isArray(db.doc.nodes) ? db.doc.nodes : [])
-  .filter(node => isObject(node) && node.type === 'table' && typeof node.id === 'string')
-  .map(node => node.id)));
+const tableIds = new Set(
+  dbs.flatMap((db) =>
+    (Array.isArray(db.doc.nodes) ? db.doc.nodes : [])
+      .filter((node) => isObject(node) && node.type === 'table' && typeof node.id === 'string')
+      .map((node) => node.id),
+  ),
+);
 const documentIds = new Map();
 
 for (const { file, doc } of [...pages, ...apis, ...dbs, ...menus, ...flows]) {
@@ -676,7 +837,9 @@ for (const flow of flows) {
     if (typeof optCode === 'string' && LOCODE_ID_PATTERN.test(optCode)) {
       flowApprovalPageRefs.add(optCode);
       if (!pageIds.has(optCode)) {
-        errors.push(`${flow.file}: commonly.properties.optCode "${optCode}" does not match any page id`);
+        errors.push(
+          `${flow.file}: commonly.properties.optCode "${optCode}" does not match any page id`,
+        );
       }
     }
   }
@@ -701,21 +864,32 @@ for (const api of apis) {
   for (const node of api.doc.nodes ?? []) {
     if (node?.kind !== 'query' && node?.kind !== 'update') continue;
     const tableId = node.config?.tableId;
-    if (typeof tableId === 'string' && LOCODE_ID_PATTERN.test(tableId) && tableIds.size > 0 && !tableIds.has(tableId)) {
-      errors.push(`${api.file}: ${node.kind} node ${node.id ?? '<unknown>'} config.tableId "${tableId}" does not match any DB table node id`);
+    if (
+      typeof tableId === 'string' &&
+      LOCODE_ID_PATTERN.test(tableId) &&
+      tableIds.size > 0 &&
+      !tableIds.has(tableId)
+    ) {
+      errors.push(
+        `${api.file}: ${node.kind} node ${node.id ?? '<unknown>'} config.tableId "${tableId}" does not match any DB table node id`,
+      );
     }
   }
 }
 
 if (flows.length > 0) {
-  const hasTodoPage = pages.some(({ file, doc }) => /待办|todo/i.test(path.basename(file)) || /待办|todo/i.test(doc.name ?? ''));
-  const hasApprovalHandlingPage = pages.some(({ file, doc }) =>
-    /审批处理|approve|approval-handle|handling/i.test(path.basename(file))
-    || /审批处理|审批办理|approve|approval/i.test(doc.name ?? '')
-    || flowApprovalPageRefs.has(doc.id),
+  const hasTodoPage = pages.some(
+    ({ file, doc }) => /待办|todo/i.test(path.basename(file)) || /待办|todo/i.test(doc.name ?? ''),
+  );
+  const hasApprovalHandlingPage = pages.some(
+    ({ file, doc }) =>
+      /审批处理|approve|approval-handle|handling/i.test(path.basename(file)) ||
+      /审批处理|审批办理|approve|approval/i.test(doc.name ?? '') ||
+      flowApprovalPageRefs.has(doc.id),
   );
   if (!hasTodoPage) errors.push(`${rootPath}: approval workflow output must include a todo page`);
-  if (!hasApprovalHandlingPage) errors.push(`${rootPath}: approval workflow output must include an approval handling page`);
+  if (!hasApprovalHandlingPage)
+    errors.push(`${rootPath}: approval workflow output must include an approval handling page`);
 }
 
 for (const menu of menus) {
@@ -723,14 +897,16 @@ for (const menu of menus) {
     const hasChildren = Array.isArray(item.children) && item.children.length > 0;
     const component = item.component;
     if (
-      !hasChildren
-      && item.visible === true
-      && item.external !== true
-      && typeof component === 'string'
-      && LOCODE_ID_PATTERN.test(component)
-      && !pageIds.has(component)
+      !hasChildren &&
+      item.visible === true &&
+      item.external !== true &&
+      typeof component === 'string' &&
+      LOCODE_ID_PATTERN.test(component) &&
+      !pageIds.has(component)
     ) {
-      errors.push(`${menu.file}: menu ${item.id ?? '<unknown>'} component "${component}" does not match any page id`);
+      errors.push(
+        `${menu.file}: menu ${item.id ?? '<unknown>'} component "${component}" does not match any page id`,
+      );
     }
   }
 }

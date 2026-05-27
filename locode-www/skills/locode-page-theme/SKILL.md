@@ -25,6 +25,7 @@ Use this skill to make Locode PageSchema admin pages production-quality without 
 - Do not invent components. Use only components listed in `locode-page/references/components/index.md`, then read the matching contract before generating final JSON.
 - For standard backend list/form/detail pages, do not free-compose the main skeleton. Use the canonical template shape: page shell, panels, density, and special sections are rules, not optional polish.
 - Do not wrap cards inside cards. Use adjacent cards for sections, repeated KPI blocks, dashboards, and genuinely framed panels.
+- Use AntD Card `props.variant` (`"outlined"` or `"borderless"`) for Card panel style; do not generate deprecated `props.bordered`.
 - Do not create marketing heroes, decorative gradient blobs, large illustration-led layouts, or one-hue decorative palettes for backend management pages.
 - Keep operational pages dense and scannable: tables first for records, forms for input, descriptions for detail, cards/statistics/charts for summary and analysis.
 - Use `Timeline` for latest activity, operation logs, update records, progress records, approval opinions, and other time-sequence data unless the user explicitly asks for a tabular log.

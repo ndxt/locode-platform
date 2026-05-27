@@ -29,8 +29,10 @@ Use this checklist before finalizing Locode JSON definition output.
 - Form page submit calls the save API through `callGateway`.
 - Forms embedded through Modal/Drawer do not include visible save/cancel buttons in the form body by default. The parent Modal footer owns save/cancel, calls the child form with `callModuleMethod`, and reacts to the child `emit("save")`.
 - Detail page loads by `params.id` and calls the detail API through `callGateway`.
+- Page `watchers` are arrays and do not use object-shaped single watcher shortcuts.
 - Dashboard/detail pages that show latest activity, operation logs, update records, progress records, or approval opinions use `Timeline` / `Timeline.Item`.
 - Visible backend/admin pages apply `locode-page-theme` layout quality: themed page shell, Card/panel grouping, consistent spacing, dense tables/forms, and clear visual hierarchy.
+- Card panels use `props.variant` instead of deprecated `props.bordered`.
 - `style` and `props.style` are JSON objects, not stringified object literals.
 - Every `callGateway.gatewayFileId` references an existing generated API id.
 - API documents use `type: "api-gateway"` and include `start` and `end` nodes.

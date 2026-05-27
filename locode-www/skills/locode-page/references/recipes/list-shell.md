@@ -48,7 +48,7 @@ The final output must still be one complete PageSchema JSON file.
       "component": "Card",
       "props": {
         "size": "small",
-        "bordered": false,
+        "variant": "borderless",
         "style": { "width": "100%", "borderRadius": 8, "border": "1px solid #edf0f5" }
       },
       "children": []
@@ -57,7 +57,7 @@ The final output must still be one complete PageSchema JSON file.
       "id": "table-card",
       "component": "Card",
       "props": {
-        "bordered": false,
+        "variant": "borderless",
         "style": {
           "width": "100%",
           "flex": "1 1 auto",

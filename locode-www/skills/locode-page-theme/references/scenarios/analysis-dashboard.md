@@ -24,7 +24,7 @@ Use for analytical pages that combine filters, metrics, charts, and detailed rec
   "component": "Card",
   "props": {
     "size": "small",
-    "bordered": false,
+    "variant": "borderless",
     "style": {
       "borderRadius": 8,
       "border": "1px solid #edf0f5"
