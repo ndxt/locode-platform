@@ -12,16 +12,14 @@ import {
   RefreshCw,
   Trash2,
 } from 'lucide-react';
-import {
-  getPublishedFlowDocument,
-  publishFlowDocument,
-  useFlowInspectorState,
-  usePublishedFlowDocument,
-} from '../flow-store';
+import { useFlowInspectorState, usePublishedFlowDocument } from '../flow-store';
 import { useFlowHostAdapter } from '../hooks/useFlowHostAdapter';
-import type { FlowDocumentSchema, FlowOrganize, FlowRole, FlowStage, FlowVariable } from '../types';
+import type { FlowOrganize, FlowRole, FlowStage, FlowVariable } from '../types';
 import { buildBusinessOptions, queryBusinessOptions } from '../components/FlowBusinessField';
-import { invalidateFlowContextSnapshot, loadFlowContextSnapshot } from './flow-context-data';
+import {
+  loadFlowContextSnapshot,
+  setFlowContextSnapshot,
+} from './flow-context-data';
 import type {
   EditorState,
   FieldConfig,
@@ -41,6 +39,17 @@ function getVisibleFields(section: SectionConfig, draft: FlowContextRow): FieldC
     if (field.key === 'expireCallApi' && !showApi) return false;
     return true;
   });
+}
+
+function buildContextSnapshotFromRows(
+  rows: Record<FlowContextKey, FlowContextRow[]>,
+): FlowContextSnapshot {
+  return {
+    variables: rows.variables.map((item) => ({ ...item })) as FlowVariable[],
+    stages: rows.stages.map((item) => ({ ...item })) as FlowStage[],
+    roles: rows.roles.map((item) => ({ ...item })) as FlowRole[],
+    organizes: rows.organizes.map((item) => ({ ...item })) as FlowOrganize[],
+  };
 }
 
 const VAR_TYPE_OPTIONS = [
@@ -341,6 +350,7 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
     roles: [],
     organizes: [],
   });
+  const localDataRef = useRef(localData);
   const loadedRef = useRef(false);
   const lastRefreshKeysRef = useRef(refreshKeys);
 
@@ -349,22 +359,23 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
   const canEdit = Boolean(moduleId) && canEditDocument;
 
   useEffect(() => {
+    localDataRef.current = localData;
+  }, [localData]);
+
+  useEffect(() => {
     if (editor) {
       form.setFieldsValue(buildFormValues(editor.draft));
     }
   }, [editor, form]);
 
-  const publishContextRows = useCallback(
+  const commitContextRows = useCallback(
     (key: FlowContextKey, rows: FlowContextRow[]) => {
-      setLocalData((prev) => ({ ...prev, [key]: rows }));
-      if (fileId && document) {
-        publishFlowDocument(fileId, {
-          ...(getPublishedFlowDocument(fileId) ?? document),
-          [key]: rows,
-        } as FlowDocumentSchema);
-      }
+      const nextData = { ...localDataRef.current, [key]: rows };
+      localDataRef.current = nextData;
+      setLocalData(nextData);
+      setFlowContextSnapshot(moduleId, buildContextSnapshotFromRows(nextData));
     },
-    [document, fileId],
+    [moduleId],
   );
 
   const loadSectionData = useCallback(
@@ -389,12 +400,12 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
             rows = (await listOrganizes()) as FlowContextRow[];
             break;
         }
-        publishContextRows(key, rows);
+        commitContextRows(key, rows);
       } catch (error) {
         message.error(`加载${CONTEXT_SECTIONS.find((s) => s.key === key)?.title}失败`);
       }
     },
-    [moduleId, listVariables, listStages, listRoles, listOrganizes, publishContextRows],
+    [moduleId, listVariables, listStages, listRoles, listOrganizes, commitContextRows],
   );
 
   const loadAllContextData = useCallback(
@@ -413,18 +424,13 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
           roles: pickContextRows(snapshot, 'roles'),
           organizes: pickContextRows(snapshot, 'organizes'),
         };
+        localDataRef.current = nextData;
         setLocalData(nextData);
-        if (fileId && document) {
-          publishFlowDocument(fileId, {
-            ...(getPublishedFlowDocument(fileId) ?? document),
-            ...nextData,
-          } as FlowDocumentSchema);
-        }
       } catch (error) {
         message.error('加载流程上下文失败');
       }
     },
-    [document, fileId, moduleId, pluginContext],
+    [moduleId, pluginContext],
   );
 
   useEffect(() => {
@@ -524,10 +530,8 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
           break;
       }
       message.success('删除成功');
-      invalidateFlowContextSnapshot(moduleId);
       const nextRows = currentRows.filter((_, rowIndex) => rowIndex !== index);
-      publishContextRows(section.key, nextRows);
-      setRefreshKeys((prev) => ({ ...prev, [section.key]: prev[section.key] + 1 }));
+      commitContextRows(section.key, nextRows);
     } catch (error) {
       message.error('删除失败');
     }
@@ -582,9 +586,13 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
         }
         message.success('新增成功');
       }
-      invalidateFlowContextSnapshot(moduleId);
+      const currentRows = localDataRef.current[editor.section.key];
+      const nextRows =
+        typeof editor.index === 'number'
+          ? currentRows.map((row, rowIndex) => (rowIndex === editor.index ? nextRow : row))
+          : [...currentRows, nextRow];
+      commitContextRows(editor.section.key, nextRows);
       setEditor(null);
-      setRefreshKeys((prev) => ({ ...prev, [editor.section.key]: prev[editor.section.key] + 1 }));
     } catch (error) {
       message.error(typeof editor.index === 'number' ? '更新失败' : '新增失败');
     }

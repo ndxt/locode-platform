@@ -20,16 +20,16 @@ export default defineConfig(({ command }) => ({
         target: process.env.WEB_API_ORIGIN ?? 'http://127.0.0.1:3100',
         changeOrigin: true,
       },
-      // '/apis/locode': {
-      //   target: 'http://192.168.134.250:30659',
-      //   changeOrigin: true,
-      //   rewrite: (path) => path.replace(/^\/apis\/locode/, '/apis'),
-      // },
       '/apis/locode': {
-        target: 'http://192.168.133.23:8080',
+        target: 'http://192.168.134.250:30659',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/apis\/locode/, '/apis'),
       },
+      // '/apis/locode': {
+      //   target: 'http://192.168.133.23:8080',
+      //   changeOrigin: true,
+      //   rewrite: (path) => path.replace(/^\/apis\/locode/, '/apis'),
+      // },
       // '/apis/locode': {
       //   target: 'http://192.168.137.10:8888', // zk
       //   changeOrigin: true,

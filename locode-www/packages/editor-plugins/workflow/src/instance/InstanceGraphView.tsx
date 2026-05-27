@@ -257,6 +257,7 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
       mode: 'instance',
       flowInstId,
       instanceDetail,
+      runtimeNodes: nodes,
       progressNode: selectedNode,
       progressRecords: selectedNode?.data.instance?.records,
       instanceRefreshVersion,
@@ -274,6 +275,7 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
     handleExportFlowImage,
     handleExportFlowJson,
     refreshInstanceGraph,
+    nodes,
     selectedEdge,
     selectedNode,
   ]);

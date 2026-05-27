@@ -164,6 +164,42 @@ function createFlowSchema(name: string): FileContent {
   };
 }
 
+function createPublishableFlowSchema(name: string): FileContent {
+  const schema = createFlowSchema(name) as Record<string, unknown>;
+  return {
+    ...schema,
+    nodes: [
+      ...((schema.nodes as unknown[]) ?? []).slice(0, 1),
+      {
+        id: 'task-1',
+        type: 'commonly',
+        x: 120,
+        y: 270,
+        properties: {
+          nodeName: 'Task',
+        },
+      },
+      ...((schema.nodes as unknown[]) ?? []).slice(1),
+    ],
+    edges: [
+      {
+        id: 'edge-start-task',
+        startNodeId: 'start-1',
+        endNodeId: 'task-1',
+        properties: {},
+      },
+      {
+        id: 'edge-task-end',
+        startNodeId: 'task-1',
+        endNodeId: 'end-1',
+        properties: {},
+      },
+    ],
+    stages: [{ stageCode: 'stage-1', stageName: 'Stage 1' }],
+    roles: [{ roleCode: 'role-1', roleName: 'Role 1' }],
+  };
+}
+
 function createGatewaySchema(name: string): FileContent {
   return {
     type: 'api-gateway',
@@ -590,7 +626,7 @@ describe('LocodeSyncedVfsAdapter', () => {
     const client = {
       request: vi.fn(async () => undefined),
     };
-    const content = createFlowSchema('Flow 1');
+    const content = createPublishableFlowSchema('Flow 1');
 
     const adapter = new LocodeSyncedVfsAdapter({
       applicationId: 'app-1',
@@ -622,13 +658,52 @@ describe('LocodeSyncedVfsAdapter', () => {
     );
   });
 
+  it('keeps newly-created empty workflow drafts local until a business node is added', async () => {
+    const node = createFlowNode();
+    const baseVfs = createBaseVfs(node);
+    const client = {
+      request: vi.fn(async () => undefined),
+    };
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+
+    const result = await adapter.createFile('app-1', null, 'Flow 1', 'flow', createFlowSchema('Flow 1'));
+
+    expect(result).toEqual(node);
+    expect(client.request).not.toHaveBeenCalled();
+    expect(saveLocodeDraftLinkMock).not.toHaveBeenCalled();
+  });
+
+  it('blocks saving and publishing workflow drafts that only have start and end nodes', async () => {
+    const node = createFlowNode();
+    const baseVfs = createBaseVfs(node);
+    const client = {
+      request: vi.fn(async () => undefined),
+    };
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+
+    await expect(adapter.writeFile('app-1', 'flow-1', createFlowSchema('Flow 1'))).rejects.toThrow(
+      '画布中只有开始和结束节点',
+    );
+
+    expect(baseVfs.writeFile).not.toHaveBeenCalled();
+    expect(client.request).not.toHaveBeenCalled();
+  });
+
   it('keeps the frontend flowCode when backend omits a response id', async () => {
     const node = createFlowNode();
     const baseVfs = createBaseVfs(node);
     const client = {
       request: vi.fn(async () => undefined),
     };
-    const content = createFlowSchema('Flow 1');
+    const content = createPublishableFlowSchema('Flow 1');
 
     const adapter = new LocodeSyncedVfsAdapter({
       applicationId: 'app-1',
@@ -679,7 +754,7 @@ describe('LocodeSyncedVfsAdapter', () => {
         return undefined;
       }),
     };
-    const content = createFlowSchema('Flow 1');
+    const content = createPublishableFlowSchema('Flow 1');
 
     const adapter = new LocodeSyncedVfsAdapter({
       applicationId: 'app-1',

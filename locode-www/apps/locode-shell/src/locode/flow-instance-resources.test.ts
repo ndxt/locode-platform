@@ -41,6 +41,26 @@ describe('LocodeFlowInstanceApi', () => {
     });
   });
 
+  it('dedupes concurrent instance node operator requests', async () => {
+    const request = vi.fn(async () => [
+      { nodeInstId: 'node-inst-1', userCode: 'u1', userName: 'User One' },
+    ]);
+    const api = new LocodeFlowInstanceApi(
+      createClient(request as unknown as LocodeApiClient['request']),
+    );
+
+    const [operatorsA, operatorsB] = await Promise.all([
+      api.listInstanceNodeOperators({ nodeInstId: 'node-inst-1', applicationId: 'app-1' }),
+      api.listInstanceNodeOperators({ nodeInstId: 'node-inst-1', applicationId: 'app-1' }),
+    ]);
+
+    expect(operatorsA).toEqual(operatorsB);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith('/flow/task/nodeOperators/node-inst-1', {
+      query: { applicationId: 'app-1' },
+    });
+  });
+
   it('maps instance timer updates to suspend and activate endpoints', async () => {
     const request = vi.fn(async () => undefined);
     const api = new LocodeFlowInstanceApi(

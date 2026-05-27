@@ -17,10 +17,13 @@ import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
 import type { InstanceGraphView } from '../types';
 
 const NODE_STATE_BY_BACKEND: Record<string, FlowInstanceNodeState> = {
-  ready: 'ready',
+  ready: 'pending',
+  pending: 'pending',
   waiting: 'waiting',
   complete: 'complete',
   suspend: 'suspend',
+  skipped: 'skipped',
+  unknown: 'unknown',
   N: 'waiting',
   W: 'waiting',
   T: 'waiting',
@@ -29,13 +32,19 @@ const NODE_STATE_BY_BACKEND: Record<string, FlowInstanceNodeState> = {
   B: 'suspend',
   F: 'suspend',
   C: 'complete',
-  '0': 'ready',
+  '0': 'pending',
   '1': 'complete',
-  '-1': 'ready',
+  '-1': 'skipped',
 };
 
+const PROGRESS_ENABLED_STATES = new Set<FlowInstanceNodeState>([
+  'waiting',
+  'complete',
+  'suspend',
+]);
+
 export const FLOW_INSTANCE_NODE_STATE_OPTIONS: FlowInstanceNodeStateOption[] = [
-  { value: 'N', label: '办理中', color: 'blue' },
+  { value: 'N', label: '正常', color: 'blue' },
   { value: 'B', label: '已退回', color: 'orange' },
   { value: 'C', label: '完成', color: 'success' },
   { value: 'F', label: '被强制结束', color: 'error' },
@@ -43,10 +52,13 @@ export const FLOW_INSTANCE_NODE_STATE_OPTIONS: FlowInstanceNodeStateOption[] = [
   { value: 'W', label: '等待子流程返回', color: 'processing' },
   { value: 'S', label: '等待前置节点完成', color: 'cyan' },
   { value: 'T', label: '同步节点，等待消息触发', color: 'purple' },
-  { value: 'ready', label: 'ready', color: 'default' },
-  { value: 'waiting', label: '办理中', color: 'blue' },
+  { value: 'ready', label: '未运行', color: 'default' },
+  { value: 'pending', label: '未运行', color: 'default' },
+  { value: 'waiting', label: '正常', color: 'blue' },
   { value: 'complete', label: '完成', color: 'success' },
   { value: 'suspend', label: '暂停/挂起', color: 'warning' },
+  { value: 'skipped', label: '已跳过', color: 'default' },
+  { value: 'unknown', label: '未知', color: 'default' },
 ];
 
 export const FLOW_INSTANCE_NODE_STATE_CONFIG: Record<string, NodeStateConfig> =
@@ -65,10 +77,29 @@ export function getFlowInstanceNodeStateOption(
   if (!normalized) {
     return undefined;
   }
-  return FLOW_INSTANCE_NODE_STATE_OPTIONS.find(
+  const exactOption = FLOW_INSTANCE_NODE_STATE_OPTIONS.find(
     (option) =>
       option.value === normalized || option.value.toLowerCase() === normalized.toLowerCase(),
   );
+  if (exactOption) {
+    return exactOption;
+  }
+  const runtimeState = normalizeFlowInstanceNodeState(normalized);
+  if (runtimeState === 'unknown') {
+    return undefined;
+  }
+  return FLOW_INSTANCE_NODE_STATE_OPTIONS.find((option) => option.value === runtimeState);
+}
+
+export function getFlowInstanceNodeStateLabel(
+  value: string | undefined,
+  fallback = '未运行',
+): string {
+  const option = getFlowInstanceNodeStateOption(value);
+  if (option) {
+    return option.label;
+  }
+  return value?.trim() || fallback;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -216,7 +247,7 @@ function normalizeRecordList(value: unknown): FlowInstanceNodeRecord[] {
     .filter((record): record is FlowInstanceNodeRecord => Boolean(record));
 }
 
-function normalizeState(value: unknown): FlowInstanceNodeState {
+export function normalizeFlowInstanceNodeState(value: unknown): FlowInstanceNodeState {
   if (typeof value !== 'string' && typeof value !== 'number') {
     return 'unknown';
   }
@@ -289,7 +320,7 @@ function buildNodeStateMap(result: FlowInstanceGraphResult): Map<string, FlowIns
     map.set(nodeId, {
       flowInstId: result.flowInstId,
       ...(flowCode ? { flowCode } : {}),
-      state: normalizeState(rawState),
+      state: normalizeFlowInstanceNodeState(rawState),
       ...(rawState ? { rawState } : {}),
       count: readNumber(viewNode, ['instcount', 'nodeSums', 'NODE_SUMS']) ?? 0,
       records: [],
@@ -334,16 +365,26 @@ function buildRecordsByNodeId(
 }
 
 function resolveNodeStateFromRecords(records: FlowInstanceNodeRecord[]): FlowInstanceNodeState {
-  if (records.some((record) => normalizeState(record.nodeState) === 'waiting')) {
+  if (records.some((record) => normalizeFlowInstanceNodeState(record.nodeState) === 'waiting')) {
     return 'waiting';
   }
-  if (records.some((record) => normalizeState(record.nodeState) === 'suspend')) {
+  if (records.some((record) => normalizeFlowInstanceNodeState(record.nodeState) === 'suspend')) {
     return 'suspend';
   }
-  if (records.some((record) => normalizeState(record.nodeState) === 'complete')) {
+  if (records.some((record) => normalizeFlowInstanceNodeState(record.nodeState) === 'complete')) {
     return 'complete';
   }
-  return 'ready';
+  if (records.some((record) => normalizeFlowInstanceNodeState(record.nodeState) === 'skipped')) {
+    return 'skipped';
+  }
+  if (records.some((record) => normalizeFlowInstanceNodeState(record.nodeState) === 'pending')) {
+    return 'pending';
+  }
+  return 'unknown';
+}
+
+function isProgressEnabledState(state: FlowInstanceNodeState): boolean {
+  return PROGRESS_ENABLED_STATES.has(state);
 }
 
 function isProgressNode(node: FlowCanvasNode): boolean {
@@ -371,7 +412,7 @@ export function applyInstanceRuntimeToGraph(
         ? state.state
         : records.length > 0
           ? resolveNodeStateFromRecords(records)
-          : 'ready';
+          : 'pending';
     const runtime: FlowInstanceNodeRuntime = {
       flowInstId: result.flowInstId,
       ...(result.flowCode ? { flowCode: result.flowCode } : {}),
@@ -381,7 +422,8 @@ export function applyInstanceRuntimeToGraph(
         : {}),
       count: state?.count ?? records.length,
       records,
-      progressEnabled: isProgressNode(node) && (records.length > 0 || resolvedState !== 'ready'),
+      progressEnabled:
+        isProgressNode(node) && (records.length > 0 || isProgressEnabledState(resolvedState)),
     };
     return {
       ...node,
@@ -440,7 +482,7 @@ export function buildInstanceGraphView(
         ? state.state
         : records.length > 0
           ? resolveNodeStateFromRecords(records)
-          : 'ready';
+          : 'pending';
     const runtime: FlowInstanceNodeRuntime = {
       flowInstId: result.flowInstId,
       ...(flowCode ? { flowCode } : {}),
@@ -450,7 +492,8 @@ export function buildInstanceGraphView(
         : {}),
       count: state?.count ?? records.length,
       records,
-      progressEnabled: isProgressNode(node) && (records.length > 0 || resolvedState !== 'ready'),
+      progressEnabled:
+        isProgressNode(node) && (records.length > 0 || isProgressEnabledState(resolvedState)),
     };
     return {
       ...node,

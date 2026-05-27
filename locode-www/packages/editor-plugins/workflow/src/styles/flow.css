@@ -265,7 +265,9 @@
   cursor: pointer;
 }
 
-.flow-node--instance-ready {
+.flow-node--instance-ready,
+.flow-node--instance-pending,
+.flow-node--instance-skipped {
   opacity: 0.45;
   filter: grayscale(1);
 }

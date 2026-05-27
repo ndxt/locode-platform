@@ -4,6 +4,9 @@ import type { FlowContextSnapshot, FlowHostContext } from '../types';
 
 const contextSnapshotCache = new Map<string, FlowContextSnapshot>();
 const contextSnapshotInflight = new Map<string, Promise<FlowContextSnapshot>>();
+const contextSnapshotListeners = new Set<
+  (moduleId: string, snapshot: FlowContextSnapshot) => void
+>();
 const moduleContextInflight = new WeakMap<
   NonNullable<PluginContext['commands']>['execute'],
   Promise<FlowHostContext>
@@ -26,6 +29,28 @@ export function invalidateFlowContextSnapshot(moduleId?: string | undefined): vo
   }
   contextSnapshotCache.clear();
   contextSnapshotInflight.clear();
+}
+
+export function setFlowContextSnapshot(moduleId: string | undefined, snapshot: FlowContextSnapshot): void {
+  const normalizedModuleId = moduleId?.trim();
+  if (!normalizedModuleId) {
+    return;
+  }
+  const nextSnapshot = cloneContextSnapshot(snapshot);
+  contextSnapshotInflight.delete(normalizedModuleId);
+  contextSnapshotCache.set(normalizedModuleId, nextSnapshot);
+  for (const listener of contextSnapshotListeners) {
+    listener(normalizedModuleId, cloneContextSnapshot(nextSnapshot));
+  }
+}
+
+export function subscribeFlowContextSnapshot(
+  listener: (moduleId: string, snapshot: FlowContextSnapshot) => void,
+): () => void {
+  contextSnapshotListeners.add(listener);
+  return () => {
+    contextSnapshotListeners.delete(listener);
+  };
 }
 
 export async function loadFlowModuleContext(

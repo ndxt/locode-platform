@@ -210,6 +210,7 @@ export function InstanceEditor({
       readOnly: effectiveReadOnly,
       mode,
       flowInstId,
+      runtimeNodes: nodes,
       progressNode: progressPanel?.node ?? selectedNode,
       progressRecords: progressPanel?.records ?? selectedNode?.data.instance?.records,
       progressLoading: progressPanel?.loading,
@@ -228,6 +229,7 @@ export function InstanceEditor({
     handleExportFlowImage,
     handleExportFlowJson,
     mode,
+    nodes,
     progressPanel,
   ]);
 
