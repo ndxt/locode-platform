@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type { PageSchema } from '@shenbi/schema';
 import {
   compileSchema,
@@ -73,20 +73,18 @@ export function RuntimePageView({
       <AntdApp style={{ height: '100%', minHeight: '100%', width: '100%' }}>
         {messageContextHolder}
         {notificationContextHolder}
-        <Suspense fallback={null}>
-          <ShenbiPage
-            schema={schema}
-            resolver={resolver}
-            runtime={runtime}
-            compiledBody={compiledBody}
-            compiledDialogs={compiledDialogs as any}
-            fileLoader={fileLoader}
-            gatewayExecutor={gatewayExecutor}
-            onRootReady={setPageRoot}
-            mode="runtime"
-            nestedModuleRegistry={nestedModuleRegistryRef.current}
-          />
-        </Suspense>
+        <ShenbiPage
+          schema={schema}
+          resolver={resolver}
+          runtime={runtime}
+          compiledBody={compiledBody}
+          compiledDialogs={compiledDialogs as any}
+          fileLoader={fileLoader}
+          gatewayExecutor={gatewayExecutor}
+          onRootReady={setPageRoot}
+          mode="runtime"
+          nestedModuleRegistry={nestedModuleRegistryRef.current}
+        />
       </AntdApp>
     </ConfigProvider>
   );

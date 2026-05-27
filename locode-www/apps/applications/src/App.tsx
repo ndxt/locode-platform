@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Result, Spin } from 'antd';
 import { useLocation, useNavigate, type Location, type NavigateFunction } from 'react-router-dom';
 import type { PageSchema } from '@shenbi/schema';
@@ -14,12 +14,7 @@ import {
 import type { LocodeApplicationDetail } from '../../locode-shell/src/locode/store';
 import { AdminHeader, ApplicationRuntimeLayout } from './admin/AdminLayout';
 import { LoginPage } from './login/LoginPage';
-
-const RuntimePageView = lazy(() =>
-  import('./runtime/RuntimePageView').then((module) => ({
-    default: module.RuntimePageView,
-  })),
-);
+import { RuntimePageView } from './runtime/RuntimePageView';
 
 interface RuntimeRouteContext {
   pageId?: string;
@@ -510,14 +505,12 @@ export function App() {
         <h1 className="runtime-page-title">
           {loadState.page.name ?? loadState.application?.appName ?? '应用页面'}
         </h1>
-        <Suspense fallback={<RuntimeSpin tip="页面运行时加载中..." />}>
-          <RuntimePageView
-            schema={loadState.page}
-            fetcher={runtimeFetch}
-            gatewayExecutor={gatewayExecutor}
-            fileLoader={fileLoader}
-          />
-        </Suspense>
+        <RuntimePageView
+          schema={loadState.page}
+          fetcher={runtimeFetch}
+          gatewayExecutor={gatewayExecutor}
+          fileLoader={fileLoader}
+        />
       </main>
     </ApplicationRuntimeLayout>
   );

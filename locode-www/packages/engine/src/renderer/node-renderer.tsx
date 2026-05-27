@@ -2,6 +2,7 @@ import {
   createElement,
   Fragment,
   isValidElement,
+  Suspense,
   type ReactElement,
   type ReactNode,
   Component,
@@ -1264,5 +1265,7 @@ export function NodeRenderer({
   }
 
   // Step 13: return
-  return element;
+  // Runtime materials may be React.lazy components. Keep the Suspense boundary at
+  // node granularity so a lazy child does not blank the whole page shell.
+  return createElement(Suspense, { fallback: null }, element);
 }

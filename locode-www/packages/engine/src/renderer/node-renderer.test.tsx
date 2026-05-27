@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createElement } from 'react';
+import { createElement, lazy } from 'react';
 import { render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import type { CompiledNode } from '../types/contracts';
@@ -27,6 +27,38 @@ describe('NodeRenderer', () => {
     const button = screen.getByText('Submit');
     expect(button).toBeTruthy();
     expect(button.getAttribute('data-shenbi-node-id')).toBe('btn_1');
+  });
+
+  it('局部 lazy 组件挂起时不清空兄弟节点', () => {
+    const LazyNever = lazy(() => new Promise<{ default: any }>(() => {}));
+    const node: CompiledNode = {
+      Component: 'div',
+      componentType: 'Container',
+      staticProps: {},
+      dynamicProps: {},
+      allDeps: [],
+      compiledChildren: [
+        {
+          Component: 'span',
+          componentType: 'Text',
+          staticProps: {},
+          dynamicProps: {},
+          childrenFn: expr('ready', () => 'ready'),
+          allDeps: [],
+        },
+        {
+          Component: LazyNever,
+          componentType: 'LazyBox',
+          staticProps: {},
+          dynamicProps: {},
+          allDeps: [],
+        },
+      ],
+    };
+
+    renderWithContext(node);
+
+    expect(screen.getByText('ready')).toBeTruthy();
   });
 
   it('动态 props: 表达式 prop 正确求值', () => {
