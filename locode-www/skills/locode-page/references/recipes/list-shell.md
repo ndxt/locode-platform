@@ -122,7 +122,15 @@ The final output must still be one complete PageSchema JSON file.
                 "pagination": "{{ state.pagination }}",
                 "size": "small",
                 "tableLayout": "fixed",
-                "style": { "width": "100%", "flex": "1 1 auto", "minHeight": 0 },
+                "className": "shenbi-runtime-table-fill",
+                "style": {
+                  "width": "100%",
+                  "height": "100%",
+                  "flex": "1 1 auto",
+                  "minHeight": 0,
+                  "display": "flex",
+                  "flexDirection": "column"
+                },
                 "scroll": { "x": "max-content", "y": "calc(100% - 56px)" },
                 "columns": []
               }
@@ -143,4 +151,4 @@ The final output must still be one complete PageSchema JSON file.
 - Add `table-row-actions.md` when rows need view, edit, or delete operations.
 - Do not set `pagination.showTotal` to a boolean.
 - Do not place `search-card`, toolbar, and table card as horizontal siblings.
-- Keep the full-height chain intact: root has `height: "100%"` and `overflow: "hidden"`, search-card is `flex: "0 0 auto"`, table-card is a flex column with `overflow: "hidden"`, `table-card.props.styles.body` is also a full-height flex column, table-region flexes with `minHeight: 0`, and Table sets `scroll.y`.
+- Keep the full-height chain intact: root has `height: "100%"` and `overflow: "hidden"`, search-card is `flex: "0 0 auto"`, table-card is a flex column with `overflow: "hidden"`, `table-card.props.styles.body` is also a full-height flex column, table-region flexes with `minHeight: 0`, and Table sets `style.height: "100%"` plus `scroll.y`.

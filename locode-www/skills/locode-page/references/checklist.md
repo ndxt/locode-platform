@@ -19,7 +19,7 @@ Use this checklist before finalizing page JSON.
 - List page root layout is vertical; search, toolbar, and table sections are not horizontal siblings.
 - List page search Card is full-width, and the table Card/panel is full-width or flexes to fill the main area.
 - List page toolbar is inside the table Card/panel above the Table, not a standalone narrow card.
-- List page height chain is complete: root has `height: "100%"` and `overflow: "hidden"`, search Card uses `flex: "0 0 auto"`, table Card is `display: "flex"` / `flexDirection: "column"` with `overflow: "hidden"`, `table-card.props.styles.body` is also a full-height flex column, table region uses `flex: "1 1 auto"` and `minHeight: 0`, and Table sets `props.scroll.y`.
+- List page height chain is complete: root has `height: "100%"` and `overflow: "hidden"`, search Card uses `flex: "0 0 auto"`, table Card is `display: "flex"` / `flexDirection: "column"` with `overflow: "hidden"`, `table-card.props.styles.body` is also a full-height flex column, table region uses `flex: "1 1 auto"` and `minHeight: 0`, and Table sets `props.style.height: "100%"` plus `props.scroll.y`.
 - List page Table uses dense management settings such as `size: "small"`, `tableLayout: "fixed"`, and internal horizontal scroll when needed.
 - List page Tables that expose row operations have an operation column in `Table.props.columns[]` with a `render` node, `fixed: "right"`, and a stable `width`. Do not leave an empty column titled `操作`.
 - Row operation buttons appear inside the operation column render node, usually ordered `详情` / `编辑` / `删除`, with destructive actions last.

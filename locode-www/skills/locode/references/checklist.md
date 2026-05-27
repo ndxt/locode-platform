@@ -21,7 +21,7 @@ Use this checklist before finalizing Locode JSON definition output.
 - List page owns query, filters, pagination, table data, and row action methods.
 - Standard backend list/form/detail pages use the page template generator shape or manually match it when scripts cannot run.
 - List page layout is vertical: full-width search Card, full-width table Card, toolbar inside table Card, and Table as the visual priority.
-- List page height chain is complete: root fills the available page height, search Card is fixed-height content, table Card and its `props.styles.body` are flex columns, table region flexes to the remaining height, and Table sets `props.scroll.y`.
+- List page height chain is complete: root fills the available page height, search Card is fixed-height content, table Card and its `props.styles.body` are flex columns, table region flexes to the remaining height, and Table sets both `props.style.height: "100%"` and `props.scroll.y`.
 - List page opens add/edit through `Modal` and detail through `Drawer` or read-only `Modal`.
 - List page row operations live in `Table.props.columns[].render`; a visible column titled `操作` without `render`, `fixed: "right"`, and a stable width is invalid.
 - Each Modal/Drawer child uses `component: "Model"` with `props.fileId`.

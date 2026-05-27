@@ -540,7 +540,15 @@ function generateListPage(spec) {
     columns,
     size: 'small',
     tableLayout: 'fixed',
-    style: { width: '100%', flex: '1 1 auto', minHeight: 0 },
+    className: 'shenbi-runtime-table-fill',
+    style: {
+      width: '100%',
+      height: '100%',
+      flex: '1 1 auto',
+      minHeight: 0,
+      display: 'flex',
+      flexDirection: 'column',
+    },
     scroll: { x: 'max-content', y: 'calc(100% - 56px)' },
     pagination: {
       current: '{{ state.pagination.current }}',

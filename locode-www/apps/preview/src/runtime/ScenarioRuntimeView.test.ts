@@ -42,4 +42,25 @@ describe('normalizeAntdTableProps', () => {
     }
     expect('showTotal' in props.pagination).toBe(false);
   });
+
+  it('为带纵向滚动的全高表格补齐运行时 class 和高度样式', () => {
+    const props = normalizeAntdTableProps({
+      className: 'custom-table',
+      scroll: { x: 'max-content', y: 'calc(100% - 56px)' },
+      style: {
+        width: '100%',
+        flex: '1 1 auto',
+        minHeight: 0,
+      },
+    });
+
+    expect(props.className).toBe('custom-table shenbi-runtime-table-fill');
+    expect(isRecord(props.style)).toBe(true);
+    if (!isRecord(props.style)) {
+      throw new Error('style should be an object');
+    }
+    expect(props.style.height).toBe('100%');
+    expect(props.style.display).toBe('flex');
+    expect(props.style.flexDirection).toBe('column');
+  });
 });

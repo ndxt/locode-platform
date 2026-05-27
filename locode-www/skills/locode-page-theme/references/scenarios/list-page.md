@@ -14,7 +14,7 @@ Required shell:
 4. `table-card` contains `table-toolbar` first, then the table region.
 5. `table-toolbar` places title/summary on the left and create/import/export/batch actions on the right. It is fixed-height content with `flex: "0 0 auto"`.
 6. `table-region` fills the remaining table-card height with `flex: "1 1 auto"`, `minHeight: 0`, and `overflow: "hidden"`.
-7. `Table` is the main content, dense, full-width, fills the table region, and scrolls internally with both `scroll.x` and `scroll.y`.
+7. `Table` is the main content, dense, full-width, fills the table region, and scrolls internally with both `scroll.x` and `scroll.y`. It must set `style.height: "100%"`; `flex` alone is not enough for AntD Table because the component's internal wrapper otherwise keeps natural content height.
 
 Because AntD Card wraps children in `ant-card-body`, `table-card.props.styles.body` must also be a flex column with `height: "100%"`, `flex: 1`, `minHeight: 0`, and `overflow: "hidden"`. Setting only the outer Card style is not enough.
 
@@ -27,6 +27,7 @@ Invalid layout:
 - A table Card without full width/flex sizing.
 - A table panel where the toolbar and table consume only natural content height, leaving a large blank area below.
 - A Table without `props.scroll.y` in a full-page list.
+- A Table with `flex` but without `style.height: "100%"`; this leaves the AntD table wrapper at natural row height.
 
 ## Visual Rules
 
@@ -130,7 +131,15 @@ Invalid layout:
               "id": "table",
               "component": "Table",
               "props": {
-                "style": { "width": "100%", "flex": "1 1 auto", "minHeight": 0 },
+                "className": "shenbi-runtime-table-fill",
+                "style": {
+                  "width": "100%",
+                  "height": "100%",
+                  "flex": "1 1 auto",
+                  "minHeight": 0,
+                  "display": "flex",
+                  "flexDirection": "column"
+                },
                 "scroll": { "x": "max-content", "y": "calc(100% - 56px)" }
               }
             }

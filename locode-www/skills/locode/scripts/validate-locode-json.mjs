@@ -331,6 +331,10 @@ function hasFlexFillStyle(node) {
   return style.flex !== undefined || style.flexGrow !== undefined || style.height === '100%';
 }
 
+function hasExplicitFullHeight(node) {
+  return styleOf(node).height === '100%';
+}
+
 function hasMinHeightZero(node) {
   const style = styleOf(node);
   return style.minHeight === 0 || style.minHeight === '0';
@@ -456,6 +460,14 @@ function validateListLayout(filePath, doc) {
     }
     if (!hasFlexFillStyle(table)) {
       errors.push(`${filePath}: list page Table must flex or set height to fill its table region`);
+    }
+    if (!hasExplicitFullHeight(table)) {
+      errors.push(
+        `${filePath}: list page Table must set props.style.height to "100%"; AntD Table keeps natural content height without it`,
+      );
+    }
+    if (!hasMinHeightZero(table)) {
+      errors.push(`${filePath}: list page Table must set props.style.minHeight to 0`);
     }
   }
 }
