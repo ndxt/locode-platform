@@ -1,5 +1,5 @@
 import React from 'react';
-import { Frame, Play } from 'lucide-react';
+import { ExternalLink, Frame } from 'lucide-react';
 import type { DevicePreset } from '../canvas/constants';
 import { CANVAS_ZOOM_PRESETS } from '../canvas/constants';
 
@@ -159,9 +159,9 @@ export function DevicePreviewBar({
             className="device-preview-bar__run"
             onClick={onRun}
             title="打开运行时页面"
+            aria-label="打开运行时页面"
           >
-            <Play size={11} fill="currentColor" />
-            <span>运行</span>
+            <ExternalLink size={13} />
           </button>
         </>
       ) : null}
