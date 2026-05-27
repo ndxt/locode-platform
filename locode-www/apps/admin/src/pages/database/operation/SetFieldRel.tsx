@@ -30,9 +30,10 @@ export default function SetFieldRel({ parent, parentFields = [], row, onOk }: Se
       label: `${String(item.columnName ?? '')}（${String(item.fieldLabelName || item.columnName || '')}）`,
     }));
 
-  const changeTable = async (tableId: string): Promise<void> => {
+  const changeTable = async (value: unknown): Promise<void> => {
+    const childTableId = String((value as Record<string, unknown>)?.childTableId ?? '');
     setChildFieldsOptions([]);
-    const response = await metaApi.listField({ tableId, pageSize: -1 });
+    const response = await metaApi.listField({ tableId: childTableId, pageSize: -1 });
     const payload = response?.data as DataListPayload | undefined;
     if (payload?.code === 0 && Array.isArray(payload.data?.objList)) {
       setChildFieldsOptions(
@@ -143,7 +144,7 @@ export default function SetFieldRel({ parent, parentFields = [], row, onOk }: Se
     setFormData(nextData);
     setReferenceColumns(relationColumns);
     if (row?.childTableId) {
-      await changeTable(String(row.childTableId));
+      await changeTable(row.childTableId);
     }
     read();
   };

@@ -271,8 +271,7 @@ export function ExpressionDialog({
     if (!insertValue) {
       return;
     }
-    const variableInsert = getVariableCallInsert(variable);
-    insertText(variableInsert.text, variableInsert.cursorOffset);
+    insertText(insertValue, insertValue.length);
   };
 
   const insertCustomFunction = (item: ExpressionFunctionItem) => {

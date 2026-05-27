@@ -33,7 +33,7 @@ export default function SyncDict({ parent, onOk }: SyncDictProps) {
   const [formData, setFormData] = useState<SyncDictFormData>({ order: 'asc' });
 
   const changeRes = async (value: unknown): Promise<void> => {
-    const resId = String(value ?? '');
+    const resId = String((value as Record<string, unknown>)?.resId ?? '');
     formRef.current?.form.setFieldsValue({
       tableId: undefined,
       valueKey: undefined,
@@ -66,7 +66,7 @@ export default function SyncDict({ parent, onOk }: SyncDictProps) {
   };
 
   const changeTable = async (value: unknown): Promise<void> => {
-    const tableId = String(value ?? '');
+    const tableId = String((value as Record<string, unknown>)?.tableId ?? '');
     formRef.current?.form.setFieldsValue({
       valueKey: undefined,
       titleKey: undefined,
