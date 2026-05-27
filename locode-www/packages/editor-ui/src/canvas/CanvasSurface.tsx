@@ -85,6 +85,18 @@ function createIframeHandle(
 
 function syncIframeStyles(targetDocument: Document, themeClassName?: string): void {
   const sourceDocument = document;
+  const rootElement = targetDocument.getElementById('shenbi-iframe-root');
+  [targetDocument.documentElement, targetDocument.body, rootElement].forEach((element) => {
+    if (!element) {
+      return;
+    }
+    Object.assign(element.style, {
+      width: '100%',
+      height: '100%',
+      minHeight: '100%',
+    });
+  });
+
   const themeClassList = sourceDocument.documentElement.className
     .split(/\s+/)
     .filter(Boolean)
