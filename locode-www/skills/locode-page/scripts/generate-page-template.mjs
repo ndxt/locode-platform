@@ -1,0 +1,1078 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const LOCODE_ID_PATTERN = /^[0-9a-f]{8}$/;
+const TIMELINE_TEXT_PATTERN = /动态|日志|记录|进展|审批意见|history|log|record|progress/i;
+
+function usage() {
+  console.error(
+    [
+      'Usage: node generate-page-template.mjs --spec <spec.json> [--out <page.json>]',
+      '',
+      'Spec fields:',
+      '  pageKind: "list" | "form" | "detail"',
+      '  pageId: 8-character lowercase hex page id',
+      '  entityName: business object display name',
+      '  apis: { query?, detail?, save?, delete? }',
+      '  fields: [{ name, label, type?, searchable?, table?, form?, detail?, required?, width?, options? }]',
+    ].join('\n'),
+  );
+}
+
+function parseArgs(argv) {
+  const args = {};
+  for (let index = 0; index < argv.length; index += 1) {
+    const item = argv[index];
+    if (item === '--help' || item === '-h') args.help = true;
+    else if (item === '--spec') args.spec = argv[++index];
+    else if (item === '--out') args.out = argv[++index];
+    else throw new Error(`Unknown argument: ${item}`);
+  }
+  return args;
+}
+
+function readSpec(specPath) {
+  if (!specPath) {
+    const input = fs.readFileSync(0, 'utf8').trim();
+    if (!input) throw new Error('Missing --spec and empty stdin');
+    return JSON.parse(input);
+  }
+  return JSON.parse(fs.readFileSync(path.resolve(specPath), 'utf8'));
+}
+
+function assertLocodeId(label, value) {
+  if (!LOCODE_ID_PATTERN.test(value ?? '')) {
+    throw new Error(`${label} must be an 8-character lowercase hex id`);
+  }
+}
+
+function asArray(value) {
+  return Array.isArray(value) ? value : [];
+}
+
+function sanitizeIdPart(value, fallback) {
+  const text = String(value ?? '')
+    .trim()
+    .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return text || fallback;
+}
+
+function uniqueIdFactory(prefix) {
+  const used = new Set();
+  return (raw) => {
+    const base = sanitizeIdPart(raw, prefix);
+    let value = base;
+    let index = 2;
+    while (used.has(value)) {
+      value = `${base}-${index}`;
+      index += 1;
+    }
+    used.add(value);
+    return value;
+  };
+}
+
+function normalizeKind(spec) {
+  const kind = spec.pageKind ?? spec.kind ?? spec.type;
+  if (!['list', 'form', 'detail'].includes(kind)) {
+    throw new Error('pageKind must be "list", "form", or "detail"');
+  }
+  return kind;
+}
+
+function normalizeField(field, index, primaryKey) {
+  const name = field.name ?? field.key ?? field.dataIndex;
+  if (typeof name !== 'string' || !name.trim()) {
+    throw new Error(`fields[${index}].name is required`);
+  }
+  const label = field.label ?? field.title ?? name;
+  const type = field.type ?? field.valueType ?? 'string';
+  const isPrimaryKey = name === primaryKey || field.primaryKey === true;
+  return {
+    ...field,
+    name,
+    label,
+    type,
+    isPrimaryKey,
+  };
+}
+
+function normalizeSpec(spec) {
+  const pageKind = normalizeKind(spec);
+  const pageId = spec.pageId ?? spec.id;
+  assertLocodeId('pageId', pageId);
+  const entityName = spec.entityName ?? spec.entity ?? spec.name ?? '业务对象';
+  const primaryKey = spec.primaryKey ?? 'id';
+  const fields = asArray(spec.fields).map((field, index) =>
+    normalizeField(field, index, primaryKey),
+  );
+  if (fields.length === 0) throw new Error('fields must contain at least one field');
+  const apis = spec.apis ?? {};
+  return {
+    ...spec,
+    pageKind,
+    pageId,
+    entityName,
+    primaryKey,
+    pageName: spec.pageName ?? spec.name,
+    fields,
+    apis,
+    operations: asArray(spec.operations),
+    embedMode: spec.embedMode ?? spec.mode ?? 'standalone',
+  };
+}
+
+function requireApi(spec, name) {
+  const value = spec.apis?.[name];
+  assertLocodeId(`apis.${name}`, value);
+  return value;
+}
+
+function optionalApi(spec, name) {
+  const value = spec.apis?.[name];
+  if (value === undefined || value === null || value === '') return undefined;
+  assertLocodeId(`apis.${name}`, value);
+  return value;
+}
+
+function hasOperation(spec, name) {
+  if (spec.operations.includes(name)) return true;
+  if (name === 'add') return Boolean(spec.formPageId && optionalApi(spec, 'save'));
+  if (name === 'edit') return Boolean(spec.formPageId && optionalApi(spec, 'save'));
+  if (name === 'view') return Boolean(spec.detailPageId);
+  if (name === 'delete') return Boolean(optionalApi(spec, 'delete'));
+  return false;
+}
+
+function visibleFields(fields, area, primaryKey) {
+  return fields.filter((field) => {
+    if (field[area] === false || field[`hiddenIn${capitalize(area)}`] === true) return false;
+    if (area === 'table') return field.table === true || (!field.isPrimaryKey && field.table !== false);
+    if (area === 'searchable') return field.searchable === true || field.search === true;
+    if (area === 'form') return field.form === true || (!field.isPrimaryKey && field.form !== false);
+    if (area === 'detail') return field.detail === true || (!field.isPrimaryKey && field.detail !== false);
+    return field.name !== primaryKey;
+  });
+}
+
+function capitalize(value) {
+  return String(value).charAt(0).toUpperCase() + String(value).slice(1);
+}
+
+function inputComponentFor(field, id) {
+  const common = { id };
+  if (field.component) return { ...common, component: field.component, props: field.props ?? {} };
+  if (field.type === 'select' || Array.isArray(field.options)) {
+    return {
+      ...common,
+      component: 'Select',
+      props: {
+        placeholder: `请选择${field.label}`,
+        allowClear: true,
+        options: asArray(field.options),
+      },
+    };
+  }
+  if (field.type === 'date') {
+    return {
+      ...common,
+      component: 'DatePicker',
+      props: { placeholder: `请选择${field.label}`, style: { width: '100%' } },
+    };
+  }
+  if (field.type === 'dateRange') {
+    return {
+      ...common,
+      component: 'DatePicker.RangePicker',
+      props: { style: { width: '100%' } },
+    };
+  }
+  if (field.type === 'number') {
+    return {
+      ...common,
+      component: 'InputNumber',
+      props: { placeholder: `请输入${field.label}`, style: { width: '100%' } },
+    };
+  }
+  if (field.type === 'boolean') {
+    return { ...common, component: 'Switch', props: {} };
+  }
+  return {
+    ...common,
+    component: 'Input',
+    props: { placeholder: `请输入${field.label}`, allowClear: true },
+  };
+}
+
+function formItemFor(field, makeId, { search = false } = {}) {
+  const props = { label: field.label, name: field.name };
+  if (field.required && !search) {
+    props.required = true;
+    props.rules = [{ required: true, message: `请输入${field.label}` }];
+  }
+  if (field.type === 'boolean') props.valuePropName = 'checked';
+  const itemId = makeId(`${search ? 'filter' : 'field'}-${field.name}`);
+  return {
+    id: itemId,
+    component: 'Form.Item',
+    props,
+    children: [inputComponentFor(field, makeId(`${field.name}-input`))],
+  };
+}
+
+function tableColumnFor(field) {
+  const column = {
+    title: field.label,
+    dataIndex: field.name,
+    key: field.name,
+    width: field.width ?? inferColumnWidth(field),
+  };
+  if (field.fixed) column.fixed = field.fixed;
+  if (field.ellipsis !== false) column.ellipsis = true;
+  return column;
+}
+
+function inferColumnWidth(field) {
+  if (field.type === 'date') return 140;
+  if (field.type === 'datetime') return 170;
+  if (field.type === 'number') return 120;
+  if (field.type === 'boolean') return 100;
+  return Math.max(120, Math.min(220, String(field.label).length * 18 + 80));
+}
+
+function actionColumn(operations, makeId) {
+  const buttons = [];
+  if (operations.has('view')) {
+    buttons.push({
+      id: makeId('btn-view-row'),
+      component: 'Button',
+      props: { type: 'link', size: 'small' },
+      events: {
+        onClick: [
+          { type: 'callMethod', name: 'handleViewDetail', params: { record: '{{ record }}' } },
+        ],
+      },
+      children: '详情',
+    });
+  }
+  if (operations.has('edit')) {
+    buttons.push({
+      id: makeId('btn-edit-row'),
+      component: 'Button',
+      props: { type: 'link', size: 'small' },
+      events: {
+        onClick: [{ type: 'callMethod', name: 'handleEditRow', params: { record: '{{ record }}' } }],
+      },
+      children: '编辑',
+    });
+  }
+  if (operations.has('delete')) {
+    buttons.push({
+      id: makeId('btn-delete-row'),
+      component: 'Button',
+      props: { type: 'link', size: 'small', danger: true },
+      events: {
+        onClick: [
+          { type: 'callMethod', name: 'handleDeleteRow', params: { record: '{{ record }}' } },
+        ],
+      },
+      children: '删除',
+    });
+  }
+  if (buttons.length === 0) return undefined;
+  return {
+    title: '操作',
+    key: 'actions',
+    fixed: 'right',
+    width: buttons.length >= 3 ? 180 : 128,
+    render: {
+      id: makeId('table-row-actions'),
+      component: 'Space',
+      props: { size: 4 },
+      children: buttons,
+    },
+  };
+}
+
+function generateListPage(spec) {
+  const makeId = uniqueIdFactory('node');
+  const queryApi = requireApi(spec, 'query');
+  const deleteApi = optionalApi(spec, 'delete');
+  const operations = new Set(
+    ['view', 'edit', 'delete', 'add', 'batchDelete'].filter((name) => hasOperation(spec, name)),
+  );
+  if ((operations.has('add') || operations.has('edit')) && !spec.formPageId) {
+    throw new Error('formPageId is required when list operations include add or edit');
+  }
+  if (operations.has('view') && !spec.detailPageId) {
+    throw new Error('detailPageId is required when list operations include view');
+  }
+  if ((operations.has('delete') || operations.has('batchDelete')) && !deleteApi) {
+    throw new Error('apis.delete is required when list operations include delete or batchDelete');
+  }
+  const searchFields = visibleFields(spec.fields, 'searchable', spec.primaryKey);
+  const tableFields = visibleFields(spec.fields, 'table', spec.primaryKey);
+  const columns = tableFields.map(tableColumnFor);
+  const opColumn = actionColumn(operations, makeId);
+  if (opColumn) columns.push(opColumn);
+
+  const state = {
+    loading: { type: 'boolean', default: false },
+    tableData: { type: 'array', default: [] },
+    pagination: {
+      type: 'object',
+      default: { current: 1, pageSize: spec.pageSize ?? 20, total: 0 },
+    },
+    filterValues: { type: 'object', default: {} },
+  };
+  if (operations.has('batchDelete')) {
+    state.selectedRowKeys = { type: 'array', default: [] };
+    state.selectedRows = { type: 'array', default: [] };
+  }
+
+  const methods = {
+    query: {
+      params: ['filters', 'pagination'],
+      body: [
+        { type: 'setState', key: 'loading', value: true },
+        {
+          type: 'callGateway',
+          gatewayFileId: queryApi,
+          params:
+            '{{ Object.assign({}, params.pagination || state.pagination, params.filters || state.filterValues) }}',
+          onSuccess: [
+            { type: 'setState', key: 'tableData', value: '{{ response.objList || response.list || [] }}' },
+            {
+              type: 'setState',
+              key: 'pagination',
+              value: '{{ response.pageDesc || params.pagination || state.pagination }}',
+            },
+          ],
+          onError: [
+            { type: 'message', level: 'error', content: "{{ '查询失败: ' + error.message }}" },
+          ],
+          onFinally: [{ type: 'setState', key: 'loading', value: false }],
+        },
+      ],
+    },
+    handleSearch: {
+      params: ['values'],
+      body: [
+        { type: 'setState', key: 'filterValues', value: '{{ params.values || {} }}' },
+        {
+          type: 'setState',
+          key: 'pagination',
+          value: '{{ Object.assign({}, state.pagination, { current: 1 }) }}',
+        },
+        {
+          type: 'callMethod',
+          name: 'query',
+          params: {
+            filters: '{{ params.values || {} }}',
+            pagination: '{{ Object.assign({}, state.pagination, { current: 1 }) }}',
+          },
+        },
+      ],
+    },
+    handleReset: {
+      params: [],
+      body: [
+        { type: 'setState', key: 'filterValues', value: {} },
+        {
+          type: 'setState',
+          key: 'pagination',
+          value: '{{ Object.assign({}, state.pagination, { current: 1 }) }}',
+        },
+        {
+          type: 'callMethod',
+          name: 'query',
+          params: {
+            filters: {},
+            pagination: '{{ Object.assign({}, state.pagination, { current: 1 }) }}',
+          },
+        },
+      ],
+    },
+    handleTableChange: {
+      params: ['pagination'],
+      body: [
+        {
+          type: 'setState',
+          key: 'pagination',
+          value:
+            '{{ Object.assign({}, state.pagination, { current: params.pagination.current, pageSize: params.pagination.pageSize }) }}',
+        },
+        {
+          type: 'callMethod',
+          name: 'query',
+          params: {
+            filters: '{{ state.filterValues }}',
+            pagination:
+              '{{ Object.assign({}, state.pagination, { current: params.pagination.current, pageSize: params.pagination.pageSize }) }}',
+          },
+        },
+      ],
+    },
+  };
+
+  if (operations.has('add')) {
+    methods.handleOpenForm = {
+      params: [],
+      body: [{ type: 'modal', id: 'record-form', open: true, payload: {} }],
+    };
+  }
+  if (operations.has('edit')) {
+    methods.handleEditRow = {
+      params: ['record'],
+      body: [
+        {
+          type: 'modal',
+          id: 'record-form',
+          open: true,
+          payload: `{{ { id: params.record.${spec.primaryKey}, record: params.record } }}`,
+        },
+      ],
+    };
+  }
+  if (operations.has('view')) {
+    methods.handleViewDetail = {
+      params: ['record'],
+      body: [
+        {
+          type: 'drawer',
+          id: 'record-detail',
+          open: true,
+          payload: `{{ { id: params.record.${spec.primaryKey}, record: params.record } }}`,
+        },
+      ],
+    };
+  }
+  if (operations.has('delete')) {
+    methods.handleDeleteRow = {
+      params: ['record'],
+      body: [
+        {
+          type: 'confirm',
+          title: '删除确认',
+          content: `{{ '确认删除该${spec.entityName}？' }}`,
+          onOk: [
+            {
+              type: 'callGateway',
+              gatewayFileId: deleteApi,
+              data: `{{ { id: params.record.${spec.primaryKey} } }}`,
+              onSuccess: [
+                { type: 'message', level: 'success', content: '删除成功' },
+                { type: 'callMethod', name: 'query' },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+  }
+  if (operations.has('batchDelete')) {
+    methods.handleBatchDelete = {
+      params: [],
+      body: [
+        {
+          type: 'confirm',
+          title: '批量删除确认',
+          content: "{{ '确认删除已选择的 ' + (state.selectedRowKeys || []).length + ' 条记录？' }}",
+          onOk: [
+            {
+              type: 'callGateway',
+              gatewayFileId: deleteApi,
+              data: '{{ { ids: state.selectedRowKeys || [] } }}',
+              onSuccess: [
+                { type: 'message', level: 'success', content: '批量删除成功' },
+                { type: 'setState', key: 'selectedRowKeys', value: [] },
+                { type: 'setState', key: 'selectedRows', value: [] },
+                { type: 'callMethod', name: 'query' },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+  }
+
+  const toolbarActions = [];
+  if (operations.has('add')) {
+    toolbarActions.push({
+      id: makeId('btn-add'),
+      component: 'Button',
+      props: { type: 'primary' },
+      events: { onClick: [{ type: 'callMethod', name: 'handleOpenForm' }] },
+      children: '新增',
+    });
+  }
+  if (operations.has('batchDelete')) {
+    toolbarActions.push({
+      id: makeId('btn-batch-delete'),
+      component: 'Button',
+      props: {
+        danger: true,
+        disabled: '{{ !state.selectedRowKeys || state.selectedRowKeys.length === 0 }}',
+      },
+      events: { onClick: [{ type: 'callMethod', name: 'handleBatchDelete' }] },
+      children: '批量删除',
+    });
+  }
+
+  const tableProps = {
+    rowKey: spec.primaryKey,
+    dataSource: '{{ state.tableData }}',
+    loading: '{{ state.loading }}',
+    columns,
+    size: 'small',
+    tableLayout: 'fixed',
+    scroll: { x: 'max-content' },
+    pagination: {
+      current: '{{ state.pagination.current }}',
+      pageSize: '{{ state.pagination.pageSize }}',
+      total: '{{ state.pagination.total }}',
+    },
+  };
+  const tableEvents = {
+    onChange: [
+      {
+        type: 'callMethod',
+        name: 'handleTableChange',
+        params: { pagination: '{{ event[0] }}' },
+      },
+    ],
+  };
+  if (operations.has('batchDelete')) {
+    tableProps.rowSelection = { selectedRowKeys: '{{ state.selectedRowKeys }}' };
+    tableEvents['rowSelection.onChange'] = [
+      { type: 'setState', key: 'selectedRowKeys', value: '{{ event[0] }}' },
+      { type: 'setState', key: 'selectedRows', value: '{{ event[1] }}' },
+    ];
+  }
+
+  const children = [];
+  if (searchFields.length > 0) {
+    children.push({
+      id: 'search-card',
+      component: 'Card',
+      props: {
+        size: 'small',
+        bordered: false,
+        style: { width: '100%', borderRadius: 8, border: '1px solid #edf0f5' },
+      },
+      children: [
+        {
+          id: 'search-form',
+          component: 'Form',
+          props: {
+            layout: 'inline',
+            initialValues: '{{ state.filterValues }}',
+            style: { width: '100%', rowGap: 12 },
+          },
+          events: {
+            onFinish: [
+              { type: 'callMethod', name: 'handleSearch', params: { values: '{{ event }}' } },
+            ],
+          },
+          children: [
+            ...searchFields.map((field) => formItemFor(field, makeId, { search: true })),
+            {
+              id: makeId('filter-actions'),
+              component: 'Form.Item',
+              props: { wrapperCol: { flex: 'none' } },
+              children: [
+                {
+                  id: makeId('filter-actions-space'),
+                  component: 'Space',
+                  children: [
+                    {
+                      id: makeId('btn-search'),
+                      component: 'Button',
+                      props: { type: 'primary', htmlType: 'submit' },
+                      children: '查询',
+                    },
+                    {
+                      id: makeId('btn-reset'),
+                      component: 'Button',
+                      props: { htmlType: 'reset' },
+                      events: { onClick: [{ type: 'callMethod', name: 'handleReset' }] },
+                      children: '清空',
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  }
+
+  children.push({
+    id: 'table-card',
+    component: 'Card',
+    props: {
+      bordered: false,
+      style: {
+        width: '100%',
+        flex: '1 1 auto',
+        minHeight: 0,
+        borderRadius: 8,
+        border: '1px solid #edf0f5',
+      },
+    },
+    children: [
+      {
+        id: 'table-toolbar',
+        component: 'Flex',
+        props: {
+          justify: 'space-between',
+          align: 'center',
+          gap: 12,
+          wrap: 'wrap',
+          style: { marginBottom: 12 },
+        },
+        children: [
+          {
+            id: makeId('table-title-wrap'),
+            component: 'Space',
+            props: { direction: 'vertical', size: 0 },
+            children: [
+              {
+                id: makeId('table-title'),
+                component: 'Typography.Title',
+                props: { level: 5, style: { margin: 0 } },
+                children: spec.pageName ?? `${spec.entityName}列表`,
+              },
+              {
+                id: makeId('table-summary'),
+                component: 'Typography.Text',
+                props: { type: 'secondary' },
+                children: '{{ "共 " + (state.pagination.total || 0) + " 条" }}',
+              },
+            ],
+          },
+          {
+            id: 'table-toolbar-actions',
+            component: 'Space',
+            props: { size: 8 },
+            children: toolbarActions,
+          },
+        ],
+      },
+      {
+        id: 'table-region',
+        component: 'Flex',
+        props: {
+          vertical: true,
+          style: { width: '100%', minHeight: 0, overflow: 'hidden' },
+        },
+        children: [
+          {
+            id: 'table',
+            component: 'Table',
+            props: tableProps,
+            events: tableEvents,
+          },
+        ],
+      },
+    ],
+  });
+
+  const dialogs = [];
+  if ((operations.has('add') || operations.has('edit')) && spec.formPageId) {
+    assertLocodeId('formPageId', spec.formPageId);
+    dialogs.push({
+      id: 'record-form',
+      component: 'Modal',
+      props: {
+        title: `{{ dialogPayload?.id ? '编辑${spec.entityName}' : '新增${spec.entityName}' }}`,
+        open: false,
+        width: spec.formDialogWidth ?? 720,
+        okText: '保存',
+        cancelText: '取消',
+        destroyOnClose: true,
+      },
+      events: {
+        onOk: [
+          {
+            type: 'callModuleMethod',
+            moduleNodeId: 'model-record-form',
+            name: 'submitFromDialog',
+          },
+        ],
+      },
+      children: [
+        {
+          id: 'model-record-form',
+          component: 'Model',
+          props: { fileId: spec.formPageId, params: '{{ dialogPayload || {} }}' },
+          events: {
+            onSave: [
+              { type: 'modal', id: 'record-form', open: false },
+              { type: 'callMethod', name: 'query' },
+            ],
+          },
+        },
+      ],
+    });
+  }
+  if (operations.has('view') && spec.detailPageId) {
+    assertLocodeId('detailPageId', spec.detailPageId);
+    dialogs.push({
+      id: 'record-detail',
+      component: 'Drawer',
+      props: {
+        title: `${spec.entityName}详情`,
+        open: false,
+        width: spec.detailDrawerWidth ?? 760,
+        destroyOnClose: true,
+      },
+      children: [
+        {
+          id: 'model-record-detail',
+          component: 'Model',
+          props: { fileId: spec.detailPageId, params: '{{ dialogPayload || {} }}' },
+        },
+      ],
+    });
+  }
+
+  return {
+    id: spec.pageId,
+    name: spec.pageName ?? `${spec.entityName}列表`,
+    state,
+    methods,
+    lifecycle: { onMount: [{ type: 'callMethod', name: 'query' }] },
+    body: {
+      id: 'root',
+      component: 'Container',
+      props: {
+        direction: 'column',
+        gap: 16,
+        style: {
+          background: '#f5f7fa',
+          padding: 24,
+          minHeight: '100%',
+          boxSizing: 'border-box',
+        },
+      },
+      children,
+    },
+    dialogs,
+  };
+}
+
+function generateFormPage(spec) {
+  const makeId = uniqueIdFactory('node');
+  const detailApi = optionalApi(spec, 'detail');
+  const saveApi = requireApi(spec, 'save');
+  const formFields = visibleFields(spec.fields, 'form', spec.primaryKey);
+  const formId = 'record-form';
+  const embedded = spec.embedMode === 'modalEmbedded' || spec.embedMode === 'drawerEmbedded';
+  const formNode = {
+    id: formId,
+    component: 'Form',
+    props: {
+      name: formId,
+      layout: 'vertical',
+      initialValues: '{{ state.formValues }}',
+      disabled: '{{ state.submitting }}',
+      scrollToFirstError: true,
+    },
+    events: {
+      onFinish: [{ type: 'callMethod', name: 'handleSubmit', params: { values: '{{ event }}' } }],
+    },
+    children: formFields.map((field) => formItemFor(field, makeId)),
+  };
+  if (!embedded) {
+    formNode.children.push({
+      id: 'form-actions',
+      component: 'Flex',
+      props: { justify: 'flex-end', align: 'center', gap: 8, style: { paddingTop: 8 } },
+      children: [
+        {
+          id: makeId('btn-submit'),
+          component: 'Button',
+          props: { type: 'primary', htmlType: 'submit', loading: '{{ state.submitting }}' },
+          children: '保存',
+        },
+        {
+          id: makeId('btn-reset'),
+          component: 'Button',
+          props: { htmlType: 'reset' },
+          children: '重置',
+        },
+      ],
+    });
+  }
+
+  const children = embedded
+    ? [formNode]
+    : [
+        {
+          id: 'form-card',
+          component: 'Card',
+          props: {
+            title: '基本信息',
+            bordered: false,
+            style: {
+              width: '100%',
+              maxWidth: 960,
+              borderRadius: 8,
+              border: '1px solid #edf0f5',
+            },
+          },
+          children: [formNode],
+        },
+      ];
+
+  const loadBody = [];
+  if (detailApi) {
+    loadBody.push({
+      type: 'condition',
+      if: '{{ !!params.id }}',
+      then: [
+        { type: 'setState', key: 'loading', value: true },
+        {
+          type: 'callGateway',
+          gatewayFileId: detailApi,
+          params: '{{ { id: params.id } }}',
+          onSuccess: [
+            { type: 'setState', key: 'formValues', value: '{{ response || {} }}' },
+            { type: 'setState', key: 'recordId', value: '{{ params.id }}' },
+            { type: 'setState', key: 'isEdit', value: true },
+          ],
+          onFinally: [{ type: 'setState', key: 'loading', value: false }],
+        },
+      ],
+    });
+  }
+
+  return {
+    id: spec.pageId,
+    name: spec.pageName ?? `${spec.entityName}表单`,
+    params: { id: '' },
+    paramsSchema: { id: { kind: 'string', description: '编辑时传入的记录ID' } },
+    state: {
+      loading: { type: 'boolean', default: false },
+      submitting: { type: 'boolean', default: false },
+      isEdit: { type: 'boolean', default: false },
+      recordId: { type: 'string', default: '' },
+      formValues: { type: 'object', default: {} },
+    },
+    methods: {
+      loadDetail: { params: [], body: loadBody },
+      handleSubmit: {
+        params: ['values'],
+        body: [
+          { type: 'setState', key: 'submitting', value: true },
+          {
+            type: 'callGateway',
+            gatewayFileId: saveApi,
+            data: '{{ Object.assign({}, params.values, state.isEdit ? { id: state.recordId || params.id } : {}) }}',
+            onSuccess: [
+              {
+                type: 'message',
+                level: 'success',
+                content: "{{ state.isEdit ? '更新成功' : '保存成功' }}",
+              },
+              { type: 'emit', event: 'save', payload: '{{ response || params.values }}' },
+            ],
+            onError: [
+              { type: 'message', level: 'error', content: "{{ '保存失败: ' + error.message }}" },
+            ],
+            onFinally: [{ type: 'setState', key: 'submitting', value: false }],
+          },
+        ],
+      },
+      submitFromDialog: {
+        params: [],
+        body: [
+          {
+            type: 'validate',
+            formRef: formId,
+            onSuccess: [
+              { type: 'callMethod', name: 'handleSubmit', params: { values: '{{ values }}' } },
+            ],
+          },
+        ],
+      },
+    },
+    lifecycle: { onMount: [{ type: 'callMethod', name: 'loadDetail' }] },
+    body: {
+      id: 'root',
+      component: 'Container',
+      props: {
+        direction: 'column',
+        gap: 16,
+        style: embedded
+          ? { padding: 0, background: '#fff' }
+          : {
+              background: '#f5f7fa',
+              padding: 24,
+              minHeight: '100%',
+              boxSizing: 'border-box',
+            },
+      },
+      children,
+    },
+  };
+}
+
+function normalizeTimelineSections(spec) {
+  const explicit = asArray(spec.timelineSections).map((section, index) => ({
+    label: section.label ?? section.title ?? '更新记录',
+    dataSource: section.dataSource ?? section.name ?? `records${index + 1}`,
+  }));
+  if (explicit.length > 0) return explicit;
+  return spec.fields
+    .filter((field) => TIMELINE_TEXT_PATTERN.test(`${field.name} ${field.label}`))
+    .map((field) => ({ label: field.label, dataSource: field.name }));
+}
+
+function generateDetailPage(spec) {
+  const makeId = uniqueIdFactory('node');
+  const detailApi = requireApi(spec, 'detail');
+  const detailFields = visibleFields(spec.fields, 'detail', spec.primaryKey).filter(
+    (field) => !TIMELINE_TEXT_PATTERN.test(`${field.name} ${field.label}`),
+  );
+  const timelineSections = normalizeTimelineSections(spec);
+  const bodyChildren = [
+    {
+      id: 'detail-card',
+      component: 'Card',
+      props: {
+        title: '基本信息',
+        bordered: false,
+        style: { width: '100%', borderRadius: 8, border: '1px solid #edf0f5' },
+      },
+      children: [
+        {
+          id: 'detail-descriptions',
+          component: 'Descriptions',
+          props: { column: spec.columns ?? 3, size: 'small', bordered: false },
+          children: detailFields.map((field) => ({
+            id: makeId(`detail-${field.name}`),
+            component: 'Descriptions.Item',
+            props: { label: field.label, name: field.name },
+            children: `{{ state.detail.${field.name} || '-' }}`,
+          })),
+        },
+      ],
+    },
+  ];
+  for (const section of timelineSections) {
+    bodyChildren.push({
+      id: makeId(`${section.dataSource}-card`),
+      component: 'Card',
+      props: {
+        title: section.label,
+        bordered: false,
+        style: { width: '100%', borderRadius: 8, border: '1px solid #edf0f5' },
+      },
+      children: [
+        {
+          id: makeId(`${section.dataSource}-timeline`),
+          component: 'Timeline',
+          props: {
+            items: `{{ (state.detail.${section.dataSource} || []).map(function(item) { return { color: item.color || 'blue', label: item.time || item.createTime || item.createdAt, children: item.content || item.remark || item.title || '-' }; }) }}`,
+          },
+        },
+      ],
+    });
+  }
+
+  return {
+    id: spec.pageId,
+    name: spec.pageName ?? `${spec.entityName}详情`,
+    params: { id: '' },
+    paramsSchema: { id: { kind: 'string', description: '详情记录ID' } },
+    state: {
+      loading: { type: 'boolean', default: false },
+      detail: { type: 'object', default: {} },
+    },
+    methods: {
+      fetchDetail: {
+        params: [],
+        body: [
+          { type: 'setState', key: 'loading', value: true },
+          {
+            type: 'callGateway',
+            gatewayFileId: detailApi,
+            params: '{{ { id: params.id } }}',
+            onSuccess: [{ type: 'setState', key: 'detail', value: '{{ response || {} }}' }],
+            onError: [
+              { type: 'message', level: 'error', content: "{{ '加载详情失败: ' + error.message }}" },
+            ],
+            onFinally: [{ type: 'setState', key: 'loading', value: false }],
+          },
+        ],
+      },
+    },
+    watchers: [
+      {
+        watch: 'params.id',
+        immediate: true,
+        handler: [{ type: 'callMethod', name: 'fetchDetail' }],
+      },
+    ],
+    body: {
+      id: 'root',
+      component: 'Container',
+      props: {
+        direction: 'column',
+        gap: 16,
+        style: {
+          background: '#f5f7fa',
+          padding: spec.embedded ? 16 : 24,
+          minHeight: '100%',
+          boxSizing: 'border-box',
+        },
+      },
+      children: [
+        {
+          id: 'detail-spin',
+          component: 'Spin',
+          props: { spinning: '{{ state.loading }}' },
+          children: bodyChildren,
+        },
+      ],
+    },
+  };
+}
+
+export function generatePageTemplate(inputSpec) {
+  const spec = normalizeSpec(inputSpec);
+  if (spec.pageKind === 'list') return generateListPage(spec);
+  if (spec.pageKind === 'form') return generateFormPage(spec);
+  return generateDetailPage(spec);
+}
+
+function main() {
+  try {
+    const args = parseArgs(process.argv.slice(2));
+    if (args.help) {
+      usage();
+      return;
+    }
+    const doc = generatePageTemplate(readSpec(args.spec));
+    const json = `${JSON.stringify(doc, null, 2)}\n`;
+    if (args.out) {
+      fs.mkdirSync(path.dirname(path.resolve(args.out)), { recursive: true });
+      fs.writeFileSync(path.resolve(args.out), json, 'utf8');
+    } else {
+      process.stdout.write(json);
+    }
+  } catch (error) {
+    console.error(`generate-page-template: ${error.message}`);
+    process.exit(1);
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) main();

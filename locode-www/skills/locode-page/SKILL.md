@@ -30,10 +30,12 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 5. After choosing components, read only the matching component contract files listed in `references/components/index.md`; do not load every component contract at once.
 6. Use `locode-flow` before writing non-trivial `methods`, `watchers`, `lifecycle`, or datasource callback ActionChains.
 7. Generate page document ids with the declarative id tool in one batch by passing `count`, then record the resulting key map.
-8. Read the smallest relevant complete file in `references/examples/` only as a final end-to-end comparison anchor.
-9. For every visible backend/admin page, use `locode-page-theme` for visual recipes without changing the page behavior contract. Select the scenario by page role: list, form, detail, dashboard, analysis dashboard, or workbench. This is required by default for full business systems, even when the user does not mention theme or visual polish.
-10. Before finalizing, check `references/checklist.md`.
-11. Validate according to the Environment Rule.
+8. For standard backend list, form, or detail pages, create a compact template spec and use `scripts/generate-page-template.mjs` as the default path. The model should choose fields, APIs, operations, and embed mode; the script owns the page shell, common behavior, and canonical layout. In Web mode, mirror the script output pattern manually instead of running Node.
+9. Use recipe fragments only for special cases that the template generator does not cover, or to extend the generated page without changing the canonical shell.
+10. Read the smallest relevant complete file in `references/examples/` only as a final end-to-end comparison anchor.
+11. For every visible backend/admin page, use `locode-page-theme` for visual recipes without changing the page behavior contract. Select the scenario by page role: list, form, detail, dashboard, analysis dashboard, or workbench. This is required by default for full business systems, even when the user does not mention theme or visual polish.
+12. Before finalizing, check `references/checklist.md`.
+13. Validate according to the Environment Rule.
 
 ## Hard Rules
 
@@ -47,6 +49,7 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 - When editing an existing page file, read it first and preserve its real `fileId` / top-level `id`; do not generate a replacement page id.
 - Static `Model.props.fileId` and `callGateway.gatewayFileId` references must use the target file's actual id, not a file name, path, or temporary alias.
 - List pages own table query state and open add/edit/detail modules through dialogs.
+- Standard backend list, form, and detail pages should be generated from the template spec path before hand-written recipes are considered.
 - Form pages own submit logic and save API calls.
 - Form field wrappers must use the exact registered component name `Form.Item`; never use `FormItem`, `FormItemItem`, or other aliases.
 - Detail pages own read-only loading logic.
@@ -70,6 +73,7 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 - `references/recipes/context-schema.md`: minimum typing guidance for params, state, method params, and method returns.
 - `references/components/index.md`: lightweight page component index generated from `packages/schema/contracts/page`.
 - `references/components/<category>/<component>.md`: detailed contract for one selected component.
+- `scripts/generate-page-template.mjs`: canonical generator for standard backend list/form/detail PageSchema files. Input is a compact template spec containing page kind, ids, entity name, APIs, fields, operations, and embed mode.
 - `references/checklist.md`: page review checklist.
 - `references/validation-rules.md`: manual and script validation rules.
 - `references/examples/list.json`: complete list page with Modal/Drawer nested pages; use as a final comparison anchor, not the default first context.

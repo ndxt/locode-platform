@@ -1,4 +1,4 @@
 interface:
   display_name: Locode Page Theme
-  short_description: Default Ant Design admin layout quality gate for visible Locode pages
-  default_prompt: Identify the Locode page role, read the matching locode-page-theme scenario recipe, then apply the required admin page shell, panels, spacing, density, table operation columns, Timeline usage for activity/history, and Modal footer conventions before final validation.
+  short_description: Canonical Ant Design admin templates and layout quality gate for visible Locode pages
+  default_prompt: Identify the Locode page role, prefer the standard list/form/detail template shape when applicable, read the matching scenario recipe, then self-check page shell, full-width panels, toolbar placement, table density, fixed-right operation columns, Timeline usage, and Modal footer conventions before final validation.

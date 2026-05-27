@@ -34,7 +34,7 @@ Every component node must include a stable page-local `id`, including nodes nest
 ## Component Basics
 
 - `body` should start with a layout component such as `Container`, `Flex`, `Space`, `Row`, or `Col`.
-- The root layout node should include `props.style.padding: 8` by default so generated pages do not touch the canvas edges.
+- The root layout node should include padding so generated pages do not touch the canvas edges. Standard backend templates usually use `24`; compact embedded forms may use `0`; minimal custom pages may use `8`.
 - A blank page can use `{ "component": "Container", "props": { "style": { "padding": 8 } }, "children": [] }` or an array containing that node.
 - Use `Form` and `Form.Item` for editable forms.
 - Use `Table` for list pages and keep row actions in method calls.

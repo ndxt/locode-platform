@@ -100,5 +100,5 @@ Use this for a standard operation column. The action column must live in
 - Always pass the full row as `{ "record": "{{ record }}" }` to page methods.
 - Keep row buttons thin; do not embed `callGateway` directly in every button.
 - Use `delete-confirm.md` for `handleDeleteRow`.
-- A table column titled `操作` must include `render`; an empty action column is invalid.
+- A table column titled `操作` must include `render`, `fixed: "right"`, and a stable `width`; an empty or off-screen action column is invalid.
 - Keep the default operation order as `详情`, `编辑`, `删除` unless the user asks for a different workflow. Destructive actions stay last and use `danger: true`.

@@ -1,8 +1,10 @@
 # Page Recipes
 
-Read this index after `page-schema.md` and `page-patterns.md`. Recipes are small
-PageSchema fragments for common page capabilities. Load only the recipes needed for
-the page being generated, then assemble one complete PageSchema JSON file.
+Read this index after `page-schema.md` and `page-patterns.md`. For standard backend
+list/form/detail pages, prefer `scripts/generate-page-template.mjs` and use recipes
+only to extend or customize the generated output. Recipes are small PageSchema fragments
+for common page capabilities. Load only the recipes needed for the page being generated,
+then assemble one complete PageSchema JSON file.
 
 ## List page fragments
 
@@ -28,7 +30,8 @@ the page being generated, then assemble one complete PageSchema JSON file.
 
 ## Selection guide
 
-- Basic list: read `list-shell.md`, `list-query-method.md`, and `table-pagination.md`.
+- Standard list/form/detail: create a template spec and use `scripts/generate-page-template.mjs` first.
+- Custom list: read `list-shell.md`, `list-query-method.md`, and `table-pagination.md`.
 - Searchable list: add `list-search-form.md`.
 - Row operations: add `table-row-actions.md`; add dialog recipes for each operation.
 - Add/edit through a child page: add `dialog-model-form.md` and `form-submit.md`.

@@ -44,8 +44,10 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Each `Model.props.fileId` should resolve to a page document id in the same generated output root.
 - Each visible menu leaf `component` should resolve to a generated page id or to the page filePath convention used by the workspace.
 - A business list page should reference its form/detail pages through dialogs, not inline duplicate form/detail structures.
+- Business list pages should use the template generator shape: vertical root, full-width search panel, full-width table panel, toolbar inside the table panel, and Table as the primary content.
+- Operation columns titled `操作` should include `render`, `fixed: "right"`, and a stable width so row actions stay visible.
 - A form page should reference save and detail APIs from its own methods.
 
 ## Known Limits
 
-The validator checks common structural and reference mistakes. It does not prove visual quality, business completeness, real backend persistence, or SQL correctness.
+The validator checks common structural, reference, and core admin layout mistakes. It does not prove every visual detail, business completeness, real backend persistence, or SQL correctness.

@@ -9,6 +9,8 @@ Use for read-only object pages, approval details, audit details, and detail draw
 - Related content: use table, timeline, attachments, or tabs based on data shape.
 - History-like related content such as update records, progress records, operation logs, approval opinions, and latest activity should use `Timeline` / `Timeline.Item`.
 - Complex detail: split by `Tabs` when sections are weakly related or when the page would otherwise exceed two screens.
+- Standard detail pages use a vertical shell with a full-width basic information Card and adjacent related-content Cards.
+- Drawers use the same section order but reduced padding.
 
 ## Visual Rules
 
@@ -18,6 +20,7 @@ Use for read-only object pages, approval details, audit details, and detail draw
 - Use `Divider` inside one detail panel for related groups. Use adjacent cards only for independent topics.
 - In drawers, reduce padding to `16` and avoid dashboard-style KPI rows unless they are essential.
 - Do not render history-like records as an empty Card, placeholder text block, or plain Table when a Timeline better matches the time-sequence data.
+- If a field or section name includes 动态, 日志, 记录, 进展, 审批意见, history, log, record, or progress, generate a `Timeline` section unless the user explicitly asks for a table.
 
 ## Summary Fragment
 

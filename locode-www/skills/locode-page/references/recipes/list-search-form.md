@@ -1,7 +1,7 @@
 # List Search Form Recipe
 
-Use this when a list page has filters. Add the methods to `methods` and place the
-Form before the table region in the root layout.
+Use this when a custom list page has filters. Add the methods to `methods` and place
+the Form inside the full-width `search-card`, above `table-card`.
 
 ## Methods
 
@@ -57,7 +57,7 @@ Form before the table region in the root layout.
   "props": {
     "layout": "inline",
     "initialValues": "{{ state.filterValues }}",
-    "style": { "flex": "none" }
+    "style": { "width": "100%", "rowGap": 12 }
   },
   "events": {
     "onFinish": [
@@ -111,3 +111,4 @@ Form before the table region in the root layout.
 - Add one `Form.Item` per filter and bind its `props.name`.
 - Search must reset `pagination.current` to `1`.
 - Reset must clear `filterValues` and call `query`.
+- Do not place the search Form in a narrow side card beside the table.

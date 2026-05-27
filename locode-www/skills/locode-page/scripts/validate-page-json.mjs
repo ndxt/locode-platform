@@ -185,6 +185,126 @@ function validateOperationColumns(filePath, doc) {
           `${filePath}: Table column titled "操作" must include a SchemaNode render with row action buttons`,
         );
       }
+      if (column.fixed !== 'right') {
+        errors.push(`${filePath}: Table column titled "操作" must set fixed: "right"`);
+      }
+      const width = column.width;
+      if (
+        !(
+          (typeof width === 'number' && width >= 96)
+          || (typeof width === 'string' && width.trim().length > 0)
+        )
+      ) {
+        errors.push(`${filePath}: Table column titled "操作" must include a stable width`);
+      }
+    }
+  }
+}
+
+function childrenOf(node) {
+  return Array.isArray(node?.children) ? node.children.filter(isObject) : [];
+}
+
+function nodeIdText(node) {
+  return `${node?.id ?? ''} ${node?.name ?? ''} ${node?.props?.title ?? ''}`.toLowerCase();
+}
+
+function hasDescendant(node, predicate) {
+  if (!isObject(node)) return false;
+  if (predicate(node)) return true;
+  return childrenOf(node).some((child) => hasDescendant(child, predicate));
+}
+
+function isTableNode(node) {
+  return node?.component === 'Table' || /(^|-)table($|-)|表格|列表/.test(nodeIdText(node));
+}
+
+function hasTable(node) {
+  return hasDescendant(node, (item) => item.component === 'Table');
+}
+
+function isSearchSection(node) {
+  return /search|filter|query|搜索|筛选|查询/.test(nodeIdText(node))
+    || hasDescendant(node, (item) => item.component === 'Form' && /search|filter|query/.test(nodeIdText(item)));
+}
+
+function isToolbarSection(node) {
+  return /toolbar|list-actions|table-actions|工具栏|操作区/.test(nodeIdText(node));
+}
+
+function isTableSection(node) {
+  return isTableNode(node) || hasTable(node);
+}
+
+function isHorizontalContainer(node) {
+  if (node?.component === 'Flex') return node.props?.vertical !== true;
+  if (node?.component === 'Container') {
+    return node.props?.direction === 'row' || node.props?.direction === 'row-reverse';
+  }
+  return false;
+}
+
+function hasFullWidthOrFlex(node) {
+  const style = node?.props?.style;
+  if (!isObject(style)) return false;
+  return (
+    style.width === '100%'
+    || style.flex !== undefined
+    || style.flexGrow !== undefined
+    || style.alignSelf === 'stretch'
+  );
+}
+
+function validateListLayout(filePath, doc) {
+  const root = doc.body;
+  if (!isObject(root)) return;
+  const topChildren = childrenOf(root);
+  const topSearch = topChildren.filter(isSearchSection);
+  const topToolbar = topChildren.filter((node) => isToolbarSection(node) && !hasTable(node));
+  const topTable = topChildren.filter(isTableSection);
+  const hasListSections = topSearch.length + topToolbar.length + topTable.length >= 2;
+
+  if (isHorizontalContainer(root) && hasListSections) {
+    errors.push(
+      `${filePath}: list page root layout must be vertical; search, toolbar, and table sections must not be horizontal siblings`,
+    );
+  }
+
+  for (const child of topChildren) {
+    const nested = childrenOf(child);
+    const hasHorizontalListSections =
+      isHorizontalContainer(child)
+      && nested.filter((node) => isSearchSection(node) || isToolbarSection(node) || isTableSection(node))
+        .length >= 2;
+    if (hasHorizontalListSections) {
+      errors.push(
+        `${filePath}: list page must not place search, toolbar, and table sections in a horizontal sub-layout`,
+      );
+    }
+  }
+
+  if (topToolbar.length > 0 && topTable.length > 0) {
+    errors.push(
+      `${filePath}: list page toolbar must be inside the table card/panel, not a standalone top-level section`,
+    );
+  }
+
+  const tableCards = findComponents(doc.body, 'Card').filter((node) => hasTable(node));
+  if (findComponents(doc.body, 'Table').length > 0 && tableCards.length === 0) {
+    errors.push(`${filePath}: list page Table must be wrapped by a full-width table Card/panel`);
+  }
+  for (const tableCard of tableCards) {
+    if (!hasFullWidthOrFlex(tableCard)) {
+      errors.push(`${filePath}: list page table Card/panel must be full-width or flex to fill the main area`);
+    }
+    if (!hasDescendant(tableCard, isToolbarSection)) {
+      errors.push(`${filePath}: list page table Card/panel must contain the table toolbar above the Table`);
+    }
+  }
+
+  for (const searchCard of findComponents(doc.body, 'Card').filter(isSearchSection)) {
+    if (!hasFullWidthOrFlex(searchCard)) {
+      errors.push(`${filePath}: list page search Card must be full-width`);
     }
   }
 }
@@ -266,6 +386,7 @@ function validatePage(filePath, doc) {
   validateTimelineUsage(filePath, doc, { isTimelineSensitive: isDetail || isDashboard });
 
   if (isList) {
+    validateListLayout(filePath, doc);
     if (!hasMethod(doc, 'query')) errors.push(`${filePath}: list page should define methods.query`);
     if (!isObject(doc.state) || !('tableData' in doc.state)) {
       errors.push(`${filePath}: list page should define state.tableData`);

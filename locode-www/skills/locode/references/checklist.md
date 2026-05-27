@@ -19,8 +19,10 @@ Use this checklist before finalizing Locode JSON definition output.
 - Single-table APIs use metadata `query` and `update` nodes unless special logic requires SQL.
 - Metadata `query`/`update` nodes use `config.tableId` equal to the generated 8-character DB table node id.
 - List page owns query, filters, pagination, table data, and row action methods.
+- Standard backend list/form/detail pages use the page template generator shape or manually match it when scripts cannot run.
+- List page layout is vertical: full-width search Card, full-width table Card, toolbar inside table Card, and Table as the visual priority.
 - List page opens add/edit through `Modal` and detail through `Drawer` or read-only `Modal`.
-- List page row operations live in `Table.props.columns[].render`; a visible column titled `操作` without `render` is invalid.
+- List page row operations live in `Table.props.columns[].render`; a visible column titled `操作` without `render`, `fixed: "right"`, and a stable width is invalid.
 - Each Modal/Drawer child uses `component: "Model"` with `props.fileId`.
 - `Model.props.fileId` references an existing generated page id.
 - Form page owns `loadDetail` and `handleSubmit`.

@@ -1,7 +1,8 @@
 # List Shell Recipe
 
-Use this as the minimal list page frame before adding search, row actions, dialogs,
-or batch behavior. The final output must still be one complete PageSchema JSON file.
+Use this only when the template generator cannot cover a custom list page. For standard
+backend lists, prefer `scripts/generate-page-template.mjs` with `pageKind: "list"`.
+The final output must still be one complete PageSchema JSON file.
 
 ## State
 
@@ -30,41 +31,77 @@ or batch behavior. The final output must still be one complete PageSchema JSON f
 ```json
 {
   "id": "root",
-  "component": "Flex",
+  "component": "Container",
   "props": {
-    "vertical": true,
+    "direction": "column",
     "gap": 16,
-    "style": { "height": "100%", "minHeight": 0, "padding": 8, "boxSizing": "border-box" }
+    "style": {
+      "background": "#f5f7fa",
+      "padding": 24,
+      "minHeight": "100%",
+      "boxSizing": "border-box"
+    }
   },
   "children": [
     {
-      "id": "list-actions",
-      "component": "Flex",
-      "props": { "justify": "space-between", "align": "center", "style": { "flex": "none" } },
+      "id": "search-card",
+      "component": "Card",
+      "props": {
+        "size": "small",
+        "bordered": false,
+        "style": { "width": "100%", "borderRadius": 8, "border": "1px solid #edf0f5" }
+      },
       "children": []
     },
     {
-      "id": "table-region",
-      "component": "Flex",
+      "id": "table-card",
+      "component": "Card",
       "props": {
-        "vertical": true,
-        "flex": "1 1 auto",
-        "style": { "minHeight": 0, "overflow": "hidden" }
+        "bordered": false,
+        "style": {
+          "width": "100%",
+          "flex": "1 1 auto",
+          "minHeight": 0,
+          "borderRadius": 8,
+          "border": "1px solid #edf0f5"
+        }
       },
       "children": [
         {
-          "id": "table",
-          "component": "Table",
+          "id": "table-toolbar",
+          "component": "Flex",
           "props": {
-            "rowKey": "id",
-            "loading": "{{ state.loading }}",
-            "dataSource": "{{ state.tableData }}",
-            "bordered": true,
-            "pagination": "{{ state.pagination }}",
-            "scroll": { "x": "max-content", "y": "100%" },
-            "style": { "height": "100%" },
-            "columns": []
-          }
+            "justify": "space-between",
+            "align": "center",
+            "gap": 12,
+            "wrap": "wrap",
+            "style": { "marginBottom": 12 }
+          },
+          "children": []
+        },
+        {
+          "id": "table-region",
+          "component": "Flex",
+          "props": {
+            "vertical": true,
+            "style": { "width": "100%", "minHeight": 0, "overflow": "hidden" }
+          },
+          "children": [
+            {
+              "id": "table",
+              "component": "Table",
+              "props": {
+                "rowKey": "id",
+                "loading": "{{ state.loading }}",
+                "dataSource": "{{ state.tableData }}",
+                "pagination": "{{ state.pagination }}",
+                "size": "small",
+                "tableLayout": "fixed",
+                "scroll": { "x": "max-content" },
+                "columns": []
+              }
+            }
+          ]
         }
       ]
     }
@@ -75,6 +112,8 @@ or batch behavior. The final output must still be one complete PageSchema JSON f
 ## Rules
 
 - Add real business columns to `Table.props.columns`.
-- Add `list-search-form.md` before the table region when the page has filters.
+- Place search fields inside `search-card`; omit `search-card` only when there are no filters.
+- Place toolbar title, summary, add/batch/import/export buttons inside `table-toolbar`.
 - Add `table-row-actions.md` when rows need view, edit, or delete operations.
 - Do not set `pagination.showTotal` to a boolean.
+- Do not place `search-card`, toolbar, and table card as horizontal siblings.

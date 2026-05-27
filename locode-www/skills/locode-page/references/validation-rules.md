@@ -24,6 +24,10 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - `callGateway` actions must include a string `gatewayFileId`.
 - `Model` components must include string `props.fileId`.
 - List pages should have `query`, a table data state, and dialogs for nested form/detail pages.
+- List page root layout must be vertical when search, toolbar, and table sections are present.
+- List page search Card must be full-width; table Card/panel must be full-width or flex to fill the main area.
+- List page toolbar must be inside the table Card/panel above the Table, not a standalone top-level section.
+- Table columns titled `操作` must include `render`, `fixed: "right"`, and a stable `width`.
 - Form pages should have `handleSubmit`.
 - Detail pages should have `params.id` and a detail loading method.
 - Page input defaults should live in `params`; type metadata such as `{ "kind": "string" }` should live in `paramsSchema`.
@@ -32,4 +36,4 @@ Use these rules to interpret bundled validator output or to manually validate fi
 
 ## Known Limits
 
-The validator checks page structure and common workflow conventions. It does not prove visual layout quality, component contract completeness, or API availability.
+The validator checks page structure, common workflow conventions, and core admin layout rules. It does not prove every visual detail, component contract completeness, or API availability.

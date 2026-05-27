@@ -5,17 +5,21 @@ Use this checklist before finalizing page JSON.
 - Page has stable 8-character lowercase hex `id` and user-facing `name`.
 - Static `Model.props.fileId` and `callGateway.gatewayFileId` references use 8-character lowercase hex ids.
 - Page has `body` as an object or array.
-- Page root layout has default padding, usually `props.style.padding: 8`.
+- Page root layout has appropriate padding: standard backend templates usually use `24`, compact embedded pages may use `0`, and minimal custom pages may use `8`.
 - Every component node has a stable page-local `id`, including nodes inside table column renderers.
 - Component choices were made from `references/components/index.md`.
 - Detailed component contracts were read only for the components actually used.
+- Standard backend list/form/detail pages were generated from, or manually matched to, `scripts/generate-page-template.mjs`.
 - State fields have useful defaults.
 - Page input defaults live in `params`; page input types and descriptions live in `paramsSchema`.
 - Methods use action chains and avoid duplicated inline logic.
 - `callGateway` actions include `gatewayFileId`.
 - List page has `query` and table data state.
-- List page Table sets `props.bordered: true`.
-- List page Tables that expose row operations have an operation column in `Table.props.columns[]` with a `render` node. Do not leave an empty column titled `操作`.
+- List page root layout is vertical; search, toolbar, and table sections are not horizontal siblings.
+- List page search Card is full-width, and the table Card/panel is full-width or flexes to fill the main area.
+- List page toolbar is inside the table Card/panel above the Table, not a standalone narrow card.
+- List page Table uses dense management settings such as `size: "small"`, `tableLayout: "fixed"`, and internal horizontal scroll when needed.
+- List page Tables that expose row operations have an operation column in `Table.props.columns[]` with a `render` node, `fixed: "right"`, and a stable `width`. Do not leave an empty column titled `操作`.
 - Row operation buttons appear inside the operation column render node, usually ordered `详情` / `编辑` / `删除`, with destructive actions last.
 - Table `pagination.showTotal` is omitted or a `JSFunction`, never `true` or `false`.
 - List page opens form/detail through `dialogs`.
