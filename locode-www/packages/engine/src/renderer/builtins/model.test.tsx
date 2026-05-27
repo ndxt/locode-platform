@@ -67,4 +67,16 @@ describe('Model builtin', () => {
 
     expect(await screen.findByText('页面模块暂无内容')).toBeTruthy();
   });
+
+  it('加载引用页面时在 Model 占位区域显示局部加载态', () => {
+    renderModel(
+      { fileId: 'page.slow' },
+      {
+        mode: 'runtime',
+        fileLoader: () => new Promise(() => {}),
+      },
+    );
+
+    expect(screen.getByTestId('shenbi-model-loading').textContent).toContain('模块加载中...');
+  });
 });

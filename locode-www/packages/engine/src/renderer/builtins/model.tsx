@@ -1,5 +1,6 @@
 import {
   createElement,
+  Suspense,
   useState,
   useEffect,
   useMemo,
@@ -55,6 +56,62 @@ function createDesignPlaceholder(text = '请选择页面模块'): ReactElement {
       },
     },
     text,
+  );
+}
+
+function createModelLoading(): ReactElement {
+  return createElement(
+    'div',
+    {
+      'data-testid': 'shenbi-model-loading',
+      style: {
+        display: 'flex',
+        minHeight: 96,
+        width: '100%',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
+        padding: 16,
+        boxSizing: 'border-box',
+        color: '#64748b',
+        fontSize: 12,
+      },
+    },
+    createElement(
+      'svg',
+      {
+        width: 16,
+        height: 16,
+        viewBox: '0 0 50 50',
+        role: 'img',
+        'aria-label': 'loading',
+        style: {
+          flex: '0 0 auto',
+        },
+      },
+      createElement('circle', {
+        cx: 25,
+        cy: 25,
+        r: 20,
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth: 5,
+        strokeLinecap: 'round',
+        strokeDasharray: '31.4 31.4',
+      }),
+      createElement(
+        'animateTransform',
+        {
+          attributeName: 'transform',
+          type: 'rotate',
+          from: '0 25 25',
+          to: '360 25 25',
+          dur: '0.9s',
+          repeatCount: 'indefinite',
+        },
+      ),
+    ),
+    '模块加载中...',
   );
 }
 
@@ -155,7 +212,7 @@ export function Model(props: ModelProps): ReactElement | null {
   }
 
   if (loading) {
-    return wrapInShell(createElement('div', { style: { padding: 8, color: '#999' } }, '加载中...'));
+    return wrapInShell(createModelLoading());
   }
 
   if (error) {
@@ -174,15 +231,21 @@ export function Model(props: ModelProps): ReactElement | null {
       : null;
 
   return wrapInShell(
-    createElement(ModelContent, {
-      schema,
-      hostParams: hostParams ?? {},
-      eventHandlers,
-      resolver,
-      nestedModuleRegistry: parentCtx.nestedModuleRegistry,
-      modelNodeId,
-      designMode,
-    }),
+    createElement(
+      Suspense,
+      {
+        fallback: createModelLoading(),
+      },
+      createElement(ModelContent, {
+        schema,
+        hostParams: hostParams ?? {},
+        eventHandlers,
+        resolver,
+        nestedModuleRegistry: parentCtx.nestedModuleRegistry,
+        modelNodeId,
+        designMode,
+      }),
+    ),
   );
 }
 
