@@ -85,7 +85,7 @@ function getApplicationsRuntimeBase(): string {
   return configuredBase || DEFAULT_APPLICATIONS_RUNTIME_BASE;
 }
 
-function buildApplicationsRuntimeUrl(pageId: string): string {
+export function buildApplicationsRuntimeUrl(pageId: string): string {
   const currentParams = new URLSearchParams(window.location.search);
   const applicationId =
     currentParams.get('applicationId')?.trim() || currentParams.get('id')?.trim() || undefined;
@@ -94,15 +94,19 @@ function buildApplicationsRuntimeUrl(pageId: string): string {
   const base = getApplicationsRuntimeBase();
   const baseWithSlash = base.endsWith('/') ? base : `${base}/`;
   const route = applicationId
-    ? `app/${encodeURIComponent(applicationId)}/page/${encodeURIComponent(pageId)}`
-    : `page/${encodeURIComponent(pageId)}`;
-  const url = new URL(`${baseWithSlash}${route}`, window.location.origin);
+    ? `/app/${encodeURIComponent(applicationId)}/page/${encodeURIComponent(pageId)}`
+    : `/page/${encodeURIComponent(pageId)}`;
+  const url = new URL(baseWithSlash, window.location.origin);
+  const params = new URLSearchParams();
   if (unit) {
-    url.searchParams.set('unit', unit);
+    params.set('unit', unit);
   }
   if (token) {
-    url.searchParams.set('token', token);
+    params.set('token', token);
   }
+  const query = params.toString();
+  url.search = '';
+  url.hash = query ? `${route}?${query}` : route;
   return url.toString();
 }
 
