@@ -924,7 +924,14 @@ body {
   color: var(--color-primary-hover);
 }
 
-.device-preview-bar__run {
+.device-preview-bar__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.device-preview-bar__run,
+.device-preview-bar__open-runtime {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -942,9 +949,22 @@ body {
     border-color 0.12s ease;
 }
 
-.device-preview-bar__run:hover {
+.device-preview-bar__run:hover,
+.device-preview-bar__open-runtime:hover {
   background: var(--color-primary-bg);
   border-color: rgba(22, 119, 255, 0.32);
+  color: var(--color-primary);
+}
+
+.device-preview-bar__run--active {
+  background: var(--color-primary-bg);
+  border-color: rgba(22, 119, 255, 0.32);
+  color: var(--color-primary);
+}
+
+.device-preview-bar__run--active:hover {
+  background: rgba(22, 119, 255, 0.16);
+  border-color: var(--color-primary);
   color: var(--color-primary);
 }
 

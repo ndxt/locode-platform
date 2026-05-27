@@ -1,5 +1,5 @@
 import React from 'react';
-import { ExternalLink, Frame } from 'lucide-react';
+import { ExternalLink, Frame, Play, Square } from 'lucide-react';
 import type { DevicePreset } from '../canvas/constants';
 import { CANVAS_ZOOM_PRESETS } from '../canvas/constants';
 
@@ -17,6 +17,8 @@ export interface DevicePreviewBarProps {
   onSelectScale: (s: number) => void;
   onFit: () => void;
   onRun?: (() => void) | undefined;
+  runActive?: boolean | undefined;
+  onOpenRuntimePage?: (() => void) | undefined;
 }
 
 /** Device preview bar: device preset switcher + dimensions + frame toggle */
@@ -34,6 +36,8 @@ export function DevicePreviewBar({
   onSelectScale,
   onFit,
   onRun,
+  runActive = false,
+  onOpenRuntimePage,
 }: DevicePreviewBarProps) {
   const [editingWidth, setEditingWidth] = React.useState(false);
   const [widthInput, setWidthInput] = React.useState(String(stageWidth));
@@ -151,18 +155,37 @@ export function DevicePreviewBar({
           ) : null}
         </span>
       </div>
-      {onRun ? (
+      {onRun || onOpenRuntimePage ? (
         <>
           <div className="device-preview-bar__sep" />
-          <button
-            type="button"
-            className="device-preview-bar__run"
-            onClick={onRun}
-            title="打开运行时页面"
-            aria-label="打开运行时页面"
-          >
-            <ExternalLink size={13} />
-          </button>
+          <div className="device-preview-bar__actions">
+            {onRun ? (
+              <button
+                type="button"
+                className={`device-preview-bar__run${runActive ? ' device-preview-bar__run--active' : ''}`}
+                onClick={onRun}
+                title={runActive ? '停止运行' : '运行页面'}
+                aria-label={runActive ? '停止运行' : '运行页面'}
+              >
+                {runActive ? (
+                  <Square size={12} fill="currentColor" />
+                ) : (
+                  <Play size={13} fill="currentColor" />
+                )}
+              </button>
+            ) : null}
+            {onOpenRuntimePage ? (
+              <button
+                type="button"
+                className="device-preview-bar__open-runtime"
+                onClick={onOpenRuntimePage}
+                title="打开运行时页面"
+                aria-label="打开运行时页面"
+              >
+                <ExternalLink size={13} />
+              </button>
+            ) : null}
+          </div>
         </>
       ) : null}
       {hasFrame ? (

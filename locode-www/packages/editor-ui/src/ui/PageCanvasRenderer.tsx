@@ -161,6 +161,9 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
     activeTool: externalCanvasTool,
     setActiveTool: externalSetActiveCanvasTool,
     onRuntimeReady: onCanvasRuntimeReady,
+    runActive = false,
+    onRun,
+    onOpenRuntimePage,
   } = interaction;
 
   // Debug paused state from store
@@ -171,13 +174,6 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
   const debugPauseActionKey = usePageDebugStore((state) =>
     activeFileId ? (state.files[activeFileId]?.currentActionKey ?? null) : null,
   );
-  const handleOpenRuntimePage = React.useCallback(() => {
-    if (!activeFileId) {
-      return;
-    }
-    window.open(buildApplicationsRuntimeUrl(activeFileId), '_blank', 'noopener,noreferrer');
-  }, [activeFileId]);
-
   const [canvasSurface, setCanvasSurface] = React.useState<CanvasSurfaceHandle | null>(null);
   const canvasScrollRef = React.useRef<HTMLElement | null>(null);
   const stageRef = React.useRef<HTMLDivElement | null>(null);
@@ -818,7 +814,9 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
               onToggleFrame={() => setShowDeviceFrame((value) => !value)}
               onSelectScale={updateCanvasScalePreset}
               onFit={fitCanvasToViewport}
-              onRun={activeFileId ? handleOpenRuntimePage : undefined}
+              onRun={onRun}
+              runActive={runActive}
+              onOpenRuntimePage={onOpenRuntimePage}
             />
           </div>
         </div>

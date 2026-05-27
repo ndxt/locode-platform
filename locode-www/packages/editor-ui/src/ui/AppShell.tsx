@@ -621,6 +621,7 @@ export function AppShell({
   const [showNewProjectWizard, setShowNewProjectWizard] = React.useState(false);
   const [internalPageDebugActive, setInternalPageDebugActive] = React.useState(false);
   const [internalPageDebugRunEpoch, setInternalPageDebugRunEpoch] = React.useState(0);
+  const handleGlobalRunRef = React.useRef<() => void>(() => undefined);
   const [problemFocusTick, setProblemFocusTick] = React.useState(0);
   const [contextMenuState, setContextMenuState] = React.useState<{
     open: boolean;
@@ -2419,6 +2420,21 @@ export function AppShell({
           : { setActiveTool: setActiveCanvasTool as (mode: string) => void }),
         onRuntimeReady: handleCanvasRuntimeReady,
         requestInspectorTab: handleRequestInspectorTab,
+        ...(isPageSurfaceActive
+          ? {
+              runActive: pageDebugLockActive,
+              onRun: () => handleGlobalRunRef.current(),
+              ...(onOpenRuntimePage
+                ? {
+                    onOpenRuntimePage: () => {
+                      if (activeFileTab?.fileType === 'page') {
+                        onOpenRuntimePage(activeFileTab);
+                      }
+                    },
+                  }
+                : {}),
+            }
+          : {}),
       },
     }),
     [
@@ -2434,7 +2450,10 @@ export function AppShell({
       handleSurfacePointerSelection,
       hoveredNodeSchemaId,
       handleRequestInspectorTab,
+      isPageSurfaceActive,
+      activeFileTab,
       pageDebugLockActive,
+      onOpenRuntimePage,
       onBreadcrumbHover,
       onBreadcrumbSelect,
       onCanvasDeselectNode,
@@ -2831,6 +2850,7 @@ export function AppShell({
     setShowConsole,
     showConsole,
   ]);
+  handleGlobalRunRef.current = handleGlobalRun;
 
   const handleToggleAssistantPanel = React.useCallback(
     (panelId: string) => {
