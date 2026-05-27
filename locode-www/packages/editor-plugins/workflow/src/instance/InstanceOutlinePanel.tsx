@@ -44,6 +44,7 @@ import {
 } from '../flow-store';
 import {
   FLOW_NODE_DEFINITION_BY_TYPE,
+  type FlowCanvasNode,
   type FlowDocumentSchema,
   type FlowHostContext,
   type FlowInstanceNodeOperator,
@@ -63,6 +64,7 @@ import {
 } from '../types';
 import {
   FLOW_INSTANCE_NODE_STATE_OPTIONS,
+  getFlowInstanceNodeStateLabel,
   getFlowInstanceNodeStateOption,
 } from './instance-runtime';
 
@@ -319,8 +321,10 @@ function buildNodeOperationPayload(record: FlowInstanceNodeRecord, fallbackFlowI
 function buildOutlineItems(
   document: FlowDocumentSchema | undefined,
   records: FlowInstanceNodeRecord[],
+  runtimeNodes: FlowCanvasNode[],
 ): FlowInstanceOutlineItem[] {
   const recordsByNodeId = new Map<string, FlowInstanceNodeRecord[]>();
+  const runtimeNodesByNodeId = new Map(runtimeNodes.map((node) => [node.id, node]));
   const consumedRecords = new Set<FlowInstanceNodeRecord>();
 
   for (const record of records) {
@@ -338,6 +342,7 @@ function buildOutlineItems(
     const definition = FLOW_NODE_DEFINITION_BY_TYPE[node.type];
     const documentLabel = getDocumentNodeLabel(node);
     const nodeRecords = recordsByNodeId.get(node.id) ?? [];
+    const runtimeNode = runtimeNodesByNodeId.get(node.id);
     if (nodeRecords.length === 0) {
       items.push({
         id: node.id,
@@ -345,6 +350,7 @@ function buildOutlineItems(
         nodeType: node.type,
         label: documentLabel,
         typeLabel: definition.label,
+        runtimeState: runtimeNode?.data.instance?.state,
         documentNode: node,
       });
       continue;
@@ -358,6 +364,7 @@ function buildOutlineItems(
         nodeType: node.type,
         label: getRecordNodeName(record) || documentLabel,
         typeLabel: nodeRecords.length > 1 ? `${definition.label} #${index + 1}` : definition.label,
+        runtimeState: runtimeNode?.data.instance?.state,
         record,
         documentNode: node,
       });
@@ -388,7 +395,7 @@ function InstanceStateTag({ value }: { value?: string | undefined }) {
   const option = getFlowInstanceNodeStateOption(value);
   const label = option
     ? (OUTLINE_NODE_STATE_LABELS[option.value] ?? option.label)
-    : (value ?? '未运行');
+    : getFlowInstanceNodeStateLabel(value, '未运行');
   return (
     <Tag
       className="flow-outline__state-tag"
@@ -801,6 +808,7 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
   const selection = usePublishedFlowSelection(fileId);
   const pluginContext = context.environment?.pluginContext;
   const document = publishedDocument ?? inspectorState.document;
+  const runtimeNodes = inspectorState.runtimeNodes ?? [];
   const flowInstId = getTrimmedString(inspectorState.flowInstId || document?.attrs?.flowInstId);
   const [nodeRecords, setNodeRecords] = useState<FlowInstanceNodeRecord[]>([]);
   const [loading, setLoading] = useState(false);
@@ -918,8 +926,8 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
   }, [pluginContext]);
 
   const outlineItems = useMemo(
-    () => buildOutlineItems(document, nodeRecords),
-    [document, nodeRecords],
+    () => buildOutlineItems(document, nodeRecords, runtimeNodes),
+    [document, nodeRecords, runtimeNodes],
   );
 
   const handleRowActivate = useCallback(
@@ -1039,6 +1047,7 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
                 const record = item.record;
                 const nodeInstId = getRecordNodeInstId(record);
                 const state = getRecordNodeState(record);
+                const displayState = state || item.runtimeState;
                 const active = isActiveRecord(record);
                 const meta = getRecordMeta(record);
                 const hasNodeActions = Boolean(record && nodeInstId);
@@ -1064,7 +1073,7 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
                           {meta ? ` · ${meta}` : record ? '' : ' · 未产生实例'}
                         </span>
                       </span>
-                      <InstanceStateTag value={state || (record ? undefined : 'ready')} />
+                      <InstanceStateTag value={displayState} />
                       {item.missingRuntime ? (
                         <Tooltip title="运行节点未匹配到当前流程设计">
                           <CircleAlert className="flow-outline__warning" size={13} />

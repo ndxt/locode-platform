@@ -16,7 +16,11 @@ import type { ComponentType } from 'react';
 import { useFlowInspectorState } from '../flow-store';
 import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
 import type { FlowCanvasNode, FlowInstanceNodeRecord, FlowNodeType } from '../types';
-import { FLOW_INSTANCE_NODE_STATE_CONFIG } from './instance-runtime';
+import {
+  FLOW_INSTANCE_NODE_STATE_CONFIG,
+  getFlowInstanceNodeStateLabel,
+  getFlowInstanceNodeStateOption,
+} from './instance-runtime';
 
 const NODE_ICONS: Record<FlowNodeType, ComponentType<{ size?: number }>> = {
   start: Play,
@@ -93,11 +97,12 @@ function getNodeState(record: FlowInstanceNodeRecord): string | undefined {
 }
 
 function getNodeStateLabel(state: string | undefined): string {
-  return state ? (FLOW_INSTANCE_NODE_STATE_CONFIG[state]?.text ?? state) : '-';
+  return getFlowInstanceNodeStateLabel(state, '-');
 }
 
 function renderNodeStateTag(state: string | undefined) {
-  const config = state ? FLOW_INSTANCE_NODE_STATE_CONFIG[state] : undefined;
+  const option = getFlowInstanceNodeStateOption(state);
+  const config = option ? FLOW_INSTANCE_NODE_STATE_CONFIG[option.value] : undefined;
   const color = config?.state ?? 'default';
   return (
     <Tag className="flow-progress-panel__state-tag" color={color} variant="filled">

@@ -47,6 +47,7 @@ import type {
 } from '@shenbi/editor-plugin-database-er';
 import {
   FLOW_HOST_COMMAND_IDS,
+  getFlowCreateInstanceContextWarning,
   type FlowHostDeletePayload,
   type FlowInstanceBatchDeletePayload,
   type FlowInstanceCreateInput,
@@ -574,6 +575,14 @@ function PreviewShellAppContent({
         actions: {
           save: async () => {
             await fileEditor.commands.execute('tab.save');
+            if (activeDocumentTab.fileType === 'flow') {
+              const flowDocument = fileEditor.sessions?.getSession(activeDocumentTab.fileId)
+                ?.workingContent as Parameters<typeof getFlowCreateInstanceContextWarning>[0];
+              const contextWarning = getFlowCreateInstanceContextWarning(flowDocument);
+              if (contextWarning) {
+                messageApi.warning(contextWarning);
+              }
+            }
             if (activeDocumentTab.fileType !== 'db') {
               return;
             }
@@ -621,7 +630,9 @@ function PreviewShellAppContent({
     activeDocumentTab,
     appMode,
     fileEditor.commands,
+    fileEditor.sessions,
     locodeDatabasePersistenceRef,
+    messageApi,
     pageDocumentProvider,
     pageDocumentState,
     rendererUndoRedoStateByFile,

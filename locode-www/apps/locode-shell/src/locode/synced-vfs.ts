@@ -17,6 +17,7 @@ import {
 import {
   extractFlowAttrs,
   flowDocumentToBackendFormat,
+  getFlowSaveBlockReason,
   type FlowDocumentSchema,
 } from '@shenbi/editor-plugin-workflow';
 import type { PageSchema } from '@shenbi/schema';
@@ -232,6 +233,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       options,
     );
     if (fileType === 'page' || fileType === 'api' || fileType === 'flow') {
+      if (
+        fileType === 'flow' &&
+        getFlowSaveBlockReason(isFlowDocument(content) ? content : undefined)
+      ) {
+        return node;
+      }
       const lastSyncedDigest = getDraftDigest(node, content);
       const pendingLink: LocodeDraftLink = {
         projectId,
@@ -259,8 +266,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   }
 
   async writeFile(projectId: string, fileId: string, content: FileContent): Promise<void> {
-    await this.baseVfs.writeFile(projectId, fileId, content);
     const node = await this.baseVfs.getNode(projectId, fileId);
+    if (node?.type === 'file' && node.fileType === 'flow') {
+      const blockReason = getFlowSaveBlockReason(isFlowDocument(content) ? content : undefined);
+      if (blockReason) {
+        throw new Error(blockReason);
+      }
+    }
+    await this.baseVfs.writeFile(projectId, fileId, content);
     if (
       !node ||
       node.type !== 'file' ||
@@ -336,6 +349,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     } else if (renamedNode.fileType === 'api') {
       await this.syncApiDraft(projectId, renamedNode, content, existingLink);
     } else {
+      if (getFlowSaveBlockReason(isFlowDocument(content) ? content : undefined)) {
+        return renamedNode;
+      }
       await this.syncFlowDraft(projectId, renamedNode, content, existingLink);
     }
     return renamedNode;

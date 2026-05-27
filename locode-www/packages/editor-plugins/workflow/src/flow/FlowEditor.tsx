@@ -8,7 +8,6 @@ import {
 } from '../flow-document';
 import {
   clearFlowInspectorState,
-  getPublishedFlowDocument,
   publishFlowDocument,
   publishFlowSelection,
   setFlowInspectorState,
@@ -25,8 +24,18 @@ import {
   downloadFlowJsonFile,
 } from '../flow-export';
 import { useFlowHistory } from '../hooks/useFlowHistory';
-import type { FlowCanvasEdge, FlowCanvasNode, FlowDocumentSchema, FlowSelection } from '../types';
-import { loadFlowContextSnapshot } from './flow-context-data';
+import {
+  getFlowCreateInstanceContextWarning,
+  getFlowSaveBlockReason,
+} from '../flow-save-validation';
+import type {
+  FlowCanvasEdge,
+  FlowCanvasNode,
+  FlowContextSnapshot,
+  FlowDocumentSchema,
+  FlowSelection,
+} from '../types';
+import { loadFlowContextSnapshot, subscribeFlowContextSnapshot } from './flow-context-data';
 import { FlowCanvas } from './FlowCanvas';
 import '../styles/flow.css';
 import type { FlowEditorProps } from '../types';
@@ -203,8 +212,7 @@ export function FlowEditor({
       nextAttrs: Record<string, unknown>,
       nextContext: FlowDocumentSchema = history.document,
     ) => {
-      const publishedContext = getPublishedFlowDocument(flowStoreKey);
-      const contextSource = publishedContext ?? remoteContextRef.current ?? nextContext;
+      const contextSource = remoteContextRef.current ?? nextContext;
       return stripVolatileFlowFields(
         flowGraphToDocument({
           id: fileId ?? history.document.id,
@@ -227,6 +235,19 @@ export function FlowEditor({
     remoteContextRef.current = null;
   }, [flowStoreKey]);
 
+  const applyRemoteContextSnapshot = useCallback(
+    (nextContext: FlowContextSnapshot) => {
+      remoteContextRef.current = nextContext;
+      const nextDocument = mergeFlowContext(historyDocumentRef.current, nextContext);
+      if (!historyDirtyRef.current) {
+        lastLocalDocumentRef.current = nextDocument;
+        replaceRemoteSnapshotRef.current(nextDocument);
+      }
+      publishFlowDocument(flowStoreKey, nextDocument);
+    },
+    [flowStoreKey],
+  );
+
   useEffect(() => {
     let cancelled = false;
     if (!pluginContext?.commands?.execute) {
@@ -238,20 +259,19 @@ export function FlowEditor({
         if (cancelled || !nextContext) {
           return;
         }
-        remoteContextRef.current = nextContext;
-        const nextDocument = mergeFlowContext(historyDocumentRef.current, nextContext);
-        if (!historyDirtyRef.current) {
-          lastLocalDocumentRef.current = nextDocument;
-          replaceRemoteSnapshotRef.current(nextDocument);
-        }
-        publishFlowDocument(flowStoreKey, nextDocument);
+        applyRemoteContextSnapshot(nextContext);
       })
       .catch(() => undefined);
 
+    const unsubscribe = subscribeFlowContextSnapshot((_moduleId, nextContext) => {
+      applyRemoteContextSnapshot(nextContext);
+    });
+
     return () => {
       cancelled = true;
+      unsubscribe();
     };
-  }, [flowStoreKey, pluginContext]);
+  }, [applyRemoteContextSnapshot, pluginContext]);
 
   const persistDocument = useCallback(
     (nextDocument: FlowDocumentSchema) => {
@@ -365,6 +385,20 @@ export function FlowEditor({
     await exportImageRef.current(getExportFileName());
   }, [getExportFileName]);
 
+  const validateSaveDocument = useCallback((nextDocument: FlowDocumentSchema) => {
+    const blockReason = getFlowSaveBlockReason(nextDocument);
+    if (blockReason) {
+      throw new Error(blockReason);
+    }
+  }, []);
+
+  const notifyCreateInstanceContextWarning = useCallback((nextDocument: FlowDocumentSchema) => {
+    const contextWarning = getFlowCreateInstanceContextWarning(nextDocument);
+    if (contextWarning) {
+      void pluginContextRef.current?.notifications?.warning?.(contextWarning);
+    }
+  }, []);
+
   useEffect(() => {
     if (!documentContext) {
       return undefined;
@@ -375,14 +409,12 @@ export function FlowEditor({
         edgesRef.current,
         history.document.attrs,
       );
+      validateSaveDocument(nextDocument);
       documentContext.replaceDocument?.(nextDocument as unknown as Record<string, unknown>);
       history.markSaved();
       publishFlowDocument(fileId ?? nextDocument.id, nextDocument);
-      if (flowAdapter) {
-        await flowAdapter.saveDocument(nextDocument);
-      }
     });
-  }, [buildDocument, documentContext, fileId, flowAdapter, history]);
+  }, [buildDocument, documentContext, fileId, history, validateSaveDocument]);
 
   useEffect(() => {
     if (!documentContext) {
@@ -423,20 +455,29 @@ export function FlowEditor({
       }
       if (key === 's') {
         event.preventDefault();
-        history.markSaved();
         if (flowAdapter) {
           const nextDocument = buildDocument(
             nodesRef.current,
             edgesRef.current,
             history.document.attrs,
           );
+          validateSaveDocument(nextDocument);
+          notifyCreateInstanceContextWarning(nextDocument);
           await flowAdapter.saveDocument(nextDocument);
         }
+        history.markSaved();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [buildDocument, documentContext, flowAdapter, history]);
+  }, [
+    buildDocument,
+    documentContext,
+    flowAdapter,
+    history,
+    notifyCreateInstanceContextWarning,
+    validateSaveDocument,
+  ]);
 
   const selectedNode =
     selectedElement.kind === 'node'

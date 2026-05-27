@@ -207,6 +207,7 @@ export class LocodeFlowInstanceApi {
     string,
     { promise: Promise<FlowInstanceNodeRecord[]>; expiresAt: number }
   >();
+  private readonly nodeOperatorRequests = new Map<string, Promise<FlowInstanceNodeOperator[]>>();
 
   constructor(private readonly client: LocodeApiClient) {}
 
@@ -558,13 +559,36 @@ export class LocodeFlowInstanceApi {
     payload: FlowInstanceNodeOperationPayload & { applicationId?: string | undefined },
   ): Promise<FlowInstanceNodeOperator[]> {
     const nodeInstId = getNodeInstId(payload);
-    if (!payload.applicationId?.trim()) {
+    const applicationId = payload.applicationId?.trim();
+    if (!applicationId) {
       return [];
     }
-    const response = await this.client.request<unknown>(`/flow/task/nodeOperators/${nodeInstId}`, {
-      query: { applicationId: payload.applicationId.trim() },
-    });
-    return normalizeList(response) as FlowInstanceNodeOperator[];
+    const cacheKey = `${applicationId}:${nodeInstId}`;
+    const cached = this.nodeOperatorRequests.get(cacheKey);
+    if (cached) {
+      return cached.then((operators) => operators.map((operator) => ({ ...operator })));
+    }
+
+    const request = this.client
+      .request<unknown>(`/flow/task/nodeOperators/${nodeInstId}`, {
+        query: { applicationId },
+      })
+      .then((response) => normalizeList(response) as FlowInstanceNodeOperator[]);
+
+    this.nodeOperatorRequests.set(cacheKey, request);
+    request
+      .then(() => {
+        if (this.nodeOperatorRequests.get(cacheKey) === request) {
+          this.nodeOperatorRequests.delete(cacheKey);
+        }
+      })
+      .catch(() => {
+        if (this.nodeOperatorRequests.get(cacheKey) === request) {
+          this.nodeOperatorRequests.delete(cacheKey);
+        }
+      });
+
+    return request.then((operators) => operators.map((operator) => ({ ...operator })));
   }
 
   async updateInstanceNodeState(payload: FlowInstanceNodeStateUpdatePayload): Promise<void> {

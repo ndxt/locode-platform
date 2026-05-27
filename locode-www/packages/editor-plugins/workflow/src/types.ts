@@ -17,7 +17,14 @@ export const FLOW_DOCUMENT_TYPE = 'workflow-flow';
 
 export type FlowEditorMode = 'definition' | 'instance';
 
-export type FlowInstanceNodeState = 'ready' | 'waiting' | 'complete' | 'suspend' | 'unknown';
+export type FlowInstanceNodeState =
+  | 'ready'
+  | 'pending'
+  | 'waiting'
+  | 'complete'
+  | 'suspend'
+  | 'skipped'
+  | 'unknown';
 
 export type FlowInstanceEdgeState = 'ready' | 'executed' | 'unknown';
 
@@ -1344,6 +1351,7 @@ export interface FlowInspectorState {
   readOnly?: boolean | undefined;
   flowInstId?: string | undefined;
   instanceDetail?: FlowInstanceDetail | undefined;
+  runtimeNodes?: FlowCanvasNode[] | undefined;
   progressNode?: FlowCanvasNode | undefined;
   progressRecords?: FlowInstanceNodeRecord[] | undefined;
   progressLoading?: boolean | undefined;
@@ -1517,6 +1525,7 @@ export interface FlowInstanceOutlineItem {
   nodeType: FlowNodeType;
   label: string;
   typeLabel: string;
+  runtimeState?: FlowInstanceNodeState | undefined;
   record?: FlowInstanceNodeRecord | undefined;
   documentNode?: FlowDocumentNode | undefined;
   missingRuntime?: boolean | undefined;

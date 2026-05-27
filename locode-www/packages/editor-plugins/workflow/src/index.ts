@@ -30,6 +30,13 @@ export {
   validateFlowDocumentAttrs,
   validateEdgeDeadlineProperties,
 } from './flow-validation';
+export {
+  FLOW_CREATE_INSTANCE_CONTEXT_MESSAGE,
+  FLOW_ONLY_START_END_SAVE_MESSAGE,
+  getFlowCreateInstanceContextWarning,
+  getFlowSaveBlockReason,
+  hasOnlyStartAndEndNodes,
+} from './flow-save-validation';
 export type {
   BackendFlowAttrs,
   BackendFlowDocument,
