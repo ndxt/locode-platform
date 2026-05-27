@@ -15,8 +15,8 @@ Source: `packages/schema/contracts/page`
 - `wrapperCol`: object; expression - 输入控件布局，会覆盖 Form 的 wrapperCol
 - `colon`: boolean; expression - 是否显示 label 后面的冒号
 - `htmlFor`: string; expression - 设置子元素 label 的 htmlFor
-- `rules`: array; expression - 校验规则
-- `required`: boolean; expression
+- `rules`: array; expression - 复杂校验规则；单纯必填优先使用 `required: true`
+- `required`: boolean; expression - 必填标记和基础必填校验；简单必填场景不要同时生成 required rule
 - `initialValue`: any; expression - 字段默认值
 - `valuePropName`: string; expression - 子节点值属性名，如 checked
 - `trigger`: string; expression; default=onChange - 收集字段值的触发事件
@@ -50,3 +50,7 @@ Source: `packages/schema/contracts/page`
 
 - type: `mixed` - 通常为 Input/Select 等单个子组件
 
+## Generation Rules
+
+- If the field only needs a required marker/basic required validation, generate `props.required: true` and do not generate `props.rules`.
+- Use `props.rules` only for complex validation such as pattern, length, custom validator, or multiple validation triggers.

@@ -1,4 +1,5 @@
 import { forwardRef, lazy, type ComponentType, type LazyExoticComponent } from 'react';
+import dayjs, { type Dayjs } from 'dayjs';
 import AntdApp from 'antd/es/app';
 import ConfigProvider from 'antd/es/config-provider';
 import Form from 'antd/es/form';
@@ -23,6 +24,12 @@ function lazyDefault(loader: () => Promise<{ default: ComponentType<any> }>): La
 }
 
 const LazySelect = lazyDefault(() => import('antd/es/select'));
+const LazyDatePicker = lazyDefault(() => import('antd/es/date-picker'));
+const LazyRangePicker = lazyDefault(() =>
+  import('antd/es/date-picker').then((module) => ({
+    default: module.default.RangePicker as ComponentType<any>,
+  })),
+);
 
 const lazyAntdComponents: RuntimeComponentMap = {
   Affix: lazyDefault(() => import('antd/es/affix')),
@@ -42,7 +49,6 @@ const lazyAntdComponents: RuntimeComponentMap = {
   Col: lazyDefault(() => import('antd/es/col')),
   Collapse: lazyDefault(() => import('antd/es/collapse')),
   ColorPicker: lazyDefault(() => import('antd/es/color-picker')),
-  DatePicker: lazyDefault(() => import('antd/es/date-picker')),
   Descriptions: lazyDefault(() => import('antd/es/descriptions')),
   Divider: lazyDefault(() => import('antd/es/divider')),
   Drawer: lazyDefault(() => import('antd/es/drawer')),
@@ -201,11 +207,6 @@ const compoundLazyComponents: RuntimeComponentMap = {
       default: module.default.Dragger as ComponentType<any>,
     })),
   ),
-  'DatePicker.RangePicker': lazyDefault(() =>
-    import('antd/es/date-picker').then((module) => ({
-      default: module.default.RangePicker as ComponentType<any>,
-    })),
-  ),
   'Layout.Content': lazyDefault(() =>
     import('antd/es/layout/layout').then((module) => ({ default: module.Content })),
   ),
@@ -263,6 +264,56 @@ const SafeSelect = forwardRef(function SafeSelect(props: any, ref: any) {
   return <LazySelect {...nextProps} ref={ref} />;
 });
 
+function isDayjsLike(value: unknown): value is Dayjs {
+  return (
+    Boolean(value) && typeof value === 'object' && typeof (value as any).isValid === 'function'
+  );
+}
+
+export function normalizeRuntimeDatePickerValue(value: unknown): unknown {
+  if (value === undefined || value === null) return value;
+  if (value === '') return null;
+  if (isDayjsLike(value)) return value;
+  if (typeof value === 'string' || typeof value === 'number' || value instanceof Date) {
+    const parsed = dayjs(value);
+    return parsed.isValid() ? parsed : null;
+  }
+  return value;
+}
+
+export function normalizeRuntimeRangePickerValue(value: unknown): unknown {
+  if (value === undefined || value === null) return value;
+  if (value === '') return null;
+  if (!Array.isArray(value)) return value;
+  return value.map((item) => normalizeRuntimeDatePickerValue(item));
+}
+
+const SafeDatePicker = forwardRef(function SafeDatePicker(props: any, ref: any) {
+  const nextProps = { ...props };
+  for (const key of [
+    'value',
+    'defaultValue',
+    'pickerValue',
+    'defaultPickerValue',
+    'minDate',
+    'maxDate',
+  ]) {
+    if (key in nextProps) nextProps[key] = normalizeRuntimeDatePickerValue(nextProps[key]);
+  }
+  return <LazyDatePicker {...nextProps} ref={ref} />;
+});
+
+const SafeRangePicker = forwardRef(function SafeRangePicker(props: any, ref: any) {
+  const nextProps = { ...props };
+  for (const key of ['value', 'defaultValue', 'pickerValue', 'defaultPickerValue']) {
+    if (key in nextProps) nextProps[key] = normalizeRuntimeRangePickerValue(nextProps[key]);
+  }
+  for (const key of ['minDate', 'maxDate']) {
+    if (key in nextProps) nextProps[key] = normalizeRuntimeDatePickerValue(nextProps[key]);
+  }
+  return <LazyRangePicker {...nextProps} ref={ref} />;
+});
+
 Object.assign(SafeForm, Form);
 
 const staticRuntimeComponents: RuntimeComponentMap = {
@@ -275,6 +326,8 @@ const staticRuntimeComponents: RuntimeComponentMap = {
   'Form.List': Form.List,
   PageEmbed,
   Select: SafeSelect as ComponentType<any>,
+  DatePicker: SafeDatePicker as ComponentType<any>,
+  'DatePicker.RangePicker': SafeRangePicker as ComponentType<any>,
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {

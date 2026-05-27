@@ -216,7 +216,6 @@ function formItemFor(field, makeId, { search = false } = {}) {
   const props = { label: field.label, name: field.name };
   if (field.required && !search) {
     props.required = true;
-    props.rules = [{ required: true, message: `请输入${field.label}` }];
   }
   if (field.type === 'boolean') props.valuePropName = 'checked';
   const itemId = makeId(`${search ? 'filter' : 'field'}-${field.name}`);

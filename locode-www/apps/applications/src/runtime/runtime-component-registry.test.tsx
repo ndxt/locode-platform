@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { builtinContracts, type PageSchema } from '@shenbi/schema';
-import { collectRuntimeComponentNames, createRuntimeResolver } from './runtime-component-registry';
+import {
+  collectRuntimeComponentNames,
+  createRuntimeResolver,
+  normalizeRuntimeDatePickerValue,
+  normalizeRuntimeRangePickerValue,
+} from './runtime-component-registry';
 
 describe('runtime component registry', () => {
   it('collects components used by the runtime page schema and creates a contract-wide resolver', () => {
@@ -108,5 +113,29 @@ describe('runtime component registry', () => {
       .filter((componentType) => componentType !== 'Model' && !resolver.has(componentType));
 
     expect(missing).toEqual([]);
+  });
+
+  it('normalizes date picker string values for antd runtime components', () => {
+    const value = normalizeRuntimeDatePickerValue('2025-03-10') as {
+      isValid: () => boolean;
+      format: (template: string) => string;
+    };
+
+    expect(value.isValid()).toBe(true);
+    expect(value.format('YYYY-MM-DD')).toBe('2025-03-10');
+    expect(normalizeRuntimeDatePickerValue('')).toBeNull();
+    expect(normalizeRuntimeDatePickerValue(null)).toBeNull();
+    expect(normalizeRuntimeDatePickerValue(undefined)).toBeUndefined();
+  });
+
+  it('normalizes range picker string values for antd runtime components', () => {
+    const value = normalizeRuntimeRangePickerValue(['2025-03-10', '2025-03-12']) as Array<{
+      isValid: () => boolean;
+      format: (template: string) => string;
+    }>;
+
+    expect(value.every((item) => item.isValid())).toBe(true);
+    expect(value.map((item) => item.format('YYYY-MM-DD'))).toEqual(['2025-03-10', '2025-03-12']);
+    expect(normalizeRuntimeRangePickerValue('')).toBeNull();
   });
 });

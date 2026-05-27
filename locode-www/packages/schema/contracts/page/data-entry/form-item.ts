@@ -198,13 +198,14 @@ export const formItemContract: ComponentContract = {
     rules: {
       type: 'array',
       allowExpression: true,
-      description: '校验规则',
+      description: '复杂校验规则；单纯必填优先使用 required: true',
       setter: 'textarea',
       setterGroup: 'validation',
     },
     required: {
       type: 'boolean',
       allowExpression: true,
+      description: '必填标记和基础必填校验；简单必填场景不要同时生成 required rule',
       setterGroup: 'validation',
     },
     initialValue: {

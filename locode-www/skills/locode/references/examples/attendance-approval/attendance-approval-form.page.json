@@ -186,13 +186,7 @@
             "props": {
               "label": "员工姓名",
               "name": "employeeName",
-              "required": true,
-              "rules": [
-                {
-                  "required": true,
-                  "message": "请输入员工姓名"
-                }
-              ]
+              "required": true
             },
             "children": [
               {
@@ -211,13 +205,7 @@
             "props": {
               "label": "审批状态",
               "name": "approvalStatus",
-              "required": true,
-              "rules": [
-                {
-                  "required": true,
-                  "message": "请输入审批状态"
-                }
-              ]
+              "required": true
             },
             "children": [
               {

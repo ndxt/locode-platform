@@ -186,13 +186,7 @@
             "props": {
               "label": "员工姓名",
               "name": "employeeName",
-              "required": true,
-              "rules": [
-                {
-                  "required": true,
-                  "message": "请输入员工姓名"
-                }
-              ]
+              "required": true
             },
             "children": [
               {
@@ -211,13 +205,7 @@
             "props": {
               "label": "请假类型",
               "name": "leaveType",
-              "required": true,
-              "rules": [
-                {
-                  "required": true,
-                  "message": "请输入请假类型"
-                }
-              ]
+              "required": true
             },
             "children": [
               {
@@ -246,13 +234,7 @@
             "props": {
               "label": "开始日期",
               "name": "startDate",
-              "required": true,
-              "rules": [
-                {
-                  "required": true,
-                  "message": "请输入开始日期"
-                }
-              ]
+              "required": true
             },
             "children": [
               {
@@ -273,13 +255,7 @@
             "props": {
               "label": "结束日期",
               "name": "endDate",
-              "required": true,
-              "rules": [
-                {
-                  "required": true,
-                  "message": "请输入结束日期"
-                }
-              ]
+              "required": true
             },
             "children": [
               {
@@ -320,13 +296,7 @@
             "props": {
               "label": "请假原因",
               "name": "reason",
-              "required": true,
-              "rules": [
-                {
-                  "required": true,
-                  "message": "请输入请假原因"
-                }
-              ]
+              "required": true
             },
             "children": [
               {

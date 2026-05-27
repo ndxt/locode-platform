@@ -54,6 +54,7 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 - Standard backend list pages must occupy the available page height by default: root `height: "100%"` + `overflow: "hidden"`, fixed-height search panel, flex-column table panel, flexing table region, and `Table.props.style.height: "100%"` plus `Table.props.scroll.y` for internal body scrolling.
 - Form pages own submit logic and save API calls.
 - Form field wrappers must use the exact registered component name `Form.Item`; never use `FormItem`, `FormItemItem`, or other aliases.
+- For simple required fields, use `Form.Item.props.required: true` and do not generate `rules: [{ required: true, ... }]`. Reserve `rules` for complex validation such as pattern, length, custom validator, or multiple validation triggers.
 - Detail pages own read-only loading logic.
 - Use `callGateway` for API calls; do not use direct fetch-style actions unless explicitly requested.
 - Use `Model` inside `Modal` or `Drawer` to embed a form or detail page.
