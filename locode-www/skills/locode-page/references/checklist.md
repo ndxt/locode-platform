@@ -10,7 +10,7 @@ Use this checklist before finalizing page JSON.
 - Component choices were made from `references/components/index.md`.
 - Detailed component contracts were read only for the components actually used.
 - Standard backend list/form/detail pages were generated from, or manually matched to, `scripts/generate-page-template.mjs`.
-- Page field keys derived from DB metadata are lowerCamelCase; raw physical names such as `USER_NAME` or `user_name` do not appear in `Form.Item.props.name`, `Table` `dataIndex` / `rowKey`, detail expressions, or `callGateway` payload fields.
+- Page field keys from DB metadata use column `propertyName`; raw physical names such as `USER_NAME` or `user_name` do not appear in `Form.Item.props.name`, `Table` `dataIndex` / `rowKey`, detail expressions, or `callGateway` payload fields.
 - State fields have useful defaults.
 - Page input defaults live in `params`; page input types and descriptions live in `paramsSchema`.
 - Methods use action chains and avoid duplicated inline logic.

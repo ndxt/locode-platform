@@ -52,6 +52,7 @@ Optional fields:
 Each column follows `ColumnDef`:
 
 - `name`: physical column name.
+- `propertyName`: lowerCamelCase runtime field key used by PageSchema and Gateway API payloads.
 - `type`: database type such as `VARCHAR(64)`, `DATE`, `TIMESTAMP`, `DECIMAL(18,2)`.
 - `fieldLabelName`: optional user-facing field label.
 - `comment`: optional business description.
@@ -64,7 +65,7 @@ Each column follows `ColumnDef`:
 
 Use one not-null primary key unless the user gives an existing composite-key design. Common audit columns are `CREATE_TIME`, `UPDATE_TIME`, `CREATE_USER`, and `UPDATE_USER` when the business entity needs them.
 
-`name` is not the PageSchema/API payload field key. Page and API generation must derive lowerCamelCase runtime keys from it, for example `USER_NAME` / `user_name` -> `userName` and `USER_CODE_ABC` / `user_code_abc` -> `userCodeAbc`.
+`name` is not the PageSchema/API payload field key. Use `propertyName` for generated page fields and API payload fields. Only older metadata without `propertyName` should use a compatibility fallback.
 
 ## Relation Edge
 

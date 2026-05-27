@@ -40,12 +40,13 @@ Use metadata relations and `query.withChildrenDeep` / `update.withChildrenDeep` 
 
 ## Runtime Field Names
 
-The DB skill owns the contract for translating metadata columns to page/API field keys:
+The DB skill owns the contract for page/API field keys:
 
-- `data.columns[].name` is the physical column name used by metadata and SQL-specific contexts.
-- Page and API artifacts use lowerCamelCase runtime field names derived from the physical name.
-- Convert both uppercase snake case and lowercase snake case the same way: `USER_NAME` / `user_name` -> `userName`, `LOGIN_NAME` / `login_name` -> `loginName`, `USER_CODE_ABC` / `user_code_abc` -> `userCodeAbc`, `ADD_TIME` / `add_time` -> `addTime`.
-- Use runtime names in page `Form.Item.props.name`, table `dataIndex` / `rowKey`, page params/state, API `params`, `request.query`, `request.body`, response objects, metadata `queryParams` suffix keys, and `update.data`.
+- `data.columns[].name` is the physical column name used by metadata table creation and SQL-specific contexts.
+- `data.columns[].propertyName` is the runtime field key. Generate it explicitly for every column when creating metadata.
+- Page and API artifacts use `propertyName` directly. Do not re-compute camelCase from `name` when `propertyName` exists.
+- Example: `{ "name": "USER_CODE_ABC", "propertyName": "userCodeAbc" }`; use `userCodeAbc` in page `Form.Item.props.name`, table `dataIndex` / `rowKey`, page params/state, API `params`, `request.query`, `request.body`, response objects, metadata `queryParams` suffix keys, and `update.data`.
+- Only for legacy metadata that lacks `propertyName`, fall back to the runtime context schema key if available; otherwise derive a lowerCamelCase compatibility key from `name`.
 - Keep physical names in `.db.json` column definitions and raw SQL text only.
 
 ## Page/API Relationship

@@ -63,9 +63,10 @@ For menus, do not repeat the shape per business folder. Maintain one root `èœå
 
 ## Metadata Field Names
 
-- DB metadata columns keep physical names in `.db.json`, usually uppercase snake case or the existing database style.
-- Pages and Gateway APIs use lowerCamelCase runtime field keys derived from those physical names. Example: `USER_NAME` / `user_name` -> `userName`, `USER_CODE_ABC` / `user_code_abc` -> `userCodeAbc`.
-- Use the runtime key for `Form.Item.props.name`, table `dataIndex` / `rowKey`, detail expressions, page params/state, API request params/body fields, response fields, `queryParams` keys with suffixes such as `userName_like`, and `update.data`.
+- DB metadata columns keep physical names in `.db.json` column `name`, usually uppercase snake case or the existing database style.
+- DB metadata column `propertyName` is the runtime field key used by pages and Gateway APIs.
+- Use `propertyName` for `Form.Item.props.name`, table `dataIndex` / `rowKey`, detail expressions, page params/state, API request params/body fields, response fields, `queryParams` keys with suffixes such as `userName_like`, and `update.data`.
+- Do not re-derive a camelCase key from physical `name` when `propertyName` exists.
 
 ## Page Roles
 

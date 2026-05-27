@@ -110,7 +110,7 @@ the Form inside the full-width `search-card`, above `table-card`.
 ## Rules
 
 - Add one `Form.Item` per filter and bind its `props.name`.
-- If a filter comes from DB metadata, derive `props.name` as lowerCamelCase from the physical column name. Example: `login_name` / `LOGIN_NAME` becomes `loginName`; the matching API query param is `request.query.loginName` and metadata `queryParams` should use `loginName_like` or `loginName_eq`.
+- If a filter comes from DB metadata, set `props.name` from column `propertyName`. The matching API query param is `request.query.<propertyName>` and metadata `queryParams` should use `<propertyName>_like` or `<propertyName>_eq`.
 - Search Form must have a stable `id`, usually `search-form`, so reset actions can target it.
 - Search button uses `htmlType: "submit"`; `Form.events.onFinish` receives AntD Form values in `event` and must pass them into `handleSearch`.
 - Filter child controls should not bind `props.value` or `events.onChange` for normal collection; the named `Form.Item` owns collection and `handleSearch(event)` owns filter state updates.

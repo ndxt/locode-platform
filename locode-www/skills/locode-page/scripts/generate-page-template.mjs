@@ -16,8 +16,8 @@ function usage() {
       '  pageId: 8-character lowercase hex page id',
       '  entityName: business object display name',
       '  apis: { query?, detail?, save?, delete? }',
-      '  fields: [{ name|columnName, label, type?, searchable?, table?, form?, detail?, required?, width?, options? }]',
-      '  metadata column names are normalized to lowerCamelCase runtime field keys',
+      '  fields: [{ propertyName?, name|columnName, label, type?, searchable?, table?, form?, detail?, required?, width?, options? }]',
+      '  metadata propertyName is the runtime field key; column names are physical metadata names',
     ].join('\n'),
   );
 }
@@ -95,6 +95,14 @@ function toRuntimeFieldName(value) {
     .join('');
 }
 
+function pickStringField(object, keys) {
+  for (const key of keys) {
+    const value = object[key];
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+  return undefined;
+}
+
 function normalizeKind(spec) {
   const kind = spec.pageKind ?? spec.kind ?? spec.type;
   if (!['list', 'form', 'detail'].includes(kind)) {
@@ -103,20 +111,40 @@ function normalizeKind(spec) {
   return kind;
 }
 
-function normalizeField(field, index, primaryKey) {
-  const rawName =
-    field.name ?? field.key ?? field.dataIndex ?? field.fieldName ?? field.columnName;
+function normalizeField(field, index, primaryKey, rawPrimaryKey) {
+  const physicalName = pickStringField(field, ['columnName', 'name']);
+  const runtimeName = pickStringField(field, [
+    'propertyName',
+    'propName',
+    'fieldName',
+    'fieldCode',
+    'javaFieldName',
+    'javaName',
+    'attrName',
+    'attributeName',
+    'entityField',
+    'entityFieldName',
+    'key',
+    'dataIndex',
+  ]);
+  const rawName = runtimeName ?? physicalName;
   if (typeof rawName !== 'string' || !rawName.trim()) {
     throw new Error(`fields[${index}].name is required`);
   }
-  const name = toRuntimeFieldName(rawName);
-  const label = field.label ?? field.title ?? rawName;
+  const name = runtimeName ?? toRuntimeFieldName(rawName);
+  const label = field.label ?? field.title ?? physicalName ?? rawName;
   const type = field.type ?? field.valueType ?? 'string';
   const isPrimaryKey =
-    name === primaryKey || rawName === field.primaryKeyName || field.primaryKey === true;
+    name === primaryKey ||
+    physicalName === rawPrimaryKey ||
+    rawName === rawPrimaryKey ||
+    physicalName === field.primaryKeyName ||
+    rawName === field.primaryKeyName ||
+    field.primaryKey === true;
   return {
     ...field,
     rawName,
+    physicalName,
     name,
     label,
     type,
@@ -129,18 +157,20 @@ function normalizeSpec(spec) {
   const pageId = spec.pageId ?? spec.id;
   assertLocodeId('pageId', pageId);
   const entityName = spec.entityName ?? spec.entity ?? spec.name ?? '业务对象';
-  const primaryKey = toRuntimeFieldName(spec.primaryKey ?? 'id');
+  const rawPrimaryKey = spec.primaryKey ?? 'id';
+  const primaryKey = toRuntimeFieldName(rawPrimaryKey);
   const fields = asArray(spec.fields).map((field, index) =>
-    normalizeField(field, index, primaryKey),
+    normalizeField(field, index, primaryKey, rawPrimaryKey),
   );
   if (fields.length === 0) throw new Error('fields must contain at least one field');
+  const runtimePrimaryKey = fields.find((field) => field.isPrimaryKey)?.name ?? primaryKey;
   const apis = spec.apis ?? {};
   return {
     ...spec,
     pageKind,
     pageId,
     entityName,
-    primaryKey,
+    primaryKey: runtimePrimaryKey,
     pageName: spec.pageName ?? spec.name,
     fields,
     apis,

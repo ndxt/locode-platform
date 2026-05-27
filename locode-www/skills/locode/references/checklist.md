@@ -18,7 +18,7 @@ Use this checklist before finalizing Locode JSON definition output.
 - Menu output is a single application-level document, not per-business files such as `员工菜单.menu.json` or `考勤申请菜单.menu.json`.
 - Single-table APIs use metadata `query` and `update` nodes unless special logic requires SQL.
 - Metadata `query`/`update` nodes use `config.tableId` equal to the generated 8-character DB table node id.
-- Page/API runtime field keys derived from metadata are lowerCamelCase, while raw physical column names stay in `.db.json` metadata or SQL-only contexts.
+- Page/API runtime field keys use metadata column `propertyName`, while raw physical column names stay in `.db.json` metadata, table creation, or SQL-only contexts.
 - List page owns query, filters, pagination, table data, and row action methods.
 - List search fields are named `Form.Item` nodes, the search button submits the Form, and `Form.events.onFinish` passes `event` values into `handleSearch`.
 - Page component ActionChains are stored only in `events`; nested callbacks use dotted event keys such as `rowSelection.onChange`, not `props.rowSelection.onChange`.

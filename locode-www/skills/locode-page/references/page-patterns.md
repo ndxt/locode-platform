@@ -12,7 +12,7 @@ Required behavior:
 - Method `query` calls the query API and writes `tableData` plus `pagination`.
 - Method `handleSearch(values)` writes filters, resets page number, then calls `query`.
 - Search filters use `Form.Item.props.name` and `Form.events.onFinish` values; do not wire filter Inputs through child `value/onChange` when Form should collect values.
-- Metadata-backed page field keys are lowerCamelCase runtime names. Convert `USER_NAME` / `user_name` to `userName` before using the key in `Form.Item.props.name`, `Table.dataIndex`, detail expressions, params/state, or Gateway payloads.
+- Metadata-backed page field keys are the metadata column `propertyName`. Use `propertyName` directly in `Form.Item.props.name`, `Table.dataIndex`, detail expressions, params/state, or Gateway payloads; do not use the physical column `name`.
 - Method `handleReset` clears filters and calls `query`.
 - Method `handleTableChange` writes pagination/sorter and calls `query`.
 - Add button calls `handleOpenForm`.
