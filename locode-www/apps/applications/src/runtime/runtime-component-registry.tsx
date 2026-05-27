@@ -6,6 +6,7 @@ import message from 'antd/es/message';
 import notification from 'antd/es/notification';
 import type { PageSchema, SchemaNode } from '@shenbi/schema';
 import { Container, createResolver, PageEmbed } from '@shenbi/engine';
+import { AntdSchemaIcon } from './AntdSchemaIcon';
 
 export { AntdApp, ConfigProvider, Form, message, notification };
 
@@ -24,9 +25,12 @@ function lazyDefault(loader: () => Promise<{ default: ComponentType<any> }>): La
 const LazySelect = lazyDefault(() => import('antd/es/select'));
 
 const lazyAntdComponents: RuntimeComponentMap = {
+  Affix: lazyDefault(() => import('antd/es/affix')),
   Alert: lazyDefault(() => import('antd/es/alert')),
   Anchor: lazyDefault(() => import('antd/es/anchor')),
+  AutoComplete: lazyDefault(() => import('antd/es/auto-complete')),
   Avatar: lazyDefault(() => import('antd/es/avatar')),
+  BackTop: lazyDefault(() => import('antd/es/back-top')),
   Badge: lazyDefault(() => import('antd/es/badge')),
   Breadcrumb: lazyDefault(() => import('antd/es/breadcrumb')),
   Button: lazyDefault(() => import('antd/es/button')),
@@ -51,6 +55,7 @@ const lazyAntdComponents: RuntimeComponentMap = {
   InputNumber: lazyDefault(() => import('antd/es/input-number')),
   Layout: lazyDefault(() => import('antd/es/layout')),
   List: lazyDefault(() => import('antd/es/list')),
+  Masonry: lazyDefault(() => import('antd/es/masonry')),
   Mentions: lazyDefault(() => import('antd/es/mentions')),
   Menu: lazyDefault(() => import('antd/es/menu')),
   Modal: lazyDefault(() => import('antd/es/modal')),
@@ -78,6 +83,7 @@ const lazyAntdComponents: RuntimeComponentMap = {
   TimePicker: lazyDefault(() => import('antd/es/time-picker')),
   Timeline: lazyDefault(() => import('antd/es/timeline')),
   Tooltip: lazyDefault(() => import('antd/es/tooltip')),
+  Tour: lazyDefault(() => import('antd/es/tour')),
   Transfer: lazyDefault(() => import('antd/es/transfer')),
   Tree: lazyDefault(() => import('antd/es/tree')),
   TreeSelect: lazyDefault(() => import('antd/es/tree-select')),
@@ -87,9 +93,114 @@ const lazyAntdComponents: RuntimeComponentMap = {
 };
 
 const compoundLazyComponents: RuntimeComponentMap = {
+  'Avatar.Group': lazyDefault(() =>
+    import('antd/es/avatar').then((module) => ({
+      default: module.default.Group as ComponentType<any>,
+    })),
+  ),
+  'Badge.Ribbon': lazyDefault(() =>
+    import('antd/es/badge').then((module) => ({
+      default: module.default.Ribbon as ComponentType<any>,
+    })),
+  ),
+  'Checkbox.Group': lazyDefault(() =>
+    import('antd/es/checkbox').then((module) => ({
+      default: module.default.Group as ComponentType<any>,
+    })),
+  ),
+  'Collapse.Panel': lazyDefault(() =>
+    import('antd/es/collapse').then((module) => ({
+      default: module.default.Panel as ComponentType<any>,
+    })),
+  ),
+  'Descriptions.Item': lazyDefault(() =>
+    import('antd/es/descriptions').then((module) => ({
+      default: module.default.Item as ComponentType<any>,
+    })),
+  ),
+  'FloatButton.BackTop': lazyDefault(() =>
+    import('antd/es/float-button').then((module) => ({
+      default: module.default.BackTop as ComponentType<any>,
+    })),
+  ),
+  'FloatButton.Group': lazyDefault(() =>
+    import('antd/es/float-button').then((module) => ({
+      default: module.default.Group as ComponentType<any>,
+    })),
+  ),
+  'Image.PreviewGroup': lazyDefault(() =>
+    import('antd/es/image').then((module) => ({
+      default: module.default.PreviewGroup as ComponentType<any>,
+    })),
+  ),
   'Input.Password': lazyDefault(() => import('antd/es/input/Password')),
   'Input.Search': lazyDefault(() => import('antd/es/input/Search')),
   'Input.TextArea': lazyDefault(() => import('antd/es/input/TextArea')),
+  'Radio.Group': lazyDefault(() =>
+    import('antd/es/radio').then((module) => ({
+      default: module.default.Group as ComponentType<any>,
+    })),
+  ),
+  'Skeleton.Button': lazyDefault(() =>
+    import('antd/es/skeleton').then((module) => ({
+      default: module.default.Button as ComponentType<any>,
+    })),
+  ),
+  'Skeleton.Image': lazyDefault(() =>
+    import('antd/es/skeleton').then((module) => ({
+      default: module.default.Image as ComponentType<any>,
+    })),
+  ),
+  'Skeleton.Input': lazyDefault(() =>
+    import('antd/es/skeleton').then((module) => ({
+      default: module.default.Input as ComponentType<any>,
+    })),
+  ),
+  'Space.Compact': lazyDefault(() =>
+    import('antd/es/space').then((module) => ({
+      default: module.default.Compact as ComponentType<any>,
+    })),
+  ),
+  'Splitter.Panel': lazyDefault(() =>
+    import('antd/es/splitter').then((module) => ({
+      default: module.default.Panel as ComponentType<any>,
+    })),
+  ),
+  'Statistic.Countdown': lazyDefault(() =>
+    import('antd/es/statistic').then((module) => ({
+      default: module.default.Countdown as ComponentType<any>,
+    })),
+  ),
+  'Tabs.TabPane': lazyDefault(() =>
+    import('antd/es/tabs').then((module) => ({
+      default: module.default.TabPane as ComponentType<any>,
+    })),
+  ),
+  'Tag.CheckableTag': lazyDefault(() =>
+    import('antd/es/tag').then((module) => ({
+      default: module.default.CheckableTag as ComponentType<any>,
+    })),
+  ),
+  'Timeline.Item': lazyDefault(() =>
+    import('antd/es/timeline').then((module) => ({
+      default: module.default.Item as ComponentType<any>,
+    })),
+  ),
+  'Tree.DirectoryTree': lazyDefault(() =>
+    import('antd/es/tree').then((module) => ({
+      default: module.default.DirectoryTree as ComponentType<any>,
+    })),
+  ),
+  'Tree.TreeNode': lazyDefault(() =>
+    import('antd/es/tree').then((module) => ({
+      default: module.default.TreeNode as ComponentType<any>,
+    })),
+  ),
+  'Upload.Dragger': lazyDefault(() =>
+    import('antd/es/upload').then((module) => ({
+      default: module.default.Dragger as ComponentType<any>,
+    })),
+  ),
   'DatePicker.RangePicker': lazyDefault(() =>
     import('antd/es/date-picker').then((module) => ({
       default: module.default.RangePicker as ComponentType<any>,
@@ -158,6 +269,7 @@ const staticRuntimeComponents: RuntimeComponentMap = {
   App: AntdApp,
   ConfigProvider,
   Container,
+  Icon: AntdSchemaIcon,
   Form: SafeForm as ComponentType<any>,
   'Form.Item': Form.Item,
   'Form.List': Form.List,
@@ -224,9 +336,17 @@ function includeRequiredCompounds(componentNames: Set<string>): Set<string> {
   return names;
 }
 
+function createAllRuntimeComponents(): RuntimeComponentMap {
+  return {
+    ...lazyAntdComponents,
+    ...compoundLazyComponents,
+    ...staticRuntimeComponents,
+  };
+}
+
 export function createRuntimeResolver(schema: PageSchema) {
   const componentNames = includeRequiredCompounds(collectRuntimeComponentNames(schema));
-  const components: RuntimeComponentMap = { ...staticRuntimeComponents };
+  const components: RuntimeComponentMap = createAllRuntimeComponents();
 
   for (const name of componentNames) {
     const component =
