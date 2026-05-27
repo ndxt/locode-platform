@@ -217,6 +217,7 @@ public class WriteSqlOperation implements BizOperation {
         Map<String, Object> currentOptData = null;
         if(tableInfo.hasGeneratedKeys()){ //批量插入 并找回主键
             MetaColumn column = tableInfo.fetchGeneratedKey();
+            List<Map<String, Object>> batchErrorObjects = new ArrayList<>(INT_BATCH_NUM);
             try (PreparedStatement stmt = connection.prepareStatement(sqlPair.getLeft(), Statement.RETURN_GENERATED_KEYS)) {
                 List<Map<String, Object>> savedObjects = new ArrayList<>(INT_BATCH_NUM);
                 for (Map<String, Object> object : objects) {
@@ -225,11 +226,17 @@ public class WriteSqlOperation implements BizOperation {
                                     MapDataOperation.mapDataRow(varTrans, object, rowIndex, rowCount, fieldMap.entrySet()));
                     savedObjects.add(object);
                     currentOptData = objectForSave;
+                    batchErrorObjects.add(objectForSave);
                     DatabaseAccess.setQueryStmtParameters(stmt, sqlPair.getRight(), objectForSave);
                     rowIndex++;
                     stmt.addBatch();
                     if (rowIndex % INT_BATCH_NUM == 0) {
-                        stmt.executeBatch();
+                        try {
+                            stmt.executeBatch();
+                        } catch (SQLException e) {
+                            currentOptData = locateFailingObject(e, batchErrorObjects);
+                            throw e;
+                        }
                         ResultSet rs = stmt.getGeneratedKeys();
                         fetchObjectsId(savedObjects, rs, column);
                         savedObjects.clear();
@@ -237,7 +244,12 @@ public class WriteSqlOperation implements BizOperation {
                     }
                 }
                 if(rowIndex % INT_BATCH_NUM > 0) {
-                    stmt.executeBatch();
+                    try {
+                        stmt.executeBatch();
+                    } catch (SQLException e) {
+                        currentOptData = locateFailingObject(e, batchErrorObjects);
+                        throw e;
+                    }
                     ResultSet rs = stmt.getGeneratedKeys();
                     fetchObjectsId(savedObjects, rs, column);
                     savedObjects.clear();
@@ -247,22 +259,34 @@ public class WriteSqlOperation implements BizOperation {
                 throw DatabaseAccess.createAccessExceptionWithData(sqlPair.getLeft(), e, currentOptData);
             }
         } else { //批量插入
+            List<Map<String, Object>> batchErrorObjects = new ArrayList<>(INT_BATCH_NUM);
             try (PreparedStatement stmt = connection.prepareStatement(sqlPair.getLeft())) {
                 for (Map<String, Object> object : objects) {
                     Map<String, Object> objectForSave =
                             prepareObjectForSave(tableInfo,
                                     MapDataOperation.mapDataRow(varTrans, object, rowIndex, rowCount, fieldMap.entrySet()));
                     currentOptData = objectForSave;
+                    batchErrorObjects.add(objectForSave);
                     DatabaseAccess.setQueryStmtParameters(stmt, sqlPair.getRight(), objectForSave);
                     rowIndex++;
                     stmt.addBatch();
                     if (rowIndex % INT_BATCH_NUM == 0) {
-                        stmt.executeBatch();
+                        try {
+                            stmt.executeBatch();
+                        } catch (SQLException e) {
+                            currentOptData = locateFailingObject(e, batchErrorObjects);
+                            throw e;
+                        }
                         stmt.clearBatch();
                     }
                 }
                 if (rowIndex % INT_BATCH_NUM > 0) {
-                    stmt.executeBatch();
+                    try {
+                        stmt.executeBatch();
+                    } catch (SQLException e) {
+                        currentOptData = locateFailingObject(e, batchErrorObjects);
+                        throw e;
+                    }
                     stmt.clearBatch();
                 }
             } catch (SQLException e) {
@@ -432,6 +456,9 @@ public class WriteSqlOperation implements BizOperation {
         Map<String, Object> currentOptData = null;
         MetaColumn column = tableInfo.fetchGeneratedKey();
         boolean needFetchId = tableInfo.hasGeneratedKeys() && column!=null;
+        String lastErrorSql = null;
+        List<Map<String, Object>> updateBatchObjects = new ArrayList<>(INT_BATCH_NUM);
+        List<Map<String, Object>> insertBatchObjects = new ArrayList<>(INT_BATCH_NUM);
         Connection connection = AbstractSourceConnectThreadHolder.fetchConnect(databaseInfo);
         try (PreparedStatement checkStmt = connection.prepareStatement(checkSqlPair.getLeft())) {
             if(needFetchId){
@@ -467,7 +494,13 @@ public class WriteSqlOperation implements BizOperation {
                     update++;
                     updateStmt.addBatch();
                     if (update % INT_BATCH_NUM == 0) {
-                        updateStmt.executeBatch();
+                        try {
+                            updateStmt.executeBatch();
+                        } catch (SQLException e) {
+                            currentOptData = locateFailingObject(e, updateBatchObjects);
+                            lastErrorSql = updateSqlPair.getLeft();
+                            throw e;
+                        }
                         updateStmt.clearBatch();
                     }
                 } else {
@@ -478,7 +511,13 @@ public class WriteSqlOperation implements BizOperation {
                     insert++;
                     insertStmt.addBatch();
                     if (insert % INT_BATCH_NUM == 0) {
-                        insertStmt.executeBatch();
+                        try {
+                            insertStmt.executeBatch();
+                        } catch (SQLException e) {
+                            currentOptData = locateFailingObject(e, insertBatchObjects);
+                            lastErrorSql = insertSqlPair.getLeft();
+                            throw e;
+                        }
                         if(needFetchId){
                             ResultSet idRs = insertStmt.getGeneratedKeys();
                             fetchObjectsId(savedObjects, idRs, column);
@@ -489,11 +528,23 @@ public class WriteSqlOperation implements BizOperation {
                 }
             }
             if (update % INT_BATCH_NUM > 0){
-                updateStmt.executeBatch();
+                try {
+                    updateStmt.executeBatch();
+                } catch (SQLException e) {
+                    currentOptData = locateFailingObject(e, updateBatchObjects);
+                    lastErrorSql = updateSqlPair.getLeft();
+                    throw e;
+                }
                 updateStmt.clearBatch();
             }
             if (insert % INT_BATCH_NUM > 0){
-                insertStmt.executeBatch();
+                try {
+                    insertStmt.executeBatch();
+                } catch (SQLException e) {
+                    currentOptData = locateFailingObject(e, insertBatchObjects);
+                    lastErrorSql = insertSqlPair.getLeft();
+                    throw e;
+                }
                 if(needFetchId){
                     ResultSet idRs = insertStmt.getGeneratedKeys();
                     fetchObjectsId(savedObjects, idRs, column);
@@ -502,6 +553,9 @@ public class WriteSqlOperation implements BizOperation {
                 insertStmt.clearBatch();
             }
         } catch (SQLException e) {
+            if (lastErrorSql != null) {
+                throw DatabaseAccess.createAccessExceptionWithData(lastErrorSql, e, currentOptData);
+            }
             if (exists) {
                 throw DatabaseAccess.createAccessExceptionWithData(updateSqlPair.getLeft(), e, currentOptData);
             } else {
@@ -569,6 +623,7 @@ public class WriteSqlOperation implements BizOperation {
         int rowIndex = 0, update=0;
         Connection connection = AbstractSourceConnectThreadHolder.fetchConnect(databaseInfo);
         Map<String, Object> currentOptData = null;
+        List<Map<String, Object>> batchErrorObjects = new ArrayList<>(INT_BATCH_NUM);
         try (PreparedStatement updateStmt = connection.prepareStatement(updateSqlPair.getLeft())) {
             for (Map<String, Object> object : objects) {
                 currentOptData =
@@ -578,12 +633,22 @@ public class WriteSqlOperation implements BizOperation {
                 update++;
                 updateStmt.addBatch();
                 if (update % INT_BATCH_NUM == 0) {
-                    updateStmt.executeBatch();
+                    try {
+                        updateStmt.executeBatch();
+                    } catch (SQLException e) {
+                        currentOptData = locateFailingObject(e, batchErrorObjects);
+                        throw e;
+                    }
                     updateStmt.clearBatch();
                 }
             }
             if (updateStmt != null && update % INT_BATCH_NUM > 0){
-                updateStmt.executeBatch();
+                try {
+                    updateStmt.executeBatch();
+                } catch (SQLException e) {
+                    currentOptData = locateFailingObject(e, batchErrorObjects);
+                    throw e;
+                }
                 updateStmt.clearBatch();
             }
         }  catch (SQLException e) {
@@ -600,6 +665,24 @@ public class WriteSqlOperation implements BizOperation {
             i++;
         }
         rs.close();
+    }
+    private static Map<String, Object> locateFailingObject(SQLException batchException,
+                                                           List<Map<String, Object>> batchObjects) {
+        if (batchObjects.isEmpty()) {
+            return null;
+        }
+        if (batchException instanceof BatchUpdateException) {
+            int[] updateCounts = ((BatchUpdateException) batchException).getUpdateCounts();
+            if (updateCounts != null && updateCounts.length > 0) {
+                for (int i = 0; i < updateCounts.length && i < batchObjects.size(); i++) {
+                    if (updateCounts[i] == Statement.EXECUTE_FAILED) {
+                        return batchObjects.get(i);
+                    }
+                }
+                return batchObjects.get(Math.min(updateCounts.length, batchObjects.size()) - 1);
+            }
+        }
+        return batchObjects.get(batchObjects.size() - 1);
     }
 
 }

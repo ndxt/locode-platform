@@ -9,7 +9,8 @@ A page document is a JSON object. Common fields:
 - `id`: stable 8-character lowercase hex page id used by `Model.props.fileId`; for new files it must also be the real workspace/backend `fileId`.
 - `name`: user-facing page name.
 - `state`: page-local state fields with `type` and `default`.
-- `params`: values passed from parent pages, usually through `Model.props.params`.
+- `params`: runtime default values passed from parent pages, usually through `Model.props.params`.
+- `paramsSchema`: parameter type descriptions; use this for `params.id` type and description instead of placing type metadata in `params`.
 - `methods`: named action chains for query, submit, open dialog, and row actions.
 - `watchers`: reactive handlers, often used by detail pages to reload on `params.id`.
 - `lifecycle`: page lifecycle actions such as `onMount`.
@@ -49,3 +50,4 @@ Every component node must include a stable page-local `id`, including nodes nest
 - Read method params with `params.<name>`.
 - Read gateway response inside `onSuccess` with `response`.
 - Read gateway errors inside `onError` with `error`.
+- Read dialog payload inside `dialogs` with `dialogPayload`.

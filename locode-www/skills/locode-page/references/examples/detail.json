@@ -2,7 +2,10 @@
   "id": "c3a9e460",
   "name": "详情",
   "params": {
-    "id": { "type": "string", "description": "审批单ID" }
+    "id": ""
+  },
+  "paramsSchema": {
+    "id": { "kind": "string", "description": "审批单ID" }
   },
   "state": {
     "loading": { "type": "boolean", "default": false },

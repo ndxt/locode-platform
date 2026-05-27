@@ -5,7 +5,7 @@ description: Creates, reviews, and validates Locode PageSchema JSON files when C
 
 # Locode Page
 
-Use this skill for concrete Locode page JSON files. Keep page-specific layout rules here; use `locode` for cross-file organization, `locode-flow` for page methods/action chains, and `locode-api` for Gateway API JSON.
+Use this skill for concrete Locode page JSON files. Keep PageSchema structure and behavior rules here; use `locode-page-theme` after structure and behavior are clear when a backend management page needs stronger Ant Design-style visual layout and polish. Use `locode` for cross-file organization, `locode-flow` for page methods/action chains, and `locode-api` for Gateway API JSON.
 
 ## Environment Rule
 
@@ -25,13 +25,15 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 
 1. Read `references/page-schema.md` before writing a page JSON top-level structure.
 2. Read `references/page-patterns.md` before choosing list, form, or detail page behavior.
-3. Read `references/components/index.md` before choosing page components.
-4. After choosing components, read only the matching component contract files listed in `references/components/index.md`; do not load every component contract at once.
-5. Use `locode-flow` before writing non-trivial `methods`, `watchers`, `lifecycle`, or datasource callback ActionChains.
-6. Generate page document ids with the declarative id tool in one batch by passing `count`, then record the resulting key map.
-7. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
-8. Before finalizing, check `references/checklist.md`.
-9. Validate according to the Environment Rule.
+3. Read `references/recipes/index.md`, then read only the recipes matching the requested page behavior.
+4. Read `references/components/index.md` before choosing page components.
+5. After choosing components, read only the matching component contract files listed in `references/components/index.md`; do not load every component contract at once.
+6. Use `locode-flow` before writing non-trivial `methods`, `watchers`, `lifecycle`, or datasource callback ActionChains.
+7. Generate page document ids with the declarative id tool in one batch by passing `count`, then record the resulting key map.
+8. Read the smallest relevant complete file in `references/examples/` only as a final end-to-end comparison anchor.
+9. If the user asks for visual polish, admin layout quality, dashboard composition, or prettier Ant Design-style pages, use `locode-page-theme` for visual recipes without changing the page behavior contract.
+10. Before finalizing, check `references/checklist.md`.
+11. Validate according to the Environment Rule.
 
 ## Hard Rules
 
@@ -55,19 +57,24 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 - Keep generated component ids stable and unique within the page.
 - Component ids are page-local and do not use the 8-character document id rule.
 - Use progressive disclosure for component contracts: read the component index first, then read only the contracts for components actually used in the page.
+- Use progressive disclosure for page examples: prefer small recipes first, then use complete examples only to compare the assembled PageSchema.
 - For AntD function-valued props, never use boolean placeholders. In particular, `Table.props.pagination.showTotal` must be omitted or written as a `JSFunction` object, not `true` / `false`.
 
 ## Reference Index
 
 - `references/page-schema.md`: PageSchema top-level fields and action basics.
 - `references/page-patterns.md`: list/form/detail page patterns and dialog composition.
+- `references/recipes/index.md`: small page recipe index for list shells, query/search/table/dialog/delete/batch/form/detail fragments.
+- `references/recipes/<recipe>.md`: focused PageSchema fragments to assemble into one complete page JSON.
+- `references/recipes/runtime-context.md`: runtime variables available in events, Table renderers, dialogs, methods, Gateway callbacks, and watchers.
+- `references/recipes/context-schema.md`: minimum typing guidance for params, state, method params, and method returns.
 - `references/components/index.md`: lightweight page component index generated from `packages/schema/contracts/page`.
 - `references/components/<category>/<component>.md`: detailed contract for one selected component.
 - `references/checklist.md`: page review checklist.
 - `references/validation-rules.md`: manual and script validation rules.
-- `references/examples/list.json`: list page with Modal/Drawer nested pages.
-- `references/examples/form.json`: form page with load and submit.
-- `references/examples/detail.json`: detail page loaded by id.
+- `references/examples/list.json`: complete list page with Modal/Drawer nested pages; use as a final comparison anchor, not the default first context.
+- `references/examples/form.json`: complete form page with load and submit.
+- `references/examples/detail.json`: complete detail page loaded by id.
 - `tools/generate_locode_id.tool.json`: Web Skill declarative tool for 8-character lowercase hex page document ids.
 
 ## Validation

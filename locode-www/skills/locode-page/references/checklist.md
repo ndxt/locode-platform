@@ -10,6 +10,7 @@ Use this checklist before finalizing page JSON.
 - Component choices were made from `references/components/index.md`.
 - Detailed component contracts were read only for the components actually used.
 - State fields have useful defaults.
+- Page input defaults live in `params`; page input types and descriptions live in `paramsSchema`.
 - Methods use action chains and avoid duplicated inline logic.
 - `callGateway` actions include `gatewayFileId`.
 - List page has `query` and table data state.

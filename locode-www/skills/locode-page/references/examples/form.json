@@ -9,7 +9,10 @@
     "formValues": { "type": "object", "default": {} }
   },
   "params": {
-    "id": { "type": "string", "description": "编辑时传入的记录ID" }
+    "id": ""
+  },
+  "paramsSchema": {
+    "id": { "kind": "string", "description": "编辑时传入的记录ID" }
   },
   "methods": {
     "loadDetail": {

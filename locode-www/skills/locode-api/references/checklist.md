@@ -22,4 +22,5 @@ Use this checklist before finalizing Gateway API JSON.
 - Detail API accepts or derives an `id`.
 - Save API reads `request.body`.
 - Delete API reads `request.body.id` or `request.body.ids`.
+- API response shapes match `references/recipes/response-shapes.md` when the API is consumed by generated pages.
 - Output is JSON only unless the user asked for other artifacts.

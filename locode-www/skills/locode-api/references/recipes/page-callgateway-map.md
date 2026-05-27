@@ -1,0 +1,38 @@
+# Page callGateway Map Recipe
+
+Use this when wiring PageSchema methods to Gateway API documents. Replace sample ids
+with the actual API file ids.
+
+## Page method to API map
+
+| Page method                             | API type     | Sample id  | Request field | Expected result         |
+| --------------------------------------- | ------------ | ---------- | ------------- | ----------------------- |
+| `query`                                 | list query   | `9f1b6a72` | `params`      | `{ objList, pageDesc }` |
+| `loadDetail` / `fetchDetail`            | detail query | `4d8c2e5f` | `params`      | one object              |
+| `handleSubmit`                          | save         | `e7a30b91` | `data`        | saved object or result  |
+| `handleDeleteRow` / `handleBatchDelete` | delete       | `6c5f8d20` | `data`        | delete metadata         |
+
+## Page action shapes
+
+```json
+{
+  "type": "callGateway",
+  "gatewayFileId": "9f1b6a72",
+  "params": "{{ Object.assign({}, state.filterValues, state.pagination) }}"
+}
+```
+
+```json
+{
+  "type": "callGateway",
+  "gatewayFileId": "e7a30b91",
+  "data": "{{ params.values }}"
+}
+```
+
+## Rules
+
+- `gatewayFileId` must be the target API document's real 8-character lowercase hex id.
+- GET-like query/detail APIs normally use action `params`.
+- Save/delete APIs normally use action `data`, which becomes `request.body`.
+- Keep API ids stable because pages store them as static references.

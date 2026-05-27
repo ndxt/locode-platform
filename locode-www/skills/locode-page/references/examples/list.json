@@ -340,8 +340,8 @@
       "id": "attendance-form",
       "component": "Modal",
       "props": {
-        "title": "{{ state.__dialogPayloads?.['attendance-form']?.id ? '编辑考勤' : '新增考勤' }}",
-        "open": "{{ state.__modal_attendance_form || false }}",
+        "title": "{{ dialogPayload?.id ? '编辑考勤' : '新增考勤' }}",
+        "open": false,
         "width": 640
       },
       "children": [
@@ -350,7 +350,7 @@
           "component": "Model",
           "props": {
             "fileId": "5b7d2f10",
-            "params": "{{ state.__dialogPayloads?.['attendance-form'] || {} }}"
+            "params": "{{ dialogPayload || {} }}"
           }
         }
       ]
@@ -360,7 +360,7 @@
       "component": "Drawer",
       "props": {
         "title": "考勤审批详情",
-        "open": "{{ state.__drawer_attendance_detail || false }}",
+        "open": false,
         "width": 640
       },
       "children": [
@@ -369,7 +369,7 @@
           "component": "Model",
           "props": {
             "fileId": "c3a9e460",
-            "params": "{{ state.__dialogPayloads?.['attendance-detail'] || {} }}"
+            "params": "{{ dialogPayload || {} }}"
           }
         }
       ]

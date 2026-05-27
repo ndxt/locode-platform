@@ -1,0 +1,4 @@
+interface:
+  display_name: Locode Page Theme
+  short_description: Ant Design admin page visual recipes for Locode PageSchema
+  default_prompt: Use locode-page-theme to improve a Locode PageSchema admin page layout and visual polish.

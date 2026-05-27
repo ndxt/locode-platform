@@ -25,13 +25,14 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 
 1. Read `references/api-gateway-schema.md` before writing a Gateway API document.
 2. Read `references/api-patterns.md` before choosing query, detail, save, or delete behavior.
-3. For single-table CRUD, make sure `locode-db` metadata exists or is generated first, then use metadata `query`/`update` nodes.
-4. Read `references/nodes/index.md` before choosing Gateway nodes.
-5. After choosing nodes, read only the matching node contract files listed in `references/nodes/index.md`; do not load every Gateway node contract at once.
-6. Generate API document ids with the declarative id tool in one batch by passing `count`, then record the resulting key map.
-7. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
-8. Before finalizing, check `references/checklist.md`.
-9. Validate according to the Environment Rule.
+3. Read `references/recipes/index.md` when the API is being generated for a page or CRUD page set.
+4. For single-table CRUD, make sure `locode-db` metadata exists or is generated first, then use metadata `query`/`update` nodes.
+5. Read `references/nodes/index.md` before choosing Gateway nodes.
+6. After choosing nodes, read only the matching node contract files listed in `references/nodes/index.md`; do not load every Gateway node contract at once.
+7. Generate API document ids with the declarative id tool in one batch by passing `count`, then record the resulting key map.
+8. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
+9. Before finalizing, check `references/checklist.md`.
+10. Validate according to the Environment Rule.
 
 ## Hard Rules
 
@@ -64,6 +65,10 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 
 - `references/api-gateway-schema.md`: Gateway top-level fields, node basics, and edge basics.
 - `references/api-patterns.md`: query/detail/save/delete API patterns.
+- `references/recipes/index.md`: lightweight page-to-API wiring and CRUD set recipe index.
+- `references/recipes/page-callgateway-map.md`: maps page methods to query/detail/save/delete API ids.
+- `references/recipes/crud-api-set.md`: consistent CRUD API set for list/form/detail pages.
+- `references/recipes/response-shapes.md`: expected API response shapes consumed by generated pages.
 - `references/nodes/index.md`: lightweight Gateway node index generated from `packages/schema/contracts/gateway`.
 - `references/nodes/<category>/<kind>.md`: detailed contract for one selected Gateway node kind.
 - `references/checklist.md`: API review checklist.
