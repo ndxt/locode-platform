@@ -18,7 +18,9 @@
 }
 
 .shenbi-runtime-table-fill.ant-table-wrapper > .ant-spin-nested-loading,
+.shenbi-runtime-table-fill.ant-table-wrapper > .ant-spin,
 .shenbi-runtime-table-fill.ant-table-wrapper > .ant-spin-container,
+.shenbi-runtime-table-fill.ant-table-wrapper > .ant-spin > .ant-spin-container,
 .shenbi-runtime-table-fill.ant-table-wrapper > .ant-spin-nested-loading > .ant-spin-container {
   display: flex;
   flex: 1 1 0%;
