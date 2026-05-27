@@ -650,7 +650,7 @@ function generateListPage(spec) {
           {
             id: makeId('table-title-wrap'),
             component: 'Space',
-            props: { direction: 'vertical', size: 0 },
+            props: { orientation: 'vertical', size: 0 },
             children: [
               {
                 id: makeId('table-title'),

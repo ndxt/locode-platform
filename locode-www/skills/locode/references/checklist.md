@@ -33,6 +33,7 @@ Use this checklist before finalizing Locode JSON definition output.
 - Dashboard/detail pages that show latest activity, operation logs, update records, progress records, or approval opinions use `Timeline` / `Timeline.Item`.
 - Visible backend/admin pages apply `locode-page-theme` layout quality: themed page shell, Card/panel grouping, consistent spacing, dense tables/forms, and clear visual hierarchy.
 - Card panels use `props.variant` instead of deprecated `props.bordered`.
+- Space groups use `props.orientation` instead of deprecated `props.direction`.
 - `style` and `props.style` are JSON objects, not stringified object literals.
 - Every `callGateway.gatewayFileId` references an existing generated API id.
 - API documents use `type: "api-gateway"` and include `start` and `end` nodes.

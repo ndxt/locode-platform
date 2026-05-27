@@ -169,6 +169,12 @@ function normalizeAntdCompatProps(componentType: string, props: Record<string, a
   if (componentType === 'Descriptions') {
     delete props.dataSource;
   }
+  if ((componentType === 'Space' || componentType === 'Space.Compact') && 'direction' in props) {
+    if (props.orientation === undefined) {
+      props.orientation = props.direction;
+    }
+    delete props.direction;
+  }
 }
 
 function withPositionRelativeStyle(value: unknown): Record<string, any> {

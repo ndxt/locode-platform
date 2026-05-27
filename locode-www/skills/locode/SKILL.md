@@ -52,6 +52,7 @@ For ordinary generation:
 - Pages call APIs through `callGateway`; nested page modules are embedded with `Model.props.fileId`.
 - Page `watchers` must be arrays, never a single watcher object shortcut.
 - Card panels use AntD `props.variant` and must not generate deprecated `props.bordered`.
+- Space groups use AntD `props.orientation` and must not generate deprecated `props.direction`.
 - Visible backend/admin pages must not be bare control layouts. They need a themed page shell, panel/card grouping, consistent 8px-based spacing, dense table/form settings, and a clear visual hierarchy from `locode-page-theme`.
 
 ## Validation

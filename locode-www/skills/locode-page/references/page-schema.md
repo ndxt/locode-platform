@@ -18,8 +18,10 @@ A page document is a JSON object. Common fields:
 - `dialogs`: Modal/Drawer definitions for nested page composition.
 
 Component nodes use `component` for the registered component name. Do not use `_component`.
-Every component node must include a stable page-local `id`, including nodes nested under
-`Table.columns[].render`, `Table.columns[].editRender`, `dialogs`, `slots`, and prop-node content.
+Every component node must include a stable page-local `id`, and every component `id` must be
+unique within the whole page document. This includes nodes nested under `Table.columns[].render`,
+`Table.columns[].editRender`, `dialogs`, `slots`, and prop-node content. Duplicate or missing ids
+can cause editor selection ambiguity and React list key warnings.
 
 ## Action Basics
 
@@ -42,6 +44,7 @@ Every component node must include a stable page-local `id`, including nodes nest
 - Use `Modal` or `Drawer` in `dialogs` for nested workflows.
 - Use `Model` only to embed another page by `props.fileId`.
 - For `Card`, use `props.variant: "outlined"` or `"borderless"` instead of deprecated `props.bordered`.
+- For `Space` and `Space.Compact`, use `props.orientation` instead of deprecated `props.direction`.
 
 ## Expressions
 

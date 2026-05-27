@@ -24,6 +24,15 @@ export const spaceContract: ComponentContract = {
       enum: ['vertical', 'horizontal'],
       default: 'horizontal',
       allowExpression: true,
+      deprecated: true,
+      deprecatedMessage: 'Use orientation instead.',
+      description: '间距方向（已废弃，请用 orientation）',
+    },
+    orientation: {
+      type: 'enum',
+      enum: ['vertical', 'horizontal'],
+      default: 'horizontal',
+      allowExpression: true,
       description: '间距方向',
     },
     size: {
@@ -71,6 +80,15 @@ export const spaceCompactContract: ComponentContract = {
       description: '宽度 100% 显示',
     },
     direction: {
+      type: 'enum',
+      enum: ['vertical', 'horizontal'],
+      default: 'horizontal',
+      allowExpression: true,
+      deprecated: true,
+      deprecatedMessage: 'Use orientation instead.',
+      description: '布局方向（已废弃，请用 orientation）',
+    },
+    orientation: {
       type: 'enum',
       enum: ['vertical', 'horizontal'],
       default: 'horizontal',

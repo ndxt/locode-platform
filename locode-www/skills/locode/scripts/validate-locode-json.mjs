@@ -157,6 +157,13 @@ function validateAntdCompatibility(filePath, doc) {
       );
     }
   }
+  for (const space of [...findComponents(doc, 'Space'), ...findComponents(doc, 'Space.Compact')]) {
+    if (space.props?.direction !== undefined) {
+      errors.push(
+        `${filePath}: ${space.component}.props.direction is deprecated in Ant Design; use props.orientation instead`,
+      );
+    }
+  }
 }
 
 function validateWatchers(filePath, doc) {

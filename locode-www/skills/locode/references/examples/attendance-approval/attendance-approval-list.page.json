@@ -376,8 +376,8 @@
                 "id": "table-title-wrap",
                 "component": "Space",
                 "props": {
-                  "direction": "vertical",
-                  "size": 0
+                  "size": 0,
+                  "orientation": "vertical"
                 },
                 "children": [
                   {

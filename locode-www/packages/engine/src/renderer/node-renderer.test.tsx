@@ -112,6 +112,31 @@ describe('NodeRenderer', () => {
     expect(screen.getByTestId('card').getAttribute('data-bordered')).toBe('missing');
   });
 
+  it('Space direction 兼容转换为 orientation，避免透传废弃属性', () => {
+    const SpaceComp = ({ orientation, direction }: any) =>
+      createElement(
+        'div',
+        {
+          'data-testid': 'space',
+          'data-orientation': orientation,
+          'data-direction': direction === undefined ? 'missing' : String(direction),
+        },
+        'space',
+      );
+    const node: CompiledNode = {
+      Component: SpaceComp,
+      componentType: 'Space',
+      staticProps: { direction: 'vertical' },
+      dynamicProps: {},
+      allDeps: [],
+    };
+
+    renderWithContext(node);
+
+    expect(screen.getByTestId('space').getAttribute('data-orientation')).toBe('vertical');
+    expect(screen.getByTestId('space').getAttribute('data-direction')).toBe('missing');
+  });
+
   it('设计态 Form.Item 不改写 label 展示 name 标识', () => {
     const FormItemComp = ({ label, children, ...rest }: any) =>
       createElement('div', { ...rest, 'data-testid': 'form-item' }, label, children);
