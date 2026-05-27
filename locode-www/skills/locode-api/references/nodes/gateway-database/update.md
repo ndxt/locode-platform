@@ -12,7 +12,7 @@ Source: `packages/schema/contracts/gateway`
 
 - `tableId`: string; required; setter=commandEnum, command=locode.database.listMetadataTableOptions - 元数据表ID
 - `updateType`: enum; default=update; enum=new | update | delete | merge | softDelete | updateWithVersion; setter=enum - 修改类别
-- `data`: object; required; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 待更新的数据集
+- `data`: object; required; default={"**type**":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 待更新的数据集。元数据更新数据使用 lowerCamelCase 运行时字段名，例如 `userName`、`loginName`、`userCodeAbc`，不要把物理列名 `USER_NAME` / `user_name` 放进请求体。
 - `withChildrenDeep`: number; default=0 - 级联查询深度
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
@@ -28,4 +28,3 @@ Source: `packages/schema/contracts/gateway`
 ### Outputs
 
 - `result`: 更新结果; object
-

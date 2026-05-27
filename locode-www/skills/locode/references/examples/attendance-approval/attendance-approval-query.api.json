@@ -25,8 +25,8 @@
         "tableId": "7a3e9b24",
         "queryType": "list",
         "queryParams": {
-          "EMPLOYEE_NAME_like": "{{ request.query.employeeName }}",
-          "APPROVAL_STATUS_eq": "{{ request.query.approvalStatus }}"
+          "employeeName_like": "{{ request.query.employeeName }}",
+          "approvalStatus_eq": "{{ request.query.approvalStatus }}"
         },
         "isAppendRequestParams": false,
         "pageNo": "{{ request.query.pageNo || request.query.current || 1 }}",

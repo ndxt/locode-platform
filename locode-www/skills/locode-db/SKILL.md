@@ -43,6 +43,7 @@ After this skill loads, use the declarative tool `skill_locode-db_generate_locod
 - Each table must declare `data.columns`; each column must include `name` and `type`.
 - Every business table should have at least one primary key column with `isPrimaryKey: true` and `notNull: true`.
 - Use `fieldLabelName` and `comment` for business-readable meaning; keep physical names stable and code-friendly.
+- DB metadata owns the physical-to-runtime field naming contract: `data.columns[].name` stores the physical column name, while downstream page/API artifacts translate that name to lowerCamelCase runtime field keys. Examples: `USER_NAME` / `user_name` -> `userName`; `USER_CODE_ABC` / `user_code_abc` -> `userCodeAbc`. Do not copy physical snake/uppercase names into `Form.Item.props.name`, API params, query keys, response fields, or API payload fields.
 - Use relation edges only when a real table relationship is required; every edge endpoint must reference an existing table node.
 - For ordinary single-table list/detail/create/update/delete APIs, pair this metadata with `locode-api` `query` and `update` nodes instead of hand-writing SQL.
 - For create/update without special requirements, prefer one save API with `update.updateType: "merge"`.

@@ -108,6 +108,7 @@ Use this for a reusable add/edit form page embedded by `Model`.
 - Replace `record-form-ref` with the actual Form component id/ref used in the page.
 - Use exact component name `Form.Item`.
 - Every editable field `Form.Item` must set `props.name` matching the API payload and `Form.props.initialValues` keys; only action/layout/help-text `Form.Item` nodes may omit `name`.
+- If fields are derived from DB metadata, use lowerCamelCase runtime names for `Form.Item.props.name`, `initialValues`, submitted `values`, and save API payload keys. Example: `user_name` / `USER_NAME` becomes `userName`.
 - Bind `Form.props.initialValues` to `{{ state.formValues }}`.
 - Use `lifecycle.onMount` or a watcher to call `loadDetail`.
 - When the form page is embedded in a `Modal` or `Drawer` through `Model`, do not generate visible save/cancel buttons inside the form body unless the user explicitly asks for in-form actions.

@@ -46,6 +46,7 @@ For ordinary generation:
 - Group files by business capability, not by technical layer. Do not create root technical-layer folders such as `api/`, `pages/`, `flow/`, `menu/`, or `db/` for generated deliverables unless the user explicitly requests that layout.
 - In multi-capability systems, create one folder per custom business capability and keep that capability's page/API/DB/flow files together; avoid one broad folder that mixes unrelated business concepts.
 - Keep page-to-API, page-to-page, API-to-DB, menu-to-page, and flow-to-page references consistent across the generated business set. The application menu file may live at the workspace root.
+- When deriving pages or APIs from DB metadata columns, convert physical column names to lowerCamelCase runtime field keys. Example: `USER_NAME` / `user_name` -> `userName`, `USER_CODE_ABC` / `user_code_abc` -> `userCodeAbc`. Keep physical names only in `.db.json` metadata and SQL-specific contexts.
 - Static cross-file references must use the target file's actual id, not a file name, path, temporary alias, or post-create substitute.
 - Standard backend list, form, and detail pages must follow the page template generator shape unless the user requests a custom page layout.
 - Standard backend list pages must occupy the available page height by default: full-height root shell, fixed search panel, flex-column table panel, flexing table region, and `Table.props.scroll.y` for internal table-body scrolling.

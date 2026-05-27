@@ -61,6 +61,12 @@ For menus, do not repeat the shape per business folder. Maintain one root `èœå
 - Menu to page: menu `component` points to the visible page id when no file path convention is supplied.
 - Flow to approval page: workflow interaction node `commonly.properties.optCode` points to the approval handling page id or workspace file option value.
 
+## Metadata Field Names
+
+- DB metadata columns keep physical names in `.db.json`, usually uppercase snake case or the existing database style.
+- Pages and Gateway APIs use lowerCamelCase runtime field keys derived from those physical names. Example: `USER_NAME` / `user_name` -> `userName`, `USER_CODE_ABC` / `user_code_abc` -> `userCodeAbc`.
+- Use the runtime key for `Form.Item.props.name`, table `dataIndex` / `rowKey`, detail expressions, page params/state, API request params/body fields, response fields, `queryParams` keys with suffixes such as `userName_like`, and `update.data`.
+
 ## Page Roles
 
 - List page owns query state, filters, table data, pagination, row actions, and dialog open/close.

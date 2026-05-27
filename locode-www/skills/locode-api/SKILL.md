@@ -49,6 +49,7 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 - Delete APIs should read `request.body.id` or `request.body.ids` and return delete result metadata.
 - For single-table list/detail/create/update/delete APIs, prefer metadata nodes: `query` for list/detail and `update` for create/update/delete.
 - Do not invent `query.config.tableId` or `update.config.tableId`; it must be the 8-character lowercase hex id of an existing or generated metadata table node from `locode-db`.
+- For APIs generated from DB metadata, apply the `locode-db` physical-to-runtime field naming contract. Expose request params, request body fields, response object fields, `query.config.queryParams` keys, and `update.config.data` keys as lowerCamelCase runtime field names. Keep physical column names only in `.db.json` metadata and raw SQL text. Example: metadata column `USER_NAME` / `user_name` is referenced as `userName`; a like filter key is `userName_like`, not `USER_NAME_like`.
 - For create and update without special requirements, prefer `update` with `updateType: "merge"` so one save API can handle both operations.
 - For cross-table queries or non-trivial joins, prefer the `sql-query` node.
 - The most common business API nodes should be `query`, `update`, and `sql-query`; use other nodes only when the workflow needs their contract.

@@ -15,6 +15,7 @@ Use this when generating or reviewing the API files used by one list/form/detail
 
 - All four API document ids must be 8-character lowercase hex ids.
 - `query.config.tableId` and `update.config.tableId` must reference the same metadata table id for ordinary single-table CRUD.
+- Metadata physical column names are converted to lowerCamelCase runtime API field keys. Pages, API `params`, `request.query`, `request.body`, response objects, `queryParams` suffix keys, and `update.data` must use the same camelCase names.
 - List APIs should return `{ objList, pageDesc }` so list pages can write `state.tableData` and `state.pagination`.
 - Detail APIs should accept `request.query.id`.
 - Save APIs should read `request.body`.

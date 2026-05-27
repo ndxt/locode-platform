@@ -55,6 +55,7 @@ Source: `packages/schema/contracts/page`
 - If the field only needs a required marker/basic required validation, generate `props.required: true` and do not generate `props.rules`.
 - Use `props.rules` only for complex validation such as pattern, length, custom validator, or multiple validation triggers.
 - A `Form.Item` that wraps a value control such as `Input`, `InputNumber`, `Select`, `DatePicker`, `Checkbox`, `Radio`, `Switch`, `Upload`, `Cascader`, or `TreeSelect` must set `props.name`; this is how AntD Form collects, validates, resets, and submits the value.
+- When the field comes from DB metadata, `props.name` is the lowerCamelCase runtime field key derived from the physical column name. Example: `USER_NAME` / `user_name` -> `userName`, `USER_CODE_ABC` / `user_code_abc` -> `userCodeAbc`.
 - Omit `props.name` only for action areas, pure layout/help text, or outer wrapper items that do not directly collect a field.
 - For boolean controls such as `Switch` and `Checkbox`, set `props.valuePropName: "checked"` together with `props.name`.
 - Do not bind child control `props.value` and `events.onChange` when the value is meant to be collected by Form; let `Form.events.onFinish` or the `validate` action receive the named field values.

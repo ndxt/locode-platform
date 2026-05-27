@@ -23,7 +23,7 @@
         "queryType": "get",
         "withChildrenDeep": 1,
         "queryParams": {
-          "ID_eq": "{{ request.query.id }}"
+          "id_eq": "{{ request.query.id }}"
         },
         "name": "查询考勤审批详情"
       }

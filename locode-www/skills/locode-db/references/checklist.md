@@ -11,6 +11,7 @@ Use this checklist before finalizing DB metadata JSON.
 - Every table has a not-null primary key column.
 - Every column has `name` and `type`.
 - Column labels and comments explain business meaning.
+- Physical column names are documented as the DB-only source; any generated page/API fields derived from them must use lowerCamelCase runtime keys.
 - `data.groupId` values match existing `groups`.
 - Relation edges reference existing table node ids and use a valid relation type.
 - Single-table APIs can use the generated metadata through `query` and `update` nodes.

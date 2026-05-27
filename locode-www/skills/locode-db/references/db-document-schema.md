@@ -64,6 +64,8 @@ Each column follows `ColumnDef`:
 
 Use one not-null primary key unless the user gives an existing composite-key design. Common audit columns are `CREATE_TIME`, `UPDATE_TIME`, `CREATE_USER`, and `UPDATE_USER` when the business entity needs them.
 
+`name` is not the PageSchema/API payload field key. Page and API generation must derive lowerCamelCase runtime keys from it, for example `USER_NAME` / `user_name` -> `userName` and `USER_CODE_ABC` / `user_code_abc` -> `userCodeAbc`.
+
 ## Relation Edge
 
 Use relation edges only for real table relationships:

@@ -16,7 +16,8 @@ function usage() {
       '  pageId: 8-character lowercase hex page id',
       '  entityName: business object display name',
       '  apis: { query?, detail?, save?, delete? }',
-      '  fields: [{ name, label, type?, searchable?, table?, form?, detail?, required?, width?, options? }]',
+      '  fields: [{ name|columnName, label, type?, searchable?, table?, form?, detail?, required?, width?, options? }]',
+      '  metadata column names are normalized to lowerCamelCase runtime field keys',
     ].join('\n'),
   );
 }
@@ -77,6 +78,23 @@ function uniqueIdFactory(prefix) {
   };
 }
 
+function toRuntimeFieldName(value) {
+  const text = String(value ?? '').trim();
+  if (!text) return text;
+  const parts = text
+    .replace(/^[`"']+|[`"']+$/g, '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean);
+  if (parts.length === 0) return text;
+  return parts
+    .map((part, index) => {
+      const lower = part.toLowerCase();
+      return index === 0 ? lower : `${lower.charAt(0).toUpperCase()}${lower.slice(1)}`;
+    })
+    .join('');
+}
+
 function normalizeKind(spec) {
   const kind = spec.pageKind ?? spec.kind ?? spec.type;
   if (!['list', 'form', 'detail'].includes(kind)) {
@@ -86,15 +104,19 @@ function normalizeKind(spec) {
 }
 
 function normalizeField(field, index, primaryKey) {
-  const name = field.name ?? field.key ?? field.dataIndex;
-  if (typeof name !== 'string' || !name.trim()) {
+  const rawName =
+    field.name ?? field.key ?? field.dataIndex ?? field.fieldName ?? field.columnName;
+  if (typeof rawName !== 'string' || !rawName.trim()) {
     throw new Error(`fields[${index}].name is required`);
   }
-  const label = field.label ?? field.title ?? name;
+  const name = toRuntimeFieldName(rawName);
+  const label = field.label ?? field.title ?? rawName;
   const type = field.type ?? field.valueType ?? 'string';
-  const isPrimaryKey = name === primaryKey || field.primaryKey === true;
+  const isPrimaryKey =
+    name === primaryKey || rawName === field.primaryKeyName || field.primaryKey === true;
   return {
     ...field,
+    rawName,
     name,
     label,
     type,
@@ -107,7 +129,7 @@ function normalizeSpec(spec) {
   const pageId = spec.pageId ?? spec.id;
   assertLocodeId('pageId', pageId);
   const entityName = spec.entityName ?? spec.entity ?? spec.name ?? '业务对象';
-  const primaryKey = spec.primaryKey ?? 'id';
+  const primaryKey = toRuntimeFieldName(spec.primaryKey ?? 'id');
   const fields = asArray(spec.fields).map((field, index) =>
     normalizeField(field, index, primaryKey),
   );
@@ -1147,4 +1169,4 @@ function main() {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
