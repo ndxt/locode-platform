@@ -87,6 +87,7 @@ export function FormulaDialog({
   service,
   readonly,
   readOnly,
+  referenceKinds,
   onCancel,
   onConfirm,
 }: FormulaDialogProps) {
@@ -100,6 +101,14 @@ export function FormulaDialog({
   const editorRef = useRef<ExpressionMonacoEditorHandle>(null);
   const activeService = service ?? getFormulaDialogService();
   const resolvedReadOnly = readOnly ?? readonly ?? false;
+
+  const visibleReferenceCards = useMemo(
+    () =>
+      referenceKinds
+        ? REFERENCE_CARDS.filter((card) => referenceKinds.includes(card.kind))
+        : REFERENCE_CARDS,
+    [referenceKinds],
+  );
 
   useEffect(() => {
     if (!open) {
@@ -299,7 +308,7 @@ export function FormulaDialog({
                   快速引用对象
                 </h3>
                 <div className="formula-dialog-expression__reference-grid">
-                  {REFERENCE_CARDS.map((card) => {
+                  {visibleReferenceCards.map((card) => {
                     const ReferenceIcon = card.icon;
                     return (
                       <button

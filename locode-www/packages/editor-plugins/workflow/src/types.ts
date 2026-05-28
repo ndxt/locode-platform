@@ -696,6 +696,17 @@ export interface SuggestFieldProps {
   onChange: (value: string) => void;
 }
 
+export interface UnitSuggestFieldProps {
+  label: string;
+  value: unknown;
+  disabled?: boolean | undefined;
+  placeholder?: string | undefined;
+  options: Array<{ value: string; label: string }>;
+  error?: string | undefined;
+  required?: boolean | undefined;
+  onChange: (value: string) => void;
+}
+
 export interface SwitchFieldProps {
   label: string;
   value: boolean | undefined;

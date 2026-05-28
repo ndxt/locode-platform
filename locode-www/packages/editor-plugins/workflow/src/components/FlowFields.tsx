@@ -1,15 +1,18 @@
 import React from 'react';
-import { Button, Dropdown, Input, Switch } from 'antd';
+import { Button, Dropdown, Input, Switch, Tooltip } from 'antd';
 import type { MenuProps } from 'antd';
 import { ExpressionDialog } from '@shenbi/expression-dialog';
 import type { ExpressionVariable } from '@shenbi/expression-dialog';
-import { ChevronDown } from 'lucide-react';
+import { FormulaDialog } from '@shenbi/formula-dialog';
+import type { FormulaExpressionValue } from '@shenbi/formula-dialog';
+import { ChevronDown, FunctionSquare } from 'lucide-react';
 import { flowExpressionFunctions } from './flow-expression-functions';
 import type {
   BaseFieldProps,
   SelectFieldProps,
   SuggestFieldProps,
   SwitchFieldProps,
+  UnitSuggestFieldProps,
 } from '../types';
 
 const FLOW_CUSTOM_FUNCTION_GROUPS = [{ title: '流程接口调用', items: flowExpressionFunctions }];
@@ -323,5 +326,72 @@ export function SuggestField({
       </div>
       {error ? <span className="flow-config__field-error">{error}</span> : null}
     </label>
+  );
+}
+
+export function UnitSuggestField({
+  label,
+  value,
+  disabled,
+  placeholder,
+  options,
+  error,
+  required,
+  onChange,
+}: UnitSuggestFieldProps) {
+  const [dialogOpen, setDialogOpen] = React.useState(false);
+  const stringValue = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+
+  const handleFormulaConfirm = React.useCallback(
+    (formulaValue: FormulaExpressionValue) => {
+      onChange(formulaValue.expression);
+      setDialogOpen(false);
+    },
+    [onChange],
+  );
+
+  const handleFormulaCancel = React.useCallback(() => {
+    setDialogOpen(false);
+  }, []);
+
+  const currentFormulaValue = React.useMemo<FormulaExpressionValue>(
+    () => ({
+      id: '',
+      name: label,
+      expression: stringValue,
+      description: '',
+    }),
+    [label, stringValue],
+  );
+
+  return (
+    <>
+      <div className="flow-config__unit-suggest">
+        <SuggestField
+          label={label}
+          value={value}
+          disabled={disabled}
+          placeholder={placeholder}
+          options={options}
+          error={error}
+          required={required}
+          onChange={onChange}
+        />
+        <Tooltip title="打开公式编辑器" placement="top">
+          <FunctionSquare
+            size={14}
+            className={`flow-config__unit-suggest-formula-btn${disabled ? ' flow-config__unit-suggest-formula-btn--disabled' : ''}`}
+            onClick={disabled ? undefined : () => setDialogOpen(true)}
+          />
+        </Tooltip>
+      </div>
+      <FormulaDialog
+        open={dialogOpen}
+        value={currentFormulaValue}
+        referenceKinds={['organization']}
+        onCancel={handleFormulaCancel}
+        onConfirm={handleFormulaConfirm}
+      />
+    </>
   );
 }

@@ -27,6 +27,7 @@ import {
   FlowExpressionVariablesProvider,
   SelectField,
   SuggestField,
+  UnitSuggestField,
 } from '../components/FlowFields';
 import { FlowBusinessField } from '../components/FlowBusinessField';
 import { FlowRoleField } from '../components/FlowRoleField';
@@ -378,7 +379,7 @@ export function FlowNodeConfigPanel({
                 onChange={(value) => patchNode({ optParam: value })}
               />
             ) : null}
-            <SuggestField
+            <UnitSuggestField
               label="所属机构"
               value={properties.unitExp}
               options={unitExpOptions}
@@ -597,7 +598,7 @@ export function FlowNodeConfigPanel({
                   onChange={(value) => patchNode({ multiInstType: value })}
                 />
                 {multiInstType === 'D' || multiInstType === 'U' ? (
-                  <SuggestField
+                  <UnitSuggestField
                     label="所属机构"
                     value={properties.unitExp}
                     options={unitExpOptions}

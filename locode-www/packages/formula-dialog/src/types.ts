@@ -74,6 +74,7 @@ export interface FormulaDialogProps {
   service?: FormulaDialogService | undefined;
   readonly?: boolean | undefined;
   readOnly?: boolean | undefined;
+  referenceKinds?: FormulaReferenceKind[] | undefined;
   onCancel: () => void;
   onConfirm: (value: FormulaExpressionValue) => void | Promise<void>;
 }

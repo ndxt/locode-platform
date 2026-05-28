@@ -584,6 +584,7 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
+  flex: auto;
 }
 
 .flow-config__field--switch {
@@ -688,6 +689,33 @@
   color: var(--color-danger, #ef4444);
   font-size: 11px;
   line-height: 1.3;
+}
+
+.flow-config__unit-suggest {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.flow-config__unit-suggest-formula-btn {
+  height: 24px;
+  width: 24px;
+  padding: 4px;
+  border-radius: 4px;
+  background: var(--color-bg-canvas);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.flow-config__unit-suggest-formula-btn:hover {
+  color: var(--color-primary);
+  background: var(--color-hover-bg);
+}
+
+.flow-config__unit-suggest-formula-btn--disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
 }
 
 .flow-config__suggest {
