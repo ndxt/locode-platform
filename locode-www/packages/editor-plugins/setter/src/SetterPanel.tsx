@@ -8554,14 +8554,17 @@ function PropertyField({
     (isEnumPrimitiveValue(value) && !(isCommandSelect && value === '')
       ? encodeEnumDomValue(value)
       : '');
-  const selectPlaceholder =
-    isCommandSelect && selectOptions.length === 0
+  const selectPlaceholder = isCommandSelect
+    ? selectOptions.length === 0
       ? commandLoading
         ? t('props.commandEnumLoading')
         : commandError
           ? t('props.commandEnumLoadFailed')
           : t('empty.commandEnumOptions')
-      : undefined;
+      : selectedOptionValue === ''
+        ? t('props.commandEnumPlaceholder')
+        : undefined
+    : undefined;
   const commandSelectionMissing =
     isCommandSelect &&
     !commandLoading &&

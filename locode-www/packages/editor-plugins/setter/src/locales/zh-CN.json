@@ -555,6 +555,7 @@
     "jsonTitle": "Props JSON",
     "batchEditHint": "用于批量编辑 props。失焦后按对象 patch 回写。",
     "expression": "表达式",
+    "commandEnumPlaceholder": "请选择",
     "commandEnumLoading": "加载选项中...",
     "commandEnumLoadFailed": "加载失败"
   },

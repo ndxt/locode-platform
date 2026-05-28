@@ -555,6 +555,7 @@
     "jsonTitle": "Props JSON",
     "batchEditHint": "Batch edit props. Changes are patched on blur.",
     "expression": "Expression",
+    "commandEnumPlaceholder": "Please select",
     "commandEnumLoading": "Loading options...",
     "commandEnumLoadFailed": "Load failed"
   },

@@ -1357,9 +1357,12 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     const select = screen.getByRole('combobox', { name: 'tableId' }) as HTMLSelectElement;
     await waitFor(() => {
+      expect(screen.getByRole('option', { name: '请选择' })).toBeInTheDocument();
       expect(select.querySelector('optgroup[label="主库"]')).not.toBeNull();
       expect(select.querySelector('optgroup[label="报表库"]')).not.toBeNull();
     });
+    expect(select.value).toBe('');
+    expect(select.selectedOptions[0]).toHaveTextContent('请选择');
 
     fireEvent.change(select, { target: { value: 'string:meta-2' } });
 
