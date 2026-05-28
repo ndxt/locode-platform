@@ -1,6 +1,6 @@
 import { Badge, Calendar, Descriptions, Dropdown, message } from 'antd';
 import dayjs from 'dayjs';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { calendarApi } from '@/api';
 import { isAdminUser, isSystemUser, resolveUserInfo, useStore } from '@/store';
 import SetFlag from './operation/SetFlag';
@@ -20,6 +20,12 @@ function normalDay(current: CalendarDayjs) {
   return [6, 0].includes(current.day())
     ? { status: 'success' as const, dayType: '休' }
     : { status: 'warning' as const, dayType: '班' };
+}
+
+function flagColor(dayType?: string): string {
+  if (dayType === 'A') return '#00bc6a33';
+  if (dayType === 'B') return '#ff4d4f33';
+  return '#faad1433';
 }
 
 export default function CalendarPage() {
@@ -92,7 +98,11 @@ export default function CalendarPage() {
             <Badge size="small" status={day.status} text={day.dayType} />
             <span>{current.date()}</span>
           </div>
-          {data ? <div className="text">{String(data.workDayDesc ?? '')}</div> : null}
+          {data ? (
+            <div className="text" style={{ background: flagColor(data.dayType) }}>
+              {String(data.workDayDesc ?? '')}
+            </div>
+          ) : null}
         </div>
       </Dropdown>
     );
@@ -102,8 +112,18 @@ export default function CalendarPage() {
     void reload();
   }, [topUnit]);
 
+  const wheelLock = useRef(false);
+  const handleWheel = useCallback((event: React.WheelEvent): void => {
+    if (wheelLock.current) return;
+    wheelLock.current = true;
+    const next = event.deltaY > 0 ? value.add(1, 'month') : value.subtract(1, 'month');
+    setValue(next);
+    void reload(next);
+    setTimeout(() => { wheelLock.current = false; }, 200);
+  }, [value, reload]);
+
   return (
-    <div className="calendar_page panel_div">
+    <div className="calendar_page panel_div" onWheel={handleWheel}>
       <Calendar
         value={value}
         onSelect={(nextValue) => setValue(nextValue)}
