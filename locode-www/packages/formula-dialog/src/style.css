@@ -1,4 +1,4 @@
-﻿.formula-dialog-expression-modal {
+.formula-dialog-expression-modal {
   max-width: calc(100vw - 48px);
 }
 
@@ -39,8 +39,8 @@
 
 .formula-dialog-expression__title {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  align-items: center;
+  gap: 10px;
 }
 
 .formula-dialog-expression__title strong {
@@ -68,10 +68,8 @@
 }
 
 .formula-dialog-expression__main {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 400px;
+  display: flex;
   gap: 20px;
-  align-items: start;
 }
 
 .formula-dialog-expression__card {
@@ -104,6 +102,7 @@
 
 .formula-dialog-expression__basic {
   padding: 16px 16px 0;
+  flex: 2;
 }
 
 .formula-dialog-expression__field {
@@ -346,6 +345,7 @@
 
 .formula-dialog-expression__syntax {
   padding: 16px 18px;
+  flex: 1;
 }
 
 .formula-dialog-expression__syntax h3 svg {
@@ -853,6 +853,44 @@
   border-top: 1px solid var(--border-ide, #e5e7eb);
 }
 
+.formula-reference-picker__list--tree {
+  padding: 10px 12px;
+}
+
+.formula-reference-picker__tree {
+  color: var(--text-secondary, #475569);
+  background: transparent;
+}
+
+.formula-reference-picker__tree .ant-tree-node-content-wrapper {
+  min-width: 0;
+  padding: 4px 8px;
+}
+
+.formula-reference-picker__tree .ant-tree-node-selected {
+  color: var(--primary, #2563eb);
+  background: var(--primary-bg, #eff6ff);
+}
+
+.formula-reference-picker__tree-node-title {
+  min-width: 0;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  line-height: 1.35;
+}
+
+.formula-reference-picker__tree-node-title strong,
+.formula-reference-picker__tree-node-title small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.formula-reference-picker__tree-node-title small {
+  color: var(--text-muted, #94a3b8);
+}
 .formula-reference-picker__list-item {
   width: 100%;
   border: 0;
