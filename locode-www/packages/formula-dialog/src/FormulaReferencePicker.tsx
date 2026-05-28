@@ -1,5 +1,5 @@
 import { Alert, Button, Input, Modal, Spin, Tabs } from 'antd';
-import { BriefcaseBusiness, Building2, Search, UserRound, UsersRound, X } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { getFormulaDialogService } from './formula-dialog-service';
 import type {
@@ -31,13 +31,6 @@ const PICKER_PLACEHOLDERS: Record<FormulaReferenceKind, string> = {
   role: '搜索角色名称 / 编码',
   job: '搜索职务名称 / 编码',
 };
-
-const KIND_ICONS = {
-  user: UserRound,
-  organization: Building2,
-  role: UsersRound,
-  job: BriefcaseBusiness,
-} satisfies Record<FormulaReferenceKind, typeof UserRound>;
 
 function normalizeText(value: string): string {
   return value.trim().toLowerCase();
@@ -160,7 +153,6 @@ export function FormulaReferencePicker({
   }
 
   const title = PICKER_TITLES[kind];
-  const ItemIcon = KIND_ICONS[kind];
 
   return (
     <Modal
@@ -227,7 +219,6 @@ export function FormulaReferencePicker({
                         onClick={() => toggleItem(item)}
                       >
                         {renderCheckButton(selectedIds.includes(item.id))}
-                        <ItemIcon size={20} />
                         <span>
                           <strong>{item.name}</strong>
                           <small>

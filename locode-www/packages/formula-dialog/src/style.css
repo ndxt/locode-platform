@@ -111,7 +111,6 @@
   display: grid;
   grid-template-columns: 112px minmax(0, 1fr);
   align-items: start;
-  gap: 12px;
   color: var(--text-secondary);
   font-size: 13px;
 }
@@ -260,13 +259,11 @@
 }
 
 .formula-dialog-expression__reference-grid button {
-  min-height: 82px;
   border: 1px solid var(--border-ide);
   border-radius: 7px;
   padding: 10px;
   display: grid;
   grid-template-columns: 34px minmax(0, 1fr);
-  grid-template-rows: repeat(2, auto);
   align-items: center;
   column-gap: 10px;
   color: var(--text-primary);
@@ -435,8 +432,7 @@
 }
 
 .formula-dialog-expression__preview-head,
-.formula-dialog-expression__preview-table
-  > div:not(.formula-dialog-expression__preview-head) {
+.formula-dialog-expression__preview-table > div:not(.formula-dialog-expression__preview-head) {
   display: grid;
   grid-template-columns:
     64px minmax(120px, 1fr) minmax(100px, 0.8fr) minmax(100px, 0.8fr) minmax(150px, 1fr)
@@ -454,8 +450,7 @@
   font-weight: 650;
 }
 
-.formula-dialog-expression__preview-table
-  > div:not(.formula-dialog-expression__preview-head) {
+.formula-dialog-expression__preview-table > div:not(.formula-dialog-expression__preview-head) {
   min-height: 36px;
   border-top: 1px solid var(--border-ide);
   padding: 0 10px;
@@ -860,12 +855,11 @@
 
 .formula-reference-picker__list-item {
   width: 100%;
-  min-height: 58px;
   border: 0;
   border-bottom: 1px solid var(--border-ide, #e5e7eb);
-  padding: 0 14px;
+  padding: 5px 14px;
   display: grid;
-  grid-template-columns: 22px 28px minmax(0, 1fr);
+  grid-template-columns: 22px minmax(0, 1fr);
   align-items: center;
   gap: 10px;
   color: var(--text-secondary, #475569);
@@ -884,7 +878,6 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
 }
 
 .formula-reference-picker__list-item strong,
@@ -917,4 +910,37 @@
 
 .formula-dialog-expression .ant-empty {
   margin: 8px 0 0;
+}
+
+.formula-reference-picker-modal--user .formula-reference-picker__list {
+  padding: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 10px;
+}
+
+.formula-reference-picker-modal--user .formula-reference-picker__list-item {
+  width: 200px;
+  border: 1px solid var(--border-ide, #e5e7eb);
+  border-radius: 8px;
+  padding: 5px 10px;
+  grid-template-columns: 22px minmax(0, 1fr);
+}
+
+.formula-reference-picker-modal--user .formula-reference-picker__list-item:hover,
+.formula-reference-picker-modal--user .formula-reference-picker__list-item--selected {
+  border-color: var(--primary, #2563eb);
+}
+
+.formula-reference-picker-modal--user .formula-reference-picker__list-item strong,
+.formula-reference-picker-modal--user .formula-reference-picker__list-item small {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.formula-reference-picker-modal--user .formula-reference-picker__list .formula-empty {
+  width: 100%;
 }

@@ -493,15 +493,6 @@ export function PermissionExpressionsView() {
                     >
                       {expressionDraft!.expression || '请输入表达式'}
                     </button>
-                    <Button
-                      size="small"
-                      type="primary"
-                      ghost
-                      icon={<Pencil size={13} />}
-                      onClick={() => setExpressionDialogOpen(true)}
-                    >
-                      编辑表达式
-                    </Button>
                   </div>
                 ) : (
                   <div className="dictionary-permission-detail__readonly-expression">

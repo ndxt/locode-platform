@@ -508,7 +508,7 @@ function openExpressionDialog() {
 }
 
 function openFormulaDialog() {
-  fireEvent.click(screen.getAllByRole('button', { name: /编辑表达式/ }).at(-1) as HTMLElement);
+  fireEvent.click(screen.getAllByTitle('\u7f16\u8f91\u8868\u8fbe\u5f0f').at(-1) as HTMLElement);
 }
 
 function getPermissionExpressionModal(): HTMLElement {
