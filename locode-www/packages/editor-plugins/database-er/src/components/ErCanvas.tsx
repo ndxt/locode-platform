@@ -258,6 +258,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const locodeResourceFileIdsRef = useRef(new Set<string>());
   const isNodeDraggingRef = useRef(false);
   const isCanvasInteractingRef = useRef(false);
+  const isPersistingTableDesignRef = useRef(false);
   const minimapModelRef = useRef<MinimapModel | undefined>(undefined);
   const hasPendingNodePositionCommitRef = useRef(false);
 
@@ -590,12 +591,20 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       return undefined;
     }
     return context.document.onSaveRequest(() => {
+      if (isPersistingTableDesignRef.current) {
+        return;
+      }
+      isPersistingTableDesignRef.current = true;
       void Promise.resolve(
         commandAccess.execute('locode.database.persistTableDesign', {
           fileId,
           document: latestDocumentRef.current,
         }),
-      ).catch(() => undefined);
+      )
+        .catch(() => undefined)
+        .finally(() => {
+          isPersistingTableDesignRef.current = false;
+        });
     });
   }, [commandAccess, context.document, fileId, hasFileId, isLocodeResourceFile]);
 

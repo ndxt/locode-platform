@@ -1629,7 +1629,10 @@ function PreviewShellAppContent({
         )}
         onRendererSaveNotify={useCallback(
           (dispatch: () => void) => {
-            return fileEditor.eventBus!.on('file:saved', () => {
+            return fileEditor.eventBus!.on('file:saved', ({ source }) => {
+              if (source === 'external') {
+                return;
+              }
               dispatch();
             });
           },
