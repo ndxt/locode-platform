@@ -21,6 +21,10 @@ public class WorkCalendar {
     @Schema(title = "工作日期", description = "YYYYMMDD")
     private String workDay;
 
+    @Id
+    @Column(name = "TOP_UNIT")
+    @Schema(title = "所属租户")
+    private String topUnit;
     /**
      * 0: 未做标记（永远不会有，作为删除标记）
      * A：工作日放假
@@ -45,9 +49,7 @@ public class WorkCalendar {
     @Schema(title = "工作日描述")
     private String workDayDesc;
 
-    @Column(name = "TOP_UNIT")
-    @Schema(title = "所属租户")
-    private String topUnit;
+
 
 
     public static String toWorkDayId(String sDate){

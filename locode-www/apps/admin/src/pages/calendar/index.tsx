@@ -71,7 +71,8 @@ export default function CalendarPage() {
   const renderDate = (current: CalendarDayjs) => {
     const data = getData(current);
     const day = normalDay(current);
-    const menu = data
+    const canRemove = data && String(data.topUnit ?? '') === topUnit;
+    const menu = canRemove
       ? [{ key: 'remove', label: <span className="calendar_page__menu">删除标记</span> }]
       : [
           {
