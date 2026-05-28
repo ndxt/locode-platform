@@ -1,5 +1,5 @@
 import React from 'react';
-import { Play, Square, Code2, ChevronRight, Share2 } from 'lucide-react';
+import { Code2, ChevronRight, Share2 } from 'lucide-react';
 import { useTranslation } from '@shenbi/i18n';
 import { TooltipButton } from './FloatingTooltip';
 import { ToolbarMenus } from './ToolbarMenus';
@@ -12,10 +12,8 @@ interface WorkbenchToolbarProps {
   breadcrumbItems?: { id: string; label: string }[];
   onBreadcrumbSelect?: ((nodeId: string) => void) | undefined;
   onBreadcrumbHover?: ((nodeId: string | null) => void) | undefined;
-  onRun?: () => void;
   onShowCode?: () => void;
   onOpenRuntimePage?: () => void;
-  runActive?: boolean;
   canOpenRuntimePage?: boolean;
 }
 
@@ -26,10 +24,8 @@ export function WorkbenchToolbar({
   breadcrumbItems = [],
   onBreadcrumbSelect,
   onBreadcrumbHover,
-  onRun,
   onShowCode,
   onOpenRuntimePage,
-  runActive = false,
   canOpenRuntimePage = false,
 }: WorkbenchToolbarProps) {
   const { t } = useTranslation('editorUi');
@@ -41,7 +37,6 @@ export function WorkbenchToolbar({
     () => menus?.filter((menu) => menu.target !== 'toolbar-start') ?? [],
     [menus],
   );
-  const runLabel = runActive ? t('workbenchToolbar.stopDebug') : t('workbenchToolbar.run');
   const runtimePageLabel = canOpenRuntimePage
     ? t('workbenchToolbar.openRuntimePage')
     : t('workbenchToolbar.onlyPageFilesCanOpenRuntime');
@@ -82,21 +77,6 @@ export function WorkbenchToolbar({
           <ToolbarMenus menus={endMenus} onRunCommand={onRunMenuCommand} />
         ) : null}
         {extra ? <div>{extra}</div> : null}
-        <TooltipButton
-          label={runLabel}
-          className={`p-1.5 rounded transition-colors ${
-            runActive
-              ? 'bg-primary/15 text-primary hover:bg-primary/20'
-              : 'text-emerald-500 hover:bg-bg-activity-bar'
-          }`}
-          onClick={onRun}
-        >
-          {runActive ? (
-            <Square size={13} fill="currentColor" />
-          ) : (
-            <Play size={14} fill="currentColor" />
-          )}
-        </TooltipButton>
         <ToolbarButton icon={Code2} onClick={onShowCode} label={t('workbenchToolbar.viewJson')} />
         <ToolbarButton
           icon={Share2}

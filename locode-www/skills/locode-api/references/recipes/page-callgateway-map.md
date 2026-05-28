@@ -35,4 +35,5 @@ with the actual API file ids.
 - `gatewayFileId` must be the target API document's real 8-character lowercase hex id.
 - GET-like query/detail APIs normally use action `params`.
 - Save/delete APIs normally use action `data`, which becomes `request.body`.
+- When payload fields come from DB metadata, `params` and `data` keys are metadata column `propertyName` values. Example: a form field for `{ "name": "USER_CODE_ABC", "propertyName": "userCodeAbc" }` submits `{ "userCodeAbc": ... }`.
 - Keep API ids stable because pages store them as static references.

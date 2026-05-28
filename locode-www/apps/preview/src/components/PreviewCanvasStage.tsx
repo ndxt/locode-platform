@@ -48,17 +48,26 @@ export function PreviewCanvasStage(props: PreviewCanvasStageProps) {
       return undefined;
     }
   }, [mockParamsJson]);
+  const isContentViewport = schema.viewport?.mode === 'content';
+  const rootClassName = isContentViewport
+    ? 'relative flex w-full flex-col'
+    : 'relative flex h-full min-h-screen w-full flex-col';
+  const runtimeSlotClassName = [
+    'min-h-0',
+    isContentViewport ? '' : 'flex-1',
+    shellGenerationLock ? 'pointer-events-none select-none' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
-    // min-h-full(100%) 依赖父级有明确高度，预览区父链常为 auto，会塌成内容高度；
-    // 钻入 Drawer/Modal 为绝对定位时尤其明显。改用视口最小高度，与 iframe 内 100vh 一致。
-    <div className="relative min-h-screen w-full">
+    <div className={rootClassName}>
       {shellGenerationLock ? (
         <div className="absolute right-3 top-3 z-20 rounded border border-blue-500/40 bg-bg-panel/90 px-3 py-1.5 text-[11px] text-text-secondary shadow-sm">
           {shellGenerationReason}
         </div>
       ) : null}
-      <div className={shellGenerationLock ? 'pointer-events-none select-none' : undefined}>
+      <div className={runtimeSlotClassName}>
         <ScenarioRuntimeView
           key={`${appMode}:${currentFileId}:${effectiveDebugRunEpoch}:${mockParamsJson || ''}`}
           schema={schema}

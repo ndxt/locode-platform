@@ -1,11 +1,11 @@
 ---
 name: locode-page
-description: Creates, reviews, and validates Locode PageSchema JSON files when Codex needs list pages, form pages, detail pages, dialogs, nested Model components, page state, or page layout definitions.
+description: Creates, reviews, and validates Locode PageSchema JSON files when Codex needs list pages, form pages, detail pages, dashboards, dialogs, nested Model components, page state, or page layout definitions. For visible backend/admin pages, use locode-page-theme after this skill by default to apply the admin page shell, panels, density, spacing, timelines, and visual hierarchy.
 ---
 
 # Locode Page
 
-Use this skill for concrete Locode page JSON files. Keep PageSchema structure and behavior rules here; use `locode-page-theme` after structure and behavior are clear when a backend management page needs stronger Ant Design-style visual layout and polish. Use `locode` for cross-file organization, `locode-flow` for page methods/action chains, and `locode-api` for Gateway API JSON.
+Use this skill for concrete Locode page JSON files. Keep PageSchema structure and behavior rules here; use `locode-page-theme` after structure and behavior are clear for every visible backend/admin page. `locode-page` owns state, params, methods, API wiring, dialogs, and reusable page composition; `locode-page-theme` owns the page shell, Card panels, statistics cards, Timeline usage, table density, form density, spacing, and visual hierarchy. Use `locode` for cross-file organization, `locode-flow` for page methods/action chains, and `locode-api` for Gateway API JSON.
 
 ## Environment Rule
 
@@ -30,16 +30,20 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 5. After choosing components, read only the matching component contract files listed in `references/components/index.md`; do not load every component contract at once.
 6. Use `locode-flow` before writing non-trivial `methods`, `watchers`, `lifecycle`, or datasource callback ActionChains.
 7. Generate page document ids with the declarative id tool in one batch by passing `count`, then record the resulting key map.
-8. Read the smallest relevant complete file in `references/examples/` only as a final end-to-end comparison anchor.
-9. If the user asks for visual polish, admin layout quality, dashboard composition, or prettier Ant Design-style pages, use `locode-page-theme` for visual recipes without changing the page behavior contract.
-10. Before finalizing, check `references/checklist.md`.
-11. Validate according to the Environment Rule.
+8. For standard backend list, form, or detail pages, create a compact template spec and use `scripts/generate-page-template.mjs` as the default path. The model should choose fields, APIs, operations, and embed mode; the script owns the page shell, common behavior, and canonical layout. In Web mode, mirror the script output pattern manually instead of running Node.
+9. Use recipe fragments only for special cases that the template generator does not cover, or to extend the generated page without changing the canonical shell.
+10. Read the smallest relevant complete file in `references/examples/` only as a final end-to-end comparison anchor.
+11. For every visible backend/admin page, use `locode-page-theme` for visual recipes without changing the page behavior contract. Select the scenario by page role: list, form, detail, dashboard, analysis dashboard, or workbench. This is required by default for full business systems, even when the user does not mention theme or visual polish.
+12. Before finalizing, check `references/checklist.md`.
+13. Validate according to the Environment Rule.
 
 ## Hard Rules
 
 - Generate JSON page definitions only; do not generate React, Vue, backend, runtime, README, or extra documentation unless explicitly requested.
 - Write each page file inside the owning business capability folder alongside the APIs, metadata, and flow files it uses. Do not write generated pages under a root `pages/` folder unless the user explicitly requested a technical-layer layout. Visible navigation belongs in the single root `菜单.menu.json`.
 - Use `id`, `name`, `state`, `params`, `methods`, `watchers`, `lifecycle`, `body`, and `dialogs` according to the page role.
+- When `dialogs` is present, write it as an array of `Modal` / `Drawer` SchemaNodes; never write an object dictionary keyed by dialog id.
+- When `watchers` is present, write it as an array. Do not use a single object shortcut; each enabled watcher must have a valid `watch`/`sourcePath` and `methodName` or a non-empty `handler` action array.
 - Component nodes must use `component` for the component name. Never write `_component`; it is not a valid PageSchema node field.
 - Page document ids and static `Model.props.fileId` / `callGateway.gatewayFileId` references must be 8-character lowercase hex short UUIDs.
 - Use the declarative id tool instead of inventing page document ids in model text.
@@ -47,18 +51,30 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 - When editing an existing page file, read it first and preserve its real `fileId` / top-level `id`; do not generate a replacement page id.
 - Static `Model.props.fileId` and `callGateway.gatewayFileId` references must use the target file's actual id, not a file name, path, or temporary alias.
 - List pages own table query state and open add/edit/detail modules through dialogs.
+- Standard backend list, form, and detail pages should be generated from the template spec path before hand-written recipes are considered.
+- New standard backend pages must set top-level `viewport`: list/table management pages use `{ "mode": "fixed", "width": 1200, "height": 800 }`; form/detail content pages use `{ "mode": "content", "widthMode": "fill" }`. Content mode means editor height is `auto`; do not write a fixed height for form/detail defaults.
+- When page fields come from DB metadata, use the metadata column `propertyName` as the PageSchema field key. `Form.Item.props.name`, `Table.props.columns[].dataIndex`, `Table.props.rowKey`, detail expressions, `params`, `state`, and `callGateway` payload keys must use `propertyName`, not raw physical column names such as `USER_NAME` or `user_name`. Only legacy metadata without `propertyName` may use a compatibility fallback.
+- Standard backend list pages must occupy the available page height by default: root `height: "100%"` + `overflow: "hidden"`, fixed-height search panel, flex-column table panel, flexing table region, and `Table.props.style.height: "100%"` plus `Table.props.scroll.y` for internal body scrolling.
+- Standard backend list search Forms must pass AntD `onFinish` values from `event` into `handleSearch`, store them in `state.filterValues`, and merge `params.filters || state.filterValues` into `query` before `callGateway`. Reset must call `resetForm` and clear `state.filterValues`; `htmlType: "reset"` alone is insufficient.
+- Search filter controls must be collected through named `Form.Item` nodes; do not use child Input/Select `props.value` plus `events.onChange` as the primary query-value path.
+- Visible list row delete and batch delete controls must use `Popconfirm` by default, with the real delete request executed from `events.onConfirm`. Do not generate visible delete buttons that directly call delete methods without confirmation, and do not add a second `confirm` action inside methods already invoked by `Popconfirm`.
 - Form pages own submit logic and save API calls.
 - Form field wrappers must use the exact registered component name `Form.Item`; never use `FormItem`, `FormItemItem`, or other aliases.
+- Every `Form.Item` that wraps a value control must set `props.name` so AntD Form can collect, validate, reset, and submit the field value. Omit `name` only for action/layout/help-text items.
+- For simple required fields, use `Form.Item.props.required: true` and do not generate `rules: [{ required: true, ... }]`. Reserve `rules` for complex validation such as pattern, length, custom validator, or multiple validation triggers.
 - Detail pages own read-only loading logic.
 - Use `callGateway` for API calls; do not use direct fetch-style actions unless explicitly requested.
 - Use `Model` inside `Modal` or `Drawer` to embed a form or detail page.
 - Pass dialog payload into nested pages through `Model.props.params`.
 - Keep table row buttons calling page methods instead of embedding gateway calls directly in every button.
 - Keep generated component ids stable and unique within the page.
-- Component ids are page-local and do not use the 8-character document id rule.
+- Component ids are page-local and do not use the 8-character document id rule, but they must still be unique across the whole page document, including dialogs, slots, prop-node content, and `Table.columns[].render` nodes. Do not reuse simple ids such as `button`, `space`, or `actions` in repeated render nodes.
+- Component ActionChains must be stored in `events`, never in `props`. For nested component callbacks, use dotted event keys such as `events["rowSelection.onChange"]`; do not generate `props.rowSelection.onChange: [...]` or `props.onClick: [...]`.
 - Use progressive disclosure for component contracts: read the component index first, then read only the contracts for components actually used in the page.
 - Use progressive disclosure for page examples: prefer small recipes first, then use complete examples only to compare the assembled PageSchema.
 - For AntD function-valued props, never use boolean placeholders. In particular, `Table.props.pagination.showTotal` must be omitted or written as a `JSFunction` object, not `true` / `false`.
+- For AntD Card, use `props.variant: "outlined"` or `"borderless"` and do not generate deprecated `props.bordered`.
+- For AntD Space and Space.Compact, use `props.orientation` and do not generate deprecated `props.direction`.
 
 ## Reference Index
 
@@ -70,6 +86,7 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 - `references/recipes/context-schema.md`: minimum typing guidance for params, state, method params, and method returns.
 - `references/components/index.md`: lightweight page component index generated from `packages/schema/contracts/page`.
 - `references/components/<category>/<component>.md`: detailed contract for one selected component.
+- `scripts/generate-page-template.mjs`: canonical generator for standard backend list/form/detail PageSchema files. Input is a compact template spec containing page kind, ids, entity name, APIs, fields, operations, and embed mode.
 - `references/checklist.md`: page review checklist.
 - `references/validation-rules.md`: manual and script validation rules.
 - `references/examples/list.json`: complete list page with Modal/Drawer nested pages; use as a final comparison anchor, not the default first context.

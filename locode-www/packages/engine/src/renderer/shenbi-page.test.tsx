@@ -42,8 +42,7 @@ function renderPage(
 ) {
   const runtime = createMockRuntime(overrides.state, overrides.runtimeOverrides);
   const resolver = createMockResolver();
-  const MockContainer = (props: Record<string, any>) =>
-    createElement('div', props, props.children);
+  const MockContainer = (props: Record<string, any>) => createElement('div', props, props.children);
   const MockModal = createOverlayStub('Modal');
   const MockDrawer = createOverlayStub('Drawer');
   resolver.register('Container', MockContainer as any);
@@ -60,9 +59,7 @@ function renderPage(
     Object.assign(pageProps, { compiledDialogs: overrides.compiledDialogs });
   }
 
-  return render(
-    createElement(ShenbiPage, pageProps),
-  );
+  return render(createElement(ShenbiPage, pageProps));
 }
 
 describe('ShenbiPage', () => {
@@ -80,6 +77,32 @@ describe('ShenbiPage', () => {
     });
     expect(screen.getByText('节点A')).toBeTruthy();
     expect(screen.getByText('节点B')).toBeTruthy();
+  });
+
+  it('页面根容器提供百分比高度布局参照', () => {
+    const { container } = renderPage({ compiledBody: makeSimpleBody('页面内容') });
+    const root = container.querySelector('[data-shenbi-page-root]') as HTMLElement | null;
+
+    expect(root?.style.width).toBe('100%');
+    expect(root?.style.height).toBe('100%');
+    expect(root?.style.minHeight).toBe('100%');
+    expect(root?.style.boxSizing).toBe('border-box');
+  });
+
+  it('内容自适应页面根容器不强制撑满固定高度', () => {
+    const { container } = renderPage({
+      schema: {
+        ...mockPageSchema,
+        viewport: { mode: 'content', widthMode: 'fill' },
+      },
+      compiledBody: makeSimpleBody('页面内容'),
+    });
+    const root = container.querySelector('[data-shenbi-page-root]') as HTMLElement | null;
+
+    expect(root?.style.width).toBe('100%');
+    expect(root?.style.height).toBe('auto');
+    expect(root?.style.minHeight).toBe('0');
+    expect(root?.style.boxSizing).toBe('border-box');
   });
 
   it('dialog 未打开时不渲染', () => {

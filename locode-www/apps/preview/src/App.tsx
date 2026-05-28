@@ -271,6 +271,27 @@ export function buildApplicationsRuntimePageUrl(input: {
   return url.toString();
 }
 
+export function resolveForcedOpenDialogId(
+  schema: PageSchema,
+  breadcrumbItems?: { id: string }[] | undefined,
+): string | undefined {
+  const dialogs = Array.isArray((schema as { dialogs?: unknown }).dialogs)
+    ? ((schema as { dialogs?: Array<{ id?: unknown }> }).dialogs ?? [])
+    : [];
+  if (dialogs.length === 0 || !breadcrumbItems?.length) {
+    return undefined;
+  }
+
+  return dialogs.find(
+    (dialog): dialog is { id: string } =>
+      typeof dialog.id === 'string' &&
+      breadcrumbItems.some((item) => {
+        const treeId = item.id.replace(/^__subview_scope__/, '');
+        return getSchemaNodeByTreeId(schema, treeId)?.id === dialog.id;
+      }),
+  )?.id;
+}
+
 export interface PreviewShellAppProps {
   workspaceId?: string;
   vfsAdapter?: VirtualFileSystemAdapter;
@@ -1462,6 +1483,7 @@ function PreviewShellAppContent({
       window.location.href = window.location.pathname;
     }, 300);
   }, [dialogConfirm, messageApi]);
+  const forcedOpenDialogId = resolveForcedOpenDialogId(activeSchema, canvasState.breadcrumbItems);
 
   return (
     <>
@@ -1640,7 +1662,6 @@ function PreviewShellAppContent({
             onSave={workspaceState.handleSaveGuarded}
             onUndo={workspaceState.handleUndoGuarded}
             onRedo={workspaceState.handleRedoGuarded}
-            onClearLocalDatabases={handleClearLocalDatabases}
           />
         }
       >
@@ -1651,21 +1672,7 @@ function PreviewShellAppContent({
           {...(canvasState.activeSubviewScope?.treeId
             ? { activeSubviewTreeId: canvasState.activeSubviewScope.treeId }
             : {})}
-          {...(activeSchema.dialogs?.find((dialog) =>
-            canvasState.breadcrumbItems?.some((item) => {
-              const treeId = item.id.replace(/^__subview_scope__/, '');
-              return getSchemaNodeByTreeId(activeSchema, treeId)?.id === dialog.id;
-            }),
-          )?.id
-            ? {
-                forcedOpenDialogId: activeSchema.dialogs.find((dialog) =>
-                  canvasState.breadcrumbItems?.some((item) => {
-                    const treeId = item.id.replace(/^__subview_scope__/, '');
-                    return getSchemaNodeByTreeId(activeSchema, treeId)?.id === dialog.id;
-                  }),
-                )!.id,
-              }
-            : {})}
+          {...(forcedOpenDialogId ? { forcedOpenDialogId } : {})}
           shellGenerationLock={workspaceState.shellGenerationLock}
           shellGenerationReason={workspaceState.shellGenerationReason}
           fileId={activeDocumentTab?.fileId ?? shellSnapshot.currentFileId ?? activeScenario}

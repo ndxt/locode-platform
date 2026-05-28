@@ -18,13 +18,28 @@ Use this checklist before finalizing Locode JSON definition output.
 - Menu output is a single application-level document, not per-business files such as `员工菜单.menu.json` or `考勤申请菜单.menu.json`.
 - Single-table APIs use metadata `query` and `update` nodes unless special logic requires SQL.
 - Metadata `query`/`update` nodes use `config.tableId` equal to the generated 8-character DB table node id.
+- Page/API runtime field keys use metadata column `propertyName`, while raw physical column names stay in `.db.json` metadata, table creation, or SQL-only contexts.
 - List page owns query, filters, pagination, table data, and row action methods.
+- List search fields are named `Form.Item` nodes, the search button submits the Form, and `Form.events.onFinish` passes `event` values into `handleSearch`.
+- Page component ActionChains are stored only in `events`; nested callbacks use dotted event keys such as `rowSelection.onChange`, not `props.rowSelection.onChange`.
+- Standard backend list/form/detail pages use the page template generator shape or manually match it when scripts cannot run.
+- List page layout is vertical: full-width search Card, full-width table Card, toolbar inside table Card, and Table as the visual priority.
+- List page height chain is complete: root fills the available page height, search Card is fixed-height content, table Card and its `props.styles.body` are flex columns, table region flexes to the remaining height, and Table sets both `props.style.height: "100%"` and `props.scroll.y`.
 - List page opens add/edit through `Modal` and detail through `Drawer` or read-only `Modal`.
+- List page row operations live in `Table.props.columns[].render`; a visible column titled `操作` without `render`, `fixed: "right"`, and a stable width is invalid.
 - Each Modal/Drawer child uses `component: "Model"` with `props.fileId`.
 - `Model.props.fileId` references an existing generated page id.
 - Form page owns `loadDetail` and `handleSubmit`.
 - Form page submit calls the save API through `callGateway`.
+- Every editable form field has `Form.Item.props.name` matching `initialValues`, submitted `values`, and the save API payload.
+- Forms embedded through Modal/Drawer do not include visible save/cancel buttons in the form body by default. The parent Modal footer owns save/cancel, calls the child form with `callModuleMethod`, and reacts to the child `emit("save")`.
 - Detail page loads by `params.id` and calls the detail API through `callGateway`.
+- Page `watchers` are arrays and do not use object-shaped single watcher shortcuts.
+- Dashboard/detail pages that show latest activity, operation logs, update records, progress records, or approval opinions use `Timeline` / `Timeline.Item`.
+- Visible backend/admin pages apply `locode-page-theme` layout quality: themed page shell, Card/panel grouping, consistent spacing, dense tables/forms, and clear visual hierarchy.
+- Card panels use `props.variant` instead of deprecated `props.bordered`.
+- Space groups use `props.orientation` instead of deprecated `props.direction`.
+- `style` and `props.style` are JSON objects, not stringified object literals.
 - Every `callGateway.gatewayFileId` references an existing generated API id.
 - API documents use `type: "api-gateway"` and include `start` and `end` nodes.
 - Gateway `edges` reference existing node ids.

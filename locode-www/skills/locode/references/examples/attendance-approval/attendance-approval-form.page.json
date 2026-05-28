@@ -1,15 +1,40 @@
 {
   "id": "5b7d2f10",
   "name": "考勤审批表单",
-  "state": {
-    "loading": { "type": "boolean", "default": false },
-    "submitting": { "type": "boolean", "default": false },
-    "isEdit": { "type": "boolean", "default": false },
-    "recordId": { "type": "string", "default": "" },
-    "formValues": { "type": "object", "default": {} }
+  "viewport": {
+    "mode": "content",
+    "widthMode": "fill"
   },
   "params": {
-    "id": { "type": "string", "description": "编辑时传入的记录ID" }
+    "id": ""
+  },
+  "paramsSchema": {
+    "id": {
+      "kind": "string",
+      "description": "编辑时传入的记录ID"
+    }
+  },
+  "state": {
+    "loading": {
+      "type": "boolean",
+      "default": false
+    },
+    "submitting": {
+      "type": "boolean",
+      "default": false
+    },
+    "isEdit": {
+      "type": "boolean",
+      "default": false
+    },
+    "recordId": {
+      "type": "string",
+      "default": ""
+    },
+    "formValues": {
+      "type": "object",
+      "default": {}
+    }
   },
   "methods": {
     "loadDetail": {
@@ -17,19 +42,40 @@
       "body": [
         {
           "type": "condition",
-          "if": "{{ !!state.recordId }}",
+          "if": "{{ !!params.id }}",
           "then": [
-            { "type": "setState", "key": "loading", "value": true },
+            {
+              "type": "setState",
+              "key": "loading",
+              "value": true
+            },
             {
               "type": "callGateway",
-        "gatewayFileId": "4d8c2e5f",
-              "params": "{{ { id: state.recordId } }}",
+              "gatewayFileId": "4d8c2e5f",
+              "params": "{{ { id: params.id } }}",
               "onSuccess": [
-                { "type": "setState", "key": "formValues", "value": "{{ response }}" },
-                { "type": "setState", "key": "isEdit", "value": true }
+                {
+                  "type": "setState",
+                  "key": "formValues",
+                  "value": "{{ response || {} }}"
+                },
+                {
+                  "type": "setState",
+                  "key": "recordId",
+                  "value": "{{ params.id }}"
+                },
+                {
+                  "type": "setState",
+                  "key": "isEdit",
+                  "value": true
+                }
               ],
               "onFinally": [
-                { "type": "setState", "key": "loading", "value": false }
+                {
+                  "type": "setState",
+                  "key": "loading",
+                  "value": false
+                }
               ]
             }
           ]
@@ -39,19 +85,58 @@
     "handleSubmit": {
       "params": ["values"],
       "body": [
-        { "type": "setState", "key": "submitting", "value": true },
+        {
+          "type": "setState",
+          "key": "submitting",
+          "value": true
+        },
         {
           "type": "callGateway",
-        "gatewayFileId": "e7a30b91",
-          "data": "{{ Object.assign({}, params.values, state.isEdit ? { id: state.recordId } : {}) }}",
+          "gatewayFileId": "e7a30b91",
+          "data": "{{ Object.assign({}, params.values, state.isEdit ? { id: state.recordId || params.id } : {}) }}",
           "onSuccess": [
-            { "type": "message", "level": "success", "content": "{{ state.isEdit ? '更新成功' : '提交成功' }}" }
+            {
+              "type": "message",
+              "level": "success",
+              "content": "{{ state.isEdit ? '更新成功' : '保存成功' }}"
+            },
+            {
+              "type": "emit",
+              "event": "save",
+              "payload": "{{ response || params.values }}"
+            }
           ],
           "onError": [
-            { "type": "message", "level": "error", "content": "{{ '提交失败: ' + error.message }}" }
+            {
+              "type": "message",
+              "level": "error",
+              "content": "{{ '保存失败: ' + error.message }}"
+            }
           ],
           "onFinally": [
-            { "type": "setState", "key": "submitting", "value": false }
+            {
+              "type": "setState",
+              "key": "submitting",
+              "value": false
+            }
+          ]
+        }
+      ]
+    },
+    "submitFromDialog": {
+      "params": [],
+      "body": [
+        {
+          "type": "validate",
+          "formRef": "record-form",
+          "onSuccess": [
+            {
+              "type": "callMethod",
+              "name": "handleSubmit",
+              "params": {
+                "values": "{{ values }}"
+              }
+            }
           ]
         }
       ]
@@ -59,43 +144,115 @@
   },
   "lifecycle": {
     "onMount": [
-      { "type": "setState", "key": "recordId", "value": "{{ params.id || '' }}" },
-      { "type": "callMethod", "name": "loadDetail" }
+      {
+        "type": "callMethod",
+        "name": "loadDetail"
+      }
     ]
   },
   "body": {
     "id": "root",
     "component": "Container",
+    "props": {
+      "direction": "column",
+      "gap": 16,
+      "style": {
+        "padding": 0,
+        "background": "#fff"
+      }
+    },
     "children": [
       {
-        "id": "approval-form",
+        "id": "record-form",
         "component": "Form",
         "props": {
+          "name": "record-form",
           "layout": "vertical",
           "initialValues": "{{ state.formValues }}",
-          "disabled": "{{ state.submitting }}"
+          "disabled": "{{ state.submitting }}",
+          "scrollToFirstError": true
         },
         "events": {
           "onFinish": [
             {
               "type": "callMethod",
               "name": "handleSubmit",
-              "params": { "values": "{{ event }}" }
+              "params": {
+                "values": "{{ event }}"
+              }
             }
           ]
         },
         "children": [
           {
-            "id": "employee-name",
+            "id": "field-employee-name",
             "component": "Form.Item",
-            "props": { "name": "employeeName", "label": "员工姓名", "required": true },
-            "children": [{ "component": "Input", "id": "employee-name-input" }]
+            "props": {
+              "label": "员工姓名",
+              "name": "employeeName",
+              "required": true
+            },
+            "children": [
+              {
+                "id": "employee-name-input",
+                "component": "Input",
+                "props": {
+                  "placeholder": "请输入员工姓名",
+                  "allowClear": true
+                }
+              }
+            ]
           },
           {
-            "id": "btn-submit",
-            "component": "Button",
-            "props": { "type": "primary", "htmlType": "submit", "loading": "{{ state.submitting }}" },
-            "children": "提交"
+            "id": "field-approval-status",
+            "component": "Form.Item",
+            "props": {
+              "label": "审批状态",
+              "name": "approvalStatus",
+              "required": true
+            },
+            "children": [
+              {
+                "id": "approval-status-input",
+                "component": "Select",
+                "props": {
+                  "placeholder": "请选择审批状态",
+                  "allowClear": true,
+                  "options": [
+                    {
+                      "label": "审批中",
+                      "value": "pending"
+                    },
+                    {
+                      "label": "已通过",
+                      "value": "approved"
+                    },
+                    {
+                      "label": "已驳回",
+                      "value": "rejected"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "id": "field-reason",
+            "component": "Form.Item",
+            "props": {
+              "label": "说明",
+              "name": "reason"
+            },
+            "children": [
+              {
+                "id": "reason-input",
+                "component": "Input",
+                "props": {
+                  "placeholder": "请输入说明",
+                  "allowClear": true
+                }
+              }
+            ]
           }
         ]
       }

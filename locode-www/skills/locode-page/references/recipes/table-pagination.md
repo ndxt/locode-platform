@@ -27,6 +27,8 @@ Use this when the Table has server-side pagination, sorting, or filtering.
 
 ## Table event
 
+Place this object under `Table.events`, not under `Table.props`.
+
 ```json
 {
   "onChange": [
@@ -47,5 +49,6 @@ Use this when the Table has server-side pagination, sorting, or filtering.
 ## Rules
 
 - Table `onChange` receives multiple arguments, so read them from `event[0]` through `event[3]`.
+- Do not generate `Table.props.onChange` with an ActionChain array. Component callbacks belong in `events`.
 - Keep server pagination in page state, then call `query`.
 - If sorting is persisted, add a `sorter` state field and write it in this method.

@@ -3,24 +3,48 @@
 Use this checklist before finalizing page JSON.
 
 - Page has stable 8-character lowercase hex `id` and user-facing `name`.
+- New standard pages set top-level `viewport`: list/table pages use fixed `1200 × 800`; form/detail content pages use `mode: "content"` with `widthMode: "fill"` so the editor shows `100% × auto`.
 - Static `Model.props.fileId` and `callGateway.gatewayFileId` references use 8-character lowercase hex ids.
 - Page has `body` as an object or array.
-- Page root layout has default padding, usually `props.style.padding: 8`.
-- Every component node has a stable page-local `id`, including nodes inside table column renderers.
+- Page root layout has appropriate padding: standard backend templates usually use `24`, compact embedded pages may use `0`, and minimal custom pages may use `8`.
+- Every component node has a stable page-local `id`, including nodes inside table column renderers, and no two component nodes share the same `id` in the page.
 - Component choices were made from `references/components/index.md`.
 - Detailed component contracts were read only for the components actually used.
+- Standard backend list/form/detail pages were generated from, or manually matched to, `scripts/generate-page-template.mjs`.
+- Page field keys from DB metadata use column `propertyName`; raw physical names such as `USER_NAME` or `user_name` do not appear in `Form.Item.props.name`, `Table` `dataIndex` / `rowKey`, detail expressions, or `callGateway` payload fields.
 - State fields have useful defaults.
 - Page input defaults live in `params`; page input types and descriptions live in `paramsSchema`.
 - Methods use action chains and avoid duplicated inline logic.
+- Component ActionChains are stored only in `events`. Nested callbacks use dotted event keys such as `rowSelection.onChange`; do not put ActionChain arrays under `props.onXxx` or `props.rowSelection.onChange`.
+- Watchers are arrays, and each watcher uses a valid `watch`/`sourcePath` plus `methodName` or a non-empty `handler` array.
 - `callGateway` actions include `gatewayFileId`.
 - List page has `query` and table data state.
-- List page Table sets `props.bordered: true`.
+- List page search Form has a stable id such as `search-form`; every search field has `Form.Item.props.name`; `onFinish` passes AntD values from `event` into `handleSearch`.
+- Search filter inputs do not use child `props.value` / `events.onChange` as the primary collection path; named `Form.Item` fields are collected by Form.
+- List page `handleSearch` writes `state.filterValues`, resets pagination to page 1, and calls `query`; `query` merges `params.filters || state.filterValues` before `callGateway`.
+- List page reset calls `resetForm`, clears `state.filterValues`, resets pagination, and queries again; do not rely only on `htmlType: "reset"`.
+- List page root layout is vertical; search, toolbar, and table sections are not horizontal siblings.
+- List page search Card is full-width, and the table Card/panel is full-width or flexes to fill the main area.
+- List page toolbar is inside the table Card/panel above the Table, not a standalone narrow card.
+- List page height chain is complete: root has `height: "100%"` and `overflow: "hidden"`, search Card uses `flex: "0 0 auto"`, table Card is `display: "flex"` / `flexDirection: "column"` with `overflow: "hidden"`, `table-card.props.styles.body` is also a full-height flex column, table region uses `flex: "1 1 0%"` and `minHeight: 0`, and Table sets `props.style.height: "100%"`, `props.style.flex: "1 1 0%"`, `props.style.overflow: "hidden"`, plus `props.scroll.y`.
+- List page Table uses dense management settings such as `size: "small"`, `tableLayout: "fixed"`, and internal horizontal scroll when needed.
+- List page Tables that expose row operations have an operation column in `Table.props.columns[]` with a `render` node, `fixed: "right"`, and a stable `width`. Do not leave an empty column titled `操作`.
+- Row operation buttons appear inside the operation column render node, usually ordered `详情` / `编辑` / `删除`, with destructive actions last.
+- Visible row delete and batch delete controls use `Popconfirm.events.onConfirm` by default; delete methods execute the request after confirmation and do not include a second nested `confirm`.
 - Table `pagination.showTotal` is omitted or a `JSFunction`, never `true` or `false`.
 - List page opens form/detail through `dialogs`.
 - Dialog children use `component: "Model"`.
 - `Model.props.fileId` references the child page id.
 - Form page accepts `params.id` and has `handleSubmit`.
 - Form `onFinish` calls `handleSubmit`.
+- Every editable form field has `Form.Item.props.name` matching `initialValues`, submitted `values`, and the save API payload.
+- Form pages embedded by a parent Modal expose `submitFromDialog`, emit `save` after successful save, and do not include visible save/cancel buttons in the form body unless the user explicitly asks for them.
+- Parent Modal footers own save/cancel by default; Modal `onOk` calls the nested Model with `callModuleMethod`, and `Model.events.onSave` closes the Modal and refreshes the list.
 - Detail page accepts `params.id` and loads detail.
-- Destructive row actions use `confirm`.
+- Detail, dashboard, and activity pages that show latest activity, logs, update records, progress records, or approval opinions use `Timeline` / `Timeline.Item` rather than empty Cards or plain text placeholders.
+- Visible backend/admin pages have a themed page shell, panels/cards, density, spacing, and visual hierarchy from `locode-page-theme`.
+- Card panels use `props.variant` instead of deprecated `props.bordered`.
+- Space groups use `props.orientation` instead of deprecated `props.direction`.
+- `style` and `props.style` values are JSON objects, not stringified object literals such as `"{ marginBottom: 16 }"`.
+- Non-visual destructive flows may still use the `confirm` action, but visible list delete buttons should use `Popconfirm`.
 - Output is JSON only unless the user asked for other artifacts.

@@ -8,18 +8,21 @@ A page document is a JSON object. Common fields:
 
 - `id`: stable 8-character lowercase hex page id used by `Model.props.fileId`; for new files it must also be the real workspace/backend `fileId`.
 - `name`: user-facing page name.
+- `viewport`: editor simulation viewport. Omit only for legacy compatibility; new standard pages must set it. List/table management pages use `{ "mode": "fixed", "width": 1200, "height": 800 }`. Form/detail content pages use `{ "mode": "content", "widthMode": "fill" }`; content mode height is always treated as `auto`.
 - `state`: page-local state fields with `type` and `default`.
 - `params`: runtime default values passed from parent pages, usually through `Model.props.params`.
 - `paramsSchema`: parameter type descriptions; use this for `params.id` type and description instead of placing type metadata in `params`.
 - `methods`: named action chains for query, submit, open dialog, and row actions.
-- `watchers`: reactive handlers, often used by detail pages to reload on `params.id`.
+- `watchers`: reactive handlers, often used by detail pages to reload on `params.id`. When present, it must be an array. Each watcher needs `watch` as a non-empty string/string array or `sourcePath`, plus `methodName` or a non-empty `handler` action array.
 - `lifecycle`: page lifecycle actions such as `onMount`.
 - `body`: root component or component array.
-- `dialogs`: Modal/Drawer definitions for nested page composition.
+- `dialogs`: Modal/Drawer definitions for nested page composition. When present, this must be an array of SchemaNodes such as `[{ "id": "form-dialog", "component": "Modal", ... }]`, not an object dictionary.
 
 Component nodes use `component` for the registered component name. Do not use `_component`.
-Every component node must include a stable page-local `id`, including nodes nested under
-`Table.columns[].render`, `Table.columns[].editRender`, `dialogs`, `slots`, and prop-node content.
+Every component node must include a stable page-local `id`, and every component `id` must be
+unique within the whole page document. This includes nodes nested under `Table.columns[].render`,
+`Table.columns[].editRender`, `dialogs`, `slots`, and prop-node content. Duplicate or missing ids
+can cause editor selection ambiguity and React list key warnings.
 
 ## Action Basics
 
@@ -30,17 +33,26 @@ Every component node must include a stable page-local `id`, including nodes nest
 - Use `confirm` before destructive actions.
 - Use `message` for success, warning, and error feedback.
 - Use `tryCatch` when a method has loading state and error handling.
+- Component interaction ActionChains are stored under `node.events`, not under `node.props`.
+- Nested component callbacks use dotted event keys. For example, Table row selection writes
+  `events["rowSelection.onChange"]`, while `props.rowSelection` only keeps data options such as
+  `selectedRowKeys`.
+- Do not generate event-like ActionChain props such as `props.onClick: [...]` or
+  `props.rowSelection.onChange: [...]`. Those are runtime functions in AntD, but Locode page
+  actions must go through the PageSchema `events` map.
 
 ## Component Basics
 
 - `body` should start with a layout component such as `Container`, `Flex`, `Space`, `Row`, or `Col`.
-- The root layout node should include `props.style.padding: 8` by default so generated pages do not touch the canvas edges.
+- The root layout node should include padding so generated pages do not touch the canvas edges. Standard backend templates usually use `24`; compact embedded forms may use `0`; minimal custom pages may use `8`.
 - A blank page can use `{ "component": "Container", "props": { "style": { "padding": 8 } }, "children": [] }` or an array containing that node.
 - Use `Form` and `Form.Item` for editable forms.
 - Use `Table` for list pages and keep row actions in method calls.
 - Use `Descriptions` for detail pages; bind `Descriptions.props.dataSource` to the detail object and set each `Descriptions.Item.props.name` to the field path.
 - Use `Modal` or `Drawer` in `dialogs` for nested workflows.
 - Use `Model` only to embed another page by `props.fileId`.
+- For `Card`, use `props.variant: "outlined"` or `"borderless"` instead of deprecated `props.bordered`.
+- For `Space` and `Space.Compact`, use `props.orientation` instead of deprecated `props.direction`.
 
 ## Expressions
 

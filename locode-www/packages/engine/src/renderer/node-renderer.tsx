@@ -2,6 +2,7 @@ import {
   createElement,
   Fragment,
   isValidElement,
+  Suspense,
   type ReactElement,
   type ReactNode,
   Component,
@@ -9,7 +10,7 @@ import {
   useEffect,
   useRef,
 } from 'react';
-import type { ExpressionContext } from '@shenbi/schema';
+import type { ActionChain, ExpressionContext } from '@shenbi/schema';
 import type {
   CompiledNode,
   CompiledColumn,
@@ -41,6 +42,38 @@ const POPUP_COMPONENTS = new Set([
   'TimePicker',
   'Mentions',
 ]);
+
+function isActionChainValue(value: unknown): value is ActionChain {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every(
+      (item) =>
+        Boolean(item) &&
+        typeof item === 'object' &&
+        !Array.isArray(item) &&
+        typeof (item as Record<string, unknown>).type === 'string',
+    )
+  );
+}
+
+function normalizePropActionChains(
+  value: unknown,
+  makeHandler: (chain: ActionChain) => (...args: any[]) => void,
+): void {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || isValidElement(value)) {
+    return;
+  }
+
+  const record = value as Record<string, unknown>;
+  for (const [key, child] of Object.entries(record)) {
+    if (/^on[A-Z]/.test(key) && isActionChainValue(child)) {
+      record[key] = makeHandler(child);
+      continue;
+    }
+    normalizePropActionChains(child, makeHandler);
+  }
+}
 
 export function useGetPopupContainer(): (() => HTMLElement) | undefined {
   const ctx = useContext(ShenbiContext);
@@ -157,6 +190,73 @@ function toDescriptionsItemContent(value: unknown): ReactNode {
 
 function toStyleRecord(value: unknown): Record<string, any> {
   return isPlainRecord(value) ? value : {};
+}
+
+const FULL_HEIGHT_TABLE_CLASS = 'shenbi-runtime-table-fill';
+
+function appendClassName(value: unknown, className: string): string {
+  const current = typeof value === 'string' ? value.trim() : '';
+  if (!current) return className;
+  if (current.split(/\s+/).includes(className)) return current;
+  return `${current} ${className}`;
+}
+
+function isPercentageHeight(value: unknown): boolean {
+  if (typeof value !== 'string') {
+    return false;
+  }
+  const normalized = value.trim().toLowerCase();
+  return (
+    normalized.includes('%') ||
+    normalized.includes('vh') ||
+    normalized.includes('dvh') ||
+    normalized.includes('svh') ||
+    normalized.includes('lvh')
+  );
+}
+
+function shouldUseFullHeightTable(props: Record<string, any>): boolean {
+  if (!isPlainRecord(props.scroll) || props.scroll.y === undefined) {
+    return false;
+  }
+  const style = toStyleRecord(props.style);
+  return (
+    style.height === '100%' ||
+    style.flex !== undefined ||
+    style.flexGrow !== undefined ||
+    isPercentageHeight(props.scroll.y)
+  );
+}
+
+function normalizeAntdCompatProps(componentType: string, props: Record<string, any>): void {
+  if (componentType === 'Card' && 'bordered' in props) {
+    if (props.variant === undefined) {
+      props.variant = props.bordered === false ? 'borderless' : 'outlined';
+    }
+    delete props.bordered;
+  }
+  if (componentType === 'Descriptions') {
+    delete props.dataSource;
+  }
+  if ((componentType === 'Space' || componentType === 'Space.Compact') && 'direction' in props) {
+    if (props.orientation === undefined) {
+      props.orientation = props.direction;
+    }
+    delete props.direction;
+  }
+  if (componentType === 'Table' && shouldUseFullHeightTable(props)) {
+    const style = toStyleRecord(props.style);
+    props.className = appendClassName(props.className, FULL_HEIGHT_TABLE_CLASS);
+    props.style = {
+      ...style,
+      flex: '1 1 0%',
+      height: style.height ?? '100%',
+      minHeight: style.minHeight ?? 0,
+      display: style.display ?? 'flex',
+      flexDirection: style.flexDirection ?? 'column',
+      overflow: style.overflow ?? 'hidden',
+    };
+  }
 }
 
 function withPositionRelativeStyle(value: unknown): Record<string, any> {
@@ -558,18 +658,25 @@ export function NodeRenderer({
   }
   Object.assign(resolvedProps, injectedProps);
 
+  const makeActionHandler = (chain: ActionChain) => {
+    return (...args: any[]) => {
+      const eventData = args.length > 1 ? args : args[0];
+      void runtime.executeActions(chain, eventData, extraContext).catch((error) => {
+        console.error('[shenbi] executeActions failed', error);
+      });
+    };
+  };
+  if (!isDesign) {
+    normalizePropActionChains(resolvedProps, makeActionHandler);
+  }
+
   // Step 6: 绑定 events — 编辑模式不绑定事件处理器
   if (!isDesign && node.events) {
     for (const [eventName, chain] of Object.entries(node.events)) {
       if (node.eventMeta?.[eventName]?.enabled === false) {
         continue;
       }
-      const handler = (...args: any[]) => {
-        const eventData = args.length > 1 ? args : args[0];
-        void runtime.executeActions(chain, eventData, extraContext).catch((error) => {
-          console.error('[shenbi] executeActions failed', error);
-        });
-      };
+      const handler = makeActionHandler(chain);
       if (eventName.includes('.')) {
         setByPathMutable(resolvedProps, eventName, handler);
       } else {
@@ -978,7 +1085,10 @@ export function NodeRenderer({
         (!itemNode.compiledChildren || itemNode.compiledChildren.length === 0) &&
         resolvedItemProps.name !== undefined
       ) {
-        const dataSourceValue = getValueByNamePath(resolvedProps.dataSource, resolvedItemProps.name);
+        const dataSourceValue = getValueByNamePath(
+          resolvedProps.dataSource,
+          resolvedItemProps.name,
+        );
         if (dataSourceValue !== undefined) {
           itemChildren = toDescriptionsItemContent(dataSourceValue);
         }
@@ -1107,6 +1217,8 @@ export function NodeRenderer({
     });
   }
 
+  normalizeAntdCompatProps(node.componentType, resolvedProps);
+
   // Step 11: children
   let children: ReactNode = resolvedProps.children;
   if (node.childrenFn) {
@@ -1192,5 +1304,7 @@ export function NodeRenderer({
   }
 
   // Step 13: return
-  return element;
+  // Runtime materials may be React.lazy components. Keep the Suspense boundary at
+  // node granularity so a lazy child does not blank the whole page shell.
+  return createElement(Suspense, { fallback: null }, element);
 }

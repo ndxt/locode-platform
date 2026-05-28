@@ -1146,6 +1146,26 @@ describe('runtime/action-executor', () => {
     expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'result', value: 'cancel' });
   });
 
+  it('confirm 在适配器不可用时给出明确提示', async () => {
+    const warning = vi.fn();
+
+    await executeActions(
+      [
+        {
+          type: 'confirm',
+          confirmType: 'warning',
+          title: '删除确认',
+          content: '是否删除',
+        },
+      ],
+      createCtx(),
+      vi.fn(),
+      createOptions({ message: { warning } }),
+    );
+
+    expect(warning).toHaveBeenCalledWith('确认框不可用：删除确认');
+  });
+
   it('debounce 连续调用只执行最后一次', async () => {
     vi.useFakeTimers();
     const dispatch = vi.fn();

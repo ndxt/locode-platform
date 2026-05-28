@@ -7,11 +7,17 @@ interface CanvasSurfaceProps {
   mode: 'direct' | 'iframe';
   themeClassName?: string;
   children: React.ReactNode;
+  heightMode?: 'fixed' | 'content';
+  minHeight?: number;
   pointerEventsDisabled?: boolean;
   onReady?: (surface: CanvasSurfaceHandle | null) => void;
 }
 
 const DEFAULT_IFRAME_MIN_HEIGHT = 800;
+
+function normalizeMinHeight(minHeight: number | undefined): number {
+  return Math.max(1, Math.round(minHeight ?? DEFAULT_IFRAME_MIN_HEIGHT));
+}
 
 function createDirectHandle(hostElement: HTMLElement): CanvasSurfaceHandle {
   return {
@@ -68,23 +74,47 @@ function createIframeHandle(
     elementFromPoint(clientX, clientY) {
       const frameRect = iframe.getBoundingClientRect();
       if (
-        clientX < frameRect.left
-        || clientX > frameRect.right
-        || clientY < frameRect.top
-        || clientY > frameRect.bottom
+        clientX < frameRect.left ||
+        clientX > frameRect.right ||
+        clientY < frameRect.top ||
+        clientY > frameRect.bottom
       ) {
         return null;
       }
-      return contentDocument?.elementFromPoint(
-        clientX - frameRect.left,
-        clientY - frameRect.top,
-      ) ?? null;
+      return (
+        contentDocument?.elementFromPoint(clientX - frameRect.left, clientY - frameRect.top) ?? null
+      );
     },
   };
 }
 
-function syncIframeStyles(targetDocument: Document, themeClassName?: string): void {
+function syncIframeStyles(
+  targetDocument: Document,
+  themeClassName?: string,
+  heightMode: 'fixed' | 'content' = 'fixed',
+  minHeight = DEFAULT_IFRAME_MIN_HEIGHT,
+): void {
   const sourceDocument = document;
+  const rootElement = targetDocument.getElementById('shenbi-iframe-root');
+  const heightStyles =
+    heightMode === 'content'
+      ? {
+          width: '100%',
+          height: 'auto',
+          minHeight: `${minHeight}px`,
+        }
+      : {
+          width: '100%',
+          height: '100%',
+          minHeight: '100%',
+        };
+  [targetDocument.documentElement, targetDocument.body, rootElement].forEach((element) => {
+    if (!element) {
+      return;
+    }
+    Object.assign(element.style, heightStyles);
+  });
+
   const themeClassList = sourceDocument.documentElement.className
     .split(/\s+/)
     .filter(Boolean)
@@ -95,18 +125,24 @@ function syncIframeStyles(targetDocument: Document, themeClassName?: string): vo
   targetDocument.documentElement.className = themeClassList.join(' ');
 
   const managedSelector = 'style, link[rel="stylesheet"]';
-  targetDocument.head.querySelectorAll('[data-shenbi-iframe-style="true"]').forEach((node) => node.remove());
+  targetDocument.head
+    .querySelectorAll('[data-shenbi-iframe-style="true"]')
+    .forEach((node) => node.remove());
   sourceDocument.head.querySelectorAll(managedSelector).forEach((node) => {
     const clone = node.cloneNode(true) as HTMLElement;
     clone.setAttribute('data-shenbi-iframe-style', 'true');
     targetDocument.head.appendChild(clone);
   });
 
-  targetDocument.head.querySelectorAll('[data-shenbi-iframe-adopted-style="true"]').forEach((node) => node.remove());
+  targetDocument.head
+    .querySelectorAll('[data-shenbi-iframe-adopted-style="true"]')
+    .forEach((node) => node.remove());
   const adoptedSheets = Array.from(sourceDocument.adoptedStyleSheets ?? []);
   adoptedSheets.forEach((sheet) => {
     try {
-      const cssText = Array.from(sheet.cssRules ?? []).map((rule) => rule.cssText).join('\n');
+      const cssText = Array.from(sheet.cssRules ?? [])
+        .map((rule) => rule.cssText)
+        .join('\n');
       if (!cssText.trim()) {
         return;
       }
@@ -139,32 +175,45 @@ function writeIframeDocument(iframe: HTMLIFrameElement, markup: string): Documen
 function syncIframeHeight(
   iframe: HTMLIFrameElement,
   rootElement: HTMLElement,
+  heightMode: 'fixed' | 'content',
+  minHeight: number,
 ): void {
+  if (heightMode === 'fixed') {
+    iframe.style.height = '100%';
+    return;
+  }
   const targetDocument = iframe.contentDocument;
   const pageRoot = targetDocument?.querySelector('[data-shenbi-page-root]') as HTMLElement | null;
   const candidateElements = [
     pageRoot,
     rootElement.firstElementChild instanceof HTMLElement ? rootElement.firstElementChild : null,
-    ...[...rootElement.children].filter((element): element is HTMLElement => element instanceof HTMLElement),
-  ].filter((element, index, array): element is HTMLElement => Boolean(element) && array.indexOf(element) === index);
-
-  const measuredContentHeight = candidateElements.reduce((maxHeight, element) => (
-    Math.max(
-      maxHeight,
-      element.scrollHeight,
-      element.getBoundingClientRect().height,
-    )
-  ), 0);
-
-  const nextHeight = Math.max(
-    DEFAULT_IFRAME_MIN_HEIGHT,
-    measuredContentHeight,
+    ...[...rootElement.children].filter(
+      (element): element is HTMLElement => element instanceof HTMLElement,
+    ),
+  ].filter(
+    (element, index, array): element is HTMLElement =>
+      Boolean(element) && array.indexOf(element) === index,
   );
+
+  const measuredContentHeight = candidateElements.reduce(
+    (maxHeight, element) =>
+      Math.max(maxHeight, element.scrollHeight, element.getBoundingClientRect().height),
+    0,
+  );
+
+  const nextHeight = Math.max(minHeight, measuredContentHeight);
   iframe.style.height = `${Math.ceil(nextHeight)}px`;
 }
 
-function DirectCanvasSurface({ children, onReady, pointerEventsDisabled }: CanvasSurfaceProps) {
+function DirectCanvasSurface({
+  children,
+  onReady,
+  heightMode = 'fixed',
+  minHeight,
+  pointerEventsDisabled,
+}: CanvasSurfaceProps) {
   const hostRef = React.useRef<HTMLDivElement | null>(null);
+  const normalizedMinHeight = normalizeMinHeight(minHeight);
 
   React.useEffect(() => {
     const host = hostRef.current;
@@ -177,8 +226,13 @@ function DirectCanvasSurface({ children, onReady, pointerEventsDisabled }: Canva
   return (
     <div
       ref={hostRef}
-      className="relative h-full w-full bg-white overflow-hidden"
+      className={
+        heightMode === 'content'
+          ? 'relative w-full bg-white overflow-visible'
+          : 'relative h-full w-full bg-white overflow-hidden'
+      }
       style={{
+        ...(heightMode === 'content' ? { minHeight: normalizedMinHeight } : {}),
         transform: 'translateZ(0)',
         willChange: 'transform',
         backfaceVisibility: 'hidden',
@@ -194,12 +248,15 @@ function IframeCanvasSurface({
   children,
   onReady,
   themeClassName,
+  heightMode = 'fixed',
+  minHeight,
   pointerEventsDisabled,
 }: CanvasSurfaceProps) {
   const hostRef = React.useRef<HTMLDivElement | null>(null);
   const [iframeElement, setIframeElement] = React.useState<HTMLIFrameElement | null>(null);
   const [portalRoot, setPortalRoot] = React.useState<HTMLElement | null>(null);
   const syncHeightRef = React.useRef<(() => void) | null>(null);
+  const normalizedMinHeight = normalizeMinHeight(minHeight);
 
   React.useEffect(() => {
     let disposed = false;
@@ -217,6 +274,7 @@ function IframeCanvasSurface({
       mountedIframe = visibleIframe;
       Object.assign(visibleIframe.style, {
         width: '100%',
+        height: heightMode === 'fixed' ? '100%' : `${normalizedMinHeight}px`,
         border: '0',
         display: 'block',
         background: '#ffffff',
@@ -228,13 +286,15 @@ function IframeCanvasSurface({
       hostRef.current.appendChild(visibleIframe);
 
       const targetDocument = writeIframeDocument(visibleIframe, getIframeMarkup(iframe));
-      const rootElement = targetDocument?.getElementById('shenbi-iframe-root') as HTMLElement | null;
+      const rootElement = targetDocument?.getElementById(
+        'shenbi-iframe-root',
+      ) as HTMLElement | null;
       if (!targetDocument || !rootElement) {
         disposePooledIframe(iframe);
         return;
       }
-      syncIframeStyles(targetDocument, themeClassName);
-      syncIframeHeight(visibleIframe, rootElement);
+      syncIframeStyles(targetDocument, themeClassName, heightMode, normalizedMinHeight);
+      syncIframeHeight(visibleIframe, rootElement, heightMode, normalizedMinHeight);
       setIframeElement(visibleIframe);
       setPortalRoot(rootElement);
       onReady?.(createIframeHandle(visibleIframe, rootElement));
@@ -251,15 +311,30 @@ function IframeCanvasSurface({
         disposePooledIframe(warmIframe);
       }
     };
-  }, [onReady, themeClassName]);
+  }, [heightMode, normalizedMinHeight, onReady, themeClassName]);
 
   React.useEffect(() => {
     if (!iframeElement?.contentDocument) {
       return;
     }
     iframeElement.style.pointerEvents = pointerEventsDisabled ? 'none' : 'auto';
-    syncIframeStyles(iframeElement.contentDocument, themeClassName);
-  }, [iframeElement, pointerEventsDisabled, themeClassName]);
+    syncIframeStyles(
+      iframeElement.contentDocument,
+      themeClassName,
+      heightMode,
+      normalizedMinHeight,
+    );
+    if (portalRoot) {
+      syncIframeHeight(iframeElement, portalRoot, heightMode, normalizedMinHeight);
+    }
+  }, [
+    heightMode,
+    iframeElement,
+    normalizedMinHeight,
+    pointerEventsDisabled,
+    portalRoot,
+    themeClassName,
+  ]);
 
   React.useEffect(() => {
     if (!iframeElement?.contentDocument) {
@@ -270,23 +345,29 @@ function IframeCanvasSurface({
       if (!iframeElement.contentDocument) {
         return;
       }
-      syncIframeStyles(iframeElement.contentDocument, themeClassName);
+      syncIframeStyles(
+        iframeElement.contentDocument,
+        themeClassName,
+        heightMode,
+        normalizedMinHeight,
+      );
     };
 
     sync();
 
     let styleSyncRaf = 0;
     const scheduleStyleSync = () => {
-      if (styleSyncRaf) { return; }
+      if (styleSyncRaf) {
+        return;
+      }
       styleSyncRaf = requestAnimationFrame(() => {
         styleSyncRaf = 0;
         sync();
       });
     };
 
-    const sourceHeadObserver = typeof MutationObserver === 'function'
-      ? new MutationObserver(scheduleStyleSync)
-      : null;
+    const sourceHeadObserver =
+      typeof MutationObserver === 'function' ? new MutationObserver(scheduleStyleSync) : null;
     sourceHeadObserver?.observe(document.head, {
       childList: true,
       subtree: true,
@@ -294,20 +375,21 @@ function IframeCanvasSurface({
       attributes: true,
     });
 
-    const sourceRootObserver = typeof MutationObserver === 'function'
-      ? new MutationObserver(scheduleStyleSync)
-      : null;
+    const sourceRootObserver =
+      typeof MutationObserver === 'function' ? new MutationObserver(scheduleStyleSync) : null;
     sourceRootObserver?.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ['class'],
     });
 
     return () => {
-      if (styleSyncRaf) { cancelAnimationFrame(styleSyncRaf); }
+      if (styleSyncRaf) {
+        cancelAnimationFrame(styleSyncRaf);
+      }
       sourceHeadObserver?.disconnect();
       sourceRootObserver?.disconnect();
     };
-  }, [iframeElement, themeClassName]);
+  }, [heightMode, iframeElement, normalizedMinHeight, themeClassName]);
 
   React.useEffect(() => {
     if (!iframeElement || !portalRoot) {
@@ -316,32 +398,32 @@ function IframeCanvasSurface({
     }
 
     const sync = () => {
-      syncIframeHeight(iframeElement, portalRoot);
+      syncIframeHeight(iframeElement, portalRoot, heightMode, normalizedMinHeight);
     };
     syncHeightRef.current = sync;
     sync();
 
     let heightSyncRaf = 0;
     const scheduleHeightSync = () => {
-      if (heightSyncRaf) { return; }
+      if (heightSyncRaf) {
+        return;
+      }
       heightSyncRaf = requestAnimationFrame(() => {
         heightSyncRaf = 0;
         sync();
       });
     };
 
-    const resizeObserver = typeof ResizeObserver === 'function'
-      ? new ResizeObserver(scheduleHeightSync)
-      : null;
+    const resizeObserver =
+      typeof ResizeObserver === 'function' ? new ResizeObserver(scheduleHeightSync) : null;
     resizeObserver?.observe(portalRoot);
     const pageRoot = iframeElement.contentDocument?.querySelector('[data-shenbi-page-root]');
     if (pageRoot instanceof HTMLElement) {
       resizeObserver?.observe(pageRoot);
     }
 
-    const mutationObserver = typeof MutationObserver === 'function'
-      ? new MutationObserver(scheduleHeightSync)
-      : null;
+    const mutationObserver =
+      typeof MutationObserver === 'function' ? new MutationObserver(scheduleHeightSync) : null;
     mutationObserver?.observe(portalRoot, {
       childList: true,
       subtree: true,
@@ -357,13 +439,15 @@ function IframeCanvasSurface({
 
     return () => {
       syncHeightRef.current = null;
-      if (heightSyncRaf) { cancelAnimationFrame(heightSyncRaf); }
+      if (heightSyncRaf) {
+        cancelAnimationFrame(heightSyncRaf);
+      }
       resizeObserver?.disconnect();
       mutationObserver?.disconnect();
       window.removeEventListener('resize', handleWindowResize);
       iframeElement.contentWindow?.removeEventListener('resize', handleWindowResize);
     };
-  }, [iframeElement, portalRoot]);
+  }, [heightMode, iframeElement, normalizedMinHeight, portalRoot]);
 
   React.useEffect(() => {
     syncHeightRef.current?.();
@@ -372,8 +456,13 @@ function IframeCanvasSurface({
   return (
     <div
       ref={hostRef}
-      className="relative h-full w-full bg-white overflow-hidden"
+      className={
+        heightMode === 'content'
+          ? 'relative w-full bg-white overflow-visible'
+          : 'relative h-full w-full bg-white overflow-hidden'
+      }
       style={{
+        ...(heightMode === 'content' ? { minHeight: normalizedMinHeight } : {}),
         transform: 'translateZ(0)',
         willChange: 'transform',
         backfaceVisibility: 'hidden',

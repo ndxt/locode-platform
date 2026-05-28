@@ -13,6 +13,7 @@
         "columns": [
           {
             "name": "ID",
+            "propertyName": "id",
             "type": "VARCHAR(32)",
             "fieldLabelName": "主键",
             "comment": "考勤审批记录主键",
@@ -21,6 +22,7 @@
           },
           {
             "name": "EMPLOYEE_NAME",
+            "propertyName": "employeeName",
             "type": "VARCHAR(80)",
             "fieldLabelName": "员工姓名",
             "comment": "申请考勤审批的员工姓名",
@@ -28,6 +30,7 @@
           },
           {
             "name": "APPROVAL_STATUS",
+            "propertyName": "approvalStatus",
             "type": "VARCHAR(20)",
             "fieldLabelName": "审批状态",
             "comment": "审批状态",
@@ -39,9 +42,7 @@
     }
   ],
   "edges": [],
-  "groups": [
-    { "id": "group-attendance", "name": "考勤管理", "order": 10 }
-  ],
+  "groups": [{ "id": "group-attendance", "name": "考勤管理", "order": 10 }],
   "templateVersion": "locode-db-v1",
   "viewport": { "x": 0, "y": 0, "zoom": 1 }
 }

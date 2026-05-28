@@ -32,8 +32,8 @@ Use this file as the single example for metadata-backed Gateway CRUD APIs. Repla
         "tableId": "7a3e9b24",
         "queryType": "list",
         "queryParams": {
-          "EMPLOYEE_NAME_like": "{{ request.query.employeeName }}",
-          "APPROVAL_STATUS_eq": "{{ request.query.approvalStatus }}"
+          "employeeName_like": "{{ request.query.employeeName }}",
+          "approvalStatus_eq": "{{ request.query.approvalStatus }}"
         },
         "pageNo": "{{ request.query.pageNo || request.query.current || 1 }}",
         "pageSize": "{{ request.query.pageSize || 20 }}",
@@ -53,8 +53,20 @@ Use this file as the single example for metadata-backed Gateway CRUD APIs. Repla
     }
   ],
   "edges": [
-    { "id": "edge-start-query", "source": "node-start", "sourceHandle": "request", "target": "node-query", "targetHandle": "params" },
-    { "id": "edge-query-end", "source": "node-query", "sourceHandle": "result", "target": "node-end", "targetHandle": "result" }
+    {
+      "id": "edge-start-query",
+      "source": "node-start",
+      "sourceHandle": "request",
+      "target": "node-query",
+      "targetHandle": "params"
+    },
+    {
+      "id": "edge-query-end",
+      "source": "node-query",
+      "sourceHandle": "result",
+      "target": "node-end",
+      "targetHandle": "result"
+    }
   ]
 }
 ```
@@ -69,7 +81,7 @@ Use the same `start -> query -> end` shape with:
   "queryNodeConfig": {
     "tableId": "7a3e9b24",
     "queryType": "get",
-    "queryParams": { "ID_eq": "{{ request.query.id }}" },
+    "queryParams": { "id_eq": "{{ request.query.id }}" },
     "name": "查询考勤审批详情"
   }
 }

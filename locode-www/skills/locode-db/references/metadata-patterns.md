@@ -38,6 +38,17 @@ Use metadata relations and `query.withChildrenDeep` / `update.withChildrenDeep` 
 - Use Chinese `fieldLabelName` and `comment` for generated Chinese business output.
 - Keep table business meaning in `data.tableName`, `fieldLabelName`, comments, and file names. Generated table node ids and document ids are both 8-character lowercase hex.
 
+## Runtime Field Names
+
+The DB skill owns the contract for page/API field keys:
+
+- `data.columns[].name` is the physical column name used by metadata table creation and SQL-specific contexts.
+- `data.columns[].propertyName` is the runtime field key. Generate it explicitly for every column when creating metadata.
+- Page and API artifacts use `propertyName` directly. Do not re-compute camelCase from `name` when `propertyName` exists.
+- Example: `{ "name": "USER_CODE_ABC", "propertyName": "userCodeAbc" }`; use `userCodeAbc` in page `Form.Item.props.name`, table `dataIndex` / `rowKey`, page params/state, API `params`, `request.query`, `request.body`, response objects, metadata `queryParams` suffix keys, and `update.data`.
+- Only for legacy metadata that lacks `propertyName`, fall back to the runtime context schema key if available; otherwise derive a lowerCamelCase compatibility key from `name`.
+- Keep physical names in `.db.json` column definitions and raw SQL text only.
+
 ## Page/API Relationship
 
 Metadata supports the API layer; pages do not directly read `.db` documents. Pages call Gateway APIs with `callGateway.gatewayFileId`; those APIs use `query`/`update` metadata nodes that target the generated metadata table.

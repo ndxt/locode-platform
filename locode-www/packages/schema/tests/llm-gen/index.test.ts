@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { TestRunner, runFullTestSuite } from './runner';
 import type { TestCase, TestReport, PageSchema } from './types';
 import { componentCases, componentCasesL1, componentCasesL2 } from './cases/component-cases';
 import { actionCases, actionCasesL1, actionCasesL2 } from './cases/action-cases';
+import { validateSchema } from './validator';
 
 /**
  * 模拟响应生成器
@@ -26,7 +27,8 @@ function generateMockResponse(testCase: TestCase): PageSchema {
     if (testCase.prompt.includes('圆形')) props.shape = 'circle';
     if (testCase.prompt.includes('密码')) props.type = 'password';
     if (testCase.prompt.includes('清除')) props.allowClear = true;
-    if (testCase.prompt.includes('占位符') || testCase.prompt.includes('placeholder')) props.placeholder = '请输入';
+    if (testCase.prompt.includes('占位符') || testCase.prompt.includes('placeholder'))
+      props.placeholder = '请输入';
     if (testCase.prompt.includes('搜索')) props.showSearch = true;
     if (testCase.prompt.includes('多选')) props.mode = 'multiple';
     if (testCase.prompt.includes('垂直')) props.layout = 'vertical';
@@ -39,6 +41,19 @@ function generateMockResponse(testCase: TestCase): PageSchema {
     if (testCase.prompt.includes('警告')) props.type = 'warning';
     if (testCase.prompt.includes('标题')) props.title = '标题';
     if (testCase.prompt.includes('描述')) props.description = '描述内容';
+    if (componentType === 'Form.Item') {
+      const fieldMatch = testCase.prompt.match(/字段名为\s*([A-Za-z_$][\w$]*)/);
+      if (fieldMatch?.[1]) props.name = fieldMatch[1];
+      if (testCase.prompt.includes('用户名')) props.label = '用户名';
+      if (testCase.prompt.includes('邮箱')) props.label = '邮箱';
+      if (testCase.prompt.includes('必填') || testCase.prompt.includes('验证规则')) {
+        props.rules = [
+          testCase.prompt.includes('邮箱')
+            ? { type: 'email', message: '请输入正确的邮箱' }
+            : { required: true, message: '请输入' },
+        ];
+      }
+    }
 
     baseSchema.body = [
       {
@@ -48,118 +63,80 @@ function generateMockResponse(testCase: TestCase): PageSchema {
     ];
   } else if (testCase.category === 'action') {
     // 生成带 events 的 mock 响应
-    const events: Record<string, unknown> = {};
+    const events: Record<string, Record<string, unknown>[]> = {};
+    const addEvent = (eventName: string, action: Record<string, unknown>) => {
+      events[eventName] = [...(events[eventName] ?? []), action];
+    };
 
     if (testCase.expectedActions?.includes('setState')) {
-      events.onClick = [
-        { type: 'setState', key: 'name', value: 'test' },
-      ];
+      addEvent('onClick', { type: 'setState', key: 'name', value: 'test' });
     }
     if (testCase.expectedActions?.includes('fetch')) {
-      events.onClick = [
-        ...(events.onClick as any[] || []),
-        { type: 'fetch', url: '/api/data', method: 'GET' },
-      ];
+      addEvent('onClick', { type: 'fetch', url: '/api/data', method: 'GET' });
     }
     if (testCase.expectedActions?.includes('message')) {
-      events.onClick = [
-        ...(events.onClick as any[] || []),
-        { type: 'message', level: 'info', content: '操作成功' },
-      ];
+      addEvent('onClick', { type: 'message', level: 'info', content: '操作成功' });
     }
     if (testCase.expectedActions?.includes('navigate')) {
-      events.onClick = [
-        ...(events.onClick as any[] || []),
-        { type: 'navigate', to: '/home' },
-      ];
+      addEvent('onClick', { type: 'navigate', to: '/home' });
     }
     if (testCase.expectedActions?.includes('confirm')) {
-      events.onClick = [
-        ...(events.onClick as any[] || []),
-        { type: 'confirm', title: '确认操作' },
-      ];
+      addEvent('onClick', { type: 'confirm', title: '确认操作' });
     }
     if (testCase.expectedActions?.includes('modal')) {
-      events.onClick = [
-        ...(events.onClick as any[] || []),
-        { type: 'modal', id: 'testModal', open: true },
-      ];
+      addEvent('onClick', { type: 'modal', id: 'testModal', open: true });
     }
     if (testCase.expectedActions?.includes('drawer')) {
-      events.onClick = [
-        ...(events.onClick as any[] || []),
-        { type: 'drawer', id: 'testDrawer', open: true },
-      ];
+      addEvent('onClick', { type: 'drawer', id: 'testDrawer', open: true });
     }
     if (testCase.expectedActions?.includes('validate')) {
-      events.onClick = [
-        ...(events.onClick as any[] || []),
-        { type: 'validate', formRef: 'formRef' },
-      ];
+      addEvent('onClick', { type: 'validate', formRef: 'formRef' });
     }
     if (testCase.expectedActions?.includes('resetForm')) {
-      events.onClick = [
-        ...(events.onClick as any[] || []),
-        { type: 'resetForm', formRef: 'formRef' },
-      ];
+      addEvent('onClick', { type: 'resetForm', formRef: 'formRef' });
     }
     if (testCase.expectedActions?.includes('condition')) {
-      events.onClick = [
-        ...(events.onClick as any[] || []),
-        { type: 'condition', if: '{{state.count > 0}}', then: [] },
-      ];
+      addEvent('onClick', { type: 'condition', if: '{{state.count > 0}}', then: [] });
     }
     if (testCase.expectedActions?.includes('loop')) {
-      events.onClick = [
-        ...(events.onClick as any[] || []),
-        { type: 'loop', data: '{{state.items}}', body: [] },
-      ];
+      addEvent('onClick', { type: 'loop', data: '{{state.items}}', body: [] });
     }
     if (testCase.expectedActions?.includes('script')) {
-      events.onClick = [
-        ...(events.onClick as any[] || []),
-        { type: 'script', code: 'console.log("test");' },
-      ];
+      addEvent('onClick', { type: 'script', code: 'console.log("test");' });
     }
     if (testCase.expectedActions?.includes('copy')) {
-      events.onClick = [
-        ...(events.onClick as any[] || []),
-        { type: 'copy', text: 'test' },
-      ];
+      addEvent('onClick', { type: 'copy', text: 'test' });
     }
     if (testCase.expectedActions?.includes('debounce')) {
-      events.onChange = [
-        { type: 'debounce', wait: 500, body: [{ type: 'fetch', url: '/api/search' }] },
-      ];
+      addEvent('onChange', {
+        type: 'debounce',
+        wait: 500,
+        body: [{ type: 'fetch', url: '/api/search' }],
+      });
     }
     if (testCase.expectedActions?.includes('throttle')) {
-      events.onScroll = [
-        { type: 'throttle', wait: 200, body: [{ type: 'fetch', url: '/api/load' }] },
-      ];
+      addEvent('onScroll', {
+        type: 'throttle',
+        wait: 200,
+        body: [{ type: 'fetch', url: '/api/load' }],
+      });
     }
     if (testCase.expectedActions?.includes('emit')) {
-      events.onClick = [
-        ...(events.onClick as any[] || []),
-        { type: 'emit', event: 'customEvent' },
-      ];
+      addEvent('onClick', { type: 'emit', event: 'customEvent' });
     }
     if (testCase.expectedActions?.includes('download')) {
-      events.onClick = [
-        ...(events.onClick as any[] || []),
-        { type: 'download', url: '/api/file.pdf' },
-      ];
+      addEvent('onClick', { type: 'download', url: '/api/file.pdf' });
     }
     if (testCase.expectedActions?.includes('callMethod')) {
-      events.onClick = [
-        ...(events.onClick as any[] || []),
-        { type: 'callMethod', name: 'handleClick' },
-      ];
+      addEvent('onClick', { type: 'callMethod', name: 'handleClick' });
     }
     if (testCase.expectedActions?.includes('notification')) {
-      events.onClick = [
-        ...(events.onClick as any[] || []),
-        { type: 'notification', level: 'info', message: '通知', description: '这是一条通知' },
-      ];
+      addEvent('onClick', {
+        type: 'notification',
+        level: 'info',
+        message: '通知',
+        description: '这是一条通知',
+      });
     }
 
     baseSchema.body = [
@@ -217,8 +194,6 @@ describe('LLM Generation Tests', () => {
   });
 
   describe('Component Cases - L1', () => {
-    const mocks = generateAllMocks(componentCasesL1.slice(0, 10)); // 测试前 10 个用例
-
     it('should run Button tests', async () => {
       const buttonCases = componentCasesL1.filter((c) => c.subCategory === 'Button');
       const runner = new TestRunner({
@@ -334,10 +309,7 @@ describe('LLM Generation Tests', () => {
 
   describe('Full Test Suite', () => {
     it('should run full suite with mock data', async () => {
-      const allCases = [
-        ...componentCasesL1.slice(0, 10),
-        ...actionCasesL1.slice(0, 10),
-      ];
+      const allCases = [...componentCasesL1.slice(0, 10), ...actionCasesL1.slice(0, 10)];
 
       const mocks = generateAllMocks(allCases);
 
@@ -372,6 +344,58 @@ describe('LLM Generation Tests', () => {
       const result = await runner.runTestCase(testCase);
       expect(result.testCaseId).toBe('validator-001');
       expect(result.generatedSchema).toBeDefined();
+    });
+
+    it('should require Form.Item name when it wraps a value control', () => {
+      const diagnostics = validateSchema({
+        body: {
+          component: 'Form',
+          children: [
+            {
+              component: 'Form.Item',
+              props: { label: '用户名' },
+              children: [{ component: 'Input', props: { placeholder: '请输入用户名' } }],
+            },
+          ],
+        },
+      });
+
+      expect(diagnostics.some((item) => item.code === 'FORM_ITEM_MISSING_NAME')).toBe(true);
+    });
+
+    it('should allow layout-only Form.Item without name', () => {
+      const diagnostics = validateSchema({
+        body: {
+          component: 'Form',
+          children: [
+            {
+              component: 'Form.Item',
+              children: [
+                {
+                  component: 'Space',
+                  children: [
+                    { component: 'Button', props: { htmlType: 'submit' }, children: '提交' },
+                    { component: 'Button', children: '取消' },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      });
+
+      expect(diagnostics.some((item) => item.code === 'FORM_ITEM_MISSING_NAME')).toBe(false);
+    });
+
+    it('should require dialogs to be an array', () => {
+      const diagnostics = validateSchema({
+        body: { component: 'Container' },
+        dialogs: {
+          'result-modal': { component: 'Modal', props: { title: '结果' } },
+        },
+      });
+
+      expect(diagnostics.some((item) => item.code === 'DIALOGS_NOT_ARRAY')).toBe(true);
     });
   });
 });

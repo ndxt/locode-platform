@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type { PageSchema } from '@shenbi/schema';
 import {
   compileSchema,
@@ -17,13 +17,62 @@ import {
 } from './runtime-component-registry';
 import { zhCNRuntimeLocale } from './antd-runtime-locale';
 
+type RuntimeModalType = 'confirm' | 'info' | 'success' | 'warning' | 'error';
+
+interface RuntimeModalApi {
+  confirm?: (config: Record<string, unknown>) => void;
+  info?: (config: Record<string, unknown>) => void;
+  success?: (config: Record<string, unknown>) => void;
+  warning?: (config: Record<string, unknown>) => void;
+  error?: (config: Record<string, unknown>) => void;
+}
+
+interface RuntimeConfirmConfig {
+  type?: RuntimeModalType;
+  title?: unknown;
+  content?: unknown;
+  onOk?: () => void | Promise<void>;
+  onCancel?: () => void | Promise<void>;
+}
+
 export interface RuntimePageViewProps {
   schema: PageSchema;
   fetcher: typeof fetch;
   gatewayExecutor: GatewayExecutor;
+  fileLoader?: ((fileId: string) => Promise<PageSchema>) | undefined;
 }
 
-export function RuntimePageView({ schema, fetcher, gatewayExecutor }: RuntimePageViewProps) {
+export function createRuntimeConfirmAdapter(
+  modalApi: RuntimeModalApi | undefined,
+  getPopupContainer: (triggerNode?: HTMLElement) => HTMLElement,
+) {
+  if (!modalApi) {
+    return undefined;
+  }
+
+  return (config: RuntimeConfirmConfig) => {
+    const modalType = config.type ?? 'confirm';
+    const modalFn = modalApi[modalType] ?? modalApi.confirm;
+    if (typeof modalFn !== 'function') {
+      return;
+    }
+
+    modalFn({
+      title: config.title,
+      content: config.content,
+      onOk: config.onOk,
+      onCancel: config.onCancel,
+      getContainer: () => getPopupContainer(),
+    });
+  };
+}
+
+function RuntimePageViewContent({
+  schema,
+  fetcher,
+  gatewayExecutor,
+  fileLoader,
+}: RuntimePageViewProps) {
   const [pageRoot, setPageRoot] = useState<HTMLElement | null>(null);
   const nestedModuleRegistryRef = useRef(new Map<string, NestedModuleInvoker>());
   const resolver = useMemo(() => createRuntimeResolver(schema), [schema]);
@@ -35,12 +84,21 @@ export function RuntimePageView({ schema, fetcher, gatewayExecutor }: RuntimePag
   const [notificationApi, notificationContextHolder] = supportsScopedNotification
     ? notification.useNotification()
     : [notification, null];
+  const appContext = (
+    AntdApp as typeof AntdApp & {
+      useApp?: () => { modal?: RuntimeModalApi };
+    }
+  ).useApp?.();
 
   const getPopupContainer = useCallback(
     (triggerNode?: HTMLElement) => {
       return (triggerNode?.ownerDocument?.body as HTMLElement) ?? pageRoot ?? document.body;
     },
     [pageRoot],
+  );
+  const confirm = useMemo(
+    () => createRuntimeConfirmAdapter(appContext?.modal, getPopupContainer),
+    [appContext?.modal, getPopupContainer],
   );
 
   const runtime = usePageRuntime(schema, {
@@ -50,6 +108,7 @@ export function RuntimePageView({ schema, fetcher, gatewayExecutor }: RuntimePag
     notification: notificationApi,
     getPopupContainer,
     nestedModuleRegistry: nestedModuleRegistryRef.current,
+    ...(confirm ? { confirm } : {}),
   });
 
   const compiledBody = useMemo(() => compileSchema(schema.body, resolver), [schema]);
@@ -59,27 +118,42 @@ export function RuntimePageView({ schema, fetcher, gatewayExecutor }: RuntimePag
   );
 
   return (
+    <>
+      {messageContextHolder}
+      {notificationContextHolder}
+      <ShenbiPage
+        schema={schema}
+        resolver={resolver}
+        runtime={runtime}
+        compiledBody={compiledBody}
+        compiledDialogs={compiledDialogs as any}
+        fileLoader={fileLoader}
+        gatewayExecutor={gatewayExecutor}
+        onRootReady={setPageRoot}
+        mode="runtime"
+        nestedModuleRegistry={nestedModuleRegistryRef.current}
+      />
+    </>
+  );
+}
+
+export function RuntimePageView(props: RuntimePageViewProps) {
+  const [pageRoot, setPageRoot] = useState<HTMLElement | null>(null);
+  const getPopupContainer = useCallback(
+    (triggerNode?: HTMLElement) => {
+      return (triggerNode?.ownerDocument?.body as HTMLElement) ?? pageRoot ?? document.body;
+    },
+    [pageRoot],
+  );
+
+  return (
     <ConfigProvider
       getPopupContainer={getPopupContainer}
       locale={zhCNRuntimeLocale}
       theme={noMotionTheme}
     >
       <AntdApp style={{ height: '100%', minHeight: '100%', width: '100%' }}>
-        {messageContextHolder}
-        {notificationContextHolder}
-        <Suspense fallback={<div className="applications-runtime-loading">页面组件加载中...</div>}>
-          <ShenbiPage
-            schema={schema}
-            resolver={resolver}
-            runtime={runtime}
-            compiledBody={compiledBody}
-            compiledDialogs={compiledDialogs as any}
-            gatewayExecutor={gatewayExecutor}
-            onRootReady={setPageRoot}
-            mode="runtime"
-            nestedModuleRegistry={nestedModuleRegistryRef.current}
-          />
-        </Suspense>
+        <RuntimePageViewContent {...props} />
       </AntdApp>
     </ConfigProvider>
   );

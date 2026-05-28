@@ -1,32 +1,45 @@
 {
-  "id": "82e4a1c9",
+  "id": "7a1b2c3d",
   "name": "模块嵌入示例",
-  "state": {
-    "selectedRow": { "type": "object", "default": {} }
-  },
   "methods": {
     "handleOpenCreate": {
       "params": [],
-      "body": [
-        { "type": "modal", "id": "business-form", "open": true, "payload": {} }
-      ]
+      "body": [{ "type": "modal", "id": "business-form", "open": true, "payload": {} }]
     },
     "handleOpenEdit": {
       "params": ["record"],
       "body": [
-        { "type": "modal", "id": "business-form", "open": true, "payload": "{{ { id: params.record.id } }}" }
+        {
+          "type": "modal",
+          "id": "business-form",
+          "open": true,
+          "payload": "{{ { id: params.record.id, record: params.record } }}"
+        }
       ]
     },
     "handleOpenDetail": {
       "params": ["record"],
       "body": [
-        { "type": "drawer", "id": "business-detail", "open": true, "payload": "{{ { id: params.record.id } }}" }
+        {
+          "type": "drawer",
+          "id": "business-detail",
+          "open": true,
+          "payload": "{{ { id: params.record.id, record: params.record } }}"
+        }
       ]
+    },
+    "query": {
+      "params": [],
+      "body": []
     }
   },
   "body": {
     "id": "root",
     "component": "Container",
+    "props": {
+      "direction": "column",
+      "style": { "padding": 24 }
+    },
     "children": [
       {
         "id": "btn-create",
@@ -42,9 +55,21 @@
       "id": "business-form",
       "component": "Modal",
       "props": {
-        "title": "{{ state.__dialogPayloads?.['business-form']?.id ? '编辑' : '新增' }}",
-        "open": "{{ state.__modal_business_form || false }}",
-        "width": 640
+        "title": "{{ dialogPayload?.id ? '编辑' : '新增' }}",
+        "open": false,
+        "width": 720,
+        "okText": "保存",
+        "cancelText": "取消",
+        "destroyOnClose": true
+      },
+      "events": {
+        "onOk": [
+          {
+            "type": "callModuleMethod",
+            "moduleNodeId": "model-business-form",
+            "name": "submitFromDialog"
+          }
+        ]
       },
       "children": [
         {
@@ -52,7 +77,13 @@
           "component": "Model",
           "props": {
             "fileId": "5b7d2f10",
-            "params": "{{ state.__dialogPayloads?.['business-form'] || {} }}"
+            "params": "{{ dialogPayload || {} }}"
+          },
+          "events": {
+            "onSave": [
+              { "type": "modal", "id": "business-form", "open": false },
+              { "type": "callMethod", "name": "query" }
+            ]
           }
         }
       ]
@@ -62,8 +93,9 @@
       "component": "Drawer",
       "props": {
         "title": "详情",
-        "open": "{{ state.__drawer_business_detail || false }}",
-        "width": 640
+        "open": false,
+        "width": 760,
+        "destroyOnClose": true
       },
       "children": [
         {
@@ -71,7 +103,7 @@
           "component": "Model",
           "props": {
             "fileId": "c3a9e460",
-            "params": "{{ state.__dialogPayloads?.['business-detail'] || {} }}"
+            "params": "{{ dialogPayload || {} }}"
           }
         }
       ]

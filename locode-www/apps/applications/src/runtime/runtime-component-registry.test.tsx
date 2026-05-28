@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { PageSchema } from '@shenbi/schema';
-import { collectRuntimeComponentNames, createRuntimeResolver } from './runtime-component-registry';
+import { builtinContracts, type PageSchema } from '@shenbi/schema';
+import {
+  collectRuntimeComponentNames,
+  createRuntimeResolver,
+  normalizeRuntimeDatePickerValue,
+  normalizeRuntimeRangePickerValue,
+} from './runtime-component-registry';
 
 describe('runtime component registry', () => {
-  it('collects only components used by the runtime page schema', () => {
+  it('collects components used by the runtime page schema and creates a contract-wide resolver', () => {
     const schema: PageSchema = {
       id: 'page-1',
       name: '运行页面',
@@ -52,7 +57,10 @@ describe('runtime component registry', () => {
     expect(resolver.has('Select')).toBe(true);
     expect(resolver.has('Typography.Title')).toBe(true);
     expect(resolver.has('Tag')).toBe(true);
-    expect(resolver.has('DatePicker')).toBe(false);
+    expect(resolver.has('DatePicker')).toBe(true);
+    expect(resolver.has('Descriptions')).toBe(true);
+    expect(resolver.has('Row')).toBe(true);
+    expect(resolver.has('Icon')).toBe(true);
   });
 
   it('registers compound date picker and chart components used by schema', () => {
@@ -81,5 +89,53 @@ describe('runtime component registry', () => {
     expect(resolver.has('DatePicker.RangePicker')).toBe(true);
     expect(resolver.has('DatePicker')).toBe(true);
     expect(resolver.has('Chart.Line')).toBe(true);
+  });
+
+  it('registers compound components declared by page contracts', () => {
+    const resolver = createRuntimeResolver({
+      id: 'page-empty',
+      body: [],
+    });
+
+    expect(resolver.has('Descriptions.Item')).toBe(true);
+    expect(resolver.has('Space.Compact')).toBe(true);
+    expect(resolver.has('Timeline.Item')).toBe(true);
+    expect(resolver.has('Upload.Dragger')).toBe(true);
+  });
+
+  it('covers page component contracts in applications runtime', () => {
+    const resolver = createRuntimeResolver({
+      id: 'page-empty',
+      body: [],
+    });
+    const missing = builtinContracts
+      .map((contract) => contract.componentType)
+      .filter((componentType) => componentType !== 'Model' && !resolver.has(componentType));
+
+    expect(missing).toEqual([]);
+  });
+
+  it('normalizes date picker string values for antd runtime components', () => {
+    const value = normalizeRuntimeDatePickerValue('2025-03-10') as {
+      isValid: () => boolean;
+      format: (template: string) => string;
+    };
+
+    expect(value.isValid()).toBe(true);
+    expect(value.format('YYYY-MM-DD')).toBe('2025-03-10');
+    expect(normalizeRuntimeDatePickerValue('')).toBeNull();
+    expect(normalizeRuntimeDatePickerValue(null)).toBeNull();
+    expect(normalizeRuntimeDatePickerValue(undefined)).toBeUndefined();
+  });
+
+  it('normalizes range picker string values for antd runtime components', () => {
+    const value = normalizeRuntimeRangePickerValue(['2025-03-10', '2025-03-12']) as Array<{
+      isValid: () => boolean;
+      format: (template: string) => string;
+    }>;
+
+    expect(value.every((item) => item.isValid())).toBe(true);
+    expect(value.map((item) => item.format('YYYY-MM-DD'))).toEqual(['2025-03-10', '2025-03-12']);
+    expect(normalizeRuntimeRangePickerValue('')).toBeNull();
   });
 });

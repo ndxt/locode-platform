@@ -33,11 +33,7 @@ function isRecord(value: unknown): value is Record<string, any> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function mergeStyleSlot(
-  styles: unknown,
-  slot: string,
-  styleValue: unknown,
-): Record<string, any> {
+function mergeStyleSlot(styles: unknown, slot: string, styleValue: unknown): Record<string, any> {
   const nextStyles = isRecord(styles) ? { ...styles } : {};
   nextStyles[slot] = {
     ...(isRecord(nextStyles[slot]) ? nextStyles[slot] : {}),
@@ -377,11 +373,17 @@ export function ScenarioRuntimeView({
     () => (schema.dialogs ? compileSchema(schema.dialogs, resolver) : undefined),
     [schema],
   );
+  const isContentViewport = schema.viewport?.mode === 'content';
+  const appStyle = isContentViewport
+    ? { minHeight: 0, width: '100%' }
+    : designMode
+      ? { height: '100%', minHeight: '100%', width: '100%' }
+      : { minHeight: '100vh', width: '100%' };
 
   return (
     <antd.ConfigProvider getPopupContainer={getPopupContainer} theme={noMotionTheme}>
-      {/* App 根节点随内容增高；给 Modal/Drawer 等浮层提供稳定 min 高度，避免 iframe 内百分比链断裂 */}
-      <antd.App style={{ minHeight: '100vh', width: '100%' }}>
+      {/* 固定画布保留百分比高度链；内容画布交给 iframe 按实际内容测量。 */}
+      <antd.App style={appStyle}>
         {messageContextHolder}
         {notificationContextHolder}
         <ShenbiPage

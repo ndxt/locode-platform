@@ -4,18 +4,23 @@ import { describe, expect, it, vi } from 'vitest';
 import type { PageSchema } from '@shenbi/schema';
 import { useWatchers } from './watcher';
 
-(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+type ExecuteActions = Parameters<typeof useWatchers>[2];
+type WatcherOptions = NonNullable<Parameters<typeof useWatchers>[3]>;
+type WatcherDebugEvent = Parameters<NonNullable<WatcherOptions['onActionDebugEvent']>>[0];
+type RuntimeRecord = Record<string, unknown>;
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 function renderWatcherHook(
   watchers: PageSchema['watchers'],
-  state: Record<string, any>,
-  executeActions: (actions: any, extra?: any, scope?: any, options?: any) => Promise<void>,
+  state: RuntimeRecord,
+  executeActions: ExecuteActions,
   options?: Parameters<typeof useWatchers>[3],
 ) {
   function Harness(props: {
     watcherDefs: PageSchema['watchers'];
-    runtimeState: Record<string, any>;
-    onExecute: (actions: any, extra?: any, scope?: any, execOptions?: any) => Promise<void>;
+    runtimeState: RuntimeRecord;
+    onExecute: ExecuteActions;
   }) {
     useWatchers(props.watcherDefs, props.runtimeState, props.onExecute, options);
     return null;
@@ -24,7 +29,7 @@ function renderWatcherHook(
   const container = document.createElement('div');
   const root = createRoot(container);
 
-  const render = async (nextWatchers: PageSchema['watchers'], nextState: Record<string, any>) => {
+  const render = async (nextWatchers: PageSchema['watchers'], nextState: RuntimeRecord) => {
     await act(async () => {
       root.render(
         createElement(Harness, {
@@ -40,7 +45,7 @@ function renderWatcherHook(
     async mount() {
       await render(watchers, state);
     },
-    async rerender(nextWatchers: PageSchema['watchers'], nextState: Record<string, any>) {
+    async rerender(nextWatchers: PageSchema['watchers'], nextState: RuntimeRecord) {
       await render(nextWatchers, nextState);
     },
     async unmount() {
@@ -52,6 +57,32 @@ function renderWatcherHook(
 }
 
 describe('runtime/watcher', () => {
+  it('watchers 配置不是数组时不会让页面崩溃', async () => {
+    const executeActions = vi.fn(async () => {});
+    const harness = renderWatcherHook(
+      { watch: 'state.keyword' } as unknown as PageSchema['watchers'],
+      { keyword: 'a' },
+      executeActions,
+    );
+
+    await expect(harness.mount()).resolves.toBeUndefined();
+    expect(executeActions).toHaveBeenCalledTimes(0);
+    await harness.unmount();
+  });
+
+  it('忽略不完整 watcher，避免 effect 抛错导致黑屏', async () => {
+    const executeActions = vi.fn(async () => {});
+    const watchers = [
+      { watch: [123], handler: [{ type: 'setState', key: 'x', value: 1 }] },
+      { watch: 'state.keyword', handler: { type: 'setState', key: 'x', value: 1 } },
+    ] as unknown as PageSchema['watchers'];
+    const harness = renderWatcherHook(watchers, { keyword: 'a' }, executeActions);
+
+    await expect(harness.mount()).resolves.toBeUndefined();
+    expect(executeActions).toHaveBeenCalledTimes(0);
+    await harness.unmount();
+  });
+
   it('单路径监听在值变化时触发 handler', async () => {
     const executeActions = vi.fn(async () => {});
     const watchers: PageSchema['watchers'] = [
@@ -201,7 +232,7 @@ describe('runtime/watcher', () => {
       },
     ];
 
-    const user: Record<string, any> = { name: 'A' };
+    const user: RuntimeRecord = { name: 'A' };
     user.self = user;
     const harness = renderWatcherHook(watchers, { user }, executeActions);
     await harness.mount();
@@ -226,8 +257,10 @@ describe('runtime/watcher', () => {
     await harness.mount();
     await harness.rerender(watchers, { count: 2 });
 
-    const firstCall = executeActions.mock.calls[0] as any[] | undefined;
-    const extra = firstCall?.[1];
+    const firstCall = executeActions.mock.calls[0] as Parameters<ExecuteActions> | undefined;
+    const extra = firstCall?.[1] as
+      | { watch?: { oldValue?: unknown; newValue?: unknown } }
+      | undefined;
     expect(extra?.watch?.oldValue).toBe(1);
     expect(extra?.watch?.newValue).toBe(2);
     await harness.unmount();
@@ -267,12 +300,9 @@ describe('runtime/watcher', () => {
       },
     ];
 
-    const harness = renderWatcherHook(
-      watchers,
-      {},
-      executeActions,
-      { getContext: () => runtimeContext },
-    );
+    const harness = renderWatcherHook(watchers, {}, executeActions, {
+      getContext: () => runtimeContext,
+    });
     await harness.mount();
 
     runtimeContext = {
@@ -303,12 +333,9 @@ describe('runtime/watcher', () => {
       },
     ];
 
-    const harness = renderWatcherHook(
-      watchers,
-      { keyword: 'fixed' },
-      executeActions,
-      { getContext: () => runtimeContext },
-    );
+    const harness = renderWatcherHook(watchers, { keyword: 'fixed' }, executeActions, {
+      getContext: () => runtimeContext,
+    });
     await harness.mount();
 
     runtimeContext = {
@@ -359,7 +386,7 @@ describe('runtime/watcher', () => {
 
   it('循环触发超过阈值会阻断并发出 watcher:blocked(loop) 调试事件', async () => {
     vi.useFakeTimers();
-    const onActionDebugEvent = vi.fn();
+    const onActionDebugEvent = vi.fn((event: WatcherDebugEvent) => event);
     const executeActions = vi.fn(async () => {});
     const watchers: PageSchema['watchers'] = [
       {
@@ -368,22 +395,17 @@ describe('runtime/watcher', () => {
         methodName: 'queryList',
       },
     ];
-    const harness = renderWatcherHook(
-      watchers,
-      { count: 0 },
-      executeActions,
-      {
-        onActionDebugEvent,
-        getContext: () => ({
-          state: { count: 1 },
-          params: {},
-          computed: {},
-          ds: {},
-          refs: {},
-          utils: {},
-        }),
-      },
-    );
+    const harness = renderWatcherHook(watchers, { count: 0 }, executeActions, {
+      onActionDebugEvent,
+      getContext: () => ({
+        state: { count: 1 },
+        params: {},
+        computed: {},
+        ds: {},
+        refs: {},
+        utils: {},
+      }),
+    });
     await harness.mount();
     for (let i = 1; i <= 25; i += 1) {
       await harness.rerender(watchers, { count: i });

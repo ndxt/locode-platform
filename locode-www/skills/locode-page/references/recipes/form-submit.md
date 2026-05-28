@@ -62,12 +62,29 @@ Use this for a reusable add/edit form page embedded by `Model`.
             "type": "message",
             "level": "success",
             "content": "{{ state.isEdit ? '更新成功' : '提交成功' }}"
-          }
+          },
+          { "type": "emit", "event": "save", "payload": "{{ response || params.values }}" }
         ],
         "onError": [
           { "type": "message", "level": "error", "content": "{{ '提交失败: ' + error.message }}" }
         ],
         "onFinally": [{ "type": "setState", "key": "submitting", "value": false }]
+      }
+    ]
+  },
+  "submitFromDialog": {
+    "params": [],
+    "body": [
+      {
+        "type": "validate",
+        "formRef": "record-form-ref",
+        "onSuccess": [
+          {
+            "type": "callMethod",
+            "name": "handleSubmit",
+            "params": { "values": "{{ values }}" }
+          }
+        ]
       }
     ]
   }
@@ -88,6 +105,12 @@ Use this for a reusable add/edit form page embedded by `Model`.
 
 - `params` stores runtime defaults. Put parameter types and descriptions in `paramsSchema`.
 - Replace `4d8c2e5f` and `e7a30b91` with actual detail and save API ids.
+- Replace `record-form-ref` with the actual Form component id/ref used in the page.
 - Use exact component name `Form.Item`.
+- Every editable field `Form.Item` must set `props.name` matching the API payload and `Form.props.initialValues` keys; only action/layout/help-text `Form.Item` nodes may omit `name`.
+- If fields come from DB metadata, use column `propertyName` for `Form.Item.props.name`, `initialValues`, submitted `values`, and save API payload keys.
 - Bind `Form.props.initialValues` to `{{ state.formValues }}`.
 - Use `lifecycle.onMount` or a watcher to call `loadDetail`.
+- When the form page is embedded in a `Modal` or `Drawer` through `Model`, do not generate visible save/cancel buttons inside the form body unless the user explicitly asks for in-form actions.
+- Embedded form pages should expose `submitFromDialog`; the parent Modal footer calls it with `callModuleMethod`.
+- After a successful save, emit `save` so the parent `Model.events.onSave` can close the dialog and refresh the list.

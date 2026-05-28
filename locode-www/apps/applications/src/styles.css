@@ -61,8 +61,9 @@ body {
 }
 
 .runtime-page-shell {
+  flex: 1 1 auto;
   height: 100%;
-  min-height: 100%;
+  min-height: 0;
   overflow: auto;
   background: #fff;
 }
@@ -71,6 +72,67 @@ body {
 .runtime-page-shell [data-shenbi-page-root] {
   box-sizing: border-box;
   min-height: 100%;
+}
+
+.shenbi-runtime-table-fill.ant-table-wrapper {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.shenbi-runtime-table-fill.ant-table-wrapper > .ant-spin-nested-loading,
+.shenbi-runtime-table-fill.ant-table-wrapper > .ant-spin,
+.shenbi-runtime-table-fill.ant-table-wrapper > .ant-spin-container,
+.shenbi-runtime-table-fill.ant-table-wrapper > .ant-spin > .ant-spin-container,
+.shenbi-runtime-table-fill.ant-table-wrapper > .ant-spin-nested-loading > .ant-spin-container {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.shenbi-runtime-table-fill.ant-table-wrapper .ant-table {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.shenbi-runtime-table-fill.ant-table-wrapper .ant-table-container {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.shenbi-runtime-table-fill.ant-table-wrapper .ant-table-content {
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow: auto;
+}
+
+.shenbi-runtime-table-fill.ant-table-wrapper .ant-table-header {
+  flex: 0 0 auto;
+}
+
+.shenbi-runtime-table-fill.ant-table-wrapper .ant-table-body {
+  flex: 1 1 0%;
+  min-height: 0;
+}
+
+.shenbi-runtime-table-fill.ant-table-wrapper .ant-pagination {
+  flex: 0 0 auto;
+  margin: 12px 0 0;
 }
 
 .runtime-page-title {

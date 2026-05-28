@@ -106,7 +106,8 @@ export const formItemContract: ComponentContract = {
   props: defineContractProps({
     name: {
       type: 'any',
-      description: '字段路径，支持 string 或 string[]',
+      description:
+        '字段路径，支持 string 或 string[]。包含 Input/Select/DatePicker 等需要由 Form 收集值的控件时必须设置；只有按钮区、说明文案或外层布局 Form.Item 才可省略。',
       allowExpression: true,
       setterGroup: 'binding',
     },
@@ -198,13 +199,14 @@ export const formItemContract: ComponentContract = {
     rules: {
       type: 'array',
       allowExpression: true,
-      description: '校验规则',
+      description: '复杂校验规则；单纯必填优先使用 required: true',
       setter: 'textarea',
       setterGroup: 'validation',
     },
     required: {
       type: 'boolean',
       allowExpression: true,
+      description: '必填标记和基础必填校验；简单必填场景不要同时生成 required rule',
       setterGroup: 'validation',
     },
     initialValue: {

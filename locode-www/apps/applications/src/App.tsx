@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Result, Spin } from 'antd';
 import { useLocation, useNavigate, type Location, type NavigateFunction } from 'react-router-dom';
 import type { PageSchema } from '@shenbi/schema';
@@ -14,12 +14,7 @@ import {
 import type { LocodeApplicationDetail } from '../../locode-shell/src/locode/store';
 import { AdminHeader, ApplicationRuntimeLayout } from './admin/AdminLayout';
 import { LoginPage } from './login/LoginPage';
-
-const RuntimePageView = lazy(() =>
-  import('./runtime/RuntimePageView').then((module) => ({
-    default: module.RuntimePageView,
-  })),
-);
+import { RuntimePageView } from './runtime/RuntimePageView';
 
 interface RuntimeRouteContext {
   pageId?: string;
@@ -227,6 +222,7 @@ export function App() {
   });
   const runtimeFetch = useMemo(() => createLocodeAuthorizedFetch(), []);
   const gatewayExecutor = useMemo(() => createLocodeGatewayExecutor(), []);
+  const runtimePageCacheRef = useRef(new Map<string, Promise<PageSchema>>());
   const [loadState, setLoadState] = useState<PageLoadState>({ loading: false });
   const runtimeShellApplicationId =
     loadState.applicationId ??
@@ -238,6 +234,30 @@ export function App() {
   const runtimeShellLogoFileId =
     loadState.application?.logoFileId ?? applicationPreload.application?.logoFileId;
   const runtimeShellPageId = loadState.pageId ?? routeContext.pageId;
+  const fileLoader = useCallback(
+    async (fileId: string): Promise<PageSchema> => {
+      const normalizedFileId = fileId.trim();
+      if (!normalizedFileId) {
+        throw new Error('页面文件 ID 为空');
+      }
+      if (normalizedFileId === loadState.pageId && loadState.page) {
+        return loadState.page;
+      }
+      const cached = runtimePageCacheRef.current.get(normalizedFileId);
+      if (cached) {
+        return cached;
+      }
+      const loading = loadLocodeRuntimePageDetail(normalizedFileId)
+        .then((detail) => detail.schema)
+        .catch((error) => {
+          runtimePageCacheRef.current.delete(normalizedFileId);
+          throw error;
+        });
+      runtimePageCacheRef.current.set(normalizedFileId, loading);
+      return loading;
+    },
+    [loadState.page, loadState.pageId],
+  );
 
   useEffect(() => {
     if (!routeContext.applicationId) {
@@ -485,13 +505,12 @@ export function App() {
         <h1 className="runtime-page-title">
           {loadState.page.name ?? loadState.application?.appName ?? '应用页面'}
         </h1>
-        <Suspense fallback={<RuntimeSpin tip="页面运行时加载中..." />}>
-          <RuntimePageView
-            schema={loadState.page}
-            fetcher={runtimeFetch}
-            gatewayExecutor={gatewayExecutor}
-          />
-        </Suspense>
+        <RuntimePageView
+          schema={loadState.page}
+          fetcher={runtimeFetch}
+          gatewayExecutor={gatewayExecutor}
+          fileLoader={fileLoader}
+        />
       </main>
     </ApplicationRuntimeLayout>
   );

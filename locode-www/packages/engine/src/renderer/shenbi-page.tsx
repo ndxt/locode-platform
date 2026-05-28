@@ -200,8 +200,23 @@ export function ShenbiPage({
     });
   });
 
-  // 页面根容器：position: relative 使浮层能够正确相对于页面定位
-  const containerStyle = { position: 'relative' as const, minHeight: '100%' };
+  const isContentViewport = schema.viewport?.mode === 'content';
+
+  // 页面根容器：position: relative 使浮层能够正确相对于页面定位。
+  const containerStyle = {
+    position: 'relative' as const,
+    width: '100%',
+    ...(isContentViewport
+      ? {
+          minHeight: 0,
+          height: 'auto',
+        }
+      : {
+          minHeight: '100%',
+          height: '100%',
+        }),
+    boxSizing: 'border-box' as const,
+  };
 
   // React 19: 直接用 <ShenbiContext> 作为 Provider
   return createElement(

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createElement } from 'react';
+import { createElement, lazy } from 'react';
 import { render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import type { CompiledNode } from '../types/contracts';
@@ -27,6 +27,38 @@ describe('NodeRenderer', () => {
     const button = screen.getByText('Submit');
     expect(button).toBeTruthy();
     expect(button.getAttribute('data-shenbi-node-id')).toBe('btn_1');
+  });
+
+  it('局部 lazy 组件挂起时不清空兄弟节点', () => {
+    const LazyNever = lazy(() => new Promise<{ default: any }>(() => {}));
+    const node: CompiledNode = {
+      Component: 'div',
+      componentType: 'Container',
+      staticProps: {},
+      dynamicProps: {},
+      allDeps: [],
+      compiledChildren: [
+        {
+          Component: 'span',
+          componentType: 'Text',
+          staticProps: {},
+          dynamicProps: {},
+          childrenFn: expr('ready', () => 'ready'),
+          allDeps: [],
+        },
+        {
+          Component: LazyNever,
+          componentType: 'LazyBox',
+          staticProps: {},
+          dynamicProps: {},
+          allDeps: [],
+        },
+      ],
+    };
+
+    renderWithContext(node);
+
+    expect(screen.getByText('ready')).toBeTruthy();
   });
 
   it('动态 props: 表达式 prop 正确求值', () => {
@@ -85,6 +117,90 @@ describe('NodeRenderer', () => {
     renderWithContext(node);
     const el = screen.getByText('ghost');
     expect(el.style.display).toBe('none');
+  });
+
+  it('Card bordered 兼容转换为 variant，避免透传废弃属性', () => {
+    const CardComp = ({ variant, bordered }: any) =>
+      createElement(
+        'div',
+        {
+          'data-testid': 'card',
+          'data-variant': variant,
+          'data-bordered': bordered === undefined ? 'missing' : String(bordered),
+        },
+        'card',
+      );
+    const node: CompiledNode = {
+      Component: CardComp,
+      componentType: 'Card',
+      staticProps: { bordered: false },
+      dynamicProps: {},
+      allDeps: [],
+    };
+
+    renderWithContext(node);
+
+    expect(screen.getByTestId('card').getAttribute('data-variant')).toBe('borderless');
+    expect(screen.getByTestId('card').getAttribute('data-bordered')).toBe('missing');
+  });
+
+  it('Space direction 兼容转换为 orientation，避免透传废弃属性', () => {
+    const SpaceComp = ({ orientation, direction }: any) =>
+      createElement(
+        'div',
+        {
+          'data-testid': 'space',
+          'data-orientation': orientation,
+          'data-direction': direction === undefined ? 'missing' : String(direction),
+        },
+        'space',
+      );
+    const node: CompiledNode = {
+      Component: SpaceComp,
+      componentType: 'Space',
+      staticProps: { direction: 'vertical' },
+      dynamicProps: {},
+      allDeps: [],
+    };
+
+    renderWithContext(node);
+
+    expect(screen.getByTestId('space').getAttribute('data-orientation')).toBe('vertical');
+    expect(screen.getByTestId('space').getAttribute('data-direction')).toBe('missing');
+  });
+
+  it('Table 百分比纵向滚动自动补齐全高运行时样式', () => {
+    const TableComp = ({ className, style, scroll }: any) =>
+      createElement(
+        'div',
+        {
+          'data-testid': 'table',
+          'data-scroll-y': scroll?.y,
+          className,
+          style,
+        },
+        'table',
+      );
+    const node: CompiledNode = {
+      Component: TableComp,
+      componentType: 'Table',
+      staticProps: {
+        scroll: { x: 'max-content', y: 'calc(100% - 56px)' },
+      },
+      dynamicProps: {},
+      allDeps: [],
+    };
+
+    renderWithContext(node);
+
+    const table = screen.getByTestId('table');
+    expect(table.className).toContain('shenbi-runtime-table-fill');
+    expect(table.style.height).toBe('100%');
+    expect(table.style.flex).toBe('1 1 0%');
+    expect(table.style.display).toBe('flex');
+    expect(table.style.flexDirection).toBe('column');
+    expect(table.style.overflow).toBe('hidden');
+    expect(table.getAttribute('data-scroll-y')).toBe('calc(100% - 56px)');
   });
 
   it('设计态 Form.Item 不改写 label 展示 name 标识', () => {
@@ -365,7 +481,10 @@ describe('NodeRenderer', () => {
       const items = props.items ?? [];
       return createElement(
         'div',
-        { 'data-testid': 'descriptions' },
+        {
+          'data-testid': 'descriptions',
+          'data-has-datasource': String('dataSource' in props),
+        },
         ...items.map((item: any) =>
           createElement(
             'div',
@@ -426,6 +545,7 @@ describe('NodeRenderer', () => {
     expect(screen.getByTestId('value-item-applicant').textContent).toBe('张三');
     expect(screen.getByTestId('value-item-department').textContent).toBe('技术研发部');
     expect(screen.getByTestId('value-item-approved').textContent).toBe('true');
+    expect(screen.getByTestId('descriptions').getAttribute('data-has-datasource')).toBe('false');
     expect(screen.getByTestId('item-item-applicant').getAttribute('data-shenbi-binding-name')).toBe(
       'applicant',
     );
@@ -508,9 +628,7 @@ describe('NodeRenderer', () => {
 
     expect(labelMarker).not.toBeNull();
     expect(labelMarker?.getAttribute('data-shenbi-select-node-id')).toBe('item-applicant');
-    expect(labelMarker?.getAttribute('data-shenbi-component-type')).toBe(
-      'Descriptions.Item.Label',
-    );
+    expect(labelMarker?.getAttribute('data-shenbi-component-type')).toBe('Descriptions.Item.Label');
     expect(labelMarker?.getAttribute('data-shenbi-binding-name')).toBe('applicant');
     expect(labelMarker?.getAttribute('data-shenbi-overlay-cell')).toBe('descriptions-cell');
     expect(contentMarker).not.toBeNull();
@@ -785,6 +903,45 @@ describe('NodeRenderer', () => {
     expect(runtime.__executedActions).toHaveLength(1);
     expect(runtime.__executedActions[0]?.actions).toBe(chain);
     expect(runtime.__executedActions[0]?.eventData).toEqual([1, 2]);
+  });
+
+  it('事件绑定: 兼容误写在 props 内的嵌套 ActionChain 事件', async () => {
+    const chain = [
+      { type: 'setState' as const, key: 'selectedRowKeys', value: '{{event[0]}}' },
+      { type: 'setState' as const, key: 'selectedRows', value: '{{event[1]}}' },
+    ];
+    const TableLike = (props: {
+      rowSelection?: {
+        selectedRowKeys?: number[];
+        onChange?: (keys: number[], rows: any[]) => void;
+      };
+    }) =>
+      createElement(
+        'button',
+        {
+          onClick: () => props.rowSelection?.onChange?.([3], [{ id: 3 }]),
+        },
+        'trigger-prop-select',
+      );
+
+    const node: CompiledNode = {
+      Component: TableLike,
+      componentType: 'Table',
+      staticProps: {
+        rowSelection: {
+          selectedRowKeys: [],
+          onChange: chain,
+        },
+      },
+      dynamicProps: {},
+      allDeps: [],
+    };
+
+    const { runtime } = renderWithContext(node);
+    await userEvent.click(screen.getByText('trigger-prop-select'));
+    expect(runtime.__executedActions).toHaveLength(1);
+    expect(runtime.__executedActions[0]?.actions).toBe(chain);
+    expect(runtime.__executedActions[0]?.eventData).toEqual([[3], [{ id: 3 }]]);
   });
 
   it('事件绑定: 多参数事件会注入 event 参数数组', async () => {

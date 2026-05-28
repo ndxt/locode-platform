@@ -1,11 +1,85 @@
 import type { PageSchema, SchemaNode } from '../../types';
-import {
-  contractPropsToRecord,
-  type ComponentContract,
-  type ContractProp,
-  type Diagnostic,
-} from '../../types/contract';
+import { contractPropsToRecord, type ContractProp, type Diagnostic } from '../../types/contract';
 import { builtinContractMap } from '../../contracts';
+
+const FORM_VALUE_CONTROL_COMPONENTS = new Set([
+  'AutoComplete',
+  'Cascader',
+  'Checkbox',
+  'Checkbox.Group',
+  'ColorPicker',
+  'DatePicker',
+  'DatePicker.RangePicker',
+  'Input',
+  'Input.TextArea',
+  'InputNumber',
+  'Mentions',
+  'Radio',
+  'Radio.Group',
+  'Rate',
+  'Select',
+  'Slider',
+  'Switch',
+  'TimePicker',
+  'Transfer',
+  'TreeSelect',
+  'Upload',
+  'Upload.Dragger',
+]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function hasFormItemName(value: unknown): boolean {
+  if (typeof value === 'string') {
+    return value.trim().length > 0;
+  }
+  if (typeof value === 'number') {
+    return true;
+  }
+  if (Array.isArray(value)) {
+    return value.some((item) => hasFormItemName(item));
+  }
+  return false;
+}
+
+function firstSchemaChild(node: Partial<SchemaNode>): Partial<SchemaNode> | undefined {
+  const children = Array.isArray(node.children) ? node.children : [];
+  for (const child of children) {
+    if (isRecord(child) && typeof child.component === 'string') {
+      return child as Partial<SchemaNode>;
+    }
+  }
+  return undefined;
+}
+
+function hasFieldBindingIntent(props: Record<string, unknown> | undefined): boolean {
+  if (!props) {
+    return false;
+  }
+  if (props.required === true) {
+    return true;
+  }
+  if (Array.isArray(props.rules) && props.rules.length > 0) {
+    return true;
+  }
+  return ['initialValue', 'valuePropName', 'getValueFromEvent', 'normalize'].some(
+    (key) => key in props,
+  );
+}
+
+function isCollectableFormItem(node: Partial<SchemaNode>): boolean {
+  if (node.component !== 'Form.Item') {
+    return false;
+  }
+  const props = isRecord(node.props) ? node.props : undefined;
+  if (hasFieldBindingIntent(props)) {
+    return true;
+  }
+  const child = firstSchemaChild(node);
+  return Boolean(child?.component && FORM_VALUE_CONTROL_COMPONENTS.has(child.component));
+}
 
 /**
  * Schema 验证器
@@ -51,6 +125,20 @@ export class SchemaValidator {
       this.validateSchemaNode(schema.body, 'body');
     }
 
+    if (schema.dialogs !== undefined) {
+      if (!Array.isArray(schema.dialogs)) {
+        this.addError(
+          'PageSchema.dialogs 必须是数组，不能使用对象字典',
+          'DIALOGS_NOT_ARRAY',
+          'dialogs',
+        );
+      } else {
+        schema.dialogs.forEach((node, index) => {
+          this.validateSchemaNode(node, `dialogs[${index}]`);
+        });
+      }
+    }
+
     // 验证 state 字段
     if (schema.state) {
       this.validateState(schema.state);
@@ -85,7 +173,11 @@ export class SchemaValidator {
 
     // 检查 component 字段
     if (!schemaNode.component) {
-      this.addError(`${path}: SchemaNode 必须包含 component 字段`, 'MISSING_COMPONENT', `${path}.component`);
+      this.addError(
+        `${path}: SchemaNode 必须包含 component 字段`,
+        'MISSING_COMPONENT',
+        `${path}.component`,
+      );
       return;
     }
 
@@ -95,13 +187,29 @@ export class SchemaValidator {
       // 检查是否是复合组件（如 Input.TextArea）
       const compositeContract = builtinContractMap[schemaNode.component];
       if (!compositeContract) {
-        this.addWarning(`${path}: 组件 "${schemaNode.component}" 未在契约中找到`, 'UNKNOWN_COMPONENT', `${path}.component`);
+        this.addWarning(
+          `${path}: 组件 "${schemaNode.component}" 未在契约中找到`,
+          'UNKNOWN_COMPONENT',
+          `${path}.component`,
+        );
       }
     }
 
     // 验证 props
     if (schemaNode.props) {
       this.validateProps(schemaNode.props, schemaNode.component, `${path}.props`);
+    }
+
+    if (
+      schemaNode.component === 'Form.Item' &&
+      isCollectableFormItem(schemaNode) &&
+      !hasFormItemName(isRecord(schemaNode.props) ? schemaNode.props.name : undefined)
+    ) {
+      this.addError(
+        `${path}: Form.Item 包含表单控件或校验规则时必须设置 props.name，否则 Form 无法收集该字段值`,
+        'FORM_ITEM_MISSING_NAME',
+        `${path}.props.name`,
+      );
     }
 
     // 验证 events
@@ -163,9 +271,23 @@ export class SchemaValidator {
         const contractProp = contractPropsToRecord(contract.props)[propName];
         if (!contractProp) {
           // 检查是否是通用属性
-          const allowedCommonProps = ['style', 'className', 'id', 'key', 'ref', 'if', 'show', 'loop', 'slots'];
+          const allowedCommonProps = [
+            'style',
+            'className',
+            'id',
+            'key',
+            'ref',
+            'if',
+            'show',
+            'loop',
+            'slots',
+          ];
           if (!allowedCommonProps.includes(propName)) {
-            this.addWarning(`${propPath}: 属性 "${propName}" 未在组件 "${componentName}" 的契约中定义`, 'UNKNOWN_PROP', propPath);
+            this.addWarning(
+              `${propPath}: 属性 "${propName}" 未在组件 "${componentName}" 的契约中定义`,
+              'UNKNOWN_PROP',
+              propPath,
+            );
           }
         } else {
           // 验证 prop 类型
@@ -188,7 +310,11 @@ export class SchemaValidator {
     if (contractProp.type === 'enum' && contractProp.enum) {
       if (typeof value === 'string' && !value.startsWith('{{')) {
         if (!contractProp.enum.includes(value)) {
-          this.addError(`${path}: 值 "${value}" 不在允许的枚举值中: ${contractProp.enum.join(', ')}`, 'INVALID_ENUM_VALUE', path);
+          this.addError(
+            `${path}: 值 "${value}" 不在允许的枚举值中: ${contractProp.enum.join(', ')}`,
+            'INVALID_ENUM_VALUE',
+            path,
+          );
         }
       }
       return;
@@ -206,7 +332,11 @@ export class SchemaValidator {
 
     const checkFn = typeChecks[contractProp.type];
     if (checkFn && !checkFn(value)) {
-      this.addWarning(`${path}: 期望类型 ${contractProp.type}，但得到 ${typeof value}`, 'TYPE_MISMATCH', path);
+      this.addWarning(
+        `${path}: 期望类型 ${contractProp.type}，但得到 ${typeof value}`,
+        'TYPE_MISMATCH',
+        path,
+      );
     }
   }
 
@@ -219,7 +349,11 @@ export class SchemaValidator {
       if (Array.isArray(eventValue)) {
         this.validateActionChain(eventValue, `${path}.${eventName}`);
       } else {
-        this.addError(`${path}.${eventName}: 事件处理函数必须是 ActionChain 数组`, 'INVALID_EVENT_HANDLER', `${path}.${eventName}`);
+        this.addError(
+          `${path}.${eventName}: 事件处理函数必须是 ActionChain 数组`,
+          'INVALID_EVENT_HANDLER',
+          `${path}.${eventName}`,
+        );
       }
     });
   }
@@ -266,7 +400,11 @@ export class SchemaValidator {
 
       // 检查 type 字段
       if (!actionObj.type) {
-        this.addError(`${actionPath}: Action 必须包含 type 字段`, 'MISSING_ACTION_TYPE', `${actionPath}.type`);
+        this.addError(
+          `${actionPath}: Action 必须包含 type 字段`,
+          'MISSING_ACTION_TYPE',
+          `${actionPath}.type`,
+        );
         return;
       }
 
@@ -274,7 +412,11 @@ export class SchemaValidator {
 
       // 验证 action 类型是否有效
       if (!validActionTypes.has(actionType)) {
-        this.addError(`${actionPath}: 无效的 Action 类型 "${actionType}"`, 'INVALID_ACTION_TYPE', `${actionPath}.type`);
+        this.addError(
+          `${actionPath}: 无效的 Action 类型 "${actionType}"`,
+          'INVALID_ACTION_TYPE',
+          `${actionPath}.type`,
+        );
       }
 
       // 验证特定 action 的必需字段
@@ -285,7 +427,11 @@ export class SchemaValidator {
   /**
    * 验证 Action 字段
    */
-  private validateActionFields(action: Record<string, unknown>, actionType: string, path: string): void {
+  private validateActionFields(
+    action: Record<string, unknown>,
+    actionType: string,
+    path: string,
+  ): void {
     const requiredFields: Record<string, string[]> = {
       setState: ['key', 'value'],
       callMethod: ['name'],
@@ -315,7 +461,11 @@ export class SchemaValidator {
     const fields = requiredFields[actionType] || [];
     fields.forEach((field) => {
       if (!(field in action)) {
-        this.addError(`${path}: Action "${actionType}" 必须包含 "${field}" 字段`, 'MISSING_ACTION_FIELD', `${path}.${field}`);
+        this.addError(
+          `${path}: Action "${actionType}" 必须包含 "${field}" 字段`,
+          'MISSING_ACTION_FIELD',
+          `${path}.${field}`,
+        );
       }
     });
 
@@ -351,7 +501,7 @@ export class SchemaValidator {
     // 验证表达式内容
     // 检查是否是合法的 JS 表达式或路径引用
     const pathPattern = /^[a-zA-Z_$][\w$]*(\.[a-zA-Z_$][\w$]*)*$/;
-    const expressionPattern = /^[a-zA-Z_$][\w$\s\.\(\)\[\]+'"*/\-!&|<>=?,]*$/;
+    const expressionPattern = /^[a-zA-Z_$][\w$\s.()[\]+'"*/!&|<>=?,-]*$/;
 
     if (!pathPattern.test(content) && !expressionPattern.test(content)) {
       this.addWarning(`${path}: 表达式可能包含非法字符`, 'SUSPICIOUS_EXPRESSION', path);
@@ -361,7 +511,16 @@ export class SchemaValidator {
     const refPattern = /(state|params|computed|ds|utils|refs|event|loop)\./g;
     const refs = content.match(refPattern);
     if (refs) {
-      const validContexts = new Set(['state.', 'params.', 'computed.', 'ds.', 'utils.', 'refs.', 'event.', 'loop.']);
+      const validContexts = new Set([
+        'state.',
+        'params.',
+        'computed.',
+        'ds.',
+        'utils.',
+        'refs.',
+        'event.',
+        'loop.',
+      ]);
       refs.forEach((ref) => {
         if (!validContexts.has(ref)) {
           this.addWarning(`${path}: 未知的引用上下文 "${ref}"`, 'UNKNOWN_CONTEXT', path);
@@ -397,7 +556,11 @@ export class SchemaValidator {
   private validateState(state: Record<string, unknown>, path: string = 'state'): void {
     Object.entries(state).forEach(([key, value]) => {
       if (!value || typeof value !== 'object') {
-        this.addWarning(`${path}.${key}: state 字段应该是一个对象`, 'INVALID_STATE_FIELD', `${path}.${key}`);
+        this.addWarning(
+          `${path}.${key}: state 字段应该是一个对象`,
+          'INVALID_STATE_FIELD',
+          `${path}.${key}`,
+        );
       }
     });
   }
@@ -405,10 +568,17 @@ export class SchemaValidator {
   /**
    * 验证 dataSources
    */
-  private validateDataSources(dataSources: Record<string, unknown>, path: string = 'dataSources'): void {
+  private validateDataSources(
+    dataSources: Record<string, unknown>,
+    path: string = 'dataSources',
+  ): void {
     Object.entries(dataSources).forEach(([key, value]) => {
       if (!value || typeof value !== 'object') {
-        this.addError(`${path}.${key}: DataSource 必须是一个对象`, 'INVALID_DATASOURCE', `${path}.${key}`);
+        this.addError(
+          `${path}.${key}: DataSource 必须是一个对象`,
+          'INVALID_DATASOURCE',
+          `${path}.${key}`,
+        );
         return;
       }
 
@@ -416,7 +586,11 @@ export class SchemaValidator {
 
       // 检查 type 字段
       if (!ds.type) {
-        this.addError(`${path}.${key}: DataSource 必须包含 type 字段`, 'MISSING_DATASOURCE_TYPE', `${path}.${key}.type`);
+        this.addError(
+          `${path}.${key}: DataSource 必须包含 type 字段`,
+          'MISSING_DATASOURCE_TYPE',
+          `${path}.${key}.type`,
+        );
       }
     });
   }
@@ -435,7 +609,11 @@ export class SchemaValidator {
 
       // 检查 body 字段
       if (!method.body) {
-        this.addError(`${path}.${key}: Method 必须包含 body 字段`, 'MISSING_METHOD_BODY', `${path}.${key}.body`);
+        this.addError(
+          `${path}.${key}: Method 必须包含 body 字段`,
+          'MISSING_METHOD_BODY',
+          `${path}.${key}.body`,
+        );
       } else if (Array.isArray(method.body)) {
         this.validateActionChain(method.body, `${path}.${key}.body`);
       }
@@ -453,7 +631,11 @@ export class SchemaValidator {
 
     watchers.forEach((watcher, index) => {
       if (!watcher || typeof watcher !== 'object') {
-        this.addError(`${path}[${index}]: Watcher 必须是一个对象`, 'INVALID_WATCHER', `${path}[${index}]`);
+        this.addError(
+          `${path}[${index}]: Watcher 必须是一个对象`,
+          'INVALID_WATCHER',
+          `${path}[${index}]`,
+        );
         return;
       }
 
@@ -461,12 +643,20 @@ export class SchemaValidator {
 
       // 检查 watch 字段
       if (!watcherObj.watch) {
-        this.addError(`${path}[${index}]: Watcher 必须包含 watch 字段`, 'MISSING_WATCH', `${path}[${index}].watch`);
+        this.addError(
+          `${path}[${index}]: Watcher 必须包含 watch 字段`,
+          'MISSING_WATCH',
+          `${path}[${index}].watch`,
+        );
       }
 
       // 检查 handler 字段
       if (!watcherObj.handler) {
-        this.addError(`${path}[${index}]: Watcher 必须包含 handler 字段`, 'MISSING_WATCHER_HANDLER', `${path}[${index}].handler`);
+        this.addError(
+          `${path}[${index}]: Watcher 必须包含 handler 字段`,
+          'MISSING_WATCHER_HANDLER',
+          `${path}[${index}].handler`,
+        );
       } else if (Array.isArray(watcherObj.handler)) {
         this.validateActionChain(watcherObj.handler, `${path}[${index}].handler`);
       }
@@ -487,7 +677,11 @@ export class SchemaValidator {
 
       if (node.id) {
         if (ids.has(node.id)) {
-          this.addError(`${path}: 节点 ID "${node.id}" 重复（首次出现在 ${ids.get(node.id)}）`, 'DUPLICATE_NODE_ID', `${path}.id`);
+          this.addError(
+            `${path}: 节点 ID "${node.id}" 重复（首次出现在 ${ids.get(node.id)}）`,
+            'DUPLICATE_NODE_ID',
+            `${path}.id`,
+          );
         } else {
           ids.set(node.id, path);
         }

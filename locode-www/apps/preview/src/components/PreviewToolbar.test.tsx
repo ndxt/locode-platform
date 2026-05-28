@@ -33,7 +33,6 @@ function renderToolbar(overrides: Partial<PreviewToolbarProps> = {}) {
     onSave: vi.fn(),
     onUndo: vi.fn(),
     onRedo: vi.fn(),
-    onClearLocalDatabases: vi.fn(),
     ...overrides,
   };
 

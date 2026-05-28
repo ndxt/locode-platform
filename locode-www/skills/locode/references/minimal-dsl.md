@@ -61,12 +61,22 @@ For menus, do not repeat the shape per business folder. Maintain one root `菜�
 - Menu to page: menu `component` points to the visible page id when no file path convention is supplied.
 - Flow to approval page: workflow interaction node `commonly.properties.optCode` points to the approval handling page id or workspace file option value.
 
+## Metadata Field Names
+
+- DB metadata columns keep physical names in `.db.json` column `name`, usually uppercase snake case or the existing database style.
+- DB metadata column `propertyName` is the runtime field key used by pages and Gateway APIs.
+- Use `propertyName` for `Form.Item.props.name`, table `dataIndex` / `rowKey`, detail expressions, page params/state, API request params/body fields, response fields, `queryParams` keys with suffixes such as `userName_like`, and `update.data`.
+- Do not re-derive a camelCase key from physical `name` when `propertyName` exists.
+
 ## Page Roles
 
 - List page owns query state, filters, table data, pagination, row actions, and dialog open/close.
 - Form page owns edit loading, form submit, validation state, and save API calls.
+- Query and submit forms collect values through named `Form.Item` fields. Search Forms pass `Form.events.onFinish` `event` values into `handleSearch`; submit Forms pass them into `handleSubmit`.
 - Detail page owns read-only loading and display.
+- New page JSON must include `viewport`: list/table pages use fixed `1200 × 800`; form/detail pages use content mode with fill width so editor chrome displays `100% × auto`.
 - Form/detail module pages should be opened by a list page through `Modal` or `Drawer` with a nested `Model`.
+- Page `dialogs` must be an array of `Modal` / `Drawer` SchemaNodes, not an object keyed by dialog id.
 
 ## Read More Only When Needed
 

@@ -1,6 +1,11 @@
 {
   "id": "a6d4f210",
   "name": "考勤审批待办",
+  "viewport": {
+    "mode": "fixed",
+    "width": 1200,
+    "height": 800
+  },
   "state": {
     "loading": { "type": "boolean", "default": false },
     "taskList": { "type": "array", "default": [] },
@@ -20,11 +25,13 @@
           "params": "{{ state.pagination }}",
           "onSuccess": [
             { "type": "setState", "key": "taskList", "value": "{{ response.objList || [] }}" },
-            { "type": "setState", "key": "pagination", "value": "{{ response.pageDesc || state.pagination }}" }
+            {
+              "type": "setState",
+              "key": "pagination",
+              "value": "{{ response.pageDesc || state.pagination }}"
+            }
           ],
-          "onFinally": [
-            { "type": "setState", "key": "loading", "value": false }
-          ]
+          "onFinally": [{ "type": "setState", "key": "loading", "value": false }]
         }
       ]
     },
@@ -41,9 +48,7 @@
     }
   },
   "lifecycle": {
-    "onMount": [
-      { "type": "callMethod", "name": "queryTodo" }
-    ]
+    "onMount": [{ "type": "callMethod", "name": "queryTodo" }]
   },
   "body": {
     "id": "root",

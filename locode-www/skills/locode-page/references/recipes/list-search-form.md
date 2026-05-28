@@ -1,7 +1,7 @@
 # List Search Form Recipe
 
-Use this when a list page has filters. Add the methods to `methods` and place the
-Form before the table region in the root layout.
+Use this when a custom list page has filters. Add the methods to `methods` and place
+the Form inside the full-width `search-card`, above `table-card`.
 
 ## Methods
 
@@ -29,6 +29,7 @@ Form before the table region in the root layout.
   "handleReset": {
     "params": [],
     "body": [
+      { "type": "resetForm", "formRef": "search-form" },
       { "type": "setState", "key": "filterValues", "value": {} },
       {
         "type": "setState",
@@ -57,7 +58,7 @@ Form before the table region in the root layout.
   "props": {
     "layout": "inline",
     "initialValues": "{{ state.filterValues }}",
-    "style": { "flex": "none" }
+    "style": { "width": "100%", "rowGap": 12 }
   },
   "events": {
     "onFinish": [
@@ -94,7 +95,7 @@ Form before the table region in the root layout.
             {
               "id": "btn-reset",
               "component": "Button",
-              "props": { "htmlType": "reset" },
+              "props": { "htmlType": "button" },
               "events": { "onClick": [{ "type": "callMethod", "name": "handleReset" }] },
               "children": "清空"
             }
@@ -109,5 +110,11 @@ Form before the table region in the root layout.
 ## Rules
 
 - Add one `Form.Item` per filter and bind its `props.name`.
+- If a filter comes from DB metadata, set `props.name` from column `propertyName`. The matching API query param is `request.query.<propertyName>` and metadata `queryParams` should use `<propertyName>_like` or `<propertyName>_eq`.
+- Search Form must have a stable `id`, usually `search-form`, so reset actions can target it.
+- Search button uses `htmlType: "submit"`; `Form.events.onFinish` receives AntD Form values in `event` and must pass them into `handleSearch`.
+- Filter child controls should not bind `props.value` or `events.onChange` for normal collection; the named `Form.Item` owns collection and `handleSearch(event)` owns filter state updates.
 - Search must reset `pagination.current` to `1`.
-- Reset must clear `filterValues` and call `query`.
+- Query must merge `params.filters || state.filterValues` with pagination before `callGateway`.
+- Reset must call `resetForm`, clear `filterValues`, reset pagination, and call `query`; do not rely on `htmlType: "reset"` alone.
+- Do not place the search Form in a narrow side card beside the table.

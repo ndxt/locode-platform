@@ -334,6 +334,9 @@ interface CanvasRendererInteractionContext {
   setActiveTool?: ((mode: string) => void) | undefined;
   onRuntimeReady?: ((runtime: CanvasRendererHostRuntime | null) => void) | undefined;
   requestInspectorTab?: ((tabId: string, options?: InspectorTabRequestOptions) => void) | undefined;
+  runActive?: boolean | undefined;
+  onRun?: (() => void) | undefined;
+  onOpenRuntimePage?: (() => void) | undefined;
 }
 
 export interface CanvasRendererHostContext {

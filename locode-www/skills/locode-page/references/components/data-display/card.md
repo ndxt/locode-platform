@@ -10,9 +10,11 @@ Source: `packages/schema/contracts/page`
 
 - `title`: any; expression
 - `extra`: any; expression
-- `bordered`: boolean; expression; default=true
+- `bordered`: boolean; expression; default=true - Deprecated. Use `variant` instead.
+- `variant`: enum; expression; default=outlined; enum=outlined | borderless
 - `size`: enum; expression; enum=default | small
 - `hoverable`: boolean; expression; default=false
+- `styles`: object; expression - Ant Design semantic DOM styles, for example `{ body: { display: "flex" } }`.
 
 ## Events
 
@@ -21,4 +23,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `mixed`
-

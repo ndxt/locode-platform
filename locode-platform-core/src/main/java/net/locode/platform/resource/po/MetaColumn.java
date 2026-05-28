@@ -211,6 +211,6 @@ public class MetaColumn  implements TableField {
 
     @Override
     public Class<?> getJavaType() {
-        return FieldType.mapToJavaType(fieldType, scale);
+        return FieldType.mapToJavaType(fieldType, scale==null? 0 : scale);
     }
 }

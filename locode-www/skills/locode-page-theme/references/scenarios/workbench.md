@@ -52,7 +52,7 @@ Use for application home pages, personal workspaces, and role-based landing page
   "props": {
     "title": "快捷入口",
     "size": "small",
-    "bordered": false,
+    "variant": "borderless",
     "style": {
       "borderRadius": 8,
       "border": "1px solid #edf0f5"

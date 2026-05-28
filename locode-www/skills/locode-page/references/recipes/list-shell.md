@@ -1,7 +1,8 @@
 # List Shell Recipe
 
-Use this as the minimal list page frame before adding search, row actions, dialogs,
-or batch behavior. The final output must still be one complete PageSchema JSON file.
+Use this only when the template generator cannot cover a custom list page. For standard
+backend lists, prefer `scripts/generate-page-template.mjs` with `pageKind: "list"`.
+The final output must still be one complete PageSchema JSON file.
 
 ## State
 
@@ -30,41 +31,111 @@ or batch behavior. The final output must still be one complete PageSchema JSON f
 ```json
 {
   "id": "root",
-  "component": "Flex",
+  "component": "Container",
   "props": {
-    "vertical": true,
+    "direction": "column",
     "gap": 16,
-    "style": { "height": "100%", "minHeight": 0, "padding": 8, "boxSizing": "border-box" }
+    "style": {
+      "background": "#f5f7fa",
+      "padding": 24,
+      "height": "100%",
+      "minHeight": "100%",
+      "overflow": "hidden",
+      "boxSizing": "border-box"
+    }
   },
   "children": [
     {
-      "id": "list-actions",
-      "component": "Flex",
-      "props": { "justify": "space-between", "align": "center", "style": { "flex": "none" } },
+      "id": "search-card",
+      "component": "Card",
+      "props": {
+        "size": "small",
+        "variant": "borderless",
+        "style": {
+          "width": "100%",
+          "flex": "0 0 auto",
+          "borderRadius": 8,
+          "border": "1px solid #edf0f5"
+        }
+      },
       "children": []
     },
     {
-      "id": "table-region",
-      "component": "Flex",
+      "id": "table-card",
+      "component": "Card",
       "props": {
-        "vertical": true,
-        "flex": "1 1 auto",
-        "style": { "minHeight": 0, "overflow": "hidden" }
+        "variant": "borderless",
+        "styles": {
+          "body": {
+            "height": "100%",
+            "display": "flex",
+            "flexDirection": "column",
+            "flex": 1,
+            "minHeight": 0,
+            "overflow": "hidden"
+          }
+        },
+        "style": {
+          "width": "100%",
+          "flex": "1 1 auto",
+          "minHeight": 0,
+          "display": "flex",
+          "flexDirection": "column",
+          "overflow": "hidden",
+          "borderRadius": 8,
+          "border": "1px solid #edf0f5"
+        }
       },
       "children": [
         {
-          "id": "table",
-          "component": "Table",
+          "id": "table-toolbar",
+          "component": "Flex",
           "props": {
-            "rowKey": "id",
-            "loading": "{{ state.loading }}",
-            "dataSource": "{{ state.tableData }}",
-            "bordered": true,
-            "pagination": "{{ state.pagination }}",
-            "scroll": { "x": "max-content", "y": "100%" },
-            "style": { "height": "100%" },
-            "columns": []
-          }
+            "justify": "space-between",
+            "align": "center",
+            "gap": 12,
+            "wrap": "wrap",
+            "style": { "flex": "0 0 auto", "marginBottom": 12 }
+          },
+          "children": []
+        },
+        {
+          "id": "table-region",
+          "component": "Flex",
+          "props": {
+            "vertical": true,
+            "style": {
+              "width": "100%",
+              "flex": "1 1 auto",
+              "minHeight": 0,
+              "overflow": "hidden"
+            }
+          },
+          "children": [
+            {
+              "id": "table",
+              "component": "Table",
+              "props": {
+                "rowKey": "id",
+                "loading": "{{ state.loading }}",
+                "dataSource": "{{ state.tableData }}",
+                "pagination": "{{ state.pagination }}",
+                "size": "small",
+                "tableLayout": "fixed",
+                "className": "shenbi-runtime-table-fill",
+                "style": {
+                  "width": "100%",
+                  "height": "100%",
+                  "flex": "1 1 auto",
+                  "minHeight": 0,
+                  "display": "flex",
+                  "flexDirection": "column"
+                },
+                "scroll": { "x": "max-content", "y": "calc(100% - 56px)" },
+                "columns": []
+              }
+            }
+          ]
         }
       ]
     }
@@ -75,6 +146,9 @@ or batch behavior. The final output must still be one complete PageSchema JSON f
 ## Rules
 
 - Add real business columns to `Table.props.columns`.
-- Add `list-search-form.md` before the table region when the page has filters.
+- Place search fields inside `search-card`; omit `search-card` only when there are no filters.
+- Place toolbar title, summary, add/batch/import/export buttons inside `table-toolbar`.
 - Add `table-row-actions.md` when rows need view, edit, or delete operations.
 - Do not set `pagination.showTotal` to a boolean.
+- Do not place `search-card`, toolbar, and table card as horizontal siblings.
+- Keep the full-height chain intact: root has `height: "100%"` and `overflow: "hidden"`, search-card is `flex: "0 0 auto"`, table-card is a flex column with `overflow: "hidden"`, `table-card.props.styles.body` is also a full-height flex column, table-region flexes with `minHeight: 0`, and Table sets `style.height: "100%"` plus `scroll.y`.

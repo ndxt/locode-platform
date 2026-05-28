@@ -1,24 +1,63 @@
 {
-  "id": "c3a9e460",
-  "name": "考勤审批详情",
+  "id": "3c4d5e6f",
+  "name": "请假申请详情",
+  "viewport": {
+    "mode": "content",
+    "widthMode": "fill"
+  },
   "params": {
-    "id": { "type": "string", "description": "审批单ID" }
+    "id": ""
+  },
+  "paramsSchema": {
+    "id": {
+      "kind": "string",
+      "description": "详情记录ID"
+    }
   },
   "state": {
-    "loading": { "type": "boolean", "default": false },
-    "detail": { "type": "object", "default": {} }
+    "loading": {
+      "type": "boolean",
+      "default": false
+    },
+    "detail": {
+      "type": "object",
+      "default": {}
+    }
   },
   "methods": {
     "fetchDetail": {
       "params": [],
       "body": [
-        { "type": "setState", "key": "loading", "value": true },
+        {
+          "type": "setState",
+          "key": "loading",
+          "value": true
+        },
         {
           "type": "callGateway",
           "gatewayFileId": "4d8c2e5f",
           "params": "{{ { id: params.id } }}",
-          "onSuccess": [{ "type": "setState", "key": "detail", "value": "{{ response }}" }],
-          "onFinally": [{ "type": "setState", "key": "loading", "value": false }]
+          "onSuccess": [
+            {
+              "type": "setState",
+              "key": "detail",
+              "value": "{{ response || {} }}"
+            }
+          ],
+          "onError": [
+            {
+              "type": "message",
+              "level": "error",
+              "content": "{{ '加载详情失败: ' + error.message }}"
+            }
+          ],
+          "onFinally": [
+            {
+              "type": "setState",
+              "key": "loading",
+              "value": false
+            }
+          ]
         }
       ]
     }
@@ -27,32 +66,143 @@
     {
       "watch": "params.id",
       "immediate": true,
-      "handler": [{ "type": "callMethod", "name": "fetchDetail" }]
+      "handler": [
+        {
+          "type": "callMethod",
+          "name": "fetchDetail"
+        }
+      ]
     }
   ],
   "body": {
     "id": "root",
     "component": "Container",
+    "props": {
+      "direction": "column",
+      "gap": 16,
+      "style": {
+        "background": "#f5f7fa",
+        "padding": 24,
+        "minHeight": "100%",
+        "boxSizing": "border-box"
+      }
+    },
     "children": [
       {
         "id": "detail-spin",
         "component": "Spin",
-        "props": { "spinning": "{{ state.loading }}" },
+        "props": {
+          "spinning": "{{ state.loading }}"
+        },
         "children": [
           {
-            "id": "detail",
-            "component": "Descriptions",
-            "props": { "bordered": true, "column": 2, "dataSource": "{{ state.detail }}" },
+            "id": "detail-card",
+            "component": "Card",
+            "props": {
+              "title": "基本信息",
+              "style": {
+                "width": "100%",
+                "borderRadius": 8,
+                "border": "1px solid #edf0f5"
+              },
+              "variant": "borderless"
+            },
             "children": [
               {
-                "id": "employee-name",
-                "component": "Descriptions.Item",
-                "props": { "label": "员工姓名", "name": "employeeName" }
+                "id": "detail-descriptions",
+                "component": "Descriptions",
+                "props": {
+                  "column": 3,
+                  "size": "small",
+                  "bordered": false
+                },
+                "children": [
+                  {
+                    "id": "detail-employee-name",
+                    "component": "Descriptions.Item",
+                    "props": {
+                      "label": "员工姓名",
+                      "name": "employeeName"
+                    },
+                    "children": "{{ state.detail.employeeName || '-' }}"
+                  },
+                  {
+                    "id": "detail-leave-type",
+                    "component": "Descriptions.Item",
+                    "props": {
+                      "label": "请假类型",
+                      "name": "leaveType"
+                    },
+                    "children": "{{ state.detail.leaveType || '-' }}"
+                  },
+                  {
+                    "id": "detail-start-date",
+                    "component": "Descriptions.Item",
+                    "props": {
+                      "label": "开始日期",
+                      "name": "startDate"
+                    },
+                    "children": "{{ state.detail.startDate || '-' }}"
+                  },
+                  {
+                    "id": "detail-end-date",
+                    "component": "Descriptions.Item",
+                    "props": {
+                      "label": "结束日期",
+                      "name": "endDate"
+                    },
+                    "children": "{{ state.detail.endDate || '-' }}"
+                  },
+                  {
+                    "id": "detail-leave-days",
+                    "component": "Descriptions.Item",
+                    "props": {
+                      "label": "请假天数",
+                      "name": "leaveDays"
+                    },
+                    "children": "{{ state.detail.leaveDays || '-' }}"
+                  },
+                  {
+                    "id": "detail-approval-status",
+                    "component": "Descriptions.Item",
+                    "props": {
+                      "label": "审批状态",
+                      "name": "approvalStatus"
+                    },
+                    "children": "{{ state.detail.approvalStatus || '-' }}"
+                  },
+                  {
+                    "id": "detail-reason",
+                    "component": "Descriptions.Item",
+                    "props": {
+                      "label": "请假原因",
+                      "name": "reason"
+                    },
+                    "children": "{{ state.detail.reason || '-' }}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "approval-records-card",
+            "component": "Card",
+            "props": {
+              "title": "审批记录",
+              "style": {
+                "width": "100%",
+                "borderRadius": 8,
+                "border": "1px solid #edf0f5"
               },
+              "variant": "borderless"
+            },
+            "children": [
               {
-                "id": "approval-status",
-                "component": "Descriptions.Item",
-                "props": { "label": "审批状态", "name": "approvalStatus" }
+                "id": "approval-records-timeline",
+                "component": "Timeline",
+                "props": {
+                  "items": "{{ (state.detail.approvalRecords || []).map(function(item) { return { color: item.color || 'blue', label: item.time || item.createTime || item.createdAt, children: item.content || item.remark || item.title || '-' }; }) }}"
+                }
               }
             ]
           }

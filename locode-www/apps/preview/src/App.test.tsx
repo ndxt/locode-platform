@@ -10,6 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { PageSchema } from '@shenbi/schema';
 import type {
   FileContent,
   FileType,
@@ -20,6 +21,7 @@ import {
   PreviewShellApp,
   buildApplicationsRuntimePageUrl,
   canSchemaNodeAcceptCanvasChildren,
+  resolveForcedOpenDialogId,
   resolveCanvasDropPosition,
   selectTitleBarTenantApplications,
   type PreviewShellAppProps,
@@ -676,6 +678,32 @@ describe('buildApplicationsRuntimePageUrl', () => {
     expect(url).toContain('/applications/#/app/app-1/page/page-1?');
     expect(url).toContain('token=token-1');
     expect(url).toContain('unit=unit-1');
+  });
+});
+
+describe('resolveForcedOpenDialogId', () => {
+  it('ignores non-array dialogs values', () => {
+    const schema = {
+      id: 'page-1',
+      name: 'page',
+      body: { id: 'root', component: 'Container' },
+      dialogs: { formDialog: { id: 'formDialog' } },
+    } as unknown as PageSchema;
+
+    expect(resolveForcedOpenDialogId(schema, [{ id: '__subview_scope__root' }])).toBeUndefined();
+  });
+
+  it('returns the dialog that matches the active breadcrumb scope', () => {
+    const schema = {
+      id: 'page-1',
+      name: 'page',
+      body: { id: 'root', component: 'Container' },
+      dialogs: [{ id: 'formDialog', component: 'Modal', children: [] }],
+    } as unknown as PageSchema;
+
+    expect(resolveForcedOpenDialogId(schema, [{ id: '__subview_scope__dialogs.0' }])).toBe(
+      'formDialog',
+    );
   });
 });
 

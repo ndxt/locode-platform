@@ -1,5 +1,5 @@
 import React from 'react';
-import { Frame, Play } from 'lucide-react';
+import { ExternalLink, Frame, Play, Square } from 'lucide-react';
 import type { DevicePreset } from '../canvas/constants';
 import { CANVAS_ZOOM_PRESETS } from '../canvas/constants';
 
@@ -7,16 +7,22 @@ export interface DevicePreviewBarProps {
   presets: DevicePreset[];
   activeDeviceId: string;
   stageWidth: number;
-  stageMinHeight: number;
+  viewportMode: 'fixed' | 'content';
+  widthMode: 'fixed' | 'fill';
+  widthLabel: string;
+  heightLabel: string;
   scale: number;
   showDeviceFrame: boolean;
   hasFrame: boolean;
   onSelectDevice: (id: string) => void;
   onChangeWidth: (w: number) => void;
+  onChangeHeight: (h: number) => void;
   onToggleFrame: () => void;
   onSelectScale: (s: number) => void;
   onFit: () => void;
   onRun?: (() => void) | undefined;
+  runActive?: boolean | undefined;
+  onOpenRuntimePage?: (() => void) | undefined;
 }
 
 /** Device preview bar: device preset switcher + dimensions + frame toggle */
@@ -24,27 +30,43 @@ export function DevicePreviewBar({
   presets,
   activeDeviceId,
   stageWidth,
-  stageMinHeight,
+  viewportMode,
+  widthMode,
+  widthLabel,
+  heightLabel,
   scale,
   showDeviceFrame,
   hasFrame,
   onSelectDevice,
   onChangeWidth,
+  onChangeHeight,
   onToggleFrame,
   onSelectScale,
   onFit,
   onRun,
+  runActive = false,
+  onOpenRuntimePage,
 }: DevicePreviewBarProps) {
   const [editingWidth, setEditingWidth] = React.useState(false);
   const [widthInput, setWidthInput] = React.useState(String(stageWidth));
+  const [editingHeight, setEditingHeight] = React.useState(false);
+  const [heightInput, setHeightInput] = React.useState(heightLabel);
   const [zoomMenuOpen, setZoomMenuOpen] = React.useState(false);
   const zoomMenuRef = React.useRef<HTMLDivElement>(null);
+  const canEditWidth = viewportMode === 'fixed' || widthMode === 'fixed';
+  const canEditHeight = viewportMode === 'fixed';
 
   React.useEffect(() => {
     if (!editingWidth) {
       setWidthInput(String(stageWidth));
     }
   }, [stageWidth, editingWidth]);
+
+  React.useEffect(() => {
+    if (!editingHeight) {
+      setHeightInput(heightLabel);
+    }
+  }, [heightLabel, editingHeight]);
 
   const commitWidth = () => {
     const parsed = parseInt(widthInput, 10);
@@ -57,6 +79,16 @@ export function DevicePreviewBar({
       setWidthInput(String(stageWidth));
     }
     setEditingWidth(false);
+  };
+
+  const commitHeight = () => {
+    const parsed = parseInt(heightInput, 10);
+    if (!Number.isNaN(parsed) && parsed >= 200 && parsed <= 4320) {
+      onChangeHeight(parsed);
+    } else {
+      setHeightInput(heightLabel);
+    }
+    setEditingHeight(false);
   };
 
   return (
@@ -95,12 +127,45 @@ export function DevicePreviewBar({
             }}
           />
         ) : (
-          <span style={{ cursor: 'text' }} onClick={() => setEditingWidth(true)}>
-            {stageWidth}
+          <span
+            className={canEditWidth ? 'device-preview-bar__dim-editable' : undefined}
+            onClick={() => {
+              if (canEditWidth) {
+                setEditingWidth(true);
+              }
+            }}
+          >
+            {widthLabel}
           </span>
         )}
         <span>×</span>
-        <span>{stageMinHeight}</span>
+        {editingHeight ? (
+          <input
+            className="device-preview-bar__dim-input"
+            value={heightInput}
+            autoFocus
+            onChange={(e) => setHeightInput(e.target.value)}
+            onBlur={commitHeight}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') commitHeight();
+              if (e.key === 'Escape') {
+                setHeightInput(heightLabel);
+                setEditingHeight(false);
+              }
+            }}
+          />
+        ) : (
+          <span
+            className={canEditHeight ? 'device-preview-bar__dim-editable' : undefined}
+            onClick={() => {
+              if (canEditHeight) {
+                setEditingHeight(true);
+              }
+            }}
+          >
+            {heightLabel}
+          </span>
+        )}
         <span
           style={{ marginLeft: 4, opacity: 0.6, cursor: 'pointer', position: 'relative' }}
           onClick={() => setZoomMenuOpen((v) => !v)}
@@ -151,18 +216,37 @@ export function DevicePreviewBar({
           ) : null}
         </span>
       </div>
-      {onRun ? (
+      {onRun || onOpenRuntimePage ? (
         <>
           <div className="device-preview-bar__sep" />
-          <button
-            type="button"
-            className="device-preview-bar__run"
-            onClick={onRun}
-            title="打开运行时页面"
-          >
-            <Play size={11} fill="currentColor" />
-            <span>运行</span>
-          </button>
+          <div className="device-preview-bar__actions">
+            {onRun ? (
+              <button
+                type="button"
+                className={`device-preview-bar__run${runActive ? ' device-preview-bar__run--active' : ''}`}
+                onClick={onRun}
+                title={runActive ? '停止运行' : '运行页面'}
+                aria-label={runActive ? '停止运行' : '运行页面'}
+              >
+                {runActive ? (
+                  <Square size={12} fill="currentColor" />
+                ) : (
+                  <Play size={13} fill="currentColor" />
+                )}
+              </button>
+            ) : null}
+            {onOpenRuntimePage ? (
+              <button
+                type="button"
+                className="device-preview-bar__open-runtime"
+                onClick={onOpenRuntimePage}
+                title="打开运行时页面"
+                aria-label="打开运行时页面"
+              >
+                <ExternalLink size={13} />
+              </button>
+            ) : null}
+          </div>
         </>
       ) : null}
       {hasFrame ? (

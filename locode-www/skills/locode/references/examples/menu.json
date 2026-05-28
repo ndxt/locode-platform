@@ -1,5 +1,5 @@
 {
-  "id": "9b2c7d4e",
+  "id": "4d5e6f70",
   "name": "菜单",
   "type": "permission-menu",
   "menus": [
@@ -27,7 +27,7 @@
           "order": 10,
           "status": "enabled",
           "route": "/attendance/request",
-          "component": "82e4a1c9",
+          "component": "1a2b3c4d",
           "permission": "attendance:request:list",
           "icon": "icon-menu",
           "visible": true,
@@ -53,23 +53,6 @@
           "externalUrl": "",
           "openMode": "internal",
           "remark": "考勤审批待办入口"
-        },
-        {
-          "id": "attendance-record",
-          "parentId": "attendance",
-          "name": "考勤记录",
-          "order": 30,
-          "status": "enabled",
-          "route": "/attendance/records",
-          "component": "3f2d8a91",
-          "permission": "attendance:record:list",
-          "icon": "icon-menu",
-          "visible": true,
-          "cache": true,
-          "external": false,
-          "externalUrl": "",
-          "openMode": "internal",
-          "remark": "考勤记录列表入口"
         }
       ]
     }

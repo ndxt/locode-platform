@@ -22,7 +22,9 @@ For ordinary generation:
    - Menu JSON: `references/examples/menu.json`
 4. Generate every required DB/page/API/flow document id, the single application menu document id when a menu is needed, and DB table node ids with `skill_locode_generate_locode_id` in one batch by passing `count`; `count > 1` returns `{ ids: [...] }` and a single id returns `{ id }`. Map returned ids to task-local keys in order.
 5. Use the specialized skills only for the artifact details actually being written: `locode-db`, `locode-menu`, `locode-page`, `locode-flow`, and `locode-api`.
-6. At final review only, read `references/checklist.md` and `references/validation-rules.md`, then validate according to the environment.
+6. For standard backend list/form/detail pages, first convert the requirement and DB metadata into compact page template specs, then use `locode-page/scripts/generate-page-template.mjs` as the default generation path. In Web mode, mirror the generated template structure manually instead of freely composing bare `Flex` / `Form` / `Table` layouts.
+7. For every visible backend/admin `.page.json`, use `locode-page-theme` after `locode-page`: read the scenario recipe matching the page role (`list-page`, `form-page`, `detail-page`, `dashboard-page`, or `workbench`) and apply its layout, density, panel, and component-choice guidance before writing or finalizing the page. This is the default for full business systems; do not wait for the user to ask for "theme", "visual polish", or "prettier" pages.
+8. At final review only, read `references/checklist.md` and `references/validation-rules.md`, then validate according to the environment.
 
 ## Deep Reference Router
 
@@ -44,9 +46,24 @@ For ordinary generation:
 - Group files by business capability, not by technical layer. Do not create root technical-layer folders such as `api/`, `pages/`, `flow/`, `menu/`, or `db/` for generated deliverables unless the user explicitly requests that layout.
 - In multi-capability systems, create one folder per custom business capability and keep that capability's page/API/DB/flow files together; avoid one broad folder that mixes unrelated business concepts.
 - Keep page-to-API, page-to-page, API-to-DB, menu-to-page, and flow-to-page references consistent across the generated business set. The application menu file may live at the workspace root.
+- When pages or APIs use DB metadata columns, use the column `propertyName` as the runtime field key. Keep physical `name` / `columnName` values only for `.db.json` metadata, table creation, and SQL-specific contexts.
 - Static cross-file references must use the target file's actual id, not a file name, path, temporary alias, or post-create substitute.
+- Standard backend list, form, and detail pages must follow the page template generator shape unless the user requests a custom page layout.
+- New standard backend pages must include top-level `viewport`: list/table pages use `{ "mode": "fixed", "width": 1200, "height": 800 }`; form/detail pages use `{ "mode": "content", "widthMode": "fill" }` so the editor shows `100% × auto`.
+- Standard backend list pages must occupy the available page height by default: full-height root shell, fixed search panel, flex-column table panel, flexing table region, and `Table.props.scroll.y` for internal table-body scrolling.
+- Standard backend list pages must wire search values end to end: `Form.events.onFinish` passes `event` values into `handleSearch`, `handleSearch` stores `state.filterValues`, `query` merges `params.filters || state.filterValues`, and reset calls `resetForm` before clearing filters.
+- Search filter controls must be collected through named `Form.Item` nodes; do not use child Input/Select `props.value` plus `events.onChange` as the primary query-value path.
+- Visible row delete and batch delete controls use `Popconfirm.events.onConfirm` by default. Keep the `confirm` action for non-visual or special workflow confirmations; do not put direct delete calls on visible delete buttons.
+- Form fields that only need a required marker/basic required validation should use `Form.Item.props.required: true`; do not generate `rules: [{ required: true, ... }]` unless the field also needs complex validation.
+- Every `Form.Item` that wraps a value control must set `props.name` so AntD Form can collect, validate, reset, and submit the field value. Omit `name` only for action/layout/help-text items.
 - Ordinary CRUD does not need workflow files. Add workflow files only when the user explicitly needs approval.
 - Pages call APIs through `callGateway`; nested page modules are embedded with `Model.props.fileId`.
+- Page component ActionChains belong in `events`, not in `props`. Nested component callbacks use dotted event keys such as `events["rowSelection.onChange"]`; do not generate `props.rowSelection.onChange: [...]` or other `props.onXxx` ActionChain arrays.
+- Page `watchers` must be arrays, never a single watcher object shortcut.
+- Page `dialogs` must be arrays of `Modal` / `Drawer` SchemaNodes, never object dictionaries keyed by dialog id.
+- Card panels use AntD `props.variant` and must not generate deprecated `props.bordered`.
+- Space groups use AntD `props.orientation` and must not generate deprecated `props.direction`.
+- Visible backend/admin pages must not be bare control layouts. They need a themed page shell, panel/card grouping, consistent 8px-based spacing, dense table/form settings, and a clear visual hierarchy from `locode-page-theme`.
 
 ## Validation
 

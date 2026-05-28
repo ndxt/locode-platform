@@ -17,6 +17,9 @@ Use for create, edit, settings, and long input tasks.
 - Put help text near the field only when terminology is uncommon or the consequence is important.
 - Use one form density across a page. Do not mix many field widths without a reason.
 - For edit dialogs or drawers, keep the child form visually lighter than full-page forms.
+- Standalone form pages may include a bottom action bar inside the form Card.
+- Forms embedded in a parent `Modal` or `Drawer` through `Model` must not include visible save/cancel/submit buttons in the body by default. The parent dialog footer owns save/cancel and calls the child `submitFromDialog` method.
+- Embedded forms should use a light shell with no extra page background Card unless the form is complex enough to need internal grouping.
 
 ## Basic Shell Fragment
 
@@ -24,13 +27,30 @@ Use for create, edit, settings, and long input tasks.
 {
   "component": "Container",
   "props": {
-    "direction": "vertical",
+    "direction": "column",
     "gap": 16,
     "style": {
       "background": "#f5f7fa",
       "padding": 24,
       "minHeight": "100%",
       "boxSizing": "border-box"
+    }
+  },
+  "children": []
+}
+```
+
+## Embedded Shell Fragment
+
+```json
+{
+  "component": "Container",
+  "props": {
+    "direction": "column",
+    "gap": 16,
+    "style": {
+      "padding": 0,
+      "background": "#fff"
     }
   },
   "children": []
@@ -44,7 +64,7 @@ Use for create, edit, settings, and long input tasks.
   "component": "Card",
   "props": {
     "title": "基本信息",
-    "bordered": false,
+    "variant": "borderless",
     "style": {
       "maxWidth": 960,
       "borderRadius": 8,

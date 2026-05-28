@@ -23,7 +23,7 @@ Use for no data, no permission, load failure, partial failure, first-use, and se
 {
   "component": "Card",
   "props": {
-    "bordered": false,
+    "variant": "borderless",
     "style": {
       "borderRadius": 8,
       "border": "1px solid #edf0f5",

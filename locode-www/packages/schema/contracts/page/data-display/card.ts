@@ -24,6 +24,14 @@ export const cardContract: ComponentContract = {
       type: 'boolean',
       default: true,
       allowExpression: true,
+      deprecated: true,
+      deprecatedMessage: 'Use variant instead.',
+    },
+    variant: {
+      type: 'enum',
+      enum: ['outlined', 'borderless'],
+      default: 'outlined',
+      allowExpression: true,
     },
     size: {
       type: 'enum',
@@ -34,6 +42,11 @@ export const cardContract: ComponentContract = {
       type: 'boolean',
       default: false,
       allowExpression: true,
+    },
+    styles: {
+      type: 'object',
+      allowExpression: true,
+      description: 'Ant Design semantic DOM styles, for example { body: { display: "flex" } }.',
     },
   }),
   events: {},

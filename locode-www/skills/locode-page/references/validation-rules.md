@@ -15,21 +15,41 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Page must be an object.
 - Page must not use `type: "api-gateway"`.
 - Page must include string `id` and `name`.
+- New standard list/table pages should include top-level `viewport` fixed at `1200 × 800`; new form/detail pages should include content viewport with `widthMode: "fill"` so editor height is `auto`. Legacy pages may omit `viewport` and rely on runtime defaults.
 - Page `id` must be unique in the checked output root, and static `Model.props.fileId` / `callGateway.gatewayFileId` references must be 8-character lowercase hex ids.
 - In a real workspace, the page top-level `id` should match that file's actual `fileId`; report mismatches instead of silently rewriting them.
 - Page must include `body`.
 - `methods.*.body` must be an array.
+- `watchers`, when present, must be an array; each enabled watcher needs a valid watch path (`watch` or `sourcePath`) and either `methodName` or a non-empty `handler` array.
 - `dialogs`, when present, must be an array.
+- `dialogs` must not be an object dictionary keyed by dialog id; each dialog id belongs in the dialog SchemaNode's `id` field.
 - Every component node must include `id`, including nested nodes in `Table.columns[].render` and `Table.columns[].editRender`.
+- Component `id` values must be unique within the whole page document, including dialogs, slots, prop-node content, and table column renderers.
 - `callGateway` actions must include a string `gatewayFileId`.
 - `Model` components must include string `props.fileId`.
 - List pages should have `query`, a table data state, and dialogs for nested form/detail pages.
+- List page search Forms with named fields must submit through `Form.events.onFinish`; the search button must use `htmlType: "submit"`, and filter controls must not use child `props.value` / `events.onChange` as the primary value path.
+- List page root layout must be vertical when search, toolbar, and table sections are present.
+- List page search Card must be full-width; table Card/panel must be full-width or flex to fill the main area.
+- List page toolbar must be inside the table Card/panel above the Table, not a standalone top-level section.
+- List page root must set `style.height` to `"100%"` or `"100vh"` and hide outer overflow so the page fills the available canvas height.
+- List page search Card must use `flex: "0 0 auto"` so it does not consume the table region's remaining height.
+- List page table Card/panel must be a flex column with `minHeight: 0` and `overflow: "hidden"`.
+- List page table Card must also set `props.styles.body` to a full-height flex column, because AntD Card wraps children in `ant-card-body`.
+- List page table region must use `flex: "1 1 0%"`, set `minHeight: 0`, and hide overflow so it fills remaining height without content-basis shrink issues.
+- List page Table must set `props.style.height: "100%"`, `props.style.flex: "1 1 0%"`, `props.style.overflow: "hidden"`, and `props.scroll.y` for internal body scrolling.
+- Table columns titled `操作` must include `render`, `fixed: "right"`, and a stable `width`.
 - Form pages should have `handleSubmit`.
+- Any `Form.Item` wrapping a value control (`Input`, `InputNumber`, `Select`, `DatePicker`, `Checkbox`, `Radio`, `Switch`, `Upload`, `Cascader`, `TreeSelect`, etc.) must set `props.name` so AntD Form can collect, validate, reset, and submit the value.
+- When a page is generated from DB metadata, `Form.Item.props.name`, `Table.dataIndex` / `rowKey`, detail expressions, and Gateway payload fields must use column `propertyName`, not raw physical column names.
 - Detail pages should have `params.id` and a detail loading method.
 - Page input defaults should live in `params`; type metadata such as `{ "kind": "string" }` should live in `paramsSchema`.
 - Detail `Descriptions` should bind `props.dataSource` once and use `Descriptions.Item.props.name` for simple fields.
 - `Table.props.pagination.showTotal` must not be boolean. Omit it, or define it as `{ "type": "JSFunction", "params": ["total"], "body": "return '共 ' + total + ' 条';" }`.
+- `Card.props.bordered` is deprecated; generated Card nodes must use `props.variant: "outlined"` or `"borderless"` instead.
+- `Space.props.direction` and `Space.Compact.props.direction` are deprecated; generated nodes must use `props.orientation` instead.
+- Component ActionChain arrays must not be placed in event-like `props` keys such as `props.onClick` or `props.rowSelection.onChange`. Put them in `events`, using dotted event names such as `events["rowSelection.onChange"]` for nested callbacks.
 
 ## Known Limits
 
-The validator checks page structure and common workflow conventions. It does not prove visual layout quality, component contract completeness, or API availability.
+The validator checks page structure, common workflow conventions, and core admin layout rules. It does not prove every visual detail, component contract completeness, or API availability.

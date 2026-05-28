@@ -292,7 +292,9 @@ exports[`contract-keys snapshot > Card keys snapshot 1`] = `
     "extra",
     "hoverable",
     "size",
+    "styles",
     "title",
+    "variant",
   ],
   "slotKeys": [
     "extra",
@@ -1772,6 +1774,7 @@ exports[`contract-keys snapshot > Space keys snapshot 1`] = `
   "propKeys": [
     "align",
     "direction",
+    "orientation",
     "separator",
     "size",
     "split",
@@ -1790,6 +1793,7 @@ exports[`contract-keys snapshot > Space.Compact keys snapshot 1`] = `
   "propKeys": [
     "block",
     "direction",
+    "orientation",
     "size",
   ],
   "slotKeys": [],

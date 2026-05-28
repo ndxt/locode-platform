@@ -16,6 +16,7 @@
     "@shenbi/engine": "workspace:*",
     "@shenbi/schema": "workspace:*",
     "antd": "^6.3.0",
+    "dayjs": "1.11.20",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.13.2"

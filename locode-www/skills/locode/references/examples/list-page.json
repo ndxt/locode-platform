@@ -1,87 +1,866 @@
 {
-  "id": "82e4a1c9",
-  "name": "考勤审批列表",
+  "id": "1a2b3c4d",
+  "name": "请假申请列表",
+  "viewport": {
+    "mode": "fixed",
+    "width": 1200,
+    "height": 800
+  },
   "state": {
-    "loading": { "type": "boolean", "default": false },
-    "tableData": { "type": "array", "default": [] },
+    "loading": {
+      "type": "boolean",
+      "default": false
+    },
+    "tableData": {
+      "type": "array",
+      "default": []
+    },
     "pagination": {
       "type": "object",
-      "default": { "current": 1, "pageSize": 20, "total": 0 }
+      "default": {
+        "current": 1,
+        "pageSize": 20,
+        "total": 0
+      }
     },
-    "filterValues": { "type": "object", "default": {} }
+    "filterValues": {
+      "type": "object",
+      "default": {}
+    },
+    "selectedRowKeys": {
+      "type": "array",
+      "default": []
+    },
+    "selectedRows": {
+      "type": "array",
+      "default": []
+    }
   },
   "methods": {
     "query": {
-      "params": [],
+      "params": ["filters", "pagination"],
       "body": [
-        { "type": "setState", "key": "loading", "value": true },
+        {
+          "type": "setState",
+          "key": "loading",
+          "value": true
+        },
         {
           "type": "callGateway",
           "gatewayFileId": "9f1b6a72",
-          "params": "{{ Object.assign({}, state.pagination, state.filterValues) }}",
+          "params": "{{ Object.assign({}, params.pagination || state.pagination, params.filters || state.filterValues) }}",
           "onSuccess": [
-            { "type": "setState", "key": "tableData", "value": "{{ response.objList || [] }}" },
-            { "type": "setState", "key": "pagination", "value": "{{ response.pageDesc || state.pagination }}" }
+            {
+              "type": "setState",
+              "key": "tableData",
+              "value": "{{ response.objList || response.list || [] }}"
+            },
+            {
+              "type": "setState",
+              "key": "pagination",
+              "value": "{{ response.pageDesc || params.pagination || state.pagination }}"
+            }
+          ],
+          "onError": [
+            {
+              "type": "message",
+              "level": "error",
+              "content": "{{ '查询失败: ' + error.message }}"
+            }
           ],
           "onFinally": [
-            { "type": "setState", "key": "loading", "value": false }
+            {
+              "type": "setState",
+              "key": "loading",
+              "value": false
+            }
           ]
+        }
+      ]
+    },
+    "handleSearch": {
+      "params": ["values"],
+      "body": [
+        {
+          "type": "setState",
+          "key": "filterValues",
+          "value": "{{ params.values || {} }}"
+        },
+        {
+          "type": "setState",
+          "key": "pagination",
+          "value": "{{ Object.assign({}, state.pagination, { current: 1 }) }}"
+        },
+        {
+          "type": "callMethod",
+          "name": "query",
+          "params": {
+            "filters": "{{ params.values || {} }}",
+            "pagination": "{{ Object.assign({}, state.pagination, { current: 1 }) }}"
+          }
+        }
+      ]
+    },
+    "handleReset": {
+      "params": [],
+      "body": [
+        {
+          "type": "resetForm",
+          "formRef": "search-form"
+        },
+        {
+          "type": "setState",
+          "key": "filterValues",
+          "value": {}
+        },
+        {
+          "type": "setState",
+          "key": "pagination",
+          "value": "{{ Object.assign({}, state.pagination, { current: 1 }) }}"
+        },
+        {
+          "type": "callMethod",
+          "name": "query",
+          "params": {
+            "filters": {},
+            "pagination": "{{ Object.assign({}, state.pagination, { current: 1 }) }}"
+          }
+        }
+      ]
+    },
+    "handleTableChange": {
+      "params": ["pagination"],
+      "body": [
+        {
+          "type": "setState",
+          "key": "pagination",
+          "value": "{{ Object.assign({}, state.pagination, { current: params.pagination.current, pageSize: params.pagination.pageSize }) }}"
+        },
+        {
+          "type": "callMethod",
+          "name": "query",
+          "params": {
+            "filters": "{{ state.filterValues }}",
+            "pagination": "{{ Object.assign({}, state.pagination, { current: params.pagination.current, pageSize: params.pagination.pageSize }) }}"
+          }
         }
       ]
     },
     "handleOpenForm": {
       "params": [],
       "body": [
-        { "type": "modal", "id": "attendance-form", "open": true, "payload": {} }
+        {
+          "type": "modal",
+          "id": "record-form",
+          "open": true,
+          "payload": {}
+        }
       ]
     },
     "handleEditRow": {
       "params": ["record"],
       "body": [
-        { "type": "modal", "id": "attendance-form", "open": true, "payload": "{{ { id: params.record.id } }}" }
+        {
+          "type": "modal",
+          "id": "record-form",
+          "open": true,
+          "payload": "{{ { id: params.record.id, record: params.record } }}"
+        }
       ]
     },
     "handleViewDetail": {
       "params": ["record"],
       "body": [
-        { "type": "drawer", "id": "attendance-detail", "open": true, "payload": "{{ { id: params.record.id } }}" }
+        {
+          "type": "drawer",
+          "id": "record-detail",
+          "open": true,
+          "payload": "{{ { id: params.record.id, record: params.record } }}"
+        }
+      ]
+    },
+    "handleDeleteRow": {
+      "params": ["record"],
+      "body": [
+        {
+          "type": "callGateway",
+          "gatewayFileId": "6c5f8d20",
+          "data": "{{ { id: params.record.id } }}",
+          "onSuccess": [
+            {
+              "type": "message",
+              "level": "success",
+              "content": "删除成功"
+            },
+            {
+              "type": "callMethod",
+              "name": "query"
+            }
+          ]
+        }
+      ]
+    },
+    "handleBatchDelete": {
+      "params": [],
+      "body": [
+        {
+          "type": "condition",
+          "if": "{{ !state.selectedRowKeys || state.selectedRowKeys.length === 0 }}",
+          "then": [
+            {
+              "type": "message",
+              "level": "warning",
+              "content": "请先选择要删除的数据"
+            }
+          ],
+          "else": [
+            {
+              "type": "callGateway",
+              "gatewayFileId": "6c5f8d20",
+              "data": "{{ { ids: state.selectedRowKeys || [] } }}",
+              "onSuccess": [
+                {
+                  "type": "message",
+                  "level": "success",
+                  "content": "批量删除成功"
+                },
+                {
+                  "type": "setState",
+                  "key": "selectedRowKeys",
+                  "value": []
+                },
+                {
+                  "type": "setState",
+                  "key": "selectedRows",
+                  "value": []
+                },
+                {
+                  "type": "callMethod",
+                  "name": "query"
+                }
+              ]
+            }
+          ]
+        }
       ]
     }
   },
   "lifecycle": {
     "onMount": [
-      { "type": "callMethod", "name": "query" }
+      {
+        "type": "callMethod",
+        "name": "query"
+      }
     ]
   },
   "body": {
     "id": "root",
     "component": "Container",
+    "props": {
+      "direction": "column",
+      "gap": 16,
+      "style": {
+        "background": "#f5f7fa",
+        "padding": 24,
+        "height": "100%",
+        "minHeight": "100%",
+        "overflow": "hidden",
+        "boxSizing": "border-box"
+      }
+    },
     "children": [
       {
-        "id": "btn-add",
-        "component": "Button",
-        "props": { "type": "primary" },
-        "events": {
-          "onClick": [
-            { "type": "callMethod", "name": "handleOpenForm" }
-          ]
+        "id": "search-card",
+        "component": "Card",
+        "props": {
+          "size": "small",
+          "variant": "borderless",
+          "style": {
+            "width": "100%",
+            "flex": "0 0 auto",
+            "borderRadius": 8,
+            "border": "1px solid #edf0f5"
+          }
         },
-        "children": "新增"
+        "children": [
+          {
+            "id": "search-form",
+            "component": "Form",
+            "props": {
+              "layout": "inline",
+              "initialValues": "{{ state.filterValues }}",
+              "style": {
+                "width": "100%",
+                "rowGap": 12
+              }
+            },
+            "events": {
+              "onFinish": [
+                {
+                  "type": "callMethod",
+                  "name": "handleSearch",
+                  "params": {
+                    "values": "{{ event }}"
+                  }
+                }
+              ]
+            },
+            "children": [
+              {
+                "id": "filter-applicant",
+                "component": "Form.Item",
+                "props": {
+                  "label": "申请人",
+                  "name": "applicant"
+                },
+                "children": [
+                  {
+                    "id": "applicant-input",
+                    "component": "Input",
+                    "props": {
+                      "placeholder": "请输入申请人",
+                      "allowClear": true
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "filter-leave-type",
+                "component": "Form.Item",
+                "props": {
+                  "label": "请假类型",
+                  "name": "leaveType"
+                },
+                "children": [
+                  {
+                    "id": "leave-type-input",
+                    "component": "Select",
+                    "props": {
+                      "placeholder": "请选择请假类型",
+                      "allowClear": true,
+                      "options": [
+                        {
+                          "label": "年假",
+                          "value": "annual"
+                        },
+                        {
+                          "label": "事假",
+                          "value": "personal"
+                        },
+                        {
+                          "label": "病假",
+                          "value": "sick"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "filter-status",
+                "component": "Form.Item",
+                "props": {
+                  "label": "状态",
+                  "name": "status"
+                },
+                "children": [
+                  {
+                    "id": "status-input",
+                    "component": "Select",
+                    "props": {
+                      "placeholder": "请选择状态",
+                      "allowClear": true,
+                      "options": [
+                        {
+                          "label": "待审批",
+                          "value": "pending"
+                        },
+                        {
+                          "label": "已通过",
+                          "value": "approved"
+                        },
+                        {
+                          "label": "已驳回",
+                          "value": "rejected"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "filter-actions",
+                "component": "Form.Item",
+                "props": {
+                  "wrapperCol": {
+                    "flex": "none"
+                  }
+                },
+                "children": [
+                  {
+                    "id": "filter-actions-space",
+                    "component": "Space",
+                    "children": [
+                      {
+                        "id": "btn-search",
+                        "component": "Button",
+                        "props": {
+                          "type": "primary",
+                          "htmlType": "submit"
+                        },
+                        "children": "查询"
+                      },
+                      {
+                        "id": "btn-reset",
+                        "component": "Button",
+                        "props": {
+                          "htmlType": "button"
+                        },
+                        "events": {
+                          "onClick": [
+                            {
+                              "type": "callMethod",
+                              "name": "handleReset"
+                            }
+                          ]
+                        },
+                        "children": "清空"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
       },
       {
-        "id": "table",
-        "component": "Table",
+        "id": "table-card",
+        "component": "Card",
         "props": {
-          "rowKey": "id",
-          "loading": "{{ state.loading }}",
-          "dataSource": "{{ state.tableData }}",
-          "pagination": "{{ state.pagination }}",
-          "columns": [
-            { "title": "员工", "dataIndex": "employeeName" },
-            { "title": "状态", "dataIndex": "approvalStatus" }
-          ]
-        }
+          "variant": "borderless",
+          "styles": {
+            "body": {
+              "height": "100%",
+              "display": "flex",
+              "flexDirection": "column",
+              "flex": 1,
+              "minHeight": 0,
+              "overflow": "hidden"
+            }
+          },
+          "style": {
+            "width": "100%",
+            "flex": "1 1 0%",
+            "minHeight": 0,
+            "display": "flex",
+            "flexDirection": "column",
+            "overflow": "hidden",
+            "borderRadius": 8,
+            "border": "1px solid #edf0f5"
+          }
+        },
+        "children": [
+          {
+            "id": "table-toolbar",
+            "component": "Flex",
+            "props": {
+              "justify": "space-between",
+              "align": "center",
+              "gap": 12,
+              "wrap": "wrap",
+              "style": {
+                "flex": "0 0 auto",
+                "marginBottom": 12
+              }
+            },
+            "children": [
+              {
+                "id": "table-title-wrap",
+                "component": "Space",
+                "props": {
+                  "orientation": "vertical",
+                  "size": 0
+                },
+                "children": [
+                  {
+                    "id": "table-title",
+                    "component": "Typography.Title",
+                    "props": {
+                      "level": 5,
+                      "style": {
+                        "margin": 0
+                      }
+                    },
+                    "children": "请假申请列表"
+                  },
+                  {
+                    "id": "table-summary",
+                    "component": "Typography.Text",
+                    "props": {
+                      "type": "secondary"
+                    },
+                    "children": "{{ \"共 \" + (state.pagination.total || 0) + \" 条\" }}"
+                  }
+                ]
+              },
+              {
+                "id": "table-toolbar-actions",
+                "component": "Space",
+                "props": {
+                  "size": 8
+                },
+                "children": [
+                  {
+                    "id": "btn-add",
+                    "component": "Button",
+                    "props": {
+                      "type": "primary"
+                    },
+                    "events": {
+                      "onClick": [
+                        {
+                          "type": "callMethod",
+                          "name": "handleOpenForm"
+                        }
+                      ]
+                    },
+                    "children": "新增"
+                  },
+                  {
+                    "id": "confirm-batch-delete",
+                    "component": "Popconfirm",
+                    "props": {
+                      "title": "批量删除确认",
+                      "description": "{{ '确认删除已选择的 ' + (state.selectedRowKeys || []).length + ' 条记录？' }}",
+                      "okText": "删除",
+                      "cancelText": "取消",
+                      "okButtonProps": {
+                        "danger": true
+                      },
+                      "placement": "topRight",
+                      "disabled": "{{ !state.selectedRowKeys || state.selectedRowKeys.length === 0 }}"
+                    },
+                    "events": {
+                      "onConfirm": [
+                        {
+                          "type": "callMethod",
+                          "name": "handleBatchDelete"
+                        }
+                      ]
+                    },
+                    "children": [
+                      {
+                        "id": "btn-batch-delete",
+                        "component": "Button",
+                        "props": {
+                          "danger": true,
+                          "disabled": "{{ !state.selectedRowKeys || state.selectedRowKeys.length === 0 }}"
+                        },
+                        "children": "批量删除"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "table-region",
+            "component": "Flex",
+            "props": {
+              "vertical": true,
+              "style": {
+                "width": "100%",
+                "flex": "1 1 0%",
+                "minHeight": 0,
+                "overflow": "hidden"
+              }
+            },
+            "children": [
+              {
+                "id": "table",
+                "component": "Table",
+                "props": {
+                  "rowKey": "id",
+                  "dataSource": "{{ state.tableData }}",
+                  "loading": "{{ state.loading }}",
+                  "columns": [
+                    {
+                      "title": "申请人",
+                      "dataIndex": "applicant",
+                      "key": "applicant",
+                      "width": 134,
+                      "ellipsis": true
+                    },
+                    {
+                      "title": "部门",
+                      "dataIndex": "department",
+                      "key": "department",
+                      "width": 120,
+                      "ellipsis": true
+                    },
+                    {
+                      "title": "请假类型",
+                      "dataIndex": "leaveType",
+                      "key": "leaveType",
+                      "width": 152,
+                      "ellipsis": true
+                    },
+                    {
+                      "title": "开始日期",
+                      "dataIndex": "startDate",
+                      "key": "startDate",
+                      "width": 140,
+                      "ellipsis": true
+                    },
+                    {
+                      "title": "结束日期",
+                      "dataIndex": "endDate",
+                      "key": "endDate",
+                      "width": 140,
+                      "ellipsis": true
+                    },
+                    {
+                      "title": "天数",
+                      "dataIndex": "days",
+                      "key": "days",
+                      "width": 120,
+                      "ellipsis": true
+                    },
+                    {
+                      "title": "请假原因",
+                      "dataIndex": "reason",
+                      "key": "reason",
+                      "width": 152,
+                      "ellipsis": true
+                    },
+                    {
+                      "title": "状态",
+                      "dataIndex": "status",
+                      "key": "status",
+                      "width": 120,
+                      "ellipsis": true
+                    },
+                    {
+                      "title": "提交时间",
+                      "dataIndex": "submittedAt",
+                      "key": "submittedAt",
+                      "width": 170,
+                      "ellipsis": true
+                    },
+                    {
+                      "title": "操作",
+                      "key": "actions",
+                      "fixed": "right",
+                      "width": 180,
+                      "render": {
+                        "id": "table-row-actions",
+                        "component": "Space",
+                        "props": {
+                          "size": 4
+                        },
+                        "children": [
+                          {
+                            "id": "btn-view-row",
+                            "component": "Button",
+                            "props": {
+                              "type": "link",
+                              "size": "small"
+                            },
+                            "events": {
+                              "onClick": [
+                                {
+                                  "type": "callMethod",
+                                  "name": "handleViewDetail",
+                                  "params": {
+                                    "record": "{{ record }}"
+                                  }
+                                }
+                              ]
+                            },
+                            "children": "详情"
+                          },
+                          {
+                            "id": "btn-edit-row",
+                            "component": "Button",
+                            "props": {
+                              "type": "link",
+                              "size": "small"
+                            },
+                            "events": {
+                              "onClick": [
+                                {
+                                  "type": "callMethod",
+                                  "name": "handleEditRow",
+                                  "params": {
+                                    "record": "{{ record }}"
+                                  }
+                                }
+                              ]
+                            },
+                            "children": "编辑"
+                          },
+                          {
+                            "id": "confirm-delete-row",
+                            "component": "Popconfirm",
+                            "props": {
+                              "title": "删除确认",
+                              "description": "{{ '确认删除该请假申请？' }}",
+                              "okText": "删除",
+                              "cancelText": "取消",
+                              "okButtonProps": {
+                                "danger": true
+                              },
+                              "placement": "topRight"
+                            },
+                            "events": {
+                              "onConfirm": [
+                                {
+                                  "type": "callMethod",
+                                  "name": "handleDeleteRow",
+                                  "params": {
+                                    "record": "{{ record }}"
+                                  }
+                                }
+                              ]
+                            },
+                            "children": [
+                              {
+                                "id": "btn-delete-row",
+                                "component": "Button",
+                                "props": {
+                                  "type": "link",
+                                  "size": "small",
+                                  "danger": true
+                                },
+                                "children": "删除"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "size": "small",
+                  "tableLayout": "fixed",
+                  "className": "shenbi-runtime-table-fill",
+                  "style": {
+                    "width": "100%",
+                    "height": "100%",
+                    "flex": "1 1 0%",
+                    "minHeight": 0,
+                    "display": "flex",
+                    "flexDirection": "column",
+                    "overflow": "hidden"
+                  },
+                  "scroll": {
+                    "x": "max-content",
+                    "y": "calc(100% - 56px)"
+                  },
+                  "pagination": {
+                    "current": "{{ state.pagination.current }}",
+                    "pageSize": "{{ state.pagination.pageSize }}",
+                    "total": "{{ state.pagination.total }}"
+                  },
+                  "rowSelection": {
+                    "selectedRowKeys": "{{ state.selectedRowKeys }}"
+                  }
+                },
+                "events": {
+                  "onChange": [
+                    {
+                      "type": "callMethod",
+                      "name": "handleTableChange",
+                      "params": {
+                        "pagination": "{{ event[0] }}"
+                      }
+                    }
+                  ],
+                  "rowSelection.onChange": [
+                    {
+                      "type": "setState",
+                      "key": "selectedRowKeys",
+                      "value": "{{ event[0] }}"
+                    },
+                    {
+                      "type": "setState",
+                      "key": "selectedRows",
+                      "value": "{{ event[1] }}"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
       }
     ]
-  }
+  },
+  "dialogs": [
+    {
+      "id": "record-form",
+      "component": "Modal",
+      "props": {
+        "title": "{{ dialogPayload?.id ? '编辑请假申请' : '新增请假申请' }}",
+        "open": false,
+        "width": 720,
+        "okText": "保存",
+        "cancelText": "取消",
+        "destroyOnClose": true
+      },
+      "events": {
+        "onOk": [
+          {
+            "type": "callModuleMethod",
+            "moduleNodeId": "model-record-form",
+            "name": "submitFromDialog"
+          }
+        ]
+      },
+      "children": [
+        {
+          "id": "model-record-form",
+          "component": "Model",
+          "props": {
+            "fileId": "5b7d2f10",
+            "params": "{{ dialogPayload || {} }}"
+          },
+          "events": {
+            "onSave": [
+              {
+                "type": "modal",
+                "id": "record-form",
+                "open": false
+              },
+              {
+                "type": "callMethod",
+                "name": "query"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "record-detail",
+      "component": "Drawer",
+      "props": {
+        "title": "请假申请详情",
+        "open": false,
+        "width": 760,
+        "destroyOnClose": true
+      },
+      "children": [
+        {
+          "id": "model-record-detail",
+          "component": "Model",
+          "props": {
+            "fileId": "c3a9e460",
+            "params": "{{ dialogPayload || {} }}"
+          }
+        }
+      ]
+    }
+  ]
 }

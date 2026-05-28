@@ -5,6 +5,32 @@ import path from 'node:path';
 const root = process.argv[2];
 const errors = [];
 const LOCODE_ID_PATTERN = /^[0-9a-f]{8}$/;
+const FORM_VALUE_CONTROL_COMPONENTS = new Set([
+  'Input',
+  'Input.Password',
+  'Input.TextArea',
+  'InputNumber',
+  'Select',
+  'DatePicker',
+  'DatePicker.RangePicker',
+  'TimePicker',
+  'TimePicker.RangePicker',
+  'Checkbox',
+  'Checkbox.Group',
+  'Radio',
+  'Radio.Group',
+  'Switch',
+  'Upload',
+  'Upload.Dragger',
+  'Cascader',
+  'TreeSelect',
+  'AutoComplete',
+  'Mentions',
+  'Rate',
+  'Slider',
+  'ColorPicker',
+  'Transfer',
+]);
 
 if (!root) {
   console.error('Usage: node validate-page-json.mjs <output-root>');
@@ -85,6 +111,93 @@ function findComponents(doc, component) {
   return nodes;
 }
 
+function hasFormItemName(item) {
+  const name = item?.props?.name;
+  if (typeof name === 'string') return name.trim().length > 0;
+  if (Array.isArray(name)) return name.length > 0;
+  return name !== undefined && name !== null;
+}
+
+function formItemValueControls(item) {
+  const controls = [];
+
+  function walk(value) {
+    if (Array.isArray(value)) {
+      value.forEach(walk);
+      return;
+    }
+    if (!isObject(value)) return;
+    if (FORM_VALUE_CONTROL_COMPONENTS.has(value.component)) controls.push(value.component);
+    for (const child of childrenOf(value)) walk(child);
+  }
+
+  for (const child of childrenOf(item)) walk(child);
+  return controls;
+}
+
+function hasNestedNamedFormItem(item) {
+  return childrenOf(item).some((child) =>
+    hasDescendant(
+      child,
+      (descendant) => descendant.component === 'Form.Item' && hasFormItemName(descendant),
+    ),
+  );
+}
+
+function validateFormItemCollectionNames(filePath, doc) {
+  for (const item of findComponents(doc, 'Form.Item')) {
+    if (hasFormItemName(item) || hasNestedNamedFormItem(item)) continue;
+    const controls = [...new Set(formItemValueControls(item))];
+    if (controls.length === 0) continue;
+    errors.push(
+      `${filePath}: Form.Item ${item.id ?? '<unknown>'} wraps ${controls.join(', ')} but is missing props.name; AntD Form will not collect, validate, reset, or submit this value`,
+    );
+  }
+}
+
+function findComponentsWithAncestors(doc, component) {
+  const nodes = [];
+
+  function walk(value, ancestors) {
+    if (Array.isArray(value)) {
+      value.forEach((item) => walk(item, ancestors));
+      return;
+    }
+    if (!isObject(value)) return;
+    const nextAncestors = typeof value.component === 'string' ? [...ancestors, value] : ancestors;
+    if (value.component === component) {
+      nodes.push({ node: value, ancestors });
+    }
+    for (const child of Object.values(value)) walk(child, nextAncestors);
+  }
+
+  walk(doc, []);
+  return nodes;
+}
+
+function getText(value) {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (Array.isArray(value)) return value.map(getText).join(' ');
+  if (isObject(value)) return Object.values(value).map(getText).join(' ');
+  return '';
+}
+
+function hasTimelineIntent(doc) {
+  const text = getText(doc);
+  return /最新动态|动态|操作日志|日志|更新记录|进展记录|历史记录|审批意见|进展/.test(text);
+}
+
+function isOperationColumn(column) {
+  return typeof column?.title === 'string' && column.title.includes('操作');
+}
+
+function buttonLooksLikeFormAction(button) {
+  const label = getText(button.children).trim();
+  const htmlType = isObject(button.props) ? button.props.htmlType : undefined;
+  return /保存|取消|提交|确定/.test(label) || htmlType === 'submit';
+}
+
 function componentPath(parentPath, key) {
   if (!parentPath) return key;
   if (/^\[\d+\]$/.test(key)) return `${parentPath}${key}`;
@@ -126,6 +239,19 @@ function validateComponentIds(filePath, doc) {
   walkComponent(doc, '');
 }
 
+function validateStyleObjects(filePath, doc) {
+  visit(doc, (item) => {
+    for (const [key, value] of Object.entries(item)) {
+      if (key !== 'style') continue;
+      if (typeof value === 'string' && value.trim().startsWith('{') && value.trim().endsWith('}')) {
+        errors.push(
+          `${filePath}: style values must be JSON objects or expressions, not stringified object literals`,
+        );
+      }
+    }
+  });
+}
+
 function validateTablePagination(filePath, doc) {
   for (const table of findComponents(doc, 'Table')) {
     const pagination = table.props?.pagination;
@@ -134,6 +260,508 @@ function validateTablePagination(filePath, doc) {
       errors.push(
         `${filePath}: Table.props.pagination.showTotal must be omitted or a JSFunction object, not boolean`,
       );
+    }
+  }
+}
+
+function validateAntdCompatibility(filePath, doc) {
+  for (const card of findComponents(doc, 'Card')) {
+    if (card.props?.bordered !== undefined) {
+      errors.push(
+        `${filePath}: Card.props.bordered is deprecated in Ant Design; use props.variant ("outlined" or "borderless") instead`,
+      );
+    }
+  }
+  for (const space of [...findComponents(doc, 'Space'), ...findComponents(doc, 'Space.Compact')]) {
+    if (space.props?.direction !== undefined) {
+      errors.push(
+        `${filePath}: ${space.component}.props.direction is deprecated in Ant Design; use props.orientation instead`,
+      );
+    }
+  }
+}
+
+function isActionChain(value) {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every((item) => isObject(item) && typeof item.type === 'string' && item.type.trim())
+  );
+}
+
+function eventPathFromPropPath(parts) {
+  return parts.filter((part) => !/^\[\d+\]$/.test(part)).join('.');
+}
+
+function validatePropsDoNotContainActionChains(filePath, doc) {
+  const eventKeyPattern = /^on[A-Z]/;
+  const skipKeys = new Set(['events', 'methods', 'lifecycle', 'watchers']);
+
+  function walkProps(value, component, parts) {
+    if (Array.isArray(value)) {
+      value.forEach((item, index) => walkProps(item, component, [...parts, `[${index}]`]));
+      return;
+    }
+    if (!isObject(value)) return;
+
+    for (const [key, child] of Object.entries(value)) {
+      if (skipKeys.has(key)) continue;
+      const nextParts = [...parts, key];
+      if (eventKeyPattern.test(key) && isActionChain(child)) {
+        const propPath = nextParts.join('.');
+        const eventPath = eventPathFromPropPath(nextParts);
+        errors.push(
+          `${filePath}: ${component.component} ${component.id ?? '<unknown>'} puts an ActionChain in props.${propPath}; move it to events["${eventPath}"]`,
+        );
+        continue;
+      }
+      walkProps(child, component, nextParts);
+    }
+  }
+
+  visit(doc, (item) => {
+    if (typeof item.component !== 'string' || !isObject(item.props)) return;
+    walkProps(item.props, item, []);
+  });
+}
+
+function validateWatchers(filePath, doc) {
+  if (doc.watchers === undefined) return;
+  if (!Array.isArray(doc.watchers)) {
+    errors.push(`${filePath}: watchers must be an array when present`);
+    return;
+  }
+
+  doc.watchers.forEach((watcher, index) => {
+    const label = `watchers[${index}]`;
+    if (!isObject(watcher)) {
+      errors.push(`${filePath}: ${label} must be an object`);
+      return;
+    }
+
+    const watch = watcher.watch;
+    const hasValidWatch =
+      (typeof watch === 'string' && watch.trim().length > 0) ||
+      (Array.isArray(watch) &&
+        watch.length > 0 &&
+        watch.every((item) => typeof item === 'string' && item.trim().length > 0));
+    const hasValidSourcePath =
+      typeof watcher.sourcePath === 'string' && watcher.sourcePath.trim().length > 0;
+    if (!hasValidWatch && !hasValidSourcePath) {
+      errors.push(
+        `${filePath}: ${label} must include watch as a non-empty string/string[] or sourcePath`,
+      );
+    }
+
+    const hasMethodName =
+      typeof watcher.methodName === 'string' && watcher.methodName.trim().length > 0;
+    const hasHandler = Array.isArray(watcher.handler) && watcher.handler.length > 0;
+    if (watcher.handler !== undefined && !Array.isArray(watcher.handler)) {
+      errors.push(`${filePath}: ${label}.handler must be an action array when present`);
+    }
+    if (watcher.enabled !== false && !hasMethodName && !hasHandler) {
+      errors.push(`${filePath}: ${label} must include methodName or a non-empty handler array`);
+    }
+  });
+}
+
+function validateOperationColumns(filePath, doc) {
+  for (const table of findComponents(doc, 'Table')) {
+    const columns = table.props?.columns;
+    if (!Array.isArray(columns)) continue;
+    for (const column of columns) {
+      if (!isOperationColumn(column)) continue;
+      if (!isObject(column.render)) {
+        errors.push(
+          `${filePath}: Table column titled "操作" must include a SchemaNode render with row action buttons`,
+        );
+      }
+      if (column.fixed !== 'right') {
+        errors.push(`${filePath}: Table column titled "操作" must set fixed: "right"`);
+      }
+      const width = column.width;
+      if (
+        !(
+          (typeof width === 'number' && width >= 96) ||
+          (typeof width === 'string' && width.trim().length > 0)
+        )
+      ) {
+        errors.push(`${filePath}: Table column titled "操作" must include a stable width`);
+      }
+    }
+  }
+}
+
+function childrenOf(node) {
+  return Array.isArray(node?.children) ? node.children.filter(isObject) : [];
+}
+
+function nodeIdText(node) {
+  return `${node?.id ?? ''} ${node?.name ?? ''} ${node?.props?.title ?? ''}`.toLowerCase();
+}
+
+function hasDescendant(node, predicate) {
+  if (!isObject(node)) return false;
+  if (predicate(node)) return true;
+  return childrenOf(node).some((child) => hasDescendant(child, predicate));
+}
+
+function isTableNode(node) {
+  return node?.component === 'Table' || /(^|-)table($|-)|表格|列表/.test(nodeIdText(node));
+}
+
+function hasTable(node) {
+  return hasDescendant(node, (item) => item.component === 'Table');
+}
+
+function isSearchSection(node) {
+  return (
+    /search|filter|query|搜索|筛选|查询/.test(nodeIdText(node)) ||
+    hasDescendant(
+      node,
+      (item) => item.component === 'Form' && /search|filter|query/.test(nodeIdText(item)),
+    )
+  );
+}
+
+function isToolbarSection(node) {
+  return /toolbar|list-actions|table-actions|工具栏|操作区/.test(nodeIdText(node));
+}
+
+function isTableSection(node) {
+  return isTableNode(node) || hasTable(node);
+}
+
+function isHorizontalContainer(node) {
+  if (node?.component === 'Flex') return node.props?.vertical !== true;
+  if (node?.component === 'Container') {
+    return node.props?.direction === 'row' || node.props?.direction === 'row-reverse';
+  }
+  return false;
+}
+
+function hasFullWidthOrFlex(node) {
+  const style = node?.props?.style;
+  if (!isObject(style)) return false;
+  return (
+    style.width === '100%' ||
+    style.flex !== undefined ||
+    style.flexGrow !== undefined ||
+    style.alignSelf === 'stretch'
+  );
+}
+
+function styleOf(node) {
+  return isObject(node?.props?.style) ? node.props.style : {};
+}
+
+function hasFullPageHeight(node) {
+  const style = styleOf(node);
+  return style.height === '100%' || style.height === '100vh';
+}
+
+function hasOverflowHidden(node) {
+  const style = styleOf(node);
+  return style.overflow === 'hidden' || style.overflowY === 'hidden';
+}
+
+function hasColumnFlexShell(node) {
+  const style = styleOf(node);
+  return style.display === 'flex' && style.flexDirection === 'column';
+}
+
+function semanticBodyStyleOf(node) {
+  return isObject(node?.props?.styles?.body) ? node.props.styles.body : {};
+}
+
+function hasCardBodyFlexShell(node) {
+  const style = semanticBodyStyleOf(node);
+  return (
+    style.display === 'flex' &&
+    style.flexDirection === 'column' &&
+    (style.height === '100%' || style.flex !== undefined || style.flexGrow !== undefined) &&
+    (style.minHeight === 0 || style.minHeight === '0') &&
+    (style.overflow === 'hidden' || style.overflowY === 'hidden')
+  );
+}
+
+function hasFlexFillStyle(node) {
+  const style = styleOf(node);
+  return style.flex !== undefined || style.flexGrow !== undefined || style.height === '100%';
+}
+
+function hasStableRemainingFlex(node) {
+  const style = styleOf(node);
+  if (style.flex === '1 1 0%' || style.flex === '1 1 0') return true;
+  const flexGrowOk = style.flexGrow === 1 || style.flexGrow === '1';
+  const flexBasisOk = style.flexBasis === 0 || style.flexBasis === '0' || style.flexBasis === '0%';
+  return flexGrowOk && flexBasisOk;
+}
+
+function hasExplicitFullHeight(node) {
+  return styleOf(node).height === '100%';
+}
+
+function hasMinHeightZero(node) {
+  const style = styleOf(node);
+  return style.minHeight === 0 || style.minHeight === '0';
+}
+
+function findTableRegions(node) {
+  const regions = [];
+  visit(node, (item) => {
+    if (item === node || item.component === 'Table' || item.component === 'Card') return;
+    if (hasTable(item)) regions.push(item);
+  });
+  return regions;
+}
+
+function validateListLayout(filePath, doc) {
+  const root = doc.body;
+  if (!isObject(root)) return;
+  const topChildren = childrenOf(root);
+  const topSearch = topChildren.filter(isSearchSection);
+  const topToolbar = topChildren.filter((node) => isToolbarSection(node) && !hasTable(node));
+  const topTable = topChildren.filter(isTableSection);
+  const hasListSections = topSearch.length + topToolbar.length + topTable.length >= 2;
+
+  if (isHorizontalContainer(root) && hasListSections) {
+    errors.push(
+      `${filePath}: list page root layout must be vertical; search, toolbar, and table sections must not be horizontal siblings`,
+    );
+  }
+  if (findComponents(doc.body, 'Table').length > 0) {
+    if (!hasFullPageHeight(root)) {
+      errors.push(
+        `${filePath}: list page root must set style.height to "100%" or "100vh" so the table can fill the page`,
+      );
+    }
+    if (!hasOverflowHidden(root)) {
+      errors.push(
+        `${filePath}: list page root must hide outer overflow; the table panel should own scrolling`,
+      );
+    }
+  }
+
+  for (const child of topChildren) {
+    const nested = childrenOf(child);
+    const hasHorizontalListSections =
+      isHorizontalContainer(child) &&
+      nested.filter(
+        (node) => isSearchSection(node) || isToolbarSection(node) || isTableSection(node),
+      ).length >= 2;
+    if (hasHorizontalListSections) {
+      errors.push(
+        `${filePath}: list page must not place search, toolbar, and table sections in a horizontal sub-layout`,
+      );
+    }
+  }
+
+  if (topToolbar.length > 0 && topTable.length > 0) {
+    errors.push(
+      `${filePath}: list page toolbar must be inside the table card/panel, not a standalone top-level section`,
+    );
+  }
+
+  const tableCards = findComponents(doc.body, 'Card').filter((node) => hasTable(node));
+  if (findComponents(doc.body, 'Table').length > 0 && tableCards.length === 0) {
+    errors.push(`${filePath}: list page Table must be wrapped by a full-width table Card/panel`);
+  }
+  for (const tableCard of tableCards) {
+    if (!hasFullWidthOrFlex(tableCard)) {
+      errors.push(
+        `${filePath}: list page table Card/panel must be full-width or flex to fill the main area`,
+      );
+    }
+    if (!hasDescendant(tableCard, isToolbarSection)) {
+      errors.push(
+        `${filePath}: list page table Card/panel must contain the table toolbar above the Table`,
+      );
+    }
+    if (!hasColumnFlexShell(tableCard)) {
+      errors.push(
+        `${filePath}: list page table Card/panel must use style.display: "flex" and flexDirection: "column" so the table region can fill remaining height`,
+      );
+    }
+    if (!hasStableRemainingFlex(tableCard)) {
+      errors.push(
+        `${filePath}: list page table Card/panel must use flex: "1 1 0%" so table content fills remaining height from a zero basis`,
+      );
+    }
+    if (!hasOverflowHidden(tableCard)) {
+      errors.push(`${filePath}: list page table Card/panel must set overflow: "hidden"`);
+    }
+    if (tableCard.component === 'Card' && !hasCardBodyFlexShell(tableCard)) {
+      errors.push(
+        `${filePath}: list page table Card must set props.styles.body as a full-height flex column; AntD Card wraps children in ant-card-body`,
+      );
+    }
+    const tableRegions = findTableRegions(tableCard);
+    if (tableRegions.length === 0) {
+      errors.push(`${filePath}: list page table Card/panel must contain a table region wrapper`);
+    }
+    for (const tableRegion of tableRegions) {
+      if (!hasStableRemainingFlex(tableRegion)) {
+        errors.push(`${filePath}: list page table region must use flex: "1 1 0%"`);
+      }
+      if (!hasMinHeightZero(tableRegion)) {
+        errors.push(`${filePath}: list page table region must set minHeight: 0`);
+      }
+      if (!hasOverflowHidden(tableRegion)) {
+        errors.push(`${filePath}: list page table region must set overflow: "hidden"`);
+      }
+    }
+  }
+
+  for (const searchCard of findComponents(doc.body, 'Card').filter(isSearchSection)) {
+    if (!hasFullWidthOrFlex(searchCard)) {
+      errors.push(`${filePath}: list page search Card must be full-width`);
+    }
+    const flex = styleOf(searchCard).flex;
+    if (flex !== '0 0 auto') {
+      errors.push(
+        `${filePath}: list page search Card must not consume table height; use flex: "0 0 auto"`,
+      );
+    }
+  }
+
+  for (const table of findComponents(doc.body, 'Table')) {
+    if (table.props?.scroll?.y === undefined) {
+      errors.push(
+        `${filePath}: list page Table must set props.scroll.y so the table body fills and scrolls within the remaining height`,
+      );
+    }
+    if (!hasFlexFillStyle(table)) {
+      errors.push(`${filePath}: list page Table must flex or set height to fill its table region`);
+    }
+    if (!hasStableRemainingFlex(table)) {
+      errors.push(`${filePath}: list page Table must set props.style.flex to "1 1 0%"`);
+    }
+    if (!hasExplicitFullHeight(table)) {
+      errors.push(
+        `${filePath}: list page Table must set props.style.height to "100%"; AntD Table keeps natural content height without it`,
+      );
+    }
+    if (!hasMinHeightZero(table)) {
+      errors.push(`${filePath}: list page Table must set props.style.minHeight to 0`);
+    }
+    if (!hasOverflowHidden(table)) {
+      errors.push(`${filePath}: list page Table must set props.style.overflow to "hidden"`);
+    }
+  }
+}
+
+function validateTimelineUsage(filePath, doc, { isTimelineSensitive = false } = {}) {
+  if (!isTimelineSensitive || !hasTimelineIntent(doc)) return;
+  if (findComponents(doc, 'Timeline').length === 0) {
+    errors.push(
+      `${filePath}: pages with latest activity, logs, update records, progress, or approval opinions should use Timeline`,
+    );
+  }
+}
+
+function validateEmbeddedFormActions(filePath, doc, { isEmbeddedForm = false } = {}) {
+  if (!isEmbeddedForm) return;
+  for (const button of findComponents(doc.body ?? [], 'Button')) {
+    if (buttonLooksLikeFormAction(button)) {
+      errors.push(
+        `${filePath}: form pages embedded in Modal/Drawer through Model should not include visible save/cancel/submit buttons in the form body; use parent Modal footer + callModuleMethod instead`,
+      );
+    }
+  }
+}
+
+function hasNamedFormItems(form) {
+  return hasDescendant(form, (item) => {
+    if (item.component !== 'Form.Item' || !isObject(item.props)) return false;
+    return typeof item.props.name === 'string' && item.props.name.trim().length > 0;
+  });
+}
+
+function validateListSearchFlow(filePath, doc) {
+  const searchForms = findComponents(doc.body, 'Form').filter(
+    (form) => isSearchSection(form) && hasNamedFormItems(form),
+  );
+  if (searchForms.length === 0) return;
+
+  for (const form of searchForms) {
+    const hasSubmitSearchButton = hasDescendant(
+      form,
+      (item) =>
+        item.component === 'Button' &&
+        /查询|搜索|Search/i.test(getText(item.children)) &&
+        item.props?.htmlType === 'submit',
+    );
+    if (!hasSubmitSearchButton) {
+      errors.push(
+        `${filePath}: list search Form ${form.id ?? '<unknown>'} must use a search Button with htmlType: "submit" so AntD Form submits named values`,
+      );
+    }
+
+    visit(form, (item) => {
+      if (!FORM_VALUE_CONTROL_COMPONENTS.has(item.component)) return;
+      if (isObject(item.props) && Object.prototype.hasOwnProperty.call(item.props, 'value')) {
+        errors.push(
+          `${filePath}: list search control ${item.id ?? '<unknown>'} should not bind props.value; let Form.Item.props.name collect the value`,
+        );
+      }
+      if (/setState/.test(getText(item.events?.onChange))) {
+        errors.push(
+          `${filePath}: list search control ${item.id ?? '<unknown>'} should not update filter state from events.onChange; pass Form.events.onFinish event values into handleSearch`,
+        );
+      }
+    });
+  }
+
+  const searchEventText = searchForms.map((form) => getText(form.events?.onFinish)).join(' ');
+  if (!/handleSearch/.test(searchEventText) || !/event/.test(searchEventText)) {
+    errors.push(
+      `${filePath}: list search Form with named fields must call handleSearch from events.onFinish and pass AntD Form values from event`,
+    );
+  }
+
+  const handleSearchText = getText(doc.methods?.handleSearch);
+  if (!/filterValues/.test(handleSearchText) || !/query/.test(handleSearchText)) {
+    errors.push(
+      `${filePath}: methods.handleSearch must store search values in state.filterValues and call query`,
+    );
+  }
+
+  const queryText = getText(doc.methods?.query);
+  if (!/params\.filters/.test(queryText) || !/state\.filterValues/.test(queryText)) {
+    errors.push(
+      `${filePath}: methods.query must merge params.filters with state.filterValues before callGateway`,
+    );
+  }
+
+  const resetText = `${getText(doc.methods?.handleReset)} ${getText(doc.body)}`;
+  if (!/resetForm/.test(resetText) || !/filterValues/.test(getText(doc.methods?.handleReset))) {
+    errors.push(
+      `${filePath}: list reset action must reset the search Form and clear state.filterValues before querying`,
+    );
+  }
+}
+
+function validateDeleteConfirmations(filePath, doc) {
+  for (const { node: button, ancestors } of findComponentsWithAncestors(doc.body, 'Button')) {
+    const label = getText(button.children).trim();
+    if (!/删除/.test(label)) continue;
+    const eventText = getText(button.events);
+    if (!/handleDelete|delete|删除|callGateway/.test(eventText)) continue;
+    const wrappedByPopconfirm = ancestors.some((ancestor) => ancestor.component === 'Popconfirm');
+    const hasConfirmAction = findActions(button.events, 'confirm').length > 0;
+    if (!wrappedByPopconfirm && !hasConfirmAction) {
+      errors.push(
+        `${filePath}: visible delete buttons must use Popconfirm (preferred) or a confirm action before executing deletion`,
+      );
+    }
+  }
+
+  for (const popconfirm of findComponents(doc.body, 'Popconfirm')) {
+    const text = getText(popconfirm);
+    if (!/删除/.test(text)) continue;
+    if (!Array.isArray(popconfirm.events?.onConfirm) || popconfirm.events.onConfirm.length === 0) {
+      errors.push(`${filePath}: delete Popconfirm must execute deletion from events.onConfirm`);
     }
   }
 }
@@ -162,7 +790,13 @@ function validatePage(filePath, doc) {
     errors.push(`${filePath}: dialogs must be an array when present`);
   }
   validateComponentIds(filePath, doc);
+  validateStyleObjects(filePath, doc);
   validateTablePagination(filePath, doc);
+  validateAntdCompatibility(filePath, doc);
+  validateFormItemCollectionNames(filePath, doc);
+  validatePropsDoNotContainActionChains(filePath, doc);
+  validateWatchers(filePath, doc);
+  validateOperationColumns(filePath, doc);
 
   for (const name of methodNames(doc)) {
     if (!Array.isArray(doc.methods[name].body)) {
@@ -188,8 +822,14 @@ function validatePage(filePath, doc) {
   const isList = roleText.includes('list') || roleText.includes('列表');
   const isForm = roleText.includes('form') || roleText.includes('表单');
   const isDetail = roleText.includes('detail') || roleText.includes('详情');
+  const isDashboard =
+    roleText.includes('dashboard') || roleText.includes('看板') || roleText.includes('工作台');
+  validateTimelineUsage(filePath, doc, { isTimelineSensitive: isDetail || isDashboard });
 
   if (isList) {
+    validateListLayout(filePath, doc);
+    validateListSearchFlow(filePath, doc);
+    validateDeleteConfirmations(filePath, doc);
     if (!hasMethod(doc, 'query')) errors.push(`${filePath}: list page should define methods.query`);
     if (!isObject(doc.state) || !('tableData' in doc.state)) {
       errors.push(`${filePath}: list page should define state.tableData`);
@@ -226,6 +866,7 @@ function validatePage(filePath, doc) {
 const files = walkJsonFiles(rootPath);
 let pageCount = 0;
 const pageIds = new Map();
+const pages = [];
 
 for (const file of files) {
   const doc = readJson(file);
@@ -233,6 +874,7 @@ for (const file of files) {
   if (isObject(doc) && doc.type === 'api-gateway') continue;
   if (isObject(doc) && ('body' in doc || 'methods' in doc || 'dialogs' in doc)) {
     pageCount += 1;
+    pages.push({ file, doc });
     validatePage(file, doc);
     if (typeof doc.id === 'string' && doc.id.trim()) {
       const firstFile = pageIds.get(doc.id);
@@ -243,6 +885,28 @@ for (const file of files) {
       }
     }
   }
+}
+
+const pagesById = new Map(
+  pages
+    .filter(({ doc }) => typeof doc.id === 'string' && doc.id.trim())
+    .map(({ file, doc }) => [doc.id, { file, doc }]),
+);
+const embeddedPageIds = new Set();
+for (const { doc } of pages) {
+  for (const dialog of doc.dialogs ?? []) {
+    if (!isObject(dialog) || !['Modal', 'Drawer'].includes(dialog.component)) continue;
+    for (const model of findComponents(dialog, 'Model')) {
+      const fileId = model.props?.fileId;
+      if (typeof fileId === 'string' && !isDynamicRef(fileId)) embeddedPageIds.add(fileId);
+    }
+  }
+}
+
+for (const [pageId, { file, doc }] of pagesById.entries()) {
+  const roleText = `${path.basename(file)} ${doc.id ?? ''} ${doc.name ?? ''}`.toLowerCase();
+  const isForm = roleText.includes('form') || roleText.includes('表单');
+  validateEmbeddedFormActions(file, doc, { isEmbeddedForm: embeddedPageIds.has(pageId) && isForm });
 }
 
 if (pageCount === 0) errors.push(`${rootPath}: no page JSON files found`);

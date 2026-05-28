@@ -47,11 +47,18 @@ Use this for a standard operation column. The action column must live in
         "children": "编辑"
       },
       {
-        "id": "btn-delete-row",
-        "component": "Button",
-        "props": { "type": "link", "size": "small", "danger": true },
+        "id": "confirm-delete-row",
+        "component": "Popconfirm",
+        "props": {
+          "title": "删除确认",
+          "description": "{{ '确认删除该记录？' }}",
+          "okText": "删除",
+          "cancelText": "取消",
+          "okButtonProps": { "danger": true },
+          "placement": "topRight"
+        },
         "events": {
-          "onClick": [
+          "onConfirm": [
             {
               "type": "callMethod",
               "name": "handleDeleteRow",
@@ -59,7 +66,14 @@ Use this for a standard operation column. The action column must live in
             }
           ]
         },
-        "children": "删除"
+        "children": [
+          {
+            "id": "btn-delete-row",
+            "component": "Button",
+            "props": { "type": "link", "size": "small", "danger": true },
+            "children": "删除"
+          }
+        ]
       }
     ]
   }
@@ -99,4 +113,6 @@ Use this for a standard operation column. The action column must live in
 
 - Always pass the full row as `{ "record": "{{ record }}" }` to page methods.
 - Keep row buttons thin; do not embed `callGateway` directly in every button.
-- Use `delete-confirm.md` for `handleDeleteRow`.
+- Visible row delete buttons should be wrapped by `Popconfirm`; `handleDeleteRow` should execute the delete request directly after confirmation, without an extra nested `confirm` action.
+- A table column titled `操作` must include `render`, `fixed: "right"`, and a stable `width`; an empty or off-screen action column is invalid.
+- Keep the default operation order as `详情`, `编辑`, `删除` unless the user asks for a different workflow. Destructive actions stay last and use `danger: true`.

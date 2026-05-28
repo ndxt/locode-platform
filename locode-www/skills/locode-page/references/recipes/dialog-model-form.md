@@ -46,8 +46,18 @@ Use this when a list page opens a reusable add/edit form page in a Modal.
     "title": "{{ dialogPayload?.id ? '编辑' : '新增' }}",
     "open": false,
     "width": 640,
-    "footer": null,
+    "okText": "保存",
+    "cancelText": "取消",
     "destroyOnClose": true
+  },
+  "events": {
+    "onOk": [
+      {
+        "type": "callModuleMethod",
+        "moduleNodeId": "model-record-form",
+        "name": "submitFromDialog"
+      }
+    ]
   },
   "children": [
     {
@@ -56,6 +66,12 @@ Use this when a list page opens a reusable add/edit form page in a Modal.
       "props": {
         "fileId": "5b7d2f10",
         "params": "{{ dialogPayload || {} }}"
+      },
+      "events": {
+        "onSave": [
+          { "type": "modal", "id": "record-form", "open": false },
+          { "type": "callMethod", "name": "query" }
+        ]
       }
     }
   ]
@@ -69,3 +85,6 @@ Use this when a list page opens a reusable add/edit form page in a Modal.
 - Pass `dialogPayload` into `Model.props.params`; the child page reads it as `params.id`.
 - In `page.dialogs`, keep `props.open` as `false` or omit runtime state binding; `ShenbiPage` injects the real `open` value.
 - Do not invent modal visibility state names. The modal action uses runtime key `__dialog_${id}` internally.
+- Keep save/cancel controls in the Modal footer by default. Do not set `footer: null` unless the user explicitly asks for custom in-form actions.
+- `Modal.events.onOk` should call the nested form page with `callModuleMethod`; the target `moduleNodeId` must match the nested `Model.id`.
+- The child form page should expose `submitFromDialog` and emit `save` after a successful save. Handle `Model.events.onSave` in the list page to close the Modal and refresh the table.
