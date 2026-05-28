@@ -8,6 +8,7 @@ A page document is a JSON object. Common fields:
 
 - `id`: stable 8-character lowercase hex page id used by `Model.props.fileId`; for new files it must also be the real workspace/backend `fileId`.
 - `name`: user-facing page name.
+- `viewport`: editor simulation viewport. Omit only for legacy compatibility; new standard pages must set it. List/table management pages use `{ "mode": "fixed", "width": 1200, "height": 800 }`. Form/detail content pages use `{ "mode": "content", "widthMode": "fill" }`; content mode height is always treated as `auto`.
 - `state`: page-local state fields with `type` and `default`.
 - `params`: runtime default values passed from parent pages, usually through `Model.props.params`.
 - `paramsSchema`: parameter type descriptions; use this for `params.id` type and description instead of placing type metadata in `params`.
@@ -15,7 +16,7 @@ A page document is a JSON object. Common fields:
 - `watchers`: reactive handlers, often used by detail pages to reload on `params.id`. When present, it must be an array. Each watcher needs `watch` as a non-empty string/string array or `sourcePath`, plus `methodName` or a non-empty `handler` action array.
 - `lifecycle`: page lifecycle actions such as `onMount`.
 - `body`: root component or component array.
-- `dialogs`: Modal/Drawer definitions for nested page composition.
+- `dialogs`: Modal/Drawer definitions for nested page composition. When present, this must be an array of SchemaNodes such as `[{ "id": "form-dialog", "component": "Modal", ... }]`, not an object dictionary.
 
 Component nodes use `component` for the registered component name. Do not use `_component`.
 Every component node must include a stable page-local `id`, and every component `id` must be

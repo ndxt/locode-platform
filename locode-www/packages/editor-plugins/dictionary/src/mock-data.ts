@@ -2,7 +2,6 @@ import type {
   DictionaryCatalog,
   DictionaryDetail,
   DictionaryFieldLabels,
-  PermissionExpression,
   ValidationRule,
 } from './types';
 
@@ -484,35 +483,4 @@ export function cloneValidationRules(): ValidationRule[] {
     ...rule,
     params: rule.params.map((param) => ({ ...param })),
   }));
-}
-
-export const INITIAL_PERMISSION_EXPRESSIONS: PermissionExpression[] = [
-  {
-    id: 'permission-expression-test-dw',
-    name: '测试DW',
-    expression: "DW('ctm')",
-    description: 'ctm',
-  },
-  {
-    id: 'permission-expression-parent-department',
-    name: '上级一般部门',
-    expression: "D('D4BtpSxJ' -- 'A')",
-    description: '',
-  },
-  {
-    id: 'permission-expression-current-department',
-    name: '当前部门',
-    expression: "D('D4BtpSxJ')",
-    description: '',
-  },
-  {
-    id: 'permission-expression-peer-review',
-    name: '同行评审',
-    expression: 'D(C-1+1)!D(C)',
-    description: '',
-  },
-];
-
-export function clonePermissionExpressions(): PermissionExpression[] {
-  return INITIAL_PERMISSION_EXPRESSIONS.map((expression) => ({ ...expression }));
 }

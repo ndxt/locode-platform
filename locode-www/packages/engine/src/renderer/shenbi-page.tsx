@@ -200,13 +200,21 @@ export function ShenbiPage({
     });
   });
 
-  // 页面根容器：position: relative 使浮层能够正确相对于页面定位；
-  // width/height 让页面 body 内的百分比高度布局可以继承画布/运行时视口。
+  const isContentViewport = schema.viewport?.mode === 'content';
+
+  // 页面根容器：position: relative 使浮层能够正确相对于页面定位。
   const containerStyle = {
     position: 'relative' as const,
     width: '100%',
-    minHeight: '100%',
-    height: '100%',
+    ...(isContentViewport
+      ? {
+          minHeight: 0,
+          height: 'auto',
+        }
+      : {
+          minHeight: '100%',
+          height: '100%',
+        }),
     boxSizing: 'border-box' as const,
   };
 

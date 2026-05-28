@@ -140,14 +140,14 @@ function buildCustomGroupTabItems(
   selectedKey: string | null,
 ): React.ReactNode {
   return (
-    <div className="dictionary-expression-helper">
-      <div className="dictionary-expression-helper__detail dictionary-expression-helper__detail--full">
-        <div className="dictionary-expression-helper__items">
+    <div className="expression-dialog-helper">
+      <div className="expression-dialog-helper__detail expression-dialog-helper__detail--full">
+        <div className="expression-dialog-helper__items">
           {group.items.map((item) => (
             <Tooltip key={item.key} title={item.info} placement="top">
               <button
                 type="button"
-                className={`dictionary-expression-helper__item ${item.key === selectedKey ? 'dictionary-expression-helper__item--active' : ''
+                className={`expression-dialog-helper__item ${item.key === selectedKey ? 'expression-dialog-helper__item--active' : ''
                   }`}
                 onClick={() => onInsert(item)}
               >
@@ -327,8 +327,8 @@ export function ExpressionDialog({
   };
 
   const functionPanel = (
-    <div className="dictionary-expression-helper">
-      <div className="dictionary-expression-helper__groups">
+    <div className="expression-dialog-helper">
+      <div className="expression-dialog-helper__groups">
         {functionGroups.map((group) => {
           const meta = getFunctionGroupMeta(group);
           const GroupIcon = meta.icon;
@@ -336,12 +336,12 @@ export function ExpressionDialog({
             <button
               key={group.key}
               type="button"
-              className={`dictionary-expression-helper__group ${group.key === activeGroup?.key ? 'dictionary-expression-helper__group--active' : ''
+              className={`expression-dialog-helper__group ${group.key === activeGroup?.key ? 'expression-dialog-helper__group--active' : ''
                 }`}
               onClick={() => { setActiveGroupKey(group.key); }}
             >
               <span
-                className={`dictionary-expression-helper__group-icon dictionary-expression-helper__group-icon--${meta.tone}`}
+                className={`expression-dialog-helper__group-icon expression-dialog-helper__group-icon--${meta.tone}`}
               >
                 <GroupIcon size={15} />
               </span>
@@ -351,14 +351,14 @@ export function ExpressionDialog({
           );
         })}
       </div>
-      <div className="dictionary-expression-helper__detail">
+      <div className="expression-dialog-helper__detail">
         {activeGroup ? (
-          <div className="dictionary-expression-helper__items">
+          <div className="expression-dialog-helper__items">
             {activeGroup.children.map((item) => (
               <Tooltip key={item.key} title={item.info} placement="top">
                 <button
                   type="button"
-                  className="dictionary-expression-helper__item"
+                  className="expression-dialog-helper__item"
                   onClick={() => insertFunction(item)}
                 >
                   <strong>{item.label}</strong>
@@ -370,8 +370,8 @@ export function ExpressionDialog({
             ))}
           </div>
         ) : (
-          <div className="dictionary-expression-helper__empty">
-            <div className="dictionary-expression-helper__empty-figure">
+          <div className="expression-dialog-helper__empty">
+            <div className="expression-dialog-helper__empty-figure">
               <span>fx</span>
               <i />
               <i />
@@ -386,7 +386,7 @@ export function ExpressionDialog({
   );
 
   const variablePanel = (
-    <div className="dictionary-expression-variable-list">
+    <div className="expression-dialog-variable-list">
       {draftVariables.length > 0 ? (
         draftVariables.map((variable, index) => {
           const insertValue = getVariableCallableName(variable);
@@ -398,7 +398,7 @@ export function ExpressionDialog({
             <button
               key={variableKey}
               type="button"
-              className="dictionary-expression-variable-list__item"
+              className="expression-dialog-variable-list__item"
               title={`插入变量 ${variableInsert.text}`}
               onClick={() => insertVariable(variable)}
             >
@@ -411,7 +411,7 @@ export function ExpressionDialog({
             return itemButton;
           }
           return (
-            <div key={variableKey} className="dictionary-expression-variable-list__editable-item">
+            <div key={variableKey} className="expression-dialog-variable-list__editable-item">
               {itemButton}
               <Input
                 size="small"
@@ -470,9 +470,9 @@ export function ExpressionDialog({
         mask={{ blur: true, closable: false }}
         width={modalWidth}
         centered
-        className={`dictionary-expression-modal ${modalClassName}`.trim()}
+        className={`expression-dialog-modal ${modalClassName}`.trim()}
         title={
-          <div className="dictionary-expression-dialog__title">
+          <div className="expression-dialog__title">
             <strong>{title}</strong>
             {description ? <span>{description}</span> : null}
           </div>
@@ -481,19 +481,19 @@ export function ExpressionDialog({
         confirmLoading={confirming}
         onCancel={handleCancel}
         footer={
-          <div className="dictionary-expression-modal-footer">
+          <div className="expression-dialog-modal-footer">
             {calculateResult !== undefined ? (
-              <div className="dictionary-expression-calculate-result">
+              <div className="expression-dialog-calculate-result">
                 {renderCalculateResult(calculateResult)}
               </div>
             ) : null}
-            <div className="dictionary-expression-modal-footer__buttons">
+            <div className="expression-dialog-modal-footer__buttons">
               <Button onClick={handleCancel}>
                 {cancelText}
               </Button>
               {showCalculate && (
                 <Button
-                  className="dictionary-expression-footer-calculate"
+                  className="expression-dialog-footer-calculate"
                   title={calculateTitle}
                   loading={calculating}
                   onClick={() => void handleCalculate()}
@@ -508,9 +508,9 @@ export function ExpressionDialog({
           </div>
         }
       >
-        <div className="dictionary-expression-dialog">
-          <div className="dictionary-expression-builder">
-            <div className="dictionary-expression-editor-shell">
+        <div className="expression-dialog">
+          <div className="expression-dialog-builder">
+            <div className="expression-dialog-editor-shell">
               <ExpressionMonacoEditor
                 ref={editorRef}
                 value={draftValue}
@@ -518,23 +518,23 @@ export function ExpressionDialog({
                 height={editorHeight}
                 readOnly={resolvedReadOnly}
               />
-              <div className="dictionary-expression-editor-status">
+              <div className="expression-dialog-editor-status">
                 <span
                   className={
                     draftValue.trim()
-                      ? 'dictionary-expression-editor-status__valid'
-                      : 'dictionary-expression-editor-status__muted'
+                      ? 'expression-dialog-editor-status__valid'
+                      : 'expression-dialog-editor-status__muted'
                   }
                 >
                   <CheckCircle2 size={16} />
                   {draftValue.trim() ? '表达式有效' : '请输入表达式'}
                 </span>
-                <span className="dictionary-expression-editor-status__shortcut">
+                <span className="expression-dialog-editor-status__shortcut">
                   Ctrl + Enter 换行
                 </span>
               </div>
             </div>
-            <div className="dictionary-expression-operators" aria-label="表达式运算符">
+            <div className="expression-dialog-operators" aria-label="表达式运算符">
               {operators.map((operator) => (
                 <button
                   key={operator}
@@ -548,7 +548,7 @@ export function ExpressionDialog({
             </div>
           </div>
           <Tabs
-            className="dictionary-expression-tabs"
+            className="expression-dialog-tabs"
             items={[
               {
                 key: 'functions',

@@ -4,8 +4,14 @@ import type {
   CanvasRendererHostRuntime,
   CanvasRendererRenderContext,
 } from '@shenbi/editor-plugin-api';
+import type { PageSchema } from '@shenbi/schema';
 import { CanvasSurface } from '../canvas/CanvasSurface';
-import { DEVICE_FRAME_PADDING, DEVICE_PRESETS, STAGE_MIN_HEIGHT } from '../canvas/constants';
+import {
+  DEVICE_FRAME_PADDING,
+  DEVICE_PRESETS,
+  STAGE_DEFAULT_WIDTH,
+  STAGE_MIN_HEIGHT,
+} from '../canvas/constants';
 import type { CanvasDropIndicator } from '../canvas/drop-indicator';
 import type { CanvasDropTarget, CanvasSurfaceHandle, CanvasToolMode } from '../canvas/types';
 import { buildPageMinimapModel } from '../canvas/page-minimap-model';
@@ -23,6 +29,12 @@ export type PageCanvasRendererProps = CanvasRendererRenderContext;
 
 const BACKGROUND_CLICK_MOVE_TOLERANCE = 4;
 const DEFAULT_APPLICATIONS_RUNTIME_BASE = '/locode/v2/applications';
+const CONTENT_VIEWPORT_MIN_HEIGHT = 1;
+const CONTENT_FIXED_WIDTH_FALLBACK = 640;
+const MIN_VIEWPORT_WIDTH = 200;
+const MAX_VIEWPORT_WIDTH = 3840;
+const MIN_VIEWPORT_HEIGHT = 200;
+const MAX_VIEWPORT_HEIGHT = 4320;
 const CANVAS_CONTROL_SELECTOR = [
   '.canvas-tool-rail',
   '.canvas-zoom-hud',
@@ -38,6 +50,16 @@ type ImportMetaWithRuntimeEnv = ImportMeta & {
 
 interface DropIndicatorOverlayProps {
   indicator: CanvasDropIndicator | null;
+}
+
+export interface ResolvedPageViewportConfig {
+  mode: 'fixed' | 'content';
+  widthMode: 'fixed' | 'fill';
+  width: number;
+  height: number;
+  widthLabel: string;
+  heightLabel: string;
+  heightMode: 'fixed' | 'content';
 }
 
 function DropIndicatorOverlay({ indicator }: DropIndicatorOverlayProps) {
@@ -85,6 +107,75 @@ function getApplicationsRuntimeBase(): string {
   return configuredBase || DEFAULT_APPLICATIONS_RUNTIME_BASE;
 }
 
+function clampNumber(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max);
+}
+
+function normalizeViewportNumber(
+  value: unknown,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return fallback;
+  }
+  return clampNumber(Math.round(value), min, max);
+}
+
+export function resolvePageViewportConfig(
+  viewport: PageSchema['viewport'] | undefined,
+  options: { fillWidth?: number | undefined } = {},
+): ResolvedPageViewportConfig {
+  if (viewport?.mode === 'content') {
+    const widthMode = viewport.widthMode === 'fixed' ? 'fixed' : 'fill';
+    const fixedWidth = normalizeViewportNumber(
+      viewport.width,
+      CONTENT_FIXED_WIDTH_FALLBACK,
+      MIN_VIEWPORT_WIDTH,
+      MAX_VIEWPORT_WIDTH,
+    );
+    const fillWidth = normalizeViewportNumber(
+      options.fillWidth,
+      STAGE_DEFAULT_WIDTH,
+      MIN_VIEWPORT_WIDTH,
+      MAX_VIEWPORT_WIDTH,
+    );
+    const width = widthMode === 'fixed' ? fixedWidth : fillWidth;
+    return {
+      mode: 'content',
+      widthMode,
+      width,
+      height: CONTENT_VIEWPORT_MIN_HEIGHT,
+      widthLabel: widthMode === 'fixed' ? String(width) : '100%',
+      heightLabel: 'auto',
+      heightMode: 'content',
+    };
+  }
+
+  const width = normalizeViewportNumber(
+    viewport?.width,
+    STAGE_DEFAULT_WIDTH,
+    MIN_VIEWPORT_WIDTH,
+    MAX_VIEWPORT_WIDTH,
+  );
+  const height = normalizeViewportNumber(
+    viewport?.height,
+    STAGE_MIN_HEIGHT,
+    MIN_VIEWPORT_HEIGHT,
+    MAX_VIEWPORT_HEIGHT,
+  );
+  return {
+    mode: 'fixed',
+    widthMode: 'fixed',
+    width,
+    height,
+    widthLabel: String(width),
+    heightLabel: String(height),
+    heightMode: 'fixed',
+  };
+}
+
 export function buildApplicationsRuntimeUrl(pageId: string): string {
   const currentParams = new URLSearchParams(window.location.search);
   const applicationId =
@@ -122,7 +213,8 @@ function hasPointerMovedBeyondThreshold(
 }
 
 export function PageCanvasRenderer(props: PageCanvasRendererProps) {
-  const { surface, canvasHost, file } = props;
+  const { surface, canvasHost, file, document: documentContext, content, environment } = props;
+  const pluginDocument = environment.pluginContext?.document;
   const {
     children,
     renderMode = 'direct',
@@ -189,7 +281,13 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
     [activeDeviceId, fallbackDevice],
   );
   const [customStageWidth, setCustomStageWidth] = React.useState<number | null>(null);
-  const stageWidth = customStageWidth ?? activeDevice.width;
+  const pageDocument = (pluginDocument?.getSchema?.() ??
+    documentContext?.getDocument?.() ??
+    content) as Partial<PageSchema> | undefined;
+  const viewportConfig = resolvePageViewportConfig(pageDocument?.viewport, {
+    fillWidth: customStageWidth ?? activeDevice.width,
+  });
+  const stageWidth = viewportConfig.width;
   const [showDeviceFrame, setShowDeviceFrame] = React.useState(false);
   const [debugVisualActive, setDebugVisualActive] = React.useState(debugActive);
 
@@ -214,7 +312,9 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
     : '';
   const stageViewportExitClass =
     !debugActive && debugVisualActive ? ' stage-viewport--debug-exit' : '';
-  const stageViewportClassName = `relative z-10 stage-viewport rounded-sm overflow-hidden border border-border-ide${stageViewportDebugClass}${stageViewportExitClass}`;
+  const stageViewportOverflowClass =
+    viewportConfig.heightMode === 'content' ? 'overflow-visible' : 'overflow-hidden';
+  const stageViewportClassName = `relative z-10 stage-viewport rounded-sm ${stageViewportOverflowClass} border border-border-ide${stageViewportDebugClass}${stageViewportExitClass}`;
 
   // Debug indicator badge
   const stageDebugIndicator = debugVisualActive ? (
@@ -259,6 +359,8 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
     stageRef,
     canvasSurface,
     stageWidth,
+    stageHeight: viewportConfig.height,
+    stageHeightMode: viewportConfig.heightMode,
     selectedNodeSchemaId,
   });
   const pan = useCanvasPan({
@@ -570,11 +672,93 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
     externalOverlayActions,
   ]);
 
+  const patchViewport = React.useCallback(
+    (patch: PageSchema['viewport']) => {
+      const currentDocument = (pluginDocument?.getSchema?.() ??
+        documentContext?.getDocument?.() ??
+        content) as Record<string, unknown> | undefined;
+      if (!currentDocument) {
+        return;
+      }
+      const currentViewport =
+        currentDocument.viewport && typeof currentDocument.viewport === 'object'
+          ? (currentDocument.viewport as Record<string, unknown>)
+          : {};
+      const nextDocument = {
+        ...currentDocument,
+        viewport: {
+          ...currentViewport,
+          ...patch,
+        },
+      };
+      if (pluginDocument?.replaceSchema) {
+        pluginDocument.replaceSchema(nextDocument as PageSchema);
+        return;
+      }
+      if (documentContext?.replaceDocument) {
+        documentContext.replaceDocument(nextDocument);
+        documentContext.markDirty(true);
+      }
+    },
+    [content, documentContext, pluginDocument],
+  );
+
+  const handleSelectDevice = React.useCallback(
+    (id: string) => {
+      setActiveDeviceId(id);
+      const nextDevice = DEVICE_PRESETS.find((device) => device.id === id);
+      setCustomStageWidth(null);
+      if (!nextDevice) {
+        return;
+      }
+      if (viewportConfig.widthMode === 'fixed') {
+        patchViewport({ width: nextDevice.width });
+      }
+    },
+    [patchViewport, viewportConfig.widthMode],
+  );
+
+  const handleChangeViewportWidth = React.useCallback(
+    (width: number) => {
+      const normalizedWidth = normalizeViewportNumber(
+        width,
+        stageWidth,
+        MIN_VIEWPORT_WIDTH,
+        MAX_VIEWPORT_WIDTH,
+      );
+      setActiveDeviceId('custom');
+      if (viewportConfig.widthMode === 'fill') {
+        setCustomStageWidth(normalizedWidth);
+        return;
+      }
+      patchViewport({ width: normalizedWidth });
+    },
+    [patchViewport, stageWidth, viewportConfig.widthMode],
+  );
+
+  const handleChangeViewportHeight = React.useCallback(
+    (height: number) => {
+      patchViewport({
+        mode: 'fixed',
+        height: normalizeViewportNumber(
+          height,
+          viewportConfig.height,
+          MIN_VIEWPORT_HEIGHT,
+          MAX_VIEWPORT_HEIGHT,
+        ),
+      });
+    },
+    [patchViewport, viewportConfig.height],
+  );
+
   const framePad =
     showDeviceFrame && activeDevice.frame ? DEVICE_FRAME_PADDING[activeDevice.frame] : undefined;
   const framePadH = framePad ? framePad[1] + framePad[3] : 0;
   const framePadV = framePad ? framePad[0] + framePad[2] : 0;
-  const stageViewportHeight = Math.max(stageContentHeight, STAGE_MIN_HEIGHT);
+  const stageViewportHeight =
+    viewportConfig.heightMode === 'fixed'
+      ? viewportConfig.height
+      : Math.max(stageContentHeight, viewportConfig.height);
   const minimapModel = React.useMemo(
     () =>
       buildPageMinimapModel({
@@ -661,7 +845,7 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
               left: `${canvasStageLeft}px`,
               top: `${canvasWorkspaceStageTop}px`,
               width: `${stageWidth + framePadH}px`,
-              minHeight: `${STAGE_MIN_HEIGHT + framePadV}px`,
+              minHeight: `${stageViewportHeight + framePadV}px`,
               transform: `translate3d(0, 0, 0) scale(${canvasScale})`,
               transformOrigin: 'top left',
               willChange: 'transform',
@@ -674,7 +858,7 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
                   className={stageViewportClassName}
                   style={{
                     width: `${stageWidth}px`,
-                    minHeight: `${STAGE_MIN_HEIGHT}px`,
+                    minHeight: `${viewportConfig.height}px`,
                     height: `${stageViewportHeight}px`,
                   }}
                 >
@@ -683,6 +867,8 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
                   <CanvasSurface
                     mode={renderMode}
                     themeClassName={`theme-${theme}`}
+                    heightMode={viewportConfig.heightMode}
+                    minHeight={viewportConfig.height}
                     pointerEventsDisabled={Boolean(canvasDragSession)}
                     onReady={setCanvasSurface}
                   >
@@ -696,7 +882,7 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
                 className={stageViewportClassName}
                 style={{
                   width: `${stageWidth}px`,
-                  minHeight: `${STAGE_MIN_HEIGHT}px`,
+                  minHeight: `${viewportConfig.height}px`,
                   height: `${stageViewportHeight}px`,
                 }}
               >
@@ -705,6 +891,8 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
                 <CanvasSurface
                   mode={renderMode}
                   themeClassName={`theme-${theme}`}
+                  heightMode={viewportConfig.heightMode}
+                  minHeight={viewportConfig.height}
                   pointerEventsDisabled={Boolean(canvasDragSession)}
                   onReady={setCanvasSurface}
                 >
@@ -803,14 +991,16 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
               presets={DEVICE_PRESETS}
               activeDeviceId={activeDeviceId}
               stageWidth={stageWidth}
-              stageMinHeight={STAGE_MIN_HEIGHT}
+              viewportMode={viewportConfig.mode}
+              widthMode={viewportConfig.widthMode}
+              widthLabel={viewportConfig.widthLabel}
+              heightLabel={viewportConfig.heightLabel}
               scale={canvasViewportState.scale}
               showDeviceFrame={showDeviceFrame}
               hasFrame={Boolean(activeDevice.frame)}
-              onSelectDevice={(id) => {
-                setActiveDeviceId(id);
-              }}
-              onChangeWidth={setCustomStageWidth}
+              onSelectDevice={handleSelectDevice}
+              onChangeWidth={handleChangeViewportWidth}
+              onChangeHeight={handleChangeViewportHeight}
               onToggleFrame={() => setShowDeviceFrame((value) => !value)}
               onSelectScale={updateCanvasScalePreset}
               onFit={fitCanvasToViewport}

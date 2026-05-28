@@ -86,18 +86,18 @@ export interface PermissionExpression {
   description: string;
 }
 
-export type PermissionReferenceKind = 'user' | 'organization' | 'role' | 'job';
+export type FormulaReferenceKind = 'user' | 'organization' | 'role' | 'job';
 
-export interface PermissionReferenceItem {
+export interface FormulaReferenceItem {
   id: string;
   code: string;
   name: string;
-  kind: PermissionReferenceKind;
+  kind: FormulaReferenceKind;
   description?: string;
   meta?: Record<string, string | number>;
 }
 
-export interface PermissionPreviewHit {
+export interface FormulaPreviewHit {
   id: string;
   userCode: string;
   userName: string;

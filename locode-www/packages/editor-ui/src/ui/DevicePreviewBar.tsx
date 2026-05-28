@@ -7,12 +7,16 @@ export interface DevicePreviewBarProps {
   presets: DevicePreset[];
   activeDeviceId: string;
   stageWidth: number;
-  stageMinHeight: number;
+  viewportMode: 'fixed' | 'content';
+  widthMode: 'fixed' | 'fill';
+  widthLabel: string;
+  heightLabel: string;
   scale: number;
   showDeviceFrame: boolean;
   hasFrame: boolean;
   onSelectDevice: (id: string) => void;
   onChangeWidth: (w: number) => void;
+  onChangeHeight: (h: number) => void;
   onToggleFrame: () => void;
   onSelectScale: (s: number) => void;
   onFit: () => void;
@@ -26,12 +30,16 @@ export function DevicePreviewBar({
   presets,
   activeDeviceId,
   stageWidth,
-  stageMinHeight,
+  viewportMode,
+  widthMode,
+  widthLabel,
+  heightLabel,
   scale,
   showDeviceFrame,
   hasFrame,
   onSelectDevice,
   onChangeWidth,
+  onChangeHeight,
   onToggleFrame,
   onSelectScale,
   onFit,
@@ -41,14 +49,24 @@ export function DevicePreviewBar({
 }: DevicePreviewBarProps) {
   const [editingWidth, setEditingWidth] = React.useState(false);
   const [widthInput, setWidthInput] = React.useState(String(stageWidth));
+  const [editingHeight, setEditingHeight] = React.useState(false);
+  const [heightInput, setHeightInput] = React.useState(heightLabel);
   const [zoomMenuOpen, setZoomMenuOpen] = React.useState(false);
   const zoomMenuRef = React.useRef<HTMLDivElement>(null);
+  const canEditWidth = viewportMode === 'fixed' || widthMode === 'fixed';
+  const canEditHeight = viewportMode === 'fixed';
 
   React.useEffect(() => {
     if (!editingWidth) {
       setWidthInput(String(stageWidth));
     }
   }, [stageWidth, editingWidth]);
+
+  React.useEffect(() => {
+    if (!editingHeight) {
+      setHeightInput(heightLabel);
+    }
+  }, [heightLabel, editingHeight]);
 
   const commitWidth = () => {
     const parsed = parseInt(widthInput, 10);
@@ -61,6 +79,16 @@ export function DevicePreviewBar({
       setWidthInput(String(stageWidth));
     }
     setEditingWidth(false);
+  };
+
+  const commitHeight = () => {
+    const parsed = parseInt(heightInput, 10);
+    if (!Number.isNaN(parsed) && parsed >= 200 && parsed <= 4320) {
+      onChangeHeight(parsed);
+    } else {
+      setHeightInput(heightLabel);
+    }
+    setEditingHeight(false);
   };
 
   return (
@@ -99,12 +127,45 @@ export function DevicePreviewBar({
             }}
           />
         ) : (
-          <span style={{ cursor: 'text' }} onClick={() => setEditingWidth(true)}>
-            {stageWidth}
+          <span
+            className={canEditWidth ? 'device-preview-bar__dim-editable' : undefined}
+            onClick={() => {
+              if (canEditWidth) {
+                setEditingWidth(true);
+              }
+            }}
+          >
+            {widthLabel}
           </span>
         )}
         <span>×</span>
-        <span>{stageMinHeight}</span>
+        {editingHeight ? (
+          <input
+            className="device-preview-bar__dim-input"
+            value={heightInput}
+            autoFocus
+            onChange={(e) => setHeightInput(e.target.value)}
+            onBlur={commitHeight}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') commitHeight();
+              if (e.key === 'Escape') {
+                setHeightInput(heightLabel);
+                setEditingHeight(false);
+              }
+            }}
+          />
+        ) : (
+          <span
+            className={canEditHeight ? 'device-preview-bar__dim-editable' : undefined}
+            onClick={() => {
+              if (canEditHeight) {
+                setEditingHeight(true);
+              }
+            }}
+          >
+            {heightLabel}
+          </span>
+        )}
         <span
           style={{ marginLeft: 4, opacity: 0.6, cursor: 'pointer', position: 'relative' }}
           onClick={() => setZoomMenuOpen((v) => !v)}

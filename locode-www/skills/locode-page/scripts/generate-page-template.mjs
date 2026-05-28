@@ -6,6 +6,14 @@ import { pathToFileURL } from 'node:url';
 const LOCODE_ID_PATTERN = /^[0-9a-f]{8}$/;
 const TIMELINE_TEXT_PATTERN = /动态|日志|记录|进展|审批意见|history|log|record|progress/i;
 
+function fixedListViewport() {
+  return { mode: 'fixed', width: 1200, height: 800 };
+}
+
+function contentAutoViewport() {
+  return { mode: 'content', widthMode: 'fill' };
+}
+
 function usage() {
   console.error(
     [
@@ -16,7 +24,8 @@ function usage() {
       '  pageId: 8-character lowercase hex page id',
       '  entityName: business object display name',
       '  apis: { query?, detail?, save?, delete? }',
-      '  fields: [{ name, label, type?, searchable?, table?, form?, detail?, required?, width?, options? }]',
+      '  fields: [{ propertyName?, name|columnName, label, type?, searchable?, table?, form?, detail?, required?, width?, options? }]',
+      '  metadata propertyName is the runtime field key; column names are physical metadata names',
     ].join('\n'),
   );
 }
@@ -77,6 +86,31 @@ function uniqueIdFactory(prefix) {
   };
 }
 
+function toRuntimeFieldName(value) {
+  const text = String(value ?? '').trim();
+  if (!text) return text;
+  const parts = text
+    .replace(/^[`"']+|[`"']+$/g, '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean);
+  if (parts.length === 0) return text;
+  return parts
+    .map((part, index) => {
+      const lower = part.toLowerCase();
+      return index === 0 ? lower : `${lower.charAt(0).toUpperCase()}${lower.slice(1)}`;
+    })
+    .join('');
+}
+
+function pickStringField(object, keys) {
+  for (const key of keys) {
+    const value = object[key];
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+  return undefined;
+}
+
 function normalizeKind(spec) {
   const kind = spec.pageKind ?? spec.kind ?? spec.type;
   if (!['list', 'form', 'detail'].includes(kind)) {
@@ -85,16 +119,40 @@ function normalizeKind(spec) {
   return kind;
 }
 
-function normalizeField(field, index, primaryKey) {
-  const name = field.name ?? field.key ?? field.dataIndex;
-  if (typeof name !== 'string' || !name.trim()) {
+function normalizeField(field, index, primaryKey, rawPrimaryKey) {
+  const physicalName = pickStringField(field, ['columnName', 'name']);
+  const runtimeName = pickStringField(field, [
+    'propertyName',
+    'propName',
+    'fieldName',
+    'fieldCode',
+    'javaFieldName',
+    'javaName',
+    'attrName',
+    'attributeName',
+    'entityField',
+    'entityFieldName',
+    'key',
+    'dataIndex',
+  ]);
+  const rawName = runtimeName ?? physicalName;
+  if (typeof rawName !== 'string' || !rawName.trim()) {
     throw new Error(`fields[${index}].name is required`);
   }
-  const label = field.label ?? field.title ?? name;
+  const name = runtimeName ?? toRuntimeFieldName(rawName);
+  const label = field.label ?? field.title ?? physicalName ?? rawName;
   const type = field.type ?? field.valueType ?? 'string';
-  const isPrimaryKey = name === primaryKey || field.primaryKey === true;
+  const isPrimaryKey =
+    name === primaryKey ||
+    physicalName === rawPrimaryKey ||
+    rawName === rawPrimaryKey ||
+    physicalName === field.primaryKeyName ||
+    rawName === field.primaryKeyName ||
+    field.primaryKey === true;
   return {
     ...field,
+    rawName,
+    physicalName,
     name,
     label,
     type,
@@ -107,18 +165,20 @@ function normalizeSpec(spec) {
   const pageId = spec.pageId ?? spec.id;
   assertLocodeId('pageId', pageId);
   const entityName = spec.entityName ?? spec.entity ?? spec.name ?? '业务对象';
-  const primaryKey = spec.primaryKey ?? 'id';
+  const rawPrimaryKey = spec.primaryKey ?? 'id';
+  const primaryKey = toRuntimeFieldName(rawPrimaryKey);
   const fields = asArray(spec.fields).map((field, index) =>
-    normalizeField(field, index, primaryKey),
+    normalizeField(field, index, primaryKey, rawPrimaryKey),
   );
   if (fields.length === 0) throw new Error('fields must contain at least one field');
+  const runtimePrimaryKey = fields.find((field) => field.isPrimaryKey)?.name ?? primaryKey;
   const apis = spec.apis ?? {};
   return {
     ...spec,
     pageKind,
     pageId,
     entityName,
-    primaryKey,
+    primaryKey: runtimePrimaryKey,
     pageName: spec.pageName ?? spec.name,
     fields,
     apis,
@@ -812,6 +872,7 @@ function generateListPage(spec) {
   return {
     id: spec.pageId,
     name: spec.pageName ?? `${spec.entityName}列表`,
+    viewport: fixedListViewport(),
     state,
     methods,
     lifecycle: { onMount: [{ type: 'callMethod', name: 'query' }] },
@@ -925,6 +986,7 @@ function generateFormPage(spec) {
   return {
     id: spec.pageId,
     name: spec.pageName ?? `${spec.entityName}表单`,
+    viewport: contentAutoViewport(),
     params: { id: '' },
     paramsSchema: { id: { kind: 'string', description: '编辑时传入的记录ID' } },
     state: {
@@ -1059,6 +1121,7 @@ function generateDetailPage(spec) {
   return {
     id: spec.pageId,
     name: spec.pageName ?? `${spec.entityName}详情`,
+    viewport: contentAutoViewport(),
     params: { id: '' },
     paramsSchema: { id: { kind: 'string', description: '详情记录ID' } },
     state: {
@@ -1147,4 +1210,4 @@ function main() {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

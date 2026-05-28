@@ -1,4 +1,4 @@
-import './styles/expression-dialog.css';
+﻿import './style.css';
 
 export { MonacoEditor } from './MonacoEditor';
 export { ExpressionMonacoEditor } from './ExpressionMonacoEditor';

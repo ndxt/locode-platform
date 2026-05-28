@@ -8,9 +8,12 @@ Use a list page as the business entry.
 
 Required behavior:
 
+- Set top-level `viewport` to `{ "mode": "fixed", "width": 1200, "height": 800 }` so the table shell has a fixed simulation area and internal table scrolling.
 - Maintain `loading`, `tableData`, `pagination`, and `filterValues`.
 - Method `query` calls the query API and writes `tableData` plus `pagination`.
 - Method `handleSearch(values)` writes filters, resets page number, then calls `query`.
+- Search filters use `Form.Item.props.name` and `Form.events.onFinish` values; do not wire filter Inputs through child `value/onChange` when Form should collect values.
+- Metadata-backed page field keys are the metadata column `propertyName`. Use `propertyName` directly in `Form.Item.props.name`, `Table.dataIndex`, detail expressions, params/state, or Gateway payloads; do not use the physical column `name`.
 - Method `handleReset` clears filters and calls `query`.
 - Method `handleTableChange` writes pagination/sorter and calls `query`.
 - Add button calls `handleOpenForm`.
@@ -38,6 +41,7 @@ Dialog composition:
 
 - `dialogs` contains a `Modal` for form page composition.
 - `dialogs` contains a `Drawer` or read-only `Modal` for detail page composition.
+- `dialogs` is always an array. Do not generate `{ "dialog-id": { "component": "Modal" } }`.
 - Each dialog renders `component: "Model"`.
 - `Model.props.fileId` references the form/detail page's actual `fileId`, which must equal its page document `id` for newly generated files.
 - `Model.props.params` passes the dialog payload, usually an id.
@@ -49,11 +53,13 @@ Use a form page as a reusable add/edit module.
 
 Required behavior:
 
+- Set top-level `viewport` to `{ "mode": "content", "widthMode": "fill" }` so the editor displays `100% × auto` and the form height is determined by content.
 - Accept `params.id` for edit mode.
 - Maintain `loading`, `submitting`, `isEdit`, `recordId`, and `formValues`.
 - Method `loadDetail` calls the detail API when `recordId` exists.
 - Method `handleSubmit(values)` calls the save API.
 - `Form.events.onFinish` calls `handleSubmit`.
+- Every editable `Form.Item` has `props.name` matching the field key collected in `values`.
 - Success feedback should be inside the form page.
 
 ## Detail Page
@@ -62,6 +68,7 @@ Use a detail page as a reusable read-only module.
 
 Required behavior:
 
+- Set top-level `viewport` to `{ "mode": "content", "widthMode": "fill" }` so the editor displays `100% × auto` and detail height is determined by content.
 - Accept `params.id`.
 - Maintain `loading` and `detail`.
 - Method `fetchDetail` calls the detail API.

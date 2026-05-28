@@ -72,6 +72,12 @@ Use these method names unless the user gives existing names:
 - Todo page: `queryTodo`, `handleOpenApproval`, `handleViewBusiness`.
 - Approval handling page: `loadTask`, `handleApprove`, `handleReject`, `handleSubmitApproval`.
 
+## Metadata Field Keys
+
+- Physical table and column names stay in DB metadata and SQL-specific text.
+- DB column `propertyName` is the page/API runtime key. Use it directly instead of calculating a camelCase key from physical `name`.
+- The same `propertyName` must be used end to end across page `Form.Item.props.name`, table `dataIndex`, API `params`, `request.query`, `request.body`, response objects, `queryParams` suffix keys, and `update.data`.
+
 ## API Paths
 
 Use noun-oriented paths under the business slug:

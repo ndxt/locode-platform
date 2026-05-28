@@ -1,5 +1,12 @@
 import type { PageSchema } from '../../types';
-import type { TestCase, TestCaseResult, TestReport, TestRunnerConfig, LLMRequest, LLMResponse } from './types';
+import type {
+  TestCase,
+  TestCaseResult,
+  TestReport,
+  TestRunnerConfig,
+  LLMRequest,
+  LLMResponse,
+} from './types';
 import { validateSchema } from './validator';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -221,9 +228,7 @@ export class TestRunner {
     const batches = this.chunkArray(testCases, concurrency);
 
     for (const batch of batches) {
-      const batchResults = await Promise.all(
-        batch.map((tc) => this.runTestCase(tc))
-      );
+      const batchResults = await Promise.all(batch.map((tc) => this.runTestCase(tc)));
       this.results.push(...batchResults);
     }
 
@@ -268,7 +273,8 @@ export class TestRunner {
         messages: [
           {
             role: 'system',
-            content: '你是一个低代码页面 Schema 生成器。请根据用户描述生成符合 PageSchema 类型的 JSON。只返回 JSON，不要任何解释。',
+            content:
+              '你是一个低代码页面 Schema 生成器。请根据用户描述生成符合 PageSchema 类型的 JSON，只返回 JSON，不要任何解释。生成 Ant Design Form 时，凡是需要由 Form 收集、校验或提交值的 Input、InputNumber、Select、DatePicker、Switch、Checkbox、Radio、Upload 等控件，必须包在 Form.Item 中并设置 props.name；Form.Item 的 name 要与列表查询参数、onFinish values 或提交 payload 字段一致。只有按钮区、说明文案、纯布局外层 Form.Item 可以省略 name。',
           },
           {
             role: 'user',
@@ -286,7 +292,7 @@ export class TestRunner {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(apiKey ? { 'Authorization': `Bearer ${apiKey}` } : {}),
+          ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
         },
         body: JSON.stringify(request),
       });
@@ -375,7 +381,10 @@ export class TestRunner {
   /**
    * 检查 Props
    */
-  private checkProps(schema: PageSchema, expectedProps: string[]): {
+  private checkProps(
+    schema: PageSchema,
+    expectedProps: string[],
+  ): {
     passed: boolean;
     expected: string[];
     actual: string[];
@@ -426,7 +435,10 @@ export class TestRunner {
   /**
    * 检查 Actions
    */
-  private checkActions(schema: PageSchema, expectedActions: string[]): {
+  private checkActions(
+    schema: PageSchema,
+    expectedActions: string[],
+  ): {
     passed: boolean;
     expected: string[];
     actual: string[];
@@ -536,12 +548,14 @@ export class TestRunner {
   private categoryStats(category: string): { total: number; passed: number; passRate: number } {
     // Note: In a real implementation, test cases would need to store category info
     // For now, return placeholder stats
+    void category;
     return { total: 0, passed: 0, passRate: 0 };
   }
 
   private levelStats(level: string): { total: number; passed: number; passRate: number } {
     // Note: In a real implementation, test cases would need to store level info
     // For now, return placeholder stats
+    void level;
     return { total: 0, passed: 0, passRate: 0 };
   }
 
@@ -563,7 +577,7 @@ export class TestRunner {
  */
 export async function runFullTestSuite(
   testCases: TestCase[],
-  options: Partial<TestRunnerConfig> = {}
+  options: Partial<TestRunnerConfig> = {},
 ): Promise<TestReport> {
   const runner = new TestRunner({
     mode: options.mode || 'mock',

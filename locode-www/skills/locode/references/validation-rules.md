@@ -12,6 +12,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 ## Structural Rules
 
 - Page documents must be JSON objects with `id`, `name`, and `body`.
+- New standard page documents should include `viewport`: list/table pages fixed at `1200 × 800`; form/detail pages content-mode fill width so the editor displays `100% × auto`. Legacy pages may omit it.
 - API documents must be JSON objects with `id`, `name`, `type: "api-gateway"`, `nodes`, and `edges`.
 - DB metadata documents should be JSON objects with `id`, `name`, `nodes`, `edges`, and `groups`.
 - Menu documents should be JSON objects with `id`, `name`, `type: "permission-menu"`, and `menus`.
@@ -25,6 +26,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Page `callGateway` actions must include `gatewayFileId`.
 - Page `Model` components must include `props.fileId`.
 - Page `watchers`, when present, must be an array; each enabled watcher needs a valid watch path and either `methodName` or a non-empty `handler` array.
+- Page `dialogs`, when present, must be an array of dialog SchemaNodes and must not be an object dictionary keyed by dialog id.
 - Page component ActionChain arrays must not live under event-like `props` keys such as `props.onClick` or `props.rowSelection.onChange`; put them in `events`, using dotted event keys such as `events["rowSelection.onChange"]`.
 - Page `Card` nodes must use `props.variant` instead of deprecated `props.bordered`.
 - Page `Space` and `Space.Compact` nodes must use `props.orientation` instead of deprecated `props.direction`.
@@ -48,10 +50,12 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Each `Model.props.fileId` should resolve to a page document id in the same generated output root.
 - Each visible menu leaf `component` should resolve to a generated page id or to the page filePath convention used by the workspace.
 - A business list page should reference its form/detail pages through dialogs, not inline duplicate form/detail structures.
+- Business list page search Forms with named fields must submit through `Form.events.onFinish`; the search button must use `htmlType: "submit"`, and filter controls must not use child `props.value` / `events.onChange` as the primary value path.
 - Business list pages should use the template generator shape: vertical root, full-width search panel, full-width table panel, toolbar inside the table panel, and Table as the primary content.
 - Business list pages should preserve the full-height flex chain: root `height: "100%"` with hidden outer overflow, fixed search Card, flex-column table Card plus flex-column `props.styles.body`, flexing table region, and `Table.props.style.height: "100%"` plus `Table.props.scroll.y` for internal table scrolling.
 - Operation columns titled `操作` should include `render`, `fixed: "right"`, and a stable width so row actions stay visible.
 - A form page should reference save and detail APIs from its own methods.
+- Any page `Form.Item` wrapping a value control (`Input`, `InputNumber`, `Select`, `DatePicker`, `Checkbox`, `Radio`, `Switch`, `Upload`, `Cascader`, `TreeSelect`, etc.) must set `props.name` so AntD Form can collect, validate, reset, and submit the value.
 
 ## Known Limits
 

@@ -24,6 +24,8 @@ The `query` node contract defines list/detail selection, pagination, and cascade
 
 For ordinary single-table CRUD, create or reuse `locode-db` metadata before writing the API. The `query` and `update` node `tableId` must correspond to that metadata table node id, and generated table ids are 8-character lowercase hex values. Use SQL nodes only for cross-table joins, aggregation, or logic that metadata nodes cannot express.
 
+DB metadata column `name` values are physical names. Gateway API request params, request body fields, response object fields, metadata `queryParams` keys, and `update.data` fields use the metadata column `propertyName`. Example: `{ "name": "USER_NAME", "propertyName": "userName" }`; a like filter is `userName_like`, not `USER_NAME_like`.
+
 ## Query API
 
 Use for list pages.
@@ -33,6 +35,7 @@ Use for list pages.
 - For a single table, use `query` with `queryType: "list"`.
 - Bind pagination with the `query` node `pageNo` and `pageSize` config.
 - Bind filters with `queryParams`; use `isAppendRequestParams` when the request params can be appended safely.
+- Filter keys in `queryParams` use metadata `propertyName` plus query suffixes, such as `loginName_like` and `status_eq`.
 - Return:
 
 ```json
@@ -54,6 +57,7 @@ Use for form edit mode and detail pages.
 - Path: `/<business>/detail`.
 - For a single table, use `query` with `queryType: "get"`.
 - Use `queryParams` to bind `request.query.id` or the equivalent id param.
+- Detail lookup keys should also use the runtime field key, usually `id_eq`.
 - Use `withChildrenDeep` when the detail needs cascade children.
 - Return one object.
 

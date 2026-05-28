@@ -1,10 +1,10 @@
 import { Button, Input, message as antdMessage } from 'antd';
+import { FormulaDialog, getFormulaDialogService } from '@shenbi/formula-dialog';
+import type { FormulaExpressionValue } from '@shenbi/formula-dialog';
 import { Check, Copy, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { clonePermissionExpressions } from '../mock-data';
 import type { PermissionExpression } from '../types';
 import { DictionarySplitPane } from './DictionarySplitPane';
-import { PermissionExpressionDialog } from './PermissionExpressionDialog';
 
 interface PermissionExpressionFilters {
   name: string;
@@ -29,6 +29,30 @@ function createDraftPermissionExpression(): PermissionExpressionDraft {
   };
 }
 
+function isTemporaryExpressionId(id: string): boolean {
+  return id.startsWith('permission-expression-new-');
+}
+
+function toPermissionExpression(value: FormulaExpressionValue): PermissionExpression {
+  return {
+    id: value.id,
+    name: value.name,
+    expression: value.expression,
+    description: value.description,
+  };
+}
+
+function toFormulaExpressionValue(
+  value: PermissionExpression,
+  options: { create?: boolean } = {},
+): FormulaExpressionValue {
+  return {
+    id: options.create && isTemporaryExpressionId(value.id) ? '' : value.id,
+    name: value.name,
+    expression: value.expression,
+    description: value.description,
+  };
+}
 function clonePermissionExpressionForEdit(
   expression: PermissionExpression,
 ): PermissionExpressionDraft {
@@ -49,8 +73,9 @@ function getDefaultSelectedId(expressions: PermissionExpression[]): string {
 }
 
 export function PermissionExpressionsView() {
-  const [expressions, setExpressions] = useState(() => clonePermissionExpressions());
-  const [selectedId, setSelectedId] = useState(() => getDefaultSelectedId(expressions));
+  const formulaService = useMemo(() => getFormulaDialogService(), []);
+  const [expressions, setExpressions] = useState<PermissionExpression[]>([]);
+  const [selectedId, setSelectedId] = useState('');
   const [draftFilters, setDraftFilters] =
     useState<PermissionExpressionFilters>(EMPTY_PERMISSION_FILTERS);
   const [filters, setFilters] = useState<PermissionExpressionFilters>(EMPTY_PERMISSION_FILTERS);
@@ -58,6 +83,10 @@ export function PermissionExpressionsView() {
   const [editingExpressionId, setEditingExpressionId] = useState<string | null>(null);
   const [expressionDialogOpen, setExpressionDialogOpen] = useState(false);
   const [viewExpressionDialogOpen, setViewExpressionDialogOpen] = useState(false);
+  const [loadingExpressions, setLoadingExpressions] = useState(false);
+  const [listError, setListError] = useState('');
+  const [savingExpression, setSavingExpression] = useState(false);
+  const [deletingExpressionId, setDeletingExpressionId] = useState<string | null>(null);
 
   const filteredExpressions = useMemo(
     () => expressions.filter((expression) => matchesText(expression.name, filters.name)),
@@ -88,6 +117,32 @@ export function PermissionExpressionsView() {
   const notifyWarning = useCallback((message: string) => {
     void antdMessage.warning(message);
   }, []);
+
+  const notifyError = useCallback((message: string) => {
+    void antdMessage.error(message);
+  }, []);
+
+  const loadExpressions = useCallback(async () => {
+    setLoadingExpressions(true);
+    setListError('');
+    try {
+      const nextExpressions = await formulaService.listFormulas?.({});
+      const normalizedExpressions = (nextExpressions ?? []).map(toPermissionExpression);
+      setExpressions(normalizedExpressions);
+      setSelectedId(getDefaultSelectedId(normalizedExpressions));
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : '权限表达式加载失败';
+      setExpressions([]);
+      setSelectedId('');
+      setListError(message);
+    } finally {
+      setLoadingExpressions(false);
+    }
+  }, [formulaService]);
+
+  useEffect(() => {
+    void loadExpressions();
+  }, [loadExpressions]);
 
   const applyFilters = useCallback(() => {
     setFilters(draftFilters);
@@ -131,8 +186,8 @@ export function PermissionExpressionsView() {
     setExpressionDraft((previous) => (previous ? { ...previous, ...patch } : previous));
   }, []);
 
-  const saveExpressionDraft = useCallback(() => {
-    if (!expressionDraft) {
+  const saveExpressionDraft = useCallback(async () => {
+    if (!expressionDraft || savingExpression) {
       return;
     }
 
@@ -147,42 +202,81 @@ export function PermissionExpressionsView() {
       return;
     }
 
-    const nextExpression: PermissionExpression = {
+    const nextDraft: PermissionExpression = {
       id: expressionDraft.id,
       name,
       expression: expressionText,
       description: expressionDraft.description.trim(),
     };
 
-    setExpressions((previous) =>
-      editingExpressionId
-        ? previous.map((expression) =>
-            expression.id === editingExpressionId ? nextExpression : expression,
-          )
-        : [nextExpression, ...previous],
-    );
-    setSelectedId(nextExpression.id);
-    setEditingExpressionId(null);
-    setExpressionDraft(null);
-    setExpressionDialogOpen(false);
-    setViewExpressionDialogOpen(false);
-    notifySuccess(editingExpressionId ? '已更新权限表达式。' : '已新增权限表达式。');
-  }, [editingExpressionId, expressionDraft, notifySuccess, notifyWarning]);
+    setSavingExpression(true);
+    try {
+      const savedExpression = editingExpressionId
+        ? await (formulaService.updateFormula?.(toFormulaExpressionValue(nextDraft), {}) ??
+            Promise.resolve(toFormulaExpressionValue(nextDraft)))
+        : await (formulaService.createFormula?.(
+            toFormulaExpressionValue(nextDraft, { create: true }),
+            {},
+          ) ?? Promise.resolve(toFormulaExpressionValue(nextDraft)));
+      const nextExpression = toPermissionExpression(savedExpression);
+      const normalizedExpression = {
+        ...nextExpression,
+        id: nextExpression.id || nextDraft.id || createPermissionExpressionId(),
+      };
 
-  const deleteExpression = useCallback(
-    (expression: PermissionExpression) => {
-      const nextExpressions = expressions.filter((item) => item.id !== expression.id);
-      setExpressions(nextExpressions);
+      setExpressions((previous) =>
+        editingExpressionId
+          ? previous.map((expression) =>
+              expression.id === editingExpressionId ? normalizedExpression : expression,
+            )
+          : [normalizedExpression, ...previous],
+      );
+      setSelectedId(normalizedExpression.id);
       setEditingExpressionId(null);
       setExpressionDraft(null);
       setExpressionDialogOpen(false);
       setViewExpressionDialogOpen(false);
-      setSelectedId(getDefaultSelectedId(nextExpressions));
-      notifySuccess('已删除权限表达式。');
+      notifySuccess(editingExpressionId ? '已更新权限表达式。' : '已新增权限表达式。');
+    } catch (reason) {
+      notifyError(reason instanceof Error ? reason.message : '权限表达式保存失败');
+    } finally {
+      setSavingExpression(false);
+    }
+  }, [
+    editingExpressionId,
+    expressionDraft,
+    formulaService,
+    notifyError,
+    notifySuccess,
+    notifyWarning,
+    savingExpression,
+  ]);
+  const deleteExpression = useCallback(
+    async (expression: PermissionExpression) => {
+      if (deletingExpressionId) {
+        return;
+      }
+      setDeletingExpressionId(expression.id);
+      try {
+        if (expression.id) {
+          await formulaService.deleteFormula?.(expression.id, {});
+        }
+        const nextExpressions = expressions.filter((item) => item.id !== expression.id);
+        setExpressions(nextExpressions);
+        setEditingExpressionId(null);
+        setExpressionDraft(null);
+        setExpressionDialogOpen(false);
+        setViewExpressionDialogOpen(false);
+        setSelectedId(getDefaultSelectedId(nextExpressions));
+        notifySuccess('已删除权限表达式。');
+      } catch (reason) {
+        notifyError(reason instanceof Error ? reason.message : '权限表达式删除失败');
+      } finally {
+        setDeletingExpressionId(null);
+      }
     },
-    [expressions, notifySuccess],
+    [deletingExpressionId, expressions, formulaService, notifyError, notifySuccess],
   );
-
   return (
     <section
       className="dictionary-page dictionary-permission-page"
@@ -240,54 +334,61 @@ export function PermissionExpressionsView() {
               <span>表达式</span>
             </div>
             <div className="dictionary-permission-list-table__body">
-              {filteredExpressions.map((expression) => {
-                const selected = !expressionDraft && selectedId === expression.id;
-                return (
-                  <div
-                    key={expression.id}
-                    role="button"
-                    tabIndex={0}
-                    title={expression.description || expression.expression}
-                    className={`dictionary-permission-list-table__row ${
-                      selected ? 'dictionary-permission-list-table__row--selected' : ''
-                    }`}
-                    onClick={() => {
-                      setSelectedId(expression.id);
-                      setEditingExpressionId(null);
-                      setExpressionDraft(null);
-                      setExpressionDialogOpen(false);
-                      setViewExpressionDialogOpen(false);
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        event.preventDefault();
-                        setSelectedId(expression.id);
-                        setEditingExpressionId(null);
-                        setExpressionDraft(null);
-                        setExpressionDialogOpen(false);
-                        setViewExpressionDialogOpen(false);
-                      }
-                    }}
-                  >
-                    <span className="dictionary-permission-list-table__name">
-                      {expression.name}
-                    </span>
-                    <span
-                      className="dictionary-permission-list-table__expression"
-                      title={expression.expression}
-                    >
-                      {expression.expression}
-                    </span>
-                  </div>
-                );
-              })}
-              {filteredExpressions.length === 0 ? (
+              {loadingExpressions ? (
+                <div className="dictionary-empty">权限表达式加载中...</div>
+              ) : null}
+              {!loadingExpressions && listError ? (
+                <div className="dictionary-empty">{listError}</div>
+              ) : null}
+              {!loadingExpressions && !listError
+                ? filteredExpressions.map((expression) => {
+                    const selected = !expressionDraft && selectedId === expression.id;
+                    return (
+                      <div
+                        key={expression.id}
+                        role="button"
+                        tabIndex={0}
+                        title={expression.description || expression.expression}
+                        className={`dictionary-permission-list-table__row ${
+                          selected ? 'dictionary-permission-list-table__row--selected' : ''
+                        }`}
+                        onClick={() => {
+                          setSelectedId(expression.id);
+                          setEditingExpressionId(null);
+                          setExpressionDraft(null);
+                          setExpressionDialogOpen(false);
+                          setViewExpressionDialogOpen(false);
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            setSelectedId(expression.id);
+                            setEditingExpressionId(null);
+                            setExpressionDraft(null);
+                            setExpressionDialogOpen(false);
+                            setViewExpressionDialogOpen(false);
+                          }
+                        }}
+                      >
+                        <span className="dictionary-permission-list-table__name">
+                          {expression.name}
+                        </span>
+                        <span
+                          className="dictionary-permission-list-table__expression"
+                          title={expression.expression}
+                        >
+                          {expression.expression}
+                        </span>
+                      </div>
+                    );
+                  })
+                : null}
+              {!loadingExpressions && !listError && filteredExpressions.length === 0 ? (
                 <div className="dictionary-empty">没有匹配的权限表达式。</div>
               ) : null}
             </div>
           </div>
         </div>
-
         <div className="dictionary-detail-panel dictionary-permission-detail">
           <div className="dictionary-detail-summary">
             {activeExpression ? (
@@ -304,7 +405,8 @@ export function PermissionExpressionsView() {
                       type="button"
                       title="保存权限表达式"
                       className="dictionary-icon-button"
-                      onClick={saveExpressionDraft}
+                      disabled={savingExpression}
+                      onClick={() => void saveExpressionDraft()}
                     >
                       <Check size={13} />
                     </button>
@@ -335,7 +437,10 @@ export function PermissionExpressionsView() {
                       type="button"
                       title="删除权限表达式"
                       className="dictionary-icon-button dictionary-icon-button--danger"
-                      onClick={() => deleteExpression(activeExpression as PermissionExpression)}
+                      disabled={deletingExpressionId === activeExpression.id}
+                      onClick={() =>
+                        void deleteExpression(activeExpression as PermissionExpression)
+                      }
                     >
                       <Trash2 size={13} />
                     </button>
@@ -388,15 +493,6 @@ export function PermissionExpressionsView() {
                     >
                       {expressionDraft!.expression || '请输入表达式'}
                     </button>
-                    <Button
-                      size="small"
-                      type="primary"
-                      ghost
-                      icon={<Pencil size={13} />}
-                      onClick={() => setExpressionDialogOpen(true)}
-                    >
-                      编辑表达式
-                    </Button>
                   </div>
                 ) : (
                   <div className="dictionary-permission-detail__readonly-expression">
@@ -439,7 +535,7 @@ export function PermissionExpressionsView() {
           )}
         </div>
       </DictionarySplitPane>
-      <PermissionExpressionDialog
+      <FormulaDialog
         open={expressionDialogOpen && isEditing && Boolean(expressionDraft)}
         value={expressionDraft}
         onCancel={() => setExpressionDialogOpen(false)}
@@ -452,11 +548,11 @@ export function PermissionExpressionsView() {
           setExpressionDialogOpen(false);
         }}
       />
-      <PermissionExpressionDialog
+      <FormulaDialog
         open={viewExpressionDialogOpen && !isEditing && Boolean(selectedExpression)}
         value={selectedExpression}
         onCancel={() => setViewExpressionDialogOpen(false)}
-        onConfirm={(nextExpression) => {
+        onConfirm={async (nextExpression) => {
           const name = nextExpression.name.trim();
           const expressionText = nextExpression.expression.trim();
           if (!name) {
@@ -473,14 +569,23 @@ export function PermissionExpressionsView() {
             expression: expressionText,
             description: nextExpression.description.trim(),
           };
-          setExpressions((previous) =>
-            previous.map((expression) =>
-              expression.id === updatedExpression.id ? updatedExpression : expression,
-            ),
-          );
-          setSelectedId(updatedExpression.id);
-          setViewExpressionDialogOpen(false);
-          notifySuccess('已更新权限表达式。');
+          try {
+            const savedExpression = await (formulaService.updateFormula?.(
+              toFormulaExpressionValue(updatedExpression),
+              {},
+            ) ?? Promise.resolve(toFormulaExpressionValue(updatedExpression)));
+            const normalizedExpression = toPermissionExpression(savedExpression);
+            setExpressions((previous) =>
+              previous.map((expression) =>
+                expression.id === normalizedExpression.id ? normalizedExpression : expression,
+              ),
+            );
+            setSelectedId(normalizedExpression.id);
+            setViewExpressionDialogOpen(false);
+            notifySuccess('已更新权限表达式。');
+          } catch (reason) {
+            notifyError(reason instanceof Error ? reason.message : '权限表达式保存失败');
+          }
         }}
       />
     </section>

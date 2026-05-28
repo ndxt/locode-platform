@@ -17,6 +17,10 @@ import {
   setExpressionCalculateHostCommandExecutor,
 } from '@shenbi/expression-dialog';
 import {
+  FORMULA_DIALOG_HOST_COMMAND_IDS,
+  setFormulaDialogHostCommandExecutor,
+} from '@shenbi/formula-dialog';
+import {
   AppShell,
   createWorkspacePersistenceService,
   LocodeCacheWorkspacePersistenceAdapter,
@@ -1361,6 +1365,28 @@ function PreviewShellAppContent({
       'workspace.resetDocument': handleResetWorkspace,
       [EXPRESSION_DIALOG_HOST_COMMAND_IDS.calculate]: (payload) =>
         locodeDatabaseApi?.calculateExpression(payload as LocodeExpressionCalculateInput),
+      [FORMULA_DIALOG_HOST_COMMAND_IDS.previewUsers]: (payload) => {
+        const request = payload as { formula?: string; topUnit?: string; unitCode?: string };
+        if (!request.formula) {
+          return [];
+        }
+        const query = new URLSearchParams({
+          formula: request.formula,
+          topUnit: request.topUnit ?? locodeDatabaseHost?.topUnit ?? '',
+        });
+        if (request.unitCode) {
+          query.set('unitCode', request.unitCode);
+        }
+        const token = getAccessToken();
+        return fetch(`/apis/locode/res/roleFormula/calcUsers?${query.toString()}`, {
+          headers: {
+            Accept: 'application/json',
+            ...(token ? { 'x-auth-token': token } : {}),
+          },
+        })
+          .then((response) => response.json())
+          .then((payload) => payload?.data ?? payload ?? []);
+      },
       ...locodeDatabaseCommandHandlers,
       ...locodeFlowCommandHandlers,
     },
@@ -1368,8 +1394,10 @@ function PreviewShellAppContent({
 
   useEffect(() => {
     setExpressionCalculateHostCommandExecutor(executeAppCommand);
+    setFormulaDialogHostCommandExecutor(executeAppCommand);
     return () => {
       setExpressionCalculateHostCommandExecutor(undefined);
+      setFormulaDialogHostCommandExecutor(undefined);
     };
   }, [executeAppCommand]);
 

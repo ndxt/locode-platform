@@ -4,12 +4,66 @@
   "state": {
     "roleList": {
       "default": [
-        { "id": 1, "name": "超级管理员", "code": "SUPER_ADMIN", "desc": "拥有系统全部权限，不可删除", "userCount": 2,  "status": true,  "createdAt": "2024-01-01", "protected": true  },
-        { "id": 2, "name": "系统管理员", "code": "SYS_ADMIN",   "desc": "负责系统配置与用户管理",   "userCount": 5,  "status": true,  "createdAt": "2024-01-01", "protected": false },
-        { "id": 3, "name": "审计员",     "code": "AUDITOR",     "desc": "只读权限，可查看日志审计", "userCount": 3,  "status": true,  "createdAt": "2024-03-10", "protected": false },
-        { "id": 4, "name": "业务操作员", "code": "BIZ_OPERATOR","desc": "负责日常业务数据录入与处理","userCount": 28, "status": true,  "createdAt": "2024-03-15", "protected": false },
-        { "id": 5, "name": "数据分析师", "code": "DATA_ANALYST", "desc": "可查看报表与数据看板",     "userCount": 8,  "status": false, "createdAt": "2024-06-01", "protected": false },
-        { "id": 6, "name": "访客",       "code": "GUEST",       "desc": "仅可浏览公开页面",         "userCount": 12, "status": false, "createdAt": "2024-08-20", "protected": false }
+        {
+          "id": 1,
+          "name": "超级管理员",
+          "code": "SUPER_ADMIN",
+          "desc": "拥有系统全部权限，不可删除",
+          "userCount": 2,
+          "status": true,
+          "createdAt": "2024-01-01",
+          "protected": true
+        },
+        {
+          "id": 2,
+          "name": "系统管理员",
+          "code": "SYS_ADMIN",
+          "desc": "负责系统配置与用户管理",
+          "userCount": 5,
+          "status": true,
+          "createdAt": "2024-01-01",
+          "protected": false
+        },
+        {
+          "id": 3,
+          "name": "审计员",
+          "code": "AUDITOR",
+          "desc": "只读权限，可查看日志审计",
+          "userCount": 3,
+          "status": true,
+          "createdAt": "2024-03-10",
+          "protected": false
+        },
+        {
+          "id": 4,
+          "name": "业务操作员",
+          "code": "BIZ_OPERATOR",
+          "desc": "负责日常业务数据录入与处理",
+          "userCount": 28,
+          "status": true,
+          "createdAt": "2024-03-15",
+          "protected": false
+        },
+        {
+          "id": 5,
+          "name": "数据分析师",
+          "code": "DATA_ANALYST",
+          "desc": "可查看报表与数据看板",
+          "userCount": 8,
+          "status": false,
+          "createdAt": "2024-06-01",
+          "protected": false
+        },
+        {
+          "id": 6,
+          "name": "访客",
+          "code": "GUEST",
+          "desc": "仅可浏览公开页面",
+          "userCount": 12,
+          "status": false,
+          "createdAt": "2024-08-20",
+          "protected": false
+        }
       ]
     },
     "total": { "default": 6 },
@@ -40,7 +94,7 @@
           "datasource": "roleList",
           "onSuccess": [
             { "type": "setState", "key": "roleList", "value": "{{response.data.list}}" },
-            { "type": "setState", "key": "total",    "value": "{{response.data.total}}" }
+            { "type": "setState", "key": "total", "value": "{{response.data.total}}" }
           ],
           "onError": [{ "type": "message", "level": "error", "content": "获取角色列表失败" }],
           "onFinally": [{ "type": "setState", "key": "loading", "value": false }]
@@ -48,14 +102,18 @@
       ]
     },
     "handleSearch": {
+      "params": ["values"],
       "body": [
+        { "type": "setState", "key": "nameKeyword", "value": "{{params.values?.name || ''}}" },
+        { "type": "setState", "key": "statusFilter", "value": "{{params.values?.status ?? null}}" },
         { "type": "setState", "key": "pagination.current", "value": 1 },
         { "type": "callMethod", "name": "fetchRoles" }
       ]
     },
     "handleReset": {
       "body": [
-        { "type": "setState", "key": "nameKeyword",  "value": "" },
+        { "type": "resetForm", "formRef": "search-form" },
+        { "type": "setState", "key": "nameKeyword", "value": "" },
         { "type": "setState", "key": "statusFilter", "value": null },
         { "type": "setState", "key": "pagination.current", "value": 1 },
         { "type": "callMethod", "name": "fetchRoles" }
@@ -63,7 +121,7 @@
     },
     "openAddDialog": {
       "body": [
-        { "type": "setState", "key": "dialogMode",    "value": "add" },
+        { "type": "setState", "key": "dialogMode", "value": "add" },
         { "type": "setState", "key": "currentRecord", "value": { "status": true } },
         { "type": "modal", "id": "roleDialog", "open": true }
       ]
@@ -71,7 +129,7 @@
     "openEditDialog": {
       "params": ["record"],
       "body": [
-        { "type": "setState", "key": "dialogMode",    "value": "edit" },
+        { "type": "setState", "key": "dialogMode", "value": "edit" },
         { "type": "setState", "key": "currentRecord", "value": "{{params.record}}" },
         { "type": "modal", "id": "roleDialog", "open": true }
       ]
@@ -80,7 +138,7 @@
       "body": [
         { "type": "modal", "id": "roleDialog", "open": false },
         { "type": "resetForm", "formRef": "role-form" },
-        { "type": "setState", "key": "dialogMode",    "value": null },
+        { "type": "setState", "key": "dialogMode", "value": null },
         { "type": "setState", "key": "currentRecord", "value": {} }
       ]
     },
@@ -95,7 +153,8 @@
               "if": "{{state.dialogMode === 'edit'}}",
               "then": [
                 {
-                  "type": "fetch", "method": "PUT",
+                  "type": "fetch",
+                  "method": "PUT",
                   "url": "{{'/api/roles/' + state.currentRecord.id}}",
                   "onSuccess": [
                     { "type": "message", "level": "success", "content": "编辑成功" },
@@ -107,18 +166,28 @@
               ],
               "else": [
                 {
-                  "type": "fetch", "method": "POST", "url": "/api/roles",
+                  "type": "fetch",
+                  "method": "POST",
+                  "url": "/api/roles",
                   "onSuccess": [
                     { "type": "message", "level": "success", "content": "新增成功" },
                     { "type": "callMethod", "name": "closeDialog" },
                     { "type": "callMethod", "name": "fetchRoles" }
                   ],
-                  "onError": [{ "type": "message", "level": "error", "content": "新增失败，角色编码可能已存在" }]
+                  "onError": [
+                    {
+                      "type": "message",
+                      "level": "error",
+                      "content": "新增失败，角色编码可能已存在"
+                    }
+                  ]
                 }
               ]
             }
           ],
-          "onError": [{ "type": "message", "level": "warning", "content": "请检查表单填写是否完整" }]
+          "onError": [
+            { "type": "message", "level": "warning", "content": "请检查表单填写是否完整" }
+          ]
         }
       ]
     },
@@ -126,10 +195,15 @@
       "params": ["record", "checked"],
       "body": [
         {
-          "type": "fetch", "method": "PUT",
+          "type": "fetch",
+          "method": "PUT",
           "url": "{{'/api/roles/' + params.record.id + '/status'}}",
           "onSuccess": [
-            { "type": "message", "level": "success", "content": "{{params.checked ? '已启用' : '已停用'}}" },
+            {
+              "type": "message",
+              "level": "success",
+              "content": "{{params.checked ? '已启用' : '已停用'}}"
+            },
             { "type": "callMethod", "name": "fetchRoles" }
           ],
           "onError": [{ "type": "message", "level": "error", "content": "状态切换失败" }]
@@ -139,7 +213,9 @@
     "batchDelete": {
       "body": [
         {
-          "type": "fetch", "method": "DELETE", "url": "/api/roles/batch",
+          "type": "fetch",
+          "method": "DELETE",
+          "url": "/api/roles/batch",
           "onSuccess": [
             { "type": "message", "level": "success", "content": "批量删除成功" },
             { "type": "setState", "key": "selectedRowKeys", "value": [] },
@@ -180,24 +256,32 @@
           {
             "id": "search-form",
             "component": "Form",
-            "props": { "layout": "inline" },
+            "props": {
+              "layout": "inline",
+              "initialValues": "{{ { name: state.nameKeyword, status: state.statusFilter } }}"
+            },
+            "events": {
+              "onFinish": [
+                {
+                  "type": "callMethod",
+                  "name": "handleSearch",
+                  "params": { "values": "{{event}}" }
+                }
+              ]
+            },
             "children": [
               {
                 "id": "search-name-item",
                 "component": "Form.Item",
-                "props": { "label": "角色名称" },
+                "props": { "label": "角色名称", "name": "name" },
                 "children": [
                   {
                     "id": "search-name-input",
                     "component": "Input",
                     "props": {
                       "placeholder": "请输入角色名称",
-                      "value": "{{state.nameKeyword}}",
                       "allowClear": true,
                       "style": { "width": 200 }
-                    },
-                    "events": {
-                      "onChange": [{ "type": "setState", "key": "nameKeyword", "value": "{{event.target.value}}" }]
                     }
                   }
                 ]
@@ -205,23 +289,19 @@
               {
                 "id": "search-status-item",
                 "component": "Form.Item",
-                "props": { "label": "状态" },
+                "props": { "label": "状态", "name": "status" },
                 "children": [
                   {
                     "id": "search-status-select",
                     "component": "Select",
                     "props": {
                       "placeholder": "全部状态",
-                      "value": "{{state.statusFilter}}",
                       "allowClear": true,
                       "style": { "width": 140 },
                       "options": [
                         { "label": "启用", "value": true },
                         { "label": "停用", "value": false }
                       ]
-                    },
-                    "events": {
-                      "onChange": [{ "type": "setState", "key": "statusFilter", "value": "{{event}}" }]
                     }
                   }
                 ]
@@ -237,13 +317,13 @@
                       {
                         "id": "search-btn",
                         "component": "Button",
-                        "props": { "type": "primary" },
-                        "children": "查询",
-                        "events": { "onClick": [{ "type": "callMethod", "name": "handleSearch" }] }
+                        "props": { "type": "primary", "htmlType": "submit" },
+                        "children": "查询"
                       },
                       {
                         "id": "reset-btn",
                         "component": "Button",
+                        "props": { "htmlType": "button" },
                         "children": "重置",
                         "events": { "onClick": [{ "type": "callMethod", "name": "handleReset" }] }
                       }
@@ -338,13 +418,25 @@
                 "pageSize": "{{state.pagination.pageSize}}",
                 "total": "{{state.total}}",
                 "showSizeChanger": true,
-                "showTotal": { "type": "JSFunction", "params": ["total"], "body": "return `共 ${total} 条`;" }
+                "showTotal": {
+                  "type": "JSFunction",
+                  "params": ["total"],
+                  "body": "return `共 ${total} 条`;"
+                }
               }
             },
             "events": {
               "onChange": [
-                { "type": "setState", "key": "pagination.current",  "value": "{{event[0]?.current}}" },
-                { "type": "setState", "key": "pagination.pageSize", "value": "{{event[0]?.pageSize}}" },
+                {
+                  "type": "setState",
+                  "key": "pagination.current",
+                  "value": "{{event[0]?.current}}"
+                },
+                {
+                  "type": "setState",
+                  "key": "pagination.pageSize",
+                  "value": "{{event[0]?.pageSize}}"
+                },
                 { "type": "callMethod", "name": "fetchRoles" }
               ],
               "rowSelection.onChange": [
@@ -419,7 +511,11 @@
                       "children": "编辑",
                       "events": {
                         "onClick": [
-                          { "type": "callMethod", "name": "openEditDialog", "params": { "record": "{{record}}" } }
+                          {
+                            "type": "callMethod",
+                            "name": "openEditDialog",
+                            "params": { "record": "{{record}}" }
+                          }
                         ]
                       }
                     },
@@ -429,7 +525,12 @@
                       "props": { "type": "link", "size": "small" },
                       "children": "权限配置",
                       "events": {
-                        "onClick": [{ "type": "navigate", "to": "{{'/system/roles/' + record.id + '/permissions'}}" }]
+                        "onClick": [
+                          {
+                            "type": "navigate",
+                            "to": "{{'/system/roles/' + record.id + '/permissions'}}"
+                          }
+                        ]
                       }
                     },
                     {
@@ -445,13 +546,16 @@
                       "events": {
                         "onConfirm": [
                           {
-                            "type": "fetch", "method": "DELETE",
+                            "type": "fetch",
+                            "method": "DELETE",
                             "url": "{{'/api/roles/' + record.id}}",
                             "onSuccess": [
                               { "type": "message", "level": "success", "content": "删除成功" },
                               { "type": "callMethod", "name": "fetchRoles" }
                             ],
-                            "onError": [{ "type": "message", "level": "error", "content": "删除失败" }]
+                            "onError": [
+                              { "type": "message", "level": "error", "content": "删除失败" }
+                            ]
                           }
                         ]
                       },
@@ -527,7 +631,10 @@
                 "label": "角色编码",
                 "rules": [
                   { "required": true, "message": "请输入角色编码" },
-                  { "pattern": "^[A-Z][A-Z0-9_]*$", "message": "大写字母开头，仅含大写字母、数字和下划线" }
+                  {
+                    "pattern": "^[A-Z][A-Z0-9_]*$",
+                    "message": "大写字母开头，仅含大写字母、数字和下划线"
+                  }
                 ]
               },
               "children": [
@@ -549,7 +656,12 @@
                 {
                   "id": "form-desc-textarea",
                   "component": "Input.TextArea",
-                  "props": { "placeholder": "请输入角色描述（选填）", "rows": 3, "maxLength": 200, "showCount": true }
+                  "props": {
+                    "placeholder": "请输入角色描述（选填）",
+                    "rows": 3,
+                    "maxLength": 200,
+                    "showCount": true
+                  }
                 }
               ]
             },

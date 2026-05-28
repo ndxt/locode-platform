@@ -42,6 +42,7 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 - Generate JSON page definitions only; do not generate React, Vue, backend, runtime, README, or extra documentation unless explicitly requested.
 - Write each page file inside the owning business capability folder alongside the APIs, metadata, and flow files it uses. Do not write generated pages under a root `pages/` folder unless the user explicitly requested a technical-layer layout. Visible navigation belongs in the single root `菜单.menu.json`.
 - Use `id`, `name`, `state`, `params`, `methods`, `watchers`, `lifecycle`, `body`, and `dialogs` according to the page role.
+- When `dialogs` is present, write it as an array of `Modal` / `Drawer` SchemaNodes; never write an object dictionary keyed by dialog id.
 - When `watchers` is present, write it as an array. Do not use a single object shortcut; each enabled watcher must have a valid `watch`/`sourcePath` and `methodName` or a non-empty `handler` action array.
 - Component nodes must use `component` for the component name. Never write `_component`; it is not a valid PageSchema node field.
 - Page document ids and static `Model.props.fileId` / `callGateway.gatewayFileId` references must be 8-character lowercase hex short UUIDs.
@@ -51,11 +52,15 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 - Static `Model.props.fileId` and `callGateway.gatewayFileId` references must use the target file's actual id, not a file name, path, or temporary alias.
 - List pages own table query state and open add/edit/detail modules through dialogs.
 - Standard backend list, form, and detail pages should be generated from the template spec path before hand-written recipes are considered.
+- New standard backend pages must set top-level `viewport`: list/table management pages use `{ "mode": "fixed", "width": 1200, "height": 800 }`; form/detail content pages use `{ "mode": "content", "widthMode": "fill" }`. Content mode means editor height is `auto`; do not write a fixed height for form/detail defaults.
+- When page fields come from DB metadata, use the metadata column `propertyName` as the PageSchema field key. `Form.Item.props.name`, `Table.props.columns[].dataIndex`, `Table.props.rowKey`, detail expressions, `params`, `state`, and `callGateway` payload keys must use `propertyName`, not raw physical column names such as `USER_NAME` or `user_name`. Only legacy metadata without `propertyName` may use a compatibility fallback.
 - Standard backend list pages must occupy the available page height by default: root `height: "100%"` + `overflow: "hidden"`, fixed-height search panel, flex-column table panel, flexing table region, and `Table.props.style.height: "100%"` plus `Table.props.scroll.y` for internal body scrolling.
 - Standard backend list search Forms must pass AntD `onFinish` values from `event` into `handleSearch`, store them in `state.filterValues`, and merge `params.filters || state.filterValues` into `query` before `callGateway`. Reset must call `resetForm` and clear `state.filterValues`; `htmlType: "reset"` alone is insufficient.
+- Search filter controls must be collected through named `Form.Item` nodes; do not use child Input/Select `props.value` plus `events.onChange` as the primary query-value path.
 - Visible list row delete and batch delete controls must use `Popconfirm` by default, with the real delete request executed from `events.onConfirm`. Do not generate visible delete buttons that directly call delete methods without confirmation, and do not add a second `confirm` action inside methods already invoked by `Popconfirm`.
 - Form pages own submit logic and save API calls.
 - Form field wrappers must use the exact registered component name `Form.Item`; never use `FormItem`, `FormItemItem`, or other aliases.
+- Every `Form.Item` that wraps a value control must set `props.name` so AntD Form can collect, validate, reset, and submit the field value. Omit `name` only for action/layout/help-text items.
 - For simple required fields, use `Form.Item.props.required: true` and do not generate `rules: [{ required: true, ... }]`. Reserve `rules` for complex validation such as pattern, length, custom validator, or multiple validation triggers.
 - Detail pages own read-only loading logic.
 - Use `callGateway` for API calls; do not use direct fetch-style actions unless explicitly requested.

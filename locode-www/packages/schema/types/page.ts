@@ -6,7 +6,7 @@ import type { SchemaNode } from './node';
 
 export interface StateFieldDef {
   type?: string;
-  default?: any;
+  default?: unknown;
   schema?: ContextValueSchema;
 }
 
@@ -57,11 +57,19 @@ export interface SyncToUrlDef {
   transform?: 'string' | 'number' | 'boolean' | 'json';
 }
 
+export interface PageViewportDef {
+  mode?: 'fixed' | 'content';
+  widthMode?: 'fixed' | 'fill';
+  width?: number;
+  height?: number;
+}
+
 export interface PageSchema {
   id?: string;
   name?: string;
+  viewport?: PageViewportDef;
   state?: Record<string, StateFieldDef>;
-  params?: Record<string, any>;
+  params?: Record<string, unknown>;
   paramsSchema?: Record<string, ContextValueSchema>;
   computed?: Record<string, ComputedFieldDef>;
   methods?: Record<string, MethodDef>;

@@ -40,9 +40,10 @@ After this skill loads, use the declarative tool `skill_locode-db_generate_locod
 - The top-level document must follow `DatabaseERDocument`: `id`, `name`, `databaseType`, `nodes`, `edges`, `groups`, optional `templateVersion`, and optional `viewport`.
 - DB document `id` and every table node `id` must be stable 8-character lowercase hex short UUIDs.
 - Each table must be a node with `type: "table"`, `position`, and `data.tableName`.
-- Each table must declare `data.columns`; each column must include `name` and `type`.
+- Each table must declare `data.columns`; each column must include `name`, `propertyName`, and `type` when generating new metadata.
 - Every business table should have at least one primary key column with `isPrimaryKey: true` and `notNull: true`.
 - Use `fieldLabelName` and `comment` for business-readable meaning; keep physical names stable and code-friendly.
+- DB metadata owns the runtime field naming contract: `data.columns[].name` stores the physical column name used for table creation and SQL, and `data.columns[].propertyName` stores the runtime field key used by pages and Gateway APIs. Downstream artifacts must use `propertyName` directly; do not re-derive from `name` when `propertyName` exists.
 - Use relation edges only when a real table relationship is required; every edge endpoint must reference an existing table node.
 - For ordinary single-table list/detail/create/update/delete APIs, pair this metadata with `locode-api` `query` and `update` nodes instead of hand-writing SQL.
 - For create/update without special requirements, prefer one save API with `update.updateType: "merge"`.

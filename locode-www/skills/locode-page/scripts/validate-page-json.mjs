@@ -5,6 +5,32 @@ import path from 'node:path';
 const root = process.argv[2];
 const errors = [];
 const LOCODE_ID_PATTERN = /^[0-9a-f]{8}$/;
+const FORM_VALUE_CONTROL_COMPONENTS = new Set([
+  'Input',
+  'Input.Password',
+  'Input.TextArea',
+  'InputNumber',
+  'Select',
+  'DatePicker',
+  'DatePicker.RangePicker',
+  'TimePicker',
+  'TimePicker.RangePicker',
+  'Checkbox',
+  'Checkbox.Group',
+  'Radio',
+  'Radio.Group',
+  'Switch',
+  'Upload',
+  'Upload.Dragger',
+  'Cascader',
+  'TreeSelect',
+  'AutoComplete',
+  'Mentions',
+  'Rate',
+  'Slider',
+  'ColorPicker',
+  'Transfer',
+]);
 
 if (!root) {
   console.error('Usage: node validate-page-json.mjs <output-root>');
@@ -83,6 +109,50 @@ function findComponents(doc, component) {
     if (item.component === component) nodes.push(item);
   });
   return nodes;
+}
+
+function hasFormItemName(item) {
+  const name = item?.props?.name;
+  if (typeof name === 'string') return name.trim().length > 0;
+  if (Array.isArray(name)) return name.length > 0;
+  return name !== undefined && name !== null;
+}
+
+function formItemValueControls(item) {
+  const controls = [];
+
+  function walk(value) {
+    if (Array.isArray(value)) {
+      value.forEach(walk);
+      return;
+    }
+    if (!isObject(value)) return;
+    if (FORM_VALUE_CONTROL_COMPONENTS.has(value.component)) controls.push(value.component);
+    for (const child of childrenOf(value)) walk(child);
+  }
+
+  for (const child of childrenOf(item)) walk(child);
+  return controls;
+}
+
+function hasNestedNamedFormItem(item) {
+  return childrenOf(item).some((child) =>
+    hasDescendant(
+      child,
+      (descendant) => descendant.component === 'Form.Item' && hasFormItemName(descendant),
+    ),
+  );
+}
+
+function validateFormItemCollectionNames(filePath, doc) {
+  for (const item of findComponents(doc, 'Form.Item')) {
+    if (hasFormItemName(item) || hasNestedNamedFormItem(item)) continue;
+    const controls = [...new Set(formItemValueControls(item))];
+    if (controls.length === 0) continue;
+    errors.push(
+      `${filePath}: Form.Item ${item.id ?? '<unknown>'} wraps ${controls.join(', ')} but is missing props.name; AntD Form will not collect, validate, reset, or submit this value`,
+    );
+  }
 }
 
 function findComponentsWithAncestors(doc, component) {
@@ -614,6 +684,35 @@ function validateListSearchFlow(filePath, doc) {
   );
   if (searchForms.length === 0) return;
 
+  for (const form of searchForms) {
+    const hasSubmitSearchButton = hasDescendant(
+      form,
+      (item) =>
+        item.component === 'Button' &&
+        /查询|搜索|Search/i.test(getText(item.children)) &&
+        item.props?.htmlType === 'submit',
+    );
+    if (!hasSubmitSearchButton) {
+      errors.push(
+        `${filePath}: list search Form ${form.id ?? '<unknown>'} must use a search Button with htmlType: "submit" so AntD Form submits named values`,
+      );
+    }
+
+    visit(form, (item) => {
+      if (!FORM_VALUE_CONTROL_COMPONENTS.has(item.component)) return;
+      if (isObject(item.props) && Object.prototype.hasOwnProperty.call(item.props, 'value')) {
+        errors.push(
+          `${filePath}: list search control ${item.id ?? '<unknown>'} should not bind props.value; let Form.Item.props.name collect the value`,
+        );
+      }
+      if (/setState/.test(getText(item.events?.onChange))) {
+        errors.push(
+          `${filePath}: list search control ${item.id ?? '<unknown>'} should not update filter state from events.onChange; pass Form.events.onFinish event values into handleSearch`,
+        );
+      }
+    });
+  }
+
   const searchEventText = searchForms.map((form) => getText(form.events?.onFinish)).join(' ');
   if (!/handleSearch/.test(searchEventText) || !/event/.test(searchEventText)) {
     errors.push(
@@ -694,6 +793,7 @@ function validatePage(filePath, doc) {
   validateStyleObjects(filePath, doc);
   validateTablePagination(filePath, doc);
   validateAntdCompatibility(filePath, doc);
+  validateFormItemCollectionNames(filePath, doc);
   validatePropsDoNotContainActionChains(filePath, doc);
   validateWatchers(filePath, doc);
   validateOperationColumns(filePath, doc);

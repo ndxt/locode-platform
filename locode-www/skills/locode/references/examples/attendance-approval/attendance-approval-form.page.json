@@ -1,6 +1,10 @@
 {
   "id": "5b7d2f10",
   "name": "考勤审批表单",
+  "viewport": {
+    "mode": "content",
+    "widthMode": "fill"
+  },
   "params": {
     "id": ""
   },

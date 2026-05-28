@@ -1,12 +1,7 @@
 package net.locode.platform.framework.common;
 
-import java.io.Serial;
-
 @SuppressWarnings("unused")
 public class ImmutableResponseData implements ResponseData {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
     /**
      * 返回代码，0 表示正确，其他的为错误代码
      */

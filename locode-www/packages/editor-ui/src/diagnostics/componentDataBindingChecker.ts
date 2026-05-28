@@ -23,10 +23,37 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function toSchemaNode(value: unknown): SchemaNode | undefined {
-  return isRecord(value) && typeof value.component === 'string' ? value as SchemaNode : undefined;
+  return isRecord(value) && typeof value.component === 'string' ? (value as SchemaNode) : undefined;
 }
 
-const builtinContractMap = new Map(builtinContracts.map((contract) => [contract.componentType, contract]));
+const builtinContractMap = new Map(
+  builtinContracts.map((contract) => [contract.componentType, contract]),
+);
+
+const FORM_VALUE_CONTROL_COMPONENTS = new Set([
+  'AutoComplete',
+  'Cascader',
+  'Checkbox',
+  'Checkbox.Group',
+  'ColorPicker',
+  'DatePicker',
+  'DatePicker.RangePicker',
+  'Input',
+  'Input.TextArea',
+  'InputNumber',
+  'Mentions',
+  'Radio',
+  'Radio.Group',
+  'Rate',
+  'Select',
+  'Slider',
+  'Switch',
+  'TimePicker',
+  'Transfer',
+  'TreeSelect',
+  'Upload',
+  'Upload.Dragger',
+]);
 
 function createPageSchemaRoots(schema: PageSchema): Record<string, ContextValueSchema> {
   const stateProperties: Record<string, ContextValueSchema> = {};
@@ -55,17 +82,24 @@ function createPageSchemaRoots(schema: PageSchema): Record<string, ContextValueS
   const datasourceProperties: Record<string, ContextValueSchema> = Object.fromEntries(
     Object.keys(schema.dataSources ?? {}).map((key) => [
       key,
-      createObjectContextSchema({
-        data: createAnyContextSchema('datasource data'),
-        loading: { kind: 'boolean' },
-        error: createAnyContextSchema('datasource error'),
-      }, { allowUnknownChildren: true }),
+      createObjectContextSchema(
+        {
+          data: createAnyContextSchema('datasource data'),
+          loading: { kind: 'boolean' },
+          error: createAnyContextSchema('datasource error'),
+        },
+        { allowUnknownChildren: true },
+      ),
     ]),
   );
 
   return {
-    state: createObjectContextSchema(stateProperties, { source: { type: 'component', id: 'state' } }),
-    params: createObjectContextSchema(paramProperties, { source: { type: 'component', id: 'params' } }),
+    state: createObjectContextSchema(stateProperties, {
+      source: { type: 'component', id: 'state' },
+    }),
+    params: createObjectContextSchema(paramProperties, {
+      source: { type: 'component', id: 'params' },
+    }),
     computed: createObjectContextSchema(computedProperties, {
       allowUnknownChildren: true,
       source: { type: 'component', id: 'computed' },
@@ -118,7 +152,10 @@ function getTableColumns(node: SchemaNode): Record<string, unknown>[] {
   return [...propColumns, ...nodeColumns].filter(isRecord);
 }
 
-function schemaAtObjectPath(schema: ContextValueSchema | undefined, path: string): ContextValueSchema | undefined {
+function schemaAtObjectPath(
+  schema: ContextValueSchema | undefined,
+  path: string,
+): ContextValueSchema | undefined {
   if (!schema || !path) {
     return undefined;
   }
@@ -137,7 +174,9 @@ function firstChild(node: SchemaNode): SchemaNode | undefined {
   return undefined;
 }
 
-function expectedValueSchemaForControl(component: string | undefined): ContextValueSchema | undefined {
+function expectedValueSchemaForControl(
+  component: string | undefined,
+): ContextValueSchema | undefined {
   switch (component) {
     case 'InputNumber':
     case 'Slider':
@@ -155,6 +194,43 @@ function expectedValueSchemaForControl(component: string | undefined): ContextVa
   }
 }
 
+function hasFormItemName(value: unknown): boolean {
+  if (typeof value === 'string') {
+    return value.trim().length > 0;
+  }
+  if (typeof value === 'number') {
+    return true;
+  }
+  if (Array.isArray(value)) {
+    return value.some((item) => hasFormItemName(item));
+  }
+  return false;
+}
+
+function hasFieldBindingIntent(props: Record<string, unknown> | undefined): boolean {
+  if (!props) {
+    return false;
+  }
+  if (props.required === true) {
+    return true;
+  }
+  if (Array.isArray(props.rules) && props.rules.length > 0) {
+    return true;
+  }
+  return ['initialValue', 'valuePropName', 'getValueFromEvent', 'normalize'].some(
+    (key) => key in props,
+  );
+}
+
+function isCollectableFormItem(node: SchemaNode): boolean {
+  const props = isRecord(node.props) ? node.props : undefined;
+  if (hasFieldBindingIntent(props)) {
+    return true;
+  }
+  const childComponent = firstChild(node)?.component;
+  return Boolean(childComponent && FORM_VALUE_CONTROL_COMPONENTS.has(childComponent));
+}
+
 export const builtinComponentBindingRules: ComponentBindingRuleContribution[] = [
   {
     id: 'builtin.table.dataSourceType',
@@ -165,17 +241,23 @@ export const builtinComponentBindingRules: ComponentBindingRuleContribution[] = 
         return [];
       }
       const expected = createArrayContextSchema(createAnyContextSchema());
-      const mismatches = collectContextSchemaTypeMismatches(dataSourceSchema, expected, 'dataSource');
+      const mismatches = collectContextSchemaTypeMismatches(
+        dataSourceSchema,
+        expected,
+        'dataSource',
+      );
       return mismatches.length > 0
-        ? [{
-            code: 'TABLE_DATASOURCE_TYPE',
-            level: 'error',
-            message: 'Table dataSource must be an array',
-            nodePath: context.nodePath,
-            fieldKey: 'dataSource',
-            expected,
-            actual: dataSourceSchema,
-          }]
+        ? [
+            {
+              code: 'TABLE_DATASOURCE_TYPE',
+              level: 'error',
+              message: 'Table dataSource must be an array',
+              nodePath: context.nodePath,
+              fieldKey: 'dataSource',
+              expected,
+              actual: dataSourceSchema,
+            },
+          ]
         : [];
     },
   },
@@ -213,22 +295,45 @@ export const builtinComponentBindingRules: ComponentBindingRuleContribution[] = 
     id: 'builtin.form.initialValuesType',
     componentTypes: ['Form'],
     check: (context) => {
-      const initialValuesSchema = context.resolveExpressionSchema(context.node.props?.initialValues);
+      const initialValuesSchema = context.resolveExpressionSchema(
+        context.node.props?.initialValues,
+      );
       if (!initialValuesSchema || initialValuesSchema.kind === 'any') {
         return [];
       }
       const expected = createObjectContextSchema({}, { allowUnknownChildren: true });
       return isContextSchemaAssignable(initialValuesSchema, expected)
         ? []
-        : [{
-            code: 'FORM_INITIAL_VALUES_TYPE',
-            level: 'error',
-            message: 'Form initialValues must be an object',
-            nodePath: context.nodePath,
-            fieldKey: 'initialValues',
-            expected,
-            actual: initialValuesSchema,
-          }];
+        : [
+            {
+              code: 'FORM_INITIAL_VALUES_TYPE',
+              level: 'error',
+              message: 'Form initialValues must be an object',
+              nodePath: context.nodePath,
+              fieldKey: 'initialValues',
+              expected,
+              actual: initialValuesSchema,
+            },
+          ];
+    },
+  },
+  {
+    id: 'builtin.form.itemName',
+    componentTypes: ['Form.Item'],
+    check: (context) => {
+      if (!isCollectableFormItem(context.node) || hasFormItemName(context.node.props?.name)) {
+        return [];
+      }
+      return [
+        {
+          code: 'FORM_ITEM_MISSING_NAME',
+          level: 'error',
+          message:
+            'Form.Item wraps a form control but has no name, so Form cannot collect its value',
+          nodePath: context.nodePath,
+          fieldKey: 'name',
+        },
+      ];
     },
   },
   {
@@ -245,28 +350,32 @@ export const builtinComponentBindingRules: ComponentBindingRuleContribution[] = 
       }
       const fieldSchema = schemaAtObjectPath(formDataSchema, fieldPath);
       if (!fieldSchema) {
-        return [{
-          code: 'FORM_ITEM_FIELD_NOT_FOUND',
-          level: 'error',
-          message: `Form.Item name does not exist on form data schema: ${fieldPath}`,
-          nodePath: context.nodePath,
-          fieldKey: 'name',
-          actual: formDataSchema,
-        }];
+        return [
+          {
+            code: 'FORM_ITEM_FIELD_NOT_FOUND',
+            level: 'error',
+            message: `Form.Item name does not exist on form data schema: ${fieldPath}`,
+            nodePath: context.nodePath,
+            fieldKey: 'name',
+            actual: formDataSchema,
+          },
+        ];
       }
       const expected = expectedValueSchemaForControl(firstChild(context.node)?.component);
       if (!expected || isContextSchemaAssignable(fieldSchema, expected)) {
         return [];
       }
-      return [{
-        code: 'FORM_ITEM_VALUE_TYPE_MISMATCH',
-        level: 'error',
-        message: `Form.Item value type does not match child control: ${fieldPath}`,
-        nodePath: context.nodePath,
-        fieldKey: 'name',
-        expected,
-        actual: fieldSchema,
-      }];
+      return [
+        {
+          code: 'FORM_ITEM_VALUE_TYPE_MISMATCH',
+          level: 'error',
+          message: `Form.Item value type does not match child control: ${fieldPath}`,
+          nodePath: context.nodePath,
+          fieldKey: 'name',
+          expected,
+          actual: fieldSchema,
+        },
+      ];
     },
   },
 ];
@@ -300,12 +409,27 @@ function walkNodes(
     }
   }
   for (const [slotName, slotValue] of Object.entries(input.slots ?? {})) {
-    walkNodes(slotValue as SchemaNode | SchemaNode[] | undefined, `${basePath}.slots.${slotName}`, nextState, visitor);
+    walkNodes(
+      slotValue as SchemaNode | SchemaNode[] | undefined,
+      `${basePath}.slots.${slotName}`,
+      nextState,
+      visitor,
+    );
   }
   for (let index = 0; index < (input.columns ?? []).length; index += 1) {
     const column = input.columns?.[index];
-    walkNodes(column?.render as SchemaNode | SchemaNode[] | undefined, `${basePath}.columns[${index}].render`, nextState, visitor);
-    walkNodes(column?.editRender as SchemaNode | SchemaNode[] | undefined, `${basePath}.columns[${index}].editRender`, nextState, visitor);
+    walkNodes(
+      column?.render as SchemaNode | SchemaNode[] | undefined,
+      `${basePath}.columns[${index}].render`,
+      nextState,
+      visitor,
+    );
+    walkNodes(
+      column?.editRender as SchemaNode | SchemaNode[] | undefined,
+      `${basePath}.columns[${index}].editRender`,
+      nextState,
+      visitor,
+    );
   }
 }
 

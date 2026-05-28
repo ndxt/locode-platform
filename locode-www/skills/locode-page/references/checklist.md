@@ -3,6 +3,7 @@
 Use this checklist before finalizing page JSON.
 
 - Page has stable 8-character lowercase hex `id` and user-facing `name`.
+- New standard pages set top-level `viewport`: list/table pages use fixed `1200 × 800`; form/detail content pages use `mode: "content"` with `widthMode: "fill"` so the editor shows `100% × auto`.
 - Static `Model.props.fileId` and `callGateway.gatewayFileId` references use 8-character lowercase hex ids.
 - Page has `body` as an object or array.
 - Page root layout has appropriate padding: standard backend templates usually use `24`, compact embedded pages may use `0`, and minimal custom pages may use `8`.
@@ -10,6 +11,7 @@ Use this checklist before finalizing page JSON.
 - Component choices were made from `references/components/index.md`.
 - Detailed component contracts were read only for the components actually used.
 - Standard backend list/form/detail pages were generated from, or manually matched to, `scripts/generate-page-template.mjs`.
+- Page field keys from DB metadata use column `propertyName`; raw physical names such as `USER_NAME` or `user_name` do not appear in `Form.Item.props.name`, `Table` `dataIndex` / `rowKey`, detail expressions, or `callGateway` payload fields.
 - State fields have useful defaults.
 - Page input defaults live in `params`; page input types and descriptions live in `paramsSchema`.
 - Methods use action chains and avoid duplicated inline logic.
@@ -18,6 +20,7 @@ Use this checklist before finalizing page JSON.
 - `callGateway` actions include `gatewayFileId`.
 - List page has `query` and table data state.
 - List page search Form has a stable id such as `search-form`; every search field has `Form.Item.props.name`; `onFinish` passes AntD values from `event` into `handleSearch`.
+- Search filter inputs do not use child `props.value` / `events.onChange` as the primary collection path; named `Form.Item` fields are collected by Form.
 - List page `handleSearch` writes `state.filterValues`, resets pagination to page 1, and calls `query`; `query` merges `params.filters || state.filterValues` before `callGateway`.
 - List page reset calls `resetForm`, clears `state.filterValues`, resets pagination, and queries again; do not rely only on `htmlType: "reset"`.
 - List page root layout is vertical; search, toolbar, and table sections are not horizontal siblings.
@@ -34,6 +37,7 @@ Use this checklist before finalizing page JSON.
 - `Model.props.fileId` references the child page id.
 - Form page accepts `params.id` and has `handleSubmit`.
 - Form `onFinish` calls `handleSubmit`.
+- Every editable form field has `Form.Item.props.name` matching `initialValues`, submitted `values`, and the save API payload.
 - Form pages embedded by a parent Modal expose `submitFromDialog`, emit `save` after successful save, and do not include visible save/cancel buttons in the form body unless the user explicitly asks for them.
 - Parent Modal footers own save/cancel by default; Modal `onOk` calls the nested Model with `callModuleMethod`, and `Model.events.onSave` closes the Modal and refreshes the list.
 - Detail page accepts `params.id` and loads detail.

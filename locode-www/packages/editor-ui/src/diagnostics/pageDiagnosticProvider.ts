@@ -695,6 +695,33 @@ function collectDocumentIdDiagnostics(
   );
 }
 
+function collectPageShapeDiagnostics(
+  context: DiagnosticProviderContext,
+  schema: PageSchema,
+  page: string,
+  diagnostics: Map<string, EditorDiagnostic>,
+): void {
+  const rawSchema = schema as unknown as Record<string, unknown>;
+  if (
+    'dialogs' in rawSchema &&
+    rawSchema.dialogs !== undefined &&
+    !Array.isArray(rawSchema.dialogs)
+  ) {
+    addDiagnostic(
+      diagnostics,
+      createDiagnostic(
+        context,
+        'PAGE_DIALOGS_NOT_ARRAY',
+        'PageSchema.dialogs 必须是数组，不能使用对象字典；请改为 [{ id, component, props, children }]',
+        'dialogs',
+        'page',
+        page,
+        'dialogs',
+      ),
+    );
+  }
+}
+
 function collectUnusedContextReferenceDiagnostics(
   context: DiagnosticProviderContext,
   schema: PageSchema,
@@ -1584,6 +1611,7 @@ export async function collectPageSchemaDiagnostics(
   const referenceIndex = buildReferenceIndex(schema);
   const diagnostics = new Map<string, EditorDiagnostic>();
 
+  collectPageShapeDiagnostics(context, rawSchema, page, diagnostics);
   collectDocumentIdDiagnostics(context, schema, page, diagnostics);
   collectUnusedContextReferenceDiagnostics(context, schema, page, diagnostics);
   await collectContextTypeRefDiagnostics(context, rawSchema, page, diagnostics);

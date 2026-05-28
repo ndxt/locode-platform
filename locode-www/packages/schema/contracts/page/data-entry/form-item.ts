@@ -106,7 +106,8 @@ export const formItemContract: ComponentContract = {
   props: defineContractProps({
     name: {
       type: 'any',
-      description: '字段路径，支持 string 或 string[]',
+      description:
+        '字段路径，支持 string 或 string[]。包含 Input/Select/DatePicker 等需要由 Form 收集值的控件时必须设置；只有按钮区、说明文案或外层布局 Form.Item 才可省略。',
       allowExpression: true,
       setterGroup: 'binding',
     },

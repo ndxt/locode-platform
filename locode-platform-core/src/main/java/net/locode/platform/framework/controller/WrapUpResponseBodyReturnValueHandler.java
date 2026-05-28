@@ -140,7 +140,7 @@ public class WrapUpResponseBodyReturnValueHandler implements HandlerMethodReturn
                 break;
         }
         messageConverter.write(
-            outputValue, MediaType.APPLICATION_JSON, httpResponse);
+            outputValue.toJSONString(), MediaType.APPLICATION_JSON, httpResponse);
     }
 
     @Override

@@ -34,7 +34,7 @@ import java.util.Random;
 @Component
 public class ServiceBeanPostProcessor implements ApplicationListener<ContextRefreshedEvent>
 {
-    private Logger logger = LoggerFactory.getLogger(ServiceBeanPostProcessor.class);
+    private final Logger logger = LoggerFactory.getLogger(ServiceBeanPostProcessor.class);
 
     @Autowired
     private ApplicationProperties applicationProperties;
