@@ -675,7 +675,7 @@ describe('buildApplicationsRuntimePageUrl', () => {
       unit: 'unit-1',
     });
 
-    expect(url).toContain('/applications/#/app/app-1/page/page-1?');
+    expect(url).toContain('http://localhost:8888/applications/#/app/app-1/page/page-1?');
     expect(url).toContain('token=token-1');
     expect(url).toContain('unit=unit-1');
   });

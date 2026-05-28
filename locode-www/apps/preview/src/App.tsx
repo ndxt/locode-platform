@@ -221,6 +221,7 @@ type ImportMetaWithOptionalEnv = ImportMeta & {
   env?: {
     DEV?: boolean;
     VITE_DOCUMENTS_URL?: string;
+    VITE_APPLICATIONS_ORIGIN?: string;
   };
 };
 
@@ -232,13 +233,19 @@ function resolveDocumentsUrl(): string {
 }
 
 function resolveApplicationsRuntimeUrl(): URL {
+  const configuredOrigin = (
+    import.meta as ImportMetaWithOptionalEnv
+  ).env?.VITE_APPLICATIONS_ORIGIN?.trim();
   const url = new URL(window.location.href);
   const isLocalDev =
     (import.meta as ImportMetaWithOptionalEnv).env?.DEV === true &&
     (url.hostname === 'localhost' || url.hostname === '127.0.0.1');
 
   if (isLocalDev) {
-    url.port = '5175';
+    if (configuredOrigin) {
+      return new URL('/applications/', configuredOrigin);
+    }
+    url.port = '8888';
     url.pathname = '/applications/';
   } else {
     url.pathname = '/locode/v2/applications/';

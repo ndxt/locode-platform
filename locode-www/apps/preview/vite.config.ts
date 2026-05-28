@@ -11,8 +11,26 @@ const target = process.env.WEB_API_ORIGIN || 'http://192.168.137.10:8080';
 // const target = process.env.WEB_API_ORIGIN || 'http://192.168.134.250:30659';
 // const target = process.env.WEB_API_ORIGIN || 'https://cloud.centit.com/locode/v2';
 
+const DEFAULT_APPLICATIONS_PORT = 8888;
+
+function resolvePort(value: string | undefined): number {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 && parsed <= 65535
+    ? parsed
+    : DEFAULT_APPLICATIONS_PORT;
+}
+
+const applicationsPort = resolvePort(
+  process.env.APPLICATIONS_PORT ?? process.env.VITE_APPLICATIONS_PORT,
+);
+const applicationsOrigin =
+  process.env.VITE_APPLICATIONS_ORIGIN || `http://localhost:${applicationsPort}`;
+
 export default defineConfig(({ command }) => ({
   base: command === 'build' ? '/locode/shenbi/' : '/',
+  define: {
+    'import.meta.env.VITE_APPLICATIONS_ORIGIN': JSON.stringify(applicationsOrigin),
+  },
   plugins: [react(), tailwindcss()],
   server: {
     proxy: {
