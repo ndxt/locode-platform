@@ -3,10 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { Rocket } from 'lucide-react';
 import { ActivityBar } from './ActivityBar';
-import {
-  resolveActivityBarItems,
-  type ActivityBarItemContribution,
-} from './activitybar-items';
+import { resolveActivityBarItems, type ActivityBarItemContribution } from './activitybar-items';
 
 describe('ActivityBar', () => {
   it('默认渲染内置图标项（fallback）', () => {
@@ -40,6 +37,12 @@ describe('ActivityBar', () => {
     expect(screen.getByLabelText('Rocket')).toBeInTheDocument();
   });
 
+  it('搜索图标使用搜索文案', () => {
+    const searchItem = resolveActivityBarItems().find((item) => item.id === 'search');
+
+    expect(searchItem?.label).toBe('搜索');
+  });
+
   it('支持覆盖内置图标项并响应点击', () => {
     const onClick = vi.fn();
     const items: ActivityBarItemContribution[] = [
@@ -66,7 +69,9 @@ describe('ActivityBar', () => {
 
     const builtinItems = resolveActivityBarItems();
     const activeItem = builtinItems.find((item) => item.active)!;
-    const inactiveItem = builtinItems.find((item) => item.section === activeItem.section && item.id !== activeItem.id)!;
+    const inactiveItem = builtinItems.find(
+      (item) => item.section === activeItem.section && item.id !== activeItem.id,
+    )!;
     const activeButton = screen.getByLabelText(activeItem.label);
     const inactiveButton = screen.getByLabelText(inactiveItem.label);
     expect(activeButton).toHaveAttribute('aria-pressed', 'true');
@@ -85,5 +90,51 @@ describe('ActivityBar', () => {
     fireEvent.click(screen.getByLabelText(targetItem.label));
     expect(onSelectItem).toHaveBeenCalledTimes(1);
     expect(onSelectItem.mock.calls[0]?.[0]?.id).toBe(targetItem.id);
+  });
+
+  it('支持通过拖拽调整主工具栏顺序', () => {
+    const onOrderChange = vi.fn();
+    render(<ActivityBar onOrderChange={onOrderChange} />);
+
+    const builtinItems = resolveActivityBarItems();
+    const firstMainItem = builtinItems.find((item) => (item.section ?? 'main') === 'main')!;
+    const secondMainItem = builtinItems.find(
+      (item) => (item.section ?? 'main') === 'main' && item.id !== firstMainItem.id,
+    )!;
+    const firstButton = screen.getByLabelText(firstMainItem.label);
+    const secondButton = screen.getByLabelText(secondMainItem.label);
+
+    fireEvent.dragStart(secondButton, {
+      dataTransfer: {
+        effectAllowed: '',
+        setData: vi.fn(),
+      },
+    });
+    fireEvent.dragOver(firstButton, {
+      dataTransfer: {
+        dropEffect: '',
+      },
+    });
+    fireEvent.drop(firstButton);
+
+    expect(onOrderChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        main: expect.arrayContaining([firstMainItem.id, secondMainItem.id]),
+      }),
+    );
+    expect(onOrderChange.mock.calls[0]?.[0]?.main?.[0]).toBe(secondMainItem.id);
+    expect(onOrderChange.mock.calls[0]?.[0]?.main?.[1]).toBe(firstMainItem.id);
+  });
+
+  it('按缓存顺序渲染 activity bar 图标', () => {
+    const builtinItems = resolveActivityBarItems();
+    const mainItems = builtinItems.filter((item) => (item.section ?? 'main') === 'main');
+    const reversedMainIds = mainItems.map((item) => item.id).reverse();
+
+    render(<ActivityBar orderOverride={{ main: reversedMainIds }} />);
+
+    const buttons = screen.getAllByRole('button');
+    expect(buttons[0]).toHaveAccessibleName(mainItems.at(-1)!.label);
+    expect(buttons[1]).toHaveAccessibleName(mainItems.at(-2)!.label);
   });
 });
