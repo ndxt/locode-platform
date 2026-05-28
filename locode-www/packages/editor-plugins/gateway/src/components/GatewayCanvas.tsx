@@ -69,7 +69,8 @@ type SelectorPanelState = {
 const INSERT_NODE_GAP_X = 280;
 const DEFAULT_GATEWAY_VIEWPORT: GatewayViewport = { x: 0, y: 0, zoom: 1 };
 const FIT_VIEW_MAX_ZOOM = 1;
-const SHORT_NODE_ID_SPACE = 36 ** 6;
+const SHORT_NODE_ID_SUFFIX_SPACE = 36 ** 5;
+const SHORT_NODE_ID_SPACE = 26 * SHORT_NODE_ID_SUFFIX_SPACE;
 
 function collectDownstreamNodeIds(startNodeId: string, edges: GatewayEdge[]): Set<string> {
   const visited = new Set<string>();
@@ -97,14 +98,15 @@ export function createGatewayNodeId(
 ): string {
   const usedIds = new Set(existingNodes.map((node) => node.id));
   for (let index = 0; index < 100; index += 1) {
-    const candidate = Math.floor(Math.random() * SHORT_NODE_ID_SPACE)
-      .toString(36)
-      .padStart(6, '0');
+    const value = Math.floor(Math.random() * SHORT_NODE_ID_SPACE);
+    const letter = String.fromCharCode(97 + Math.floor(value / SHORT_NODE_ID_SUFFIX_SPACE));
+    const suffix = (value % SHORT_NODE_ID_SUFFIX_SPACE).toString(36).padStart(5, '0');
+    const candidate = `${letter}${suffix}`;
     if (!usedIds.has(candidate)) {
       return candidate;
     }
   }
-  return Date.now().toString(36);
+  return `n${Date.now().toString(36)}`;
 }
 
 function isContextValueSchema(value: unknown): value is ContextValueSchema {

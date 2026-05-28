@@ -90,8 +90,8 @@ describe('GatewayCanvas', () => {
       .mockReturnValueOnce(0.5)
       .mockReturnValueOnce(0.25);
 
-    expect(createGatewayNodeId()).toBe('i00000');
-    expect(createGatewayNodeId([{ id: 'i00000' }, { id: 'start-1' }])).toBe('900000');
+    expect(createGatewayNodeId()).toBe('n00000');
+    expect(createGatewayNodeId([{ id: 'n00000' }, { id: 'start-1' }])).toBe('gi0000');
   });
 
   it('renders the shared tool rail with gateway-specific actions', () => {
