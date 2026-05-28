@@ -5,6 +5,10 @@ import react from '@vitejs/plugin-react';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+const target = process.env.TARGET || 'http://192.168.137.10:8080';
+// const target = process.env.TARGET || 'http://192.168.133.23:8080';
+// const target = process.env.TARGET || 'http://192.168.134.250:30659';
+
 export default defineConfig(({ mode }) => ({
   plugins: [react()],
   define: {
@@ -22,23 +26,21 @@ export default defineConfig(({ mode }) => ({
   },
   server: {
     host: '0.0.0.0',
-    port: 8080,
+    port: 8888,
     proxy: {
       '/apis/ws/info': {
-        target: 'http://192.168.133.23:8080',
+        target,
         ws: true,
         changeOrigin: true,
         rewrite: (requestPath) => requestPath.replace('/apis/ws/info', '/apis/ws'),
       },
       '/apis/ws': {
-        target: 'http://192.168.133.23:8080',
+        target,
         ws: true,
         changeOrigin: true,
       },
       '/apis': {
-        // target: 'http://192.168.134.250:30659',
-        target: 'http://192.168.133.23:8080', // 杨
-        // target: 'http://192.168.137.10:8888', // zk
+        target,
         rewrite: (path) => path.replace(/^\/apis\/locode/, '/apis'),
         changeOrigin: true,
       },
