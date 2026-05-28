@@ -66,7 +66,7 @@ interface CreatingState {
   fileType?: FileType | undefined;
 }
 
-type FileExplorerFilterType = 'all' | 'page' | 'api' | 'flow';
+type FileExplorerFilterType = 'all' | 'page' | 'api';
 
 // ─── File type definitions ───────────────────────────────────────────────────
 
@@ -106,8 +106,8 @@ const FILE_TYPE_OPTIONS: FileTypeOption[] = [
   },
 ];
 
-const FILE_CREATION_OPTIONS = FILE_TYPE_OPTIONS.filter(
-  (option) => !HIDDEN_EXPLORER_FILE_TYPES.has(option.fileType),
+const FILE_CREATION_OPTIONS = FILE_TYPE_OPTIONS.filter((option) =>
+  ['page', 'api'].includes(option.fileType),
 );
 
 const FILE_TYPE_ORDER: Record<string, number> = {
@@ -401,17 +401,6 @@ function FilterSortDropdown({
         </span>
         <span>{t('filter.api', '接口')}</span>
       </MenuItemBtn>
-      <MenuItemBtn
-        onClick={() => {
-          setFilterType('flow');
-        }}
-      >
-        <span style={{ width: 14 }}>
-          {filterType === 'flow' && <Check size={14} color="var(--color-primary)" />}
-        </span>
-        <span>{t('filter.flow', '流程')}</span>
-      </MenuItemBtn>
-
       <div style={{ margin: '4px 4px', height: 1, background: 'var(--border-ide)' }} />
 
       <div
@@ -1864,17 +1853,6 @@ export function FileExplorer({
                 style={{ display: 'flex', alignItems: 'center' }}
               >
                 <Plug
-                  size={14}
-                  style={{ color: 'var(--color-primary)', marginRight: 6, marginLeft: 2 }}
-                />
-              </span>
-            )}
-            {filterType === 'flow' && (
-              <span
-                title={t('filter.flow', '当前过滤：流程')}
-                style={{ display: 'flex', alignItems: 'center' }}
-              >
-                <Workflow
                   size={14}
                   style={{ color: 'var(--color-primary)', marginRight: 6, marginLeft: 2 }}
                 />
