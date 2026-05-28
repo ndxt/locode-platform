@@ -45,6 +45,25 @@ If a table exists only in `sources.physical` or `physical.tables`, it is a real 
 yet usable as a metadata `query` / `update` table. Ask whether to sync metadata or use SQL before
 continuing.
 
+Do not confuse storage/layout ids with metadata ids. In the current Locode shell implementation,
+module table-design snapshots merge several sources into one visual table:
+
+- `tables[].id` and `graph.tableIds[]` identify the unified visual/layout table. They may be values
+  like `table:USERS`; these are not metadata table ids.
+- `tables[].sources.physical` comes from the real database structure. Its table can be queried with
+  raw SQL by physical table name, but it does not prove metadata exists.
+- `tables[].sources.metadata` comes from published metadata. Only this source provides the metadata
+  table id that Gateway `query` / `update` nodes can use.
+- Compare states `physical_only` and `metadata_only` both render as grey/out-of-sync, but they mean
+  opposite things: `physical_only` has a real table without metadata, while `metadata_only` has
+  metadata without a matching real table.
+
+The presence or absence of column `propertyName` is not the metadata existence test. Physical and
+draft snapshots may contain visible columns, labels, comments, or even a property-like field, but
+Gateway metadata nodes still require `sources.metadata.id`, `metadata.tables[].id`, a metadata table
+option `tableId`, or a plain DB table node that is known to be the metadata definition. If none of
+those exists, ask the user whether to sync metadata or use SQL.
+
 Match tables case-insensitively by `tableName`, and also consider table labels/comments. For example,
 `users`, `USERS`, and `用户表` may refer to the same metadata table. If a table is shown on the ER
 canvas with synced metadata fields, treat it as existing metadata and do not generate a duplicate.

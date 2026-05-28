@@ -26,7 +26,7 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 1. Read `references/api-gateway-schema.md` before writing a Gateway API document.
 2. Read `references/api-patterns.md` before choosing query, detail, save, or delete behavior.
 3. Read `references/recipes/index.md` when the API is being generated for a page or CRUD page set.
-4. For single-table CRUD, make sure a database resource is already bound or selected through `locode-db`, then make sure metadata exists or is generated, then use metadata `query`/`update` nodes. Existing metadata may come from hidden Locode DB resource drafts or module table-design snapshots; do not assume it is absent just because there is no visible hand-authored `.db.json` file.
+4. For single-table CRUD, make sure a database resource is already bound or selected through `locode-db`, then classify the target table source. Use metadata `query`/`update` only when a real metadata id exists; for grey physical-only tables, ask whether to sync metadata or use SQL before writing nodes.
 5. Read `references/nodes/index.md` before choosing Gateway nodes.
 6. After choosing nodes, read only the matching node contract files listed in `references/nodes/index.md`; do not load every Gateway node contract at once.
 7. Generate API document ids with the declarative id tool in one batch by passing `count`, then record the resulting key map.
@@ -50,7 +50,8 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 - For single-table list/detail/create/update/delete APIs, prefer metadata nodes: `query` for list/detail and `update` for create/update/delete.
 - Do not generate metadata-backed `query` or `update` nodes when the current application has no bound database resource and the user has not selected a referenceable resource. Ask the user to select a database resource first, or continue with non-DB API/page work.
 - If the physical table exists but no metadata table exists, ask the user whether to sync metadata first or use SQL. Generate metadata `query`/`update` only after metadata sync succeeds; generate SQL nodes only when the user chooses SQL or when metadata nodes cannot express the query.
-- Do not invent `query.config.tableId` or `update.config.tableId`. For generated metadata it is the generated table node id. For existing backend-synced metadata it is the real metadata table id from metadata table options, `sources.metadata.id`, or `metadata.tables[].id`.
+- Grey ER table rule: `physical_only` can be read by `sql-query` with physical table/column names, but cannot be used by metadata `query`/`update`; `metadata_only` has metadata but lacks the real physical table. Check this distinction before choosing nodes.
+- Do not invent `query.config.tableId` or `update.config.tableId`. For generated metadata it is the generated table node id. For existing backend-synced metadata it is the real metadata table id from metadata table options, `sources.metadata.id`, or `metadata.tables[].id`. Never use `table:<NAME>`, `graph.tableIds[]`, `draftTableId`, or physical table ids as metadata table ids.
 - For APIs generated from DB metadata, use the metadata column `propertyName` for request params, request body fields, response object fields, `query.config.queryParams` keys, and `update.config.data` keys. Keep physical column names only in `.db.json` metadata and raw SQL text. Example: `{ "name": "USER_NAME", "propertyName": "userName" }` is referenced as `userName`; a like filter key is `userName_like`, not `USER_NAME_like`.
 - For create and update without special requirements, prefer `update` with `updateType: "merge"` so one save API can handle both operations.
 - For cross-table queries or non-trivial joins, prefer the `sql-query` node.

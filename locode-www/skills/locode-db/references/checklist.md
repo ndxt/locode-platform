@@ -7,6 +7,8 @@ Use this checklist before finalizing DB metadata JSON.
 - If no bound or referenceable database resource existed, DB metadata work was skipped instead of inventing `.db.json` or `tableId` values.
 - Existing DB metadata was checked in normal DB documents, hidden Locode resource drafts, and module table-design / metadata snapshots before creating anything new.
 - Physical-only tables were handled explicitly: the user chose metadata sync before metadata nodes were used, or chose SQL nodes instead.
+- Grey ER tables were classified by source: `physical_only` was not treated as metadata, and `metadata_only` was not treated as a physical table.
+- No layout/unified/physical id such as `table:<NAME>`, `graph.tableIds[]`, `draftTableId`, or a physical table id was used as a metadata `tableId`.
 - Output does not recreate built-in user, organization, role, permission, or approval runtime metadata.
 - DB document id is an 8-character lowercase hex id.
 - File uses a clear suffix such as `<业务>元数据.db.json`.

@@ -31,6 +31,24 @@ If a real physical table exists but no metadata table exists yet, ask the user w
 
 The `query` and `update` node `tableId` must correspond to a real metadata table id. Generated metadata table ids are 8-character lowercase hex values, but existing backend-synced metadata should keep the authoritative id exposed by metadata table options, `sources.metadata.id`, or `metadata.tables[].id`. Use SQL nodes only for cross-table joins, aggregation, or logic that metadata nodes cannot express.
 
+Grey ER tables require an explicit source check before node generation:
+
+- `physical_only` grey table: a real table exists in the database. It can be used in `sql-query`
+  with physical table and column names. It cannot be used in metadata `query` / `update` until
+  metadata sync creates a real metadata id.
+- `metadata_only` grey table: metadata exists, but the physical table is missing. A metadata id may
+  exist, but runtime execution may fail until the database table is created or synchronized.
+- Unified/layout ids such as `table:USERS`, `graph.tableIds[]`, `draftTableId`, or physical table ids
+  are never valid metadata node `tableId` values.
+- Do not decide based on `propertyName`. The source layer and real metadata id decide whether
+  metadata nodes are valid.
+
+For a physical-only table, ask the user exactly which path to take: synchronize metadata and then
+use metadata nodes, or use SQL query directly. If the user chooses synchronization, call
+`locode.database.syncSingleTableMetadata` / `locode.database.syncTables` or
+`POST /res/meta/syncTables`, refresh metadata options, and only then use the returned
+`metadataTableId`, `sources.metadata.id`, or metadata option `tableId`.
+
 Before saying a table is missing, inspect the available DB context from `locode-db`: normal `.db.json` documents, hidden Locode DB resource drafts, module table-design snapshots (`tables[].sources.metadata`), and schema bundles (`metadata.tables`). Match physical table names case-insensitively and consider labels/comments. A visible `users` / `用户表` metadata table should be reused, not regenerated.
 
 DB metadata column `name` values are physical names. Gateway API request params, request body fields, response object fields, metadata `queryParams` keys, and `update.data` fields use the metadata column `propertyName`. Example: `{ "name": "USER_NAME", "propertyName": "userName" }`; a like filter is `userName_like`, not `USER_NAME_like`.

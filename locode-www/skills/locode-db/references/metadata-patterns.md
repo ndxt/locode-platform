@@ -55,6 +55,21 @@ from `sources.metadata.id`, `metadata.tables[].id`, or a metadata table option. 
 are 8-character lowercase hex values, but existing backend metadata ids are authoritative even when
 they do not match the generated-id pattern.
 
+The decisive question is "which source layer supplied this table?", not "does it have columns?".
+Use this classification before creating Gateway nodes:
+
+| Evidence                                                                                  | Meaning                                            | Allowed next step                                                              |
+| ----------------------------------------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `sources.metadata`, `metadata.tables[]`, metadata table option, or known metadata DB node | Published metadata exists                          | Metadata `query` / `update` may use its metadata `tableId`                     |
+| `sources.physical` or `physical.tables[]`, with no metadata source                        | Real database table only                           | SQL may read it; metadata nodes require user choice and sync first             |
+| compare status `physical_only` / grey physical projection                                 | Real database table only                           | Ask: sync metadata first, or use SQL query?                                    |
+| compare status `metadata_only` / grey metadata projection                                 | Published metadata without matching physical table | Metadata id exists, but warn that the real table is missing before runtime use |
+| `tables[].id`, `graph.tableIds[]`, `draftTableId`, `table:<NAME>`                         | Layout, unified, draft, or physical identifier     | Never use as metadata `tableId`                                                |
+
+Do not use `propertyName` as the metadata existence test. Missing `propertyName` can be an older
+metadata shape or a physical snapshot; present `propertyName` can also appear in non-metadata source
+data. Source layer and real metadata id decide whether metadata exists.
+
 ## Physical Table Without Metadata
 
 Sometimes a real database table exists but no published metadata table exists yet. You can detect
@@ -87,6 +102,20 @@ Relevant runtime commands and endpoints:
 Only after synchronization succeeds should metadata-backed Gateway nodes use that table. If the user
 chooses SQL, use physical table and column names in SQL text, and do not use metadata `query` /
 `update` node contracts for that table.
+
+The metadata sync path is not optional for physical-only tables that will be used by metadata nodes.
+Follow this exact sequence:
+
+1. Tell the user the table is physical-only: it exists in the database and can be queried by SQL, but
+   it has no published metadata id yet.
+2. Ask the user to choose: "同步元数据后使用元数据节点" or "直接使用 SQL 查询".
+3. If the user chooses SQL, generate `sql-query` and keep table/column names physical.
+4. If the user chooses sync, call `locode.database.syncSingleTableMetadata` or
+   `locode.database.syncTables` / `POST /res/meta/syncTables`.
+5. Refresh metadata table options or schema bundle and use the returned `metadataTableId`,
+   `sources.metadata.id`, or metadata table option `tableId`.
+6. If sync fails or still returns no metadata id, do not fall back to `table:<NAME>`; ask for SQL or
+   report the sync failure.
 
 ## Default Creation Rule
 

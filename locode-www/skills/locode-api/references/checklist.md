@@ -12,8 +12,10 @@ Use this checklist before finalizing Gateway API JSON.
 - `start.config.httpMethod` is valid and uppercase.
 - `start.config.path` starts with `/`.
 - Every edge references existing source and target node ids.
-- Single-table APIs have a corresponding `locode-db` metadata table.
-- Metadata `query`/`update` nodes use `config.tableId` from that metadata table node, and generated table ids are 8-character lowercase hex values.
+- Single-table metadata `query`/`update` APIs have a corresponding `locode-db` metadata table.
+- Physical-only grey tables use SQL or were synced to metadata first; metadata-only grey tables were treated as metadata with a missing physical table warning.
+- Metadata `query`/`update` nodes use `config.tableId` from a real metadata table id, and generated table ids are 8-character lowercase hex values.
+- No `query`/`update` node uses `table:<NAME>`, `graph.tableIds[]`, `draftTableId`, or a physical table id as `config.tableId`.
 - Single-table list/detail APIs use `query` unless a special requirement says otherwise.
 - Single-table create/update/delete APIs use `update`; create/update defaults to `updateType: "merge"` when possible.
 - Cross-table or join queries use `sql-query`.
