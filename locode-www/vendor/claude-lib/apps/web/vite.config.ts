@@ -1,10 +1,10 @@
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
-import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const appDir = dirname(fileURLToPath(import.meta.url))
-const workspaceRoot = resolve(appDir, '../..')
+const appDir = dirname(fileURLToPath(import.meta.url));
+const workspaceRoot = resolve(appDir, '../..');
 
 export default defineConfig({
   plugins: [react()],
@@ -44,9 +44,9 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: process.env.WEB_API_ORIGIN ?? 'http://127.0.0.1:8787',
+        target: process.env.WEB_API_ORIGIN ?? 'http://127.0.0.1:3100',
         changeOrigin: true,
       },
     },
   },
-})
+});
