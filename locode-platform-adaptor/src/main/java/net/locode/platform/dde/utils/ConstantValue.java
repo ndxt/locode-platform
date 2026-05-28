@@ -10,9 +10,6 @@ public class ConstantValue {
     public static final int TWO = 2;
     public static final int THREE = 3;
 
-    public static final String DATA_COPY ="1";
-
-    public static final String MODEL_NAME = "modelName";
     public static final String ROOT_NODE_TAG = "__.";
     public static final String SPOT = ".";
 
@@ -21,8 +18,6 @@ public class ConstantValue {
 
     public static final String DOUBLE_SPOT = "..";
     public static final String ELSE = "else";
-    public static final String FALSE = "F";
-    public static final String TRUE = "T";
 
     public static final String FILE_CONTENT = "fileContent";
     public static final String FILE_FOLDER_PATH = "folderPath";
@@ -46,7 +41,6 @@ public class ConstantValue {
     public static final String OPT_TYPE_RETURN_RESULT = "results";
     public static final String OPT_TYPE_CALL_MODULE = "callModule";
     public static final String OPT_TYPE_BRANCH = "branch";
-
 
     //日志记录级别
     public static final int LOGLEVEL_TYPE_ERROR= 1; //ERROR

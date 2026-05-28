@@ -316,7 +316,7 @@ public class OptNodeParamUtil {
         Object obj = node.getCallParams().get(paramName);
         if (obj instanceof String str) {
             if (StringUtils.isNotBlank(str)) {
-                if (str.startsWith("__")) {
+                if (str.startsWith(ConstantValue.DOUBLE_UNDERLINE)) {
                     throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, I18nAdaptorSupport.getMessage("adaptor.611.param_cannot_be_assigned", str));
                 }
                 return LeftRightPair.of(str, varTrains.getVarValue(str));
@@ -327,7 +327,7 @@ public class OptNodeParamUtil {
                 if ("leftValue".equals(type)) {
                     String str = jsonObject.getString("value");
                     if (StringUtils.isNotBlank(str)) {
-                        if (str.startsWith("__")) {
+                        if (str.startsWith(ConstantValue.DOUBLE_UNDERLINE)) {
                             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, I18nAdaptorSupport.getMessage("adaptor.611.param_cannot_be_assigned", str));
                         }
                         return LeftRightPair.of(str, varTrains.getVarValue(str));
