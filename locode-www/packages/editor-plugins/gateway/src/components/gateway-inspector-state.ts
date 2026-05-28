@@ -16,6 +16,40 @@ let currentState: GatewayInspectorState = {};
 
 const listeners = new Set<() => void>();
 
+function stringifyStatePart(value: unknown) {
+  if (value === undefined) {
+    return '';
+  }
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+}
+
+function getSelectedNodeSignature(node: GatewayNode | undefined) {
+  if (!node) {
+    return '';
+  }
+  return stringifyStatePart({
+    id: node.id,
+    kind: node.data.kind,
+    label: node.data.label,
+    config: node.data.config,
+  });
+}
+
+function getInspectorStateSignature(state: GatewayInspectorState) {
+  return stringifyStatePart({
+    fileId: state.fileId,
+    documentMeta: state.documentMeta,
+    selectedNode: getSelectedNodeSignature(state.selectedNode),
+    variableOptions: state.variableOptions,
+    hasDocumentMetaChange: Boolean(state.onDocumentMetaChange),
+    hasUpdateNodeConfig: Boolean(state.onUpdateNodeConfig),
+  });
+}
+
 function emitChange() {
   for (const listener of listeners) {
     listener();
@@ -23,7 +57,12 @@ function emitChange() {
 }
 
 export function setGatewayInspectorState(nextState: GatewayInspectorState) {
+  const previousSignature = getInspectorStateSignature(currentState);
+  const nextSignature = getInspectorStateSignature(nextState);
   currentState = nextState;
+  if (previousSignature === nextSignature) {
+    return;
+  }
   emitChange();
 }
 

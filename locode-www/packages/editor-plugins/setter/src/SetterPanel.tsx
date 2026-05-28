@@ -526,6 +526,16 @@ function normalizeCommandEnumResult(value: unknown): ContractCommandEnumResult {
   };
 }
 
+const commandEnumResultCache = new Map<string, ContractCommandEnumResult>();
+
+function createCommandEnumCacheKey(commandId: string | undefined, commandPayloadKey: string) {
+  return commandId ? `${commandId}\n${commandPayloadKey}` : '';
+}
+
+export function __clearCommandEnumResultCacheForTests() {
+  commandEnumResultCache.clear();
+}
+
 function encodeEnumDomValue(value: EnumPrimitiveValue): string {
   return `${typeof value}:${String(value)}`;
 }
@@ -8405,7 +8415,15 @@ function PropertyField({
     return setterConfig.commandPayload;
   }, [commandPayloadKey, isCommandSelect, setterConfig?.commandPayload]);
   const executeCommand = pluginContext?.commands?.execute;
-  const [commandResult, setCommandResult] = useState<ContractCommandEnumResult>({ options: [] });
+  const commandCacheKey = React.useMemo(
+    () => createCommandEnumCacheKey(commandId, commandPayloadKey),
+    [commandId, commandPayloadKey],
+  );
+  const [commandResult, setCommandResult] = useState<ContractCommandEnumResult>(() =>
+    commandCacheKey
+      ? (commandEnumResultCache.get(commandCacheKey) ?? { options: [] })
+      : { options: [] },
+  );
   const [commandLoading, setCommandLoading] = useState(false);
   const [commandError, setCommandError] = useState<string | undefined>(undefined);
 
@@ -8429,8 +8447,12 @@ function PropertyField({
       return;
     }
 
+    const cachedResult = commandCacheKey ? commandEnumResultCache.get(commandCacheKey) : undefined;
     let cancelled = false;
-    setCommandLoading(true);
+    if (cachedResult) {
+      setCommandResult(cachedResult);
+    }
+    setCommandLoading(!cachedResult);
     setCommandError(undefined);
     Promise.resolve()
       .then(() => executeCommand(commandId, commandPayload))
@@ -8438,13 +8460,19 @@ function PropertyField({
         if (cancelled) {
           return;
         }
-        setCommandResult(normalizeCommandEnumResult(result));
+        const normalizedResult = normalizeCommandEnumResult(result);
+        if (commandCacheKey) {
+          commandEnumResultCache.set(commandCacheKey, normalizedResult);
+        }
+        setCommandResult(normalizedResult);
       })
       .catch((reason: unknown) => {
         if (cancelled) {
           return;
         }
-        setCommandResult({ options: [] });
+        if (!cachedResult) {
+          setCommandResult({ options: [] });
+        }
         setCommandError(
           reason instanceof Error && reason.message
             ? reason.message
@@ -8460,7 +8488,15 @@ function PropertyField({
     return () => {
       cancelled = true;
     };
-  }, [commandId, commandPayload, commandPayloadKey, executeCommand, isCommandSelect, t]);
+  }, [
+    commandCacheKey,
+    commandId,
+    commandPayload,
+    commandPayloadKey,
+    executeCommand,
+    isCommandSelect,
+    t,
+  ]);
 
   const selectOptions = React.useMemo<SelectOption[]>(() => {
     const normalized = isCommandSelect

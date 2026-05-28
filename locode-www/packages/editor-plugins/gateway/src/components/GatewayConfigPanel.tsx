@@ -6,6 +6,7 @@ import { useDiagnosticStore } from '@shenbi/editor-ui';
 import type { SchemaNode } from '@shenbi/schema';
 import type { GatewayNode, GatewayNodeKind } from '../types';
 import { getBranchConditions, NODE_CONTRACTS } from '../types';
+import { applyGatewayNodeConfigDefaults } from '../gateway-document';
 
 export interface GatewayConfigPanelProps {
   fileId?: string | undefined;
@@ -242,7 +243,10 @@ export function GatewayConfigPanel({
       const configPatch = { ...patch };
       delete configPatch.name;
       const normalizedPatch = normalizeGatewayPatch(kind, config, configPatch);
-      const nextConfig = mergeGatewayConfigPatches(config, configPatch, normalizedPatch);
+      const nextConfig = applyGatewayNodeConfigDefaults(
+        kind,
+        mergeGatewayConfigPatches(config, configPatch, normalizedPatch),
+      );
       if (nextLabel) {
         onUpdateConfig(nodeId, nextConfig, { label: nextLabel });
         return;
