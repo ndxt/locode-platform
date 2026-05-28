@@ -41,6 +41,10 @@ For Gateway metadata nodes, the usable table id is the metadata table id:
 - Then prefer `metadata.tables[].id` in schema bundles.
 - In plain DB documents, use the table node `id` only when that node is the metadata table definition.
 
+If a table exists only in `sources.physical` or `physical.tables`, it is a real database table but not
+yet usable as a metadata `query` / `update` table. Ask whether to sync metadata or use SQL before
+continuing.
+
 Match tables case-insensitively by `tableName`, and also consider table labels/comments. For example,
 `users`, `USERS`, and `用户表` may refer to the same metadata table. If a table is shown on the ER
 canvas with synced metadata fields, treat it as existing metadata and do not generate a duplicate.

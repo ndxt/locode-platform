@@ -24,6 +24,11 @@ The `query` node contract defines list/detail selection, pagination, and cascade
 
 For ordinary single-table CRUD, create or reuse `locode-db` metadata before writing the API. This requires a bound database resource. If the current application has no bound database resource, ask the user to choose from referenceable resources first. If there are no referenceable resources either, do not generate metadata-backed `query` or `update` nodes in that turn.
 
+If a real physical table exists but no metadata table exists yet, ask the user whether to synchronize metadata or use SQL:
+
+- Sync metadata: call the `locode-db` metadata sync path first, then re-read metadata table options and use the resulting metadata `tableId` in `query` / `update`.
+- Use SQL: generate `sql-query` / SQL-oriented nodes and use physical table/column names in SQL. Do not use metadata `query` / `update` for that table.
+
 The `query` and `update` node `tableId` must correspond to a real metadata table id. Generated metadata table ids are 8-character lowercase hex values, but existing backend-synced metadata should keep the authoritative id exposed by metadata table options, `sources.metadata.id`, or `metadata.tables[].id`. Use SQL nodes only for cross-table joins, aggregation, or logic that metadata nodes cannot express.
 
 Before saying a table is missing, inspect the available DB context from `locode-db`: normal `.db.json` documents, hidden Locode DB resource drafts, module table-design snapshots (`tables[].sources.metadata`), and schema bundles (`metadata.tables`). Match physical table names case-insensitively and consider labels/comments. A visible `users` / `用户表` metadata table should be reused, not regenerated.

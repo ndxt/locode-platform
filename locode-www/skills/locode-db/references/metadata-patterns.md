@@ -55,6 +55,39 @@ from `sources.metadata.id`, `metadata.tables[].id`, or a metadata table option. 
 are 8-character lowercase hex values, but existing backend metadata ids are authoritative even when
 they do not match the generated-id pattern.
 
+## Physical Table Without Metadata
+
+Sometimes a real database table exists but no published metadata table exists yet. You can detect
+this when the table appears in physical data but not metadata, for example:
+
+- `physical.tables[]` contains the table, but `metadata.tables[]` does not.
+- A module table-design snapshot has `tables[].sources.physical` but no
+  `tables[].sources.metadata`.
+- The ER canvas shows the table as physical-only / unsynced.
+
+When this happens, do not automatically create a local `.db.json` metadata document and do not
+pretend the metadata `tableId` exists. Ask the user to choose one of these paths:
+
+1. Sync metadata from the physical table, then use metadata `query` / `update` nodes.
+2. Skip metadata sync and use `locode-api` SQL nodes such as `sql-query` for read-only/custom SQL.
+
+If the user chooses metadata sync, call the existing synchronization command/API first, then refresh
+or re-read metadata table options and use the returned/updated metadata `tableId`.
+
+Relevant runtime commands and endpoints:
+
+- Single table sync from the ER canvas: `locode.database.syncSingleTableMetadata` with `fileId`,
+  `tableName`, and optional `position`.
+- Batch sync: `locode.database.syncTables` with `fileId` or resource context plus `tableNames`.
+- Backend endpoint: `POST /res/meta/syncTables` with body
+  `{ "databaseId": "<resource.serviceId>", "tableNames": ["USERS"] }`.
+- The sync result can include `tables[].metadataTableId` and `tables[].metadata`; otherwise re-read
+  `GET /res/meta/tables/{resourceId}` and match by `tableName`.
+
+Only after synchronization succeeds should metadata-backed Gateway nodes use that table. If the user
+chooses SQL, use physical table and column names in SQL text, and do not use metadata `query` /
+`update` node contracts for that table.
+
 ## Default Creation Rule
 
 When the user asks for a Locode business capability, create metadata by default unless the user explicitly says not to create metadata or DB files.

@@ -6,6 +6,7 @@ Use this checklist before finalizing DB metadata JSON.
 - A bound database resource was found before metadata lookup/creation, or the user selected one from referenceable resources.
 - If no bound or referenceable database resource existed, DB metadata work was skipped instead of inventing `.db.json` or `tableId` values.
 - Existing DB metadata was checked in normal DB documents, hidden Locode resource drafts, and module table-design / metadata snapshots before creating anything new.
+- Physical-only tables were handled explicitly: the user chose metadata sync before metadata nodes were used, or chose SQL nodes instead.
 - Output does not recreate built-in user, organization, role, permission, or approval runtime metadata.
 - DB document id is an 8-character lowercase hex id.
 - File uses a clear suffix such as `<业务>元数据.db.json`.
