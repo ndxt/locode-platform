@@ -447,7 +447,7 @@
     "requestBodyType": "HTTP request body type, such as object or file.",
     "httpMethod": "Mirrored HTTP method from the start node, shown as read-only.",
     "path": "Mirrored request path from the start node, shown as read-only.",
-    "resultType": "Type of the returned result.",
+    "resultType": "Returned result type: Status Object returns an execution status wrapper; Data Result returns the value configured in Return Data; File Result returns a file download/output result; Raw Data returns the original value without standard wrapping; Error Result returns the configured value as an error response; Debug Dump returns the flow debug context; Model Result returns all flow model data.",
     "returnData": "Data source returned when the flow completes.",
     "resultOptions": "Extra return options for the result node.",
     "conditions": "Condition branches maintained by the branch node.",
