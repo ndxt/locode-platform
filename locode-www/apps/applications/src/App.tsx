@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Result, Spin } from 'antd';
 import { useLocation, useNavigate, type Location, type NavigateFunction } from 'react-router-dom';
 import type { PageSchema } from '@shenbi/schema';
 import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
 import { useLocodeAuth, type LocodeLdapDirectory } from '../../locode-shell/src/locode/auth';
+import { setLocodeBootstrapAuth } from '../../locode-shell/src/locode/client';
 import {
   createLocodeAuthorizedFetch,
   createLocodeGatewayExecutor,
@@ -43,6 +44,7 @@ interface ApplicationPreloadState {
 
 const ENTERPRISE_DIRECTORY_NAME = '企业目录';
 const DEFAULT_DOCUMENT_TITLE = 'Locode Applications Runtime';
+const SENSITIVE_RUNTIME_QUERY_KEYS = ['token', 'unit'] as const;
 
 function RuntimeSpin({ tip }: { tip: string }) {
   return (
@@ -109,6 +111,60 @@ function parseRuntimeRouteContext(
   };
 }
 
+function stripSensitiveRuntimeSearchParams(search: string): { search: string; changed: boolean } {
+  if (!search) {
+    return { search, changed: false };
+  }
+  const params = new URLSearchParams(search);
+  let changed = false;
+  for (const key of SENSITIVE_RUNTIME_QUERY_KEYS) {
+    if (params.has(key)) {
+      params.delete(key);
+      changed = true;
+    }
+  }
+  if (!changed) {
+    return { search, changed: false };
+  }
+  const query = params.toString();
+  return { search: query ? `?${query}` : '', changed: true };
+}
+
+function stripSensitiveRuntimeHashParams(hash: string): { hash: string; changed: boolean } {
+  if (!hash) {
+    return { hash, changed: false };
+  }
+  const rawHash = hash.startsWith('#') ? hash.slice(1) : hash;
+  const queryIndex = rawHash.indexOf('?');
+  if (queryIndex < 0) {
+    return { hash, changed: false };
+  }
+
+  const hashPath = rawHash.slice(0, queryIndex);
+  const hashSearch = rawHash.slice(queryIndex);
+  const stripped = stripSensitiveRuntimeSearchParams(hashSearch);
+  if (!stripped.changed) {
+    return { hash, changed: false };
+  }
+  return { hash: `#${hashPath}${stripped.search}`, changed: true };
+}
+
+function scrubSensitiveRuntimeAuthParamsFromUrl(): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  const strippedSearch = stripSensitiveRuntimeSearchParams(window.location.search);
+  const strippedHash = stripSensitiveRuntimeHashParams(window.location.hash);
+  if (!strippedSearch.changed && !strippedHash.changed) {
+    return;
+  }
+  window.history.replaceState(
+    window.history.state,
+    document.title,
+    `${window.location.pathname}${strippedSearch.search}${strippedHash.hash}`,
+  );
+}
+
 function parseRuntimeHashContext(hash = window.location.hash): RuntimeRouteContext {
   const rawHash = hash.startsWith('#') ? hash.slice(1) : hash;
   if (!rawHash) {
@@ -146,6 +202,17 @@ function toLocodeShellContext(routeContext: RuntimeRouteContext): LocodeShellCon
   };
 }
 
+function persistRuntimeAuthContext(routeContext: RuntimeRouteContext): void {
+  if (!routeContext.token && !routeContext.unit && !routeContext.applicationId) {
+    return;
+  }
+  setLocodeBootstrapAuth({
+    ...(routeContext.token ? { accessToken: routeContext.token } : {}),
+    ...(routeContext.unit ? { topUnit: routeContext.unit } : {}),
+    ...(routeContext.applicationId ? { applicationId: routeContext.applicationId } : {}),
+  });
+}
+
 function extractErrorMessage(error: unknown): string {
   return error instanceof Error && error.message ? error.message : '页面加载失败';
 }
@@ -181,6 +248,8 @@ function replaceApplicationEntryUrl(
   params.set('applicationId', applicationId);
   params.delete('fileId');
   params.delete('id');
+  params.delete('token');
+  params.delete('unit');
   const query = params.toString();
   navigate(
     {
@@ -211,6 +280,15 @@ export function App() {
     () => toLocodeShellContext(routeContext),
     [routeContext.applicationId, routeContext.token, routeContext.unit],
   );
+
+  useLayoutEffect(() => {
+    if (!routeContext.token && !routeContext.unit) {
+      return;
+    }
+    persistRuntimeAuthContext(routeContext);
+    scrubSensitiveRuntimeAuthParamsFromUrl();
+  }, [routeContext]);
+
   const [applicationPreload, setApplicationPreload] = useState<ApplicationPreloadState>({
     loading: Boolean(routeContext.applicationId),
   });
