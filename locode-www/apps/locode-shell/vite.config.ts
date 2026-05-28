@@ -72,6 +72,10 @@ export default defineConfig(({ command }) => ({
         __dirname,
         '../../packages/editor-plugins/dictionary/src/index.ts',
       ),
+      '@shenbi/formula-dialog': path.resolve(
+        __dirname,
+        '../../packages/formula-dialog/src/index.ts',
+      ),
       '@shenbi/editor-plugin-permission': path.resolve(
         __dirname,
         '../../packages/editor-plugins/permission/src/index.ts',

@@ -32,6 +32,7 @@
       "@shenbi/editor-plugin-database-er": ["packages/editor-plugins/database-er/src/index.ts"],
       "@shenbi/editor-plugin-dictionary": ["packages/editor-plugins/dictionary/src/index.ts"],
       "@shenbi/expression-dialog": ["packages/expression-dialog/src/index.ts"],
+      "@shenbi/formula-dialog": ["packages/formula-dialog/src/index.ts"],
       "@shenbi/editor-plugin-permission": ["packages/editor-plugins/permission/src/index.ts"],
       "@shenbi/expression-input": ["packages/expression-input/src/index.ts"]
     }

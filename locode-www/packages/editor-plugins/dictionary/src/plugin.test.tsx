@@ -1,4 +1,12 @@
-import { cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react';
+import {
+  cleanup,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DictionaryManagementView } from './components/DictionaryManagementView';
 import { PermissionExpressionsView } from './components/PermissionExpressionsView';
@@ -46,7 +54,7 @@ vi.mock('@shenbi/expression-dialog', async () => {
       }
       const append = (text: string) => setDraft((previous) => `${previous}${text}`);
       return (
-        <div className="dictionary-expression-modal">
+        <div className="expression-dialog-modal">
           <h2>规则表达式</h2>
           <textarea
             aria-label="规则表达式编辑器"
@@ -65,7 +73,11 @@ vi.mock('@shenbi/expression-dialog', async () => {
           {variables.map((variable, index) => {
             const variableName = variable.name ?? variable.key ?? String(index);
             return (
-              <button key={`${variableName}-${index}`} type="button" onClick={() => append(variableName)}>
+              <button
+                key={`${variableName}-${index}`}
+                type="button"
+                onClick={() => append(variableName)}
+              >
                 {variableName}
               </button>
             );
@@ -99,6 +111,260 @@ vi.mock('@shenbi/expression-dialog', async () => {
         />
       );
     }),
+  };
+});
+
+vi.mock('@shenbi/formula-dialog', async () => {
+  const React = await vi.importActual<typeof import('react')>('react');
+  const references = {
+    user: [
+      {
+        id: 'permission-ref-user-bod',
+        kind: 'user',
+        code: 'UyMvOXn7',
+        name: '孟波波',
+        meta: { loginName: 'bod', unitCode: '财务部' },
+      },
+    ],
+    organization: [
+      {
+        id: 'permission-ref-org-finance',
+        kind: 'organization',
+        code: 'FINANCE',
+        name: '财务部',
+        meta: { parentUnit: '华东大区', unitType: '部门' },
+      },
+    ],
+    role: [
+      {
+        id: 'permission-ref-role-finance',
+        kind: 'role',
+        code: '财务角色',
+        name: '财务角色',
+        meta: { roleType: '系统角色' },
+      },
+    ],
+    job: [
+      {
+        id: 'permission-ref-job-manager',
+        kind: 'job',
+        code: 'JOB-MGR-001',
+        name: '部门经理',
+        meta: { parentCode: '管理类', dataStatus: 'T' },
+      },
+    ],
+  } as const;
+  const quickVariables = [
+    {
+      key: 'L',
+      label: '上一节点',
+      tone: 'blue',
+      description: 'L：表示上一次运行到本节点的用户或者机构',
+    },
+    {
+      key: 'P',
+      label: '前一节点',
+      tone: 'green',
+      description: 'P：表示前面一个节点的用户或者机构',
+    },
+    {
+      key: 'C',
+      label: '发起人',
+      tone: 'orange',
+      description: 'C：表示参数指定的（提交的）人或者机构',
+    },
+    { key: 'F', label: '本节点机构', tone: 'purple', description: 'F：表示流程的户和机构' },
+    {
+      key: 'N',
+      label: '本节点计算结果',
+      tone: 'cyan',
+      description: 'N：表示节点机构表达式计算的结果',
+    },
+  ];
+  const syntaxRows = [
+    { syntax: 'D(机构表达式)', description: '根据机构代码过滤' },
+    { syntax: 'DT("角色代码常量")', description: '根据机构类型过滤，可传多个常量' },
+    { syntax: 'RO("系统角色代码常量")', description: '根据用户角色过滤，可传多个常量' },
+  ];
+  const getToken = (item: { kind: string; code: string }) => {
+    if (item.kind === 'user') return `U('${item.code}')`;
+    if (item.kind === 'organization') return `D('${item.code}')`;
+    if (item.kind === 'role') return `RO('${item.code}')`;
+    return `GW('${item.code}')`;
+  };
+  const formulaExpressions = [
+    {
+      id: 'permission-expression-test-dw',
+      name: '\u6d4b\u8bd5DW',
+      expression: "DW('ctm')",
+      description: 'ctm',
+    },
+    {
+      id: 'permission-expression-parent-department',
+      name: '\u4e0a\u7ea7\u4e00\u822c\u90e8\u95e8',
+      expression: "D('D4BtpSxJ' -- 'A')",
+      description: '',
+    },
+    {
+      id: 'permission-expression-current-department',
+      name: '\u5f53\u524d\u90e8\u95e8',
+      expression: "D('D4BtpSxJ')",
+      description: '',
+    },
+    {
+      id: 'permission-expression-peer-review',
+      name: '\u540c\u884c\u8bc4\u5ba1',
+      expression: 'D(C-1+1)!D(C)',
+      description: '',
+    },
+  ];
+  const normalizeFormula = (value: any) => ({
+    id: value.id || 'permission-expression-created-' + Date.now().toString(36),
+    name: value.name,
+    expression: value.expression,
+    description: value.description ?? '',
+  });
+  return {
+    getFormulaDialogService: () => ({
+      listFormulas: () =>
+        Promise.resolve(formulaExpressions.map((expression) => ({ ...expression }))),
+      createFormula: (value: any) => Promise.resolve(normalizeFormula(value)),
+      updateFormula: (value: any) => Promise.resolve(normalizeFormula(value)),
+      deleteFormula: () => Promise.resolve(),
+    }),
+    FormulaDialog: ({ open, value, onCancel, onConfirm }: any) => {
+      const [draft, setDraft] = React.useState(
+        value ?? { id: '', name: '', expression: '', description: '' },
+      );
+      const [pickerKind, setPickerKind] = React.useState<keyof typeof references | null>(null);
+      const [selected, setSelected] = React.useState<any[]>([]);
+      const [preview, setPreview] = React.useState(false);
+      React.useEffect(() => {
+        if (open) {
+          setDraft(value ?? { id: '', name: '', expression: '', description: '' });
+          setPickerKind(null);
+          setSelected([]);
+          setPreview(false);
+        }
+      }, [open, value]);
+      if (!open) return null;
+      const append = (text: string) =>
+        setDraft((previous: any) => ({ ...previous, expression: `${previous.expression}${text}` }));
+      const confirmReference = (item: any) => {
+        append(getToken(item));
+        setSelected((previous) => [...previous.filter((next) => next.id !== item.id), item]);
+        setPickerKind(null);
+      };
+      return (
+        <>
+          <div className="dictionary-permission-expression-modal">
+            <h2>修改权限表达式</h2>
+            <label>
+              表达式名称
+              <input
+                value={draft.name}
+                onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+              />
+            </label>
+            <textarea
+              aria-label="规则表达式编辑器"
+              value={draft.expression}
+              onChange={(event) => setDraft({ ...draft, expression: event.target.value })}
+            />
+            <div>语法说明</div>
+            {syntaxRows.map((row) => (
+              <div key={row.syntax}>
+                {row.syntax}
+                {row.description}
+              </div>
+            ))}
+            <div>快速插入变量</div>
+            {quickVariables.map((variable) => (
+              <button
+                key={variable.key}
+                type="button"
+                title={`插入 ${variable.label}`}
+                onClick={() => append(variable.key)}
+              >
+                {variable.label}
+              </button>
+            ))}
+            <textarea
+              placeholder="请输入描述（选填）"
+              value={draft.description}
+              onChange={(event) => setDraft({ ...draft, description: event.target.value })}
+            />
+            <div>快速引用对象</div>
+            <button type="button" onClick={() => setPickerKind('user')}>
+              选择用户
+            </button>
+            <button type="button" onClick={() => setPickerKind('organization')}>
+              选择机构
+            </button>
+            <button type="button" onClick={() => setPickerKind('role')}>
+              选择角色
+            </button>
+            <button type="button" onClick={() => setPickerKind('job')}>
+              选择职务
+            </button>
+            {selected.length > 0 ? (
+              selected.map((item) => (
+                <span key={item.id}>
+                  {item.kind === 'user'
+                    ? '用户'
+                    : item.kind === 'organization'
+                      ? '机构'
+                      : item.kind === 'role'
+                        ? '角色'
+                        : '职务'}
+                  ：{item.name}
+                </span>
+              ))
+            ) : (
+              <small>暂无已选对象</small>
+            )}
+            <div>命中结果预览</div>
+            <button type="button" onClick={() => setPreview(true)}>
+              预览计算
+            </button>
+            {preview ? (
+              <div>
+                <span>UyMvOXn7</span>
+                <span>孟波波</span>
+                <span>角色：财务角色</span>
+              </div>
+            ) : null}
+            <button type="button" onClick={onCancel}>
+              取消
+            </button>
+            <button type="button" onClick={() => onConfirm(draft)}>
+              确定
+            </button>
+          </div>
+          {pickerKind ? (
+            <div className="dictionary-permission-picker-modal">
+              <h2>
+                {pickerKind === 'user'
+                  ? '选择用户'
+                  : pickerKind === 'organization'
+                    ? '选择机构'
+                    : pickerKind === 'role'
+                      ? '选择角色'
+                      : '选择职务'}
+              </h2>
+              {references[pickerKind].map((item) => (
+                <button key={item.id} type="button" onClick={() => confirmReference(item)}>
+                  {item.name}
+                </button>
+              ))}
+              <button type="button" onClick={() => setPickerKind(null)}>
+                确定并插入表达式
+              </button>
+            </div>
+          ) : null}
+        </>
+      );
+    },
   };
 });
 
@@ -238,10 +504,10 @@ function getValidationListCategoryTitles(): string[] {
 }
 
 function openExpressionDialog() {
-  fireEvent.click(screen.getAllByRole('button', { name: /编辑脚本/ }).at(-1) as HTMLElement);
+  fireEvent.click(screen.getAllByTitle('编辑脚本').at(-1) as HTMLElement);
 }
 
-function openPermissionExpressionDialog() {
+function openFormulaDialog() {
   fireEvent.click(screen.getAllByRole('button', { name: /编辑表达式/ }).at(-1) as HTMLElement);
 }
 
@@ -468,8 +734,9 @@ describe('ValidationRulesView', () => {
 });
 
 describe('PermissionExpressionsView', () => {
-  it('renders the split expression list and default detail', () => {
+  it('renders the split expression list and default detail', async () => {
     render(<PermissionExpressionsView />);
+    await within(screen.getByTestId('permission-expression-table')).findByText('\u6d4b\u8bd5DW');
 
     expect(screen.getByTestId('permission-expressions')).toBeTruthy();
     expect(screen.getByPlaceholderText('请输入表达式名称')).toBeTruthy();
@@ -482,8 +749,9 @@ describe('PermissionExpressionsView', () => {
     expect(screen.getByText('ctm')).toBeTruthy();
   });
 
-  it('filters permission expressions by name, then resets', () => {
+  it('filters permission expressions by name, then resets', async () => {
     render(<PermissionExpressionsView />);
+    await within(screen.getByTestId('permission-expression-table')).findByText('\u6d4b\u8bd5DW');
 
     fireEvent.change(screen.getByPlaceholderText('请输入表达式名称'), {
       target: { value: '当前' },
@@ -498,14 +766,15 @@ describe('PermissionExpressionsView', () => {
     expect(within(expressionTable).getByText('测试DW')).toBeTruthy();
   });
 
-  it('adds a permission expression from the right detail panel', () => {
+  it('adds a permission expression from the right detail panel', async () => {
     render(<PermissionExpressionsView />);
+    await within(screen.getByTestId('permission-expression-table')).findByText('\u6d4b\u8bd5DW');
 
     fireEvent.click(screen.getByTitle('新增权限表达式'));
     fireEvent.change(screen.getByDisplayValue('新建权限表达式'), {
       target: { value: '自定义权限' },
     });
-    openPermissionExpressionDialog();
+    openFormulaDialog();
     fireEvent.change(screen.getByLabelText('规则表达式编辑器'), {
       target: { value: "D('CUSTOM')" },
     });
@@ -516,17 +785,18 @@ describe('PermissionExpressionsView', () => {
     fireEvent.click(screen.getByTitle('保存权限表达式'));
 
     const expressionTable = screen.getByTestId('permission-expression-table');
-    expect(within(expressionTable).getByText('自定义权限')).toBeTruthy();
+    expect(await within(expressionTable).findByText('\u81ea\u5b9a\u4e49\u6743\u9650')).toBeTruthy();
     expect(within(expressionTable).getByText("D('CUSTOM')")).toBeTruthy();
     expect(screen.getByText('新增权限描述')).toBeTruthy();
   });
 
-  it('edits a permission expression through the expression dialog', () => {
+  it('edits a permission expression through the expression dialog', async () => {
     render(<PermissionExpressionsView />);
+    await within(screen.getByTestId('permission-expression-table')).findByText('\u6d4b\u8bd5DW');
 
     fireEvent.click(screen.getByText('当前部门').closest('[role="button"]') as HTMLElement);
     fireEvent.click(screen.getByTitle('编辑权限表达式信息'));
-    openPermissionExpressionDialog();
+    openFormulaDialog();
     expect(screen.getByText('修改权限表达式')).toBeTruthy();
     expect(screen.getByText('语法说明')).toBeTruthy();
     expect(screen.getByText('快速插入变量')).toBeTruthy();
@@ -539,7 +809,7 @@ describe('PermissionExpressionsView', () => {
 
     expect(screen.getAllByText("D('D4BtpSxJ')").length).toBeGreaterThan(0);
 
-    openPermissionExpressionDialog();
+    openFormulaDialog();
     fireEvent.change(screen.getByLabelText('规则表达式编辑器'), {
       target: { value: "D('UPDATED')" },
     });
@@ -553,16 +823,17 @@ describe('PermissionExpressionsView', () => {
     fireEvent.click(screen.getByTitle('保存权限表达式'));
 
     const expressionTable = screen.getByTestId('permission-expression-table');
-    expect(within(expressionTable).getByText('当前组织')).toBeTruthy();
+    expect(await within(expressionTable).findByText('\u5f53\u524d\u7ec4\u7ec7')).toBeTruthy();
     expect(within(expressionTable).getByText("D('UPDATED')")).toBeTruthy();
   });
 
-  it('edits permission name, expression, and description inside the dedicated dialog', () => {
+  it('edits permission name, expression, and description inside the dedicated dialog', async () => {
     render(<PermissionExpressionsView />);
+    await within(screen.getByTestId('permission-expression-table')).findByText('\u6d4b\u8bd5DW');
 
     fireEvent.click(screen.getByText('上级一般部门').closest('[role="button"]') as HTMLElement);
     fireEvent.click(screen.getByTitle('编辑权限表达式信息'));
-    openPermissionExpressionDialog();
+    openFormulaDialog();
 
     const modal = getPermissionExpressionModal();
     fireEvent.change(within(modal).getByDisplayValue('上级一般部门'), {
@@ -578,13 +849,16 @@ describe('PermissionExpressionsView', () => {
     fireEvent.click(screen.getByTitle('保存权限表达式'));
 
     const expressionTable = screen.getByTestId('permission-expression-table');
-    expect(within(expressionTable).getByText('上级财务部门')).toBeTruthy();
+    expect(
+      await within(expressionTable).findByText('\u4e0a\u7ea7\u8d22\u52a1\u90e8\u95e8'),
+    ).toBeTruthy();
     expect(within(expressionTable).getByText("D('FINANCE')")).toBeTruthy();
     expect(screen.getAllByText('限制在财务部门').length).toBeGreaterThan(0);
   });
 
-  it('opens and saves the dedicated dialog from the readonly expression area', () => {
+  it('opens and saves the dedicated dialog from the readonly expression area', async () => {
     render(<PermissionExpressionsView />);
+    await within(screen.getByTestId('permission-expression-table')).findByText('\u6d4b\u8bd5DW');
 
     fireEvent.click(screen.getAllByRole('button', { name: /编辑表达式/ }).at(-1) as HTMLElement);
     expect(screen.getByText('修改权限表达式')).toBeTruthy();
@@ -596,15 +870,18 @@ describe('PermissionExpressionsView', () => {
     );
 
     const expressionTable = screen.getByTestId('permission-expression-table');
-    expect(within(expressionTable).getByText("DW('ctm') and RO('财务角色')")).toBeTruthy();
+    expect(
+      await within(expressionTable).findByText("DW('ctm') and RO('\u8d22\u52a1\u89d2\u8272')"),
+    ).toBeTruthy();
     expect(screen.getAllByText("DW('ctm') and RO('财务角色')").length).toBeGreaterThan(0);
   });
 
-  it('inserts quick variables and permission references in the dedicated dialog', () => {
+  it('inserts quick variables and permission references in the dedicated dialog', async () => {
     render(<PermissionExpressionsView />);
+    await within(screen.getByTestId('permission-expression-table')).findByText('\u6d4b\u8bd5DW');
 
     fireEvent.click(screen.getByTitle('新增权限表达式'));
-    openPermissionExpressionDialog();
+    openFormulaDialog();
 
     const expressionEditor = screen.getByLabelText('规则表达式编辑器');
     fireEvent.change(expressionEditor, { target: { value: '' } });
@@ -648,11 +925,12 @@ describe('PermissionExpressionsView', () => {
     expect(screen.getByText('职务：部门经理')).toBeTruthy();
   });
 
-  it('renders mock preview results in the dedicated permission dialog', () => {
+  it('renders mock preview results in the dedicated permission dialog', async () => {
     render(<PermissionExpressionsView />);
+    await within(screen.getByTestId('permission-expression-table')).findByText('\u6d4b\u8bd5DW');
 
     fireEvent.click(screen.getByTitle('编辑权限表达式信息'));
-    openPermissionExpressionDialog();
+    openFormulaDialog();
 
     const modal = getPermissionExpressionModal();
     fireEvent.click(within(modal).getByRole('button', { name: /预览计算/ }));
@@ -661,20 +939,22 @@ describe('PermissionExpressionsView', () => {
     expect(within(modal).getByText('角色：财务角色')).toBeTruthy();
   });
 
-  it('deletes the selected permission expression', () => {
+  it('deletes the selected permission expression', async () => {
     render(<PermissionExpressionsView />);
+    await within(screen.getByTestId('permission-expression-table')).findByText('\u6d4b\u8bd5DW');
 
     fireEvent.click(screen.getByText('同行评审').closest('[role="button"]') as HTMLElement);
     fireEvent.click(screen.getByTitle('删除权限表达式'));
 
-    expect(screen.queryByText('同行评审')).toBeNull();
+    await waitFor(() => expect(screen.queryByText('\u540c\u884c\u8bc4\u5ba1')).toBeNull());
     expect(
       within(screen.getByTestId('permission-expression-table')).getByText('测试DW'),
     ).toBeTruthy();
   });
 
-  it('blocks saving a permission expression when required fields are missing', () => {
+  it('blocks saving a permission expression when required fields are missing', async () => {
     render(<PermissionExpressionsView />);
+    await within(screen.getByTestId('permission-expression-table')).findByText('\u6d4b\u8bd5DW');
 
     fireEvent.click(screen.getByTitle('新增权限表达式'));
     fireEvent.change(screen.getByDisplayValue('新建权限表达式'), {

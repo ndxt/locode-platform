@@ -3,14 +3,8 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const monacoEditorMockId = path.resolve(
-  __dirname,
-  '../preview/src/test/monaco-editor.mock.ts',
-);
-const monacoWorkerMockId = path.resolve(
-  __dirname,
-  '../preview/src/test/monaco-worker.mock.ts',
-);
+const monacoEditorMockId = path.resolve(__dirname, '../preview/src/test/monaco-editor.mock.ts');
+const monacoWorkerMockId = path.resolve(__dirname, '../preview/src/test/monaco-worker.mock.ts');
 
 export default defineConfig({
   plugins: [
@@ -58,6 +52,10 @@ export default defineConfig({
       '@shenbi/expression-dialog': path.resolve(
         __dirname,
         '../../packages/expression-dialog/src/index.ts',
+      ),
+      '@shenbi/formula-dialog': path.resolve(
+        __dirname,
+        '../../packages/formula-dialog/src/index.ts',
       ),
       '@shenbi/editor-plugin-database-er': path.resolve(
         __dirname,

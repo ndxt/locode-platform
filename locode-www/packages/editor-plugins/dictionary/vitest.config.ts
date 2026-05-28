@@ -8,6 +8,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@shenbi/editor-plugin-api': path.resolve(__dirname, '../api/src/index.ts'),
+      '@shenbi/formula-dialog': path.resolve(__dirname, '../../formula-dialog/src/index.ts'),
     },
   },
   test: {
