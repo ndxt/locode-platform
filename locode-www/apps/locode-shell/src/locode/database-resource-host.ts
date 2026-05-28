@@ -2104,7 +2104,7 @@ export async function readCachedLocodeDatabaseSchemaBundle(
 export async function persistLocodeDatabaseResourceTableDesign(
   context: LocodeDatabaseCommandContext,
   api: LocodeDatabaseResourceApi,
-  input: DatabaseSchemaBundleReadInput,
+  input: DatabaseSchemaBundleReadInput & { document?: DatabaseERDocument },
 ): Promise<void> {
   const resource = await resolveResourceForDraft(context, api, input);
   if (!resource?.serviceId || !api.writeResourceTableDesign) {
@@ -2112,14 +2112,19 @@ export async function persistLocodeDatabaseResourceTableDesign(
   }
 
   const applicationId = requireApplicationId(context);
+  const currentDocument = input.document;
   const cachedSchemaBundle = readCachedSchemaBundle(resource);
-  const moduleResult = await readSchemaBundleFromModuleTableDesign(context, api, resource);
+  const moduleResult =
+    cachedSchemaBundle && currentDocument
+      ? undefined
+      : await readSchemaBundleFromModuleTableDesign(context, api, resource);
   const schemaBundle = moduleResult?.schemaBundle ?? cachedSchemaBundle;
   if (!schemaBundle) {
     return;
   }
 
   const document =
+    currentDocument ??
     moduleResult?.document ??
     buildResourceDocumentFromSchemaBundle(applicationId, resource, schemaBundle);
   const nextSchemaBundle = applyDocumentLayoutToSchemaBundle(schemaBundle, document);

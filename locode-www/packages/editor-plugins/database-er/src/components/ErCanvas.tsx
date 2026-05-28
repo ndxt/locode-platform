@@ -472,6 +472,11 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   }, [commandAccess]);
 
   const document = currentDocument ?? normalizeDatabaseDocument(context.content, fallbackName);
+  const latestDocumentRef = useRef(document);
+  useEffect(() => {
+    latestDocumentRef.current = document;
+  }, [document]);
+
   const shouldDeferDisplayCompare = shouldDeferInitialCompareDisplay({
     hasFileId,
     document,
@@ -567,6 +572,9 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       }
       setDocument(fileId, nextDocument);
       if (isLocodeResourceFile) {
+        if (options?.markDirty ?? true) {
+          context.document?.markDirty(true);
+        }
         return;
       }
       context.document?.replaceDocument?.(nextDocument as unknown as Record<string, unknown>);
@@ -576,6 +584,20 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     },
     [context.document, fileId, hasFileId, isLocodeResourceFile, setDocument],
   );
+
+  useEffect(() => {
+    if (!hasFileId || !isLocodeResourceFile || !commandAccess || !context.document?.onSaveRequest) {
+      return undefined;
+    }
+    return context.document.onSaveRequest(() => {
+      void Promise.resolve(
+        commandAccess.execute('locode.database.persistTableDesign', {
+          fileId,
+          document: latestDocumentRef.current,
+        }),
+      ).catch(() => undefined);
+    });
+  }, [commandAccess, context.document, fileId, hasFileId, isLocodeResourceFile]);
 
   const hydrateResourceDraft = useCallback(async (): Promise<ResourceHydrationResult> => {
     if (!hasFileId || !commandAccess) {
@@ -1322,11 +1344,14 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       const nextDocument = applyCanvasNodePositionsToDocument(document, nextCanvasNodes);
       if (nextDocument !== document) {
         setDocument(fileId, nextDocument);
-        if (!isLocodeResourceFile && (options?.markDirty ?? true)) {
-          context.document?.replaceDocument?.(nextDocument as unknown as Record<string, unknown>);
+        if (options?.markDirty ?? true) {
+          if (!isLocodeResourceFile) {
+            context.document?.replaceDocument?.(nextDocument as unknown as Record<string, unknown>);
+          }
           context.document?.markDirty(true);
         }
       }
+      let hasPersistablePositionChange = nextDocument !== document;
       if (compareResult) {
         const nextCompareResult = syncCompareResultProjectionPositions(
           compareResult,
@@ -1334,17 +1359,18 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         );
         if (nextCompareResult !== compareResult) {
           setCompareResult(fileId, nextCompareResult);
-          if (isLocodeResourceFile && commandAccess) {
-            const positions = collectProjectionPositionPersistItems(nextCanvasNodes);
-            if (positions.length > 0) {
-              void Promise.resolve(
-                commandAccess.execute('locode.database.persistProjectionPositions', {
-                  fileId,
-                  positions,
-                }),
-              ).catch(() => undefined);
-            }
-          }
+          hasPersistablePositionChange = true;
+        }
+      }
+      if (isLocodeResourceFile && commandAccess && hasPersistablePositionChange) {
+        const positions = collectProjectionPositionPersistItems(nextCanvasNodes);
+        if (positions.length > 0) {
+          void Promise.resolve(
+            commandAccess.execute('locode.database.persistProjectionPositions', {
+              fileId,
+              positions,
+            }),
+          ).catch(() => undefined);
         }
       }
     },

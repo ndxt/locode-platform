@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DatabaseCompareResult, DatabaseERDocument, InteractiveTableNode } from '../types';
 import {
   applyCanvasNodePositionsToDocument,
+  collectProjectionPositionPersistItems,
   hasPersistentCanvasNodeChanges,
   syncCompareResultProjectionPositions,
 } from './er-canvas-position';
@@ -172,5 +173,42 @@ describe('er-canvas-position', () => {
         } as InteractiveTableNode,
       ]),
     ).toBe(compareResult);
+  });
+
+  it('collects persist positions for regular and projection nodes', () => {
+    expect(
+      collectProjectionPositionPersistItems([
+        {
+          id: 'table-users',
+          position: { x: 10, y: 20 },
+          data: {
+            tableName: 'USERS',
+            statusOrigin: 'both',
+          },
+        } as InteractiveTableNode,
+        {
+          id: 'table-log',
+          position: { x: 30, y: 40 },
+          data: {
+            tableName: 'AI_LOG',
+            statusOrigin: 'physical',
+          },
+        } as InteractiveTableNode,
+        {
+          id: '__remote_projection__ORDERS',
+          position: { x: 50, y: 60 },
+          data: {
+            tableName: 'ORDERS',
+            isRemoteProjection: true,
+            projectionSource: 'physical',
+            statusOrigin: 'physical',
+          },
+        } as InteractiveTableNode,
+      ]),
+    ).toEqual([
+      { tableName: 'USERS', source: 'metadata', position: { x: 10, y: 20 } },
+      { tableName: 'AI_LOG', source: 'physical', position: { x: 30, y: 40 } },
+      { tableName: 'ORDERS', source: 'physical', position: { x: 50, y: 60 } },
+    ]);
   });
 });

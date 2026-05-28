@@ -1461,13 +1461,27 @@ describe('database resource host helpers', () => {
       openTab: false,
     });
     vi.mocked(api.scanSchemaBundle!).mockClear();
+    vi.mocked(api.readResourceTableDesign!).mockClear();
     vi.mocked(api.writeResourceTableDesign!).mockClear();
+    const movedDocument = {
+      ...opened!.document,
+      nodes: opened!.document.nodes.map((node) =>
+        node.data.tableName === 'USERS'
+          ? {
+              ...node,
+              position: { x: 360, y: 480 },
+            }
+          : node,
+      ),
+    };
 
     await persistLocodeDatabaseResourceTableDesign(context, api, {
       fileId: opened!.fileId,
+      document: movedDocument,
     });
 
     expect(api.scanSchemaBundle).not.toHaveBeenCalled();
+    expect(api.readResourceTableDesign).not.toHaveBeenCalled();
     expect(api.ensureResourceModule).toHaveBeenCalledWith({
       applicationId: 'app-save-position-1',
       topUnit: 'unit-1',
@@ -1481,14 +1495,14 @@ describe('database resource host helpers', () => {
           tables: [],
         }),
         metadata: expect.objectContaining({
-          tables: [expect.objectContaining({ position: { x: 80, y: 120 } })],
+          tables: [expect.objectContaining({ position: { x: 360, y: 480 } })],
         }),
         physical: expect.objectContaining({
           tables: [expect.objectContaining({ position: { x: 160, y: 240 } })],
         }),
       }),
       document: expect.objectContaining({
-        nodes: [expect.objectContaining({ position: { x: 80, y: 120 } })],
+        nodes: [expect.objectContaining({ position: { x: 360, y: 480 } })],
       }),
     });
     expect(filesystem.files.get(opened!.fileId)?.content.type).toBe('database-er-ai-context');
