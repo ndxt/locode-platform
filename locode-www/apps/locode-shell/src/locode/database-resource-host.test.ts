@@ -41,6 +41,11 @@ type AiContextContentForTest = Record<string, unknown> & {
   type?: unknown;
   tables: AiContextTableForTest[];
 };
+type AiTableContextContentForTest = Record<string, unknown> & {
+  type?: unknown;
+  tableName?: string;
+  columns?: Array<Record<string, unknown>>;
+};
 
 function createMemoryPersistence(): PluginPersistenceService {
   const storage = new Map<string, unknown>();
@@ -97,6 +102,19 @@ function createMemoryFilesystem(): PluginFileSystemService & {
       })),
     ),
   };
+}
+
+function getAiTableContext(
+  filesystem: ReturnType<typeof createMemoryFilesystem>,
+  aiContext: AiContextContentForTest,
+  tableName: string,
+): AiTableContextContentForTest | undefined {
+  const table = aiContext.tables.find((item) => item.tableName === tableName);
+  const tableContextFileId =
+    typeof table?.tableContextFileId === 'string' ? table.tableContextFileId : undefined;
+  return tableContextFileId
+    ? (filesystem.files.get(tableContextFileId)?.content as AiTableContextContentForTest)
+    : undefined;
 }
 
 function createPhysicalSnapshot(
@@ -657,7 +675,8 @@ describe('database resource host helpers', () => {
     expect(filesystem.files.get(opened!.fileId)?.name).toBe(
       getLocodeDatabaseAiContextFileName(resource.serviceId),
     );
-    expect(filesystem.files.get(opened!.fileId)?.content).toEqual(
+    const aiContext = filesystem.files.get(opened!.fileId)?.content as AiContextContentForTest;
+    expect(aiContext).toEqual(
       expect.objectContaining({
         type: 'database-er-ai-context',
         resourceId: resource.serviceId,
@@ -666,13 +685,24 @@ describe('database resource host helpers', () => {
             tableName: 'USERS',
             classification: 'metadata_backed',
             metadataTableId: 'metadata-users',
-            physicalTableId: 'physical-users',
-            columnsSource: 'metadata',
+            tableContextFileId: expect.any(String),
+            tableContextFileName: expect.stringContaining('__table__'),
           }),
         ],
       }),
     );
-    expect(filesystem.files.size).toBe(1);
+    expect(aiContext.tables[0]).not.toHaveProperty('physicalTableId');
+    expect(aiContext.tables[0]).not.toHaveProperty('columnsSource');
+    expect(getAiTableContext(filesystem, aiContext, 'USERS')).toEqual(
+      expect.objectContaining({
+        type: 'database-er-ai-table-context',
+        tableName: 'USERS',
+        metadataTableId: 'metadata-users',
+        physicalTableId: 'physical-users',
+        columnsSource: 'metadata',
+      }),
+    );
+    expect(filesystem.files.size).toBe(2);
   });
 
   it('opens unified module tableDesign with remote draft source and table keys', async () => {
@@ -742,7 +772,8 @@ describe('database resource host helpers', () => {
         position: { x: 80, y: 120 },
       }),
     );
-    expect(filesystem.files.get(opened!.fileId)?.content).toEqual(
+    const aiContext = filesystem.files.get(opened!.fileId)?.content as AiContextContentForTest;
+    expect(aiContext).toEqual(
       expect.objectContaining({
         type: 'database-er-ai-context',
         tables: [
@@ -750,13 +781,21 @@ describe('database resource host helpers', () => {
             tableName: 'USERS',
             classification: 'metadata_backed',
             metadataTableId: 'metadata-users',
-            physicalTableId: 'physical-users',
-            draftTableId: 'draft-users',
+            tableContextFileId: expect.any(String),
           }),
         ],
       }),
     );
     expect(filesystem.files.get(opened!.fileId)?.content).not.toHaveProperty('nodes');
+    expect(getAiTableContext(filesystem, aiContext, 'USERS')).toEqual(
+      expect.objectContaining({
+        type: 'database-er-ai-table-context',
+        tableName: 'USERS',
+        metadataTableId: 'metadata-users',
+        physicalTableId: 'physical-users',
+        draftTableId: 'draft-users',
+      }),
+    );
     expect(api.scanSchemaBundle).not.toHaveBeenCalled();
     expect(api.writeResourceTableDesign).not.toHaveBeenCalled();
 
@@ -860,8 +899,28 @@ describe('database resource host helpers', () => {
     expect(aiContext).not.toHaveProperty('raw');
     expect(aiContext).not.toHaveProperty('sources');
     const aiContextTables = (aiContext as AiContextContentForTest).tables;
+    expect(aiContextTables[0]).not.toHaveProperty('columns');
     expect(aiContextTables[0]).not.toHaveProperty('position');
     expect(aiContextTables[0]).not.toHaveProperty('sources');
+    const tableContext = getAiTableContext(
+      filesystem,
+      aiContext as AiContextContentForTest,
+      'USERS',
+    );
+    expect(tableContext).toEqual(
+      expect.objectContaining({
+        type: 'database-er-ai-table-context',
+        tableName: 'USERS',
+        columns: [expect.objectContaining({ name: 'ID', type: 'BIGINT' })],
+      }),
+    );
+    expect(tableContext).not.toHaveProperty('nodes');
+    expect(tableContext).not.toHaveProperty('edges');
+    expect(tableContext).not.toHaveProperty('graph');
+    expect(tableContext).not.toHaveProperty('raw');
+    expect(tableContext).not.toHaveProperty('sources');
+    expect(tableContext).not.toHaveProperty('position');
+    expect(tableContext).not.toHaveProperty('groupId');
   });
 
   it('runs a full scan and writes module tableDesign when the module has no value', async () => {
@@ -908,7 +967,7 @@ describe('database resource host helpers', () => {
       document: expect.any(Object),
     });
     expect(filesystem.files.get(opened!.fileId)?.content.type).toBe('database-er-ai-context');
-    expect(filesystem.files.size).toBe(1);
+    expect(filesystem.files.size).toBe(2);
   });
 
   it('does not silently fall back to stale local files when module tableDesign fails', async () => {
@@ -1060,7 +1119,7 @@ describe('database resource host helpers', () => {
       getLocodeDatabaseAiContextFileName('svc-cache-scan-1'),
     );
     expect(filesystem.files.get(opened!.fileId)?.content.type).toBe('database-er-ai-context');
-    expect(filesystem.files.size).toBe(1);
+    expect(filesystem.files.size).toBe(2);
   });
 
   it('writes module tableDesign after a successful diff scan', async () => {
@@ -1098,6 +1157,63 @@ describe('database resource host helpers', () => {
       schemaBundle,
       document: expect.any(Object),
     });
+  });
+
+  it('cleans stale single-table AI context files after table removal', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-table-cleanup-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'svc-table-cleanup-1',
+      serviceName: '单表清理库',
+      dbtype: 'postgresql' as const,
+    };
+    const firstBundle = createSchemaBundle(resource, {
+      physicalTables: [
+        { id: 'physical-users', tableName: 'USERS', position: { x: 10, y: 10 }, columns: [] },
+        { id: 'physical-logs', tableName: 'AI_LOGS', position: { x: 20, y: 20 }, columns: [] },
+      ],
+    });
+    const secondBundle = createSchemaBundle(resource, {
+      physicalTables: [
+        { id: 'physical-users', tableName: 'USERS', position: { x: 10, y: 10 }, columns: [] },
+      ],
+    });
+    const api = createApi({
+      scanSchemaBundle: vi.fn(async () => firstBundle),
+    });
+
+    const opened = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+    await enqueueLocodeDatabaseDiffScan(context, api, {
+      fileId: opened!.fileId,
+      force: true,
+    });
+
+    const firstAiContext = filesystem.files.get(opened!.fileId)?.content as AiContextContentForTest;
+    const staleFileId = firstAiContext.tables.find((table) => table.tableName === 'AI_LOGS')
+      ?.tableContextFileId as string;
+    expect(staleFileId).toBeTruthy();
+    expect(filesystem.files.has(staleFileId)).toBe(true);
+    expect(filesystem.files.size).toBe(3);
+
+    vi.mocked(api.scanSchemaBundle).mockResolvedValueOnce(secondBundle);
+    await enqueueLocodeDatabaseDiffScan(context, api, {
+      fileId: opened!.fileId,
+      force: true,
+    });
+
+    const nextAiContext = filesystem.files.get(opened!.fileId)?.content as AiContextContentForTest;
+    expect(nextAiContext.tables.map((table) => table.tableName)).toEqual(['USERS']);
+    expect(filesystem.files.has(staleFileId)).toBe(false);
+    expect(filesystem.files.size).toBe(2);
   });
 
   it('does not hydrate schema bundle from local AI context alone', async () => {
@@ -1211,6 +1327,14 @@ describe('database resource host helpers', () => {
       expect.objectContaining({
         tableName: 'USERS',
         classification: 'metadata_backed',
+        metadataTableId: 'metadata-users',
+        tableContextFileId: expect.any(String),
+      }),
+    );
+    expect(getAiTableContext(filesystem, aiContext, 'USERS')).toEqual(
+      expect.objectContaining({
+        type: 'database-er-ai-table-context',
+        tableName: 'USERS',
         metadataTableId: 'metadata-users',
         physicalTableId: 'physical-users',
       }),
@@ -1494,6 +1618,13 @@ describe('database resource host helpers', () => {
     expect(aiContext.tables.find((table) => table.tableName === 'users')).toEqual(
       expect.objectContaining({
         classification: 'metadata_backed',
+        metadataTableId: 'metadata-users-new',
+        tableContextFileId: expect.any(String),
+      }),
+    );
+    expect(getAiTableContext(filesystem, aiContext, 'users')).toEqual(
+      expect.objectContaining({
+        type: 'database-er-ai-table-context',
         metadataTableId: 'metadata-users-new',
         physicalTableId: 'physical-users-new',
         columns: [expect.objectContaining({ type: 'BIGINT' })],

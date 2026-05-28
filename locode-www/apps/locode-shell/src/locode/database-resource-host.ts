@@ -49,9 +49,11 @@ import {
 import {
   bindExistingLocodeDatabaseResourceWorkflow,
   createLocodeDatabaseAiContextContent,
+  createLocodeDatabaseAiTableContextContents,
   createAndBindLocodeDatabaseResourceWorkflow,
   getLocodeDatabaseResourceModuleId,
   type LocodeDatabaseAiContextContent,
+  type LocodeDatabaseAiTableContextContent,
   type LocodeDatabaseModuleTableDesignGraph,
   type LocodeDatabaseModuleTableDesignSnapshot,
   type LocodeDatabaseMetadataTableSchemaInput,
@@ -64,6 +66,7 @@ import {
   findLocodeDatabaseDraftBindingByFileId,
   findLocodeDatabaseDraftBindingByServiceId,
   getLocodeDatabaseAiContextFileName,
+  getLocodeDatabaseAiTableContextFileName,
   isLocodeDatabaseSnapshotFileName,
   listLocodeDatabaseDraftBindings,
   removeLocodeDatabaseDraftBindingByServiceId,
@@ -343,6 +346,7 @@ function buildDraftBinding(
   resource: DatabaseResourceSummary,
   options?: {
     contextSnapshotFileId?: string;
+    tableContextFileIds?: Record<string, string>;
   },
 ): LocodeDatabaseDraftBinding {
   return {
@@ -351,6 +355,7 @@ function buildDraftBinding(
     ...(options?.contextSnapshotFileId
       ? { contextSnapshotFileId: options.contextSnapshotFileId }
       : {}),
+    ...(options?.tableContextFileIds ? { tableContextFileIds: options.tableContextFileIds } : {}),
     serviceId: resource.serviceId,
     serviceName: resource.serviceName,
     ...(resource.dbtype ? { dbtype: resource.dbtype } : {}),
@@ -395,11 +400,36 @@ function isDatabaseAiContextFileOption(option: FileOptionLike): boolean {
     );
 }
 
+function isDatabaseAiTableContextFileOption(option: FileOptionLike, serviceId?: string): boolean {
+  const prefix = serviceId ? getLocodeDatabaseAiTableContextFileName(serviceId, '') : undefined;
+  return getFileOptionNameCandidates(option)
+    .map((candidate) => getFileOptionBaseName(candidate))
+    .some(
+      (candidate) =>
+        isLocodeDatabaseSnapshotFileName(candidate) &&
+        candidate.includes('__table__') &&
+        (!prefix || candidate.startsWith(prefix)),
+    );
+}
+
 function findAiContextFileId(
   fileOptions: readonly FileOptionLike[],
   serviceId: string,
 ): string | undefined {
   const expectedName = getLocodeDatabaseAiContextFileName(serviceId);
+  return fileOptions.find((option) =>
+    getFileOptionNameCandidates(option)
+      .map((candidate) => getFileOptionBaseName(candidate))
+      .some((candidate) => candidate === expectedName),
+  )?.rawValue;
+}
+
+function findAiTableContextFileId(
+  fileOptions: readonly FileOptionLike[],
+  serviceId: string,
+  tableKey: string,
+): string | undefined {
+  const expectedName = getLocodeDatabaseAiTableContextFileName(serviceId, tableKey);
   return fileOptions.find((option) =>
     getFileOptionNameCandidates(option)
       .map((candidate) => getFileOptionBaseName(candidate))
@@ -423,8 +453,30 @@ function parseAiContextContent(content: unknown): LocodeDatabaseAiContextContent
   return content as unknown as LocodeDatabaseAiContextContent;
 }
 
+function parseAiTableContextContent(
+  content: unknown,
+): LocodeDatabaseAiTableContextContent | undefined {
+  if (
+    !isRecord(content) ||
+    content.type !== 'database-er-ai-table-context' ||
+    content.version !== 1 ||
+    typeof content.resourceId !== 'string' ||
+    !content.resourceId.trim() ||
+    typeof content.resourceName !== 'string' ||
+    !content.resourceName.trim() ||
+    typeof content.tableKey !== 'string' ||
+    !content.tableKey.trim() ||
+    typeof content.tableName !== 'string' ||
+    !content.tableName.trim() ||
+    !Array.isArray(content.columns)
+  ) {
+    return undefined;
+  }
+  return content as unknown as LocodeDatabaseAiTableContextContent;
+}
+
 function buildResourceSummaryFromAiContext(
-  content: LocodeDatabaseAiContextContent,
+  content: LocodeDatabaseAiContextContent | LocodeDatabaseAiTableContextContent,
 ): DatabaseResourceSummary {
   const dbtype = content.databaseType
     ? mapDocumentDatabaseTypeToBackendDatabaseType(content.databaseType)
@@ -676,7 +728,7 @@ async function writeOrCreateSnapshotFile(
   filesystem: PluginFileSystemService,
   fileId: string | undefined,
   fileName: string,
-  content: LocodeDatabaseAiContextContent,
+  content: LocodeDatabaseAiContextContent | LocodeDatabaseAiTableContextContent,
 ): Promise<string> {
   if (fileId) {
     try {
@@ -739,17 +791,65 @@ async function writeSchemaBundleContext(
       ? binding.contextSnapshotFileId
       : undefined) ?? findAiContextFileId(fileOptions, resource.serviceId);
   const persistedBundle = cloneDatabaseSchemaBundle(schemaBundle);
+  const tableContexts = createLocodeDatabaseAiTableContextContents(resource, persistedBundle);
+  const existingFileIds = new Set(fileOptions.map((option) => option.rawValue));
+  const staleTableFileIds = new Set<string>();
+  Object.values(binding?.tableContextFileIds ?? {}).forEach((fileId) => {
+    if (existingFileIds.has(fileId)) {
+      staleTableFileIds.add(fileId);
+    }
+  });
+  fileOptions
+    .filter((option) => isDatabaseAiTableContextFileOption(option, resource.serviceId))
+    .forEach((option) => staleTableFileIds.add(option.rawValue));
+
+  const tableContextFileIds: Record<string, string> = {};
+  const tableContextReferences: Record<string, { fileId: string; fileName: string }> = {};
+  for (const tableContext of tableContexts) {
+    const boundTableContextFileId = binding?.tableContextFileIds?.[tableContext.tableKey];
+    const tableContextFileName = getLocodeDatabaseAiTableContextFileName(
+      resource.serviceId,
+      tableContext.tableKey,
+    );
+    const existingTableFileId =
+      (boundTableContextFileId && existingFileIds.has(boundTableContextFileId)
+        ? boundTableContextFileId
+        : undefined) ??
+      findAiTableContextFileId(fileOptions, resource.serviceId, tableContext.tableKey);
+    const tableContextFileId = await writeOrCreateSnapshotFile(
+      filesystem,
+      existingTableFileId,
+      tableContextFileName,
+      tableContext,
+    );
+    tableContextFileIds[tableContext.tableKey] = tableContextFileId;
+    tableContextReferences[tableContext.tableKey] = {
+      fileId: tableContextFileId,
+      fileName: tableContextFileName,
+    };
+    staleTableFileIds.delete(tableContextFileId);
+  }
+
+  if (filesystem.deleteFile) {
+    await Promise.all(
+      Array.from(staleTableFileIds).map((fileId) =>
+        filesystem.deleteFile!(fileId).catch(() => undefined),
+      ),
+    );
+  }
+
   const contextSnapshotFileId = await writeOrCreateSnapshotFile(
     filesystem,
     existingContextFileId,
     getLocodeDatabaseAiContextFileName(resource.serviceId),
-    createLocodeDatabaseAiContextContent(resource, persistedBundle),
+    createLocodeDatabaseAiContextContent(resource, persistedBundle, tableContextReferences),
   );
 
   await upsertLocodeDatabaseDraftBinding(
     persistence,
     buildDraftBinding(applicationId, contextSnapshotFileId, resource, {
       contextSnapshotFileId,
+      tableContextFileIds,
     }),
   );
 
@@ -1194,17 +1294,34 @@ async function resolveResourceForDraft(
 
   const filesystem = context.filesystem;
   if (!filesystem) {
-    return binding?.contextSnapshotFileId === input.fileId
+    return binding &&
+      (binding.contextSnapshotFileId === input.fileId ||
+        Object.values(binding.tableContextFileIds ?? {}).includes(input.fileId))
       ? buildStoredResourceSummary(binding)
       : undefined;
   }
 
   const fileOptions = getAvailableDatabaseFileOptions(filesystem);
   const matchedOption = fileOptions.find((option) => option.rawValue === input.fileId);
-  if (binding && matchedOption && isDatabaseAiContextFileOption(matchedOption)) {
+  if (
+    binding &&
+    matchedOption &&
+    (isDatabaseAiContextFileOption(matchedOption) ||
+      isDatabaseAiTableContextFileOption(matchedOption, binding.serviceId))
+  ) {
     return buildStoredResourceSummary(binding);
   }
-  if (!matchedOption || !isDatabaseAiContextFileOption(matchedOption)) {
+  if (!matchedOption) {
+    return undefined;
+  }
+  if (isDatabaseAiTableContextFileOption(matchedOption)) {
+    const tableContext = await filesystem
+      .readFile(input.fileId)
+      .then(parseAiTableContextContent)
+      .catch(() => undefined);
+    return tableContext ? buildResourceSummaryFromAiContext(tableContext) : undefined;
+  }
+  if (!isDatabaseAiContextFileOption(matchedOption)) {
     return undefined;
   }
   const aiContext = await filesystem
@@ -1220,6 +1337,22 @@ async function resolveDraftFileId(
   fileId?: string,
 ): Promise<string | undefined> {
   if (fileId) {
+    if (context.applicationId && context.persistence && context.filesystem) {
+      const binding = await findLocodeDatabaseDraftBindingByFileId(
+        context.persistence,
+        context.applicationId,
+        fileId,
+      );
+      const fileOptions = getAvailableDatabaseFileOptions(context.filesystem);
+      const existingFileIds = new Set(fileOptions.map((item) => item.rawValue));
+      if (
+        binding?.serviceId === resource.serviceId &&
+        binding.contextSnapshotFileId &&
+        existingFileIds.has(binding.contextSnapshotFileId)
+      ) {
+        return binding.contextSnapshotFileId;
+      }
+    }
     return fileId;
   }
 

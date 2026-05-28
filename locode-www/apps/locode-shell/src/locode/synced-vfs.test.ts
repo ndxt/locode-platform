@@ -847,8 +847,14 @@ describe('LocodeSyncedVfsAdapter', () => {
       name: '__db_resource__svc-restore__context',
       path: '/__db_resource__svc-restore__context.db.json',
     };
+    const tableContextNode = {
+      ...createDbNode(),
+      id: 'db-table-context-1',
+      name: '__db_resource__svc-restore__table__users_abc1234',
+      path: '/__db_resource__svc-restore__table__users_abc1234.db.json',
+    };
     const baseVfs = createBaseVfs(pageNode);
-    baseVfs.listTree = vi.fn(async () => [pageNode, contextNode]);
+    baseVfs.listTree = vi.fn(async () => [pageNode, contextNode, tableContextNode]);
     const adapter = new LocodeSyncedVfsAdapter({
       applicationId: 'app-1',
       baseVfs,

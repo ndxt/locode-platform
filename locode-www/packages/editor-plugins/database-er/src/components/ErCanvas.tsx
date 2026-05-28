@@ -136,11 +136,14 @@ function isFieldTypeLabelMap(value: unknown): value is FieldTypeLabelMap {
   );
 }
 
-function isDatabaseAiContextContent(value: unknown): value is { type: 'database-er-ai-context' } {
+function isDatabaseAiContextContent(
+  value: unknown,
+): value is { type: 'database-er-ai-context' | 'database-er-ai-table-context' } {
   return (
     Boolean(value) &&
     typeof value === 'object' &&
-    (value as { type?: unknown }).type === 'database-er-ai-context'
+    ((value as { type?: unknown }).type === 'database-er-ai-context' ||
+      (value as { type?: unknown }).type === 'database-er-ai-table-context')
   );
 }
 

@@ -53,6 +53,7 @@ const METADATA_TABLE_SCHEMA_CACHE_VERSION = 'property-key-v2';
 const MODULE_TABLE_DESIGN_TYPE = 'database-er-module-table-design';
 const MODULE_TABLE_DESIGN_VERSION = 1;
 export const LOCODE_DATABASE_AI_CONTEXT_TYPE = 'database-er-ai-context';
+export const LOCODE_DATABASE_AI_TABLE_CONTEXT_TYPE = 'database-er-ai-table-context';
 export const LOCODE_DATABASE_AI_CONTEXT_VERSION = 1;
 const TABLE_DESIGN_RELATION_TYPES = new Set<RelationType>(['1:1', '1:N', 'N:1', 'N:N']);
 
@@ -147,7 +148,28 @@ export interface LocodeDatabaseAiColumnContext {
   notNull?: boolean;
 }
 
-export interface LocodeDatabaseAiTableContext {
+export interface LocodeDatabaseAiTableIndexContext {
+  tableKey: string;
+  tableName: string;
+  tableLabelName?: string;
+  tableComment?: string;
+  classification: LocodeDatabaseAiTableClassification;
+  hasMetadata: boolean;
+  hasPhysical: boolean;
+  hasDraft: boolean;
+  metadataTableId?: string;
+  tableContextFileId?: string;
+  tableContextFileName?: string;
+}
+
+export interface LocodeDatabaseAiTableContextContent {
+  type: typeof LOCODE_DATABASE_AI_TABLE_CONTEXT_TYPE;
+  version: typeof LOCODE_DATABASE_AI_CONTEXT_VERSION;
+  resourceId: string;
+  resourceName: string;
+  scannedAt: string;
+  databaseType?: PhysicalDatabaseSnapshot['databaseType'];
+  tableKey: string;
   tableName: string;
   tableLabelName?: string;
   tableComment?: string;
@@ -169,7 +191,12 @@ export interface LocodeDatabaseAiContextContent {
   resourceName: string;
   scannedAt: string;
   databaseType?: PhysicalDatabaseSnapshot['databaseType'];
-  tables: LocodeDatabaseAiTableContext[];
+  tables: LocodeDatabaseAiTableIndexContext[];
+}
+
+export interface LocodeDatabaseAiTableContextReference {
+  fileId?: string;
+  fileName?: string;
 }
 
 function cloneDatabaseResourceSummary(resource: DatabaseResourceSummary): DatabaseResourceSummary {
@@ -1489,13 +1516,35 @@ function createAiContextColumn(column: SchemaColumnSnapshot): LocodeDatabaseAiCo
   };
 }
 
+function createStableHash(value: string): string {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36).padStart(7, '0').slice(-7);
+}
+
+export function createLocodeDatabaseAiTableKey(tableName: string): string {
+  const normalizedName = normalizeTableDesignName(tableName);
+  const safeName = normalizedName
+    .replace(/[^\w.-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .toLowerCase();
+  return `${safeName || 'table'}_${createStableHash(normalizedName)}`;
+}
+
 function createAiContextTable(input: {
+  resource: DatabaseResourceSummary;
+  scannedAt: string;
+  databaseType?: PhysicalDatabaseSnapshot['databaseType'];
   tableName: string;
   metadataTable?: MetadataTableSnapshot;
   physicalTable?: PhysicalTableSnapshot;
   draftTable?: DraftTableSnapshot;
-}): LocodeDatabaseAiTableContext {
-  const { tableName, metadataTable, physicalTable, draftTable } = input;
+}): LocodeDatabaseAiTableContextContent {
+  const { resource, scannedAt, databaseType, tableName, metadataTable, physicalTable, draftTable } =
+    input;
   const sourceTable = metadataTable ?? physicalTable ?? draftTable;
   const columnsSource: LocodeDatabaseAiColumnSource = metadataTable
     ? 'metadata'
@@ -1513,6 +1562,13 @@ function createAiContextTable(input: {
     metadataTable?.tableComment ?? physicalTable?.tableComment ?? draftTable?.tableComment;
 
   return {
+    type: LOCODE_DATABASE_AI_TABLE_CONTEXT_TYPE,
+    version: LOCODE_DATABASE_AI_CONTEXT_VERSION,
+    resourceId: resource.serviceId,
+    resourceName: resource.serviceName,
+    scannedAt,
+    ...(databaseType ? { databaseType } : {}),
+    tableKey: createLocodeDatabaseAiTableKey(sourceTable?.tableName ?? tableName),
     tableName: sourceTable?.tableName ?? tableName,
     ...(tableLabelName ? { tableLabelName } : {}),
     ...(tableComment ? { tableComment } : {}),
@@ -1528,10 +1584,10 @@ function createAiContextTable(input: {
   };
 }
 
-export function createLocodeDatabaseAiContextContent(
+export function createLocodeDatabaseAiTableContextContents(
   resource: DatabaseResourceSummary,
   schemaBundle: DatabaseSchemaBundle,
-): LocodeDatabaseAiContextContent {
+): LocodeDatabaseAiTableContextContent[] {
   const bundle = cloneDatabaseSchemaBundle(schemaBundle);
   const physicalByName = new Map(
     bundle.physical.tables.map((table) => [normalizeTableDesignName(table.tableName), table]),
@@ -1545,6 +1601,35 @@ export function createLocodeDatabaseAiContextContent(
   const databaseType =
     bundle.metadata.databaseType ?? bundle.physical.databaseType ?? bundle.draft.databaseType;
 
+  return collectUnifiedTableDesignNames(bundle).map((tableName) => {
+    const normalizedName = normalizeTableDesignName(tableName);
+    const metadataTable = metadataByName.get(normalizedName);
+    const physicalTable = physicalByName.get(normalizedName);
+    const rawDraftTable = draftByName.get(normalizedName);
+    return createAiContextTable({
+      resource,
+      scannedAt: bundle.scannedAt,
+      ...(databaseType ? { databaseType } : {}),
+      tableName,
+      ...(metadataTable ? { metadataTable } : {}),
+      ...(physicalTable ? { physicalTable } : {}),
+      ...(rawDraftTable && !isSyntheticDraftTableSnapshot(rawDraftTable)
+        ? { draftTable: rawDraftTable }
+        : {}),
+    });
+  });
+}
+
+export function createLocodeDatabaseAiContextContent(
+  resource: DatabaseResourceSummary,
+  schemaBundle: DatabaseSchemaBundle,
+  tableContextReferences: Record<string, LocodeDatabaseAiTableContextReference> = {},
+): LocodeDatabaseAiContextContent {
+  const bundle = cloneDatabaseSchemaBundle(schemaBundle);
+  const databaseType =
+    bundle.metadata.databaseType ?? bundle.physical.databaseType ?? bundle.draft.databaseType;
+  const tableContexts = createLocodeDatabaseAiTableContextContents(resource, bundle);
+
   return {
     type: LOCODE_DATABASE_AI_CONTEXT_TYPE,
     version: LOCODE_DATABASE_AI_CONTEXT_VERSION,
@@ -1552,19 +1637,21 @@ export function createLocodeDatabaseAiContextContent(
     resourceName: resource.serviceName,
     scannedAt: bundle.scannedAt,
     ...(databaseType ? { databaseType } : {}),
-    tables: collectUnifiedTableDesignNames(bundle).map((tableName) => {
-      const normalizedName = normalizeTableDesignName(tableName);
-      const metadataTable = metadataByName.get(normalizedName);
-      const physicalTable = physicalByName.get(normalizedName);
-      const rawDraftTable = draftByName.get(normalizedName);
-      return createAiContextTable({
-        tableName,
-        ...(metadataTable ? { metadataTable } : {}),
-        ...(physicalTable ? { physicalTable } : {}),
-        ...(rawDraftTable && !isSyntheticDraftTableSnapshot(rawDraftTable)
-          ? { draftTable: rawDraftTable }
-          : {}),
-      });
+    tables: tableContexts.map((table) => {
+      const reference = tableContextReferences[table.tableKey];
+      return {
+        tableKey: table.tableKey,
+        tableName: table.tableName,
+        ...(table.tableLabelName ? { tableLabelName: table.tableLabelName } : {}),
+        ...(table.tableComment ? { tableComment: table.tableComment } : {}),
+        classification: table.classification,
+        hasMetadata: table.hasMetadata,
+        hasPhysical: table.hasPhysical,
+        hasDraft: table.hasDraft,
+        ...(table.metadataTableId ? { metadataTableId: table.metadataTableId } : {}),
+        ...(reference?.fileId ? { tableContextFileId: reference.fileId } : {}),
+        ...(reference?.fileName ? { tableContextFileName: reference.fileName } : {}),
+      };
     }),
   };
 }

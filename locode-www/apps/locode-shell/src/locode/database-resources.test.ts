@@ -5,6 +5,7 @@ import {
   bindLocodeDatabaseResource,
   bindExistingLocodeDatabaseResourceWorkflow,
   createLocodeDatabaseAiContextContent,
+  createLocodeDatabaseAiTableContextContents,
   createLocodeDatabaseResource,
   createAndBindLocodeDatabaseResourceWorkflow,
   createLocodeDatabaseModuleTableDesignContent,
@@ -1913,9 +1914,24 @@ describe('database resources adapters', () => {
       },
     };
 
-    const context = createLocodeDatabaseAiContextContent(resource, schemaBundle);
+    const tableContexts = createLocodeDatabaseAiTableContextContents(resource, schemaBundle);
+    const context = createLocodeDatabaseAiContextContent(
+      resource,
+      schemaBundle,
+      Object.fromEntries(
+        tableContexts.map((table) => [
+          table.tableKey,
+          {
+            fileId: `file-${table.tableKey}`,
+            fileName: `__db_resource__svc-ai-context__table__${table.tableKey}`,
+          },
+        ]),
+      ),
+    );
     const usersTable = context.tables.find((table) => table.tableName === 'users');
     const logsTable = context.tables.find((table) => table.tableName === 'ai_logs');
+    const usersTableContext = tableContexts.find((table) => table.tableName === 'users');
+    const logsTableContext = tableContexts.find((table) => table.tableName === 'ai_logs');
 
     expect(context).toEqual(
       expect.objectContaining({
@@ -1932,6 +1948,18 @@ describe('database resources adapters', () => {
         hasMetadata: true,
         hasPhysical: true,
         metadataTableId: 'meta-users',
+        tableContextFileId: expect.any(String),
+        tableContextFileName: expect.stringContaining('__table__'),
+      }),
+    );
+    expect(usersTable).not.toHaveProperty('physicalTableId');
+    expect(usersTable).not.toHaveProperty('columnsSource');
+    expect(usersTable).not.toHaveProperty('columns');
+    expect(usersTableContext).toEqual(
+      expect.objectContaining({
+        type: 'database-er-ai-table-context',
+        classification: 'metadata_backed',
+        metadataTableId: 'meta-users',
         physicalTableId: 'physical-users',
         columnsSource: 'metadata',
         columns: [
@@ -1945,12 +1973,19 @@ describe('database resources adapters', () => {
         ],
       }),
     );
-    expect(usersTable?.columns[0]).not.toHaveProperty('raw');
+    expect(usersTableContext?.columns[0]).not.toHaveProperty('raw');
     expect(logsTable).toEqual(
       expect.objectContaining({
         classification: 'physical_only',
         hasMetadata: false,
         hasPhysical: true,
+        tableContextFileId: expect.any(String),
+      }),
+    );
+    expect(logsTableContext).toEqual(
+      expect.objectContaining({
+        type: 'database-er-ai-table-context',
+        classification: 'physical_only',
         physicalTableId: 'physical-ai-logs',
         columnsSource: 'physical',
       }),

@@ -29,14 +29,17 @@ context:
 
 1. Find the hidden local DB file `__db_resource__<serviceId>__context`.
 2. Confirm its JSON has `type: "database-er-ai-context"`.
-3. Match the requested table by `tableName`, label/comment, and fields.
-4. Use only its `classification`, `hasMetadata`, `hasPhysical`, `metadataTableId`,
-   `physicalTableId`, `draftTableId`, and column fields for DB metadata decisions.
+3. Match the requested table by `tableName`, label/comment, and the user's wording.
+4. Read only that row's `tableContextFileId` / `tableContextFileName`, whose JSON must have
+   `type: "database-er-ai-table-context"`.
+5. Use only the index row and target table context `classification`, `hasMetadata`, `hasPhysical`,
+   `metadataTableId`, source ids, and column fields for DB metadata decisions.
 
 Do not use ER raw graph JSON, module `table-design`, hidden old `__db` / `__meta` sidecars,
-screenshots, visible `.db.json` search misses, or generic workspace search to infer whether
-metadata exists. If the derived context is unavailable, say the DB AI context is unavailable and ask
-the user to open/refresh/sync the DB resource so the shell regenerates it.
+screenshots, visible `.db.json` search misses, generic workspace search, or all table context files
+in bulk to infer whether metadata exists. If the derived index or target table context is
+unavailable, say the DB AI context is unavailable and ask the user to open/refresh/sync the DB
+resource so the shell regenerates it.
 
 If a real physical table exists but no metadata table exists yet, ask the user whether to synchronize metadata or use SQL:
 
@@ -51,21 +54,21 @@ context, not a reason to call the table physical-only.
 The `query` and `update` node `tableId` must correspond to a real metadata table id. Generated
 metadata table ids are 8-character lowercase hex values only for brand-new local metadata that has
 not been synced to the backend yet. Existing backend-synced metadata must keep the authoritative id
-exposed by the derived context `metadataTableId`. Use SQL nodes only for physical-only tables,
+exposed by the target table context `metadataTableId`. Use SQL nodes only for physical-only tables,
 cross-table joins, aggregation, or logic that metadata nodes cannot express.
 
 Resolve metadata node `tableId` in this order:
 
-1. Prefer `database-er-ai-context.tables[].metadataTableId` when
+1. Prefer the target `database-er-ai-table-context.metadataTableId` when
    `classification: "metadata_backed"`.
-2. Immediately after sync, refresh/re-read the derived context and use its updated
-   `metadataTableId`.
+2. Immediately after sync, refresh/re-read the derived index and target table context and use its
+   updated `metadataTableId`.
 3. Use a generated 8-character DB table node id only when you are creating a new local metadata
    definition in the same output and no backend metadata id exists yet.
 
 Do not generate or preserve a short id for an already-synced table. The correct id is the derived
 context `metadataTableId`. A value like `5291b7dc` is wrong if the matching table already has
-`metadataTableId = "tkr2I7vSr6c7P__dV1QbA"`.
+target table context has `metadataTableId = "tkr2I7vSr6c7P__dV1QbA"`.
 
 Grey ER tables require the derived context before node generation:
 
@@ -81,7 +84,7 @@ Grey ER tables require the derived context before node generation:
   metadata nodes are valid.
 - If metadata evidence and physical evidence both exist, metadata evidence wins. Do not present SQL
   vs sync choices for that table.
-- Do not override `database-er-ai-context.classification` by re-reading raw ER/module display data.
+- Do not override index or table-context `classification` by re-reading raw ER/module display data.
 
 For a physical-only table, ask the user exactly which path to take: synchronize metadata and then
 use metadata nodes, or use SQL query directly. If the user chooses synchronization, call
@@ -90,8 +93,9 @@ use metadata nodes, or use SQL query directly. If the user chooses synchronizati
 `metadataTableId`.
 
 Before saying a table is missing, inspect the derived `database-er-ai-context` from `locode-db`.
-Match physical table names case-insensitively and consider labels/comments. A `users` / `用户表`
-table with `classification: "metadata_backed"` should be reused, not regenerated.
+Then inspect only the target `database-er-ai-table-context`. Match physical table names
+case-insensitively and consider labels/comments. A `users` / `用户表` table with
+`classification: "metadata_backed"` should be reused, not regenerated.
 
 DB metadata column `name` values are physical names. Gateway API request params, request body fields, response object fields, metadata `queryParams` keys, and `update.data` fields use the metadata column `propertyName`. Example: `{ "name": "USER_NAME", "propertyName": "userName" }`; a like filter is `userName_like`, not `USER_NAME_like`.
 

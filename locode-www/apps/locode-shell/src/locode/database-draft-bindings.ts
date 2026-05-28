@@ -12,6 +12,7 @@ export interface LocodeDatabaseDraftBinding extends DatabaseResourceSummary {
   applicationId: string;
   fileId: string;
   contextSnapshotFileId?: string;
+  tableContextFileIds?: Record<string, string>;
   updatedAt: string;
 }
 
@@ -47,12 +48,15 @@ function normalizeBinding(
     return null;
   }
 
+  const tableContextFileIds = normalizeTableContextFileIds(record.tableContextFileIds);
+
   return {
     applicationId,
     fileId,
     ...(typeof record.contextSnapshotFileId === 'string' && record.contextSnapshotFileId.trim()
       ? { contextSnapshotFileId: record.contextSnapshotFileId.trim() }
       : {}),
+    ...(tableContextFileIds ? { tableContextFileIds } : {}),
     serviceId,
     serviceName,
     ...(typeof record.dbtype === 'string' ? { dbtype: record.dbtype as BackendDatabaseType } : {}),
@@ -66,12 +70,35 @@ function normalizeBinding(
   };
 }
 
+function normalizeTableContextFileIds(value: unknown): Record<string, string> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return undefined;
+  }
+  const entries = Object.entries(value as Record<string, unknown>)
+    .map(([key, fileId]) => [
+      key.trim(),
+      typeof fileId === 'string' && fileId.trim() ? fileId.trim() : undefined,
+    ])
+    .filter((entry): entry is [string, string] => Boolean(entry[0] && entry[1]));
+  if (entries.length === 0) {
+    return undefined;
+  }
+  return Object.fromEntries(entries);
+}
+
 function getLocodeDatabaseResourceFilePrefix(serviceId: string): string {
   return `${INTERNAL_DRAFT_FILE_PREFIX}${sanitizeFileToken(serviceId)}`;
 }
 
 export function getLocodeDatabaseAiContextFileName(serviceId: string): string {
   return `${getLocodeDatabaseResourceFilePrefix(serviceId)}__context`;
+}
+
+export function getLocodeDatabaseAiTableContextFileName(
+  serviceId: string,
+  tableKey: string,
+): string {
+  return `${getLocodeDatabaseResourceFilePrefix(serviceId)}__table__${sanitizeFileToken(tableKey)}`;
 }
 
 export function isLocodeDatabaseSnapshotFileName(name: string): boolean {
@@ -124,7 +151,10 @@ export async function findLocodeDatabaseDraftBindingByFileId(
 ): Promise<LocodeDatabaseDraftBinding | undefined> {
   const bindings = await listLocodeDatabaseDraftBindings(persistence, applicationId);
   return bindings.find(
-    (binding) => binding.fileId === fileId || binding.contextSnapshotFileId === fileId,
+    (binding) =>
+      binding.fileId === fileId ||
+      binding.contextSnapshotFileId === fileId ||
+      Object.values(binding.tableContextFileIds ?? {}).includes(fileId),
   );
 }
 

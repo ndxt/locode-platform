@@ -22,12 +22,13 @@ Source: `packages/schema/contracts/gateway`
 ## tableId Resolution
 
 `tableId` is the published metadata table id. For bound DB resources, use
-`database-er-ai-context.tables[].metadataTableId` when the table has
-`classification: "metadata_backed"`.
+the target `database-er-ai-table-context.metadataTableId` when the index and table context have
+`classification: "metadata_backed"`. Use the `database-er-ai-context` index only to locate the
+target table context file.
 
 Do not read ER raw graph JSON, module `table-design`, or old `__db` / `__meta` sidecars to infer
-this value. If metadata was just synchronized, refresh/re-read the derived
-`database-er-ai-context` and then use its `metadataTableId`.
+this value. If metadata was just synchronized, refresh/re-read the derived index and target table
+context and then use its `metadataTableId`.
 
 Never use the API document id, Gateway node id, generated short DB table id for an already synced
 table, parent/display id such as `table:USERS`, `physicalTableId`, physical id such as

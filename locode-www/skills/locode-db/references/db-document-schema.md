@@ -23,26 +23,38 @@ Bound DB resources have two different data paths:
 
 - Module `table-design` is the runtime authority for ER display, layout, diff, physical scan, and
   metadata sync results. It is not an AI file-reading source.
-- The only local DB file exposed to AI for a bound DB resource is the hidden derived context
-  `__db_resource__<serviceId>__context`, stored with file type `db` and JSON
-  `type: "database-er-ai-context"`.
+- The local DB files exposed to AI for a bound DB resource are hidden derived context files:
+  the index `__db_resource__<serviceId>__context` with JSON
+  `type: "database-er-ai-context"`, plus one target-table detail file
+  `__db_resource__<serviceId>__table__<tableKey>` with JSON
+  `type: "database-er-ai-table-context"`. All use VFS file type `db`.
 
-The shell derives the AI context from module `table-design` on open, metadata sync, physical scan,
-and layout save. Raw ER graph JSON is kept in module data/runtime memory only and must not be read by
-AI as metadata evidence.
+The shell derives the AI index and single-table context files from module `table-design` on open,
+metadata sync, physical scan, and layout save. Raw ER graph JSON is kept in module data/runtime
+memory only and must not be read by AI as metadata evidence.
 
-The derived context is intentionally compact. It may include:
+The derived index is intentionally compact. It may include:
 
 - `resourceId`, `resourceName`, and `scannedAt`.
 - `tables[]` with `tableName`, label/comment fields, `hasMetadata`, `hasPhysical`, `hasDraft`,
-  `classification`, `metadataTableId`, `physicalTableId`, `draftTableId`.
+  `classification`, `metadataTableId`, `tableContextFileId`, and `tableContextFileName`.
+
+The target single-table context may include:
+
+- Resource identity and table identity: `resourceId`, `resourceName`, `tableKey`, `tableName`,
+  label/comment, `classification`, `metadataTableId`, `physicalTableId`, and `draftTableId`.
+- `columnsSource`.
 - `columns[]` with physical `name`, runtime `propertyName`, type, primary key, nullability, and
   comment/label fields.
 
-In `database-er-ai-context`, use `metadataTableId` as the only valid Gateway metadata
-`query` / `update` `tableId`. A table with `classification: "metadata_backed"` is usable by metadata
-nodes. A table with `classification: "physical_only"` is a real physical table but has no usable
-metadata id; ask whether to sync metadata or use SQL.
+Use `database-er-ai-context` only to find the target table and its table context file. Use the
+target `database-er-ai-table-context.metadataTableId` as the only valid Gateway metadata
+`query` / `update` `tableId`. A table with `classification: "metadata_backed"` is usable by
+metadata nodes. A table with `classification: "physical_only"` is a real physical table but has no
+usable metadata id; ask whether to sync metadata or use SQL.
+
+Do not read every `database-er-ai-table-context` file by default. Read only the target table detail
+file unless the user explicitly asks for cross-table analysis.
 
 Do not reinterpret ER raw graph, module `table-design`, old `__db` / `__meta` sidecars, or workspace
 file-search misses to classify a table. If the derived context is not available, say the DB AI
