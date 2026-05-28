@@ -33,6 +33,8 @@ import {
 } from './database-resource-host';
 import {
   getLocodeDatabaseAiContextFileName,
+  getLocodeDatabaseAiTableContextFileName,
+  listLocodeDatabaseDraftBindings,
   upsertLocodeDatabaseDraftBinding,
 } from './database-draft-bindings';
 
@@ -69,7 +71,10 @@ function createMemoryFilesystem(): PluginFileSystemService & {
 
   return {
     files,
-    createFile: vi.fn(async (name, _fileType, content) => {
+    createFile: vi.fn(async (name, _fileType, content, _parentId, options) => {
+      if (options?.id && files.has(options.id)) {
+        throw new Error(`File id already exists: ${options.id}`);
+      }
       counter += 1;
       const fileId = `file-${counter}`;
       files.set(fileId, { name, content });
@@ -1216,6 +1221,64 @@ describe('database resource host helpers', () => {
     expect(filesystem.files.size).toBe(2);
   });
 
+  it('reuses hidden AI context files from draft binding when file options hide them', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const contextFileName = getLocodeDatabaseAiContextFileName('svc-hidden-1');
+    filesystem.files.set('hidden-context-id', {
+      name: contextFileName,
+      content: {
+        type: 'database-er-ai-context',
+        version: 1,
+        resourceId: 'svc-hidden-1',
+        resourceName: '隐藏资源',
+        scannedAt: '2026-05-21T07:00:00.000Z',
+        tables: [],
+      },
+    });
+    filesystem.queryFileOptions = vi.fn(() => []);
+    await upsertLocodeDatabaseDraftBinding(persistence, {
+      applicationId: 'app-hidden-1',
+      fileId: 'hidden-context-id',
+      contextSnapshotFileId: 'hidden-context-id',
+      serviceId: 'svc-hidden-1',
+      serviceName: '隐藏资源',
+      dbtype: 'postgresql',
+      updatedAt: '2026-05-21T07:00:00.000Z',
+    });
+
+    const opened = await openLocodeDatabaseResourceDraft(
+      {
+        applicationId: 'app-hidden-1',
+        topUnit: 'unit-1',
+        filesystem,
+        persistence,
+      },
+      createApi(),
+      {
+        resource: {
+          serviceId: 'svc-hidden-1',
+          serviceName: '隐藏资源',
+          dbtype: 'postgresql',
+        },
+        openTab: false,
+      },
+    );
+
+    expect(opened?.fileId).toBe('hidden-context-id');
+    expect(filesystem.createFile).toHaveBeenCalledWith(
+      contextFileName,
+      'db',
+      expect.objectContaining({ type: 'database-er-ai-context' }),
+      undefined,
+      { id: 'hidden-context-id' },
+    );
+    expect(filesystem.writeFile).toHaveBeenCalledWith(
+      'hidden-context-id',
+      expect.objectContaining({ type: 'database-er-ai-context' }),
+    );
+  });
+
   it('does not hydrate schema bundle from local AI context alone', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();
@@ -1765,6 +1828,204 @@ describe('database resource host helpers', () => {
     expect(api.syncResourceModules).not.toHaveBeenCalled();
   });
 
+  it('cleans unbound local DB AI files when resource list refreshes', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const contextFileName = getLocodeDatabaseAiContextFileName('svc-stale-1');
+    const tableFileName = getLocodeDatabaseAiTableContextFileName('svc-stale-1', 'users_abc1234');
+    filesystem.files.set(contextFileName, {
+      name: contextFileName,
+      content: {
+        type: 'database-er-ai-context',
+        version: 1,
+        resourceId: 'svc-stale-1',
+        resourceName: '旧资源',
+        scannedAt: '2026-05-21T07:00:00.000Z',
+        tables: [],
+      },
+    });
+    filesystem.files.set(tableFileName, {
+      name: tableFileName,
+      content: {
+        type: 'database-er-ai-table-context',
+        version: 1,
+        resourceId: 'svc-stale-1',
+        resourceName: '旧资源',
+        scannedAt: '2026-05-21T07:00:00.000Z',
+        tableKey: 'users_abc1234',
+        tableName: 'users',
+        classification: 'physical_only',
+        hasMetadata: false,
+        hasPhysical: true,
+        hasDraft: false,
+        columnsSource: 'physical',
+        columns: [],
+      },
+    });
+    await upsertLocodeDatabaseDraftBinding(persistence, {
+      applicationId: 'app-stale-1',
+      fileId: contextFileName,
+      contextSnapshotFileId: contextFileName,
+      tableContextFileIds: { users_abc1234: tableFileName },
+      serviceId: 'svc-stale-1',
+      serviceName: '旧资源',
+      dbtype: 'postgresql',
+      updatedAt: '2026-05-21T07:00:00.000Z',
+    });
+
+    await expect(
+      listLocodeDatabaseResourceList(
+        {
+          applicationId: 'app-stale-1',
+          topUnit: 'unit-1',
+          filesystem,
+          persistence,
+        },
+        createApi({
+          listResources: vi.fn(async () => []),
+        }),
+      ),
+    ).resolves.toEqual({
+      resources: [],
+      canCreate: true,
+    });
+
+    expect(filesystem.files.size).toBe(0);
+    await expect(listLocodeDatabaseDraftBindings(persistence, 'app-stale-1')).resolves.toEqual([]);
+  });
+
+  it('does not expose stale bound draft file ids when the hidden file is missing', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const staleContextFileName = getLocodeDatabaseAiContextFileName('svc-missing-1');
+    await upsertLocodeDatabaseDraftBinding(persistence, {
+      applicationId: 'app-missing-1',
+      fileId: staleContextFileName,
+      contextSnapshotFileId: staleContextFileName,
+      serviceId: 'svc-missing-1',
+      serviceName: '缺失资源',
+      dbtype: 'postgresql',
+      updatedAt: '2026-05-21T07:00:00.000Z',
+    });
+
+    await expect(
+      listLocodeDatabaseResourceList(
+        {
+          applicationId: 'app-missing-1',
+          topUnit: 'unit-1',
+          filesystem,
+          persistence,
+        },
+        createApi({
+          listResources: vi.fn(async () => [
+            {
+              serviceId: 'svc-missing-1',
+              serviceName: '缺失资源',
+              dbtype: 'postgresql' as const,
+            },
+          ]),
+        }),
+      ),
+    ).resolves.toEqual({
+      resources: [
+        {
+          serviceId: 'svc-missing-1',
+          serviceName: '缺失资源',
+          dbtype: 'postgresql',
+        },
+      ],
+      canCreate: true,
+    });
+
+    await expect(listLocodeDatabaseDraftBindings(persistence, 'app-missing-1')).resolves.toEqual(
+      [],
+    );
+  });
+
+  it('prefers the real hidden file node when a stored stable id only has stale content', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const contextFileName = getLocodeDatabaseAiContextFileName('svc-path-conflict-1');
+    filesystem.files.set('legacy-context-node', {
+      name: contextFileName,
+      content: {
+        type: 'database-er-ai-context',
+        version: 1,
+        resourceId: 'svc-path-conflict-1',
+        resourceName: '路径冲突资源',
+        scannedAt: '2026-05-21T07:00:00.000Z',
+        tables: [],
+      },
+    });
+    await upsertLocodeDatabaseDraftBinding(persistence, {
+      applicationId: 'app-path-conflict-1',
+      fileId: contextFileName,
+      contextSnapshotFileId: contextFileName,
+      serviceId: 'svc-path-conflict-1',
+      serviceName: '路径冲突资源',
+      dbtype: 'postgresql',
+      updatedAt: '2026-05-21T07:00:00.000Z',
+    });
+
+    await expect(
+      listLocodeDatabaseResourceList(
+        {
+          applicationId: 'app-path-conflict-1',
+          topUnit: 'unit-1',
+          filesystem,
+          persistence,
+        },
+        createApi({
+          listResources: vi.fn(async () => [
+            {
+              serviceId: 'svc-path-conflict-1',
+              serviceName: '路径冲突资源',
+              dbtype: 'postgresql' as const,
+            },
+          ]),
+        }),
+      ),
+    ).resolves.toEqual({
+      resources: [
+        {
+          serviceId: 'svc-path-conflict-1',
+          serviceName: '路径冲突资源',
+          dbtype: 'postgresql',
+          draftFileId: 'legacy-context-node',
+        },
+      ],
+      canCreate: true,
+    });
+
+    const opened = await openLocodeDatabaseResourceDraft(
+      {
+        applicationId: 'app-path-conflict-1',
+        topUnit: 'unit-1',
+        filesystem,
+        persistence,
+      },
+      createApi(),
+      {
+        resource: {
+          serviceId: 'svc-path-conflict-1',
+          serviceName: '路径冲突资源',
+          dbtype: 'postgresql',
+        },
+        openTab: false,
+      },
+    );
+
+    expect(opened?.fileId).toBe('legacy-context-node');
+    await expect(
+      listLocodeDatabaseDraftBindings(persistence, 'app-path-conflict-1'),
+    ).resolves.toEqual([
+      expect.objectContaining({
+        serviceId: 'svc-path-conflict-1',
+        contextSnapshotFileId: 'legacy-context-node',
+      }),
+    ]);
+  });
+
   it('does not use raw document locode resource identity as draft ids', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();
@@ -2293,9 +2554,23 @@ describe('database resource host helpers', () => {
       filesystem,
       persistence,
     };
-    const api = createApi();
+    const api = createApi({
+      scanSchemaBundle: vi.fn(async (resource) =>
+        createSchemaBundle(resource, {
+          physicalTables: [
+            {
+              id: 'physical-users',
+              tableName: 'USERS',
+              position: { x: 10, y: 20 },
+              columns: [{ name: 'ID', type: 'BIGINT' }],
+            },
+          ],
+        }),
+      ),
+      writeResourceTableDesign: vi.fn(async () => undefined),
+    });
 
-    await openLocodeDatabaseResourceDraft(context, api, {
+    const opened = await openLocodeDatabaseResourceDraft(context, api, {
       resource: {
         serviceId: 'svc-1',
         serviceName: '本地 PostgreSQL',
@@ -2303,6 +2578,11 @@ describe('database resource host helpers', () => {
       },
       openTab: false,
     });
+    await enqueueLocodeDatabaseDiffScan(context, api, {
+      fileId: opened!.fileId,
+      force: true,
+    });
+    expect(filesystem.files.size).toBe(2);
 
     await unbindLocodeDatabaseResource(context, api, {
       resourceId: 'svc-1',
@@ -2317,6 +2597,7 @@ describe('database resource host helpers', () => {
       resourceId: 'svc-1',
     });
     expect(api.deleteResource).not.toHaveBeenCalled();
+    expect(filesystem.files.size).toBe(0);
 
     await expect(
       listLocodeDatabaseResourceList(context, {

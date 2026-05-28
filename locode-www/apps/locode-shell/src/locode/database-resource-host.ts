@@ -730,15 +730,125 @@ async function writeOrCreateSnapshotFile(
   fileName: string,
   content: LocodeDatabaseAiContextContent | LocodeDatabaseAiTableContextContent,
 ): Promise<string> {
+  const createSnapshotFile = (requestedFileId: string) =>
+    filesystem.createFile(
+      fileName,
+      'db',
+      content as unknown as Record<string, unknown>,
+      undefined,
+      { id: requestedFileId },
+    );
+
   if (fileId) {
     try {
-      await filesystem.writeFile(fileId, content as unknown as Record<string, unknown>);
-      return fileId;
+      return await createSnapshotFile(fileId);
     } catch {
-      // fall through and recreate the hidden context if the stored id is stale
+      try {
+        await filesystem.writeFile(fileId, content as unknown as Record<string, unknown>);
+        return fileId;
+      } catch {
+        // fall through and recreate the hidden context if the stored id is stale
+      }
     }
   }
-  return await filesystem.createFile(fileName, 'db', content as unknown as Record<string, unknown>);
+  try {
+    return await createSnapshotFile(fileName);
+  } catch (error) {
+    try {
+      await filesystem.writeFile(fileName, content as unknown as Record<string, unknown>);
+      return fileName;
+    } catch {
+      throw error;
+    }
+  }
+}
+
+async function fileExists(filesystem: PluginFileSystemService, fileId: string): Promise<boolean> {
+  try {
+    await filesystem.readFile(fileId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function deleteLocalDatabaseAiContextFiles(
+  filesystem: PluginFileSystemService | undefined,
+  binding: LocodeDatabaseDraftBinding | undefined,
+  resourceId: string,
+): Promise<void> {
+  if (!filesystem?.deleteFile) {
+    return;
+  }
+
+  const fileIds = new Set<string>();
+  if (binding?.fileId) {
+    fileIds.add(binding.fileId);
+  }
+  if (binding?.contextSnapshotFileId) {
+    fileIds.add(binding.contextSnapshotFileId);
+  }
+  fileIds.add(getLocodeDatabaseAiContextFileName(resourceId));
+  Object.values(binding?.tableContextFileIds ?? {}).forEach((fileId) => fileIds.add(fileId));
+
+  const fileOptions = getAvailableDatabaseFileOptions(filesystem);
+  const contextFileId = findAiContextFileId(fileOptions, resourceId);
+  if (contextFileId) {
+    fileIds.add(contextFileId);
+  }
+  fileOptions
+    .filter((option) => isDatabaseAiTableContextFileOption(option, resourceId))
+    .forEach((option) => fileIds.add(option.rawValue));
+
+  await Promise.all(
+    Array.from(fileIds).map((fileId) => filesystem.deleteFile(fileId).catch(() => undefined)),
+  );
+}
+
+async function cleanupUnboundDatabaseDraftArtifacts(
+  context: Pick<LocodeDatabaseCommandContext, 'applicationId' | 'filesystem' | 'persistence'>,
+  resources: readonly DatabaseResourceSummary[],
+): Promise<LocodeDatabaseDraftBinding[]> {
+  if (!context.applicationId || !context.persistence) {
+    return [];
+  }
+
+  const bindings = await listLocodeDatabaseDraftBindings(
+    context.persistence,
+    context.applicationId,
+  );
+  const boundServiceIds = new Set(resources.map((resource) => resource.serviceId));
+  const activeBindings: LocodeDatabaseDraftBinding[] = [];
+
+  for (const binding of bindings) {
+    if (boundServiceIds.has(binding.serviceId)) {
+      activeBindings.push(binding);
+      continue;
+    }
+    await deleteLocalDatabaseAiContextFiles(context.filesystem, binding, binding.serviceId);
+    await removeLocodeDatabaseDraftBindingByServiceId(
+      context.persistence,
+      context.applicationId,
+      binding.serviceId,
+    );
+  }
+
+  return activeBindings;
+}
+
+async function removeLocalDatabaseDraftBinding(
+  context: Pick<LocodeDatabaseCommandContext, 'applicationId' | 'filesystem' | 'persistence'>,
+  binding: LocodeDatabaseDraftBinding,
+): Promise<void> {
+  if (!context.applicationId || !context.persistence) {
+    return;
+  }
+  await deleteLocalDatabaseAiContextFiles(context.filesystem, binding, binding.serviceId);
+  await removeLocodeDatabaseDraftBindingByServiceId(
+    context.persistence,
+    context.applicationId,
+    binding.serviceId,
+  );
 }
 
 function createResourceBlankDocument(
@@ -785,19 +895,17 @@ async function writeSchemaBundleContext(
     resource.serviceId,
   );
   const fileOptions = getAvailableDatabaseFileOptions(filesystem);
+  const existingFileIds = new Set(fileOptions.map((option) => option.rawValue));
+  const contextFileIdByName = findAiContextFileId(fileOptions, resource.serviceId);
   const existingContextFileId =
-    (binding?.contextSnapshotFileId &&
-    fileOptions.some((option) => option.rawValue === binding.contextSnapshotFileId)
+    binding?.contextSnapshotFileId && existingFileIds.has(binding.contextSnapshotFileId)
       ? binding.contextSnapshotFileId
-      : undefined) ?? findAiContextFileId(fileOptions, resource.serviceId);
+      : (contextFileIdByName ?? binding?.contextSnapshotFileId);
   const persistedBundle = cloneDatabaseSchemaBundle(schemaBundle);
   const tableContexts = createLocodeDatabaseAiTableContextContents(resource, persistedBundle);
-  const existingFileIds = new Set(fileOptions.map((option) => option.rawValue));
   const staleTableFileIds = new Set<string>();
   Object.values(binding?.tableContextFileIds ?? {}).forEach((fileId) => {
-    if (existingFileIds.has(fileId)) {
-      staleTableFileIds.add(fileId);
-    }
+    staleTableFileIds.add(fileId);
   });
   fileOptions
     .filter((option) => isDatabaseAiTableContextFileOption(option, resource.serviceId))
@@ -811,11 +919,15 @@ async function writeSchemaBundleContext(
       resource.serviceId,
       tableContext.tableKey,
     );
+    const tableContextFileIdByName = findAiTableContextFileId(
+      fileOptions,
+      resource.serviceId,
+      tableContext.tableKey,
+    );
     const existingTableFileId =
-      (boundTableContextFileId && existingFileIds.has(boundTableContextFileId)
+      boundTableContextFileId && existingFileIds.has(boundTableContextFileId)
         ? boundTableContextFileId
-        : undefined) ??
-      findAiTableContextFileId(fileOptions, resource.serviceId, tableContext.tableKey);
+        : (tableContextFileIdByName ?? boundTableContextFileId);
     const tableContextFileId = await writeOrCreateSnapshotFile(
       filesystem,
       existingTableFileId,
@@ -1225,19 +1337,30 @@ async function ensureLocodeDatabaseResourceDraft(
   );
   const contextFileIdByName = findAiContextFileId(fileOptions, resource.serviceId);
 
-  let fileId =
-    binding?.contextSnapshotFileId && existingFileIds.has(binding.contextSnapshotFileId)
-      ? binding.contextSnapshotFileId
-      : undefined;
+  let fileId = binding?.contextSnapshotFileId ?? undefined;
+  if (fileId && !existingFileIds.has(fileId) && contextFileIdByName) {
+    fileId = contextFileIdByName;
+  }
   if (!fileId && contextFileIdByName && binding?.fileId === contextFileIdByName) {
     fileId = binding && existingFileIds.has(binding.fileId) ? binding.fileId : undefined;
   }
   if (!fileId) {
     fileId = contextFileIdByName;
   }
+  if (fileId && !(await fileExists(filesystem, fileId))) {
+    fileId = undefined;
+  }
 
+  const existingAiContextContent =
+    !content && fileId
+      ? await filesystem
+          .readFile(fileId)
+          .then(parseAiContextContent)
+          .catch(() => undefined)
+      : undefined;
   const aiContextContent =
     content ??
+    existingAiContextContent ??
     createLocodeDatabaseAiContextContent(
       resource,
       buildSchemaBundleFromSnapshots(
@@ -1246,22 +1369,27 @@ async function ensureLocodeDatabaseResourceDraft(
       ),
     );
 
-  if (fileId) {
-    if (content) {
+  const contextFileName = getLocodeDatabaseAiContextFileName(resource.serviceId);
+  if (fileId && existingFileIds.has(fileId)) {
+    try {
       await filesystem.writeFile(fileId, aiContextContent as unknown as Record<string, unknown>);
+    } catch {
+      fileId = await writeOrCreateSnapshotFile(
+        filesystem,
+        fileId,
+        contextFileName,
+        aiContextContent,
+      );
     }
   } else {
-    fileId = await filesystem.createFile(
-      getLocodeDatabaseAiContextFileName(resource.serviceId),
-      'db',
-      aiContextContent as unknown as Record<string, unknown>,
-    );
+    fileId = await writeOrCreateSnapshotFile(filesystem, fileId, contextFileName, aiContextContent);
   }
 
   await upsertLocodeDatabaseDraftBinding(
     persistence,
     buildDraftBinding(applicationId, fileId, resource, {
       contextSnapshotFileId: fileId,
+      ...(binding?.tableContextFileIds ? { tableContextFileIds: binding.tableContextFileIds } : {}),
     }),
   );
 
@@ -1293,12 +1421,15 @@ async function resolveResourceForDraft(
   );
 
   const filesystem = context.filesystem;
+  if (
+    binding &&
+    (binding.contextSnapshotFileId === input.fileId ||
+      Object.values(binding.tableContextFileIds ?? {}).includes(input.fileId))
+  ) {
+    return buildStoredResourceSummary(binding);
+  }
   if (!filesystem) {
-    return binding &&
-      (binding.contextSnapshotFileId === input.fileId ||
-        Object.values(binding.tableContextFileIds ?? {}).includes(input.fileId))
-      ? buildStoredResourceSummary(binding)
-      : undefined;
+    return undefined;
   }
 
   const fileOptions = getAvailableDatabaseFileOptions(filesystem);
@@ -1345,13 +1476,23 @@ async function resolveDraftFileId(
       );
       const fileOptions = getAvailableDatabaseFileOptions(context.filesystem);
       const existingFileIds = new Set(fileOptions.map((item) => item.rawValue));
-      if (
-        binding?.serviceId === resource.serviceId &&
-        binding.contextSnapshotFileId &&
-        existingFileIds.has(binding.contextSnapshotFileId)
-      ) {
-        return binding.contextSnapshotFileId;
+      const contextFileId = findAiContextFileId(fileOptions, resource.serviceId);
+      if (binding?.serviceId === resource.serviceId && binding.contextSnapshotFileId) {
+        if (
+          existingFileIds.has(binding.contextSnapshotFileId) &&
+          (await fileExists(context.filesystem, binding.contextSnapshotFileId))
+        ) {
+          return binding.contextSnapshotFileId;
+        }
+        if (contextFileId && (await fileExists(context.filesystem, contextFileId))) {
+          return contextFileId;
+        }
+        await removeLocalDatabaseDraftBinding(context, binding);
+        return undefined;
       }
+    }
+    if (context.filesystem && !(await fileExists(context.filesystem, fileId))) {
+      return undefined;
     }
     return fileId;
   }
@@ -1370,14 +1511,32 @@ async function resolveDraftFileId(
   }
   const fileOptions = getAvailableDatabaseFileOptions(context.filesystem);
   const existingFileIds = new Set(fileOptions.map((item) => item.rawValue));
-  if (binding?.contextSnapshotFileId && existingFileIds.has(binding.contextSnapshotFileId)) {
-    return binding.contextSnapshotFileId;
-  }
   const contextFileId = findAiContextFileId(fileOptions, resource.serviceId);
-  if (binding?.fileId && binding.fileId === contextFileId) {
+  if (binding?.contextSnapshotFileId) {
+    if (
+      existingFileIds.has(binding.contextSnapshotFileId) &&
+      (await fileExists(context.filesystem, binding.contextSnapshotFileId))
+    ) {
+      return binding.contextSnapshotFileId;
+    }
+    if (contextFileId && (await fileExists(context.filesystem, contextFileId))) {
+      return contextFileId;
+    }
+    if (!contextFileId) {
+      await removeLocalDatabaseDraftBinding(context, binding);
+    }
+  }
+  if (
+    binding?.fileId &&
+    binding.fileId === contextFileId &&
+    (await fileExists(context.filesystem, binding.fileId))
+  ) {
     return binding.fileId;
   }
-  return contextFileId;
+  if (contextFileId && (await fileExists(context.filesystem, contextFileId))) {
+    return contextFileId;
+  }
+  return undefined;
 }
 
 async function finalizeDraftOpen(
@@ -1437,30 +1596,41 @@ export async function listLocodeDatabaseResourceList(
   const items: DatabaseResourceListItem[] =
     context.persistence && context.filesystem
       ? await (async () => {
-          const bindings = await listLocodeDatabaseDraftBindings(
-            context.persistence!,
-            context.applicationId!,
-          );
+          const bindings = await cleanupUnboundDatabaseDraftArtifacts(context, resources);
           const fileOptions = getAvailableDatabaseFileOptions(context.filesystem!);
           const existingFileIds = new Set(fileOptions.map((item) => item.rawValue));
           const bindingByServiceId = new Map(
             bindings.map((binding) => [binding.serviceId, binding]),
           );
 
-          return resources.map((resource) => {
-            const binding = bindingByServiceId.get(resource.serviceId);
-            const contextFileId = findAiContextFileId(fileOptions, resource.serviceId);
-            const draftFileId =
-              binding?.contextSnapshotFileId && existingFileIds.has(binding.contextSnapshotFileId)
-                ? binding.contextSnapshotFileId
-                : binding && binding.fileId === contextFileId && existingFileIds.has(binding.fileId)
-                  ? binding.fileId
-                  : contextFileId;
-            return {
-              ...resource,
-              ...(draftFileId ? { draftFileId } : {}),
-            };
-          });
+          return Promise.all(
+            resources.map(async (resource) => {
+              const binding = bindingByServiceId.get(resource.serviceId);
+              const contextFileId = findAiContextFileId(fileOptions, resource.serviceId);
+              let draftFileId: string | undefined;
+              if (binding?.contextSnapshotFileId) {
+                if (
+                  existingFileIds.has(binding.contextSnapshotFileId) &&
+                  (await fileExists(context.filesystem!, binding.contextSnapshotFileId))
+                ) {
+                  draftFileId = binding.contextSnapshotFileId;
+                } else if (!contextFileId) {
+                  await removeLocalDatabaseDraftBinding(context, binding);
+                }
+              }
+              if (
+                !draftFileId &&
+                contextFileId &&
+                (await fileExists(context.filesystem!, contextFileId))
+              ) {
+                draftFileId = contextFileId;
+              }
+              return {
+                ...resource,
+                ...(draftFileId ? { draftFileId } : {}),
+              };
+            }),
+          );
         })()
       : resources;
 
@@ -2338,6 +2508,11 @@ export async function unbindLocodeDatabaseResource(
 ): Promise<void> {
   const applicationId = requireApplicationId(context);
   const persistence = requirePersistence(context);
+  const binding = await findLocodeDatabaseDraftBindingByServiceId(
+    persistence,
+    applicationId,
+    input.resourceId,
+  );
 
   await api.unbindResource({
     applicationId,
@@ -2347,6 +2522,7 @@ export async function unbindLocodeDatabaseResource(
     applicationId,
     resourceId: input.resourceId,
   });
+  await deleteLocalDatabaseAiContextFiles(context.filesystem, binding, input.resourceId);
   await removeLocodeDatabaseDraftBindingByServiceId(persistence, applicationId, input.resourceId);
   clearPhysicalSchemaCache(input.resourceId);
   clearBoundResourceOptionCache(applicationId);

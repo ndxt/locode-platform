@@ -14,10 +14,84 @@ import {
   getVisibleDatabaseGraph,
 } from './document';
 
+function createCompareFixtureDocument() {
+  return {
+    ...createBlankDatabaseDocument('fixture'),
+    nodes: [
+      {
+        id: 'table-synced',
+        type: 'table' as const,
+        position: { x: 0, y: 0 },
+        data: {
+          tableName: 'SYNCED_TABLE',
+          columns: [{ name: 'ID', type: 'INT', isPrimaryKey: true, notNull: true }],
+        },
+      },
+      {
+        id: 'table-different',
+        type: 'table' as const,
+        position: { x: 220, y: 0 },
+        data: {
+          tableName: 'DIFF_TABLE',
+          columns: [
+            { name: 'ID', type: 'INT', isPrimaryKey: true, notNull: true },
+            { name: 'NAME', type: 'VARCHAR(64)' },
+            { name: 'LOCAL_ONLY', type: 'VARCHAR(32)' },
+          ],
+        },
+      },
+      {
+        id: 'table-local-only',
+        type: 'table' as const,
+        position: { x: 440, y: 0 },
+        data: {
+          tableName: 'LOCAL_ONLY_TABLE',
+          columns: [{ name: 'ID', type: 'INT', isPrimaryKey: true }],
+        },
+      },
+    ],
+  };
+}
+
+function createCompareFixtureMetadataSnapshot() {
+  return {
+    id: 'metadata-fixture',
+    name: 'metadata',
+    tables: [
+      {
+        id: 'meta-synced',
+        tableName: 'SYNCED_TABLE',
+        position: { x: 0, y: 0 },
+        columns: [{ name: 'ID', type: 'INT', isPrimaryKey: true, notNull: true }],
+      },
+      {
+        id: 'meta-different',
+        tableName: 'DIFF_TABLE',
+        position: { x: 220, y: 0 },
+        columns: [
+          { name: 'ID', type: 'INT', isPrimaryKey: true, notNull: true },
+          { name: 'NAME', type: 'VARCHAR(128)' },
+          { name: 'REMOTE_EXTRA', type: 'VARCHAR(32)' },
+        ],
+      },
+      {
+        id: 'meta-remote-only',
+        tableName: 'REMOTE_ONLY_TABLE',
+        groupId: 'remote-group',
+        position: { x: 1120, y: 520 },
+        columns: [
+          { name: 'ID', type: 'INT', isPrimaryKey: true, notNull: true },
+          { name: 'TITLE', type: 'VARCHAR(120)' },
+        ],
+      },
+    ],
+  };
+}
+
 describe('database compare helpers', () => {
   it('builds mock compare result with all schema states', () => {
-    const document = createEmptyDatabaseDocument('demo');
-    const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
+    const document = createCompareFixtureDocument();
+    const compareResult = compareDatabaseSchemas(document, createCompareFixtureMetadataSnapshot());
 
     expect(compareResult.tables.some((table) => table.status === 'synced')).toBe(true);
     expect(compareResult.tables.some((table) => table.status === 'metadata_only')).toBe(true);
@@ -26,23 +100,14 @@ describe('database compare helpers', () => {
   });
 
   it('projects remote only tables into display nodes', () => {
-    const document = createEmptyDatabaseDocument('demo');
-    const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
+    const document = createCompareFixtureDocument();
+    const compareResult = compareDatabaseSchemas(document, createCompareFixtureMetadataSnapshot());
     const displayNodes = buildDisplayNodes(document, compareResult);
 
     expect(
       displayNodes.some(
         (node) =>
-          node.data.tableName === 'LOCATION' &&
-          node.data.schemaStatus === 'metadata_only' &&
-          node.data.displayStatus === 'deleted_intent' &&
-          node.data.compareKind === 'physical_missing',
-      ),
-    ).toBe(true);
-    expect(
-      displayNodes.some(
-        (node) =>
-          node.data.tableName === 'ARCHIVE_LOG' &&
+          node.data.tableName === 'REMOTE_ONLY_TABLE' &&
           node.data.schemaStatus === 'metadata_only' &&
           node.data.displayStatus === 'deleted_intent' &&
           node.data.compareKind === 'physical_missing',
@@ -51,10 +116,10 @@ describe('database compare helpers', () => {
   });
 
   it('uses cached snapshot positions for remote only projections', () => {
-    const document = createEmptyDatabaseDocument('demo');
-    const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
+    const document = createCompareFixtureDocument();
+    const compareResult = compareDatabaseSchemas(document, createCompareFixtureMetadataSnapshot());
     const displayNodes = buildDisplayNodes(document, compareResult);
-    const remoteLocation = displayNodes.find((node) => node.data.tableName === 'LOCATION');
+    const remoteLocation = displayNodes.find((node) => node.data.tableName === 'REMOTE_ONLY_TABLE');
 
     expect(remoteLocation).toBeDefined();
     expect(remoteLocation?.position).toEqual({
@@ -871,50 +936,52 @@ describe('database compare helpers', () => {
   });
 
   it('keeps remote only tables visible in the all-group graph', () => {
-    const document = createEmptyDatabaseDocument('demo');
-    const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
+    const document = createCompareFixtureDocument();
+    const compareResult = compareDatabaseSchemas(document, createCompareFixtureMetadataSnapshot());
     const displayDocument = {
       ...document,
       nodes: buildDisplayNodes(document, compareResult),
     };
     const visibleGraph = getVisibleDatabaseGraph(displayDocument, ALL_DATABASE_GROUP_ID);
 
-    expect(visibleGraph.nodes.some((node) => node.data.tableName === 'LOCATION')).toBe(true);
+    expect(visibleGraph.nodes.some((node) => node.data.tableName === 'REMOTE_ONLY_TABLE')).toBe(
+      true,
+    );
   });
 
   it('projects remote only fields into different tables for display', () => {
-    const document = createEmptyDatabaseDocument('demo');
-    const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
+    const document = createCompareFixtureDocument();
+    const compareResult = compareDatabaseSchemas(document, createCompareFixtureMetadataSnapshot(), {
+      deleteIntentActions: [
+        {
+          kind: 'column',
+          tableName: 'DIFF_TABLE',
+          columnName: 'REMOTE_EXTRA',
+          action: 'delete',
+          timestamp: '2026-05-28T00:00:00.000Z',
+        },
+        {
+          kind: 'table',
+          tableName: 'REMOTE_ONLY_TABLE',
+          action: 'delete',
+          timestamp: '2026-05-28T00:00:00.000Z',
+        },
+      ],
+    });
     const displayNodes = buildDisplayNodes(document, compareResult);
-    const salesOrder = displayNodes.find((node) => node.data.tableName === 'SALES_ORDER');
-    const employee = displayNodes.find((node) => node.data.tableName === 'EMPLOYEE');
-    const archiveLog = displayNodes.find((node) => node.data.tableName === 'ARCHIVE_LOG');
+    const diffTable = displayNodes.find((node) => node.data.tableName === 'DIFF_TABLE');
+    const remoteOnly = displayNodes.find((node) => node.data.tableName === 'REMOTE_ONLY_TABLE');
+    const remoteExtra = diffTable?.data.columns.find((column) => column.name === 'REMOTE_EXTRA');
 
-    const orderStatus = salesOrder?.data.columns.find((column) => column.name === 'ORDER_STATUS');
-    const paymentChannel = salesOrder?.data.columns.find(
-      (column) => column.name === 'PAYMENT_CHANNEL',
-    );
-    const phoneExt = employee?.data.columns.find((column) => column.name === 'PHONE_EXT');
-    const legacyEmpNo = employee?.data.columns.find((column) => column.name === 'LEGACY_EMP_NO');
-
-    expect(orderStatus).toBeDefined();
-    expect(orderStatus?.schemaStatus).toBe('metadata_only');
-    expect(orderStatus?.displayStatus).toBe('deleted_intent');
-    expect(orderStatus?.compareKind).toBe('physical_missing');
-    expect(orderStatus?.isProjected).toBe(true);
-    expect(paymentChannel?.displayStatus).toBe('deleted_intent');
-    expect(paymentChannel?.compareKind).toBe('physical_missing');
-    expect(phoneExt).toBeDefined();
-    expect(phoneExt?.schemaStatus).toBe('metadata_only');
-    expect(phoneExt?.displayStatus).toBe('deleted_intent');
-    expect(phoneExt?.compareKind).toBe('physical_missing');
-    expect(phoneExt?.isProjected).toBe(true);
-    expect(legacyEmpNo?.displayStatus).toBe('deleted_intent');
-    expect(legacyEmpNo?.compareKind).toBe('physical_missing');
-    expect(archiveLog?.data.displayStatus).toBe('deleted_intent');
-    expect(archiveLog?.data.compareKind).toBe('physical_missing');
+    expect(remoteExtra).toBeDefined();
+    expect(remoteExtra?.schemaStatus).toBe('metadata_only');
+    expect(remoteExtra?.displayStatus).toBe('deleted_intent');
+    expect(remoteExtra?.compareKind).toBe('physical_missing');
+    expect(remoteExtra?.isProjected).toBe(true);
+    expect(remoteOnly?.data.displayStatus).toBe('deleted_intent');
+    expect(remoteOnly?.data.compareKind).toBe('physical_missing');
     expect(
-      archiveLog?.data.columns.every((column) => column.displayStatus === 'deleted_intent'),
+      remoteOnly?.data.columns.every((column) => column.displayStatus === 'deleted_intent'),
     ).toBe(true);
   });
 
@@ -1020,34 +1087,32 @@ describe('database compare helpers', () => {
   });
 
   it('pull merges remote-only fields while keeping local-only fields', () => {
-    const document = createEmptyDatabaseDocument('demo');
-    const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
+    const document = createCompareFixtureDocument();
+    const compareResult = compareDatabaseSchemas(document, createCompareFixtureMetadataSnapshot());
     const pulledDocument = applyPullToDocument(document, compareResult);
-    const employee = pulledDocument.nodes.find((node) => node.data.tableName === 'EMPLOYEE');
+    const diffTable = pulledDocument.nodes.find((node) => node.data.tableName === 'DIFF_TABLE');
 
-    expect(employee?.data.columns.some((column) => column.name === 'PHONE_EXT')).toBe(true);
-    expect(employee?.data.columns.some((column) => column.name === 'EMAIL')).toBe(true);
-    expect(employee?.data.columns.find((column) => column.name === 'EMPLOYEE_NAME')?.type).toBe(
-      'VARCHAR(120)',
+    expect(diffTable?.data.columns.some((column) => column.name === 'REMOTE_EXTRA')).toBe(true);
+    expect(diffTable?.data.columns.some((column) => column.name === 'LOCAL_ONLY')).toBe(true);
+    expect(diffTable?.data.columns.find((column) => column.name === 'NAME')?.type).toBe(
+      'VARCHAR(128)',
     );
   });
 
   it('push writes local-only and different changes into remote snapshot', () => {
-    const document = createEmptyDatabaseDocument('demo');
-    const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
+    const document = createCompareFixtureDocument();
+    const compareResult = compareDatabaseSchemas(document, createCompareFixtureMetadataSnapshot());
     const pushedSnapshot = applyPushToRemoteSnapshot(
       document,
       compareResult.metadataSnapshot,
       compareResult,
     );
-    const orderItem = pushedSnapshot.tables.find((table) => table.tableName === 'ORDER_ITEM');
-    const salesOrder = pushedSnapshot.tables.find((table) => table.tableName === 'SALES_ORDER');
+    const localOnly = pushedSnapshot.tables.find((table) => table.tableName === 'LOCAL_ONLY_TABLE');
+    const diffTable = pushedSnapshot.tables.find((table) => table.tableName === 'DIFF_TABLE');
 
-    expect(orderItem).toBeDefined();
-    expect(salesOrder?.columns.some((column) => column.name === 'SALES_ID')).toBe(true);
-    expect(salesOrder?.columns.find((column) => column.name === 'ORDER_AMOUNT')?.type).toBe(
-      'DECIMAL(10,2)',
-    );
+    expect(localOnly).toBeDefined();
+    expect(diffTable?.columns.some((column) => column.name === 'LOCAL_ONLY')).toBe(true);
+    expect(diffTable?.columns.find((column) => column.name === 'NAME')?.type).toBe('VARCHAR(64)');
   });
 
   it('keeps the test mysql mock remote snapshot empty for a blank baseline', () => {

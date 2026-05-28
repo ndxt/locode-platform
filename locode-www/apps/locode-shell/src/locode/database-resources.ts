@@ -56,6 +56,30 @@ export const LOCODE_DATABASE_AI_CONTEXT_TYPE = 'database-er-ai-context';
 export const LOCODE_DATABASE_AI_TABLE_CONTEXT_TYPE = 'database-er-ai-table-context';
 export const LOCODE_DATABASE_AI_CONTEXT_VERSION = 1;
 const TABLE_DESIGN_RELATION_TYPES = new Set<RelationType>(['1:1', '1:N', 'N:1', 'N:N']);
+const LEGACY_DEMO_TABLE_NAMES = new Set([
+  'DEPARTMENT',
+  'JOB',
+  'EMPLOYEE',
+  'CUSTOMER',
+  'SALES_ORDER',
+  'ORDER_ITEM',
+]);
+const LEGACY_DEMO_TABLE_IDS = new Set([
+  'table-department',
+  'table-job',
+  'table-employee',
+  'table-customer',
+  'table-sales-order',
+  'table-order-item',
+]);
+const LEGACY_DEMO_GROUP_IDS = new Set(['group-organization', 'group-trade']);
+const LEGACY_DEMO_EDGE_IDS = new Set([
+  'edge-employee-department',
+  'edge-employee-job',
+  'edge-sales-order-customer',
+  'edge-order-item-order',
+  'edge-sales-order-employee',
+]);
 
 export interface LocodeDatabaseModuleTableDesignTableLayout {
   id: string;
@@ -1258,6 +1282,83 @@ function getUnifiedTableDesignKey(tableName: string): string {
   return `table:${normalizeTableDesignName(tableName)}`;
 }
 
+function hasLegacyDemoTableDesignMarkers(graph: LocodeDatabaseModuleTableDesignGraph): boolean {
+  return (
+    graph.groups.some((group) => LEGACY_DEMO_GROUP_IDS.has(group.id)) ||
+    graph.tables.some(
+      (table) =>
+        LEGACY_DEMO_TABLE_IDS.has(table.id) ||
+        Boolean(table.groupId && LEGACY_DEMO_GROUP_IDS.has(table.groupId)),
+    ) ||
+    graph.relations.some((relation) => LEGACY_DEMO_EDGE_IDS.has(relation.id))
+  );
+}
+
+function isLegacyDemoTableDesignTable(input: {
+  id?: string;
+  tableName: string;
+  groupId?: string;
+}): boolean {
+  return (
+    Boolean(input.id && LEGACY_DEMO_TABLE_IDS.has(input.id)) ||
+    Boolean(input.groupId && LEGACY_DEMO_GROUP_IDS.has(input.groupId)) ||
+    LEGACY_DEMO_TABLE_NAMES.has(normalizeTableDesignName(input.tableName))
+  );
+}
+
+function stripLegacyDemoModuleTableDesign(
+  graph: LocodeDatabaseModuleTableDesignGraph,
+  tables: LocodeDatabaseModuleUnifiedTableContent[],
+): {
+  graph: LocodeDatabaseModuleTableDesignGraph;
+  tables: LocodeDatabaseModuleUnifiedTableContent[];
+} {
+  if (!hasLegacyDemoTableDesignMarkers(graph)) {
+    return { graph, tables };
+  }
+
+  const droppedTableIds = new Set<string>();
+  const nextGraphTables = graph.tables.filter((table) => {
+    const shouldDrop = isLegacyDemoTableDesignTable(table);
+    if (shouldDrop) {
+      droppedTableIds.add(table.id);
+    }
+    return !shouldDrop;
+  });
+  const droppedTableNames = new Set(
+    graph.tables
+      .filter((table) => droppedTableIds.has(table.id))
+      .map((table) => normalizeTableDesignName(table.tableName)),
+  );
+  for (const table of tables) {
+    if (isLegacyDemoTableDesignTable(table)) {
+      droppedTableIds.add(table.id);
+      droppedTableNames.add(normalizeTableDesignName(table.tableName));
+    }
+  }
+  const nextTables = tables.filter(
+    (table) =>
+      !isLegacyDemoTableDesignTable(table) &&
+      !droppedTableNames.has(normalizeTableDesignName(table.tableName)),
+  );
+
+  return {
+    graph: {
+      ...graph,
+      tableIds: graph.tableIds.filter((tableId) => !droppedTableIds.has(tableId)),
+      tables: nextGraphTables,
+      relations: graph.relations.filter(
+        (relation) =>
+          !LEGACY_DEMO_EDGE_IDS.has(relation.id) &&
+          !droppedTableIds.has(relation.source) &&
+          !droppedTableIds.has(relation.target),
+      ),
+      groups: graph.groups.filter((group) => !LEGACY_DEMO_GROUP_IDS.has(group.id)),
+    },
+    tables: nextTables,
+  };
+}
+
 function cloneTableDesignPosition(position: { x: number; y: number }): { x: number; y: number } {
   return { x: position.x, y: position.y };
 }
@@ -2068,16 +2169,17 @@ function parseUnifiedModuleTableDesignContent(
   const tables = payload.tables
     .map(parseUnifiedTableDesignContent)
     .filter((table): table is LocodeDatabaseModuleUnifiedTableContent => Boolean(table));
+  const sanitized = stripLegacyDemoModuleTableDesign(graph, tables);
   return {
     resourceId,
     resourceName,
     scannedAt,
-    draft: buildDraftSnapshotFromUnifiedTableDesign(graph, tables),
-    physical: buildPhysicalSnapshotFromUnifiedTableDesign(graph, tables),
-    metadata: buildMetadataSnapshotFromUnifiedTableDesign(graph, tables),
-    graph,
-    physicalGraph: graph,
-    metadataGraph: graph,
+    draft: buildDraftSnapshotFromUnifiedTableDesign(sanitized.graph, sanitized.tables),
+    physical: buildPhysicalSnapshotFromUnifiedTableDesign(sanitized.graph, sanitized.tables),
+    metadata: buildMetadataSnapshotFromUnifiedTableDesign(sanitized.graph, sanitized.tables),
+    graph: sanitized.graph,
+    physicalGraph: sanitized.graph,
+    metadataGraph: sanitized.graph,
     format: 'unified',
     raw: { ...payload },
   };
@@ -2481,9 +2583,24 @@ async function deleteLocodeModuleTree(
 ): Promise<void> {
   const moduleIds = collectLocodeModuleTreeIds(modules, rootModuleId).reverse();
   for (const moduleId of moduleIds) {
+    await clearLocodeModuleTableDesign(client, moduleId);
     await client.request(`/app/module/${moduleId}`, { method: 'DELETE' });
   }
   clearLocodeModuleListCache(applicationId);
+}
+
+async function clearLocodeModuleTableDesign(
+  client: LocodeApiClient,
+  moduleId: string,
+): Promise<void> {
+  try {
+    await client.request(`/app/module/tableDesign/${moduleId}`, {
+      method: 'PUT',
+      body: {},
+    });
+  } catch {
+    // Older or missing modules may not have tableDesign storage; module deletion remains the source of truth.
+  }
 }
 
 export async function syncLocodeDatabaseResourceModules(
@@ -2578,7 +2695,7 @@ export async function deleteLocodeDatabaseResourceModule(
   const legacyResourceModuleId = resourceId;
 
   const parentModuleId = getLocodeResourceModuleId(applicationId);
-  const modules = await listLocodeModules(client, { applicationId });
+  const modules = await listLocodeModules(client, { applicationId, force: true });
   const modulesById = buildModuleMap(modules);
   for (const moduleId of new Set([resourceModuleId, legacyResourceModuleId])) {
     const module = modulesById.get(moduleId);

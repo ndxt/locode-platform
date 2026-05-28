@@ -11,58 +11,27 @@ import type {
 } from './types';
 
 export const ALL_DATABASE_GROUP_ID = '__all__';
-const DEMO_TEMPLATE_VERSION = 'demo-v3';
 const BLANK_TEMPLATE_VERSION = 'blank-v1';
 
 const VALID_RELATION_TYPES = new Set<RelationType>(['1:1', '1:N', 'N:1', 'N:N']);
 const VALID_SYNC_STATES = new Set<SyncState>(['added', 'modified', 'deleted', 'synced']);
-
-const DEMO_EDGE_FIXTURES = {
-  'edge-employee-department': {
-    source: 'table-department',
-    target: 'table-employee',
-    sourceHandle: 'source-DEPARTMENT_ID',
-    targetHandle: 'target-DEPARTMENT_ID',
-    relationType: '1:N' as const,
-  },
-  'edge-employee-job': {
-    source: 'table-job',
-    target: 'table-employee',
-    sourceHandle: 'source-JOB_ID',
-    targetHandle: 'target-JOB_ID',
-    relationType: '1:N' as const,
-  },
-  'edge-sales-order-customer': {
-    source: 'table-customer',
-    target: 'table-sales-order',
-    sourceHandle: 'source-CUSTOMER_ID',
-    targetHandle: 'target-CUSTOMER_ID',
-    relationType: '1:N' as const,
-  },
-  'edge-order-item-order': {
-    source: 'table-sales-order',
-    target: 'table-order-item',
-    sourceHandle: 'source-ORDER_ID',
-    targetHandle: 'target-ORDER_ID',
-    relationType: '1:N' as const,
-  },
-  'edge-sales-order-employee': {
-    source: 'table-employee',
-    target: 'table-sales-order',
-    sourceHandle: 'source-EMPLOYEE_ID',
-    targetHandle: 'target-SALES_ID',
-    relationType: '1:N' as const,
-  },
-} satisfies Record<
-  string,
-  {
-    source: string;
-    target: string;
-    sourceHandle: string;
-    targetHandle: string;
-    relationType: RelationType;
-  }
->;
+const LEGACY_DEMO_TEMPLATE_VERSIONS = new Set(['demo-v1', 'demo-v2', 'demo-v3']);
+const LEGACY_DEMO_NODE_IDS = new Set([
+  'table-department',
+  'table-job',
+  'table-employee',
+  'table-customer',
+  'table-sales-order',
+  'table-order-item',
+]);
+const LEGACY_DEMO_EDGE_IDS = new Set([
+  'edge-employee-department',
+  'edge-employee-job',
+  'edge-sales-order-customer',
+  'edge-order-item-order',
+  'edge-sales-order-employee',
+]);
+const LEGACY_DEMO_GROUP_IDS = new Set(['group-organization', 'group-trade']);
 
 const DATABASE_TYPE_ALIASES: Record<string, DatabaseType> = {
   db: 'generic',
@@ -373,199 +342,45 @@ export function normalizeDatabaseType(value: unknown, fallbackName?: string): Da
   return parseDatabaseType(value) ?? inferDatabaseType(fallbackName) ?? 'generic';
 }
 
-function createDemoNodes(): TableNode[] {
-  return [
-    {
-      id: 'table-department',
-      type: 'table',
-      position: { x: 80, y: 80 },
-      data: {
-        tableName: 'DEPARTMENT',
-        groupId: 'group-organization',
-        columns: [
-          {
-            name: 'DEPARTMENT_ID',
-            type: 'INT',
-            isPrimaryKey: true,
-            notNull: true,
-            comment: '部门主键',
-          },
-          { name: 'DEPARTMENT_NAME', type: 'VARCHAR(100)', notNull: true, comment: '部门名称' },
-          { name: 'MANAGER_ID', type: 'INT', comment: '部门负责人' },
-        ],
-      },
-    },
-    {
-      id: 'table-job',
-      type: 'table',
-      position: { x: 450, y: 80 },
-      data: {
-        tableName: 'JOB',
-        groupId: 'group-organization',
-        columns: [
-          { name: 'JOB_ID', type: 'INT', isPrimaryKey: true, notNull: true, comment: '岗位主键' },
-          { name: 'JOB_TITLE', type: 'VARCHAR(100)', notNull: true, comment: '岗位名称' },
-          { name: 'MIN_SALARY', type: 'DECIMAL(10,2)', comment: '最低薪资' },
-        ],
-      },
-    },
-    {
-      id: 'table-employee',
-      type: 'table',
-      position: { x: 250, y: 300 },
-      data: {
-        tableName: 'EMPLOYEE',
-        groupId: 'group-organization',
-        columns: [
-          {
-            name: 'EMPLOYEE_ID',
-            type: 'INT',
-            isPrimaryKey: true,
-            notNull: true,
-            comment: '员工主键',
-          },
-          { name: 'EMPLOYEE_NAME', type: 'VARCHAR(100)', notNull: true, comment: '员工姓名' },
-          { name: 'EMAIL', type: 'VARCHAR(150)', comment: '邮箱' },
-          { name: 'JOB_ID', type: 'INT', isForeignKey: true, comment: '关联岗位' },
-          { name: 'DEPARTMENT_ID', type: 'INT', isForeignKey: true, comment: '所属部门' },
-        ],
-      },
-    },
-    {
-      id: 'table-customer',
-      type: 'table',
-      position: { x: 760, y: 70 },
-      data: {
-        tableName: 'CUSTOMER',
-        groupId: 'group-trade',
-        columns: [
-          {
-            name: 'CUSTOMER_ID',
-            type: 'INT',
-            isPrimaryKey: true,
-            notNull: true,
-            comment: '客户主键',
-          },
-          { name: 'CUSTOMER_NAME', type: 'VARCHAR(100)', notNull: true, comment: '客户名称' },
-          { name: 'PHONE', type: 'VARCHAR(30)', comment: '联系电话' },
-        ],
-      },
-    },
-    {
-      id: 'table-sales-order',
-      type: 'table',
-      position: { x: 760, y: 290 },
-      data: {
-        tableName: 'SALES_ORDER',
-        groupId: 'group-trade',
-        columns: [
-          { name: 'ORDER_ID', type: 'INT', isPrimaryKey: true, notNull: true, comment: '订单主键' },
-          { name: 'CUSTOMER_ID', type: 'INT', isForeignKey: true, comment: '下单客户' },
-          { name: 'SALES_ID', type: 'INT', isForeignKey: true, comment: '销售负责人' },
-          { name: 'ORDER_AMOUNT', type: 'DECIMAL(10,2)', comment: '订单金额' },
-        ],
-      },
-    },
-    {
-      id: 'table-order-item',
-      type: 'table',
-      position: { x: 1120, y: 290 },
-      data: {
-        tableName: 'ORDER_ITEM',
-        groupId: 'group-trade',
-        columns: [
-          {
-            name: 'ORDER_ITEM_ID',
-            type: 'INT',
-            isPrimaryKey: true,
-            notNull: true,
-            comment: '明细主键',
-          },
-          { name: 'ORDER_ID', type: 'INT', isForeignKey: true, comment: '所属订单' },
-          { name: 'PRODUCT_NAME', type: 'VARCHAR(150)', notNull: true, comment: '商品名称' },
-          { name: 'QUANTITY', type: 'INT', notNull: true, comment: '数量' },
-        ],
-      },
-    },
-  ];
-}
-
-function createDemoEdges(): RelationEdge[] {
-  return [
-    {
-      id: 'edge-employee-department',
-      type: 'relation',
-      ...DEMO_EDGE_FIXTURES['edge-employee-department'],
-      data: { relationType: DEMO_EDGE_FIXTURES['edge-employee-department'].relationType },
-    },
-    {
-      id: 'edge-employee-job',
-      type: 'relation',
-      ...DEMO_EDGE_FIXTURES['edge-employee-job'],
-      data: { relationType: DEMO_EDGE_FIXTURES['edge-employee-job'].relationType },
-    },
-    {
-      id: 'edge-sales-order-customer',
-      type: 'relation',
-      ...DEMO_EDGE_FIXTURES['edge-sales-order-customer'],
-      data: { relationType: DEMO_EDGE_FIXTURES['edge-sales-order-customer'].relationType },
-    },
-    {
-      id: 'edge-order-item-order',
-      type: 'relation',
-      ...DEMO_EDGE_FIXTURES['edge-order-item-order'],
-      data: { relationType: DEMO_EDGE_FIXTURES['edge-order-item-order'].relationType },
-    },
-    {
-      id: 'edge-sales-order-employee',
-      type: 'relation',
-      ...DEMO_EDGE_FIXTURES['edge-sales-order-employee'],
-      data: { relationType: DEMO_EDGE_FIXTURES['edge-sales-order-employee'].relationType },
-    },
-  ];
-}
-
-function createDemoGroups(): DatabaseGroup[] {
-  return [
-    { id: 'group-organization', name: '组织架构', order: 10 },
-    { id: 'group-trade', name: '交易订单', order: 20 },
-  ];
-}
-
-function shouldInjectDemoTemplate(document: DatabaseERDocument): boolean {
-  return (
-    !document.templateVersion &&
-    document.nodes.length === 0 &&
-    document.edges.length === 0 &&
-    document.groups.length === 0
+function stripLegacyDemoSeed(document: DatabaseERDocument): DatabaseERDocument {
+  const legacyNodeIds = new Set(
+    document.nodes.filter((node) => LEGACY_DEMO_NODE_IDS.has(node.id)).map((node) => node.id),
   );
-}
+  const hasLegacyDemoMarker =
+    Boolean(document.templateVersion) &&
+    LEGACY_DEMO_TEMPLATE_VERSIONS.has(document.templateVersion ?? '');
+  const hasLegacySeed =
+    hasLegacyDemoMarker ||
+    legacyNodeIds.size > 0 ||
+    document.edges.some((edge) => LEGACY_DEMO_EDGE_IDS.has(edge.id)) ||
+    document.groups.some((group) => LEGACY_DEMO_GROUP_IDS.has(group.id));
 
-function migrateLegacyDemoTemplate(document: DatabaseERDocument): DatabaseERDocument {
-  if (document.templateVersion !== 'demo-v1' && document.templateVersion !== 'demo-v2') {
+  if (!hasLegacySeed) {
     return document;
   }
 
-  const migratedEdges = document.edges.map((edge) => {
-    const fixture = DEMO_EDGE_FIXTURES[edge.id as keyof typeof DEMO_EDGE_FIXTURES];
-    if (!fixture) {
-      return edge;
-    }
-    return {
-      ...edge,
-      source: fixture.source,
-      target: fixture.target,
-      sourceHandle: fixture.sourceHandle,
-      targetHandle: fixture.targetHandle,
-      data: { ...edge.data, relationType: fixture.relationType },
-    };
-  });
-
-  return {
+  const nextDocument: DatabaseERDocument = {
     ...document,
-    edges: migratedEdges,
-    templateVersion: DEMO_TEMPLATE_VERSION,
+    nodes: document.nodes.filter((node) => !LEGACY_DEMO_NODE_IDS.has(node.id)),
+    edges: document.edges.filter(
+      (edge) =>
+        !LEGACY_DEMO_EDGE_IDS.has(edge.id) &&
+        !legacyNodeIds.has(edge.source) &&
+        !legacyNodeIds.has(edge.target),
+    ),
+    groups: document.groups.filter((group) => !LEGACY_DEMO_GROUP_IDS.has(group.id)),
   };
+
+  if (
+    !nextDocument.templateVersion ||
+    !LEGACY_DEMO_TEMPLATE_VERSIONS.has(nextDocument.templateVersion)
+  ) {
+    return nextDocument;
+  }
+
+  const withoutTemplateVersion = { ...nextDocument };
+  delete withoutTemplateVersion.templateVersion;
+  return withoutTemplateVersion;
 }
 
 export function createEmptyDatabaseDocument(
@@ -576,11 +391,11 @@ export function createEmptyDatabaseDocument(
     id: `db-${Date.now()}`,
     name,
     databaseType,
-    nodes: createDemoNodes(),
-    edges: createDemoEdges(),
-    groups: createDemoGroups(),
-    templateVersion: DEMO_TEMPLATE_VERSION,
-    viewport: { x: -120, y: -30, zoom: 0.78 },
+    nodes: [],
+    edges: [],
+    groups: [],
+    templateVersion: BLANK_TEMPLATE_VERSION,
+    viewport: { x: 0, y: 0, zoom: 1 },
   };
 }
 
@@ -646,16 +461,7 @@ export function normalizeDatabaseDocument(
     viewport,
   };
 
-  if (shouldInjectDemoTemplate(document)) {
-    return {
-      ...createEmptyDatabaseDocument(document.name, document.databaseType),
-      id: document.id,
-      name: document.name,
-      ...(document.locodeResource ? { locodeResource: document.locodeResource } : {}),
-    };
-  }
-
-  return migrateLegacyDemoTemplate(document);
+  return stripLegacyDemoSeed(document);
 }
 
 export function getVisibleDatabaseGraph<

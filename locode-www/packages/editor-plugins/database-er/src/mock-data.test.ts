@@ -1,21 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { createMockDatabaseResources, isMockDatabaseDocument, rehydrateMockDatabaseDocument } from './mock-data';
+import {
+  createMockDatabaseResources,
+  isMockDatabaseDocument,
+  rehydrateMockDatabaseDocument,
+} from './mock-data';
 
 describe('mock database resources', () => {
   it('marks built-in resources as code-backed mock documents', () => {
     const resources = createMockDatabaseResources();
-    const mysqlResource = resources.find((resource) => resource.key === 'production-mysql');
 
     expect(resources).toHaveLength(3);
     expect(resources.every((resource) => isMockDatabaseDocument(resource.content))).toBe(true);
-    expect(resources.every((resource) => resource.content.mockResourceVersion === 'mock-db-v2')).toBe(true);
-    expect(mysqlResource?.name).toBe('测试 MySQL');
-    expect(mysqlResource?.content.groups).toEqual([]);
-    expect(mysqlResource?.content.nodes).toEqual([]);
-    expect(mysqlResource?.content.edges).toEqual([]);
+    expect(
+      resources.every((resource) => resource.content.mockResourceVersion === 'mock-db-v2'),
+    ).toBe(true);
+    expect(resources.every((resource) => resource.content.groups.length === 0)).toBe(true);
+    expect(resources.every((resource) => resource.content.nodes.length === 0)).toBe(true);
+    expect(resources.every((resource) => resource.content.edges.length === 0)).toBe(true);
   });
 
-  it('rehydrates mock documents back to the code baseline while preserving file identity', () => {
+  it('rehydrates mock documents back to the blank code baseline while preserving file identity', () => {
     const resource = createMockDatabaseResources().find((item) => item.key === 'local-postgresql')!;
     const mutatedDocument = {
       ...resource.content,
@@ -30,9 +34,9 @@ describe('mock database resources', () => {
 
     expect(hydratedDocument.id).toBe('mock-file-id');
     expect(hydratedDocument.name).toBe('本地 PostgreSQL');
-    expect(hydratedDocument.nodes.length).toBeGreaterThan(mutatedDocument.nodes.length);
-    expect(hydratedDocument.edges.length).toBeGreaterThan(0);
-    expect(hydratedDocument.groups).toHaveLength(2);
+    expect(hydratedDocument.groups).toEqual([]);
+    expect(hydratedDocument.nodes).toEqual([]);
+    expect(hydratedDocument.edges).toEqual([]);
   });
 
   it('rehydrates legacy production mysql documents into an empty test mysql baseline', () => {

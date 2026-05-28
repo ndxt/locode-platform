@@ -8,7 +8,7 @@ import {
 } from './document';
 
 describe('database document helpers', () => {
-  it('injects demo content for legacy empty documents', () => {
+  it('keeps legacy empty documents blank without injecting demo content', () => {
     const document = normalizeDatabaseDocument({
       id: 'db-1',
       name: 'demo',
@@ -19,19 +19,10 @@ describe('database document helpers', () => {
     expect(document.id).toBe('db-1');
     expect(document.name).toBe('demo');
     expect(document.databaseType).toBe('generic');
-    expect(document.templateVersion).toBe('demo-v3');
-    expect(document.groups.map((group) => group.name)).toEqual(['组织架构', '交易订单']);
-    expect(document.nodes.length).toBeGreaterThan(0);
-    expect(document.edges.length).toBeGreaterThan(0);
-    expect(document.edges).toContainEqual(
-      expect.objectContaining({
-        id: 'edge-employee-department',
-        source: 'table-department',
-        target: 'table-employee',
-        sourceHandle: 'source-DEPARTMENT_ID',
-        targetHandle: 'target-DEPARTMENT_ID',
-      }),
-    );
+    expect(document.templateVersion).toBeUndefined();
+    expect(document.groups).toEqual([]);
+    expect(document.nodes).toEqual([]);
+    expect(document.edges).toEqual([]);
   });
 
   it('preserves existing document content without forcing demo seed', () => {
@@ -158,14 +149,12 @@ describe('database document helpers', () => {
     expect(graph.edges.map((edge) => edge.id)).toEqual(['edge-a-b']);
   });
 
-  it('migrates demo-v1 relations to field-level parent-to-child edges', () => {
+  it('strips legacy demo-v1 seed content instead of migrating sample tables', () => {
     const document = normalizeDatabaseDocument({
       id: 'db-4',
       name: 'demo',
       templateVersion: 'demo-v1',
-      groups: [
-        { id: 'group-organization', name: '组织架构', order: 10 },
-      ],
+      groups: [{ id: 'group-organization', name: '组织架构', order: 10 }],
       nodes: [
         {
           id: 'table-department',
@@ -191,27 +180,18 @@ describe('database document helpers', () => {
       ],
     });
 
-    expect(document.templateVersion).toBe('demo-v3');
-    expect(document.edges).toEqual([
-      expect.objectContaining({
-        id: 'edge-employee-department',
-        source: 'table-department',
-        target: 'table-employee',
-        sourceHandle: 'source-DEPARTMENT_ID',
-        targetHandle: 'target-DEPARTMENT_ID',
-        data: expect.objectContaining({ relationType: '1:N' }),
-      }),
-    ]);
+    expect(document.templateVersion).toBeUndefined();
+    expect(document.groups).toEqual([]);
+    expect(document.nodes).toEqual([]);
+    expect(document.edges).toEqual([]);
   });
 
-  it('migrates demo-v2 relations to field-level handles without changing semantics', () => {
+  it('strips legacy demo-v2 seed content instead of keeping sample handles', () => {
     const document = normalizeDatabaseDocument({
       id: 'db-5',
       name: 'demo',
       templateVersion: 'demo-v2',
-      groups: [
-        { id: 'group-organization', name: '组织架构', order: 10 },
-      ],
+      groups: [{ id: 'group-organization', name: '组织架构', order: 10 }],
       nodes: [
         {
           id: 'table-job',
@@ -237,17 +217,10 @@ describe('database document helpers', () => {
       ],
     });
 
-    expect(document.templateVersion).toBe('demo-v3');
-    expect(document.edges).toEqual([
-      expect.objectContaining({
-        id: 'edge-employee-job',
-        source: 'table-job',
-        target: 'table-employee',
-        sourceHandle: 'source-JOB_ID',
-        targetHandle: 'target-JOB_ID',
-        data: expect.objectContaining({ relationType: '1:N' }),
-      }),
-    ]);
+    expect(document.templateVersion).toBeUndefined();
+    expect(document.groups).toEqual([]);
+    expect(document.nodes).toEqual([]);
+    expect(document.edges).toEqual([]);
   });
 
   it('strips display and runtime fields from persisted document content', () => {

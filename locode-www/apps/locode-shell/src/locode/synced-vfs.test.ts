@@ -819,6 +819,34 @@ describe('LocodeSyncedVfsAdapter', () => {
     expect(result?.path).toBe('/__db_resource__svc-1.db.json');
   });
 
+  it('uses the generated DB AI context resourceName as the visible tab name', async () => {
+    const node = {
+      ...createDbNode(),
+      id: '__db_resource__svc-1__context',
+      name: '__db_resource__svc-1__context',
+      path: '/__db_resource__svc-1__context.db.json',
+    };
+    const baseVfs = createBaseVfs(node);
+    baseVfs.readFile = vi.fn(async () => ({
+      type: 'database-er-ai-context',
+      version: 1,
+      resourceId: 'svc-1',
+      resourceName: 'AI测试数据库',
+      scannedAt: '2026-05-28T00:00:00.000Z',
+      tables: [],
+    }));
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: { request: vi.fn(async () => ({ ok: true })) } as never,
+    });
+
+    const result = await adapter.getNode('app-1', '__db_resource__svc-1__context');
+
+    expect(result?.name).toBe('AI测试数据库');
+    expect(result?.path).toBe('/__db_resource__svc-1__context.db.json');
+  });
+
   it('hides internal db resource files when listing nodes for workspace restore', async () => {
     const node = {
       ...createDbNode(),

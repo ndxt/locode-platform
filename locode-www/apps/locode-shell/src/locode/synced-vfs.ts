@@ -145,6 +145,14 @@ function getNodeName(node: FSNodeMetadata, content: FileContent): string {
   ) {
     return content.name.trim();
   }
+  if (
+    node.fileType === 'db' &&
+    isRecord(content) &&
+    typeof content.resourceName === 'string' &&
+    content.resourceName.trim()
+  ) {
+    return content.resourceName.trim();
+  }
   return node.name;
 }
 

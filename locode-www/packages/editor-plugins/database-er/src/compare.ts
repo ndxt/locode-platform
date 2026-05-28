@@ -34,28 +34,7 @@ const REMOTE_PROJECTION_PREFIX = '__remote_projection__';
 const MOCK_REMOTE_SNAPSHOT_VERSION = 'mock-v2';
 const draftMetadataDiffDebugCache = new Map<string, string>();
 const physicalMetadataDiffDebugCache = new Map<string, string>();
-const MOCK_DELETE_INTENT_ACTIONS: DeleteIntentAction[] = [
-  {
-    kind: 'column',
-    tableName: 'SALES_ORDER',
-    columnName: 'ORDER_STATUS',
-    action: 'delete',
-    timestamp: '2026-04-10T14:20:00.000Z',
-  },
-  {
-    kind: 'column',
-    tableName: 'EMPLOYEE',
-    columnName: 'LEGACY_EMP_NO',
-    action: 'delete',
-    timestamp: '2026-04-10T14:22:00.000Z',
-  },
-  {
-    kind: 'table',
-    tableName: 'ARCHIVE_LOG',
-    action: 'delete',
-    timestamp: '2026-04-10T14:25:00.000Z',
-  },
-];
+const MOCK_DELETE_INTENT_ACTIONS: DeleteIntentAction[] = [];
 
 function clonePersistedColumn(column: ColumnDef): ColumnDef {
   return {
@@ -343,12 +322,6 @@ function normalizeLookupName(value: string): string {
 function findColumn<T extends { name: string }>(columns: T[], columnName: string) {
   const targetKey = normalizeLookupName(columnName);
   return columns.find((column) => normalizeLookupName(column.name) === targetKey);
-}
-
-function getTableLookupKey(table: { id: string; tableName: string }) {
-  return table.id.trim().length > 0
-    ? `id:${table.id}`
-    : `name:${normalizeLookupName(table.tableName)}`;
 }
 
 function createDraftSnapshotFromDocument(document: DatabaseERDocument): DraftDatabaseSnapshot {
@@ -972,80 +945,7 @@ function compareTable(
   };
 }
 
-function createRemoteOnlyTables(): RemoteTableSnapshot[] {
-  return [
-    {
-      id: 'remote-table-location',
-      tableName: 'LOCATION',
-      groupId: 'group-trade',
-      position: { x: 1120, y: 520 },
-      columns: [
-        {
-          name: 'LOCATION_ID',
-          type: 'INT',
-          isPrimaryKey: true,
-          notNull: true,
-          comment: '地区主键',
-        },
-        { name: 'LOCATION_NAME', type: 'VARCHAR(120)', notNull: true, comment: '地区名称' },
-        { name: 'COUNTRY_CODE', type: 'VARCHAR(8)', comment: '国家编码' },
-      ],
-    },
-    {
-      id: 'remote-table-archive-log',
-      tableName: 'ARCHIVE_LOG',
-      groupId: 'group-trade',
-      position: { x: 1120, y: 700 },
-      columns: [
-        {
-          name: 'ARCHIVE_LOG_ID',
-          type: 'INT',
-          isPrimaryKey: true,
-          notNull: true,
-          comment: '归档日志主键',
-        },
-        { name: 'ORDER_ID', type: 'INT', isForeignKey: true, comment: '关联订单' },
-        { name: 'ARCHIVED_AT', type: 'DATETIME', notNull: true, comment: '归档时间' },
-      ],
-    },
-  ];
-}
-
-function buildMockRemoteTable(tableName: string, node: TableNode): RemoteTableSnapshot | undefined {
-  if (tableName === 'ORDER_ITEM') {
-    return undefined;
-  }
-  if (tableName === 'EMPLOYEE') {
-    return {
-      ...toMetadataTable(node),
-      columns: [
-        {
-          name: 'EMPLOYEE_ID',
-          type: 'INT',
-          isPrimaryKey: true,
-          notNull: true,
-          comment: '员工主键',
-        },
-        { name: 'EMPLOYEE_NAME', type: 'VARCHAR(120)', notNull: true, comment: '员工姓名（远端）' },
-        { name: 'JOB_ID', type: 'INT', isForeignKey: true, comment: '关联岗位' },
-        { name: 'DEPARTMENT_ID', type: 'INT', isForeignKey: true, comment: '所属部门' },
-        { name: 'PHONE_EXT', type: 'VARCHAR(12)', comment: '分机号' },
-        { name: 'LEGACY_EMP_NO', type: 'VARCHAR(24)', comment: '历史工号' },
-      ],
-    };
-  }
-  if (tableName === 'SALES_ORDER') {
-    return {
-      ...toMetadataTable(node),
-      columns: [
-        { name: 'ORDER_ID', type: 'INT', isPrimaryKey: true, notNull: true, comment: '订单主键' },
-        { name: 'CUSTOMER_ID', type: 'INT', isForeignKey: true, comment: '下单客户' },
-        { name: 'ORDER_AMOUNT', type: 'DECIMAL(12,2)', comment: '订单金额' },
-        { name: 'ORDER_STATUS', type: 'VARCHAR(20)', comment: '订单状态' },
-        { name: 'PAYMENT_CHANNEL', type: 'VARCHAR(30)', comment: '支付渠道' },
-      ],
-    };
-  }
+function buildMockRemoteTable(node: TableNode): RemoteTableSnapshot {
   return toMetadataTable(node);
 }
 
@@ -1274,11 +1174,9 @@ export function createMockRemoteSnapshot(document: DatabaseERDocument): RemoteDa
     };
   }
 
-  const remoteTables: RemoteTableSnapshot[] = document.nodes
-    .map((node) => buildMockRemoteTable(node.data.tableName, node))
-    .filter((table): table is RemoteTableSnapshot => Boolean(table));
-
-  remoteTables.push(...createRemoteOnlyTables());
+  const remoteTables: RemoteTableSnapshot[] = document.nodes.map((node) =>
+    buildMockRemoteTable(node),
+  );
 
   return {
     id: getCurrentMockRemoteSnapshotId(document),

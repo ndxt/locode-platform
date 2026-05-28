@@ -1584,6 +1584,7 @@ describe('database resources adapters', () => {
       },
     ];
     const deletedModules: string[] = [];
+    const clearedTableDesignModules: string[] = [];
     const client = {
       request: vi.fn(async (path: string, options?: { method?: string; body?: unknown }) => {
         if (path === '/app/module/list/app-1') {
@@ -1609,6 +1610,11 @@ describe('database resources adapters', () => {
                 }
               : module,
           );
+          return undefined;
+        }
+        if (path.startsWith('/app/module/tableDesign/') && options?.method === 'PUT') {
+          clearedTableDesignModules.push(path.slice('/app/module/tableDesign/'.length));
+          expect(options.body).toEqual({});
           return undefined;
         }
         if (path.startsWith('/app/module/') && options?.method === 'DELETE') {
@@ -1662,11 +1668,13 @@ describe('database resources adapters', () => {
       },
     });
     expect(deletedModules).toEqual(['app-1_svc-orphan-child', 'app-1_svc-orphan']);
+    expect(clearedTableDesignModules).toEqual(['app-1_svc-orphan-child', 'app-1_svc-orphan']);
     expect(modules.some((module) => module.moduleId === 'ordinary-module')).toBe(true);
   });
 
   it('deletes only database resource directories under the internal db module', async () => {
     const deletedModules: string[] = [];
+    const clearedTableDesignModules: string[] = [];
     const modules = [
       {
         moduleId: 'app-1_db',
@@ -1709,6 +1717,10 @@ describe('database resources adapters', () => {
         if (path === '/app/module/list/app-1') {
           return modules.map((module) => ({ ...module }));
         }
+        if (path.startsWith('/app/module/tableDesign/') && options?.method === 'PUT') {
+          clearedTableDesignModules.push(path.slice('/app/module/tableDesign/'.length));
+          return undefined;
+        }
         if (path.startsWith('/app/module/') && options?.method === 'DELETE') {
           deletedModules.push(path.slice('/app/module/'.length));
           return undefined;
@@ -1727,6 +1739,12 @@ describe('database resources adapters', () => {
     });
 
     expect(deletedModules).toEqual(['app-1_svc-1-child', 'app-1_svc-1', 'svc-1-child', 'svc-1']);
+    expect(clearedTableDesignModules).toEqual([
+      'app-1_svc-1-child',
+      'app-1_svc-1',
+      'svc-1-child',
+      'svc-1',
+    ]);
   });
 
   it('reads module tableDesign JSON from the application resource module', async () => {
@@ -1828,6 +1846,84 @@ describe('database resources adapters', () => {
     );
     expect(result?.graph.tableIds).toEqual(['table:USERS']);
     expect(result?.graph.tables[0]?.position).toEqual({ x: 10, y: 20 });
+  });
+
+  it('strips legacy demo tables when reading unified module tableDesign JSON', async () => {
+    const resource = {
+      serviceId: 'svc-demo-strip',
+      serviceName: 'AI测试库',
+      dbtype: 'mysql' as const,
+    };
+    const client = {
+      request: vi.fn(async () => ({
+        type: 'database-er-module-table-design',
+        version: 1,
+        resourceId: 'svc-demo-strip',
+        resourceName: 'AI测试库',
+        scannedAt: '2026-05-21T07:00:00.000Z',
+        format: 'unified',
+        graph: {
+          id: 'svc-demo-strip',
+          name: 'AI测试库',
+          tableIds: ['table:USERS', 'table:CUSTOMER'],
+          tables: [
+            {
+              id: 'table:USERS',
+              tableName: 'users',
+              position: { x: 10, y: 20 },
+            },
+            {
+              id: 'table:CUSTOMER',
+              tableName: 'CUSTOMER',
+              groupId: 'group-trade',
+              position: { x: 760, y: 70 },
+            },
+          ],
+          relations: [
+            {
+              id: 'edge-sales-order-customer',
+              source: 'table:CUSTOMER',
+              target: 'table:USERS',
+            },
+          ],
+          groups: [{ id: 'group-trade', name: '交易订单', order: 20 }],
+        },
+        tables: [
+          {
+            id: 'table:USERS',
+            tableName: 'users',
+            sources: {
+              metadata: {
+                id: 'meta-users',
+                tableName: 'users',
+                columns: [{ name: 'id', type: 'BIGINT' }],
+              },
+            },
+          },
+          {
+            id: 'table:CUSTOMER',
+            tableName: 'CUSTOMER',
+            sources: {
+              metadata: {
+                id: 'meta-customer',
+                tableName: 'CUSTOMER',
+                columns: [{ name: 'CUSTOMER_ID', type: 'INT' }],
+              },
+            },
+          },
+        ],
+      })),
+    } as unknown as LocodeApiClient;
+
+    const result = await readLocodeDatabaseResourceTableDesign(client, {
+      applicationId: 'app-1',
+      resource,
+    });
+
+    expect(result?.metadata.tables.map((table) => table.tableName)).toEqual(['users']);
+    expect(result?.graph.tableIds).toEqual(['table:USERS']);
+    expect(result?.graph.groups).toEqual([]);
+    expect(result?.graph.relations).toEqual([]);
   });
 
   it('creates compact AI context with metadata taking priority over physical tables', () => {
