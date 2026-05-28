@@ -7,6 +7,7 @@ import type { CommonSelectOption, DictSelectProps } from './types';
 
 const EMPTY_DISABLED: unknown[] = [];
 const TOP_UNIT_DICTS = ['UT', 'DT', 'RT', 'ST', 'PR', 'relType'];
+const inflightRequests = new Map<string, Promise<DictOption[]>>();
 
 function hasValue(list: unknown[], value: unknown): boolean {
   return list.some((item) => String(item) === String(value));
@@ -72,9 +73,18 @@ export default function DictSelect({
       return;
     }
 
-    dictApi.getDetail({ topUnit, catalogCode: catalogKey }).then((response) => {
-      const payload = response?.data as { code?: number; data?: DictOption[] } | undefined;
-      const rows = payload?.code === 0 ? (payload.data ?? []) : [];
+    let existing = inflightRequests.get(catalogKey);
+    if (!existing) {
+      existing = dictApi.getDetail({ topUnit, catalogCode: catalogKey }).then((response) => {
+        const payload = response?.data as { code?: number; data?: DictOption[] } | undefined;
+        return payload?.code === 0 ? (payload.data ?? []) : [];
+      }).finally(() => {
+        inflightRequests.delete(catalogKey);
+      });
+      inflightRequests.set(catalogKey, existing);
+    }
+
+    existing.then((rows) => {
       setRemoteOptions(rows);
       if (rows.length) {
         setDict(catalogKey, rows);
