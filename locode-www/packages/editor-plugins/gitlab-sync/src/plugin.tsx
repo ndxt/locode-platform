@@ -6,13 +6,12 @@
  */
 
 import type React from 'react';
-import {
-  defineEditorPlugin,
-  type EditorPluginManifest,
-} from '@shenbi/editor-plugin-api';
+import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-plugin-api';
 import { Gitlab } from 'lucide-react';
 import type { GitLabSyncPanelProps } from './GitLabSyncPanel';
 import { GitLabSyncPanel } from './GitLabSyncPanel';
+
+export const DEFAULT_GITLAB_ACTIVITY_ORDER = 1000;
 
 export interface CreateGitLabSyncPluginOptions extends GitLabSyncPanelProps {
   id?: string | undefined;
@@ -21,7 +20,9 @@ export interface CreateGitLabSyncPluginOptions extends GitLabSyncPanelProps {
   activityOrder?: number | undefined;
 }
 
-export function createGitLabSyncPlugin(options: CreateGitLabSyncPluginOptions): EditorPluginManifest {
+export function createGitLabSyncPlugin(
+  options: CreateGitLabSyncPluginOptions,
+): EditorPluginManifest {
   const panelId = 'gitlab-sync';
 
   return defineEditorPlugin({
@@ -33,7 +34,7 @@ export function createGitLabSyncPlugin(options: CreateGitLabSyncPluginOptions): 
           id: 'gitlab-sync',
           label: options.activityLabel ?? 'GitLab',
           icon: Gitlab,
-          order: options.activityOrder ?? 10,
+          order: options.activityOrder ?? DEFAULT_GITLAB_ACTIVITY_ORDER,
           active: false,
           section: 'main',
           target: { type: 'panel', panelId },

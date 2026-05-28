@@ -3,7 +3,7 @@ import { Popconfirm, Radio, Space, message } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { fileApi, mobileApi } from '@/api';
 import { type TableRef, Table } from '@/components';
-import { useStore } from '@/store';
+import { resolveUserInfo, useStore } from '@/store';
 import { mobileColumns } from './columns';
 import SetMobile from './operation/SetMobile';
 import './style.less';
@@ -11,13 +11,15 @@ import type { MobileOperationProps, MobileRow } from './types';
 
 export default function MobilePage() {
   const tableRef = useRef<TableRef>(null);
-  const appInfo = useStore((state) => state.appInfo);
-  const applicationId = String(appInfo?.applicationId ?? '');
-  const [apkType, setApkType] = useState('Android');
+  const userInfo = useStore((state) => state.userInfo);
+  const topUnit = String(resolveUserInfo(userInfo).topUnit ?? '');
+  const [apkType, setApkType] = useState('all');
 
   const reload = async (): Promise<void> => {
-    if (!applicationId) return;
-    await tableRef.current?.reload({ apkType, applicationId }, undefined, {
+    if (!topUnit) return;
+    const params: Record<string, unknown> = { topUnit };
+    if (apkType !== 'all') params.apkType = apkType;
+    await tableRef.current?.reload(params, undefined, {
       sort: 'createTime',
       order: 'desc',
     });
@@ -38,16 +40,17 @@ export default function MobilePage() {
 
   useEffect(() => {
     void reload();
-  }, [applicationId, apkType]);
+  }, [topUnit, apkType]);
 
   return (
     <div className="mobile_page panel_div">
       <div className="search">
         <Radio.Group value={apkType} onChange={(event) => setApkType(event.target.value)}>
+          <Radio value="all">所有</Radio>
           <Radio value="Android">Android</Radio>
-          <Radio value="IOS">IOS</Radio>
+          <Radio value="iOS">iOS</Radio>
         </Radio.Group>
-        <SetMobile applicationId={applicationId} onOk={() => void reload()} />
+        <SetMobile onOk={() => void reload()} />
       </div>
       <Table ref={tableRef} query={mobileApi.list} columns={mobileColumns}>
         <MobileOperation key="operation" onRemove={remove} />

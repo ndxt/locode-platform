@@ -82,7 +82,11 @@ import {
 import type { PageSchema } from '@shenbi/schema';
 
 import { TitleBar } from './TitleBar';
-import type { ActivityBarItemContribution, ActivityBarProps } from './ActivityBar';
+import type {
+  ActivityBarItemContribution,
+  ActivityBarOrderState,
+  ActivityBarProps,
+} from './ActivityBar';
 import type { SidebarProps } from './Sidebar';
 import type { InspectorProps } from './Inspector';
 import type { ToolbarMenuItem } from './ToolbarMenus';
@@ -523,6 +527,7 @@ interface StoredLayoutState {
   assistantPanelSize?: number;
   consoleSize?: number;
   panelSidecarSizes?: Record<string, number>;
+  activityBarOrder?: ActivityBarOrderState;
 }
 
 interface StoredWorkbenchPreferences {
@@ -676,6 +681,7 @@ export function AppShell({
   const [activePrimaryPanelId, setActivePrimaryPanelId] = React.useState('');
   const [showFileContextPanel, setShowFileContextPanel] = React.useState(true);
   const [activeFileContextTabId, setActiveFileContextTabId] = React.useState('components');
+  const [activityBarOrder, setActivityBarOrder] = React.useState<ActivityBarOrderState>({});
   const [pagePanelOpenMethodRequest, setPagePanelOpenMethodRequest] = React.useState<
     PagePanelOpenMethodRequest | undefined
   >();
@@ -1878,6 +1884,9 @@ export function AppShell({
         if (nextState.panelSidecarSizes !== undefined) {
           setPanelSidecarSizes(nextState.panelSidecarSizes);
         }
+        if (nextState.activityBarOrder !== undefined) {
+          setActivityBarOrder(nextState.activityBarOrder);
+        }
 
         setTheme(isThemeMode(storedPreferences?.theme) ? storedPreferences.theme : 'light');
 
@@ -1931,6 +1940,7 @@ export function AppShell({
       assistantPanelSize: auxiliaryPanelSize,
       consoleSize,
       panelSidecarSizes,
+      activityBarOrder,
       ...(activeAuxiliaryPanelId ? { activeAuxiliaryPanelId } : {}),
     };
 
@@ -1947,6 +1957,7 @@ export function AppShell({
     activeFileContextTabId,
     activePrimaryPanelId,
     activeAuxiliaryPanelId,
+    activityBarOrder,
     auxiliaryPanelSize,
     consoleSize,
     fileContextPanelSize,
@@ -2936,6 +2947,14 @@ export function AppShell({
     window.open(resolvedDocumentsUrl, '_blank', 'noopener,noreferrer');
   }, [onOpenDocuments, resolvedDocumentsUrl]);
 
+  const handleActivityBarOrderChange = React.useCallback(
+    (order: ActivityBarOrderState) => {
+      setActivityBarOrder(order);
+      activityBarProps?.onOrderChange?.(order);
+    },
+    [activityBarProps],
+  );
+
   const shouldRenderFileContextPanel = canToggleFileContextPanel && showFileContextPanel;
 
   const inspectorAvailabilityContext = React.useMemo<InspectorTabRenderContext>(
@@ -3074,6 +3093,8 @@ export function AppShell({
             items={activityItems}
             activeItemId={activeActivityItemId}
             onSelectItem={handleActivitySelectItem}
+            orderOverride={activityBarProps?.orderOverride ?? activityBarOrder}
+            onOrderChange={handleActivityBarOrderChange}
           />
         </div>
 

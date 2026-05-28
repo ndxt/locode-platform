@@ -1,23 +1,57 @@
 import { Button, message } from 'antd';
-import { useRef, useState } from 'react';
-import { mobileApi } from '@/api';
+import dayjs from 'dayjs';
+import { useEffect, useRef, useState } from 'react';
+import { appApi, mobileApi } from '@/api';
 import { type FormRef, Form, Modal } from '@/components';
+import { resolveUserInfo, useStore } from '@/store';
 import { setMobileItems } from '../form_items';
 import type { MobileData, SetMobileProps } from '../types';
 
-export default function SetMobile({ applicationId, onOk }: SetMobileProps) {
+const defaultForm = (): MobileData => ({
+  apkType: 'Android',
+  publishDate: dayjs() as unknown as string,
+});
+
+export default function SetMobile({ onOk }: SetMobileProps) {
   const formRef = useRef<FormRef>(null);
+  const userInfo = useStore((state) => state.userInfo);
+  const topUnit = String(resolveUserInfo(userInfo).topUnit ?? '');
   const [loading, setLoading] = useState(false);
-  const [formData, setFormData] = useState<MobileData>({
-    applicationId,
-    apkType: 'Android',
-  });
+  const [appOptions, setAppOptions] = useState<Array<Record<string, unknown>>>([]);
+  const [formData, setFormData] = useState<MobileData>(defaultForm());
+
+  useEffect(() => {
+    const loadApps = async (): Promise<void> => {
+      const response = await appApi.list({ topUnit });
+      const payload = response?.data as
+        | { code?: number; data?: unknown }
+        | undefined;
+      if (payload?.code === 0) {
+        const body = payload.data;
+        const list = Array.isArray(body)
+          ? body
+          : Array.isArray((body as Record<string, unknown>)?.objList)
+            ? ((body as Record<string, unknown>).objList as Array<Record<string, unknown>>)
+            : [];
+        setAppOptions(
+          list.map((item: Record<string, unknown>) => ({
+            value: item.applicationId,
+            label: item.appName,
+          })),
+        );
+      }
+    };
+    void loadApps();
+  }, []);
 
   const submit = async (): Promise<boolean> => {
     try {
       await formRef.current?.validate();
       setLoading(true);
-      const response = await mobileApi.add({ ...formData, applicationId });
+      const publishDate = dayjs.isDayjs(formData.publishDate)
+        ? (formData.publishDate as dayjs.Dayjs).format('YYYY-MM-DD')
+        : formData.publishDate;
+      const response = await mobileApi.add({ ...formData, topUnit, publishDate });
       const payload = response?.data as { code?: number; message?: string } | undefined;
       if (payload?.code === 0) {
         message.success('保存成功');
@@ -32,17 +66,22 @@ export default function SetMobile({ applicationId, onOk }: SetMobileProps) {
   };
 
   const uploadOk = (file: Record<string, unknown>): void => {
-    setFormData((prev) => ({ ...prev, apkFileId: String(file.fileId ?? '') }));
+    setFormData((prev) => ({
+      ...prev,
+      apkFileId: String(file.fileId ?? ''),
+      apkFileName: String(file.fileName ?? ''),
+      apkFileSize: Number(file.fileSize ?? 0),
+    }));
   };
 
   const afterOpen = (read: () => void): void => {
-    setFormData({ applicationId, apkType: 'Android' });
+    setFormData(defaultForm());
     read();
   };
 
   const handleClose = (): void => {
-  setFormData({ applicationId, apkType: 'Android' });
-  formRef.current?.reset();
+    setFormData(defaultForm());
+    formRef.current?.reset();
   };
 
   return (
@@ -58,7 +97,7 @@ export default function SetMobile({ applicationId, onOk }: SetMobileProps) {
       </Button>
       <Form
         ref={formRef}
-        items={setMobileItems(uploadOk)}
+        items={setMobileItems(appOptions, uploadOk, formData)}
         data={formData}
         disabled={loading}
         labelCol={{ span: 5 }}
@@ -67,6 +106,3 @@ export default function SetMobile({ applicationId, onOk }: SetMobileProps) {
     </Modal>
   );
 }
-
-
-

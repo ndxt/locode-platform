@@ -30,7 +30,7 @@ public class MsgPushDevice {
     private Date lastActivityTime;
 
     @Column(name = "device_type")
-    @Schema(title = "设备类别", description = "ANDROID / IOS / HARMONY / IPADOS")
+    @Schema(title = "设备类别", description = "Android / iOS / Harmony / iPadOS")
     private String deviceType;
 
     @Column(name = "device_name")

@@ -29,7 +29,7 @@ public class MobileApkInfo {
     private String applicationId;
 
     @Column(name = "APK_TYPE")
-    @Schema(title = "设备类别")
+    @Schema(title = "设备类别, Android, iOS, iPadOS, Harmony")
     private String apkType;
 
     @Column(name = "APK_VERSION")
@@ -41,7 +41,7 @@ public class MobileApkInfo {
     private String topUnit;
 
     @Column(name = "PUBLISH_DATE")
-    @Schema(title = "发型日期")
+    @Schema(title = "发行日期")
     private Date publishDate;
 
     @Column(name = "PUBLISH_DESC")

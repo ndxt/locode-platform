@@ -29,10 +29,7 @@ import type { ItemType, MenuItemType } from 'antd/es/menu/interface';
 import zhCN from 'antd/locale/zh_CN';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { LocodeSessionUser } from '../../../locode-shell/src/locode/auth';
-import {
-  LocodeApiClient,
-  resolveLocodeApiPrefix,
-} from '../../../locode-shell/src/locode/client';
+import { LocodeApiClient, resolveLocodeApiPrefix } from '../../../locode-shell/src/locode/client';
 import { ChangePasswordModal } from './ChangePasswordModal';
 import './admin.css';
 
@@ -126,8 +123,7 @@ async function loadModules(applicationId: string): Promise<ModuleInfo[]> {
   return list
     .filter(isRecord)
     .map((item) => {
-      const orderInd =
-        item.orderInd === null || item.orderInd === '' ? NaN : Number(item.orderInd);
+      const orderInd = item.orderInd === null || item.orderInd === '' ? NaN : Number(item.orderInd);
       return {
         moduleId: String(item.moduleId ?? item.id ?? ''),
         moduleName: String(item.moduleName ?? item.name ?? '未命名模块'),
@@ -175,6 +171,8 @@ function buildRuntimePageSearch(
   }
   params.delete('fileId');
   params.delete('id');
+  params.delete('token');
+  params.delete('unit');
   return `?${params.toString()}`;
 }
 

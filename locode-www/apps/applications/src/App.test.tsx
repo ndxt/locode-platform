@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { BrowserRouter, HashRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { setLocodeBootstrapAuth } from '../../locode-shell/src/locode/client';
 
 const mocks = vi.hoisted(() => ({
   loadLocodeRuntimePageDetail: vi.fn(),
@@ -41,6 +42,7 @@ vi.mock('../../locode-shell/src/locode/runtime-api', () => ({
 
 vi.mock('../../locode-shell/src/locode/client', () => ({
   resolveLocodeApiPrefix: () => '/apis/locode',
+  setLocodeBootstrapAuth: vi.fn(),
   LocodeApiClient: vi.fn(function LocodeApiClient() {
     return {
       request: mocks.locodeRequest,
@@ -258,6 +260,13 @@ describe('applications App', () => {
       }),
       expect.anything(),
     );
+    expect(setLocodeBootstrapAuth).toHaveBeenCalledWith({
+      accessToken: 'token-1',
+      topUnit: 'page-unit',
+      applicationId: 'app-from-page',
+    });
+    expect(window.location.href).not.toContain('token=');
+    expect(window.location.href).not.toContain('unit=');
   });
 
   it('loads and renders a page from the hash runtime route', async () => {
@@ -298,6 +307,14 @@ describe('applications App', () => {
       }),
       expect.anything(),
     );
+    expect(setLocodeBootstrapAuth).toHaveBeenCalledWith({
+      accessToken: 'hash-token',
+      topUnit: 'hash-unit',
+      applicationId: 'app-from-hash',
+    });
+    expect(window.location.href).toBe(
+      'http://localhost:3000/locode/v2/applications/#/app/app-from-hash/page/page-from-hash',
+    );
   });
 
   it('loads a hash runtime route even when the router pathname is the deployment root', async () => {
@@ -337,6 +354,14 @@ describe('applications App', () => {
         bootstrapToken: 'browser-hash-token',
       }),
       expect.anything(),
+    );
+    expect(setLocodeBootstrapAuth).toHaveBeenCalledWith({
+      accessToken: 'browser-hash-token',
+      topUnit: 'browser-hash-unit',
+      applicationId: 'app-from-browser-hash',
+    });
+    expect(window.location.href).toBe(
+      'http://localhost:3000/locode/v2/applications/#/app/app-from-browser-hash/page/page-from-browser-hash',
     );
   });
 
