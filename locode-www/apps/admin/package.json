@@ -14,6 +14,7 @@
   "dependencies": {
     "@ant-design/icons": "^6.1.0",
     "@shenbi/expression-dialog": "workspace:*",
+    "@shenbi/formula-dialog": "workspace:*",
     "@stomp/stompjs": "^7.3.0",
     "antd": "^6.3.0",
     "axios": "^1.13.2",

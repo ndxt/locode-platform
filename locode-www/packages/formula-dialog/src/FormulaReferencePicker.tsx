@@ -1,4 +1,4 @@
-import { Alert, Button, Input, Modal, Spin, Tabs, Tree } from 'antd';
+import { Alert, Button, Empty, Input, Modal, Spin, Tabs, Tree } from 'antd';
 import type { TreeDataNode } from 'antd';
 import { Search, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -353,7 +353,7 @@ export function FormulaReferencePicker({
               }}
             />
           ) : !loading ? (
-            <div className="formula-empty">暂无可选对象</div>
+            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无可选对象" />
           ) : null}
         </div>
       );
@@ -381,7 +381,7 @@ export function FormulaReferencePicker({
           </button>
         ))}
         {filteredItems.length === 0 && !loading ? (
-          <div className="formula-empty">暂无可选对象</div>
+          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无可选对象" />
         ) : null}
       </div>
     );
@@ -442,7 +442,7 @@ export function FormulaReferencePicker({
             {
               key: 'recent',
               label: '最近使用',
-              children: <div className="formula-empty">暂无最近使用对象</div>,
+              children: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无最近使用对象" />,
             },
           ]}
         />

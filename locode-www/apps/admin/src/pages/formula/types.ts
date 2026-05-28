@@ -12,22 +12,6 @@ export type FormulaRow = {
   [key: string]: unknown;
 };
 
-export type FormulaUserRow = {
-  userCode?: string;
-  userName?: string;
-  loginName?: string;
-  [key: string]: unknown;
-};
-
-export type FormulaAppointType = 'U' | 'D' | 'RO' | 'XZ';
-
-export type FormulaAppointMap = Record<FormulaAppointType, string[]>;
-
-export type FormulaAppointPayload = {
-  type: FormulaAppointType;
-  value: string[];
-};
-
 export type FormulaOperationProps = {
   row?: FormulaRow;
   topUnit: string;
@@ -38,10 +22,4 @@ export type FormulaOperationProps = {
 export type SetFormulaProps = {
   row?: FormulaRow;
   onOk?: () => void;
-};
-
-export type SetAppointProps = {
-  type: FormulaAppointType;
-  value?: string[];
-  onOk?: (payload: FormulaAppointPayload) => void;
 };
