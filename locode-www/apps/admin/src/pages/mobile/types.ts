@@ -10,11 +10,13 @@ export type MobileData = {
   apkVersion?: string;
   apkType?: string;
   apkFileId?: string;
+  apkFileName?: string;
+  apkFileSize?: number;
+  publishDate?: string;
   publishDesc?: string;
 };
 
 export type SetMobileProps = {
-  applicationId: string;
   onOk: () => void;
 };
 

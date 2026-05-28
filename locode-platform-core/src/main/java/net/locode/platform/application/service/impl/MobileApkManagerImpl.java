@@ -1,5 +1,6 @@
 package net.locode.platform.application.service.impl;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.application.dao.MobileApkInfoDao;
@@ -19,8 +20,8 @@ public class MobileApkManagerImpl implements MobileApkManager {
     private MobileApkInfoDao mobileApkInfoDao;
 
     @Override
-    public List<MobileApkInfo> listByApplicationId(String applicationId, PageDesc pageDesc) {
-        return mobileApkInfoDao.listByApplicationId(applicationId, pageDesc);
+    public JSONArray listMobileApkByTopUnit(String topUnit, String apkType, PageDesc pageDesc) {
+        return mobileApkInfoDao.listMobileApkByTopUnit(topUnit, apkType, pageDesc);
     }
 
     @Override

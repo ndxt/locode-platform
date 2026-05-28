@@ -205,7 +205,7 @@ export const calendarApi = {
 
 export const mobileApi = {
   list: (params: ApiParams = {}) =>
-    http.get(`${mobile}/list/${value(params, 'applicationId')}`, { params }),
+    http.get(`${mobile}/list/${value(params, 'topUnit')}`, { params }),
   add: (data: ApiParams = {}) => http.post(mobile, data),
   remove: (id = '') => http.delete(`${mobile}/${id}`),
 };
