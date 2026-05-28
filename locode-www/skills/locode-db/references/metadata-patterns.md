@@ -2,6 +2,59 @@
 
 Use this reference before deciding whether to create metadata and how it connects to Gateway APIs.
 
+## Database Resource Prerequisite
+
+DB metadata work requires an application-bound database resource. Before creating metadata, querying
+metadata tables, syncing tables, or generating Gateway `query` / `update` nodes, follow this order:
+
+1. Check already bound database resources for the current application.
+2. If at least one resource is bound, use that resource as the DB context, then inspect its metadata.
+3. If no resource is bound, check referenceable database resources in the current `topUnit`.
+4. If referenceable resources exist, present them to the user for selection. Include the resource
+   name, `serviceId`, database type, host / instance, and description when available.
+5. Only after the user selects a resource should it be bound and used for metadata work.
+6. If no bound resource and no referenceable resource exists, stop DB metadata work for this turn.
+   Do not create `.db.json`, do not invent metadata `tableId`, and do not generate metadata-backed
+   Gateway `query` / `update` nodes. Continue with non-DB tasks if the request has any.
+
+The current Locode shell code exposes this flow through commands and backend endpoints:
+
+- Already bound resources: `locode.database.listResources`, backed by
+  `GET /app/info/resources/services/{applicationId}?serviceType=D&pageNo=1&pageSize=500`.
+- Referenceable resources: `locode.database.listReferenceableResources`, backed by
+  `GET /res/service?topUnit={topUnit}&serviceType=D&pageNo=1&pageSize=500`, with already-bound
+  resources filtered out.
+- Bind selected resource: `locode.database.bindResource`, backed by `POST /app/info/resources`
+  with `applicationId`, `resourceId`, `topUnit`, `resourceType: "1"`, `associationType: "W"`, and
+  `asDefault` set by whether this is the first bound resource.
+- Metadata tables for a bound resource: `GET /res/meta/tables/{resourceId}`.
+- Module table-design snapshot for a bound resource:
+  `GET /app/module/tableDesign/{applicationId}_{resourceId}`.
+
+If you are operating through the Web agent and cannot call these commands directly, describe the
+needed selection to the user using the same order: "当前应用还没有关联数据库；可关联资源有 ...，请先选择一个数据库资源。"
+
+## Existing Metadata Discovery
+
+Before creating DB metadata, inspect the current workspace/project DB context. Existing Locode DB
+metadata can come from several storage shapes:
+
+- A normal `.db.json` / file type `db` document with `nodes[]`.
+- A hidden Locode resource draft with `locodeResource`.
+- A module table-design snapshot with `type: "database-er-module-table-design"` and
+  `tables[].sources.metadata`.
+- A schema bundle with `metadata.tables`.
+
+Treat a table as existing metadata when it appears in any of these places. Match by physical table
+name case-insensitively (`users` equals `USERS`) and by business label/comment when available
+(`用户表`). Do not conclude "no metadata exists" just because there is no visible hand-authored
+business `.db.json` file.
+
+For existing backend-synced metadata, preserve and reuse the real metadata table id. The id may come
+from `sources.metadata.id`, `metadata.tables[].id`, or a metadata table option. Generated table ids
+are 8-character lowercase hex values, but existing backend metadata ids are authoritative even when
+they do not match the generated-id pattern.
+
 ## Default Creation Rule
 
 When the user asks for a Locode business capability, create metadata by default unless the user explicitly says not to create metadata or DB files.
@@ -14,6 +67,10 @@ Skip metadata for built-in capabilities:
 - Permissions and permission management.
 - Approval/workflow runtime metadata.
 
+If built-in metadata is already visible in the current project, reuse it for read/query APIs instead
+of creating a duplicate. For example, a visible `users` / `用户表` metadata table is an existing user
+metadata table.
+
 Approval business tables are created only for custom business data. Do not recreate the integrated approval runtime tables or approval APIs. When a business table needs applicant, approver, employee, organization, role, or permission data, store only reference fields such as code/id/name snapshots; do not create master-data tables for those built-ins.
 
 ## Single-Table CRUD
@@ -25,7 +82,7 @@ For one business table, generate metadata first, then use Gateway metadata nodes
 - Save: `update` node with `updateType: "merge"` unless separate create/update behavior is required.
 - Delete: `update` node with `updateType: "delete"` or `softDelete` when the business requires logical delete.
 
-The `tableId` used by Gateway nodes comes from metadata table options. For generated files, make the table node `id` a stable 8-character lowercase hex id and reuse that value as the intended metadata table id.
+The `tableId` used by Gateway nodes comes from metadata table options or the existing metadata snapshot. For generated files, make the table node `id` a stable 8-character lowercase hex id and reuse that value as the intended metadata table id. For existing backend-synced metadata, use the real metadata table id from the current DB context.
 
 ## Cross-Table Behavior
 

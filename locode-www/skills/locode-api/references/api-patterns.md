@@ -22,7 +22,11 @@ The `query` node contract defines list/detail selection, pagination, and cascade
 
 ## Metadata First
 
-For ordinary single-table CRUD, create or reuse `locode-db` metadata before writing the API. The `query` and `update` node `tableId` must correspond to that metadata table node id, and generated table ids are 8-character lowercase hex values. Use SQL nodes only for cross-table joins, aggregation, or logic that metadata nodes cannot express.
+For ordinary single-table CRUD, create or reuse `locode-db` metadata before writing the API. This requires a bound database resource. If the current application has no bound database resource, ask the user to choose from referenceable resources first. If there are no referenceable resources either, do not generate metadata-backed `query` or `update` nodes in that turn.
+
+The `query` and `update` node `tableId` must correspond to a real metadata table id. Generated metadata table ids are 8-character lowercase hex values, but existing backend-synced metadata should keep the authoritative id exposed by metadata table options, `sources.metadata.id`, or `metadata.tables[].id`. Use SQL nodes only for cross-table joins, aggregation, or logic that metadata nodes cannot express.
+
+Before saying a table is missing, inspect the available DB context from `locode-db`: normal `.db.json` documents, hidden Locode DB resource drafts, module table-design snapshots (`tables[].sources.metadata`), and schema bundles (`metadata.tables`). Match physical table names case-insensitively and consider labels/comments. A visible `users` / `用户表` metadata table should be reused, not regenerated.
 
 DB metadata column `name` values are physical names. Gateway API request params, request body fields, response object fields, metadata `queryParams` keys, and `update.data` fields use the metadata column `propertyName`. Example: `{ "name": "USER_NAME", "propertyName": "userName" }`; a like filter is `userName_like`, not `USER_NAME_like`.
 

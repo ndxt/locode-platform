@@ -3,11 +3,14 @@
 Use this checklist before finalizing DB metadata JSON.
 
 - Metadata was created unless the user explicitly rejected DB metadata.
+- A bound database resource was found before metadata lookup/creation, or the user selected one from referenceable resources.
+- If no bound or referenceable database resource existed, DB metadata work was skipped instead of inventing `.db.json` or `tableId` values.
+- Existing DB metadata was checked in normal DB documents, hidden Locode resource drafts, and module table-design / metadata snapshots before creating anything new.
 - Output does not recreate built-in user, organization, role, permission, or approval runtime metadata.
 - DB document id is an 8-character lowercase hex id.
 - File uses a clear suffix such as `<业务>元数据.db.json`.
 - Top-level object has `id`, `name`, `databaseType`, `nodes`, `edges`, and `groups`.
-- Every table node has an 8-character lowercase hex `id`, `type: "table"`, `position`, `data.tableName`, and `data.columns`.
+- Every generated table node has an 8-character lowercase hex `id`, `type: "table"`, `position`, `data.tableName`, and `data.columns`; existing backend-synced metadata keeps its real metadata `tableId`.
 - Every table has a not-null primary key column.
 - Every generated column has `name`, `propertyName`, and `type`.
 - Column labels and comments explain business meaning.
@@ -15,3 +18,4 @@ Use this checklist before finalizing DB metadata JSON.
 - `data.groupId` values match existing `groups`.
 - Relation edges reference existing table node ids and use a valid relation type.
 - Single-table APIs can use the generated metadata through `query` and `update` nodes.
+- Single-table APIs that reuse existing metadata use the real metadata `tableId` from `sources.metadata.id`, `metadata.tables[].id`, or metadata table options.

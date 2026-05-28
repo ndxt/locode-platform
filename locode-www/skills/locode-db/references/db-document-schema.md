@@ -17,6 +17,34 @@ The runtime document is `DatabaseERDocument`:
 
 Locode shell queries and creates these files through file type `db`. Local exported examples may use `.db.json`.
 
+## Existing Locode Resource Storage
+
+When reviewing or reusing metadata in an existing Locode Shell project, do not assume every DB
+metadata table is visible only as a hand-authored `.db.json` file. The current runtime also stores
+bound database resources in internal `db` files and module table-design snapshots.
+
+Only inspect these DB metadata structures after a database resource has been resolved. If the
+application has no bound database resource, first ask the user to choose from referenceable database
+resources. If neither bound nor referenceable resources exist, skip DB metadata work instead of
+creating an unbound metadata document.
+
+Recognize these shapes as existing DB metadata sources:
+
+- Normal DB document: top-level `DatabaseERDocument` with `nodes[]`, `edges[]`, and `groups[]`.
+- Hidden Locode DB resource draft: file type `db`, often named like `__db_resource__<serviceId>.db.json`, with top-level `locodeResource`.
+- Module table-design snapshot: object with `type: "database-er-module-table-design"`, `format: "unified"`, `graph`, and `tables[]`.
+- Snapshot bundles passed in context: objects containing `physical.tables`, `metadata.tables`, and `draft.tables`.
+
+For Gateway metadata nodes, the usable table id is the metadata table id:
+
+- Prefer `tables[].sources.metadata.id` in module table-design snapshots.
+- Then prefer `metadata.tables[].id` in schema bundles.
+- In plain DB documents, use the table node `id` only when that node is the metadata table definition.
+
+Match tables case-insensitively by `tableName`, and also consider table labels/comments. For example,
+`users`, `USERS`, and `用户表` may refer to the same metadata table. If a table is shown on the ER
+canvas with synced metadata fields, treat it as existing metadata and do not generate a duplicate.
+
 ## Table Node
 
 Each table is a React Flow node:
