@@ -19,54 +19,42 @@ Locode shell queries and creates these files through file type `db`. Local expor
 
 ## Existing Locode Resource Storage
 
-When reviewing or reusing metadata in an existing Locode Shell project, do not assume every DB
-metadata table is visible only as a hand-authored `.db.json` file. The current runtime also stores
-bound database resources in internal `db` files and module table-design snapshots.
+Bound DB resources have two different data paths:
 
-Only inspect these DB metadata structures after a database resource has been resolved. If the
-application has no bound database resource, first ask the user to choose from referenceable database
-resources. If neither bound nor referenceable resources exist, skip DB metadata work instead of
-creating an unbound metadata document.
+- Module `table-design` is the runtime authority for ER display, layout, diff, physical scan, and
+  metadata sync results. It is not an AI file-reading source.
+- The only local DB file exposed to AI for a bound DB resource is the hidden derived context
+  `__db_resource__<serviceId>__context`, stored with file type `db` and JSON
+  `type: "database-er-ai-context"`.
 
-Recognize these shapes as existing DB metadata sources:
+The shell derives the AI context from module `table-design` on open, metadata sync, physical scan,
+and layout save. Raw ER graph JSON is kept in module data/runtime memory only and must not be read by
+AI as metadata evidence.
 
-- Normal DB document: top-level `DatabaseERDocument` with `nodes[]`, `edges[]`, and `groups[]`.
-- Hidden Locode DB resource draft: file type `db`, often named like `__db_resource__<serviceId>.db.json`, with top-level `locodeResource`.
-- Module table-design snapshot: object with `type: "database-er-module-table-design"`, `format: "unified"`, `graph`, and `tables[]`.
-- Snapshot bundles passed in context: objects containing `physical.tables`, `metadata.tables`, and `draft.tables`.
+The derived context is intentionally compact. It may include:
 
-For Gateway metadata nodes, the usable table id is the metadata table id:
+- `resourceId`, `resourceName`, and `scannedAt`.
+- `tables[]` with `tableName`, label/comment fields, `hasMetadata`, `hasPhysical`, `hasDraft`,
+  `classification`, `metadataTableId`, `physicalTableId`, `draftTableId`.
+- `columns[]` with physical `name`, runtime `propertyName`, type, primary key, nullability, and
+  comment/label fields.
 
-- Prefer `tables[].sources.metadata.id` in module table-design snapshots.
-- Then prefer `metadata.tables[].id` in schema bundles.
-- In plain DB documents, use the table node `id` only when that node is the metadata table definition.
+In `database-er-ai-context`, use `metadataTableId` as the only valid Gateway metadata
+`query` / `update` `tableId`. A table with `classification: "metadata_backed"` is usable by metadata
+nodes. A table with `classification: "physical_only"` is a real physical table but has no usable
+metadata id; ask whether to sync metadata or use SQL.
 
-If a table exists only in `sources.physical` or `physical.tables`, it is a real database table but not
-yet usable as a metadata `query` / `update` table. Ask whether to sync metadata or use SQL before
-continuing.
+Do not reinterpret ER raw graph, module `table-design`, old `__db` / `__meta` sidecars, or workspace
+file-search misses to classify a table. If the derived context is not available, say the DB AI
+context is unavailable and ask the user to open/refresh/sync the DB resource.
 
-Do not confuse storage/layout ids with metadata ids. In the current Locode shell implementation,
-module table-design snapshots merge several sources into one visual table:
+Do not confuse display/layout ids with metadata ids. These values are never valid metadata
+`tableId` values for Gateway nodes: ER table node ids, `table:USERS`, `graph.tableIds[]`,
+`draftTableId`, `physicalTableId`, Gateway node ids, API ids, or a newly generated short id when
+`metadataTableId` exists.
 
-- `tables[].id` and `graph.tableIds[]` identify the unified visual/layout table. They may be values
-  like `table:USERS`; these are not metadata table ids.
-- `tables[].sources.physical` comes from the real database structure. Its table can be queried with
-  raw SQL by physical table name, but it does not prove metadata exists.
-- `tables[].sources.metadata` comes from published metadata. Only this source provides the metadata
-  table id that Gateway `query` / `update` nodes can use.
-- Compare states `physical_only` and `metadata_only` both render as grey/out-of-sync, but they mean
-  opposite things: `physical_only` has a real table without metadata, while `metadata_only` has
-  metadata without a matching real table.
-
-The presence or absence of column `propertyName` is not the metadata existence test. Physical and
-draft snapshots may contain visible columns, labels, comments, or even a property-like field, but
-Gateway metadata nodes still require `sources.metadata.id`, `metadata.tables[].id`, a metadata table
-option `tableId`, or a plain DB table node that is known to be the metadata definition. If none of
-those exists, ask the user whether to sync metadata or use SQL.
-
-Match tables case-insensitively by `tableName`, and also consider table labels/comments. For example,
-`users`, `USERS`, and `用户表` may refer to the same metadata table. If a table is shown on the ER
-canvas with synced metadata fields, treat it as existing metadata and do not generate a duplicate.
+The presence or absence of column `propertyName` is not the metadata existence test. The
+classification and `metadataTableId` in the derived context decide whether metadata nodes are valid.
 
 ## Table Node
 

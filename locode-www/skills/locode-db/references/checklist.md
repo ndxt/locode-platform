@@ -5,10 +5,14 @@ Use this checklist before finalizing DB metadata JSON.
 - Metadata was created unless the user explicitly rejected DB metadata.
 - A bound database resource was found before metadata lookup/creation, or the user selected one from referenceable resources.
 - If no bound or referenceable database resource existed, DB metadata work was skipped instead of inventing `.db.json` or `tableId` values.
-- Existing DB metadata was checked in normal DB documents, hidden Locode resource drafts, and module table-design / metadata snapshots before creating anything new.
+- Existing bound-resource DB metadata was checked only through hidden `database-er-ai-context`.
+- ER raw graph JSON, module `table-design`, old `__db` / `__meta` sidecars, and missing workspace file search results were not used to infer metadata state.
+- Tables with `classification: "metadata_backed"` were treated as metadata-backed even when `hasPhysical: true`.
+- Only tables whose derived context explicitly says `classification: "physical_only"` triggered a sync-vs-SQL question.
 - Physical-only tables were handled explicitly: the user chose metadata sync before metadata nodes were used, or chose SQL nodes instead.
-- Grey ER tables were classified by source: `physical_only` was not treated as metadata, and `metadata_only` was not treated as a physical table.
-- No layout/unified/physical id such as `table:<NAME>`, `graph.tableIds[]`, `draftTableId`, or a physical table id was used as a metadata `tableId`.
+- Metadata-backed tables with `hasPhysical: false` were treated as metadata with a missing physical-table warning, not as physical-only.
+- Metadata node `tableId` resolution used AI context `metadataTableId`; after sync, the derived context was refreshed before using metadata nodes.
+- No layout/unified/physical id such as `table:<NAME>`, `graph.tableIds[]`, `draftTableId`, `physicalTableId`, a Gateway node id, an API id, or a generated short id for an already-synced table was used as a metadata `tableId`.
 - Output does not recreate built-in user, organization, role, permission, or approval runtime metadata.
 - DB document id is an 8-character lowercase hex id.
 - File uses a clear suffix such as `<业务>元数据.db.json`.
@@ -21,4 +25,4 @@ Use this checklist before finalizing DB metadata JSON.
 - `data.groupId` values match existing `groups`.
 - Relation edges reference existing table node ids and use a valid relation type.
 - Single-table APIs can use the generated metadata through `query` and `update` nodes.
-- Single-table APIs that reuse existing metadata use the real metadata `tableId` from `sources.metadata.id`, `metadata.tables[].id`, or metadata table options.
+- Single-table APIs that reuse existing metadata use the real metadata `tableId` from `database-er-ai-context.tables[].metadataTableId`.

@@ -670,7 +670,13 @@ describe('LocodeSyncedVfsAdapter', () => {
       client: client as never,
     });
 
-    const result = await adapter.createFile('app-1', null, 'Flow 1', 'flow', createFlowSchema('Flow 1'));
+    const result = await adapter.createFile(
+      'app-1',
+      null,
+      'Flow 1',
+      'flow',
+      createFlowSchema('Flow 1'),
+    );
 
     expect(result).toEqual(node);
     expect(client.request).not.toHaveBeenCalled();
@@ -813,7 +819,7 @@ describe('LocodeSyncedVfsAdapter', () => {
     expect(result?.path).toBe('/__db_resource__svc-1.db.json');
   });
 
-  it('uses the db document name when listing nodes for workspace restore', async () => {
+  it('hides internal db resource files when listing nodes for workspace restore', async () => {
     const node = {
       ...createDbNode(),
       id: 'db-restore-1',
@@ -822,7 +828,6 @@ describe('LocodeSyncedVfsAdapter', () => {
     };
     const baseVfs = createBaseVfs(node);
     baseVfs.listTree = vi.fn(async () => [node]);
-    baseVfs.readFile = vi.fn(async () => createDatabaseDocument('测试数据库'));
     const adapter = new LocodeSyncedVfsAdapter({
       applicationId: 'app-1',
       baseVfs,
@@ -831,13 +836,28 @@ describe('LocodeSyncedVfsAdapter', () => {
 
     const result = await adapter.listTree('app-1');
 
-    expect(result).toEqual([
-      expect.objectContaining({
-        id: 'db-restore-1',
-        name: '测试数据库',
-        path: '/__db_resource__svc-restore.db.json',
-      }),
-    ]);
+    expect(result).toEqual([]);
+  });
+
+  it('hides generated DB AI context files from the visible tree', async () => {
+    const pageNode = createNode();
+    const contextNode = {
+      ...createDbNode(),
+      id: 'db-context-1',
+      name: '__db_resource__svc-restore__context',
+      path: '/__db_resource__svc-restore__context.db.json',
+    };
+    const baseVfs = createBaseVfs(pageNode);
+    baseVfs.listTree = vi.fn(async () => [pageNode, contextNode]);
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: { request: vi.fn(async () => ({ ok: true })) } as never,
+    });
+
+    const result = await adapter.listTree('app-1');
+
+    expect(result).toEqual([pageNode]);
   });
 
   it('syncs gateway rename to the remote draft metadata', async () => {

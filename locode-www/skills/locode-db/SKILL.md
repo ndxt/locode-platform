@@ -26,8 +26,8 @@ After this skill loads, use the declarative tool `skill_locode-db_generate_locod
 1. Read `references/db-document-schema.md` before writing or reviewing a `.db` metadata document.
 2. Read `references/metadata-patterns.md` before deciding whether metadata already exists, creating business tables, primary keys, relations, or Gateway metadata node usage.
 3. Before creating or querying metadata, resolve the database resource prerequisite: first inspect already bound database resources; if none are bound, inspect referenceable resources and ask the user to choose one; if no bound or referenceable database resource exists, skip DB metadata work for now and continue with non-DB tasks where possible.
-4. Before deciding a table can be used by metadata nodes, classify it from the DB storage source: metadata, physical-only, metadata-only, or draft. Read `references/db-document-schema.md` and `references/metadata-patterns.md`; do not infer metadata existence from a grey ER table, visible columns, `propertyName`, or ids like `table:USERS`.
-5. Before creating metadata, inspect the current workspace/project DB files and any provided DB context. Existing metadata may be stored as a normal `.db.json` document, a hidden Locode DB resource draft, or the newer module table-design structure described in `references/db-document-schema.md`.
+4. Before deciding a table can be used by metadata nodes, classify it only from the hidden derived local DB context file `__db_resource__<serviceId>__context` whose JSON has `type: "database-er-ai-context"`. It is derived from module `table-design` by the shell and is the only AI-facing DB resource fact source.
+5. Do not read or reason from ER raw graph JSON, module `table-design`, old `__db` / `__meta` sidecars, or missing workspace file search results to decide metadata state. If no `database-er-ai-context` is available, say the current DB AI context is unavailable and ask the user to open/refresh/sync the DB resource first.
 6. Generate DB document and table node ids with the declarative id tool in one batch by passing `count`, then record the resulting key map.
 7. Read `references/examples/attendance-approval.db.json` for compact JSON shape when needed.
 8. Before finalizing, check `references/checklist.md`.
@@ -39,9 +39,10 @@ After this skill loads, use the declarative tool `skill_locode-db_generate_locod
 - Write each metadata file inside the owning business capability folder alongside the pages and APIs that use it. Do not write generated metadata under a root `db/` folder unless the user explicitly requested a technical-layer layout.
 - A bound database resource is required before metadata table creation, metadata table lookup, table sync, or Gateway metadata query/update generation. If no bound resource exists, surface referenceable resources to the user and wait for selection instead of fabricating metadata. If no referenceable resource exists either, do not continue DB/metadata work in that turn; do other requested work that does not require DB metadata.
 - Unless the user explicitly rejects metadata creation, create DB metadata for every non-built-in business entity that needs storage or single-table CRUD.
-- Do not say existing metadata is missing until you have checked all currently available DB documents, hidden Locode DB resource drafts, and module table-design / metadata snapshots. If a table appears in `sources.metadata`, `metadata.tables`, or a DB table node, treat it as existing metadata.
-- Treat grey ER tables carefully: `physical_only` means the real database table exists and can be read by SQL, but it has no usable metadata `tableId`; `metadata_only` means metadata exists but the physical table is missing. They are different states even though both render grey.
-- If a physical table exists but no metadata table exists, ask the user whether to synchronize metadata from the table or use SQL nodes. Only use metadata `query`/`update` after sync succeeds and a real metadata `tableId` is available; if the user chooses SQL, leave metadata absent and let `locode-api` use SQL nodes.
+- For bound DB resources, existing metadata state must come from `database-er-ai-context`. If the context is absent, do not say metadata is missing, do not classify a table as physical-only, and do not infer from ER canvas/raw JSON.
+- In `database-er-ai-context`, `classification: "metadata_backed"` means metadata exists and `metadataTableId` is the metadata id to use. `classification: "physical_only"` means SQL can read the physical table, but metadata `query` / `update` must wait for sync and a refreshed `metadataTableId`.
+- Treat grey ER tables carefully: `physical_only` means the real database table exists and can be read by SQL, but it has no usable metadata `tableId`. Metadata-backed tables remain `metadata_backed` even when `hasPhysical: false`; warn about the missing physical table separately instead of asking to sync metadata first.
+- If the derived context explicitly says `classification: "physical_only"`, ask the user whether to synchronize metadata from the table or use SQL nodes. Only use metadata `query`/`update` after sync succeeds, the context is regenerated, and a real `metadataTableId` is available; if the user chooses SQL, leave metadata absent and let `locode-api` use SQL nodes.
 - Never use physical ids, unified layout ids, `graph.tableIds`, `draftTableId`, or ids like `table:USERS` as metadata `query.config.tableId` / `update.config.tableId`.
 - Do not create metadata for employees/personnel/users, organizations/units, roles, permissions, or approval/workflow runtime; these are already integrated.
 - Use a deliverable file suffix such as `<业务>元数据.db.json`; the runtime file type is `db`.
@@ -59,7 +60,7 @@ After this skill loads, use the declarative tool `skill_locode-db_generate_locod
 ## Reference Index
 
 - `references/db-document-schema.md`: DatabaseERDocument, table node, column, group, and relation edge contracts.
-- `references/metadata-patterns.md`: database resource prerequisite, existing metadata discovery, default metadata generation rules, and Gateway metadata node relationship.
+- `references/metadata-patterns.md`: database resource prerequisite, derived AI context, existing metadata discovery, default metadata generation rules, and Gateway metadata node relationship.
 - `references/checklist.md`: DB metadata review checklist.
 - `references/validation-rules.md`: manual and script validation rules.
 - `references/examples/attendance-approval.db.json`: compact metadata example.

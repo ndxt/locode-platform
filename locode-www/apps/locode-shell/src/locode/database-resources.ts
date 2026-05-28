@@ -4,8 +4,6 @@ import {
   cloneMetadataDatabaseSnapshot,
   clonePhysicalDatabaseSnapshot,
   createDatabaseSchemaBundle,
-  createEmptyMetadataDatabaseSnapshot,
-  createEmptyPhysicalDatabaseSnapshot,
   mapBackendDatabaseTypeToDatabaseType,
   type DatabaseResourceDetail,
   type DatabaseResourceUpdateInput,
@@ -54,6 +52,8 @@ const fieldTypeLabelSuccess = new Map<string, Record<string, string>>();
 const METADATA_TABLE_SCHEMA_CACHE_VERSION = 'property-key-v2';
 const MODULE_TABLE_DESIGN_TYPE = 'database-er-module-table-design';
 const MODULE_TABLE_DESIGN_VERSION = 1;
+export const LOCODE_DATABASE_AI_CONTEXT_TYPE = 'database-er-ai-context';
+export const LOCODE_DATABASE_AI_CONTEXT_VERSION = 1;
 const TABLE_DESIGN_RELATION_TYPES = new Set<RelationType>(['1:1', '1:N', 'N:1', 'N:N']);
 
 export interface LocodeDatabaseModuleTableDesignTableLayout {
@@ -129,6 +129,47 @@ export interface LocodeDatabaseModuleTableDesignContent {
   format: 'unified';
   graph: LocodeDatabaseModuleTableDesignGraph;
   tables: LocodeDatabaseModuleUnifiedTableContent[];
+}
+
+export type LocodeDatabaseAiTableClassification =
+  | 'metadata_backed'
+  | 'physical_only'
+  | 'draft_only';
+export type LocodeDatabaseAiColumnSource = 'metadata' | 'physical' | 'draft';
+
+export interface LocodeDatabaseAiColumnContext {
+  name: string;
+  type: string;
+  propertyName?: string;
+  label?: string;
+  comment?: string;
+  isPrimaryKey?: boolean;
+  notNull?: boolean;
+}
+
+export interface LocodeDatabaseAiTableContext {
+  tableName: string;
+  tableLabelName?: string;
+  tableComment?: string;
+  classification: LocodeDatabaseAiTableClassification;
+  hasMetadata: boolean;
+  hasPhysical: boolean;
+  hasDraft: boolean;
+  metadataTableId?: string;
+  physicalTableId?: string;
+  draftTableId?: string;
+  columnsSource: LocodeDatabaseAiColumnSource;
+  columns: LocodeDatabaseAiColumnContext[];
+}
+
+export interface LocodeDatabaseAiContextContent {
+  type: typeof LOCODE_DATABASE_AI_CONTEXT_TYPE;
+  version: typeof LOCODE_DATABASE_AI_CONTEXT_VERSION;
+  resourceId: string;
+  resourceName: string;
+  scannedAt: string;
+  databaseType?: PhysicalDatabaseSnapshot['databaseType'];
+  tables: LocodeDatabaseAiTableContext[];
 }
 
 function cloneDatabaseResourceSummary(resource: DatabaseResourceSummary): DatabaseResourceSummary {
@@ -1261,47 +1302,6 @@ function createModuleTableDesignRelations<TTable extends { id: string; tableName
     .filter((relation): relation is LocodeDatabaseModuleTableDesignRelation => Boolean(relation));
 }
 
-function createModuleTableDesignGraph<
-  TTable extends {
-    id: string;
-    tableName: string;
-    position: { x: number; y: number };
-    groupId?: string;
-  },
->(
-  snapshot: {
-    id: string;
-    name: string;
-    databaseType?: PhysicalDatabaseSnapshot['databaseType'];
-    tables: TTable[];
-  },
-  document?: DatabaseERDocument,
-): LocodeDatabaseModuleTableDesignGraph {
-  const documentNodeByTableName = new Map(
-    (document?.nodes ?? []).map((node) => [normalizeTableDesignName(node.data.tableName), node]),
-  );
-  const tables = snapshot.tables.map((table) => {
-    const documentNode = documentNodeByTableName.get(normalizeTableDesignName(table.tableName));
-    const groupId = documentNode?.data.groupId ?? table.groupId;
-    return {
-      id: table.id,
-      tableName: table.tableName,
-      position: cloneTableDesignPosition(table.position),
-      ...(groupId ? { groupId } : {}),
-    };
-  });
-
-  return {
-    id: snapshot.id,
-    name: snapshot.name,
-    ...(snapshot.databaseType ? { databaseType: snapshot.databaseType } : {}),
-    tableIds: tables.map((table) => table.id),
-    tables,
-    relations: createModuleTableDesignRelations(snapshot.tables, document),
-    groups: cloneTableDesignGroups(document),
-  };
-}
-
 function serializeTableDesignColumn<TColumn extends SchemaColumnSnapshot>(
   column: TColumn,
 ): TColumn {
@@ -1326,9 +1326,10 @@ function serializeTableDesignColumn<TColumn extends SchemaColumnSnapshot>(
 function createPhysicalTableDesignContent(
   table: PhysicalTableSnapshot,
 ): LocodeDatabaseModulePhysicalTableContent {
-  const { position: _position, ...content } = table;
+  const content = { ...table } as Partial<PhysicalTableSnapshot>;
+  delete content.position;
   return {
-    ...content,
+    ...(content as Omit<PhysicalTableSnapshot, 'position'>),
     columns: table.columns.map((column) => serializeTableDesignColumn(column)),
   };
 }
@@ -1336,9 +1337,11 @@ function createPhysicalTableDesignContent(
 function createMetadataTableDesignContent(
   table: MetadataTableSnapshot,
 ): LocodeDatabaseModuleMetadataTableContent {
-  const { position: _position, groupId: _groupId, ...content } = table;
+  const content = { ...table } as Partial<MetadataTableSnapshot>;
+  delete content.position;
+  delete content.groupId;
   return {
-    ...content,
+    ...(content as Omit<MetadataTableSnapshot, 'position' | 'groupId'>),
     columns: table.columns.map((column) => serializeTableDesignColumn(column)),
   };
 }
@@ -1346,9 +1349,11 @@ function createMetadataTableDesignContent(
 function createDraftTableDesignContent(
   table: DraftTableSnapshot,
 ): LocodeDatabaseModuleDraftTableContent {
-  const { position: _position, groupId: _groupId, ...content } = table;
+  const content = { ...table } as Partial<DraftTableSnapshot>;
+  delete content.position;
+  delete content.groupId;
   return {
-    ...content,
+    ...(content as Omit<DraftTableSnapshot, 'position' | 'groupId'>),
     columns: table.columns.map((column) => serializeTableDesignColumn(column)),
   };
 }
@@ -1470,6 +1475,98 @@ function createUnifiedTableDesignTables(
       },
     };
   });
+}
+
+function createAiContextColumn(column: SchemaColumnSnapshot): LocodeDatabaseAiColumnContext {
+  return {
+    name: column.name,
+    type: column.type,
+    ...(column.propertyName ? { propertyName: column.propertyName } : {}),
+    ...(column.label ? { label: column.label } : {}),
+    ...(column.comment ? { comment: column.comment } : {}),
+    ...(column.isPrimaryKey ? { isPrimaryKey: true } : {}),
+    ...(column.notNull ? { notNull: true } : {}),
+  };
+}
+
+function createAiContextTable(input: {
+  tableName: string;
+  metadataTable?: MetadataTableSnapshot;
+  physicalTable?: PhysicalTableSnapshot;
+  draftTable?: DraftTableSnapshot;
+}): LocodeDatabaseAiTableContext {
+  const { tableName, metadataTable, physicalTable, draftTable } = input;
+  const sourceTable = metadataTable ?? physicalTable ?? draftTable;
+  const columnsSource: LocodeDatabaseAiColumnSource = metadataTable
+    ? 'metadata'
+    : physicalTable
+      ? 'physical'
+      : 'draft';
+  const classification: LocodeDatabaseAiTableClassification = metadataTable
+    ? 'metadata_backed'
+    : physicalTable
+      ? 'physical_only'
+      : 'draft_only';
+  const tableLabelName =
+    metadataTable?.tableLabelName ?? physicalTable?.tableLabelName ?? draftTable?.tableLabelName;
+  const tableComment =
+    metadataTable?.tableComment ?? physicalTable?.tableComment ?? draftTable?.tableComment;
+
+  return {
+    tableName: sourceTable?.tableName ?? tableName,
+    ...(tableLabelName ? { tableLabelName } : {}),
+    ...(tableComment ? { tableComment } : {}),
+    classification,
+    hasMetadata: Boolean(metadataTable),
+    hasPhysical: Boolean(physicalTable),
+    hasDraft: Boolean(draftTable),
+    ...(metadataTable?.id ? { metadataTableId: metadataTable.id } : {}),
+    ...(physicalTable?.id ? { physicalTableId: physicalTable.id } : {}),
+    ...(draftTable?.id ? { draftTableId: draftTable.id } : {}),
+    columnsSource,
+    columns: (sourceTable?.columns ?? []).map((column) => createAiContextColumn(column)),
+  };
+}
+
+export function createLocodeDatabaseAiContextContent(
+  resource: DatabaseResourceSummary,
+  schemaBundle: DatabaseSchemaBundle,
+): LocodeDatabaseAiContextContent {
+  const bundle = cloneDatabaseSchemaBundle(schemaBundle);
+  const physicalByName = new Map(
+    bundle.physical.tables.map((table) => [normalizeTableDesignName(table.tableName), table]),
+  );
+  const metadataByName = new Map(
+    bundle.metadata.tables.map((table) => [normalizeTableDesignName(table.tableName), table]),
+  );
+  const draftByName = new Map(
+    bundle.draft.tables.map((table) => [normalizeTableDesignName(table.tableName), table]),
+  );
+  const databaseType =
+    bundle.metadata.databaseType ?? bundle.physical.databaseType ?? bundle.draft.databaseType;
+
+  return {
+    type: LOCODE_DATABASE_AI_CONTEXT_TYPE,
+    version: LOCODE_DATABASE_AI_CONTEXT_VERSION,
+    resourceId: resource.serviceId,
+    resourceName: resource.serviceName,
+    scannedAt: bundle.scannedAt,
+    ...(databaseType ? { databaseType } : {}),
+    tables: collectUnifiedTableDesignNames(bundle).map((tableName) => {
+      const normalizedName = normalizeTableDesignName(tableName);
+      const metadataTable = metadataByName.get(normalizedName);
+      const physicalTable = physicalByName.get(normalizedName);
+      const rawDraftTable = draftByName.get(normalizedName);
+      return createAiContextTable({
+        tableName,
+        ...(metadataTable ? { metadataTable } : {}),
+        ...(physicalTable ? { physicalTable } : {}),
+        ...(rawDraftTable && !isSyntheticDraftTableSnapshot(rawDraftTable)
+          ? { draftTable: rawDraftTable }
+          : {}),
+      });
+    }),
+  };
 }
 
 export function createLocodeDatabaseModuleTableDesignContent(
@@ -3255,13 +3352,14 @@ export async function createAndBindLocodeDatabaseResourceWorkflow(
           : '资源回滚删除失败';
       throw new Error(
         `资源已创建但未绑定，且回滚删除失败（serviceId: ${createdResource.serviceId}）：${bindMessage}；${rollbackMessage}`,
+        { cause: rollbackError },
       );
     }
 
     if (error instanceof Error) {
-      throw new Error(`资源绑定失败，已回滚创建：${error.message}`);
+      throw new Error(`资源绑定失败，已回滚创建：${error.message}`, { cause: error });
     }
-    throw new Error('资源绑定失败，已回滚创建');
+    throw new Error('资源绑定失败，已回滚创建', { cause: error });
   }
 
   const boundResource: DatabaseResourceSummary = {

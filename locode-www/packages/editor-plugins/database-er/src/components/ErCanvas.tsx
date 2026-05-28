@@ -136,6 +136,14 @@ function isFieldTypeLabelMap(value: unknown): value is FieldTypeLabelMap {
   );
 }
 
+function isDatabaseAiContextContent(value: unknown): value is { type: 'database-er-ai-context' } {
+  return (
+    Boolean(value) &&
+    typeof value === 'object' &&
+    (value as { type?: unknown }).type === 'database-er-ai-context'
+  );
+}
+
 function canSyncMetadataFromNode(node: DisplayTableNode | null | undefined) {
   return Boolean(node && canSyncMetadata(node.data.compareKind, node.data.physicalDriftStatus));
 }
@@ -383,6 +391,12 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     if (!hasFileId) {
       return;
     }
+    if (
+      isDatabaseAiContextContent(context.content) &&
+      locodeResourceFileIdsRef.current.has(fileId)
+    ) {
+      return;
+    }
     setDocument(fileId, normalizeDatabaseDocument(context.content, fallbackName));
   }, [context.content, fallbackName, fileId, hasFileId, setDocument]);
 
@@ -549,12 +563,15 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         return;
       }
       setDocument(fileId, nextDocument);
+      if (isLocodeResourceFile) {
+        return;
+      }
       context.document?.replaceDocument?.(nextDocument as unknown as Record<string, unknown>);
       if (options?.markDirty ?? true) {
         context.document?.markDirty(true);
       }
     },
-    [context.document, fileId, hasFileId, setDocument],
+    [context.document, fileId, hasFileId, isLocodeResourceFile, setDocument],
   );
 
   const hydrateResourceDraft = useCallback(async (): Promise<ResourceHydrationResult> => {
@@ -1302,7 +1319,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       const nextDocument = applyCanvasNodePositionsToDocument(document, nextCanvasNodes);
       if (nextDocument !== document) {
         setDocument(fileId, nextDocument);
-        if (options?.markDirty ?? true) {
+        if (!isLocodeResourceFile && (options?.markDirty ?? true)) {
           context.document?.replaceDocument?.(nextDocument as unknown as Record<string, unknown>);
           context.document?.markDirty(true);
         }

@@ -26,6 +26,20 @@ Source: `packages/schema/contracts/gateway`
 - `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。
 - `logLevel`: enum; default=info; enum=error | info | debug; setter=enum - 节点日志级别：error|info|debug，默认info。
 
+## tableId Resolution
+
+`tableId` is the published metadata table id. For bound DB resources, use
+`database-er-ai-context.tables[].metadataTableId` when the table has
+`classification: "metadata_backed"`.
+
+Do not read ER raw graph JSON, module `table-design`, or old `__db` / `__meta` sidecars to infer
+this value. If metadata was just synchronized, refresh/re-read the derived
+`database-er-ai-context` and then use its `metadataTableId`.
+
+Never use the API document id, Gateway node id, generated short DB table id for an already synced
+table, parent/display id such as `table:USERS`, `physicalTableId`, physical id such as
+`<resourceId>:users`, or `draftTableId`.
+
 ## Ports
 
 ### Inputs
