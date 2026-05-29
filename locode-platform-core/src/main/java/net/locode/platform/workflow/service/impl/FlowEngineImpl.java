@@ -2061,7 +2061,7 @@ public class FlowEngineImpl implements FlowEngine {
         }
         //必需存在且状态为正常 或者 暂停
         if (nodeInst == null) {
-            logger.error("找不到节点实例：" + curNodeInstId);
+            logger.error("找不到节点实例：{}", curNodeInstId);
             return null;
         }
         String nodeId = nodeList.get(0).getNodeId();

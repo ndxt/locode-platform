@@ -130,16 +130,17 @@ public class QrCodeOperation implements BizOperation {
                             imageList.get(0).getLeft(),  inputStream.available(),inputStream);
                     bizModel.putDataSet(bizOptNode.getId(), fileDataSet.getData());
                 }
-            }
-            List<Map<String, Object>> qrFiles = new ArrayList<>();
-            for(LeftRightPair<String, BufferedImage> image : imageList){
-                try (InputStream inputStream = ImageOpt.imageToInputStream(image.getRight())) {
-                    FileDataSet fileDataSet = new FileDataSet(
-                            image.getLeft(),  inputStream.available(),inputStream);
-                    qrFiles.add(fileDataSet.getData());
+            } else {
+                List<Map<String, Object>> qrFiles = new ArrayList<>();
+                for (LeftRightPair<String, BufferedImage> image : imageList) {
+                    try (InputStream inputStream = ImageOpt.imageToInputStream(image.getRight())) {
+                        FileDataSet fileDataSet = new FileDataSet(
+                                image.getLeft(), inputStream.available(), inputStream);
+                        qrFiles.add(fileDataSet.getData());
+                    }
                 }
+                bizModel.putDataSet(bizOptNode.getId(), qrFiles);
             }
-            bizModel.putDataSet(bizOptNode.getId(), qrFiles);
             return BizOptUtil.createResponseSuccessData(imageList.size());
         }
 

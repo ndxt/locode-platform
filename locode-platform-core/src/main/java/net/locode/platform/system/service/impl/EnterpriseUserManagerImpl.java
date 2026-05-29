@@ -475,8 +475,9 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
             userRoleDao.saveNewObject(role);
         }
         int userUnitCount = 0;
-        if(StringUtils.isNotBlank(ldapUserInfo.get("memberOf"))) {
-            String[] unitWords = ldapUserInfo.get("memberOf").split(";");
+        String memberOf = ldapUserInfo.get("memberOf");
+        if(StringUtils.isNotBlank(memberOf)) {
+            String[] unitWords = memberOf.split(";");
             for(String groupName : unitWords) {
                 if(StringUtils.isBlank(groupName)) {
                     continue;
