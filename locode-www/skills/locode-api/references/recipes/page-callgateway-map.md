@@ -36,5 +36,6 @@ with the actual API file ids.
 - GET-like query/detail APIs normally use action `params`.
 - Save APIs normally use action `data`, which becomes `__request_body`.
 - DELETE APIs normally use action `params`, which becomes `__request_params`.
+- List query `pageDesc` uses `pageNo`, `pageSize`, and `totalRows`; do not map it as `current` or `total`.
 - When payload fields come from DB metadata, `params` and `data` keys are metadata column `propertyName` values. Example: a form field for `{ "name": "USER_CODE_ABC", "propertyName": "userCodeAbc" }` submits `{ "userCodeAbc": ... }`.
 - Keep API ids stable because pages store them as static references.

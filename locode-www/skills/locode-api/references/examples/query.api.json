@@ -30,7 +30,7 @@
           "approvalStatus_eq": "{{ __request_params.approvalStatus }}"
         },
         "isAppendRequestParams": false,
-        "pageNo": "{{ __request_params.pageNo || __request_params.current || 1 }}",
+        "pageNo": "{{ __request_params.pageNo || 1 }}",
         "pageSize": "{{ __request_params.pageSize || 20 }}",
         "isReturnPageInfo": true,
         "name": "查询考勤审批列表"

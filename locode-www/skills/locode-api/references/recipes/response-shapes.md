@@ -10,9 +10,9 @@ List pages expect:
 {
   "objList": [],
   "pageDesc": {
-    "current": 1,
+    "pageNo": 1,
     "pageSize": 20,
-    "total": 0
+    "totalRows": 0
   }
 }
 ```
@@ -21,6 +21,7 @@ Page consumers usually write:
 
 - `state.tableData` from `response.objList`.
 - `state.pagination` from `response.pageDesc`.
+- `pageDesc` uses `pageNo`, `pageSize`, and `totalRows`; do not use `current` or `total`.
 
 ## Detail query
 

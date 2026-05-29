@@ -44,7 +44,7 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 - `start.config.httpMethod` must be uppercase and match the operation.
 - `start.config.path` must be a stable route path beginning with `/`.
 - Every edge `source` and `target` must reference an existing node id.
-- Query APIs should return `{ objList, pageDesc }`.
+- Query APIs should return `{ objList, pageDesc }`; metadata list `pageDesc` uses `pageNo`, `pageSize`, and `totalRows`, not `current` or `total`.
 - Detail APIs should accept `__request_params.id` and return one object.
 - Save APIs should read `__request_body` and return the saved object or result.
 - Delete APIs should read `__request_params.id` or `__request_params.ids` when using `DELETE`.

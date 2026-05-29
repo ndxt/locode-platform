@@ -110,15 +110,16 @@ Use for list pages.
 - Bind filters with `queryParams`; use `isAppendRequestParams` when the request params can be appended safely.
 - Filter keys in `queryParams` use metadata `propertyName` plus query suffixes, such as `loginName_like` and `status_eq`.
 - Connect the `query` node `result` output to `end.result`, and set `end.config.returnData` variable value to the query node `id` only, such as `node_query`.
+- Metadata list pagination returns `pageDesc.pageNo`, `pageDesc.pageSize`, and `pageDesc.totalRows`; do not document or generate `pageDesc.current` or `pageDesc.total`.
 - Return:
 
 ```json
 {
   "objList": [],
   "pageDesc": {
-    "current": 1,
+    "pageNo": 1,
     "pageSize": 20,
-    "total": 0
+    "totalRows": 0
   }
 }
 ```

@@ -300,6 +300,20 @@ function validateApi(filePath, doc) {
   ) {
     errors.push(`${filePath}: query/list API should return objList and pageDesc`);
   }
+  if (isQuery && text.includes('__request_params.current')) {
+    errors.push(
+      `${filePath}: query/list API should use __request_params.pageNo, not __request_params.current`,
+    );
+  }
+  if (
+    isQuery &&
+    text.includes('pageDesc') &&
+    (text.includes('"current"') || text.includes('"total"'))
+  ) {
+    errors.push(
+      `${filePath}: metadata list pageDesc should use pageNo, pageSize, and totalRows; do not use current or total`,
+    );
+  }
   if ((isSave || isDelete) && startNode?.config?.httpMethod === 'GET') {
     errors.push(`${filePath}: save/delete API should not use GET`);
   }
