@@ -76,6 +76,7 @@ describe('GatewayTestPanel', () => {
     fireEvent.change(screen.getByLabelText('Body JSON'), {
       target: { value: '{"name":"demo"}' },
     });
+    fireEvent.click(screen.getByRole('button', { name: 'Query Params' }));
     fireEvent.change(screen.getByLabelText('Query Params'), {
       target: { value: '{"pageNo":1}' },
     });

@@ -274,9 +274,12 @@ export function GatewayDebugRequestForm({
   const [selectedHistoryId, setSelectedHistoryId] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const fieldGroups = useMemo(() => getFieldGroups(target), [target]);
-  const visibleFields = useMemo(
+  const availableFields = useMemo(
     () => [...fieldGroups.primary, ...fieldGroups.advanced],
     [fieldGroups],
+  );
+  const [activeField, setActiveField] = useState<DraftField>(
+    () => availableFields[0]?.field ?? 'query',
   );
   const runDisabledReason = getRunDisabledReason(target);
   const taskType = normalizeTaskType(target);
@@ -289,21 +292,39 @@ export function GatewayDebugRequestForm({
     setHistoryEntries(nextEntries);
     setSelectedHistoryId('');
 
-    if (previousHistoryKeyRef.current === null || previousHistoryKeyRef.current !== historyKey) {
+    const isFirstHistoryKey = previousHistoryKeyRef.current === null;
+    const isChangedHistoryKey =
+      previousHistoryKeyRef.current !== null && previousHistoryKeyRef.current !== historyKey;
+    if (isFirstHistoryKey || isChangedHistoryKey) {
       previousHistoryKeyRef.current = historyKey;
-      onDraftChange(
-        nextEntries[0]?.draft ? cloneDraft(nextEntries[0].draft) : DEFAULT_GATEWAY_DEBUG_DRAFT,
-      );
+      setActiveField(availableFields[0]?.field ?? 'query');
+      if (nextEntries[0]?.draft) {
+        onDraftChange(cloneDraft(nextEntries[0].draft));
+      } else if (isChangedHistoryKey) {
+        onDraftChange(DEFAULT_GATEWAY_DEBUG_DRAFT);
+      }
     }
-  }, [historyKey, onDraftChange, target]);
+  }, [availableFields, historyKey, onDraftChange, target]);
+
+  useEffect(() => {
+    const firstField = availableFields[0]?.field ?? 'query';
+    const hasActiveField = availableFields.some((field) => field.field === activeField);
+    if (!hasActiveField) {
+      setActiveField(firstField);
+    }
+  }, [activeField, availableFields]);
 
   const refreshHistory = (nextEntries?: GatewayDebugHistoryEntry[]) => {
     setHistoryEntries(nextEntries ?? listGatewayDebugHistory(target));
   };
 
   const validateVisibleFields = () => {
-    const nextErrors = parseVisibleJsonFields(visibleFields, draft);
+    const nextErrors = parseVisibleJsonFields(availableFields, draft);
     setErrors(nextErrors);
+    const firstErrorField = availableFields.find((field) => nextErrors[field.field])?.field;
+    if (firstErrorField) {
+      setActiveField(firstErrorField);
+    }
     return Object.keys(nextErrors).length === 0;
   };
 
@@ -440,6 +461,9 @@ export function GatewayDebugRequestForm({
   const renderField = (field: DebugField) =>
     field.kind === 'file' ? renderFileField(field) : renderJsonField(field);
 
+  const activeFieldConfig =
+    availableFields.find((field) => field.field === activeField) ?? availableFields[0];
+
   return (
     <div className="flex h-full min-h-0 flex-col bg-bg-panel text-text-primary">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border-ide px-4 py-3">
@@ -491,17 +515,34 @@ export function GatewayDebugRequestForm({
         </button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-        <div className="space-y-4">{fieldGroups.primary.map(renderField)}</div>
-        {fieldGroups.advanced.length > 0 && (
-          <details className="mt-4 rounded border border-border-ide bg-bg-canvas/40">
-            <summary className="cursor-pointer select-none px-3 py-2 text-[12px] font-semibold text-text-secondary hover:text-text-primary">
-              高级参数
-            </summary>
-            <div className="space-y-4 border-t border-border-ide px-3 py-3">
-              {fieldGroups.advanced.map(renderField)}
-            </div>
-          </details>
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="flex shrink-0 gap-1 overflow-x-auto border-b border-border-ide bg-bg-canvas/40 px-3 pt-2">
+          {availableFields.map((field) => {
+            const active = field.field === activeField;
+            const hasError = Boolean(errors[field.field]);
+            return (
+              <button
+                key={field.field}
+                type="button"
+                onClick={() => setActiveField(field.field)}
+                className={`relative whitespace-nowrap rounded-t px-3 py-2 text-[12px] font-medium transition-colors ${
+                  active
+                    ? 'border border-b-bg-panel border-border-ide bg-bg-panel text-text-primary'
+                    : 'border border-transparent text-text-secondary hover:bg-white/5 hover:text-text-primary'
+                }`}
+              >
+                {field.label}
+                {hasError && (
+                  <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-red-500 align-middle" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+        {activeFieldConfig && (
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+            {renderField(activeFieldConfig)}
+          </div>
         )}
       </div>
 

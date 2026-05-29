@@ -97,6 +97,7 @@ describe('GatewayDebugRequestForm', () => {
 
     rerender(<ControlledDebugForm target={createTarget({ taskType: 'S', method: 'MODULE' })} />);
     expect(screen.getByLabelText('Module Params')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Query Params' }));
     expect(screen.getByLabelText('Query Params')).toBeInTheDocument();
   });
 
