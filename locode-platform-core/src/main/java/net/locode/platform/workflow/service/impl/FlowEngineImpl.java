@@ -1309,18 +1309,14 @@ public class FlowEngineImpl implements FlowEngine {
                 throw new ObjectException(WorkflowException.NextNodeNotFound, errorMsg);
             }
         }
-        synchronized (this) {
-            //再次验证一下节点的状态
-            NodeInstance dbNodeInst = nodeInstanceDao.getObjectById(nodeInst.getNodeInstId());
-            if(dbNodeInst == null || !dbNodeInst.checkIsInRunning()) {
-                String errorMsg = getI18nMessage("workflow.654.node_incorrect_state", options.getClientLocale(),
-                        nodeInst.getFlowInstId(), flowInst.getInstState(),
-                        options.getNodeInstId(), nodeInst.getNodeState());
-
-                logger.error(errorMsg);
-                throw new ObjectException(WorkflowException.IncorrectNodeState, errorMsg);
-            }
-            nodeInstanceDao.updateObject(nodeInst);
+        nodeInst.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        int updated = nodeInstanceDao.updateNodeInstWithStateCheck(nodeInst);
+        if (updated == 0) {
+            String errorMsg = getI18nMessage("workflow.654.node_incorrect_state", options.getClientLocale(),
+                    nodeInst.getFlowInstId(), flowInst.getInstState(),
+                    options.getNodeInstId(), nodeInst.getNodeState());
+            logger.error(errorMsg);
+            throw new ObjectException(WorkflowException.IncorrectNodeState, errorMsg);
         }
         FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
                 nodeInst, flowInstanceDao, flowInst, flowVariableDao, flowInstManager, options);

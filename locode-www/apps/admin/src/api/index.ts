@@ -46,7 +46,7 @@ export const authApi = {
   autoLogin: (data: ApiParams = {}) => http.post(`${auth}/autoLogin`, data),
   logout: (data: ApiParams = {}) => http.post(`${auth}/logout`, data),
   userPower: (topUnit = '') => http.get(`${auth}/userPower/${topUnit}`),
-  userAppPower: (applicationId = '') => http.get(`${auth}/power/${applicationId}`),
+  userAppPower: (applicationId = '') => http.get(`${auth}/apis/${applicationId}`),
   sendVerifyCode: (data: ApiParams = {}) => http.post(`${auth}/sendVerifyCode`, data),
   captcha: () => http.get(`${auth}/captcha?rand=${Math.random()}`, { responseType: 'blob' }),
 };
