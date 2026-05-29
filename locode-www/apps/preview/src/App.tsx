@@ -1594,6 +1594,7 @@ function PreviewShellAppContent({
         tabs={appMode === 'shell' ? workspaceState.tabSnapshot.tabs : undefined}
         activeTabId={workspaceState.tabSnapshot.activeTabId}
         savingFileIds={workspaceState.savingFileIds}
+        rendererContentVersion={workspaceState.rendererContentVersion}
         onActivateTab={workspaceState.handleActivateTab}
         onCloseTab={workspaceState.handleCloseTab}
         onCloseOtherTabs={workspaceState.handleCloseOtherTabs}

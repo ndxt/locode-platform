@@ -155,6 +155,7 @@ export interface WorkspaceHostState {
   tabSnapshot: TabManagerSnapshot;
   dirtyFileIds: Set<string>;
   savingFileIds: Set<string>;
+  rendererContentVersion: number;
   activeFileName?: string | undefined;
   filesPrimaryPanelOptions: unknown;
   isDirty: boolean;
@@ -261,7 +262,7 @@ export function useWorkspaceHost({
   const [fileExplorerFocusedId, setFileExplorerFocusedId] = useState<string | undefined>();
   const [shellSaveSources, setShellSaveSources] = useState<Record<string, SaveSource>>({});
   const [savingFileIds, setSavingFileIds] = useState<Set<string>>(() => new Set());
-  const [, setRendererSyncTick] = useState(0);
+  const [rendererContentVersion, setRendererContentVersion] = useState(0);
   const savingFileIdsRef = useRef(savingFileIds);
   savingFileIdsRef.current = savingFileIds;
 
@@ -334,6 +335,9 @@ export function useWorkspaceHost({
         setShellSaveSources((previous) =>
           previous[fileId] === nextSource ? previous : { ...previous, [fileId]: nextSource },
         );
+        if (nextSource === 'agent' || nextSource === 'external') {
+          setRendererContentVersion((version) => version + 1);
+        }
       },
     );
     return unsubscribe;
@@ -815,7 +819,7 @@ export function useWorkspaceHost({
               schema,
               isDirty: true,
             });
-            setRendererSyncTick((tick) => tick + 1);
+            setRendererContentVersion((version) => version + 1);
             notificationsRef.current.success(messagesRef.current.importSuccess);
             return;
           } catch (error) {
@@ -851,7 +855,7 @@ export function useWorkspaceHost({
         notificationsRef.current.error(messagesRef.current.importReadError);
       }
     },
-    [fileEditor.commands, notifyGenerationLock, setRendererSyncTick, shellSnapshot.currentFileId],
+    [fileEditor.commands, notifyGenerationLock, shellSnapshot.currentFileId],
   );
 
   // Stable refs for save/undo/redo handlers — they may change when
@@ -942,6 +946,7 @@ export function useWorkspaceHost({
     tabSnapshot,
     dirtyFileIds,
     savingFileIds,
+    rendererContentVersion,
     activeFileName,
     filesPrimaryPanelOptions,
     isDirty,

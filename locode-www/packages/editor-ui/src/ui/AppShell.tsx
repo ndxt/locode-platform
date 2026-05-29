@@ -174,6 +174,8 @@ interface AppShellProps {
   onRendererSaveNotify?: ((dispatch: () => void) => () => void) | undefined;
   /** Read initial content for a renderer-owned tab from DocumentSessionManager. */
   getRendererContent?: ((fileId: string) => Record<string, unknown> | undefined) | undefined;
+  /** Invalidation signal for same-tab renderer content updates in the host session. */
+  rendererContentVersion?: number | undefined;
   /** Exposes the active renderer document dispatch so host toolbars can trigger save/undo/redo. */
   onRendererDocumentDispatchChange?:
     | ((dispatch: { save: () => void; undo: () => void; redo: () => void } | null) => void)
@@ -585,6 +587,7 @@ export function AppShell({
   onCanvasDocumentUndoRedoStateChange,
   onRendererSaveNotify,
   getRendererContent,
+  rendererContentVersion,
   onRendererDocumentDispatchChange,
   title,
   subtitle,
@@ -1036,6 +1039,7 @@ export function AppShell({
     activeFileTab?.filePath,
     activeFileTab?.fileType,
     getRendererContent,
+    rendererContentVersion,
     isTabWorkspace,
     schemaName,
   ]);
@@ -2662,6 +2666,7 @@ export function AppShell({
     canvasDocContext.documentVersion,
     canvasDocContext.provider,
     getRendererContent,
+    rendererContentVersion,
   ]);
 
   React.useEffect(() => {

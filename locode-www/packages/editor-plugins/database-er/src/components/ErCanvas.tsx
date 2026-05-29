@@ -78,7 +78,10 @@ import {
   hasPersistentCanvasNodeChanges,
   syncCompareResultProjectionPositions,
 } from './er-canvas-position';
-import { shouldDeferInitialCompareDisplay } from './er-canvas-startup';
+import {
+  shouldDeferInitialCompareDisplay,
+  shouldRefreshLocodeResourceFromExternalContent,
+} from './er-canvas-startup';
 import '../styles/er.css';
 
 export interface ERCanvasRendererProps {
@@ -256,6 +259,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const mockHydratedFileIdsRef = useRef(new Set<string>());
   const resourceHydrationRef = useRef(new Map<string, Promise<ResourceHydrationResult>>());
   const locodeResourceFileIdsRef = useRef(new Set<string>());
+  const externalResourceContentRef = useRef<unknown>(undefined);
   const isNodeDraggingRef = useRef(false);
   const isCanvasInteractingRef = useRef(false);
   const isPersistingTableDesignRef = useRef(false);
@@ -699,6 +703,41 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     setCompareResult,
     setDocument,
     setFocusedCompareTable,
+  ]);
+
+  useEffect(() => {
+    if (
+      !shouldRefreshLocodeResourceFromExternalContent({
+        hasFileId,
+        isLocodeResourceFile,
+        hasCommandAccess: Boolean(commandAccess),
+        content: context.content,
+        previousContent: externalResourceContentRef.current,
+      })
+    ) {
+      return undefined;
+    }
+    externalResourceContentRef.current = context.content;
+
+    let cancelled = false;
+    const refreshResourceState = async () => {
+      const hydrated = await hydrateResourceDraft();
+      if (!cancelled && hydrated.kind === 'hydrated') {
+        autoDiffFileIdsRef.current.add(fileId);
+      }
+    };
+
+    void refreshResourceState();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    commandAccess,
+    context.content,
+    fileId,
+    hasFileId,
+    hydrateResourceDraft,
+    isLocodeResourceFile,
   ]);
 
   const enqueueResourceDiffScan = useCallback(
