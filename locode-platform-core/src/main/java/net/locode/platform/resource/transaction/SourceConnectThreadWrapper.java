@@ -28,7 +28,9 @@ class SourceConnectThreadWrapper {
                 if(createIfNull) {
                     conn = AbstractDBConnectPools.getDbcpConnect(description);
                     connectPools.put(description, conn);
+                    return conn;
                 }
+                return null;
             }
             return conn;
         }

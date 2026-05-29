@@ -185,6 +185,12 @@ public class TableDesignController extends BaseController {
         return ResponseData.makeSuccessResponse();
     }
 
+    // batchCreateColumns  "批量创建字段"
+    // 参照 MetaObjectController.java 中的 batchUpdateTableColumns 在这个表结构设计中批量添加字段
+    // TableStruct 中的字段是写在json格式写在metadataJson 中的， 如果这个表中不存在需要添加的字段 则添加，如果有则覆盖
+    // 接口的参数格式和 MetaObjectController.java 中的 batchUpdateTableColumns 保存一致
+
+
     @Operation(summary = "根据创建表SQL导入字段")
     @PostMapping("/updateFromSql")
     @WrapUpResponseBody

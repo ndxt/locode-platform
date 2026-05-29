@@ -166,8 +166,7 @@ public class MetadataQueryOperation implements BizOperation {
             }
             normalized.put(entry.getKey(), value);
         }
-        Map<String, Object> pretreated = QueryUtils.pretreatParameters(normalized);
-        return pretreated;
+        return QueryUtils.pretreatParameters(normalized);
     }
 
     private static boolean isBlankQueryValue(Object value) {
