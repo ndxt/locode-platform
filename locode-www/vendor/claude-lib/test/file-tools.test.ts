@@ -114,6 +114,50 @@ describe('file tools', () => {
     }
   })
 
+  it('refreshes file read state from the workspace after successful edits', async () => {
+    const workspace = await createTempWorkspace({ 'a.txt': 'first\nsecond\n' })
+    try {
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() })
+      const adapter = container.adapters.workspace
+      const readTextWithMetadata = adapter.readTextWithMetadata.bind(adapter)
+      const writeTextAtomic = adapter.writeTextAtomic.bind(adapter)
+      let readVersion = 0
+      container.adapters.workspace = {
+        ...adapter,
+        async readTextWithMetadata(input) {
+          const file = await readTextWithMetadata(input)
+          if (!file.exists) return file
+          readVersion += 1
+          return { ...file, version: `read:${readVersion}` }
+        },
+        async writeTextAtomic(input, content, options) {
+          const result = await writeTextAtomic(input, content, options)
+          return { ...result, version: `write:${result.contentHash ?? result.mtimeMs}` }
+        },
+      }
+
+      await runTool(createReadTool(), { file_path: 'a.txt' }, container)
+      const first = await runTool(
+        createEditTool(),
+        { file_path: 'a.txt', old_string: 'first', new_string: 'FIRST' },
+        container,
+      )
+      const second = await runTool(
+        createEditTool(),
+        { file_path: 'a.txt', old_string: 'second', new_string: 'SECOND' },
+        container,
+      )
+
+      expect(first.result.isError).toBeUndefined()
+      expect(second.result.isError).toBeUndefined()
+      await expect(readFile(path.join(workspace.cwd, 'a.txt'), 'utf8')).resolves.toBe(
+        'FIRST\nSECOND\n',
+      )
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
   it('emits localized edit hunks for small replacements in larger files', async () => {
     const content = [
       ...Array.from({ length: 20 }, (_, index) => `before ${index + 1}`),
