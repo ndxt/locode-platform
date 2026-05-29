@@ -590,6 +590,7 @@ export function GatewayCanvas({
         })),
         ...(documentParams ? { params: documentParams } : {}),
         ...(documentContextSchema ? { contextSchema: documentContextSchema } : {}),
+        ...(documentMeta ? { meta: documentMeta } : {}),
       },
       selectedConfigNode.id,
     );
@@ -604,6 +605,7 @@ export function GatewayCanvas({
     documentContextSchema,
     documentId,
     documentName,
+    documentMeta,
     documentParams,
     edges,
     nodes,

@@ -66,6 +66,9 @@ function GatewayInspectorStateProbe() {
       <span data-testid="gateway-inspector-has-update">
         {state.onUpdateNodeConfig ? 'yes' : 'no'}
       </span>
+      <span data-testid="gateway-inspector-variable-options">
+        {(state.variableOptions ?? []).map((option) => option.rawValue).join(',')}
+      </span>
     </div>
   );
 }
@@ -354,6 +357,83 @@ describe('GatewayCanvas', () => {
       'script-1',
     );
     expect(screen.getByTestId('gateway-inspector-has-update')).toHaveTextContent('yes');
+  });
+
+  it('uses document meta when building variable options for selected node config', async () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
+
+    render(
+      <>
+        <GatewayCanvas
+          documentId="api-post"
+          documentName="Post API"
+          documentMeta={{
+            taskType: 'P',
+            routeUrl: '/users/save',
+            requestBodyType: 'obj',
+            logLevel: 3,
+            exitWhenError: false,
+          }}
+          nodes={[
+            {
+              id: 'node_start',
+              type: 'start',
+              position: { x: 100, y: 120 },
+              width: 200,
+              height: 60,
+              data: {
+                kind: 'start',
+                label: '开始',
+                config: {},
+              },
+            } as GatewayNode,
+            {
+              id: 'node_update',
+              type: 'update',
+              position: { x: 360, y: 120 },
+              width: 200,
+              height: 60,
+              data: {
+                kind: 'update',
+                label: '元数据保存',
+                config: {
+                  updateType: 'merge',
+                  data: {
+                    __type__: 'variable',
+                    value: '__request_body',
+                  },
+                },
+              },
+            } as GatewayNode,
+          ]}
+          edges={[
+            {
+              id: 'edge-start-update',
+              source: 'node_start',
+              sourceHandle: 'request',
+              target: 'node_update',
+              targetHandle: 'data',
+            },
+          ]}
+          onNodesChange={vi.fn()}
+          onEdgesChange={vi.fn()}
+        />
+        <GatewayInspectorStateProbe />
+      </>,
+    );
+
+    fireEvent.click(await screen.findByTestId('rf__node-node_update'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('gateway-inspector-variable-options')).toHaveTextContent(
+        '__request_body',
+      );
+    });
+
+    expect(screen.getByTestId('gateway-inspector-variable-options')).not.toHaveTextContent(
+      '__request_params',
+    );
   });
 
   it('does not render node floating config when no configurable node is selected', () => {
