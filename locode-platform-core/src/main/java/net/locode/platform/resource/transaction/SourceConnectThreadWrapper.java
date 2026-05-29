@@ -21,12 +21,15 @@ class SourceConnectThreadWrapper {
         this.connectPools = new ConcurrentHashMap<>(4);
     }
 
-    Connection fetchConnect(DataService description) throws SQLException {
+    Connection fetchConnect(DataService description, boolean createIfNull) throws SQLException {
         if (DataService.TYPE_DATABASE.equals(description.getServiceType())) {
             Connection conn = (Connection) connectPools.get(description);
             if (conn == null || conn.isClosed()) {
-                conn = AbstractDBConnectPools.getDbcpConnect(description);
-                connectPools.put(description, conn);
+                if(createIfNull) {
+                    conn = AbstractDBConnectPools.getDbcpConnect(description);
+                    connectPools.put(description, conn);
+                }
+                return null;
             }
             return conn;
         }
@@ -97,6 +100,7 @@ class SourceConnectThreadWrapper {
         }
     }
 
+    @SuppressWarnings("unchecked")
     void releaseAllConnect() {
         if (connectPools.isEmpty()) {
             return;

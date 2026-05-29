@@ -38,9 +38,7 @@ public abstract class AbstractRedisConnectPools {
             redisClient = createRedisClient(dsDesc);
             REDIS_CLIENT_POOLS.put(dsDesc, redisClient);
         }
-        StatefulRedisConnection<String, String> connection = redisClient.connect();
-
-        return connection;
+        return redisClient.connect();
     }
 
     static void closeConnect(StatefulRedisConnection<String, String> connection) {
