@@ -12,7 +12,11 @@ import {
 } from 'lucide-react';
 import { contextValueSchemaToTypeScript, inferContextValueSchemaFromValue } from '@shenbi/schema';
 import { useExecutionStore, type GatewayDebugDraft } from '../store/executionStore';
-import { GatewayDebugRequestForm } from './GatewayDebugRequestForm';
+import {
+  GatewayDebugRequestFields,
+  GatewayDebugRequestToolbar,
+  useGatewayDebugRequestController,
+} from './GatewayDebugRequestForm';
 
 export function ExecutionOutput() {
   const {
@@ -49,6 +53,13 @@ export function ExecutionOutput() {
     setFocusedNodeId(null);
   };
 
+  const debugRequestController = useGatewayDebugRequestController({
+    target: debugTarget,
+    draft: debugDraft,
+    onDraftChange: setDebugDraft,
+    onRun: handleRun,
+  });
+
   const handleApplyResponseSchema = () => {
     if (!responseSchema) {
       return;
@@ -62,21 +73,11 @@ export function ExecutionOutput() {
     setFocusedNodeId(log.nodeId);
   };
 
-  // If running, we show a nice loader
-  if (isRunning) {
-    return (
-      <div className="flex h-full items-center justify-center text-text-muted animate-pulse">
-        <Loader2 size={18} className="mr-2 animate-spin" />
-        <span>Gateway 模拟执行中...</span>
-      </div>
-    );
-  }
-
   return (
     <div className="flex flex-col h-full bg-bg-canvas font-mono text-[12px] overflow-hidden">
       {/* Header Info */}
-      <div className="flex items-center gap-4 px-4 py-2 bg-bg-panel border-b border-border-ide shrink-0">
-        <div className="flex items-center gap-1.5 min-w-[120px]">
+      <div className="flex min-h-[40px] items-center gap-3 px-3 py-1.5 bg-bg-panel border-b border-border-ide shrink-0">
+        <div className="flex shrink-0 items-center gap-1.5 min-w-[88px]">
           {lastResult ? (
             <>
               {isError ? (
@@ -100,11 +101,16 @@ export function ExecutionOutput() {
             <span>{lastResult.duration}ms</span>
           </div>
         )}
-        <div className="flex-1" />
+        <GatewayDebugRequestToolbar
+          controller={debugRequestController}
+          running={isRunning}
+          variant="header"
+          showReason={false}
+        />
         {responseSchema && (
           <button
             onClick={handleApplyResponseSchema}
-            className="flex items-center gap-1.5 px-3 py-1 text-[11px] font-medium rounded transition-colors border text-primary border-primary/40 hover:bg-primary/10 hover:border-primary/70"
+            className="flex shrink-0 items-center gap-1.5 px-3 py-1 text-[11px] font-medium rounded transition-colors border text-primary border-primary/40 hover:bg-primary/10 hover:border-primary/70"
             title="把本次返回数据结构写入当前接口 Response 类型"
           >
             <FileCode2 size={13} />
@@ -114,7 +120,7 @@ export function ExecutionOutput() {
         {lastResult && (
           <button
             onClick={() => useExecutionStore.getState().clearResult()}
-            className="flex items-center gap-1.5 px-3 py-1 text-[11px] font-medium rounded transition-colors border text-red-500/90 border-red-900/40 hover:bg-red-500/10 hover:border-red-500/60"
+            className="flex shrink-0 items-center gap-1.5 px-3 py-1 text-[11px] font-medium rounded transition-colors border text-red-500/90 border-red-900/40 hover:bg-red-500/10 hover:border-red-500/60"
             title="清空执行数据，停止调试轨迹渲染"
           >
             <XCircle size={13} />
@@ -152,17 +158,18 @@ export function ExecutionOutput() {
 
           {/* Tab Content */}
           <div className="flex-1 overflow-auto bg-[#1e1e1e] text-[#ce9178] relative">
-            {activeTab === 'params' && (
-              <GatewayDebugRequestForm
-                target={debugTarget}
-                draft={debugDraft}
-                running={isRunning}
-                onDraftChange={setDebugDraft}
-                onRun={handleRun}
-              />
+            {isRunning && (
+              <div className="flex h-full items-center justify-center text-text-muted animate-pulse">
+                <Loader2 size={18} className="mr-2 animate-spin" />
+                <span>Gateway 模拟执行中...</span>
+              </div>
             )}
 
-            {activeTab === 'step' && lastResult && (
+            {!isRunning && activeTab === 'params' && (
+              <GatewayDebugRequestFields controller={debugRequestController} />
+            )}
+
+            {!isRunning && activeTab === 'step' && lastResult && (
               <div className="p-4 flex flex-col gap-4">
                 {selectedLogIndex >= 0 ? (
                   (() => {
@@ -228,7 +235,7 @@ export function ExecutionOutput() {
               </div>
             )}
 
-            {activeTab === 'all' && lastResult && (
+            {!isRunning && activeTab === 'all' && lastResult && (
               <div className="p-4 flex flex-col gap-6">
                 <div>
                   <div className="text-text-primary mb-2 select-none border-b border-white/10 pb-2 flex items-center gap-2 font-medium">

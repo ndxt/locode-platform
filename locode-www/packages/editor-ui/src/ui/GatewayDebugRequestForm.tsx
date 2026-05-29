@@ -15,17 +15,20 @@ import {
   type GatewayDebugHistoryEntry,
 } from './gatewayDebugHistory';
 
-type DraftField = keyof GatewayDebugDraft;
-type FieldKind = 'json' | 'file';
+export type GatewayDebugDraftField = keyof GatewayDebugDraft;
+type DraftField = GatewayDebugDraftField;
+export type GatewayDebugFieldKind = 'json' | 'file';
 
-interface DebugField {
-  field: DraftField;
-  kind: FieldKind;
+export interface GatewayDebugRequestField {
+  field: GatewayDebugDraftField;
+  kind: GatewayDebugFieldKind;
   label: string;
   hint?: string | undefined;
   rows?: number | undefined;
   sampleFromParams?: boolean | undefined;
 }
+
+type DebugField = GatewayDebugRequestField;
 
 export interface GatewayDebugRequestFormProps {
   target: GatewayDebugTarget | null;
@@ -34,6 +37,35 @@ export interface GatewayDebugRequestFormProps {
   compact?: boolean | undefined;
   onDraftChange: (draft: Partial<GatewayDebugDraft>) => void;
   onRun: (draft: GatewayDebugDraft) => void;
+}
+
+export interface GatewayDebugRequestControllerOptions {
+  target: GatewayDebugTarget | null;
+  draft: GatewayDebugDraft;
+  onDraftChange: (draft: Partial<GatewayDebugDraft>) => void;
+  onRun: (draft: GatewayDebugDraft) => void;
+}
+
+export interface GatewayDebugRequestController extends GatewayDebugRequestControllerOptions {
+  historyEntries: GatewayDebugHistoryEntry[];
+  selectedHistoryId: string;
+  errors: Record<string, string>;
+  availableFields: GatewayDebugRequestField[];
+  activeField: GatewayDebugDraftField;
+  activeFieldConfig: GatewayDebugRequestField | undefined;
+  runDisabledReason: string | undefined;
+  taskType: string;
+  targetLabel: string;
+  route: string;
+  requestBodyType: string;
+  setActiveField: (field: GatewayDebugDraftField) => void;
+  handleSelectHistory: (entryId: string) => void;
+  handleDeleteHistory: () => void;
+  handleClearHistory: () => void;
+  handleSaveHistory: () => void;
+  handleRun: () => void;
+  handleFormatField: (field: GatewayDebugDraftField) => void;
+  handleFillSample: (field: GatewayDebugRequestField) => void;
 }
 
 const TASK_TYPE_LABELS: Record<string, string> = {
@@ -258,14 +290,12 @@ function cloneDraft(draft: GatewayDebugDraft): GatewayDebugDraft {
   };
 }
 
-export function GatewayDebugRequestForm({
+export function useGatewayDebugRequestController({
   target,
   draft,
-  running = false,
-  compact = false,
   onDraftChange,
   onRun,
-}: GatewayDebugRequestFormProps) {
+}: GatewayDebugRequestControllerOptions): GatewayDebugRequestController {
   const historyKey = useMemo(() => getGatewayDebugHistoryKey(target), [target]);
   const previousHistoryKeyRef = useRef<string | null>(null);
   const [historyEntries, setHistoryEntries] = useState<GatewayDebugHistoryEntry[]>(() =>
@@ -285,7 +315,10 @@ export function GatewayDebugRequestForm({
   const taskType = normalizeTaskType(target);
   const method = getTargetMethod(target);
   const route = target?.path?.trim() || '/';
-  const canRun = !runDisabledReason && !running;
+  const requestBodyType = normalizeRequestBodyType(target);
+  const targetLabel = HTTP_TASK_TYPES.has(taskType)
+    ? method
+    : TASK_TYPE_LABELS[taskType] || taskType;
 
   useEffect(() => {
     const nextEntries = listGatewayDebugHistory(target);
@@ -391,6 +424,171 @@ export function GatewayDebugRequestForm({
     });
   };
 
+  const activeFieldConfig =
+    availableFields.find((field) => field.field === activeField) ?? availableFields[0];
+
+  return {
+    target,
+    draft,
+    onDraftChange,
+    onRun,
+    historyEntries,
+    selectedHistoryId,
+    errors,
+    availableFields,
+    activeField,
+    activeFieldConfig,
+    runDisabledReason,
+    taskType,
+    targetLabel,
+    route,
+    requestBodyType,
+    setActiveField,
+    handleSelectHistory,
+    handleDeleteHistory,
+    handleClearHistory,
+    handleSaveHistory,
+    handleRun,
+    handleFormatField,
+    handleFillSample,
+  };
+}
+
+export function GatewayDebugRequestToolbar({
+  controller,
+  running = false,
+  variant = 'form',
+  showReason = variant === 'form',
+}: {
+  controller: GatewayDebugRequestController;
+  running?: boolean | undefined;
+  variant?: 'form' | 'header' | undefined;
+  showReason?: boolean | undefined;
+}) {
+  const isHeader = variant === 'header';
+  const canRun = !controller.runDisabledReason && !running;
+
+  return (
+    <div
+      className={
+        isHeader ? 'flex min-w-0 flex-1 flex-col' : 'shrink-0 border-b border-border-ide px-3 py-2'
+      }
+    >
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <span
+          className={`shrink-0 rounded bg-primary/10 font-semibold text-primary ${
+            isHeader ? 'px-1.5 py-0.5 text-[11px]' : 'px-2 py-1 text-[12px]'
+          }`}
+        >
+          {controller.targetLabel}
+        </span>
+        <span
+          className={`min-w-[56px] truncate font-mono text-[12px] text-text-secondary ${
+            isHeader ? 'max-w-[180px] flex-[1_1_96px]' : 'max-w-[220px] flex-[1_1_120px]'
+          }`}
+        >
+          {controller.route}
+        </span>
+        <span className="shrink-0 rounded border border-border-ide px-2 py-0.5 text-[11px] text-text-muted">
+          {controller.requestBodyType}
+        </span>
+        <div className="hidden h-5 w-px shrink-0 bg-border-ide md:block" />
+        <select
+          aria-label="调试历史"
+          className={`min-w-[150px] rounded border border-border-ide bg-bg-canvas px-2 text-[12px] text-text-primary outline-none focus:border-primary ${
+            isHeader ? 'h-7 max-w-[260px] flex-[1_1_180px]' : 'h-8 max-w-[320px] flex-[1_1_220px]'
+          }`}
+          value={controller.selectedHistoryId}
+          onChange={(event) => controller.handleSelectHistory(event.target.value)}
+        >
+          <option value="">选择历史输入</option>
+          {controller.historyEntries.map((entry) => (
+            <option key={entry.id} value={entry.id}>
+              {entry.label}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          aria-label="删除选中历史"
+          onClick={controller.handleDeleteHistory}
+          disabled={!controller.selectedHistoryId}
+          className={`shrink-0 rounded border border-border-ide text-text-secondary hover:bg-white/5 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-40 ${
+            isHeader ? 'h-7 w-7' : 'h-8 w-8'
+          }`}
+          title="删除选中历史"
+        >
+          <Trash2 size={14} className="mx-auto" />
+        </button>
+        <button
+          type="button"
+          aria-label="清空当前接口历史"
+          onClick={controller.handleClearHistory}
+          disabled={controller.historyEntries.length === 0}
+          className={`shrink-0 rounded border border-border-ide text-text-secondary hover:bg-white/5 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-40 ${
+            isHeader ? 'h-7 w-7' : 'h-8 w-8'
+          }`}
+          title="清空当前接口历史"
+        >
+          <XCircle size={14} className="mx-auto" />
+        </button>
+        <button
+          type="button"
+          aria-label="保存历史"
+          onClick={controller.handleSaveHistory}
+          className={`flex shrink-0 items-center justify-center gap-1.5 rounded border border-border-ide font-medium text-text-secondary transition-colors hover:bg-white/5 hover:text-text-primary ${
+            isHeader ? 'h-7 px-2 text-[11px]' : 'h-8 px-2.5 text-[12px]'
+          }`}
+          title="保存当前输入到历史"
+        >
+          <Save size={14} />
+          保存
+        </button>
+        <button
+          type="button"
+          onClick={controller.handleRun}
+          disabled={!canRun}
+          className={`flex shrink-0 items-center justify-center gap-1.5 rounded bg-primary font-medium text-white transition-colors hover:bg-primary-hover active:bg-primary-active disabled:cursor-not-allowed disabled:opacity-50 ${
+            isHeader ? 'h-7 min-w-[88px] px-2 text-[11px]' : 'h-8 min-w-[112px] px-3 text-[12px]'
+          }`}
+          title={controller.runDisabledReason}
+        >
+          {running ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
+          {running
+            ? '执行中...'
+            : HTTP_TASK_TYPES.has(controller.taskType)
+              ? '开始运行'
+              : '暂不可运行'}
+        </button>
+      </div>
+      {showReason && controller.runDisabledReason && (
+        <div className="mt-2 rounded border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[11px] text-amber-600">
+          {controller.runDisabledReason}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function GatewayDebugRequestFields({
+  controller,
+  compact = false,
+}: {
+  controller: GatewayDebugRequestController;
+  compact?: boolean | undefined;
+}) {
+  const {
+    activeField,
+    activeFieldConfig,
+    availableFields,
+    draft,
+    errors,
+    onDraftChange,
+    setActiveField,
+    handleFillSample,
+    handleFormatField,
+  } = controller;
+
   const renderJsonField = (field: DebugField) => (
     <div key={field.field} className="space-y-1.5">
       <div className="flex items-center justify-between gap-3">
@@ -461,118 +659,59 @@ export function GatewayDebugRequestForm({
   const renderField = (field: DebugField) =>
     field.kind === 'file' ? renderFileField(field) : renderJsonField(field);
 
-  const activeFieldConfig =
-    availableFields.find((field) => field.field === activeField) ?? availableFields[0];
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-bg-panel text-text-primary">
+      <div className="flex shrink-0 gap-1 overflow-x-auto border-b border-border-ide bg-bg-canvas/40 px-3 pt-2">
+        {availableFields.map((field) => {
+          const active = field.field === activeField;
+          const hasError = Boolean(errors[field.field]);
+          return (
+            <button
+              key={field.field}
+              type="button"
+              onClick={() => setActiveField(field.field)}
+              className={`relative whitespace-nowrap rounded-t px-3 py-2 text-[12px] font-medium transition-colors ${
+                active
+                  ? 'border border-b-bg-panel border-border-ide bg-bg-panel text-text-primary'
+                  : 'border border-transparent text-text-secondary hover:bg-white/5 hover:text-text-primary'
+              }`}
+            >
+              {field.label}
+              {hasError && (
+                <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-red-500 align-middle" />
+              )}
+            </button>
+          );
+        })}
+      </div>
+      {activeFieldConfig && (
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+          {renderField(activeFieldConfig)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function GatewayDebugRequestForm({
+  target,
+  draft,
+  running = false,
+  compact = false,
+  onDraftChange,
+  onRun,
+}: GatewayDebugRequestFormProps) {
+  const controller = useGatewayDebugRequestController({
+    target,
+    draft,
+    onDraftChange,
+    onRun,
+  });
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-bg-panel text-text-primary">
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border-ide px-4 py-3">
-        <span className="rounded bg-primary/10 px-2 py-1 text-[12px] font-semibold text-primary">
-          {TASK_TYPE_LABELS[taskType] || taskType}
-        </span>
-        <span className="font-mono text-[12px] text-text-primary">{method}</span>
-        <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-text-secondary">
-          {route}
-        </span>
-        <span className="rounded border border-border-ide px-2 py-1 text-[11px] text-text-muted">
-          {normalizeRequestBodyType(target)}
-        </span>
-      </div>
-
-      <div className="flex shrink-0 items-center gap-2 border-b border-border-ide px-4 py-2">
-        <select
-          aria-label="调试历史"
-          className="min-w-0 flex-1 rounded border border-border-ide bg-bg-canvas px-2 py-1.5 text-[12px] text-text-primary outline-none focus:border-primary"
-          value={selectedHistoryId}
-          onChange={(event) => handleSelectHistory(event.target.value)}
-        >
-          <option value="">选择历史输入</option>
-          {historyEntries.map((entry) => (
-            <option key={entry.id} value={entry.id}>
-              {entry.label}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          aria-label="删除选中历史"
-          onClick={handleDeleteHistory}
-          disabled={!selectedHistoryId}
-          className="rounded border border-border-ide p-1.5 text-text-secondary hover:bg-white/5 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-40"
-          title="删除选中历史"
-        >
-          <Trash2 size={14} />
-        </button>
-        <button
-          type="button"
-          aria-label="清空当前接口历史"
-          onClick={handleClearHistory}
-          disabled={historyEntries.length === 0}
-          className="rounded border border-border-ide p-1.5 text-text-secondary hover:bg-white/5 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-40"
-          title="清空当前接口历史"
-        >
-          <XCircle size={14} />
-        </button>
-      </div>
-
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="flex shrink-0 gap-1 overflow-x-auto border-b border-border-ide bg-bg-canvas/40 px-3 pt-2">
-          {availableFields.map((field) => {
-            const active = field.field === activeField;
-            const hasError = Boolean(errors[field.field]);
-            return (
-              <button
-                key={field.field}
-                type="button"
-                onClick={() => setActiveField(field.field)}
-                className={`relative whitespace-nowrap rounded-t px-3 py-2 text-[12px] font-medium transition-colors ${
-                  active
-                    ? 'border border-b-bg-panel border-border-ide bg-bg-panel text-text-primary'
-                    : 'border border-transparent text-text-secondary hover:bg-white/5 hover:text-text-primary'
-                }`}
-              >
-                {field.label}
-                {hasError && (
-                  <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-red-500 align-middle" />
-                )}
-              </button>
-            );
-          })}
-        </div>
-        {activeFieldConfig && (
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-            {renderField(activeFieldConfig)}
-          </div>
-        )}
-      </div>
-
-      <div className="shrink-0 space-y-2 border-t border-border-ide px-4 py-3">
-        {runDisabledReason && (
-          <div className="rounded border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-600">
-            {runDisabledReason}
-          </div>
-        )}
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={handleSaveHistory}
-            className="flex items-center justify-center gap-1.5 rounded border border-border-ide px-3 py-1.5 text-[12px] font-medium text-text-secondary transition-colors hover:bg-white/5 hover:text-text-primary"
-          >
-            <Save size={14} />
-            保存历史
-          </button>
-          <button
-            type="button"
-            onClick={handleRun}
-            disabled={!canRun}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded bg-primary px-3 py-1.5 text-[12px] font-medium text-white transition-colors hover:bg-primary-hover active:bg-primary-active disabled:cursor-not-allowed disabled:opacity-50"
-            title={runDisabledReason}
-          >
-            {running ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
-            {running ? '执行中...' : HTTP_TASK_TYPES.has(taskType) ? '开始运行' : '暂不可运行'}
-          </button>
-        </div>
-      </div>
+      <GatewayDebugRequestToolbar controller={controller} running={running} />
+      <GatewayDebugRequestFields controller={controller} compact={compact} />
     </div>
   );
 }

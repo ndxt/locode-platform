@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_GATEWAY_DEBUG_DRAFT,
@@ -143,6 +143,28 @@ describe('GatewayDebugRequestForm', () => {
     expect(screen.getByRole('combobox', { name: '调试历史' }).children).toHaveLength(1);
   });
 
+  it('执行输出把调试控制放在顶部状态栏，参数区只保留字段编辑', () => {
+    useExecutionStore.setState({
+      debugTarget: createTarget({ fileId: 'api-header', path: '/header' }),
+      debugDraft: DEFAULT_GATEWAY_DEBUG_DRAFT,
+    });
+
+    render(<ExecutionOutput />);
+
+    const status = screen.getByText(/准备就绪/);
+    const header = status.closest('div')?.parentElement;
+
+    expect(header).toBeTruthy();
+    expect(
+      within(header as HTMLElement).getByRole('combobox', { name: '调试历史' }),
+    ).toBeInTheDocument();
+    expect(
+      within(header as HTMLElement).getByRole('button', { name: /开始运行/ }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('combobox', { name: '调试历史' })).toHaveLength(1);
+    expect(screen.getByLabelText('Query Params')).toBeInTheDocument();
+  });
+
   it('成功结果可以发出应用 Response 类型事件', () => {
     useExecutionStore.setState({
       debugTarget: createTarget({ fileId: 'api-response', path: '/response' }),
@@ -157,6 +179,12 @@ describe('GatewayDebugRequestForm', () => {
     render(<ExecutionOutput />);
 
     fireEvent.click(screen.getByText('全部节点数据'));
+    const header = screen.getByText(/HTTP 200/).closest('div')?.parentElement;
+
+    expect(header).toBeTruthy();
+    expect(
+      within(header as HTMLElement).getByRole('combobox', { name: '调试历史' }),
+    ).toBeInTheDocument();
     expect(screen.getByText('Response 类型预览')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '设为 Response 类型' }));
 
