@@ -7,7 +7,8 @@ Use this checklist before finalizing Gateway API JSON.
 - Gateway node choices were made from `references/nodes/index.md`.
 - Detailed node contracts were read only for the node kinds actually used.
 - `references/value-expressions.md` was used for all variable/template values.
-- Metadata `query` nodes were checked against `metadata-query-base.md` and the list/detail recipe.
+- Metadata `query` nodes were checked against `metadata-query-base.md` and the smallest matching
+  scenario recipe.
 - `nodes` and `edges` are arrays.
 - One `start` node exists.
 - One `end` node exists.

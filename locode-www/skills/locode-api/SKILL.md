@@ -27,7 +27,9 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 2. Read `references/value-expressions.md` before writing typed values, templates, variables, or context references.
 3. Read `references/api-patterns.md` before choosing query, detail, save, or delete behavior.
 4. Read `references/recipes/index.md` when the API is being generated for a page or CRUD page set.
-5. For metadata `query` nodes, read `references/recipes/metadata-query-base.md` and then either `metadata-query-list.md` or `metadata-query-detail.md`.
+5. For metadata `query` nodes, read `references/recipes/metadata-query-base.md`, then read the
+   smallest matching scenario recipe: list base plus one list condition recipe, or detail basic /
+   cascade.
 6. For single-table CRUD, make sure a database resource is already bound or selected through `locode-db`, then read the hidden local DB index file `__db_resource__<serviceId>__context` whose JSON has `type: "database-er-ai-context"` and only the target table detail file referenced by `tableContextFileId` / `tableContextFileName` whose JSON has `type: "database-er-ai-table-context"`. Do not classify from ER raw graph JSON, module `table-design`, old `__db` / `__meta` sidecars, screenshots, workspace file-search misses, or all table detail files in bulk. Use metadata `query`/`update` only when the target table context provides a real `metadataTableId`; for context-confirmed `physical_only` tables, ask whether to sync metadata or use SQL before writing nodes.
 7. Read `references/nodes/index.md` before choosing Gateway nodes.
 8. After choosing nodes, read only the matching node contract files listed in `references/nodes/index.md`; do not load every Gateway node contract at once.
@@ -59,7 +61,7 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 - If the derived context says `classification: "physical_only"`, ask the user whether to sync metadata first or use SQL. Generate metadata `query`/`update` only after sync succeeds and the regenerated context provides `metadataTableId`; generate SQL nodes only when the user chooses SQL or when metadata nodes cannot express the query.
 - Grey ER table rule: do not use grey color alone. Use the derived context classification. `physical_only` can be read by `sql-query` with physical table/column names, but cannot be used by metadata `query`/`update`; `metadata_backed` remains metadata-backed even when `hasPhysical: false`, with a runtime warning about the missing physical table if relevant.
 - Do not invent `query.config.tableId` or `update.config.tableId`. For bound DB resources, use the target table context `metadataTableId`. Use a generated DB table node id only for brand-new local metadata with no backend metadata id yet. Never use API ids, Gateway node ids, `table:<NAME>`, `graph.tableIds[]`, `draftTableId`, `physicalTableId`, or a generated short id when backend metadata already has a different id.
-- For APIs generated from DB metadata, use the metadata column `propertyName` for request params, request body fields, response object fields, `query.config.queryParams` keys, and `update.config.data` keys. Keep physical column names only in `.db.json` metadata and raw SQL text. Example: `{ "name": "USER_NAME", "propertyName": "userName" }` is referenced as `userName`; a like filter key is `userName_like`, not `USER_NAME_like`.
+- For APIs generated from DB metadata, use the metadata column `propertyName` for request params, request body fields, response object fields, `query.config.queryParams` keys, and `update.config.data` keys. Keep physical column names only in `.db.json` metadata and raw SQL text. Example: `{ "name": "USER_NAME", "propertyName": "userName" }` is referenced as `userName`; a like filter key is `(like)userName_lk`, not `USER_NAME_lk`.
 - Use Gateway backend context roots, not legacy aliases: GET/DELETE read `__request_params`; POST/PUT object payloads read `__request_body`; POST/PUT file payloads read `__request_file`; timer APIs read default params from `__request_params`; message triggers read `__queue_message`; sub routes read `__module_params`.
 - Use backend value syntax from `references/value-expressions.md`: `variable` values are direct expressions such as `__request_params.userName`; `template` values use `=expression` or `${expression}`. Do not generate `{{ ... }}`, `request.query`, `request.body`, JavaScript fallback `x || default`, or JavaScript ternary `a ? b : c`.
 - Metadata `queryParams` keys use metadata `propertyName` with backend suffixes such as `_lk` and `_eq`; use `(like)userName_lk`, not `userName_like`.
@@ -83,8 +85,15 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 - `references/api-patterns.md`: query/detail/save/delete API patterns.
 - `references/recipes/index.md`: lightweight page-to-API wiring and CRUD set recipe index.
 - `references/recipes/metadata-query-base.md`: metadata query filter key suffixes, pretreat labels, groups, and sorting.
-- `references/recipes/metadata-query-list.md`: metadata list query config with explicit filters and pagination.
-- `references/recipes/metadata-query-detail.md`: metadata detail query config.
+- `references/recipes/metadata-query-list.md`: metadata list query shared pagination rules.
+- `references/recipes/metadata-query-list-basic.md`: metadata list query with no filters or simple exact filters.
+- `references/recipes/metadata-query-list-like.md`: metadata list fuzzy query filters.
+- `references/recipes/metadata-query-list-range.md`: metadata list date/number range filters.
+- `references/recipes/metadata-query-list-group.md`: metadata list grouped `or` filters.
+- `references/recipes/metadata-query-list-sort.md`: metadata list sorting filters.
+- `references/recipes/metadata-query-detail.md`: metadata detail query scenario index.
+- `references/recipes/metadata-query-detail-basic.md`: metadata detail by id or business key.
+- `references/recipes/metadata-query-detail-cascade.md`: metadata detail with cascade children.
 - `references/recipes/page-callgateway-map.md`: maps page methods to query/detail/save/delete API ids.
 - `references/recipes/crud-api-set.md`: consistent CRUD API set for list/form/detail pages.
 - `references/recipes/response-shapes.md`: expected API response shapes consumed by generated pages.

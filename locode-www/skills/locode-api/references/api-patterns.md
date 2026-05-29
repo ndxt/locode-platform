@@ -20,9 +20,9 @@ Before writing node `config`, read the matching node contract:
 
 The `query` node contract defines list/detail selection, pagination, and cascade depth fields. The `update` node contract defines `new`, `update`, `delete`, `merge`, `softDelete`, and `updateWithVersion`. The `sql-query` node contract defines SQL text, parameters, paging, and page info return.
 
-For metadata `query` nodes, also read `references/recipes/metadata-query-base.md` and the
-matching scenario recipe: `metadata-query-list.md` for lists or `metadata-query-detail.md` for
-single-object detail.
+For metadata `query` nodes, also read `references/recipes/metadata-query-base.md`, then choose the
+smallest matching scenario recipe. Do not generate a large catch-all query config and expect the
+model to infer which fields apply.
 
 ## Metadata First
 
@@ -101,7 +101,7 @@ Then inspect only the target `database-er-ai-table-context`. Match physical tabl
 case-insensitively and consider labels/comments. A `users` / `用户表` table with
 `classification: "metadata_backed"` should be reused, not regenerated.
 
-DB metadata column `name` values are physical names. Gateway API request params, request body fields, response object fields, metadata `queryParams` keys, and `update.data` fields use the metadata column `propertyName`. Example: `{ "name": "USER_NAME", "propertyName": "userName" }`; a like filter is `userName_like`, not `USER_NAME_like`.
+DB metadata column `name` values are physical names. Gateway API request params, request body fields, response object fields, metadata `queryParams` keys, and `update.data` fields use the metadata column `propertyName`. Example: `{ "name": "USER_NAME", "propertyName": "userName" }`; a like filter is `(like)userName_lk`, not `USER_NAME_lk`.
 
 ## Query API
 

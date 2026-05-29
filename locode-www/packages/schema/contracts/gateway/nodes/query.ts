@@ -42,7 +42,7 @@ export const queryProps: ContractProps = [
   propEntry(
     'queryParams',
     mapTableProp(
-      '元数据过滤条件；key 使用元数据 propertyName 加后台过滤后缀/预处理，例如 (like)userName_lk、status_eq、pageNo、pageSize；value/template 使用后台变量模板语法，例如 ${__request_params.userName} 或 =if(__request_params.pageNo == null, 1, __request_params.pageNo)。不要使用 _like 或 {{ ... }}。',
+      '元数据过滤条件；key 使用元数据 propertyName 加后台过滤后缀/预处理，例如 `(like)userName_lk`、`status_eq`、`pageNo`、`pageSize`；value/template 使用后台变量模板语法，例如 `${__request_params.userName}` 或 `=if(__request_params.pageNo == null, 1, __request_params.pageNo)`。不要使用 `_like` 或 `{{ ... }}`。',
       '字段名(语义后缀)',
       '参数表达式',
     ),

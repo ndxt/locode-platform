@@ -14,6 +14,10 @@ with the actual API file ids.
 
 ## Page action shapes
 
+These snippets are PageSchema action expressions. Page actions may use `{{ ... }}`. Gateway
+`.api.json` node configs must not use this syntax; use `references/value-expressions.md` with
+`variable`, `template`, `=expression`, or `${expression}` instead.
+
 ```json
 {
   "type": "callGateway",

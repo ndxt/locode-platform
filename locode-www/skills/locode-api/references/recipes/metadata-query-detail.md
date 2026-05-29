@@ -1,4 +1,4 @@
-# Metadata Query Detail Recipe
+# Metadata Query Detail Recipe Index
 
 Use this for single-table detail APIs backed by a metadata `query` node.
 
@@ -7,23 +7,13 @@ Use this for single-table detail APIs backed by a metadata `query` node.
 - `queryType`: `get`.
 - `tableId`: target table context `metadataTableId`.
 - `queryParams`: explicit lookup conditions, normally the metadata primary key or business id.
-- `withChildrenDeep`: `1` by default; increase only when cascade children are required.
+- `withChildrenDeep`: `0` or omitted for plain detail; use a positive number only when cascade
+  children are required.
 
-## Minimal Config
+## Scenario Recipes
 
-```json
-{
-  "tableId": "<metadataTableId>",
-  "queryType": "get",
-  "withChildrenDeep": 1,
-  "queryParams": {
-    "id_eq": {
-      "__type__": "template",
-      "value": "${__request_params.id}"
-    }
-  }
-}
-```
+- `metadata-query-detail-basic.md`: one object by id or business key.
+- `metadata-query-detail-cascade.md`: one object plus child data through metadata relationships.
 
 ## Generation Rules
 

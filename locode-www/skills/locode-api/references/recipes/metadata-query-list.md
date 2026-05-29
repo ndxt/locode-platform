@@ -1,4 +1,4 @@
-# Metadata Query List Recipe
+# Metadata Query List Shared Recipe
 
 Use this for single-table list APIs backed by a metadata `query` node.
 
@@ -20,10 +20,6 @@ Use this for single-table list APIs backed by a metadata `query` node.
   "tableId": "<metadataTableId>",
   "queryType": "list",
   "queryParams": {
-    "(like)userName_lk": {
-      "__type__": "template",
-      "value": "${__request_params.userName}"
-    },
     "pageNo": {
       "__type__": "template",
       "value": "=if(__request_params.pageNo == null, 1, __request_params.pageNo)"
@@ -53,3 +49,6 @@ Use this for single-table list APIs backed by a metadata `query` node.
 - Use backend template syntax from `references/value-expressions.md`.
 - Do not expose backend filter keys like `(like)userName_lk` as public API request params.
 - Metadata list responses use `pageDesc.pageNo`, `pageDesc.pageSize`, and `pageDesc.totalRows`.
+- After this shared recipe, read exactly the needed scenario recipe:
+  `metadata-query-list-basic.md`, `metadata-query-list-like.md`, `metadata-query-list-range.md`,
+  `metadata-query-list-group.md`, or `metadata-query-list-sort.md`.

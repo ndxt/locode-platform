@@ -7,8 +7,19 @@ must call Gateway API documents.
 - `crud-api-set.md`: generate or review a consistent CRUD API set for list/form/detail pages.
 - `response-shapes.md`: expected list, detail, save, and delete API response shapes for page consumers.
 - `metadata-query-base.md`: metadata query filter key suffixes, pretreat labels, grouping, and sorting.
-- `metadata-query-list.md`: metadata list query config with explicit `queryParams` filters and pagination.
-- `metadata-query-detail.md`: metadata single-object query config.
+- `metadata-query-list.md`: shared list query pagination and node-level required fields.
+- `metadata-query-list-basic.md`: no-filter or exact-filter list query.
+- `metadata-query-list-like.md`: fuzzy list query with `(like)propertyName_lk`.
+- `metadata-query-list-range.md`: date or number range list query.
+- `metadata-query-list-group.md`: grouped `or` filters inside list query.
+- `metadata-query-list-sort.md`: list query sorting with `sort/order` or `orderBy`.
+- `metadata-query-detail.md`: detail query scenario index.
+- `metadata-query-detail-basic.md`: detail query by id or business key.
+- `metadata-query-detail-cascade.md`: detail query with child objects.
+
+For complex Gateway nodes, prefer this pattern: one base recipe for shared rules, then small
+scenario recipes for each operation shape. Apply it next to `update`, `sql-query`, `http`, workflow,
+Excel, and file nodes before adding large mixed examples.
 
 The existing `references/examples/query.api.json`, `get.api.json`, `save.api.json`,
 and `delete.api.json` files are already small enough to read directly when writing
