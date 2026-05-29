@@ -143,7 +143,7 @@ describe('GatewayDebugRequestForm', () => {
     expect(screen.getByRole('combobox', { name: '调试历史' }).children).toHaveLength(1);
   });
 
-  it('执行输出把调试控制放在顶部状态栏，参数区只保留字段编辑', () => {
+  it('执行输出左侧直接展示参数输入，结果区移到右侧', () => {
     useExecutionStore.setState({
       debugTarget: createTarget({ fileId: 'api-header', path: '/header' }),
       debugDraft: DEFAULT_GATEWAY_DEBUG_DRAFT,
@@ -157,6 +157,9 @@ describe('GatewayDebugRequestForm', () => {
     expect(buttons[0]).toHaveAttribute('aria-label', '开始运行');
     expect(within(header).getByRole('combobox', { name: '调试历史' })).toBeInTheDocument();
     expect(screen.queryByText(/准备就绪/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '当前步骤数据' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '全部节点数据' })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '运行结果' })).toBeInTheDocument();
     expect(screen.getAllByRole('combobox', { name: '调试历史' })).toHaveLength(1);
     expect(screen.getByLabelText('Query Params')).toBeInTheDocument();
   });
@@ -174,13 +177,14 @@ describe('GatewayDebugRequestForm', () => {
 
     render(<ExecutionOutput />);
 
-    fireEvent.click(screen.getByText('全部节点数据'));
     const header = screen.getByRole('toolbar', { name: '调试控制栏' });
+    const resultPanel = screen.getByRole('region', { name: '运行结果' });
 
     expect(within(header).getAllByRole('button')[0]).toHaveAttribute('aria-label', '开始运行');
     expect(within(header).getByRole('combobox', { name: '调试历史' })).toBeInTheDocument();
-    expect(within(header).getByText(/HTTP 200/)).toBeInTheDocument();
-    expect(screen.getByText('Response 类型预览')).toBeInTheDocument();
+    expect(within(header).queryByText(/HTTP 200/)).not.toBeInTheDocument();
+    expect(within(resultPanel).getByText(/HTTP 200/)).toBeInTheDocument();
+    expect(within(resultPanel).getByText('Response 类型预览')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '设为 Response 类型' }));
 
     const request = useExecutionStore.getState().responseSchemaApplyRequest;
