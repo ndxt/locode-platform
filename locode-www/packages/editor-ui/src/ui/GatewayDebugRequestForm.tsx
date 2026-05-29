@@ -42,6 +42,7 @@ export interface GatewayDebugRequestField {
 
 type DebugField = GatewayDebugRequestField;
 type JsonEditMode = 'json' | 'kv';
+type BodyMode = GatewayDebugDraft['bodyMode'];
 
 export interface GatewayDebugRequestFormProps {
   target: GatewayDebugTarget | null;
@@ -101,17 +102,37 @@ function normalizeRequestBodyType(target: GatewayDebugTarget | null): string {
   return target?.requestBodyType?.trim() || 'obj';
 }
 
+function getEffectiveRequestBodyType(
+  target: GatewayDebugTarget | null,
+  draft: GatewayDebugDraft,
+): string {
+  const requestBodyType = normalizeRequestBodyType(target);
+  const taskType = normalizeTaskType(target);
+  if ((taskType === 'P' || taskType === 'U') && requestBodyType === 'obj') {
+    return draft.bodyMode === 'formData' ? 'formData' : 'obj';
+  }
+  return requestBodyType;
+}
+
+function canSelectBodyMode(target: GatewayDebugTarget | null): boolean {
+  const taskType = normalizeTaskType(target);
+  return (taskType === 'P' || taskType === 'U') && normalizeRequestBodyType(target) === 'obj';
+}
+
 function getTargetMethod(target: GatewayDebugTarget | null): string {
   const taskType = normalizeTaskType(target);
   return target?.method?.trim() || TASK_TYPE_LABELS[taskType] || taskType;
 }
 
-function getFieldGroups(target: GatewayDebugTarget | null): {
+function getFieldGroups(
+  target: GatewayDebugTarget | null,
+  draft: GatewayDebugDraft,
+): {
   primary: DebugField[];
   advanced: DebugField[];
 } {
   const taskType = normalizeTaskType(target);
-  const requestBodyType = normalizeRequestBodyType(target);
+  const requestBodyType = getEffectiveRequestBodyType(target, draft);
 
   if (taskType === 'G' || taskType === 'D') {
     return {
@@ -157,7 +178,17 @@ function getFieldGroups(target: GatewayDebugTarget | null): {
     }
 
     return {
-      primary: [{ field: 'body', kind: 'json', label: 'Body JSON', hint: '请求体 JSON', rows: 9 }],
+      primary: [
+        requestBodyType === 'formData'
+          ? {
+              field: 'formData',
+              kind: 'json',
+              label: 'FormData',
+              hint: '表单字段 JSON',
+              rows: 9,
+            }
+          : { field: 'body', kind: 'json', label: 'Body JSON', hint: '请求体 JSON', rows: 9 },
+      ],
       advanced: [
         {
           field: 'query',
@@ -359,7 +390,7 @@ export function useGatewayDebugRequestController({
   );
   const [selectedHistoryId, setSelectedHistoryId] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const fieldGroups = useMemo(() => getFieldGroups(target), [target]);
+  const fieldGroups = useMemo(() => getFieldGroups(target, draft), [draft, target]);
   const availableFields = useMemo(
     () => [...fieldGroups.primary, ...fieldGroups.advanced],
     [fieldGroups],
@@ -371,7 +402,7 @@ export function useGatewayDebugRequestController({
   const taskType = normalizeTaskType(target);
   const method = getTargetMethod(target);
   const route = target?.path?.trim() || '/';
-  const requestBodyType = normalizeRequestBodyType(target);
+  const requestBodyType = getEffectiveRequestBodyType(target, draft);
   const targetLabel = HTTP_TASK_TYPES.has(taskType)
     ? method
     : TASK_TYPE_LABELS[taskType] || taskType;
@@ -656,6 +687,7 @@ export function GatewayDebugRequestFields({
     draft,
     errors,
     onDraftChange,
+    target,
     setActiveField,
     handleFillSample,
     handleFormatField,
@@ -663,6 +695,11 @@ export function GatewayDebugRequestFields({
   const [jsonEditModes, setJsonEditModes] = useState<Partial<Record<DraftField, JsonEditMode>>>({});
 
   const getJsonEditMode = (field: DraftField): JsonEditMode => jsonEditModes[field] ?? 'json';
+
+  const setBodyMode = (mode: BodyMode) => {
+    onDraftChange({ bodyMode: mode });
+    setActiveField(mode === 'formData' ? 'formData' : 'body');
+  };
 
   const setJsonEditMode = (field: DraftField, mode: JsonEditMode) => {
     if (mode === 'kv' && !parseJsonObject(String(draft[field] || '{}'))) {
@@ -730,6 +767,34 @@ export function GatewayDebugRequestFields({
       <div className="flex shrink-0 items-center justify-between gap-3">
         {field.hint && <div className="text-[11px] text-text-muted">{field.hint}</div>}
         <div className="flex items-center gap-1">
+          {canSelectBodyMode(target) && (field.field === 'body' || field.field === 'formData') && (
+            <div className="mr-1 flex overflow-hidden rounded border border-border-ide">
+              <button
+                type="button"
+                onClick={() => setBodyMode('json')}
+                className={`flex h-7 items-center px-2 text-[11px] transition-colors ${
+                  draft.bodyMode === 'json'
+                    ? 'bg-primary/10 text-primary'
+                    : 'text-text-secondary hover:bg-white/5 hover:text-text-primary'
+                }`}
+                title="使用 Request Body"
+              >
+                Request Body
+              </button>
+              <button
+                type="button"
+                onClick={() => setBodyMode('formData')}
+                className={`flex h-7 items-center border-l border-border-ide px-2 text-[11px] transition-colors ${
+                  draft.bodyMode === 'formData'
+                    ? 'bg-primary/10 text-primary'
+                    : 'text-text-secondary hover:bg-white/5 hover:text-text-primary'
+                }`}
+                title="使用 FormData"
+              >
+                FormData
+              </button>
+            </div>
+          )}
           <div className="mr-1 flex overflow-hidden rounded border border-border-ide">
             <button
               type="button"

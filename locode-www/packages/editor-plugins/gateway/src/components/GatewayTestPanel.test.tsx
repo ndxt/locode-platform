@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_GATEWAY_DEBUG_DRAFT, useExecutionStore } from '@shenbi/editor-ui';
 import { GatewayTestPanel } from './GatewayTestPanel';
@@ -44,6 +44,7 @@ describe('GatewayTestPanel', () => {
   });
 
   afterEach(() => {
+    cleanup();
     window.localStorage.clear();
     resetExecutionStore();
   });
@@ -97,6 +98,51 @@ describe('GatewayTestPanel', () => {
       method: 'POST',
       query: { pageNo: '1' },
       headers: {},
+    });
+  });
+
+  it('POST 调试可按 FormData 构造请求', async () => {
+    const executeDocument = vi.fn().mockResolvedValue({
+      status: 200,
+      data: { ok: true },
+      logs: [],
+      duration: 10,
+    });
+    const hostAdapter: GatewayHostAdapter = {
+      fileId: 'api-post',
+      fileName: 'Post API',
+      loadDocument: vi.fn(),
+      saveDocument: vi.fn(),
+      executeDocument,
+      notifyError: vi.fn(),
+    };
+
+    render(
+      <GatewayTestPanel
+        document={createDocument() as any}
+        fileId="api-post"
+        hostAdapter={hostAdapter}
+        onClose={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'FormData' }));
+    fireEvent.change(screen.getByLabelText('FormData'), {
+      target: { value: '{"name":"demo"}' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /开始运行/ }));
+
+    await waitFor(() => expect(executeDocument).toHaveBeenCalledTimes(1));
+    const [request, options] = executeDocument.mock.calls[0]!;
+    expect(request).toMatchObject({
+      method: 'POST',
+      bodyMode: 'formData',
+      body: { name: 'demo' },
+      formData: { name: 'demo' },
+    });
+    expect(options).toMatchObject({
+      bodyMode: 'formData',
+      formData: { name: 'demo' },
     });
   });
 });

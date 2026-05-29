@@ -12,7 +12,9 @@ export interface RuntimeDebugRequestInfo {
   query?: Record<string, unknown>;
   params?: Record<string, unknown>;
   cookies?: Record<string, unknown>;
+  bodyMode?: 'json' | 'formData';
   data?: unknown;
+  formData?: Record<string, unknown>;
   gatewayFileId?: string;
   dataSource?: string;
 }

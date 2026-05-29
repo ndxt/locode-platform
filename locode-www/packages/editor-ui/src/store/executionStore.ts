@@ -17,6 +17,8 @@ export interface GatewayDebugTarget {
 export interface GatewayDebugDraft {
   query: string;
   body: string;
+  bodyMode: 'json' | 'formData';
+  formData: string;
   headers: string;
   cookies: string;
   urlParams: string;
@@ -35,6 +37,8 @@ export interface GatewayResponseSchemaApplyRequest {
 export const DEFAULT_GATEWAY_DEBUG_DRAFT: GatewayDebugDraft = {
   query: '{}',
   body: '{}',
+  bodyMode: 'json',
+  formData: '{}',
   headers: '{}',
   cookies: '{}',
   urlParams: '{}',
@@ -104,7 +108,7 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
         debugDraft: nextDraft,
         lastRequestParams: {
           query: nextDraft.query,
-          body: nextDraft.body,
+          body: nextDraft.bodyMode === 'formData' ? nextDraft.formData : nextDraft.body,
         },
       };
     }),
@@ -115,6 +119,7 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
         ...state.debugDraft,
         query: params.query,
         body: params.body,
+        bodyMode: 'json',
       },
     })),
   requestApplyResponseSchema: (schema, fileId) =>

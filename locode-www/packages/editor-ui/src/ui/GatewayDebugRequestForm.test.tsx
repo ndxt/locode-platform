@@ -151,6 +151,33 @@ describe('GatewayDebugRequestForm', () => {
     expect(queryValue).toEqual({ page: 2, keyword: 'demo' });
   });
 
+  it('POST 和 PUT 支持 Request Body 与 FormData 切换', () => {
+    render(<ControlledDebugForm target={createTarget({ taskType: 'P', method: 'POST' })} />);
+
+    expect(screen.getByLabelText('Body JSON')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'FormData' }));
+    expect(screen.getByLabelText('FormData')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Key-Value' }));
+    fireEvent.click(screen.getByRole('button', { name: '添加参数' }));
+    fireEvent.blur(screen.getByLabelText('FormData Key'), {
+      target: { value: 'name' },
+    });
+    fireEvent.change(screen.getByLabelText('FormData Value'), {
+      target: { value: 'demo' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'JSON' }));
+
+    const formDataValue = JSON.parse(
+      (screen.getByLabelText('FormData') as HTMLTextAreaElement).value,
+    );
+    expect(formDataValue).toEqual({ name: 'demo' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Request Body' }));
+    expect(screen.getByLabelText('Body JSON')).toBeInTheDocument();
+  });
+
   it('历史下拉支持选择、单条删除、清空，并按接口分组', () => {
     const { rerender } = render(<ControlledDebugForm target={createTarget()} />);
 

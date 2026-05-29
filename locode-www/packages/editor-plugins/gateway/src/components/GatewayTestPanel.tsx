@@ -103,7 +103,15 @@ export function GatewayTestPanel({
     if (!debugTarget.canRun) return;
 
     const query = parseJsonStringRecord(draft.query);
-    const body = method === 'GET' || method === 'DELETE' ? null : parseJsonValue(draft.body);
+    const shouldSendBody = method !== 'GET' && method !== 'DELETE';
+    const bodyMode = shouldSendBody ? draft.bodyMode : 'json';
+    const formData =
+      shouldSendBody && bodyMode === 'formData' ? parseJsonStringRecord(draft.formData) : undefined;
+    const body = shouldSendBody
+      ? bodyMode === 'formData'
+        ? formData
+        : parseJsonValue(draft.body)
+      : null;
     const headers = parseJsonStringRecord(draft.headers);
     const params = parseJsonStringRecord(draft.urlParams);
     const cookies = parseJsonStringRecord(draft.cookies);
@@ -118,7 +126,9 @@ export function GatewayTestPanel({
         path,
         query,
         params,
+        bodyMode,
         body,
+        ...(formData ? { formData } : {}),
         headers,
       };
       const res = hostAdapter?.executeDocument
@@ -129,6 +139,8 @@ export function GatewayTestPanel({
             headers,
             params,
             cookies,
+            bodyMode,
+            ...(formData ? { formData } : {}),
             ...(runTargetNodeId ? { runTargetNodeId } : {}),
           })
         : (() => {
@@ -143,6 +155,8 @@ export function GatewayTestPanel({
         query,
         params,
         data: body,
+        bodyMode,
+        ...(formData ? { formData } : {}),
         headers,
         cookies,
       });

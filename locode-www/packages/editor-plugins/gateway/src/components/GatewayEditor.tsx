@@ -213,14 +213,26 @@ export function GatewayEditor({
           const params = parseJsonStringRecord(draft.urlParams);
           const headers = parseJsonStringRecord(draft.headers);
           const cookies = parseJsonStringRecord(draft.cookies);
-          const body = method === 'GET' || method === 'DELETE' ? null : parseJsonValue(draft.body);
+          const shouldSendBody = method !== 'GET' && method !== 'DELETE';
+          const bodyMode = shouldSendBody ? draft.bodyMode : 'json';
+          const formData =
+            shouldSendBody && bodyMode === 'formData'
+              ? parseJsonStringRecord(draft.formData)
+              : undefined;
+          const body = shouldSendBody
+            ? bodyMode === 'formData'
+              ? formData
+              : parseJsonValue(draft.body)
+            : null;
 
           const req: GatewayRequest = {
             method,
             path,
             query,
             params,
+            bodyMode,
             body,
+            ...(formData ? { formData } : {}),
             headers,
           };
           const res = hostAdapter?.executeDocument
@@ -231,6 +243,8 @@ export function GatewayEditor({
                 params,
                 headers,
                 cookies,
+                bodyMode,
+                ...(formData ? { formData } : {}),
                 ...(executionStore.runTargetNodeId
                   ? { runTargetNodeId: executionStore.runTargetNodeId }
                   : {}),
@@ -247,6 +261,8 @@ export function GatewayEditor({
             query,
             params,
             data: body,
+            bodyMode,
+            ...(formData ? { formData } : {}),
             headers,
             cookies,
           });

@@ -17,6 +17,8 @@ export interface GatewayHostAdapter {
           params?: Record<string, unknown>;
           headers?: Record<string, unknown>;
           cookies?: Record<string, unknown>;
+          bodyMode?: 'json' | 'formData';
+          formData?: Record<string, unknown>;
           runTargetNodeId?: string;
         },
       ) => Promise<{
@@ -71,6 +73,8 @@ export function createGatewayHostAdapter(
               params?: Record<string, unknown>;
               headers?: Record<string, unknown>;
               cookies?: Record<string, unknown>;
+              bodyMode?: 'json' | 'formData';
+              formData?: Record<string, unknown>;
               runTargetNodeId?: string;
             },
           ) => {
