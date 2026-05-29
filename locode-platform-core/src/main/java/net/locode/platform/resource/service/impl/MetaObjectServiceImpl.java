@@ -832,43 +832,6 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         return fieldSet;
     }
 
-    private Map<String, Object> mapPoToDto(Map<String, Object> po) {
-        Object obj = po.get(ConstValueRepo.OBJECT_AS_CLOB_PROP);
-        if (obj instanceof Map) {
-            Map<String, Object> dto = (Map<String, Object>) obj;
-            for (Map.Entry<String, Object> ent : po.entrySet()) {
-                if (!ConstValueRepo.OBJECT_AS_CLOB_PROP.equals(ent.getKey()) && ent.getValue() != null) {
-                    dto.put(ent.getKey(), ent.getValue());
-                }
-            }
-            return dto;
-        }
-        return po;
-    }
-
-    private JSONArray mapListPoToDto(JSONArray ja) {
-        if (ja == null) {
-            return null;
-        }
-        JSONArray jsonArray = new JSONArray(ja.size());
-        for (Object json : ja) {
-            if (json instanceof Map) {
-                jsonArray.add(mapPoToDto((Map<String, Object>) json));
-            } else {
-                jsonArray.add(json);
-            }
-        }
-        return jsonArray;
-    }
-
-    private Map<String, Object> mapDtoToPo(Map<String, Object> dto) {
-        Map<String, Object> po = new HashMap<>(dto);
-        po.remove(ConstValueRepo.OBJECT_AS_CLOB_PROP);
-        String jsonString = JSON.toJSONString(po);
-        po.put(ConstValueRepo.OBJECT_AS_CLOB_PROP, jsonString);
-        return po;
-    }
-
     @Override
     public JSONArray pageQueryObjects(String tableId, String extFilter,
                                       Map<String, Object> params, String[] fields,
@@ -921,9 +884,6 @@ public class MetaObjectServiceImpl implements MetaObjectService {
             obj = DatabaseAccess.getScalarObjectQuery(conn,
                 sGetCountSql, params);
             pageDesc.setTotalRows(NumberBaseOpt.castObjectToInteger(obj));
-            if ("C".equals(tableInfo.getTableType())) {
-                objs = mapListPoToDto(objs);
-            }
             return objs;// DictionaryMapUtils.mapJsonArray(objs, this.fetchDictionaryMapColumns(tableInfo));
         } catch (SQLException | IOException e) {
             throw new ObjectException(params, ObjectException.DATABASE_OPERATE_EXCEPTION, e);
