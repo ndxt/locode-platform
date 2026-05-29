@@ -37,6 +37,25 @@ describe('ActivityBar', () => {
     expect(screen.getByLabelText('Rocket')).toBeInTheDocument();
   });
 
+  it('按工作区模式过滤活动栏入口', () => {
+    const items: ActivityBarItemContribution[] = [
+      {
+        id: 'admin-entry',
+        modeId: 'admin',
+        label: '后台管理入口',
+        icon: Rocket,
+        order: 1,
+        section: 'main',
+      },
+    ];
+
+    const { rerender } = render(<ActivityBar items={items} modeId="admin" />);
+    expect(screen.getByLabelText('后台管理入口')).toBeInTheDocument();
+
+    rerender(<ActivityBar items={items} modeId="ide" />);
+    expect(screen.queryByLabelText('后台管理入口')).toBeNull();
+  });
+
   it('搜索图标使用搜索文案', () => {
     const searchItem = resolveActivityBarItems().find((item) => item.id === 'search');
 

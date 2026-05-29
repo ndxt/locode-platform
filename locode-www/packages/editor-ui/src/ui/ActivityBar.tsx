@@ -1,6 +1,7 @@
 import React from 'react';
 import { FloatingTooltip } from './FloatingTooltip';
 import { resolveActivityBarItems, type ActivityBarItemContribution } from './activitybar-items';
+import type { WorkbenchModeId } from '@shenbi/editor-plugin-api';
 export type {
   ActivityBarItemContribution,
   ActivityBarItemIconProps,
@@ -82,6 +83,7 @@ export interface ActivityBarOrderState {
 
 export interface ActivityBarProps {
   items?: ActivityBarItemContribution[];
+  modeId?: WorkbenchModeId;
   activeItemId?: string;
   onSelectItem?: (item: ActivityBarItemContribution) => void;
   orderOverride?: ActivityBarOrderState | undefined;
@@ -127,12 +129,16 @@ function sameOrder(left: string[], right: string[]): boolean {
 
 export function ActivityBar({
   items,
+  modeId = 'ide',
   activeItemId,
   onSelectItem,
   orderOverride,
   onOrderChange,
 }: ActivityBarProps) {
-  const resolvedItems = React.useMemo(() => resolveActivityBarItems(items), [items]);
+  const resolvedItems = React.useMemo(
+    () => resolveActivityBarItems(items).filter((item) => (item.modeId ?? 'ide') === modeId),
+    [items, modeId],
+  );
   const defaultMainItems = React.useMemo(
     () => resolvedItems.filter((item) => (item.section ?? 'main') === 'main'),
     [resolvedItems],

@@ -73,11 +73,21 @@ export function mergeContributions<T extends OrderedContribution>(
 
 export type ActivityBarSection = 'main' | 'bottom';
 
+export type WorkbenchModeId = string;
+
 export type ActivityBarTarget =
   | { type: 'panel'; panelId: string }
   | { type: 'action' }
   | { type: 'tab'; tabId: string }
-  | { type: 'workbenchView'; viewId: string };
+  | { type: 'workbenchView'; viewId: string }
+  | {
+      type: 'workbenchMode';
+      modeId: WorkbenchModeId;
+      panelId?: string;
+      viewId?: string;
+      label?: string;
+      params?: Record<string, unknown>;
+    };
 
 export interface ActivityBarItemIconProps {
   size?: number;
@@ -89,6 +99,7 @@ export interface ActivityBarItemContribution extends OrderedContribution {
   label: string;
   icon: React.ComponentType<ActivityBarItemIconProps>;
   active?: boolean;
+  modeId?: WorkbenchModeId;
   section?: ActivityBarSection;
   target?: ActivityBarTarget;
   closeAuxiliaryOnSelect?: boolean;
@@ -159,6 +170,7 @@ export interface SidebarTabRenderContext {
 interface LabeledRenderContribution<TContext> extends OrderedContribution {
   label: string;
   icon?: React.ComponentType<ActivityBarItemIconProps>;
+  modeId?: WorkbenchModeId;
   allowOverflow?: boolean;
   disabled?: boolean | ((context: TContext) => boolean);
   disabledReason?: string | ((context: TContext) => string | undefined);
@@ -262,6 +274,7 @@ export interface InspectorTabRequestOptions {
 export interface WorkbenchViewContribution extends OrderedContribution {
   label: string;
   icon?: React.ComponentType<ActivityBarItemIconProps>;
+  modeId?: WorkbenchModeId;
   /**
    * Workbench views are management-style pages by default and do not show the global toolbar.
    * Opt in only for views that need the same save/run/import/export controls as editor files.
