@@ -1,5 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Braces, FileUp, Loader2, Play, Save, Trash2, Wand2, XCircle } from 'lucide-react';
+import {
+  Braces,
+  Code2,
+  FileUp,
+  Loader2,
+  Play,
+  Plus,
+  Save,
+  Table2,
+  Trash2,
+  Wand2,
+  XCircle,
+} from 'lucide-react';
 import type { ContextValueSchema } from '@shenbi/schema';
 import {
   DEFAULT_GATEWAY_DEBUG_DRAFT,
@@ -29,6 +41,7 @@ export interface GatewayDebugRequestField {
 }
 
 type DebugField = GatewayDebugRequestField;
+type JsonEditMode = 'json' | 'kv';
 
 export interface GatewayDebugRequestFormProps {
   target: GatewayDebugTarget | null;
@@ -258,6 +271,50 @@ function paramsSchemaToSample(paramsSchema: Record<string, ContextValueSchema> |
 
 function formatJson(source: string): string {
   return JSON.stringify(JSON.parse(source || '{}'), null, 2);
+}
+
+function parseJsonObject(source: string): Record<string, unknown> | null {
+  try {
+    const value = JSON.parse(source || '{}');
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return null;
+    }
+    return value as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+function keyValueDisplayValue(value: unknown): string {
+  if (typeof value === 'string') {
+    return value;
+  }
+  if (value === undefined) {
+    return '';
+  }
+  return JSON.stringify(value, null, 2);
+}
+
+function parseKeyValueDisplayValue(value: string): unknown {
+  const trimmedValue = value.trim();
+  if (!trimmedValue) {
+    return '';
+  }
+  try {
+    return JSON.parse(trimmedValue);
+  } catch {
+    return value;
+  }
+}
+
+function getNextKeyValueName(source: Record<string, unknown>) {
+  let index = Object.keys(source).length + 1;
+  let key = `param${index}`;
+  while (Object.prototype.hasOwnProperty.call(source, key)) {
+    index += 1;
+    key = `param${index}`;
+  }
+  return key;
 }
 
 function parseVisibleJsonFields(fields: DebugField[], draft: GatewayDebugDraft) {
@@ -604,6 +661,67 @@ export function GatewayDebugRequestFields({
     handleFillSample,
     handleFormatField,
   } = controller;
+  const [jsonEditModes, setJsonEditModes] = useState<Partial<Record<DraftField, JsonEditMode>>>({});
+
+  const getJsonEditMode = (field: DraftField): JsonEditMode => jsonEditModes[field] ?? 'json';
+
+  const setJsonEditMode = (field: DraftField, mode: JsonEditMode) => {
+    if (mode === 'kv' && !parseJsonObject(String(draft[field] || '{}'))) {
+      return;
+    }
+    setJsonEditModes((current) => ({ ...current, [field]: mode }));
+  };
+
+  const commitKeyValueObject = (field: DraftField, nextObject: Record<string, unknown>) => {
+    onDraftChange({ [field]: JSON.stringify(nextObject, null, 2) });
+  };
+
+  const getKeyValueObject = (field: DraftField) => parseJsonObject(String(draft[field] || '{}'));
+
+  const updateKeyValueKey = (field: DraftField, oldKey: string, nextKey: string) => {
+    const source = getKeyValueObject(field);
+    if (!source || oldKey === nextKey) {
+      return;
+    }
+    const entries = Object.entries(source);
+    const nextObject: Record<string, unknown> = {};
+    for (const [key, value] of entries) {
+      if (key === oldKey) {
+        nextObject[nextKey] = value;
+      } else {
+        nextObject[key] = value;
+      }
+    }
+    commitKeyValueObject(field, nextObject);
+  };
+
+  const updateKeyValueValue = (field: DraftField, key: string, nextValue: string) => {
+    const source = getKeyValueObject(field);
+    if (!source) {
+      return;
+    }
+    commitKeyValueObject(field, {
+      ...source,
+      [key]: parseKeyValueDisplayValue(nextValue),
+    });
+  };
+
+  const addKeyValueRow = (field: DraftField) => {
+    const source = getKeyValueObject(field) ?? {};
+    commitKeyValueObject(field, {
+      ...source,
+      [getNextKeyValueName(source)]: '',
+    });
+  };
+
+  const deleteKeyValueRow = (field: DraftField, keyToDelete: string) => {
+    const source = getKeyValueObject(field);
+    if (!source) {
+      return;
+    }
+    const { [keyToDelete]: _removed, ...rest } = source;
+    commitKeyValueObject(field, rest);
+  };
 
   const renderJsonField = (field: DebugField) => (
     <div key={field.field} className="flex h-full min-h-0 flex-col gap-1.5">
@@ -613,6 +731,35 @@ export function GatewayDebugRequestFields({
       <div className="flex shrink-0 items-center justify-between gap-3">
         {field.hint && <div className="text-[11px] text-text-muted">{field.hint}</div>}
         <div className="flex items-center gap-1">
+          <div className="mr-1 flex overflow-hidden rounded border border-border-ide">
+            <button
+              type="button"
+              onClick={() => setJsonEditMode(field.field, 'json')}
+              className={`flex h-7 items-center gap-1 px-2 text-[11px] transition-colors ${
+                getJsonEditMode(field.field) === 'json'
+                  ? 'bg-primary/10 text-primary'
+                  : 'text-text-secondary hover:bg-white/5 hover:text-text-primary'
+              }`}
+              title="JSON 输入"
+            >
+              <Code2 size={12} />
+              JSON
+            </button>
+            <button
+              type="button"
+              onClick={() => setJsonEditMode(field.field, 'kv')}
+              disabled={!parseJsonObject(String(draft[field.field] || '{}'))}
+              className={`flex h-7 items-center gap-1 border-l border-border-ide px-2 text-[11px] transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                getJsonEditMode(field.field) === 'kv'
+                  ? 'bg-primary/10 text-primary'
+                  : 'text-text-secondary hover:bg-white/5 hover:text-text-primary'
+              }`}
+              title="Key-Value 输入"
+            >
+              <Table2 size={12} />
+              Key-Value
+            </button>
+          </div>
           <button
             type="button"
             onClick={() => handleFillSample(field)}
@@ -633,17 +780,28 @@ export function GatewayDebugRequestFields({
           </button>
         </div>
       </div>
-      <textarea
-        id={`gateway-debug-${field.field}`}
-        aria-label={field.label}
-        className={`w-full flex-1 resize-none rounded border border-border-ide bg-bg-canvas p-2 font-mono text-[12px] leading-5 text-[#ce9178] outline-none transition-colors focus:border-primary ${
-          compact ? 'min-h-[96px]' : 'min-h-[120px]'
-        }`}
-        rows={field.rows ?? (compact ? 4 : 5)}
-        value={String(draft[field.field] ?? '{}')}
-        onChange={(event) => onDraftChange({ [field.field]: event.target.value })}
-        spellCheck={false}
-      />
+      {getJsonEditMode(field.field) === 'kv' ? (
+        <KeyValueEditor
+          field={field}
+          value={getKeyValueObject(field.field)}
+          onAdd={() => addKeyValueRow(field.field)}
+          onKeyChange={(oldKey, nextKey) => updateKeyValueKey(field.field, oldKey, nextKey)}
+          onValueChange={(key, nextValue) => updateKeyValueValue(field.field, key, nextValue)}
+          onDelete={(key) => deleteKeyValueRow(field.field, key)}
+        />
+      ) : (
+        <textarea
+          id={`gateway-debug-${field.field}`}
+          aria-label={field.label}
+          className={`w-full flex-1 resize-none rounded border border-border-ide bg-bg-canvas p-2 font-mono text-[12px] leading-5 text-[#ce9178] outline-none transition-colors focus:border-primary ${
+            compact ? 'min-h-[96px]' : 'min-h-[120px]'
+          }`}
+          rows={field.rows ?? (compact ? 4 : 5)}
+          value={String(draft[field.field] ?? '{}')}
+          onChange={(event) => onDraftChange({ [field.field]: event.target.value })}
+          spellCheck={false}
+        />
+      )}
       {errors[field.field] && (
         <div className="shrink-0 text-[11px] text-red-500">{errors[field.field]}</div>
       )}
@@ -706,6 +864,95 @@ export function GatewayDebugRequestFields({
           {renderField(activeFieldConfig)}
         </div>
       )}
+    </div>
+  );
+}
+
+function KeyValueEditor({
+  field,
+  value,
+  onAdd,
+  onKeyChange,
+  onValueChange,
+  onDelete,
+}: {
+  field: DebugField;
+  value: Record<string, unknown> | null;
+  onAdd: () => void;
+  onKeyChange: (oldKey: string, nextKey: string) => void;
+  onValueChange: (key: string, nextValue: string) => void;
+  onDelete: (key: string) => void;
+}) {
+  if (!value) {
+    return (
+      <div className="flex min-h-[120px] flex-1 items-center justify-center rounded border border-border-ide bg-bg-canvas px-3 py-4 text-[12px] text-text-muted">
+        当前内容不是 JSON 对象，请先切回 JSON 模式调整。
+      </div>
+    );
+  }
+
+  const entries = Object.entries(value);
+
+  return (
+    <div className="flex min-h-[120px] flex-1 flex-col overflow-hidden rounded border border-border-ide bg-bg-canvas">
+      <div className="grid shrink-0 grid-cols-[minmax(120px,0.9fr)_minmax(180px,1.4fr)_40px] border-b border-border-ide bg-bg-panel/70 text-[11px] font-medium text-text-secondary">
+        <div className="px-2 py-1.5">Key</div>
+        <div className="border-l border-border-ide px-2 py-1.5">Value</div>
+        <div className="border-l border-border-ide px-2 py-1.5" />
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto">
+        {entries.length === 0 ? (
+          <div className="flex h-full items-center justify-center px-3 py-6 text-[12px] text-text-muted">
+            暂无参数，点击下方添加。
+          </div>
+        ) : (
+          entries.map(([key, entryValue]) => (
+            <div
+              key={key}
+              className="grid grid-cols-[minmax(120px,0.9fr)_minmax(180px,1.4fr)_40px] border-b border-border-ide last:border-b-0"
+            >
+              <input
+                aria-label={`${field.label} Key`}
+                className="min-w-0 bg-transparent px-2 py-1.5 font-mono text-[12px] text-text-primary outline-none focus:bg-white/5"
+                defaultValue={key}
+                onBlur={(event) => onKeyChange(key, event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.currentTarget.blur();
+                  }
+                }}
+                spellCheck={false}
+              />
+              <input
+                aria-label={`${field.label} Value`}
+                className="min-w-0 border-l border-border-ide bg-transparent px-2 py-1.5 font-mono text-[12px] text-[#ce9178] outline-none focus:bg-white/5"
+                value={keyValueDisplayValue(entryValue)}
+                onChange={(event) => onValueChange(key, event.target.value)}
+                spellCheck={false}
+              />
+              <button
+                type="button"
+                aria-label={`删除 ${key}`}
+                onClick={() => onDelete(key)}
+                className="flex items-center justify-center border-l border-border-ide text-text-secondary hover:bg-white/5 hover:text-red-500"
+                title="删除参数"
+              >
+                <Trash2 size={13} />
+              </button>
+            </div>
+          ))
+        )}
+      </div>
+      <div className="shrink-0 border-t border-border-ide p-2">
+        <button
+          type="button"
+          onClick={onAdd}
+          className="flex h-7 items-center gap-1 rounded border border-border-ide px-2 text-[11px] text-text-secondary hover:bg-white/5 hover:text-text-primary"
+        >
+          <Plus size={12} />
+          添加参数
+        </button>
+      </div>
     </div>
   );
 }

@@ -120,6 +120,36 @@ describe('GatewayDebugRequestForm', () => {
     expect(onRun).toHaveBeenCalledTimes(1);
   });
 
+  it('JSON 和 Key-Value 模式可以互转编辑', () => {
+    render(
+      <ControlledDebugForm
+        target={createTarget()}
+        initialDraft={{
+          ...DEFAULT_GATEWAY_DEBUG_DRAFT,
+          query: '{"page":1}',
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Key-Value' }));
+    fireEvent.change(screen.getByLabelText('Query Params Value'), {
+      target: { value: '2' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '添加参数' }));
+    fireEvent.blur(screen.getAllByLabelText('Query Params Key')[1], {
+      target: { value: 'keyword' },
+    });
+    fireEvent.change(screen.getAllByLabelText('Query Params Value')[1], {
+      target: { value: 'demo' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'JSON' }));
+
+    const queryValue = JSON.parse(
+      (screen.getByLabelText('Query Params') as HTMLTextAreaElement).value,
+    );
+    expect(queryValue).toEqual({ page: 2, keyword: 'demo' });
+  });
+
   it('历史下拉支持选择、单条删除、清空，并按接口分组', () => {
     const { rerender } = render(<ControlledDebugForm target={createTarget()} />);
 
