@@ -48,7 +48,6 @@ public class DebugTC202RangeTest extends BizOptFlowTestBase {
                 System.out.println("  异常代码: " + oe.getExceptionCode());
             }
             System.out.println("  堆栈跟踪:");
-            e.printStackTrace();
         }
 
         System.out.println("=====================================\n");

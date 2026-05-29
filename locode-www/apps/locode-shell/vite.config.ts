@@ -44,6 +44,10 @@ export default defineConfig(({ command }) => ({
         __dirname,
         '../../packages/editor-plugins/files/src/index.ts',
       ),
+      '@shenbi/editor-plugin-admin': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/admin/src/index.ts',
+      ),
       '@shenbi/editor-plugin-workflow': path.resolve(
         __dirname,
         '../../packages/editor-plugins/workflow/src/index.ts',

@@ -21,6 +21,7 @@
     "@local/claude-code-agent-locode-bridge": "workspace:*",
     "@local/claude-code-agent-web": "workspace:*",
     "@shenbi/editor-core": "workspace:*",
+    "@shenbi/editor-plugin-admin": "workspace:*",
     "@shenbi/editor-plugin-ai-usage": "workspace:*",
     "@shenbi/editor-plugin-database-er": "workspace:*",
     "@shenbi/editor-plugin-dictionary": "workspace:*",

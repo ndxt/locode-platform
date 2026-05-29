@@ -1,6 +1,7 @@
 package net.locode.platform.dde.utils;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
 import com.centit.support.json.JSONOpt;
@@ -12,19 +13,17 @@ import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.ResponseSingleData;
 
-import java.util.Date;
-
 public abstract class BizOptUtil {
     public static CallApiLogDetail createLogDetail(OptNode bizOptNode, DataOptContext dataOptContext) {
         CallApiLogDetail detailLog = new CallApiLogDetail();
         String sOptType = bizOptNode.getType();
         String processName = bizOptNode.getName();
         String logType = sOptType + ":" + processName;
-        detailLog.setRunBeginTime(new Date());
+        detailLog.setRunBeginTime(DatetimeOpt.currentUtilDate());
         detailLog.setOptNodeId(bizOptNode.getId());
         detailLog.setLogType(logType);
         detailLog.setStepNo(dataOptContext.getStepNo());
-        detailLog.setRunEndTime(new Date());
+        detailLog.setRunEndTime(detailLog.getRunBeginTime());
         dataOptContext.getCallApiLog().addDetailLog(detailLog);
         return detailLog;
     }

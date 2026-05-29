@@ -186,7 +186,7 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
 
     private void pretreatment(RoleRelegate roleRelegate) {
         if (roleRelegate.getRelegateTime() == null) {
-            roleRelegate.setRelegateTime(new Date());
+            roleRelegate.setRelegateTime(DatetimeOpt.currentUtilDate());
         }
         if (StringUtils.isBlank(roleRelegate.getRoleType() )) {
             if(StringUtils.isBlank(roleRelegate.getModuleId())) {
@@ -207,7 +207,7 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
     @Transactional
     public void saveRelegate(RoleRelegate roleRelegate) {
         pretreatment(roleRelegate);
-        roleRelegate.setLastUpdateTime(new Date());
+        roleRelegate.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         roleRelegateDao.saveNewObject(roleRelegate);
     }
 

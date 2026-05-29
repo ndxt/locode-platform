@@ -30,6 +30,8 @@ import net.locode.platform.resource.utils.SqlDictionaryMapSupplier;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,10 +41,11 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.*;
 
+
 @Service
 @Transactional
 public class MetaObjectServiceImpl implements MetaObjectService {
-    //private static final Logger logger = LoggerFactory.getLogger(MetaObjectServiceImpl.class);
+    private static final Logger logger = LoggerFactory.getLogger(MetaObjectServiceImpl.class);
 
     @Autowired
     private MetaDataCache metaDataCache;
@@ -132,7 +135,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                             try {
                                 return sqlDialect.getSequenceNextValue((String) a[0]);
                             } catch (SQLException | IOException e) {
-                                e.printStackTrace();
+                                logger.error(e.getMessage(), e);
                             }
                             return null;
                         });

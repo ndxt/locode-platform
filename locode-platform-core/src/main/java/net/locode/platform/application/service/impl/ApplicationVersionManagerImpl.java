@@ -1021,19 +1021,18 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         }
     }
 
-//8. 上传版本 ，上传zip解压，并提交到本地的git仓库
-
     /**
      * 8. 上传版本 - 上传ZIP包并导入到本地Git仓库
      */
     @Override
-    public JSONObject uploadVersion(String applicationId, String zipFilePath, String versionLabel,
+    public JSONObject uploadVersion(String applicationId, String versionLabel,
                                     String noteInfo, String optUser) {
         ApplicationInfo applicationInfo = applicationInfoDao.getObjectById(applicationId);
         if (applicationInfo == null) {
             throw new ObjectException(I18nSupport.getMessage("error.604.application_not_found") + ": " + applicationId);
         }
-
+        String zipFilePath = applicationProperties.getApp().getTempDir() + File.separator
+                + applicationId + "_" + versionLabel + ".zip";
         String tempDir = null;
         try {
             // 验证ZIP文件

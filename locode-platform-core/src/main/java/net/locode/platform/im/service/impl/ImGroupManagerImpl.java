@@ -1,5 +1,6 @@
 package net.locode.platform.im.service.impl;
 
+import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.framework.common.I18nSupport;
@@ -51,7 +52,7 @@ public class ImGroupManagerImpl implements ImGroupManager {
         /*if (imGroupDao.isGroupNameExists(groupName, topUnit, null)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_group_name_exists"));
         } */
-        Date now = new Date();
+        Date now = DatetimeOpt.currentUtilDate();
         group.setCreateTime(now);
         group.setLastUpdateTime(now);
         group.setGroupType("G");
@@ -82,7 +83,7 @@ public class ImGroupManagerImpl implements ImGroupManager {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_group_name_exists"));
         }
 
-        group.setLastUpdateTime(new Date());
+        group.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         imGroupDao.updateGroup(group);
     }
 
@@ -144,7 +145,7 @@ public class ImGroupManagerImpl implements ImGroupManager {
         member.setGroupId(groupId);
         member.setUserCode(userCode);
         member.setRoleCode(roleCode);
-        member.setJoinTime(new Date());
+        member.setJoinTime(DatetimeOpt.currentUtilDate());
 
         imGroupMemberDao.addGroupMember(member);
         return member;

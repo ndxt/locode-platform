@@ -1,6 +1,7 @@
 package net.locode.platform.application.service.impl;
 
 import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import lombok.extern.slf4j.Slf4j;
@@ -21,7 +22,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
@@ -78,7 +78,7 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
                 I18nSupport.getMessage("error.604.application_not_found"));
         }
         applicationResources.setTopUnit(existingApp.getTopUnit());
-        applicationResources.setAllotTime(new Date());
+        applicationResources.setAllotTime(DatetimeOpt.currentUtilDate());
         applicationResources.setAllotUser(currentUser.getUserCode());
         applicationResourcesDao.saveNewObject(applicationResources);
     }

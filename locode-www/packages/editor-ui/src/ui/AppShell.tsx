@@ -20,6 +20,7 @@ import {
   type EventAssistNavigateTarget,
   type PagePanelOpenMethodRequest,
   type PluginContext,
+  type WorkbenchModeId,
   type WorkbenchViewDocumentContext,
   type WorkbenchViewContribution,
   mergeContributions,
@@ -517,6 +518,7 @@ function getRendererTabSchema(tab: TabState | undefined): Record<string, unknown
 }
 
 interface StoredLayoutState {
+  activeWorkbenchModeId?: WorkbenchModeId;
   showSidebar?: boolean;
   showInspector?: boolean;
   showConsole?: boolean;
@@ -706,6 +708,7 @@ export function AppShell({
     overlayId: string;
   } | null>(null);
   const [activeActivityItemId, setActiveActivityItemId] = React.useState('');
+  const [activeWorkbenchModeId, setActiveWorkbenchModeId] = React.useState<WorkbenchModeId>('ide');
   const [activeAuxiliaryPanelId, setActiveAuxiliaryPanelId] = React.useState<string | undefined>();
   const quickInsertFollowupIdRef = React.useRef(0);
   const appliedDefaultFileContextKeyRef = React.useRef('');
@@ -802,12 +805,18 @@ export function AppShell({
     [activityBarProps?.items, pluginContributes.activityBarItems],
   );
   const primaryPanels = React.useMemo(
-    () => resolvePrimaryPanels(pluginContributes.primaryPanels),
-    [pluginContributes.primaryPanels],
+    () =>
+      resolvePrimaryPanels(pluginContributes.primaryPanels).filter(
+        (panel) => (panel.modeId ?? 'ide') === activeWorkbenchModeId,
+      ),
+    [activeWorkbenchModeId, pluginContributes.primaryPanels],
   );
   const resolvedActivityItems = React.useMemo(
-    () => resolveActivityBarItems(activityItems),
-    [activityItems],
+    () =>
+      resolveActivityBarItems(activityItems).filter(
+        (item) => (item.modeId ?? 'ide') === activeWorkbenchModeId,
+      ),
+    [activityItems, activeWorkbenchModeId],
   );
   const defaultActivityItemId = React.useMemo(() => {
     const preferred = resolvedActivityItems.find((item) => item.active)?.id;
@@ -1326,6 +1335,67 @@ export function AppShell({
     },
     [primaryPanels, resolvedActivityItems, setCurrentSidebarVisible, showSidebar],
   );
+  const enterWorkbenchMode = React.useCallback(
+    (payload?: unknown) => {
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+        return;
+      }
+      const request = payload as {
+        modeId?: unknown;
+        panelId?: unknown;
+        viewId?: unknown;
+        label?: unknown;
+        params?: unknown;
+      };
+      const modeId = typeof request.modeId === 'string' && request.modeId.trim() ? request.modeId : '';
+      if (!modeId) {
+        return;
+      }
+      setActiveWorkbenchModeId(modeId);
+      if (modeId === 'ide') {
+        const nextIdeTab = tabs?.find((tab) => {
+          if (!isWorkbenchTabState(tab)) {
+            return true;
+          }
+          const view = workbenchViews.find((entry) => entry.id === tab.viewId);
+          return (view?.modeId ?? 'ide') === 'ide';
+        });
+        if (nextIdeTab) {
+          onActivateTab?.(nextIdeTab.fileId);
+        }
+      }
+      if (typeof request.panelId === 'string' && request.panelId.trim()) {
+        openPrimaryPanel(request.panelId);
+      }
+      if (typeof request.viewId === 'string' && request.viewId.trim()) {
+        const view = workbenchViews.find((entry) => entry.id === request.viewId);
+        void resolvedPluginContextRef.current.commands?.execute('workbench.openView', {
+          viewId: request.viewId,
+          label:
+            typeof request.label === 'string' && request.label.trim()
+              ? request.label
+              : (view?.label ?? request.viewId),
+          ...(request.params && typeof request.params === 'object' && !Array.isArray(request.params)
+            ? { params: request.params as Record<string, unknown> }
+            : {}),
+        });
+      }
+    },
+    [onActivateTab, openPrimaryPanel, tabs, workbenchViews],
+  );
+  const handleActivateEditorTab = React.useCallback(
+    (fileId: string) => {
+      const nextTab = tabs?.find((tab) => tab.fileId === fileId);
+      if (nextTab && isWorkbenchTabState(nextTab)) {
+        const view = workbenchViews.find((entry) => entry.id === nextTab.viewId);
+        setActiveWorkbenchModeId(view?.modeId ?? 'ide');
+      } else {
+        setActiveWorkbenchModeId('ide');
+      }
+      onActivateTab?.(fileId);
+    },
+    [onActivateTab, tabs, workbenchViews],
+  );
   const hostCommands = React.useMemo(
     () =>
       createHostCommandRegistry({
@@ -1345,6 +1415,7 @@ export function AppShell({
         setShowAssistantPanel,
         setShowCommandPalette,
         openPrimaryPanel,
+        enterWorkbenchMode,
         revealNodeInExplorer: onRevealNodeInExplorer,
         canOpenComponentQuickInsert,
         openComponentQuickInsert: () => setShowComponentQuickInsert(true),
@@ -1374,6 +1445,7 @@ export function AppShell({
       isMaximized,
       onRevealNodeInExplorer,
       openPrimaryPanel,
+      enterWorkbenchMode,
       pluginContext,
       resetCanvasZoom,
       selectedNodeSchemaId,
@@ -1924,6 +1996,9 @@ export function AppShell({
         if (nextState.activityBarOrder !== undefined) {
           setActivityBarOrder(nextState.activityBarOrder);
         }
+        if (nextState.activeWorkbenchModeId !== undefined) {
+          setActiveWorkbenchModeId(nextState.activeWorkbenchModeId);
+        }
 
         setTheme(isThemeMode(storedPreferences?.theme) ? storedPreferences.theme : 'light');
 
@@ -1968,6 +2043,7 @@ export function AppShell({
       showInspector,
       showConsole,
       activePrimaryPanelId,
+      activeWorkbenchModeId,
       showFileContextPanel,
       activeFileContextTabId,
       showAssistantPanel,
@@ -1993,6 +2069,7 @@ export function AppShell({
   }, [
     activeFileContextTabId,
     activePrimaryPanelId,
+    activeWorkbenchModeId,
     activeAuxiliaryPanelId,
     activityBarOrder,
     auxiliaryPanelSize,
@@ -2168,6 +2245,7 @@ export function AppShell({
       setShowAssistantPanel(false);
     }
     if (item.target?.type === 'workbenchView') {
+      setActiveWorkbenchModeId(item.modeId ?? 'ide');
       const viewId = item.target.viewId;
       const view = workbenchViews.find((entry) => entry.id === viewId);
       setActivePrimaryPanelId('');
@@ -2181,6 +2259,22 @@ export function AppShell({
         viewId,
         ...(view?.label ? { label: view.label } : {}),
       });
+      return;
+    }
+    if (item.target?.type === 'workbenchMode') {
+      const { modeId, panelId, viewId, label, params } = item.target;
+      setActiveWorkbenchModeId(modeId);
+      if (panelId) {
+        openPrimaryPanel(panelId);
+      }
+      if (viewId) {
+        const view = workbenchViews.find((entry) => entry.id === viewId);
+        void resolvedPluginContext.commands?.execute('workbench.openView', {
+          viewId,
+          label: label ?? view?.label ?? viewId,
+          ...(params ? { params } : {}),
+        });
+      }
       return;
     }
     const panelId = resolveActivityItemPanelId(item, primaryPanels);
@@ -3176,6 +3270,7 @@ export function AppShell({
           <ActivityBar
             {...activityBarProps}
             items={activityItems}
+            modeId={activeWorkbenchModeId}
             activeItemId={activeActivityItemId}
             onSelectItem={handleActivitySelectItem}
             orderOverride={activityBarProps?.orderOverride ?? activityBarOrder}
@@ -3222,7 +3317,7 @@ export function AppShell({
             activeTabId={activeTabId}
             savingFileIds={savingFileIds}
             problemCountByFileId={problemCountByFileId}
-            onActivateTab={onActivateTab}
+            onActivateTab={handleActivateEditorTab}
             onCloseTab={onCloseTab}
             onCloseOtherTabs={onCloseOtherTabs}
             onCloseAllTabs={onCloseAllTabs}

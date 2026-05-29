@@ -65,4 +65,15 @@ describe('host-command-registry', () => {
     expect(result).toEqual({ opened: true, panelId: 'workflow' });
     expect(openPrimaryPanel).toHaveBeenCalledWith('workflow');
   });
+
+  it('workbench.enterMode delegates mode switching to the shell', () => {
+    const enterWorkbenchMode = vi.fn();
+    const commands = createHostCommandRegistry(createOptions({ enterWorkbenchMode }));
+    const command = commands.find((item) => item.id === 'workbench.enterMode');
+
+    const result = command?.execute({ modeId: 'admin', panelId: 'admin' });
+
+    expect(result).toEqual({ entered: true, modeId: 'admin' });
+    expect(enterWorkbenchMode).toHaveBeenCalledWith({ modeId: 'admin', panelId: 'admin' });
+  });
 });

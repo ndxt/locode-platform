@@ -6,6 +6,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.filter.PropertyPreFilter;
 import com.alibaba.fastjson2.filter.SimplePropertyPreFilter;
 import com.centit.support.algorithm.ReflectionOpt;
+import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.file.FileType;
 import com.centit.support.xml.XMLObject;
 import jakarta.servlet.ServletOutputStream;
@@ -219,8 +220,6 @@ public class JsonResultUtils {
      */
     public static <T> void writeOriginalResponse(String contentType, T objValue,
             HttpServletResponse response) {
-        //response.setHeader("Cache-Control","no-store");
-        //response.setHeader("Pragma","no-cache");
         response.setCharacterEncoding(DEFAULT_RESPONSE_CHARACTER);
         response.setContentType(contentType);//"application/json; charset=utf-8");
         try {
@@ -230,7 +229,7 @@ public class JsonResultUtils {
                 response.getWriter().print(objValue);
             }
         } catch (IOException e) {
-            logger.error("输出："+ contentType + "时。 报错：\r\n" + e.getMessage() , e);
+            logger.error("输出：{}时。 报错：\r\n{}", contentType, e.getMessage(), e);
             //throw new ObjectException(objValue, e.getMessage());
         }
     }
@@ -256,7 +255,7 @@ public class JsonResultUtils {
      *@param jsonValue String类型
      * @param response HttpServletResponse
      */
-    public static void writeOriginalJson(String jsonValue, HttpServletResponse response) {
+    private static void writeOriginalJsonString(String jsonValue, HttpServletResponse response) {
         writeOriginalResponse("application/json; charset=utf-8",
                 jsonValue,response);
     }
@@ -270,8 +269,17 @@ public class JsonResultUtils {
      * @param response HttpServletResponse
      */
     public static <T> void writeOriginalHtml(T objValue, HttpServletResponse response) {
+        String escaped;
+        if (objValue instanceof String) {
+            escaped = StringEscapeUtils.escapeHtml4((String) objValue);
+        } else if (ReflectionOpt.isScalarType(objValue.getClass())) {
+            escaped = StringEscapeUtils.escapeHtml4(StringBaseOpt.objectToString(objValue));
+        } else {
+            escaped = JSON.toJSONString(objValue);
+        }
+        response.setHeader("X-Content-Type-Options", "nosniff");
         writeOriginalResponse("text/html; charset=utf-8",
-                objValue,response);
+                escaped, response);
     }
 
     /**
@@ -362,8 +370,9 @@ public class JsonResultUtils {
      * @param response HttpServletResponse
      */
     public static void writeJavaScript(String scriptValue, HttpServletResponse response) {
-           writeOriginalResponse("application/javascript; charset=utf-8",
-                   scriptValue,response);
+            response.setHeader("X-Content-Type-Options", "nosniff");
+            writeOriginalResponse("application/javascript; charset=utf-8",
+                    scriptValue,response);
      }
 
     /**
@@ -383,8 +392,7 @@ public class JsonResultUtils {
         if(objValue!=null) {
             param.put(ResponseData.RES_DATA_FILED, objValue);
         }
-        String text = JSON.toJSONString(param, simplePropertyPreFilter);
-        writeOriginalJson(text, response);
+        writeOriginalJsonString(JSON.toJSONString(param, simplePropertyPreFilter), response);
     }
 
 
@@ -415,7 +423,7 @@ public class JsonResultUtils {
      */
     public static void writeResponseDataAsJson(ResponseData resData, HttpServletResponse response,
                                                PropertyPreFilter propertyPreFilter) {
-        writeOriginalJson(resData.toJSONString(propertyPreFilter), response);
+        writeOriginalJsonString(resData.toJSONString(propertyPreFilter), response);
     }
 
     /**
@@ -424,7 +432,7 @@ public class JsonResultUtils {
      * @param response HttpServletResponse
      */
     public static void writeResponseDataAsJson(ResponseData resData, HttpServletResponse response) {
-        writeOriginalJson(resData.toJSONString(), response);
+        writeOriginalJsonString(resData.toJSONString(), response);
     }
 
     /**

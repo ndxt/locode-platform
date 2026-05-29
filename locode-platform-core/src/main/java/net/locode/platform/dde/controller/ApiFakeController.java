@@ -72,7 +72,7 @@ public class ApiFakeController extends DoApiController {
                     getI18nMessage("dde.405.request_type_not_match", request, optApiId));
         }
         //权限判断
-        judgePower(optApiInfo.getTopUnit(), optApiId, userDetails, request);
+        judgePower(optApiInfo.getTopUnit(), optApiInfo, userDetails, request);
         DataOptContext dataOptContext = makeDataOptContext(userDetails,
                 optApiInfo, ConstantValue.RUN_TYPE_NORMAL, taskType, urlParams, request);
         // 调用DDE数据执行引擎

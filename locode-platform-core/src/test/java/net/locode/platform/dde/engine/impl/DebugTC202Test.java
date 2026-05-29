@@ -26,7 +26,6 @@ public class DebugTC202Test extends BizOptFlowTestBase {
             System.out.println("\n========== TC-202 异常信息 ==========");
             System.out.println("异常类型: " + e.getClass().getName());
             System.out.println("异常消息: " + e.getMessage());
-            e.printStackTrace();
             System.out.println("=====================================\n");
             throw e;
         }

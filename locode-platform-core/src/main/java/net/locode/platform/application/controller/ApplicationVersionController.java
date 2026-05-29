@@ -189,13 +189,13 @@ public class ApplicationVersionController extends BaseController {
     @WrapUpResponseBody
     public ResponseData uploadVersion(
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
-            @Parameter(description = "ZIP文件路径", required = true) @RequestParam String zipFilePath,
             @Parameter(description = "版本标签", required = true) @RequestParam String versionLabel,
             @Parameter(description = "备注信息") @RequestParam(required = false) String noteInfo,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
-        JSONObject result = applicationVersionManager.uploadVersion(applicationId, zipFilePath, versionLabel, noteInfo, currentUser.getUserCode());
+        JSONObject result = applicationVersionManager.uploadVersion(applicationId,
+                 versionLabel, noteInfo, currentUser.getUserCode());
         return ResponseData.makeResponseData(result);
     }
 

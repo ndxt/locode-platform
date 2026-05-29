@@ -8,6 +8,7 @@ import {
 } from '@shenbi/editor-ui';
 import { createShadowDocsViewerPlugin } from '@shenbi/editor-plugin-shadow-docs-viewer';
 import { type CreateFilesPluginOptions } from '@shenbi/editor-plugin-files';
+import { createAdminPlugin } from '@shenbi/editor-plugin-admin';
 import { createSetterPlugin } from '@shenbi/editor-plugin-setter';
 import { createGatewayPlugin } from '@shenbi/editor-plugin-gateway';
 import { createFlowManagementPlugin } from '@shenbi/editor-plugin-workflow';
@@ -427,6 +428,12 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     order: 56,
     when: () => true,
     create: () => databaseErPlugin,
+  },
+  {
+    id: 'shenbi.plugin.admin',
+    order: 56.25,
+    when: (context) => context.featureFlags.shellMode,
+    create: () => createAdminPlugin(),
   },
   {
     id: 'shenbi.plugin.dictionary',

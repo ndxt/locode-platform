@@ -3,10 +3,9 @@ package net.locode.platform.system.dao;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.algorithm.DatetimeOpt;
 import net.locode.platform.system.po.ThirdAuthState;
 import org.springframework.stereotype.Repository;
-
-import java.util.Date;
 
 @Repository
 public class ThirdAuthStateDao extends BaseDaoImpl<ThirdAuthState, String> {
@@ -20,7 +19,7 @@ public class ThirdAuthStateDao extends BaseDaoImpl<ThirdAuthState, String> {
             return null;
         }
         // 检查是否过期
-        if (state.getExpireTime() != null && state.getExpireTime().before(new Date())) {
+        if (state.getExpireTime() != null && state.getExpireTime().before(DatetimeOpt.currentUtilDate())) {
             return null;
         }
         return state;
@@ -43,7 +42,7 @@ public class ThirdAuthStateDao extends BaseDaoImpl<ThirdAuthState, String> {
         DatabaseOptUtils.doExecuteSql(this,
             "UPDATE F_THIRD_AUTH_STATE SET AUTH_STATUS = ?, THIRD_USER_ID = ?, " +
             "THIRD_USER_INFO = ?, UPDATE_TIME = ? WHERE STATE_ID = ?",
-            new Object[]{status, thirdUserId, thirdUserInfo, new Date(), stateId});
+            new Object[]{status, thirdUserId, thirdUserInfo, DatetimeOpt.currentUtilDate(), stateId});
     }
 
     /**
@@ -52,7 +51,7 @@ public class ThirdAuthStateDao extends BaseDaoImpl<ThirdAuthState, String> {
     public void updateStatus(String stateId, String status) {
         DatabaseOptUtils.doExecuteSql(this,
             "UPDATE F_THIRD_AUTH_STATE SET AUTH_STATUS = ?, UPDATE_TIME = ? WHERE STATE_ID = ?",
-            new Object[]{status, new Date(), stateId});
+            new Object[]{status, DatetimeOpt.currentUtilDate(), stateId});
     }
 
     /**
@@ -61,7 +60,7 @@ public class ThirdAuthStateDao extends BaseDaoImpl<ThirdAuthState, String> {
     public void updateScanStatus(String stateId, String status, String userCode) {
         DatabaseOptUtils.doExecuteSql(this,
             "UPDATE F_THIRD_AUTH_STATE SET AUTH_STATUS = ?, USER_CODE = ?, UPDATE_TIME = ? WHERE STATE_ID = ?",
-            new Object[]{status, userCode, new Date(), stateId});
+            new Object[]{status, userCode, DatetimeOpt.currentUtilDate(), stateId});
     }
 
     /**
@@ -70,6 +69,6 @@ public class ThirdAuthStateDao extends BaseDaoImpl<ThirdAuthState, String> {
     public int cleanExpiredStates() {
         return DatabaseOptUtils.doExecuteSql(this,
             "DELETE FROM F_THIRD_AUTH_STATE WHERE EXPIRE_TIME < ?",
-            new Object[]{new Date()});
+            new Object[]{DatetimeOpt.currentUtilDate()});
     }
 }

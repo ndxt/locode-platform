@@ -46,7 +46,7 @@ public class CrossTableOperation implements BizOperation {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
         List<String> rowFields = OptNodeParamUtil.getStringListParam(bizOptNode, varTrans, "rowFields");
         List<String> columnFields = OptNodeParamUtil.getStringListParam(bizOptNode, varTrans, "columnFields");
-        if(rowFields==null && columnFields.isEmpty()){
+        if(rowFields == null || columnFields ==  null){
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
                     I18nSupport.getMessage("dde.614.group_config_empty", dataOptContext.getLocale()));
         }

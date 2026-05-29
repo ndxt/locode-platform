@@ -27,10 +27,14 @@ public class RedisSessionPersistenceConfig {
 
     @Bean
     public SmartHttpSessionResolver smartHttpSessionStrategy(){
+        ApplicationProperties.SessionConfig sessionConfig = applicationProperties.getSession();
         return new SmartHttpSessionResolver(
-                applicationProperties.getSession().isCookieFist(),
-                applicationProperties.getSession().getCookiePath(),
-                applicationProperties.getSession().isAddAccessToken());
+                sessionConfig.isCookieFist(),
+                sessionConfig.getCookiePath(),
+                sessionConfig.isAddAccessToken(),
+                sessionConfig.isCookieHttpOnly(),
+                sessionConfig.isCookieSecure(),
+                sessionConfig.getCookieSameSite());
     }
 
     @Bean

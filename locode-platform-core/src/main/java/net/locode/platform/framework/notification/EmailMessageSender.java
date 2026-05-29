@@ -64,7 +64,6 @@ public class EmailMessageSender implements MessageSender {
                 message.getMsgSubject(), message.getMsgContent());
             return ResponseData.successResponse;
         } catch (EmailException e) {
-            //e.printStackTrace();
             logger.error(e.getMessage(), e);
             return ResponseData.makeErrorMessage(2, e.getMessage());
         }

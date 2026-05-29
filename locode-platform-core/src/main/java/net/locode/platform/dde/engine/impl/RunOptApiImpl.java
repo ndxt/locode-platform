@@ -34,7 +34,6 @@ import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
 
-import java.util.Date;
 import java.util.Locale;
 import java.util.Map;
 
@@ -76,7 +75,7 @@ public class RunOptApiImpl implements RunOptApi {
                 }
                 callApiLog.setOtherMessage("ok！");
             }
-            callApiLog.setRunEndTime(new Date());
+            callApiLog.setRunEndTime(DatetimeOpt.currentUtilDate());
             return runResult;
         } catch (Exception e) { // 未知异常，一般是泡不到这儿的
             dealException(callApiLog, optContext, e);
@@ -227,10 +226,10 @@ public class RunOptApiImpl implements RunOptApi {
 
     private void dealException(CallApiLog callApiLog, DataOptContext optContext, Exception e) {
         callApiLog.setOtherMessage(ObjectException.extortExceptionOriginMessage(e));
-        callApiLog.setRunEndTime(new Date());
+        callApiLog.setRunEndTime(DatetimeOpt.currentUtilDate());
         callApiLog.setErrorPieces(1);
         CallApiLogDetail detailLog = new CallApiLogDetail();
-        detailLog.setRunBeginTime(new Date());
+        detailLog.setRunBeginTime(DatetimeOpt.currentUtilDate());
         detailLog.setOptNodeId("api");
         detailLog.setLogType("error");
         if(e instanceof ObjectException objectException){
@@ -241,13 +240,13 @@ public class RunOptApiImpl implements RunOptApi {
         detailLog.setErrorPieces(1);
         optContext.plusStepNo();
         detailLog.setStepNo(optContext.getStepNo());
-        detailLog.setRunEndTime(new Date());
+        detailLog.setRunEndTime(DatetimeOpt.currentUtilDate());
         callApiLog.addDetailLog(detailLog);
     }
 
     private CallApiLog buildLogInfo(DataOptContext context, IOptApiInfo optApiInfo) {
         CallApiLog callApiLog = new CallApiLog();
-        callApiLog.setRunBeginTime(new Date());
+        callApiLog.setRunBeginTime(DatetimeOpt.currentUtilDate());
         callApiLog.setLogId(UuidOpt.getUuidAsString22());
         if(ConstantValue.RUN_TYPE_DEBUG.equals(context.getRunType())) {
             // 运行的是草稿

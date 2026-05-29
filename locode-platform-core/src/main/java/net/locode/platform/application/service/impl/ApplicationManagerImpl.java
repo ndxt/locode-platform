@@ -231,7 +231,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
     @Override
     public void updateApplicationInfo(ApplicationInfo applicationInfo, UserInfo currentUser) {
         applicationInfo.setLastUpdator(currentUser.getUserCode());
-        applicationInfo.setLastUpdateTime(new Date());
+        applicationInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         List<String> fields = new ArrayList<>(10);
         fields.add("lastUpdator"); fields.add( "lastUpdateTime");
         if(StringUtils.isNotBlank(applicationInfo.getAppName())){
@@ -261,7 +261,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
         // 软删除，设置状态为已删除
         existingApp.setAppStatus(ConstValueRepo.DATA_VALID_STATUS_FALSE); // 已删除状态
         existingApp.setLastUpdator(currentUser.getUserCode());
-        existingApp.setLastUpdateTime(new Date());
+        existingApp.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         // 删除角色、角色权限、用户角色关系
         List<RoleInfo> roles = roleInfoDao.listAllRoleByApplication(applicationId);
         if(roles != null && !roles.isEmpty()){
@@ -298,7 +298,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
 
         existingApp.setAppSetUp(JSONObject.parse(frontendConfig));
         existingApp.setLastUpdator(currentUser.getUserCode());
-        existingApp.setLastUpdateTime(new Date());
+        existingApp.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         applicationInfoDao.updateObject(new String[]{"appSetUp", "lastUpdator", "lastUpdateTime"},  existingApp);
     }
 

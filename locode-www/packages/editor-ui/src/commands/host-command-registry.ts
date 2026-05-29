@@ -37,6 +37,7 @@ export interface HostCommandRegistryOptions {
   setShowAssistantPanel: (value: boolean) => void;
   setShowCommandPalette: (value: boolean) => void;
   openPrimaryPanel?: ((panelId: string) => void) | undefined;
+  enterWorkbenchMode?: ((payload?: unknown) => void) | undefined;
   revealNodeInExplorer?: ((nodeId: string) => void) | undefined;
   openComponentQuickInsert?: (() => void) | undefined;
   canOpenComponentQuickInsert?: boolean | undefined;
@@ -204,6 +205,24 @@ export function createHostCommandRegistry(
         }
         options.openPrimaryPanel(panelId);
         return { opened: true, panelId };
+      },
+    },
+    {
+      id: 'workbench.enterMode',
+      title: 'Enter Workbench Mode',
+      category: t('hostCommands.category.workbench'),
+      aliases: ['switch workbench mode', 'enter admin mode'],
+      keywords: ['mode', 'admin', 'workbench', 'activity'],
+      description: 'Switch the workbench shell to a named mode.',
+      priority: 60,
+      execute: (payload) => {
+        if (!options.enterWorkbenchMode) {
+          return { entered: false };
+        }
+        options.enterWorkbenchMode(payload);
+        const record = isRecord(payload) ? payload : {};
+        const modeId = typeof record.modeId === 'string' ? record.modeId.trim() : '';
+        return { entered: Boolean(modeId), modeId };
       },
     },
     {

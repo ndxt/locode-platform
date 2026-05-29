@@ -2,6 +2,7 @@ package net.locode.platform.im.po;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.database.orm.GeneratorTime;
 import com.centit.support.database.orm.GeneratorType;
@@ -110,7 +111,7 @@ public class ImMessage {
         message.setSenderName("系统通知");
         message.setContent(noticeMessage.getMsgContent());
         message.setContentType(noticeMessage.getContentType());
-        message.setSendTime(new Date());
+        message.setSendTime(DatetimeOpt.currentUtilDate());
         message.setMsgState("U");
         JSONObject extraParams = buildExtraParams(noticeMessage.getExtraParams());
         extraParams.put("topUnit", noticeMessage.getTopUnit());
