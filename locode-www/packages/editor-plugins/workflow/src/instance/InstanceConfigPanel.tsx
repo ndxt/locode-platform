@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Download, FileSliders } from 'lucide-react';
+import { FileSliders } from 'lucide-react';
 import { App, Button, Popconfirm, Select, Spin, TreeSelect } from 'antd';
 import type { TreeSelectProps } from 'antd';
 import { SwitchField } from '../components/FlowFields';
@@ -101,8 +101,6 @@ export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
   const [userOptions, setUserOptions] = useState<FlowUserOption[]>([]);
   const [unitTree, setUnitTree] = useState<NonNullable<TreeSelectProps['treeData']>>([]);
   const [draft, setDraft] = useState<InstanceConfigDraft | null>(null);
-  const [exportingImage, setExportingImage] = useState(false);
-
   const pluginCtxRef = useRef(pluginContext);
   useEffect(() => {
     pluginCtxRef.current = pluginContext;
@@ -178,32 +176,6 @@ export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
       })
       .catch((err) => msgApi.error(err instanceof Error ? err.message : '操作失败'));
   }, [pluginContext, flowInstId, onInstanceRefresh, msgApi]);
-
-  const handleExportImage = useCallback(() => {
-    if (!inspectorState.onExportFlowImage) {
-      msgApi.warning('实例画布尚未准备好');
-      return;
-    }
-    setExportingImage(true);
-    inspectorState
-      .onExportFlowImage()
-      .then(() => msgApi.success('图片已导出'))
-      .catch((err) => msgApi.error(err instanceof Error ? err.message : '导出图片失败'))
-      .finally(() => setExportingImage(false));
-  }, [inspectorState, msgApi]);
-
-  const handleExportJson = useCallback(() => {
-    if (!inspectorState.onExportFlowJson) {
-      msgApi.warning('实例数据尚未准备好');
-      return;
-    }
-    try {
-      inspectorState.onExportFlowJson();
-      msgApi.success('JSON 已导出');
-    } catch (err) {
-      msgApi.error(err instanceof Error ? err.message : '导出 JSON 失败');
-    }
-  }, [inspectorState, msgApi]);
 
   if (!isInstanceMode || !instanceDetail) {
     return (
@@ -306,28 +278,6 @@ export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
                   强制结束
                 </Button>
               </Popconfirm>
-            </div>
-          </div>
-          <div className="flow-inspector__section">
-            <div className="flow-inspector__section-title">导出</div>
-            <div className="flow-inspector__actions">
-              <Button
-                size="small"
-                icon={<Download size={13} />}
-                loading={exportingImage}
-                disabled={!inspectorState.onExportFlowImage}
-                onClick={handleExportImage}
-              >
-                导出图片
-              </Button>
-              <Button
-                size="small"
-                icon={<Download size={13} />}
-                disabled={!inspectorState.onExportFlowJson}
-                onClick={handleExportJson}
-              >
-                导出 JSON
-              </Button>
             </div>
           </div>
         </>

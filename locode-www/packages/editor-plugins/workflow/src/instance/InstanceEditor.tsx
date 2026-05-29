@@ -210,13 +210,14 @@ export function InstanceEditor({
       readOnly: effectiveReadOnly,
       mode,
       flowInstId,
-      runtimeNodes: nodes,
       progressNode: progressPanel?.node ?? selectedNode,
       progressRecords: progressPanel?.records ?? selectedNode?.data.instance?.records,
       progressLoading: progressPanel?.loading,
       progressError: progressPanel?.error,
       onExportFlowImage: handleExportFlowImage,
       onExportFlowJson: handleExportFlowJson,
+      runtimeNodes: nodes,
+      runtimeEdges: edges,
     });
     return () => clearFlowInspectorState(flowStoreKey);
   }, [

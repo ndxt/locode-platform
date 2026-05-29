@@ -20,6 +20,7 @@ import type { CanvasRendererHostRuntime, PluginContext } from '@shenbi/editor-pl
 import {
   CanvasToolRail,
   CanvasZoomHud,
+  exportElementAsPng,
   readPaletteDragPayload,
   type CanvasToolMode,
   useExecutionStore,
@@ -689,6 +690,7 @@ export function GatewayCanvas({
       isSpacePanActive: () => isSpacePressedRef.current,
       isCanvasPanning: () => isViewportPanningRef.current,
       hasCanvasDragSession: () => false,
+      exportImage: (fileName: string) => exportElementAsPng(reactFlowWrapper.current, fileName),
     }),
     [],
   );

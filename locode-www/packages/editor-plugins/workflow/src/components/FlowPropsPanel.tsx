@@ -87,8 +87,6 @@ export function FlowPropsPanel({
           attrsIssueMap={attrsIssueMap}
           onAttrsChange={patchAttrs ?? noopAttrsChange}
           hasDocument={Boolean(document)}
-          onExportFlowImage={inspectorState.onExportFlowImage}
-          onExportFlowJson={inspectorState.onExportFlowJson}
         />
       ) : null}
     </FlowBusinessOptionsProvider>

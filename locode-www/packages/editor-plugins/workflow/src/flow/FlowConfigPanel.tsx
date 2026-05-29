@@ -1,6 +1,4 @@
-import { useCallback, useState } from 'react';
-import { App, Button } from 'antd';
-import { CircleAlert, Download, FileSliders } from 'lucide-react';
+import { CircleAlert, FileSliders } from 'lucide-react';
 import { FlowDeadlineField } from '../components/FlowDeadlineField';
 import { Field } from '../components/FlowFields';
 import type { FlowValidationIssue } from '../types';
@@ -11,8 +9,6 @@ interface FlowConfigPanelProps {
   attrsIssueMap: Record<string, string>;
   onAttrsChange: (patch: Record<string, unknown>) => void;
   hasDocument: boolean;
-  onExportFlowImage?: (() => Promise<void>) | undefined;
-  onExportFlowJson?: (() => void) | undefined;
 }
 
 function InspectorIssueList({ issues }: { issues: FlowValidationIssue[] }) {
@@ -37,37 +33,7 @@ export function FlowConfigPanel({
   attrsIssueMap,
   onAttrsChange,
   hasDocument,
-  onExportFlowImage,
-  onExportFlowJson,
 }: FlowConfigPanelProps) {
-  const { message: msgApi } = App.useApp();
-  const [exportingImage, setExportingImage] = useState(false);
-
-  const handleExportImage = useCallback(() => {
-    if (!onExportFlowImage) {
-      msgApi.warning('流程画布尚未准备好');
-      return;
-    }
-    setExportingImage(true);
-    onExportFlowImage()
-      .then(() => msgApi.success('图片已导出'))
-      .catch((err) => msgApi.error(err instanceof Error ? err.message : '导出图片失败'))
-      .finally(() => setExportingImage(false));
-  }, [msgApi, onExportFlowImage]);
-
-  const handleExportJson = useCallback(() => {
-    if (!onExportFlowJson) {
-      msgApi.warning('流程数据尚未准备好');
-      return;
-    }
-    try {
-      onExportFlowJson();
-      msgApi.success('JSON 已导出');
-    } catch (err) {
-      msgApi.error(err instanceof Error ? err.message : '导出 JSON 失败');
-    }
-  }, [msgApi, onExportFlowJson]);
-
   if (!hasDocument) {
     return (
       <div className="flow-inspector">
@@ -112,28 +78,6 @@ export function FlowConfigPanel({
           fieldError={(field) => attrsIssueMap[field]}
           onChange={onAttrsChange}
         />
-      </div>
-      <div className="flow-inspector__section">
-        <div className="flow-inspector__section-title">导出</div>
-        <div className="flow-inspector__actions">
-          <Button
-            size="small"
-            icon={<Download size={13} />}
-            loading={exportingImage}
-            disabled={!onExportFlowImage}
-            onClick={handleExportImage}
-          >
-            导出图片
-          </Button>
-          <Button
-            size="small"
-            icon={<Download size={13} />}
-            disabled={!onExportFlowJson}
-            onClick={handleExportJson}
-          >
-            导出 JSON
-          </Button>
-        </div>
       </div>
     </div>
   );

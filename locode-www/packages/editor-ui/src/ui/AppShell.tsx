@@ -20,6 +20,7 @@ import {
   type EventAssistNavigateTarget,
   type PagePanelOpenMethodRequest,
   type PluginContext,
+  type WorkbenchViewDocumentContext,
   type WorkbenchViewContribution,
   mergeContributions,
 } from '@shenbi/editor-plugin-api';
@@ -108,6 +109,7 @@ import {
 } from './inspector-tabs';
 
 const TOOLBAR_FILE_TYPES = new Set<FileType>(['page', 'api', 'flow', 'db']);
+const IMAGE_EXPORT_FILE_TYPES = new Set<FileType>(['page', 'api', 'flow', 'db']);
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -634,6 +636,7 @@ export function AppShell({
     handleSidebarStartDragComponent,
     handleSidebarStartPointerDragComponent,
     handleSidebarEndDragComponent,
+    exportCanvasImage,
   } = useCanvasRuntime();
   const resolvedPersistenceAdapter = React.useMemo(
     () => persistenceAdapter ?? new LocalWorkspacePersistenceAdapter(),
@@ -652,6 +655,9 @@ export function AppShell({
   const currentLocale = useCurrentLocale();
   const currentLocaleRef = React.useRef(currentLocale);
   const [showJsonViewer, setShowJsonViewer] = React.useState(false);
+  const [workbenchContentByTabId, setWorkbenchContentByTabId] = React.useState<
+    Record<string, Record<string, unknown> | undefined>
+  >({});
   const [diagnosticSaveEpoch, setDiagnosticSaveEpoch] = React.useState(0);
   currentLocaleRef.current = currentLocale;
   const { t } = useTranslation('editorUi');
@@ -901,6 +907,33 @@ export function AppShell({
     () => workbenchViews.find((view) => view.id === activeWorkbenchTab?.viewId),
     [activeWorkbenchTab?.viewId, workbenchViews],
   );
+  const isWorkflowInstanceWorkbench = activeWorkbenchTab?.viewId === 'workflow.instance';
+  const canExportActiveCanvasImage = React.useMemo(() => {
+    if (activeFileTab) {
+      return IMAGE_EXPORT_FILE_TYPES.has(activeFileTab.fileType);
+    }
+    return isWorkflowInstanceWorkbench;
+  }, [activeFileTab, isWorkflowInstanceWorkbench]);
+  const handleExportActiveCanvasImage = React.useCallback(async () => {
+    const activeName = activeFileTab?.fileName ?? activeWorkbenchTab?.fileName ?? schemaName ?? 'canvas';
+    await exportCanvasImage(activeName);
+  }, [activeFileTab?.fileName, activeWorkbenchTab?.fileName, exportCanvasImage, schemaName]);
+  const activeWorkbenchDocumentContext = React.useMemo<WorkbenchViewDocumentContext | undefined>(() => {
+    if (!activeWorkbenchTab) {
+      return undefined;
+    }
+    const fileId = activeWorkbenchTab.fileId;
+    return {
+      updateContent: (content) => {
+        setWorkbenchContentByTabId((previous) => {
+          if (previous[fileId] === content) {
+            return previous;
+          }
+          return { ...previous, [fileId]: content };
+        });
+      },
+    };
+  }, [activeWorkbenchTab]);
   const activeFileContext = React.useMemo(() => {
     if (activeFileTab) {
       return {
@@ -2681,6 +2714,40 @@ export function AppShell({
     getRendererContent,
     rendererContentVersionValue,
   ]);
+  const activeJsonViewerData = React.useMemo(() => {
+    if (activeFileTab) {
+      if (activeFileTab.fileType === 'page') {
+        return resolvedPluginContext.document?.getSchema?.() as Record<string, unknown> | undefined;
+      }
+      return getRendererContent?.(activeFileTab.fileId) ?? canvasRendererContent;
+    }
+    if (activeWorkbenchTab?.viewId === 'workflow.instance') {
+      const workbenchContent = workbenchContentByTabId[activeWorkbenchTab.fileId];
+      if (workbenchContent) {
+        return workbenchContent;
+      }
+      const content = getRendererContent?.(activeWorkbenchTab.fileId);
+      if (content) {
+        return content;
+      }
+      return activeWorkbenchTab.params
+        ? {
+            type: 'workflow-instance',
+            ...activeWorkbenchTab.params,
+          }
+        : undefined;
+    }
+    return undefined;
+  }, [
+    activeFileTab,
+    activeWorkbenchTab?.fileId,
+    activeWorkbenchTab?.params,
+    activeWorkbenchTab?.viewId,
+    canvasRendererContent,
+    getRendererContent,
+    resolvedPluginContext.document,
+    workbenchContentByTabId,
+  ]);
 
   React.useEffect(() => {
     if (!activeDiagnosticFile) {
@@ -3167,15 +3234,18 @@ export function AppShell({
           {shouldShowWorkbenchToolbar ? (
             <WorkbenchToolbar
               extra={toolbarExtra}
-              menus={allMenus}
-              breadcrumbItems={breadcrumbItems ?? []}
-              onBreadcrumbSelect={onBreadcrumbSelect}
-              onBreadcrumbHover={onBreadcrumbHover}
+              menus={isWorkflowInstanceWorkbench ? [] : allMenus}
+              breadcrumbItems={isWorkflowInstanceWorkbench ? [] : (breadcrumbItems ?? [])}
+              onBreadcrumbSelect={isWorkflowInstanceWorkbench ? undefined : onBreadcrumbSelect}
+              onBreadcrumbHover={isWorkflowInstanceWorkbench ? undefined : onBreadcrumbHover}
               onRunMenuCommand={(commandId) => {
                 void runCommand(commandId);
               }}
               onShowCode={() => setShowJsonViewer(true)}
+              onExportImage={handleExportActiveCanvasImage}
+              canExportImage={canExportActiveCanvasImage && Boolean(canvasRuntime?.exportImage)}
               canOpenRuntimePage={Boolean(activeFileTab?.fileType === 'page' && onOpenRuntimePage)}
+              showRuntimePageButton={Boolean(activeFileTab?.fileType === 'page')}
               onOpenRuntimePage={() => {
                 if (activeFileTab?.fileType === 'page') {
                   onOpenRuntimePage?.(activeFileTab);
@@ -3243,6 +3313,10 @@ export function AppShell({
                           ? { instanceId: activeWorkbenchTab.instanceId }
                           : {}),
                         ...(activeWorkbenchTab.params ? { params: activeWorkbenchTab.params } : {}),
+                        ...(activeWorkbenchDocumentContext
+                          ? { document: activeWorkbenchDocumentContext }
+                          : {}),
+                        onCanvasRuntimeReady: handleCanvasRuntimeReady,
                         requestInspectorTab: handleRequestInspectorTab,
                       })
                     : null}
@@ -3402,11 +3476,7 @@ export function AppShell({
       <SchemaJsonViewer
         open={showJsonViewer}
         onClose={() => setShowJsonViewer(false)}
-        schema={
-          activeFileTab?.fileType === 'page'
-            ? (resolvedPluginContext.document?.getSchema?.() as any)
-            : undefined
-        }
+        schema={activeJsonViewerData as any}
         selectedNode={
           activeFileTab?.fileType === 'page'
             ? (resolvedPluginContext.selection?.getSelectedNode?.() as any)
@@ -3456,6 +3526,7 @@ export function AppShell({
           setShowJsonViewer(false);
           resolvedPluginContext.notifications?.success?.('页面配置已更新');
         }}
+        editable={activeFileTab?.fileType === 'page'}
         schemaName={activeFileTab?.fileName}
       />
     </div>

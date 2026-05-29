@@ -1371,6 +1371,7 @@ export interface FlowInspectorState {
   onInstanceRefresh?: (() => void | Promise<void>) | undefined;
   onExportFlowImage?: (() => Promise<void>) | undefined;
   onExportFlowJson?: (() => void) | undefined;
+  runtimeEdges?: FlowCanvasEdge[] | undefined;
   onAttrsChange?: ((patch: Record<string, unknown>) => void) | undefined;
   onNodePropertiesChange?: ((nodeId: string, patch: Record<string, unknown>) => void) | undefined;
   onEdgePropertiesChange?: ((edgeId: string, patch: Record<string, unknown>) => void) | undefined;

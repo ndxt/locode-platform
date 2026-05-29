@@ -50,6 +50,7 @@ export * from './canvas/constants';
 export * from './canvas/page-minimap-model';
 export { CanvasSurface } from './canvas/CanvasSurface';
 export { resolveNodeDropIndicator, type CanvasDropIndicator } from './canvas/drop-indicator';
+export * from './utils/export-image';
 
 export * from './commands/generation-lock';
 export * from './plugins';

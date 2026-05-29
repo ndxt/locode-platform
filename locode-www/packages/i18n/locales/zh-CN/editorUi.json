@@ -378,6 +378,8 @@
     "run": "运行",
     "stopDebug": "停止调试",
     "viewJson": "查看 JSON",
+    "exportImage": "导出图片",
+    "exportImageUnavailable": "当前画布不支持导出图片",
     "openRuntimePage": "打开运行页面",
     "onlyPageFilesCanOpenRuntime": "仅页面文件可打开运行页面"
   },

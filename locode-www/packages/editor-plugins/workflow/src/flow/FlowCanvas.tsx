@@ -879,6 +879,7 @@ function FlowCanvasInner({
       getScale: () => instanceRef.current?.getZoom() ?? zoom,
       isSpacePanActive: () => isSpacePressed,
       isCanvasPanning: () => isViewportPanning,
+      exportImage: handleExportImage,
     };
     onCanvasRuntimeReady(runtime);
     return () => {
@@ -887,6 +888,7 @@ function FlowCanvasInner({
   }, [
     handleFit,
     handleFocusSelection,
+    handleExportImage,
     handleZoomIn,
     handleZoomOut,
     isSpacePressed,

@@ -20,6 +20,7 @@ import {
 import {
   CanvasToolRail,
   CanvasZoomHud,
+  exportElementAsPng,
   type CanvasToolMode,
   type MinimapModel,
 } from '@shenbi/editor-ui';
@@ -441,11 +442,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   }, [context.canvasHost.interaction]);
 
   useEffect(() => {
-    runtimeReadyRef.current?.({});
     context.document?.reportUndoRedoState({ canUndo: false, canRedo: false });
-    return () => {
-      runtimeReadyRef.current?.(null);
-    };
   }, [context.document]);
 
   useEffect(() => {
@@ -1598,6 +1595,27 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       maxZoom: FIT_VIEW_MAX_ZOOM,
     });
   }, [selectedVisibleNodes]);
+
+  useEffect(() => {
+    runtimeReadyRef.current?.({
+      zoomIn: handleZoomIn,
+      zoomOut: handleZoomOut,
+      fitCanvas: handleFitCurrentView,
+      centerCanvas: handleCenterCurrentView,
+      focusSelection: handleFocusSelection,
+      getScale: () => viewportRef.current.zoom,
+      exportImage: (fileName: string) => exportElementAsPng(reactFlowWrapper.current, fileName),
+    });
+    return () => {
+      runtimeReadyRef.current?.(null);
+    };
+  }, [
+    handleCenterCurrentView,
+    handleFitCurrentView,
+    handleFocusSelection,
+    handleZoomIn,
+    handleZoomOut,
+  ]);
 
   const handleCreateNewTable = () => {
     if (isLocodeResourceFile) {

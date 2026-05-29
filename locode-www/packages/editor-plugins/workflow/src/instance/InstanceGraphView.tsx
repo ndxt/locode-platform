@@ -9,11 +9,7 @@ import {
 } from '../flow-store';
 import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
 import { applyInstanceRuntimeToGraph, buildInstanceGraphView } from './instance-runtime';
-import {
-  buildFlowExportFileName,
-  buildFlowJsonExportPayload,
-  downloadFlowJsonFile,
-} from '../flow-export';
+import { buildFlowExportFileName, buildFlowJsonExportPayload } from '../flow-export';
 import type {
   FlowCanvasEdge,
   FlowCanvasNode,
@@ -118,7 +114,7 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
       applyInstanceGraphResult(result);
     } catch (error) {
       if (loadGenRef.current !== gen) return;
-      setInstanceLoadError(error instanceof Error ? error.message : '实例图加载失败');
+      setInstanceLoadError(error instanceof Error ? error.message : 'Instance graph failed to load');
     }
   }, [applyInstanceGraphResult, flowCode, flowInstId]);
 
@@ -157,7 +153,7 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
       setInstanceRefreshVersion((version) => version + 1);
     } catch (error) {
       if (loadGenRef.current !== gen) return;
-      setInstanceLoadError(error instanceof Error ? error.message : '实例图加载失败');
+      setInstanceLoadError(error instanceof Error ? error.message : 'Instance graph failed to load');
     }
   }, [flowCode, flowInstId, loadInstanceGraph]);
 
@@ -238,12 +234,35 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
       nodes: nodesRef.current,
       edges: edgesRef.current,
     });
-    downloadFlowJsonFile(payload, getExportFileName());
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `${getExportFileName()}.json`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
   }, [flowInstId, getExportFileName, instanceDetail, instanceDocument]);
+
+  useEffect(() => {
+    tab.document?.updateContent(
+      buildFlowJsonExportPayload({
+        kind: 'instance',
+        flowInstId,
+        instanceDetail,
+        document: instanceDocument ?? undefined,
+        nodes,
+        edges,
+      }) as unknown as Record<string, unknown>,
+    );
+  }, [edges, flowInstId, instanceDetail, instanceDocument, nodes, tab.document]);
 
   const handleExportFlowImage = useCallback(async () => {
     if (!exportImageRef.current) {
-      throw new Error('实例画布尚未准备好');
+      throw new Error('Instance canvas is not ready');
     }
     await exportImageRef.current(getExportFileName());
   }, [getExportFileName]);
@@ -257,13 +276,14 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
       mode: 'instance',
       flowInstId,
       instanceDetail,
-      runtimeNodes: nodes,
       progressNode: selectedNode,
       progressRecords: selectedNode?.data.instance?.records,
       instanceRefreshVersion,
       onInstanceRefresh: refreshInstanceGraph,
       onExportFlowImage: handleExportFlowImage,
       onExportFlowJson: handleExportFlowJson,
+      runtimeNodes: nodes,
+      runtimeEdges: edges,
     });
     return () => clearFlowInspectorState(flowStoreKey);
   }, [
@@ -336,6 +356,7 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
         onSelectElement={handleSelectElement}
         onNodesChange={setNodes}
         onEdgesChange={setEdges}
+        onCanvasRuntimeReady={tab.onCanvasRuntimeReady}
         onCanvasExportReady={(exportImage) => {
           exportImageRef.current = exportImage;
         }}

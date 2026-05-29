@@ -17,6 +17,10 @@ interface PreviewToolbarProps {
   fileInputRef: RefObject<HTMLInputElement | null>;
   onImportJSONFile: (event: ChangeEvent<HTMLInputElement>) => void | Promise<void>;
   onExportJSON: () => void;
+  showSaveAction?: boolean | undefined;
+  showImportJSON?: boolean | undefined;
+  showExportJSON?: boolean | undefined;
+  showHistoryActions?: boolean | undefined;
   isDirty: boolean;
   isSaving: boolean;
   canUndo: boolean;
@@ -36,6 +40,10 @@ export function PreviewToolbar({
   fileInputRef,
   onImportJSONFile,
   onExportJSON,
+  showSaveAction = true,
+  showImportJSON = true,
+  showExportJSON = true,
+  showHistoryActions = true,
   isDirty: _isDirty,
   isSaving,
   canUndo,
@@ -71,56 +79,73 @@ export function PreviewToolbar({
       ) : null}
       {appMode === 'shell' ? (
         <>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json"
-            className="hidden"
-            style={{ display: 'none' }}
-            onChange={onImportJSONFile}
-          />
-          <TooltipButton
-            label={previewT('toolbar.save')}
-            tooltipLabel={saveLabel}
-            aria-busy={isSaving}
-            className="p-1.5 rounded text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary disabled:cursor-wait disabled:opacity-70"
-            disabled={isSaving}
-            onClick={() => {
-              void onSave();
-            }}
-          >
-            {isSaving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
-          </TooltipButton>
-          <TooltipButton
-            label={previewT('toolbar.importJSON')}
-            className="p-1.5 rounded text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <FileUp size={15} />
-          </TooltipButton>
-          <TooltipButton
-            label={previewT('toolbar.exportJSON')}
-            className="p-1.5 rounded text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary"
-            onClick={onExportJSON}
-          >
-            <FileDown size={15} />
-          </TooltipButton>
-          <TooltipButton
-            label={previewT('toolbar.undo')}
-            className="p-1.5 rounded text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
-            disabled={!canUndo || shellGenerationLock}
-            onClick={onUndo}
-          >
-            <Undo2 size={15} />
-          </TooltipButton>
-          <TooltipButton
-            label={previewT('toolbar.redo')}
-            className="p-1.5 rounded text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
-            disabled={!canRedo || shellGenerationLock}
-            onClick={onRedo}
-          >
-            <Redo2 size={15} />
-          </TooltipButton>
+          {showImportJSON ? (
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json"
+              className="hidden"
+              style={{ display: 'none' }}
+              onChange={onImportJSONFile}
+            />
+          ) : null}
+          {showSaveAction ? (
+            <TooltipButton
+              label={previewT('toolbar.save')}
+              tooltipLabel={saveLabel}
+              aria-busy={isSaving}
+              className="p-1.5 rounded text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary disabled:cursor-wait disabled:opacity-70"
+              disabled={isSaving}
+              onClick={() => {
+                void onSave();
+              }}
+            >
+              {isSaving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
+            </TooltipButton>
+          ) : null}
+          {showImportJSON ? (
+            <>
+              <TooltipButton
+                label={previewT('toolbar.importJSON')}
+                className="p-1.5 rounded text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <FileUp size={15} />
+              </TooltipButton>
+            </>
+          ) : null}
+
+          {showHistoryActions ? (
+            <>
+              <TooltipButton
+                label={previewT('toolbar.undo')}
+                className="p-1.5 rounded text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+                disabled={!canUndo || shellGenerationLock}
+                onClick={onUndo}
+              >
+                <Undo2 size={15} />
+              </TooltipButton>
+              <TooltipButton
+                label={previewT('toolbar.redo')}
+                className="p-1.5 rounded text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+                disabled={!canRedo || shellGenerationLock}
+                onClick={onRedo}
+              >
+                <Redo2 size={15} />
+              </TooltipButton>
+            </>
+          ) : null}
+          {showExportJSON ? (
+            <>
+              <TooltipButton
+                label={previewT('toolbar.exportJSON')}
+                className="p-1.5 rounded text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary"
+                onClick={onExportJSON}
+              >
+                <FileDown size={15} />
+              </TooltipButton>
+            </>
+          ) : null}
         </>
       ) : null}
     </div>

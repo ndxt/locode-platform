@@ -4,11 +4,13 @@ import { builtinContracts, type PageSchema } from '@shenbi/schema';
 import {
   IndexedDBFileSystemAdapter,
   type FileTabState,
+  type TabState,
   PageDocumentProvider,
   TabManager,
   createEditor,
   getSchemaNodeByTreeId,
   isFileTabState,
+  isWorkbenchTabState,
   type VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
 import type { GatewayExecutor } from '@shenbi/engine';
@@ -51,6 +53,9 @@ import type {
 } from '@shenbi/editor-plugin-database-er';
 import {
   FLOW_HOST_COMMAND_IDS,
+  buildFlowExportFileName,
+  buildFlowJsonExportPayload,
+  getFlowInspectorState,
   getFlowCreateInstanceContextWarning,
   type FlowHostDeletePayload,
   type FlowInstanceBatchDeletePayload,
@@ -100,7 +105,10 @@ import {
   type RenderMode,
   type ScenarioKey,
 } from './preview-types';
-import { resolvePreviewJsonExportPayload } from './json-transfer';
+import {
+  resolvePreviewJsonExportPayload,
+  resolvePreviewJsonTransferVisibility,
+} from './json-transfer';
 import { createPreviewServiceContainer } from './services';
 import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
 import { parseLocodeShellContext } from '../../locode-shell/src/locode/context';
@@ -563,6 +571,17 @@ function PreviewShellAppContent({
     );
     return isFileTabState(tab) ? tab : undefined;
   }, [documentTabSnapshot.activeTabId, documentTabSnapshot.tabs]);
+  const activeEditorTab = useMemo<TabState | undefined>(() => {
+    return documentTabSnapshot.tabs.find((item) => item.fileId === documentTabSnapshot.activeTabId);
+  }, [documentTabSnapshot.activeTabId, documentTabSnapshot.tabs]);
+  const jsonTransferVisibility = useMemo(
+    () =>
+      resolvePreviewJsonTransferVisibility({
+        appMode,
+        activeTab: activeEditorTab,
+      }),
+    [activeEditorTab, appMode],
+  );
   const pageDocumentProvider = useMemo(() => {
     if (!activeDocumentTab || activeDocumentTab.fileType !== 'page') {
       return undefined;
@@ -755,18 +774,46 @@ function PreviewShellAppContent({
       return;
     }
 
-    const exportPayload = resolvePreviewJsonExportPayload({
-      activeFileTab: activeDocumentTab
-        ? {
-            fileId: activeDocumentTab.fileId,
-            fileType: activeDocumentTab.fileType,
-            fileName: activeDocumentTab.fileName,
-          }
-        : undefined,
-      activeSchema,
-      shellSchemaName,
-      sessions: fileEditor.sessions,
-    });
+    let exportPayload: { content: PageSchema | Record<string, unknown>; fileNameBase: string } | undefined;
+    if (activeEditorTab && isWorkbenchTabState(activeEditorTab)) {
+      if (activeEditorTab.viewId !== 'workflow.instance') {
+        return;
+      }
+      const flowState = getFlowInspectorState();
+      const flowInstId =
+        typeof activeEditorTab.params?.flowInstId === 'string'
+          ? activeEditorTab.params.flowInstId
+          : flowState.flowInstId;
+      exportPayload = {
+        content: buildFlowJsonExportPayload({
+          kind: 'instance',
+          flowInstId,
+          instanceDetail: flowState.instanceDetail,
+          document: flowState.document,
+          nodes: flowState.runtimeNodes ?? [],
+          edges: flowState.runtimeEdges ?? [],
+        }) as unknown as Record<string, unknown>,
+        fileNameBase: buildFlowExportFileName({
+          kind: 'instance',
+          flowInstId,
+          instanceDetail: flowState.instanceDetail,
+          document: flowState.document,
+        }),
+      };
+    } else {
+      exportPayload = resolvePreviewJsonExportPayload({
+        activeFileTab: activeDocumentTab
+          ? {
+              fileId: activeDocumentTab.fileId,
+              fileType: activeDocumentTab.fileType,
+              fileName: activeDocumentTab.fileName,
+            }
+          : undefined,
+        activeSchema,
+        shellSchemaName,
+        sessions: fileEditor.sessions,
+      });
+    }
     if (!exportPayload) {
       return;
     }
@@ -782,7 +829,7 @@ function PreviewShellAppContent({
     anchor.click();
     anchor.remove();
     window.URL.revokeObjectURL(downloadUrl);
-  }, [activeDocumentTab, activeSchema, fileEditor.sessions, shellSchemaName]);
+  }, [activeDocumentTab, activeEditorTab, activeSchema, fileEditor.sessions, shellSchemaName]);
 
   const handleOpenRuntimePage = useCallback(
     (file: FileTabState) => {
@@ -1668,6 +1715,10 @@ function PreviewShellAppContent({
             fileInputRef={fileInputRef}
             onImportJSONFile={workspaceState.handleImportJSONFile}
             onExportJSON={handleExportJSON}
+            showSaveAction={jsonTransferVisibility.save}
+            showImportJSON={jsonTransferVisibility.importJSON}
+            showExportJSON={jsonTransferVisibility.exportJSON}
+            showHistoryActions={jsonTransferVisibility.history}
             isDirty={workspaceState.isDirty}
             isSaving={Boolean(
               workspaceState.tabSnapshot.activeTabId &&

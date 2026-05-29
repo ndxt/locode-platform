@@ -1,5 +1,5 @@
 import React from 'react';
-import { Code2, ChevronRight, Share2 } from 'lucide-react';
+import { Code2, ChevronRight, ImageDown, Share2 } from 'lucide-react';
 import { useTranslation } from '@shenbi/i18n';
 import { TooltipButton } from './FloatingTooltip';
 import { ToolbarMenus } from './ToolbarMenus';
@@ -13,8 +13,11 @@ interface WorkbenchToolbarProps {
   onBreadcrumbSelect?: ((nodeId: string) => void) | undefined;
   onBreadcrumbHover?: ((nodeId: string | null) => void) | undefined;
   onShowCode?: () => void;
+  onExportImage?: (() => void | Promise<void>) | undefined;
+  canExportImage?: boolean;
   onOpenRuntimePage?: () => void;
   canOpenRuntimePage?: boolean;
+  showRuntimePageButton?: boolean;
 }
 
 export function WorkbenchToolbar({
@@ -25,8 +28,11 @@ export function WorkbenchToolbar({
   onBreadcrumbSelect,
   onBreadcrumbHover,
   onShowCode,
+  onExportImage,
+  canExportImage = false,
   onOpenRuntimePage,
   canOpenRuntimePage = false,
+  showRuntimePageButton = true,
 }: WorkbenchToolbarProps) {
   const { t } = useTranslation('editorUi');
   const startMenus = React.useMemo(
@@ -77,13 +83,29 @@ export function WorkbenchToolbar({
           <ToolbarMenus menus={endMenus} onRunCommand={onRunMenuCommand} />
         ) : null}
         {extra ? <div>{extra}</div> : null}
-        <ToolbarButton icon={Code2} onClick={onShowCode} label={t('workbenchToolbar.viewJson')} />
-        <ToolbarButton
-          icon={Share2}
-          onClick={canOpenRuntimePage ? onOpenRuntimePage : undefined}
-          disabled={!canOpenRuntimePage}
-          label={runtimePageLabel}
-        />
+        {onExportImage ? (
+          <ToolbarButton
+            icon={ImageDown}
+            onClick={canExportImage ? () => void onExportImage() : undefined}
+            disabled={!canExportImage}
+            label={
+              canExportImage
+                ? t('workbenchToolbar.exportImage')
+                : t('workbenchToolbar.exportImageUnavailable')
+            }
+          />
+        ) : null}
+        {onShowCode ? (
+          <ToolbarButton icon={Code2} onClick={onShowCode} label={t('workbenchToolbar.viewJson')} />
+        ) : null}
+        {showRuntimePageButton ? (
+          <ToolbarButton
+            icon={Share2}
+            onClick={canOpenRuntimePage ? onOpenRuntimePage : undefined}
+            disabled={!canOpenRuntimePage}
+            label={runtimePageLabel}
+          />
+        ) : null}
       </div>
     </div>
   );

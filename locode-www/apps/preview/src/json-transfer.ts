@@ -1,9 +1,15 @@
-import type { DocumentSessionManager, FileType } from '@shenbi/editor-core';
+import type { DocumentSessionManager, FileType, TabState } from '@shenbi/editor-core';
 import {
   WorkspaceHostImportValidationError,
   type WorkspaceHostJsonImportHandlers,
 } from '@shenbi/editor-ui';
 import { normalizeDatabaseDocument } from '@shenbi/editor-plugin-database-er';
+import {
+  buildFlowExportFileName,
+  buildFlowJsonExportPayload,
+  getFlowInspectorState,
+  type FlowDocumentSchema,
+} from '@shenbi/editor-plugin-workflow';
 import type { PageSchema } from '@shenbi/schema';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -48,6 +54,23 @@ type ExportFileTab =
   | undefined;
 
 type SessionReader = Pick<DocumentSessionManager, 'getSession'>;
+
+export function resolvePreviewJsonTransferVisibility(args: {
+  appMode: string;
+  activeTab?: TabState | undefined;
+}): { save: boolean; importJSON: boolean; exportJSON: boolean; history: boolean } {
+  const { appMode, activeTab } = args;
+  if (appMode !== 'shell') {
+    return { save: false, importJSON: false, exportJSON: false, history: false };
+  }
+  if (!activeTab || activeTab.kind === 'file') {
+    return { save: true, importJSON: true, exportJSON: true, history: true };
+  }
+  if (activeTab.viewId === 'workflow.instance') {
+    return { save: false, importJSON: false, exportJSON: true, history: false };
+  }
+  return { save: false, importJSON: false, exportJSON: false, history: false };
+}
 
 export function createPreviewJsonImportHandlers(
   previewT: PreviewTranslator,
@@ -101,6 +124,23 @@ export function resolvePreviewJsonExportPayload(args: {
   const workingContent = sessions?.getSession(activeFileTab.fileId)?.workingContent;
   if (!isRecord(workingContent)) {
     return undefined;
+  }
+
+  if (activeFileTab.fileType === 'flow') {
+    const flowState = getFlowInspectorState();
+    const flowDocument = isRecord(flowState.document) ? flowState.document : workingContent;
+    return {
+      content: buildFlowJsonExportPayload({
+        kind: 'definition',
+        document: flowDocument as unknown as FlowDocumentSchema,
+        nodes: flowState.runtimeNodes ?? [],
+        edges: flowState.runtimeEdges ?? [],
+      }) as unknown as Record<string, unknown>,
+      fileNameBase: buildFlowExportFileName({
+        kind: 'definition',
+        document: flowDocument as unknown as FlowDocumentSchema,
+      }),
+    };
   }
 
   return {

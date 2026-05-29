@@ -88,6 +88,7 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
           order: 11,
           label: '流程实例',
           icon: Network,
+          showWorkbenchToolbar: true,
           render: (context, tab) => <InstanceGraphView pluginContext={context} tab={tab} />,
         },
       ],
