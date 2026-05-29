@@ -94,16 +94,21 @@ function createMemoryStorage(initial: PageSchema = createSchema('loaded')): File
 function createMemoryVFS(
   initialSchema: FileContent = createSchema('loaded'),
 ): VirtualFileSystemAdapter {
+  const initialFileType =
+    typeof initialSchema === 'string' ? 'md' : 'body' in initialSchema ? 'page' : 'api';
   const nodes = new Map([
     [
       'demo',
       {
         id: 'demo',
-        name: (initialSchema as { name?: string }).name ?? 'demo',
+        name:
+          typeof initialSchema === 'string'
+            ? 'demo'
+            : ((initialSchema as { name?: string }).name ?? 'demo'),
         type: 'file' as const,
-        fileType: ('body' in initialSchema ? 'page' : 'api') as 'page' | 'api',
+        fileType: initialFileType,
         parentId: null,
-        path: '/demo.page.json',
+        path: initialFileType === 'md' ? '/demo.md' : `/demo.${initialFileType}.json`,
         createdAt: Date.now(),
         updatedAt: Date.now(),
       },
@@ -781,6 +786,25 @@ describe('createEditor', () => {
       menus: [],
       menuRoleGrants: [],
     });
+  });
+
+  it('creates markdown files with string content', async () => {
+    const vfs = createMemoryVFS(createSchema('page-a'));
+    const editor = createEditor({
+      initialSchema: createSchema('empty'),
+      vfs,
+      projectId: 'project-1',
+    });
+
+    const created = (await editor.commands.execute('fs.createFile', {
+      parentId: null,
+      name: 'README',
+      fileType: 'md',
+    })) as { id: string; fileType: string };
+
+    const content = await vfs.readFile('project-1', created.id);
+    expect(created.fileType).toBe('md');
+    expect(content).toBe('# README\n');
   });
 
   it('tab.save writes VFS content and clears dirty state', async () => {

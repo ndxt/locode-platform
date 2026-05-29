@@ -28,6 +28,7 @@ import {
 import {
   isFileTabState,
   isWorkbenchTabState,
+  type FileContent,
   type FileTabState,
   type FileType,
   type TabState,
@@ -44,6 +45,7 @@ import { Console } from './Console';
 import { StatusBar } from './StatusBar';
 import { resolvePrimaryPanels, type PrimaryPanelContribution } from './primary-panels';
 import { SettingsWorkbenchView } from './SettingsWorkbenchView';
+import { MarkdownDocumentEditor } from './MarkdownDocumentEditor';
 import '../styles/editor-ui.css';
 import { useResize } from '../hooks/useResize';
 import { useCanvasDocumentContext } from '../hooks/useCanvasDocumentContext';
@@ -109,7 +111,7 @@ import {
   type InspectorTabRenderContext,
 } from './inspector-tabs';
 
-const TOOLBAR_FILE_TYPES = new Set<FileType>(['page', 'api', 'flow', 'db']);
+const TOOLBAR_FILE_TYPES = new Set<FileType>(['page', 'api', 'flow', 'db', 'md']);
 const IMAGE_EXPORT_FILE_TYPES = new Set<FileType>(['page', 'api', 'flow', 'db']);
 
 interface AppShellProps {
@@ -164,9 +166,7 @@ interface AppShellProps {
   /** Called when a non-page canvas renderer changes dirty state (for TabManager integration) */
   onCanvasDocumentDirtyChange?: ((fileId: string, dirty: boolean) => void) | undefined;
   /** Called when a non-page canvas renderer updates its document schema. */
-  onCanvasDocumentSchemaChange?:
-    | ((fileId: string, schema: Record<string, unknown>) => void)
-    | undefined;
+  onCanvasDocumentSchemaChange?: ((fileId: string, schema: FileContent) => void) | undefined;
   /** Called when a non-page canvas renderer updates undo/redo availability. */
   onCanvasDocumentUndoRedoStateChange?:
     | ((fileId: string, state: { canUndo: boolean; canRedo: boolean }) => void)
@@ -176,7 +176,7 @@ interface AppShellProps {
    * Pass a `subscribe(callback)` function; AppShell calls dispatch.save() in the callback. */
   onRendererSaveNotify?: ((dispatch: () => void) => () => void) | undefined;
   /** Read initial content for a renderer-owned tab from DocumentSessionManager. */
-  getRendererContent?: ((fileId: string) => Record<string, unknown> | undefined) | undefined;
+  getRendererContent?: ((fileId: string) => FileContent | undefined) | undefined;
   /** Invalidation signal for same-tab renderer content updates in the host session. */
   rendererContentVersion?: number | undefined;
   /** Exposes the active renderer document dispatch so host toolbars can trigger save/undo/redo. */
@@ -924,10 +924,13 @@ export function AppShell({
     return isWorkflowInstanceWorkbench;
   }, [activeFileTab, isWorkflowInstanceWorkbench]);
   const handleExportActiveCanvasImage = React.useCallback(async () => {
-    const activeName = activeFileTab?.fileName ?? activeWorkbenchTab?.fileName ?? schemaName ?? 'canvas';
+    const activeName =
+      activeFileTab?.fileName ?? activeWorkbenchTab?.fileName ?? schemaName ?? 'canvas';
     await exportCanvasImage(activeName);
   }, [activeFileTab?.fileName, activeWorkbenchTab?.fileName, exportCanvasImage, schemaName]);
-  const activeWorkbenchDocumentContext = React.useMemo<WorkbenchViewDocumentContext | undefined>(() => {
+  const activeWorkbenchDocumentContext = React.useMemo<
+    WorkbenchViewDocumentContext | undefined
+  >(() => {
     if (!activeWorkbenchTab) {
       return undefined;
     }
@@ -1347,7 +1350,8 @@ export function AppShell({
         label?: unknown;
         params?: unknown;
       };
-      const modeId = typeof request.modeId === 'string' && request.modeId.trim() ? request.modeId : '';
+      const modeId =
+        typeof request.modeId === 'string' && request.modeId.trim() ? request.modeId : '';
       if (!modeId) {
         return;
       }
@@ -2717,7 +2721,7 @@ export function AppShell({
       [activeFileTab?.fileId, onCanvasDocumentDirtyChange],
     ),
     onSchemaChange: React.useCallback(
-      (schema: Record<string, unknown>) => {
+      (schema: FileContent) => {
         const fileId = activeFileTab?.fileId;
         if (fileId && onCanvasDocumentSchemaChange) {
           onCanvasDocumentSchemaChange(fileId, schema);
@@ -2765,7 +2769,7 @@ export function AppShell({
     }
     const provider =
       canvasDocContext.provider as import('@shenbi/editor-core').RendererDocumentProvider;
-    const providerDoc = provider.getDocument() as Record<string, unknown> | undefined;
+    const providerDoc = provider.getDocument();
     const sessionDoc =
       getRendererContent && activeFileTab.fileId
         ? getRendererContent(activeFileTab.fileId)
@@ -2776,27 +2780,27 @@ export function AppShell({
 
     if (hasExternalRendererContentUpdate) {
       lastAppliedRendererContentVersionRef.current = rendererContentVersionValue;
-      if (sessionDoc && sessionDoc !== providerDoc) {
+      if (sessionDoc !== undefined && sessionDoc !== providerDoc) {
         provider.replaceDocument(sessionDoc as import('@shenbi/editor-core').FileContent);
         return sessionDoc;
       }
     }
 
     if (
-      providerDoc &&
-      sessionDoc &&
+      providerDoc !== undefined &&
+      sessionDoc !== undefined &&
       sessionDoc !== providerDoc &&
       canvasDocContext.documentVersion !== lastSyncedRendererDocumentVersionRef.current
     ) {
       return providerDoc;
     }
 
-    if (sessionDoc && sessionDoc !== providerDoc) {
+    if (sessionDoc !== undefined && sessionDoc !== providerDoc) {
       provider.replaceDocument(sessionDoc as import('@shenbi/editor-core').FileContent);
       return sessionDoc;
     }
 
-    if (providerDoc && sessionDoc === providerDoc) {
+    if (providerDoc !== undefined && sessionDoc === providerDoc) {
       lastSyncedRendererDocumentVersionRef.current = canvasDocContext.documentVersion;
     }
 
@@ -2813,7 +2817,8 @@ export function AppShell({
       if (activeFileTab.fileType === 'page') {
         return resolvedPluginContext.document?.getSchema?.() as Record<string, unknown> | undefined;
       }
-      return getRendererContent?.(activeFileTab.fileId) ?? canvasRendererContent;
+      const content = getRendererContent?.(activeFileTab.fileId) ?? canvasRendererContent;
+      return isRecord(content) ? content : undefined;
     }
     if (activeWorkbenchTab?.viewId === 'workflow.instance') {
       const workbenchContent = workbenchContentByTabId[activeWorkbenchTab.fileId];
@@ -2848,8 +2853,9 @@ export function AppShell({
       return;
     }
 
-    const content =
+    const rawContent =
       activeDiagnosticFile.type === 'page' ? activePageDiagnosticContent : canvasRendererContent;
+    const content = isRecord(rawContent) ? rawContent : undefined;
     const availableProviders = diagnosticProviders.filter((provider) => {
       if (!provider.fileTypes || provider.fileTypes.length === 0) {
         return true;
@@ -2927,12 +2933,13 @@ export function AppShell({
           ...(tab.fileName ? { name: tab.fileName } : {}),
           ...(tab.filePath ? { path: tab.filePath } : {}),
         };
-        const content =
+        const rawContent =
           tab.fileType === 'page'
             ? isRecord((tab as TabState & { schema?: unknown }).schema)
               ? (tab as TabState & { schema?: Record<string, unknown> }).schema
               : undefined
             : (getRendererContent?.(tab.fileId) ?? getRendererTabSchema(tab));
+        const content = isRecord(rawContent) ? rawContent : undefined;
         const availableProviders = diagnosticProviders.filter((provider) => {
           if (!provider.fileTypes || provider.fileTypes.length === 0) {
             return true;
@@ -3336,7 +3343,7 @@ export function AppShell({
               onRunMenuCommand={(commandId) => {
                 void runCommand(commandId);
               }}
-              onShowCode={() => setShowJsonViewer(true)}
+              {...(activeJsonViewerData ? { onShowCode: () => setShowJsonViewer(true) } : {})}
               onExportImage={handleExportActiveCanvasImage}
               canExportImage={canExportActiveCanvasImage && Boolean(canvasRuntime?.exportImage)}
               canOpenRuntimePage={Boolean(activeFileTab?.fileType === 'page' && onOpenRuntimePage)}
@@ -3416,6 +3423,13 @@ export function AppShell({
                       })
                     : null}
                 </div>
+              ) : activeFileTab?.fileType === 'md' ? (
+                <MarkdownDocumentEditor
+                  fileName={activeFileTab.fileName}
+                  content={canvasRendererContent}
+                  document={canvasDocContext.context}
+                  isDirty={activeFileTab.isDirty}
+                />
               ) : activeCanvasRenderer ? (
                 <div className="flex-1 flex flex-col overflow-hidden">
                   <CanvasRendererErrorBoundary resetKey={activeFileTab?.fileId}>

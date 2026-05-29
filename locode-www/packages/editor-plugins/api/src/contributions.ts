@@ -385,11 +385,11 @@ export interface CanvasRendererDocumentContext {
   /** Notify the host that the document's dirty state changed */
   markDirty: (dirty: boolean) => void;
   /** Return the latest renderer-owned working document. */
-  getDocument?: (() => Record<string, unknown> | undefined) | undefined;
+  getDocument?: (() => object | string | undefined) | undefined;
   /** Replace the host-visible working document snapshot for this renderer. */
-  replaceDocument?: ((schema: Record<string, unknown>) => void) | undefined;
+  replaceDocument?: ((schema: object | string) => void) | undefined;
   /** Backward-compatible alias for replaceDocument. */
-  syncSchema?: ((schema: Record<string, unknown>) => void) | undefined;
+  syncSchema?: ((schema: object | string) => void) | undefined;
   /** Register callback for host-initiated save (Ctrl+S). Returns unsubscribe. */
   onSaveRequest: (callback: () => void) => () => void;
   /** Register callback for host-initiated undo (Ctrl+Z). Returns unsubscribe. */
@@ -402,7 +402,7 @@ export interface CanvasRendererDocumentContext {
 
 export interface CanvasRendererRenderContext {
   file: FileContributionContext;
-  content?: Record<string, unknown> | undefined;
+  content?: object | string | undefined;
   surface: CanvasRendererSurfaceContext;
   environment: PluginEnvironmentContext;
   canvasHost: CanvasRendererHostContext;
@@ -412,7 +412,7 @@ export interface CanvasRendererRenderContext {
 
 export interface CanvasRendererMatchContext {
   file: FileContributionContext;
-  content?: Record<string, unknown> | undefined;
+  content?: object | string | undefined;
 }
 
 export interface CanvasRendererContribution extends OrderedContribution {

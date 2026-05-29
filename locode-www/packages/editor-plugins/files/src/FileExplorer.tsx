@@ -3,6 +3,7 @@ import {
   ChevronRight,
   ChevronDown,
   FileCode,
+  FileText,
   FileJson,
   Folder,
   FolderOpen,
@@ -66,7 +67,7 @@ interface CreatingState {
   fileType?: FileType | undefined;
 }
 
-type FileExplorerFilterType = 'all' | 'page' | 'api';
+type FileExplorerFilterType = 'all' | 'page' | 'api' | 'md';
 
 // ─── File type definitions ───────────────────────────────────────────────────
 
@@ -104,10 +105,17 @@ const FILE_TYPE_OPTIONS: FileTypeOption[] = [
     icon: BookOpen,
     iconColor: 'text-orange-400',
   },
+  {
+    fileType: 'md',
+    labelZh: '文档',
+    labelEn: 'Markdown',
+    icon: FileText,
+    iconColor: 'text-sky-400',
+  },
 ];
 
 const FILE_CREATION_OPTIONS = FILE_TYPE_OPTIONS.filter((option) =>
-  ['page', 'api'].includes(option.fileType),
+  ['page', 'api', 'md'].includes(option.fileType),
 );
 
 const FILE_TYPE_ORDER: Record<string, number> = {
@@ -116,6 +124,7 @@ const FILE_TYPE_ORDER: Record<string, number> = {
   flow: 3,
   db: 4,
   dict: 5,
+  md: 6,
 };
 
 function getFileIcon(fileType?: FileType): React.ElementType {
@@ -130,6 +139,8 @@ function getFileIcon(fileType?: FileType): React.ElementType {
       return Database;
     case 'dict':
       return BookOpen;
+    case 'md':
+      return FileText;
     default:
       return FileCode;
   }
@@ -148,6 +159,8 @@ function getFileIconColorValue(fileType?: FileType, _isActive?: boolean): string
       return '#facc15';
     case 'dict':
       return '#fb923c';
+    case 'md':
+      return '#38bdf8';
     default:
       return '#519aba';
   }
@@ -166,6 +179,8 @@ function getFileTypeColor(fileType: FileType): string {
       return '#facc15';
     case 'dict':
       return '#fb923c';
+    case 'md':
+      return '#38bdf8';
     default:
       return '#519aba';
   }
@@ -400,6 +415,16 @@ function FilterSortDropdown({
           {filterType === 'api' && <Check size={14} color="var(--color-primary)" />}
         </span>
         <span>{t('filter.api', '接口')}</span>
+      </MenuItemBtn>
+      <MenuItemBtn
+        onClick={() => {
+          setFilterType('md');
+        }}
+      >
+        <span style={{ width: 14 }}>
+          {filterType === 'md' && <Check size={14} color="var(--color-primary)" />}
+        </span>
+        <span>{t('filter.md', '文档')}</span>
       </MenuItemBtn>
       <div style={{ margin: '4px 4px', height: 1, background: 'var(--border-ide)' }} />
 
@@ -1853,6 +1878,17 @@ export function FileExplorer({
                 style={{ display: 'flex', alignItems: 'center' }}
               >
                 <Plug
+                  size={14}
+                  style={{ color: 'var(--color-primary)', marginRight: 6, marginLeft: 2 }}
+                />
+              </span>
+            )}
+            {filterType === 'md' && (
+              <span
+                title={t('filter.md', '当前过滤：文档')}
+                style={{ display: 'flex', alignItems: 'center' }}
+              >
+                <FileText
                   size={14}
                   style={{ color: 'var(--color-primary)', marginRight: 6, marginLeft: 2 }}
                 />

@@ -84,6 +84,17 @@ function createDictTab() {
   };
 }
 
+function createMarkdownTab() {
+  return {
+    kind: 'file' as const,
+    fileId: 'readme-1',
+    filePath: '/README.md',
+    fileType: 'md' as const,
+    fileName: 'README',
+    isDirty: false,
+  };
+}
+
 function createWorkbenchTab() {
   return {
     kind: 'workbench' as const,
@@ -1133,9 +1144,7 @@ describe('AppShell', () => {
 
     expect(screen.getByTestId('renderer-external-content')).toHaveTextContent('doc-api-1');
     await waitFor(() => {
-      expect(screen.getByTestId('renderer-external-content')).toHaveTextContent(
-        'doc-api-1-local',
-      );
+      expect(screen.getByTestId('renderer-external-content')).toHaveTextContent('doc-api-1-local');
     });
 
     rendererContentByFileId['api-1'] = { id: 'doc-api-1-agent', type: 'api-gateway' };
@@ -1153,9 +1162,7 @@ describe('AppShell', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId('renderer-external-content')).toHaveTextContent(
-        'doc-api-1-agent',
-      );
+      expect(screen.getByTestId('renderer-external-content')).toHaveTextContent('doc-api-1-agent');
     });
   });
 
@@ -1406,6 +1413,37 @@ describe('AppShell', () => {
       expect(screen.getByTestId('db-renderer-without-context')).toBeInTheDocument();
     });
     expect(document.querySelectorAll('[data-shenbi-shortcut-area="sidebar"]')).toHaveLength(1);
+  });
+
+  it('renders markdown tabs with editable source and preview', async () => {
+    const onSchemaChange = vi.fn();
+
+    render(
+      <AppShell
+        tabs={[createMarkdownTab()]}
+        activeTabId="readme-1"
+        getRendererContent={() => '# README\n\nBody'}
+        onCanvasDocumentSchemaChange={onSchemaChange}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(screen.queryByText('No editor available for this file type')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'README' })).toBeInTheDocument();
+
+    const textarea = document.querySelector(
+      '.shenbi-markdown-editor__source',
+    ) as HTMLTextAreaElement;
+    expect(textarea.value).toBe('# README\n\nBody');
+
+    fireEvent.change(textarea, {
+      target: { value: '# README\n\nUpdated' },
+    });
+
+    await waitFor(() => {
+      expect(onSchemaChange).toHaveBeenCalledWith('readme-1', '# README\n\nUpdated');
+    });
   });
 
   it('点击画布节点会触发 onCanvasSelectNode', () => {

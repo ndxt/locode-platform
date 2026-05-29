@@ -92,6 +92,12 @@ function validatePageSchema(schema: unknown): asserts schema is PageSchema {
 }
 
 function validateFileContent(fileType: FileType, content: unknown): asserts content is FileContent {
+  if (fileType === 'md') {
+    if (typeof content !== 'string') {
+      throw new Error('md file content must be a string');
+    }
+    return;
+  }
   if (fileType === 'page') {
     validatePageSchema(content);
     return;
@@ -411,7 +417,9 @@ function extractTabReloadFromVfsArgs(args: unknown): {
   }
   return {
     fileId,
-    ...(isRecord(args.content) ? { content: args.content as FileContent } : {}),
+    ...(isRecord(args.content) || typeof args.content === 'string'
+      ? { content: args.content as FileContent }
+      : {}),
     ...(args.source === 'agent' || args.source === 'external' ? { source: args.source } : {}),
     force: args.force === true,
   };
@@ -1028,6 +1036,10 @@ function createDefaultMenuContent(name: string): Record<string, unknown> {
   };
 }
 
+function createDefaultMarkdownContent(name: string): string {
+  return `# ${name}\n`;
+}
+
 function registerVFSCommands(
   commands: CommandManager,
   eventBus: EventBus<EditorEventMap>,
@@ -1047,15 +1059,18 @@ function registerVFSCommands(
       const fileType = (typeof args.fileType === 'string' ? args.fileType : 'page') as FileType;
       const requestedId =
         typeof args.id === 'string' && args.id.trim() ? args.id.trim() : undefined;
-      const content = isRecord(args.content)
-        ? args.content
-        : fileType === 'api'
-          ? createDefaultApiContent(args.name)
-          : fileType === 'flow'
-            ? createDefaultFlowContent(args.name)
-            : fileType === 'menu'
-              ? createDefaultMenuContent(args.name)
-              : createRootContainerPageSchema({ id: 'page', name: args.name });
+      const content =
+        isRecord(args.content) || (fileType === 'md' && typeof args.content === 'string')
+          ? args.content
+          : fileType === 'md'
+            ? createDefaultMarkdownContent(args.name)
+            : fileType === 'api'
+              ? createDefaultApiContent(args.name)
+              : fileType === 'flow'
+                ? createDefaultFlowContent(args.name)
+                : fileType === 'menu'
+                  ? createDefaultMenuContent(args.name)
+                  : createRootContainerPageSchema({ id: 'page', name: args.name });
       const node = await vfs.createFile(
         projectId,
         parentId,
@@ -1195,7 +1210,11 @@ function registerVFSCommands(
     label: 'Write File',
     recordHistory: false,
     async execute(_currentState, args) {
-      if (!isRecord(args) || typeof args.fileId !== 'string' || !isRecord(args.content)) {
+      if (
+        !isRecord(args) ||
+        typeof args.fileId !== 'string' ||
+        (!isRecord(args.content) && typeof args.content !== 'string')
+      ) {
         throw new Error('fs.writeFile expects args: { fileId, content }');
       }
       await vfs.writeFile(projectId, args.fileId, args.content);

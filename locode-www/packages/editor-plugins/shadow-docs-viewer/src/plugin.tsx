@@ -53,9 +53,12 @@ export function isShadowDocMatch(context: CanvasRendererMatchContext): boolean {
   return context.file.type === 'db' && resolveShadowDocKind(context.file) !== null;
 }
 
-function formatPreviewContent(content: Record<string, unknown> | undefined): string {
+function formatPreviewContent(content: object | string | undefined): string {
   if (content === undefined) {
     return '// 暂无可预览内容';
+  }
+  if (typeof content === 'string') {
+    return content;
   }
   try {
     return JSON.stringify(content, null, 2);

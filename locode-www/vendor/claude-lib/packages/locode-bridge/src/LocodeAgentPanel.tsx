@@ -497,7 +497,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     }
     await pluginContextRef.current.commands?.execute?.('tab.reloadFromVfs', {
       fileId: change.fileId,
-      ...(change.content ? { content: change.content } : {}),
+      ...(change.content !== undefined ? { content: change.content } : {}),
       source: 'agent',
       force: true,
     });

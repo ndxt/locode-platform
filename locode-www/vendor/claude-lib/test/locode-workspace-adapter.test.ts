@@ -63,9 +63,35 @@ describe('locode workspace adapter hidden DB context files', () => {
     expect(vfs.getNodeByPath).not.toHaveBeenCalled();
     expect(vfs.getNode).not.toHaveBeenCalled();
   });
+
+  it('reads markdown files as raw text instead of JSON', async () => {
+    const { adapter } = createAdapter({ markdown: true });
+
+    const file = await adapter.readTextWithMetadata('/workspace/README.md');
+
+    expect(file.exists).toBe(true);
+    expect(file.content).toBe('# Title\n\nBody');
+  });
+
+  it('writes markdown files as raw text', async () => {
+    const { adapter, vfs } = createAdapter();
+
+    await adapter.writeTextAtomic('/workspace/README.md', '# Title\n\nBody', {
+      createDirs: true,
+    });
+
+    expect(vfs.createFile).toHaveBeenCalledWith(
+      'app-1',
+      null,
+      'README',
+      'md',
+      '# Title\n\nBody',
+      undefined,
+    );
+  });
 });
 
-function createAdapter() {
+function createAdapter(options?: { markdown?: boolean }) {
   const visibleNode = {
     id: 'page-1',
     name: 'home',
@@ -88,8 +114,20 @@ function createAdapter() {
     updatedAt: 4,
     size: 120,
   };
-  const contentById = new Map<string, Record<string, unknown>>([
+  const markdownNode = {
+    id: 'readme-1',
+    name: 'README',
+    type: 'file',
+    fileType: 'md',
+    parentId: null,
+    path: '/README.md',
+    createdAt: 5,
+    updatedAt: 6,
+    size: 14,
+  };
+  const contentById = new Map<string, Record<string, unknown> | string>([
     [visibleNode.id, { id: 'home', type: 'page' }],
+    [markdownNode.id, '# Title\n\nBody'],
     [
       hiddenNode.id,
       {
@@ -104,20 +142,51 @@ function createAdapter() {
   ]);
   const nodesById = new Map([
     [visibleNode.id, visibleNode],
+    [markdownNode.id, markdownNode],
     [hiddenNode.id, hiddenNode],
   ]);
   const nodesByPath = new Map([
     [visibleNode.path, visibleNode],
+    [markdownNode.path, markdownNode],
     [hiddenNode.path, hiddenNode],
   ]);
+  const visibleNodes = options?.markdown ? [visibleNode, markdownNode] : [visibleNode];
   const vfs = {
     initialize: vi.fn(async () => undefined),
-    listTree: vi.fn(async () => [visibleNode]),
+    listTree: vi.fn(async () => visibleNodes),
     readFile: vi.fn(async (_projectId: string, fileId: string) => {
       const content = contentById.get(fileId);
       if (!content) throw new Error(`Missing content: ${fileId}`);
       return content;
     }),
+    createFile: vi.fn(
+      async (
+        _projectId: string,
+        parentId: string | null,
+        name: string,
+        fileType: string,
+        content: Record<string, unknown> | string,
+      ) => {
+        const node = {
+          id: `${name}-id`,
+          name,
+          type: 'file',
+          fileType,
+          parentId,
+          path: `/${name}.md`,
+          createdAt: 7,
+          updatedAt: 8,
+          size: typeof content === 'string' ? content.length : JSON.stringify(content).length,
+        };
+        contentById.set(node.id, content);
+        return node;
+      },
+    ),
+    writeFile: vi.fn(
+      async (_projectId: string, fileId: string, content: Record<string, unknown> | string) => {
+        contentById.set(fileId, content);
+      },
+    ),
     getNode: vi.fn(async (_projectId: string, fileId: string) => nodesById.get(fileId)),
     getNodeByPath: vi.fn(async (_projectId: string, path: string) => nodesByPath.get(path)),
   };

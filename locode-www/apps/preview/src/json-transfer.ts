@@ -43,7 +43,7 @@ function resolveDocumentName(content: unknown, fallbackFileName?: string): strin
   return stripJsonExtension(fallbackFileName);
 }
 
-type PreviewTranslator = (...args: any[]) => string;
+type PreviewTranslator = (key: string) => string;
 
 type ExportFileTab =
   | {
@@ -62,6 +62,9 @@ export function resolvePreviewJsonTransferVisibility(args: {
   const { appMode, activeTab } = args;
   if (appMode !== 'shell') {
     return { save: false, importJSON: false, exportJSON: false, history: false };
+  }
+  if (activeTab?.kind === 'file' && activeTab.fileType === 'md') {
+    return { save: true, importJSON: false, exportJSON: false, history: true };
   }
   if (!activeTab || activeTab.kind === 'file') {
     return { save: true, importJSON: true, exportJSON: true, history: true };
