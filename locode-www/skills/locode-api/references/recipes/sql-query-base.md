@@ -1,0 +1,35 @@
+# SQL Query Base
+
+Use this before generating or reviewing a Gateway `sql-query` node.
+
+## Backend Behavior
+
+- `querySql` is parameter-driven SQL processed by backend `QueryUtils.translateQuery`.
+- `queryParams` is the SQL parameter map. Gateway request values must be mapped here first.
+- SQL text references only parameter map names, such as `userName` or `:userName`; do not write
+  `__request_params.userName`, `__request_body.userName`, `request.query`, or `request.body` inside
+  SQL text.
+- `isAppendRequestParams: true` merges all HTTP request params into the SQL parameter map. Default
+  to `false` and bind only required params explicitly.
+- `extraFilters` is a Gateway node map that replaces `{condition}` with filters built by
+  `GeneralJsonObjectDao.buildFilterSql`. It is not the same syntax as the parameter-driven SQL
+  permission anchor `{table alias}`.
+
+## Node Rules
+
+- Use physical table names and physical column names in `querySql`.
+- Use semantic API request params in `params`, then map them to SQL params in `queryParams`.
+- Keep `queryParams` keys simple SQL parameter names, such as `userName`, `status`, `pageNo`, and
+  `pageSize`.
+- For paged SQL query, current backend reads `pageNo` and `pageSize` from the final SQL parameter
+  map. Add `queryParams.pageNo` and `queryParams.pageSize` explicitly.
+- Use Gateway template syntax only in `queryParams` values, for example
+  `{ "__type__": "template", "value": "${__request_params.userName}" }`.
+
+## Anti-Patterns
+
+- Do not put Gateway roots in SQL: `where u.user_name = :__request_params.userName`.
+- Do not use PageSchema `{{ ... }}` in SQL or `queryParams`.
+- Do not use metadata filter keys such as `(like)userName_lk` in SQL `queryParams`.
+- Do not bind raw user input into `order by` through `inplace`; use fixed ordering unless the
+  value is explicitly whitelisted before it reaches SQL.

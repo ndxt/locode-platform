@@ -29,6 +29,10 @@ Use this checklist before finalizing Gateway API JSON.
 - Metadata detail `queryType: "get"` and metadata `update.data` use raw primary key/object
   `propertyName` fields; no `id_eq`, `userCode_eq`, or other filter suffix key is used there.
 - Cross-table or join queries use `sql-query`.
+- SQL query nodes were checked against `sql-query-base.md` and the smallest matching SQL recipe.
+- SQL text does not contain Gateway context roots such as `__request_params.userName`; request
+  values are mapped through `queryParams`.
+- Paged SQL query nodes include `queryParams.pageNo` and `queryParams.pageSize`.
 - Script nodes have `config.variableName` and `config.code`.
 - Query API returns `objList` and `pageDesc`; metadata list `pageDesc` uses `pageNo`, `pageSize`, and `totalRows`, not `current` or `total`.
 - Detail API accepts the real metadata primary key field and keeps the same name through public

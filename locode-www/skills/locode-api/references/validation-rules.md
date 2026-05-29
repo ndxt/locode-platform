@@ -55,6 +55,11 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Context roots must match the API type: GET/DELETE use `__request_params`; POST/PUT object
   payloads use `__request_body`; POST/PUT file payloads use `__request_file`; timer uses
   `__request_params`; message trigger uses `__queue_message`; sub route uses `__module_params`.
+- SQL query `querySql` must not contain Gateway context roots such as `__request_params.userName`
+  or `__request_body.userName`. SQL text references SQL parameter map names only; request values
+  are mapped in `queryParams`.
+- Paged SQL query nodes must expose `pageNo` and `pageSize` in the final SQL parameter map. Generated
+  examples should bind them explicitly as `queryParams.pageNo` and `queryParams.pageSize`.
 - Node `kind`, `config`, and handle ids should follow the selected contract under `references/nodes/`.
 - Prefer `query` for single-table list/detail, `update` for single-table create/update/delete, and `sql-query` for cross-table queries.
 

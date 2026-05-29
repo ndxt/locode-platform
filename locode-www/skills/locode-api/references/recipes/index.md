@@ -17,11 +17,18 @@ must call Gateway API documents.
 - `metadata-query-detail.md`: detail query scenario index.
 - `metadata-query-detail-basic.md`: detail query by id or business key.
 - `metadata-query-detail-cascade.md`: detail query with child objects.
+- `sql-query-base.md`: SQL query parameter map and parameter-driven SQL boundaries.
+- `sql-query-conditional-fragment.md`: full `[(condition)(params)| sql]` fragments.
+- `sql-query-compact-fragment.md`: compact non-empty parameter fragments.
+- `sql-query-permission-anchor.md`: `{required table alias}` data permission anchors and
+  `extraFilters` distinction.
+- `sql-query-list.md`: paged SQL list query with explicit `queryParams.pageNo/pageSize`.
+- `sql-query-detail.md`: SQL detail query with `firstRowAsObject`.
 
 For complex Gateway nodes, prefer this pattern: one base recipe for shared rules, then small
 scenario recipes for each operation shape. Apply it next to `update`, `sql-query`, `http`, workflow,
 Excel, and file nodes before adding large mixed examples.
 
 The existing `references/examples/query.api.json`, `get.api.json`, `save.api.json`,
-and `delete.api.json` files are already small enough to read directly when writing
-that API type.
+`delete.api.json`, `sql-query-list.api.json`, and `sql-query-detail.api.json` files are already
+small enough to read directly when writing that API type.

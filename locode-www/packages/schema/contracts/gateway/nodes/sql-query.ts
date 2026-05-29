@@ -1,9 +1,10 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
 import {
   booleanProp,
   enumOption,
-  enumProp, mapTableProp,
+  enumProp,
+  mapTableProp,
   numberProp,
   propEntry,
   textProp,
@@ -30,24 +31,39 @@ export const sqlQueryProps: ContractProps = [
   propEntry('querySql', {
     type: 'string',
     required: true,
-    description: '查询 SQL 文本',
+    description:
+      '查询 SQL 文本。支持参数驱动 SQL 条件片段，SQL 内只引用参数 Map 名称和 :命名参数，不要直接写 __request_params / __request_body。',
     setter: {
       type: 'textarea',
-      placeholder: 'select * from table1 where id = :id',
+      placeholder:
+        'select * from users u where 1=1 [:(like)userName| and u.user_name like :userName]',
     },
   }),
   propEntry(
     'isAppendRequestParams',
-    booleanProp('是否将 HTTP 请求参数追加到查询条件，默认false', { default: false }),
+    booleanProp(
+      '是否将 HTTP 请求参数整体追加到 SQL 参数 Map，默认false；建议显式配置 queryParams',
+      {
+        default: false,
+      },
+    ),
   ),
   propEntry(
-    'queryParams',  mapTableProp(
-      '查询参数MAP', '参数名', '参数表达式'
-  )),
+    'queryParams',
+    mapTableProp(
+      'SQL 查询参数 Map。key 是 SQL 参数名，例如 userName/pageNo/pageSize；value/template 可从 __request_params 映射。分页 SQL 当前需显式提供 pageNo/pageSize。',
+      '参数名',
+      '参数表达式',
+    ),
+  ),
   propEntry(
-    'extraFilters', mapTableProp(
-      '额外过滤条件 MAP', '过滤参数与条件','过滤语句'
-  )),
+    'extraFilters',
+    mapTableProp(
+      '额外过滤条件 MAP，仅用于替换 SQL 中的 {condition}；不同于参数驱动 SQL 的权限锚点 {table alias}。',
+      '过滤参数与条件',
+      '过滤语句',
+    ),
+  ),
   propEntry(
     'firstRowAsObject',
     booleanProp('是否将第一行作为对象返回，默认false', { default: false }),
@@ -93,6 +109,8 @@ export const sqlQueryProps: ContractProps = [
       setter: typedValueSetter({
         valueKinds: ['constant', 'template'],
       }),
+      description:
+        '页码，默认1；当前 SQL query 后台分页读取最终参数 Map，生成配置时也要写 queryParams.pageNo',
     }),
   ),
   propEntry(
@@ -109,6 +127,8 @@ export const sqlQueryProps: ContractProps = [
       setter: typedValueSetter({
         valueKinds: ['constant', 'template', 'variable'],
       }),
+      description:
+        '每页数量，默认20；当前 SQL query 后台分页读取最终参数 Map，生成配置时也要写 queryParams.pageSize',
     }),
   ),
   propEntry(

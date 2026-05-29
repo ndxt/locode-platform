@@ -40,6 +40,8 @@ const RESERVED_CONTEXT_PATTERN = new RegExp(
 const LEGACY_CONTEXT_PATTERN = /\brequest\.(query|body)\b/;
 const METADATA_FILTER_SUFFIX_PATTERN = /_(gt|ge|lt|le|ne|nv|nn|in|ni|lk|nk|ft|eq)$/;
 const REQUEST_PARAM_REFERENCE_PATTERN = /__request_params\.([A-Za-z_][A-Za-z0-9_]*)/g;
+const SQL_QUERY_CONTEXT_PATTERN =
+  /\b(__request_params|__request_body|__request_file|__request_url_params|__request_cookies|__request_headers|__module_params|__queue_message)\.[A-Za-z_][A-Za-z0-9_.]*/g;
 
 if (!root) {
   console.error('Usage: node validate-api-json.mjs <output-root>');
@@ -239,6 +241,35 @@ function validateMetadataUpdateConfig(filePath, node) {
   }
 }
 
+function validateSqlQueryConfig(filePath, node) {
+  if (!isObject(node.config)) return;
+  const config = node.config;
+  const querySql = typeof config.querySql === 'string' ? config.querySql : '';
+  const queryParams = isObject(config.queryParams) ? config.queryParams : {};
+
+  for (const match of querySql.matchAll(SQL_QUERY_CONTEXT_PATTERN)) {
+    errors.push(
+      `${filePath}: sql-query node ${node.id} querySql must reference SQL parameter names only; map ${match[0]} through queryParams instead`,
+    );
+  }
+
+  if (config.isPaging !== true) return;
+  const hasPageNo = Object.hasOwn(queryParams, 'pageNo');
+  const hasPageSize = Object.hasOwn(queryParams, 'pageSize');
+  const appendsRequestParams = config.isAppendRequestParams === true;
+
+  if (!hasPageNo && !appendsRequestParams) {
+    errors.push(
+      `${filePath}: paged sql-query node ${node.id} should bind pageNo in queryParams.pageNo because backend reads paging from the SQL parameter map`,
+    );
+  }
+  if (!hasPageSize && !appendsRequestParams) {
+    errors.push(
+      `${filePath}: paged sql-query node ${node.id} should bind pageSize in queryParams.pageSize because backend reads paging from the SQL parameter map`,
+    );
+  }
+}
+
 function validatePublicParams(filePath, doc) {
   if (!isObject(doc.params)) return;
   for (const key of Object.keys(doc.params)) {
@@ -388,6 +419,7 @@ function validateApi(filePath, doc) {
     }
     if (node.kind === 'query') validateMetadataQueryConfig(filePath, node);
     if (node.kind === 'update') validateMetadataUpdateConfig(filePath, node);
+    if (node.kind === 'sql-query') validateSqlQueryConfig(filePath, node);
   }
 
   const startNode = doc.nodes.find((node) => node.kind === 'start');
@@ -465,16 +497,19 @@ function validateApi(filePath, doc) {
     roleText.includes('列表');
   const isSave = roleText.includes('save') || roleText.includes('保存');
   const isDelete = roleText.includes('delete') || roleText.includes('删除');
-  const hasMetadataListQuery = doc.nodes.some(
+  const hasPageInfoListQuery = doc.nodes.some(
     (node) =>
-      node.kind === 'query' &&
-      node.config?.queryType === 'list' &&
-      node.config?.isReturnPageInfo !== false,
+      (node.kind === 'query' &&
+        node.config?.queryType === 'list' &&
+        node.config?.isReturnPageInfo !== false) ||
+      (node.kind === 'sql-query' &&
+        node.config?.isPaging === true &&
+        node.config?.isReturnPageInfo === true),
   );
 
   if (
     isQuery &&
-    !hasMetadataListQuery &&
+    !hasPageInfoListQuery &&
     (!text.includes('objList') || !text.includes('pageDesc'))
   ) {
     errors.push(`${filePath}: query/list API should return objList and pageDesc`);

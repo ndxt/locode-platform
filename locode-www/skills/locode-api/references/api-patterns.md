@@ -21,8 +21,9 @@ Before writing node `config`, read the matching node contract:
 The `query` node contract defines list/detail selection, pagination, and cascade depth fields. The `update` node contract defines `new`, `update`, `delete`, `merge`, `softDelete`, and `updateWithVersion`. The `sql-query` node contract defines SQL text, parameters, paging, and page info return.
 
 For metadata `query` nodes, also read `references/recipes/metadata-query-base.md`, then choose the
-smallest matching scenario recipe. Do not generate a large catch-all query config and expect the
-model to infer which fields apply.
+smallest matching scenario recipe. For `sql-query` nodes, read
+`references/recipes/sql-query-base.md`, then choose the smallest matching SQL scenario recipe. Do
+not generate a large catch-all query config and expect the model to infer which fields apply.
 
 ## Metadata First
 
@@ -102,6 +103,27 @@ case-insensitively and consider labels/comments. A `users` / `用户表` table w
 `classification: "metadata_backed"` should be reused, not regenerated.
 
 DB metadata column `name` values are physical names. Gateway API request params, request body fields, response object fields, detail `queryParams` keys, and `update.data` fields use raw metadata `propertyName` values. Only list query filters add backend suffixes to `propertyName`. Example: `{ "name": "USER_NAME", "propertyName": "userName" }`; detail/update/delete use `userName`, and a list like filter is `(like)userName_lk`, not `USER_NAME_lk`.
+
+## SQL Query API
+
+Use `sql-query` for physical-only tables, joins, aggregation, or projections metadata nodes cannot
+express.
+
+- Read `references/recipes/sql-query-base.md` before writing SQL config.
+- `querySql` is parameter-driven SQL. It uses physical table/column names and only references SQL
+  parameter map names, such as `userName` and `:userName`.
+- Gateway context roots belong in `queryParams` values, not SQL text. For example map
+  `queryParams.userName` to `${__request_params.userName}`, then write `[:(like)userName| ...]` or
+  `:userName` in SQL.
+- Default `isAppendRequestParams` to `false`; bind required params explicitly.
+- For paged SQL list APIs, set `isPaging: true`, `isReturnPageInfo: true`, and include
+  `pageNo/pageSize` in `queryParams` because current backend reads paging from the final SQL
+  parameter map.
+- Use fixed `order by` unless dynamic sorting is backed by an explicit whitelist/mapping before it
+  reaches SQL. Do not bind raw request text through `inplace`.
+- `extraFilters` replaces literal `{condition}` with generated filter SQL. Data-scope permission
+  anchors use `{table alias}` or `{required table alias}` inside `querySql`; do not mix the two
+  mechanisms.
 
 ## Query API
 
