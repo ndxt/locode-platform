@@ -7,14 +7,14 @@
   },
   "nodes": [
     {
-      "id": "node-start",
+      "id": "node_start",
       "kind": "start",
       "label": "开始",
       "position": { "x": 100, "y": 250 },
       "config": { "httpMethod": "GET", "path": "/attendance/approval/detail" }
     },
     {
-      "id": "node-query",
+      "id": "node_query",
       "kind": "query",
       "label": "元数据详情查询",
       "position": { "x": 380, "y": 250 },
@@ -29,29 +29,29 @@
       }
     },
     {
-      "id": "node-end",
+      "id": "node_end",
       "kind": "end",
       "label": "返回结果",
       "position": { "x": 660, "y": 250 },
       "config": {
         "resultType": "data",
-        "returnData": { "__type__": "variable", "value": "node-query" }
+        "returnData": { "__type__": "variable", "value": "node_query" }
       }
     }
   ],
   "edges": [
     {
       "id": "edge-start-query",
-      "source": "node-start",
+      "source": "node_start",
       "sourceHandle": "request",
-      "target": "node-query",
+      "target": "node_query",
       "targetHandle": "params"
     },
     {
       "id": "edge-query-end",
-      "source": "node-query",
+      "source": "node_query",
       "sourceHandle": "result",
-      "target": "node-end",
+      "target": "node_end",
       "targetHandle": "result"
     }
   ]

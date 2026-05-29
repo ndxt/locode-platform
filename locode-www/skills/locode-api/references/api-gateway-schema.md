@@ -34,7 +34,8 @@ Read `references/nodes/index.md` before choosing processing nodes. After choosin
 - `source` and `target` must be existing node ids.
 - Connect request/data flow from `start` through processing nodes to `end`.
 - Keep ids readable, for example `edge-start-script`.
-- When `end.config.returnData` uses `{ "__type__": "variable" }` to return an upstream node result, `value` is the upstream node `id` only, for example `node-query`. Do not write `node-query.result`; output handles belong on edges.
+- Node ids are backend dataset variable names. Use expression-safe ids matching `[A-Za-z_][A-Za-z0-9_]*`, for example `node_query`; do not use hyphens like `node-query`.
+- When `end.config.returnData` uses `{ "__type__": "variable" }` to return an upstream node result, `value` is the upstream node `id` only, for example `node_query`. Do not write `node_query.result`; output handles belong on edges.
 
 ## Request Access
 

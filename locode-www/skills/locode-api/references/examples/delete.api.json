@@ -4,14 +4,14 @@
   "type": "api-gateway",
   "nodes": [
     {
-      "id": "node-start",
+      "id": "node_start",
       "kind": "start",
       "label": "开始",
       "position": { "x": 100, "y": 250 },
       "config": { "httpMethod": "POST", "path": "/attendance/approval/delete" }
     },
     {
-      "id": "node-update",
+      "id": "node_update",
       "kind": "update",
       "label": "元数据删除",
       "position": { "x": 380, "y": 250 },
@@ -26,29 +26,29 @@
       }
     },
     {
-      "id": "node-end",
+      "id": "node_end",
       "kind": "end",
       "label": "返回结果",
       "position": { "x": 660, "y": 250 },
       "config": {
         "resultType": "data",
-        "returnData": { "__type__": "variable", "value": "node-update" }
+        "returnData": { "__type__": "variable", "value": "node_update" }
       }
     }
   ],
   "edges": [
     {
       "id": "edge-start-update",
-      "source": "node-start",
+      "source": "node_start",
       "sourceHandle": "request",
-      "target": "node-update",
+      "target": "node_update",
       "targetHandle": "data"
     },
     {
       "id": "edge-update-end",
-      "source": "node-update",
+      "source": "node_update",
       "sourceHandle": "result",
-      "target": "node-end",
+      "target": "node_end",
       "targetHandle": "result"
     }
   ]

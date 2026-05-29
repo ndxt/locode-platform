@@ -5,6 +5,7 @@ import path from 'node:path';
 const root = process.argv[2];
 const errors = [];
 const LOCODE_ID_PATTERN = /^[0-9a-f]{8}$/;
+const NODE_ID_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 if (!root) {
   console.error('Usage: node validate-api-json.mjs <output-root>');
@@ -80,6 +81,9 @@ function validateApi(filePath, doc) {
       continue;
     }
     if (nodeIds.has(node.id)) errors.push(`${filePath}: duplicate node id ${node.id}`);
+    if (!NODE_ID_PATTERN.test(node.id)) {
+      errors.push(`${filePath}: node id ${node.id} must match [A-Za-z_][A-Za-z0-9_]* so backend variable references can resolve it`);
+    }
     nodeIds.add(node.id);
     if (node.kind === 'script') {
       if (!isObject(node.config) || typeof node.config.variableName !== 'string' || typeof node.config.code !== 'string') {
@@ -101,6 +105,9 @@ function validateApi(filePath, doc) {
   for (const node of doc.nodes) {
     if (node.kind !== 'end' || !isObject(node.config)) continue;
     const returnRef = unwrapVariableReference(node.config.returnData);
+    if (returnRef && !NODE_ID_PATTERN.test(returnRef) && !returnRef.includes('.')) {
+      errors.push(`${filePath}: end node ${node.id} returnData variable "${returnRef}" is not expression-safe; use an upstream node id like node_query`);
+    }
     const dotIndex = returnRef.indexOf('.');
     if (dotIndex <= 0) continue;
     const referencedNodeId = returnRef.slice(0, dotIndex);

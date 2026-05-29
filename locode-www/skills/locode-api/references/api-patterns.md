@@ -109,7 +109,7 @@ Use for list pages.
 - Bind pagination with the `query` node `pageNo` and `pageSize` config.
 - Bind filters with `queryParams`; use `isAppendRequestParams` when the request params can be appended safely.
 - Filter keys in `queryParams` use metadata `propertyName` plus query suffixes, such as `loginName_like` and `status_eq`.
-- Connect the `query` node `result` output to `end.result`, and set `end.config.returnData` variable value to the query node `id` only, such as `node-query`.
+- Connect the `query` node `result` output to `end.result`, and set `end.config.returnData` variable value to the query node `id` only, such as `node_query`.
 - Return:
 
 ```json
@@ -133,7 +133,7 @@ Use for form edit mode and detail pages.
 - Use `queryParams` to bind `request.query.id` or the equivalent id param.
 - Detail lookup keys should also use the runtime field key, usually `id_eq`.
 - Use `withChildrenDeep` when the detail needs cascade children.
-- Connect the `query` node `result` output to `end.result`, and set `end.config.returnData` variable value to the query node `id` only, such as `node-query`.
+- Connect the `query` node `result` output to `end.result`, and set `end.config.returnData` variable value to the query node `id` only, such as `node_query`.
 - Return one object.
 
 ## Save API
@@ -145,7 +145,7 @@ Use for add/edit form submit.
 - For a single table, use `update`.
 - If there is no special create/update split, use `updateType: "merge"` and pass `request.body` as `data`.
 - Use `withChildrenDeep` when saving cascade children.
-- Connect the `update` node `result` output to `end.result`, and set `end.config.returnData` variable value to the update node `id` only, such as `node-update`.
+- Connect the `update` node `result` output to `end.result`, and set `end.config.returnData` variable value to the update node `id` only, such as `node_update`.
 - Return saved object or `{ success: true, data: saved }`.
 
 ## Delete API
@@ -157,7 +157,7 @@ Use for row delete or batch delete.
 - For a single table, use `update`.
 - Use `updateType: "delete"` for physical delete or `softDelete` when business rules require logical delete.
 - Read `request.body.id` or `request.body.ids`.
-- Connect the `update` node `result` output to `end.result`, and set `end.config.returnData` variable value to the update node `id` only, such as `node-update`.
+- Connect the `update` node `result` output to `end.result`, and set `end.config.returnData` variable value to the update node `id` only, such as `node_update`.
 - Return delete metadata such as `{ success: true, deletedCount, deletedIds }`.
 
 ## Anti-Patterns
