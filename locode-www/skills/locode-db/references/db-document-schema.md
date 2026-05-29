@@ -121,6 +121,10 @@ Use one not-null primary key unless the user gives an existing composite-key des
 
 `name` is not the PageSchema/API payload field key. Use `propertyName` for generated page fields and API payload fields. Only older metadata without `propertyName` should use a compatibility fallback.
 
+When showing metadata columns in chat summaries, review notes, or sync result explanations, present
+`propertyName` as the primary field name. Physical `name` may be shown separately as DB mapping
+detail, but should not be the main metadata column label.
+
 ## Relation Edge
 
 Use relation edges only for real table relationships:

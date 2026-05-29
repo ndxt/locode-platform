@@ -221,6 +221,7 @@ The DB skill owns the contract for page/API field keys:
 - Example: `{ "name": "USER_CODE_ABC", "propertyName": "userCodeAbc" }`; use `userCodeAbc` in page `Form.Item.props.name`, table `dataIndex` / `rowKey`, page params/state, API `params`, `request.query`, `request.body`, response objects, metadata `queryParams` suffix keys, and `update.data`.
 - Only for legacy metadata that lacks `propertyName`, fall back to the runtime context schema key if available; otherwise derive a lowerCamelCase compatibility key from `name`.
 - Keep physical names in `.db.json` column definitions and raw SQL text only.
+- User-facing summaries and status reports should display metadata columns by `propertyName` first. If you include physical database names, put them in a separate secondary column such as `name` / `物理列名`; do not make snake_case physical names the primary metadata display.
 
 ## Page/API Relationship
 

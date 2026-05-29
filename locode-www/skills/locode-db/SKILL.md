@@ -54,6 +54,7 @@ After this skill loads, use the declarative tool `skill_locode-db_generate_locod
 - Every business table should have at least one primary key column with `isPrimaryKey: true` and `notNull: true`.
 - Use `fieldLabelName` and `comment` for business-readable meaning; keep physical names stable and code-friendly.
 - DB metadata owns the runtime field naming contract: `data.columns[].name` stores the physical column name used for table creation and SQL, and `data.columns[].propertyName` stores the runtime field key used by pages and Gateway APIs. Downstream artifacts must use `propertyName` directly; do not re-derive from `name` when `propertyName` exists.
+- When presenting metadata columns or sync results to the user, show the camelCase `propertyName` as the primary field identifier. Do not label a metadata column table with physical `name` values as the main "column name"; include physical `name` only as a secondary column when it helps explain the DB mapping.
 - Use relation edges only when a real table relationship is required; every edge endpoint must reference an existing table node.
 - For ordinary single-table list/detail/create/update/delete APIs, pair this metadata with `locode-api` `query` and `update` nodes instead of hand-writing SQL. For an existing backend-synced table, pass the real metadata `tableId` from the target table context, not a display name or physical table name.
 - For create/update without special requirements, prefer one save API with `update.updateType: "merge"`.
