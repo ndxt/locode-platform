@@ -115,9 +115,13 @@ Use for list pages.
   apply.
 - Bind filters explicitly with `queryParams`; bind sorting in the node's independent `sort/order`
   config; default `isAppendRequestParams` to `false`.
-- For sorting, use metadata `propertyName` in `sort` and `asc`/`desc` in `order`. Request-bound
-  `${__request_params.sort}` and `${__request_params.order}` are allowed only when the caller
-  constrains them to a trusted allowlist.
+- For sorting, use metadata `propertyName` in `sort` and `asc`/`desc` in `order`. Unless the user
+  explicitly asks for fixed sorting, generate template defaults that use request values first and
+  fall back only when blank:
+  `=if(__request_params.sort == null || __request_params.sort == '', 'addTime', __request_params.sort)`
+  and
+  `=if(__request_params.order == null || __request_params.order == '', 'desc', __request_params.order)`.
+  Replace `addTime` / `desc` with the target table's intended default field and direction.
 - Filter keys in `queryParams` use metadata `propertyName` plus backend suffixes and pretreat
   labels, such as `(like)loginName_lk` and `status_eq`. Use `_lk`, not `_like`.
 - Keep public request params semantic, such as `loginName`, `status`, `pageNo`, and `pageSize`;

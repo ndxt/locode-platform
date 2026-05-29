@@ -94,6 +94,8 @@ Use `_lk`, not `_like`.
 | Grouped name/login fuzzy conditions | `(like)g0_name_lk`, `g0_name_nn`, `(like)g1_loginName_lk`, `g1_loginName_nn` |
 
 Sorting should use the node's independent `sort` + `order` fields (`asc`/`desc`). Use metadata
-`propertyName` for `sort`, not the physical column name. `orderBy` is still supported as an
-advanced trusted fixed SQL fragment inside `queryParams`; never bind raw request text into
-`orderBy`.
+`propertyName` for `sort`, not the physical column name. Unless the user explicitly asks for fixed
+sorting, generate `sort/order` as template defaults: read `__request_params.sort` and
+`__request_params.order` first, then fall back to the chosen default field and direction when blank.
+`orderBy` is still supported as an advanced trusted fixed SQL fragment inside `queryParams`; never
+bind raw request text into `orderBy`.

@@ -6,6 +6,8 @@
   "params": {
     "employeeName": { "type": "string", "description": "员工姓名" },
     "approvalStatus": { "type": "string", "description": "审批状态" },
+    "sort": { "type": "string", "description": "排序字段" },
+    "order": { "type": "string", "description": "排序方向" },
     "pageNo": { "type": "number", "description": "页码" },
     "pageSize": { "type": "number", "description": "每页数量" }
   },
@@ -36,6 +38,14 @@
           }
         },
         "isAppendRequestParams": false,
+        "sort": {
+          "__type__": "template",
+          "value": "=if(__request_params.sort == null || __request_params.sort == '', 'addTime', __request_params.sort)"
+        },
+        "order": {
+          "__type__": "template",
+          "value": "=if(__request_params.order == null || __request_params.order == '', 'desc', __request_params.order)"
+        },
         "pageNo": {
           "__type__": "template",
           "value": "${__request_params.pageNo}"

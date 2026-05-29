@@ -40,7 +40,8 @@ Use these rules to interpret bundled validator output or to manually validate fi
   and `__request_body`.
 - Metadata query filters use backend suffixes such as `_lk`, not `_like`; list queries should set
   `isAppendRequestParams: false`, keep sorting and pagination out of `queryParams`, bind sorting in
-  node `sort/order`, and bind pagination in node `pageNo/pageSize`.
+  node `sort/order` with request-with-default templates unless fixed sorting was explicitly
+  requested, and bind pagination in node `pageNo/pageSize`.
 - Save/delete APIs should not use `GET`.
 - Context roots must match the API type: GET/DELETE use `__request_params`; POST/PUT object
   payloads use `__request_body`; POST/PUT file payloads use `__request_file`; timer uses

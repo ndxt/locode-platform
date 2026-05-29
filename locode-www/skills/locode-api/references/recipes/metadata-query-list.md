@@ -10,8 +10,10 @@ Use this for single-table list APIs backed by a metadata `query` node.
 - `tableId`: target table context `metadataTableId`.
 - `queryParams`: explicit filters only. Generate filter keys from metadata `propertyName` and the
   required filter suffix/pretreat labels.
-- Sorting must be written only in the node's independent `sort/order` config. Keep `orderBy` in
-  `queryParams` only for trusted fixed SQL fragments.
+- Sorting must be written only in the node's independent `sort/order` config. Unless the user
+  explicitly asks for fixed sorting, use template defaults that prefer `__request_params.sort` and
+  `__request_params.order` and fall back when blank. Keep `orderBy` in `queryParams` only for
+  trusted fixed SQL fragments.
 - Pagination must be written only in the node's independent `pageNo/pageSize` config.
 
 ## Minimal Config
@@ -40,6 +42,9 @@ Use this for single-table list APIs backed by a metadata `query` node.
 - Move filter semantics into `queryParams`, such as `(like)userName_lk` or `status_eq`.
 - Do not put `sort`, `order`, `pageNo`, or `pageSize` in `queryParams`; old API files with these
   legacy keys still run, but new files should use only the independent fields.
+- When sorting is needed and the user did not demand fixed sorting, use
+  `metadata-query-list-sort.md` and generate the request-with-default template form, not raw
+  constants.
 - Use backend template syntax from `references/value-expressions.md`.
 - Do not expose backend filter keys like `(like)userName_lk` as public API request params.
 - Metadata list responses use `pageDesc.pageNo`, `pageDesc.pageSize`, and `pageDesc.totalRows`.

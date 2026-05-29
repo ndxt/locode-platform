@@ -13,6 +13,8 @@ Use this reference whenever a Gateway node config accepts typed values such as `
 - `template`: `value` is processed by backend `JSONTransformer`.
   - `=expression` returns the original calculated value, for example
     `=if(__request_params.pageNo == null, 1, __request_params.pageNo)`.
+  - String defaults should also use `=if(...)`, for example
+    `=if(__request_params.sort == null || __request_params.sort == '', 'addTime', __request_params.sort)`.
   - `${expression}` substitutes into a string, for example
     `用户：${__request_params.userName}`.
   - `@text` returns `text` as a literal string.

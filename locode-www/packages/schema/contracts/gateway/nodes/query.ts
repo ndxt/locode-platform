@@ -54,7 +54,7 @@ export const queryProps: ContractProps = [
   propEntry(
     'sort',
     textProp(
-      '列表排序字段，使用元数据 propertyName，例如 addTime、userName；可绑定 `${__request_params.sort}`',
+      "列表排序字段，使用元数据 propertyName，例如 addTime、userName；除非明确固定排序，建议模板 `=if(__request_params.sort == null || __request_params.sort == '', 'addTime', __request_params.sort)`",
       {
         default: '',
         dependsOn: { field: 'queryType', value: 'list' },
@@ -64,11 +64,14 @@ export const queryProps: ContractProps = [
   ),
   propEntry(
     'order',
-    textProp('列表排序方向，使用 asc 或 desc；可绑定 `${__request_params.order}`', {
-      default: '',
-      dependsOn: { field: 'queryType', value: 'list' },
-      setter: typedValueSetter({ valueKinds: ['constant', 'template', 'variable'] }),
-    }),
+    textProp(
+      "列表排序方向，使用 asc 或 desc；除非明确固定排序，建议模板 `=if(__request_params.order == null || __request_params.order == '', 'desc', __request_params.order)`",
+      {
+        default: '',
+        dependsOn: { field: 'queryType', value: 'list' },
+        setter: typedValueSetter({ valueKinds: ['constant', 'template', 'variable'] }),
+      },
+    ),
   ),
   propEntry(
     'pageNo',
