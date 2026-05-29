@@ -132,7 +132,7 @@ export function ExecutionOutput() {
             )}
           </div>
 
-          <div className="flex-1 overflow-auto bg-[#1e1e1e] p-3 text-[#ce9178]">
+          <div className="flex-1 overflow-hidden bg-[#1e1e1e] p-3 text-[#ce9178]">
             {isRunning && (
               <div className="flex h-full items-center justify-center text-text-muted animate-pulse">
                 <Loader2 size={18} className="mr-2 animate-spin" />
