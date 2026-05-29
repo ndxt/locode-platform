@@ -46,6 +46,7 @@ import {
 import type { WebAttachmentRecord, WebSessionRecord } from '@local/claude-code-agent-web';
 import {
   createLocodeWorkspaceAdapter,
+  isLocodeDatabaseSnapshotReference,
   type LocodeWorkspaceAdapter,
   type LocodeWorkspaceChange,
 } from './locodeWorkspaceAdapter.js';
@@ -68,6 +69,8 @@ const TITLE_METADATA_KEY = 'locodeAgentTitle';
 const TITLE_SOURCE_METADATA_KEY = 'locodeAgentTitleSource';
 const TITLE_PROMPT_HASH_METADATA_KEY = 'locodeAgentTitlePromptHash';
 const SESSION_TITLE_ENDPOINT = resolveAgentApiPath('/api/agent/session/title');
+const HIDDEN_DATABASE_CONTEXT_PROMPT_HINT =
+  'activeFileDbContext: hidden DB AI context; read by activeFilePath even if workspace listings omit it';
 const DEFAULT_THINKING_EFFORT = 'medium';
 const AGENT_PREFERENCES_NAMESPACE = 'ai-agents';
 const AGENT_RUNTIME_PREFERENCES_KEY = 'runtime-preferences';
@@ -1191,7 +1194,7 @@ export function runtimeContextOptions(options: ModelOptions, selection: ModelSel
   };
 }
 
-function buildLocodePrompt(
+export function buildLocodePrompt(
   userText: string,
   options: CreateLocodeAgentPluginOptions,
   pluginContext: PluginContext,
@@ -1212,6 +1215,9 @@ function buildLocodePrompt(
     activeFile?.fileName ? `activeFileName: ${activeFile.fileName}` : undefined,
     activeFile?.filePath ? `activeFilePath: ${activeFile.filePath}` : undefined,
     activeFile?.fileType ? `activeFileType: ${activeFile.fileType}` : undefined,
+    isLocodeDatabaseSnapshotActiveFile(activeFile)
+      ? HIDDEN_DATABASE_CONTEXT_PROMPT_HINT
+      : undefined,
     selectedNodeId ? `selectedNodeId: ${selectedNodeId}` : undefined,
     selectedNode && typeof selectedNode === 'object' && 'type' in selectedNode
       ? `selectedNodeType: ${String((selectedNode as { type?: unknown }).type ?? '')}`
@@ -1219,6 +1225,16 @@ function buildLocodePrompt(
     '</locode-context>',
   ].filter(Boolean);
   return `${contextLines.join('\n')}\n\n${userText}`;
+}
+
+function isLocodeDatabaseSnapshotActiveFile(
+  activeFile: ReturnType<NonNullable<CreateLocodeAgentPluginOptions['getActiveFile']>>,
+): boolean {
+  return (
+    isLocodeDatabaseSnapshotReference(activeFile?.fileId) ||
+    isLocodeDatabaseSnapshotReference(activeFile?.fileName) ||
+    isLocodeDatabaseSnapshotReference(activeFile?.filePath)
+  );
 }
 
 function titleFromSessionId(sessionId: string, sessions: ChatSessionSummary[]): string {
