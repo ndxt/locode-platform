@@ -38,6 +38,8 @@ const RESERVED_CONTEXT_PATTERN = new RegExp(
   'g',
 );
 const LEGACY_CONTEXT_PATTERN = /\brequest\.(query|body)\b/;
+const METADATA_FILTER_SUFFIX_PATTERN = /_(gt|ge|lt|le|ne|nv|nn|in|ni|lk|nk|ft|eq)$/;
+const REQUEST_PARAM_REFERENCE_PATTERN = /__request_params\.([A-Za-z_][A-Za-z0-9_]*)/g;
 
 if (!root) {
   console.error('Usage: node validate-api-json.mjs <output-root>');
@@ -94,6 +96,19 @@ function stringifyValue(value) {
   } catch {
     return String(value);
   }
+}
+
+function hasMetadataFilterSuffix(key) {
+  return METADATA_FILTER_SUFFIX_PATTERN.test(key);
+}
+
+function collectRequestParamReferences(value) {
+  const refs = new Set();
+  const text = stringifyValue(value);
+  for (const match of text.matchAll(REQUEST_PARAM_REFERENCE_PATTERN)) {
+    refs.add(match[1]);
+  }
+  return [...refs];
 }
 
 function getTaskType(doc, startNode) {
@@ -153,6 +168,22 @@ function validateMetadataQueryConfig(filePath, node) {
     }
   }
 
+  if (config.queryType === 'get') {
+    for (const key of queryParamKeys) {
+      if (hasMetadataFilterSuffix(key)) {
+        errors.push(
+          `${filePath}: metadata detail query node ${node.id} should use raw primary key propertyName "${key.replace(METADATA_FILTER_SUFFIX_PATTERN, '')}", not filter key "${key}"`,
+        );
+      }
+      const requestParamRefs = collectRequestParamReferences(queryParams[key]);
+      if (requestParamRefs.length !== 1 || requestParamRefs[0] === key) continue;
+      errors.push(
+        `${filePath}: metadata detail query node ${node.id} queryParams.${key} should bind __request_params.${key}, not __request_params.${requestParamRefs[0]}`,
+      );
+    }
+    return;
+  }
+
   if (config.queryType !== 'list') return;
   if (config.isAppendRequestParams === true) {
     errors.push(
@@ -192,6 +223,28 @@ function validateMetadataQueryConfig(filePath, node) {
   if (!pageSizeText.includes('__request_params.pageSize')) {
     errors.push(
       `${filePath}: metadata list query node ${node.id} pageSize should reference __request_params.pageSize in the independent pageSize field`,
+    );
+  }
+}
+
+function validateMetadataUpdateConfig(filePath, node) {
+  if (!isObject(node.config)) return;
+  const data = node.config.data;
+  if (!isObject(data) || typeof data.__type__ === 'string') return;
+  for (const key of Object.keys(data)) {
+    if (!hasMetadataFilterSuffix(key)) continue;
+    errors.push(
+      `${filePath}: metadata update node ${node.id} data should use raw propertyName "${key.replace(METADATA_FILTER_SUFFIX_PATTERN, '')}", not filter key "${key}"`,
+    );
+  }
+}
+
+function validatePublicParams(filePath, doc) {
+  if (!isObject(doc.params)) return;
+  for (const key of Object.keys(doc.params)) {
+    if (!hasMetadataFilterSuffix(key)) continue;
+    errors.push(
+      `${filePath}: API params should be semantic raw fields such as "${key.replace(METADATA_FILTER_SUFFIX_PATTERN, '')}", not metadata filter key "${key}"`,
     );
   }
 }
@@ -277,6 +330,7 @@ function validateApi(filePath, doc) {
   validateLocodeId(filePath, 'API id', doc.id);
   if (typeof doc.name !== 'string' || !doc.name.trim())
     errors.push(`${filePath}: missing string name`);
+  validatePublicParams(filePath, doc);
   for (const stringValue of collectStringValues(doc)) {
     if (stringValue.value.includes('{{') || stringValue.value.includes('}}')) {
       errors.push(
@@ -333,6 +387,7 @@ function validateApi(filePath, doc) {
       }
     }
     if (node.kind === 'query') validateMetadataQueryConfig(filePath, node);
+    if (node.kind === 'update') validateMetadataUpdateConfig(filePath, node);
   }
 
   const startNode = doc.nodes.find((node) => node.kind === 'start');

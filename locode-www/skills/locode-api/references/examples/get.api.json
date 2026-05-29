@@ -1,10 +1,10 @@
 {
   "id": "4d8c2e5f",
-  "name": "获取考勤审批详情",
+  "name": "获取用户详情",
   "type": "api-gateway",
-  "meta": { "taskType": "G", "routeUrl": "/attendance/approval/detail", "requestBodyType": "obj" },
+  "meta": { "taskType": "G", "routeUrl": "/users/detail", "requestBodyType": "obj" },
   "params": {
-    "id": { "type": "string", "description": "审批单ID" }
+    "userCode": { "type": "string", "description": "用户编码" }
   },
   "nodes": [
     {
@@ -12,7 +12,7 @@
       "kind": "start",
       "label": "开始",
       "position": { "x": 100, "y": 250 },
-      "config": { "httpMethod": "GET", "path": "/attendance/approval/detail" }
+      "config": { "httpMethod": "GET", "path": "/users/detail" }
     },
     {
       "id": "node_query",
@@ -24,12 +24,12 @@
         "queryType": "get",
         "withChildrenDeep": 1,
         "queryParams": {
-          "id_eq": {
+          "userCode": {
             "__type__": "template",
-            "value": "${__request_params.id}"
+            "value": "${__request_params.userCode}"
           }
         },
-        "name": "查询考勤审批详情"
+        "name": "查询用户详情"
       }
     },
     {

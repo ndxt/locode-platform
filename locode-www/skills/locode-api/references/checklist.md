@@ -26,12 +26,17 @@ Use this checklist before finalizing Gateway API JSON.
 - Metadata list APIs use explicit `queryParams` for filters, default `isAppendRequestParams` to `false`, bind `sort/order` only in the node sorting fields, use request-with-default templates unless fixed sorting was explicitly requested, and bind `pageNo/pageSize` only in the node paging fields.
 - Metadata query filter keys use backend suffixes such as `_lk` and `_eq`; no `_like`, `{{ ... }}`, `request.query`, or `request.body` remains.
 - Single-table create/update/delete APIs use `update`; create/update defaults to `updateType: "merge"` when possible.
+- Metadata detail `queryType: "get"` and metadata `update.data` use raw primary key/object
+  `propertyName` fields; no `id_eq`, `userCode_eq`, or other filter suffix key is used there.
 - Cross-table or join queries use `sql-query`.
 - Script nodes have `config.variableName` and `config.code`.
 - Query API returns `objList` and `pageDesc`; metadata list `pageDesc` uses `pageNo`, `pageSize`, and `totalRows`, not `current` or `total`.
-- Detail API accepts or derives an `id`.
+- Detail API accepts the real metadata primary key field and keeps the same name through public
+  params, `queryParams`, and request references; for example `userCode` ->
+  `${__request_params.userCode}`. Use `id` only when the actual primary key is `id`.
 - Save API reads `__request_body`.
-- Delete API reads `__request_params.id` or `__request_params.ids` for `DELETE`.
+- Delete API reads the real metadata primary key field from `__request_params` for `DELETE`; for
+  example `userCode`, not an invented `id` alias and not `userCode_eq`.
 - `end.config.returnData` variable values use upstream node ids only, not `node-id.result`.
 - API response shapes match `references/recipes/response-shapes.md` when the API is consumed by generated pages.
 - Output is JSON only unless the user asked for other artifacts.

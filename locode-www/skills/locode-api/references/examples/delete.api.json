@@ -1,15 +1,18 @@
 {
   "id": "6c5f8d20",
-  "name": "删除考勤审批",
+  "name": "删除用户",
   "type": "api-gateway",
-  "meta": { "taskType": "D", "routeUrl": "/attendance/approval/delete", "requestBodyType": "obj" },
+  "meta": { "taskType": "D", "routeUrl": "/users/delete", "requestBodyType": "obj" },
+  "params": {
+    "userCode": { "type": "string", "description": "用户编码" }
+  },
   "nodes": [
     {
       "id": "node_start",
       "kind": "start",
       "label": "开始",
       "position": { "x": 100, "y": 250 },
-      "config": { "httpMethod": "DELETE", "path": "/attendance/approval/delete" }
+      "config": { "httpMethod": "DELETE", "path": "/users/delete" }
     },
     {
       "id": "node_update",
@@ -20,7 +23,7 @@
         "tableId": "7a3e9b24",
         "updateType": "delete",
         "data": { "__type__": "variable", "value": "__request_params" },
-        "name": "删除考勤审批"
+        "name": "删除用户"
       }
     },
     {

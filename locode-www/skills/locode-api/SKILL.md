@@ -49,9 +49,13 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 - `start.config.path` must be a stable route path beginning with `/`.
 - Every edge `source` and `target` must reference an existing node id.
 - Query APIs should return `{ objList, pageDesc }`; metadata list `pageDesc` uses `pageNo`, `pageSize`, and `totalRows`, not `current` or `total`.
-- Detail APIs should accept `__request_params.id` and return one object.
+- Detail APIs should accept the real metadata primary key field, such as
+  `__request_params.userCode`, and return one object. Keep the public param name, queryParams key,
+  and referenced request path identical unless the user explicitly asks for an alias.
 - Save APIs should read `__request_body` and return the saved object or result.
-- Delete APIs should read `__request_params.id` or `__request_params.ids` when using `DELETE`.
+- Delete APIs should read the real metadata primary key field, such as `__request_params.userCode`,
+  when using `DELETE`. Keep the public param name and update/delete data key identical unless the
+  user explicitly asks for an alias.
 - For single-table list/detail/create/update/delete APIs, prefer metadata nodes: `query` for list/detail and `update` for create/update/delete.
 - Gateway node ids are used as backend dataset variable names. Use expression-safe ids matching `[A-Za-z_][A-Za-z0-9_]*`, such as `node_query`, `node_update`, and `node_end`; do not use hyphens like `node-query`.
 - For `end.config.returnData` in variable mode, use the upstream node `id` as the value, such as `node_query` or `node_update`. Do not append output handles or fields such as `.result`; the edge `sourceHandle: "result"` already records the output port.
@@ -61,10 +65,17 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 - If the derived context says `classification: "physical_only"`, ask the user whether to sync metadata first or use SQL. Generate metadata `query`/`update` only after sync succeeds and the regenerated context provides `metadataTableId`; generate SQL nodes only when the user chooses SQL or when metadata nodes cannot express the query.
 - Grey ER table rule: do not use grey color alone. Use the derived context classification. `physical_only` can be read by `sql-query` with physical table/column names, but cannot be used by metadata `query`/`update`; `metadata_backed` remains metadata-backed even when `hasPhysical: false`, with a runtime warning about the missing physical table if relevant.
 - Do not invent `query.config.tableId` or `update.config.tableId`. For bound DB resources, use the target table context `metadataTableId`. Use a generated DB table node id only for brand-new local metadata with no backend metadata id yet. Never use API ids, Gateway node ids, `table:<NAME>`, `graph.tableIds[]`, `draftTableId`, `physicalTableId`, or a generated short id when backend metadata already has a different id.
-- For APIs generated from DB metadata, use the metadata column `propertyName` for request params, request body fields, response object fields, `query.config.queryParams` keys, and `update.config.data` keys. Keep physical column names only in `.db.json` metadata and raw SQL text. Example: `{ "name": "USER_NAME", "propertyName": "userName" }` is referenced as `userName`; a like filter key is `(like)userName_lk`, not `USER_NAME_lk`.
+- For APIs generated from DB metadata, use the metadata column `propertyName` for request params, request body fields, response object fields, detail `query.config.queryParams` keys, and `update.config.data` keys. Keep physical column names only in `.db.json` metadata and raw SQL text. Example: `{ "name": "USER_NAME", "propertyName": "userName" }` is referenced as `userName`; a list like filter key is `(like)userName_lk`, not `USER_NAME_lk`.
 - Use Gateway backend context roots, not legacy aliases: GET/DELETE read `__request_params`; POST/PUT object payloads read `__request_body`; POST/PUT file payloads read `__request_file`; timer APIs read default params from `__request_params`; message triggers read `__queue_message`; sub routes read `__module_params`.
 - Use backend value syntax from `references/value-expressions.md`: `variable` values are direct expressions such as `__request_params.userName`; `template` values use `=expression` or `${expression}`. Do not generate `{{ ... }}`, `request.query`, `request.body`, JavaScript fallback `x || default`, or JavaScript ternary `a ? b : c`.
-- Metadata `queryParams` keys use metadata `propertyName` with backend suffixes such as `_lk` and `_eq`; use `(like)userName_lk`, not `userName_like`.
+- Metadata list `queryParams` filter keys use metadata `propertyName` with backend suffixes such as `_lk` and `_eq`; use `(like)userName_lk`, not `userName_like`.
+- Suffix keys such as `_eq` are only for metadata list filters. Metadata detail `queryType: "get"`
+  uses `queryParams` as a primary key map, and metadata `update.data` uses object/primary-key data;
+  both must use raw `propertyName` keys such as `userCode`; use `id` only when the metadata
+  primary key itself is named `id`. Never use `id_eq` or `userCode_eq` there.
+- For detail/delete primary keys, do not rename fields to `id` unless the metadata primary key is
+  actually named `id`. If the primary key is `userCode`, generate API param `userCode`,
+  `queryParams.userCode`, and `${__request_params.userCode}` together.
 - Metadata list query nodes should keep public API params semantic, map filters explicitly in `queryParams`, set `isAppendRequestParams: false`, bind sorting in the node's independent `sort/order` fields, and bind pagination only in the node's independent `pageNo/pageSize` fields. Unless the user explicitly asks for fixed sorting, generate `sort/order` as template defaults that use `__request_params.sort` / `__request_params.order` when present and fall back to a chosen metadata `propertyName` / `asc|desc` when blank.
 - For create and update without special requirements, prefer `update` with `updateType: "merge"` so one save API can handle both operations.
 - For cross-table queries or non-trivial joins, prefer the `sql-query` node.

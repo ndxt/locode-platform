@@ -212,7 +212,7 @@ describe('gateway contracts align with backend templates', () => {
     ).toEqual(
       expect.objectContaining({
         type: 'mapTable',
-        keyLabel: '字段名(语义后缀)',
+        keyLabel: '字段名/过滤键',
         valueLabel: '参数表达式',
       }),
     );

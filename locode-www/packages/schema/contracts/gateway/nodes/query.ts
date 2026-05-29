@@ -42,8 +42,8 @@ export const queryProps: ContractProps = [
   propEntry(
     'queryParams',
     mapTableProp(
-      '元数据过滤参数；过滤 key 使用元数据 propertyName 加后台过滤后缀/预处理，例如 `(like)userName_lk`、`status_eq`；排序使用独立 sort/order 配置，可信固定 SQL 片段可用 `orderBy`。分页使用独立 pageNo/pageSize 配置，不要放在 queryParams。value/template 使用后台变量模板语法，例如 `${__request_params.userName}`。不要使用 `_like` 或 `{{ ... }}`。',
-      '字段名(语义后缀)',
+      'queryType=list 时是元数据过滤参数，过滤 key 使用元数据 propertyName 加后台过滤后缀/预处理，例如 `(like)userName_lk`、`status_eq`；queryType=get 时是主键 Map，必须使用真实原始主键 propertyName，例如 `userCode`，不要为了通用而改成 `id`，也不要写 `userCode_eq`。key 和请求表达式路径必须保持同名，例如 `userCode` -> `${__request_params.userCode}`；不要 key 写 `userCode` 但 value 读取 `${__request_params.id}`。排序使用独立 sort/order 配置，可信固定 SQL 片段可用 `orderBy`。分页使用独立 pageNo/pageSize 配置，不要放在 queryParams。value/template 使用后台变量模板语法，例如 `${__request_params.userName}`。不要使用 `_like` 或 `{{ ... }}`。',
+      '字段名/过滤键',
       '参数表达式',
     ),
   ),

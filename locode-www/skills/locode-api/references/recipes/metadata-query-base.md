@@ -12,7 +12,7 @@ Metadata query works like object query over Locode metadata tables. It supports:
 
 ## Filter Key Format
 
-`queryParams` keys are implicit filters by metadata `propertyName`:
+For `queryType: "list"`, `queryParams` keys are implicit filters by metadata `propertyName`:
 
 ```text
 [(pretreat,pretreat)][g<group>_]propertyName[_suffix]
@@ -44,6 +44,20 @@ Metadata query works like object query over Locode metadata tables. It supports:
 | `_eq`  | `=`                     |
 
 Use `_lk`, not `_like`.
+
+## Backend Boundary
+
+- `queryType: "list"`: `queryParams` is a filter map. This is the only metadata query mode that
+  uses suffixes and pretreat labels, such as `(like)userName_lk` or `status_eq`.
+- `queryType: "get"`: `queryParams` is passed to backend as the primary key map. Use raw primary
+  key `propertyName` fields such as `userCode`; use `id` only when the metadata primary key itself
+  is named `id`. Never use `id_eq` or `userCode_eq`.
+  Keep the public request param, `queryParams` key, and template path the same field name, for
+  example `userCode` -> `${__request_params.userCode}`. Do not bind `queryParams.userCode` from
+  `${__request_params.id}` unless the metadata primary key itself is `id`.
+- Metadata `update` node `data`: backend treats it as object data for `new` / `update` / `merge` /
+  `updateWithVersion`, and as a primary key map for `delete` / `softDelete`. Always use raw
+  metadata `propertyName` fields; never use list-filter suffix keys in `update.data`.
 
 ## Pretreat Labels
 

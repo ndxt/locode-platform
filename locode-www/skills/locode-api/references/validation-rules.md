@@ -42,6 +42,15 @@ Use these rules to interpret bundled validator output or to manually validate fi
   `isAppendRequestParams: false`, keep sorting and pagination out of `queryParams`, bind sorting in
   node `sort/order` with request-with-default templates unless fixed sorting was explicitly
   requested, and bind pagination in node `pageNo/pageSize`.
+- Metadata detail queries (`queryType: "get"`) must bind `queryParams` as raw primary key fields,
+  such as `userCode`; use `id` only when the metadata primary key itself is named `id`. Do not use
+  `id_eq` or any filter suffix.
+- Detail/delete primary key field names should stay aligned with metadata and request params. If
+  the metadata primary key is `userCode`, generate `params.userCode`, `queryParams.userCode`, and
+  `${__request_params.userCode}`; do not rename it to `id` or bind `userCode` from
+  `${__request_params.id}`.
+- Metadata update node `data` is raw object/primary-key data for create, update, merge, delete, and
+  soft delete. Do not use filter suffix keys such as `id_eq` in `update.data`.
 - Save/delete APIs should not use `GET`.
 - Context roots must match the API type: GET/DELETE use `__request_params`; POST/PUT object
   payloads use `__request_body`; POST/PUT file payloads use `__request_file`; timer uses
