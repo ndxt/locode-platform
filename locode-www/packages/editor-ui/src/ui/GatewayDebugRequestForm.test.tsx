@@ -75,6 +75,7 @@ describe('GatewayDebugRequestForm', () => {
 
     expect(screen.getByLabelText('Query Params')).toBeInTheDocument();
     expect(screen.queryByLabelText('Body JSON')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'URL Params' })).not.toBeInTheDocument();
 
     rerender(<ControlledDebugForm target={createTarget({ taskType: 'P', method: 'POST' })} />);
     expect(screen.getByLabelText('Body JSON')).toBeInTheDocument();

@@ -126,7 +126,6 @@ function getFieldGroups(target: GatewayDebugTarget | null): {
         },
       ],
       advanced: [
-        { field: 'urlParams', kind: 'json', label: 'URL Params', hint: '路径占位参数 JSON' },
         { field: 'headers', kind: 'json', label: 'Headers', hint: '请求头 JSON' },
         { field: 'cookies', kind: 'json', label: 'Cookies', hint: 'Cookie JSON' },
       ],
