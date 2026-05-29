@@ -50,6 +50,7 @@ export type AgentStreamEvent =
   | PermissionRequestEvent
   | PermissionResolvedEvent
   | FileReadEvent
+  | FileWriteStreamEvent
   | FileEditPreviewEvent
   | FileEditAppliedEvent
   | FileWriteAppliedEvent
@@ -175,6 +176,15 @@ export interface FileReadEvent {
   numLines: number
   totalLines: number
   truncated?: boolean
+}
+
+export interface FileWriteStreamEvent {
+  type: 'file_write_stream'
+  toolUseId: string
+  filePath: string
+  content: string
+  complete: boolean
+  agentId?: string
 }
 
 export interface FileEditPreviewEvent {

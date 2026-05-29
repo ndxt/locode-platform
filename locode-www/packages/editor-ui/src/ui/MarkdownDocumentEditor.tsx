@@ -10,6 +10,8 @@ export interface MarkdownDocumentEditorProps {
   content?: object | string | undefined;
   document?: CanvasRendererDocumentContext | undefined;
   isDirty?: boolean | undefined;
+  isGenerating?: boolean | undefined;
+  readOnlyReason?: string | undefined;
 }
 
 const HISTORY_LIMIT = 200;
@@ -50,11 +52,16 @@ function isListStart(line: string): boolean {
   return /^\s*(?:[-*+]\s+|\d+\.\s+)/.test(line);
 }
 
+function isThematicBreak(line: string): boolean {
+  return /^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/.test(line);
+}
+
 function isBlockStart(lines: string[], index: number): boolean {
   const line = lines[index] ?? '';
   return (
     /^#{1,6}\s+/.test(line) ||
     /^```/.test(line.trim()) ||
+    isThematicBreak(line) ||
     /^>\s?/.test(line) ||
     isListStart(line) ||
     isTableStart(lines, index)
@@ -109,6 +116,12 @@ function renderMarkdownBlocks(markdown: string): React.ReactNode[] {
     const key = `md-block-${index}`;
 
     if (!trimmed) {
+      index += 1;
+      continue;
+    }
+
+    if (isThematicBreak(line)) {
+      blocks.push(<hr key={key} />);
       index += 1;
       continue;
     }
@@ -220,11 +233,17 @@ export function MarkdownDocumentEditor({
   content,
   document,
   isDirty = false,
+  isGenerating = false,
+  readOnlyReason,
 }: MarkdownDocumentEditorProps) {
   const initialContent = useMemo(() => coerceMarkdownContent(content), [content]);
   const [source, setSource] = useState(initialContent);
   const [viewMode, setViewMode] = useState<MarkdownViewMode>('split');
   const sourceRef = useRef(source);
+  const sourceElementRef = useRef<HTMLTextAreaElement | null>(null);
+  const previewElementRef = useRef<HTMLDivElement | null>(null);
+  const sourcePinnedToBottomRef = useRef(true);
+  const previewPinnedToBottomRef = useRef(true);
   const savedContentRef = useRef(initialContent);
   const dirtyRef = useRef(isDirty);
   const historyRef = useRef<string[]>([initialContent]);
@@ -348,11 +367,56 @@ export function MarkdownDocumentEditor({
   const preview = useMemo(() => renderMarkdownBlocks(source), [source]);
   const showSource = viewMode === 'source' || viewMode === 'split';
   const showPreview = viewMode === 'preview' || viewMode === 'split';
+  const statusText = readOnlyReason ?? (isGenerating ? 'AI 正在写入' : undefined);
+
+  const updateSourceScrollPin = useCallback(() => {
+    const element = sourceElementRef.current;
+    if (!element) {
+      return;
+    }
+    sourcePinnedToBottomRef.current =
+      element.scrollTop + element.clientHeight >= element.scrollHeight - 48;
+  }, []);
+
+  const updatePreviewScrollPin = useCallback(() => {
+    const element = previewElementRef.current;
+    if (!element) {
+      return;
+    }
+    previewPinnedToBottomRef.current =
+      element.scrollTop + element.clientHeight >= element.scrollHeight - 64;
+  }, []);
+
+  useEffect(() => {
+    if (!isGenerating) {
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      const sourceElement = sourceElementRef.current;
+      if (sourceElement && sourcePinnedToBottomRef.current) {
+        sourceElement.scrollTop = sourceElement.scrollHeight;
+      }
+      const previewElement = previewElementRef.current;
+      if (previewElement && previewPinnedToBottomRef.current) {
+        previewElement.scrollTop = previewElement.scrollHeight;
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [isGenerating, source]);
 
   return (
-    <div className="shenbi-markdown-editor">
+    <div
+      className={`shenbi-markdown-editor ${isGenerating ? 'is-generating' : ''}`}
+      data-generating={isGenerating ? 'true' : 'false'}
+    >
       <div className="shenbi-markdown-editor__bar">
         <div className="shenbi-markdown-editor__title">{fileName ?? 'Markdown'}</div>
+        {statusText ? (
+          <div className="shenbi-markdown-editor__status" aria-live="polite">
+            <span className="shenbi-markdown-editor__status-dot" />
+            <span>{statusText}</span>
+          </div>
+        ) : null}
         <div className="shenbi-markdown-editor__mode" role="group" aria-label="Markdown view">
           <TooltipButton
             label="Source"
@@ -380,14 +444,22 @@ export function MarkdownDocumentEditor({
       <div className={`shenbi-markdown-editor__body is-${viewMode}`}>
         {showSource ? (
           <textarea
+            ref={sourceElementRef}
             className="shenbi-markdown-editor__source"
             spellCheck={false}
+            readOnly={isGenerating}
             value={source}
+            onScroll={updateSourceScrollPin}
             onChange={(event) => applySource(event.currentTarget.value)}
           />
         ) : null}
         {showPreview ? (
-          <div className="shenbi-markdown-editor__preview" data-testid="markdown-preview">
+          <div
+            ref={previewElementRef}
+            className="shenbi-markdown-editor__preview"
+            data-testid="markdown-preview"
+            onScroll={updatePreviewScrollPin}
+          >
             {preview}
           </div>
         ) : null}

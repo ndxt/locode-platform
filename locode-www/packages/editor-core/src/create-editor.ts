@@ -212,6 +212,80 @@ function extractTabOpenArgs(args: unknown): {
   };
 }
 
+function extractStreamingDocumentOpenArgs(args: unknown): {
+  fileId: string;
+  filePath: string;
+  fileName: string;
+  fileType: FileType;
+  content: FileContent;
+  activate: boolean;
+  preview: boolean;
+  isGenerating: boolean;
+  readOnlyReason?: string | undefined;
+  generationUpdatedAt?: number;
+} {
+  if (
+    !isRecord(args) ||
+    typeof args.fileId !== 'string' ||
+    args.fileId.trim().length === 0 ||
+    typeof args.filePath !== 'string' ||
+    args.filePath.trim().length === 0 ||
+    typeof args.fileName !== 'string' ||
+    args.fileName.trim().length === 0 ||
+    typeof args.fileType !== 'string' ||
+    !('content' in args)
+  ) {
+    throw new Error(
+      'tab.openStreamingDocument expects args: { fileId, filePath, fileName, fileType, content }',
+    );
+  }
+  const fileType = args.fileType as FileType;
+  validateFileContent(fileType, args.content);
+  if (
+    Object.prototype.hasOwnProperty.call(args, 'activate') &&
+    typeof args.activate !== 'boolean'
+  ) {
+    throw new Error('tab.openStreamingDocument expects activate to be a boolean');
+  }
+  if (Object.prototype.hasOwnProperty.call(args, 'preview') && typeof args.preview !== 'boolean') {
+    throw new Error('tab.openStreamingDocument expects preview to be a boolean');
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(args, 'isGenerating') &&
+    typeof args.isGenerating !== 'boolean'
+  ) {
+    throw new Error('tab.openStreamingDocument expects isGenerating to be a boolean');
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(args, 'readOnlyReason') &&
+    args.readOnlyReason !== undefined &&
+    args.readOnlyReason !== null &&
+    typeof args.readOnlyReason !== 'string'
+  ) {
+    throw new Error('tab.openStreamingDocument expects readOnlyReason to be a string');
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(args, 'generationUpdatedAt') &&
+    !Number.isFinite(args.generationUpdatedAt)
+  ) {
+    throw new Error('tab.openStreamingDocument expects generationUpdatedAt to be a finite number');
+  }
+  return {
+    fileId: args.fileId.trim(),
+    filePath: args.filePath.trim(),
+    fileName: args.fileName.trim(),
+    fileType,
+    content: normalizePageFileContent(fileType, args.content),
+    activate: typeof args.activate === 'boolean' ? args.activate : true,
+    preview: typeof args.preview === 'boolean' ? args.preview : true,
+    isGenerating: typeof args.isGenerating === 'boolean' ? args.isGenerating : true,
+    ...(typeof args.readOnlyReason === 'string' ? { readOnlyReason: args.readOnlyReason } : {}),
+    ...(Number.isFinite(args.generationUpdatedAt)
+      ? { generationUpdatedAt: Number(args.generationUpdatedAt) }
+      : {}),
+  };
+}
+
 function extractOptionalTabFileIdFromArgs(
   args: unknown,
   fallbackFileId: string | undefined,
@@ -1488,6 +1562,101 @@ function registerTabCommands(
         await restoreEditorForTab(tabManager.getTab(fileId)!);
         eventBus.emit('tab:activated', { fileId });
       }
+    },
+  });
+
+  commands.register({
+    id: 'tab.openStreamingDocument',
+    label: 'Open Streaming Document',
+    recordHistory: false,
+    async execute(currentState, args) {
+      const {
+        fileId,
+        filePath,
+        fileName,
+        fileType,
+        content,
+        activate,
+        preview,
+        isGenerating,
+        readOnlyReason,
+        generationUpdatedAt,
+      } = extractStreamingDocumentOpenArgs(args);
+      const existingTab = tabManager.getTab(fileId);
+      const existingSession = sessions.getSession(fileId);
+
+      if (existingSession) {
+        sessions.updateWorkingContent(fileId, content, false);
+      } else {
+        sessions.ensureSession({
+          fileId,
+          fileType,
+          content,
+          dirty: false,
+        });
+      }
+
+      if (activate) {
+        const currentTab = tabManager.getActiveTab();
+        if (currentTab && currentTab.fileId !== fileId) {
+          syncEditorStateToTab(currentTab, currentState);
+        }
+      }
+
+      if (existingTab) {
+        tabManager.updateTab(fileId, {
+          filePath,
+          fileName,
+          fileType,
+          isDirty: false,
+          isGenerating,
+          readOnlyReason,
+          generationUpdatedAt,
+        });
+        if (activate) {
+          await restoreEditorForTab(tabManager.getTab(fileId)!);
+          tabManager.activateTab(fileId);
+          eventBus.emit('tab:activated', { fileId });
+        }
+      } else {
+        const openResult = tabManager.openTab(
+          fileId,
+          {
+            filePath,
+            fileType,
+            fileName,
+            isDirty: false,
+            isGenerating,
+            readOnlyReason,
+            generationUpdatedAt,
+          },
+          { activate, preview },
+        );
+        if (openResult.replacedFileId) {
+          sessions.removeSession(openResult.replacedFileId);
+          eventBus.emit('tab:closed', { fileId: openResult.replacedFileId });
+        }
+        eventBus.emit('tab:opened', { fileId });
+        if (activate) {
+          await restoreEditorForTab(tabManager.getTab(fileId)!);
+          eventBus.emit('tab:activated', { fileId });
+        }
+      }
+
+      const syncedTab = tabManager.getTab(fileId);
+      eventBus.emit('tab:stateChanged', {
+        fileId,
+        isDirty: syncedTab?.isDirty ?? false,
+        ...(syncedTab && isFileTabState(syncedTab) && syncedTab.isPreview !== undefined
+          ? { isPreview: syncedTab.isPreview }
+          : {}),
+        ...(syncedTab?.isGenerating !== undefined ? { isGenerating: syncedTab.isGenerating } : {}),
+        ...(syncedTab?.readOnlyReason ? { readOnlyReason: syncedTab.readOnlyReason } : {}),
+        ...(syncedTab?.generationUpdatedAt !== undefined
+          ? { generationUpdatedAt: syncedTab.generationUpdatedAt }
+          : {}),
+      });
+      return { opened: true };
     },
   });
 

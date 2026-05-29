@@ -499,7 +499,7 @@ body {
   min-height: 38px;
   flex: 0 0 auto;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 12px;
   border-bottom: 1px solid var(--color-border-ide);
   background: var(--color-bg-sidebar);
@@ -508,6 +508,7 @@ body {
 
 .shenbi-markdown-editor__title {
   min-width: 0;
+  flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -516,11 +517,40 @@ body {
   color: var(--color-text-secondary);
 }
 
+.shenbi-markdown-editor__status {
+  display: inline-flex;
+  min-width: 0;
+  max-width: min(320px, 42vw);
+  align-items: center;
+  gap: 6px;
+  color: var(--color-primary);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.shenbi-markdown-editor__status span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shenbi-markdown-editor__status-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: var(--color-primary);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-primary) 34%, transparent 66%);
+  animation: shenbi-markdown-stream-pulse 1.2s ease-out infinite;
+}
+
 .shenbi-markdown-editor__mode {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
   gap: 2px;
+  margin-left: auto;
   border: 1px solid var(--color-border-ide);
   border-radius: 6px;
   background: var(--color-bg-panel);
@@ -582,6 +612,14 @@ body {
   tab-size: 2;
 }
 
+.shenbi-markdown-editor__source[readonly] {
+  cursor: default;
+}
+
+.shenbi-markdown-editor.is-generating .shenbi-markdown-editor__source {
+  caret-color: transparent;
+}
+
 .shenbi-markdown-editor__body.is-source .shenbi-markdown-editor__source {
   border-right: 0;
 }
@@ -632,8 +670,14 @@ body {
 .shenbi-markdown-editor__preview ol,
 .shenbi-markdown-editor__preview blockquote,
 .shenbi-markdown-editor__preview pre,
-.shenbi-markdown-editor__preview table {
+.shenbi-markdown-editor__preview table,
+.shenbi-markdown-editor__preview hr {
   margin: 0 0 14px;
+}
+
+.shenbi-markdown-editor__preview hr {
+  border: 0;
+  border-top: 1px solid var(--color-border-ide);
 }
 
 .shenbi-markdown-editor__preview ul,
@@ -703,6 +747,21 @@ body {
 .shenbi-markdown-editor__preview th {
   background: var(--color-bg-panel);
   font-weight: 700;
+}
+
+@keyframes shenbi-markdown-stream-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-primary) 34%, transparent 66%);
+    opacity: 1;
+  }
+  70% {
+    box-shadow: 0 0 0 7px color-mix(in srgb, var(--color-primary) 0%, transparent 100%);
+    opacity: 0.7;
+  }
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-primary) 0%, transparent 100%);
+    opacity: 1;
+  }
 }
 
 @media (max-width: 900px) {

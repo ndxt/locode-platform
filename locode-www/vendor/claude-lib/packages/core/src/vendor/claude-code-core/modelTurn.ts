@@ -21,6 +21,7 @@ type ToolAccumulator = {
   id?: string
   name?: string
   inputText: string
+  lastStreamedWriteContent?: string
 }
 
 type WebSearchAccumulator = {
@@ -143,7 +144,6 @@ export async function* runModelTurn(input: {
   let promptTooLongRetried = false
   while (true) {
     try {
-      messageId = createMessageId('assistant')
       for await (const event of container.adapters.model.stream({
         model: container.model,
         system,
@@ -195,6 +195,13 @@ export async function* runModelTurn(input: {
           if (event.name) accumulator.name = event.name
           if (event.inputDelta) accumulator.inputText += event.inputDelta
           toolAccumulators.set(key, accumulator)
+          const streamEvent = await maybeCreateFileWriteStreamEvent({
+            accumulator,
+            container,
+            agentId,
+            complete: false,
+          })
+          if (streamEvent) yield streamEvent
           continue
         }
         if (event.type === 'web_search_start') {
@@ -287,6 +294,15 @@ export async function* runModelTurn(input: {
         }
         assertNeverModelEvent(event)
       }
+      for (const accumulator of toolAccumulators.values()) {
+        const streamEvent = await maybeCreateFileWriteStreamEvent({
+          accumulator,
+          container,
+          agentId,
+          complete: true,
+        })
+        if (streamEvent) yield streamEvent
+      }
       break
     } catch (error) {
       const canRetry = !promptTooLongRetried &&
@@ -321,6 +337,7 @@ export async function* runModelTurn(input: {
       if (shouldBlockContext(contextUsage)) {
         throw new Error(
           `Context budget exceeded: estimated ${contextUsage.inputTokensEstimate} input tokens, blockAt=${contextUsage.blockAt}.`,
+          { cause: error },
         )
       }
     }
@@ -371,6 +388,86 @@ function parseToolCalls(accumulators: Map<string, ToolAccumulator>): RuntimeTool
         input,
       }
     })
+}
+
+async function maybeCreateFileWriteStreamEvent(input: {
+  accumulator: ToolAccumulator
+  container: RuntimeContainer
+  agentId?: string
+  complete: boolean
+}): Promise<AgentStreamEvent | undefined> {
+  const { accumulator, container, agentId, complete } = input
+  if (accumulator.name !== 'Write') return undefined
+  const filePath = readJsonStringField(accumulator.inputText, 'file_path')
+  if (!filePath) return undefined
+  const content = readJsonStringField(accumulator.inputText, 'content', true)
+  if (content === undefined) return undefined
+  const resolvedPath = await container.adapters.workspace.resolvePath(filePath, container.currentDirectory)
+  if (!isStreamableDocumentPath(resolvedPath)) return undefined
+  if (!complete && accumulator.lastStreamedWriteContent === content) return undefined
+  accumulator.lastStreamedWriteContent = content
+  const toolUseId = accumulator.id ?? `toolu_${randomUUID()}`
+  accumulator.id = toolUseId
+  return {
+    type: 'file_write_stream',
+    toolUseId,
+    filePath: resolvedPath,
+    content,
+    complete,
+    agentId,
+  }
+}
+
+function isStreamableDocumentPath(filePath: string): boolean {
+  const normalized = filePath.toLowerCase()
+  return normalized.endsWith('.md') || normalized.endsWith('.markdown')
+}
+
+function readJsonStringField(source: string, field: string, allowPartial = false): string | undefined {
+  const key = `"${field}"`
+  const keyIndex = source.indexOf(key)
+  if (keyIndex < 0) return undefined
+  const colonIndex = source.indexOf(':', keyIndex + key.length)
+  if (colonIndex < 0) return undefined
+  let cursor = colonIndex + 1
+  while (cursor < source.length && /\s/.test(source[cursor] ?? '')) cursor += 1
+  if (source[cursor] !== '"') return undefined
+  cursor += 1
+
+  let value = ''
+  while (cursor < source.length) {
+    const char = source[cursor]
+    if (char === '"') return value
+    if (char === '\\') {
+      const next = source[cursor + 1]
+      if (next === undefined) return allowPartial ? value : undefined
+      if (next === 'u') {
+        const hex = source.slice(cursor + 2, cursor + 6)
+        if (/^[0-9a-fA-F]{4}$/.test(hex)) {
+          value += String.fromCharCode(Number.parseInt(hex, 16))
+          cursor += 6
+          continue
+        }
+        return allowPartial ? value : undefined
+      }
+      const escapes: Record<string, string> = {
+        '"': '"',
+        '\\': '\\',
+        '/': '/',
+        b: '\b',
+        f: '\f',
+        n: '\n',
+        r: '\r',
+        t: '\t',
+      }
+      value += escapes[next] ?? next
+      cursor += 2
+      continue
+    }
+    value += char
+    cursor += 1
+  }
+  return allowPartial ? value : undefined
 }
 
 function toolKey(event: Extract<ModelStreamEvent, { type: 'tool_use_delta' }>): string {

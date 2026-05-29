@@ -1097,6 +1097,66 @@ describe('ClaudeCodeAgentRuntime', () => {
     }
   })
 
+  it('streams markdown Write content before applying the file write', async () => {
+    const workspace = await createTempWorkspace()
+    const content = '# PLAN\n\n- alpha\n- beta\n'
+    const writeInput = JSON.stringify({ file_path: 'PLAN.md', content })
+    const splitAt = writeInput.indexOf('alpha') + 3
+    try {
+      const model = new ScriptedModel(async request => {
+        if (request.messages.some(message => message.role === 'tool')) {
+          return streamEvents([
+            { type: 'message_start', messageId: 'done' },
+            { type: 'text_delta', text: 'created' },
+            { type: 'message_stop', stopReason: 'stop' },
+          ])
+        }
+        return streamEvents([
+          { type: 'message_start', messageId: 'write_md' },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: 'tool_write_md',
+            name: 'Write',
+            inputDelta: writeInput.slice(0, splitAt),
+          },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            inputDelta: writeInput.slice(splitAt),
+          },
+          { type: 'message_stop', stopReason: 'tool_calls' },
+        ])
+      })
+      const runtime = await createClaudeCodeAgentRuntime({
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+        },
+      })
+      const session = await runtime.createSession({ cwd: workspace.cwd })
+      const events = await collect(session.send('create markdown plan'))
+      const streamWrites = events.filter(event => event.type === 'file_write_stream')
+      const finalStreamIndex = events.findIndex(event => event.type === 'file_write_stream' && event.complete)
+      const appliedIndex = events.findIndex(event => event.type === 'file_write_applied')
+
+      expect(streamWrites.length).toBeGreaterThan(0)
+      expect(streamWrites.at(-1)).toMatchObject({
+        type: 'file_write_stream',
+        toolUseId: 'tool_write_md',
+        filePath: path.join(workspace.cwd, 'PLAN.md'),
+        content,
+        complete: true,
+      })
+      expect(finalStreamIndex).toBeGreaterThan(-1)
+      expect(appliedIndex).toBeGreaterThan(finalStreamIndex)
+      await expect(readFile(path.join(workspace.cwd, 'PLAN.md'), 'utf8')).resolves.toBe(content)
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
   it('creates directories through model tool calls after permission approval', async () => {
     const workspace = await createTempWorkspace()
     try {

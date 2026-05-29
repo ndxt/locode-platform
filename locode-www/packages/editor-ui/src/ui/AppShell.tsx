@@ -3429,6 +3429,8 @@ export function AppShell({
                   content={canvasRendererContent}
                   document={canvasDocContext.context}
                   isDirty={activeFileTab.isDirty}
+                  isGenerating={activeFileTab.isGenerating}
+                  readOnlyReason={activeFileTab.readOnlyReason}
                 />
               ) : activeCanvasRenderer ? (
                 <div className="flex-1 flex flex-col overflow-hidden">

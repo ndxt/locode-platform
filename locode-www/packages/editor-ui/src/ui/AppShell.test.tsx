@@ -1422,7 +1422,7 @@ describe('AppShell', () => {
       <AppShell
         tabs={[createMarkdownTab()]}
         activeTabId="readme-1"
-        getRendererContent={() => '# README\n\nBody'}
+        getRendererContent={() => '# README\n\n---\n\nBody'}
         onCanvasDocumentSchemaChange={onSchemaChange}
       >
         <div>Content</div>
@@ -1435,7 +1435,10 @@ describe('AppShell', () => {
     const textarea = document.querySelector(
       '.shenbi-markdown-editor__source',
     ) as HTMLTextAreaElement;
-    expect(textarea.value).toBe('# README\n\nBody');
+    expect(textarea.value).toBe('# README\n\n---\n\nBody');
+    const preview = screen.getByTestId('markdown-preview');
+    expect(within(preview).getByRole('separator')).toBeInTheDocument();
+    expect(within(preview).queryByText('---')).not.toBeInTheDocument();
 
     fireEvent.change(textarea, {
       target: { value: '# README\n\nUpdated' },
@@ -1444,6 +1447,30 @@ describe('AppShell', () => {
     await waitFor(() => {
       expect(onSchemaChange).toHaveBeenCalledWith('readme-1', '# README\n\nUpdated');
     });
+  });
+
+  it('renders streaming markdown tabs as read-only live output', async () => {
+    render(
+      <AppShell
+        tabs={[
+          {
+            ...createMarkdownTab(),
+            isGenerating: true,
+            readOnlyReason: 'AI 正在写入文档',
+          },
+        ]}
+        activeTabId="readme-1"
+        getRendererContent={() => '# README\n\nStreaming'}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(screen.getByText('AI 正在写入文档')).toBeInTheDocument();
+    const textarea = document.querySelector(
+      '.shenbi-markdown-editor__source',
+    ) as HTMLTextAreaElement;
+    expect(textarea.readOnly).toBe(true);
   });
 
   it('点击画布节点会触发 onCanvasSelectNode', () => {

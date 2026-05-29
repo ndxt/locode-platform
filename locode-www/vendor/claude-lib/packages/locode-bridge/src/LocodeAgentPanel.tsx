@@ -78,6 +78,7 @@ const AGENT_PREFERENCES_NAMESPACE = 'ai-agents';
 const AGENT_RUNTIME_PREFERENCES_KEY = 'runtime-preferences';
 const LOCODE_AGENT_MAX_INPUT_TOKENS = 200_000;
 const DEFAULT_AUTO_COMPACT_BUFFER_TOKENS = 13_000;
+const DOCUMENT_STREAM_FLUSH_INTERVAL_MS = 160;
 
 type ThinkingEffort = 'low' | 'medium' | 'high';
 
@@ -124,6 +125,22 @@ interface AppliedRuntimeConfig {
   thinkingEffort: ThinkingEffort;
 }
 
+interface StreamingDocumentState {
+  toolUseId: string;
+  filePath: string;
+  fileId: string;
+  fileName: string;
+  fileType: 'md';
+  transient: boolean;
+  content: string;
+  complete: boolean;
+  opened: boolean;
+  flushing: boolean;
+  needsFlush: boolean;
+  lastFlushAt: number;
+  timer?: ReturnType<typeof setTimeout> | undefined;
+}
+
 export interface LocodeAgentPanelProps {
   options: CreateLocodeAgentPluginOptions;
   pluginContext: PluginContext;
@@ -145,6 +162,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     { kind: 'file'; path: string } | { kind: 'directory'; path: string } | undefined
   >(undefined);
   const pendingResourceOpenTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const streamingDocumentsRef = useRef<Map<string, StreamingDocumentState>>(new Map());
   const [host, setHost] = useState<LocodeRuntimeHost>();
   const [hostStatus, setHostStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [modelOptions, setModelOptions] = useState<ModelOptions>(DEFAULT_MODEL_OPTIONS);
@@ -483,6 +501,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       if (pendingResourceOpenTimerRef.current !== undefined) {
         clearTimeout(pendingResourceOpenTimerRef.current);
       }
+      clearStreamingDocumentTimers();
     };
   }, []);
 
@@ -516,6 +535,154 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       source: 'agent',
       force: true,
     });
+  }
+
+  async function handleFileWriteStream(nextHost: LocodeRuntimeHost, event: AgentStreamEvent) {
+    if (event.type !== 'file_write_stream' || !isMarkdownDocumentPath(event.filePath)) {
+      return;
+    }
+    let state = streamingDocumentsRef.current.get(event.toolUseId);
+    if (!state) {
+      const actualFileId = await nextHost.workspace
+        .fileIdForPath(event.filePath)
+        .catch(() => undefined);
+      state = {
+        toolUseId: event.toolUseId,
+        filePath: event.filePath,
+        fileId: actualFileId ?? streamingDocumentFileId(event.filePath),
+        fileName: streamingDocumentFileName(event.filePath),
+        fileType: 'md',
+        transient: !actualFileId,
+        content: event.content,
+        complete: event.complete,
+        opened: false,
+        flushing: false,
+        needsFlush: false,
+        lastFlushAt: 0,
+      };
+      streamingDocumentsRef.current.set(event.toolUseId, state);
+    } else {
+      state.content = event.content;
+      state.complete = event.complete;
+    }
+    scheduleStreamingDocumentFlush(state, !state.opened || event.complete);
+  }
+
+  function scheduleStreamingDocumentFlush(state: StreamingDocumentState, immediate = false) {
+    if (state.timer !== undefined) {
+      clearTimeout(state.timer);
+      state.timer = undefined;
+    }
+    const elapsed = Date.now() - state.lastFlushAt;
+    if (immediate || elapsed >= DOCUMENT_STREAM_FLUSH_INTERVAL_MS) {
+      void flushStreamingDocument(state);
+      return;
+    }
+    state.timer = setTimeout(() => {
+      state.timer = undefined;
+      void flushStreamingDocument(state);
+    }, DOCUMENT_STREAM_FLUSH_INTERVAL_MS - elapsed);
+  }
+
+  async function flushStreamingDocument(state: StreamingDocumentState) {
+    if (state.flushing) {
+      state.needsFlush = true;
+      return;
+    }
+    state.flushing = true;
+    state.needsFlush = false;
+    const generationUpdatedAt = Date.now();
+    try {
+      const readOnlyReason = state.complete ? 'AI 正在保存文档' : 'AI 正在写入文档';
+      if (!state.opened) {
+        if (state.transient) {
+          await pluginContextRef.current.commands?.execute?.('tab.openStreamingDocument', {
+            fileId: state.fileId,
+            filePath: state.filePath,
+            fileName: state.fileName,
+            fileType: state.fileType,
+            content: state.content,
+            activate: true,
+            preview: true,
+            isGenerating: true,
+            readOnlyReason,
+            generationUpdatedAt,
+          });
+        } else {
+          await pluginContextRef.current.commands?.execute?.('tab.open', {
+            fileId: state.fileId,
+            preview: true,
+          });
+          await pluginContextRef.current.commands?.execute?.('tab.syncState', {
+            fileId: state.fileId,
+            schema: state.content,
+            isDirty: false,
+            isGenerating: true,
+            readOnlyReason,
+            generationUpdatedAt,
+          });
+        }
+        state.opened = true;
+      } else {
+        await pluginContextRef.current.commands?.execute?.('tab.syncState', {
+          fileId: state.fileId,
+          schema: state.content,
+          isDirty: false,
+          isGenerating: true,
+          readOnlyReason,
+          generationUpdatedAt,
+        });
+      }
+      state.lastFlushAt = Date.now();
+    } finally {
+      state.flushing = false;
+      if (state.needsFlush) {
+        scheduleStreamingDocumentFlush(state, false);
+      }
+    }
+  }
+
+  async function completeStreamingDocument(event: AgentStreamEvent) {
+    if (event.type !== 'file_write_applied') {
+      return;
+    }
+    const state = streamingDocumentsRef.current.get(event.toolUseId);
+    if (!state) {
+      return;
+    }
+    if (state.timer !== undefined) {
+      clearTimeout(state.timer);
+      state.timer = undefined;
+    }
+    await pluginContextRef.current.commands?.execute?.('tab.syncState', {
+      fileId: state.fileId,
+      isGenerating: false,
+      readOnlyReason: null,
+      generationUpdatedAt: Date.now(),
+    });
+    streamingDocumentsRef.current.delete(event.toolUseId);
+  }
+
+  async function resetStreamingDocuments() {
+    const states = [...streamingDocumentsRef.current.values()];
+    clearStreamingDocumentTimers();
+    for (const state of states) {
+      await pluginContextRef.current.commands?.execute?.('tab.syncState', {
+        fileId: state.fileId,
+        isGenerating: false,
+        readOnlyReason: null,
+        generationUpdatedAt: Date.now(),
+      });
+    }
+  }
+
+  function clearStreamingDocumentTimers() {
+    for (const state of streamingDocumentsRef.current.values()) {
+      if (state.timer !== undefined) {
+        clearTimeout(state.timer);
+      }
+    }
+    streamingDocumentsRef.current.clear();
   }
 
   async function refreshAttachmentHistory(nextHost = hostRef.current) {
@@ -856,8 +1023,12 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         addRuntimeEvent(event);
         if (event.type === 'permission_request') pauseRunTimer();
         if (event.type === 'permission_resolved') resumeRunTimer();
+        if (event.type === 'file_write_stream') {
+          await handleFileWriteStream(nextHost, event);
+        }
         if (isWorkspaceChangeEvent(event)) {
           await syncWorkspaceEventToEditor(nextHost, event);
+          await completeStreamingDocument(event);
           await refreshWorkspaceFiles(nextHost);
           optionsRef.current.refreshWorkspace?.();
           scheduleResourceOpen(event);
@@ -873,6 +1044,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       setRunning(false);
       clearRunTimer();
       stopRequestedRef.current = false;
+      await resetStreamingDocuments();
       await refreshAttachmentHistory(nextHost);
       await refreshSessions(nextHost);
     }
@@ -1363,6 +1535,28 @@ function isWorkspaceChangeEvent(event: AgentStreamEvent): boolean {
     event.type === 'file_delete_applied' ||
     event.type === 'directory_create_applied'
   );
+}
+
+function isMarkdownDocumentPath(path: string): boolean {
+  return /\.(?:md|markdown)$/i.test(path.trim());
+}
+
+function streamingDocumentFileName(path: string): string {
+  const fileName = path.replace(/\\/g, '/').split('/').filter(Boolean).at(-1) ?? 'Markdown';
+  return fileName.replace(/\.(?:md|markdown)$/i, '') || fileName;
+}
+
+function streamingDocumentFileId(path: string): string {
+  return `stream:${hashPath(path)}`;
+}
+
+function hashPath(value: string): string {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(36);
 }
 
 function isDatabaseResourceDraftOpenResult(
