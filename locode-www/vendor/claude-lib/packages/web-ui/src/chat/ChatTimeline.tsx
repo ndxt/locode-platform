@@ -23,7 +23,9 @@ export function ChatTimeline({
   runStartedAt,
   runElapsedOffsetMs = 0,
   pendingPermission,
+  canRetryLastError,
   onResolvePermission,
+  onRetryLastError,
   onOpenFile,
 }: {
   items: TimelineItem[];
@@ -31,12 +33,21 @@ export function ChatTimeline({
   runStartedAt?: number;
   runElapsedOffsetMs?: number;
   pendingPermission?: PermissionRequestEvent;
+  canRetryLastError?: boolean;
   onResolvePermission(decision: PermissionDecision, options?: { allowAll?: boolean }): void;
+  onRetryLastError(): void;
   onOpenFile(path: string): void;
 }) {
   const { t } = useTranslation('agentChat');
   const renderItems = useMemo(() => items.filter((item) => !isEmptyTimelineItem(item)), [items]);
   const blocks = useMemo(() => buildTimelineBlocks(renderItems), [renderItems]);
+  const retryableErrorItemId = useMemo(() => {
+    if (!canRetryLastError) return undefined;
+    return [...renderItems]
+      .reverse()
+      .find((item) => item.type === 'runtime_error' || (item.type === 'result' && item.isError))
+      ?.id;
+  }, [canRetryLastError, renderItems]);
   const working = running && !pendingPermission;
   const autoFollowSignature = useMemo(
     () => buildTimelineAutoFollowSignature(renderItems, working),
@@ -70,6 +81,8 @@ export function ChatTimeline({
                     activePermissionRequestId === block.item.requestId
                   }
                   onResolvePermission={onResolvePermission}
+                  retryableErrorItemId={retryableErrorItemId}
+                  onRetryLastError={onRetryLastError}
                   onOpenFile={onOpenFile}
                 />
               ),

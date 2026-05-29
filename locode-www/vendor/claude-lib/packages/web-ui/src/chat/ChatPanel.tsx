@@ -34,6 +34,7 @@ export function ChatPanel({ snapshot, bus }: { snapshot: ChatSnapshot; bus: WebU
       onAttachFiles={(files, source) => bus.publish({ type: 'chat.attachFiles', files, source })}
       onClearAttachment={index => bus.publish({ type: 'chat.attachment.clear', index })}
       onSend={() => bus.publish({ type: 'chat.send' })}
+      onRetryLastError={() => bus.publish({ type: 'chat.retryLastError' })}
       onStop={() => bus.publish({ type: 'chat.stop' })}
       onResolvePermission={(decision, options) => bus.publish({ type: 'permission.resolve', decision, options })}
       onOpenFile={path => bus.publish({ type: 'file.open', path, options: { revealInFileTree: true } })}
@@ -67,6 +68,7 @@ export function ChatPanelView({
   statusItems,
   contextUsage,
   canSend,
+  canRetryLastError,
   canClearSessionHistory,
   currentSessionId,
   currentSessionTitle,
@@ -90,6 +92,7 @@ export function ChatPanelView({
   onAttachFiles,
   onClearAttachment,
   onSend,
+  onRetryLastError,
   onStop,
   onResolvePermission,
   onOpenFile,
@@ -112,6 +115,7 @@ export function ChatPanelView({
   onAttachFiles(files: FileList | File[] | null, source?: 'uploaded' | 'pasted'): void
   onClearAttachment(index: number): void
   onSend(): void
+  onRetryLastError(): void
   onStop(): void
   onResolvePermission(decision: PermissionDecision, options?: { allowAll?: boolean }): void
   onOpenFile(path: string): void
@@ -153,7 +157,9 @@ export function ChatPanelView({
         runStartedAt={runStartedAt}
         runElapsedOffsetMs={runElapsedOffsetMs}
         pendingPermission={pendingPermission}
+        canRetryLastError={canRetryLastError === true}
         onResolvePermission={onResolvePermission}
+        onRetryLastError={onRetryLastError}
         onOpenFile={onOpenFile}
       />
       <Composer

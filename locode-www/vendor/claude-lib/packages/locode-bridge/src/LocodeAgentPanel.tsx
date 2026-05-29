@@ -929,6 +929,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       case 'chat.send':
         await sendPrompt();
         return;
+      case 'chat.retryLastError':
+        await retryLastError();
+        return;
       case 'chat.stop':
         stopCurrentRun();
         return;
@@ -1003,11 +1006,21 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     }
   }
 
-  async function submitToRuntime(text: string, options: { autoTitle: boolean }) {
+  async function retryLastError() {
+    if (running || !hostRef.current) return;
+    await submitToRuntime('继续', { autoTitle: false, attachments: [] });
+  }
+
+  async function submitToRuntime(
+    text: string,
+    options: { autoTitle: boolean; attachments?: RuntimeAttachment[] },
+  ) {
     const nextHost = hostRef.current;
     if (!nextHost || running) return;
-    const inputAttachments = attachments;
-    setAttachments([]);
+    const inputAttachments = options.attachments ?? attachments;
+    if (options.attachments === undefined) {
+      setAttachments([]);
+    }
     setTimelineItems((current) => appendUserTimelineItem(current, text, inputAttachments));
     setRunning(true);
     startRunTimer();
@@ -1311,6 +1324,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           ].filter(Boolean),
           contextUsage,
           canSend,
+          canRetryLastError: Boolean(host && !running),
           canClearSessionHistory: timelineItems.length > 0,
           currentSessionId: host?.session.id,
           currentSessionTitle: host ? titleFromSessionId(host.session.id, sessions) : '',
