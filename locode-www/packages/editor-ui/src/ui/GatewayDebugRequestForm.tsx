@@ -467,6 +467,13 @@ export function GatewayDebugRequestToolbar({
 }) {
   const isHeader = variant === 'header';
   const canRun = !controller.runDisabledReason && !running;
+  const actionButtonClass = isHeader ? 'h-7 w-7' : 'h-8 w-8';
+  const runLabel = running
+    ? '执行中...'
+    : HTTP_TASK_TYPES.has(controller.taskType)
+      ? '开始运行'
+      : '暂不可运行';
+  const runTitle = controller.runDisabledReason || runLabel;
 
   return (
     <div
@@ -513,52 +520,39 @@ export function GatewayDebugRequestToolbar({
           aria-label="删除选中历史"
           onClick={controller.handleDeleteHistory}
           disabled={!controller.selectedHistoryId}
-          className={`shrink-0 rounded border border-border-ide text-text-secondary hover:bg-white/5 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-40 ${
-            isHeader ? 'h-7 w-7' : 'h-8 w-8'
-          }`}
+          className={`flex shrink-0 items-center justify-center rounded border border-border-ide text-text-secondary hover:bg-white/5 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-40 ${actionButtonClass}`}
           title="删除选中历史"
         >
-          <Trash2 size={14} className="mx-auto" />
+          <Trash2 size={14} />
         </button>
         <button
           type="button"
           aria-label="清空当前接口历史"
           onClick={controller.handleClearHistory}
           disabled={controller.historyEntries.length === 0}
-          className={`shrink-0 rounded border border-border-ide text-text-secondary hover:bg-white/5 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-40 ${
-            isHeader ? 'h-7 w-7' : 'h-8 w-8'
-          }`}
+          className={`flex shrink-0 items-center justify-center rounded border border-border-ide text-text-secondary hover:bg-white/5 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-40 ${actionButtonClass}`}
           title="清空当前接口历史"
         >
-          <XCircle size={14} className="mx-auto" />
+          <XCircle size={14} />
         </button>
         <button
           type="button"
           aria-label="保存历史"
           onClick={controller.handleSaveHistory}
-          className={`flex shrink-0 items-center justify-center gap-1.5 rounded border border-border-ide font-medium text-text-secondary transition-colors hover:bg-white/5 hover:text-text-primary ${
-            isHeader ? 'h-7 px-2 text-[11px]' : 'h-8 px-2.5 text-[12px]'
-          }`}
+          className={`flex shrink-0 items-center justify-center rounded border border-border-ide text-text-secondary transition-colors hover:bg-white/5 hover:text-text-primary ${actionButtonClass}`}
           title="保存当前输入到历史"
         >
           <Save size={14} />
-          保存
         </button>
         <button
           type="button"
+          aria-label={runLabel}
           onClick={controller.handleRun}
           disabled={!canRun}
-          className={`flex shrink-0 items-center justify-center gap-1.5 rounded bg-primary font-medium text-white transition-colors hover:bg-primary-hover active:bg-primary-active disabled:cursor-not-allowed disabled:opacity-50 ${
-            isHeader ? 'h-7 min-w-[88px] px-2 text-[11px]' : 'h-8 min-w-[112px] px-3 text-[12px]'
-          }`}
-          title={controller.runDisabledReason}
+          className={`flex shrink-0 items-center justify-center rounded bg-primary text-white transition-colors hover:bg-primary-hover active:bg-primary-active disabled:cursor-not-allowed disabled:opacity-50 ${actionButtonClass}`}
+          title={runTitle}
         >
           {running ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
-          {running
-            ? '执行中...'
-            : HTTP_TASK_TYPES.has(controller.taskType)
-              ? '开始运行'
-              : '暂不可运行'}
         </button>
       </div>
       {showReason && controller.runDisabledReason && (

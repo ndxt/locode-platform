@@ -110,21 +110,21 @@ export function ExecutionOutput() {
         {responseSchema && (
           <button
             onClick={handleApplyResponseSchema}
-            className="flex shrink-0 items-center gap-1.5 px-3 py-1 text-[11px] font-medium rounded transition-colors border text-primary border-primary/40 hover:bg-primary/10 hover:border-primary/70"
+            aria-label="设为 Response 类型"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-primary/40 text-primary transition-colors hover:bg-primary/10 hover:border-primary/70"
             title="把本次返回数据结构写入当前接口 Response 类型"
           >
             <FileCode2 size={13} />
-            设为 Response 类型
           </button>
         )}
         {lastResult && (
           <button
             onClick={() => useExecutionStore.getState().clearResult()}
-            className="flex shrink-0 items-center gap-1.5 px-3 py-1 text-[11px] font-medium rounded transition-colors border text-red-500/90 border-red-900/40 hover:bg-red-500/10 hover:border-red-500/60"
+            aria-label="退出调试视角"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-red-900/40 text-red-500/90 transition-colors hover:bg-red-500/10 hover:border-red-500/60"
             title="清空执行数据，停止调试轨迹渲染"
           >
             <XCircle size={13} />
-            退出调试视角
           </button>
         )}
       </div>
