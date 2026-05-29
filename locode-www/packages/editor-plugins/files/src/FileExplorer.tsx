@@ -191,9 +191,6 @@ function filterHiddenExplorerNodes(nodes: FSTreeNode[]): FSTreeNode[] {
     if (node.type === 'directory') {
       const rawChildren = node.children ?? [];
       const visibleChildren = filterHiddenExplorerNodes(rawChildren);
-      if (rawChildren.length > 0 && visibleChildren.length === 0) {
-        return [];
-      }
       return [
         {
           ...node,
