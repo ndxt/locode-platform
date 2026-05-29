@@ -220,8 +220,6 @@ public class JsonResultUtils {
      */
     public static <T> void writeOriginalResponse(String contentType, T objValue,
             HttpServletResponse response) {
-        //response.setHeader("Cache-Control","no-store");
-        //response.setHeader("Pragma","no-cache");
         response.setCharacterEncoding(DEFAULT_RESPONSE_CHARACTER);
         response.setContentType(contentType);//"application/json; charset=utf-8");
         try {
@@ -231,7 +229,7 @@ public class JsonResultUtils {
                 response.getWriter().print(objValue);
             }
         } catch (IOException e) {
-            logger.error("输出："+ contentType + "时。 报错：\r\n" + e.getMessage() , e);
+            logger.error("输出：{}时。 报错：\r\n{}", contentType, e.getMessage(), e);
             //throw new ObjectException(objValue, e.getMessage());
         }
     }
