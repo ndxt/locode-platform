@@ -51,7 +51,10 @@ Use `database-er-ai-context` only to find the target table and its table context
 target `database-er-ai-table-context.metadataTableId` as the only valid Gateway metadata
 `query` / `update` `tableId`. A table with `classification: "metadata_backed"` is usable by
 metadata nodes. A table with `classification: "physical_only"` is a real physical table but has no
-usable metadata id; ask whether to sync metadata or use SQL.
+usable metadata id; ask whether to trigger the physical-table metadata sync operation or use SQL.
+When the sync path is chosen, use `mcp__locode_db__sync_metadata` if available, otherwise use the
+ER/host sync operation. Do not treat creating a local `.db.json` file as metadata sync for an
+existing physical table.
 
 Do not read every `database-er-ai-table-context` file by default. Read only the target table detail
 file unless the user explicitly asks for cross-table analysis.

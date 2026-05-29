@@ -99,7 +99,7 @@ Use the index plus target table context classification before creating Gateway n
 | ------------------------------------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | `classification: "metadata_backed"` plus `metadataTableId`    | Published metadata exists                          | Metadata `query` / `update` uses `metadataTableId`                                 |
 | `classification: "metadata_backed"` plus `hasPhysical: true`  | Metadata exists and a real table also exists       | Use metadata nodes; do not ask to sync metadata first                              |
-| `classification: "physical_only"`                             | Real database table only                           | Ask: sync metadata first, or use SQL query?                                        |
+| `classification: "physical_only"`                             | Real database table only                           | Ask: run physical-table metadata sync, or use SQL query?                           |
 | `classification: "metadata_backed"` plus `hasPhysical: false` | Published metadata without matching physical table | Metadata id exists, but warn that the real table may be missing before runtime use |
 | `metadataTableId` missing                                     | No usable metadata id in AI context                | Do not create metadata nodes until sync/regeneration provides one                  |
 | `physicalTableId`, `draftTableId`, ER node id, `table:<NAME>` | Physical, draft, or display identifier             | Never use as metadata `tableId`                                                    |
@@ -119,16 +119,23 @@ If the context is absent, incomplete, or says `metadata_backed`, stop here. Do n
 data to manufacture a physical-only decision.
 
 When this happens, do not automatically create a local `.db.json` metadata document and do not
-pretend the metadata `tableId` exists. Ask the user to choose one of these paths:
+pretend the metadata `tableId` exists. In this context, "同步元数据" means running the Locode
+physical-table metadata synchronization operation, not writing a new local DB metadata file. Ask the
+user to choose one of these paths:
 
-1. Sync metadata from the physical table, then use metadata `query` / `update` nodes.
+1. Trigger physical-table metadata sync, then use metadata `query` / `update` nodes.
 2. Skip metadata sync and use `locode-api` SQL nodes such as `sql-query` for read-only/custom SQL.
 
-If the user chooses metadata sync, call the existing synchronization command/API first, then refresh
-or re-read the derived AI context and use the updated `metadataTableId`.
+If the user chooses metadata sync, call `mcp__locode_db__sync_metadata` when that Agent tool is
+available. Pass the current DB resource/context `fileId` and `tableNames`. The tool delegates to the
+existing ER/host synchronization command, so it still uses the platform sync flow rather than
+creating or editing a local `.db.json` file. If the tool is unavailable, tell the user to click the
+ER canvas physical table's "同步" / "同步元数据" button, then refresh or re-read the derived AI
+context and use the updated `metadataTableId`.
 
 Relevant runtime commands and endpoints:
 
+- Agent tool: `mcp__locode_db__sync_metadata` with `{ "fileId": "...", "tableNames": ["USERS"] }`.
 - Single table sync from the ER canvas: `locode.database.syncSingleTableMetadata` with `fileId`,
   `tableName`, and optional `position`.
 - Batch sync: `locode.database.syncTables` with `fileId` or resource context plus `tableNames`.
@@ -136,6 +143,9 @@ Relevant runtime commands and endpoints:
   `{ "databaseId": "<resource.serviceId>", "tableNames": ["USERS"] }`.
 - The sync result can include `tables[].metadataTableId` and `tables[].metadata`; otherwise re-read
   `GET /res/meta/tables/{resourceId}` and match by `tableName`.
+- Runtime flow: `physical_only` table -> ER sync button or host command -> `POST /res/meta/syncTables`
+  -> host merges returned physical/metadata snapshots -> writes module `table-design` -> regenerates
+  hidden `database-er-ai-context` and target `database-er-ai-table-context` files.
 
 Only after synchronization succeeds should metadata-backed Gateway nodes use that table. If the user
 chooses SQL, use physical table and column names in SQL text, and do not use metadata `query` /
@@ -146,17 +156,20 @@ Follow this exact sequence:
 
 1. Tell the user the table is physical-only: it exists in the database and can be queried by SQL, but
    it has no published metadata id yet.
-2. Ask the user to choose: "同步元数据后使用元数据节点" or "直接使用 SQL 查询".
+2. Ask the user to choose: "点击/执行同步元数据后使用元数据节点" or "直接使用 SQL 查询".
 3. If the user chooses SQL, generate `sql-query` and keep table/column names physical.
-4. If the user chooses sync, call `locode.database.syncSingleTableMetadata` or
-   `locode.database.syncTables` / `POST /res/meta/syncTables`.
-5. Refresh the derived index and target table context, then use the returned `metadataTableId`.
+4. If the user chooses sync, call `mcp__locode_db__sync_metadata` when available. If the tool is not
+   available, use `locode.database.syncSingleTableMetadata` or `locode.database.syncTables` /
+   `POST /res/meta/syncTables`; if those commands are also unavailable, ask the user to use the ER
+   table drawer/node sync button.
+5. Refresh/re-read the derived index and target table context, then use the returned
+   `metadataTableId`.
 6. If sync fails or still returns no metadata id, do not fall back to `table:<NAME>`; ask for SQL or
    report the sync failure.
 
 ## Default Creation Rule
 
-When the user asks for a Locode business capability, create metadata by default unless the user explicitly says not to create metadata or DB files.
+When the user asks for a new Locode business capability, create metadata by default unless the user explicitly says not to create metadata or DB files. This default creation rule is for new business metadata definitions; it is not a substitute for syncing an existing `physical_only` table.
 
 Skip metadata for built-in capabilities:
 

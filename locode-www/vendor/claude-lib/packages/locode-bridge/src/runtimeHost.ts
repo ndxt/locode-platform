@@ -1,12 +1,14 @@
 import {
   ASK_USER_QUESTION_TOOL_NAME,
   createClaudeCodeAgentRuntime,
+  createToolPool,
   type ClaudeCodeAgentRuntime,
   type ClaudeCodeAgentSession,
   type ContextRuntimeOptions,
   type PermissionAdapter,
   type RuntimeAttachment,
   type ThinkingRuntimeOptions,
+  type ToolRegistry,
   type ToolPermissionRequest,
 } from '@local/claude-code-agent-runtime/browser';
 import {
@@ -26,6 +28,10 @@ import {
 import { resolveAgentApiPath } from './agentApi.js';
 import type { LocodeWorkspaceAdapter } from './locodeWorkspaceAdapter.js';
 import type { LocodeAgentContext } from './plugin.js';
+import {
+  createLocodeDatabaseMcpTools,
+  type LocodeDatabaseMcpToolBridge,
+} from './locodeDatabaseMcpTools.js';
 
 export interface LocodeRuntimeHost {
   runtime: ClaudeCodeAgentRuntime;
@@ -51,6 +57,7 @@ export interface LocodeRuntimeHostOptions {
   applicationName?: string | undefined;
   creditMultiplier?: number | undefined;
   metadata?: Record<string, unknown> | undefined;
+  locodeDatabaseMcpTools?: LocodeDatabaseMcpToolBridge | undefined;
   allowAllPermissions?: ((request: ToolPermissionRequest) => boolean) | undefined;
 }
 
@@ -93,6 +100,7 @@ export async function createLocodeRuntimeHost(
     },
     webFetch: { enabled: true },
     subagents: { enabled: options.subagentsEnabled === true },
+    toolRegistry: createLocodeRuntimeToolRegistry(options.locodeDatabaseMcpTools),
     adapters: {
       model: createProxyModelAdapter({
         endpoint: resolveAgentApiPath('/api/agent/model/stream'),
@@ -173,6 +181,16 @@ export async function createLocodeRuntimeHost(
     provider: options.provider,
     model: options.model,
     projectId: options.projectId,
+  };
+}
+
+export function createLocodeRuntimeToolRegistry(
+  locodeDatabaseMcpTools?: LocodeDatabaseMcpToolBridge | undefined,
+): ToolRegistry {
+  return {
+    createTools(context) {
+      return [...createToolPool(context), ...createLocodeDatabaseMcpTools(locodeDatabaseMcpTools)];
+    },
   };
 }
 

@@ -63,6 +63,7 @@ import {
 } from './permissions.js';
 import { resolveAgentApiPath } from './agentApi.js';
 import type { CreateLocodeAgentPluginOptions } from './plugin.js';
+import { LOCODE_DB_SYNC_METADATA_TOOL_NAME } from './locodeDatabaseMcpTools.js';
 
 const DEFAULT_MODEL_OPTIONS = normalizeModelOptions({});
 const TITLE_METADATA_KEY = 'locodeAgentTitle';
@@ -71,6 +72,7 @@ const TITLE_PROMPT_HASH_METADATA_KEY = 'locodeAgentTitlePromptHash';
 const SESSION_TITLE_ENDPOINT = resolveAgentApiPath('/api/agent/session/title');
 const HIDDEN_DATABASE_CONTEXT_PROMPT_HINT =
   'activeFileDbContext: hidden DB AI context; read by activeFilePath even if workspace listings omit it';
+const DATABASE_METADATA_SYNC_TOOL_PROMPT_HINT = `dbMetadataSyncTool: use ${LOCODE_DB_SYNC_METADATA_TOOL_NAME} to synchronize physical_only DB tables through the ER host command before CRUD metadata work`;
 const DEFAULT_THINKING_EFFORT = 'medium';
 const AGENT_PREFERENCES_NAMESPACE = 'ai-agents';
 const AGENT_RUNTIME_PREFERENCES_KEY = 'runtime-preferences';
@@ -394,6 +396,36 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       metadata: {
         ...locodeContext,
         projectName,
+      },
+      locodeDatabaseMcpTools: {
+        executeCommand: (commandId, payload) => {
+          const execute = pluginContextRef.current.commands?.execute;
+          if (!execute) {
+            throw new Error('Locode command service is unavailable.');
+          }
+          return execute(commandId, payload);
+        },
+        getActiveFile: () => optionsRef.current.getActiveFile?.(),
+        refreshWorkspace: async ({ fileId }) => {
+          const refreshedDraft = await pluginContextRef.current.commands?.execute?.(
+            'locode.database.openResourceDraft',
+            {
+              fileId,
+              openTab: false,
+            },
+          );
+          if (isDatabaseResourceDraftOpenResult(refreshedDraft)) {
+            await pluginContextRef.current.commands?.execute?.('tab.reloadFromVfs', {
+              fileId: refreshedDraft.fileId,
+              content: refreshedDraft.document,
+              source: 'agent',
+              force: true,
+            });
+          }
+          optionsRef.current.refreshWorkspace?.();
+          await refreshWorkspaceFiles();
+          return refreshedDraft;
+        },
       },
       allowAllPermissions: (request) =>
         shouldAutoAllowPermission(allowedPermissionScopesRef.current, request),
@@ -1218,6 +1250,9 @@ export function buildLocodePrompt(
     isLocodeDatabaseSnapshotActiveFile(activeFile)
       ? HIDDEN_DATABASE_CONTEXT_PROMPT_HINT
       : undefined,
+    isLocodeDatabaseSnapshotActiveFile(activeFile) && pluginContext.commands?.execute
+      ? DATABASE_METADATA_SYNC_TOOL_PROMPT_HINT
+      : undefined,
     selectedNodeId ? `selectedNodeId: ${selectedNodeId}` : undefined,
     selectedNode && typeof selectedNode === 'object' && 'type' in selectedNode
       ? `selectedNodeType: ${String((selectedNode as { type?: unknown }).type ?? '')}`
@@ -1328,6 +1363,20 @@ function isWorkspaceChangeEvent(event: AgentStreamEvent): boolean {
     event.type === 'file_delete_applied' ||
     event.type === 'directory_create_applied'
   );
+}
+
+function isDatabaseResourceDraftOpenResult(
+  value: unknown,
+): value is { fileId: string; document: Record<string, unknown> } {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return false;
+  }
+  const record = value as Record<string, unknown>;
+  return typeof record.fileId === 'string' && isPlainRecord(record.document);
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
 function serializeError(error: unknown): Record<string, unknown> {
