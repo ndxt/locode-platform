@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Console } from './Console';
-import { useExecutionStore } from '../store/executionStore';
+import { DEFAULT_GATEWAY_DEBUG_DRAFT, useExecutionStore } from '../store/executionStore';
 import { usePageDebugStore } from '../store/pageDebugStore';
 import { useDiagnosticStore } from '../store/diagnosticStore';
 
@@ -12,9 +12,12 @@ function resetStores() {
     showOutput: false,
     openTestPanelId: 0,
     directExecuteId: 0,
+    debugTarget: null,
+    debugDraft: DEFAULT_GATEWAY_DEBUG_DRAFT,
     lastRequestParams: { query: '{}', body: '{}' },
     focusedNodeId: null,
     runTargetNodeId: null,
+    responseSchemaApplyRequest: null,
   });
 
   usePageDebugStore.setState({

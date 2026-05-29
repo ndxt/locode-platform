@@ -10,6 +10,8 @@ export interface RuntimeDebugRequestInfo {
   path?: string;
   headers?: HeadersInit;
   query?: Record<string, unknown>;
+  params?: Record<string, unknown>;
+  cookies?: Record<string, unknown>;
   data?: unknown;
   gatewayFileId?: string;
   dataSource?: string;

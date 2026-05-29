@@ -265,6 +265,36 @@ describe('buildGatewayContextProjection', () => {
     expect(inferGatewayOutputSchema(document)?.properties?.id?.kind).toBe('number');
   });
 
+  it('prefers explicit response schema over inferred end node schema', () => {
+    const outputSchema = inferGatewayOutputSchema(
+      createDocument({
+        contextSchema: {
+          response: {
+            kind: 'object',
+            properties: {
+              code: { kind: 'number' },
+              message: { kind: 'string' },
+            },
+          },
+        },
+        nodes: [
+          {
+            id: 'end',
+            kind: 'end',
+            label: '返回结果',
+            position: { x: 0, y: 0 },
+            config: { returnData: 'missing' },
+          },
+        ],
+      }),
+    );
+
+    expect(outputSchema?.properties?.code?.kind).toBe('number');
+    expect(outputSchema?.properties?.message?.kind).toBe('string');
+    expect(outputSchema?.properties?.id).toBeUndefined();
+    expect(outputSchema?.source?.type).toBe('api-return');
+  });
+
   it('exposes only GET-compatible reserved gateway variable roots by default', () => {
     const projection = buildGatewayContextProjection(createDocument());
 

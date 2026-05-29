@@ -19,10 +19,8 @@ export {
   getGatewayRouteUrl,
   isHttpGatewayTaskType,
 } from './backend-flow';
-export {
-  createGatewayHostAdapter,
-  type GatewayHostAdapter,
-} from './gateway-host-adapter';
+export { createGatewayHostAdapter, type GatewayHostAdapter } from './gateway-host-adapter';
+export { inferGatewayInputSchema, inferGatewayOutputSchema } from './gateway-context';
 export type {
   GatewayBranchCondition,
   GatewayNodeKind,

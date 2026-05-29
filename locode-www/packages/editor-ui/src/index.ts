@@ -17,6 +17,8 @@ export * from './ui/DevicePreviewBar';
 export * from './ui/PageCanvasRenderer';
 export * from './ui/NewProjectWizard';
 export * from './ui/PagePreviewRenderer';
+export * from './ui/GatewayDebugRequestForm';
+export * from './ui/gatewayDebugHistory';
 export * from './store/executionStore';
 export * from './store/backgroundTaskStore';
 export * from './store/diagnosticStore';

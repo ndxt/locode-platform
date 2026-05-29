@@ -494,6 +494,18 @@ export function inferGatewayOutputSchema(
   document: GatewayDocumentSchema,
   options: GatewayContextProjectionOptions = {},
 ): GatewayContextSchema | undefined {
+  if (document.contextSchema?.response) {
+    const explicitResponseSchema = cloneSchema(document.contextSchema.response);
+    return {
+      ...explicitResponseSchema,
+      source: explicitResponseSchema.source ?? {
+        type: 'api-return',
+        id: document.id,
+        label: document.name,
+      },
+    };
+  }
+
   const projection = buildGatewayContextProjection(document, options);
   const endSchemas = document.nodes
     .filter((node) => node.kind === 'end')

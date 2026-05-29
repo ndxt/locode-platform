@@ -7,22 +7,26 @@ export interface GatewayHostAdapter {
   fileName: string;
   loadDocument: () => Promise<Record<string, unknown> | undefined>;
   saveDocument: (document: GatewayDocumentSchema) => Promise<void>;
-  executeDocument?: ((
-    request: Record<string, unknown>,
-    options?: {
-      mode?: 'debug' | 'run';
-      method?: string;
-      query?: Record<string, unknown>;
-      headers?: Record<string, unknown>;
-      runTargetNodeId?: string;
-    },
-  ) => Promise<{
-    status: number;
-    data: unknown;
-    logs: unknown[];
-    duration: number;
-    error?: unknown;
-  }>) | undefined;
+  executeDocument?:
+    | ((
+        request: Record<string, unknown>,
+        options?: {
+          mode?: 'debug' | 'run';
+          method?: string;
+          query?: Record<string, unknown>;
+          params?: Record<string, unknown>;
+          headers?: Record<string, unknown>;
+          cookies?: Record<string, unknown>;
+          runTargetNodeId?: string;
+        },
+      ) => Promise<{
+        status: number;
+        data: unknown;
+        logs: unknown[];
+        duration: number;
+        error?: unknown;
+      }>)
+    | undefined;
   notifyError: (message: string) => void;
 }
 
@@ -34,9 +38,7 @@ export function createGatewayHostAdapter(
   context: CanvasRendererRenderContext,
 ): GatewayHostAdapter | undefined {
   const pluginContext = context.environment.pluginContext;
-  const filesystem = pluginContext
-    ? getPluginStorageAccess(pluginContext).filesystem
-    : undefined;
+  const filesystem = pluginContext ? getPluginStorageAccess(pluginContext).filesystem : undefined;
   const fileId = context.file.id;
   if (!filesystem || !fileId) {
     return undefined;
@@ -66,7 +68,9 @@ export function createGatewayHostAdapter(
               mode?: 'debug' | 'run';
               method?: string;
               query?: Record<string, unknown>;
+              params?: Record<string, unknown>;
               headers?: Record<string, unknown>;
+              cookies?: Record<string, unknown>;
               runTargetNodeId?: string;
             },
           ) => {
