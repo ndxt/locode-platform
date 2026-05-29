@@ -73,22 +73,52 @@ function inferSchemaFromValue(value: unknown): GatewayContextSchema {
 }
 
 function createSessionUserSchema(): GatewayContextSchema {
-  return objectSchema({
-    userCode: { kind: 'string' },
-    userName: { kind: 'string' },
-    topUnit: { kind: 'string' },
-    unitCode: { kind: 'string' },
-  }, { allowUnknownChildren: true });
+  return objectSchema(
+    {
+      userCode: { kind: 'string', required: true },
+      userName: { kind: 'string' },
+      loginName: { kind: 'string' },
+      englishName: { kind: 'string' },
+      userType: { kind: 'string' },
+      userStatus: { kind: 'string' },
+      phoneNumber: { kind: 'string' },
+      emailId: { kind: 'string' },
+      userTag: { kind: 'string' },
+    },
+    { allowUnknownChildren: true },
+  );
+}
+
+function createSessionLoginSchema(): GatewayContextSchema {
+  return objectSchema(
+    {
+      userCode: { kind: 'string', required: true },
+      loginSource: { kind: 'string' },
+      loginType: { kind: 'string' },
+      loginTime: { kind: 'string' },
+      authLevel: { kind: 'number' },
+      autoLogin: { kind: 'boolean' },
+      loginIp: { kind: 'string' },
+      applicationId: { kind: 'string' },
+      topUnit: { kind: 'string' },
+    },
+    { allowUnknownChildren: true },
+  );
 }
 
 function createRequestObjectSchema(description: string): GatewayContextSchema {
-  return objectSchema({}, {
-    allowUnknownChildren: true,
-    description,
-  });
+  return objectSchema(
+    {},
+    {
+      allowUnknownChildren: true,
+      description,
+    },
+  );
 }
 
-function createReservedVariableEntries(document: GatewayDocumentSchema): GatewayReservedVariableEntry[] {
+function createReservedVariableEntries(
+  document: GatewayDocumentSchema,
+): GatewayReservedVariableEntry[] {
   return [
     {
       value: '__request_body',
@@ -128,10 +158,17 @@ function createReservedVariableEntries(document: GatewayDocumentSchema): Gateway
     {
       value: '__session_login',
       label: '登录信息',
-      schema: objectSchema({}, {
-        allowUnknownChildren: true,
-        description: '登录信息',
-      }),
+      schema: createSessionLoginSchema(),
+    },
+    {
+      value: '__last_return',
+      label: '上一节点响应',
+      schema: anySchema('上一节点响应'),
+    },
+    {
+      value: '__last_error',
+      label: '上一错误响应',
+      schema: anySchema('上一错误响应'),
     },
   ];
 }
@@ -216,9 +253,10 @@ function inferNodeSchema(
     case 'query': {
       const resolvedSchema = options.nodeSchemas?.[node.id];
       if (resolvedSchema) {
-        const rowSchema = resolvedSchema.kind === 'array'
-          ? resolvedSchema.items ?? anySchema('元数据记录')
-          : resolvedSchema;
+        const rowSchema =
+          resolvedSchema.kind === 'array'
+            ? (resolvedSchema.items ?? anySchema('元数据记录'))
+            : resolvedSchema;
         return config.queryType === 'list'
           ? arraySchema(cloneSchema(rowSchema), {
               source: resolvedSchema.source,
@@ -231,7 +269,9 @@ function inferNodeSchema(
         : objectSchema({}, { allowUnknownChildren: true, description: '元数据记录' });
     }
     case 'sql-query':
-      return arraySchema(objectSchema({}, { allowUnknownChildren: true, description: 'SQL 查询结果' }));
+      return arraySchema(
+        objectSchema({}, { allowUnknownChildren: true, description: 'SQL 查询结果' }),
+      );
     case 'define-data':
     case 'data-definition':
       return tryParseJsonSchema(config.jsonValue);
@@ -251,11 +291,25 @@ function inferNodeSchema(
     case 'check': {
       const base = resolveRootSchema(roots, config.targetData);
       const schema = base ? cloneSchema(base) : objectSchema({}, { allowUnknownChildren: true });
-      if (config.appendResult === true && typeof config.resultFieldName === 'string' && config.resultFieldName.trim()) {
-        addObjectProperty(schema, config.resultFieldName.trim(), { kind: 'boolean', description: '校验结果' });
+      if (
+        config.appendResult === true &&
+        typeof config.resultFieldName === 'string' &&
+        config.resultFieldName.trim()
+      ) {
+        addObjectProperty(schema, config.resultFieldName.trim(), {
+          kind: 'boolean',
+          description: '校验结果',
+        });
       }
-      if (config.appendMsg === true && typeof config.msgFieldName === 'string' && config.msgFieldName.trim()) {
-        addObjectProperty(schema, config.msgFieldName.trim(), { kind: 'string', description: '校验消息' });
+      if (
+        config.appendMsg === true &&
+        typeof config.msgFieldName === 'string' &&
+        config.msgFieldName.trim()
+      ) {
+        addObjectProperty(schema, config.msgFieldName.trim(), {
+          kind: 'string',
+          description: '校验消息',
+        });
       }
       return schema;
     }
@@ -292,10 +346,11 @@ export function isGatewaySchemaPathValid(
 }
 
 export function createParamsContextSchema(document: GatewayDocumentSchema): GatewayContextSchema {
-  const inferredParamsSchema = inferContextValueSchemaFromValue(
-    document.params ?? {},
-    { type: 'default-value', id: 'params', label: '接口参数' },
-  );
+  const inferredParamsSchema = inferContextValueSchemaFromValue(document.params ?? {}, {
+    type: 'default-value',
+    id: 'params',
+    label: '接口参数',
+  });
   const explicitParamsSchema = document.contextSchema?.params
     ? objectSchema(document.contextSchema.params, {
         source: { type: 'manual', id: 'params', label: '接口参数' },
@@ -326,7 +381,11 @@ export function inferGatewayOutputSchema(
     .filter((schema): schema is GatewayContextSchema => Boolean(schema))
     .map((schema) => ({
       ...cloneSchema(schema),
-      source: schema.source ?? { type: 'api-return' as const, id: document.id, label: document.name },
+      source: schema.source ?? {
+        type: 'api-return' as const,
+        id: document.id,
+        label: document.name,
+      },
     }));
 
   if (endSchemas.length === 0) {
@@ -343,38 +402,47 @@ export function inferGatewayOutputSchema(
 }
 
 function createFixedGroups(document: GatewayDocumentSchema): GatewayContextGroup[] {
+  const paramsSchema = createParamsContextSchema(document);
   return [
     {
       id: 'fixed:params',
       title: '接口参数',
-      subtitle: '请求参数 / 默认参数',
-      schema: createParamsContextSchema(document),
+      subtitle: '__request_params / 默认参数',
+      schema: paramsSchema,
     },
     {
       id: 'fixed:session',
       title: 'Session 信息',
-      subtitle: '会话上下文',
-      schema: createSessionUserSchema(),
+      subtitle: '__session_user / __session_login',
+      schema: objectSchema({
+        __session_user: createSessionUserSchema(),
+        __session_login: createSessionLoginSchema(),
+      }),
     },
     {
       id: 'fixed:request',
       title: '请求上下文',
-      subtitle: 'request / body / headers',
+      subtitle: '__request_body / __request_params / headers',
       schema: objectSchema({
-        method: { kind: 'string' },
-        path: { kind: 'string' },
-        query: objectSchema({}, { allowUnknownChildren: true }),
-        body: objectSchema({}, { allowUnknownChildren: true }),
-        headers: objectSchema({}, { allowUnknownChildren: true }),
-      }, { allowUnknownChildren: true }),
+        __request_body: createRequestObjectSchema('请求体'),
+        __request_file: anySchema('上传文件'),
+        __request_params: paramsSchema,
+        __request_url_params: createRequestObjectSchema('URL 参数'),
+        __request_cookies: createRequestObjectSchema('请求 Cookies'),
+        __request_headers: createRequestObjectSchema('请求 Headers'),
+      }),
     },
     {
       id: 'fixed:runtime',
       title: '运行时上下文',
-      subtitle: '__last_return 等系统变量',
-      schema: objectSchema({
-        __last_return: anySchema('上一节点返回值'),
-      }, { allowUnknownChildren: true }),
+      subtitle: '__last_return / __last_error',
+      schema: objectSchema(
+        {
+          __last_return: anySchema('上一节点响应'),
+          __last_error: anySchema('上一错误响应'),
+        },
+        { allowUnknownChildren: true },
+      ),
     },
   ];
 }
@@ -414,9 +482,10 @@ export function collectGatewayAncestorNodeIds(
   visited.delete(targetNodeId);
 
   const outline = buildGatewayOutlineProjection(document);
-  const orderedIds = outline.orderedNodeIds.length > 0
-    ? outline.orderedNodeIds
-    : document.nodes.map((node) => node.id);
+  const orderedIds =
+    outline.orderedNodeIds.length > 0
+      ? outline.orderedNodeIds
+      : document.nodes.map((node) => node.id);
 
   return orderedIds.filter((nodeId) => visited.has(nodeId));
 }
@@ -435,10 +504,7 @@ export function buildGatewayVariableSourceOptions(
       label: `${node.label} (${node.id})`,
     }));
 
-  return [
-    ...upstreamNodeOptions,
-    ...getGatewayReservedVariableOptions(document),
-  ];
+  return [...upstreamNodeOptions, ...getGatewayReservedVariableOptions(document)];
 }
 
 export function buildGatewayContextProjection(
@@ -447,12 +513,7 @@ export function buildGatewayContextProjection(
 ): GatewayContextProjection {
   const outline = buildGatewayOutlineProjection(document);
   const fixedGroups = createFixedGroups(document);
-  const schemaRoots: Record<string, GatewayContextSchema> = {
-    params: fixedGroups[0]!.schema,
-    session: fixedGroups[1]!.schema,
-    request: fixedGroups[2]!.schema,
-    __last_return: anySchema('上一节点返回值'),
-  };
+  const schemaRoots: Record<string, GatewayContextSchema> = {};
   for (const entry of createReservedVariableEntries(document)) {
     schemaRoots[entry.value] = cloneSchema(entry.schema);
   }
