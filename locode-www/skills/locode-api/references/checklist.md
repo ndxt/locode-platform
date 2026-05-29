@@ -6,6 +6,8 @@ Use this checklist before finalizing Gateway API JSON.
 - `type` is exactly `api-gateway`.
 - Gateway node choices were made from `references/nodes/index.md`.
 - Detailed node contracts were read only for the node kinds actually used.
+- `references/value-expressions.md` was used for all variable/template values.
+- Metadata `query` nodes were checked against `metadata-query-base.md` and the list/detail recipe.
 - `nodes` and `edges` are arrays.
 - One `start` node exists.
 - One `end` node exists.
@@ -20,6 +22,8 @@ Use this checklist before finalizing Gateway API JSON.
 - Metadata `query`/`update` nodes use `config.tableId` from target table context `metadataTableId`; after sync, the index and target table context were refreshed before generating metadata nodes.
 - No `query`/`update` node uses API ids, Gateway node ids, generated short DB ids for already-synced tables, `table:<NAME>`, `graph.tableIds[]`, `draftTableId`, `physicalTableId`, or a physical table id as `config.tableId`.
 - Single-table list/detail APIs use `query` unless a special requirement says otherwise.
+- Metadata list APIs use explicit `queryParams`, default `isAppendRequestParams` to `false`, and bind `pageNo/pageSize` in both `queryParams` and the node paging fields.
+- Metadata query filter keys use backend suffixes such as `_lk` and `_eq`; no `_like`, `{{ ... }}`, `request.query`, or `request.body` remains.
 - Single-table create/update/delete APIs use `update`; create/update defaults to `updateType: "merge"` when possible.
 - Cross-table or join queries use `sql-query`.
 - Script nodes have `config.variableName` and `config.code`.

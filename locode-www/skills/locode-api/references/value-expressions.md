@@ -1,0 +1,34 @@
+# Gateway Value Expressions
+
+Use this reference whenever a Gateway node config accepts typed values such as `constant`,
+`template`, or `variable`.
+
+## Value Kinds
+
+- `constant`: literal value, no backend expression evaluation.
+- `variable`: `value` is a backend expression and returns the original calculated value. Example:
+  `{ "__type__": "variable", "value": "__request_params.userName" }`.
+- `template`: `value` is processed by backend `JSONTransformer`.
+  - `=expression` returns the original calculated value, for example
+    `=if(__request_params.pageNo == null, 1, __request_params.pageNo)`.
+  - `${expression}` substitutes into a string, for example
+    `用户：${__request_params.userName}`.
+  - `@text` returns `text` as a literal string.
+
+## Supported Expression Syntax
+
+- Field paths: `__request_params.userName`, `__request_body.id`, `node_query.objList`.
+- Arithmetic/string operators: `+`, `-`, `*`, `/`, `%`.
+- Comparisons: `>`, `>=`, `<`, `<=`, `==`, `!=`.
+- Boolean operators: `&&`, `||`, `!`.
+- Grouping: `( ... )`.
+- Conditional value: `if(condition, trueValue, falseValue)`.
+
+## Hard Rules
+
+- Do not use `{{ ... }}`. It is not a backend template syntax here.
+- Do not use legacy aliases like `request.query` or `request.body`.
+- Do not use JavaScript fallback such as `__request_params.pageNo || 1`; use `if(...)`.
+- Do not use JavaScript ternary `condition ? a : b`; use `if(condition, a, b)`.
+- For metadata query filters, prefer `template` values unless the field must preserve a non-string
+  object exactly.

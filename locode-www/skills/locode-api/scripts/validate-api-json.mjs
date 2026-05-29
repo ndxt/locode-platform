@@ -37,6 +37,7 @@ const RESERVED_CONTEXT_PATTERN = new RegExp(
   `\\b(${RESERVED_CONTEXT_ROOTS.join('|')})(?:\\.[A-Za-z_][A-Za-z0-9_]*)*`,
   'g',
 );
+const LEGACY_CONTEXT_PATTERN = /\brequest\.(query|body)\b/;
 
 if (!root) {
   console.error('Usage: node validate-api-json.mjs <output-root>');
@@ -86,6 +87,15 @@ function unwrapVariableReference(value) {
   return '';
 }
 
+function stringifyValue(value) {
+  if (value === undefined) return '';
+  try {
+    return JSON.stringify(value) ?? '';
+  } catch {
+    return String(value);
+  }
+}
+
 function getTaskType(doc, startNode) {
   const metaTaskType = doc.meta?.taskType;
   if (TASK_TYPES.has(metaTaskType)) return metaTaskType;
@@ -129,6 +139,56 @@ function getAvailableContextRoots(doc, startNode) {
   return roots;
 }
 
+function validateMetadataQueryConfig(filePath, node) {
+  if (!isObject(node.config)) return;
+  const config = node.config;
+  const queryParams = config.queryParams;
+  const queryParamKeys = isObject(queryParams) ? Object.keys(queryParams) : [];
+
+  for (const key of queryParamKeys) {
+    if (key.includes('_like')) {
+      errors.push(
+        `${filePath}: metadata query node ${node.id} uses "${key}"; use backend suffix "_lk", for example "(like)userName_lk"`,
+      );
+    }
+  }
+
+  if (config.queryType !== 'list') return;
+  if (config.isAppendRequestParams === true) {
+    errors.push(
+      `${filePath}: metadata list query node ${node.id} should keep isAppendRequestParams false and map filters explicitly in queryParams`,
+    );
+  }
+
+  const pageNoText = stringifyValue(config.pageNo);
+  const pageSizeText = stringifyValue(config.pageSize);
+  const queryPageNoText = stringifyValue(isObject(queryParams) ? queryParams.pageNo : undefined);
+  const queryPageSizeText = stringifyValue(
+    isObject(queryParams) ? queryParams.pageSize : undefined,
+  );
+
+  if (!pageNoText.includes('__request_params.pageNo')) {
+    errors.push(
+      `${filePath}: metadata list query node ${node.id} pageNo should reference __request_params.pageNo with an if(...) default`,
+    );
+  }
+  if (!pageSizeText.includes('__request_params.pageSize')) {
+    errors.push(
+      `${filePath}: metadata list query node ${node.id} pageSize should reference __request_params.pageSize with an if(...) default`,
+    );
+  }
+  if (!queryPageNoText.includes('__request_params.pageNo')) {
+    errors.push(
+      `${filePath}: metadata list query node ${node.id} queryParams.pageNo should mirror the pageNo request binding`,
+    );
+  }
+  if (!queryPageSizeText.includes('__request_params.pageSize')) {
+    errors.push(
+      `${filePath}: metadata list query node ${node.id} queryParams.pageSize should mirror the pageSize request binding`,
+    );
+  }
+}
+
 function collectContextReferences(value, pathSegments = [], output = []) {
   if (typeof value === 'string') {
     for (const match of value.matchAll(RESERVED_CONTEXT_PATTERN)) {
@@ -153,6 +213,27 @@ function collectContextReferences(value, pathSegments = [], output = []) {
   return output;
 }
 
+function collectStringValues(value, pathSegments = [], output = []) {
+  if (typeof value === 'string') {
+    output.push({
+      value,
+      path: pathSegments.join('.') || '<root>',
+    });
+    return output;
+  }
+  if (Array.isArray(value)) {
+    value.forEach((item, index) =>
+      collectStringValues(item, [...pathSegments, String(index)], output),
+    );
+    return output;
+  }
+  if (!isObject(value)) return output;
+  for (const [key, nested] of Object.entries(value)) {
+    collectStringValues(nested, [...pathSegments, key], output);
+  }
+  return output;
+}
+
 function validateLocodeId(filePath, label, value) {
   if (typeof value !== 'string' || !value.trim()) {
     errors.push(`${filePath}: ${label} must be a string`);
@@ -172,6 +253,19 @@ function validateApi(filePath, doc) {
   validateLocodeId(filePath, 'API id', doc.id);
   if (typeof doc.name !== 'string' || !doc.name.trim())
     errors.push(`${filePath}: missing string name`);
+  for (const stringValue of collectStringValues(doc)) {
+    if (stringValue.value.includes('{{') || stringValue.value.includes('}}')) {
+      errors.push(
+        `${filePath}: ${stringValue.path} must not use "{{ ... }}"; use variable values, =expression, or \${expression}`,
+      );
+    }
+    if (LEGACY_CONTEXT_PATTERN.test(stringValue.value)) {
+      errors.push(
+        `${filePath}: ${stringValue.path} uses legacy request.query/request.body context; use __request_params or __request_body`,
+      );
+    }
+  }
+  const documentText = stringifyValue(doc);
   if (!Array.isArray(doc.nodes)) errors.push(`${filePath}: nodes must be an array`);
   if (!Array.isArray(doc.edges)) errors.push(`${filePath}: edges must be an array`);
   if (!Array.isArray(doc.nodes) || !Array.isArray(doc.edges)) return;
@@ -209,6 +303,7 @@ function validateApi(filePath, doc) {
         errors.push(`${filePath}: ${node.kind} node ${node.id} must include config.tableId`);
       }
     }
+    if (node.kind === 'query') validateMetadataQueryConfig(filePath, node);
   }
 
   const startNode = doc.nodes.find((node) => node.kind === 'start');
@@ -276,7 +371,7 @@ function validateApi(filePath, doc) {
       errors.push(`${filePath}: edge ${edge.id ?? '<unknown>'} has missing target ${edge.target}`);
   }
 
-  const text = JSON.stringify(doc);
+  const text = documentText;
   const routePath = startNode?.config?.path ?? '';
   const roleText = `${doc.id} ${doc.name} ${routePath}`.toLowerCase();
   const isQuery =

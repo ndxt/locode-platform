@@ -26,12 +26,32 @@
         "tableId": "7a3e9b24",
         "queryType": "list",
         "queryParams": {
-          "employeeName_like": "{{ __request_params.employeeName }}",
-          "approvalStatus_eq": "{{ __request_params.approvalStatus }}"
+          "(like)employeeName_lk": {
+            "__type__": "template",
+            "value": "${__request_params.employeeName}"
+          },
+          "approvalStatus_eq": {
+            "__type__": "template",
+            "value": "${__request_params.approvalStatus}"
+          },
+          "pageNo": {
+            "__type__": "template",
+            "value": "=if(__request_params.pageNo == null, 1, __request_params.pageNo)"
+          },
+          "pageSize": {
+            "__type__": "template",
+            "value": "=if(__request_params.pageSize == null, 20, __request_params.pageSize)"
+          }
         },
         "isAppendRequestParams": false,
-        "pageNo": "{{ __request_params.pageNo || 1 }}",
-        "pageSize": "{{ __request_params.pageSize || 20 }}",
+        "pageNo": {
+          "__type__": "template",
+          "value": "=if(__request_params.pageNo == null, 1, __request_params.pageNo)"
+        },
+        "pageSize": {
+          "__type__": "template",
+          "value": "=if(__request_params.pageSize == null, 20, __request_params.pageSize)"
+        },
         "isReturnPageInfo": true,
         "name": "查询考勤审批列表"
       }

@@ -31,6 +31,7 @@ function walkTsFiles(dir) {
     if (
       entry.isFile() &&
       entry.name.endsWith('.ts') &&
+      !entry.name.endsWith('.d.ts') &&
       !entry.name.endsWith('.test.ts') &&
       !entry.name.endsWith('.test.tsx')
     ) {

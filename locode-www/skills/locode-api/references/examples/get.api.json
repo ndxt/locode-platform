@@ -24,7 +24,10 @@
         "queryType": "get",
         "withChildrenDeep": 1,
         "queryParams": {
-          "id_eq": "{{ __request_params.id }}"
+          "id_eq": {
+            "__type__": "template",
+            "value": "${__request_params.id}"
+          }
         },
         "name": "查询考勤审批详情"
       }

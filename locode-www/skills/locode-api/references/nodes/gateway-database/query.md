@@ -13,7 +13,7 @@ Source: `packages/schema/contracts/gateway`
 - `tableId`: string; required; default=; setter=commandEnum, command=locode.database.listMetadataTableOptions - 元数据表ID, 必填
 - `queryType`: enum; default=get; enum=get | list; setter=enum - 查询类别：get|list，默认get
 - `withChildrenDeep`: number; default=1; dependsOn={"field":"queryType","value":"get"} - 级联查询深度，仅 queryType=get 时有效，默认1
-- `queryParams`: object; default={}; setter=mapTable, valueKinds=constant|template - 这个是过滤条件；key 为元数据列 `propertyName` 加查询语义后缀，value 或 template 为对应的过滤参数。例如列 `{ "name": "USER_NAME", "propertyName": "userName" }` 应写成 `userName_like` 或 `userName_eq`，不要写物理列名 `USER_NAME_like`。
+- `queryParams`: object; default={}; setter=mapTable, valueKinds=constant|template - 元数据过滤条件；key 使用元数据 propertyName 加后台过滤后缀/预处理，例如 (like)userName_lk、status_eq、pageNo、pageSize；value/template 使用后台变量模板语法，例如 ${**request_params.userName} 或 =if(**request_params.pageNo == null, 1, \_\_request_params.pageNo)。不要使用 \_like 或 {{ ... }}。
 - `isAppendRequestParams`: boolean; default=false - 是否将 HTTP 请求参数追加到查询条件，默认false
 - `pageNo`: number; default=1; setter=typedValue, valueKinds=constant|template|variable; dependsOn={"field":"queryType","value":"list"} - 页码，默认1
 - `pageSize`: number; default=20; setter=typedValue, valueKinds=constant|template|variable; dependsOn={"field":"queryType","value":"list"} - 每页数量，默认20

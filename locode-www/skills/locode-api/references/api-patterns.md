@@ -20,6 +20,10 @@ Before writing node `config`, read the matching node contract:
 
 The `query` node contract defines list/detail selection, pagination, and cascade depth fields. The `update` node contract defines `new`, `update`, `delete`, `merge`, `softDelete`, and `updateWithVersion`. The `sql-query` node contract defines SQL text, parameters, paging, and page info return.
 
+For metadata `query` nodes, also read `references/recipes/metadata-query-base.md` and the
+matching scenario recipe: `metadata-query-list.md` for lists or `metadata-query-detail.md` for
+single-object detail.
+
 ## Metadata First
 
 For ordinary single-table CRUD, create or reuse `locode-db` metadata before writing the API. This requires a bound database resource. If the current application has no bound database resource, ask the user to choose from referenceable resources first. If there are no referenceable resources either, do not generate metadata-backed `query` or `update` nodes in that turn.
@@ -106,9 +110,14 @@ Use for list pages.
 - Method: `GET`.
 - Path: `/<business>/list`.
 - For a single table, use `query` with `queryType: "list"`.
-- Bind pagination with the `query` node `pageNo` and `pageSize` config.
-- Bind filters with `queryParams`; use `isAppendRequestParams` when the request params can be appended safely.
-- Filter keys in `queryParams` use metadata `propertyName` plus query suffixes, such as `loginName_like` and `status_eq`.
+- Bind pagination in both `queryParams.pageNo/pageSize` and the `query` node `pageNo/pageSize`
+  config. Use `template` values such as
+  `=if(__request_params.pageNo == null, 1, __request_params.pageNo)`.
+- Bind filters explicitly with `queryParams`; default `isAppendRequestParams` to `false`.
+- Filter keys in `queryParams` use metadata `propertyName` plus backend suffixes and pretreat
+  labels, such as `(like)loginName_lk` and `status_eq`. Use `_lk`, not `_like`.
+- Keep public request params semantic, such as `loginName`, `status`, `pageNo`, and `pageSize`;
+  do not expose filter keys like `(like)loginName_lk` as API params.
 - Connect the `query` node `result` output to `end.result`, and set `end.config.returnData` variable value to the query node `id` only, such as `node_query`.
 - Metadata list pagination returns `pageDesc.pageNo`, `pageDesc.pageSize`, and `pageDesc.totalRows`; do not document or generate `pageDesc.current` or `pageDesc.total`.
 - Return:
@@ -133,6 +142,8 @@ Use for form edit mode and detail pages.
 - For a single table, use `query` with `queryType: "get"`.
 - Use `queryParams` to bind `__request_params.id` or the equivalent id param.
 - Detail lookup keys should also use the runtime field key, usually `id_eq`.
+- Use backend typed values from `references/value-expressions.md`, for example
+  `{ "__type__": "template", "value": "${__request_params.id}" }`.
 - Use `withChildrenDeep` when the detail needs cascade children.
 - Connect the `query` node `result` output to `end.result`, and set `end.config.returnData` variable value to the query node `id` only, such as `node_query`.
 - Return one object.

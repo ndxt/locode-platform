@@ -19,10 +19,7 @@
       "config": {
         "tableId": "7a3e9b24",
         "updateType": "delete",
-        "data": {
-          "__type__": "template",
-          "value": "{{ __request_params.ids ? { ids: __request_params.ids } : { id: __request_params.id } }}"
-        },
+        "data": { "__type__": "variable", "value": "__request_params" },
         "name": "删除考勤审批"
       }
     },

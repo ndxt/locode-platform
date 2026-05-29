@@ -11,9 +11,7 @@ import {
   typedValueSetter,
 } from '../props';
 
-const gatewayQueryTypeOptions =
-  [ enumOption('get', 'Get'),
-    enumOption('list', 'List')];
+const gatewayQueryTypeOptions = [enumOption('get', 'Get'), enumOption('list', 'List')];
 
 export const queryProps: ContractProps = [
   propEntry(
@@ -42,10 +40,13 @@ export const queryProps: ContractProps = [
     }),
   ),
   propEntry(
-    'queryParams',  mapTableProp(
-      '这个是过滤条件；key为带查询语义后缀的字段名，value或者template为对应的过滤参数',
-      '字段名(语义后缀)', '参数表达式',
-  )),
+    'queryParams',
+    mapTableProp(
+      '元数据过滤条件；key 使用元数据 propertyName 加后台过滤后缀/预处理，例如 (like)userName_lk、status_eq、pageNo、pageSize；value/template 使用后台变量模板语法，例如 ${__request_params.userName} 或 =if(__request_params.pageNo == null, 1, __request_params.pageNo)。不要使用 _like 或 {{ ... }}。',
+      '字段名(语义后缀)',
+      '参数表达式',
+    ),
+  ),
   propEntry(
     'isAppendRequestParams',
     booleanProp('是否将 HTTP 请求参数追加到查询条件，默认false', { default: false }),
@@ -55,7 +56,7 @@ export const queryProps: ContractProps = [
     numberProp('页码，默认1', {
       default: 1,
       dependsOn: { field: 'queryType', value: 'list' },
-      setter: typedValueSetter({ valueKinds: ['constant', 'template', 'variable'], }),
+      setter: typedValueSetter({ valueKinds: ['constant', 'template', 'variable'] }),
     }),
   ),
   propEntry(

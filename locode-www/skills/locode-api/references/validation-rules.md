@@ -33,6 +33,12 @@ Use these rules to interpret bundled validator output or to manually validate fi
   `metadataTableId`, even when it is not 8-character hex.
 - Query/list APIs should return `objList` and `pageDesc`; metadata list `pageDesc` must use
   `pageNo`, `pageSize`, and `totalRows`, not `current` or `total`.
+- Backend template syntax must not use `{{ ... }}`. Use `variable` values, `=expression`, or
+  `${expression}` from `references/value-expressions.md`.
+- Legacy context aliases `request.query` and `request.body` are invalid; use `__request_params`
+  and `__request_body`.
+- Metadata query filters use backend suffixes such as `_lk`, not `_like`; list queries should set
+  `isAppendRequestParams: false` and bind pagination in both `queryParams` and node paging fields.
 - Save/delete APIs should not use `GET`.
 - Context roots must match the API type: GET/DELETE use `__request_params`; POST/PUT object
   payloads use `__request_body`; POST/PUT file payloads use `__request_file`; timer uses
