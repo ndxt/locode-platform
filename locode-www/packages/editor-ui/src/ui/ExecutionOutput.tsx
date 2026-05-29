@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Box,
   CheckCircle2,
   Clock,
   Database,
@@ -14,6 +13,7 @@ import { contextValueSchemaToTypeScript, inferContextValueSchemaFromValue } from
 import { useExecutionStore, type GatewayDebugDraft } from '../store/executionStore';
 import {
   GatewayDebugRequestFields,
+  GatewayDebugRunButton,
   GatewayDebugRequestToolbar,
   useGatewayDebugRequestController,
 } from './GatewayDebugRequestForm';
@@ -76,25 +76,28 @@ export function ExecutionOutput() {
   return (
     <div className="flex flex-col h-full bg-bg-canvas font-mono text-[12px] overflow-hidden">
       {/* Header Info */}
-      <div className="flex min-h-[40px] items-center gap-3 px-3 py-1.5 bg-bg-panel border-b border-border-ide shrink-0">
-        <div className="flex shrink-0 items-center gap-1.5 min-w-[88px]">
-          {lastResult ? (
-            <>
-              {isError ? (
-                <XCircle size={14} className="text-red-500" />
-              ) : (
-                <CheckCircle2 size={14} className="text-emerald-500" />
-              )}
-              <span className={`font-bold ${isError ? 'text-red-500' : 'text-emerald-500'}`}>
-                HTTP {lastResult.status}
-              </span>
-            </>
-          ) : (
-            <span className="text-text-muted flex items-center gap-1">
-              <Box size={14} /> 准备就绪
+      <div
+        role="toolbar"
+        aria-label="调试控制栏"
+        className="flex min-h-[40px] items-center gap-3 px-3 py-1.5 bg-bg-panel border-b border-border-ide shrink-0"
+      >
+        <GatewayDebugRunButton
+          controller={debugRequestController}
+          running={isRunning}
+          variant="header"
+        />
+        {lastResult && (
+          <div className="flex shrink-0 items-center gap-1.5">
+            {isError ? (
+              <XCircle size={14} className="text-red-500" />
+            ) : (
+              <CheckCircle2 size={14} className="text-emerald-500" />
+            )}
+            <span className={`font-bold ${isError ? 'text-red-500' : 'text-emerald-500'}`}>
+              HTTP {lastResult.status}
             </span>
-          )}
-        </div>
+          </div>
+        )}
         {lastResult && (
           <div className="flex items-center gap-1.5 text-text-muted">
             <Clock size={14} />
@@ -106,6 +109,7 @@ export function ExecutionOutput() {
           running={isRunning}
           variant="header"
           showReason={false}
+          showRun={false}
         />
         {responseSchema && (
           <button

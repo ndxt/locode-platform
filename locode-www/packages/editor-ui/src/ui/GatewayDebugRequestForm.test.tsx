@@ -151,16 +151,12 @@ describe('GatewayDebugRequestForm', () => {
 
     render(<ExecutionOutput />);
 
-    const status = screen.getByText(/准备就绪/);
-    const header = status.closest('div')?.parentElement;
+    const header = screen.getByRole('toolbar', { name: '调试控制栏' });
+    const buttons = within(header).getAllByRole('button');
 
-    expect(header).toBeTruthy();
-    expect(
-      within(header as HTMLElement).getByRole('combobox', { name: '调试历史' }),
-    ).toBeInTheDocument();
-    expect(
-      within(header as HTMLElement).getByRole('button', { name: /开始运行/ }),
-    ).toBeInTheDocument();
+    expect(buttons[0]).toHaveAttribute('aria-label', '开始运行');
+    expect(within(header).getByRole('combobox', { name: '调试历史' })).toBeInTheDocument();
+    expect(screen.queryByText(/准备就绪/)).not.toBeInTheDocument();
     expect(screen.getAllByRole('combobox', { name: '调试历史' })).toHaveLength(1);
     expect(screen.getByLabelText('Query Params')).toBeInTheDocument();
   });
@@ -179,12 +175,11 @@ describe('GatewayDebugRequestForm', () => {
     render(<ExecutionOutput />);
 
     fireEvent.click(screen.getByText('全部节点数据'));
-    const header = screen.getByText(/HTTP 200/).closest('div')?.parentElement;
+    const header = screen.getByRole('toolbar', { name: '调试控制栏' });
 
-    expect(header).toBeTruthy();
-    expect(
-      within(header as HTMLElement).getByRole('combobox', { name: '调试历史' }),
-    ).toBeInTheDocument();
+    expect(within(header).getAllByRole('button')[0]).toHaveAttribute('aria-label', '开始运行');
+    expect(within(header).getByRole('combobox', { name: '调试历史' })).toBeInTheDocument();
+    expect(within(header).getByText(/HTTP 200/)).toBeInTheDocument();
     expect(screen.getByText('Response 类型预览')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '设为 Response 类型' }));
 

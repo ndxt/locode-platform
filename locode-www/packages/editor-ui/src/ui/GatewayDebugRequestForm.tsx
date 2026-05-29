@@ -459,21 +459,16 @@ export function GatewayDebugRequestToolbar({
   running = false,
   variant = 'form',
   showReason = variant === 'form',
+  showRun = true,
 }: {
   controller: GatewayDebugRequestController;
   running?: boolean | undefined;
   variant?: 'form' | 'header' | undefined;
   showReason?: boolean | undefined;
+  showRun?: boolean | undefined;
 }) {
   const isHeader = variant === 'header';
-  const canRun = !controller.runDisabledReason && !running;
   const actionButtonClass = isHeader ? 'h-7 w-7' : 'h-8 w-8';
-  const runLabel = running
-    ? '执行中...'
-    : HTTP_TASK_TYPES.has(controller.taskType)
-      ? '开始运行'
-      : '暂不可运行';
-  const runTitle = controller.runDisabledReason || runLabel;
 
   return (
     <div
@@ -544,16 +539,9 @@ export function GatewayDebugRequestToolbar({
         >
           <Save size={14} />
         </button>
-        <button
-          type="button"
-          aria-label={runLabel}
-          onClick={controller.handleRun}
-          disabled={!canRun}
-          className={`flex shrink-0 items-center justify-center rounded bg-primary text-white transition-colors hover:bg-primary-hover active:bg-primary-active disabled:cursor-not-allowed disabled:opacity-50 ${actionButtonClass}`}
-          title={runTitle}
-        >
-          {running ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
-        </button>
+        {showRun && (
+          <GatewayDebugRunButton controller={controller} running={running} variant={variant} />
+        )}
       </div>
       {showReason && controller.runDisabledReason && (
         <div className="mt-2 rounded border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[11px] text-amber-600">
@@ -561,6 +549,40 @@ export function GatewayDebugRequestToolbar({
         </div>
       )}
     </div>
+  );
+}
+
+export function GatewayDebugRunButton({
+  controller,
+  running = false,
+  variant = 'form',
+}: {
+  controller: GatewayDebugRequestController;
+  running?: boolean | undefined;
+  variant?: 'form' | 'header' | undefined;
+}) {
+  const isHeader = variant === 'header';
+  const canRun = !controller.runDisabledReason && !running;
+  const runLabel = running
+    ? '执行中...'
+    : HTTP_TASK_TYPES.has(controller.taskType)
+      ? '开始运行'
+      : '暂不可运行';
+  const runTitle = controller.runDisabledReason || runLabel;
+
+  return (
+    <button
+      type="button"
+      aria-label={runLabel}
+      onClick={controller.handleRun}
+      disabled={!canRun}
+      className={`flex shrink-0 items-center justify-center rounded bg-primary text-white shadow-sm transition-colors hover:bg-primary-hover active:bg-primary-active disabled:cursor-not-allowed disabled:opacity-50 ${
+        isHeader ? 'h-8 w-8' : 'h-8 w-8'
+      }`}
+      title={runTitle}
+    >
+      {running ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
+    </button>
   );
 }
 
