@@ -26,6 +26,7 @@ public class ApplicationProperties {
     private EmailService emailService;
     private EncryptConfig encrypt;
     private DefaultValues defaultValues;
+    private WebSocketCorsConfig websocket = new WebSocketCorsConfig();
 
     @Data
     public static class AppConfig{
@@ -160,6 +161,11 @@ public class ApplicationProperties {
     @Data
     public static class DefaultValues{
         private TenantDefaultValue tenant;
+    }
+
+    @Data
+    public static class WebSocketCorsConfig{
+        private Set<String> allowedOrigins = Set.of("http://localhost:*", "http://127.0.0.1:*");
     }
 
 }

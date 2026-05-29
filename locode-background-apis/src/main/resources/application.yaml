@@ -101,6 +101,10 @@ framework:
       fields:
         - phoneNumber
         - idCardNo
+  websocket:
+    allowed-origins:        # WebSocket 允许的来源域名
+      - "http://localhost:*"
+      - "http://127.0.0.1:*"
   aliyun-sms-service:
     access-key: aescbc:TONKvx2YV04PN4jFgz133lJh4D+iA6aYruotddfjNso=
     access-secret: ${ALIYUN_SMS_SECRET_KEY}
