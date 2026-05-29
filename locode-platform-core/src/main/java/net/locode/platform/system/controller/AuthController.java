@@ -301,6 +301,7 @@ public class AuthController extends BaseController {
     //-----------------------------以下为登录用户session中信息----------------------------------------------------------
     @Operation(summary = "获取客户端详细信息", description = "获取当前请求客户端的详细信息，包括IP地址、代理信息、Session、Cookie、Header和用户信息等")
     @RequestMapping(value = "/clientInfo", method = RequestMethod.GET)
+    @CertificateFilter
     @WrapUpResponseBody
     public JSONObject getClientInfo(HttpServletRequest request) {
         JSONObject clientInfo = new JSONObject();

@@ -35,7 +35,6 @@ import org.springframework.web.client.RestTemplate;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.util.Date;
 import java.util.List;
 import java.util.Set;
 
@@ -768,7 +767,7 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         }
 
         // 检查是否过期
-        if (state.getExpireTime().before(new Date())) {
+        if (state.getExpireTime().before(DatetimeOpt.currentUtilDate())) {
             QrCodeLoginDto dto = new QrCodeLoginDto();
             dto.setQrToken(qrToken);
             dto.setStatus("EXPIRED");

@@ -1,7 +1,6 @@
 package net.locode.platform.dde.engine.bizopt.file;
 
 import com.alibaba.fastjson2.JSON;
-import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.xml.XMLObject;

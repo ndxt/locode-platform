@@ -1,6 +1,7 @@
 package net.locode.platform.im.service.impl;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
@@ -75,7 +76,7 @@ public class ImMessageManagerImpl implements ImMessageManager {
         if(StringUtils.isBlank(message.getContentType()))
             message.setContentType("text");
         message.setMsgState("U");
-        Date now = new Date();
+        Date now = DatetimeOpt.currentUtilDate();
         message.setSendTime(now);
         imMessageDao.saveMessage(message);
 
@@ -106,7 +107,7 @@ public class ImMessageManagerImpl implements ImMessageManager {
         // 获取所有群成员
         List<String> memberUserCodes = imGroupMemberDao.listGroupMemberUserCodes(gpMessage.getGroupId());
         List<ImMessage> messages = new ArrayList<>();
-        Date now = new Date();
+        Date now = DatetimeOpt.currentUtilDate();
         gpMessage.setContentType(StringUtils.isBlank(gpMessage.getContentType()) ? "text" : gpMessage.getContentType());
         gpMessage.setMsgState("R");
         gpMessage.setSenderName(senderUser.getUserName());
@@ -164,7 +165,7 @@ public class ImMessageManagerImpl implements ImMessageManager {
         message.setContent(content);
         message.setContentType("text");
         message.setMsgState("U");
-        Date now = new Date();
+        Date now = DatetimeOpt.currentUtilDate();
         message.setSendTime(now);
 
         imMessageDao.saveMessage(message);
@@ -184,7 +185,7 @@ public class ImMessageManagerImpl implements ImMessageManager {
         if (StringUtils.isBlank(receiver) || StringUtils.isBlank(sender)) {
             return;
         }
-        imMessageDao.markMessagesAsRead(receiver, sender, new Date());
+        imMessageDao.markMessagesAsRead(receiver, sender, DatetimeOpt.currentUtilDate());
         imConversationDao.resetUnreadCount(receiver, "C", sender);
     }
 
@@ -193,8 +194,8 @@ public class ImMessageManagerImpl implements ImMessageManager {
         if (StringUtils.isBlank(groupId) || StringUtils.isBlank(receiver)) {
             return;
         }
-        imMessageDao.markGroupMessagesAsRead(groupId, receiver, new Date());
-        imGroupMemberDao.updateLastReadTime(groupId, receiver, new Date());
+        imMessageDao.markGroupMessagesAsRead(groupId, receiver, DatetimeOpt.currentUtilDate());
+        imGroupMemberDao.updateLastReadTime(groupId, receiver, DatetimeOpt.currentUtilDate());
         imConversationDao.resetUnreadCount(receiver, "G", groupId);
     }
 
