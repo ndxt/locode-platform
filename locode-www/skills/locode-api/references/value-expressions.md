@@ -5,7 +5,9 @@ Use this reference whenever a Gateway node config accepts typed values such as `
 
 ## Value Kinds
 
-- `constant`: literal value, no backend expression evaluation.
+- `constant`: literal value, no backend expression evaluation. Store the literal directly, for
+  example `"sort": "createTime"` or `"pageSize": 20`; do not write
+  `{ "__type__": "constant", "value": ... }`.
 - `variable`: `value` is a backend expression and returns the original calculated value. Example:
   `{ "__type__": "variable", "value": "__request_params.userName" }`.
 - `template`: `value` is processed by backend `JSONTransformer`.
@@ -27,6 +29,7 @@ Use this reference whenever a Gateway node config accepts typed values such as `
 ## Hard Rules
 
 - Do not use `{{ ... }}`. It is not a backend template syntax here.
+- Do not use `{ "__type__": "constant" }`; constants are raw literal values.
 - Do not use legacy aliases like `request.query` or `request.body`.
 - Do not use JavaScript fallback such as `__request_params.pageNo || 1`; use `if(...)`.
 - Do not use JavaScript ternary `condition ? a : b`; use `if(condition, a, b)`.

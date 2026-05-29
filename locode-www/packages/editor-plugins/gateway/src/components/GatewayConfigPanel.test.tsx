@@ -508,11 +508,115 @@ describe('GatewayConfigPanel', () => {
         tableId: 'meta_order',
         queryParams: {},
         isAppendRequestParams: false,
+        sort: '',
+        order: '',
         pageNo: 1,
         pageSize: 20,
         isReturnPageInfo: true,
         desensitize: false,
       }),
+    );
+  });
+
+  it('query 节点排序字段使用 typedValue，常量和变量会回写到独立 sort/order 字段', async () => {
+    const onUpdateConfig = vi.fn();
+
+    function Host() {
+      const [selectedNode, setSelectedNode] = React.useState(
+        createGatewayNode('query', {
+          queryType: 'list',
+          tableId: 'meta_order',
+          sort: 'addTime',
+          order: 'desc',
+        }),
+      );
+
+      return (
+        <GatewayConfigPanel
+          selectedNode={selectedNode}
+          onUpdateConfig={(nodeId, config, patch) => {
+            onUpdateConfig(nodeId, config, patch);
+            setSelectedNode((prev) => ({
+              ...prev,
+              data: {
+                ...prev.data,
+                ...(patch?.label ? { label: patch.label } : {}),
+                config,
+              },
+            }));
+          }}
+          variableOptions={[
+            {
+              label: '排序字段 (__request_params.sort)',
+              path: '__request_params.sort',
+              rawValue: '__request_params.sort',
+              category: 'gateway',
+              status: 'available',
+            },
+            {
+              label: '排序方向 (__request_params.order)',
+              path: '__request_params.order',
+              rawValue: '__request_params.order',
+              category: 'gateway',
+              status: 'available',
+            },
+          ]}
+        />
+      );
+    }
+
+    render(<Host />);
+
+    expect(screen.getByLabelText('sort-typed-kind')).toHaveValue('constant');
+    expect(screen.getByLabelText('order-typed-kind')).toHaveValue('constant');
+
+    const sortInput = screen.getByLabelText('sort') as HTMLInputElement;
+    expect(sortInput.type).toBe('text');
+    expect(sortInput).toHaveValue('addTime');
+
+    fireEvent.change(sortInput, { target: { value: 'userName' } });
+    fireEvent.blur(sortInput);
+
+    expect(onUpdateConfig).toHaveBeenLastCalledWith(
+      'node-query',
+      expect.objectContaining({
+        queryType: 'list',
+        tableId: 'meta_order',
+        sort: 'userName',
+        order: 'desc',
+      }),
+      undefined,
+    );
+
+    fireEvent.change(screen.getByLabelText('order-typed-kind'), {
+      target: { value: 'variable' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('order-typed-kind')).toHaveValue('variable');
+    });
+
+    fireEvent.focus(screen.getByLabelText('order'));
+    const optionButtons = await screen.findAllByRole('button', {
+      name: /排序方向 \(__request_params\.order\)/,
+    });
+    const orderOption = optionButtons.find((button) =>
+      button.className.includes('var-select__menu-item'),
+    );
+    fireEvent.mouseDown(orderOption!);
+
+    expect(onUpdateConfig).toHaveBeenLastCalledWith(
+      'node-query',
+      expect.objectContaining({
+        queryType: 'list',
+        tableId: 'meta_order',
+        sort: 'userName',
+        order: {
+          __type__: 'variable',
+          value: '__request_params.order',
+        },
+      }),
+      undefined,
     );
   });
 

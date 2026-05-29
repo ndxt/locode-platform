@@ -12,7 +12,8 @@ must call Gateway API documents.
 - `metadata-query-list-like.md`: fuzzy list query with `(like)propertyName_lk`.
 - `metadata-query-list-range.md`: date or number range list query.
 - `metadata-query-list-group.md`: grouped `or` filters inside list query.
-- `metadata-query-list-sort.md`: list query sorting with `sort/order` or `orderBy`.
+- `metadata-query-list-sort.md`: list query sorting with independent `sort/order`, or trusted fixed
+  `orderBy`.
 - `metadata-query-detail.md`: detail query scenario index.
 - `metadata-query-detail-basic.md`: detail query by id or business key.
 - `metadata-query-detail-cascade.md`: detail query with child objects.

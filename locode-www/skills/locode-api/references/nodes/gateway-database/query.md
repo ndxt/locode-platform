@@ -13,8 +13,10 @@ Source: `packages/schema/contracts/gateway`
 - `tableId`: string; required; default=; setter=commandEnum, command=locode.database.listMetadataTableOptions - 元数据表ID, 必填
 - `queryType`: enum; default=get; enum=get | list; setter=enum - 查询类别：get|list，默认get
 - `withChildrenDeep`: number; default=1; dependsOn={"field":"queryType","value":"get"} - 级联查询深度，仅 queryType=get 时有效，默认1
-- `queryParams`: object; default={}; setter=mapTable, valueKinds=constant|template - 元数据过滤和排序参数；过滤 key 使用元数据 propertyName 加后台过滤后缀/预处理，例如 `(like)userName_lk`、`status_eq`；排序可使用 `sort`、`order` 或可信固定 `orderBy`。分页使用独立 pageNo/pageSize 配置，不要放在 queryParams。value/template 使用后台变量模板语法，例如 `${__request_params.userName}`。不要使用 `_like` 或 `{{ ... }}`。
+- `queryParams`: object; default={}; setter=mapTable, valueKinds=constant|template - 元数据过滤参数；过滤 key 使用元数据 propertyName 加后台过滤后缀/预处理，例如 `(like)userName_lk`、`status_eq`；排序使用独立 sort/order 配置，可信固定 SQL 片段可用 `orderBy`。分页使用独立 pageNo/pageSize 配置，不要放在 queryParams。value/template 使用后台变量模板语法，例如 `${__request_params.userName}`。不要使用 `_like` 或 `{{ ... }}`。
 - `isAppendRequestParams`: boolean; default=false - 是否将 HTTP 请求参数追加到查询条件，默认false
+- `sort`: string; default=; setter=typedValue, valueKinds=constant|template|variable; dependsOn={"field":"queryType","value":"list"} - 列表排序字段，使用元数据 propertyName，例如 addTime、userName；可绑定 `${__request_params.sort}`
+- `order`: string; default=; setter=typedValue, valueKinds=constant|template|variable; dependsOn={"field":"queryType","value":"list"} - 列表排序方向，使用 asc 或 desc；可绑定 `${__request_params.order}`
 - `pageNo`: number; default=1; setter=typedValue, valueKinds=constant|template|variable; dependsOn={"field":"queryType","value":"list"} - 列表分页页码，可绑定 `${__request_params.pageNo}`；为空时使用后台默认1
 - `pageSize`: number; default=20; setter=typedValue, valueKinds=constant|template|variable; dependsOn={"field":"queryType","value":"list"} - 列表分页每页数量，可绑定 `${__request_params.pageSize}`；为空时使用后台默认20
 - `isReturnPageInfo`: boolean; default=true; dependsOn={"field":"queryType","value":"list"} - 是否返回分页数据，仅 queryType=list 时有效，默认false

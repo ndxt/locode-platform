@@ -6,16 +6,8 @@ Use this when a list API needs fixed or allowlisted ordering.
 
 ```json
 {
-  "queryParams": {
-    "sort": {
-      "__type__": "constant",
-      "value": "createTime"
-    },
-    "order": {
-      "__type__": "constant",
-      "value": "desc"
-    }
-  }
+  "sort": "createTime",
+  "order": "desc"
 }
 ```
 
@@ -24,10 +16,7 @@ Use this when a list API needs fixed or allowlisted ordering.
 ```json
 {
   "queryParams": {
-    "orderBy": {
-      "__type__": "constant",
-      "value": "create_time desc"
-    }
+    "orderBy": "create_time desc"
   }
 }
 ```
@@ -38,15 +27,13 @@ Use this only when the page or caller constrains `sort` and `order` to a trusted
 
 ```json
 {
-  "queryParams": {
-    "sort": {
-      "__type__": "template",
-      "value": "${__request_params.sort}"
-    },
-    "order": {
-      "__type__": "template",
-      "value": "${__request_params.order}"
-    }
+  "sort": {
+    "__type__": "template",
+    "value": "${__request_params.sort}"
+  },
+  "order": {
+    "__type__": "template",
+    "value": "${__request_params.order}"
   }
 }
 ```
@@ -55,5 +42,7 @@ Use this only when the page or caller constrains `sort` and `order` to a trusted
 
 - Prefer fixed or allowlisted sort fields.
 - Use metadata `propertyName` for `sort` when sorting by one metadata property.
+- Write `sort/order` in the node's independent fields, not in `queryParams`.
 - Request-bound `sort/order` is allowed only when the caller constrains values before sending them.
-- Use `orderBy` only for trusted fixed SQL fragments; do not pass raw request text into `orderBy`.
+- Use `orderBy` only inside `queryParams` for trusted fixed SQL fragments; do not pass raw request
+  text into `orderBy`.

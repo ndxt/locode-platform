@@ -5,12 +5,14 @@
     "queryType": "查询类别:get(查询单条记录)|list(查询列表),默认get",
     "desensitize": "true|false,结果是否脱敏处理,默认false",
     "withChildrenDeep": "级联查询深度,仅queryType=get时有效,默认1",
-    "pageNo" : "页码",
-    "pageSize" : "每页记录数",
+    "pageNo": "页码",
+    "pageSize": "每页记录数",
+    "sort": "排序字段,仅queryType=list时有效",
+    "order": "排序方向asc|desc,仅queryType=list时有效",
     "isReturnPageInfo": "true|false,是否返回分页数据,仅queryType=list时有效,默认false",
     "isAppendRequestParams": "true|false,是否将HTTP请求参数追加到查询条件,默认false",
     "queryParams": {
-      "__description": "查询参数MAP,格式: ,支持pageNo和pageSize分页参数",
+      "__description": "查询参数MAP,格式: ,支持过滤条件和可信固定orderBy排序片段",
       "__type__": "list-as-map",
       "value": [
         {

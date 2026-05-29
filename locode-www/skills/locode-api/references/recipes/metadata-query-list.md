@@ -8,8 +8,10 @@ Use this for single-table list APIs backed by a metadata `query` node.
 - `isReturnPageInfo`: `true`.
 - `isAppendRequestParams`: `false`.
 - `tableId`: target table context `metadataTableId`.
-- `queryParams`: explicit filters and sorting only. Generate filter keys from metadata
-  `propertyName` and the required filter suffix/pretreat labels.
+- `queryParams`: explicit filters only. Generate filter keys from metadata `propertyName` and the
+  required filter suffix/pretreat labels.
+- Sorting must be written only in the node's independent `sort/order` config. Keep `orderBy` in
+  `queryParams` only for trusted fixed SQL fragments.
 - Pagination must be written only in the node's independent `pageNo/pageSize` config.
 
 ## Minimal Config
@@ -35,10 +37,9 @@ Use this for single-table list APIs backed by a metadata `query` node.
 ## Generation Rules
 
 - Keep API params semantic, such as `userName`, `status`, `pageNo`, `pageSize`.
-- Move filter semantics and sorting into `queryParams`, such as `(like)userName_lk`, `status_eq`,
-  `sort`, or `order`.
-- Do not put `pageNo` or `pageSize` in `queryParams`; old API files still run, but new files should
-  use only the independent paging fields.
+- Move filter semantics into `queryParams`, such as `(like)userName_lk` or `status_eq`.
+- Do not put `sort`, `order`, `pageNo`, or `pageSize` in `queryParams`; old API files with these
+  legacy keys still run, but new files should use only the independent fields.
 - Use backend template syntax from `references/value-expressions.md`.
 - Do not expose backend filter keys like `(like)userName_lk` as public API request params.
 - Metadata list responses use `pageDesc.pageNo`, `pageDesc.pageSize`, and `pageDesc.totalRows`.

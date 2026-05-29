@@ -79,19 +79,21 @@ describe('gateway contracts align with backend templates', () => {
       (entry) => entry.key,
     );
 
-    expect(queryPropKeys.slice(0, 9)).toEqual([
+    expect(queryPropKeys.slice(0, 11)).toEqual([
       'tableId',
       'queryType',
       'withChildrenDeep',
       'queryParams',
       'isAppendRequestParams',
+      'sort',
+      'order',
       'pageNo',
       'pageSize',
       'isReturnPageInfo',
       'desensitize',
     ]);
-    expect(queryPropKeys.slice(9)).toContain('name');
-    expect(queryPropKeys.slice(9)).toContain('description');
+    expect(queryPropKeys.slice(11)).toContain('name');
+    expect(queryPropKeys.slice(11)).toContain('description');
   });
 
   it('authors gateway node props explicitly without helper descriptor DSL', () => {
@@ -126,10 +128,9 @@ describe('gateway contracts align with backend templates', () => {
       );
       const actualKeys = getContractPropEntries(contract).map((entry) => entry.key);
       for (const expectedKey of expectedKeys) {
-        expect(
-          actualKeys,
-          `${contract.kind} is missing backend field ${expectedKey}`,
-        ).toContain(expectedKey);
+        expect(actualKeys, `${contract.kind} is missing backend field ${expectedKey}`).toContain(
+          expectedKey,
+        );
       }
     }
 
@@ -215,9 +216,9 @@ describe('gateway contracts align with backend templates', () => {
         valueLabel: '参数表达式',
       }),
     );
-    expect(contractPropsToRecord(getGatewayContractByKind('query')?.props).queryParams?.default).toEqual(
-      {},
-    );
+    expect(
+      contractPropsToRecord(getGatewayContractByKind('query')?.props).queryParams?.default,
+    ).toEqual({});
   });
 
   it('compare / http / report / task-list keep explicit structured prop metadata', () => {
@@ -295,6 +296,24 @@ describe('gateway contracts align with backend templates', () => {
   it('gateway conditional dependency metadata is declared for query, sql-query, and loop-start', () => {
     const queryProps = contractPropsToRecord(getGatewayContractByKind('query')?.props);
     expect(queryProps.withChildrenDeep?.dependsOn).toEqual({ field: 'queryType', value: 'get' });
+    expect(queryProps.sort?.dependsOn).toEqual({ field: 'queryType', value: 'list' });
+    expect(queryProps.sort?.type).toBe('string');
+    expect(queryProps.sort?.default).toBe('');
+    expect(queryProps.sort?.setter).toEqual(
+      expect.objectContaining({
+        type: 'typedValue',
+        valueKinds: ['constant', 'template', 'variable'],
+      }),
+    );
+    expect(queryProps.order?.dependsOn).toEqual({ field: 'queryType', value: 'list' });
+    expect(queryProps.order?.type).toBe('string');
+    expect(queryProps.order?.default).toBe('');
+    expect(queryProps.order?.setter).toEqual(
+      expect.objectContaining({
+        type: 'typedValue',
+        valueKinds: ['constant', 'template', 'variable'],
+      }),
+    );
     expect(queryProps.pageNo?.dependsOn).toEqual({ field: 'queryType', value: 'list' });
     expect(queryProps.pageNo?.type).toBe('number');
     expect(queryProps.pageNo?.default).toBe(1);

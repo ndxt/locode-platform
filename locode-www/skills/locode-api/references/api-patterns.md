@@ -113,8 +113,11 @@ Use for list pages.
 - Bind pagination only in the `query` node `pageNo/pageSize` config. Use `template` values such
   as `${__request_params.pageNo}` and `${__request_params.pageSize}`; when blank, backend defaults
   apply.
-- Bind filters and sorting explicitly with `queryParams`; default `isAppendRequestParams` to
-  `false`.
+- Bind filters explicitly with `queryParams`; bind sorting in the node's independent `sort/order`
+  config; default `isAppendRequestParams` to `false`.
+- For sorting, use metadata `propertyName` in `sort` and `asc`/`desc` in `order`. Request-bound
+  `${__request_params.sort}` and `${__request_params.order}` are allowed only when the caller
+  constrains them to a trusted allowlist.
 - Filter keys in `queryParams` use metadata `propertyName` plus backend suffixes and pretreat
   labels, such as `(like)loginName_lk` and `status_eq`. Use `_lk`, not `_like`.
 - Keep public request params semantic, such as `loginName`, `status`, `pageNo`, and `pageSize`;

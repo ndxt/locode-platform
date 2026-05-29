@@ -93,4 +93,7 @@ Use `_lk`, not `_like`.
 | Record date less than next day      | `(nextDay)recordDate_lt`                                                     |
 | Grouped name/login fuzzy conditions | `(like)g0_name_lk`, `g0_name_nn`, `(like)g1_loginName_lk`, `g1_loginName_nn` |
 
-Sorting can use `sort` + `order` (`asc`/`desc`) or `orderBy`.
+Sorting should use the node's independent `sort` + `order` fields (`asc`/`desc`). Use metadata
+`propertyName` for `sort`, not the physical column name. `orderBy` is still supported as an
+advanced trusted fixed SQL fragment inside `queryParams`; never bind raw request text into
+`orderBy`.

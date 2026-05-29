@@ -156,7 +156,7 @@ function validateMetadataQueryConfig(filePath, node) {
   if (config.queryType !== 'list') return;
   if (config.isAppendRequestParams === true) {
     errors.push(
-      `${filePath}: metadata list query node ${node.id} should keep isAppendRequestParams false and map filters/sorting explicitly in queryParams`,
+      `${filePath}: metadata list query node ${node.id} should keep isAppendRequestParams false and map filters explicitly in queryParams`,
     );
   }
 
@@ -171,6 +171,16 @@ function validateMetadataQueryConfig(filePath, node) {
   if (isObject(queryParams) && Object.hasOwn(queryParams, 'pageSize')) {
     errors.push(
       `${filePath}: metadata list query node ${node.id} should bind pageSize in the node pageSize field, not queryParams.pageSize`,
+    );
+  }
+  if (isObject(queryParams) && Object.hasOwn(queryParams, 'sort')) {
+    errors.push(
+      `${filePath}: metadata list query node ${node.id} should bind sort in the node sort field, not queryParams.sort`,
+    );
+  }
+  if (isObject(queryParams) && Object.hasOwn(queryParams, 'order')) {
+    errors.push(
+      `${filePath}: metadata list query node ${node.id} should bind order in the node order field, not queryParams.order`,
     );
   }
 
@@ -231,6 +241,23 @@ function collectStringValues(value, pathSegments = [], output = []) {
   return output;
 }
 
+function collectConstantTypeObjects(value, pathSegments = [], output = []) {
+  if (Array.isArray(value)) {
+    value.forEach((item, index) =>
+      collectConstantTypeObjects(item, [...pathSegments, String(index)], output),
+    );
+    return output;
+  }
+  if (!isObject(value)) return output;
+  if (value.__type__ === 'constant') {
+    output.push(pathSegments.join('.') || '<root>');
+  }
+  for (const [key, nested] of Object.entries(value)) {
+    collectConstantTypeObjects(nested, [...pathSegments, key], output);
+  }
+  return output;
+}
+
 function validateLocodeId(filePath, label, value) {
   if (typeof value !== 'string' || !value.trim()) {
     errors.push(`${filePath}: ${label} must be a string`);
@@ -261,6 +288,11 @@ function validateApi(filePath, doc) {
         `${filePath}: ${stringValue.path} uses legacy request.query/request.body context; use __request_params or __request_body`,
       );
     }
+  }
+  for (const constantObjectPath of collectConstantTypeObjects(doc)) {
+    errors.push(
+      `${filePath}: ${constantObjectPath} must not use "__type__: constant"; store constant values directly`,
+    );
   }
   const documentText = stringifyValue(doc);
   if (!Array.isArray(doc.nodes)) errors.push(`${filePath}: nodes must be an array`);

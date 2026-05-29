@@ -57,6 +57,8 @@ public class MetadataQueryOperation implements BizOperation {
      * withChildrenDeep : "级联查询深度，queryType = get",
      * pageNo : "页码",
      * pageSize : "每页记录数",
+     * sort : "排序字段",
+     * order : "排序方向",
      * isReturnPageInfo: "true|false, 是否返回分页数据 queryType = list",
      * isAppendRequestParams: "true|false, 是否添加请求参数",
      * queryParams:{
@@ -95,6 +97,8 @@ public class MetadataQueryOperation implements BizOperation {
                 Map<String, Object> filterParams = new HashMap<>(queryParams);
                 filterParams.remove("pageNo");
                 filterParams.remove("pageSize");
+                putConfiguredQueryParam(bizOptNode, varTrans, filterParams, "sort");
+                putConfiguredQueryParam(bizOptNode, varTrans, filterParams, "order");
                 if (userDetails != null) {
                     String currentUserCode = userDetails.getUserCode();
                     List<String> filters = dataScopePowerManager.listUserDataFiltersByApiId(topUnit,
@@ -188,8 +192,25 @@ public class MetadataQueryOperation implements BizOperation {
         return NumberBaseOpt.castObjectToInteger(legacyValue);
     }
 
+    private static void putConfiguredQueryParam(OptNode bizOptNode, BizModelJSONTransform varTrans,
+                                                Map<String, Object> targetParams, String paramName) {
+        Object value = getConfiguredParam(bizOptNode, varTrans, paramName);
+        if (value != null) {
+            targetParams.put(paramName, value);
+        }
+    }
+
     private static Integer getConfiguredIntegerParam(OptNode bizOptNode, BizModelJSONTransform varTrans,
                                                      String paramName) {
+        Object value = getConfiguredParam(bizOptNode, varTrans, paramName);
+        if (value == null) {
+            return null;
+        }
+        return NumberBaseOpt.castObjectToInteger(value);
+    }
+
+    private static Object getConfiguredParam(OptNode bizOptNode, BizModelJSONTransform varTrans,
+                                             String paramName) {
         if (bizOptNode.getCallParams() == null || !bizOptNode.getCallParams().containsKey(paramName)) {
             return null;
         }
@@ -197,7 +218,7 @@ public class MetadataQueryOperation implements BizOperation {
         if (isBlankQueryValue(value)) {
             return null;
         }
-        return NumberBaseOpt.castObjectToInteger(value);
+        return value;
     }
 
     private static boolean isBlankQueryValue(Object value) {

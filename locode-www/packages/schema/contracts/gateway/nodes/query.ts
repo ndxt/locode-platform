@@ -42,7 +42,7 @@ export const queryProps: ContractProps = [
   propEntry(
     'queryParams',
     mapTableProp(
-      '元数据过滤和排序参数；过滤 key 使用元数据 propertyName 加后台过滤后缀/预处理，例如 `(like)userName_lk`、`status_eq`；排序可使用 `sort`、`order` 或可信固定 `orderBy`。分页使用独立 pageNo/pageSize 配置，不要放在 queryParams。value/template 使用后台变量模板语法，例如 `${__request_params.userName}`。不要使用 `_like` 或 `{{ ... }}`。',
+      '元数据过滤参数；过滤 key 使用元数据 propertyName 加后台过滤后缀/预处理，例如 `(like)userName_lk`、`status_eq`；排序使用独立 sort/order 配置，可信固定 SQL 片段可用 `orderBy`。分页使用独立 pageNo/pageSize 配置，不要放在 queryParams。value/template 使用后台变量模板语法，例如 `${__request_params.userName}`。不要使用 `_like` 或 `{{ ... }}`。',
       '字段名(语义后缀)',
       '参数表达式',
     ),
@@ -50,6 +50,25 @@ export const queryProps: ContractProps = [
   propEntry(
     'isAppendRequestParams',
     booleanProp('是否将 HTTP 请求参数追加到查询条件，默认false', { default: false }),
+  ),
+  propEntry(
+    'sort',
+    textProp(
+      '列表排序字段，使用元数据 propertyName，例如 addTime、userName；可绑定 `${__request_params.sort}`',
+      {
+        default: '',
+        dependsOn: { field: 'queryType', value: 'list' },
+        setter: typedValueSetter({ valueKinds: ['constant', 'template', 'variable'] }),
+      },
+    ),
+  ),
+  propEntry(
+    'order',
+    textProp('列表排序方向，使用 asc 或 desc；可绑定 `${__request_params.order}`', {
+      default: '',
+      dependsOn: { field: 'queryType', value: 'list' },
+      setter: typedValueSetter({ valueKinds: ['constant', 'template', 'variable'] }),
+    }),
   ),
   propEntry(
     'pageNo',
