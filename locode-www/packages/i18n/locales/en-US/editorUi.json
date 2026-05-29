@@ -378,6 +378,8 @@
     "run": "Run",
     "stopDebug": "Stop Debug",
     "viewJson": "View JSON",
+    "exportImage": "Export image",
+    "exportImageUnavailable": "Current canvas does not support image export",
     "openRuntimePage": "Open runtime page",
     "onlyPageFilesCanOpenRuntime": "Only page files can open runtime"
   },

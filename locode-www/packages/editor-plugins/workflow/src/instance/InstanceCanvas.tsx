@@ -269,6 +269,7 @@ function InstanceCanvasInner({
       getScale: () => instanceRef.current?.getZoom() ?? zoom,
       isSpacePanActive: () => isSpacePressed,
       isCanvasPanning: () => isViewportPanning,
+      exportImage: handleExportImage,
     };
     onCanvasRuntimeReady(runtime);
     return () => {
@@ -277,6 +278,7 @@ function InstanceCanvasInner({
   }, [
     handleFit,
     handleFocusSelection,
+    handleExportImage,
     handleZoomIn,
     handleZoomOut,
     isSpacePressed,

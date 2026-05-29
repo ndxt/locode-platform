@@ -24,6 +24,11 @@ export {
   extractFlowAttrs,
 } from './flow-backend-format';
 export {
+  buildFlowExportFileName,
+  buildFlowJsonExportPayload,
+} from './flow-export';
+export { getFlowInspectorState } from './flow-store';
+export {
   validateFlowDocumentNode,
   validateFlowNodeProperties,
   validateFlowEdgeProperties,

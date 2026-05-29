@@ -10,6 +10,7 @@ export interface SchemaJsonViewerProps {
   selectedNode: SchemaNode | undefined;
   schemaName?: string | undefined;
   onSave?: (newJson: any) => void;
+  editable?: boolean | undefined;
 }
 
 function findNodeById(body: unknown, targetId: string): SchemaNode | undefined {
@@ -35,7 +36,15 @@ function isRootNode(node: SchemaNode | undefined, schema: PageSchema | undefined
   return node.id === 'root-container';
 }
 
-export function SchemaJsonViewer({ open, onClose, schema, selectedNode, schemaName, onSave }: SchemaJsonViewerProps) {
+export function SchemaJsonViewer({
+  open,
+  onClose,
+  schema,
+  selectedNode,
+  schemaName,
+  onSave,
+  editable = true,
+}: SchemaJsonViewerProps) {
   const [copied, setCopied] = useState(false);
   const [editValue, setEditValue] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -44,6 +53,7 @@ export function SchemaJsonViewer({ open, onClose, schema, selectedNode, schemaNa
   const jsonData = showFullSchema ? schema : selectedNode;
   const originalJsonText = jsonData ? JSON.stringify(jsonData, null, 2) : '{}';
   const isDirty = editValue !== originalJsonText;
+  const canSave = editable && Boolean(onSave);
 
   const title = showFullSchema
     ? (schemaName || '页面 JSON')
@@ -83,14 +93,14 @@ export function SchemaJsonViewer({ open, onClose, schema, selectedNode, schemaNa
       // Allow escape only if not editing or not dirty? Probably just always close and maybe lose changes (it's a debug tool)
       if (e.key === 'Escape') onClose();
       // Cmd/Ctrl + S to save
-      if ((e.metaKey || e.ctrlKey) && e.key === 's') {
+      if (canSave && (e.metaKey || e.ctrlKey) && e.key === 's') {
         e.preventDefault();
         handleSave();
       }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [open, onClose, handleSave]);
+  }, [canSave, open, onClose, handleSave]);
 
   useEffect(() => {
     setCopied(false);
@@ -156,7 +166,7 @@ export function SchemaJsonViewer({ open, onClose, schema, selectedNode, schemaNa
               </div>
             )}
             
-            {onSave && (
+            {canSave && (
               <button
                 type="button"
                 onClick={handleSave}
@@ -208,6 +218,7 @@ export function SchemaJsonViewer({ open, onClose, schema, selectedNode, schemaNa
               setErrorMsg('');
             }}
             spellCheck="false"
+            readOnly={!editable}
             className="flex-1 w-full p-4 text-[13px] leading-[1.6] font-mono outline-none resize-none"
             style={{
               color: 'var(--color-text-primary)',

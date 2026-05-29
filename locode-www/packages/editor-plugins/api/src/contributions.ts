@@ -246,7 +246,13 @@ export interface WorkbenchViewRenderContext {
   viewId: string;
   instanceId?: string | undefined;
   params?: Record<string, unknown> | undefined;
+  document?: WorkbenchViewDocumentContext | undefined;
+  onCanvasRuntimeReady?: ((runtime: CanvasRendererHostRuntime | null) => void) | undefined;
   requestInspectorTab?: ((tabId: string, options?: InspectorTabRequestOptions) => void) | undefined;
+}
+
+export interface WorkbenchViewDocumentContext {
+  updateContent: (content: Record<string, unknown>) => void;
 }
 
 export interface InspectorTabRequestOptions {
@@ -272,6 +278,7 @@ export interface CanvasRendererHostRuntime {
   centerCanvas?: (() => void) | undefined;
   focusSelection?: (() => void) | undefined;
   getScale?: (() => number) | undefined;
+  exportImage?: ((fileName: string) => Promise<void>) | undefined;
   startSidebarDragComponent?: ((componentType: string) => void) | undefined;
   startSidebarPointerDragComponent?:
     | ((request: CanvasRendererSidebarPointerDragRequest) => boolean | void)

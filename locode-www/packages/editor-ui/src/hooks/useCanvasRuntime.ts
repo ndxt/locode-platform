@@ -33,6 +33,7 @@ export interface CanvasRuntimeState {
     request: CanvasRendererSidebarPointerDragRequest,
   ) => boolean;
   handleSidebarEndDragComponent: () => void;
+  exportCanvasImage: (fileName: string) => Promise<void>;
 }
 
 export function useCanvasRuntime(): CanvasRuntimeState {
@@ -76,6 +77,13 @@ export function useCanvasRuntime(): CanvasRuntimeState {
   const handleSidebarEndDragComponent = useCallback(() => {
     canvasRuntimeRef.current?.endSidebarDragComponent?.();
   }, []);
+  const exportCanvasImage = useCallback(async (fileName: string) => {
+    const exportImage = canvasRuntimeRef.current?.exportImage;
+    if (!exportImage) {
+      throw new Error('Current canvas does not support image export');
+    }
+    await exportImage(fileName);
+  }, []);
 
   const canvasScale = canvasRuntime?.getScale?.() ?? 1;
   const isCanvasPanning = canvasRuntime?.isCanvasPanning?.() ?? false;
@@ -103,5 +111,6 @@ export function useCanvasRuntime(): CanvasRuntimeState {
     handleSidebarStartDragComponent,
     handleSidebarStartPointerDragComponent,
     handleSidebarEndDragComponent,
+    exportCanvasImage,
   };
 }

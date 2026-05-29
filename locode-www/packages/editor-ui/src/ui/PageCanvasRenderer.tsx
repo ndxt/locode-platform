@@ -24,6 +24,7 @@ import { CanvasZoomHud } from './CanvasZoomHud';
 import { DevicePreviewBar } from './DevicePreviewBar';
 import { PageDebugRuntimeProvider } from '../context/pageDebugRuntimeContext';
 import { usePageDebugStore } from '../store/pageDebugStore';
+import { exportElementAsPng } from '../utils/export-image';
 
 export type PageCanvasRendererProps = CanvasRendererRenderContext;
 
@@ -597,6 +598,7 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
       isSpacePanActive: () => isSpacePressedRef.current,
       isCanvasPanning: () => isCanvasPanningRef.current,
       hasCanvasDragSession: () => Boolean(canvasDragSessionRef.current),
+      exportImage: (fileName: string) => exportElementAsPng(stageRef.current, fileName),
     }),
     [],
   );
