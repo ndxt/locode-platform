@@ -65,6 +65,9 @@ public class ApplicationProperties {
         private int mobileMaxConcurrentLogin;
         private String exceedStrategy = "kick-oldest"; // 超出限制时的策略：kick-oldest=踢最早的，reject-new=拒绝新登录
         private Set<String> pcOsPrefixes; // PC端操作系统前缀集合
+        private boolean cookieHttpOnly = true;
+        private boolean cookieSecure = true;
+        private String cookieSameSite = "Lax";
 
         public SessionConfig(){
             cookieFist = false;

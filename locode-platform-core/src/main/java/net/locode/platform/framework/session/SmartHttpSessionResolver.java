@@ -33,9 +33,15 @@ public class SmartHttpSessionResolver implements HttpSessionIdResolver {
         return CollectionsOpt.createList();
     }
 
-    public SmartHttpSessionResolver(boolean cookieFirst, String cookiePath, boolean addAccessToken) {
+    public SmartHttpSessionResolver(boolean cookieFirst, String cookiePath, boolean addAccessToken,
+                                    boolean httpOnly, boolean secure, String sameSite) {
         DefaultCookieSerializer cookieSerializer = new DefaultCookieSerializer();
         cookieSerializer.setCookiePath(cookiePath);
+        cookieSerializer.setUseHttpOnlyCookie(httpOnly);
+        cookieSerializer.setUseSecureCookie(secure);
+        if (StringUtils.isNotBlank(sameSite)) {
+            cookieSerializer.setSameSite(sameSite);
+        }
         browser = new CookieHttpSessionIdResolver();
         browser.setCookieSerializer(cookieSerializer);
         api = new HeaderHttpSessionIdResolver(ConstValueRepo.SESSION_ID_TOKEN);

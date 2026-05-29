@@ -51,6 +51,9 @@ framework:
     cookie-fist: false
     cookie-path: /
     add-access-token: true
+    cookie-http-only: true
+    cookie-secure: false        # 生产环境建议设为 true（需要 HTTPS）
+    cookie-same-site: Lax       # Strict / Lax / None
   session-redis:
     host: cloud.centit.com
     port: 31729
