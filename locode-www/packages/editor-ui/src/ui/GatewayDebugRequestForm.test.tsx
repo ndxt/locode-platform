@@ -184,6 +184,10 @@ describe('GatewayDebugRequestForm', () => {
     expect(within(header).getByRole('combobox', { name: '调试历史' })).toBeInTheDocument();
     expect(within(header).queryByText(/HTTP 200/)).not.toBeInTheDocument();
     expect(within(resultPanel).getByText(/HTTP 200/)).toBeInTheDocument();
+    expect(within(resultPanel).getByLabelText('返回数据')).toHaveTextContent('"id": 1');
+    expect(
+      within(resultPanel).queryByText('最终 HTTP 返回数据 (Response Payload)'),
+    ).not.toBeInTheDocument();
     expect(within(resultPanel).getByText('Response 类型预览')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '设为 Response 类型' }));
 

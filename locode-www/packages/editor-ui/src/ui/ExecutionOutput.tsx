@@ -192,14 +192,12 @@ export function ExecutionOutput() {
 
             {!isRunning && lastResult && (
               <div className="space-y-4">
-                <ResultBlock
-                  icon={<CheckCircle2 size={14} className="text-emerald-500" />}
-                  title="最终 HTTP 返回数据 (Response Payload)"
+                <pre
+                  aria-label="返回数据"
+                  className="max-h-[360px] overflow-auto rounded border border-white/5 bg-black/20 p-3 font-mono text-[12px] leading-5 text-emerald-400"
                 >
-                  <pre className="max-h-[280px] overflow-auto rounded border border-white/5 bg-black/20 p-3 font-mono text-[12px] leading-5 text-emerald-400">
-                    {JSON.stringify(lastResult.data, null, 2)}
-                  </pre>
-                </ResultBlock>
+                  {JSON.stringify(lastResult.data, null, 2)}
+                </pre>
 
                 <ResultBlock
                   icon={<Database size={14} className="text-primary" />}
