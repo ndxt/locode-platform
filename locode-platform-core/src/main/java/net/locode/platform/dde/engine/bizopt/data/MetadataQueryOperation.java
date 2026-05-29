@@ -5,6 +5,7 @@ import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.database.utils.PageDesc;
 import com.centit.support.database.utils.QueryAndNamedParams;
+import com.centit.support.database.utils.QueryUtils;
 import com.centit.support.security.DesensitizeOptUtils;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
@@ -165,7 +166,8 @@ public class MetadataQueryOperation implements BizOperation {
             }
             normalized.put(entry.getKey(), value);
         }
-        return normalized;
+        Map<String, Object> pretreated = QueryUtils.pretreatParameters(normalized);
+        return pretreated;
     }
 
     private static boolean isBlankQueryValue(Object value) {
