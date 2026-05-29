@@ -23,6 +23,7 @@ import {
 import { applyGatewayMetaToDocument, isHttpGatewayTaskType } from './backend-flow';
 import {
   buildGatewayContextProjection,
+  getGatewayReservedVariableUnavailableReason,
   getSchemaPathSegments,
   isGatewaySchemaPathValid,
 } from './gateway-context';
@@ -306,6 +307,60 @@ function collectTypedValueVariableReferences(
   return references;
 }
 
+function collectMapTableReferences(
+  value: unknown,
+): Array<{ reference: string; mapKey: string; rowIndex?: number; rowKey?: string }> {
+  if (!isRecord(value)) {
+    return [];
+  }
+
+  if (value.__type__ === 'list-as-map' && Array.isArray(value.value)) {
+    const references: Array<{
+      reference: string;
+      mapKey: string;
+      rowIndex?: number;
+      rowKey?: string;
+    }> = [];
+    for (let rowIndex = 0; rowIndex < value.value.length; rowIndex += 1) {
+      const row = value.value[rowIndex];
+      if (!isRecord(row)) {
+        continue;
+      }
+      if (typeof row.template === 'string' && row.template.trim()) {
+        continue;
+      }
+      const reference = unwrapStructuredReference(row.value);
+      if (!reference) {
+        continue;
+      }
+      const rowKey = typeof row.key === 'string' && row.key.trim() ? row.key.trim() : undefined;
+      references.push({
+        reference,
+        mapKey: rowKey ?? String(rowIndex + 1),
+        rowIndex,
+        ...(rowKey ? { rowKey } : {}),
+      });
+    }
+    return references;
+  }
+
+  const references: Array<{ reference: string; mapKey: string }> = [];
+  for (const [mapKey, mapValue] of Object.entries(value)) {
+    if (
+      !isRecord(mapValue) ||
+      (mapValue.__type__ !== 'variable' && mapValue.__type__ !== 'template')
+    ) {
+      continue;
+    }
+    const reference = unwrapStructuredReference(mapValue);
+    if (!reference) {
+      continue;
+    }
+    references.push({ reference, mapKey });
+  }
+  return references;
+}
+
 function documentReferencesQueryNode(document: GatewayDocumentSchema): boolean {
   const queryNodeIds = new Set(
     document.nodes.filter((node) => node.kind === 'query').map((node) => node.id),
@@ -343,6 +398,28 @@ function looksLikeReference(reference: string): boolean {
     return false;
   }
   return /^[A-Za-z_][\w-]*(\.[A-Za-z_][\w-]*)*$/.test(reference);
+}
+
+function createUnavailableContextDiagnostic(
+  context: DiagnosticProviderContext,
+  document: GatewayDocumentSchema,
+  node: GatewayDocumentSchema['nodes'][number],
+  fieldKey: string,
+  reference: string,
+  messagePrefix?: string,
+): EditorDiagnostic | undefined {
+  const reason = getGatewayReservedVariableUnavailableReason(document, reference);
+  if (!reason) {
+    return undefined;
+  }
+  return createDiagnostic(
+    context,
+    'GW_REF_NOT_AVAILABLE_FOR_TASK_TYPE',
+    messagePrefix
+      ? `${node.label} ${messagePrefix} 引用了当前接口类型不可用的上下文：${reference}。${reason}`
+      : `${node.label} 引用了当前接口类型不可用的上下文：${reference}。${reason}`,
+    createNodeAnchor(context.file.id, node.id, fieldKey),
+  );
 }
 
 function isMissingValue(value: unknown): boolean {
@@ -718,14 +795,22 @@ function collectStructuredReferenceDiagnostics(
                 ? `第 ${typedReference.rowIndex + 1} 行${typedReference.rowKey ? `（${typedReference.rowKey}）` : ''}`
                 : '';
             output.push(
-              createDiagnostic(
+              createUnavailableContextDiagnostic(
                 context,
-                'GW_TYPED_VALUE_REF_NOT_FOUND',
-                rowPrefix
-                  ? `${node.label} ${rowPrefix} 引用了不存在的返回数据源：${typedReference.reference}`
-                  : `${node.label} 引用了不存在的返回数据源：${typedReference.reference}`,
-                createNodeAnchor(context.file.id, node.id, fieldKey),
-              ),
+                document,
+                node,
+                fieldKey,
+                typedReference.reference,
+                rowPrefix,
+              ) ??
+                createDiagnostic(
+                  context,
+                  'GW_TYPED_VALUE_REF_NOT_FOUND',
+                  rowPrefix
+                    ? `${node.label} ${rowPrefix} 引用了不存在的返回数据源：${typedReference.reference}`
+                    : `${node.label} 引用了不存在的返回数据源：${typedReference.reference}`,
+                  createNodeAnchor(context.file.id, node.id, fieldKey),
+                ),
             );
           }
         }
@@ -739,12 +824,13 @@ function collectStructuredReferenceDiagnostics(
         }
         if (!isGatewaySchemaPathValid(contextProjection.schemaRoots, reference)) {
           output.push(
-            createDiagnostic(
-              context,
-              'GW_REF_NOT_FOUND',
-              `${node.label} 引用了不存在的上下文字段：${reference}`,
-              createNodeAnchor(context.file.id, node.id, fieldKey),
-            ),
+            createUnavailableContextDiagnostic(context, document, node, fieldKey, reference) ??
+              createDiagnostic(
+                context,
+                'GW_REF_NOT_FOUND',
+                `${node.label} 引用了不存在的上下文字段：${reference}`,
+                createNodeAnchor(context.file.id, node.id, fieldKey),
+              ),
           );
         }
         continue;
@@ -760,37 +846,44 @@ function collectStructuredReferenceDiagnostics(
         }
         if (!isGatewaySchemaPathValid(contextProjection.schemaRoots, reference)) {
           output.push(
-            createDiagnostic(
-              context,
-              'GW_FILE_REF_NOT_FOUND',
-              `${node.label} 引用了不存在的文件变量：${reference}`,
-              createNodeAnchor(context.file.id, node.id, fieldKey),
-            ),
+            createUnavailableContextDiagnostic(context, document, node, fieldKey, reference) ??
+              createDiagnostic(
+                context,
+                'GW_FILE_REF_NOT_FOUND',
+                `${node.label} 引用了不存在的文件变量：${reference}`,
+                createNodeAnchor(context.file.id, node.id, fieldKey),
+              ),
           );
         }
         continue;
       }
 
       if (setterType === 'mapTable' && isRecord(rawValue)) {
-        for (const [mapKey, mapValue] of Object.entries(rawValue)) {
-          if (
-            !isRecord(mapValue) ||
-            (mapValue.__type__ !== 'variable' && mapValue.__type__ !== 'template')
-          ) {
-            continue;
-          }
-          const reference = unwrapStructuredReference(mapValue);
+        for (const mapReference of collectMapTableReferences(rawValue)) {
+          const { reference, mapKey } = mapReference;
           if (!reference || !looksLikeReference(reference)) {
             continue;
           }
           if (!isGatewaySchemaPathValid(contextProjection.schemaRoots, reference)) {
             output.push(
-              createDiagnostic(
+              createUnavailableContextDiagnostic(
                 context,
-                'GW_MAP_REF_NOT_FOUND',
-                `${node.label} 的字段映射 ${mapKey} 引用了不存在的字段：${reference}`,
-                createNodeAnchor(context.file.id, node.id, fieldKey),
-              ),
+                document,
+                node,
+                fieldKey,
+                reference,
+                typeof mapReference.rowIndex === 'number'
+                  ? `第 ${mapReference.rowIndex + 1} 行${mapReference.rowKey ? `（${mapReference.rowKey}）` : ''}`
+                  : `的字段映射 ${mapKey}`,
+              ) ??
+                createDiagnostic(
+                  context,
+                  'GW_MAP_REF_NOT_FOUND',
+                  typeof mapReference.rowIndex === 'number'
+                    ? `${node.label} 第 ${mapReference.rowIndex + 1} 行${mapReference.rowKey ? `（${mapReference.rowKey}）` : ''} 引用了不存在的字段：${reference}`
+                    : `${node.label} 的字段映射 ${mapKey} 引用了不存在的字段：${reference}`,
+                  createNodeAnchor(context.file.id, node.id, fieldKey),
+                ),
             );
           }
         }
@@ -842,12 +935,20 @@ function collectStructuredReferenceDiagnostics(
             }
             if (!isGatewaySchemaPathValid(contextProjection.schemaRoots, reference)) {
               output.push(
-                createDiagnostic(
+                createUnavailableContextDiagnostic(
                   context,
-                  'GW_LIST_REF_NOT_FOUND',
-                  `${node.label} 第 ${rowIndex + 1} 行的 ${column.key} 引用了不存在的字段：${reference}`,
-                  createNodeAnchor(context.file.id, node.id, fieldKey),
-                ),
+                  document,
+                  node,
+                  fieldKey,
+                  reference,
+                  `第 ${rowIndex + 1} 行的 ${column.key}`,
+                ) ??
+                  createDiagnostic(
+                    context,
+                    'GW_LIST_REF_NOT_FOUND',
+                    `${node.label} 第 ${rowIndex + 1} 行的 ${column.key} 引用了不存在的字段：${reference}`,
+                    createNodeAnchor(context.file.id, node.id, fieldKey),
+                  ),
               );
             }
           }

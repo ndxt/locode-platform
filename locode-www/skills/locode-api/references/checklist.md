@@ -25,8 +25,8 @@ Use this checklist before finalizing Gateway API JSON.
 - Script nodes have `config.variableName` and `config.code`.
 - Query API returns `objList` and `pageDesc`.
 - Detail API accepts or derives an `id`.
-- Save API reads `request.body`.
-- Delete API reads `request.body.id` or `request.body.ids`.
+- Save API reads `__request_body`.
+- Delete API reads `__request_params.id` or `__request_params.ids` for `DELETE`.
 - `end.config.returnData` variable values use upstream node ids only, not `node-id.result`.
 - API response shapes match `references/recipes/response-shapes.md` when the API is consumed by generated pages.
 - Output is JSON only unless the user asked for other artifacts.

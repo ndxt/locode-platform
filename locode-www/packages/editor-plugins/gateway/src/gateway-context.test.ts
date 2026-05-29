@@ -3,6 +3,7 @@ import {
   buildGatewayContextProjection,
   buildGatewayVariableSourceOptions,
   collectGatewayAncestorNodeIds,
+  getGatewayReservedVariableUnavailableReason,
   inferGatewayInputSchema,
   inferGatewayOutputSchema,
   isGatewaySchemaPathValid,
@@ -264,15 +265,91 @@ describe('buildGatewayContextProjection', () => {
     expect(inferGatewayOutputSchema(document)?.properties?.id?.kind).toBe('number');
   });
 
-  it('exposes reserved gateway variable roots for backend placeholders', () => {
+  it('exposes only GET-compatible reserved gateway variable roots by default', () => {
     const projection = buildGatewayContextProjection(createDocument());
 
-    expect(projection.schemaRoots.__request_body).toBeDefined();
     expect(projection.schemaRoots.__request_params).toBeDefined();
+    expect(projection.schemaRoots.__request_url_params).toBeDefined();
+    expect(projection.schemaRoots.__request_headers).toBeDefined();
+    expect(projection.schemaRoots.__request_body).toBeUndefined();
+    expect(projection.schemaRoots.__request_file).toBeUndefined();
     expect(projection.schemaRoots.__session_user).toBeDefined();
     expect(projection.schemaRoots.__session_login).toBeDefined();
     expect(projection.schemaRoots.__last_return).toBeDefined();
     expect(projection.schemaRoots.__last_error).toBeDefined();
+  });
+
+  it('filters reserved gateway variables by task type and request body type', () => {
+    const cases = [
+      {
+        name: 'DELETE',
+        document: createDocument({
+          meta: { taskType: 'D', routeUrl: '/', requestBodyType: 'obj' },
+        }),
+        visible: ['__request_params', '__request_headers', '__request_cookies'],
+        hidden: ['__request_body', '__request_file', '__queue_message', '__module_params'],
+      },
+      {
+        name: 'POST body',
+        document: createDocument({
+          meta: { taskType: 'P', routeUrl: '/', requestBodyType: 'obj' },
+        }),
+        visible: ['__request_body', '__request_headers', '__request_cookies'],
+        hidden: ['__request_params', '__request_file', '__queue_message', '__module_params'],
+      },
+      {
+        name: 'PUT file',
+        document: createDocument({
+          meta: { taskType: 'U', routeUrl: '/', requestBodyType: 'file' },
+        }),
+        visible: ['__request_file', '__request_headers', '__request_cookies'],
+        hidden: ['__request_params', '__request_body', '__queue_message', '__module_params'],
+      },
+      {
+        name: 'timer',
+        document: createDocument({
+          meta: { taskType: 'T', routeUrl: '/', requestBodyType: 'obj' },
+        }),
+        visible: ['__request_params'],
+        hidden: ['__request_body', '__request_file', '__request_headers', '__queue_message'],
+      },
+      {
+        name: 'message',
+        document: createDocument({
+          meta: { taskType: 'M', routeUrl: '/', requestBodyType: 'obj' },
+        }),
+        visible: ['__queue_message'],
+        hidden: ['__request_params', '__request_body', '__request_file', '__request_headers'],
+      },
+      {
+        name: 'sub route',
+        document: createDocument({
+          meta: { taskType: 'S', routeUrl: '/', requestBodyType: 'obj' },
+        }),
+        visible: ['__module_params', '__request_params', '__request_headers', '__request_cookies'],
+        hidden: ['__request_body', '__request_file', '__queue_message'],
+      },
+    ];
+
+    for (const item of cases) {
+      const projection = buildGatewayContextProjection(item.document);
+      const options = buildGatewayVariableSourceOptions(item.document, 'missing');
+      for (const root of item.visible) {
+        expect(projection.schemaRoots[root], item.name).toBeDefined();
+        expect(options, item.name).toEqual(
+          expect.arrayContaining([expect.objectContaining({ value: root })]),
+        );
+      }
+      for (const root of item.hidden) {
+        expect(projection.schemaRoots[root], item.name).toBeUndefined();
+        expect(options, item.name).not.toEqual(
+          expect.arrayContaining([expect.objectContaining({ value: root })]),
+        );
+        expect(getGatewayReservedVariableUnavailableReason(item.document, root), item.name).toEqual(
+          expect.stringContaining('当前接口类型不提供'),
+        );
+      }
+    }
   });
 
   it('collects upstream node ids in execution order without successors', () => {
@@ -369,7 +446,7 @@ describe('buildGatewayContextProjection', () => {
       expect.arrayContaining([
         { value: 'define', label: '定义数据 (define)' },
         { value: 'query', label: '查询项目 (query)' },
-        { value: '__request_body', label: '请求体' },
+        { value: '__request_params', label: '请求参数' },
         { value: '__session_user', label: '会话用户' },
       ]),
     );

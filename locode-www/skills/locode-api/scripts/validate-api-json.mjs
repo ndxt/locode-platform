@@ -6,6 +6,37 @@ const root = process.argv[2];
 const errors = [];
 const LOCODE_ID_PATTERN = /^[0-9a-f]{8}$/;
 const NODE_ID_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const TASK_TYPES = new Set(['G', 'P', 'U', 'D', 'T', 'M', 'S']);
+const HTTP_METHOD_TO_TASK_TYPE = {
+  GET: 'G',
+  POST: 'P',
+  PUT: 'U',
+  DELETE: 'D',
+};
+const TASK_TYPE_TO_HTTP_METHOD = {
+  G: 'GET',
+  P: 'POST',
+  U: 'PUT',
+  D: 'DELETE',
+};
+const RESERVED_CONTEXT_ROOTS = [
+  '__request_body',
+  '__request_file',
+  '__request_params',
+  '__request_url_params',
+  '__request_cookies',
+  '__request_headers',
+  '__session_user',
+  '__session_login',
+  '__last_return',
+  '__last_error',
+  '__queue_message',
+  '__module_params',
+];
+const RESERVED_CONTEXT_PATTERN = new RegExp(
+  `\\b(${RESERVED_CONTEXT_ROOTS.join('|')})(?:\\.[A-Za-z_][A-Za-z0-9_]*)*`,
+  'g',
+);
 
 if (!root) {
   console.error('Usage: node validate-api-json.mjs <output-root>');
@@ -19,7 +50,10 @@ function walkJsonFiles(dir) {
   const entries = fs.readdirSync(dir, { withFileTypes: true });
   const files = [];
   for (const entry of entries) {
-    if (entry.name.startsWith('.') || ['node_modules', 'dist', 'build', 'coverage'].includes(entry.name)) {
+    if (
+      entry.name.startsWith('.') ||
+      ['node_modules', 'dist', 'build', 'coverage'].includes(entry.name)
+    ) {
       continue;
     }
     const fullPath = path.join(dir, entry.name);
@@ -52,6 +86,73 @@ function unwrapVariableReference(value) {
   return '';
 }
 
+function getTaskType(doc, startNode) {
+  const metaTaskType = doc.meta?.taskType;
+  if (TASK_TYPES.has(metaTaskType)) return metaTaskType;
+  const method = startNode?.config?.httpMethod;
+  if (typeof method === 'string') {
+    return HTTP_METHOD_TO_TASK_TYPE[method.toUpperCase()] ?? 'G';
+  }
+  return 'G';
+}
+
+function getRequestBodyType(doc) {
+  return doc.meta?.requestBodyType === 'file' ? 'file' : 'obj';
+}
+
+function getAvailableContextRoots(doc, startNode) {
+  const taskType = getTaskType(doc, startNode);
+  const roots = new Set(['__session_user', '__session_login', '__last_return', '__last_error']);
+  const addHttpCommon = () => {
+    roots.add('__request_url_params');
+    roots.add('__request_cookies');
+    roots.add('__request_headers');
+  };
+
+  if (taskType === 'G' || taskType === 'D') {
+    roots.add('__request_params');
+    addHttpCommon();
+  } else if (taskType === 'P' || taskType === 'U') {
+    roots.add(getRequestBodyType(doc) === 'file' ? '__request_file' : '__request_body');
+    addHttpCommon();
+  } else if (taskType === 'T') {
+    roots.add('__request_params');
+  } else if (taskType === 'M') {
+    roots.add('__queue_message');
+  } else if (taskType === 'S') {
+    roots.add('__module_params');
+    roots.add('__request_params');
+    roots.add('__request_cookies');
+    roots.add('__request_headers');
+  }
+
+  return roots;
+}
+
+function collectContextReferences(value, pathSegments = [], output = []) {
+  if (typeof value === 'string') {
+    for (const match of value.matchAll(RESERVED_CONTEXT_PATTERN)) {
+      output.push({
+        reference: match[0],
+        root: match[1],
+        path: pathSegments.join('.') || '<root>',
+      });
+    }
+    return output;
+  }
+  if (Array.isArray(value)) {
+    value.forEach((item, index) =>
+      collectContextReferences(item, [...pathSegments, String(index)], output),
+    );
+    return output;
+  }
+  if (!isObject(value)) return output;
+  for (const [key, nested] of Object.entries(value)) {
+    collectContextReferences(nested, [...pathSegments, key], output);
+  }
+  return output;
+}
+
 function validateLocodeId(filePath, label, value) {
   if (typeof value !== 'string' || !value.trim()) {
     errors.push(`${filePath}: ${label} must be a string`);
@@ -69,7 +170,8 @@ function validateApi(filePath, doc) {
   }
   if (doc.type !== 'api-gateway') errors.push(`${filePath}: type must be "api-gateway"`);
   validateLocodeId(filePath, 'API id', doc.id);
-  if (typeof doc.name !== 'string' || !doc.name.trim()) errors.push(`${filePath}: missing string name`);
+  if (typeof doc.name !== 'string' || !doc.name.trim())
+    errors.push(`${filePath}: missing string name`);
   if (!Array.isArray(doc.nodes)) errors.push(`${filePath}: nodes must be an array`);
   if (!Array.isArray(doc.edges)) errors.push(`${filePath}: edges must be an array`);
   if (!Array.isArray(doc.nodes) || !Array.isArray(doc.edges)) return;
@@ -82,23 +184,35 @@ function validateApi(filePath, doc) {
     }
     if (nodeIds.has(node.id)) errors.push(`${filePath}: duplicate node id ${node.id}`);
     if (!NODE_ID_PATTERN.test(node.id)) {
-      errors.push(`${filePath}: node id ${node.id} must match [A-Za-z_][A-Za-z0-9_]* so backend variable references can resolve it`);
+      errors.push(
+        `${filePath}: node id ${node.id} must match [A-Za-z_][A-Za-z0-9_]* so backend variable references can resolve it`,
+      );
     }
     nodeIds.add(node.id);
     if (node.kind === 'script') {
-      if (!isObject(node.config) || typeof node.config.variableName !== 'string' || typeof node.config.code !== 'string') {
-        errors.push(`${filePath}: script node ${node.id} must include config.variableName and config.code`);
+      if (
+        !isObject(node.config) ||
+        typeof node.config.variableName !== 'string' ||
+        typeof node.config.code !== 'string'
+      ) {
+        errors.push(
+          `${filePath}: script node ${node.id} must include config.variableName and config.code`,
+        );
       }
     }
     if (node.kind === 'query' || node.kind === 'update') {
-      if (!isObject(node.config) || typeof node.config.tableId !== 'string' || !node.config.tableId.trim()) {
+      if (
+        !isObject(node.config) ||
+        typeof node.config.tableId !== 'string' ||
+        !node.config.tableId.trim()
+      ) {
         errors.push(`${filePath}: ${node.kind} node ${node.id} must include config.tableId`);
       }
     }
   }
 
-  const startNode = doc.nodes.find(node => node.kind === 'start');
-  const endNode = doc.nodes.find(node => node.kind === 'end');
+  const startNode = doc.nodes.find((node) => node.kind === 'start');
+  const endNode = doc.nodes.find((node) => node.kind === 'end');
   if (!startNode) errors.push(`${filePath}: missing start node`);
   if (!endNode) errors.push(`${filePath}: missing end node`);
 
@@ -106,13 +220,17 @@ function validateApi(filePath, doc) {
     if (node.kind !== 'end' || !isObject(node.config)) continue;
     const returnRef = unwrapVariableReference(node.config.returnData);
     if (returnRef && !NODE_ID_PATTERN.test(returnRef) && !returnRef.includes('.')) {
-      errors.push(`${filePath}: end node ${node.id} returnData variable "${returnRef}" is not expression-safe; use an upstream node id like node_query`);
+      errors.push(
+        `${filePath}: end node ${node.id} returnData variable "${returnRef}" is not expression-safe; use an upstream node id like node_query`,
+      );
     }
     const dotIndex = returnRef.indexOf('.');
     if (dotIndex <= 0) continue;
     const referencedNodeId = returnRef.slice(0, dotIndex);
     if (nodeIds.has(referencedNodeId)) {
-      errors.push(`${filePath}: end node ${node.id} returnData should use upstream node id "${referencedNodeId}", not "${returnRef}"`);
+      errors.push(
+        `${filePath}: end node ${node.id} returnData should use upstream node id "${referencedNodeId}", not "${returnRef}"`,
+      );
     }
   }
 
@@ -125,6 +243,26 @@ function validateApi(filePath, doc) {
     if (typeof routePath !== 'string' || !routePath.startsWith('/')) {
       errors.push(`${filePath}: start.config.path must start with /`);
     }
+
+    const taskType = getTaskType(doc, startNode);
+    const expectedMethod = TASK_TYPE_TO_HTTP_METHOD[taskType];
+    if (expectedMethod && method !== expectedMethod) {
+      errors.push(
+        `${filePath}: meta.taskType ${taskType} expects start.config.httpMethod ${expectedMethod}`,
+      );
+    }
+  }
+
+  const availableContextRoots = getAvailableContextRoots(doc, startNode);
+  const reportedContextRefs = new Set();
+  for (const contextRef of collectContextReferences(doc)) {
+    if (availableContextRoots.has(contextRef.root)) continue;
+    const reportKey = `${contextRef.path}:${contextRef.reference}`;
+    if (reportedContextRefs.has(reportKey)) continue;
+    reportedContextRefs.add(reportKey);
+    errors.push(
+      `${filePath}: ${contextRef.reference} at ${contextRef.path} is not available for taskType ${getTaskType(doc, startNode)}`,
+    );
   }
 
   for (const edge of doc.edges) {
@@ -132,23 +270,34 @@ function validateApi(filePath, doc) {
       errors.push(`${filePath}: every edge must include source and target`);
       continue;
     }
-    if (!nodeIds.has(edge.source)) errors.push(`${filePath}: edge ${edge.id ?? '<unknown>'} has missing source ${edge.source}`);
-    if (!nodeIds.has(edge.target)) errors.push(`${filePath}: edge ${edge.id ?? '<unknown>'} has missing target ${edge.target}`);
+    if (!nodeIds.has(edge.source))
+      errors.push(`${filePath}: edge ${edge.id ?? '<unknown>'} has missing source ${edge.source}`);
+    if (!nodeIds.has(edge.target))
+      errors.push(`${filePath}: edge ${edge.id ?? '<unknown>'} has missing target ${edge.target}`);
   }
 
   const text = JSON.stringify(doc);
   const routePath = startNode?.config?.path ?? '';
   const roleText = `${doc.id} ${doc.name} ${routePath}`.toLowerCase();
-  const isQuery = roleText.includes('query') || roleText.includes('list') || roleText.includes('查询') || roleText.includes('列表');
+  const isQuery =
+    roleText.includes('query') ||
+    roleText.includes('list') ||
+    roleText.includes('查询') ||
+    roleText.includes('列表');
   const isSave = roleText.includes('save') || roleText.includes('保存');
   const isDelete = roleText.includes('delete') || roleText.includes('删除');
-  const hasMetadataListQuery = doc.nodes.some(node => (
-    node.kind === 'query'
-    && node.config?.queryType === 'list'
-    && node.config?.isReturnPageInfo !== false
-  ));
+  const hasMetadataListQuery = doc.nodes.some(
+    (node) =>
+      node.kind === 'query' &&
+      node.config?.queryType === 'list' &&
+      node.config?.isReturnPageInfo !== false,
+  );
 
-  if (isQuery && !hasMetadataListQuery && (!text.includes('objList') || !text.includes('pageDesc'))) {
+  if (
+    isQuery &&
+    !hasMetadataListQuery &&
+    (!text.includes('objList') || !text.includes('pageDesc'))
+  ) {
     errors.push(`${filePath}: query/list API should return objList and pageDesc`);
   }
   if ((isSave || isDelete) && startNode?.config?.httpMethod === 'GET') {

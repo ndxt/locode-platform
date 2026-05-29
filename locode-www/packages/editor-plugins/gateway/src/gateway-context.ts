@@ -1,4 +1,4 @@
-import type { GatewayDocumentSchema, GatewayNodeKind } from './types';
+import type { GatewayDocumentSchema, GatewayNodeKind, GatewayTaskType } from './types';
 import { buildGatewayOutlineProjection } from './gateway-outline';
 import {
   cloneContextValueSchema,
@@ -68,6 +68,33 @@ interface GatewayReservedVariableEntry extends GatewayVariableSourceOption {
   schema: GatewayContextSchema;
 }
 
+const HTTP_COMMON_RESERVED_VARIABLES = [
+  '__request_url_params',
+  '__request_cookies',
+  '__request_headers',
+] as const;
+const COMMON_RESERVED_VARIABLES = [
+  '__session_user',
+  '__session_login',
+  '__last_return',
+  '__last_error',
+] as const;
+const REQUEST_CONTEXT_VARIABLES = [
+  '__request_body',
+  '__request_file',
+  '__request_params',
+  '__request_url_params',
+  '__request_cookies',
+  '__request_headers',
+  '__queue_message',
+  '__module_params',
+] as const;
+
+type GatewayReservedVariableName =
+  | (typeof HTTP_COMMON_RESERVED_VARIABLES)[number]
+  | (typeof COMMON_RESERVED_VARIABLES)[number]
+  | (typeof REQUEST_CONTEXT_VARIABLES)[number];
+
 function inferSchemaFromValue(value: unknown): GatewayContextSchema {
   return inferContextValueSchemaFromValue(value);
 }
@@ -116,7 +143,7 @@ function createRequestObjectSchema(description: string): GatewayContextSchema {
   );
 }
 
-function createReservedVariableEntries(
+function createAllReservedVariableEntries(
   document: GatewayDocumentSchema,
 ): GatewayReservedVariableEntry[] {
   return [
@@ -151,6 +178,16 @@ function createReservedVariableEntries(
       schema: createRequestObjectSchema('请求 Headers'),
     },
     {
+      value: '__queue_message',
+      label: '队列消息',
+      schema: anySchema('消息触发内容'),
+    },
+    {
+      value: '__module_params',
+      label: '子路由参数',
+      schema: createRequestObjectSchema('子路由调用参数'),
+    },
+    {
       value: '__session_user',
       label: '会话用户',
       schema: createSessionUserSchema(),
@@ -171,6 +208,89 @@ function createReservedVariableEntries(
       schema: anySchema('上一错误响应'),
     },
   ];
+}
+
+function normalizeGatewayTaskType(taskType: unknown): GatewayTaskType {
+  return taskType === 'P' ||
+    taskType === 'U' ||
+    taskType === 'D' ||
+    taskType === 'T' ||
+    taskType === 'M' ||
+    taskType === 'S'
+    ? taskType
+    : 'G';
+}
+
+function isFileRequestBodyType(requestBodyType: unknown): boolean {
+  return typeof requestBodyType === 'string' && requestBodyType.trim() === 'file';
+}
+
+function getAvailableReservedVariableNames(document: GatewayDocumentSchema) {
+  const available = new Set<GatewayReservedVariableName>(COMMON_RESERVED_VARIABLES);
+  const taskType = normalizeGatewayTaskType(document.meta?.taskType);
+  const addHttpCommon = () => {
+    for (const variableName of HTTP_COMMON_RESERVED_VARIABLES) {
+      available.add(variableName);
+    }
+  };
+
+  if (taskType === 'G' || taskType === 'D') {
+    available.add('__request_params');
+    addHttpCommon();
+    return available;
+  }
+
+  if (taskType === 'P' || taskType === 'U') {
+    available.add(
+      isFileRequestBodyType(document.meta?.requestBodyType) ? '__request_file' : '__request_body',
+    );
+    addHttpCommon();
+    return available;
+  }
+
+  if (taskType === 'T') {
+    available.add('__request_params');
+    return available;
+  }
+
+  if (taskType === 'M') {
+    available.add('__queue_message');
+    return available;
+  }
+
+  available.add('__module_params');
+  available.add('__request_params');
+  available.add('__request_cookies');
+  available.add('__request_headers');
+  return available;
+}
+
+function createReservedVariableEntries(
+  document: GatewayDocumentSchema,
+): GatewayReservedVariableEntry[] {
+  const available = getAvailableReservedVariableNames(document);
+  return createAllReservedVariableEntries(document).filter((entry) =>
+    available.has(entry.value as GatewayReservedVariableName),
+  );
+}
+
+export function getGatewayReservedVariableUnavailableReason(
+  document: GatewayDocumentSchema,
+  reference: string,
+): string | undefined {
+  const root = getSchemaPathSegments(reference)[0];
+  if (!root) {
+    return undefined;
+  }
+  const allEntries = createAllReservedVariableEntries(document);
+  const entry = allEntries.find((item) => item.value === root);
+  if (!entry) {
+    return undefined;
+  }
+  if (getAvailableReservedVariableNames(document).has(root as GatewayReservedVariableName)) {
+    return undefined;
+  }
+  return `当前接口类型不提供 ${root}（${entry.label}）`;
 }
 
 function tryParseJsonSchema(source: unknown): GatewayContextSchema {
@@ -403,48 +523,57 @@ export function inferGatewayOutputSchema(
 
 function createFixedGroups(document: GatewayDocumentSchema): GatewayContextGroup[] {
   const paramsSchema = createParamsContextSchema(document);
-  return [
-    {
+  const availableEntries = createReservedVariableEntries(document);
+  const entryByValue = new Map(availableEntries.map((entry) => [entry.value, entry]));
+  const requestEntries = REQUEST_CONTEXT_VARIABLES.map((name) => entryByValue.get(name)).filter(
+    (entry): entry is GatewayReservedVariableEntry => Boolean(entry),
+  );
+  const fixedGroups: GatewayContextGroup[] = [];
+
+  if (entryByValue.has('__request_params')) {
+    fixedGroups.push({
       id: 'fixed:params',
       title: '接口参数',
       subtitle: '__request_params / 默认参数',
       schema: paramsSchema,
-    },
-    {
-      id: 'fixed:session',
-      title: 'Session 信息',
-      subtitle: '__session_user / __session_login',
-      schema: objectSchema({
-        __session_user: createSessionUserSchema(),
-        __session_login: createSessionLoginSchema(),
-      }),
-    },
-    {
+    });
+  }
+
+  fixedGroups.push({
+    id: 'fixed:session',
+    title: 'Session 信息',
+    subtitle: '__session_user / __session_login',
+    schema: objectSchema({
+      __session_user: createSessionUserSchema(),
+      __session_login: createSessionLoginSchema(),
+    }),
+  });
+
+  if (requestEntries.length > 0) {
+    fixedGroups.push({
       id: 'fixed:request',
       title: '请求上下文',
-      subtitle: '__request_body / __request_params / headers',
-      schema: objectSchema({
-        __request_body: createRequestObjectSchema('请求体'),
-        __request_file: anySchema('上传文件'),
-        __request_params: paramsSchema,
-        __request_url_params: createRequestObjectSchema('URL 参数'),
-        __request_cookies: createRequestObjectSchema('请求 Cookies'),
-        __request_headers: createRequestObjectSchema('请求 Headers'),
-      }),
-    },
-    {
-      id: 'fixed:runtime',
-      title: '运行时上下文',
-      subtitle: '__last_return / __last_error',
+      subtitle: requestEntries.map((entry) => entry.value).join(' / '),
       schema: objectSchema(
-        {
-          __last_return: anySchema('上一节点响应'),
-          __last_error: anySchema('上一错误响应'),
-        },
-        { allowUnknownChildren: true },
+        Object.fromEntries(requestEntries.map((entry) => [entry.value, cloneSchema(entry.schema)])),
       ),
-    },
-  ];
+    });
+  }
+
+  fixedGroups.push({
+    id: 'fixed:runtime',
+    title: '运行时上下文',
+    subtitle: '__last_return / __last_error',
+    schema: objectSchema(
+      {
+        __last_return: anySchema('上一节点响应'),
+        __last_error: anySchema('上一错误响应'),
+      },
+      { allowUnknownChildren: true },
+    ),
+  });
+
+  return fixedGroups;
 }
 
 export function getGatewayReservedVariableOptions(

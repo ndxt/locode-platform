@@ -40,13 +40,14 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 - Write each API file inside the owning business capability folder alongside the pages, metadata, and flow files that use it. Do not write generated APIs under a root `api/` folder unless the user explicitly requested a technical-layer layout. Visible navigation belongs in the single root `菜单.menu.json`.
 - Every API document must use `type: "api-gateway"`.
 - Every API must include one `start` node and one `end` node.
+- Every API should include `meta.taskType`; use `G`/`P`/`U`/`D`/`T`/`M`/`S` to match the runtime API type.
 - `start.config.httpMethod` must be uppercase and match the operation.
 - `start.config.path` must be a stable route path beginning with `/`.
 - Every edge `source` and `target` must reference an existing node id.
 - Query APIs should return `{ objList, pageDesc }`.
-- Detail APIs should accept `params.id` or query id and return one object.
-- Save APIs should read `request.body` and return the saved object or result.
-- Delete APIs should read `request.body.id` or `request.body.ids` and return delete result metadata.
+- Detail APIs should accept `__request_params.id` and return one object.
+- Save APIs should read `__request_body` and return the saved object or result.
+- Delete APIs should read `__request_params.id` or `__request_params.ids` when using `DELETE`.
 - For single-table list/detail/create/update/delete APIs, prefer metadata nodes: `query` for list/detail and `update` for create/update/delete.
 - Gateway node ids are used as backend dataset variable names. Use expression-safe ids matching `[A-Za-z_][A-Za-z0-9_]*`, such as `node_query`, `node_update`, and `node_end`; do not use hyphens like `node-query`.
 - For `end.config.returnData` in variable mode, use the upstream node `id` as the value, such as `node_query` or `node_update`. Do not append output handles or fields such as `.result`; the edge `sourceHandle: "result"` already records the output port.
@@ -57,6 +58,7 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 - Grey ER table rule: do not use grey color alone. Use the derived context classification. `physical_only` can be read by `sql-query` with physical table/column names, but cannot be used by metadata `query`/`update`; `metadata_backed` remains metadata-backed even when `hasPhysical: false`, with a runtime warning about the missing physical table if relevant.
 - Do not invent `query.config.tableId` or `update.config.tableId`. For bound DB resources, use the target table context `metadataTableId`. Use a generated DB table node id only for brand-new local metadata with no backend metadata id yet. Never use API ids, Gateway node ids, `table:<NAME>`, `graph.tableIds[]`, `draftTableId`, `physicalTableId`, or a generated short id when backend metadata already has a different id.
 - For APIs generated from DB metadata, use the metadata column `propertyName` for request params, request body fields, response object fields, `query.config.queryParams` keys, and `update.config.data` keys. Keep physical column names only in `.db.json` metadata and raw SQL text. Example: `{ "name": "USER_NAME", "propertyName": "userName" }` is referenced as `userName`; a like filter key is `userName_like`, not `USER_NAME_like`.
+- Use Gateway backend context roots, not legacy aliases: GET/DELETE read `__request_params`; POST/PUT object payloads read `__request_body`; POST/PUT file payloads read `__request_file`; timer APIs read default params from `__request_params`; message triggers read `__queue_message`; sub routes read `__module_params`.
 - For create and update without special requirements, prefer `update` with `updateType: "merge"` so one save API can handle both operations.
 - For cross-table queries or non-trivial joins, prefer the `sql-query` node.
 - The most common business API nodes should be `query`, `update`, and `sql-query`; use other nodes only when the workflow needs their contract.

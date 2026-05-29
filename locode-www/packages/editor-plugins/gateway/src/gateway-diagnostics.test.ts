@@ -354,7 +354,7 @@ describe('collectGatewayDiagnostics', () => {
     expect(diagnostics).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          code: 'GW_REF_NOT_FOUND',
+          code: 'GW_TYPED_VALUE_REF_NOT_FOUND',
           anchors: expect.objectContaining({
             nodeId: 'update',
             fieldKey: 'data',
@@ -551,7 +551,7 @@ describe('collectGatewayDiagnostics', () => {
               config: {
                 returnData: {
                   __type__: 'variable',
-                  value: '__request_body',
+                  value: '__request_params',
                 },
               },
             },
@@ -612,10 +612,74 @@ describe('collectGatewayDiagnostics', () => {
     );
   });
 
-  it('validates variable references inside typedValue list-as-map rows', async () => {
+  it('reports known reserved variables that are unavailable for the current task type', async () => {
     const diagnostics = await collectGatewayDiagnostics(
       createContextDocument(
         createDocument({
+          meta: {
+            taskType: 'P',
+            routeUrl: '/users',
+            requestBodyType: 'obj',
+          },
+          nodes: [
+            {
+              id: 'query',
+              kind: 'query',
+              label: '元数据查询',
+              position: { x: 0, y: 0 },
+              config: {
+                tableId: 'meta_user',
+                queryType: 'list',
+                queryParams: {
+                  __type__: 'list-as-map',
+                  value: [
+                    {
+                      key: 'userName',
+                      value: {
+                        __type__: 'variable',
+                        value: '__request_params.userName',
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          ],
+        }),
+      ),
+    );
+
+    expect(diagnostics).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'GW_REF_NOT_AVAILABLE_FOR_TASK_TYPE',
+          message: expect.stringContaining('__request_params.userName'),
+          anchors: expect.objectContaining({
+            nodeId: 'query',
+            fieldKey: 'queryParams',
+          }),
+        }),
+      ]),
+    );
+    expect(diagnostics).not.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'GW_TYPED_VALUE_REF_NOT_FOUND',
+          message: expect.stringContaining('__request_params.userName'),
+        }),
+      ]),
+    );
+  });
+
+  it('validates variable references inside mapTable list-as-map rows', async () => {
+    const diagnostics = await collectGatewayDiagnostics(
+      createContextDocument(
+        createDocument({
+          meta: {
+            taskType: 'P',
+            routeUrl: '/users',
+            requestBodyType: 'obj',
+          },
           nodes: [
             { id: 'start', kind: 'start', label: '开始', position: { x: 0, y: 0 }, config: {} },
             {
@@ -660,7 +724,7 @@ describe('collectGatewayDiagnostics', () => {
     expect(diagnostics).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          code: 'GW_TYPED_VALUE_REF_NOT_FOUND',
+          code: 'GW_MAP_REF_NOT_FOUND',
           message: expect.stringContaining('第 1 行（orderId）'),
           anchors: expect.objectContaining({
             nodeId: 'query',

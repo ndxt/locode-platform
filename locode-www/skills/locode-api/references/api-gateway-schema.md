@@ -9,6 +9,7 @@ An API document is a JSON object:
 - `id`: stable 8-character lowercase hex API id used by page `callGateway.gatewayFileId`; for new files it must also be the real workspace/backend `fileId`.
 - `name`: user-facing API name.
 - `type`: must be `api-gateway`.
+- `meta`: API runtime metadata; `meta.taskType` decides which backend context roots exist.
 - `params`: optional request parameter descriptions.
 - `nodes`: ordered Gateway nodes.
 - `edges`: connections between node handles.
@@ -23,7 +24,7 @@ Every API must include:
 Common processing nodes:
 
 - `data-definition`: defines mock or fixed data while designing.
-- `script`: transforms `request.query`, `request.body`, or previous variables.
+- `script`: transforms Gateway context roots such as `__request_params`, `__request_body`, or previous node variables.
 - `query`, `update`, `sql-query`, `sql-write`: use when the business API should bind real metadata or database logic.
 
 Read `references/nodes/index.md` before choosing processing nodes. After choosing a node kind, read that node's contract file and make its `config` follow the listed props, port ids, and max-instance limits.
@@ -37,9 +38,12 @@ Read `references/nodes/index.md` before choosing processing nodes. After choosin
 - Node ids are backend dataset variable names. Use expression-safe ids matching `[A-Za-z_][A-Za-z0-9_]*`, for example `node_query`; do not use hyphens like `node-query`.
 - When `end.config.returnData` uses `{ "__type__": "variable" }` to return an upstream node result, `value` is the upstream node `id` only, for example `node_query`. Do not write `node_query.result`; output handles belong on edges.
 
-## Request Access
+## Context Root Access
 
-- GET query params: `request.query`.
-- POST body params: `request.body`.
-- Detail id: read from `request.query.id` or a normalized params object.
-- Mutation data: read from `request.body`.
+- GET (`meta.taskType: "G"`) and DELETE (`"D"`): read request/default params from `__request_params`.
+- POST/PUT object payloads (`"P"` / `"U"` with `meta.requestBodyType: "obj"`): read payload fields from `__request_body`.
+- POST/PUT file payloads (`"P"` / `"U"` with `meta.requestBodyType: "file"`): read upload data from `__request_file`.
+- HTTP metadata roots `__request_url_params`, `__request_headers`, and `__request_cookies` are available for HTTP task types.
+- Timer (`"T"`): read default params from `__request_params`.
+- Message trigger (`"M"`): read message content from `__queue_message`.
+- Sub route (`"S"`): read call parameters from `__module_params`; inherited `__request_params`, headers, cookies, and session may also be present.

@@ -10,7 +10,7 @@ with the actual API file ids.
 | `query`                                 | list query   | `9f1b6a72` | `params`      | `{ objList, pageDesc }` |
 | `loadDetail` / `fetchDetail`            | detail query | `4d8c2e5f` | `params`      | one object              |
 | `handleSubmit`                          | save         | `e7a30b91` | `data`        | saved object or result  |
-| `handleDeleteRow` / `handleBatchDelete` | delete       | `6c5f8d20` | `data`        | delete metadata         |
+| `handleDeleteRow` / `handleBatchDelete` | delete       | `6c5f8d20` | `params`      | delete metadata         |
 
 ## Page action shapes
 
@@ -34,6 +34,7 @@ with the actual API file ids.
 
 - `gatewayFileId` must be the target API document's real 8-character lowercase hex id.
 - GET-like query/detail APIs normally use action `params`.
-- Save/delete APIs normally use action `data`, which becomes `request.body`.
+- Save APIs normally use action `data`, which becomes `__request_body`.
+- DELETE APIs normally use action `params`, which becomes `__request_params`.
 - When payload fields come from DB metadata, `params` and `data` keys are metadata column `propertyName` values. Example: a form field for `{ "name": "USER_CODE_ABC", "propertyName": "userCodeAbc" }` submits `{ "userCodeAbc": ... }`.
 - Keep API ids stable because pages store them as static references.
