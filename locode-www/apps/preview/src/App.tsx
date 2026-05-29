@@ -299,6 +299,12 @@ export function resolveForcedOpenDialogId(
   )?.id;
 }
 
+export function shouldNotifyRendererSave(
+  source?: 'manual' | 'auto' | 'agent' | 'external',
+): boolean {
+  return source !== 'agent' && source !== 'external';
+}
+
 export interface PreviewShellAppProps {
   workspaceId?: string;
   vfsAdapter?: VirtualFileSystemAdapter;
@@ -1631,7 +1637,7 @@ function PreviewShellAppContent({
         onRendererSaveNotify={useCallback(
           (dispatch: () => void) => {
             return fileEditor.eventBus!.on('file:saved', ({ source }) => {
-              if (source === 'external') {
+              if (!shouldNotifyRendererSave(source)) {
                 return;
               }
               dispatch();
