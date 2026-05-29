@@ -21,9 +21,11 @@ import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.service.MetaObjectService;
 import net.locode.platform.system.po.UserInfo;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -74,10 +76,12 @@ public class MetadataQueryOperation implements BizOperation {
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
         String tableId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"tableId",  null);
-        Map<String, Object> queryParams = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "queryParams");
+        Map<String, Object> queryParams = normalizeQueryParams(
+            OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "queryParams"));
         if(OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "isAppendRequestParams", false)){
             Object requestParams = bizModel.getStackData(ConstantValue.REQUEST_PARAMS_TAG);
-            queryParams = CollectionsOpt.unionTwoMap(queryParams, CollectionsOpt.objectToMap(requestParams));
+            queryParams = normalizeQueryParams(
+                CollectionsOpt.unionTwoMap(queryParams, CollectionsOpt.objectToMap(requestParams)));
         }
         String queryType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "queryType", "get");
         boolean desensitize = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "desensitize", false);
@@ -147,5 +151,36 @@ public class MetadataQueryOperation implements BizOperation {
                 return BizOptUtil.createResponseSuccessData(1);
             }
         }
+    }
+
+    private static Map<String, Object> normalizeQueryParams(Map<String, Object> queryParams) {
+        Map<String, Object> normalized = new HashMap<>();
+        if (queryParams == null || queryParams.isEmpty()) {
+            return normalized;
+        }
+        for (Map.Entry<String, Object> entry : queryParams.entrySet()) {
+            Object value = entry.getValue();
+            if (isBlankQueryValue(value)) {
+                continue;
+            }
+            normalized.put(entry.getKey(), value);
+        }
+        return normalized;
+    }
+
+    private static boolean isBlankQueryValue(Object value) {
+        if (value == null) {
+            return true;
+        }
+        if (value instanceof CharSequence chars) {
+            return StringUtils.isBlank(chars);
+        }
+        if (value instanceof Collection<?> collection) {
+            return collection.isEmpty();
+        }
+        if (value instanceof Map<?, ?> map) {
+            return map.isEmpty();
+        }
+        return false;
     }
 }

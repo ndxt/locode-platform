@@ -29,6 +29,7 @@ function createContext(appMode: 'shell' | 'scenarios'): PreviewPluginFactoryCont
     tabSnapshot: { tabs: [], activeTabId: undefined },
     dirtyFileIds: new Set<string>(),
     savingFileIds: new Set<string>(),
+    rendererContentVersion: 0,
     activeFileName: undefined,
     filesPrimaryPanelOptions: {
       files: [],

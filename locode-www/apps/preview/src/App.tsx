@@ -307,6 +307,12 @@ export function resolveForcedOpenDialogId(
   )?.id;
 }
 
+export function shouldNotifyRendererSave(
+  source?: 'manual' | 'auto' | 'agent' | 'external',
+): boolean {
+  return source !== 'agent' && source !== 'external';
+}
+
 export interface PreviewShellAppProps {
   workspaceId?: string;
   vfsAdapter?: VirtualFileSystemAdapter;
@@ -1641,6 +1647,7 @@ function PreviewShellAppContent({
         tabs={appMode === 'shell' ? workspaceState.tabSnapshot.tabs : undefined}
         activeTabId={workspaceState.tabSnapshot.activeTabId}
         savingFileIds={workspaceState.savingFileIds}
+        rendererContentVersion={workspaceState.rendererContentVersion}
         onActivateTab={workspaceState.handleActivateTab}
         onCloseTab={workspaceState.handleCloseTab}
         onCloseOtherTabs={workspaceState.handleCloseOtherTabs}
@@ -1677,7 +1684,7 @@ function PreviewShellAppContent({
         onRendererSaveNotify={useCallback(
           (dispatch: () => void) => {
             return fileEditor.eventBus!.on('file:saved', ({ source }) => {
-              if (source === 'external') {
+              if (!shouldNotifyRendererSave(source)) {
                 return;
               }
               dispatch();

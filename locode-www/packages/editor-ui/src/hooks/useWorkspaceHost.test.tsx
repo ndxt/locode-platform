@@ -88,6 +88,80 @@ describe('useWorkspaceHost', () => {
     vi.useRealTimers();
   });
 
+  it('increments renderer content version for agent and external file reload saves', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+    useFileWorkspaceMock.mockReturnValue(
+      createWorkspaceFileState({
+        activeFileId: 'db-1',
+        activeFileType: 'db',
+        activeFileName: 'DB 1',
+      }),
+    );
+    const eventHandlers = new Map<string, (payload: unknown) => void>();
+    const eventBus = {
+      on: vi.fn((event: string, handler: (payload: unknown) => void) => {
+        eventHandlers.set(event, handler);
+        return () => eventHandlers.delete(event);
+      }),
+    };
+
+    const { result } = renderWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute: vi.fn(async () => undefined) },
+        eventBus,
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: 'db-1',
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager: new TabManager(),
+      vfs: createVfs(),
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications: {
+        warning: vi.fn(),
+        error: vi.fn(),
+        success: vi.fn(),
+      },
+    });
+
+    await waitFor(() => {
+      expect(eventBus.on).toHaveBeenCalledWith('file:saved', expect.any(Function));
+    });
+
+    expect(result.current.rendererContentVersion).toBe(0);
+
+    act(() => {
+      eventHandlers.get('file:saved')?.({ fileId: 'db-1', source: 'manual' });
+    });
+    expect(result.current.rendererContentVersion).toBe(0);
+
+    act(() => {
+      eventHandlers.get('file:saved')?.({ fileId: 'db-1', source: 'agent' });
+    });
+    expect(result.current.rendererContentVersion).toBe(1);
+
+    act(() => {
+      eventHandlers.get('file:saved')?.({ fileId: 'db-1', source: 'external' });
+    });
+    expect(result.current.rendererContentVersion).toBe(2);
+
+    act(() => {
+      eventHandlers.get('file:saved')?.({ fileId: 'db-1', source: 'auto' });
+    });
+    expect(result.current.rendererContentVersion).toBe(2);
+  });
+
   it('reveals a file by expanding ancestors and focusing it in the explorer', async () => {
     Object.defineProperty(globalThis, 'indexedDB', {
       configurable: true,

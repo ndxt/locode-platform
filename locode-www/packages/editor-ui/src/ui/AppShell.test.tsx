@@ -1005,6 +1005,160 @@ describe('AppShell', () => {
     });
   });
 
+  it('rendererContentVersion invalidates same-tab renderer session content', async () => {
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.renderer-content-version-test',
+        name: 'Renderer Content Version Test',
+        contributes: {
+          canvasRenderers: [
+            {
+              id: 'renderer-content-version-test',
+              fileTypes: ['api'],
+              render: (context) => (
+                <div data-testid="test-canvas-renderer-content-version">
+                  {String(context.file.id)}:
+                  {String((context.content as { id?: string } | undefined)?.id ?? 'none')}
+                </div>
+              ),
+            },
+          ],
+        },
+      }),
+    ];
+    const tabs = [createApiTab()];
+    const rendererContentByFileId: Record<string, Record<string, unknown>> = {
+      'api-1': { id: 'doc-api-1', type: 'api-gateway' },
+    };
+    const getRendererContent = (fileId: string) => rendererContentByFileId[fileId];
+
+    const { rerender } = render(
+      <AppShell
+        tabs={tabs}
+        activeTabId="api-1"
+        plugins={plugins}
+        getRendererContent={getRendererContent}
+        rendererContentVersion={0}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(screen.getByTestId('test-canvas-renderer-content-version')).toHaveTextContent(
+      'api-1:doc-api-1',
+    );
+
+    rendererContentByFileId['api-1'] = { id: 'doc-api-1-agent', type: 'api-gateway' };
+
+    rerender(
+      <AppShell
+        tabs={tabs}
+        activeTabId="api-1"
+        plugins={plugins}
+        getRendererContent={getRendererContent}
+        rendererContentVersion={0}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+    expect(screen.getByTestId('test-canvas-renderer-content-version')).toHaveTextContent(
+      'api-1:doc-api-1',
+    );
+
+    rerender(
+      <AppShell
+        tabs={tabs}
+        activeTabId="api-1"
+        plugins={plugins}
+        getRendererContent={getRendererContent}
+        rendererContentVersion={1}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('test-canvas-renderer-content-version')).toHaveTextContent(
+        'api-1:doc-api-1-agent',
+      );
+    });
+  });
+
+  it('rendererContentVersion overrides stale provider content after renderer-local updates', async () => {
+    const localDocument = { id: 'doc-api-1-local', type: 'api-gateway' };
+    function RendererProbe({ context }: { context: CanvasRendererRenderContext }) {
+      const contentId = String((context.content as { id?: string } | undefined)?.id ?? 'none');
+
+      React.useEffect(() => {
+        if (contentId === 'doc-api-1') {
+          context.document?.replaceDocument?.(localDocument);
+        }
+      }, [contentId, context.document]);
+
+      return <div data-testid="renderer-external-content">{contentId}</div>;
+    }
+
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.renderer-external-content-test',
+        name: 'Renderer External Content Test',
+        contributes: {
+          canvasRenderers: [
+            {
+              id: 'renderer-external-content-test',
+              fileTypes: ['api'],
+              render: (context) => <RendererProbe context={context} />,
+            },
+          ],
+        },
+      }),
+    ];
+    const tabs = [createApiTab()];
+    const rendererContentByFileId: Record<string, Record<string, unknown>> = {
+      'api-1': { id: 'doc-api-1', type: 'api-gateway' },
+    };
+    const getRendererContent = (fileId: string) => rendererContentByFileId[fileId];
+
+    const { rerender } = render(
+      <AppShell
+        tabs={tabs}
+        activeTabId="api-1"
+        plugins={plugins}
+        getRendererContent={getRendererContent}
+        rendererContentVersion={0}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(screen.getByTestId('renderer-external-content')).toHaveTextContent('doc-api-1');
+    await waitFor(() => {
+      expect(screen.getByTestId('renderer-external-content')).toHaveTextContent(
+        'doc-api-1-local',
+      );
+    });
+
+    rendererContentByFileId['api-1'] = { id: 'doc-api-1-agent', type: 'api-gateway' };
+
+    rerender(
+      <AppShell
+        tabs={tabs}
+        activeTabId="api-1"
+        plugins={plugins}
+        getRendererContent={getRendererContent}
+        rendererContentVersion={1}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('renderer-external-content')).toHaveTextContent(
+        'doc-api-1-agent',
+      );
+    });
+  });
+
   it('renderer 通过 documentContext.replaceDocument 更新同文件内容后会刷新宿主可见内容', async () => {
     function RendererProbe({ context }: { context: CanvasRendererRenderContext }) {
       React.useEffect(() => {

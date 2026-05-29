@@ -56,11 +56,30 @@ public abstract class UploadDownloadUtils {
 
     public static final String MULTIPART = "multipart/";
 
+    private static final String[] SENSITIVE_EXTENSIONS = {
+            ".js", ".mjs",
+            ".jsp", ".jspx", ".jspf",
+            ".asp", ".aspx", ".asa", ".ascx", ".ashx", ".asmx",
+            ".php", ".php3", ".php4", ".php5", ".phtml",
+            ".exe", ".dll", ".bat", ".cmd", ".com", ".msi", ".scr",
+            ".html", ".htm", ".xhtml", ".shtml",
+            ".py", ".py3", ".pyw",
+            ".sh", ".bash", ".zsh", ".csh", ".ksh",
+            ".vbs", ".wsh", ".wsf", ".wsc",
+            ".ps1", ".psm1",
+            ".jar", ".class", ".war", ".ear",
+            ".svg", ".xml", ".xsl", ".xslt",
+            ".hta", ".cgi", ".pl", ".rb", ".reg",
+            ".inf", ".lnk", ".url"
+    };
+
     public static boolean hasSensitiveExtName(String fileName){
         if(StringUtils.isBlank(fileName)) return false;
-        return StringUtils.endsWithAny(fileName.trim().toLowerCase(),
-                ".js", ".jsp",".jspx", ".asp", ".php", ".exe", ".html", ".htm",
-                ".py", ".py3", ".sh", ".vbs", ".wsh");
+        String lowerName = fileName.trim().toLowerCase();
+        for (String ext : SENSITIVE_EXTENSIONS) {
+            if (lowerName.endsWith(ext)) return true;
+        }
+        return false;
     }
 
     public static boolean isMultipartContent(

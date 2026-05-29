@@ -22,6 +22,7 @@ Use this checklist before finalizing DB metadata JSON.
 - Every generated column has `name`, `propertyName`, and `type`.
 - Column labels and comments explain business meaning.
 - Physical column names are documented as DB/table names; page/API fields use the metadata column's `propertyName`.
+- User-facing metadata column summaries show `propertyName` first; physical `name` appears only as secondary DB mapping detail.
 - `data.groupId` values match existing `groups`.
 - Relation edges reference existing table node ids and use a valid relation type.
 - Single-table APIs can use the generated metadata through `query` and `update` nodes.

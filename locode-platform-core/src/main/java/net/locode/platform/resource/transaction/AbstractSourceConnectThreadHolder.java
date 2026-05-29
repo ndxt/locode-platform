@@ -29,7 +29,7 @@ public abstract class AbstractSourceConnectThreadHolder {
 
     public static Connection fetchConnect(DataService description) throws SQLException {
         SourceConnectThreadWrapper wrapper = getConnectThreadWrapper();
-        return wrapper.fetchConnect(description);
+        return wrapper.fetchConnect(description, true);
     }
 
     public static StatefulRedisConnection<String, String> fetchRedisConnect(DataService description)  {
@@ -64,8 +64,10 @@ public abstract class AbstractSourceConnectThreadHolder {
 
     public static void commit(DataService description) throws SQLException {
         SourceConnectThreadWrapper wrapper = getConnectThreadWrapper();
-        Connection conn = wrapper.fetchConnect(description);
-        conn.commit();
+        Connection conn = wrapper.fetchConnect(description, false);
+        if(conn!=null) {
+            conn.commit();
+        }
     }
 
     public static void rollbackAll() throws SQLException {
@@ -75,8 +77,10 @@ public abstract class AbstractSourceConnectThreadHolder {
 
     public static void rollback(DataService description) throws SQLException {
         SourceConnectThreadWrapper wrapper = getConnectThreadWrapper();
-        Connection conn = wrapper.fetchConnect(description);
-        conn.rollback();
+        Connection conn = wrapper.fetchConnect(description, false);
+        if(conn!=null) {
+            conn.rollback();
+        }
     }
 
     public static void rollbackAndRelease() throws SQLException {

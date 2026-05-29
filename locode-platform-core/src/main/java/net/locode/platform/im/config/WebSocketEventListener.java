@@ -1,5 +1,6 @@
 package net.locode.platform.im.config;
 
+import com.centit.support.algorithm.DatetimeOpt;
 import net.locode.platform.im.po.ImMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -11,7 +12,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.socket.messaging.SessionDisconnectEvent;
 
 import java.security.Principal;
-import java.util.Date;
 
 @Component
 public class WebSocketEventListener {
@@ -33,7 +33,7 @@ public class WebSocketEventListener {
         offlineMessage.setMsgType("F");
         offlineMessage.setSender(userCode);
         offlineMessage.setContent("用户下线");
-        offlineMessage.setSendTime(new Date());
+        offlineMessage.setSendTime(DatetimeOpt.currentUtilDate());
         simpMessagingTemplate.convertAndSend("/topic/online", offlineMessage);
         logger.info("用户断线下线广播: {}", userCode);
     }

@@ -18,10 +18,14 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - API must include string `id` and `name`.
 - API document `id` must be a unique 8-character lowercase hex id in the checked output root.
 - API must include `nodes` and `edges` arrays.
+- Gateway node ids must be expression-safe backend dataset names matching
+  `[A-Za-z_][A-Za-z0-9_]*`; use `node_query`, not `node-query`.
 - API must include a `start` node and an `end` node.
 - `start.config.httpMethod` must be `GET`, `POST`, `PUT`, `PATCH`, or `DELETE`.
 - `start.config.path` must start with `/`.
 - Every edge `source` and `target` must reference an existing node id.
+- `end.config.returnData` variable values must use the upstream node `id` only. A value like
+  `node_query.result` is invalid when `node_query` is a node id; use `node_query`.
 - `script` nodes must include `config.variableName` and `config.code`.
 - `query` and `update` metadata nodes must include a non-empty `config.tableId`. For brand-new
   unsynced local metadata this may be an 8-character lowercase hex generated DB table id; for

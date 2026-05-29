@@ -77,13 +77,12 @@ public interface ApplicationVersionManager {
     /**
      * 上传版本 - 上传ZIP包并导入到本地Git仓库
      * @param applicationId 应用ID
-     * @param zipFilePath ZIP文件路径
      * @param versionLabel 版本标签
      * @param noteInfo 备注信息
      * @param optUser 操作用户
      * @return 上传结果
      */
-    JSONObject uploadVersion(String applicationId, String zipFilePath, String versionLabel, String noteInfo, String optUser);
+    JSONObject uploadVersion(String applicationId, String versionLabel, String noteInfo, String optUser);
 
     ApplicationVersion getApplicationVersion(String versionId);
     /**

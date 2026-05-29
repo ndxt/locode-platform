@@ -17,6 +17,7 @@ const WORKSPACE_ROOT = '/workspace';
 const DEFAULT_MAX_BYTES = 256 * 1024;
 const SKILL_RESOURCE_PREFIX = 'skill://';
 const SKILL_RESOURCE_SERVER = 'locode-skills';
+const LOCODE_DATABASE_SNAPSHOT_PREFIX = '__db_resource__';
 
 const FILE_SUFFIXES: Array<{ suffix: string; fileType: FileType }> = [
   { suffix: '.page.json', fileType: 'page' },
@@ -59,7 +60,7 @@ export function createLocodeWorkspaceAdapter({
 
   async function listNodes(): Promise<FSNodeMetadata[]> {
     await vfs.initialize(projectId);
-    return await vfs.listTree(projectId);
+    return (await vfs.listTree(projectId)).filter((node) => !isLocodeDatabaseSnapshotNode(node));
   }
 
   async function findNodeByWorkspacePath(path: string): Promise<FSNodeMetadata | undefined> {
@@ -68,11 +69,37 @@ export function createLocodeWorkspaceAdapter({
       workspaceRoot,
     );
     if (nodePath === '') return undefined;
-    return (await listNodes()).find((node) => normalizeNodePath(node.path) === nodePath);
+    const visibleNode = (await listNodes()).find(
+      (node) => normalizeNodePath(node.path) === nodePath,
+    );
+    if (visibleNode) return visibleNode;
+    return await findHiddenDatabaseSnapshotByPath(nodePath);
   }
 
   async function findNodeById(fileId: string): Promise<FSNodeMetadata | undefined> {
-    return (await listNodes()).find((node) => node.id === fileId);
+    const visibleNode = (await listNodes()).find((node) => node.id === fileId);
+    if (visibleNode) return visibleNode;
+    if (!isLocodeDatabaseSnapshotId(fileId)) return undefined;
+    return normalizeHiddenDatabaseSnapshotNode(await vfs.getNode(projectId, fileId));
+  }
+
+  async function findHiddenDatabaseSnapshotByPath(
+    nodePath: string,
+  ): Promise<FSNodeMetadata | undefined> {
+    if (!isLocodeDatabaseSnapshotRequestPath(nodePath)) return undefined;
+
+    const pathCandidates = hiddenDatabaseSnapshotPathCandidates(nodePath);
+    for (const candidate of pathCandidates) {
+      const node = normalizeHiddenDatabaseSnapshotNode(
+        await vfs.getNodeByPath(projectId, candidate),
+      );
+      if (node) return node;
+    }
+
+    if (dirnameNodePath(nodePath) !== '') return undefined;
+    const fileId = locodeDatabaseSnapshotIdFromPath(nodePath);
+    if (!fileId) return undefined;
+    return normalizeHiddenDatabaseSnapshotNode(await vfs.getNode(projectId, fileId));
   }
 
   async function readTextWithMetadata(path: string) {
@@ -165,8 +192,7 @@ export function createLocodeWorkspaceAdapter({
         return { exists: true, isFile: false, isDirectory: true, size: 0 };
       }
       const nodePath = toNodePath(fullPath, workspaceRoot);
-      const nodes = await listNodes();
-      const node = nodes.find((item) => normalizeNodePath(item.path) === nodePath);
+      const node = await findNodeByWorkspacePath(fullPath);
       if (node) {
         return {
           exists: true,
@@ -177,6 +203,7 @@ export function createLocodeWorkspaceAdapter({
           version: versionForNode(node),
         };
       }
+      const nodes = await listNodes();
       const prefix = `${nodePath}/`;
       const hasChildren = nodes.some((item) => normalizeNodePath(item.path).startsWith(prefix));
       return { exists: hasChildren, isFile: false, isDirectory: hasChildren, size: 0 };
@@ -444,6 +471,63 @@ function emptyTextFile() {
 
 function isSkillResourceUri(path: string): boolean {
   return path.startsWith(SKILL_RESOURCE_PREFIX);
+}
+
+export function isLocodeDatabaseSnapshotId(value: string | undefined): boolean {
+  return Boolean(value?.startsWith(LOCODE_DATABASE_SNAPSHOT_PREFIX));
+}
+
+export function isLocodeDatabaseSnapshotPath(value: string | undefined): boolean {
+  if (!value) return false;
+  const fileName = basenamePath(value);
+  return isLocodeDatabaseSnapshotId(fileName) && fileName.endsWith('.db.json');
+}
+
+export function isLocodeDatabaseSnapshotReference(value: string | undefined): boolean {
+  if (!value) return false;
+  const fileName = basenamePath(value);
+  return isLocodeDatabaseSnapshotId(fileName.replace(/\.db\.json$/i, ''));
+}
+
+function isLocodeDatabaseSnapshotRequestPath(path: string): boolean {
+  return isLocodeDatabaseSnapshotReference(path);
+}
+
+function isLocodeDatabaseSnapshotNode(node: FSNodeMetadata): boolean {
+  if (node.type !== 'file') return false;
+  const hasSnapshotIdentity =
+    isLocodeDatabaseSnapshotId(node.id) ||
+    isLocodeDatabaseSnapshotReference(node.name) ||
+    isLocodeDatabaseSnapshotPath(node.path);
+  if (!hasSnapshotIdentity) return false;
+  return node.fileType === 'db' || isLocodeDatabaseSnapshotPath(node.path);
+}
+
+function normalizeHiddenDatabaseSnapshotNode(
+  node: FSNodeMetadata | undefined,
+): FSNodeMetadata | undefined {
+  return node && isLocodeDatabaseSnapshotNode(node) ? node : undefined;
+}
+
+function hiddenDatabaseSnapshotPathCandidates(path: string): string[] {
+  const normalized = normalizeNodePath(path);
+  const candidates = [normalized];
+  if (!normalized.endsWith('.db.json')) {
+    candidates.push(`${normalized}.db.json`);
+  }
+  return candidates;
+}
+
+function locodeDatabaseSnapshotIdFromPath(path: string): string | undefined {
+  const fileName = basenamePath(path);
+  const fileId = fileName.replace(/\.db\.json$/i, '');
+  return isLocodeDatabaseSnapshotId(fileId) ? fileId : undefined;
+}
+
+function basenamePath(path: string): string {
+  const normalized = slashPath(path).replace(/\/+$/g, '');
+  const index = normalized.lastIndexOf('/');
+  return index >= 0 ? normalized.slice(index + 1) : normalized;
 }
 
 function stringifyFileContent(content: FileContent): string {

@@ -50,7 +50,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
     @Autowired
     private DataCheckRuleDao dataCheckRuleDao;
 
-    private static Map<String, Object> prepareObjectForSave(Map<String, Object> object, MetaTable metaTable) {
+    private static void prepareObjectForSave(Map<String, Object> object, MetaTable metaTable) {
         for (MetaColumn col : metaTable.getColumns()) {
             String fieldName = col.getPropertyName();
             Object fieldValue = object.get(fieldName);
@@ -97,7 +97,6 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                 }
             }
         }
-        return object;
     }
 
     private static void makeObjectValueByGenerator(Map<String, Object> object, Map<String, Object> extParams,
@@ -540,9 +539,10 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         return innerSaveObject(tableId, object, extParams, false, 0);
     }
 
-    public int replaceObjectsAsTabulation(GeneralJsonObjectDao dao,  MetaTable relTableInfo,
-                                          final List<Map<String, Object>> newObjects, Map<String, Object> extParams,
-                                          final Map<String, Object> properties, int withChildrenDeep)
+    @SuppressWarnings("unchecked")
+    public int replaceObjectsAsTabulation(GeneralJsonObjectDao dao, MetaTable relTableInfo,
+                                           final List<Map<String, Object>> newObjects, Map<String, Object> extParams,
+                                           final Map<String, Object> properties, int withChildrenDeep)
         throws SQLException, IOException {
         List<Map<String, Object>> dbObjects =  (List)dao.listObjectsByProperties(properties);
         Triple<List<Map<String, Object>>, List<Pair<Map<String, Object>, Map<String, Object>>>, List<Map<String, Object>>>
@@ -572,6 +572,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         return resN;
     }
 
+    @SuppressWarnings("unchecked")
     private int innerSaveObject(String tableId, Map<String, Object> mainObj, Map<String, Object> extParams, boolean isUpdate, int withChildrenDeep) {
         MetaTable tableInfo = metaDataCache.getTableInfoWithRelations(tableId);
         // 添加规则判段
@@ -605,7 +606,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
             if(withChildrenDeep<1){
                 return 1;
             }
-
+            int resN = 1;
             List<MetaRelation> mds = tableInfo.getRelations();
             if (mds != null) {
                 for (MetaRelation md : mds) {
@@ -629,13 +630,13 @@ public class MetaObjectServiceImpl implements MetaObjectService {
 
                             //List<MetaRelation> mdchilds = relTableInfo.getRelations();
                             GeneralJsonObjectDao dao = GeneralJsonObjectDao.createJsonObjectDao(conn, relTableInfo);
-                            this.replaceObjectsAsTabulation(dao, relTableInfo, subTable, extParams,
+                            resN += this.replaceObjectsAsTabulation(dao, relTableInfo, subTable, extParams,
                                 ref, withChildrenDeep - 1);
                         }
                     }
                 }
             }
-            return 1;
+            return resN;
         } catch (SQLException |IOException e) {
             throw new ObjectException(mainObj, ObjectException.DATABASE_OPERATE_EXCEPTION, e);
         }
@@ -691,6 +692,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public void deleteObjectWithChildren(String tableId, Map<String, Object> pk, int withChildrenDeep) {
         MetaTable tableInfo = metaDataCache.getTableInfoWithRelations(tableId);
         DataService sourceInfo = metaDataCache.getDataService(tableInfo.getServiceId());
@@ -731,6 +733,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         }
     }
 
+    @SuppressWarnings("unchecked")
     private void innerSoftDeleteObject(Connection conn, MetaTable tableInfo, Map<String, Object> pk, int withChildrenDeep)
         throws SQLException, IOException {
         GeneralJsonObjectDao dao = GeneralJsonObjectDao.createJsonObjectDao(conn, tableInfo);
@@ -832,43 +835,6 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         return fieldSet;
     }
 
-    private Map<String, Object> mapPoToDto(Map<String, Object> po) {
-        Object obj = po.get(ConstValueRepo.OBJECT_AS_CLOB_PROP);
-        if (obj instanceof Map) {
-            Map<String, Object> dto = (Map<String, Object>) obj;
-            for (Map.Entry<String, Object> ent : po.entrySet()) {
-                if (!ConstValueRepo.OBJECT_AS_CLOB_PROP.equals(ent.getKey()) && ent.getValue() != null) {
-                    dto.put(ent.getKey(), ent.getValue());
-                }
-            }
-            return dto;
-        }
-        return po;
-    }
-
-    private JSONArray mapListPoToDto(JSONArray ja) {
-        if (ja == null) {
-            return null;
-        }
-        JSONArray jsonArray = new JSONArray(ja.size());
-        for (Object json : ja) {
-            if (json instanceof Map) {
-                jsonArray.add(mapPoToDto((Map<String, Object>) json));
-            } else {
-                jsonArray.add(json);
-            }
-        }
-        return jsonArray;
-    }
-
-    private Map<String, Object> mapDtoToPo(Map<String, Object> dto) {
-        Map<String, Object> po = new HashMap<>(dto);
-        po.remove(ConstValueRepo.OBJECT_AS_CLOB_PROP);
-        String jsonString = JSON.toJSONString(po);
-        po.put(ConstValueRepo.OBJECT_AS_CLOB_PROP, jsonString);
-        return po;
-    }
-
     @Override
     public JSONArray pageQueryObjects(String tableId, String extFilter,
                                       Map<String, Object> params, String[] fields,
@@ -921,9 +887,6 @@ public class MetaObjectServiceImpl implements MetaObjectService {
             obj = DatabaseAccess.getScalarObjectQuery(conn,
                 sGetCountSql, params);
             pageDesc.setTotalRows(NumberBaseOpt.castObjectToInteger(obj));
-            if ("C".equals(tableInfo.getTableType())) {
-                objs = mapListPoToDto(objs);
-            }
             return objs;// DictionaryMapUtils.mapJsonArray(objs, this.fetchDictionaryMapColumns(tableInfo));
         } catch (SQLException | IOException e) {
             throw new ObjectException(params, ObjectException.DATABASE_OPERATE_EXCEPTION, e);

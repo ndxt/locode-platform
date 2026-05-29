@@ -82,10 +82,6 @@ public abstract class ConstValueRepo {
     public static final String GROUP_ROLE_ANONYMOUS = "anonymous";
     public static final String GROUP_ROLE_ANY_TEAM_MEMBER = "anyTeam"; //普通成员
 
-    public static final String OBJECT_AS_CLOB_ID_FIELD = "OBJECT_ID";
-    public static final String OBJECT_AS_CLOB_ID_PROP = "objectId";
-    public static final String OBJECT_AS_CLOB_FIELD = "OBJECT_JSON";
-    public static final String OBJECT_AS_CLOB_PROP = "objectJson";
     public static final String WORKFLOW_INST_ID_FIELD = "FLOW_INST_ID";
     public static final String WORKFLOW_INST_ID_PROP = "flowInstId";
     public static final String WORKFLOW_NODE_INST_ID_FIELD = "NODE_INST_ID";

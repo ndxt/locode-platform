@@ -74,6 +74,9 @@ framework:
     cookie-fist: false
     cookie-path: /
     add-access-token: true
+    cookie-http-only: true
+    cookie-secure: false        # 生产环境建议设为 true（需要 HTTPS）
+    cookie-same-site: Lax       # Strict / Lax / None
     web-max-concurrent-login: -1        # -1=不限制，N=最多N个并发session
     mobile-max-concurrent-login: 1     # -1=不限制，N=最多N个并发session
     exceed-strategy: kick-oldest        # 超出限制时的策略：kick-oldest=踢最早的，reject-new=拒绝新登录
@@ -98,6 +101,10 @@ framework:
       fields:
         - phoneNumber
         - idCardNo
+  websocket:
+    allowed-origins:        # WebSocket 允许的来源域名
+      - "http://localhost:*"
+      - "http://127.0.0.1:*"
   aliyun-sms-service:
     access-key: aescbc:TONKvx2YV04PN4jFgz133lJh4D+iA6aYruotddfjNso=
     access-secret: ${ALIYUN_SMS_SECRET_KEY}

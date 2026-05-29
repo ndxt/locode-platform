@@ -59,12 +59,18 @@ public abstract class DoApiController extends BaseController {
 
     protected Map<String, OptApiInfo> optApiCachedMap = new ConcurrentHashMap<>(10000);
 
-    protected void judgePower(String topUnit, String apiId, UserInfo ud, HttpServletRequest request){
-
-        List<String> needRoles = SecurityMetadata.getApiRoleList(apiId);
-        if (needRoles==null || needRoles.isEmpty() ){ // 没有配置角色，后面如果严格就抛无权限
-            if(ud != null)  return; // 没有配置角色，对于已登录用户放行
-        } else if(needRoles.contains(ConstValueRepo.ROLE_CODE_ANONYMOUS)){ //匿名用户放行
+    protected void judgePower(String topUnit, IOptApiInfo optApiInfo, UserInfo ud, HttpServletRequest request){
+        List<String> needRoles = SecurityMetadata.getApiRoleList(optApiInfo.getOptApiId());
+        if (needRoles==null || needRoles.isEmpty() ){
+            // 没有配置角色，后面如果严格就抛无权限 ，只有开发人员可以调用
+            if(ud != null)  {
+                SecurityMetadata.assertAdminOrDeveloper(topUnit, optApiInfo.getApplicationId(), ud.getUserCode());
+                return;
+            }
+            throw new ObjectException(ResponseData.HTTP_FORBIDDEN,
+                    getI18nMessage("dde.403.api_permission_not_configured", request, optApiInfo.getOptApiId()));
+        }
+        if(needRoles.contains(ConstValueRepo.ROLE_CODE_ANONYMOUS)){ //匿名用户放行
             return;
         }
         if(ud == null){ // 抛未登录异常
@@ -96,7 +102,9 @@ public abstract class DoApiController extends BaseController {
             }
         }
 
-        StringBuilder errorMsgBuilder = new StringBuilder("no auth: ").append(apiId).append("; need role: ");
+        StringBuilder errorMsgBuilder = new StringBuilder("no auth: ")
+                .append(optApiInfo.getOptName()).append("(").append(optApiInfo.getApplicationId()).append(").")
+                .append(optApiInfo.getOptApiId()).append("; need role: ");
         boolean firstRole = true;
         for(String ca : needRoles){
             if(firstRole){
@@ -300,7 +308,7 @@ public abstract class DoApiController extends BaseController {
         }
         UserInfo userDetails = SessionDataUtils.getSessionUser(request);
         //权限判断
-        judgePower(optApiInfo.getTopUnit(), optApiId, userDetails, request);
+        judgePower(optApiInfo.getTopUnit(), optApiInfo, userDetails, request);
         DataOptContext dataOptContext = makeDataOptContext(userDetails,
                 optApiInfo, runType, taskType, urlParams, request);
         if(optApiInfo.isAsyncRun() && applicationTaskExecutor != null){
