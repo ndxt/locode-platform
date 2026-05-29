@@ -42,7 +42,7 @@ export const queryProps: ContractProps = [
   propEntry(
     'queryParams',
     mapTableProp(
-      '元数据过滤条件；key 使用元数据 propertyName 加后台过滤后缀/预处理，例如 `(like)userName_lk`、`status_eq`、`pageNo`、`pageSize`；value/template 使用后台变量模板语法，例如 `${__request_params.userName}` 或 `=if(__request_params.pageNo == null, 1, __request_params.pageNo)`。不要使用 `_like` 或 `{{ ... }}`。',
+      '元数据过滤和排序参数；过滤 key 使用元数据 propertyName 加后台过滤后缀/预处理，例如 `(like)userName_lk`、`status_eq`；排序可使用 `sort`、`order` 或可信固定 `orderBy`。分页使用独立 pageNo/pageSize 配置，不要放在 queryParams。value/template 使用后台变量模板语法，例如 `${__request_params.userName}`。不要使用 `_like` 或 `{{ ... }}`。',
       '字段名(语义后缀)',
       '参数表达式',
     ),
@@ -53,7 +53,7 @@ export const queryProps: ContractProps = [
   ),
   propEntry(
     'pageNo',
-    numberProp('页码，默认1', {
+    numberProp('列表分页页码，可绑定 `${__request_params.pageNo}`；为空时使用后台默认1', {
       default: 1,
       dependsOn: { field: 'queryType', value: 'list' },
       setter: typedValueSetter({ valueKinds: ['constant', 'template', 'variable'] }),
@@ -61,7 +61,7 @@ export const queryProps: ContractProps = [
   ),
   propEntry(
     'pageSize',
-    numberProp('每页数量，默认20', {
+    numberProp('列表分页每页数量，可绑定 `${__request_params.pageSize}`；为空时使用后台默认20', {
       default: 20,
       dependsOn: { field: 'queryType', value: 'list' },
       setter: typedValueSetter({

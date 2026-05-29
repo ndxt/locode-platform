@@ -110,10 +110,11 @@ Use for list pages.
 - Method: `GET`.
 - Path: `/<business>/list`.
 - For a single table, use `query` with `queryType: "list"`.
-- Bind pagination in both `queryParams.pageNo/pageSize` and the `query` node `pageNo/pageSize`
-  config. Use `template` values such as
-  `=if(__request_params.pageNo == null, 1, __request_params.pageNo)`.
-- Bind filters explicitly with `queryParams`; default `isAppendRequestParams` to `false`.
+- Bind pagination only in the `query` node `pageNo/pageSize` config. Use `template` values such
+  as `${__request_params.pageNo}` and `${__request_params.pageSize}`; when blank, backend defaults
+  apply.
+- Bind filters and sorting explicitly with `queryParams`; default `isAppendRequestParams` to
+  `false`.
 - Filter keys in `queryParams` use metadata `propertyName` plus backend suffixes and pretreat
   labels, such as `(like)loginName_lk` and `status_eq`. Use `_lk`, not `_like`.
 - Keep public request params semantic, such as `loginName`, `status`, `pageNo`, and `pageSize`;

@@ -38,7 +38,8 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Legacy context aliases `request.query` and `request.body` are invalid; use `__request_params`
   and `__request_body`.
 - Metadata query filters use backend suffixes such as `_lk`, not `_like`; list queries should set
-  `isAppendRequestParams: false` and bind pagination in both `queryParams` and node paging fields.
+  `isAppendRequestParams: false`, keep pagination out of `queryParams`, and bind it in node
+  paging fields.
 - Save/delete APIs should not use `GET`.
 - Context roots must match the API type: GET/DELETE use `__request_params`; POST/PUT object
   payloads use `__request_body`; POST/PUT file payloads use `__request_file`; timer uses

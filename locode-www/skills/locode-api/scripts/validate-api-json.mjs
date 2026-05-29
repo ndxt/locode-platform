@@ -156,35 +156,32 @@ function validateMetadataQueryConfig(filePath, node) {
   if (config.queryType !== 'list') return;
   if (config.isAppendRequestParams === true) {
     errors.push(
-      `${filePath}: metadata list query node ${node.id} should keep isAppendRequestParams false and map filters explicitly in queryParams`,
+      `${filePath}: metadata list query node ${node.id} should keep isAppendRequestParams false and map filters/sorting explicitly in queryParams`,
     );
   }
 
   const pageNoText = stringifyValue(config.pageNo);
   const pageSizeText = stringifyValue(config.pageSize);
-  const queryPageNoText = stringifyValue(isObject(queryParams) ? queryParams.pageNo : undefined);
-  const queryPageSizeText = stringifyValue(
-    isObject(queryParams) ? queryParams.pageSize : undefined,
-  );
+
+  if (isObject(queryParams) && Object.hasOwn(queryParams, 'pageNo')) {
+    errors.push(
+      `${filePath}: metadata list query node ${node.id} should bind pageNo in the node pageNo field, not queryParams.pageNo`,
+    );
+  }
+  if (isObject(queryParams) && Object.hasOwn(queryParams, 'pageSize')) {
+    errors.push(
+      `${filePath}: metadata list query node ${node.id} should bind pageSize in the node pageSize field, not queryParams.pageSize`,
+    );
+  }
 
   if (!pageNoText.includes('__request_params.pageNo')) {
     errors.push(
-      `${filePath}: metadata list query node ${node.id} pageNo should reference __request_params.pageNo with an if(...) default`,
+      `${filePath}: metadata list query node ${node.id} pageNo should reference __request_params.pageNo in the independent pageNo field`,
     );
   }
   if (!pageSizeText.includes('__request_params.pageSize')) {
     errors.push(
-      `${filePath}: metadata list query node ${node.id} pageSize should reference __request_params.pageSize with an if(...) default`,
-    );
-  }
-  if (!queryPageNoText.includes('__request_params.pageNo')) {
-    errors.push(
-      `${filePath}: metadata list query node ${node.id} queryParams.pageNo should mirror the pageNo request binding`,
-    );
-  }
-  if (!queryPageSizeText.includes('__request_params.pageSize')) {
-    errors.push(
-      `${filePath}: metadata list query node ${node.id} queryParams.pageSize should mirror the pageSize request binding`,
+      `${filePath}: metadata list query node ${node.id} pageSize should reference __request_params.pageSize in the independent pageSize field`,
     );
   }
 }

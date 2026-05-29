@@ -65,7 +65,7 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 - Use Gateway backend context roots, not legacy aliases: GET/DELETE read `__request_params`; POST/PUT object payloads read `__request_body`; POST/PUT file payloads read `__request_file`; timer APIs read default params from `__request_params`; message triggers read `__queue_message`; sub routes read `__module_params`.
 - Use backend value syntax from `references/value-expressions.md`: `variable` values are direct expressions such as `__request_params.userName`; `template` values use `=expression` or `${expression}`. Do not generate `{{ ... }}`, `request.query`, `request.body`, JavaScript fallback `x || default`, or JavaScript ternary `a ? b : c`.
 - Metadata `queryParams` keys use metadata `propertyName` with backend suffixes such as `_lk` and `_eq`; use `(like)userName_lk`, not `userName_like`.
-- Metadata list query nodes should keep public API params semantic, map filters explicitly in `queryParams`, set `isAppendRequestParams: false`, and bind `pageNo/pageSize` both in `queryParams` and the node's independent paging fields.
+- Metadata list query nodes should keep public API params semantic, map filters and sorting explicitly in `queryParams`, set `isAppendRequestParams: false`, and bind pagination only in the node's independent `pageNo/pageSize` fields.
 - For create and update without special requirements, prefer `update` with `updateType: "merge"` so one save API can handle both operations.
 - For cross-table queries or non-trivial joins, prefer the `sql-query` node.
 - The most common business API nodes should be `query`, `update`, and `sql-query`; use other nodes only when the workflow needs their contract.

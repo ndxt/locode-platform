@@ -92,6 +92,9 @@ public class MetadataQueryOperation implements BizOperation {
                 boolean isReturnPageInfo = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "isReturnPageInfo",false);
                 UserInfo userDetails = dataOptContext.getCurrentUser();
                 String extFilter = null;
+                Map<String, Object> filterParams = new HashMap<>(queryParams);
+                filterParams.remove("pageNo");
+                filterParams.remove("pageSize");
                 if (userDetails != null) {
                     String currentUserCode = userDetails.getUserCode();
                     List<String> filters = dataScopePowerManager.listUserDataFiltersByApiId(topUnit,
@@ -102,24 +105,27 @@ public class MetadataQueryOperation implements BizOperation {
                         DataPowerFilter dataPowerFilter = dataScopePowerManager.createUserDataPowerFilter(userDetails, topUnit,
                                 dataOptContext.getOptApiInfo().getApplicationId());
 
-                        dataPowerFilter.addSourceData(queryParams);
+                        dataPowerFilter.addSourceData(filterParams);
                         Map<String, String> tableAlias = new HashMap<>(3);
                         tableAlias.put(table.getTableName(), "");
                         QueryAndNamedParams qap = dataPowerFilter.translateQueryFilter(tableAlias, filters);
                         if (qap != null) {
-                            queryParams.putAll(qap.getParams());
+                            filterParams.putAll(qap.getParams());
                             extFilter = qap.getQuery();
                         }
                     }
                 }
                 PageDesc pageDesc = new PageDesc();
-                if (queryParams.get("pageNo") != null) {
-                    pageDesc.setPageNo(NumberBaseOpt.castObjectToInteger(queryParams.get("pageNo")));
+                Integer pageNo = resolvePageParam(bizOptNode, varTrans, queryParams, "pageNo");
+                if (pageNo != null) {
+                    pageDesc.setPageNo(pageNo);
                 }
-                if (queryParams.get("pageSize") != null) {
-                    pageDesc.setPageSize(NumberBaseOpt.castObjectToInteger(queryParams.get("pageSize")));
+                Integer pageSize = resolvePageParam(bizOptNode, varTrans, queryParams, "pageSize");
+                if (pageSize != null) {
+                    pageDesc.setPageSize(pageSize);
                 }
-                JSONArray jsonArray = metaObjectService.pageQueryObjects(tableId, extFilter, queryParams, null, pageDesc);
+
+                JSONArray jsonArray = metaObjectService.pageQueryObjects(tableId, extFilter, filterParams, null, pageDesc);
                 //添加数据字典映射
                 jsonArray = DictionaryMapUtils.mapJsonArray(topUnit, jsonArray, metaObjectService.fetchDictionaryMapColumns(tableId));
                 // 脱敏操作
@@ -167,6 +173,31 @@ public class MetadataQueryOperation implements BizOperation {
             normalized.put(entry.getKey(), value);
         }
         return QueryUtils.pretreatParameters(normalized);
+    }
+
+    private static Integer resolvePageParam(OptNode bizOptNode, BizModelJSONTransform varTrans,
+                                            Map<String, Object> queryParams, String paramName) {
+        Integer value = getConfiguredIntegerParam(bizOptNode, varTrans, paramName);
+        if (value != null) {
+            return value;
+        }
+        Object legacyValue = queryParams.get(paramName);
+        if (isBlankQueryValue(legacyValue)) {
+            return null;
+        }
+        return NumberBaseOpt.castObjectToInteger(legacyValue);
+    }
+
+    private static Integer getConfiguredIntegerParam(OptNode bizOptNode, BizModelJSONTransform varTrans,
+                                                     String paramName) {
+        if (bizOptNode.getCallParams() == null || !bizOptNode.getCallParams().containsKey(paramName)) {
+            return null;
+        }
+        Object value = OptNodeParamUtil.getParam(bizOptNode, varTrans, paramName);
+        if (isBlankQueryValue(value)) {
+            return null;
+        }
+        return NumberBaseOpt.castObjectToInteger(value);
     }
 
     private static boolean isBlankQueryValue(Object value) {

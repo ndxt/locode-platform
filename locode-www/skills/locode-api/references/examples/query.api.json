@@ -33,24 +33,16 @@
           "approvalStatus_eq": {
             "__type__": "template",
             "value": "${__request_params.approvalStatus}"
-          },
-          "pageNo": {
-            "__type__": "template",
-            "value": "=if(__request_params.pageNo == null, 1, __request_params.pageNo)"
-          },
-          "pageSize": {
-            "__type__": "template",
-            "value": "=if(__request_params.pageSize == null, 20, __request_params.pageSize)"
           }
         },
         "isAppendRequestParams": false,
         "pageNo": {
           "__type__": "template",
-          "value": "=if(__request_params.pageNo == null, 1, __request_params.pageNo)"
+          "value": "${__request_params.pageNo}"
         },
         "pageSize": {
           "__type__": "template",
-          "value": "=if(__request_params.pageSize == null, 20, __request_params.pageSize)"
+          "value": "${__request_params.pageSize}"
         },
         "isReturnPageInfo": true,
         "name": "查询考勤审批列表"
