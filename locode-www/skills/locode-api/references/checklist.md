@@ -12,8 +12,13 @@ Use this checklist before finalizing Gateway API JSON.
 - `start.config.httpMethod` is valid and uppercase.
 - `start.config.path` starts with `/`.
 - Every edge references existing source and target node ids.
-- Single-table APIs have a corresponding `locode-db` metadata table.
-- Metadata `query`/`update` nodes use `config.tableId` from that metadata table node, and generated table ids are 8-character lowercase hex values.
+- Single-table metadata `query`/`update` APIs have a corresponding `locode-db` metadata table.
+- Hidden `database-er-ai-context` index and the target `database-er-ai-table-context` file were the only bound-resource DB contexts used for metadata state.
+- ER raw graph JSON, module `table-design`, old `__db` / `__meta` sidecars, screenshots, workspace search misses, and non-target table files were not used to infer metadata state.
+- Tables with `classification: "metadata_backed"` were treated as metadata-backed even when `hasPhysical: true`.
+- Only context-confirmed `physical_only` tables use SQL or trigger sync-before-metadata-node flow; metadata-backed tables with `hasPhysical: false` were treated as metadata with a missing physical table warning.
+- Metadata `query`/`update` nodes use `config.tableId` from target table context `metadataTableId`; after sync, the index and target table context were refreshed before generating metadata nodes.
+- No `query`/`update` node uses API ids, Gateway node ids, generated short DB ids for already-synced tables, `table:<NAME>`, `graph.tableIds[]`, `draftTableId`, `physicalTableId`, or a physical table id as `config.tableId`.
 - Single-table list/detail APIs use `query` unless a special requirement says otherwise.
 - Single-table create/update/delete APIs use `update`; create/update defaults to `updateType: "merge"` when possible.
 - Cross-table or join queries use `sql-query`.

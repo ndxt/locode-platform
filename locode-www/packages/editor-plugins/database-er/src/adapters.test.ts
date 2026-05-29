@@ -83,13 +83,22 @@ describe('database schema adapters', () => {
 
     expect(stripRaw(camelSnapshot)).toEqual(stripRaw(snakeSnapshot));
     expect(camelSnapshot.tables[0]?.columns[0]?.raw).toEqual(camelPayload.tables[0]?.columns[0]);
-    expect(snakeSnapshot.tables[0]?.columns[0]?.raw).toEqual(
-      snakePayload.table_list[0]?.fields[0],
-    );
+    expect(snakeSnapshot.tables[0]?.columns[0]?.raw).toEqual(snakePayload.table_list[0]?.fields[0]);
   });
 
   it('builds a stable apply request from the persistent document and compare result', () => {
     const document = createEmptyDatabaseDocument('demo');
+    document.nodes = [
+      {
+        id: 'table-users',
+        type: 'table',
+        position: { x: 0, y: 0 },
+        data: {
+          tableName: 'USERS',
+          columns: [{ name: 'ID', type: 'BIGINT', isPrimaryKey: true }],
+        },
+      },
+    ];
     const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
     const applyRequest = createDatabaseSchemaApplyRequest(document, compareResult);
 

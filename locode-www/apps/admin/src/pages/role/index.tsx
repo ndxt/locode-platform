@@ -12,7 +12,7 @@ import {
   type TreeProps,
 } from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ddeApi, powerApi } from '@/api';
+import { appApi, ddeApi, powerApi } from '@/api';
 import { Empty, Form, Table, type TableRef } from '@/components';
 import { resolveUserInfo, useStore } from '@/store';
 import { roleUserColumns } from './columns';
@@ -54,8 +54,9 @@ export default function RolePage() {
   const [roles, setRoles] = useState<RoleRow[]>([]);
   const [selected, setSelected] = useState<RoleRow>({});
   const [active, setActive] = useState('1');
-  const [menuOpenKeys, setMenuOpenKeys] = useState<string[]>(['GD']);
+  const [menuOpenKeys, setMenuOpenKeys] = useState<string[]>([]);
   const [roleUserParams, setRoleUserParams] = useState<Record<string, unknown>>({ topUnit });
+  const [appMap, setAppMap] = useState<Map<string, string>>(new Map());
   const [roleUsers, setRoleUsers] = useState<RoleUserRow[]>([]);
   const [power, setPower] = useState<RolePowerNode[]>([]);
   const [checkedKeys, setCheckedKeys] = useState<React.Key[]>([]);
@@ -203,29 +204,66 @@ export default function RolePage() {
     }
   };
 
+  const loadApps = async (): Promise<void> => {
+    const response = await appApi.list({ topUnit });
+    const payload = response?.data as
+      | { code?: number; data?: unknown }
+      | undefined;
+    if (payload?.code === 0) {
+      const body = payload.data;
+      const list = Array.isArray(body)
+        ? body
+        : Array.isArray((body as Record<string, unknown>)?.objList)
+          ? ((body as Record<string, unknown>).objList as Array<Record<string, unknown>>)
+          : [];
+      setAppMap(new Map(list.map((item) => [String(item.applicationId ?? ''), String(item.appName ?? '')])));
+    }
+  };
+
   useEffect(() => {
     setRoleUserParams((prev) => ({ ...prev, topUnit }));
     void reloadRoles();
     void initPower();
+    void loadApps();
   }, [topUnit]);
 
   useEffect(() => {
     void reloadRight();
   }, [selected.roleCode, active]);
 
-  const menuItems = useMemo(
-    () => [
-      {
-        key: 'GD',
-        label: '租户角色',
-        children: roles.map((row) => ({
-          key: String(row.roleCode ?? ''),
-          label: <RoleMenuLabel row={row} onReload={reloadRoles} onRemove={removeRole} />,
-        })),
-      },
-    ],
-    [roles],
-  );
+  const menuItems = useMemo(() => {
+    const toChildren = (list: RoleRow[]) =>
+      list.map((row) => ({
+        key: String(row.roleCode ?? ''),
+        label: <RoleMenuLabel row={row} onReload={reloadRoles} onRemove={removeRole} />,
+      }));
+
+    const items: Array<{ key: string; label: string; children: ReturnType<typeof toChildren> }> = [];
+
+    const fRoles = roles.filter((r) => r.roleType === 'F');
+    if (fRoles.length) items.push({ key: 'F', label: '平台内置角色', children: toChildren(fRoles) });
+
+    const dRoles = roles.filter((r) => r.roleType === 'D');
+    if (dRoles.length) items.push({ key: 'D', label: '租户角色', children: toChildren(dRoles) });
+
+    const sMap = new Map<string, RoleRow[]>();
+    roles
+      .filter((r) => r.roleType === 'S')
+      .forEach((r) => {
+        const appId = String(r.applicationId ?? '');
+        if (!sMap.has(appId)) sMap.set(appId, []);
+        sMap.get(appId)!.push(r);
+      });
+    sMap.forEach((appRoles, appId) => {
+      items.push({
+        key: appId,
+        label: appMap.get(appId) || appId,
+        children: toChildren(appRoles),
+      });
+    });
+
+    return items;
+  }, [roles, appMap]);
 
   return (
     <div className="role_page panel_div">

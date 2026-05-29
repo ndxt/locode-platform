@@ -21,12 +21,16 @@ public class WorkCalendar {
     @Schema(title = "工作日期", description = "YYYYMMDD")
     private String workDay;
 
+    @Id
+    @Column(name = "TOP_UNIT")
+    @Schema(title = "所属租户")
+    private String topUnit;
     /**
      * 0: 未做标记（永远不会有，作为删除标记）
      * A：工作日放假
      * B：周末调班
-     * C：正常上班（按道理不需要） 和system租户配置冲突时需要
-     * D: 正常休息（按道理不需要） 和system租户配置冲突时需要
+     * C：正常上班（按道理不需要） 和system租户配置冲突时需要，也可以用于标记
+     * D: 正常休息（按道理不需要） 和system租户配置冲突时需要，也可以用于标记
      */
     public static String WORK_DAY_TYPE_IGNORE = "0";
     public static String WORK_DAY_TYPE_HOLIDAY = "A";
@@ -45,9 +49,7 @@ public class WorkCalendar {
     @Schema(title = "工作日描述")
     private String workDayDesc;
 
-    @Column(name = "TOP_UNIT")
-    @Schema(title = "所属租户")
-    private String topUnit;
+
 
 
     public static String toWorkDayId(String sDate){

@@ -32,15 +32,28 @@ import {
   type LocodeDatabaseCommandContext,
 } from './database-resource-host';
 import {
-  getLocodeDatabaseDbSnapshotFileName,
-  getLocodeDatabaseMetaSnapshotFileName,
+  getLocodeDatabaseAiContextFileName,
+  getLocodeDatabaseAiTableContextFileName,
+  listLocodeDatabaseDraftBindings,
   upsertLocodeDatabaseDraftBinding,
 } from './database-draft-bindings';
+
+type AiContextTableForTest = Record<string, unknown> & { tableName?: string };
+type AiContextContentForTest = Record<string, unknown> & {
+  type?: unknown;
+  tables: AiContextTableForTest[];
+};
+type AiTableContextContentForTest = Record<string, unknown> & {
+  type?: unknown;
+  tableName?: string;
+  columns?: Array<Record<string, unknown>>;
+};
 
 function createMemoryPersistence(): PluginPersistenceService {
   const storage = new Map<string, unknown>();
   return {
-    getJSON: vi.fn(async (namespace, key) => storage.get(`${namespace}:${key}`) as any),
+    getJSON: async <T>(namespace: string, key: string): Promise<T | undefined> =>
+      storage.get(`${namespace}:${key}`) as T | undefined,
     setJSON: vi.fn(async (namespace, key, value) => {
       storage.set(`${namespace}:${key}`, value);
     }),
@@ -58,7 +71,10 @@ function createMemoryFilesystem(): PluginFileSystemService & {
 
   return {
     files,
-    createFile: vi.fn(async (name, _fileType, content) => {
+    createFile: vi.fn(async (name, _fileType, content, _parentId, options) => {
+      if (options?.id && files.has(options.id)) {
+        throw new Error(`File id already exists: ${options.id}`);
+      }
       counter += 1;
       const fileId = `file-${counter}`;
       files.set(fileId, { name, content });
@@ -91,6 +107,19 @@ function createMemoryFilesystem(): PluginFileSystemService & {
       })),
     ),
   };
+}
+
+function getAiTableContext(
+  filesystem: ReturnType<typeof createMemoryFilesystem>,
+  aiContext: AiContextContentForTest,
+  tableName: string,
+): AiTableContextContentForTest | undefined {
+  const table = aiContext.tables.find((item) => item.tableName === tableName);
+  const tableContextFileId =
+    typeof table?.tableContextFileId === 'string' ? table.tableContextFileId : undefined;
+  return tableContextFileId
+    ? (filesystem.files.get(tableContextFileId)?.content as AiTableContextContentForTest)
+    : undefined;
 }
 
 function createPhysicalSnapshot(
@@ -316,7 +345,7 @@ function createUnifiedModuleTableDesignSnapshot(
 function createApi(overrides: Partial<LocodeDatabaseResourceApi> = {}): LocodeDatabaseResourceApi {
   return {
     listResources: vi.fn(async () => []),
-    listAllResources: vi.fn(async (_input: { topUnit: string }) => []),
+    listAllResources: vi.fn(async () => []),
     listMetadataTableOptions: vi.fn(async () => []),
     getResourceDetail: vi.fn(async () => ({
       serviceId: 'svc-1',
@@ -648,8 +677,37 @@ describe('database resource host helpers', () => {
     });
     expect(api.scanSchemaBundle).not.toHaveBeenCalled();
     expect(api.writeResourceTableDesign).not.toHaveBeenCalled();
-    expect(filesystem.files.get('file-2')?.content.type).toBe('database-er-db-snapshot');
-    expect(filesystem.files.get('file-3')?.content.type).toBe('database-er-meta-snapshot');
+    expect(filesystem.files.get(opened!.fileId)?.name).toBe(
+      getLocodeDatabaseAiContextFileName(resource.serviceId),
+    );
+    const aiContext = filesystem.files.get(opened!.fileId)?.content as AiContextContentForTest;
+    expect(aiContext).toEqual(
+      expect.objectContaining({
+        type: 'database-er-ai-context',
+        resourceId: resource.serviceId,
+        tables: [
+          expect.objectContaining({
+            tableName: 'USERS',
+            classification: 'metadata_backed',
+            metadataTableId: 'metadata-users',
+            tableContextFileId: expect.any(String),
+            tableContextFileName: expect.stringContaining('__table__'),
+          }),
+        ],
+      }),
+    );
+    expect(aiContext.tables[0]).not.toHaveProperty('physicalTableId');
+    expect(aiContext.tables[0]).not.toHaveProperty('columnsSource');
+    expect(getAiTableContext(filesystem, aiContext, 'USERS')).toEqual(
+      expect.objectContaining({
+        type: 'database-er-ai-table-context',
+        tableName: 'USERS',
+        metadataTableId: 'metadata-users',
+        physicalTableId: 'physical-users',
+        columnsSource: 'metadata',
+      }),
+    );
+    expect(filesystem.files.size).toBe(2);
   });
 
   it('opens unified module tableDesign with remote draft source and table keys', async () => {
@@ -719,9 +777,28 @@ describe('database resource host helpers', () => {
         position: { x: 80, y: 120 },
       }),
     );
-    expect(filesystem.files.get(opened!.fileId)?.content).toEqual(
+    const aiContext = filesystem.files.get(opened!.fileId)?.content as AiContextContentForTest;
+    expect(aiContext).toEqual(
       expect.objectContaining({
-        nodes: [expect.objectContaining({ id: 'table:USERS' })],
+        type: 'database-er-ai-context',
+        tables: [
+          expect.objectContaining({
+            tableName: 'USERS',
+            classification: 'metadata_backed',
+            metadataTableId: 'metadata-users',
+            tableContextFileId: expect.any(String),
+          }),
+        ],
+      }),
+    );
+    expect(filesystem.files.get(opened!.fileId)?.content).not.toHaveProperty('nodes');
+    expect(getAiTableContext(filesystem, aiContext, 'USERS')).toEqual(
+      expect.objectContaining({
+        type: 'database-er-ai-table-context',
+        tableName: 'USERS',
+        metadataTableId: 'metadata-users',
+        physicalTableId: 'physical-users',
+        draftTableId: 'draft-users',
       }),
     );
     expect(api.scanSchemaBundle).not.toHaveBeenCalled();
@@ -813,12 +890,42 @@ describe('database resource host helpers', () => {
         data: { relationType: '1:N' },
       }),
     ]);
-    expect(filesystem.files.get(opened!.fileId)?.content).toEqual(
+    const aiContext = filesystem.files.get(opened!.fileId)?.content;
+    expect(aiContext).toEqual(
       expect.objectContaining({
-        edges: opened?.document.edges,
-        groups: opened?.document.groups,
+        type: 'database-er-ai-context',
+        resourceId: resource.serviceId,
       }),
     );
+    expect(aiContext).not.toHaveProperty('nodes');
+    expect(aiContext).not.toHaveProperty('edges');
+    expect(aiContext).not.toHaveProperty('groups');
+    expect(aiContext).not.toHaveProperty('graph');
+    expect(aiContext).not.toHaveProperty('raw');
+    expect(aiContext).not.toHaveProperty('sources');
+    const aiContextTables = (aiContext as AiContextContentForTest).tables;
+    expect(aiContextTables[0]).not.toHaveProperty('columns');
+    expect(aiContextTables[0]).not.toHaveProperty('position');
+    expect(aiContextTables[0]).not.toHaveProperty('sources');
+    const tableContext = getAiTableContext(
+      filesystem,
+      aiContext as AiContextContentForTest,
+      'USERS',
+    );
+    expect(tableContext).toEqual(
+      expect.objectContaining({
+        type: 'database-er-ai-table-context',
+        tableName: 'USERS',
+        columns: [expect.objectContaining({ name: 'ID', type: 'BIGINT' })],
+      }),
+    );
+    expect(tableContext).not.toHaveProperty('nodes');
+    expect(tableContext).not.toHaveProperty('edges');
+    expect(tableContext).not.toHaveProperty('graph');
+    expect(tableContext).not.toHaveProperty('raw');
+    expect(tableContext).not.toHaveProperty('sources');
+    expect(tableContext).not.toHaveProperty('position');
+    expect(tableContext).not.toHaveProperty('groupId');
   });
 
   it('runs a full scan and writes module tableDesign when the module has no value', async () => {
@@ -864,11 +971,11 @@ describe('database resource host helpers', () => {
       schemaBundle,
       document: expect.any(Object),
     });
-    expect(filesystem.files.get('file-2')?.content.type).toBe('database-er-db-snapshot');
-    expect(filesystem.files.get('file-3')?.content.type).toBe('database-er-meta-snapshot');
+    expect(filesystem.files.get(opened!.fileId)?.content.type).toBe('database-er-ai-context');
+    expect(filesystem.files.size).toBe(2);
   });
 
-  it('does not silently fall back to stale local sidecars when module tableDesign fails', async () => {
+  it('does not silently fall back to stale local files when module tableDesign fails', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();
     const context: LocodeDatabaseCommandContext = {
@@ -886,40 +993,10 @@ describe('database resource host helpers', () => {
       resource,
       openTab: false,
     });
-    const dbSnapshotFileId = await filesystem.createFile(
-      getLocodeDatabaseDbSnapshotFileName(resource.serviceId),
-      'db',
-      {
-        type: 'database-er-db-snapshot',
-        version: 1,
-        resourceId: resource.serviceId,
-        resourceName: resource.serviceName,
-        scannedAt: '2026-05-20T00:00:00.000Z',
-        snapshot: createPhysicalSnapshot(resource),
-      },
-    );
-    const metaSnapshotFileId = await filesystem.createFile(
-      getLocodeDatabaseMetaSnapshotFileName(resource.serviceId),
-      'db',
-      {
-        type: 'database-er-meta-snapshot',
-        version: 1,
-        resourceId: resource.serviceId,
-        resourceName: resource.serviceName,
-        scannedAt: '2026-05-20T00:00:00.000Z',
-        snapshot: {
-          id: resource.serviceId,
-          name: resource.serviceName,
-          databaseType: 'postgresql',
-          tables: [],
-        },
-      },
-    );
     await upsertLocodeDatabaseDraftBinding(persistence, {
       applicationId: 'app-module-error-1',
       fileId: opened!.fileId,
-      dbSnapshotFileId,
-      metaSnapshotFileId,
+      contextSnapshotFileId: opened!.fileId,
       ...resource,
       updatedAt: '2026-05-20T00:00:00.000Z',
     });
@@ -948,8 +1025,8 @@ describe('database resource host helpers', () => {
     };
     let resolveScan: ((value: DatabaseSchemaBundle) => void) | undefined;
     const scanSchemaBundle = vi.fn(
-      async (_resource: any, _options?: any) =>
-        await new Promise<any>((resolve) => {
+      async () =>
+        await new Promise<DatabaseSchemaBundle>((resolve) => {
           resolveScan = resolve;
         }),
     );
@@ -1043,14 +1120,11 @@ describe('database resource host helpers', () => {
     });
     expect(cached?.metadata.tables.map((table) => table.tableName)).toEqual(['CUSTOMER']);
     expect(cached?.physical.tables.map((table) => table.tableName)).toEqual(['CUSTOMER']);
-    expect(filesystem.files.get('file-2')?.name).toBe(
-      getLocodeDatabaseDbSnapshotFileName('svc-cache-scan-1'),
+    expect(filesystem.files.get(opened!.fileId)?.name).toBe(
+      getLocodeDatabaseAiContextFileName('svc-cache-scan-1'),
     );
-    expect(filesystem.files.get('file-3')?.name).toBe(
-      getLocodeDatabaseMetaSnapshotFileName('svc-cache-scan-1'),
-    );
-    expect(filesystem.files.get('file-2')?.content.type).toBe('database-er-db-snapshot');
-    expect(filesystem.files.get('file-3')?.content.type).toBe('database-er-meta-snapshot');
+    expect(filesystem.files.get(opened!.fileId)?.content.type).toBe('database-er-ai-context');
+    expect(filesystem.files.size).toBe(2);
   });
 
   it('writes module tableDesign after a successful diff scan', async () => {
@@ -1090,7 +1164,122 @@ describe('database resource host helpers', () => {
     });
   });
 
-  it('hydrates schema bundle from db and meta sidecars without backend reads', async () => {
+  it('cleans stale single-table AI context files after table removal', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-table-cleanup-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'svc-table-cleanup-1',
+      serviceName: '单表清理库',
+      dbtype: 'postgresql' as const,
+    };
+    const firstBundle = createSchemaBundle(resource, {
+      physicalTables: [
+        { id: 'physical-users', tableName: 'USERS', position: { x: 10, y: 10 }, columns: [] },
+        { id: 'physical-logs', tableName: 'AI_LOGS', position: { x: 20, y: 20 }, columns: [] },
+      ],
+    });
+    const secondBundle = createSchemaBundle(resource, {
+      physicalTables: [
+        { id: 'physical-users', tableName: 'USERS', position: { x: 10, y: 10 }, columns: [] },
+      ],
+    });
+    const api = createApi({
+      scanSchemaBundle: vi.fn(async () => firstBundle),
+    });
+
+    const opened = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+    await enqueueLocodeDatabaseDiffScan(context, api, {
+      fileId: opened!.fileId,
+      force: true,
+    });
+
+    const firstAiContext = filesystem.files.get(opened!.fileId)?.content as AiContextContentForTest;
+    const staleFileId = firstAiContext.tables.find((table) => table.tableName === 'AI_LOGS')
+      ?.tableContextFileId as string;
+    expect(staleFileId).toBeTruthy();
+    expect(filesystem.files.has(staleFileId)).toBe(true);
+    expect(filesystem.files.size).toBe(3);
+
+    vi.mocked(api.scanSchemaBundle).mockResolvedValueOnce(secondBundle);
+    await enqueueLocodeDatabaseDiffScan(context, api, {
+      fileId: opened!.fileId,
+      force: true,
+    });
+
+    const nextAiContext = filesystem.files.get(opened!.fileId)?.content as AiContextContentForTest;
+    expect(nextAiContext.tables.map((table) => table.tableName)).toEqual(['USERS']);
+    expect(filesystem.files.has(staleFileId)).toBe(false);
+    expect(filesystem.files.size).toBe(2);
+  });
+
+  it('reuses hidden AI context files from draft binding when file options hide them', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const contextFileName = getLocodeDatabaseAiContextFileName('svc-hidden-1');
+    filesystem.files.set('hidden-context-id', {
+      name: contextFileName,
+      content: {
+        type: 'database-er-ai-context',
+        version: 1,
+        resourceId: 'svc-hidden-1',
+        resourceName: '隐藏资源',
+        scannedAt: '2026-05-21T07:00:00.000Z',
+        tables: [],
+      },
+    });
+    filesystem.queryFileOptions = vi.fn(() => []);
+    await upsertLocodeDatabaseDraftBinding(persistence, {
+      applicationId: 'app-hidden-1',
+      fileId: 'hidden-context-id',
+      contextSnapshotFileId: 'hidden-context-id',
+      serviceId: 'svc-hidden-1',
+      serviceName: '隐藏资源',
+      dbtype: 'postgresql',
+      updatedAt: '2026-05-21T07:00:00.000Z',
+    });
+
+    const opened = await openLocodeDatabaseResourceDraft(
+      {
+        applicationId: 'app-hidden-1',
+        topUnit: 'unit-1',
+        filesystem,
+        persistence,
+      },
+      createApi(),
+      {
+        resource: {
+          serviceId: 'svc-hidden-1',
+          serviceName: '隐藏资源',
+          dbtype: 'postgresql',
+        },
+        openTab: false,
+      },
+    );
+
+    expect(opened?.fileId).toBe('hidden-context-id');
+    expect(filesystem.createFile).toHaveBeenCalledWith(
+      contextFileName,
+      'db',
+      expect.objectContaining({ type: 'database-er-ai-context' }),
+      undefined,
+      { id: 'hidden-context-id' },
+    );
+    expect(filesystem.writeFile).toHaveBeenCalledWith(
+      'hidden-context-id',
+      expect.objectContaining({ type: 'database-er-ai-context' }),
+    );
+  });
+
+  it('does not hydrate schema bundle from local AI context alone', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();
     const context: LocodeDatabaseCommandContext = {
@@ -1111,54 +1300,10 @@ describe('database resource host helpers', () => {
       openTab: false,
       includeSchemaBundle: false,
     });
-    const dbSnapshotFileId = await filesystem.createFile(
-      getLocodeDatabaseDbSnapshotFileName(resource.serviceId),
-      'db',
-      {
-        type: 'database-er-db-snapshot',
-        version: 1,
-        resourceId: resource.serviceId,
-        resourceName: resource.serviceName,
-        scannedAt: '2026-05-20T00:00:00.000Z',
-        snapshot: createPhysicalSnapshot(resource, [
-          {
-            id: 'physical-users',
-            tableName: 'USERS',
-            position: { x: 160, y: 240 },
-            columns: [{ name: 'ID', type: 'BIGINT' }],
-          },
-        ]),
-      },
-    );
-    const metaSnapshotFileId = await filesystem.createFile(
-      getLocodeDatabaseMetaSnapshotFileName(resource.serviceId),
-      'db',
-      {
-        type: 'database-er-meta-snapshot',
-        version: 1,
-        resourceId: resource.serviceId,
-        resourceName: resource.serviceName,
-        scannedAt: '2026-05-20T00:00:00.000Z',
-        snapshot: {
-          id: resource.serviceId,
-          name: resource.serviceName,
-          databaseType: 'postgresql',
-          tables: [
-            {
-              id: 'metadata-users',
-              tableName: 'USERS',
-              position: { x: 80, y: 120 },
-              columns: [{ name: 'ID', type: 'BIGINT' }],
-            },
-          ],
-        },
-      },
-    );
     await upsertLocodeDatabaseDraftBinding(persistence, {
       applicationId: 'app-sidecar-1',
       fileId: opened!.fileId,
-      dbSnapshotFileId,
-      metaSnapshotFileId,
+      contextSnapshotFileId: opened!.fileId,
       ...resource,
       updatedAt: '2026-05-20T00:00:00.000Z',
     });
@@ -1169,14 +1314,13 @@ describe('database resource host helpers', () => {
       includeSchemaBundle: false,
     });
 
-    expect(reopened?.schemaBundleSource).toBe('sidecar');
-    expect(reopened?.schemaBundle?.physical.tables[0]?.tableName).toBe('USERS');
-    expect(reopened?.schemaBundle?.metadata.tables[0]?.tableName).toBe('USERS');
+    expect(reopened?.schemaBundleSource).toBeUndefined();
+    expect(reopened?.schemaBundle).toBeUndefined();
     expect(api.readPhysicalSchema).not.toHaveBeenCalled();
     expect(api.scanSchemaBundle).not.toHaveBeenCalled();
   });
 
-  it('persists projected table positions into the matching sidecar only', async () => {
+  it('persists projected table positions into module tableDesign and AI context', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();
     const context: LocodeDatabaseCommandContext = {
@@ -1238,10 +1382,26 @@ describe('database resource host helpers', () => {
       ],
     });
 
-    const dbSidecar = filesystem.files.get('file-2')?.content as any;
-    const metaSidecar = filesystem.files.get('file-3')?.content as any;
-    expect(dbSidecar.snapshot.tables[0].position).toEqual({ x: 700, y: 800 });
-    expect(metaSidecar.snapshot.tables[0].position).toEqual({ x: 300, y: 400 });
+    const aiContext = filesystem.files.get(opened!.fileId)?.content as AiContextContentForTest;
+    expect(aiContext.type).toBe('database-er-ai-context');
+    expect(aiContext).not.toHaveProperty('nodes');
+    expect(aiContext).not.toHaveProperty('edges');
+    expect(aiContext.tables[0]).toEqual(
+      expect.objectContaining({
+        tableName: 'USERS',
+        classification: 'metadata_backed',
+        metadataTableId: 'metadata-users',
+        tableContextFileId: expect.any(String),
+      }),
+    );
+    expect(getAiTableContext(filesystem, aiContext, 'USERS')).toEqual(
+      expect.objectContaining({
+        type: 'database-er-ai-table-context',
+        tableName: 'USERS',
+        metadataTableId: 'metadata-users',
+        physicalTableId: 'physical-users',
+      }),
+    );
     expect(api.writeResourceTableDesign).toHaveBeenLastCalledWith({
       applicationId: 'app-position-1',
       resource,
@@ -1257,7 +1417,7 @@ describe('database resource host helpers', () => {
     });
   });
 
-  it('persists module tableDesign on explicit save using the current draft layout', async () => {
+  it('persists module tableDesign on explicit save without reading ER raw from local context', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();
     const context: LocodeDatabaseCommandContext = {
@@ -1301,40 +1461,27 @@ describe('database resource host helpers', () => {
       openTab: false,
     });
     vi.mocked(api.scanSchemaBundle!).mockClear();
+    vi.mocked(api.readResourceTableDesign!).mockClear();
     vi.mocked(api.writeResourceTableDesign!).mockClear();
-
-    const draftFile = filesystem.files.get(opened!.fileId)!;
-    const draftNodes = Array.isArray(draftFile.content.nodes) ? draftFile.content.nodes : [];
-    await filesystem.writeFile(opened!.fileId, {
-      ...draftFile.content,
-      nodes:
-        draftNodes.length > 0
-          ? draftNodes.map((node: any) =>
-              node.data.tableName === 'USERS'
-                ? {
-                    ...node,
-                    position: { x: 410, y: 420 },
-                  }
-                : node,
-            )
-          : [
-              {
-                id: 'metadata-users',
-                type: 'table',
-                position: { x: 410, y: 420 },
-                data: {
-                  tableName: 'USERS',
-                  columns: [{ name: 'ID', type: 'BIGINT' }],
-                },
-              },
-            ],
-    });
+    const movedDocument = {
+      ...opened!.document,
+      nodes: opened!.document.nodes.map((node) =>
+        node.data.tableName === 'USERS'
+          ? {
+              ...node,
+              position: { x: 360, y: 480 },
+            }
+          : node,
+      ),
+    };
 
     await persistLocodeDatabaseResourceTableDesign(context, api, {
       fileId: opened!.fileId,
+      document: movedDocument,
     });
 
     expect(api.scanSchemaBundle).not.toHaveBeenCalled();
+    expect(api.readResourceTableDesign).not.toHaveBeenCalled();
     expect(api.ensureResourceModule).toHaveBeenCalledWith({
       applicationId: 'app-save-position-1',
       topUnit: 'unit-1',
@@ -1348,18 +1495,18 @@ describe('database resource host helpers', () => {
           tables: [],
         }),
         metadata: expect.objectContaining({
-          tables: [expect.objectContaining({ position: { x: 410, y: 420 } })],
+          tables: [expect.objectContaining({ position: { x: 360, y: 480 } })],
         }),
         physical: expect.objectContaining({
           tables: [expect.objectContaining({ position: { x: 160, y: 240 } })],
         }),
       }),
       document: expect.objectContaining({
-        nodes: [expect.objectContaining({ position: { x: 410, y: 420 } })],
+        nodes: [expect.objectContaining({ position: { x: 360, y: 480 } })],
       }),
     });
-    const metaSidecar = filesystem.files.get('file-3')?.content as any;
-    expect(metaSidecar.snapshot.tables[0].position).toEqual({ x: 410, y: 420 });
+    expect(filesystem.files.get(opened!.fileId)?.content.type).toBe('database-er-ai-context');
+    expect(filesystem.files.get(opened!.fileId)?.content).not.toHaveProperty('nodes');
   });
 
   it('syncs metadata tables through the resolved draft binding', async () => {
@@ -1543,20 +1690,27 @@ describe('database resource host helpers', () => {
       document: expect.any(Object),
     });
 
-    const dbSidecar = filesystem.files.get('file-2')?.content as any;
-    const metaSidecar = filesystem.files.get('file-3')?.content as any;
-    expect(
-      dbSidecar.snapshot.tables.find((table: any) => table.tableName === 'users').columns,
-    ).toEqual([expect.objectContaining({ type: 'BIGINT' })]);
-    expect(
-      metaSidecar.snapshot.tables.find((table: any) => table.tableName === 'users').position,
-    ).toEqual({
-      x: 700,
-      y: 800,
-    });
-    expect(metaSidecar.snapshot.tables.find((table: any) => table.tableName === 'orders')).toEqual(
-      expect.objectContaining({ id: 'metadata-orders' }),
+    const aiContext = filesystem.files.get(opened!.fileId)?.content as AiContextContentForTest;
+    expect(aiContext.type).toBe('database-er-ai-context');
+    expect(aiContext.tables.find((table) => table.tableName === 'users')).toEqual(
+      expect.objectContaining({
+        classification: 'metadata_backed',
+        metadataTableId: 'metadata-users-new',
+        tableContextFileId: expect.any(String),
+      }),
     );
+    expect(getAiTableContext(filesystem, aiContext, 'users')).toEqual(
+      expect.objectContaining({
+        type: 'database-er-ai-table-context',
+        metadataTableId: 'metadata-users-new',
+        physicalTableId: 'physical-users-new',
+        columns: [expect.objectContaining({ type: 'BIGINT' })],
+      }),
+    );
+    expect(aiContext.tables.find((table) => table.tableName === 'orders')).toEqual(
+      expect.objectContaining({ metadataTableId: 'metadata-orders' }),
+    );
+    expect(aiContext).not.toHaveProperty('nodes');
   });
 
   it('publishes a draft table through the resolved draft binding', async () => {
@@ -1591,7 +1745,7 @@ describe('database resource host helpers', () => {
     });
   });
 
-  it('writes locode resource identity into the local db draft document', async () => {
+  it('writes locode resource identity into the derived AI context file', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();
     const context: LocodeDatabaseCommandContext = {
@@ -1613,16 +1767,14 @@ describe('database resource host helpers', () => {
 
     expect(filesystem.files.get(opened!.fileId)?.content).toEqual(
       expect.objectContaining({
-        name: '身份资源',
+        type: 'database-er-ai-context',
+        resourceId: 'svc-identity-1',
+        resourceName: '身份资源',
         databaseType: 'mysql',
-        locodeResource: {
-          applicationId: 'app-identity-1',
-          serviceId: 'svc-identity-1',
-          moduleId: 'app-identity-1_svc-identity-1',
-          serviceName: '身份资源',
-        },
       }),
     );
+    expect(filesystem.files.get(opened!.fileId)?.content).not.toHaveProperty('locodeResource');
+    expect(filesystem.files.get(opened!.fileId)?.content).not.toHaveProperty('nodes');
   });
 
   it('merges persisted draft bindings into the resource list and disables create without runtime context', async () => {
@@ -1681,7 +1833,7 @@ describe('database resource host helpers', () => {
           serviceId: 'svc-1',
           serviceName: '本地 PostgreSQL',
           dbtype: 'postgresql',
-          draftFileId: 'file-1',
+          draftFileId: 'file-2',
         },
       ],
       canCreate: false,
@@ -1690,7 +1842,205 @@ describe('database resource host helpers', () => {
     expect(api.syncResourceModules).not.toHaveBeenCalled();
   });
 
-  it('uses document locode resource identity as draft ids when bindings are not ready', async () => {
+  it('cleans unbound local DB AI files when resource list refreshes', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const contextFileName = getLocodeDatabaseAiContextFileName('svc-stale-1');
+    const tableFileName = getLocodeDatabaseAiTableContextFileName('svc-stale-1', 'users_abc1234');
+    filesystem.files.set(contextFileName, {
+      name: contextFileName,
+      content: {
+        type: 'database-er-ai-context',
+        version: 1,
+        resourceId: 'svc-stale-1',
+        resourceName: '旧资源',
+        scannedAt: '2026-05-21T07:00:00.000Z',
+        tables: [],
+      },
+    });
+    filesystem.files.set(tableFileName, {
+      name: tableFileName,
+      content: {
+        type: 'database-er-ai-table-context',
+        version: 1,
+        resourceId: 'svc-stale-1',
+        resourceName: '旧资源',
+        scannedAt: '2026-05-21T07:00:00.000Z',
+        tableKey: 'users_abc1234',
+        tableName: 'users',
+        classification: 'physical_only',
+        hasMetadata: false,
+        hasPhysical: true,
+        hasDraft: false,
+        columnsSource: 'physical',
+        columns: [],
+      },
+    });
+    await upsertLocodeDatabaseDraftBinding(persistence, {
+      applicationId: 'app-stale-1',
+      fileId: contextFileName,
+      contextSnapshotFileId: contextFileName,
+      tableContextFileIds: { users_abc1234: tableFileName },
+      serviceId: 'svc-stale-1',
+      serviceName: '旧资源',
+      dbtype: 'postgresql',
+      updatedAt: '2026-05-21T07:00:00.000Z',
+    });
+
+    await expect(
+      listLocodeDatabaseResourceList(
+        {
+          applicationId: 'app-stale-1',
+          topUnit: 'unit-1',
+          filesystem,
+          persistence,
+        },
+        createApi({
+          listResources: vi.fn(async () => []),
+        }),
+      ),
+    ).resolves.toEqual({
+      resources: [],
+      canCreate: true,
+    });
+
+    expect(filesystem.files.size).toBe(0);
+    await expect(listLocodeDatabaseDraftBindings(persistence, 'app-stale-1')).resolves.toEqual([]);
+  });
+
+  it('does not expose stale bound draft file ids when the hidden file is missing', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const staleContextFileName = getLocodeDatabaseAiContextFileName('svc-missing-1');
+    await upsertLocodeDatabaseDraftBinding(persistence, {
+      applicationId: 'app-missing-1',
+      fileId: staleContextFileName,
+      contextSnapshotFileId: staleContextFileName,
+      serviceId: 'svc-missing-1',
+      serviceName: '缺失资源',
+      dbtype: 'postgresql',
+      updatedAt: '2026-05-21T07:00:00.000Z',
+    });
+
+    await expect(
+      listLocodeDatabaseResourceList(
+        {
+          applicationId: 'app-missing-1',
+          topUnit: 'unit-1',
+          filesystem,
+          persistence,
+        },
+        createApi({
+          listResources: vi.fn(async () => [
+            {
+              serviceId: 'svc-missing-1',
+              serviceName: '缺失资源',
+              dbtype: 'postgresql' as const,
+            },
+          ]),
+        }),
+      ),
+    ).resolves.toEqual({
+      resources: [
+        {
+          serviceId: 'svc-missing-1',
+          serviceName: '缺失资源',
+          dbtype: 'postgresql',
+        },
+      ],
+      canCreate: true,
+    });
+
+    await expect(listLocodeDatabaseDraftBindings(persistence, 'app-missing-1')).resolves.toEqual(
+      [],
+    );
+  });
+
+  it('prefers the real hidden file node when a stored stable id only has stale content', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const contextFileName = getLocodeDatabaseAiContextFileName('svc-path-conflict-1');
+    filesystem.files.set('legacy-context-node', {
+      name: contextFileName,
+      content: {
+        type: 'database-er-ai-context',
+        version: 1,
+        resourceId: 'svc-path-conflict-1',
+        resourceName: '路径冲突资源',
+        scannedAt: '2026-05-21T07:00:00.000Z',
+        tables: [],
+      },
+    });
+    await upsertLocodeDatabaseDraftBinding(persistence, {
+      applicationId: 'app-path-conflict-1',
+      fileId: contextFileName,
+      contextSnapshotFileId: contextFileName,
+      serviceId: 'svc-path-conflict-1',
+      serviceName: '路径冲突资源',
+      dbtype: 'postgresql',
+      updatedAt: '2026-05-21T07:00:00.000Z',
+    });
+
+    await expect(
+      listLocodeDatabaseResourceList(
+        {
+          applicationId: 'app-path-conflict-1',
+          topUnit: 'unit-1',
+          filesystem,
+          persistence,
+        },
+        createApi({
+          listResources: vi.fn(async () => [
+            {
+              serviceId: 'svc-path-conflict-1',
+              serviceName: '路径冲突资源',
+              dbtype: 'postgresql' as const,
+            },
+          ]),
+        }),
+      ),
+    ).resolves.toEqual({
+      resources: [
+        {
+          serviceId: 'svc-path-conflict-1',
+          serviceName: '路径冲突资源',
+          dbtype: 'postgresql',
+          draftFileId: 'legacy-context-node',
+        },
+      ],
+      canCreate: true,
+    });
+
+    const opened = await openLocodeDatabaseResourceDraft(
+      {
+        applicationId: 'app-path-conflict-1',
+        topUnit: 'unit-1',
+        filesystem,
+        persistence,
+      },
+      createApi(),
+      {
+        resource: {
+          serviceId: 'svc-path-conflict-1',
+          serviceName: '路径冲突资源',
+          dbtype: 'postgresql',
+        },
+        openTab: false,
+      },
+    );
+
+    expect(opened?.fileId).toBe('legacy-context-node');
+    await expect(
+      listLocodeDatabaseDraftBindings(persistence, 'app-path-conflict-1'),
+    ).resolves.toEqual([
+      expect.objectContaining({
+        serviceId: 'svc-path-conflict-1',
+        contextSnapshotFileId: 'legacy-context-node',
+      }),
+    ]);
+  });
+
+  it('does not use raw document locode resource identity as draft ids', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();
     filesystem.files.set('local-db-1', {
@@ -1735,7 +2085,6 @@ describe('database resource host helpers', () => {
           serviceId: 'svc-1',
           serviceName: 'AI测试库',
           dbtype: 'mysql',
-          draftFileId: 'local-db-1',
         },
       ],
       canCreate: false,
@@ -1743,7 +2092,7 @@ describe('database resource host helpers', () => {
     });
   });
 
-  it('opens a resource draft by document identity when the binding is missing', async () => {
+  it('does not open a resource draft by raw document identity when the binding is missing', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();
     filesystem.files.set('random-db-file', {
@@ -1778,20 +2127,11 @@ describe('database resource host helpers', () => {
       },
     );
 
-    expect(opened).toEqual(
-      expect.objectContaining({
-        fileId: 'random-db-file',
-        resource: expect.objectContaining({
-          serviceId: 'svc-1',
-          serviceName: 'AI测试库',
-          dbtype: 'mysql',
-        }),
-      }),
-    );
+    expect(opened).toBeUndefined();
     expect(filesystem.createFile).not.toHaveBeenCalled();
   });
 
-  it('keeps legacy __db_resource__ path fallback without relying on the display label', async () => {
+  it('does not keep legacy __db_resource__ raw path fallback', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();
     filesystem.files.set('legacy-db-file', {
@@ -1810,7 +2150,7 @@ describe('database resource host helpers', () => {
         label: 'AI测试库',
         rawValue: 'legacy-db-file',
         filePath: '/__db_resource__svc-legacy.db.json',
-      } as any,
+      },
     ]);
 
     const opened = await openLocodeDatabaseResourceDraft(
@@ -1827,14 +2167,55 @@ describe('database resource host helpers', () => {
       },
     );
 
-    expect(opened?.fileId).toBe('legacy-db-file');
-    expect(opened?.resource.serviceId).toBe('svc-legacy');
-    expect(filesystem.files.get('legacy-db-file')?.content.locodeResource).toEqual({
-      applicationId: 'app-1',
-      serviceId: 'svc-legacy',
-      moduleId: 'app-1_svc-legacy',
-      serviceName: 'AI测试库',
+    expect(opened).toBeUndefined();
+    expect(filesystem.files.get('legacy-db-file')?.content).not.toHaveProperty('locodeResource');
+  });
+
+  it('opens generated AI context files as resource-backed db files', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    filesystem.files.set('context-file', {
+      name: getLocodeDatabaseAiContextFileName('svc-context'),
+      content: {
+        type: 'database-er-ai-context',
+        version: 1,
+        resourceId: 'svc-context',
+        resourceName: 'AI上下文库',
+        scannedAt: '2026-05-21T07:00:00.000Z',
+        tables: [],
+      },
     });
+    filesystem.queryFileOptions = vi.fn(() => [
+      {
+        label: getLocodeDatabaseAiContextFileName('svc-context'),
+        rawValue: 'context-file',
+        filePath: `/${getLocodeDatabaseAiContextFileName('svc-context')}.db.json`,
+      },
+    ]);
+
+    const opened = await openLocodeDatabaseResourceDraft(
+      {
+        applicationId: 'app-1',
+        topUnit: 'unit-1',
+        filesystem,
+        persistence,
+      },
+      createApi(),
+      {
+        fileId: 'context-file',
+        openTab: false,
+      },
+    );
+
+    expect(opened).toEqual(
+      expect.objectContaining({
+        fileId: 'context-file',
+        resource: expect.objectContaining({
+          serviceId: 'svc-context',
+          serviceName: 'AI上下文库',
+        }),
+      }),
+    );
   });
 
   it('does not treat resource module ids as stable local draft ids by themselves', async () => {
@@ -1919,7 +2300,7 @@ describe('database resource host helpers', () => {
   });
 
   it('returns a disabled referenceable list without calling the backend when topUnit is missing', async () => {
-    const listAllResources = vi.fn(async (_input: { topUnit: string }) => []);
+    const listAllResources = vi.fn(async () => []);
     const api = createApi({
       listAllResources,
     });
@@ -1943,7 +2324,7 @@ describe('database resource host helpers', () => {
   it('filters out already bound resources from the referenceable resource list', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();
-    const listAllResources = vi.fn(async (_input: { topUnit: string }) => [
+    const listAllResources = vi.fn(async () => [
       {
         serviceId: 'svc-1',
         serviceName: '已绑定 PostgreSQL',
@@ -2187,9 +2568,23 @@ describe('database resource host helpers', () => {
       filesystem,
       persistence,
     };
-    const api = createApi();
+    const api = createApi({
+      scanSchemaBundle: vi.fn(async (resource) =>
+        createSchemaBundle(resource, {
+          physicalTables: [
+            {
+              id: 'physical-users',
+              tableName: 'USERS',
+              position: { x: 10, y: 20 },
+              columns: [{ name: 'ID', type: 'BIGINT' }],
+            },
+          ],
+        }),
+      ),
+      writeResourceTableDesign: vi.fn(async () => undefined),
+    });
 
-    await openLocodeDatabaseResourceDraft(context, api, {
+    const opened = await openLocodeDatabaseResourceDraft(context, api, {
       resource: {
         serviceId: 'svc-1',
         serviceName: '本地 PostgreSQL',
@@ -2197,6 +2592,11 @@ describe('database resource host helpers', () => {
       },
       openTab: false,
     });
+    await enqueueLocodeDatabaseDiffScan(context, api, {
+      fileId: opened!.fileId,
+      force: true,
+    });
+    expect(filesystem.files.size).toBe(2);
 
     await unbindLocodeDatabaseResource(context, api, {
       resourceId: 'svc-1',
@@ -2211,6 +2611,7 @@ describe('database resource host helpers', () => {
       resourceId: 'svc-1',
     });
     expect(api.deleteResource).not.toHaveBeenCalled();
+    expect(filesystem.files.size).toBe(0);
 
     await expect(
       listLocodeDatabaseResourceList(context, {

@@ -200,9 +200,9 @@ export interface SchemaColumnSnapshot {
   raw?: Record<string, unknown>;
 }
 
-export interface DraftColumnSnapshot extends SchemaColumnSnapshot {}
+export type DraftColumnSnapshot = SchemaColumnSnapshot;
 
-export interface MetadataColumnSnapshot extends SchemaColumnSnapshot {}
+export type MetadataColumnSnapshot = SchemaColumnSnapshot;
 
 export interface PhysicalColumnSnapshot extends SchemaColumnSnapshot {
   fieldType?: string;
@@ -473,7 +473,7 @@ export interface DatabaseResourceDraftOpenResult {
   fileId: string;
   document: DatabaseERDocument;
   schemaBundle?: DatabaseSchemaBundle;
-  schemaBundleSource?: 'cached' | 'shallow' | 'sidecar' | 'module';
+  schemaBundleSource?: 'cached' | 'shallow' | 'module';
   scanError?: string;
 }
 

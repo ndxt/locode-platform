@@ -22,7 +22,80 @@ The `query` node contract defines list/detail selection, pagination, and cascade
 
 ## Metadata First
 
-For ordinary single-table CRUD, create or reuse `locode-db` metadata before writing the API. The `query` and `update` node `tableId` must correspond to that metadata table node id, and generated table ids are 8-character lowercase hex values. Use SQL nodes only for cross-table joins, aggregation, or logic that metadata nodes cannot express.
+For ordinary single-table CRUD, create or reuse `locode-db` metadata before writing the API. This requires a bound database resource. If the current application has no bound database resource, ask the user to choose from referenceable resources first. If there are no referenceable resources either, do not generate metadata-backed `query` or `update` nodes in that turn.
+
+Before asking the user for table structure or saying no metadata exists, inspect the derived DB AI
+context:
+
+1. Find the hidden local DB file `__db_resource__<serviceId>__context`.
+2. Confirm its JSON has `type: "database-er-ai-context"`.
+3. Match the requested table by `tableName`, label/comment, and the user's wording.
+4. Read only that row's `tableContextFileId` / `tableContextFileName`, whose JSON must have
+   `type: "database-er-ai-table-context"`.
+5. Use only the index row and target table context `classification`, `hasMetadata`, `hasPhysical`,
+   `metadataTableId`, source ids, and column fields for DB metadata decisions.
+
+Do not use ER raw graph JSON, module `table-design`, hidden old `__db` / `__meta` sidecars,
+screenshots, visible `.db.json` search misses, generic workspace search, or all table context files
+in bulk to infer whether metadata exists. If the derived index or target table context is
+unavailable, say the DB AI context is unavailable and ask the user to open/refresh/sync the DB
+resource so the shell regenerates it.
+
+If a real physical table exists but no metadata table exists yet, ask the user whether to synchronize metadata or use SQL:
+
+- Sync metadata: call the `locode-db` metadata sync path first, then re-read metadata table options and use the resulting metadata `tableId` in `query` / `update`.
+- Use SQL: generate `sql-query` / SQL-oriented nodes and use physical table/column names in SQL. Do not use metadata `query` / `update` for that table.
+
+Only ask this question after the derived context explicitly says
+`classification: "physical_only"`. If the target table is `classification: "metadata_backed"`, use
+metadata `query` / `update` directly. If it also has `hasPhysical: true`, that is consistency/drift
+context, not a reason to call the table physical-only.
+
+The `query` and `update` node `tableId` must correspond to a real metadata table id. Generated
+metadata table ids are 8-character lowercase hex values only for brand-new local metadata that has
+not been synced to the backend yet. Existing backend-synced metadata must keep the authoritative id
+exposed by the target table context `metadataTableId`. Use SQL nodes only for physical-only tables,
+cross-table joins, aggregation, or logic that metadata nodes cannot express.
+
+Resolve metadata node `tableId` in this order:
+
+1. Prefer the target `database-er-ai-table-context.metadataTableId` when
+   `classification: "metadata_backed"`.
+2. Immediately after sync, refresh/re-read the derived index and target table context and use its
+   updated `metadataTableId`.
+3. Use a generated 8-character DB table node id only when you are creating a new local metadata
+   definition in the same output and no backend metadata id exists yet.
+
+Do not generate or preserve a short id for an already-synced table. The correct id is the derived
+context `metadataTableId`. A value like `5291b7dc` is wrong if the matching table already has
+target table context has `metadataTableId = "tkr2I7vSr6c7P__dV1QbA"`.
+
+Grey ER tables require the derived context before node generation:
+
+- `physical_only` grey table: a real table exists in the database. It can be used in `sql-query`
+  with physical table and column names. It cannot be used in metadata `query` / `update` until
+  metadata sync creates a real metadata id.
+- `metadata_backed` with `hasPhysical: false`: metadata exists, but the physical table may be
+  missing. A metadata id exists, but runtime execution may fail until the database table is created
+  or synchronized.
+- Unified/layout ids such as `table:USERS`, `graph.tableIds[]`, `draftTableId`, `physicalTableId`,
+  or physical table ids are never valid metadata node `tableId` values.
+- Do not decide based on `propertyName`. The source layer and real metadata id decide whether
+  metadata nodes are valid.
+- If metadata evidence and physical evidence both exist, metadata evidence wins. Do not present SQL
+  vs sync choices for that table.
+- Do not override index or table-context `classification` by re-reading raw ER/module display data.
+
+For a physical-only table, ask the user exactly which path to take: synchronize metadata and then
+use metadata nodes, or use SQL query directly. If the user chooses synchronization, call
+`locode.database.syncSingleTableMetadata` / `locode.database.syncTables` or
+`POST /res/meta/syncTables`, refresh the derived context, and only then use its returned
+`metadataTableId`.
+
+Before saying a table is missing, inspect the derived `database-er-ai-context` from `locode-db`.
+Then inspect only the target `database-er-ai-table-context`. Match physical table names
+case-insensitively and consider labels/comments. A `users` / `用户表` table with
+`classification: "metadata_backed"` should be reused, not regenerated.
 
 DB metadata column `name` values are physical names. Gateway API request params, request body fields, response object fields, metadata `queryParams` keys, and `update.data` fields use the metadata column `propertyName`. Example: `{ "name": "USER_NAME", "propertyName": "userName" }`; a like filter is `userName_like`, not `USER_NAME_like`.
 

@@ -8,8 +8,6 @@ import type {
 import {
   cloneDatabaseSchemaBundle,
   cloneDraftDatabaseSnapshot,
-  cloneMetadataDatabaseSnapshot,
-  clonePhysicalDatabaseSnapshot,
   computePhysicalDrift,
   createBlankDatabaseDocument,
   createDatabaseSchemaBundle,
@@ -31,7 +29,6 @@ import {
   type DatabaseResourceDraftOpenResult,
   type DatabaseERDocument,
   mapBackendDatabaseTypeToDatabaseType,
-  normalizeDatabaseDocument,
   syncDocumentWithSchemaBundle,
   type DatabaseResourceCreateInput,
   type DatabaseResourceDetail,
@@ -51,8 +48,12 @@ import {
 } from '@shenbi/editor-plugin-database-er';
 import {
   bindExistingLocodeDatabaseResourceWorkflow,
+  createLocodeDatabaseAiContextContent,
+  createLocodeDatabaseAiTableContextContents,
   createAndBindLocodeDatabaseResourceWorkflow,
   getLocodeDatabaseResourceModuleId,
+  type LocodeDatabaseAiContextContent,
+  type LocodeDatabaseAiTableContextContent,
   type LocodeDatabaseModuleTableDesignGraph,
   type LocodeDatabaseModuleTableDesignSnapshot,
   type LocodeDatabaseMetadataTableSchemaInput,
@@ -64,9 +65,8 @@ import {
 import {
   findLocodeDatabaseDraftBindingByFileId,
   findLocodeDatabaseDraftBindingByServiceId,
-  getLocodeDatabaseDbSnapshotFileName,
-  getLocodeDatabaseDraftFileName,
-  getLocodeDatabaseMetaSnapshotFileName,
+  getLocodeDatabaseAiContextFileName,
+  getLocodeDatabaseAiTableContextFileName,
   isLocodeDatabaseSnapshotFileName,
   listLocodeDatabaseDraftBindings,
   removeLocodeDatabaseDraftBindingByServiceId,
@@ -111,27 +111,6 @@ const metadataTableOptionSuccessReads = new Map<string, ContractCommandEnumResul
 const metadataTableSchemaInflightReads = new Map<string, Promise<ContextValueSchema>>();
 const metadataTableSchemaSuccessReads = new Map<string, ContextValueSchema>();
 const METADATA_TABLE_SCHEMA_CACHE_VERSION = 'property-key-v2';
-const DB_SNAPSHOT_SIDECAR_TYPE = 'database-er-db-snapshot';
-const META_SNAPSHOT_SIDECAR_TYPE = 'database-er-meta-snapshot';
-const SCHEMA_SNAPSHOT_SIDECAR_VERSION = 1;
-
-interface DbSnapshotSidecarContent {
-  type: typeof DB_SNAPSHOT_SIDECAR_TYPE;
-  version: typeof SCHEMA_SNAPSHOT_SIDECAR_VERSION;
-  resourceId: string;
-  resourceName: string;
-  scannedAt: string;
-  snapshot: PhysicalDatabaseSnapshot;
-}
-
-interface MetaSnapshotSidecarContent {
-  type: typeof META_SNAPSHOT_SIDECAR_TYPE;
-  version: typeof SCHEMA_SNAPSHOT_SIDECAR_VERSION;
-  resourceId: string;
-  resourceName: string;
-  scannedAt: string;
-  snapshot: MetadataDatabaseSnapshot;
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -366,15 +345,17 @@ function buildDraftBinding(
   fileId: string,
   resource: DatabaseResourceSummary,
   options?: {
-    dbSnapshotFileId?: string;
-    metaSnapshotFileId?: string;
+    contextSnapshotFileId?: string;
+    tableContextFileIds?: Record<string, string>;
   },
 ): LocodeDatabaseDraftBinding {
   return {
     applicationId,
     fileId,
-    ...(options?.dbSnapshotFileId ? { dbSnapshotFileId: options.dbSnapshotFileId } : {}),
-    ...(options?.metaSnapshotFileId ? { metaSnapshotFileId: options.metaSnapshotFileId } : {}),
+    ...(options?.contextSnapshotFileId
+      ? { contextSnapshotFileId: options.contextSnapshotFileId }
+      : {}),
+    ...(options?.tableContextFileIds ? { tableContextFileIds: options.tableContextFileIds } : {}),
     serviceId: resource.serviceId,
     serviceName: resource.serviceName,
     ...(resource.dbtype ? { dbtype: resource.dbtype } : {}),
@@ -411,17 +392,31 @@ function getFileOptionBaseName(value: string): string {
   return baseName.endsWith('.db.json') ? baseName.slice(0, -'.db.json'.length) : baseName;
 }
 
-function isDatabaseSnapshotFileOption(option: FileOptionLike): boolean {
+function isDatabaseAiContextFileOption(option: FileOptionLike): boolean {
   return getFileOptionNameCandidates(option)
     .map((candidate) => getFileOptionBaseName(candidate))
-    .some((candidate) => isLocodeDatabaseSnapshotFileName(candidate));
+    .some(
+      (candidate) => isLocodeDatabaseSnapshotFileName(candidate) && candidate.endsWith('__context'),
+    );
 }
 
-function findLegacyDraftFileId(
+function isDatabaseAiTableContextFileOption(option: FileOptionLike, serviceId?: string): boolean {
+  const prefix = serviceId ? getLocodeDatabaseAiTableContextFileName(serviceId, '') : undefined;
+  return getFileOptionNameCandidates(option)
+    .map((candidate) => getFileOptionBaseName(candidate))
+    .some(
+      (candidate) =>
+        isLocodeDatabaseSnapshotFileName(candidate) &&
+        candidate.includes('__table__') &&
+        (!prefix || candidate.startsWith(prefix)),
+    );
+}
+
+function findAiContextFileId(
   fileOptions: readonly FileOptionLike[],
   serviceId: string,
 ): string | undefined {
-  const expectedName = getLocodeDatabaseDraftFileName(serviceId);
+  const expectedName = getLocodeDatabaseAiContextFileName(serviceId);
   return fileOptions.find((option) =>
     getFileOptionNameCandidates(option)
       .map((candidate) => getFileOptionBaseName(candidate))
@@ -429,192 +424,71 @@ function findLegacyDraftFileId(
   )?.rawValue;
 }
 
-function extractLegacyDraftServiceId(option: FileOptionLike): string | undefined {
-  if (isDatabaseSnapshotFileOption(option)) {
+function findAiTableContextFileId(
+  fileOptions: readonly FileOptionLike[],
+  serviceId: string,
+  tableKey: string,
+): string | undefined {
+  const expectedName = getLocodeDatabaseAiTableContextFileName(serviceId, tableKey);
+  return fileOptions.find((option) =>
+    getFileOptionNameCandidates(option)
+      .map((candidate) => getFileOptionBaseName(candidate))
+      .some((candidate) => candidate === expectedName),
+  )?.rawValue;
+}
+
+function parseAiContextContent(content: unknown): LocodeDatabaseAiContextContent | undefined {
+  if (
+    !isRecord(content) ||
+    content.type !== 'database-er-ai-context' ||
+    content.version !== 1 ||
+    typeof content.resourceId !== 'string' ||
+    !content.resourceId.trim() ||
+    typeof content.resourceName !== 'string' ||
+    !content.resourceName.trim() ||
+    !Array.isArray(content.tables)
+  ) {
     return undefined;
   }
-  const prefix = getLocodeDatabaseDraftFileName('');
-  for (const candidate of getFileOptionNameCandidates(option)) {
-    const baseName = getFileOptionBaseName(candidate);
-    if (baseName.startsWith(prefix) && baseName.length > prefix.length) {
-      return baseName.slice(prefix.length);
-    }
+  return content as unknown as LocodeDatabaseAiContextContent;
+}
+
+function parseAiTableContextContent(
+  content: unknown,
+): LocodeDatabaseAiTableContextContent | undefined {
+  if (
+    !isRecord(content) ||
+    content.type !== 'database-er-ai-table-context' ||
+    content.version !== 1 ||
+    typeof content.resourceId !== 'string' ||
+    !content.resourceId.trim() ||
+    typeof content.resourceName !== 'string' ||
+    !content.resourceName.trim() ||
+    typeof content.tableKey !== 'string' ||
+    !content.tableKey.trim() ||
+    typeof content.tableName !== 'string' ||
+    !content.tableName.trim() ||
+    !Array.isArray(content.columns)
+  ) {
+    return undefined;
   }
-  return undefined;
+  return content as unknown as LocodeDatabaseAiTableContextContent;
 }
 
-async function readNormalizedDatabaseDocument(
-  filesystem: PluginFileSystemService,
-  fileId: string,
-  fallbackName: string,
-): Promise<DatabaseERDocument | undefined> {
-  const content = await filesystem.readFile(fileId).catch(() => undefined);
-  return content ? normalizeDatabaseDocument(content, fallbackName) : undefined;
-}
-
-async function collectDocumentResourceDraftFileIds(
-  filesystem: PluginFileSystemService,
-  applicationId: string,
-  fileOptions: readonly FileOptionLike[],
-): Promise<Map<string, string>> {
-  const result = new Map<string, string>();
-  for (const option of fileOptions) {
-    if (isDatabaseSnapshotFileOption(option)) {
-      continue;
-    }
-    const document = await readNormalizedDatabaseDocument(
-      filesystem,
-      option.rawValue,
-      option.label,
-    );
-    const locodeResource = document?.locodeResource;
-    if (
-      locodeResource?.applicationId === applicationId &&
-      locodeResource.serviceId &&
-      !result.has(locodeResource.serviceId)
-    ) {
-      result.set(locodeResource.serviceId, option.rawValue);
-    }
-  }
-  return result;
-}
-
-async function findDraftFileIdByDocumentResource(
-  filesystem: PluginFileSystemService,
-  applicationId: string,
-  serviceId: string,
-  fileOptions: readonly FileOptionLike[],
-): Promise<string | undefined> {
-  const fileIdsByServiceId = await collectDocumentResourceDraftFileIds(
-    filesystem,
-    applicationId,
-    fileOptions,
-  );
-  return fileIdsByServiceId.get(serviceId);
-}
-
-function buildResourceSummaryFromDocument(
-  document: DatabaseERDocument,
-  fallbackServiceId: string,
+function buildResourceSummaryFromAiContext(
+  content: LocodeDatabaseAiContextContent | LocodeDatabaseAiTableContextContent,
 ): DatabaseResourceSummary {
-  const locodeResource = document.locodeResource;
-  const serviceId = locodeResource?.serviceId || fallbackServiceId;
-  const serviceName = locodeResource?.serviceName || document.name || serviceId;
-  const dbtype = mapDocumentDatabaseTypeToBackendDatabaseType(document.databaseType);
+  const dbtype = content.databaseType
+    ? mapDocumentDatabaseTypeToBackendDatabaseType(content.databaseType)
+    : undefined;
   return {
-    serviceId,
-    serviceName,
+    serviceId: content.resourceId,
+    serviceName: content.resourceName,
     ...(dbtype ? { dbtype } : {}),
   };
 }
 
-function cloneValidPhysicalSnapshot(value: unknown): PhysicalDatabaseSnapshot | undefined {
-  if (!isRecord(value) || !Array.isArray(value.tables)) {
-    return undefined;
-  }
-  try {
-    return clonePhysicalDatabaseSnapshot(value as unknown as PhysicalDatabaseSnapshot);
-  } catch {
-    return undefined;
-  }
-}
-
-function cloneValidMetadataSnapshot(value: unknown): MetadataDatabaseSnapshot | undefined {
-  if (!isRecord(value) || !Array.isArray(value.tables)) {
-    return undefined;
-  }
-  try {
-    return cloneMetadataDatabaseSnapshot(value as unknown as MetadataDatabaseSnapshot);
-  } catch {
-    return undefined;
-  }
-}
-
-function parseDbSnapshotSidecarContent(content: unknown): DbSnapshotSidecarContent | undefined {
-  if (
-    !isRecord(content) ||
-    content.type !== DB_SNAPSHOT_SIDECAR_TYPE ||
-    content.version !== SCHEMA_SNAPSHOT_SIDECAR_VERSION
-  ) {
-    return undefined;
-  }
-
-  const snapshot = cloneValidPhysicalSnapshot(content.snapshot);
-  if (!snapshot) {
-    return undefined;
-  }
-
-  return {
-    type: DB_SNAPSHOT_SIDECAR_TYPE,
-    version: SCHEMA_SNAPSHOT_SIDECAR_VERSION,
-    resourceId: typeof content.resourceId === 'string' ? content.resourceId : snapshot.id,
-    resourceName: typeof content.resourceName === 'string' ? content.resourceName : snapshot.name,
-    scannedAt:
-      typeof content.scannedAt === 'string' && content.scannedAt.trim()
-        ? content.scannedAt.trim()
-        : new Date(0).toISOString(),
-    snapshot,
-  };
-}
-
-function parseMetaSnapshotSidecarContent(content: unknown): MetaSnapshotSidecarContent | undefined {
-  if (
-    !isRecord(content) ||
-    content.type !== META_SNAPSHOT_SIDECAR_TYPE ||
-    content.version !== SCHEMA_SNAPSHOT_SIDECAR_VERSION
-  ) {
-    return undefined;
-  }
-
-  const snapshot = cloneValidMetadataSnapshot(content.snapshot);
-  if (!snapshot) {
-    return undefined;
-  }
-
-  return {
-    type: META_SNAPSHOT_SIDECAR_TYPE,
-    version: SCHEMA_SNAPSHOT_SIDECAR_VERSION,
-    resourceId: typeof content.resourceId === 'string' ? content.resourceId : snapshot.id,
-    resourceName: typeof content.resourceName === 'string' ? content.resourceName : snapshot.name,
-    scannedAt:
-      typeof content.scannedAt === 'string' && content.scannedAt.trim()
-        ? content.scannedAt.trim()
-        : new Date(0).toISOString(),
-    snapshot,
-  };
-}
-
-function buildDbSnapshotSidecarContent(
-  resource: DatabaseResourceSummary,
-  snapshot: PhysicalDatabaseSnapshot,
-  scannedAt: string,
-): DbSnapshotSidecarContent {
-  return {
-    type: DB_SNAPSHOT_SIDECAR_TYPE,
-    version: SCHEMA_SNAPSHOT_SIDECAR_VERSION,
-    resourceId: resource.serviceId,
-    resourceName: resource.serviceName,
-    scannedAt,
-    snapshot: clonePhysicalDatabaseSnapshot(snapshot),
-  };
-}
-
-function buildMetaSnapshotSidecarContent(
-  resource: DatabaseResourceSummary,
-  snapshot: MetadataDatabaseSnapshot,
-  scannedAt: string,
-): MetaSnapshotSidecarContent {
-  return {
-    type: META_SNAPSHOT_SIDECAR_TYPE,
-    version: SCHEMA_SNAPSHOT_SIDECAR_VERSION,
-    resourceId: resource.serviceId,
-    resourceName: resource.serviceName,
-    scannedAt,
-    snapshot: cloneMetadataDatabaseSnapshot(snapshot),
-  };
-}
-
-function buildSchemaBundleFromSidecarSnapshots(
+function buildSchemaBundleFromSnapshots(
   resource: DatabaseResourceSummary,
   document: DatabaseERDocument,
   options?: {
@@ -661,7 +535,7 @@ function buildSchemaBundleFromModuleTableDesign(
   document: DatabaseERDocument,
   tableDesign: LocodeDatabaseModuleTableDesignSnapshot,
 ): DatabaseSchemaBundle {
-  const schemaBundle = buildSchemaBundleFromSidecarSnapshots(resource, document, {
+  const schemaBundle = buildSchemaBundleFromSnapshots(resource, document, {
     draft: tableDesign.draft,
     physical: tableDesign.physical,
     metadata: tableDesign.metadata,
@@ -799,7 +673,8 @@ function applyDocumentLayoutToSchemaBundle(
           groupId,
         };
       }
-      const { groupId: _groupId, ...tableWithoutGroup } = nextTable;
+      const tableWithoutGroup = { ...nextTable };
+      delete tableWithoutGroup.groupId;
       return tableWithoutGroup;
     }),
   };
@@ -849,82 +724,164 @@ function applyDocumentLayoutToSchemaBundle(
   });
 }
 
-async function readSchemaBundleFromSidecars(
-  context: LocodeDatabaseCommandContext,
-  resource: DatabaseResourceSummary,
-  document: DatabaseERDocument,
-): Promise<DatabaseSchemaBundle | undefined> {
-  if (!context.applicationId || !context.persistence || !context.filesystem) {
-    return undefined;
-  }
-
-  const binding = await findLocodeDatabaseDraftBindingByServiceId(
-    context.persistence,
-    context.applicationId,
-    resource.serviceId,
-  );
-  if (!binding?.dbSnapshotFileId && !binding?.metaSnapshotFileId) {
-    return undefined;
-  }
-
-  const [dbSidecar, metaSidecar] = await Promise.all([
-    binding.dbSnapshotFileId
-      ? context.filesystem
-          .readFile(binding.dbSnapshotFileId)
-          .then(parseDbSnapshotSidecarContent)
-          .catch(() => undefined)
-      : Promise.resolve(undefined),
-    binding.metaSnapshotFileId
-      ? context.filesystem
-          .readFile(binding.metaSnapshotFileId)
-          .then(parseMetaSnapshotSidecarContent)
-          .catch(() => undefined)
-      : Promise.resolve(undefined),
-  ]);
-
-  if (!dbSidecar && !metaSidecar) {
-    return undefined;
-  }
-
-  const sidecarOptions: {
-    physical?: PhysicalDatabaseSnapshot;
-    metadata?: MetadataDatabaseSnapshot;
-    scannedAt?: string;
-  } = {};
-  if (dbSidecar) {
-    sidecarOptions.physical = dbSidecar.snapshot;
-  }
-  if (metaSidecar) {
-    sidecarOptions.metadata = metaSidecar.snapshot;
-  }
-  const scannedAt = dbSidecar?.scannedAt ?? metaSidecar?.scannedAt;
-  if (scannedAt) {
-    sidecarOptions.scannedAt = scannedAt;
-  }
-
-  const schemaBundle = buildSchemaBundleFromSidecarSnapshots(resource, document, sidecarOptions);
-  cacheSchemaBundle(resource, schemaBundle);
-  return schemaBundle;
-}
-
 async function writeOrCreateSnapshotFile(
   filesystem: PluginFileSystemService,
   fileId: string | undefined,
   fileName: string,
-  content: DbSnapshotSidecarContent | MetaSnapshotSidecarContent,
+  content: LocodeDatabaseAiContextContent | LocodeDatabaseAiTableContextContent,
 ): Promise<string> {
+  const createSnapshotFile = (requestedFileId: string) =>
+    filesystem.createFile(
+      fileName,
+      'db',
+      content as unknown as Record<string, unknown>,
+      undefined,
+      { id: requestedFileId },
+    );
+
   if (fileId) {
     try {
-      await filesystem.writeFile(fileId, content as unknown as Record<string, unknown>);
-      return fileId;
+      return await createSnapshotFile(fileId);
     } catch {
-      // fall through and recreate the hidden sidecar if the stored id is stale
+      try {
+        await filesystem.writeFile(fileId, content as unknown as Record<string, unknown>);
+        return fileId;
+      } catch {
+        // fall through and recreate the hidden context if the stored id is stale
+      }
     }
   }
-  return await filesystem.createFile(fileName, 'db', content as unknown as Record<string, unknown>);
+  try {
+    return await createSnapshotFile(fileName);
+  } catch (error) {
+    try {
+      await filesystem.writeFile(fileName, content as unknown as Record<string, unknown>);
+      return fileName;
+    } catch {
+      throw error;
+    }
+  }
 }
 
-async function writeSchemaBundleSidecars(
+async function fileExists(filesystem: PluginFileSystemService, fileId: string): Promise<boolean> {
+  try {
+    await filesystem.readFile(fileId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function deleteLocalDatabaseAiContextFiles(
+  filesystem: PluginFileSystemService | undefined,
+  binding: LocodeDatabaseDraftBinding | undefined,
+  resourceId: string,
+): Promise<void> {
+  if (!filesystem?.deleteFile) {
+    return;
+  }
+
+  const fileIds = new Set<string>();
+  if (binding?.fileId) {
+    fileIds.add(binding.fileId);
+  }
+  if (binding?.contextSnapshotFileId) {
+    fileIds.add(binding.contextSnapshotFileId);
+  }
+  fileIds.add(getLocodeDatabaseAiContextFileName(resourceId));
+  Object.values(binding?.tableContextFileIds ?? {}).forEach((fileId) => fileIds.add(fileId));
+
+  const fileOptions = getAvailableDatabaseFileOptions(filesystem);
+  const contextFileId = findAiContextFileId(fileOptions, resourceId);
+  if (contextFileId) {
+    fileIds.add(contextFileId);
+  }
+  fileOptions
+    .filter((option) => isDatabaseAiTableContextFileOption(option, resourceId))
+    .forEach((option) => fileIds.add(option.rawValue));
+
+  await Promise.all(
+    Array.from(fileIds).map((fileId) => filesystem.deleteFile(fileId).catch(() => undefined)),
+  );
+}
+
+async function cleanupUnboundDatabaseDraftArtifacts(
+  context: Pick<LocodeDatabaseCommandContext, 'applicationId' | 'filesystem' | 'persistence'>,
+  resources: readonly DatabaseResourceSummary[],
+): Promise<LocodeDatabaseDraftBinding[]> {
+  if (!context.applicationId || !context.persistence) {
+    return [];
+  }
+
+  const bindings = await listLocodeDatabaseDraftBindings(
+    context.persistence,
+    context.applicationId,
+  );
+  const boundServiceIds = new Set(resources.map((resource) => resource.serviceId));
+  const activeBindings: LocodeDatabaseDraftBinding[] = [];
+
+  for (const binding of bindings) {
+    if (boundServiceIds.has(binding.serviceId)) {
+      activeBindings.push(binding);
+      continue;
+    }
+    await deleteLocalDatabaseAiContextFiles(context.filesystem, binding, binding.serviceId);
+    await removeLocodeDatabaseDraftBindingByServiceId(
+      context.persistence,
+      context.applicationId,
+      binding.serviceId,
+    );
+  }
+
+  return activeBindings;
+}
+
+async function removeLocalDatabaseDraftBinding(
+  context: Pick<LocodeDatabaseCommandContext, 'applicationId' | 'filesystem' | 'persistence'>,
+  binding: LocodeDatabaseDraftBinding,
+): Promise<void> {
+  if (!context.applicationId || !context.persistence) {
+    return;
+  }
+  await deleteLocalDatabaseAiContextFiles(context.filesystem, binding, binding.serviceId);
+  await removeLocodeDatabaseDraftBindingByServiceId(
+    context.persistence,
+    context.applicationId,
+    binding.serviceId,
+  );
+}
+
+function createResourceBlankDocument(
+  applicationId: string,
+  resource: DatabaseResourceSummary,
+): DatabaseERDocument {
+  return syncDraftDocumentMetadata(
+    createBlankDatabaseDocument(
+      resource.serviceName,
+      mapBackendDatabaseTypeToDatabaseType(resource.dbtype),
+    ),
+    applicationId,
+    resource,
+  );
+}
+
+function buildResourceDocumentFromSchemaBundle(
+  applicationId: string,
+  resource: DatabaseResourceSummary,
+  schemaBundle: DatabaseSchemaBundle,
+  baseDocument?: DatabaseERDocument,
+): DatabaseERDocument {
+  return syncDraftDocumentMetadata(
+    syncDocumentWithSchemaBundle(
+      baseDocument ?? createResourceBlankDocument(applicationId, resource),
+      schemaBundle,
+    ),
+    applicationId,
+    resource,
+  );
+}
+
+async function writeSchemaBundleContext(
   context: LocodeDatabaseCommandContext,
   resource: DatabaseResourceSummary,
   schemaBundle: DatabaseSchemaBundle,
@@ -932,41 +889,82 @@ async function writeSchemaBundleSidecars(
   const applicationId = requireApplicationId(context);
   const filesystem = requireFilesystem(context);
   const persistence = requirePersistence(context);
-  const { fileId, document } = await ensureLocodeDatabaseResourceDraft(context, resource);
   const binding = await findLocodeDatabaseDraftBindingByServiceId(
     persistence,
     applicationId,
     resource.serviceId,
   );
+  const fileOptions = getAvailableDatabaseFileOptions(filesystem);
+  const existingFileIds = new Set(fileOptions.map((option) => option.rawValue));
+  const contextFileIdByName = findAiContextFileId(fileOptions, resource.serviceId);
+  const existingContextFileId =
+    binding?.contextSnapshotFileId && existingFileIds.has(binding.contextSnapshotFileId)
+      ? binding.contextSnapshotFileId
+      : (contextFileIdByName ?? binding?.contextSnapshotFileId);
+  const persistedBundle = cloneDatabaseSchemaBundle(schemaBundle);
+  const tableContexts = createLocodeDatabaseAiTableContextContents(resource, persistedBundle);
+  const staleTableFileIds = new Set<string>();
+  Object.values(binding?.tableContextFileIds ?? {}).forEach((fileId) => {
+    staleTableFileIds.add(fileId);
+  });
+  fileOptions
+    .filter((option) => isDatabaseAiTableContextFileOption(option, resource.serviceId))
+    .forEach((option) => staleTableFileIds.add(option.rawValue));
 
-  const scannedAt = schemaBundle.scannedAt;
-  const dbSnapshotFileId = await writeOrCreateSnapshotFile(
+  const tableContextFileIds: Record<string, string> = {};
+  const tableContextReferences: Record<string, { fileId: string; fileName: string }> = {};
+  for (const tableContext of tableContexts) {
+    const boundTableContextFileId = binding?.tableContextFileIds?.[tableContext.tableKey];
+    const tableContextFileName = getLocodeDatabaseAiTableContextFileName(
+      resource.serviceId,
+      tableContext.tableKey,
+    );
+    const tableContextFileIdByName = findAiTableContextFileId(
+      fileOptions,
+      resource.serviceId,
+      tableContext.tableKey,
+    );
+    const existingTableFileId =
+      boundTableContextFileId && existingFileIds.has(boundTableContextFileId)
+        ? boundTableContextFileId
+        : (tableContextFileIdByName ?? boundTableContextFileId);
+    const tableContextFileId = await writeOrCreateSnapshotFile(
+      filesystem,
+      existingTableFileId,
+      tableContextFileName,
+      tableContext,
+    );
+    tableContextFileIds[tableContext.tableKey] = tableContextFileId;
+    tableContextReferences[tableContext.tableKey] = {
+      fileId: tableContextFileId,
+      fileName: tableContextFileName,
+    };
+    staleTableFileIds.delete(tableContextFileId);
+  }
+
+  if (filesystem.deleteFile) {
+    await Promise.all(
+      Array.from(staleTableFileIds).map((fileId) =>
+        filesystem.deleteFile!(fileId).catch(() => undefined),
+      ),
+    );
+  }
+
+  const contextSnapshotFileId = await writeOrCreateSnapshotFile(
     filesystem,
-    binding?.dbSnapshotFileId,
-    getLocodeDatabaseDbSnapshotFileName(resource.serviceId),
-    buildDbSnapshotSidecarContent(resource, schemaBundle.physical, scannedAt),
-  );
-  const metaSnapshotFileId = await writeOrCreateSnapshotFile(
-    filesystem,
-    binding?.metaSnapshotFileId,
-    getLocodeDatabaseMetaSnapshotFileName(resource.serviceId),
-    buildMetaSnapshotSidecarContent(resource, schemaBundle.metadata, scannedAt),
+    existingContextFileId,
+    getLocodeDatabaseAiContextFileName(resource.serviceId),
+    createLocodeDatabaseAiContextContent(resource, persistedBundle, tableContextReferences),
   );
 
   await upsertLocodeDatabaseDraftBinding(
     persistence,
-    buildDraftBinding(applicationId, fileId, resource, {
-      dbSnapshotFileId,
-      metaSnapshotFileId,
+    buildDraftBinding(applicationId, contextSnapshotFileId, resource, {
+      contextSnapshotFileId,
+      tableContextFileIds,
     }),
   );
 
-  const persistedBundle = buildSchemaBundleFromSidecarSnapshots(resource, document, {
-    draft: schemaBundle.draft,
-    physical: schemaBundle.physical,
-    metadata: schemaBundle.metadata,
-    scannedAt,
-  });
   cacheSchemaBundle(resource, persistedBundle);
   return persistedBundle;
 }
@@ -981,22 +979,22 @@ async function writeSchemaBundlePersistence(
   },
 ): Promise<DatabaseSchemaBundle> {
   const applicationId = requireApplicationId(context);
-  const { document: storedDocument } = await ensureLocodeDatabaseResourceDraft(context, resource);
-  const document = options?.document ?? storedDocument;
+  const document =
+    options?.document ??
+    buildResourceDocumentFromSchemaBundle(applicationId, resource, schemaBundle);
   await api.writeResourceTableDesign?.({
     applicationId,
     resource,
     schemaBundle,
     document,
   });
-  return await writeSchemaBundleSidecars(context, resource, schemaBundle);
+  return await writeSchemaBundleContext(context, resource, schemaBundle);
 }
 
 async function readSchemaBundleFromModuleTableDesign(
   context: LocodeDatabaseCommandContext,
   api: LocodeDatabaseResourceApi,
   resource: DatabaseResourceSummary,
-  draft: { fileId: string; document: DatabaseERDocument },
 ): Promise<{ schemaBundle: DatabaseSchemaBundle; document: DatabaseERDocument } | undefined> {
   if (!context.applicationId || !api.readResourceTableDesign) {
     return undefined;
@@ -1013,16 +1011,12 @@ async function readSchemaBundleFromModuleTableDesign(
   if (!tableDesign) {
     return undefined;
   }
-  let document = draft.document;
+  let document = createResourceBlankDocument(context.applicationId, resource);
   let schemaBundle = buildSchemaBundleFromModuleTableDesign(resource, document, tableDesign);
   document = buildDocumentFromModuleTableDesign(document, schemaBundle, tableDesign);
-  await requireFilesystem(context).writeFile(
-    draft.fileId,
-    document as unknown as Record<string, unknown>,
-  );
   schemaBundle = buildSchemaBundleFromModuleTableDesign(resource, document, tableDesign);
   return {
-    schemaBundle: await writeSchemaBundleSidecars(context, resource, schemaBundle),
+    schemaBundle: await writeSchemaBundleContext(context, resource, schemaBundle),
     document,
   };
 }
@@ -1329,75 +1323,79 @@ function applySingleTablePositionToDocument(
 async function ensureLocodeDatabaseResourceDraft(
   context: LocodeDatabaseCommandContext,
   resource: DatabaseResourceSummary,
+  content?: LocodeDatabaseAiContextContent,
 ): Promise<{ fileId: string; document: DatabaseERDocument }> {
   const applicationId = requireApplicationId(context);
   const filesystem = requireFilesystem(context);
   const persistence = requirePersistence(context);
   const fileOptions = getAvailableDatabaseFileOptions(filesystem);
   const existingFileIds = new Set(fileOptions.map((item) => item.rawValue));
-
   const binding = await findLocodeDatabaseDraftBindingByServiceId(
     persistence,
     applicationId,
     resource.serviceId,
   );
-  let fileId = binding && existingFileIds.has(binding.fileId) ? binding.fileId : undefined;
+  const contextFileIdByName = findAiContextFileId(fileOptions, resource.serviceId);
+
+  let fileId = binding?.contextSnapshotFileId ?? undefined;
+  if (fileId && !existingFileIds.has(fileId) && contextFileIdByName) {
+    fileId = contextFileIdByName;
+  }
+  if (!fileId && contextFileIdByName && binding?.fileId === contextFileIdByName) {
+    fileId = binding && existingFileIds.has(binding.fileId) ? binding.fileId : undefined;
+  }
   if (!fileId) {
-    fileId = await findDraftFileIdByDocumentResource(
-      filesystem,
-      applicationId,
-      resource.serviceId,
-      fileOptions,
+    fileId = contextFileIdByName;
+  }
+  if (fileId && !(await fileExists(filesystem, fileId))) {
+    fileId = undefined;
+  }
+
+  const existingAiContextContent =
+    !content && fileId
+      ? await filesystem
+          .readFile(fileId)
+          .then(parseAiContextContent)
+          .catch(() => undefined)
+      : undefined;
+  const aiContextContent =
+    content ??
+    existingAiContextContent ??
+    createLocodeDatabaseAiContextContent(
+      resource,
+      buildSchemaBundleFromSnapshots(
+        resource,
+        createResourceBlankDocument(applicationId, resource),
+      ),
     );
-  }
-  if (!fileId) {
-    fileId = findLegacyDraftFileId(fileOptions, resource.serviceId);
-  }
 
-  const blankDocument = syncDraftDocumentMetadata(
-    createBlankDatabaseDocument(
-      resource.serviceName,
-      mapBackendDatabaseTypeToDatabaseType(resource.dbtype),
-    ),
-    applicationId,
-    resource,
-  );
-
-  let document = blankDocument;
-  let shouldWriteDocument = false;
-  if (fileId) {
-    const content = await filesystem.readFile(fileId).catch(() => undefined);
-    if (content) {
-      const normalizedDocument = normalizeDatabaseDocument(content, resource.serviceName);
-      document = syncDraftDocumentMetadata(normalizedDocument, applicationId, resource);
-      shouldWriteDocument = document !== normalizedDocument;
-    } else {
-      document = blankDocument;
-      shouldWriteDocument = true;
+  const contextFileName = getLocodeDatabaseAiContextFileName(resource.serviceId);
+  if (fileId && existingFileIds.has(fileId)) {
+    try {
+      await filesystem.writeFile(fileId, aiContextContent as unknown as Record<string, unknown>);
+    } catch {
+      fileId = await writeOrCreateSnapshotFile(
+        filesystem,
+        fileId,
+        contextFileName,
+        aiContextContent,
+      );
     }
   } else {
-    fileId = await filesystem.createFile(
-      getLocodeDatabaseDraftFileName(resource.serviceId),
-      'db',
-      blankDocument as unknown as Record<string, unknown>,
-    );
-  }
-
-  if (shouldWriteDocument) {
-    await filesystem.writeFile(fileId, document as unknown as Record<string, unknown>);
+    fileId = await writeOrCreateSnapshotFile(filesystem, fileId, contextFileName, aiContextContent);
   }
 
   await upsertLocodeDatabaseDraftBinding(
     persistence,
     buildDraftBinding(applicationId, fileId, resource, {
-      ...(binding?.dbSnapshotFileId ? { dbSnapshotFileId: binding.dbSnapshotFileId } : {}),
-      ...(binding?.metaSnapshotFileId ? { metaSnapshotFileId: binding.metaSnapshotFileId } : {}),
+      contextSnapshotFileId: fileId,
+      ...(binding?.tableContextFileIds ? { tableContextFileIds: binding.tableContextFileIds } : {}),
     }),
   );
 
   return {
     fileId,
-    document,
+    document: createResourceBlankDocument(applicationId, resource),
   };
 }
 
@@ -1421,37 +1419,47 @@ async function resolveResourceForDraft(
     applicationId,
     input.fileId,
   );
-  if (binding) {
-    return buildStoredResourceSummary(binding);
-  }
 
   const filesystem = context.filesystem;
+  if (
+    binding &&
+    (binding.contextSnapshotFileId === input.fileId ||
+      Object.values(binding.tableContextFileIds ?? {}).includes(input.fileId))
+  ) {
+    return buildStoredResourceSummary(binding);
+  }
   if (!filesystem) {
     return undefined;
   }
 
   const fileOptions = getAvailableDatabaseFileOptions(filesystem);
   const matchedOption = fileOptions.find((option) => option.rawValue === input.fileId);
-  const document = await readNormalizedDatabaseDocument(
-    filesystem,
-    input.fileId,
-    matchedOption?.label ?? input.fileId,
-  );
-  if (document?.locodeResource?.applicationId === applicationId) {
-    return buildResourceSummaryFromDocument(document, document.locodeResource.serviceId);
+  if (
+    binding &&
+    matchedOption &&
+    (isDatabaseAiContextFileOption(matchedOption) ||
+      isDatabaseAiTableContextFileOption(matchedOption, binding.serviceId))
+  ) {
+    return buildStoredResourceSummary(binding);
   }
-
-  if (matchedOption) {
-    const legacyServiceId = extractLegacyDraftServiceId(matchedOption);
-    if (legacyServiceId) {
-      return buildResourceSummaryFromDocument(
-        document ?? createBlankDatabaseDocument(legacyServiceId),
-        legacyServiceId,
-      );
-    }
+  if (!matchedOption) {
+    return undefined;
   }
-
-  return undefined;
+  if (isDatabaseAiTableContextFileOption(matchedOption)) {
+    const tableContext = await filesystem
+      .readFile(input.fileId)
+      .then(parseAiTableContextContent)
+      .catch(() => undefined);
+    return tableContext ? buildResourceSummaryFromAiContext(tableContext) : undefined;
+  }
+  if (!isDatabaseAiContextFileOption(matchedOption)) {
+    return undefined;
+  }
+  const aiContext = await filesystem
+    .readFile(input.fileId)
+    .then(parseAiContextContent)
+    .catch(() => undefined);
+  return aiContext ? buildResourceSummaryFromAiContext(aiContext) : undefined;
 }
 
 async function resolveDraftFileId(
@@ -1460,6 +1468,32 @@ async function resolveDraftFileId(
   fileId?: string,
 ): Promise<string | undefined> {
   if (fileId) {
+    if (context.applicationId && context.persistence && context.filesystem) {
+      const binding = await findLocodeDatabaseDraftBindingByFileId(
+        context.persistence,
+        context.applicationId,
+        fileId,
+      );
+      const fileOptions = getAvailableDatabaseFileOptions(context.filesystem);
+      const existingFileIds = new Set(fileOptions.map((item) => item.rawValue));
+      const contextFileId = findAiContextFileId(fileOptions, resource.serviceId);
+      if (binding?.serviceId === resource.serviceId && binding.contextSnapshotFileId) {
+        if (
+          existingFileIds.has(binding.contextSnapshotFileId) &&
+          (await fileExists(context.filesystem, binding.contextSnapshotFileId))
+        ) {
+          return binding.contextSnapshotFileId;
+        }
+        if (contextFileId && (await fileExists(context.filesystem, contextFileId))) {
+          return contextFileId;
+        }
+        await removeLocalDatabaseDraftBinding(context, binding);
+        return undefined;
+      }
+    }
+    if (context.filesystem && !(await fileExists(context.filesystem, fileId))) {
+      return undefined;
+    }
     return fileId;
   }
 
@@ -1472,21 +1506,37 @@ async function resolveDraftFileId(
     context.applicationId,
     resource.serviceId,
   );
-  if (binding?.fileId) {
-    return binding.fileId;
-  }
   if (!context.filesystem) {
-    return undefined;
+    return binding?.contextSnapshotFileId;
   }
   const fileOptions = getAvailableDatabaseFileOptions(context.filesystem);
-  return (
-    (await findDraftFileIdByDocumentResource(
-      context.filesystem,
-      context.applicationId,
-      resource.serviceId,
-      fileOptions,
-    )) ?? findLegacyDraftFileId(fileOptions, resource.serviceId)
-  );
+  const existingFileIds = new Set(fileOptions.map((item) => item.rawValue));
+  const contextFileId = findAiContextFileId(fileOptions, resource.serviceId);
+  if (binding?.contextSnapshotFileId) {
+    if (
+      existingFileIds.has(binding.contextSnapshotFileId) &&
+      (await fileExists(context.filesystem, binding.contextSnapshotFileId))
+    ) {
+      return binding.contextSnapshotFileId;
+    }
+    if (contextFileId && (await fileExists(context.filesystem, contextFileId))) {
+      return contextFileId;
+    }
+    if (!contextFileId) {
+      await removeLocalDatabaseDraftBinding(context, binding);
+    }
+  }
+  if (
+    binding?.fileId &&
+    binding.fileId === contextFileId &&
+    (await fileExists(context.filesystem, binding.fileId))
+  ) {
+    return binding.fileId;
+  }
+  if (contextFileId && (await fileExists(context.filesystem, contextFileId))) {
+    return contextFileId;
+  }
+  return undefined;
 }
 
 async function finalizeDraftOpen(
@@ -1507,13 +1557,6 @@ async function finalizeDraftOpen(
   const document = options?.document ?? storedDocument;
   let schemaBundle = options?.schemaBundle;
   let schemaBundleSource = options?.schemaBundleSource;
-
-  if (!schemaBundle && !options?.scanError) {
-    schemaBundle = await readSchemaBundleFromSidecars(context, resource, document);
-    if (schemaBundle) {
-      schemaBundleSource = 'sidecar';
-    }
-  }
 
   if (options?.openTab !== false) {
     await context.openTab?.(fileId);
@@ -1553,33 +1596,41 @@ export async function listLocodeDatabaseResourceList(
   const items: DatabaseResourceListItem[] =
     context.persistence && context.filesystem
       ? await (async () => {
-          const bindings = await listLocodeDatabaseDraftBindings(
-            context.persistence!,
-            context.applicationId!,
-          );
+          const bindings = await cleanupUnboundDatabaseDraftArtifacts(context, resources);
           const fileOptions = getAvailableDatabaseFileOptions(context.filesystem!);
           const existingFileIds = new Set(fileOptions.map((item) => item.rawValue));
           const bindingByServiceId = new Map(
             bindings.map((binding) => [binding.serviceId, binding]),
           );
-          const documentFileIdsByServiceId = await collectDocumentResourceDraftFileIds(
-            context.filesystem!,
-            context.applicationId!,
-            fileOptions,
-          );
 
-          return resources.map((resource) => {
-            const binding = bindingByServiceId.get(resource.serviceId);
-            const draftFileId =
-              binding && existingFileIds.has(binding.fileId)
-                ? binding.fileId
-                : (documentFileIdsByServiceId.get(resource.serviceId) ??
-                  findLegacyDraftFileId(fileOptions, resource.serviceId));
-            return {
-              ...resource,
-              ...(draftFileId ? { draftFileId } : {}),
-            };
-          });
+          return Promise.all(
+            resources.map(async (resource) => {
+              const binding = bindingByServiceId.get(resource.serviceId);
+              const contextFileId = findAiContextFileId(fileOptions, resource.serviceId);
+              let draftFileId: string | undefined;
+              if (binding?.contextSnapshotFileId) {
+                if (
+                  existingFileIds.has(binding.contextSnapshotFileId) &&
+                  (await fileExists(context.filesystem!, binding.contextSnapshotFileId))
+                ) {
+                  draftFileId = binding.contextSnapshotFileId;
+                } else if (!contextFileId) {
+                  await removeLocalDatabaseDraftBinding(context, binding);
+                }
+              }
+              if (
+                !draftFileId &&
+                contextFileId &&
+                (await fileExists(context.filesystem!, contextFileId))
+              ) {
+                draftFileId = contextFileId;
+              }
+              return {
+                ...resource,
+                ...(draftFileId ? { draftFileId } : {}),
+              };
+            }),
+          );
         })()
       : resources;
 
@@ -1816,9 +1867,8 @@ export async function openLocodeDatabaseResourceDraft(
     return undefined;
   }
 
-  const draft = await ensureLocodeDatabaseResourceDraft(context, resource);
   if (!input.refreshSchemaBundle && api.readResourceTableDesign) {
-    const moduleResult = await readSchemaBundleFromModuleTableDesign(context, api, resource, draft);
+    const moduleResult = await readSchemaBundleFromModuleTableDesign(context, api, resource);
     if (moduleResult) {
       return await finalizeDraftOpen(context, resource, {
         ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
@@ -1851,10 +1901,16 @@ export async function openLocodeDatabaseResourceDraft(
         resource,
         schemaBundle,
       );
+      const document = buildResourceDocumentFromSchemaBundle(
+        requireApplicationId(context),
+        resource,
+        persistedSchemaBundle,
+      );
       return await finalizeDraftOpen(context, resource, {
         ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
         schemaBundle: persistedSchemaBundle,
         schemaBundleSource: 'module',
+        document,
       });
     } catch (error) {
       return await finalizeDraftOpen(context, resource, {
@@ -2038,18 +2094,17 @@ export async function readCachedLocodeDatabaseSchemaBundle(
     return cachedSchemaBundle;
   }
 
-  const draft = await ensureLocodeDatabaseResourceDraft(context, resource);
-  const moduleResult = await readSchemaBundleFromModuleTableDesign(context, api, resource, draft);
+  const moduleResult = await readSchemaBundleFromModuleTableDesign(context, api, resource);
   if (moduleResult) {
     return moduleResult.schemaBundle;
   }
-  return await readSchemaBundleFromSidecars(context, resource, draft.document);
+  return undefined;
 }
 
 export async function persistLocodeDatabaseResourceTableDesign(
   context: LocodeDatabaseCommandContext,
   api: LocodeDatabaseResourceApi,
-  input: DatabaseSchemaBundleReadInput,
+  input: DatabaseSchemaBundleReadInput & { document?: DatabaseERDocument },
 ): Promise<void> {
   const resource = await resolveResourceForDraft(context, api, input);
   if (!resource?.serviceId || !api.writeResourceTableDesign) {
@@ -2057,20 +2112,23 @@ export async function persistLocodeDatabaseResourceTableDesign(
   }
 
   const applicationId = requireApplicationId(context);
-  const draft = await ensureLocodeDatabaseResourceDraft(context, resource);
-  const schemaBundle =
-    readCachedSchemaBundle(resource) ??
-    (await readSchemaBundleFromSidecars(context, resource, draft.document));
+  const currentDocument = input.document;
+  const cachedSchemaBundle = readCachedSchemaBundle(resource);
+  const moduleResult =
+    cachedSchemaBundle && currentDocument
+      ? undefined
+      : await readSchemaBundleFromModuleTableDesign(context, api, resource);
+  const schemaBundle = moduleResult?.schemaBundle ?? cachedSchemaBundle;
   if (!schemaBundle) {
     return;
   }
 
-  const nextSchemaBundle = applyDocumentLayoutToSchemaBundle(schemaBundle, draft.document);
-  const persistedSchemaBundle = await writeSchemaBundleSidecars(
-    context,
-    resource,
-    nextSchemaBundle,
-  );
+  const document =
+    currentDocument ??
+    moduleResult?.document ??
+    buildResourceDocumentFromSchemaBundle(applicationId, resource, schemaBundle);
+  const nextSchemaBundle = applyDocumentLayoutToSchemaBundle(schemaBundle, document);
+  const persistedSchemaBundle = await writeSchemaBundleContext(context, resource, nextSchemaBundle);
   await api.ensureResourceModule?.({
     applicationId,
     ...(context.topUnit ? { topUnit: context.topUnit } : {}),
@@ -2080,7 +2138,7 @@ export async function persistLocodeDatabaseResourceTableDesign(
     applicationId,
     resource,
     schemaBundle: persistedSchemaBundle,
-    document: draft.document,
+    document,
   });
 }
 
@@ -2106,105 +2164,56 @@ export async function persistLocodeDatabaseSchemaProjectionPositions(
   }
 
   const applicationId = requireApplicationId(context);
-  const filesystem = requireFilesystem(context);
-  const persistence = requirePersistence(context);
-  const binding = await findLocodeDatabaseDraftBindingByServiceId(
-    persistence,
-    applicationId,
-    resource.serviceId,
-  );
-  if (!binding?.dbSnapshotFileId && !binding?.metaSnapshotFileId) {
+  const cachedSchemaBundle = readCachedSchemaBundle(resource);
+  const moduleResult = cachedSchemaBundle
+    ? undefined
+    : await readSchemaBundleFromModuleTableDesign(context, api, resource);
+  const baseSchemaBundle = cachedSchemaBundle ?? moduleResult?.schemaBundle;
+  if (!baseSchemaBundle) {
     return;
   }
 
-  const physicalPositions = new Map(
-    positions
-      .filter((item) => item.source === 'physical')
-      .map((item) => [normalizeTableLookupName(item.tableName), item.position]),
-  );
-  const metadataPositions = new Map(
-    positions
-      .filter((item) => item.source === 'metadata')
-      .map((item) => [normalizeTableLookupName(item.tableName), item.position]),
-  );
+  const nextSchemaBundle = cloneDatabaseSchemaBundle(baseSchemaBundle);
   let hasChanges = false;
-
-  if (binding.dbSnapshotFileId && physicalPositions.size > 0) {
-    const dbSidecar = await filesystem
-      .readFile(binding.dbSnapshotFileId)
-      .then(parseDbSnapshotSidecarContent)
-      .catch(() => undefined);
-    if (dbSidecar) {
-      let hasDbPositionChange = false;
-      const physicalSnapshot: PhysicalDatabaseSnapshot = {
-        ...dbSidecar.snapshot,
-        tables: dbSidecar.snapshot.tables.map((table) => {
-          const position = physicalPositions.get(normalizeTableLookupName(table.tableName));
-          if (!position || (table.position.x === position.x && table.position.y === position.y)) {
-            return table;
-          }
-          hasDbPositionChange = true;
-          return {
-            ...table,
-            position: { ...position },
-          };
-        }),
-      };
-      if (hasDbPositionChange) {
-        hasChanges = true;
-        await filesystem.writeFile(binding.dbSnapshotFileId, {
-          ...dbSidecar,
-          snapshot: clonePhysicalDatabaseSnapshot(physicalSnapshot),
-        } as unknown as Record<string, unknown>);
-      }
+  for (const item of positions) {
+    const targetTables =
+      item.source === 'metadata'
+        ? nextSchemaBundle.metadata.tables
+        : nextSchemaBundle.physical.tables;
+    const table = targetTables.find(
+      (candidate) =>
+        normalizeTableLookupName(candidate.tableName) === normalizeTableLookupName(item.tableName),
+    );
+    if (table && !isSamePosition(table.position, item.position)) {
+      table.position = cloneProjectionPosition(item.position);
+      hasChanges = true;
     }
   }
-
-  if (binding.metaSnapshotFileId && metadataPositions.size > 0) {
-    const metaSidecar = await filesystem
-      .readFile(binding.metaSnapshotFileId)
-      .then(parseMetaSnapshotSidecarContent)
-      .catch(() => undefined);
-    if (metaSidecar) {
-      let hasMetaPositionChange = false;
-      const metadataSnapshot: MetadataDatabaseSnapshot = {
-        ...metaSidecar.snapshot,
-        tables: metaSidecar.snapshot.tables.map((table) => {
-          const position = metadataPositions.get(normalizeTableLookupName(table.tableName));
-          if (!position || (table.position.x === position.x && table.position.y === position.y)) {
-            return table;
-          }
-          hasMetaPositionChange = true;
-          return {
-            ...table,
-            position: { ...position },
-          };
-        }),
-      };
-      if (hasMetaPositionChange) {
-        hasChanges = true;
-        await filesystem.writeFile(binding.metaSnapshotFileId, {
-          ...metaSidecar,
-          snapshot: cloneMetadataDatabaseSnapshot(metadataSnapshot),
-        } as unknown as Record<string, unknown>);
-      }
-    }
-  }
-
   if (!hasChanges) {
     return;
   }
 
-  const { document } = await ensureLocodeDatabaseResourceDraft(context, resource);
-  const schemaBundle = await readSchemaBundleFromSidecars(context, resource, document);
-  if (schemaBundle) {
-    await api.writeResourceTableDesign?.({
-      applicationId,
-      resource,
-      schemaBundle,
-      document,
-    });
-  }
+  const positionedSchemaBundle = createDatabaseSchemaBundle({
+    scannedAt: nextSchemaBundle.scannedAt,
+    draft: nextSchemaBundle.draft,
+    metadata: nextSchemaBundle.metadata,
+    physical: nextSchemaBundle.physical,
+    physicalDrift: computePhysicalDrift(nextSchemaBundle.metadata, nextSchemaBundle.physical),
+  });
+  const document = buildResourceDocumentFromSchemaBundle(
+    applicationId,
+    resource,
+    positionedSchemaBundle,
+    moduleResult?.document,
+  );
+  const persistedSchemaBundle = await writeSchemaBundlePersistence(
+    context,
+    api,
+    resource,
+    positionedSchemaBundle,
+    { document },
+  );
+  cacheSchemaBundle(resource, persistedSchemaBundle);
 }
 
 export async function readLocodeDatabaseTableData(
@@ -2239,12 +2248,17 @@ export async function syncLocodeDatabaseSingleTableMetadata(
     return undefined;
   }
 
-  const draft = await ensureLocodeDatabaseResourceDraft(context, resource);
+  const applicationId = requireApplicationId(context);
+  const cachedSchemaBundle = readCachedSchemaBundle(resource);
+  const moduleResult = cachedSchemaBundle
+    ? undefined
+    : await readSchemaBundleFromModuleTableDesign(context, api, resource);
+  const baseDocument =
+    moduleResult?.document ?? createResourceBlankDocument(applicationId, resource);
   const baseSchemaBundle =
-    readCachedSchemaBundle(resource) ??
-    (await readSchemaBundleFromModuleTableDesign(context, api, resource, draft))?.schemaBundle ??
-    (await readSchemaBundleFromSidecars(context, resource, draft.document)) ??
-    buildSchemaBundleFromSidecarSnapshots(resource, draft.document);
+    cachedSchemaBundle ??
+    moduleResult?.schemaBundle ??
+    buildSchemaBundleFromSnapshots(resource, baseDocument);
 
   bumpSchemaVersion(resource.serviceId);
   useBackgroundTaskStore.getState().removeTask(getDatabaseDiffTaskId(resource.serviceId));
@@ -2261,13 +2275,7 @@ export async function syncLocodeDatabaseSingleTableMetadata(
   const tableSchema =
     findSingleTableSchemaResult(syncResult.tables, tableName) ??
     (await api.readSingleTableSchema(resource, { tableName }));
-  const document = applySingleTablePositionToDocument(draft.document, tableName, input.position);
-  if (document !== draft.document) {
-    await requireFilesystem(context).writeFile(
-      draft.fileId,
-      document as unknown as Record<string, unknown>,
-    );
-  }
+  const document = applySingleTablePositionToDocument(baseDocument, tableName, input.position);
 
   const mergedSchemaBundle = applySingleTableSchemaToBundle(
     resource,
@@ -2304,7 +2312,7 @@ export async function syncLocodeDatabaseMetadataTables(
     throw new Error('缺少需要同步的表名');
   }
 
-  await api.syncTables({
+  const syncResult = await api.syncTables({
     databaseId: resource.serviceId,
     tableNames,
   });
@@ -2313,6 +2321,39 @@ export async function syncLocodeDatabaseMetadataTables(
     ...(context.applicationId ? { applicationId: context.applicationId } : {}),
     resourceId: resource.serviceId,
   });
+
+  try {
+    const applicationId = requireApplicationId(context);
+    const cachedSchemaBundle = readCachedSchemaBundle(resource);
+    const moduleResult = cachedSchemaBundle
+      ? undefined
+      : await readSchemaBundleFromModuleTableDesign(context, api, resource);
+    const document = moduleResult?.document ?? createResourceBlankDocument(applicationId, resource);
+    const baseSchemaBundle =
+      cachedSchemaBundle ??
+      moduleResult?.schemaBundle ??
+      buildSchemaBundleFromSnapshots(resource, document);
+    let mergedSchemaBundle = baseSchemaBundle;
+
+    for (const tableName of tableNames) {
+      const tableSchema =
+        findSingleTableSchemaResult(syncResult.tables, tableName) ??
+        (await api.readSingleTableSchema(resource, { tableName }));
+      mergedSchemaBundle = applySingleTableSchemaToBundle(
+        resource,
+        mergedSchemaBundle,
+        tableName,
+        tableSchema,
+      );
+    }
+
+    const layoutSchemaBundle = applyDocumentLayoutToSchemaBundle(mergedSchemaBundle, document);
+    await writeSchemaBundlePersistence(context, api, resource, layoutSchemaBundle, {
+      document,
+    });
+  } catch {
+    // Metadata sync already succeeded; the next resource open or diff scan will rebuild local context.
+  }
 }
 
 export async function publishLocodeDatabaseDraftTable(
@@ -2472,6 +2513,11 @@ export async function unbindLocodeDatabaseResource(
 ): Promise<void> {
   const applicationId = requireApplicationId(context);
   const persistence = requirePersistence(context);
+  const binding = await findLocodeDatabaseDraftBindingByServiceId(
+    persistence,
+    applicationId,
+    input.resourceId,
+  );
 
   await api.unbindResource({
     applicationId,
@@ -2481,6 +2527,7 @@ export async function unbindLocodeDatabaseResource(
     applicationId,
     resourceId: input.resourceId,
   });
+  await deleteLocalDatabaseAiContextFiles(context.filesystem, binding, input.resourceId);
   await removeLocodeDatabaseDraftBindingByServiceId(persistence, applicationId, input.resourceId);
   clearPhysicalSchemaCache(input.resourceId);
   clearBoundResourceOptionCache(applicationId);

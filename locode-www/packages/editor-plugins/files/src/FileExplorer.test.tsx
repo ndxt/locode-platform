@@ -229,6 +229,21 @@ describe('FileExplorer', () => {
       expect(screen.getByText('页面')).toBeInTheDocument();
       expect(screen.getByText('API')).toBeInTheDocument();
       expect(screen.queryByText('数据表')).not.toBeInTheDocument();
+      expect(screen.queryByText('流程')).not.toBeInTheDocument();
+      expect(screen.queryByText('字典')).not.toBeInTheDocument();
+    });
+  });
+
+  it('文件过滤菜单只提供全部、页面和接口', async () => {
+    renderExplorer();
+
+    fireEvent.click(screen.getByTitle('视图过滤'));
+
+    await waitFor(() => {
+      expect(screen.getByText('全部')).toBeInTheDocument();
+      expect(screen.getByText('页面')).toBeInTheDocument();
+      expect(screen.getByText('接口')).toBeInTheDocument();
+      expect(screen.queryByText('流程')).not.toBeInTheDocument();
     });
   });
 

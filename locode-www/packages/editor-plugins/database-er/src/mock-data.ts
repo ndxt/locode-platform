@@ -1,4 +1,4 @@
-import { createBlankDatabaseDocument, createEmptyDatabaseDocument } from './document';
+import { createBlankDatabaseDocument } from './document';
 import type { DatabaseERDocument, DatabaseType } from './types';
 
 export type MockDatabasePresetKey = 'local-postgresql' | 'production-mysql' | 'integration-oracle';
@@ -36,7 +36,7 @@ function createMockResource(
   type: DatabaseType,
 ): MockDatabaseResource {
   const preset = findMockPreset(key);
-  const createContent = preset?.createContent ?? createEmptyDatabaseDocument;
+  const createContent = preset?.createContent ?? createBlankDatabaseDocument;
   const content = createContent(name, type);
   return {
     key,
@@ -51,29 +51,36 @@ function createMockResource(
 }
 
 export function createMockDatabaseResources(): MockDatabaseResource[] {
-  return MOCK_DATABASE_PRESETS.map((preset) => (
-    createMockResource(preset.key, preset.name, preset.type)
-  ));
+  return MOCK_DATABASE_PRESETS.map((preset) =>
+    createMockResource(preset.key, preset.name, preset.type),
+  );
 }
 
 function normalizeMockName(value: string) {
-  return value.trim().toLowerCase().replace(/[\s_-]+/g, '');
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, '');
 }
 
 function findMockPreset(key: string) {
   return MOCK_DATABASE_PRESETS.find((preset) => preset.key === key);
 }
 
-function inferMockPreset(document: Pick<DatabaseERDocument, 'name' | 'databaseType' | 'mockResourceKey'>) {
+function inferMockPreset(
+  document: Pick<DatabaseERDocument, 'name' | 'databaseType' | 'mockResourceKey'>,
+) {
   if (document.mockResourceKey) {
     return findMockPreset(document.mockResourceKey);
   }
 
   const normalizedName = normalizeMockName(document.name);
-  return MOCK_DATABASE_PRESETS.find((preset) => (
-    [preset.name, ...(preset.legacyNames ?? [])].some((candidate) => normalizeMockName(candidate) === normalizedName)
-    && (document.databaseType ? preset.type === document.databaseType : true)
-  ));
+  return MOCK_DATABASE_PRESETS.find(
+    (preset) =>
+      [preset.name, ...(preset.legacyNames ?? [])].some(
+        (candidate) => normalizeMockName(candidate) === normalizedName,
+      ) && (document.databaseType ? preset.type === document.databaseType : true),
+  );
 }
 
 export function isMockDatabaseDocument(document: DatabaseERDocument | undefined): boolean {
@@ -86,7 +93,11 @@ export function rehydrateMockDatabaseDocument(document: DatabaseERDocument): Dat
     return document;
   }
 
-  const nextDocument = createMockResource(preset.key, document.name, document.databaseType ?? preset.type).content;
+  const nextDocument = createMockResource(
+    preset.key,
+    document.name,
+    document.databaseType ?? preset.type,
+  ).content;
   return {
     ...nextDocument,
     id: document.id,

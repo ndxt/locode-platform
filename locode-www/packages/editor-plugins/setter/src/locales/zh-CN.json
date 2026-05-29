@@ -447,7 +447,7 @@
     "requestBodyType": "HTTP 请求体类型，支持对象或文件。",
     "httpMethod": "开始节点镜像的 HTTP 方法，只读显示。",
     "path": "开始节点镜像的请求路径，只读显示。",
-    "resultType": "返回结果的类型定义。",
+    "resultType": "返回结果的类型定义：状态对象=返回执行状态包装对象；数据结果=返回“返回数据”字段指定的数据；文件结果=返回文件下载/输出结果；原始数据=不做标准包装，按原始值返回；错误结果=按错误响应返回指定内容；调试转储=返回流程调试上下文；模型结果=返回全部流程模型数据。",
     "returnData": "流程结束时返回的数据来源。",
     "resultOptions": "结果节点的附加返回选项。",
     "conditions": "分支节点维护的条件出口列表。",
@@ -555,6 +555,7 @@
     "jsonTitle": "Props JSON",
     "batchEditHint": "用于批量编辑 props。失焦后按对象 patch 回写。",
     "expression": "表达式",
+    "commandEnumPlaceholder": "请选择",
     "commandEnumLoading": "加载选项中...",
     "commandEnumLoadFailed": "加载失败"
   },

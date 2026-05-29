@@ -3,7 +3,7 @@
     <template #icon>
       <a-button class="green">新建</a-button>
     </template>
-    <Form ref="FormRef" :items="setRoleUserItem({ disabledUser: disabledUser.map(m => m.userCode), disabledDate })"
+    <Form ref="FormRef" :items="setRoleUserItem({ disabledUser: disabledUser.map(m => m.userCode) })"
       :data="formData" :disabled="loading" :labelCol="{ span: 6 }" />
   </Modal>
 </template>
@@ -12,7 +12,6 @@
 import { ref, reactive, computed } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
-import dayjs from 'dayjs'
 import { powerApi } from '@/api'
 import { Modal, Form } from '@/components'
 import { setRoleUserItem } from '../form_items'
@@ -34,17 +33,10 @@ const after = async read => {
   const { roleCode, roleName } = props.role
   Object.assign(formData, { roleCode, roleName })
 }
-const disabledDate = c => c && c < dayjs().startOf('day')
 const submit = async () => {
   await FormRef.value.Form.validate()
   loading.value = true
-  const [obtainDate, secedeDate] = formData.date
-  delete formData.date
-  const { code } = await powerApi.addUserRole({
-    ...formData,
-    obtainDate: dayjs(obtainDate).format('YYYY-MM-DD'),
-    secedeDate: dayjs(secedeDate).format('YYYY-MM-DD'),
-  })
+  const { code } = await powerApi.addUserRole(formData)
   if (code === 0) {
     message.success('保存成功')
     emits('ok')

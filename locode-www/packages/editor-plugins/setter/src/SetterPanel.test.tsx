@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import type { ComponentContract, PageSchema, SchemaNode } from '@shenbi/schema';
 import {
@@ -18,7 +18,11 @@ import {
   timelineContract,
 } from '@shenbi/schema';
 import { VariableSelectInput } from '@shenbi/expression-input';
-import { SetterPanel } from './SetterPanel';
+import { SetterPanel, __clearCommandEnumResultCacheForTests } from './SetterPanel';
+
+afterEach(() => {
+  __clearCommandEnumResultCacheForTests();
+});
 
 function dispatchGlobalPointerEvent(
   type: 'pointermove' | 'pointerup' | 'pointercancel',
@@ -1357,9 +1361,12 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     const select = screen.getByRole('combobox', { name: 'tableId' }) as HTMLSelectElement;
     await waitFor(() => {
+      expect(screen.getByRole('option', { name: '请选择' })).toBeInTheDocument();
       expect(select.querySelector('optgroup[label="主库"]')).not.toBeNull();
       expect(select.querySelector('optgroup[label="报表库"]')).not.toBeNull();
     });
+    expect(select.value).toBe('');
+    expect(select.selectedOptions[0]).toHaveTextContent('请选择');
 
     fireEvent.change(select, { target: { value: 'string:meta-2' } });
 
@@ -1368,6 +1375,73 @@ describe('SetterPanel/Props contract-driven controls', () => {
       undefined,
     );
     expect(onPatchProps).toHaveBeenCalledWith({ tableId: 'meta-2' });
+  });
+
+  it('commandEnum 属性复用已加载选项，重新挂载时不显示加载占位', async () => {
+    const contract: ComponentContract = {
+      componentType: 'Gateway.Query',
+      version: '1.0.0',
+      props: defineContractProps({
+        tableId: {
+          type: 'string',
+          default: '',
+          setter: {
+            type: 'commandEnum',
+            commandId: 'locode.database.cachedMetadataOptions',
+          },
+        },
+      }),
+    };
+    const selectedNode: SchemaNode = {
+      id: 'query-command-enum-cache',
+      component: 'Gateway.Query',
+      props: { tableId: '' },
+    };
+    const loadedPluginContext = {
+      commands: {
+        execute: vi.fn(async () => ({
+          options: [
+            {
+              value: 'users',
+              label: '用户表 (users)',
+            },
+          ],
+        })),
+      },
+    };
+
+    const { unmount } = render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={contract}
+        pluginContext={loadedPluginContext as any}
+        activeTab="props"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: '用户表 (users)' })).toBeInTheDocument();
+    });
+
+    unmount();
+
+    const pendingPluginContext = {
+      commands: {
+        execute: vi.fn(async () => await new Promise(() => undefined)),
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={contract}
+        pluginContext={pendingPluginContext as any}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.getByRole('option', { name: '用户表 (users)' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: '加载选项中...' })).not.toBeInTheDocument();
   });
 
   it('commandEnum 属性在命令失败时显示错误态', async () => {

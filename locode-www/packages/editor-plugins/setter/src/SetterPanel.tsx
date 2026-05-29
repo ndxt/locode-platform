@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   type ActionChain,
   type ColumnSchema,
@@ -68,6 +69,57 @@ import {
   type EventAssistValidationIssue,
 } from './event-assists';
 import './SetterPanel.css';
+
+function SetterHelpTooltip({
+  propName,
+  description,
+}: {
+  propName: string;
+  description?: React.ReactNode;
+}) {
+  const tooltipId = React.useId();
+  const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
+
+  const showTooltip = (target: HTMLElement) => {
+    const rect = target.getBoundingClientRect();
+    setPosition({ left: rect.left + rect.width / 2, top: rect.bottom + 8 });
+  };
+
+  return (
+    <>
+      <span
+        tabIndex={0}
+        aria-describedby={position ? tooltipId : undefined}
+        onFocus={(event) => showTooltip(event.currentTarget)}
+        onBlur={() => setPosition(null)}
+        onMouseEnter={(event) => showTooltip(event.currentTarget)}
+        onMouseLeave={() => setPosition(null)}
+        className="shrink-0 cursor-help text-text-muted"
+      >
+        <CircleHelp size={10} />
+      </span>
+      {position && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              id={tooltipId}
+              role="tooltip"
+              className="pointer-events-none fixed z-[1200] max-w-[280px] rounded border border-border-ide bg-bg-panel px-2 py-1.5 text-[12px] leading-5 text-text-primary shadow-md"
+              style={{
+                left: position.left,
+                top: position.top,
+                transform: 'translateX(-50%)',
+                whiteSpace: 'normal',
+              }}
+            >
+              <div>属性：{propName}</div>
+              {description ? <div>说明：{description}</div> : null}
+            </div>,
+            document.body,
+          )
+        : null}
+    </>
+  );
+}
 
 export interface SetterPanelProps {
   selectedNode?: SchemaNode;
@@ -524,6 +576,16 @@ function normalizeCommandEnumResult(value: unknown): ContractCommandEnumResult {
         ...(option.disabled === true ? { disabled: true } : {}),
       })),
   };
+}
+
+const commandEnumResultCache = new Map<string, ContractCommandEnumResult>();
+
+function createCommandEnumCacheKey(commandId: string | undefined, commandPayloadKey: string) {
+  return commandId ? `${commandId}\n${commandPayloadKey}` : '';
+}
+
+export function __clearCommandEnumResultCacheForTests() {
+  commandEnumResultCache.clear();
 }
 
 function encodeEnumDomValue(value: EnumPrimitiveValue): string {
@@ -1925,19 +1987,17 @@ function ButtonInlineBooleanFields({
         return (
           <div key={propName} className="flex min-w-0 flex-col gap-1">
             <div
-              title={propName}
+              title={propMeta.description ? undefined : propName}
               className={`flex min-w-0 items-center gap-1 text-[10px] leading-4 ${
                 error ? 'text-red-500' : 'text-text-secondary'
               }`}
             >
               <span className="truncate">{displayLabel}</span>
               {propMeta.description ? (
-                <span
-                  title={t(`propDescriptions.${propName}`, propMeta.description)}
-                  className="shrink-0 cursor-help text-text-muted"
-                >
-                  <CircleHelp size={10} />
-                </span>
+                <SetterHelpTooltip
+                  propName={propName}
+                  description={t(`propDescriptions.${propName}`, propMeta.description)}
+                />
               ) : null}
             </div>
             <BooleanSwitch
@@ -1987,19 +2047,17 @@ function ButtonColorField({
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <div
-        title={label}
+        title={propMeta.description ? undefined : label}
         className={`flex min-w-0 items-center gap-1 text-[10.5px] leading-4 ${
           error ? 'text-red-500' : 'text-text-secondary'
         }`}
       >
         <span className="truncate">{displayLabel}</span>
         {propMeta.description ? (
-          <span
-            title={t(`propDescriptions.${label}`, propMeta.description)}
-            className="shrink-0 cursor-help text-text-muted"
-          >
-            <CircleHelp size={10} />
-          </span>
+          <SetterHelpTooltip
+            propName={label}
+            description={t(`propDescriptions.${label}`, propMeta.description)}
+          />
         ) : null}
       </div>
       <div
@@ -2101,17 +2159,15 @@ function TableVisualFieldLabel({
   const displayLabel = getPropSearchLabel(t, propName);
   return (
     <span
-      title={propName}
+      title={propMeta.description ? undefined : propName}
       className="flex min-w-0 items-center gap-1 truncate text-[10.5px] leading-4 text-text-secondary"
     >
       <span className="truncate">{displayLabel}</span>
       {propMeta.description ? (
-        <span
-          title={t(`propDescriptions.${propName}`, propMeta.description)}
-          className="shrink-0 cursor-help text-text-muted"
-        >
-          <CircleHelp size={10} />
-        </span>
+        <SetterHelpTooltip
+          propName={propName}
+          description={t(`propDescriptions.${propName}`, propMeta.description)}
+        />
       ) : null}
     </span>
   );
@@ -4677,14 +4733,12 @@ function CompactObjectField({
     return (
       <label key={field.key} className={`flex min-w-0 flex-col gap-1 ${wide ? 'col-span-2' : ''}`}>
         <span
-          title={field.key}
+          title={field.prop.description ? undefined : field.key}
           className="flex min-w-0 items-center gap-1 text-[10px] leading-3 text-text-secondary"
         >
           <span className="truncate">{getStructuredColumnLabel(field)}</span>
           {field.prop.description ? (
-            <span title={field.prop.description} className="shrink-0 cursor-help text-text-muted">
-              <CircleHelp size={10} />
-            </span>
+            <SetterHelpTooltip propName={field.key} description={field.prop.description} />
           ) : null}
         </span>
         {renderFieldControl(field)}
@@ -4703,17 +4757,15 @@ function CompactObjectField({
       {showHeader ? (
         <div className="flex items-center justify-between gap-2 px-0.5">
           <span
-            title={headingText}
+            title={description ? undefined : headingText}
             className="flex min-w-0 items-center gap-1 text-[9.5px] uppercase text-text-secondary"
           >
             <span className="min-w-0 truncate">{headingText}</span>
             {description ? (
-              <span
-                title={t(`propDescriptions.${label}`, description)}
-                className="shrink-0 cursor-help text-text-muted"
-              >
-                <CircleHelp size={10} />
-              </span>
+              <SetterHelpTooltip
+                propName={label}
+                description={t(`propDescriptions.${label}`, description)}
+              />
             ) : null}
           </span>
           <div className="flex items-center gap-1.5">
@@ -5514,12 +5566,7 @@ function ButtonIconField({
     commitIconPatch({ twoToneColor: normalizedColor });
   };
   const renderIconHelp = (descriptionKey: string) => (
-    <span
-      title={t(`iconSetter.${descriptionKey}`)}
-      className="shrink-0 cursor-help text-text-muted"
-    >
-      <CircleHelp size={10} />
-    </span>
+    <SetterHelpTooltip propName={descriptionKey} description={t(`iconSetter.${descriptionKey}`)} />
   );
 
   return (
@@ -8405,7 +8452,15 @@ function PropertyField({
     return setterConfig.commandPayload;
   }, [commandPayloadKey, isCommandSelect, setterConfig?.commandPayload]);
   const executeCommand = pluginContext?.commands?.execute;
-  const [commandResult, setCommandResult] = useState<ContractCommandEnumResult>({ options: [] });
+  const commandCacheKey = React.useMemo(
+    () => createCommandEnumCacheKey(commandId, commandPayloadKey),
+    [commandId, commandPayloadKey],
+  );
+  const [commandResult, setCommandResult] = useState<ContractCommandEnumResult>(() =>
+    commandCacheKey
+      ? (commandEnumResultCache.get(commandCacheKey) ?? { options: [] })
+      : { options: [] },
+  );
   const [commandLoading, setCommandLoading] = useState(false);
   const [commandError, setCommandError] = useState<string | undefined>(undefined);
 
@@ -8429,8 +8484,12 @@ function PropertyField({
       return;
     }
 
+    const cachedResult = commandCacheKey ? commandEnumResultCache.get(commandCacheKey) : undefined;
     let cancelled = false;
-    setCommandLoading(true);
+    if (cachedResult) {
+      setCommandResult(cachedResult);
+    }
+    setCommandLoading(!cachedResult);
     setCommandError(undefined);
     Promise.resolve()
       .then(() => executeCommand(commandId, commandPayload))
@@ -8438,13 +8497,19 @@ function PropertyField({
         if (cancelled) {
           return;
         }
-        setCommandResult(normalizeCommandEnumResult(result));
+        const normalizedResult = normalizeCommandEnumResult(result);
+        if (commandCacheKey) {
+          commandEnumResultCache.set(commandCacheKey, normalizedResult);
+        }
+        setCommandResult(normalizedResult);
       })
       .catch((reason: unknown) => {
         if (cancelled) {
           return;
         }
-        setCommandResult({ options: [] });
+        if (!cachedResult) {
+          setCommandResult({ options: [] });
+        }
         setCommandError(
           reason instanceof Error && reason.message
             ? reason.message
@@ -8460,7 +8525,15 @@ function PropertyField({
     return () => {
       cancelled = true;
     };
-  }, [commandId, commandPayload, commandPayloadKey, executeCommand, isCommandSelect, t]);
+  }, [
+    commandCacheKey,
+    commandId,
+    commandPayload,
+    commandPayloadKey,
+    executeCommand,
+    isCommandSelect,
+    t,
+  ]);
 
   const selectOptions = React.useMemo<SelectOption[]>(() => {
     const normalized = isCommandSelect
@@ -8554,14 +8627,17 @@ function PropertyField({
     (isEnumPrimitiveValue(value) && !(isCommandSelect && value === '')
       ? encodeEnumDomValue(value)
       : '');
-  const selectPlaceholder =
-    isCommandSelect && selectOptions.length === 0
+  const selectPlaceholder = isCommandSelect
+    ? selectOptions.length === 0
       ? commandLoading
         ? t('props.commandEnumLoading')
         : commandError
           ? t('props.commandEnumLoadFailed')
           : t('empty.commandEnumOptions')
-      : undefined;
+      : selectedOptionValue === ''
+        ? t('props.commandEnumPlaceholder')
+        : undefined
+    : undefined;
   const commandSelectionMissing =
     isCommandSelect &&
     !commandLoading &&
@@ -8602,19 +8678,17 @@ function PropertyField({
     <div className="flex flex-col">
       <label
         htmlFor={inputId}
-        title={propKey ?? label} // hover 显示英文 key
+        title={description ? undefined : (propKey ?? label)}
         className={labelClassName}
       >
         <span className="truncate flex items-center gap-1">
           {displayLabel}
           {required ? <span className="text-red-500"> *</span> : null}
           {description ? (
-            <span
-              title={t(`propDescriptions.${label}`, description)}
-              className="text-text-muted cursor-help"
-            >
-              <CircleHelp size={10} />
-            </span>
+            <SetterHelpTooltip
+              propName={propKey ?? label}
+              description={t(`propDescriptions.${label}`, description)}
+            />
           ) : null}
         </span>
         {showExpressionBadge ? (

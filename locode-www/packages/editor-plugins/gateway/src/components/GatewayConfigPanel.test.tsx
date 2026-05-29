@@ -479,6 +479,43 @@ describe('GatewayConfigPanel', () => {
     );
   });
 
+  it('query 节点切到 list 查询时会把分页默认值写入真实配置', () => {
+    const onUpdateConfig = vi.fn();
+
+    render(
+      <GatewayConfigPanel
+        selectedNode={createGatewayNode('query', {
+          queryType: 'get',
+          tableId: 'meta_order',
+        })}
+        onUpdateConfig={onUpdateConfig}
+      />,
+    );
+
+    const queryTypeSelect = screen.getByRole('combobox', {
+      name: 'queryType',
+    }) as HTMLSelectElement;
+    const listValue = Array.from(queryTypeSelect.options).find(
+      (option) => option.text === '列表查询',
+    )?.value;
+
+    fireEvent.change(queryTypeSelect, { target: { value: listValue } });
+
+    expect(onUpdateConfig).toHaveBeenLastCalledWith(
+      'node-query',
+      expect.objectContaining({
+        queryType: 'list',
+        tableId: 'meta_order',
+        queryParams: {},
+        isAppendRequestParams: false,
+        pageNo: 1,
+        pageSize: 20,
+        isReturnPageInfo: true,
+        desensitize: false,
+      }),
+    );
+  });
+
   it('query 节点分页字段使用 typedValue，常量回写 number 且变量回写结构化值', async () => {
     const onUpdateConfig = vi.fn();
 

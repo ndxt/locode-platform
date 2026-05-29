@@ -1,14 +1,13 @@
 import type { FormItemConfig } from '@/components/types';
 
-const updateRoleItems: FormItemConfig[] = [
-  { key: 'roleCode', label: '编码', type: 'Input', validate: true },
+const addRoleFields: FormItemConfig[] = [
   { key: 'roleName', label: '名称', type: 'Input', validate: true },
   { key: 'roleDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
 ];
 
 export const addRoleItems: FormItemConfig[] = [
   { key: 'appName', label: '所属应用', readonly: true },
-  ...updateRoleItems,
+  ...addRoleFields,
 ];
 
 export const setRoleItems = (
@@ -24,7 +23,7 @@ export const setRoleItems = (
       fieldNames: { value: 'applicationId', label: 'appName' },
     },
   },
-  ...updateRoleItems,
+  ...addRoleFields,
 ];
 
 export const reloadRoleUserItems: FormItemConfig[] = [
@@ -39,10 +38,8 @@ export const reloadRoleUserItems: FormItemConfig[] = [
 
 export const setRoleUserItems = ({
   disabledUser = [],
-  disabledDate,
 }: {
   disabledUser?: string[];
-  disabledDate?: (date: unknown) => boolean;
 }): FormItemConfig[] => [
   { key: 'roleName', label: '角色名称', readonly: true },
   {
@@ -51,13 +48,6 @@ export const setRoleUserItems = ({
     type: 'UserSelect',
     validate: true,
     property: { disabledOption: disabledUser },
-  },
-  {
-    key: 'date',
-    label: '生效日期',
-    type: 'RangePicker',
-    validate: true,
-    property: { format: 'YYYY-MM-DD', disabledDate },
   },
   { key: 'changeDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
 ];

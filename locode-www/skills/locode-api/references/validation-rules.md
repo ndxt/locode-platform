@@ -23,7 +23,10 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - `start.config.path` must start with `/`.
 - Every edge `source` and `target` must reference an existing node id.
 - `script` nodes must include `config.variableName` and `config.code`.
-- `query` and `update` metadata nodes must include an 8-character lowercase hex `config.tableId`.
+- `query` and `update` metadata nodes must include a non-empty `config.tableId`. For brand-new
+  unsynced local metadata this may be an 8-character lowercase hex generated DB table id; for
+  backend-synced metadata it must be the real metadata id from the derived AI context
+  `metadataTableId`, even when it is not 8-character hex.
 - Query/list APIs should return `objList` and `pageDesc`.
 - Save/delete APIs should not use `GET`.
 - Node `kind`, `config`, and handle ids should follow the selected contract under `references/nodes/`.

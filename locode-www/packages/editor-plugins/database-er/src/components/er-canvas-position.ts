@@ -134,15 +134,20 @@ export function syncCompareResultProjectionPositions(
 export function collectProjectionPositionPersistItems(
   canvasNodes: readonly ProjectionPositionNode[],
 ): ProjectionPositionPersistItem[] {
-  return canvasNodes
-    .filter(
-      (node) =>
-        node.data.isRemoteProjection &&
-        (node.data.projectionSource === 'metadata' || node.data.projectionSource === 'physical'),
-    )
-    .map((node) => ({
+  const items: ProjectionPositionPersistItem[] = [];
+  for (const node of canvasNodes) {
+    const projectionSource = node.data.isRemoteProjection ? node.data.projectionSource : undefined;
+    const source =
+      projectionSource === 'metadata' || projectionSource === 'physical'
+        ? projectionSource
+        : node.data.statusOrigin === 'physical'
+          ? 'physical'
+          : 'metadata';
+    items.push({
       tableName: node.data.tableName,
-      source: node.data.projectionSource!,
+      source,
       position: { ...node.position },
-    }));
+    });
+  }
+  return items;
 }

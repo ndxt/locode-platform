@@ -5,8 +5,8 @@ import react from '@vitejs/plugin-react';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-const target = process.env.TARGET || 'http://192.168.137.10:8080';
-// const target = process.env.TARGET || 'http://192.168.133.23:8080';
+// const target = process.env.TARGET || 'http://192.168.137.10:8080';
+const target = process.env.TARGET || 'http://192.168.133.23:8080';
 // const target = process.env.TARGET || 'http://192.168.134.250:30659';
 
 export default defineConfig(({ mode }) => ({

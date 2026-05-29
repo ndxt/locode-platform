@@ -1,11 +1,17 @@
+import {
+  contractPropsToRecord,
+  getContractPropEntries,
+  isContractPropVisible,
+} from '@shenbi/schema';
 import type { GatewayViewport } from './components/gateway-viewport';
 import type {
   GatewayDocumentSchema,
   GatewayEdge,
+  GatewayNodeKind,
   GatewayNode,
   GatewayNodeData,
 } from './types';
-import { withGatewayNodeRuntime } from './types';
+import { getNodeContract, withGatewayNodeRuntime } from './types';
 import { applyGatewayMetaToDocument, mapGatewayEdgeToRuntime } from './backend-flow';
 
 export interface GatewayGraphState {
@@ -14,19 +20,73 @@ export interface GatewayGraphState {
   viewport?: GatewayViewport | undefined;
 }
 
+function cloneGatewayDefaultValue(value: unknown): unknown {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (value === null || typeof value !== 'object') {
+    return value;
+  }
+  try {
+    return structuredClone(value);
+  } catch {
+    return JSON.parse(JSON.stringify(value)) as unknown;
+  }
+}
+
+export function applyGatewayNodeConfigDefaults(
+  kind: GatewayNodeKind,
+  config: Record<string, unknown> = {},
+): Record<string, unknown> {
+  const contract = getNodeContract(kind);
+  const propsRecord = contractPropsToRecord(contract.props);
+  const nextConfig: Record<string, unknown> = { ...config };
+  let changed = true;
+
+  while (changed) {
+    changed = false;
+    for (const { key, prop } of getContractPropEntries(contract)) {
+      if (Object.prototype.hasOwnProperty.call(nextConfig, key) || prop.default === undefined) {
+        continue;
+      }
+      if (
+        !isContractPropVisible(prop, {
+          props: nextConfig,
+          propsMeta: propsRecord,
+          defaultScope: 'props',
+        })
+      ) {
+        continue;
+      }
+      nextConfig[key] = cloneGatewayDefaultValue(prop.default);
+      changed = true;
+    }
+  }
+
+  return nextConfig;
+}
+
 function createDefaultNodes(): GatewayNode[] {
   return [
     withGatewayNodeRuntime({
       id: 'start-1',
       type: 'start',
       position: { x: 100, y: 200 },
-      data: { kind: 'start', label: '开始', config: {} } as GatewayNodeData,
+      data: {
+        kind: 'start',
+        label: '开始',
+        config: applyGatewayNodeConfigDefaults('start'),
+      } as GatewayNodeData,
     }),
     withGatewayNodeRuntime({
       id: 'end-1',
       type: 'end',
       position: { x: 600, y: 200 },
-      data: { kind: 'end', label: '返回结果', config: {} } as GatewayNodeData,
+      data: {
+        kind: 'end',
+        label: '返回结果',
+        config: applyGatewayNodeConfigDefaults('end'),
+      } as GatewayNodeData,
     }),
   ];
 }
@@ -48,21 +108,23 @@ export function createDefaultGatewayDocument(
   id = 'gateway',
   name = 'API Workflow',
 ): GatewayDocumentSchema {
-  return applyGatewayMetaToDocument(gatewayGraphToDocument({
-    id,
-    name,
-    nodes: createDefaultNodes(),
-    edges: createDefaultEdges(),
-  }));
+  return applyGatewayMetaToDocument(
+    gatewayGraphToDocument({
+      id,
+      name,
+      nodes: createDefaultNodes(),
+      edges: createDefaultEdges(),
+    }),
+  );
 }
 
 export function isGatewayDocumentSchema(value: unknown): value is GatewayDocumentSchema {
   return Boolean(
-    value
-    && typeof value === 'object'
-    && (value as { type?: unknown }).type === 'api-gateway'
-    && Array.isArray((value as { nodes?: unknown }).nodes)
-    && Array.isArray((value as { edges?: unknown }).edges),
+    value &&
+    typeof value === 'object' &&
+    (value as { type?: unknown }).type === 'api-gateway' &&
+    Array.isArray((value as { nodes?: unknown }).nodes) &&
+    Array.isArray((value as { edges?: unknown }).edges),
   );
 }
 
@@ -80,22 +142,26 @@ export function gatewayDocumentToGraph(
   const rawNodes = Array.isArray(normalizedDocument.nodes) ? normalizedDocument.nodes : [];
   const rawEdges = Array.isArray(normalizedDocument.edges) ? normalizedDocument.edges : [];
 
-  const nodes = rawNodes.length > 0
-    ? rawNodes.map((node) => withGatewayNodeRuntime({
-        id: node.id,
-        type: node.kind,
-        position: node.position,
-        data: {
-          kind: node.kind,
-          label: node.label,
-          config: node.config,
-        } as GatewayNodeData,
-      }))
-    : createDefaultNodes();
+  const nodes =
+    rawNodes.length > 0
+      ? rawNodes.map((node) =>
+          withGatewayNodeRuntime({
+            id: node.id,
+            type: node.kind,
+            position: node.position,
+            data: {
+              kind: node.kind,
+              label: node.label,
+              config: applyGatewayNodeConfigDefaults(node.kind, node.config),
+            } as GatewayNodeData,
+          }),
+        )
+      : createDefaultNodes();
 
-  const edges = rawEdges.length > 0
-    ? rawEdges.map((edge) => mapGatewayEdgeToRuntime(edge))
-    : createDefaultEdges();
+  const edges =
+    rawEdges.length > 0
+      ? rawEdges.map((edge) => mapGatewayEdgeToRuntime(edge))
+      : createDefaultEdges();
 
   return {
     nodes,
@@ -129,7 +195,7 @@ export function gatewayGraphToDocument({
       kind: node.data.kind,
       label: node.data.label,
       position: node.position,
-      config: node.data.config,
+      config: applyGatewayNodeConfigDefaults(node.data.kind, node.data.config),
     })),
     edges: edges.map((edge) => ({
       id: edge.id,

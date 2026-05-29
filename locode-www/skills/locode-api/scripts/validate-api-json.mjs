@@ -79,8 +79,6 @@ function validateApi(filePath, doc) {
     if (node.kind === 'query' || node.kind === 'update') {
       if (!isObject(node.config) || typeof node.config.tableId !== 'string' || !node.config.tableId.trim()) {
         errors.push(`${filePath}: ${node.kind} node ${node.id} must include config.tableId`);
-      } else if (!LOCODE_ID_PATTERN.test(node.config.tableId)) {
-        errors.push(`${filePath}: ${node.kind} node ${node.id} config.tableId must be an 8-character lowercase hex metadata table id`);
       }
     }
   }

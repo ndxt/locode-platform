@@ -51,11 +51,24 @@ function isNumber(value) {
 function validateId(filePath, label, value) {
   if (typeof value !== 'string' || !value.trim()) {
     errors.push(`${filePath}: ${label} must be a string`);
-    return;
+    return false;
   }
   if (!LOCODE_ID_PATTERN.test(value)) {
     errors.push(`${filePath}: ${label} must be an 8-character lowercase hex id`);
+    return false;
   }
+  return true;
+}
+
+function validateGeneratedOrExistingId(filePath, label, value, options = {}) {
+  if (typeof value !== 'string' || !value.trim()) {
+    errors.push(`${filePath}: ${label} must be a string`);
+    return;
+  }
+  if (options.allowExistingRuntimeId) {
+    return;
+  }
+  validateId(filePath, label, value);
 }
 
 function looksLikeDbDocument(filePath, doc) {
@@ -63,6 +76,12 @@ function looksLikeDbDocument(filePath, doc) {
   if (filePath.endsWith('.db.json')) return true;
   return Array.isArray(doc.nodes)
     && doc.nodes.some(node => isObject(node) && node.type === 'table' && isObject(node.data));
+}
+
+function isLocodeResourceDocument(doc) {
+  return isObject(doc?.locodeResource)
+    && typeof doc.locodeResource.serviceId === 'string'
+    && doc.locodeResource.serviceId.trim().length > 0;
 }
 
 function validateColumn(filePath, tableId, column) {
@@ -88,7 +107,8 @@ function validateColumn(filePath, tableId, column) {
 }
 
 function validateDb(filePath, doc) {
-  validateId(filePath, 'DB document id', doc.id);
+  const allowExistingRuntimeId = isLocodeResourceDocument(doc);
+  validateGeneratedOrExistingId(filePath, 'DB document id', doc.id, { allowExistingRuntimeId });
   if (typeof doc.name !== 'string' || !doc.name.trim()) errors.push(`${filePath}: DB document missing string name`);
   if (doc.databaseType !== undefined && !DATABASE_TYPES.has(doc.databaseType)) {
     errors.push(`${filePath}: databaseType must be one of ${[...DATABASE_TYPES].join(', ')}`);
@@ -122,7 +142,7 @@ function validateDb(filePath, doc) {
       errors.push(`${filePath}: table node missing string id`);
       continue;
     }
-    if (!LOCODE_ID_PATTERN.test(node.id)) {
+    if (!allowExistingRuntimeId && !LOCODE_ID_PATTERN.test(node.id)) {
       errors.push(`${filePath}: table node id "${node.id}" must be an 8-character lowercase hex id`);
     }
     if (nodeIds.has(node.id)) errors.push(`${filePath}: duplicate table node id "${node.id}"`);

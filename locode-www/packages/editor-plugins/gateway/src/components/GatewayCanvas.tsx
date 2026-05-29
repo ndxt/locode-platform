@@ -51,7 +51,7 @@ import { resolveGatewayInitialViewport, type GatewayViewport } from './gateway-v
 import { GatewayCanvasProvider, type GatewayCanvasCallbacks } from './GatewayCanvasContext';
 import { clearGatewayInspectorState, setGatewayInspectorState } from './gateway-inspector-state';
 import { clearGatewaySidebarState, setGatewaySidebarState } from './gateway-sidebar-state';
-import { gatewayGraphToDocument } from '../gateway-document';
+import { applyGatewayNodeConfigDefaults, gatewayGraphToDocument } from '../gateway-document';
 import { buildGatewayVariableSourceOptions } from '../gateway-context';
 import type { GatewayDocumentContextSchema, GatewayDocumentMeta } from '../types';
 import '../styles/gateway.css';
@@ -70,7 +70,8 @@ type SelectorPanelState = {
 const INSERT_NODE_GAP_X = 280;
 const DEFAULT_GATEWAY_VIEWPORT: GatewayViewport = { x: 0, y: 0, zoom: 1 };
 const FIT_VIEW_MAX_ZOOM = 1;
-const SHORT_NODE_ID_SPACE = 36 ** 6;
+const SHORT_NODE_ID_SUFFIX_SPACE = 36 ** 5;
+const SHORT_NODE_ID_SPACE = 26 * SHORT_NODE_ID_SUFFIX_SPACE;
 
 function collectDownstreamNodeIds(startNodeId: string, edges: GatewayEdge[]): Set<string> {
   const visited = new Set<string>();
@@ -98,14 +99,15 @@ export function createGatewayNodeId(
 ): string {
   const usedIds = new Set(existingNodes.map((node) => node.id));
   for (let index = 0; index < 100; index += 1) {
-    const candidate = Math.floor(Math.random() * SHORT_NODE_ID_SPACE)
-      .toString(36)
-      .padStart(6, '0');
+    const value = Math.floor(Math.random() * SHORT_NODE_ID_SPACE);
+    const letter = String.fromCharCode(97 + Math.floor(value / SHORT_NODE_ID_SUFFIX_SPACE));
+    const suffix = (value % SHORT_NODE_ID_SUFFIX_SPACE).toString(36).padStart(5, '0');
+    const candidate = `${letter}${suffix}`;
     if (!usedIds.has(candidate)) {
       return candidate;
     }
   }
-  return Date.now().toString(36);
+  return `n${Date.now().toString(36)}`;
 }
 
 function isContextValueSchema(value: unknown): value is ContextValueSchema {
@@ -502,7 +504,7 @@ export function GatewayCanvas({
         data: {
           kind,
           label: contract.displayNameKey ?? kind,
-          config: {},
+          config: applyGatewayNodeConfigDefaults(kind),
         },
       });
 
@@ -787,13 +789,15 @@ export function GatewayCanvas({
               ...n.data,
               kind,
               label: contract.displayNameKey ?? kind,
+              config: applyGatewayNodeConfigDefaults(kind, n.data.config),
             },
           });
         });
 
         // Remap edge handles: old input/output IDs → new contract's first input/output
-        const newInputId = getNodeInputs(kind, {}, contract)[0]?.id;
-        const newOutputId = getNodeOutputs(kind, {}, contract)[0]?.id;
+        const nextConfig = applyGatewayNodeConfigDefaults(kind);
+        const newInputId = getNodeInputs(kind, nextConfig, contract)[0]?.id;
+        const newOutputId = getNodeOutputs(kind, nextConfig, contract)[0]?.id;
         const oldInputIds = new Set(
           oldNode
             ? getNodeInputs(oldNode.data.kind, oldNode.data.config, oldContract!).map((p) => p.id)
@@ -836,8 +840,8 @@ export function GatewayCanvas({
       const contract = getNodeContract(kind);
       if (
         selectorPanel.edgeId &&
-        (getNodeInputs(kind, {}, contract).length === 0 ||
-          getNodeOutputs(kind, {}, contract).length === 0)
+        (getNodeInputs(kind, applyGatewayNodeConfigDefaults(kind), contract).length === 0 ||
+          getNodeOutputs(kind, applyGatewayNodeConfigDefaults(kind), contract).length === 0)
       ) {
         return;
       }
@@ -895,7 +899,7 @@ export function GatewayCanvas({
         data: {
           kind,
           label: contract.displayNameKey ?? kind,
-          config: {},
+          config: applyGatewayNodeConfigDefaults(kind),
         },
       });
 
@@ -905,7 +909,7 @@ export function GatewayCanvas({
         source: selectorPanel.sourceNodeId,
         sourceHandle: selectorPanel.sourceHandle,
         target: newNode.id,
-        targetHandle: getNodeInputs(kind, {}, contract)[0]?.id || 'input',
+        targetHandle: getNodeInputs(kind, newNode.data.config, contract)[0]?.id || 'input',
       };
 
       // 一次性添加新节点 + 所有边
@@ -932,7 +936,10 @@ export function GatewayCanvas({
           id: `edge_${Date.now()}_insert`,
           type: 'typed',
           source: newNode.id,
-          sourceHandle: bridgeOutputHandle || getNodeOutputs(kind, {}, contract)[0]?.id || 'output',
+          sourceHandle:
+            bridgeOutputHandle ||
+            getNodeOutputs(kind, newNode.data.config, contract)[0]?.id ||
+            'output',
           target: selectorPanel.targetNodeId,
           targetHandle: resolvedTargetHandle,
         };
@@ -973,7 +980,10 @@ export function GatewayCanvas({
               x: sourceNode.position.x + 40,
               y: sourceNode.position.y + 60,
             },
-            data: { ...sourceNode.data },
+            data: {
+              ...sourceNode.data,
+              config: applyGatewayNodeConfigDefaults(sourceNode.data.kind, sourceNode.data.config),
+            },
           });
           onNodesChangeProp([...nodesRef.current, newNode]);
           emitDocumentChange([...nodesRef.current, newNode], edgesRef.current);
@@ -1022,6 +1032,12 @@ export function GatewayCanvas({
 
   const handleUpdateNodeConfigRef = useRef(handleUpdateNodeConfig);
   handleUpdateNodeConfigRef.current = handleUpdateNodeConfig;
+  const handleInspectorUpdateNodeConfig = useCallback(
+    (...args: Parameters<NonNullable<GatewayCanvasCallbacks['onUpdateConfig']>>) => {
+      handleUpdateNodeConfigRef.current?.(...args);
+    },
+    [],
+  );
 
   const handleSelectNodeFromSidebar = useCallback(
     (nodeId: string) => {
@@ -1061,14 +1077,14 @@ export function GatewayCanvas({
       documentMeta,
       onDocumentMetaChange,
       ...(selectedConfigNode ? { selectedNode: selectedConfigNode } : {}),
-      onUpdateNodeConfig: handleUpdateNodeConfig,
+      onUpdateNodeConfig: handleInspectorUpdateNodeConfig,
       ...(configPanelVariableOptions ? { variableOptions: configPanelVariableOptions } : {}),
     });
   }, [
     configPanelVariableOptions,
     documentId,
     documentMeta,
-    handleUpdateNodeConfig,
+    handleInspectorUpdateNodeConfig,
     onDocumentMetaChange,
     selectedConfigNode,
   ]);

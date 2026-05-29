@@ -1,6 +1,7 @@
 import { Position } from '@xyflow/react';
 import { describe, expect, it } from 'vitest';
 import {
+  applyGatewayNodeConfigDefaults,
   createDefaultGatewayDocument,
   gatewayDocumentToGraph,
   gatewayGraphToDocument,
@@ -17,10 +18,12 @@ describe('gateway-document', () => {
     expect(document.type).toBe('api-gateway');
     expect(document.nodes).toHaveLength(2);
     expect(document.edges).toHaveLength(1);
-    expect(document.meta).toEqual(expect.objectContaining({
-      taskType: 'G',
-      routeUrl: '/',
-    }));
+    expect(document.meta).toEqual(
+      expect.objectContaining({
+        taskType: 'G',
+        routeUrl: '/',
+      }),
+    );
   });
 
   it('round-trips between graph and document representations', () => {
@@ -37,10 +40,73 @@ describe('gateway-document', () => {
     expect(next.nodes).toHaveLength(original.nodes.length);
     expect(next.edges).toHaveLength(original.edges.length);
     expect(next.viewport).toEqual({ x: 10, y: 20, zoom: 1.5 });
-    expect(next.meta).toEqual(expect.objectContaining({
-      taskType: 'G',
-      routeUrl: '/',
-    }));
+    expect(next.meta).toEqual(
+      expect.objectContaining({
+        taskType: 'G',
+        routeUrl: '/',
+      }),
+    );
+  });
+
+  it('hydrates and persists visible gateway node defaults', () => {
+    const config = applyGatewayNodeConfigDefaults('query', {
+      tableId: 'users',
+      queryType: 'list',
+    });
+
+    expect(config).toEqual(
+      expect.objectContaining({
+        tableId: 'users',
+        queryType: 'list',
+        queryParams: {},
+        isAppendRequestParams: false,
+        pageNo: 1,
+        pageSize: 20,
+        isReturnPageInfo: true,
+        desensitize: false,
+      }),
+    );
+
+    const graph = gatewayDocumentToGraph({
+      id: 'api-defaults',
+      name: 'Defaults API',
+      type: 'api-gateway',
+      nodes: [
+        {
+          id: 'query-1',
+          kind: 'query',
+          label: '元数据查询',
+          position: { x: 100, y: 100 },
+          config: {
+            tableId: 'users',
+            queryType: 'list',
+          },
+        },
+      ],
+      edges: [],
+    });
+
+    expect(graph.nodes[0]?.data.config).toEqual(
+      expect.objectContaining({
+        isReturnPageInfo: true,
+        pageNo: 1,
+        pageSize: 20,
+      }),
+    );
+
+    const document = gatewayGraphToDocument({
+      id: 'api-defaults',
+      name: 'Defaults API',
+      nodes: graph.nodes,
+      edges: graph.edges,
+    });
+    expect(document.nodes[0]?.config).toEqual(
+      expect.objectContaining({
+        isReturnPageInfo: true,
+        pageNo: 1,
+        pageSize: 20,
+      }),
+    );
   });
 
   it('hydrates graph nodes with stable default dimensions for React Flow', () => {
@@ -48,36 +114,43 @@ describe('gateway-document', () => {
 
     expect(graph.nodes).toHaveLength(2);
     expect(graph.nodes.every((node) => node.width === 200 && node.height === undefined)).toBe(true);
-    expect(graph.nodes.every((node) => (
-      node.initialWidth === 200
-      && node.initialHeight === 60
-      && node.measured?.width === 200
-      && node.measured?.height === undefined
-    ))).toBe(true);
+    expect(
+      graph.nodes.every(
+        (node) =>
+          node.initialWidth === 200 &&
+          node.initialHeight === 60 &&
+          node.measured?.width === 200 &&
+          node.measured?.height === undefined,
+      ),
+    ).toBe(true);
   });
 
   it('builds fallback handles from unified contract ports when needed', () => {
     const startHandles = buildGatewayNodeHandles('start', {});
     const endHandles = buildGatewayNodeHandles('end', {});
 
-    expect(startHandles).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        id: 'request',
-        type: 'source',
-        position: Position.Right,
-        width: 16,
-        height: 16,
-      }),
-    ]));
-    expect(endHandles).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        id: 'result',
-        type: 'target',
-        position: Position.Left,
-        width: 16,
-        height: 16,
-      }),
-    ]));
+    expect(startHandles).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'request',
+          type: 'source',
+          position: Position.Right,
+          width: 16,
+          height: 16,
+        }),
+      ]),
+    );
+    expect(endHandles).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'result',
+          type: 'target',
+          position: Position.Left,
+          width: 16,
+          height: 16,
+        }),
+      ]),
+    );
   });
 
   it('detects gateway document payloads', () => {
