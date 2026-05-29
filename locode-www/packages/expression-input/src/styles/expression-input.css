@@ -52,6 +52,27 @@
   display: inline;
 }
 
+.expression-editor--single-line.expression-editor--expand-on-focus:focus-within
+  .expression-editor__editable {
+  min-height: 76px;
+  max-height: 140px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  scrollbar-width: thin;
+}
+
+.expression-editor--single-line.expression-editor--expand-on-focus:focus-within
+  .expression-editor__editable::-webkit-scrollbar {
+  display: block;
+}
+
+.expression-editor--single-line.expression-editor--expand-on-focus:focus-within
+  .expression-editor__editable
+  p {
+  display: block;
+}
+
 /* ---------------------------------------------------------------------------
    Multi-line mode
    --------------------------------------------------------------------------- */

@@ -3045,7 +3045,7 @@ function TypedValueField({
               commitDirectDraft('template', draftValue);
             }
           }}
-          className="w-full min-w-0"
+          className="w-full min-w-0 expression-editor--expand-on-focus"
         />
       ) : null}
 

@@ -2397,6 +2397,48 @@ describe('SetterPanel/Props contract-driven controls', () => {
     });
   });
 
+  it('typedValue 模板输入聚焦时使用可展开编辑器样式', () => {
+    const contract: ComponentContract = {
+      componentType: 'Gateway.Query',
+      version: '1.0.0',
+      props: defineContractProps({
+        sort: {
+          type: 'string',
+          default: '',
+          setter: {
+            type: 'typedValue',
+            valueKinds: ['constant', 'template', 'variable'],
+          },
+        },
+      }),
+    };
+    const selectedNode: SchemaNode = {
+      id: 'gateway-query-sort-template',
+      component: 'Gateway.Query',
+      props: {
+        sort: {
+          __type__: 'template',
+          value:
+            "=if(__request_params.sort == null || __request_params.sort == '', 'addTime', __request_params.sort)",
+        },
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={contract}
+        onPatchProps={vi.fn()}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.getByLabelText('sort-typed-kind')).toHaveValue('template');
+    expect(screen.getByLabelText('sort').closest('.expression-editor')).toHaveClass(
+      'expression-editor--expand-on-focus',
+    );
+  });
+
   it('typedValue 会自动识别旧的 template/variable 值类型', async () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.End',
