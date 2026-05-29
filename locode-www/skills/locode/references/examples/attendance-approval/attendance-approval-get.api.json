@@ -35,7 +35,7 @@
       "position": { "x": 660, "y": 250 },
       "config": {
         "resultType": "data",
-        "returnData": { "__type__": "variable", "value": "node-query.result" }
+        "returnData": { "__type__": "variable", "value": "node-query" }
       }
     }
   ],

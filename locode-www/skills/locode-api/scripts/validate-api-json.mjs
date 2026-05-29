@@ -41,6 +41,16 @@ function isObject(value) {
   return value && typeof value === 'object' && !Array.isArray(value);
 }
 
+function unwrapVariableReference(value) {
+  if (isObject(value) && value.__type__ === 'variable' && typeof value.value === 'string') {
+    return value.value.trim();
+  }
+  if (typeof value === 'string') {
+    return value.trim();
+  }
+  return '';
+}
+
 function validateLocodeId(filePath, label, value) {
   if (typeof value !== 'string' || !value.trim()) {
     errors.push(`${filePath}: ${label} must be a string`);
@@ -87,6 +97,17 @@ function validateApi(filePath, doc) {
   const endNode = doc.nodes.find(node => node.kind === 'end');
   if (!startNode) errors.push(`${filePath}: missing start node`);
   if (!endNode) errors.push(`${filePath}: missing end node`);
+
+  for (const node of doc.nodes) {
+    if (node.kind !== 'end' || !isObject(node.config)) continue;
+    const returnRef = unwrapVariableReference(node.config.returnData);
+    const dotIndex = returnRef.indexOf('.');
+    if (dotIndex <= 0) continue;
+    const referencedNodeId = returnRef.slice(0, dotIndex);
+    if (nodeIds.has(referencedNodeId)) {
+      errors.push(`${filePath}: end node ${node.id} returnData should use upstream node id "${referencedNodeId}", not "${returnRef}"`);
+    }
+  }
 
   if (startNode) {
     const method = startNode.config?.httpMethod;

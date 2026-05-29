@@ -32,7 +32,7 @@
       "position": { "x": 660, "y": 250 },
       "config": {
         "resultType": "data",
-        "returnData": { "__type__": "variable", "value": "node-update.result" }
+        "returnData": { "__type__": "variable", "value": "node-update" }
       }
     }
   ],

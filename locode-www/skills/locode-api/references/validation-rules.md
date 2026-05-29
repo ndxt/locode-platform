@@ -22,6 +22,8 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - `start.config.httpMethod` must be `GET`, `POST`, `PUT`, `PATCH`, or `DELETE`.
 - `start.config.path` must start with `/`.
 - Every edge `source` and `target` must reference an existing node id.
+- `end.config.returnData` variable values must use the upstream node `id` only. A value like
+  `node-query.result` is invalid when `node-query` is a node id; use `node-query`.
 - `script` nodes must include `config.variableName` and `config.code`.
 - `query` and `update` metadata nodes must include a non-empty `config.tableId`. For brand-new
   unsynced local metadata this may be an 8-character lowercase hex generated DB table id; for
