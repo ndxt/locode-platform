@@ -606,14 +606,12 @@ export function GatewayDebugRequestFields({
   } = controller;
 
   const renderJsonField = (field: DebugField) => (
-    <div key={field.field} className="space-y-1.5">
-      <div className="flex items-center justify-between gap-3">
-        <label
-          htmlFor={`gateway-debug-${field.field}`}
-          className="text-[12px] font-semibold text-text-secondary"
-        >
-          {field.label}
-        </label>
+    <div key={field.field} className="flex h-full min-h-0 flex-col gap-1.5">
+      <label htmlFor={`gateway-debug-${field.field}`} className="sr-only">
+        {field.label}
+      </label>
+      <div className="flex shrink-0 items-center justify-between gap-3">
+        {field.hint && <div className="text-[11px] text-text-muted">{field.hint}</div>}
         <div className="flex items-center gap-1">
           <button
             type="button"
@@ -635,27 +633,30 @@ export function GatewayDebugRequestFields({
           </button>
         </div>
       </div>
-      {field.hint && <div className="text-[11px] text-text-muted">{field.hint}</div>}
       <textarea
         id={`gateway-debug-${field.field}`}
         aria-label={field.label}
-        className="w-full resize-y rounded border border-border-ide bg-bg-canvas p-2 font-mono text-[12px] leading-5 text-[#ce9178] outline-none transition-colors focus:border-primary"
+        className={`w-full flex-1 resize-none rounded border border-border-ide bg-bg-canvas p-2 font-mono text-[12px] leading-5 text-[#ce9178] outline-none transition-colors focus:border-primary ${
+          compact ? 'min-h-[96px]' : 'min-h-[120px]'
+        }`}
         rows={field.rows ?? (compact ? 4 : 5)}
         value={String(draft[field.field] ?? '{}')}
         onChange={(event) => onDraftChange({ [field.field]: event.target.value })}
         spellCheck={false}
       />
-      {errors[field.field] && <div className="text-[11px] text-red-500">{errors[field.field]}</div>}
+      {errors[field.field] && (
+        <div className="shrink-0 text-[11px] text-red-500">{errors[field.field]}</div>
+      )}
     </div>
   );
 
   const renderFileField = (field: DebugField) => (
-    <div key={field.field} className="space-y-1.5">
-      <label className="text-[12px] font-semibold text-text-secondary" htmlFor="gateway-debug-file">
+    <div key={field.field} className="flex h-full min-h-0 flex-col gap-1.5">
+      <label className="sr-only" htmlFor="gateway-debug-file">
         {field.label}
       </label>
-      {field.hint && <div className="text-[11px] text-text-muted">{field.hint}</div>}
-      <label className="flex min-h-[84px] cursor-pointer flex-col items-center justify-center gap-2 rounded border border-dashed border-border-ide bg-bg-canvas px-3 py-4 text-text-secondary hover:border-primary/70 hover:text-text-primary">
+      {field.hint && <div className="shrink-0 text-[11px] text-text-muted">{field.hint}</div>}
+      <label className="flex min-h-[120px] flex-1 cursor-pointer flex-col items-center justify-center gap-2 rounded border border-dashed border-border-ide bg-bg-canvas px-3 py-4 text-text-secondary hover:border-primary/70 hover:text-text-primary">
         <FileUp size={18} />
         <span className="text-[12px]">{draft.fileName || '选择文件'}</span>
         <input
@@ -701,7 +702,7 @@ export function GatewayDebugRequestFields({
         })}
       </div>
       {activeFieldConfig && (
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+        <div className="min-h-0 flex-1 overflow-hidden px-4 py-3">
           {renderField(activeFieldConfig)}
         </div>
       )}
