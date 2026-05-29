@@ -2,6 +2,7 @@
   "id": "4d8c2e5f",
   "name": "获取考勤审批详情",
   "type": "api-gateway",
+  "meta": { "taskType": "G", "routeUrl": "/attendance/approval/detail", "requestBodyType": "obj" },
   "params": {
     "id": { "type": "string", "description": "审批单ID" }
   },
@@ -23,7 +24,7 @@
         "queryType": "get",
         "withChildrenDeep": 1,
         "queryParams": {
-          "id_eq": "{{ request.query.id }}"
+          "id_eq": "{{ __request_params.id }}"
         },
         "name": "查询考勤审批详情"
       }

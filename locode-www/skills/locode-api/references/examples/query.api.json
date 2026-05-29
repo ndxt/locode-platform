@@ -2,6 +2,7 @@
   "id": "9f1b6a72",
   "name": "获取考勤审批列表",
   "type": "api-gateway",
+  "meta": { "taskType": "G", "routeUrl": "/attendance/approval/list", "requestBodyType": "obj" },
   "params": {
     "employeeName": { "type": "string", "description": "员工姓名" },
     "approvalStatus": { "type": "string", "description": "审批状态" },
@@ -25,12 +26,12 @@
         "tableId": "7a3e9b24",
         "queryType": "list",
         "queryParams": {
-          "employeeName_like": "{{ request.query.employeeName }}",
-          "approvalStatus_eq": "{{ request.query.approvalStatus }}"
+          "employeeName_like": "{{ __request_params.employeeName }}",
+          "approvalStatus_eq": "{{ __request_params.approvalStatus }}"
         },
         "isAppendRequestParams": false,
-        "pageNo": "{{ request.query.pageNo || request.query.current || 1 }}",
-        "pageSize": "{{ request.query.pageSize || 20 }}",
+        "pageNo": "{{ __request_params.pageNo || 1 }}",
+        "pageSize": "{{ __request_params.pageSize || 20 }}",
         "isReturnPageInfo": true,
         "name": "查询考勤审批列表"
       }

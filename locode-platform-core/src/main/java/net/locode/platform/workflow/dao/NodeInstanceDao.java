@@ -241,4 +241,27 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
                 searchColumn, pageDesc);
     }
 
+    @Transactional
+    public int updateNodeInstWithStateCheck(NodeInstance nodeInst) {
+        return DatabaseOptUtils.doExecuteSql(this,
+                "UPDATE f_flow_node_instance SET NODE_STATE = ?, RUN_TOKEN = ?, "
+                        + "UNIT_CODE = ?, USER_CODE = ?, LAST_UPDATOR = ?, LAST_UPDATE_TIME = ?, "
+                        + "NODE_OPT_TAG = ?, NODE_OPT_DESC = ?, TASK_ASSIGNED = ?, "
+                        + "STAGE_CODE = ?, ROLE_TYPE = ?, ROLE_CODE = ?, NODE_PARAM = ?, "
+                        + "TRANS_PATH = ?, TIMER_STATUS = ?, WARNING_TIME = ?, DEADLINE_TIME = ?, PAUSE_TIME = ? "
+                        + "WHERE NODE_INST_ID = ? AND NODE_STATE IN ('N','W','T')",
+                new Object[]{
+                        nodeInst.getNodeState(), nodeInst.getRunToken(),
+                        nodeInst.getUnitCode(), nodeInst.getUserCode(),
+                        nodeInst.getLastUpdator(), nodeInst.getLastUpdateTime(),
+                        nodeInst.getNodeOptTag(), nodeInst.getNodeOptDesc(),
+                        nodeInst.getTaskAssigned(),
+                        nodeInst.getStageCode(), nodeInst.getRoleType(), nodeInst.getRoleCode(),
+                        nodeInst.getNodeParam(),
+                        nodeInst.getTransPath(), nodeInst.getTimerStatus(),
+                        nodeInst.getWarningTime(), nodeInst.getDeadlineTime(), nodeInst.getPauseTime(),
+                        nodeInst.getNodeInstId()
+                });
+    }
+
 }

@@ -24,6 +24,7 @@ import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -258,6 +259,10 @@ public abstract class DoApiController extends BaseController {
         //request.getCookies().
         if(userDetails!=null) {
             dataOptContext.setStackData(ConstantValue.SESSION_DATA_TAG, userDetails);
+            LoginInfo loginInfo = SessionDataUtils.getSessionLoginInfo(request);
+            if (loginInfo != null) {
+                dataOptContext.setStackData(ConstantValue.SESSION_LOGIN_INFO_TAG, loginInfo);
+            }
         } // 准备运行环境完毕
         return dataOptContext;
     }

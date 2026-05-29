@@ -2,13 +2,14 @@
   "id": "6c5f8d20",
   "name": "删除考勤审批",
   "type": "api-gateway",
+  "meta": { "taskType": "D", "routeUrl": "/attendance/approval/delete", "requestBodyType": "obj" },
   "nodes": [
     {
       "id": "node_start",
       "kind": "start",
       "label": "开始",
       "position": { "x": 100, "y": 250 },
-      "config": { "httpMethod": "POST", "path": "/attendance/approval/delete" }
+      "config": { "httpMethod": "DELETE", "path": "/attendance/approval/delete" }
     },
     {
       "id": "node_update",
@@ -20,7 +21,7 @@
         "updateType": "delete",
         "data": {
           "__type__": "template",
-          "value": "{{ request.body.ids ? { ids: request.body.ids } : { id: request.body.id } }}"
+          "value": "{{ __request_params.ids ? { ids: __request_params.ids } : { id: __request_params.id } }}"
         },
         "name": "删除考勤审批"
       }

@@ -545,16 +545,16 @@ describe('GatewayConfigPanel', () => {
           }}
           variableOptions={[
             {
-              label: '请求页码 (params.pageNo)',
-              path: 'params.pageNo',
-              rawValue: 'params.pageNo',
+              label: '请求页码 (__request_params.pageNo)',
+              path: '__request_params.pageNo',
+              rawValue: '__request_params.pageNo',
               category: 'gateway',
               status: 'available',
             },
             {
-              label: '每页数量 (params.pageSize)',
-              path: 'params.pageSize',
-              rawValue: 'params.pageSize',
+              label: '每页数量 (__request_params.pageSize)',
+              path: '__request_params.pageSize',
+              rawValue: '__request_params.pageSize',
               category: 'gateway',
               status: 'available',
             },
@@ -596,7 +596,7 @@ describe('GatewayConfigPanel', () => {
 
     fireEvent.focus(screen.getByLabelText('pageSize'));
     const optionButtons = await screen.findAllByRole('button', {
-      name: /每页数量 \(params\.pageSize\)/,
+      name: /每页数量 \(__request_params\.pageSize\)/,
     });
     const pageSizeOption = optionButtons.find((button) =>
       button.className.includes('var-select__menu-item'),
@@ -611,7 +611,7 @@ describe('GatewayConfigPanel', () => {
         pageNo: 3,
         pageSize: {
           __type__: 'variable',
-          value: 'params.pageSize',
+          value: '__request_params.pageSize',
         },
       }),
       undefined,

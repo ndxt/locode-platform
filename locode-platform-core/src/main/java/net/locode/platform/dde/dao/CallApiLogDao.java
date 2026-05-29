@@ -177,7 +177,7 @@ public class CallApiLogDao {
         }
         Pair<Long, List<Map<String, Object>>> queryOut =
                 callApiLogSearcher.search(param, StringBaseOpt.objectToString(param.get("query")), pageDesc.getPageNo(), pageDesc.getPageSize());
-        pageDesc.setTotalRows(queryOut.getLeft().intValue());
+        pageDesc.setTotalRows(queryOut.getLeft() != null ? queryOut.getLeft().intValue() : 0);
         List<Map<String, Object>> objectList =  queryOut.getRight();
         if(objectList==null) return null;
         for(Map<String, Object> obj : objectList){

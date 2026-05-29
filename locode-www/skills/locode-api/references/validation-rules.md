@@ -31,8 +31,12 @@ Use these rules to interpret bundled validator output or to manually validate fi
   unsynced local metadata this may be an 8-character lowercase hex generated DB table id; for
   backend-synced metadata it must be the real metadata id from the derived AI context
   `metadataTableId`, even when it is not 8-character hex.
-- Query/list APIs should return `objList` and `pageDesc`.
+- Query/list APIs should return `objList` and `pageDesc`; metadata list `pageDesc` must use
+  `pageNo`, `pageSize`, and `totalRows`, not `current` or `total`.
 - Save/delete APIs should not use `GET`.
+- Context roots must match the API type: GET/DELETE use `__request_params`; POST/PUT object
+  payloads use `__request_body`; POST/PUT file payloads use `__request_file`; timer uses
+  `__request_params`; message trigger uses `__queue_message`; sub route uses `__module_params`.
 - Node `kind`, `config`, and handle ids should follow the selected contract under `references/nodes/`.
 - Prefer `query` for single-table list/detail, `update` for single-table create/update/delete, and `sql-query` for cross-table queries.
 

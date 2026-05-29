@@ -110,15 +110,16 @@ Use for list pages.
 - Bind filters with `queryParams`; use `isAppendRequestParams` when the request params can be appended safely.
 - Filter keys in `queryParams` use metadata `propertyName` plus query suffixes, such as `loginName_like` and `status_eq`.
 - Connect the `query` node `result` output to `end.result`, and set `end.config.returnData` variable value to the query node `id` only, such as `node_query`.
+- Metadata list pagination returns `pageDesc.pageNo`, `pageDesc.pageSize`, and `pageDesc.totalRows`; do not document or generate `pageDesc.current` or `pageDesc.total`.
 - Return:
 
 ```json
 {
   "objList": [],
   "pageDesc": {
-    "current": 1,
+    "pageNo": 1,
     "pageSize": 20,
-    "total": 0
+    "totalRows": 0
   }
 }
 ```
@@ -130,7 +131,7 @@ Use for form edit mode and detail pages.
 - Method: `GET`.
 - Path: `/<business>/detail`.
 - For a single table, use `query` with `queryType: "get"`.
-- Use `queryParams` to bind `request.query.id` or the equivalent id param.
+- Use `queryParams` to bind `__request_params.id` or the equivalent id param.
 - Detail lookup keys should also use the runtime field key, usually `id_eq`.
 - Use `withChildrenDeep` when the detail needs cascade children.
 - Connect the `query` node `result` output to `end.result`, and set `end.config.returnData` variable value to the query node `id` only, such as `node_query`.
@@ -143,7 +144,7 @@ Use for add/edit form submit.
 - Method: `POST`.
 - Path: `/<business>/save`.
 - For a single table, use `update`.
-- If there is no special create/update split, use `updateType: "merge"` and pass `request.body` as `data`.
+- If there is no special create/update split, use `updateType: "merge"` and pass `__request_body` as `data`.
 - Use `withChildrenDeep` when saving cascade children.
 - Connect the `update` node `result` output to `end.result`, and set `end.config.returnData` variable value to the update node `id` only, such as `node_update`.
 - Return saved object or `{ success: true, data: saved }`.
@@ -152,11 +153,11 @@ Use for add/edit form submit.
 
 Use for row delete or batch delete.
 
-- Method: `POST`.
+- Method: `DELETE`.
 - Path: `/<business>/delete`.
 - For a single table, use `update`.
 - Use `updateType: "delete"` for physical delete or `softDelete` when business rules require logical delete.
-- Read `request.body.id` or `request.body.ids`.
+- Read `__request_params.id` or `__request_params.ids`.
 - Connect the `update` node `result` output to `end.result`, and set `end.config.returnData` variable value to the update node `id` only, such as `node_update`.
 - Return delete metadata such as `{ success: true, deletedCount, deletedIds }`.
 
