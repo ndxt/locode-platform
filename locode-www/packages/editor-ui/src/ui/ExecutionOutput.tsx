@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from 'react';
-import { CheckCircle2, Clock, Database, FileCode2, Loader2, XCircle } from 'lucide-react';
-import { contextValueSchemaToTypeScript, inferContextValueSchemaFromValue } from '@shenbi/schema';
+import React, { useMemo } from 'react';
+import { CheckCircle2, Clock, FileCode2, Loader2, XCircle } from 'lucide-react';
+import { inferContextValueSchemaFromValue } from '@shenbi/schema';
 import { useExecutionStore, type GatewayDebugDraft } from '../store/executionStore';
 import {
   GatewayDebugRequestFields,
@@ -21,8 +21,6 @@ export function ExecutionOutput() {
     requestApplyResponseSchema,
   } = useExecutionStore();
 
-  const [selectedLogIndex, setSelectedLogIndex] = useState<number>(-1);
-
   const isError = Boolean(lastResult && lastResult.status >= 400);
   const responseSchema = useMemo(() => {
     if (!lastResult || isError) {
@@ -38,7 +36,6 @@ export function ExecutionOutput() {
   const handleRun = (nextDraft: GatewayDebugDraft) => {
     setDebugDraft(nextDraft);
     requestDirectExecute();
-    setSelectedLogIndex(-1);
     setFocusedNodeId(null);
   };
 
@@ -55,47 +52,6 @@ export function ExecutionOutput() {
     }
     requestApplyResponseSchema(responseSchema, debugTarget?.fileId);
   };
-
-  const handleStepClick = (log: any, index: number) => {
-    setSelectedLogIndex(index);
-    setFocusedNodeId(log.nodeId);
-  };
-
-  const selectedStepData = useMemo(() => {
-    if (!lastResult || selectedLogIndex < 0) {
-      return null;
-    }
-    const currLog = lastResult.logs[selectedLogIndex];
-    if (!currLog) {
-      return null;
-    }
-    if (currLog.kind === 'end') {
-      return {
-        title: `${currLog.nodeLabel} - 网关最终 HTTP 返回数据`,
-        data: lastResult.data,
-        emptyText: '',
-        tone: 'blue',
-      };
-    }
-
-    const currSnapshot = currLog.snapshot || {};
-    const prevSnapshot =
-      selectedLogIndex > 0 ? lastResult.logs[selectedLogIndex - 1]?.snapshot || {} : {};
-    const diff: Record<string, any> = {};
-    for (const key in currSnapshot) {
-      if (JSON.stringify(currSnapshot[key]) !== JSON.stringify(prevSnapshot[key])) {
-        diff[key] = currSnapshot[key];
-      }
-    }
-    const hasDiff = Object.keys(diff).length > 0;
-
-    return {
-      title: `${currLog.nodeLabel} - ${selectedLogIndex === 0 ? '初始' : '产出'}数据`,
-      data: diff,
-      emptyText: hasDiff ? '' : '无新数据产出 (当前节点仅进行查阅/执行流控制)',
-      tone: 'emerald',
-    };
-  }, [lastResult, selectedLogIndex]);
 
   return (
     <div className="flex flex-col h-full bg-bg-canvas font-mono text-[12px] overflow-hidden">
@@ -191,123 +147,16 @@ export function ExecutionOutput() {
             )}
 
             {!isRunning && lastResult && (
-              <div className="space-y-4">
-                <pre
-                  aria-label="返回数据"
-                  className="max-h-[360px] overflow-auto rounded border border-white/5 bg-black/20 p-3 font-mono text-[12px] leading-5 text-emerald-400"
-                >
-                  {JSON.stringify(lastResult.data, null, 2)}
-                </pre>
-
-                <ResultBlock
-                  icon={<Database size={14} className="text-primary" />}
-                  title="网关执行流完整上下文 (Variables Snapshot)"
-                >
-                  <pre className="max-h-[220px] overflow-auto rounded border border-white/5 bg-black/20 p-3 font-mono text-[12px] leading-5 text-[#ce9178] opacity-80">
-                    {JSON.stringify(
-                      lastResult.logs[lastResult.logs.length - 1]?.snapshot || {},
-                      null,
-                      2,
-                    )}
-                  </pre>
-                </ResultBlock>
-
-                {selectedStepData && (
-                  <ResultBlock
-                    icon={
-                      <span
-                        className={`h-2 w-2 rounded-full ${
-                          selectedStepData.tone === 'blue' ? 'bg-blue-500' : 'bg-emerald-500'
-                        }`}
-                      />
-                    }
-                    title={selectedStepData.title}
-                  >
-                    {selectedStepData.emptyText ? (
-                      <div className="rounded border border-white/5 bg-black/20 px-3 py-4 text-center text-[12px] italic text-text-muted">
-                        {selectedStepData.emptyText}
-                      </div>
-                    ) : (
-                      <pre
-                        className={`max-h-[220px] overflow-auto rounded border border-white/5 bg-black/20 p-3 font-mono text-[12px] leading-5 ${
-                          selectedStepData.tone === 'blue' ? 'text-blue-400' : 'text-emerald-400'
-                        }`}
-                      >
-                        {JSON.stringify(selectedStepData.data, null, 2)}
-                      </pre>
-                    )}
-                  </ResultBlock>
-                )}
-
-                {responseSchema && (
-                  <ResultBlock
-                    icon={<FileCode2 size={14} className="text-primary" />}
-                    title="Response 类型预览"
-                  >
-                    <pre className="max-h-[220px] overflow-auto rounded border border-white/5 bg-black/20 p-3 font-mono text-[12px] leading-5 text-[#dcdcaa]">
-                      {contextValueSchemaToTypeScript(responseSchema)}
-                    </pre>
-                  </ResultBlock>
-                )}
-
-                <ResultBlock title="Execution Trace">
-                  <div className="space-y-1">
-                    {lastResult.logs.map((log: any, i: number) => {
-                      const active = selectedLogIndex === i;
-                      return (
-                        <button
-                          key={i}
-                          type="button"
-                          onClick={() => handleStepClick(log, i)}
-                          className={`flex w-full gap-2 rounded border-b border-white/5 p-1.5 text-left transition-colors last:border-0 ${
-                            active
-                              ? 'bg-primary/20 outline outline-1 outline-primary/50 hover:bg-primary/30'
-                              : 'hover:bg-white/5'
-                          }`}
-                        >
-                          <span className="w-[36px] shrink-0 text-right text-text-muted opacity-70">
-                            +{log.duration}ms
-                          </span>
-                          <span className="flex min-w-0 flex-col">
-                            <span
-                              className={`${active ? 'text-primary' : 'text-[#569cd6]'} text-[11px] font-bold`}
-                            >
-                              [{log.nodeLabel}]
-                            </span>
-                            <span className="break-all whitespace-pre-wrap text-[11px] leading-relaxed text-text-primary">
-                              {log.message}
-                            </span>
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </ResultBlock>
-              </div>
+              <pre
+                aria-label="返回数据"
+                className="h-full min-h-0 overflow-auto rounded border border-white/5 bg-black/20 p-3 font-mono text-[12px] leading-5 text-emerald-400"
+              >
+                {JSON.stringify(lastResult.data, null, 2)}
+              </pre>
             )}
           </div>
         </div>
       </div>
     </div>
-  );
-}
-
-function ResultBlock({
-  icon,
-  title,
-  children,
-}: {
-  icon?: React.ReactNode;
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section>
-      <div className="mb-2 flex select-none items-center gap-2 border-b border-white/10 pb-2 font-medium text-text-primary">
-        {icon}
-        <span className="min-w-0 truncate">{title}</span>
-      </div>
-      {children}
-    </section>
   );
 }

@@ -188,7 +188,9 @@ describe('GatewayDebugRequestForm', () => {
     expect(
       within(resultPanel).queryByText('最终 HTTP 返回数据 (Response Payload)'),
     ).not.toBeInTheDocument();
-    expect(within(resultPanel).getByText('Response 类型预览')).toBeInTheDocument();
+    expect(within(resultPanel).queryByText(/Variables Snapshot/)).not.toBeInTheDocument();
+    expect(within(resultPanel).queryByText('Response 类型预览')).not.toBeInTheDocument();
+    expect(within(resultPanel).queryByText('Execution Trace')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '设为 Response 类型' }));
 
     const request = useExecutionStore.getState().responseSchemaApplyRequest;
