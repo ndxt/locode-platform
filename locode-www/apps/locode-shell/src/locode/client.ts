@@ -224,11 +224,27 @@ function extractErrorMessage(payload: unknown): string {
   return '后台接口调用失败';
 }
 
+function hasOwnCode(payload: Record<string, unknown>): boolean {
+  return Object.prototype.hasOwnProperty.call(payload, 'code');
+}
+
+function normalizeResponseCode(code: unknown): number | undefined {
+  if (typeof code === 'number' && Number.isFinite(code)) {
+    return code;
+  }
+  if (typeof code === 'string' && code.trim()) {
+    const parsed = Number(code);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+  return undefined;
+}
+
 function unwrapResponseBody(payload: unknown): unknown {
-  if (isRecord(payload) && typeof payload.code === 'number') {
-    if (payload.code !== 0) {
+  if (isRecord(payload) && hasOwnCode(payload)) {
+    const code = normalizeResponseCode(payload.code);
+    if (code !== 0) {
       const error = new Error(extractErrorMessage(payload)) as Error & { status?: number };
-      error.status = Number(payload.code);
+      error.status = code ?? 500;
       throw error;
     }
     return payload.data;

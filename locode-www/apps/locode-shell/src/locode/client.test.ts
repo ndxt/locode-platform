@@ -146,6 +146,51 @@ describe('LocodeApiClient', () => {
     expect(init.body).toBe(JSON.stringify({ flowInstId: 'inst-1', varName: 'v1' }));
     expect((init.headers as Headers).get('Content-Type')).toBe('application/json');
   });
+
+  it('treats non-zero response code as an error even when http status is 200', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            code: 405,
+            data: { originMessage: 'The api 用户删除 is disable.' },
+            message: 'The api 用户删除 is disable.',
+          }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        ),
+      ),
+    );
+
+    await expect(
+      new LocodeApiClient('/apis/locode').request('/dde/run/bc94f317'),
+    ).rejects.toMatchObject({
+      message: 'The api 用户删除 is disable.',
+      status: 405,
+    });
+  });
+
+  it('treats string response code other than 0 as an error', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ code: '405', message: '接口不可用' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    );
+
+    await expect(
+      new LocodeApiClient('/apis/locode').request('/dde/run/bc94f317'),
+    ).rejects.toMatchObject({
+      message: '接口不可用',
+      status: 405,
+    });
+  });
 });
 
 describe('locode bootstrap auth cache', () => {
