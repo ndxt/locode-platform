@@ -192,7 +192,7 @@ export function GatewayEditor({
     if (executionStore.directExecuteId > prevDirectExecuteIdRef.current) {
       prevDirectExecuteIdRef.current = executionStore.directExecuteId;
 
-      executionStore.startExecution();
+      executionStore.startExecution(debugTarget);
 
       void (async () => {
         try {
@@ -253,7 +253,7 @@ export function GatewayEditor({
                 const runtime = createGatewayRuntime(currentDocument as any);
                 return runtime.execute(req as any, executionStore.runTargetNodeId || undefined);
               })();
-          executionStore.setExecutionResult(res as any);
+          executionStore.setExecutionResult(res as any, debugTarget);
           recordGatewayExecutionResult(activeLogFileId, res as any, {
             gatewayFileId: activeLogFileId,
             method,
@@ -273,7 +273,7 @@ export function GatewayEditor({
             logs: [],
             duration: 0,
           };
-          executionStore.setExecutionResult(errorResult as any);
+          executionStore.setExecutionResult(errorResult as any, debugTarget);
           recordGatewayExecutionResult(activeLogFileId, errorResult as any, {
             gatewayFileId: activeLogFileId,
           });
@@ -282,6 +282,7 @@ export function GatewayEditor({
     }
   }, [
     activeLogFileId,
+    debugTarget,
     executionStore.directExecuteId,
     executionStore,
     history.document,
