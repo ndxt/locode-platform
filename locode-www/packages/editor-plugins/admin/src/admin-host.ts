@@ -1,11 +1,14 @@
 ﻿import type {
   AdminHostAction,
+  AdminHostInvokeParseResult,
   AdminHostInvokeRequest,
   AdminHostInvokeResult,
   AdminPageModule,
 } from './types';
 import { getPluginCommandAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import { getAdminPageModule } from './admin-page-modules';
+
+export type { AdminHostInvokeParseResult };
 
 export const ADMIN_HOST_COMMAND_ID = 'admin.invoke';
 
@@ -18,19 +21,6 @@ const ADMIN_HOST_ACTIONS: AdminHostAction[] = [
   'export',
 ];
 const ADMIN_HOST_ACTION_SET = new Set<AdminHostAction>(ADMIN_HOST_ACTIONS);
-
-interface AdminHostInvokeParseSuccess {
-  ok: true;
-  request: AdminHostInvokeRequest;
-  pageModule: AdminPageModule;
-}
-
-interface AdminHostInvokeParseFailure {
-  ok: false;
-  reason: string;
-}
-
-export type AdminHostInvokeParseResult = AdminHostInvokeParseSuccess | AdminHostInvokeParseFailure;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);

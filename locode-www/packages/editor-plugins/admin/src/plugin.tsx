@@ -15,15 +15,9 @@ import {
   ADMIN_NAVIGATION_GROUPS,
   ADMIN_VIEW_LABELS,
   findAdminNavigationItem,
-} from './components/admin-navigation';
-import type { AdminViewId } from './types';
+} from './admin-navigation';
+import type { AdminViewId, CreateAdminPluginOptions } from './types';
 import './styles/admin.css';
-
-export interface CreateAdminPluginOptions {
-  hostAdapters?: AdminHostAdapter[] | undefined;
-  useMockHostAdapter?: boolean | undefined;
-  runtimeContext?: AdminHostRuntimeContext | undefined;
-}
 
 const adminViewContributions: WorkbenchViewContribution[] = listAdminPageModules().map(
   (pageModule, index) => {

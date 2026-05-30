@@ -8,6 +8,7 @@ import type {
   AdminPageQueryValues,
   AdminViewId,
 } from '../types';
+import { findAdminNavigationItem } from '../admin-navigation';
 import { AdminPageActionBar } from './AdminPageActionBar';
 import {
   AdminPageContentShell,
@@ -16,7 +17,7 @@ import {
 } from './AdminPageContentShell';
 import { AdminPageFrame } from './AdminPageFrame';
 import { AdminPageQueryPanel } from './AdminPageQueryPanel';
-import { findAdminNavigationItem } from './admin-navigation';
+import { AdminDictionaryView } from './AdminDictionaryView';
 
 interface AdminWorkbenchViewProps {
   viewId: AdminViewId;
@@ -28,7 +29,7 @@ function createInitialContentState(label: string): AdminPageContentState {
   return {
     kind: 'empty',
     title: `${label}待加载`,
-    description: '点击“查询”或“模拟刷新”验证当前 admin 页面通过 IDE 宿主命令获取数据。',
+    description: '点击"查询"或"模拟刷新"验证当前 admin 页面通过 IDE 宿主命令获取数据。',
   };
 }
 
@@ -117,6 +118,11 @@ export function AdminWorkbenchView({ viewId, pluginContext, tab }: AdminWorkbenc
   const handleQueryChange = useCallback((key: string, value: string) => {
     setQueryValues((previous) => ({ ...previous, [key]: value }));
   }, []);
+
+  // Dictionary uses a dedicated split-pane layout matching the IDE dictionary style
+  if (viewId === 'admin.resource.dictionary') {
+    return <AdminDictionaryView viewId={viewId} />;
+  }
 
   return (
     <AdminPageFrame

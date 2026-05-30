@@ -7,7 +7,7 @@
   AdminPageTableLayout,
   AdminViewId,
 } from './types';
-import { ADMIN_NAVIGATION_GROUPS, findAdminNavigationItem } from './components/admin-navigation';
+import { ADMIN_NAVIGATION_GROUPS, findAdminNavigationItem } from './admin-navigation';
 
 const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
   list: {
