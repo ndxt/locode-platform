@@ -4,7 +4,7 @@ import type { PageSchema } from '@shenbi/schema';
 // File type definitions (extensible)
 // ---------------------------------------------------------------------------
 
-export type FileType = 'page' | 'api' | 'flow' | 'db' | 'dict' | 'menu';
+export type FileType = 'page' | 'api' | 'flow' | 'db' | 'dict' | 'menu' | 'md';
 
 export const FILE_TYPE_EXTENSIONS: Record<FileType, string> = {
   page: '.page.json',
@@ -13,6 +13,7 @@ export const FILE_TYPE_EXTENSIONS: Record<FileType, string> = {
   db: '.db.json',
   dict: '.dict.json',
   menu: '.menu.json',
+  md: '.md',
 };
 
 // ---------------------------------------------------------------------------
@@ -32,7 +33,7 @@ export interface FSNodeMetadata {
   sortOrder?: number | undefined;
 }
 
-export type FileContent = PageSchema | Record<string, unknown>;
+export type FileContent = PageSchema | Record<string, unknown> | string;
 
 export interface FSTreeNode {
   id: string;

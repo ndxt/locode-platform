@@ -4,6 +4,7 @@ import { randomUUID } from '../../runtime/ids.js'
 import type { RuntimeTool } from '../types.js'
 import { toolError, toolResult } from '../types.js'
 import { structuredPatch } from './diff.js'
+import { refreshFileStateAfterWrite } from './refreshFileState.js'
 
 type WriteInput = {
   file_path?: string
@@ -81,7 +82,7 @@ export function createWriteTool(): RuntimeTool {
         expectedVersion: beforeCommit.exists ? beforeCommit.version : undefined,
         createDirs: true,
       })
-      context.services.fileState.set(fullPath, {
+      await refreshFileStateAfterWrite(context.services, fullPath, {
         content,
         timestamp: result.mtimeMs,
         contentHash: result.contentHash,
@@ -111,8 +112,8 @@ function fileChangedSince(
   current: { exists: boolean; mtimeMs?: number; contentHash?: string; version?: string },
 ): boolean {
   if (!current.exists || !beforeCommit.exists) return false
-  if (current.version && beforeCommit.version) return beforeCommit.version !== current.version
   if (current.contentHash && beforeCommit.contentHash) return beforeCommit.contentHash !== current.contentHash
+  if (current.version && beforeCommit.version) return beforeCommit.version !== current.version
   return (
     current.mtimeMs !== undefined &&
     beforeCommit.mtimeMs !== undefined &&

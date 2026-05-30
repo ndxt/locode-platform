@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   X,
   FileCode,
+  FileText,
   Workflow,
   Database,
   BookOpen,
@@ -18,12 +19,20 @@ import { useTranslation } from '@shenbi/i18n';
 
 function getFileTabIcon(fileType?: FileType) {
   switch (fileType) {
-    case 'page': return FileCode;
-    case 'api': return Plug;
-    case 'flow': return Workflow;
-    case 'db': return Database;
-    case 'dict': return BookOpen;
-    default: return FileCode;
+    case 'page':
+      return FileCode;
+    case 'api':
+      return Plug;
+    case 'flow':
+      return Workflow;
+    case 'db':
+      return Database;
+    case 'dict':
+      return BookOpen;
+    case 'md':
+      return FileText;
+    default:
+      return FileCode;
   }
 }
 
@@ -109,14 +118,13 @@ function TabItem({
   onDragEnd?: (e: React.DragEvent) => void;
   t: (key: string) => string;
 }) {
-  const tooltipLabel =
-    isSaving
-      ? `${label} - ${t('editorTabs.saving')}`
-      : isDirty
-        ? `${label} - ${t('editorTabs.unsaved')}`
-        : isPreview
-          ? `${label} - ${t('editorTabs.previewTooltip')}`
-          : label;
+  const tooltipLabel = isSaving
+    ? `${label} - ${t('editorTabs.saving')}`
+    : isDirty
+      ? `${label} - ${t('editorTabs.unsaved')}`
+      : isPreview
+        ? `${label} - ${t('editorTabs.previewTooltip')}`
+        : label;
 
   return (
     <FloatingTooltip label={tooltipLabel}>
@@ -139,14 +147,18 @@ function TabItem({
           onDragEnd={onDragEnd}
         >
           {/* Drop indicator lines */}
-          {dropSide === 'left' && <div className="absolute left-0 top-1 bottom-1 w-[2px] bg-primary z-10" />}
-          {dropSide === 'right' && <div className="absolute right-0 top-1 bottom-1 w-[2px] bg-primary z-10" />}
+          {dropSide === 'left' && (
+            <div className="absolute left-0 top-1 bottom-1 w-[2px] bg-primary z-10" />
+          )}
+          {dropSide === 'right' && (
+            <div className="absolute right-0 top-1 bottom-1 w-[2px] bg-primary z-10" />
+          )}
           <Icon size={14} className={active ? 'text-primary' : 'text-text-secondary'} />
-          <span className={`text-[12px] truncate flex-1 ${isDirty || isPreview ? 'italic' : ''}`}>{label}</span>
+          <span className={`text-[12px] truncate flex-1 ${isDirty || isPreview ? 'italic' : ''}`}>
+            {label}
+          </span>
           {problemCount > 0 ? (
-            <span
-              className="inline-flex h-[16px] min-w-[16px] items-center justify-center rounded-full bg-red-500/20 px-1 text-[10px] text-red-500 border border-red-500/40 shrink-0"
-            >
+            <span className="inline-flex h-[16px] min-w-[16px] items-center justify-center rounded-full bg-red-500/20 px-1 text-[10px] text-red-500 border border-red-500/40 shrink-0">
               {problemCount > 99 ? '99+' : problemCount}
             </span>
           ) : null}
@@ -157,9 +169,7 @@ function TabItem({
                   <Loader2 size={12} className="animate-spin text-primary" />
                 </span>
               ) : isDirty ? (
-                <span
-                  className="w-2 h-2 rounded-full bg-text-secondary group-hover:hidden"
-                />
+                <span className="w-2 h-2 rounded-full bg-text-secondary group-hover:hidden" />
               ) : null}
               <div
                 className={`p-0.5 rounded-sm hover:bg-bg-activity-bar ${
@@ -180,16 +190,11 @@ function TabItem({
               </div>
             </div>
           ) : isSaving ? (
-            <span
-              className="shrink-0"
-              data-testid="editor-tab-saving-indicator"
-            >
+            <span className="shrink-0" data-testid="editor-tab-saving-indicator">
               <Loader2 size={12} className="animate-spin text-primary" />
             </span>
           ) : isDirty ? (
-            <span
-              className="w-2 h-2 rounded-full bg-text-secondary shrink-0"
-            />
+            <span className="w-2 h-2 rounded-full bg-text-secondary shrink-0" />
           ) : null}
           {active && <div className="absolute top-0 left-0 right-0 h-[2px] bg-primary" />}
         </div>
@@ -231,45 +236,56 @@ export function EditorTabs({
   }, []);
 
   /* ── Middle-click close ── */
-  const handleAuxClick = useCallback((e: React.MouseEvent, fileId: string) => {
-    if (e.button === 1) {
-      e.preventDefault();
-      onCloseTab?.(fileId);
-    }
-  }, [onCloseTab]);
+  const handleAuxClick = useCallback(
+    (e: React.MouseEvent, fileId: string) => {
+      if (e.button === 1) {
+        e.preventDefault();
+        onCloseTab?.(fileId);
+      }
+    },
+    [onCloseTab],
+  );
 
   /* ── Drag & drop ── */
   const [dragIndex, setDragIndex] = useState<number | null>(null);
-  const [dropTarget, setDropTarget] = useState<{ index: number; side: 'left' | 'right' } | null>(null);
+  const [dropTarget, setDropTarget] = useState<{ index: number; side: 'left' | 'right' } | null>(
+    null,
+  );
 
   const handleDragStart = useCallback((e: React.DragEvent, index: number) => {
     setDragIndex(index);
     e.dataTransfer.effectAllowed = 'move';
   }, []);
 
-  const handleDragOver = useCallback((e: React.DragEvent, index: number) => {
-    e.preventDefault();
-    if (dragIndex === null || dragIndex === index) {
-      setDropTarget(null);
-      return;
-    }
-    const rect = e.currentTarget.getBoundingClientRect();
-    const midX = rect.left + rect.width / 2;
-    const side = e.clientX < midX ? 'left' : 'right';
-    setDropTarget({ index, side });
-  }, [dragIndex]);
+  const handleDragOver = useCallback(
+    (e: React.DragEvent, index: number) => {
+      e.preventDefault();
+      if (dragIndex === null || dragIndex === index) {
+        setDropTarget(null);
+        return;
+      }
+      const rect = e.currentTarget.getBoundingClientRect();
+      const midX = rect.left + rect.width / 2;
+      const side = e.clientX < midX ? 'left' : 'right';
+      setDropTarget({ index, side });
+    },
+    [dragIndex],
+  );
 
-  const handleDrop = useCallback((e: React.DragEvent, index: number) => {
-    e.preventDefault();
-    if (dragIndex === null || !onMoveTab) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const midX = rect.left + rect.width / 2;
-    let toIndex = e.clientX < midX ? index : index + 1;
-    if (dragIndex < toIndex) toIndex--;
-    if (dragIndex !== toIndex) onMoveTab(dragIndex, toIndex);
-    setDragIndex(null);
-    setDropTarget(null);
-  }, [dragIndex, onMoveTab]);
+  const handleDrop = useCallback(
+    (e: React.DragEvent, index: number) => {
+      e.preventDefault();
+      if (dragIndex === null || !onMoveTab) return;
+      const rect = e.currentTarget.getBoundingClientRect();
+      const midX = rect.left + rect.width / 2;
+      let toIndex = e.clientX < midX ? index : index + 1;
+      if (dragIndex < toIndex) toIndex--;
+      if (dragIndex !== toIndex) onMoveTab(dragIndex, toIndex);
+      setDragIndex(null);
+      setDropTarget(null);
+    },
+    [dragIndex, onMoveTab],
+  );
 
   const handleDragEnd = useCallback(() => {
     setDragIndex(null);
@@ -320,10 +336,7 @@ export function EditorTabs({
           </button>
         )}
 
-        <div
-          ref={scrollRef}
-          className="h-full flex items-center overflow-x-auto scrollbar-hide"
-        >
+        <div ref={scrollRef} className="h-full flex items-center overflow-x-auto scrollbar-hide">
           {tabs.map((tab, index) => {
             const Icon = getTabIcon(tab, workbenchIconByViewId);
             const ds = dropTarget?.index === index ? dropTarget.side : null;
@@ -376,21 +389,30 @@ export function EditorTabs({
             <button
               type="button"
               className="w-full px-3 py-1 text-left !text-[14px] text-text-primary hover:bg-hover-bg transition-colors leading-relaxed"
-              onClick={() => { onCloseTab?.(ctxMenu.fileId); setCtxMenu(null); }}
+              onClick={() => {
+                onCloseTab?.(ctxMenu.fileId);
+                setCtxMenu(null);
+              }}
             >
               {t('editorTabs.close')}
             </button>
             <button
               type="button"
               className="w-full px-3 py-1 text-left !text-[14px] text-text-primary hover:bg-hover-bg transition-colors leading-relaxed"
-              onClick={() => { onCloseOtherTabs?.(ctxMenu.fileId); setCtxMenu(null); }}
+              onClick={() => {
+                onCloseOtherTabs?.(ctxMenu.fileId);
+                setCtxMenu(null);
+              }}
             >
               {t('editorTabs.closeOthers')}
             </button>
             <button
               type="button"
               className="w-full px-3 py-1 text-left !text-[14px] text-text-primary hover:bg-hover-bg transition-colors leading-relaxed"
-              onClick={() => { onCloseSavedTabs?.(); setCtxMenu(null); }}
+              onClick={() => {
+                onCloseSavedTabs?.();
+                setCtxMenu(null);
+              }}
             >
               {t('editorTabs.closeSaved')}
             </button>
@@ -398,7 +420,10 @@ export function EditorTabs({
             <button
               type="button"
               className="w-full px-3 py-1 text-left !text-[14px] text-text-primary hover:bg-hover-bg transition-colors leading-relaxed"
-              onClick={() => { onCloseAllTabs?.(); setCtxMenu(null); }}
+              onClick={() => {
+                onCloseAllTabs?.();
+                setCtxMenu(null);
+              }}
             >
               {t('editorTabs.closeAll')}
             </button>

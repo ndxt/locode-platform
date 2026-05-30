@@ -48,6 +48,30 @@ describe('gateway-document', () => {
     );
   });
 
+  it('round-trips explicit response context schema', () => {
+    const original = {
+      ...createDefaultGatewayDocument('api-response', 'Response API'),
+      contextSchema: {
+        response: {
+          kind: 'object' as const,
+          properties: {
+            id: { kind: 'number' as const },
+          },
+        },
+      },
+    };
+    const graph = gatewayDocumentToGraph(original);
+    const next = gatewayGraphToDocument({
+      id: original.id,
+      name: original.name,
+      nodes: graph.nodes,
+      edges: graph.edges,
+      contextSchema: original.contextSchema,
+    });
+
+    expect(next.contextSchema?.response?.properties?.id?.kind).toBe('number');
+  });
+
   it('hydrates and persists visible gateway node defaults', () => {
     const config = applyGatewayNodeConfigDefaults('query', {
       tableId: 'users',

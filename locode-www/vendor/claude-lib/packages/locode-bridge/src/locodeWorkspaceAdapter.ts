@@ -26,6 +26,7 @@ const FILE_SUFFIXES: Array<{ suffix: string; fileType: FileType }> = [
   { suffix: '.db.json', fileType: 'db' },
   { suffix: '.dict.json', fileType: 'dict' },
   { suffix: '.menu.json', fileType: 'menu' },
+  { suffix: '.md', fileType: 'md' },
 ];
 
 export interface LocodeWorkspaceAdapterOptions {
@@ -40,7 +41,7 @@ export interface LocodeWorkspaceChange {
   fileId: string;
   path: string;
   fileType?: FileType | undefined;
-  content?: Record<string, unknown> | undefined;
+  content?: FileContent | undefined;
 }
 
 export type LocodeWorkspaceAdapter = WorkspaceAdapter & {
@@ -282,7 +283,10 @@ export function createLocodeWorkspaceAdapter({
       const fileInfo = inferLocodeFile(fullPath);
       const parentNodePath = dirnameNodePath(nodePath);
       const parentId = await ensureDirectoryPath(parentNodePath, options.createDirs === true);
-      const requestedFileId = extractRequestedFileId(parsedContent);
+      const requestedFileId =
+        parsedContent && typeof parsedContent === 'object' && !Array.isArray(parsedContent)
+          ? extractRequestedFileId(parsedContent as Record<string, unknown>)
+          : undefined;
       const created = await vfs.createFile(
         projectId,
         parentId,
@@ -531,10 +535,20 @@ function basenamePath(path: string): string {
 }
 
 function stringifyFileContent(content: FileContent): string {
+  if (typeof content === 'string') {
+    return content;
+  }
   return `${JSON.stringify(content, null, 2)}\n`;
 }
 
-function parseLocodeFileContent(content: string, path: string): Record<string, unknown> {
+function isMarkdownPath(path: string): boolean {
+  return path.toLowerCase().endsWith('.md');
+}
+
+function parseLocodeFileContent(content: string, path: string): FileContent {
+  if (isMarkdownPath(path)) {
+    return content;
+  }
   try {
     const parsed = JSON.parse(content) as unknown;
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {

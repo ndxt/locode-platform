@@ -31,6 +31,8 @@
     "agentWorking": "助手正在工作",
     "runComplete": "运行完成",
     "runFailed": "运行完成但有错误",
+    "retry": "重试",
+    "retryWithContinueHint": "发送“继续”恢复运行",
     "cost": "费用：${{cost}}",
     "stop": "停止：{{reason}}",
     "elapsed": "耗时：{{duration}}",

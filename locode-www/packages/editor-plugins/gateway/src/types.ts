@@ -233,6 +233,7 @@ export type GatewayEdge = Edge<{
 
 export interface GatewayDocumentContextSchema {
   params?: Record<string, ContextValueSchema> | undefined;
+  response?: ContextValueSchema | undefined;
 }
 
 /** Document schema for .api.json files */

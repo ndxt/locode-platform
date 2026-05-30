@@ -94,16 +94,21 @@ function createMemoryStorage(initial: PageSchema = createSchema('loaded')): File
 function createMemoryVFS(
   initialSchema: FileContent = createSchema('loaded'),
 ): VirtualFileSystemAdapter {
+  const initialFileType =
+    typeof initialSchema === 'string' ? 'md' : 'body' in initialSchema ? 'page' : 'api';
   const nodes = new Map([
     [
       'demo',
       {
         id: 'demo',
-        name: (initialSchema as { name?: string }).name ?? 'demo',
+        name:
+          typeof initialSchema === 'string'
+            ? 'demo'
+            : ((initialSchema as { name?: string }).name ?? 'demo'),
         type: 'file' as const,
-        fileType: ('body' in initialSchema ? 'page' : 'api') as 'page' | 'api',
+        fileType: initialFileType,
         parentId: null,
-        path: '/demo.page.json',
+        path: initialFileType === 'md' ? '/demo.md' : `/demo.${initialFileType}.json`,
         createdAt: Date.now(),
         updatedAt: Date.now(),
       },
@@ -444,6 +449,7 @@ describe('createEditor', () => {
     });
 
     expect(editor.commands.has('tab.open')).toBe(true);
+    expect(editor.commands.has('tab.openStreamingDocument')).toBe(true);
     expect(editor.commands.has('tab.close')).toBe(true);
     expect(editor.commands.has('tab.closeOthers')).toBe(true);
     expect(editor.commands.has('tab.closeAll')).toBe(true);
@@ -589,6 +595,33 @@ describe('createEditor', () => {
     expect(editor.state.getSchema().name).toBe('page-active');
     expect(opened).toHaveBeenCalledWith({ fileId: backgroundNode.id });
     expect(activated).not.toHaveBeenCalledWith({ fileId: backgroundNode.id });
+  });
+
+  it('tab.openStreamingDocument opens a transient markdown tab without writing VFS', async () => {
+    const vfs = createMemoryVFS(createSchema('loaded'));
+    const tabManager = new TabManager();
+    const editor = createEditor({ vfs, projectId: 'project-1', tabManager });
+
+    await editor.commands.execute('tab.openStreamingDocument', {
+      fileId: 'stream:plan',
+      filePath: '/workspace/PLAN.md',
+      fileName: 'PLAN',
+      fileType: 'md',
+      content: '# PLAN\n',
+      readOnlyReason: 'AI 正在写入文档',
+      generationUpdatedAt: 10,
+    });
+
+    expect(tabManager.getActiveTab()).toMatchObject({
+      fileId: 'stream:plan',
+      filePath: '/workspace/PLAN.md',
+      fileType: 'md',
+      fileName: 'PLAN',
+      isGenerating: true,
+      readOnlyReason: 'AI 正在写入文档',
+    });
+    expect(editor.sessions.getSession('stream:plan')?.workingContent).toBe('# PLAN\n');
+    await expect(vfs.readFile('project-1', 'stream:plan')).rejects.toThrow('missing file');
   });
 
   it('replaces the clean preview tab on default tab.open', async () => {
@@ -781,6 +814,25 @@ describe('createEditor', () => {
       menus: [],
       menuRoleGrants: [],
     });
+  });
+
+  it('creates markdown files with string content', async () => {
+    const vfs = createMemoryVFS(createSchema('page-a'));
+    const editor = createEditor({
+      initialSchema: createSchema('empty'),
+      vfs,
+      projectId: 'project-1',
+    });
+
+    const created = (await editor.commands.execute('fs.createFile', {
+      parentId: null,
+      name: 'README',
+      fileType: 'md',
+    })) as { id: string; fileType: string };
+
+    const content = await vfs.readFile('project-1', created.id);
+    expect(created.fileType).toBe('md');
+    expect(content).toBe('# README\n');
   });
 
   it('tab.save writes VFS content and clears dirty state', async () => {

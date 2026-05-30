@@ -127,7 +127,11 @@ export interface WorkspaceHostVfsAdapter extends Pick<
           mode?: 'debug' | 'run';
           method?: string;
           query?: Record<string, unknown>;
+          params?: Record<string, unknown>;
           headers?: Record<string, unknown>;
+          cookies?: Record<string, unknown>;
+          bodyMode?: 'json' | 'formData';
+          formData?: Record<string, unknown>;
           runTargetNodeId?: string;
         },
       ) => Promise<{
@@ -573,7 +577,11 @@ export function useWorkspaceHost({
                 mode?: 'debug' | 'run';
                 method?: string;
                 query?: Record<string, unknown>;
+                params?: Record<string, unknown>;
                 headers?: Record<string, unknown>;
+                cookies?: Record<string, unknown>;
+                bodyMode?: 'json' | 'formData';
+                formData?: Record<string, unknown>;
                 runTargetNodeId?: string;
               },
             ) => {

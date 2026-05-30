@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
-import { useExecutionStore, useRuntimeLogStore } from '@shenbi/editor-ui';
+import { useExecutionStore, useRuntimeLogStore, type GatewayDebugTarget } from '@shenbi/editor-ui';
 import { createGatewayRuntime, type GatewayRequest } from '@shenbi/engine';
 
 import type {
@@ -11,9 +11,7 @@ import type {
 import type { CanvasToolMode } from '@shenbi/editor-ui';
 import { GatewayTestPanel } from './GatewayTestPanel';
 import { GatewayCanvas } from './GatewayCanvas';
-import type {
-  GatewayDocumentSchema,
-} from '../types';
+import type { GatewayDocumentSchema } from '../types';
 import {
   createDefaultGatewayDocument,
   gatewayDocumentToGraph,
@@ -25,6 +23,7 @@ import {
   getGatewayRouteUrl,
   isHttpGatewayTaskType,
 } from '../backend-flow';
+import { inferGatewayInputSchema } from '../gateway-context';
 import type { GatewayHostAdapter } from '../gateway-host-adapter';
 import { useGatewayHistory } from '../hooks/useGatewayHistory';
 
@@ -43,6 +42,38 @@ function stripGatewayViewport(document: GatewayDocumentSchema): GatewayDocumentS
     ...(document.contextSchema ? { contextSchema: document.contextSchema } : {}),
     ...(document.meta ? { meta: document.meta } : {}),
   };
+}
+
+function parseJsonObject(source: string): Record<string, unknown> {
+  try {
+    const parsed = JSON.parse(source || '{}') as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function stringifyRecordValues(record: Record<string, unknown>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(record).map(([key, value]) => [
+      key,
+      typeof value === 'string' ? value : value == null ? '' : String(value),
+    ]),
+  );
+}
+
+function parseJsonStringRecord(source: string): Record<string, string> {
+  return stringifyRecordValues(parseJsonObject(source));
+}
+
+function parseJsonValue(source: string): unknown {
+  try {
+    return JSON.parse(source || '{}') as unknown;
+  } catch {
+    return {};
+  }
 }
 
 export interface GatewayEditorProps {
@@ -72,19 +103,24 @@ export function GatewayEditor({
   onCanvasRuntimeReady,
   documentContext,
 }: GatewayEditorProps) {
-  const fallbackDocument = useMemo(() => (
-    applyGatewayMetaToDocument(createDefaultGatewayDocument(
-      hostAdapter?.fileId ?? documentSchema?.id ?? 'gateway',
-      hostAdapter?.fileName ?? documentSchema?.name ?? 'API Workflow',
-    ))
-  ), [documentSchema?.id, documentSchema?.name, hostAdapter?.fileId, hostAdapter?.fileName]);
+  const fallbackDocument = useMemo(
+    () =>
+      applyGatewayMetaToDocument(
+        createDefaultGatewayDocument(
+          hostAdapter?.fileId ?? documentSchema?.id ?? 'gateway',
+          hostAdapter?.fileName ?? documentSchema?.name ?? 'API Workflow',
+        ),
+      ),
+    [documentSchema?.id, documentSchema?.name, hostAdapter?.fileId, hostAdapter?.fileName],
+  );
 
   // History integration
-  const history = useGatewayHistory(stripGatewayViewport(
-    applyGatewayMetaToDocument(documentSchema ?? fallbackDocument),
-  ), {
-    cacheKey: hostAdapter?.fileId ?? documentSchema?.id,
-  });
+  const history = useGatewayHistory(
+    stripGatewayViewport(applyGatewayMetaToDocument(documentSchema ?? fallbackDocument)),
+    {
+      cacheKey: hostAdapter?.fileId ?? documentSchema?.id,
+    },
+  );
 
   const initialGraph = useMemo(
     () => gatewayDocumentToGraph(history.document),
@@ -96,14 +132,52 @@ export function GatewayEditor({
   const [edges, setEdges] = useState(initialGraph.edges);
   const historyCommitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastLocalDocumentRef = useRef<GatewayDocumentSchema | null>(null);
-  
+
   const [testPanelOpen, setTestPanelOpen] = useState(false);
   const executionStore = useExecutionStore();
-  const recordGatewayExecutionResult = useRuntimeLogStore((state) => state.recordGatewayExecutionResult);
-  
+  const recordGatewayExecutionResult = useRuntimeLogStore(
+    (state) => state.recordGatewayExecutionResult,
+  );
+
   const prevOpenTestPanelIdRef = useRef(executionStore.openTestPanelId);
   const prevDirectExecuteIdRef = useRef(executionStore.directExecuteId);
+  const lastDebugTargetSignatureRef = useRef('');
+  const lastResponseSchemaApplyIdRef = useRef(0);
   const activeLogFileId = hostAdapter?.fileId ?? documentSchema?.id ?? fallbackDocument.id;
+  const debugTarget = useMemo<GatewayDebugTarget>(() => {
+    const currentDocument = applyGatewayMetaToDocument(history.document);
+    const taskType = currentDocument.meta?.taskType;
+    const httpMethod = getGatewayDebugHttpMethod(currentDocument);
+    const method = httpMethod || 'GET';
+    const path = getGatewayRouteUrl(currentDocument);
+    const requestBodyType = currentDocument.meta?.requestBodyType ?? 'obj';
+    const canHttpDebug = isHttpGatewayTaskType(taskType);
+    const isFileBodyDebug = (taskType === 'P' || taskType === 'U') && requestBodyType === 'file';
+    return {
+      fileId: activeLogFileId,
+      fileName: hostAdapter?.fileName ?? documentSchema?.name ?? currentDocument.name,
+      taskType,
+      ...(canHttpDebug ? { method } : {}),
+      path,
+      requestBodyType,
+      paramsSchema: inferGatewayInputSchema(currentDocument),
+      canRun: canHttpDebug && !isFileBodyDebug,
+      ...(!canHttpDebug
+        ? { unsupportedReason: `当前接口类型 ${taskType ?? 'unknown'} 暂未接入远端调试执行。` }
+        : isFileBodyDebug
+          ? { unsupportedReason: '文件上传调试暂未接入远端协议。' }
+          : {}),
+    };
+  }, [activeLogFileId, documentSchema?.name, history.document, hostAdapter?.fileName]);
+
+  useEffect(() => {
+    const signature = JSON.stringify(debugTarget);
+    if (signature === lastDebugTargetSignatureRef.current) {
+      return;
+    }
+    lastDebugTargetSignatureRef.current = signature;
+    executionStore.setDebugTarget(debugTarget);
+  }, [debugTarget, executionStore]);
 
   // Handle opening the initial test modal
   useEffect(() => {
@@ -117,7 +191,7 @@ export function GatewayEditor({
   useEffect(() => {
     if (executionStore.directExecuteId > prevDirectExecuteIdRef.current) {
       prevDirectExecuteIdRef.current = executionStore.directExecuteId;
-      
+
       executionStore.startExecution();
 
       void (async () => {
@@ -125,37 +199,56 @@ export function GatewayEditor({
           const currentDocument = applyGatewayMetaToDocument(history.document);
           const taskType = currentDocument.meta?.taskType;
           if (!isHttpGatewayTaskType(taskType)) {
-            throw new Error(`当前接口类型 ${taskType ?? 'unknown'} 不支持 HTTP 调试`);
+            throw new Error(`当前接口类型 ${taskType ?? 'unknown'} 暂未接入远端调试执行。`);
+          }
+          const requestBodyType = currentDocument.meta?.requestBodyType ?? 'obj';
+          if ((taskType === 'P' || taskType === 'U') && requestBodyType === 'file') {
+            throw new Error('文件上传调试暂未接入远端协议。');
           }
           const method = getGatewayDebugHttpMethod(currentDocument) || 'GET';
           const path = getGatewayRouteUrl(currentDocument);
-          
-          let query = {};
-          let body: any = null;
-          try { query = JSON.parse(executionStore.lastRequestParams.query || '{}'); } catch {}
-          try { body = JSON.parse(executionStore.lastRequestParams.body || '{}'); } catch {}
-          
-          const req = {
+
+          const draft = executionStore.debugDraft;
+          const query = parseJsonStringRecord(draft.query);
+          const params = parseJsonStringRecord(draft.urlParams);
+          const headers = parseJsonStringRecord(draft.headers);
+          const cookies = parseJsonStringRecord(draft.cookies);
+          const shouldSendBody = method !== 'GET' && method !== 'DELETE';
+          const bodyMode = shouldSendBody ? draft.bodyMode : 'json';
+          const formData =
+            shouldSendBody && bodyMode === 'formData'
+              ? parseJsonStringRecord(draft.formData)
+              : undefined;
+          const body = shouldSendBody
+            ? bodyMode === 'formData'
+              ? formData
+              : parseJsonValue(draft.body)
+            : null;
+
+          const req: GatewayRequest = {
             method,
             path,
             query,
-            params: {},
+            params,
+            bodyMode,
             body,
-            headers: {}
+            ...(formData ? { formData } : {}),
+            headers,
           };
           const res = hostAdapter?.executeDocument
-            ? await hostAdapter.executeDocument(
-                req as Record<string, unknown>,
-                {
-                  mode: 'debug',
-                  method,
-                  query: query as Record<string, unknown>,
-                  headers: {},
-                  ...(executionStore.runTargetNodeId
-                    ? { runTargetNodeId: executionStore.runTargetNodeId }
-                    : {}),
-                },
-              )
+            ? await hostAdapter.executeDocument(req as unknown as Record<string, unknown>, {
+                mode: 'debug',
+                method,
+                query,
+                params,
+                headers,
+                cookies,
+                bodyMode,
+                ...(formData ? { formData } : {}),
+                ...(executionStore.runTargetNodeId
+                  ? { runTargetNodeId: executionStore.runTargetNodeId }
+                  : {}),
+              })
             : (() => {
                 const runtime = createGatewayRuntime(currentDocument as any);
                 return runtime.execute(req as any, executionStore.runTargetNodeId || undefined);
@@ -165,16 +258,20 @@ export function GatewayEditor({
             gatewayFileId: activeLogFileId,
             method,
             path,
-            query: query as Record<string, unknown>,
+            query,
+            params,
             data: body,
-            headers: {},
+            bodyMode,
+            ...(formData ? { formData } : {}),
+            headers,
+            cookies,
           });
-        } catch(err) {
+        } catch (err) {
           const errorResult = {
             status: 500,
             data: { error: String(err) },
             logs: [],
-            duration: 0
+            duration: 0,
           };
           executionStore.setExecutionResult(errorResult as any);
           recordGatewayExecutionResult(activeLogFileId, errorResult as any, {
@@ -183,7 +280,14 @@ export function GatewayEditor({
         }
       })();
     }
-  }, [activeLogFileId, executionStore.directExecuteId, executionStore, history.document, hostAdapter, recordGatewayExecutionResult]);
+  }, [
+    activeLogFileId,
+    executionStore.directExecuteId,
+    executionStore,
+    history.document,
+    hostAdapter,
+    recordGatewayExecutionResult,
+  ]);
   // Track the current file to detect real tab switches vs schema echo.
   const currentFileIdRef = useRef(hostAdapter?.fileId ?? documentSchema?.id);
 
@@ -369,27 +473,58 @@ export function GatewayEditor({
 
   // --- Persistence (dirty state + history push) ---
 
-  const persistDocument = useCallback((nextDocument: GatewayDocumentSchema) => {
-    const documentToPersist = stripGatewayViewport(nextDocument);
+  const persistDocument = useCallback(
+    (nextDocument: GatewayDocumentSchema) => {
+      const documentToPersist = stripGatewayViewport(nextDocument);
 
-    if (!history.isLocked) {
-      history.lock();
+      if (!history.isLocked) {
+        history.lock();
+      }
+
+      lastLocalDocumentRef.current = documentToPersist;
+      history.pushState(documentToPersist);
+      documentContext?.replaceDocument?.(documentToPersist as unknown as Record<string, unknown>);
+
+      // Schedule a fallback commit. For continuous interactions (drag/pan),
+      // onInteractionEnd fires first and cancels this timer.
+      if (historyCommitTimerRef.current) {
+        clearTimeout(historyCommitTimerRef.current);
+      }
+      historyCommitTimerRef.current = setTimeout(() => {
+        history.commit();
+        historyCommitTimerRef.current = null;
+      }, 180);
+    },
+    [documentContext, history],
+  );
+
+  useEffect(() => {
+    const request = executionStore.responseSchemaApplyRequest;
+    if (!request || request.id === lastResponseSchemaApplyIdRef.current) {
+      return;
+    }
+    if (request.fileId && request.fileId !== activeLogFileId) {
+      return;
     }
 
-    lastLocalDocumentRef.current = documentToPersist;
-    history.pushState(documentToPersist);
-    documentContext?.replaceDocument?.(documentToPersist as unknown as Record<string, unknown>);
-
-    // Schedule a fallback commit. For continuous interactions (drag/pan),
-    // onInteractionEnd fires first and cancels this timer.
-    if (historyCommitTimerRef.current) {
-      clearTimeout(historyCommitTimerRef.current);
-    }
-    historyCommitTimerRef.current = setTimeout(() => {
-      history.commit();
-      historyCommitTimerRef.current = null;
-    }, 180);
-  }, [documentContext, history]);
+    lastResponseSchemaApplyIdRef.current = request.id;
+    const currentDoc = lastLocalDocumentRef.current ?? history.document;
+    const nextDocument = applyGatewayMetaToDocument({
+      ...currentDoc,
+      contextSchema: {
+        ...(currentDoc.contextSchema ?? {}),
+        response: request.schema,
+      },
+    });
+    persistDocument(nextDocument);
+    onDirty?.();
+  }, [
+    activeLogFileId,
+    executionStore.responseSchemaApplyRequest,
+    history.document,
+    onDirty,
+    persistDocument,
+  ]);
 
   // Immediately commit pending history and sync to host — called on mouse release
   const flushPendingDocument = useCallback(() => {
@@ -406,13 +541,15 @@ export function GatewayEditor({
   return (
     <ReactFlowProvider>
       <GatewayCanvas
-        {...(hostAdapter ? {
-          documentId: hostAdapter.fileId,
-          documentName: hostAdapter.fileName,
-        } : {
-          documentId: documentSchema?.id ?? fallbackDocument.id,
-          documentName: documentSchema?.name ?? fallbackDocument.name,
-        })}
+        {...(hostAdapter
+          ? {
+              documentId: hostAdapter.fileId,
+              documentName: hostAdapter.fileName,
+            }
+          : {
+              documentId: documentSchema?.id ?? fallbackDocument.id,
+              documentName: documentSchema?.name ?? fallbackDocument.name,
+            })}
         {...(pluginContext ? { pluginContext } : {})}
         {...(activeCanvasTool ? { activeCanvasTool } : {})}
         {...(setActiveCanvasTool ? { onActiveCanvasToolChange: setActiveCanvasTool } : {})}

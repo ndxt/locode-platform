@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useState, type MouseEventHandler } from 'react';
 import { useTranslation } from '@shenbi/i18n';
 import {
   AlertTriangle,
@@ -204,14 +204,25 @@ export const SystemCard = memo(function SystemCard({
 
 export const RuntimeErrorCard = memo(function RuntimeErrorCard({
   item,
+  onRetry,
 }: {
   item: Extract<TimelineItem, { type: 'runtime_error' }>;
+  onRetry?: (() => void) | undefined;
 }) {
   return (
     <details className="timeline-card error-card" open>
       <summary>
         <AlertTriangle size={15} />
         <span className="card-summary-text">{item.message}</span>
+        {onRetry ? (
+          <RetryButton
+            onRetry={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              onRetry();
+            }}
+          />
+        ) : null}
       </summary>
       {item.code && <div className="card-note">{item.code}</div>}
       {item.error !== undefined && <pre>{formatUnknown(item.error)}</pre>}
@@ -221,8 +232,10 @@ export const RuntimeErrorCard = memo(function RuntimeErrorCard({
 
 export const ResultCard = memo(function ResultCard({
   item,
+  onRetry,
 }: {
   item: Extract<TimelineItem, { type: 'result' }>;
+  onRetry?: (() => void) | undefined;
 }) {
   const { t } = useTranslation('agentChat');
   const summary = formatResultSummary(item, t);
@@ -239,6 +252,7 @@ export const ResultCard = memo(function ResultCard({
             <small>{t('timeline.cost', { cost: item.costUsd.toFixed(4) })}</small>
           )}
         </span>
+        {item.isError && onRetry ? <RetryButton onRetry={onRetry} /> : null}
         <TimelineTime createdAt={item.createdAt} />
         <CardChevron />
       </div>
@@ -246,6 +260,24 @@ export const ResultCard = memo(function ResultCard({
     </article>
   );
 });
+
+function RetryButton({
+  onRetry,
+}: {
+  onRetry: MouseEventHandler<HTMLButtonElement>;
+}) {
+  const { t } = useTranslation('agentChat');
+  return (
+    <button
+      className="timeline-retry-button"
+      type="button"
+      title={t('timeline.retryWithContinueHint')}
+      onClick={onRetry}
+    >
+      {t('timeline.retry')}
+    </button>
+  );
+}
 
 export const CompactCard = memo(function CompactCard({
   item,

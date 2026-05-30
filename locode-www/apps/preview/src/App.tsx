@@ -3,6 +3,7 @@ import * as antd from 'antd';
 import { builtinContracts, type PageSchema } from '@shenbi/schema';
 import {
   IndexedDBFileSystemAdapter,
+  type FileContent,
   type FileTabState,
   type TabState,
   PageDocumentProvider,
@@ -1681,7 +1682,7 @@ function PreviewShellAppContent({
           [fileEditor.commands],
         )}
         onCanvasDocumentSchemaChange={useCallback(
-          (fileId: string, schema: Record<string, unknown>) => {
+          (fileId: string, schema: FileContent) => {
             void fileEditor.commands.execute('tab.syncState', { fileId, schema });
           },
           [fileEditor.commands],
@@ -1718,7 +1719,7 @@ function PreviewShellAppContent({
         getRendererContent={useCallback(
           (fileId: string) => {
             const session = fileEditor.sessions?.getSession(fileId);
-            return session?.workingContent as Record<string, unknown> | undefined;
+            return session?.workingContent;
           },
           [fileEditor.sessions],
         )}

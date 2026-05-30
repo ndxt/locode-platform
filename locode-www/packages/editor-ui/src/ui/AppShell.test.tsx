@@ -84,6 +84,17 @@ function createDictTab() {
   };
 }
 
+function createMarkdownTab() {
+  return {
+    kind: 'file' as const,
+    fileId: 'readme-1',
+    filePath: '/README.md',
+    fileType: 'md' as const,
+    fileName: 'README',
+    isDirty: false,
+  };
+}
+
 function createWorkbenchTab() {
   return {
     kind: 'workbench' as const,
@@ -1472,6 +1483,64 @@ describe('AppShell', () => {
       expect(screen.getByTestId('db-renderer-without-context')).toBeInTheDocument();
     });
     expect(document.querySelectorAll('[data-shenbi-shortcut-area="sidebar"]')).toHaveLength(1);
+  });
+
+  it('renders markdown tabs with editable source and preview', async () => {
+    const onSchemaChange = vi.fn();
+
+    render(
+      <AppShell
+        tabs={[createMarkdownTab()]}
+        activeTabId="readme-1"
+        getRendererContent={() => '# README\n\n---\n\nBody'}
+        onCanvasDocumentSchemaChange={onSchemaChange}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(screen.queryByText('No editor available for this file type')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'README' })).toBeInTheDocument();
+
+    const textarea = document.querySelector(
+      '.shenbi-markdown-editor__source',
+    ) as HTMLTextAreaElement;
+    expect(textarea.value).toBe('# README\n\n---\n\nBody');
+    const preview = screen.getByTestId('markdown-preview');
+    expect(within(preview).getByRole('separator')).toBeInTheDocument();
+    expect(within(preview).queryByText('---')).not.toBeInTheDocument();
+
+    fireEvent.change(textarea, {
+      target: { value: '# README\n\nUpdated' },
+    });
+
+    await waitFor(() => {
+      expect(onSchemaChange).toHaveBeenCalledWith('readme-1', '# README\n\nUpdated');
+    });
+  });
+
+  it('renders streaming markdown tabs as read-only live output', async () => {
+    render(
+      <AppShell
+        tabs={[
+          {
+            ...createMarkdownTab(),
+            isGenerating: true,
+            readOnlyReason: 'AI 正在写入文档',
+          },
+        ]}
+        activeTabId="readme-1"
+        getRendererContent={() => '# README\n\nStreaming'}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(screen.getByText('AI 正在写入文档')).toBeInTheDocument();
+    const textarea = document.querySelector(
+      '.shenbi-markdown-editor__source',
+    ) as HTMLTextAreaElement;
+    expect(textarea.readOnly).toBe(true);
   });
 
   it('点击画布节点会触发 onCanvasSelectNode', () => {

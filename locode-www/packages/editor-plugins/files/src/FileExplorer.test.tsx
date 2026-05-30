@@ -33,6 +33,24 @@ const treeWithDb: FSTreeNode[] = [
   },
 ];
 
+const treeWithDirectoryOnlyDb: FSTreeNode[] = [
+  {
+    id: 'dir-db',
+    name: '事项管理',
+    type: 'directory',
+    path: '/事项管理',
+    children: [
+      {
+        id: 'db-1',
+        name: '事项管理元数据',
+        type: 'file',
+        fileType: 'db',
+        path: '/事项管理/事项管理元数据.db.json',
+      },
+    ],
+  },
+];
+
 const multiSelectTree: FSTreeNode[] = [
   {
     id: 'dir-1',
@@ -131,6 +149,19 @@ describe('FileExplorer', () => {
       expect(screen.getByText('home')).toBeInTheDocument();
     });
     expect(screen.queryByText('本地 PostgreSQL')).not.toBeInTheDocument();
+  });
+
+  it('keeps directories that only contain hidden db files visible', async () => {
+    renderExplorer({
+      tree: treeWithDirectoryOnlyDb,
+      activeFileId: undefined,
+      dirtyFileIds: new Set(),
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('事项管理')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('事项管理元数据')).not.toBeInTheDocument();
   });
 
   it('auto-expands ancestors for the active file', async () => {

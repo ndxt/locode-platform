@@ -27,7 +27,10 @@ export interface WorkspacePersistenceKeys {
   shellSessionKey: string;
 }
 
-export interface UseWorkspacePersistenceOptions<TScenario extends string, TRenderMode extends string> {
+export interface UseWorkspacePersistenceOptions<
+  TScenario extends string,
+  TRenderMode extends string,
+> {
   appMode: 'shell' | 'scenarios';
   activeProjectId: string;
   activeScenario: TScenario;
@@ -111,7 +114,13 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
     return () => {
       cancelled = true;
     };
-  }, [persistenceKeys.activeScenarioKey, persistenceKeys.namespace, scenarioValues, setActiveScenario, workspacePersistence]);
+  }, [
+    persistenceKeys.activeScenarioKey,
+    persistenceKeys.namespace,
+    scenarioValues,
+    setActiveScenario,
+    workspacePersistence,
+  ]);
 
   useEffect(() => {
     if (!scenarioPersistenceHydrated) {
@@ -119,11 +128,7 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
     }
 
     void workspacePersistence
-      .setJSON(
-        persistenceKeys.namespace,
-        persistenceKeys.activeScenarioKey,
-        activeScenario,
-      )
+      .setJSON(persistenceKeys.namespace, persistenceKeys.activeScenarioKey, activeScenario)
       .catch(() => undefined);
   }, [
     activeScenario,
@@ -153,7 +158,13 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
     return () => {
       cancelled = true;
     };
-  }, [persistenceKeys.namespace, persistenceKeys.renderModeKey, renderModeValues, setRenderMode, workspacePersistence]);
+  }, [
+    persistenceKeys.namespace,
+    persistenceKeys.renderModeKey,
+    renderModeValues,
+    setRenderMode,
+    workspacePersistence,
+  ]);
 
   useEffect(() => {
     if (!renderModeHydrated) {
@@ -202,7 +213,10 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
     }
 
     void workspacePersistence
-      .getJSON<PersistedWorkspaceShellSession>(persistenceKeys.namespace, persistenceKeys.shellSessionKey)
+      .getJSON<PersistedWorkspaceShellSession>(
+        persistenceKeys.namespace,
+        persistenceKeys.shellSessionKey,
+      )
       .then(async (storedSession) => {
         if (cancelled || !storedSession) {
           return;
@@ -233,12 +247,13 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
             continue;
           }
 
-          let schema: FileContent | undefined = storedSession.dirtyContents?.[persistedTab.fileId]
-            ?? (persistedTab as unknown as { schema?: FileContent }).schema;
+          let schema: FileContent | undefined =
+            storedSession.dirtyContents?.[persistedTab.fileId] ??
+            (persistedTab as unknown as { schema?: FileContent }).schema;
           const shouldRestoreFromFile = persistedTab.fileType === 'api' || !persistedTab.isDirty;
           if (shouldRestoreFromFile || !schema) {
             try {
-              schema = await vfs.readFile(activeProjectId, persistedTab.fileId) as FileContent;
+              schema = (await vfs.readFile(activeProjectId, persistedTab.fileId)) as FileContent;
             } catch {
               continue;
             }
@@ -265,10 +280,11 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
           });
         }
 
-        const activeTabId = storedSession.tabs.activeTabId
-          && restoredTabs.some((tab) => tab.fileId === storedSession.tabs.activeTabId)
-          ? storedSession.tabs.activeTabId
-          : restoredTabs[0]?.fileId;
+        const activeTabId =
+          storedSession.tabs.activeTabId &&
+          restoredTabs.some((tab) => tab.fileId === storedSession.tabs.activeTabId)
+            ? storedSession.tabs.activeTabId
+            : restoredTabs[0]?.fileId;
 
         tabManager.restoreSnapshot({
           tabs: restoredTabs,
@@ -291,34 +307,36 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
           ? restoredTabs.find((tab) => tab.fileId === activeTabId)
           : undefined;
 
-        const activeSession = activeTab
-          && activeTab.kind === 'file'
-          ? sessions.getSession(activeTab.fileId)
-          : undefined;
+        const activeSession =
+          activeTab && activeTab.kind === 'file'
+            ? sessions.getSession(activeTab.fileId)
+            : undefined;
 
         await fileEditor.commands.execute('editor.restoreSnapshot', {
           snapshot: activeTab
             ? activeTab.kind === 'workbench'
               ? {
+                  schema: createEmptySchema(),
+                  isDirty: false,
+                }
+              : activeTab.fileType !== 'page'
+                ? {
+                    schema: createEmptySchema(),
+                    currentFileId: activeTab.fileId,
+                    isDirty: activeTab.isDirty,
+                  }
+                : {
+                    schema: (activeSession?.workingContent as PageSchema) ?? createEmptySchema(),
+                    currentFileId: activeTab.fileId,
+                    isDirty: activeTab.isDirty,
+                    ...(activeTab.selectedNodeId
+                      ? { selectedNodeId: activeTab.selectedNodeId }
+                      : {}),
+                  }
+            : {
                 schema: createEmptySchema(),
                 isDirty: false,
-              }
-              : activeTab.fileType === 'api'
-              ? {
-                schema: createEmptySchema(),
-                currentFileId: activeTab.fileId,
-                isDirty: activeTab.isDirty,
-              }
-              : {
-                schema: (activeSession?.workingContent as PageSchema) ?? createEmptySchema(),
-                currentFileId: activeTab.fileId,
-                isDirty: activeTab.isDirty,
-                ...(activeTab.selectedNodeId ? { selectedNodeId: activeTab.selectedNodeId } : {}),
-              }
-            : {
-              schema: createEmptySchema(),
-              isDirty: false,
-            },
+              },
         });
       })
       .catch(() => undefined)

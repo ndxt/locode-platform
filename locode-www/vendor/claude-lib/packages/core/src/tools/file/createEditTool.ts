@@ -9,6 +9,7 @@ import {
   findActualString,
   getPatchForEdit,
 } from './editSemantics.js'
+import { refreshFileStateAfterWrite } from './refreshFileState.js'
 
 type EditInput = {
   file_path?: string
@@ -130,7 +131,7 @@ export function createEditTool(): RuntimeTool {
         expectedVersion: beforeCommit.version,
         createDirs: true,
       })
-      context.services.fileState.set(fullPath, {
+      await refreshFileStateAfterWrite(context.services, fullPath, {
         content: commit.content,
         timestamp: result.mtimeMs,
         contentHash: result.contentHash,
@@ -160,8 +161,8 @@ function fileChangedSinceRead(
   current: { mtimeMs?: number; contentHash?: string; version?: string },
   priorRead: { timestamp?: number; contentHash?: string; version?: string },
 ): boolean {
-  if (current.version && priorRead.version) return current.version !== priorRead.version
   if (current.contentHash && priorRead.contentHash) return current.contentHash !== priorRead.contentHash
+  if (current.version && priorRead.version) return current.version !== priorRead.version
   return (
     current.mtimeMs !== undefined &&
     priorRead.timestamp !== undefined &&
@@ -174,8 +175,8 @@ function fileChangedSinceCommit(
   current: { mtimeMs?: number; contentHash?: string; version?: string },
 ): boolean {
   if (!beforeCommit.exists) return false
-  if (current.version && beforeCommit.version) return beforeCommit.version !== current.version
   if (current.contentHash && beforeCommit.contentHash) return beforeCommit.contentHash !== current.contentHash
+  if (current.version && beforeCommit.version) return beforeCommit.version !== current.version
   return (
     current.mtimeMs !== undefined &&
     beforeCommit.mtimeMs !== undefined &&

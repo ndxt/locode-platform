@@ -27,6 +27,8 @@ export function eventLabel(event: AgentStreamEvent): string {
       return `${event.isError ? 'tool error' : 'tool result'}: ${event.toolName ?? event.toolUseId}`
     case 'file_read':
       return `read: ${event.filePath}`
+    case 'file_write_stream':
+      return `write stream: ${event.filePath}`
     case 'file_edit_preview':
       return `edit preview: ${event.filePath}`
     case 'file_edit_applied':

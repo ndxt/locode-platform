@@ -9,7 +9,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // const target = process.env.WEB_API_ORIGIN || 'http://192.168.137.10:8080';
 // const target = process.env.WEB_API_ORIGIN || 'http://192.168.133.23:8080';
 const target = process.env.WEB_API_ORIGIN || 'http://192.168.134.250:30659';
-// const target = process.env.WEB_API_ORIGIN || 'https://cloud.centit.com/locode/v2';
+
+console.log(`Using API target: ${target}`);
 
 const DEFAULT_APPLICATIONS_PORT = 8888;
 
@@ -38,10 +39,15 @@ export default defineConfig(({ command }) => ({
         target: 'http://127.0.0.1:3100',
         changeOrigin: true,
       },
+      // '/apis/locode': {
+      //   target,
+      //   changeOrigin: true,
+      //   rewrite: (path) => path.replace(/^\/apis\/locode/, '/apis'),
+      // },
       '/apis/locode': {
-        target,
+        target: 'https://cloud.centit.com/locode/v2',
         changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/apis\/locode/, '/apis'),
+        rewrite: (path) => path.replace(/^\/apis\/locode/, '/api'),
       },
     },
   },

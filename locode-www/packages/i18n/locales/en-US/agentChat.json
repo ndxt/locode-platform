@@ -31,6 +31,8 @@
     "agentWorking": "Agent is working",
     "runComplete": "Run complete",
     "runFailed": "Run finished with errors",
+    "retry": "Retry",
+    "retryWithContinueHint": "Send \"continue\" to resume the run",
     "cost": "Cost: ${{cost}}",
     "stop": "Stop: {{reason}}",
     "elapsed": "Elapsed: {{duration}}",

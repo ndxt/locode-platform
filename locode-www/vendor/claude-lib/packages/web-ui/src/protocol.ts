@@ -1,22 +1,25 @@
-import type { PermissionDecision, RuntimeAttachment } from '@local/claude-code-agent-runtime/browser'
-import type { PointerEvent as ReactPointerEvent } from 'react'
-import type { AtMentionMatch, AtSuggestion } from './chat/atSuggestions.js'
-import type { CommandMatch, CommandSuggestion } from './chat/commands/commandTypes.js'
-import type { ModelSelection } from './chat/modelOptions.js'
+import type {
+  PermissionDecision,
+  RuntimeAttachment,
+} from '@local/claude-code-agent-runtime/browser';
+import type { PointerEvent as ReactPointerEvent } from 'react';
+import type { AtMentionMatch, AtSuggestion } from './chat/atSuggestions.js';
+import type { CommandMatch, CommandSuggestion } from './chat/commands/commandTypes.js';
+import type { ModelSelection } from './chat/modelOptions.js';
 
 export interface SubscriptionStore<TSnapshot> {
-  getSnapshot(): TSnapshot
-  subscribe(listener: () => void): () => void
+  getSnapshot(): TSnapshot;
+  subscribe(listener: () => void): () => void;
 }
 
-export type ActivityPane = 'files' | 'skills' | 'instructions'
-export type ThinkingEffortOption = 'low' | 'medium' | 'high'
+export type ActivityPane = 'files' | 'skills' | 'instructions';
+export type ThinkingEffortOption = 'low' | 'medium' | 'high';
 
 export interface FileOpenOptions {
-  pinned?: boolean
-  reload?: boolean
-  activate?: boolean
-  revealInFileTree?: boolean
+  pinned?: boolean;
+  reload?: boolean;
+  activate?: boolean;
+  revealInFileTree?: boolean;
 }
 
 export type WebUiEvent =
@@ -39,6 +42,7 @@ export type WebUiEvent =
   | { type: 'chat.attachFiles'; files: FileList | File[] | null; source?: 'uploaded' | 'pasted' }
   | { type: 'chat.attachment.clear'; index: number }
   | { type: 'chat.send' }
+  | { type: 'chat.retryLastError' }
   | { type: 'chat.stop' }
   | { type: 'permission.resolve'; decision: PermissionDecision; options?: { allowAll?: boolean } }
   | { type: 'file.open'; path: string; options?: FileOpenOptions }
@@ -68,26 +72,30 @@ export type WebUiEvent =
   | { type: 'editor.tab.contextMenu'; path: string; x: number; y: number }
   | { type: 'editor.tabsOverflow.toggle' }
   | { type: 'editor.tabsOverflow.close' }
-  | { type: 'layout.resize.start'; pane: 'sidebar' | 'chat'; event: ReactPointerEvent<HTMLDivElement> }
+  | {
+      type: 'layout.resize.start';
+      pane: 'sidebar' | 'chat';
+      event: ReactPointerEvent<HTMLDivElement>;
+    };
 
 export interface WebUiEventBus {
-  publish(event: WebUiEvent): void
-  subscribe(listener: (event: WebUiEvent) => void): () => void
+  publish(event: WebUiEvent): void;
+  subscribe(listener: (event: WebUiEvent) => void): () => void;
 }
 
 export function createWebUiEventBus(): WebUiEventBus {
-  const listeners = new Set<(event: WebUiEvent) => void>()
+  const listeners = new Set<(event: WebUiEvent) => void>();
   return {
     publish(event) {
-      for (const listener of listeners) listener(event)
+      for (const listener of listeners) listener(event);
     },
     subscribe(listener) {
-      listeners.add(listener)
+      listeners.add(listener);
       return () => {
-        listeners.delete(listener)
-      }
+        listeners.delete(listener);
+      };
     },
-  }
+  };
 }
 
-export type { RuntimeAttachment }
+export type { RuntimeAttachment };

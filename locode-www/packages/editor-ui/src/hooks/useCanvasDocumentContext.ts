@@ -10,7 +10,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { RendererDocumentProvider, type FileType } from '@shenbi/editor-core';
 import type { CanvasRendererDocumentContext } from '@shenbi/editor-plugin-api';
-import type { DocumentProvider } from '@shenbi/editor-core';
+import type { DocumentProvider, FileContent } from '@shenbi/editor-core';
 
 /**
  * Host-side hook that creates a `RendererDocumentProvider` for canvas
@@ -25,7 +25,7 @@ export function useCanvasDocumentContext(options: {
   fileId?: string | undefined;
   fileType?: string | undefined;
   onDirtyChange: (dirty: boolean) => void;
-  onSchemaChange?: ((schema: Record<string, unknown>) => void) | undefined;
+  onSchemaChange?: ((schema: FileContent) => void) | undefined;
   onUndoRedoStateChange: (state: { canUndo: boolean; canRedo: boolean }) => void;
 }): {
   context: CanvasRendererDocumentContext;
@@ -37,10 +37,14 @@ export function useCanvasDocumentContext(options: {
   provider: DocumentProvider;
   documentVersion: number;
 } {
-  const provider = useMemo(() => new RendererDocumentProvider({
-    fileId: options.fileId ?? '',
-    fileType: (options.fileType ?? 'api') as FileType,
-  }), [options.fileId, options.fileType]);
+  const provider = useMemo(
+    () =>
+      new RendererDocumentProvider({
+        fileId: options.fileId ?? '',
+        fileType: (options.fileType ?? 'api') as FileType,
+      }),
+    [options.fileId, options.fileType],
+  );
   const [documentVersion, setDocumentVersion] = useState(0);
 
   const onDirtyChangeRef = useRef(options.onDirtyChange);
@@ -58,9 +62,12 @@ export function useCanvasDocumentContext(options: {
     });
   }, [provider]);
 
-  useEffect(() => () => {
-    provider.dispose();
-  }, [provider]);
+  useEffect(
+    () => () => {
+      provider.dispose();
+    },
+    [provider],
+  );
 
   // Intercept replaceDocument to also forward schema to host
   const origReplaceDocument = useMemo(() => provider.replaceDocument.bind(provider), [provider]);
@@ -71,7 +78,7 @@ export function useCanvasDocumentContext(options: {
       if (provider.getDocument() !== previousDocument) {
         setDocumentVersion((version) => version + 1);
       }
-      onSchemaChangeRef.current?.(content as Record<string, unknown>);
+      onSchemaChangeRef.current?.(content);
     };
     provider.syncSchema = provider.replaceDocument;
     return () => {
@@ -83,11 +90,14 @@ export function useCanvasDocumentContext(options: {
   // The provider structurally satisfies CanvasRendererDocumentContext
   const context = provider as unknown as CanvasRendererDocumentContext;
 
-  const dispatch = useMemo(() => ({
-    save: () => provider.save(),
-    undo: () => provider.undo(),
-    redo: () => provider.redo(),
-  }), [provider]);
+  const dispatch = useMemo(
+    () => ({
+      save: () => provider.save(),
+      undo: () => provider.undo(),
+      redo: () => provider.redo(),
+    }),
+    [provider],
+  );
 
   return { context, dispatch, provider, documentVersion };
 }

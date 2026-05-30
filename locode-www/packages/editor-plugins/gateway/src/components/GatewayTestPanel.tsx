@@ -1,9 +1,21 @@
-import React, { useState, useMemo } from 'react';
-import { Play, X, Loader2 } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Play, X } from 'lucide-react';
 import { createGatewayRuntime, type GatewayDocument, type GatewayRequest } from '@shenbi/engine';
-import { useExecutionStore, useRuntimeLogStore } from '@shenbi/editor-ui';
+import {
+  GatewayDebugRequestForm,
+  useExecutionStore,
+  useRuntimeLogStore,
+  type GatewayDebugDraft,
+  type GatewayDebugTarget,
+} from '@shenbi/editor-ui';
 import type { GatewayHostAdapter } from '../gateway-host-adapter';
-import { applyGatewayMetaToDocument, getGatewayDebugHttpMethod, getGatewayRouteUrl, isHttpGatewayTaskType } from '../backend-flow';
+import {
+  applyGatewayMetaToDocument,
+  getGatewayDebugHttpMethod,
+  getGatewayRouteUrl,
+  isHttpGatewayTaskType,
+} from '../backend-flow';
+import { inferGatewayInputSchema } from '../gateway-context';
 
 export interface GatewayTestPanelProps {
   document: GatewayDocument;
@@ -12,44 +24,99 @@ export interface GatewayTestPanelProps {
   onClose: () => void;
 }
 
-export function GatewayTestPanel({ document, fileId, hostAdapter, onClose }: GatewayTestPanelProps) {
-  const { startExecution, setExecutionResult, lastRequestParams, setLastRequestParams, runTargetNodeId } = useExecutionStore();
-  const recordGatewayExecutionResult = useRuntimeLogStore((state) => state.recordGatewayExecutionResult);
+function parseJsonObject(source: string): Record<string, unknown> {
+  const parsed = JSON.parse(source || '{}') as unknown;
+  return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+    ? (parsed as Record<string, unknown>)
+    : {};
+}
+
+function stringifyRecordValues(record: Record<string, unknown>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(record).map(([key, value]) => [
+      key,
+      typeof value === 'string' ? value : value == null ? '' : String(value),
+    ]),
+  );
+}
+
+function parseJsonStringRecord(source: string): Record<string, string> {
+  return stringifyRecordValues(parseJsonObject(source));
+}
+
+function parseJsonValue(source: string): unknown {
+  return JSON.parse(source || '{}') as unknown;
+}
+
+export function GatewayTestPanel({
+  document,
+  fileId,
+  hostAdapter,
+  onClose,
+}: GatewayTestPanelProps) {
+  const { startExecution, setExecutionResult, debugDraft, setDebugDraft, runTargetNodeId } =
+    useExecutionStore();
+  const recordGatewayExecutionResult = useRuntimeLogStore(
+    (state) => state.recordGatewayExecutionResult,
+  );
   const [running, setRunning] = useState(false);
 
-  // Editor states initialized from the unified execution store cache
-  const [queryJson, setQueryJson] = useState(lastRequestParams.query || '{}');
-  const [bodyJson, setBodyJson] = useState(lastRequestParams.body || '{}');
-  const [errorObj, setErrorObj] = useState<Record<string, string>>({});
-
   const normalizedDocument = useMemo(() => applyGatewayMetaToDocument(document as any), [document]);
-  const method = getGatewayDebugHttpMethod(normalizedDocument) || 'GET';
+  const httpMethod = getGatewayDebugHttpMethod(normalizedDocument);
+  const method = httpMethod || 'GET';
   const path = getGatewayRouteUrl(normalizedDocument);
   const taskType = normalizedDocument.meta?.taskType;
+  const requestBodyType = normalizedDocument.meta?.requestBodyType ?? 'obj';
   const canHttpDebug = isHttpGatewayTaskType(taskType);
+  const isFileBodyDebug = (taskType === 'P' || taskType === 'U') && requestBodyType === 'file';
+  const debugTarget: GatewayDebugTarget = useMemo(
+    () => ({
+      fileId: fileId ?? document.id,
+      fileName: document.name,
+      taskType,
+      ...(canHttpDebug ? { method } : {}),
+      path,
+      requestBodyType,
+      paramsSchema: inferGatewayInputSchema(normalizedDocument as any),
+      canRun: canHttpDebug && !isFileBodyDebug,
+      ...(!canHttpDebug
+        ? { unsupportedReason: `当前接口类型 ${taskType ?? 'unknown'} 暂未接入远端调试执行。` }
+        : isFileBodyDebug
+          ? { unsupportedReason: '文件上传调试暂未接入远端协议。' }
+          : {}),
+    }),
+    [
+      canHttpDebug,
+      document.id,
+      document.name,
+      fileId,
+      isFileBodyDebug,
+      method,
+      normalizedDocument,
+      path,
+      requestBodyType,
+      taskType,
+    ],
+  );
 
-  const handleRun = async () => {
-    let query: Record<string, string> = {};
-    let body: any = null;
-    const newErrors: Record<string, string> = {};
+  const handleRun = async (draft: GatewayDebugDraft) => {
+    if (!debugTarget.canRun) return;
 
-    try {
-      query = JSON.parse(queryJson || '{}');
-    } catch {
-      newErrors.query = 'query JSON 格式错误';
-    }
+    const query = parseJsonStringRecord(draft.query);
+    const shouldSendBody = method !== 'GET' && method !== 'DELETE';
+    const bodyMode = shouldSendBody ? draft.bodyMode : 'json';
+    const formData =
+      shouldSendBody && bodyMode === 'formData' ? parseJsonStringRecord(draft.formData) : undefined;
+    const body = shouldSendBody
+      ? bodyMode === 'formData'
+        ? formData
+        : parseJsonValue(draft.body)
+      : null;
+    const headers = parseJsonStringRecord(draft.headers);
+    const params = parseJsonStringRecord(draft.urlParams);
+    const cookies = parseJsonStringRecord(draft.cookies);
 
-    try {
-      body = JSON.parse(bodyJson || '{}');
-    } catch {
-      newErrors.body = 'body JSON 格式错误';
-    }
-
-    setErrorObj(newErrors);
-    if (Object.keys(newErrors).length > 0) return;
-    if (!canHttpDebug) return;
-
-    setLastRequestParams({ query: queryJson, body: bodyJson });
+    setDebugDraft(draft);
     setRunning(true);
     startExecution();
 
@@ -58,21 +125,24 @@ export function GatewayTestPanel({ document, fileId, hostAdapter, onClose }: Gat
         method,
         path,
         query,
-        params: {},
+        params,
+        bodyMode,
         body,
-        headers: {},
+        ...(formData ? { formData } : {}),
+        headers,
       };
       const res = hostAdapter?.executeDocument
-        ? await hostAdapter.executeDocument(
-            req as unknown as Record<string, unknown>,
-            {
-              mode: 'debug',
-              method,
-              query: query as Record<string, unknown>,
-              headers: {},
-              ...(runTargetNodeId ? { runTargetNodeId } : {}),
-            },
-          )
+        ? await hostAdapter.executeDocument(req as unknown as Record<string, unknown>, {
+            mode: 'debug',
+            method,
+            query,
+            headers,
+            params,
+            cookies,
+            bodyMode,
+            ...(formData ? { formData } : {}),
+            ...(runTargetNodeId ? { runTargetNodeId } : {}),
+          })
         : (() => {
             const runtime = createGatewayRuntime(normalizedDocument as any);
             return runtime.execute(req, runTargetNodeId || undefined);
@@ -82,9 +152,13 @@ export function GatewayTestPanel({ document, fileId, hostAdapter, onClose }: Gat
         gatewayFileId: fileId ?? document.id,
         method,
         path,
-        query: query as Record<string, unknown>,
+        query,
+        params,
         data: body,
-        headers: {},
+        bodyMode,
+        ...(formData ? { formData } : {}),
+        headers,
+        cookies,
       });
       onClose();
     } catch (err) {
@@ -110,53 +184,24 @@ export function GatewayTestPanel({ document, fileId, hostAdapter, onClose }: Gat
         <div className="gateway-test-panel__header">
           <div className="gateway-test-panel__title">
             <Play size={16} />
-            <span>模拟测试控制台: {method} {path}</span>
+            <span>
+              模拟测试控制台: {method} {path}
+            </span>
           </div>
-          <button className="gateway-test-panel__close" onClick={onClose}><X size={16} /></button>
+          <button className="gateway-test-panel__close" onClick={onClose}>
+            <X size={16} />
+          </button>
         </div>
 
         <div className="gateway-test-panel__body">
-          <div className="gateway-test-panel__section">
-            <h3 className="gateway-test-panel__section-title">请求参数 (Query)</h3>
-            <textarea
-              className="gateway-config__textarea gateway-config__textarea--code"
-              value={queryJson}
-              onChange={(e) => setQueryJson(e.target.value)}
-              rows={4}
-              spellCheck={false}
-            />
-            {errorObj.query && <div className="gateway-config__error">{errorObj.query}</div>}
-          </div>
-
-          {(method !== 'GET' && method !== 'DELETE') && (
-            <div className="gateway-test-panel__section">
-              <h3 className="gateway-test-panel__section-title">请求体 (Body)</h3>
-              <textarea
-                className="gateway-config__textarea gateway-config__textarea--code"
-                value={bodyJson}
-                onChange={(e) => setBodyJson(e.target.value)}
-                rows={5}
-                spellCheck={false}
-              />
-              {errorObj.body && <div className="gateway-config__error">{errorObj.body}</div>}
-            </div>
-          )}
-
-          {!canHttpDebug && (
-            <div className="gateway-config__error">
-              当前接口类型 {taskType ?? 'unknown'} 不支持 HTTP 调试。
-            </div>
-          )}
-
-          <div style={{ marginTop: 16 }}>
-            <button
-              className="gateway-test-panel__run-btn"
-              onClick={handleRun}
-              disabled={running || !canHttpDebug}
-            >
-              {running ? <><Loader2 size={14} className="animate-spin" /> 执行中...</> : <><Play size={14} /> 开始执行</>}
-            </button>
-          </div>
+          <GatewayDebugRequestForm
+            target={debugTarget}
+            draft={debugDraft}
+            running={running}
+            compact
+            onDraftChange={setDebugDraft}
+            onRun={handleRun}
+          />
         </div>
       </div>
     </div>

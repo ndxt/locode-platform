@@ -35,7 +35,9 @@ export interface GatewayRequest {
   path: string;
   query: Record<string, string>;
   params: Record<string, string>;
+  bodyMode?: 'json' | 'formData';
   body: unknown;
+  formData?: Record<string, unknown>;
   headers: Record<string, string>;
 }
 
@@ -81,7 +83,4 @@ export interface GatewayExecutionResult {
 }
 
 /** Node executor function signature */
-export type NodeExecutor = (
-  node: GatewayDocNode,
-  ctx: GatewayExecutionContext,
-) => unknown;
+export type NodeExecutor = (node: GatewayDocNode, ctx: GatewayExecutionContext) => unknown;

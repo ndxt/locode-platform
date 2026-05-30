@@ -830,6 +830,26 @@ button:disabled {
   white-space: nowrap;
 }
 
+.timeline-retry-button {
+  flex: 0 0 auto;
+  min-width: 50px;
+  height: 24px;
+  border: 1px solid #d8b1ae;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #9b3a35;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.timeline-retry-button:hover {
+  border-color: #c66b63;
+  background: #fff0ee;
+  color: #842d29;
+}
+
 .card-chevron {
   flex: 0 0 auto;
   color: #68736e;

@@ -277,6 +277,8 @@ export function reduceTimelineEvent(
       }), item => item.type === 'file_read'
         ? { ...item, ...event, updatedAt: createdAt }
         : item)
+    case 'file_write_stream':
+      return items
     case 'file_edit_preview':
       return upsertFileChange(items, {
         type: 'file_change',
@@ -647,6 +649,8 @@ function describeSubagentActivity(event: AgentStreamEvent, previous?: string): s
       return `Permission ${event.decision.behavior}`
     case 'file_read':
       return `Read ${event.filePath}`
+    case 'file_write_stream':
+      return `Writing ${event.filePath}`
     case 'file_edit_preview':
       return `Editing ${event.filePath}`
     case 'file_edit_applied':

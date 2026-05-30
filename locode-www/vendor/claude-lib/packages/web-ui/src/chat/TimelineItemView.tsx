@@ -21,11 +21,15 @@ export const TimelineItemView = memo(function TimelineItemView({
   item,
   permissionActive,
   onResolvePermission,
+  retryableErrorItemId,
+  onRetryLastError,
   onOpenFile,
 }: {
   item: TimelineItem
   permissionActive: boolean
   onResolvePermission(decision: PermissionDecision, options?: { allowAll?: boolean }): void
+  retryableErrorItemId?: string
+  onRetryLastError(): void
   onOpenFile(path: string): void
 }) {
   switch (item.type) {
@@ -60,9 +64,19 @@ export const TimelineItemView = memo(function TimelineItemView({
     case 'system':
       return <SystemCard item={item} />
     case 'runtime_error':
-      return <RuntimeErrorCard item={item} />
+      return (
+        <RuntimeErrorCard
+          item={item}
+          onRetry={item.id === retryableErrorItemId ? onRetryLastError : undefined}
+        />
+      )
     case 'result':
-      return <ResultCard item={item} />
+      return (
+        <ResultCard
+          item={item}
+          onRetry={item.id === retryableErrorItemId ? onRetryLastError : undefined}
+        />
+      )
     case 'compact':
       return <CompactCard item={item} />
     default:
@@ -75,12 +89,16 @@ function areTimelineItemPropsEqual(
     item: TimelineItem
     permissionActive: boolean
     onResolvePermission(decision: PermissionDecision, options?: { allowAll?: boolean }): void
+    retryableErrorItemId?: string
+    onRetryLastError(): void
     onOpenFile(path: string): void
   },
   next: {
     item: TimelineItem
     permissionActive: boolean
     onResolvePermission(decision: PermissionDecision, options?: { allowAll?: boolean }): void
+    retryableErrorItemId?: string
+    onRetryLastError(): void
     onOpenFile(path: string): void
   },
 ): boolean {
@@ -91,6 +109,10 @@ function areTimelineItemPropsEqual(
   }
   if (previous.item.type === 'file_change' || previous.item.type === 'task') {
     return previous.onOpenFile === next.onOpenFile
+  }
+  if (previous.item.type === 'runtime_error' || previous.item.type === 'result') {
+    return previous.retryableErrorItemId === next.retryableErrorItemId
+      && previous.onRetryLastError === next.onRetryLastError
   }
   return true
 }
