@@ -245,25 +245,6 @@ export function createLocodeGatewayExecutor(client = new LocodeApiClient()): Gat
       };
     } catch (error) {
       const status = getErrorStatus(error);
-      if ((status === 404 || status === 405) && options.method === 'GET') {
-        try {
-          const data = await client.request(`/dde/debug/${gatewayFileId}`, options);
-          return {
-            status: 200,
-            data,
-            logs: [],
-            duration: Date.now() - startedAt,
-          };
-        } catch (fallbackError) {
-          return {
-            status: getErrorStatus(fallbackError),
-            data: { error: getErrorMessage(fallbackError) },
-            logs: [],
-            duration: Date.now() - startedAt,
-            error: fallbackError,
-          };
-        }
-      }
       return {
         status,
         data: { error: getErrorMessage(error) },

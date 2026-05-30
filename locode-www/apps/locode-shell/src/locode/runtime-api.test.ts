@@ -302,42 +302,12 @@ describe('locode runtime page loader', () => {
     });
   });
 
-  it('falls back to debug gateway endpoint for GET when run endpoint is unavailable', async () => {
-    const unavailableError = Object.assign(new Error('not found'), { status: 404 });
-    const request = vi
-      .fn()
-      .mockRejectedValueOnce(unavailableError)
-      .mockResolvedValueOnce({ ok: true });
-    const executeGateway = createLocodeGatewayExecutor(createClient(request));
-
-    const result = await executeGateway('gateway-2', {
-      method: 'GET',
-      path: '',
-      query: { id: '1' },
-      params: {},
-      body: undefined,
-      headers: {},
-    });
-
-    expect(request).toHaveBeenNthCalledWith(1, '/dde/run/gateway-2', {
-      method: 'GET',
-      query: { id: '1' },
-    });
-    expect(request).toHaveBeenNthCalledWith(2, '/dde/debug/gateway-2', {
-      method: 'GET',
-      query: { id: '1' },
-    });
-    expect(result).toMatchObject({
-      status: 200,
-      data: { ok: true },
-      logs: [],
-    });
-  });
-
-  it.each(['POST', 'PUT', 'DELETE'] as const)(
+  it.each(['GET', 'POST', 'PUT', 'DELETE'] as const)(
     'does not fall back to debug gateway endpoint for %s when run endpoint is unavailable',
     async (method) => {
-      const unavailableError = Object.assign(new Error('method not allowed'), { status: 405 });
+      const status = method === 'GET' ? 404 : 405;
+      const message = method === 'GET' ? 'not found' : 'method not allowed';
+      const unavailableError = Object.assign(new Error(message), { status });
       const request = vi.fn().mockRejectedValueOnce(unavailableError);
       const executeGateway = createLocodeGatewayExecutor(createClient(request));
 
@@ -346,7 +316,7 @@ describe('locode runtime page loader', () => {
         path: '',
         query: { id: '1' },
         params: {},
-        body: { id: '1' },
+        body: method === 'GET' ? undefined : { id: '1' },
         headers: {},
       });
 
@@ -354,11 +324,11 @@ describe('locode runtime page loader', () => {
       expect(request).toHaveBeenCalledWith(`/dde/run/gateway-${method.toLowerCase()}`, {
         method,
         query: { id: '1' },
-        ...(method === 'DELETE' ? {} : { body: { id: '1' } }),
+        ...(method === 'GET' || method === 'DELETE' ? {} : { body: { id: '1' } }),
       });
       expect(result).toMatchObject({
-        status: 405,
-        data: { error: 'method not allowed' },
+        status,
+        data: { error: message },
         logs: [],
       });
     },
