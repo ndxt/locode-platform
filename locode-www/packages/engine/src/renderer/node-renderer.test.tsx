@@ -253,6 +253,62 @@ describe('NodeRenderer', () => {
     expect(screen.queryByTestId('form-item-name-badge')).toBeNull();
   });
 
+  it('Form.Item: required 简写自动转换为 AntD rules', () => {
+    const FormItemComp = ({ rules, required, name, children }: any) =>
+      createElement(
+        'div',
+        {
+          'data-testid': 'form-item',
+          'data-name': name,
+          'data-required': String(required),
+          'data-rules': JSON.stringify(rules),
+        },
+        children,
+      );
+    const node: CompiledNode = {
+      id: 'field-user-name',
+      Component: FormItemComp,
+      componentType: 'Form.Item',
+      staticProps: { label: '用户名', name: 'userName', required: true },
+      dynamicProps: {},
+      childrenFn: expr('input', () => 'input'),
+      allDeps: [],
+    };
+
+    renderWithContext(node);
+
+    const formItem = screen.getByTestId('form-item');
+    expect(formItem.getAttribute('data-name')).toBe('userName');
+    expect(formItem.getAttribute('data-required')).toBe('true');
+    expect(formItem.getAttribute('data-rules')).toBe(JSON.stringify([{ required: true }]));
+  });
+
+  it('Form.Item: 已有 rules 时不覆盖 required 校验规则', () => {
+    const rules = [{ required: true, message: '请输入用户名' }];
+    const FormItemComp = ({ rules: receivedRules, children }: any) =>
+      createElement(
+        'div',
+        {
+          'data-testid': 'form-item',
+          'data-rules': JSON.stringify(receivedRules),
+        },
+        children,
+      );
+    const node: CompiledNode = {
+      id: 'field-user-name',
+      Component: FormItemComp,
+      componentType: 'Form.Item',
+      staticProps: { label: '用户名', name: 'userName', required: true, rules },
+      dynamicProps: {},
+      childrenFn: expr('input', () => 'input'),
+      allDeps: [],
+    };
+
+    renderWithContext(node);
+
+    expect(screen.getByTestId('form-item').getAttribute('data-rules')).toBe(JSON.stringify(rules));
+  });
+
   it('loop: 3 个数据项 → 3 个节点', () => {
     const node: CompiledNode = {
       Component: 'div',
@@ -1507,6 +1563,16 @@ describe('NodeRenderer', () => {
       ),
     );
     expect(formInstance.setFieldsValue).toHaveBeenLastCalledWith({ name: 'Bob' });
+
+    view.runtime.state.formInitial = {};
+    view.rerender(
+      createElement(
+        ShenbiContext,
+        { value: { runtime: view.runtime, resolver: view.resolver, mode: 'runtime' as const } },
+        createElement(NodeRenderer, { node }),
+      ),
+    );
+    expect(formInstance.setFieldsValue).toHaveBeenLastCalledWith({ name: undefined });
 
     view.unmount();
     expect(view.runtime.__refs['user-form']).toBeUndefined();

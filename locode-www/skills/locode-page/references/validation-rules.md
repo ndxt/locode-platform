@@ -49,6 +49,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Table columns titled `操作` must include `render`, `fixed: "right"`, and a stable `width`.
 - Form pages should have `handleSubmit`.
 - Any `Form.Item` wrapping a value control (`Input`, `InputNumber`, `Select`, `DatePicker`, `Checkbox`, `Radio`, `Switch`, `Upload`, `Cascader`, `TreeSelect`, etc.) must set `props.name` so AntD Form can collect, validate, reset, and submit the value.
+- Simple required fields may use `Form.Item.props.required: true`; runtime converts it to AntD required validation. Explicit `rules` are only needed for complex validation.
 - When a page is generated from DB metadata, `Form.Item.props.name`, `Table.dataIndex` / `rowKey`, detail expressions, and Gateway payload fields must use column `propertyName`, not raw physical column names.
 - Detail pages should have `params.id` and a detail loading method.
 - Page input defaults should live in `params`; type metadata such as `{ "kind": "string" }` should live in `paramsSchema`.

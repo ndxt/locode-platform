@@ -110,6 +110,7 @@ Use this for a reusable add/edit form page embedded by `Model`.
 - Replace `record-form-ref` with the actual Form component id/ref used in the page.
 - Use exact component name `Form.Item`.
 - Every editable field `Form.Item` must set `props.name` matching the API payload and `Form.props.initialValues` keys; only action/layout/help-text `Form.Item` nodes may omit `name`.
+- For simple required fields, set `Form.Item.props.required: true`; runtime turns this shorthand into AntD required validation. Use `rules` only for complex validation.
 - If fields come from DB metadata, use column `propertyName` for `Form.Item.props.name`, `initialValues`, submitted `values`, and save API payload keys.
 - Bind `Form.props.initialValues` to `{{ state.formValues }}`.
 - Use `lifecycle.onMount` or a watcher to call `loadDetail`.

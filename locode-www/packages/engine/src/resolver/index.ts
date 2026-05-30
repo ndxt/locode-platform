@@ -87,10 +87,14 @@ export function antdResolver(antdModule: Record<string, unknown>): ComponentReso
   return createResolver(map);
 }
 
+function canReadDotPathValue(value: unknown): value is Record<string, unknown> {
+  return value !== null && (typeof value === 'object' || typeof value === 'function');
+}
+
 function resolveFromDotPath(source: Record<string, unknown>, path: string): unknown {
   let current: unknown = source;
   for (const key of path.split('.')) {
-    if (!current || typeof current !== 'object') {
+    if (!canReadDotPathValue(current)) {
       return undefined;
     }
     current = (current as Record<string, unknown>)[key];
