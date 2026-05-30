@@ -21,6 +21,7 @@ Use this checklist before finalizing page JSON.
 - List page has `query` and table data state.
 - List page `state.pagination` uses `pageNo`, `pageSize`, and `totalRows`; it does not use `current` or `total`.
 - List page Table props map `state.pagination.pageNo` to AntD `pagination.current`, and `state.pagination.totalRows` to AntD `pagination.total`.
+- List page Table props do not bind `pagination` directly to `"{{ state.pagination }}"`; backend pagination fields stay as `pageNo/pageSize/totalRows` and are translated only for AntD props.
 - List page search Form has a stable id such as `search-form`; every search field has `Form.Item.props.name`; `onFinish` passes AntD values from `event` into `handleSearch`.
 - Search filter inputs do not use child `props.value` / `events.onChange` as the primary collection path; named `Form.Item` fields are collected by Form.
 - List page `handleSearch` writes `state.filterValues`, resets `pagination.pageNo` to `1`, and calls `query`; `query` sends filters plus `pageNo/pageSize` before `callGateway`.

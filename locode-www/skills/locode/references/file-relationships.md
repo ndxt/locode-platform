@@ -113,7 +113,7 @@ Example:
 1. DB metadata defines the business table and its primary key.
 2. Gateway query/detail/save/delete APIs use metadata `query` and `update` nodes for ordinary single-table CRUD.
 3. The root `菜单.menu.json` points to visible list, todo, or dashboard pages.
-4. List page `query` calls the query API and writes `tableData` plus `pagination` using `pageNo/pageSize/totalRows`.
+4. List page `query` calls the query API and writes `tableData` plus `pagination` using backend fields `pageNo/pageSize/totalRows`. Keep these names in page state; do not ask the backend to return AntD `current/total`.
 5. Add button calls `handleOpenForm`, opening the form dialog with empty params.
 6. Edit button calls `handleEditRow(record)`, opening the form dialog with `{ id: record.id }`.
 7. View button calls `handleViewDetail(record)`, opening a detail drawer with `{ id: record.id }`.

@@ -129,6 +129,9 @@ function RuntimePageViewContent({
         compiledDialogs={compiledDialogs as any}
         fileLoader={fileLoader}
         gatewayExecutor={gatewayExecutor}
+        message={messageApi}
+        notification={notificationApi}
+        {...(confirm ? { confirm } : {})}
         onRootReady={setPageRoot}
         mode="runtime"
         nestedModuleRegistry={nestedModuleRegistryRef.current}

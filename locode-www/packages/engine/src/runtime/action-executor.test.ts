@@ -658,6 +658,66 @@ describe('runtime/action-executor', () => {
     );
   });
 
+  it('callGateway 失败且未配置 onError 时会显示默认错误提示', async () => {
+    const error = Object.assign(new Error('保存失败'), { status: 620 });
+    const messageError = vi.fn();
+
+    await executeActions(
+      [
+        {
+          type: 'callGateway',
+          gatewayFileId: 'gw-fail',
+        },
+      ],
+      createCtx(),
+      vi.fn(),
+      createOptions({
+        gatewayExecutor: vi.fn(async () => ({
+          status: 620,
+          data: { error: '保存失败' },
+          logs: [],
+          error,
+        })),
+        message: { error: messageError },
+      }),
+    );
+
+    expect(messageError).toHaveBeenCalledWith('保存失败');
+  });
+
+  it('callGateway 失败且配置 onError 时不重复显示默认错误提示', async () => {
+    const messageError = vi.fn();
+    const dispatch = vi.fn();
+
+    await executeActions(
+      [
+        {
+          type: 'callGateway',
+          gatewayFileId: 'gw-fail',
+          onError: [{ type: 'setState', key: 'errorMessage', value: '{{ error.message }}' }],
+        },
+      ],
+      createCtx(),
+      dispatch,
+      createOptions({
+        gatewayExecutor: vi.fn(async () => ({
+          status: 620,
+          data: { error: '保存失败' },
+          logs: [],
+          error: new Error('保存失败'),
+        })),
+        message: { error: messageError },
+      }),
+    );
+
+    expect(messageError).not.toHaveBeenCalled();
+    expect(dispatch).toHaveBeenCalledWith({
+      type: 'SET',
+      key: 'errorMessage',
+      value: '保存失败',
+    });
+  });
+
   it('动作级调试会发出 before/after 事件并携带 path/depth', async () => {
     const onActionDebugEvent = vi.fn();
 

@@ -1,6 +1,6 @@
 import { createElement } from 'react';
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { createMockResolver } from '../../__mocks__/resolver';
 import { createMockRuntime } from '../../__mocks__/runtime';
 import { ShenbiContext } from '../node-renderer';
@@ -11,6 +11,8 @@ function renderModel(
   options: {
     mode?: 'design' | 'runtime';
     fileLoader?: ((fileId: string) => Promise<any>) | undefined;
+    nestedModuleRegistry?: Map<string, any>;
+    message?: Record<string, any>;
   } = {},
 ) {
   const runtime = createMockRuntime();
@@ -24,6 +26,10 @@ function renderModel(
           resolver,
           mode: options.mode ?? 'design',
           ...(options.fileLoader ? { fileLoader: options.fileLoader } : {}),
+          ...(options.nestedModuleRegistry
+            ? { nestedModuleRegistry: options.nestedModuleRegistry }
+            : {}),
+          ...(options.message ? { message: options.message } : {}),
         },
       },
       createElement(Model, props),
@@ -78,5 +84,33 @@ describe('Model builtin', () => {
     );
 
     expect(screen.getByTestId('shenbi-model-loading').textContent).toContain('模块加载中...');
+  });
+
+  it('运行态嵌套页面继承父级 message 适配器', async () => {
+    const nestedModuleRegistry = new Map<string, any>();
+    const error = vi.fn();
+    renderModel(
+      { fileId: 'page.child', 'data-shenbi-node-id': 'model-1' },
+      {
+        mode: 'runtime',
+        nestedModuleRegistry,
+        message: { error },
+        fileLoader: async () => ({
+          id: 'page.child',
+          name: 'Child',
+          body: [],
+          methods: {
+            submitFromDialog: {
+              body: [{ type: 'message', level: 'error', content: '提交失败' }],
+            },
+          },
+        }),
+      },
+    );
+
+    await waitFor(() => expect(nestedModuleRegistry.has('model-1')).toBe(true));
+    await nestedModuleRegistry.get('model-1').invokeMethod('submitFromDialog');
+
+    expect(error).toHaveBeenCalledWith('提交失败');
   });
 });

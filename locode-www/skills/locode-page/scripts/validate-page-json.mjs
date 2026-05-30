@@ -39,9 +39,15 @@ if (!root) {
 
 const rootPath = path.resolve(root);
 
-function walkJsonFiles(dir) {
-  if (!fs.existsSync(dir)) return [];
-  const entries = fs.readdirSync(dir, { withFileTypes: true });
+function walkJsonFiles(targetPath) {
+  if (!fs.existsSync(targetPath)) return [];
+  const stat = fs.statSync(targetPath);
+  if (stat.isFile()) {
+    return targetPath.endsWith('.json') ? [targetPath] : [];
+  }
+  if (!stat.isDirectory()) return [];
+
+  const entries = fs.readdirSync(targetPath, { withFileTypes: true });
   const files = [];
   for (const entry of entries) {
     if (
@@ -50,7 +56,7 @@ function walkJsonFiles(dir) {
     ) {
       continue;
     }
-    const fullPath = path.join(dir, entry.name);
+    const fullPath = path.join(targetPath, entry.name);
     if (entry.isDirectory()) files.push(...walkJsonFiles(fullPath));
     if (entry.isFile() && entry.name.endsWith('.json')) files.push(fullPath);
   }
@@ -288,6 +294,18 @@ function validateListPaginationState(filePath, doc) {
     errors.push(
       `${filePath}: list page pagination state must use state.pagination.pageNo and state.pagination.totalRows; do not read state.pagination.current or state.pagination.total`,
     );
+  }
+
+  for (const table of findComponents(doc, 'Table')) {
+    const pagination = table.props?.pagination;
+    if (
+      typeof pagination === 'string' &&
+      /^\s*\{\{\s*state\.pagination\s*\}\}\s*$/.test(pagination)
+    ) {
+      errors.push(
+        `${filePath}: Table.props.pagination must map backend-shaped state.pagination into AntD current/pageSize/total; do not bind "{{ state.pagination }}" directly`,
+      );
+    }
   }
 }
 

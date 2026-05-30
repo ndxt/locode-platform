@@ -333,6 +333,18 @@ async function loadAntdModule(): Promise<any | null> {
   }
 }
 
+async function showDefaultErrorMessage(options: ExecutorOptions, error: unknown): Promise<void> {
+  const content = error instanceof Error && error.message ? error.message : String(error);
+  const message = content.trim() || '操作失败';
+  if (typeof options.message?.error === 'function') {
+    options.message.error(message);
+    return;
+  }
+
+  const mod = await loadAntdModule();
+  mod?.message?.error?.(message);
+}
+
 async function executeIfPresent(
   actions: ActionChain | undefined,
   ctx: ExpressionContext,
@@ -1132,13 +1144,15 @@ export async function executeActions(
             });
           } catch (error: any) {
             const errorCtx: ExpressionContext = { ...ctx, error };
-            if (action.onError) {
+            if (action.onError && action.onError.length > 0) {
               await executeActions(action.onError, errorCtx, dispatch, options, {
                 executionId,
                 scope,
                 pathPrefix: `${actionPath}.onError`,
                 depth: depth + 1,
               });
+            } else {
+              await showDefaultErrorMessage(options, error);
             }
             emitRuntimeDebugEvent(options, {
               source: 'callGateway',
