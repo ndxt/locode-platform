@@ -7,7 +7,6 @@ import {
 import { paginationShape } from '../navigation/navigation';
 
 const tableSortDirections = ['ascend', 'descend'];
-const tableResponsiveBreakpoints = ['xs', 'sm', 'md', 'lg', 'xl', 'xxl'];
 const tablePaginationPlacementOptions = [
   { value: 'topStart', label: '左', groupLabel: '上方' },
   { value: 'topCenter', label: '中', groupLabel: '上方' },
@@ -372,6 +371,43 @@ export const tableContract: ComponentContract = {
               default: false,
               allowExpression: true,
               description: '内容过长时是否省略。',
+            },
+          },
+          {
+            key: 'sorter',
+            label: '排序',
+            placement: 'advanced',
+            summary: { hideDefault: true },
+            prop: {
+              type: 'boolean',
+              default: false,
+              allowExpression: true,
+              description:
+                '是否启用该列排序；标准列表页通常设置为 true 并在 onChange 中处理 sorter。',
+            },
+          },
+          {
+            key: 'sortOrder',
+            label: '当前排序',
+            placement: 'advanced',
+            summary: { prefix: 'sort:' },
+            prop: {
+              type: 'enum',
+              enum: tableSortDirections,
+              allowExpression: true,
+              description: '受控排序顺序。',
+            },
+          },
+          {
+            key: 'defaultSortOrder',
+            label: '默认排序',
+            placement: 'advanced',
+            summary: { prefix: 'default:' },
+            prop: {
+              type: 'enum',
+              enum: tableSortDirections,
+              allowExpression: true,
+              description: '默认排序顺序。',
             },
           },
         ],

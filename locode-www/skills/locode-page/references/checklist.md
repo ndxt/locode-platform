@@ -20,11 +20,14 @@ Use this checklist before finalizing page JSON.
 - `callGateway` actions include `gatewayFileId`.
 - List page has `query` and table data state.
 - List page `state.pagination` uses `pageNo`, `pageSize`, and `totalRows`; it does not use `current` or `total`.
+- List page `state.sorter` uses `sort` and `order`; it does not use `field` as the persisted/query parameter name.
 - List page Table props map `state.pagination.pageNo` to AntD `pagination.current`, and `state.pagination.totalRows` to AntD `pagination.total`.
 - List page Table props do not bind `pagination` directly to `"{{ state.pagination }}"`; backend pagination fields stay as `pageNo/pageSize/totalRows` and are translated only for AntD props.
 - List page search Form has a stable id such as `search-form`; every search field has `Form.Item.props.name`; `onFinish` passes AntD values from `event` into `handleSearch`.
 - Search filter inputs do not use child `props.value` / `events.onChange` as the primary collection path; named `Form.Item` fields are collected by Form.
-- List page `handleSearch` writes `state.filterValues`, resets `pagination.pageNo` to `1`, and calls `query`; `query` sends filters plus `pageNo/pageSize` before `callGateway`.
+- List page `handleSearch` writes `state.filterValues`, resets `pagination.pageNo` to `1`, and calls `query`; `query` sends filters plus `pageNo/pageSize` and current `sort/order` before `callGateway`.
+- List page `handleTableChange` maps AntD `params.sorter.field/order` into `state.sorter.sort/order` and passes the same sorter to `query`.
+- Sortable table columns are generated only for fields explicitly marked `sortable: true` or `sorter: true`; when any column has `sorter`, the query request must send `sort/order`.
 - List page reset calls `resetForm`, clears `state.filterValues`, resets pagination, and queries again; do not rely only on `htmlType: "reset"`.
 - List page root layout is vertical; search, toolbar, and table sections are not horizontal siblings.
 - List page search Card is full-width, and the table Card/panel is full-width or flexes to fill the main area.

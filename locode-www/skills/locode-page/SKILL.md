@@ -92,6 +92,7 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 - `references/components/index.md`: lightweight page component index generated from `packages/schema/contracts/page`.
 - `references/components/<category>/<component>.md`: detailed contract for one selected component.
 - `scripts/generate-page-template.mjs`: canonical generator for standard backend list/form/detail PageSchema files. Input is a compact template spec containing page kind, ids, entity name, APIs, fields, operations, and embed mode.
+- Standard list sorting uses `state.sorter: { sort, order }`; AntD `sorter.field` is mapped to backend `sort`, and only fields explicitly marked `sortable: true` or `sorter: true` generate `columns[].sorter: true`.
 - `references/checklist.md`: page review checklist.
 - `references/validation-rules.md`: manual and script validation rules.
 - `references/examples/list.json`: complete list page with Modal/Drawer nested pages; use as a final comparison anchor, not the default first context.

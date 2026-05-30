@@ -21,6 +21,7 @@ Use this checklist before finalizing Locode JSON definition output.
 - Page/API runtime field keys use metadata column `propertyName`, while raw physical column names stay in `.db.json` metadata, table creation, or SQL-only contexts.
 - List page owns query, filters, pagination, table data, and row action methods.
 - List page `state.pagination` uses `pageNo`, `pageSize`, and `totalRows`; `current` and `total` are only AntD Table/Pagination prop names.
+- List page `state.sorter` uses `sort` and `order`; sortable columns map AntD `sorter.field/order` into Gateway query params `sort/order`.
 - List page Table props do not bind `pagination` directly to `"{{ state.pagination }}"`; map `pageNo` to AntD `current` and `totalRows` to AntD `total`.
 - List search fields are named `Form.Item` nodes, the search button submits the Form, and `Form.events.onFinish` passes `event` values into `handleSearch`.
 - Page component ActionChains are stored only in `events`; nested callbacks use dotted event keys such as `rowSelection.onChange`, not `props.rowSelection.onChange`.

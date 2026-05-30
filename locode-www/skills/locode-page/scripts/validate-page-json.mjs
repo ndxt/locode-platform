@@ -309,6 +309,88 @@ function validateListPaginationState(filePath, doc) {
   }
 }
 
+function tableHasSortableColumns(table) {
+  const columns = table.props?.columns;
+  if (!Array.isArray(columns)) return false;
+  return columns.some(
+    (column) =>
+      isObject(column) &&
+      !isOperationColumn(column) &&
+      column.sorter !== undefined &&
+      column.sorter !== false,
+  );
+}
+
+function validateListSorterFlow(filePath, doc) {
+  const sortableTables = findComponents(doc, 'Table').filter(tableHasSortableColumns);
+  const handleTableChangeText = getText(doc.methods?.handleTableChange);
+  const queryText = getText(doc.methods?.query);
+  const receivesSorter =
+    /\bsorter\b/.test(getText(doc.methods?.handleTableChange?.params)) ||
+    /params\.sorter\b/.test(handleTableChangeText) ||
+    /event\[2\]/.test(getText(doc));
+
+  if (/params\.sorter\.field\b/.test(queryText) || /\{\s*field\s*:/.test(queryText)) {
+    errors.push(`${filePath}: list page sorting query params must use sort/order, not field/order`);
+  }
+
+  if (sortableTables.length === 0) {
+    if (receivesSorter && !/(params|state)\.sorter/.test(queryText)) {
+      errors.push(
+        `${filePath}: methods.handleTableChange receives sorter but methods.query does not send state.sorter or params.sorter`,
+      );
+    }
+    return;
+  }
+
+  const sorterState = doc.state?.sorter;
+  if (!isObject(sorterState)) {
+    errors.push(`${filePath}: sortable list page must define state.sorter`);
+  } else if (isObject(sorterState.default)) {
+    if (!('sort' in sorterState.default) || !('order' in sorterState.default)) {
+      errors.push(`${filePath}: state.sorter.default must include sort and order fields`);
+    }
+    if ('field' in sorterState.default) {
+      errors.push(`${filePath}: state.sorter.default must use sort/order, not field/order`);
+    }
+  }
+
+  for (const table of sortableTables) {
+    const eventText = getText(table.events?.onChange);
+    if (!/event\[2\]/.test(eventText)) {
+      errors.push(
+        `${filePath}: sortable Table ${table.id ?? '<unknown>'} must pass event[2] as sorter in events.onChange`,
+      );
+    }
+  }
+
+  if (!hasMethod(doc, 'handleTableChange')) {
+    errors.push(`${filePath}: sortable list page must define methods.handleTableChange`);
+  } else {
+    if (!/\bsorter\b/.test(getText(doc.methods.handleTableChange.params))) {
+      errors.push(`${filePath}: methods.handleTableChange params must include sorter`);
+    }
+    if (
+      !/params\.sorter\b/.test(handleTableChangeText) ||
+      !/\bsort\s*:/.test(handleTableChangeText)
+    ) {
+      errors.push(
+        `${filePath}: methods.handleTableChange must write params.sorter.field/order into state.sorter.sort/order`,
+      );
+    }
+  }
+
+  if (
+    !/(params|state)\.sorter/.test(queryText) ||
+    !/\bsort\s*:/.test(queryText) ||
+    !/\border\s*:/.test(queryText)
+  ) {
+    errors.push(
+      `${filePath}: sortable list page methods.query must send sorter params as sort/order`,
+    );
+  }
+}
+
 function validateAntdCompatibility(filePath, doc) {
   for (const card of findComponents(doc, 'Card')) {
     if (card.props?.bordered !== undefined) {
@@ -875,6 +957,7 @@ function validatePage(filePath, doc) {
   if (isList) {
     validateListLayout(filePath, doc);
     validateListSearchFlow(filePath, doc);
+    validateListSorterFlow(filePath, doc);
     validateDeleteConfirmations(filePath, doc);
     if (!hasMethod(doc, 'query')) errors.push(`${filePath}: list page should define methods.query`);
     if (!isObject(doc.state) || !('tableData' in doc.state)) {

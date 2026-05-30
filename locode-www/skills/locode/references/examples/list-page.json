@@ -23,6 +23,13 @@
         "totalRows": 0
       }
     },
+    "sorter": {
+      "type": "object",
+      "default": {
+        "sort": "",
+        "order": ""
+      }
+    },
     "filterValues": {
       "type": "object",
       "default": {}
@@ -38,7 +45,7 @@
   },
   "methods": {
     "query": {
-      "params": ["filters", "pagination"],
+      "params": ["filters", "pagination", "sorter"],
       "body": [
         {
           "type": "setState",
@@ -48,7 +55,7 @@
         {
           "type": "callGateway",
           "gatewayFileId": "9f1b6a72",
-          "params": "{{ Object.assign({}, params.filters || state.filterValues, { pageNo: (params.pagination || state.pagination).pageNo, pageSize: (params.pagination || state.pagination).pageSize }) }}",
+          "params": "{{ Object.assign({}, params.filters || state.filterValues, { pageNo: (params.pagination || state.pagination).pageNo, pageSize: (params.pagination || state.pagination).pageSize }, ((params.sorter || state.sorter).sort && (params.sorter || state.sorter).order ? { sort: (params.sorter || state.sorter).sort, order: (params.sorter || state.sorter).order } : {})) }}",
           "onSuccess": [
             {
               "type": "setState",
@@ -129,7 +136,7 @@
       ]
     },
     "handleTableChange": {
-      "params": ["pagination"],
+      "params": ["pagination", "filters", "sorter", "extra"],
       "body": [
         {
           "type": "setState",
@@ -137,11 +144,17 @@
           "value": "{{ Object.assign({}, state.pagination, { pageNo: params.pagination.current, pageSize: params.pagination.pageSize }) }}"
         },
         {
+          "type": "setState",
+          "key": "sorter",
+          "value": "{{ params.sorter && params.sorter.field && params.sorter.order ? { sort: params.sorter.field, order: params.sorter.order } : { sort: '', order: '' } }}"
+        },
+        {
           "type": "callMethod",
           "name": "query",
           "params": {
             "filters": "{{ state.filterValues }}",
-            "pagination": "{{ Object.assign({}, state.pagination, { pageNo: params.pagination.current, pageSize: params.pagination.pageSize }) }}"
+            "pagination": "{{ Object.assign({}, state.pagination, { pageNo: params.pagination.current, pageSize: params.pagination.pageSize }) }}",
+            "sorter": "{{ params.sorter && params.sorter.field && params.sorter.order ? { sort: params.sorter.field, order: params.sorter.order } : { sort: '', order: '' } }}"
           }
         }
       ]
@@ -612,6 +625,7 @@
                       "dataIndex": "startDate",
                       "key": "startDate",
                       "width": 140,
+                      "sorter": true,
                       "ellipsis": true
                     },
                     {
@@ -626,6 +640,7 @@
                       "dataIndex": "days",
                       "key": "days",
                       "width": 120,
+                      "sorter": true,
                       "ellipsis": true
                     },
                     {
@@ -647,6 +662,7 @@
                       "dataIndex": "submittedAt",
                       "key": "submittedAt",
                       "width": 170,
+                      "sorter": true,
                       "ellipsis": true
                     },
                     {
@@ -773,7 +789,10 @@
                       "type": "callMethod",
                       "name": "handleTableChange",
                       "params": {
-                        "pagination": "{{ event[0] }}"
+                        "pagination": "{{ event[0] }}",
+                        "filters": "{{ event[1] }}",
+                        "sorter": "{{ event[2] }}",
+                        "extra": "{{ event[3] }}"
                       }
                     }
                   ],

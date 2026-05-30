@@ -7,13 +7,13 @@ the actual list-query API id.
 
 ```json
 {
-  "params": ["filters", "pagination"],
+  "params": ["filters", "pagination", "sorter"],
   "body": [
     { "type": "setState", "key": "loading", "value": true },
     {
       "type": "callGateway",
       "gatewayFileId": "9f1b6a72",
-      "params": "{{ Object.assign({}, params.filters || state.filterValues, { pageNo: (params.pagination || state.pagination).pageNo, pageSize: (params.pagination || state.pagination).pageSize }) }}",
+      "params": "{{ Object.assign({}, params.filters || state.filterValues, { pageNo: (params.pagination || state.pagination).pageNo, pageSize: (params.pagination || state.pagination).pageSize }, ((params.sorter || state.sorter).sort && (params.sorter || state.sorter).order ? { sort: (params.sorter || state.sorter).sort, order: (params.sorter || state.sorter).order } : {})) }}",
       "onSuccess": [
         { "type": "setState", "key": "tableData", "value": "{{ response.objList || [] }}" },
         {
@@ -38,5 +38,7 @@ the actual list-query API id.
 - `pageDesc` fields are `pageNo`, `pageSize`, and `totalRows`. Do not generate `current` or `total` in page state.
 - Backend `pageDesc` field names are fixed. Do not ask the API/Gateway to return `current` or `total`, and do not convert `response.pageDesc` into those names when writing `state.pagination`.
 - Send only `pageNo/pageSize` from pagination to the Gateway query params; do not send `totalRows`.
+- Standard list sorting sends `sort/order`; do not send `field/order`.
+- `state.sorter` should be `{ sort: "", order: "" }`; write AntD `sorter.field/order` into that shape from `handleTableChange`.
 - Pass filters and pagination through `params`, not direct fetch actions.
 - For custom API response shapes, adapt only the two `onSuccess` assignments.
