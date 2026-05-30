@@ -60,6 +60,13 @@ Use these rules to interpret bundled validator output or to manually validate fi
   are mapped in `queryParams`.
 - Paged SQL query nodes must expose `pageNo` and `pageSize` in the final SQL parameter map. Generated
   examples should bind them explicitly as `queryParams.pageNo` and `queryParams.pageSize`.
+- SQL run `runSql` must not contain Gateway context roots such as `__request_params` or
+  `__request_body`. SQL text references SQL parameter map names only; request/body values are mapped
+  in `runParams`.
+- SQL run nodes with named parameters such as `:userCode` should bind matching `runParams.userCode`
+  explicitly unless using legacy `isAppendRequestParams: true`.
+- SQL run `isBatch: true` ignores `isAppendRequestParams`; generated batch SQL run nodes should use
+  an array literal or variable/template array source in `runParams`.
 - Node `kind`, `config`, and handle ids should follow the selected contract under `references/nodes/`.
 - Prefer `query` for single-table list/detail, `update` for single-table create/update/delete, and `sql-query` for cross-table queries.
 

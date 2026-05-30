@@ -1,0 +1,93 @@
+{
+  "id": "8e4d2a91",
+  "name": "批量更新用户状态",
+  "type": "api-gateway",
+  "meta": {
+    "taskType": "P",
+    "routeUrl": "/users/status",
+    "requestBodyType": "obj"
+  },
+  "params": {
+    "userCode": {
+      "type": "array",
+      "description": "用户编码数组"
+    },
+    "status": {
+      "type": "string",
+      "description": "目标状态，T 启用，F 禁用"
+    }
+  },
+  "nodes": [
+    {
+      "id": "node_start",
+      "kind": "start",
+      "label": "开始",
+      "position": {
+        "x": 100,
+        "y": 250
+      },
+      "config": {
+        "httpMethod": "POST",
+        "path": "/users/status"
+      }
+    },
+    {
+      "id": "node_sql",
+      "kind": "sql-run",
+      "label": "批量更新用户状态",
+      "position": {
+        "x": 380,
+        "y": 250
+      },
+      "config": {
+        "databaseId": "CwSwQl9kSqaX39CMHaDu3w",
+        "runSql": "UPDATE users SET status = :status WHERE user_code IN (:userCode)",
+        "isBatch": false,
+        "isAppendRequestParams": false,
+        "runParams": {
+          "userCode": {
+            "__type__": "template",
+            "value": "=__request_body.userCode"
+          },
+          "status": {
+            "__type__": "template",
+            "value": "=if(__request_body.status == null || __request_body.status == '', 'T', __request_body.status)"
+          }
+        },
+        "name": "批量更新用户状态"
+      }
+    },
+    {
+      "id": "node_end",
+      "kind": "end",
+      "label": "返回结果",
+      "position": {
+        "x": 660,
+        "y": 250
+      },
+      "config": {
+        "resultType": "data",
+        "returnData": {
+          "__type__": "variable",
+          "value": "node_sql"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge-start-sql",
+      "source": "node_start",
+      "sourceHandle": "request",
+      "target": "node_sql",
+      "targetHandle": "params"
+    },
+    {
+      "id": "edge-sql-end",
+      "source": "node_sql",
+      "sourceHandle": "result",
+      "target": "node_end",
+      "targetHandle": "result"
+    }
+  ]
+}

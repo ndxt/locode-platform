@@ -33,13 +33,15 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 6. For `sql-query` nodes, read `references/recipes/sql-query-base.md`, then read the smallest
    matching scenario recipe: list/detail plus conditional fragment, compact fragment, or permission
    anchor only when that SQL shape needs it.
-7. For single-table CRUD, make sure a database resource is already bound or selected through `locode-db`, then read the hidden local DB index file `__db_resource__<serviceId>__context` whose JSON has `type: "database-er-ai-context"` and only the target table detail file referenced by `tableContextFileId` / `tableContextFileName` whose JSON has `type: "database-er-ai-table-context"`. Do not classify from ER raw graph JSON, module `table-design`, old `__db` / `__meta` sidecars, screenshots, workspace file-search misses, or all table detail files in bulk. Use metadata `query`/`update` only when the target table context provides a real `metadataTableId`; for context-confirmed `physical_only` tables, ask whether to sync metadata or use SQL before writing nodes.
-8. Read `references/nodes/index.md` before choosing Gateway nodes.
-9. After choosing nodes, read only the matching node contract files listed in `references/nodes/index.md`; do not load every Gateway node contract at once.
-10. Generate API document ids with the declarative id tool in one batch by passing `count`, then record the resulting key map.
-11. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
-12. Before finalizing, check `references/checklist.md`.
-13. Validate according to the Environment Rule.
+7. For `sql-run` nodes, read `references/recipes/sql-run-base.md`, then read the smallest
+   matching scenario recipe such as `sql-run-update.md`.
+8. For single-table CRUD, make sure a database resource is already bound or selected through `locode-db`, then read the hidden local DB index file `__db_resource__<serviceId>__context` whose JSON has `type: "database-er-ai-context"` and only the target table detail file referenced by `tableContextFileId` / `tableContextFileName` whose JSON has `type: "database-er-ai-table-context"`. Do not classify from ER raw graph JSON, module `table-design`, old `__db` / `__meta` sidecars, screenshots, workspace file-search misses, or all table detail files in bulk. Use metadata `query`/`update` only when the target table context provides a real `metadataTableId`; for context-confirmed `physical_only` tables, ask whether to sync metadata or use SQL before writing nodes.
+9. Read `references/nodes/index.md` before choosing Gateway nodes.
+10. After choosing nodes, read only the matching node contract files listed in `references/nodes/index.md`; do not load every Gateway node contract at once.
+11. Generate API document ids with the declarative id tool in one batch by passing `count`, then record the resulting key map.
+12. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
+13. Before finalizing, check `references/checklist.md`.
+14. Validate according to the Environment Rule.
 
 ## Hard Rules
 
@@ -87,6 +89,11 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
   `__request_params.userName` appear in `queryParams` values, not inside SQL text.
 - For paged SQL query nodes, put `pageNo` and `pageSize` in `queryParams` because current backend
   reads paging from the final SQL parameter map.
+- SQL run nodes must follow `references/recipes/sql-run-base.md`: `runSql` uses parameter-driven
+  SQL and only references SQL parameter map names; Gateway context roots appear in `runParams`
+  values, not inside SQL text. Default `isAppendRequestParams` to `false`.
+- For `sql-run` `IN (:ids)` style updates, keep `isBatch: false` and pass an array parameter.
+  `isBatch: true` is only for row-by-row execution from an array of parameter objects.
 - The most common business API nodes should be `query`, `update`, and `sql-query`; use other nodes only when the workflow needs their contract.
 - Keep API document ids stable 8-character lowercase hex short UUIDs because pages call them with `callGateway.gatewayFileId`.
 - Use the declarative id tool instead of inventing API document ids in model text.
@@ -119,6 +126,8 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 - `references/recipes/sql-query-permission-anchor.md`: external permission anchor syntax and `extraFilters` boundary.
 - `references/recipes/sql-query-list.md`: paged SQL list query minimal config.
 - `references/recipes/sql-query-detail.md`: one-row SQL detail query minimal config.
+- `references/recipes/sql-run-base.md`: SQL execution parameter map, parameter-driven SQL, and node field boundaries.
+- `references/recipes/sql-run-update.md`: custom SQL update/insert/delete execution minimal config.
 - `references/recipes/page-callgateway-map.md`: maps page methods to query/detail/save/delete API ids.
 - `references/recipes/crud-api-set.md`: consistent CRUD API set for list/form/detail pages.
 - `references/recipes/response-shapes.md`: expected API response shapes consumed by generated pages.
@@ -132,6 +141,7 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 - `references/examples/delete.api.json`: delete API.
 - `references/examples/sql-query-list.api.json`: SQL list query API.
 - `references/examples/sql-query-detail.api.json`: SQL detail query API.
+- `references/examples/sql-run-update.api.json`: SQL update execution API.
 - `tools/generate_locode_id.tool.json`: Web Skill declarative tool for 8-character lowercase hex API document ids.
 
 ## Validation

@@ -42,6 +42,9 @@ const METADATA_FILTER_SUFFIX_PATTERN = /_(gt|ge|lt|le|ne|nv|nn|in|ni|lk|nk|ft|eq
 const REQUEST_PARAM_REFERENCE_PATTERN = /__request_params\.([A-Za-z_][A-Za-z0-9_]*)/g;
 const SQL_QUERY_CONTEXT_PATTERN =
   /\b(__request_params|__request_body|__request_file|__request_url_params|__request_cookies|__request_headers|__module_params|__queue_message)\.[A-Za-z_][A-Za-z0-9_.]*/g;
+const SQL_TEXT_CONTEXT_PATTERN =
+  /\b(__request_params|__request_body|__request_file|__request_url_params|__request_cookies|__request_headers|__module_params|__queue_message)(?:\.[A-Za-z_][A-Za-z0-9_.]*)?/g;
+const SQL_NAMED_PARAM_PATTERN = /(^|[^:]):([A-Za-z_][A-Za-z0-9_]*)/g;
 
 if (!root) {
   console.error('Usage: node validate-api-json.mjs <output-root>');
@@ -52,6 +55,9 @@ const rootPath = path.resolve(root);
 
 function walkJsonFiles(dir) {
   if (!fs.existsSync(dir)) return [];
+  const stat = fs.statSync(dir);
+  if (stat.isFile()) return dir.endsWith('.json') ? [dir] : [];
+  if (!stat.isDirectory()) return [];
   const entries = fs.readdirSync(dir, { withFileTypes: true });
   const files = [];
   for (const entry of entries) {
@@ -79,6 +85,10 @@ function readJson(filePath) {
 
 function isObject(value) {
   return value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isTypedValue(value) {
+  return isObject(value) && typeof value.__type__ === 'string';
 }
 
 function unwrapVariableReference(value) {
@@ -111,6 +121,14 @@ function collectRequestParamReferences(value) {
     refs.add(match[1]);
   }
   return [...refs];
+}
+
+function collectSqlNamedParams(sql) {
+  const params = new Set();
+  for (const match of sql.matchAll(SQL_NAMED_PARAM_PATTERN)) {
+    params.add(match[2]);
+  }
+  return [...params];
 }
 
 function getTaskType(doc, startNode) {
@@ -270,6 +288,57 @@ function validateSqlQueryConfig(filePath, node) {
   }
 }
 
+function validateSqlRunConfig(filePath, node) {
+  if (!isObject(node.config)) return;
+  const config = node.config;
+  const runSql = typeof config.runSql === 'string' ? config.runSql : '';
+  const runParams = config.runParams;
+
+  for (const match of runSql.matchAll(SQL_TEXT_CONTEXT_PATTERN)) {
+    errors.push(
+      `${filePath}: sql-run node ${node.id} runSql must reference SQL parameter names only; map ${match[0]} through runParams instead`,
+    );
+  }
+
+  if (config.isBatch === true) {
+    if (config.isAppendRequestParams === true) {
+      errors.push(
+        `${filePath}: sql-run node ${node.id} has isBatch=true; isAppendRequestParams is ignored, map batch rows through runParams`,
+      );
+    }
+
+    const hasArraySource =
+      Array.isArray(runParams) ||
+      (isTypedValue(runParams) &&
+        ['variable', 'template'].includes(runParams.__type__) &&
+        typeof runParams.value === 'string' &&
+        runParams.value.trim());
+    if (!hasArraySource) {
+      errors.push(
+        `${filePath}: batch sql-run node ${node.id} must set runParams to an array literal or variable/template array source`,
+      );
+    }
+    return;
+  }
+
+  const namedParams = collectSqlNamedParams(runSql);
+  if (namedParams.length === 0 || config.isAppendRequestParams === true) return;
+
+  if (!isObject(runParams) || isTypedValue(runParams)) {
+    errors.push(
+      `${filePath}: sql-run node ${node.id} should bind named SQL params explicitly in runParams or intentionally set isAppendRequestParams=true`,
+    );
+    return;
+  }
+
+  for (const param of namedParams) {
+    if (Object.hasOwn(runParams, param)) continue;
+    errors.push(
+      `${filePath}: sql-run node ${node.id} runSql parameter :${param} must be bound by runParams.${param}`,
+    );
+  }
+}
+
 function validatePublicParams(filePath, doc) {
   if (!isObject(doc.params)) return;
   for (const key of Object.keys(doc.params)) {
@@ -420,6 +489,7 @@ function validateApi(filePath, doc) {
     if (node.kind === 'query') validateMetadataQueryConfig(filePath, node);
     if (node.kind === 'update') validateMetadataUpdateConfig(filePath, node);
     if (node.kind === 'sql-query') validateSqlQueryConfig(filePath, node);
+    if (node.kind === 'sql-run') validateSqlRunConfig(filePath, node);
   }
 
   const startNode = doc.nodes.find((node) => node.kind === 'start');
