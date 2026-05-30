@@ -22,7 +22,7 @@ Required behavior:
 - Add button calls `handleOpenForm`.
 - Edit row button calls `handleEditRow(record)`.
 - View row button calls `handleViewDetail(record)`.
-- Delete row button confirms, then calls the delete API.
+- Delete row button confirms, then calls the delete API. If the delete/enable/disable API is POST and uses a request body, the page action must set `method: "POST"`.
 - Table components should set `props.bordered: true` by default.
 
 Generation order:
@@ -60,7 +60,7 @@ Required behavior:
 - Accept `params.id` for edit mode.
 - Maintain `loading`, `submitting`, `isEdit`, `recordId`, and `formValues`.
 - Method `loadDetail` calls the detail API when `recordId` exists.
-- Method `handleSubmit(values)` calls the save API.
+- Method `handleSubmit(values)` calls the save API with `data` and explicit `method: "POST"` unless the API contract says another non-GET method.
 - `Form.events.onFinish` calls `handleSubmit`.
 - Every editable `Form.Item` has `props.name` matching the field key collected in `values`.
 - Success feedback should be inside the form page.

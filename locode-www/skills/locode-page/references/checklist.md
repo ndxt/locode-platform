@@ -18,6 +18,7 @@ Use this checklist before finalizing page JSON.
 - Component ActionChains are stored only in `events`. Nested callbacks use dotted event keys such as `rowSelection.onChange`; do not put ActionChain arrays under `props.onXxx` or `props.rowSelection.onChange`.
 - Watchers are arrays, and each watcher uses a valid `watch`/`sourcePath` plus `methodName` or a non-empty `handler` array.
 - `callGateway` actions include `gatewayFileId`.
+- `callGateway` actions targeting POST/PUT/DELETE/PATCH APIs include the matching `method`; any action using `data` has an explicit method, usually `"POST"`.
 - List page has `query` and table data state.
 - List page `state.pagination` uses `pageNo`, `pageSize`, and `totalRows`; it does not use `current` or `total`.
 - List page `state.sorter` uses `sort` and `order`; it does not use `field` as the persisted/query parameter name.

@@ -44,6 +44,7 @@ custom workflow actions, or places where no trigger component exists. Replace th
     {
       "type": "callGateway",
       "gatewayFileId": "6c5f8d20",
+      "method": "POST",
       "data": "{{ { id: params.record.id } }}",
       "onSuccess": [
         { "type": "message", "level": "success", "content": "删除成功" },
@@ -71,6 +72,7 @@ custom workflow actions, or places where no trigger component exists. Replace th
         {
           "type": "callGateway",
           "gatewayFileId": "6c5f8d20",
+          "method": "POST",
           "data": "{{ { ids: state.selectedRowKeys } }}",
           "onSuccess": [
             { "type": "message", "level": "success", "content": "删除成功" },
@@ -89,6 +91,7 @@ custom workflow actions, or places where no trigger component exists. Replace th
 
 - Visible delete buttons must use `Popconfirm` or an equivalent visible confirmation wrapper before executing deletion.
 - Delete methods invoked from `Popconfirm.events.onConfirm` should not include a second `confirm` action.
+- `callGateway` defaults to GET. If the delete/disable/enable API is POST and uses `data`, set `method: "POST"`; if the real API is DELETE/PUT/PATCH, set that exact method.
 - For single-row delete, pass `{ id }`; for batch delete, pass `{ ids }`.
 - Always refresh the list after success.
 - Clear selection after successful batch delete.

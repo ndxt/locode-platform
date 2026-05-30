@@ -56,6 +56,7 @@ Use this for a reusable add/edit form page embedded by `Model`.
       {
         "type": "callGateway",
         "gatewayFileId": "e7a30b91",
+        "method": "POST",
         "data": "{{ Object.assign({}, params.values, state.isEdit ? { id: state.recordId || params.id } : {}) }}",
         "onSuccess": [
           {
@@ -105,6 +106,7 @@ Use this for a reusable add/edit form page embedded by `Model`.
 
 - `params` stores runtime defaults. Put parameter types and descriptions in `paramsSchema`.
 - Replace `4d8c2e5f` and `e7a30b91` with actual detail and save API ids.
+- `callGateway` defaults to GET; save APIs using `data` must set `method` to the target API method, usually `"POST"`.
 - Replace `record-form-ref` with the actual Form component id/ref used in the page.
 - Use exact component name `Form.Item`.
 - Every editable field `Form.Item` must set `props.name` matching the API payload and `Form.props.initialValues` keys; only action/layout/help-text `Form.Item` nodes may omit `name`.

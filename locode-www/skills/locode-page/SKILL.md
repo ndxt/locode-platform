@@ -69,6 +69,7 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 - For simple required fields, use `Form.Item.props.required: true` and do not generate `rules: [{ required: true, ... }]`. Reserve `rules` for complex validation such as pattern, length, custom validator, or multiple validation triggers.
 - Detail pages own read-only loading logic.
 - Use `callGateway` for API calls; do not use direct fetch-style actions unless explicitly requested.
+- `callGateway` defaults to GET. When the target Gateway API is POST/PUT/DELETE/PATCH, always set `method` to the exact API method. Save, enable/disable, and other body-based calls using `data` usually need `"method": "POST"`.
 - Use `Model` inside `Modal` or `Drawer` to embed a form or detail page.
 - Pass dialog payload into nested pages through `Model.props.params`.
 - Keep table row buttons calling page methods instead of embedding gateway calls directly in every button.
@@ -91,7 +92,7 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 - `references/recipes/context-schema.md`: minimum typing guidance for params, state, method params, and method returns.
 - `references/components/index.md`: lightweight page component index generated from `packages/schema/contracts/page`.
 - `references/components/<category>/<component>.md`: detailed contract for one selected component.
-- `scripts/generate-page-template.mjs`: canonical generator for standard backend list/form/detail PageSchema files. Input is a compact template spec containing page kind, ids, entity name, APIs, fields, operations, and embed mode.
+- `scripts/generate-page-template.mjs`: canonical generator for standard backend list/form/detail PageSchema files. Input is a compact template spec containing page kind, ids, entity name, APIs, fields, operations, and embed mode. API refs may be an id string or `{ "id": "<apiId>", "method": "POST" }`; query/detail default to GET, save/delete default to POST.
 - Standard list sorting uses `state.sorter: { sort, order }`, where `order` is backend-facing `asc` or `desc`; AntD `sorter.field` maps to backend `sort`, AntD `sorter.order` is converted from `ascend/descend`, and only fields explicitly marked `sortable: true`, `sorter: true`, `defaultSort: true`, or page spec `defaultSorter` generate `columns[].sorter: true`.
 - If a list API has a default sort, mirror it in the page: set `state.sorter.default` to `{ "sort": "<field>", "order": "asc|desc" }`, mark the matching table column with `sorter: true`, and set that column's `defaultSortOrder` to `ascend` or `descend` so the table header shows the initial arrow.
 - `references/checklist.md`: page review checklist.

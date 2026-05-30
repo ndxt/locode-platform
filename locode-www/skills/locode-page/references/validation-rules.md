@@ -26,6 +26,8 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Every component node must include `id`, including nested nodes in `Table.columns[].render` and `Table.columns[].editRender`.
 - Component `id` values must be unique within the whole page document, including dialogs, slots, prop-node content, and table column renderers.
 - `callGateway` actions must include a string `gatewayFileId`.
+- `callGateway` defaults to GET. Actions with `data` must set `method` explicitly, usually `"POST"`.
+- When the referenced Gateway API JSON is present in the same validation root, `callGateway.method` must match the API method derived from `meta.taskType` (`G/P/U/D` = `GET/POST/PUT/DELETE`). Non-GET API calls must declare the method; GET calls may omit it.
 - `Model` components must include string `props.fileId`.
 - List pages should have `query`, a table data state, and dialogs for nested form/detail pages.
 - List pages should store pagination state as `{ pageNo, pageSize, totalRows }`. Do not generate `state.pagination.current` or `state.pagination.total`; those are AntD UI prop names only.

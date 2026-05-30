@@ -34,6 +34,7 @@ the actual list-query API id.
 ## Rules
 
 - Keep `loading` cleanup in `onFinally`.
+- GET query APIs may omit `method`; any non-GET query API must set `callGateway.method` to the exact target API method.
 - Query APIs should return `{ objList, pageDesc }`; see `locode-api/references/recipes/response-shapes.md`.
 - `pageDesc` fields are `pageNo`, `pageSize`, and `totalRows`. Do not generate `current` or `total` in page state.
 - Backend `pageDesc` field names are fixed. Do not ask the API/Gateway to return `current` or `total`, and do not convert `response.pageDesc` into those names when writing `state.pagination`.

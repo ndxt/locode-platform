@@ -5,6 +5,13 @@ import path from 'node:path';
 const root = process.argv[2];
 const errors = [];
 const LOCODE_ID_PATTERN = /^[0-9a-f]{8}$/;
+const HTTP_METHODS = new Set(['GET', 'POST', 'PUT', 'DELETE', 'PATCH']);
+const TASK_TYPE_TO_HTTP_METHOD = {
+  G: 'GET',
+  P: 'POST',
+  U: 'PUT',
+  D: 'DELETE',
+};
 const FORM_VALUE_CONTROL_COMPONENTS = new Set([
   'Input',
   'Input.Password',
@@ -80,6 +87,12 @@ function isDynamicRef(value) {
   return typeof value === 'string' && value.includes('{{');
 }
 
+function normalizeHttpMethod(value) {
+  if (typeof value !== 'string' || !value.trim()) return undefined;
+  const method = value.trim().toUpperCase();
+  return HTTP_METHODS.has(method) ? method : undefined;
+}
+
 function validateLocodeId(filePath, label, value, { allowDynamic = false } = {}) {
   if (typeof value !== 'string' || !value.trim()) {
     errors.push(`${filePath}: ${label} must be a string`);
@@ -107,6 +120,18 @@ function findActions(doc, type) {
     if (item.type === type) actions.push(item);
   });
   return actions;
+}
+
+function getApiHttpMethod(doc) {
+  if (!isObject(doc) || doc.type !== 'api-gateway') return undefined;
+
+  const taskType = typeof doc.meta?.taskType === 'string' ? doc.meta.taskType.trim() : '';
+  if (TASK_TYPE_TO_HTTP_METHOD[taskType]) return TASK_TYPE_TO_HTTP_METHOD[taskType];
+
+  const startNode = Array.isArray(doc.nodes)
+    ? doc.nodes.find((node) => node?.type === 'start' || node?.kind === 'start')
+    : undefined;
+  return normalizeHttpMethod(startNode?.config?.httpMethod ?? startNode?.config?.method);
 }
 
 function findComponents(doc, component) {
@@ -989,7 +1014,38 @@ function hasMethod(doc, name) {
   );
 }
 
-function validatePage(filePath, doc) {
+function validateCallGatewayMethod(filePath, action, apiMethodsById) {
+  const actionMethod = normalizeHttpMethod(action.method);
+  if (action.method !== undefined && !actionMethod) {
+    errors.push(
+      `${filePath}: callGateway.method must be one of ${[...HTTP_METHODS].join(', ')}`,
+    );
+  }
+
+  const gatewayFileId = typeof action.gatewayFileId === 'string' ? action.gatewayFileId : '';
+  const apiMethod = !isDynamicRef(gatewayFileId) ? apiMethodsById.get(gatewayFileId) : undefined;
+
+  if (apiMethod) {
+    if (!actionMethod && apiMethod.method !== 'GET') {
+      errors.push(
+        `${filePath}: callGateway.gatewayFileId "${gatewayFileId}" targets a ${apiMethod.method} API; set method: "${apiMethod.method}" because callGateway defaults to GET`,
+      );
+    } else if (actionMethod && actionMethod !== apiMethod.method) {
+      errors.push(
+        `${filePath}: callGateway.gatewayFileId "${gatewayFileId}" uses method "${actionMethod}" but target API is "${apiMethod.method}"`,
+      );
+    }
+    return;
+  }
+
+  if (action.data !== undefined && !actionMethod) {
+    errors.push(
+      `${filePath}: callGateway with data must set method explicitly, usually "POST"; otherwise the action defaults to GET and the request body is not sent to a POST API`,
+    );
+  }
+}
+
+function validatePage(filePath, doc, { apiMethodsById = new Map() } = {}) {
   if (!isObject(doc)) {
     errors.push(`${filePath}: page must be a JSON object`);
     return;
@@ -1022,6 +1078,7 @@ function validatePage(filePath, doc) {
     validateLocodeId(filePath, 'callGateway.gatewayFileId', action.gatewayFileId, {
       allowDynamic: true,
     });
+    validateCallGatewayMethod(filePath, action, apiMethodsById);
   }
 
   for (const model of findComponents(doc, 'Model')) {
@@ -1082,22 +1139,32 @@ const files = walkJsonFiles(rootPath);
 let pageCount = 0;
 const pageIds = new Map();
 const pages = [];
+const apiMethodsById = new Map();
 
 for (const file of files) {
   const doc = readJson(file);
   if (!doc) continue;
-  if (isObject(doc) && doc.type === 'api-gateway') continue;
+  if (isObject(doc) && doc.type === 'api-gateway') {
+    const method = getApiHttpMethod(doc);
+    if (method && typeof doc.id === 'string' && doc.id.trim()) {
+      apiMethodsById.set(doc.id, { file, method });
+    }
+    continue;
+  }
   if (isObject(doc) && ('body' in doc || 'methods' in doc || 'dialogs' in doc)) {
-    pageCount += 1;
     pages.push({ file, doc });
-    validatePage(file, doc);
-    if (typeof doc.id === 'string' && doc.id.trim()) {
-      const firstFile = pageIds.get(doc.id);
-      if (firstFile) {
-        errors.push(`${file}: duplicate page id "${doc.id}" already used by ${firstFile}`);
-      } else {
-        pageIds.set(doc.id, file);
-      }
+  }
+}
+
+for (const { file, doc } of pages) {
+  pageCount += 1;
+  validatePage(file, doc, { apiMethodsById });
+  if (typeof doc.id === 'string' && doc.id.trim()) {
+    const firstFile = pageIds.get(doc.id);
+    if (firstFile) {
+      errors.push(`${file}: duplicate page id "${doc.id}" already used by ${firstFile}`);
+    } else {
+      pageIds.set(doc.id, file);
     }
   }
 }
