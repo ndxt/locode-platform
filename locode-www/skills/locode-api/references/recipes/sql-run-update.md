@@ -8,7 +8,7 @@ node.
 ```json
 {
   "databaseId": "<bound-data-service-id>",
-  "runSql": "UPDATE users SET status = :status WHERE user_code IN (:userCode)",
+  "runSql": "UPDATE users SET status = :status WHERE 1=0 [:userCode:(CREEPFORIN)userCode| OR user_code IN (:userCode)]",
   "isBatch": false,
   "isAppendRequestParams": false,
   "runParams": {
@@ -18,7 +18,7 @@ node.
     },
     "status": {
       "__type__": "template",
-      "value": "=if(__request_body.status == null || __request_body.status == '', 'T', __request_body.status)"
+      "value": "=__request_body.status"
     }
   }
 }
@@ -32,8 +32,17 @@ node.
   names used by `runSql`.
 - For body-driven POST/PUT update APIs, map from `__request_body`; for DELETE query-param APIs,
   map from `__request_params`.
+- For enable/disable APIs receiving `{ "userCode": ["xbs", "l4"], "status": "F" }`, write
+  `runSql` with both `:status` and `:userCode`, then bind `runParams.status` and
+  `runParams.userCode` separately. Do not inline `'F'`/`'T'` in SQL when the request body carries
+  `status`.
+- Do not set `runParams` to `{ "__type__": "variable", "value": "__request_body" }`; the generated
+  API must show every SQL parameter binding explicitly.
 - For `IN (:ids)` or `IN (:userCode)`, keep `isBatch: false` and pass an array value to that SQL
-  parameter.
+  parameter. Use `(CREEPFORIN)<paramName>` in the parameter-driver fragment so the array expands to
+  multiple SQL placeholders.
+- For destructive updates, guard empty arrays with `WHERE 1=0 ... OR ...` instead of
+  `WHERE 1=1 ... AND ...`; if the list is empty, the API should update zero rows, not every row.
 - Use `isBatch: true` only for row-by-row SQL execution, such as inserting an audit row for every
   item in an upstream array.
 - Return the `sql-run` node result directly from the end node when the page only needs the affected

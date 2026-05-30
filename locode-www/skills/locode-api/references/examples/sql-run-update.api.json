@@ -41,7 +41,7 @@
       },
       "config": {
         "databaseId": "CwSwQl9kSqaX39CMHaDu3w",
-        "runSql": "UPDATE users SET status = :status WHERE user_code IN (:userCode)",
+        "runSql": "UPDATE users SET status = :status WHERE 1=0 [:userCode:(CREEPFORIN)userCode| OR user_code IN (:userCode)]",
         "isBatch": false,
         "isAppendRequestParams": false,
         "runParams": {
@@ -51,7 +51,7 @@
           },
           "status": {
             "__type__": "template",
-            "value": "=if(__request_body.status == null || __request_body.status == '', 'T', __request_body.status)"
+            "value": "=__request_body.status"
           }
         },
         "name": "批量更新用户状态"

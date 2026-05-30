@@ -90,10 +90,14 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 - For paged SQL query nodes, put `pageNo` and `pageSize` in `queryParams` because current backend
   reads paging from the final SQL parameter map.
 - SQL run nodes must follow `references/recipes/sql-run-base.md`: `runSql` uses parameter-driven
-  SQL and only references SQL parameter map names; Gateway context roots appear in `runParams`
-  values, not inside SQL text. Default `isAppendRequestParams` to `false`.
-- For `sql-run` `IN (:ids)` style updates, keep `isBatch: false` and pass an array parameter.
-  `isBatch: true` is only for row-by-row execution from an array of parameter objects.
+  SQL and only references SQL parameter map names; Gateway context roots appear in explicit
+  `runParams.<paramName>` values, not inside SQL text. Keep `isAppendRequestParams` `false`; it does
+  not append POST/PUT JSON body fields.
+- Never set `sql-run.runParams` to a whole-object variable such as `__request_body`; bind every
+  `:paramName` separately.
+- For `sql-run` `IN (:ids)` style updates, keep `isBatch: false`, pass an array parameter, and use
+  `(CREEPFORIN)ids` in the parameter-driver SQL fragment. `isBatch: true` is only for row-by-row
+  execution from an array of parameter objects.
 - The most common business API nodes should be `query`, `update`, and `sql-query`; use other nodes only when the workflow needs their contract.
 - Keep API document ids stable 8-character lowercase hex short UUIDs because pages call them with `callGateway.gatewayFileId`.
 - Use the declarative id tool instead of inventing API document ids in model text.

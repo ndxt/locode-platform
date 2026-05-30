@@ -36,8 +36,13 @@ Use this checklist before finalizing Gateway API JSON.
 - SQL run nodes were checked against `sql-run-base.md` and the smallest matching SQL run recipe.
 - SQL run `runSql` does not contain Gateway context roots; request/body values are mapped through
   explicit `runParams`.
-- SQL run nodes default `isAppendRequestParams` to `false`; `isBatch: true` is used only when
-  `runParams` is an array source for row-by-row execution.
+- SQL run nodes set `isAppendRequestParams` to `false`; POST/PUT body fields are never expected to
+  arrive through append behavior.
+- SQL run `runParams` is not a whole-object variable such as `__request_body`; every `:paramName`
+  has an explicit `runParams.paramName` binding.
+- SQL run `IN (:paramName)` for an array parameter includes a matching `(CREEPFORIN)paramName`
+  directive.
+- SQL run `isBatch: true` is used only when `runParams` is an array source for row-by-row execution.
 - Script nodes have `config.variableName` and `config.code`.
 - Query API returns `objList` and `pageDesc`; metadata list `pageDesc` uses `pageNo`, `pageSize`, and `totalRows`, not `current` or `total`.
 - Detail API accepts the real metadata primary key field and keeps the same name through public

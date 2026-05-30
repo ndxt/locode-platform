@@ -219,6 +219,20 @@ describe('gateway contracts align with backend templates', () => {
     expect(
       contractPropsToRecord(getGatewayContractByKind('query')?.props).queryParams?.default,
     ).toEqual({});
+
+    expect(
+      contractPropsToRecord(getGatewayContractByKind('sql-run')?.props).runParams?.setter,
+    ).toEqual(
+      expect.objectContaining({
+        type: 'mapTable',
+        keyLabel: '参数名',
+        valueLabel: '参数值',
+        valueKinds: ['constant', 'template', 'variable'],
+      }),
+    );
+    expect(
+      contractPropsToRecord(getGatewayContractByKind('sql-run')?.props).runParams?.default,
+    ).toEqual({});
   });
 
   it('compare / http / report / task-list keep explicit structured prop metadata', () => {

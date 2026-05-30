@@ -1067,6 +1067,75 @@ describe('GatewayConfigPanel', () => {
     });
   });
 
+  it('sqlRun 节点的 runParams 直接显示多参数映射并回写普通对象', () => {
+    const onUpdateConfig = vi.fn();
+
+    function Host() {
+      const [selectedNode, setSelectedNode] = React.useState(
+        createGatewayNode('sql-run', {
+          databaseId: 'svc-main',
+          runSql: 'update users set status = :status where user_code in (:userCode)',
+          isBatch: false,
+          runParams: {},
+        }),
+      );
+
+      return (
+        <GatewayConfigPanel
+          selectedNode={selectedNode}
+          onUpdateConfig={(nodeId, config, patch) => {
+            onUpdateConfig(nodeId, config, patch);
+            setSelectedNode((prev) => ({
+              ...prev,
+              data: {
+                ...prev.data,
+                ...(patch?.label ? { label: patch.label } : {}),
+                config,
+              },
+            }));
+          }}
+        />
+      );
+    }
+
+    render(<Host />);
+
+    expect(screen.getByText('No mappings')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'runParams-add' }));
+    const userCodeKey = screen.getByRole('textbox', { name: 'runParams-0-key' });
+    fireEvent.change(userCodeKey, {
+      target: { value: 'userCode' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'runParams-0-value' }), {
+      target: { value: '=__request_body.userCode' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'runParams-add' }));
+    const statusKey = screen.getByRole('textbox', { name: 'runParams-1-key' });
+    fireEvent.change(statusKey, {
+      target: { value: 'status' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'runParams-1-value' }), {
+      target: { value: '=__request_body.status' },
+    });
+
+    expect(onUpdateConfig).toHaveBeenLastCalledWith(
+      'node-sql-run',
+      expect.objectContaining({
+        databaseId: 'svc-main',
+        runSql: 'update users set status = :status where user_code in (:userCode)',
+        isBatch: false,
+        isAppendRequestParams: false,
+        runParams: {
+          userCode: '=__request_body.userCode',
+          status: '=__request_body.status',
+        },
+      }),
+      undefined,
+    );
+  });
+
   it('Gateway 节点配置不显示 Logic JSON 区块', () => {
     render(
       <GatewayConfigPanel

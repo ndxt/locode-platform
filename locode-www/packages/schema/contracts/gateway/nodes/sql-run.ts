@@ -1,6 +1,6 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
-import {booleanProp, propEntry, textProp, typedValueSetter, variableProp} from '../props';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
+import { booleanProp, mapTableProp, propEntry, textProp } from '../props';
 
 export const sqlRunProps: ContractProps = [
   propEntry(
@@ -24,13 +24,27 @@ export const sqlRunProps: ContractProps = [
     },
   }),
   propEntry('isBatch', booleanProp('是否批量执行', { default: false })),
-  propEntry('isAppendRequestParams', booleanProp('是否添加请求参数，isBatch = false时有效', {
-    default: false,
-    dependsOn: { field: 'isBatch', op: 'falsy' },
-  })),
-  propEntry('runParams', variableProp('SQL 参数，可以是数组(isBatch=true)或对象(isBatch=false)', {
-    setter: typedValueSetter({valueKinds: ['variable', 'template'],}),
-  })),
+  propEntry(
+    'isAppendRequestParams',
+    booleanProp('是否添加请求参数，isBatch = false时有效', {
+      default: false,
+      dependsOn: { field: 'isBatch', op: 'falsy' },
+    }),
+  ),
+  propEntry(
+    'runParams',
+    mapTableProp(
+      'SQL 执行参数 Map；非批量模式下 key 是 SQL 参数名，value 可绑定请求体或请求参数表达式。批量数组执行仍可手写 JSON，但不是默认编辑形态。',
+      '参数名',
+      '参数值',
+      {
+        default: {},
+        setter: {
+          valueKinds: ['constant', 'template', 'variable'],
+        },
+      },
+    ),
+  ),
 ];
 
 export const sqlRunContract: GatewayNodeContract = {

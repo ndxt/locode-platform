@@ -45,6 +45,7 @@ const SQL_QUERY_CONTEXT_PATTERN =
 const SQL_TEXT_CONTEXT_PATTERN =
   /\b(__request_params|__request_body|__request_file|__request_url_params|__request_cookies|__request_headers|__module_params|__queue_message)(?:\.[A-Za-z_][A-Za-z0-9_.]*)?/g;
 const SQL_NAMED_PARAM_PATTERN = /(^|[^:]):([A-Za-z_][A-Za-z0-9_]*)/g;
+const SQL_IN_NAMED_PARAM_PATTERN = /\bin\s*\(\s*:([A-Za-z_][A-Za-z0-9_]*)\s*\)/gi;
 
 if (!root) {
   console.error('Usage: node validate-api-json.mjs <output-root>');
@@ -300,13 +301,13 @@ function validateSqlRunConfig(filePath, node) {
     );
   }
 
-  if (config.isBatch === true) {
-    if (config.isAppendRequestParams === true) {
-      errors.push(
-        `${filePath}: sql-run node ${node.id} has isBatch=true; isAppendRequestParams is ignored, map batch rows through runParams`,
-      );
-    }
+  if (config.isAppendRequestParams === true) {
+    errors.push(
+      `${filePath}: generated sql-run node ${node.id} must keep isAppendRequestParams false and bind every SQL parameter explicitly in runParams`,
+    );
+  }
 
+  if (config.isBatch === true) {
     const hasArraySource =
       Array.isArray(runParams) ||
       (isTypedValue(runParams) &&
@@ -322,11 +323,11 @@ function validateSqlRunConfig(filePath, node) {
   }
 
   const namedParams = collectSqlNamedParams(runSql);
-  if (namedParams.length === 0 || config.isAppendRequestParams === true) return;
+  if (namedParams.length === 0) return;
 
   if (!isObject(runParams) || isTypedValue(runParams)) {
     errors.push(
-      `${filePath}: sql-run node ${node.id} should bind named SQL params explicitly in runParams or intentionally set isAppendRequestParams=true`,
+      `${filePath}: sql-run node ${node.id} must bind named SQL params as explicit runParams object keys; do not pass a whole object such as __request_body`,
     );
     return;
   }
@@ -335,6 +336,15 @@ function validateSqlRunConfig(filePath, node) {
     if (Object.hasOwn(runParams, param)) continue;
     errors.push(
       `${filePath}: sql-run node ${node.id} runSql parameter :${param} must be bound by runParams.${param}`,
+    );
+  }
+
+  for (const match of runSql.matchAll(SQL_IN_NAMED_PARAM_PATTERN)) {
+    const param = match[1];
+    const creepForInPattern = new RegExp(`\\(CREEPFORIN\\)${param}\\b`, 'i');
+    if (creepForInPattern.test(runSql)) continue;
+    errors.push(
+      `${filePath}: sql-run node ${node.id} uses IN (:${param}); add the parameter-driver directive (CREEPFORIN)${param} so array values expand into SQL placeholders`,
     );
   }
 }
