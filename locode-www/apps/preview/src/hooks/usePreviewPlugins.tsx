@@ -5,6 +5,12 @@ import {
   useDiagnosticStore,
 } from '@shenbi/editor-ui';
 import { type VirtualFileSystemAdapter } from '@shenbi/editor-core';
+import { createLocodeDictionaryAdminHostAdapter } from '../features/admin/dictionary-admin-host';
+import { createLocodeAdminHostAdapter } from '../features/admin/createLocodeAdminHostAdapter';
+import {
+  createPreviewAdminHostAdapter,
+  createPreviewAdminHostRuntimeContext,
+} from '../features/admin/createPreviewAdminHostAdapter';
 import { createPreviewGitLabSyncAdapter } from '../features/gitlab-sync/createPreviewGitLabSyncAdapter';
 import { resolvePreviewPlugins } from '../preview-plugin-registry';
 import type {
@@ -119,6 +125,32 @@ export function usePreviewPlugins({
   const gitlabProjectId = project.activeProjectConfig?.gitlabProjectId;
   const gitlabProjectName = project.activeProjectConfig?.projectName;
   const gitlabBranch = project.activeProjectConfig?.branch;
+  const adminHostRuntimeContext = useMemo(
+    () => createPreviewAdminHostRuntimeContext({ project, locode }),
+    [
+      locode?.applicationId,
+      locode?.topUnit,
+      locode?.userCode,
+      project.activeProjectConfig?.applicationId,
+      project.activeProjectConfig?.vfsProjectId,
+      project.activeProjectId,
+      project.gitlabUser?.username,
+    ],
+  );
+  const adminHostAdapters = useMemo(
+    () => [
+      ...(locode
+        ? [
+            createLocodeDictionaryAdminHostAdapter({
+              executeCommand: executeAppCommand,
+            }),
+          ]
+        : []),
+      createPreviewAdminHostAdapter(),
+      createLocodeAdminHostAdapter(),
+    ],
+    [executeAppCommand, locode],
+  );
   const gitlabSyncAdapter = useMemo(
     () =>
       createPreviewGitLabSyncAdapter({
@@ -163,6 +195,8 @@ export function usePreviewPlugins({
           ref: filesHostAdapterRef,
         },
         gitlabSync: gitlabSyncAdapter,
+        adminHost: adminHostAdapters,
+        adminRuntimeContext: adminHostRuntimeContext,
       },
     };
 
@@ -178,6 +212,8 @@ export function usePreviewPlugins({
     locode?.userCode,
     vfs,
     gitlabSyncAdapter,
+    adminHostAdapters,
+    adminHostRuntimeContext,
     workspaceProxy,
     canvasProxy,
     projectProxy,

@@ -101,6 +101,11 @@ import { buildCanonicalProjectUrl, useProjectIdFromUrl } from './hooks/useProjec
 import { usePreviewWorkspaceState } from './hooks/usePreviewWorkspaceState';
 import { WelcomeScreen } from './WelcomeScreen';
 import {
+  LOCODE_ADMIN_DICTIONARY_COMMAND_IDS,
+  buildLocodeDictionaryListRequestQuery,
+  type LocodeAdminDictionaryListParams,
+} from './features/admin/dictionary-admin-host';
+import {
   type AppMode,
   DEFAULT_RENDER_MODE,
   type RenderMode,
@@ -1449,6 +1454,16 @@ function PreviewShellAppContent({
         })
           .then((response) => response.json())
           .then((payload) => payload?.data ?? payload ?? []);
+      },
+      [LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.list]: (payload) => {
+        if (!locodeDatabaseApiClient) {
+          return { rows: [], total: 0 };
+        }
+        return locodeDatabaseApiClient.request('/res/dict', {
+          query: buildLocodeDictionaryListRequestQuery(
+            (payload ?? {}) as LocodeAdminDictionaryListParams,
+          ),
+        });
       },
       ...locodeDatabaseCommandHandlers,
       ...locodeFlowCommandHandlers,

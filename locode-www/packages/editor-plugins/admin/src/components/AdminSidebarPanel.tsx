@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Shield } from 'lucide-react';
+import { ArrowLeft, LayoutDashboard } from 'lucide-react';
 import { getPluginCommandAccess, type SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
 import type { AdminViewId } from '../types';
 import {
   ADMIN_DEFAULT_VIEW_ID,
   ADMIN_NAVIGATION_GROUPS,
-  ADMIN_VIEW_LABELS,
+  findAdminNavigationGroupByViewId,
+  isAdminViewId,
 } from './admin-navigation';
 
 interface AdminSidebarPanelProps {
@@ -18,15 +19,19 @@ export function AdminSidebarPanel({ context }: AdminSidebarPanelProps) {
     () => (pluginContext ? getPluginCommandAccess(pluginContext) : undefined),
     [pluginContext],
   );
-  const [activeViewId, setActiveViewId] = useState<AdminViewId>(ADMIN_DEFAULT_VIEW_ID);
+  const currentAdminViewId = isAdminViewId(context.file?.type) ? context.file.type : undefined;
+  const [fallbackActiveViewId, setFallbackActiveViewId] =
+    useState<AdminViewId>(ADMIN_DEFAULT_VIEW_ID);
+  const activeViewId = currentAdminViewId ?? fallbackActiveViewId;
+  const activeGroup = findAdminNavigationGroupByViewId(activeViewId) ?? ADMIN_NAVIGATION_GROUPS[0];
+  const ActiveGroupIcon = activeGroup?.icon;
   const openedDefaultRef = useRef(false);
 
   const openView = useCallback(
     (viewId: AdminViewId) => {
-      setActiveViewId(viewId);
-      void commandAccess?.execute('workbench.openView', {
+      setFallbackActiveViewId(viewId);
+      void commandAccess?.execute('admin.openView', {
         viewId,
-        label: ADMIN_VIEW_LABELS[viewId],
       });
     },
     [commandAccess],
@@ -40,41 +45,44 @@ export function AdminSidebarPanel({ context }: AdminSidebarPanelProps) {
   }, [commandAccess]);
 
   useEffect(() => {
+    if (currentAdminViewId) {
+      setFallbackActiveViewId(currentAdminViewId);
+      return;
+    }
     if (openedDefaultRef.current || !commandAccess?.canExecute()) {
       return;
     }
     openedDefaultRef.current = true;
     openView(ADMIN_DEFAULT_VIEW_ID);
-  }, [commandAccess, openView]);
+  }, [commandAccess, currentAdminViewId, openView]);
 
   return (
     <div className="admin-sidebar">
-      <div className="admin-sidebar__header">
-        <div className="admin-sidebar__brand-icon">
-          <Shield size={18} />
+      <div className="admin-sidebar__content">
+        <div className="admin-sidebar__header">
+          <div className="admin-sidebar__brand-icon">
+            <LayoutDashboard size={18} />
+          </div>
+          <div>
+            <div className="admin-sidebar__brand-title">后台管理</div>
+            <div className="admin-sidebar__brand-subtitle">治理业务独立于设计器</div>
+          </div>
         </div>
-        <div>
-          <div className="admin-sidebar__brand-title">后台管理</div>
-          <div className="admin-sidebar__brand-subtitle">治理业务独立于设计器</div>
-        </div>
-      </div>
 
-      <button type="button" className="admin-sidebar__return" onClick={returnToIde}>
-        <ArrowLeft size={15} />
-        返回设计器
-      </button>
+        <button type="button" className="admin-sidebar__return" onClick={returnToIde}>
+          <ArrowLeft size={15} />
+          返回设计器
+        </button>
 
-      <nav className="admin-sidebar__nav" aria-label="后台管理功能导航">
-        {ADMIN_NAVIGATION_GROUPS.map((group) => {
-          const GroupIcon = group.icon;
-          return (
-            <section key={group.id} className="admin-sidebar__group">
+        <nav className="admin-sidebar__nav" aria-label="后台管理功能导航">
+          {activeGroup ? (
+            <section className="admin-sidebar__group">
               <div className="admin-sidebar__group-title">
-                <GroupIcon size={15} />
-                {group.label}
+                {ActiveGroupIcon ? <ActiveGroupIcon size={15} /> : null}
+                {activeGroup.label}
               </div>
               <div className="admin-sidebar__group-items">
-                {group.items.map((item) => {
+                {activeGroup.items.map((item) => {
                   const ItemIcon = item.icon;
                   const active = item.id === activeViewId;
                   return (
@@ -89,15 +97,18 @@ export function AdminSidebarPanel({ context }: AdminSidebarPanelProps) {
                       <span className="admin-sidebar__nav-icon">
                         <ItemIcon size={15} />
                       </span>
-                      <span className="admin-sidebar__nav-label">{item.label}</span>
+                      <span className="admin-sidebar__nav-text">
+                        <span className="admin-sidebar__nav-label">{item.label}</span>
+                        <span className="admin-sidebar__nav-description">{item.description}</span>
+                      </span>
                     </button>
                   );
                 })}
               </div>
             </section>
-          );
-        })}
-      </nav>
+          ) : null}
+        </nav>
+      </div>
     </div>
   );
 }

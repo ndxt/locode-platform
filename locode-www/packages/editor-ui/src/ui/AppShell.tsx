@@ -110,6 +110,10 @@ import {
   resolveInspectorTabs,
   type InspectorTabRenderContext,
 } from './inspector-tabs';
+import {
+  canUseDesignerPanels as canUseDesignerPanelsForMode,
+  getTabWorkbenchModeId,
+} from './workbench-mode';
 
 const TOOLBAR_FILE_TYPES = new Set<FileType>(['page', 'api', 'flow', 'db', 'md']);
 const IMAGE_EXPORT_FILE_TYPES = new Set<FileType>(['page', 'api', 'flow', 'db']);
@@ -454,7 +458,12 @@ function resolveActivityItemPanelId(
   item: ActivityBarItemContribution,
   panels: PrimaryPanelContribution[],
 ): string | undefined {
-  const targetPanelId = item.target?.type === 'panel' ? item.target.panelId : undefined;
+  const targetPanelId =
+    item.target?.type === 'panel'
+      ? item.target.panelId
+      : item.target?.type === 'workbenchMode'
+        ? item.target.panelId
+        : undefined;
   if (!targetPanelId) {
     return undefined;
   }
@@ -916,6 +925,9 @@ export function AppShell({
     () => workbenchViews.find((view) => view.id === activeWorkbenchTab?.viewId),
     [activeWorkbenchTab?.viewId, workbenchViews],
   );
+  React.useEffect(() => {
+    setActiveWorkbenchModeId(getTabWorkbenchModeId(activeEditorTab, workbenchViews));
+  }, [activeEditorTab, workbenchViews]);
   const isWorkflowInstanceWorkbench = activeWorkbenchTab?.viewId === 'workflow.instance';
   const canExportActiveCanvasImage = React.useMemo(() => {
     if (activeFileTab) {
@@ -982,6 +994,7 @@ export function AppShell({
       ),
     [workbenchViews],
   );
+  const isDesignerWorkbenchMode = canUseDesignerPanelsForMode(activeWorkbenchModeId);
   const effectiveShowSidebar = showSidebar;
   const setCurrentSidebarVisible = React.useCallback((value: boolean) => {
     setShowSidebar(value);
@@ -1160,6 +1173,9 @@ export function AppShell({
                     name: activeFileContext.name,
                     type: activeFileContext.type,
                     ...(activeFileContext.path ? { path: activeFileContext.path } : {}),
+                    ...(activeFileContext.isWorkbench
+                      ? { isWorkbench: activeFileContext.isWorkbench }
+                      : {}),
                   },
                 }),
             }
@@ -1172,6 +1188,9 @@ export function AppShell({
               name: activeFileContext.name,
               type: activeFileContext.type,
               ...(activeFileContext.path ? { path: activeFileContext.path } : {}),
+              ...(activeFileContext.isWorkbench
+                ? { isWorkbench: activeFileContext.isWorkbench }
+                : {}),
             },
           }),
       }));
@@ -1285,6 +1304,11 @@ export function AppShell({
     primaryPanels,
   ]);
   const canToggleFileContextPanel = Boolean(activeEditorTab) && fileContextTabs.length > 0;
+  const canUseDesignerPanels = isDesignerWorkbenchMode;
+  const effectiveCanToggleFileContextPanel = canUseDesignerPanels && canToggleFileContextPanel;
+  const effectiveShowFileContextPanel = effectiveCanToggleFileContextPanel && showFileContextPanel;
+  const effectiveShowInspector = canUseDesignerPanels && showInspector;
+  const effectiveShowConsole = canUseDesignerPanels && showConsole;
   const auxiliaryPanels = React.useMemo(
     () =>
       [...pluginContributes.auxiliaryPanels].sort(
@@ -1323,11 +1347,23 @@ export function AppShell({
   );
   const assistantPanelSize = auxiliaryPanelSize;
   const openPrimaryPanel = React.useCallback(
-    (panelId: string) => {
+    (panelId: string, options?: { activityItemId?: string | undefined }) => {
       setActivePrimaryPanelId(panelId);
-      const activityItem = resolvedActivityItems.find(
-        (item) => resolveActivityItemPanelId(item, primaryPanels) === panelId,
+      const preferredActivityItem = options?.activityItemId
+        ? resolvedActivityItems.find((item) => item.id === options.activityItemId)
+        : undefined;
+      const activeActivityItem = resolvedActivityItems.find(
+        (item) => item.id === activeActivityItemId,
       );
+      const currentActivityItemPanelId = activeActivityItem
+        ? resolveActivityItemPanelId(activeActivityItem, primaryPanels)
+        : undefined;
+      const activityItem =
+        preferredActivityItem ??
+        (currentActivityItemPanelId === panelId ? activeActivityItem : undefined) ??
+        resolvedActivityItems.find(
+          (item) => resolveActivityItemPanelId(item, primaryPanels) === panelId,
+        );
       if (activityItem) {
         setActiveActivityItemId(activityItem.id);
       }
@@ -1336,7 +1372,13 @@ export function AppShell({
         setIsMaximized(false);
       }
     },
-    [primaryPanels, resolvedActivityItems, setCurrentSidebarVisible, showSidebar],
+    [
+      activeActivityItemId,
+      primaryPanels,
+      resolvedActivityItems,
+      setCurrentSidebarVisible,
+      showSidebar,
+    ],
   );
   const enterWorkbenchMode = React.useCallback(
     (payload?: unknown) => {
@@ -1358,11 +1400,7 @@ export function AppShell({
       setActiveWorkbenchModeId(modeId);
       if (modeId === 'ide') {
         const nextIdeTab = tabs?.find((tab) => {
-          if (!isWorkbenchTabState(tab)) {
-            return true;
-          }
-          const view = workbenchViews.find((entry) => entry.id === tab.viewId);
-          return (view?.modeId ?? 'ide') === 'ide';
+          return getTabWorkbenchModeId(tab, workbenchViews) === 'ide';
         });
         if (nextIdeTab) {
           onActivateTab?.(nextIdeTab.fileId);
@@ -1390,12 +1428,7 @@ export function AppShell({
   const handleActivateEditorTab = React.useCallback(
     (fileId: string) => {
       const nextTab = tabs?.find((tab) => tab.fileId === fileId);
-      if (nextTab && isWorkbenchTabState(nextTab)) {
-        const view = workbenchViews.find((entry) => entry.id === nextTab.viewId);
-        setActiveWorkbenchModeId(view?.modeId ?? 'ide');
-      } else {
-        setActiveWorkbenchModeId('ide');
-      }
+      setActiveWorkbenchModeId(getTabWorkbenchModeId(nextTab, workbenchViews));
       onActivateTab?.(fileId);
     },
     [onActivateTab, tabs, workbenchViews],
@@ -1405,17 +1438,29 @@ export function AppShell({
       createHostCommandRegistry({
         pluginContext,
         showSidebar: effectiveShowSidebar,
-        showFileContextPanel,
-        hasFileContextPanel: canToggleFileContextPanel,
-        showInspector,
-        showConsole,
+        showFileContextPanel: effectiveShowFileContextPanel,
+        hasFileContextPanel: effectiveCanToggleFileContextPanel,
+        showInspector: effectiveShowInspector,
+        showConsole: effectiveShowConsole,
         hasAssistantPanel: auxiliaryPanels.length > 0,
         showAssistantPanel,
         isMaximized,
         setShowSidebar: setCurrentSidebarVisible,
-        setShowFileContextPanel,
-        setShowInspector,
-        setShowConsole,
+        setShowFileContextPanel: (value) => {
+          if (canUseDesignerPanels) {
+            setShowFileContextPanel(value);
+          }
+        },
+        setShowInspector: (value) => {
+          if (canUseDesignerPanels) {
+            setShowInspector(value);
+          }
+        },
+        setShowConsole: (value) => {
+          if (canUseDesignerPanels) {
+            setShowConsole(value);
+          }
+        },
         setShowAssistantPanel,
         setShowCommandPalette,
         openPrimaryPanel,
@@ -1439,10 +1484,14 @@ export function AppShell({
     [
       activeCanvasTool,
       canOpenComponentQuickInsert,
-      canToggleFileContextPanel,
+      canUseDesignerPanels,
       canvasScale,
       auxiliaryPanels.length,
       centerCanvasStage,
+      effectiveCanToggleFileContextPanel,
+      effectiveShowConsole,
+      effectiveShowFileContextPanel,
+      effectiveShowInspector,
       effectiveShowSidebar,
       fitCanvasToViewport,
       focusCanvasSelection,
@@ -1455,9 +1504,6 @@ export function AppShell({
       selectedNodeSchemaId,
       setCurrentSidebarVisible,
       showAssistantPanel,
-      showConsole,
-      showFileContextPanel,
-      showInspector,
       t,
       toggleMaximize,
       zoomCanvasIn,
@@ -1504,10 +1550,11 @@ export function AppShell({
         : rootRef.current;
       const contextTarget = eventTarget ?? activeElement;
       const baseContext = getShortcutEventContext(contextTarget, shortcutRoot, {
-        sidebarVisible: showSidebar,
-        fileContextPanelVisible: canToggleFileContextPanel && showFileContextPanel,
-        fileContextPanelAvailable: canToggleFileContextPanel,
-        inspectorVisible: showInspector,
+        sidebarVisible: effectiveShowSidebar,
+        fileContextPanelVisible: effectiveShowFileContextPanel,
+        fileContextPanelAvailable: effectiveCanToggleFileContextPanel,
+        inspectorVisible: effectiveShowInspector,
+        designerWorkbenchMode: isDesignerWorkbenchMode,
         hasSelection: Boolean(
           pluginContext?.selection?.getSelectedNodeId?.() ??
           selectedNodeTreeId ??
@@ -1564,13 +1611,14 @@ export function AppShell({
       canMoveSelectedNodeDown,
       canMoveSelectedNodeUp,
       effectiveCanvasReadOnly,
-      canToggleFileContextPanel,
+      effectiveCanToggleFileContextPanel,
+      effectiveShowFileContextPanel,
+      effectiveShowInspector,
+      effectiveShowSidebar,
+      isDesignerWorkbenchMode,
       pluginContext?.selection,
       selectedNodeSchemaId,
       selectedNodeTreeId,
-      showFileContextPanel,
-      showInspector,
-      showSidebar,
     ],
   );
 
@@ -1860,6 +1908,16 @@ export function AppShell({
             },
           }
         : {}),
+      ...(!activeFileTab && activeWorkbenchTab && activeWorkbenchView
+        ? {
+            file: {
+              id: activeWorkbenchTab.fileId,
+              name: activeWorkbenchTab.fileName,
+              type: activeWorkbenchTab.viewId,
+              isWorkbench: true,
+            },
+          }
+        : {}),
       selection: {
         ...(sidebarProps?.treeNodes ? { treeNodes: sidebarProps.treeNodes } : {}),
         ...(sidebarProps?.fullTreeNodes ? { fullTreeNodes: sidebarProps.fullTreeNodes } : {}),
@@ -1890,6 +1948,8 @@ export function AppShell({
     }),
     [
       activeFileTab,
+      activeWorkbenchTab,
+      activeWorkbenchView,
       panelDirtyFileIds,
       resolvedPluginContext,
       savingFileIds,
@@ -2269,7 +2329,7 @@ export function AppShell({
       const { modeId, panelId, viewId, label, params } = item.target;
       setActiveWorkbenchModeId(modeId);
       if (panelId) {
-        openPrimaryPanel(panelId);
+        openPrimaryPanel(panelId, { activityItemId: item.id });
       }
       if (viewId) {
         const view = workbenchViews.find((entry) => entry.id === viewId);
@@ -3141,7 +3201,7 @@ export function AppShell({
     [activityBarProps],
   );
 
-  const shouldRenderFileContextPanel = canToggleFileContextPanel && showFileContextPanel;
+  const shouldRenderFileContextPanel = effectiveShowFileContextPanel;
 
   const inspectorAvailabilityContext = React.useMemo<InspectorTabRenderContext>(
     () => ({
@@ -3218,21 +3278,29 @@ export function AppShell({
           setIsMaximized(false);
         }}
         showFileContextPanel={shouldRenderFileContextPanel}
-        canToggleFileContextPanel={canToggleFileContextPanel}
+        canToggleFileContextPanel={effectiveCanToggleFileContextPanel}
         onToggleFileContextPanel={() => {
-          if (!canToggleFileContextPanel) {
+          if (!effectiveCanToggleFileContextPanel) {
             return;
           }
           setShowFileContextPanel(!showFileContextPanel);
           setIsMaximized(false);
         }}
-        showInspector={showInspector}
+        showInspector={effectiveShowInspector}
+        canToggleInspector={canUseDesignerPanels}
         onToggleInspector={() => {
+          if (!canUseDesignerPanels) {
+            return;
+          }
           setShowInspector(!showInspector);
           setIsMaximized(false);
         }}
-        showConsole={showConsole}
+        showConsole={effectiveShowConsole}
+        canToggleConsole={canUseDesignerPanels}
         onToggleConsole={() => {
+          if (!canUseDesignerPanels) {
+            return;
+          }
           setShowConsole(!showConsole);
           setIsMaximized(false);
         }}
@@ -3499,7 +3567,7 @@ export function AppShell({
                 }}
               />
 
-              {showConsole && (
+              {effectiveShowConsole && (
                 <div
                   style={{ height: consoleSize }}
                   className="relative shrink-0 flex flex-col w-full"
@@ -3525,7 +3593,7 @@ export function AppShell({
               )}
             </div>
 
-            {showInspector && hasVisibleInspectorTabs && (
+            {effectiveShowInspector && hasVisibleInspectorTabs && (
               <div
                 style={{ width: inspectorSize }}
                 className="relative shrink-0 flex flex-col h-full"

@@ -6,6 +6,7 @@ export interface ShortcutRuntimeContext {
   fileContextPanelVisible: boolean;
   fileContextPanelAvailable: boolean;
   inspectorVisible: boolean;
+  designerWorkbenchMode?: boolean;
   hasSelection: boolean;
   hasCanvasSelection: boolean;
   canCanvasDeleteSelection?: boolean;
