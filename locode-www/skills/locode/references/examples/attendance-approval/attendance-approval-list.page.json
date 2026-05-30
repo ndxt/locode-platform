@@ -18,9 +18,9 @@
     "pagination": {
       "type": "object",
       "default": {
-        "current": 1,
+        "pageNo": 1,
         "pageSize": 20,
-        "total": 0
+        "totalRows": 0
       }
     },
     "filterValues": {
@@ -40,7 +40,7 @@
         {
           "type": "callGateway",
           "gatewayFileId": "9f1b6a72",
-          "params": "{{ Object.assign({}, params.pagination || state.pagination, params.filters || state.filterValues) }}",
+          "params": "{{ Object.assign({}, params.filters || state.filterValues, { pageNo: (params.pagination || state.pagination).pageNo, pageSize: (params.pagination || state.pagination).pageSize }) }}",
           "onSuccess": [
             {
               "type": "setState",
@@ -50,7 +50,7 @@
             {
               "type": "setState",
               "key": "pagination",
-              "value": "{{ response.pageDesc || params.pagination || state.pagination }}"
+              "value": "{{ Object.assign({}, state.pagination, params.pagination || {}, response.pageDesc || {}) }}"
             }
           ],
           "onError": [
@@ -81,14 +81,14 @@
         {
           "type": "setState",
           "key": "pagination",
-          "value": "{{ Object.assign({}, state.pagination, { current: 1 }) }}"
+          "value": "{{ Object.assign({}, state.pagination, { pageNo: 1 }) }}"
         },
         {
           "type": "callMethod",
           "name": "query",
           "params": {
             "filters": "{{ params.values || {} }}",
-            "pagination": "{{ Object.assign({}, state.pagination, { current: 1 }) }}"
+            "pagination": "{{ Object.assign({}, state.pagination, { pageNo: 1 }) }}"
           }
         }
       ]
@@ -108,14 +108,14 @@
         {
           "type": "setState",
           "key": "pagination",
-          "value": "{{ Object.assign({}, state.pagination, { current: 1 }) }}"
+          "value": "{{ Object.assign({}, state.pagination, { pageNo: 1 }) }}"
         },
         {
           "type": "callMethod",
           "name": "query",
           "params": {
             "filters": {},
-            "pagination": "{{ Object.assign({}, state.pagination, { current: 1 }) }}"
+            "pagination": "{{ Object.assign({}, state.pagination, { pageNo: 1 }) }}"
           }
         }
       ]
@@ -126,14 +126,14 @@
         {
           "type": "setState",
           "key": "pagination",
-          "value": "{{ Object.assign({}, state.pagination, { current: params.pagination.current, pageSize: params.pagination.pageSize }) }}"
+          "value": "{{ Object.assign({}, state.pagination, { pageNo: params.pagination.current, pageSize: params.pagination.pageSize }) }}"
         },
         {
           "type": "callMethod",
           "name": "query",
           "params": {
             "filters": "{{ state.filterValues }}",
-            "pagination": "{{ Object.assign({}, state.pagination, { current: params.pagination.current, pageSize: params.pagination.pageSize }) }}"
+            "pagination": "{{ Object.assign({}, state.pagination, { pageNo: params.pagination.current, pageSize: params.pagination.pageSize }) }}"
           }
         }
       ]
@@ -448,7 +448,7 @@
                     "props": {
                       "type": "secondary"
                     },
-                    "children": "{{ \"共 \" + (state.pagination.total || 0) + \" 条\" }}"
+                    "children": "{{ \"共 \" + (state.pagination.totalRows || 0) + \" 条\" }}"
                   }
                 ]
               },
@@ -673,9 +673,9 @@
                     "y": "calc(100% - 56px)"
                   },
                   "pagination": {
-                    "current": "{{ state.pagination.current }}",
+                    "current": "{{ state.pagination.pageNo }}",
                     "pageSize": "{{ state.pagination.pageSize }}",
-                    "total": "{{ state.pagination.total }}"
+                    "total": "{{ state.pagination.totalRows }}"
                   }
                 },
                 "events": {

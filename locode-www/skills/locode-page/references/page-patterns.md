@@ -10,7 +10,8 @@ Required behavior:
 
 - Set top-level `viewport` to `{ "mode": "fixed", "width": 1200, "height": 800 }` so the table shell has a fixed simulation area and internal table scrolling.
 - Maintain `loading`, `tableData`, `pagination`, and `filterValues`.
-- Method `query` calls the query API and writes `tableData` plus `pagination`.
+- Store `pagination` as `{ pageNo, pageSize, totalRows }`. Do not use `current` or `total` in page state.
+- Method `query` calls the query API, sends `pageNo/pageSize`, and writes `tableData` plus `pagination` from `response.pageDesc.pageNo/pageSize/totalRows`.
 - Method `handleSearch(values)` writes filters, resets page number, then calls `query`.
 - Search filters use `Form.Item.props.name` and `Form.events.onFinish` values; do not wire filter Inputs through child `value/onChange` when Form should collect values.
 - Metadata-backed page field keys are the metadata column `propertyName`. Use `propertyName` directly in `Form.Item.props.name`, `Table.dataIndex`, detail expressions, params/state, or Gateway payloads; do not use the physical column `name`.

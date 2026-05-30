@@ -14,14 +14,14 @@ the Form inside the full-width `search-card`, above `table-card`.
       {
         "type": "setState",
         "key": "pagination",
-        "value": "{{ Object.assign({}, state.pagination, { current: 1 }) }}"
+        "value": "{{ Object.assign({}, state.pagination, { pageNo: 1 }) }}"
       },
       {
         "type": "callMethod",
         "name": "query",
         "params": {
           "filters": "{{ params.values || {} }}",
-          "pagination": "{{ Object.assign({}, state.pagination, { current: 1 }) }}"
+          "pagination": "{{ Object.assign({}, state.pagination, { pageNo: 1 }) }}"
         }
       }
     ]
@@ -34,14 +34,14 @@ the Form inside the full-width `search-card`, above `table-card`.
       {
         "type": "setState",
         "key": "pagination",
-        "value": "{{ Object.assign({}, state.pagination, { current: 1 }) }}"
+        "value": "{{ Object.assign({}, state.pagination, { pageNo: 1 }) }}"
       },
       {
         "type": "callMethod",
         "name": "query",
         "params": {
           "filters": {},
-          "pagination": "{{ Object.assign({}, state.pagination, { current: 1 }) }}"
+          "pagination": "{{ Object.assign({}, state.pagination, { pageNo: 1 }) }}"
         }
       }
     ]
@@ -114,7 +114,7 @@ the Form inside the full-width `search-card`, above `table-card`.
 - Search Form must have a stable `id`, usually `search-form`, so reset actions can target it.
 - Search button uses `htmlType: "submit"`; `Form.events.onFinish` receives AntD Form values in `event` and must pass them into `handleSearch`.
 - Filter child controls should not bind `props.value` or `events.onChange` for normal collection; the named `Form.Item` owns collection and `handleSearch(event)` owns filter state updates.
-- Search must reset `pagination.current` to `1`.
+- Search must reset `pagination.pageNo` to `1`. Do not generate `pagination.current`; it is only an AntD event/prop field.
 - Query must merge `params.filters || state.filterValues` with pagination before `callGateway`.
 - Reset must call `resetForm`, clear `filterValues`, reset pagination, and call `query`; do not rely on `htmlType: "reset"` alone.
 - Do not place the search Form in a narrow side card beside the table.

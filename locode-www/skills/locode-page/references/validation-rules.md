@@ -28,6 +28,8 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - `callGateway` actions must include a string `gatewayFileId`.
 - `Model` components must include string `props.fileId`.
 - List pages should have `query`, a table data state, and dialogs for nested form/detail pages.
+- List pages should store pagination state as `{ pageNo, pageSize, totalRows }`. Do not generate `state.pagination.current` or `state.pagination.total`; those are AntD UI prop names only.
+- List page Table props should map AntD `pagination.current` from `state.pagination.pageNo` and AntD `pagination.total` from `state.pagination.totalRows`.
 - List page search Forms with named fields must submit through `Form.events.onFinish`; the search button must use `htmlType: "submit"`, and filter controls must not use child `props.value` / `events.onChange` as the primary value path.
 - List page root layout must be vertical when search, toolbar, and table sections are present.
 - List page search Card must be full-width; table Card/panel must be full-width or flex to fill the main area.

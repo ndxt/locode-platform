@@ -20,6 +20,7 @@ Use this checklist before finalizing Locode JSON definition output.
 - Metadata `query`/`update` nodes use `config.tableId` equal to the generated 8-character DB table node id.
 - Page/API runtime field keys use metadata column `propertyName`, while raw physical column names stay in `.db.json` metadata, table creation, or SQL-only contexts.
 - List page owns query, filters, pagination, table data, and row action methods.
+- List page `state.pagination` uses `pageNo`, `pageSize`, and `totalRows`; `current` and `total` are only AntD Table/Pagination prop names.
 - List search fields are named `Form.Item` nodes, the search button submits the Form, and `Form.events.onFinish` passes `event` values into `handleSearch`.
 - Page component ActionChains are stored only in `events`; nested callbacks use dotted event keys such as `rowSelection.onChange`, not `props.rowSelection.onChange`.
 - Standard backend list/form/detail pages use the page template generator shape or manually match it when scripts cannot run.
@@ -45,6 +46,6 @@ Use this checklist before finalizing Locode JSON definition output.
 - Gateway `edges` reference existing node ids.
 - Flow documents use `type: "workflow-flow"` and include valid `nodes` and `edges`.
 - Flow `edges` reference existing workflow node ids.
-- Query APIs return list data and pagination metadata.
+- Query APIs return list data and pagination metadata with `pageDesc.pageNo`, `pageDesc.pageSize`, and `pageDesc.totalRows`.
 - Save/delete mutations use request body data.
 - Output contains only Locode JSON definition files unless the user asked for other artifacts.

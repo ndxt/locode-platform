@@ -11,7 +11,7 @@
     "taskList": { "type": "array", "default": [] },
     "pagination": {
       "type": "object",
-      "default": { "current": 1, "pageSize": 20, "total": 0 }
+      "default": { "pageNo": 1, "pageSize": 20, "totalRows": 0 }
     }
   },
   "methods": {
@@ -28,7 +28,7 @@
             {
               "type": "setState",
               "key": "pagination",
-              "value": "{{ response.pageDesc || state.pagination }}"
+              "value": "{{ Object.assign({}, state.pagination, response.pageDesc || {}) }}"
             }
           ],
           "onFinally": [{ "type": "setState", "key": "loading", "value": false }]
@@ -61,7 +61,11 @@
           "rowKey": "taskId",
           "loading": "{{ state.loading }}",
           "dataSource": "{{ state.taskList }}",
-          "pagination": "{{ state.pagination }}",
+          "pagination": {
+            "current": "{{ state.pagination.pageNo }}",
+            "pageSize": "{{ state.pagination.pageSize }}",
+            "total": "{{ state.pagination.totalRows }}"
+          },
           "columns": [
             { "title": "业务名称", "dataIndex": "businessName" },
             { "title": "提交人", "dataIndex": "submitterName" },

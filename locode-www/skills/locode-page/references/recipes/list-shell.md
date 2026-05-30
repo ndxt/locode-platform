@@ -12,7 +12,7 @@ The final output must still be one complete PageSchema JSON file.
   "tableData": { "type": "array", "default": [] },
   "pagination": {
     "type": "object",
-    "default": { "current": 1, "pageSize": 20, "total": 0 }
+    "default": { "pageNo": 1, "pageSize": 20, "totalRows": 0 }
   },
   "filterValues": { "type": "object", "default": {} }
 }
@@ -119,7 +119,11 @@ The final output must still be one complete PageSchema JSON file.
                 "rowKey": "id",
                 "loading": "{{ state.loading }}",
                 "dataSource": "{{ state.tableData }}",
-                "pagination": "{{ state.pagination }}",
+                "pagination": {
+                  "current": "{{ state.pagination.pageNo }}",
+                  "pageSize": "{{ state.pagination.pageSize }}",
+                  "total": "{{ state.pagination.totalRows }}"
+                },
                 "size": "small",
                 "tableLayout": "fixed",
                 "className": "shenbi-runtime-table-fill",
@@ -146,6 +150,8 @@ The final output must still be one complete PageSchema JSON file.
 ## Rules
 
 - Add real business columns to `Table.props.columns`.
+- Page state pagination must use `{ pageNo, pageSize, totalRows }`. `current` and `total` belong only in AntD Table/Pagination props, not in `state.pagination`.
+- Map `Table.props.pagination.current` from `state.pagination.pageNo` and `Table.props.pagination.total` from `state.pagination.totalRows`.
 - Place search fields inside `search-card`; omit `search-card` only when there are no filters.
 - Place toolbar title, summary, add/batch/import/export buttons inside `table-toolbar`.
 - Add `table-row-actions.md` when rows need view, edit, or delete operations.

@@ -264,6 +264,33 @@ function validateTablePagination(filePath, doc) {
   }
 }
 
+function validateListPaginationState(filePath, doc) {
+  const paginationState = doc.state?.pagination;
+  if (!paginationState) return;
+
+  const paginationDefault = paginationState.default;
+  if (isObject(paginationDefault)) {
+    if ('current' in paginationDefault || 'total' in paginationDefault) {
+      errors.push(
+        `${filePath}: state.pagination.default must use pageNo/pageSize/totalRows, not current/total`,
+      );
+    }
+    if (!('pageNo' in paginationDefault) || !('pageSize' in paginationDefault)) {
+      errors.push(`${filePath}: state.pagination.default must include pageNo and pageSize`);
+    }
+    if (!('totalRows' in paginationDefault)) {
+      errors.push(`${filePath}: state.pagination.default must include totalRows`);
+    }
+  }
+
+  const text = getText(doc);
+  if (/state\.pagination\.current\b/.test(text) || /state\.pagination\.total\b/.test(text)) {
+    errors.push(
+      `${filePath}: list page pagination state must use state.pagination.pageNo and state.pagination.totalRows; do not read state.pagination.current or state.pagination.total`,
+    );
+  }
+}
+
 function validateAntdCompatibility(filePath, doc) {
   for (const card of findComponents(doc, 'Card')) {
     if (card.props?.bordered !== undefined) {
@@ -792,6 +819,7 @@ function validatePage(filePath, doc) {
   validateComponentIds(filePath, doc);
   validateStyleObjects(filePath, doc);
   validateTablePagination(filePath, doc);
+  validateListPaginationState(filePath, doc);
   validateAntdCompatibility(filePath, doc);
   validateFormItemCollectionNames(filePath, doc);
   validatePropsDoNotContainActionChains(filePath, doc);

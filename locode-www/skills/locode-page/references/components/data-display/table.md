@@ -42,6 +42,7 @@ Source: `packages/schema/contracts/page`
 - If total text is not required, omit `pagination.showTotal`.
 - If total text is required, define `pagination.showTotal` as a `JSFunction` object.
 - Table callback ActionChains must be stored in the component `events` map. Write pagination/sort changes as `events.onChange`, not `props.onChange`.
+- For standard Locode list pages, keep page state pagination as `{ pageNo, pageSize, totalRows }` and map it into AntD Table props: `current <- state.pagination.pageNo`, `total <- state.pagination.totalRows`. Do not create `state.pagination.current` or `state.pagination.total`.
 - `rowSelection` is a props object for selection state/options only. Keep `selectedRowKeys`, `type`, and similar data options there.
 - Do not put an ActionChain at `props.rowSelection.onChange`. The row selection callback must be written as `events["rowSelection.onChange"]`.
 - Component nodes inside `columns[].render` and `columns[].editRender` must include stable `id` values so they can be selected in the editor canvas.
@@ -58,8 +59,9 @@ Source: `packages/schema/contracts/page`
 ```json
 {
   "pagination": {
-    "current": 1,
-    "pageSize": 20,
+    "current": "{{ state.pagination.pageNo }}",
+    "pageSize": "{{ state.pagination.pageSize }}",
+    "total": "{{ state.pagination.totalRows }}",
     "showTotal": {
       "type": "JSFunction",
       "params": ["total"],

@@ -13,13 +13,13 @@ the actual list-query API id.
     {
       "type": "callGateway",
       "gatewayFileId": "9f1b6a72",
-      "params": "{{ Object.assign({}, params.pagination || state.pagination, params.filters || state.filterValues) }}",
+      "params": "{{ Object.assign({}, params.filters || state.filterValues, { pageNo: (params.pagination || state.pagination).pageNo, pageSize: (params.pagination || state.pagination).pageSize }) }}",
       "onSuccess": [
         { "type": "setState", "key": "tableData", "value": "{{ response.objList || [] }}" },
         {
           "type": "setState",
           "key": "pagination",
-          "value": "{{ response.pageDesc || params.pagination || state.pagination }}"
+          "value": "{{ Object.assign({}, state.pagination, params.pagination || {}, response.pageDesc || {}) }}"
         }
       ],
       "onError": [
@@ -35,5 +35,7 @@ the actual list-query API id.
 
 - Keep `loading` cleanup in `onFinally`.
 - Query APIs should return `{ objList, pageDesc }`; see `locode-api/references/recipes/response-shapes.md`.
+- `pageDesc` fields are `pageNo`, `pageSize`, and `totalRows`. Do not generate `current` or `total` in page state.
+- Send only `pageNo/pageSize` from pagination to the Gateway query params; do not send `totalRows`.
 - Pass filters and pagination through `params`, not direct fetch actions.
 - For custom API response shapes, adapt only the two `onSuccess` assignments.

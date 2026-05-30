@@ -404,7 +404,7 @@ function generateListPage(spec) {
     tableData: { type: 'array', default: [] },
     pagination: {
       type: 'object',
-      default: { current: 1, pageSize: spec.pageSize ?? 20, total: 0 },
+      default: { pageNo: 1, pageSize: spec.pageSize ?? 20, totalRows: 0 },
     },
     filterValues: { type: 'object', default: {} },
   };
@@ -422,7 +422,7 @@ function generateListPage(spec) {
           type: 'callGateway',
           gatewayFileId: queryApi,
           params:
-            '{{ Object.assign({}, params.pagination || state.pagination, params.filters || state.filterValues) }}',
+            '{{ Object.assign({}, params.filters || state.filterValues, { pageNo: (params.pagination || state.pagination).pageNo, pageSize: (params.pagination || state.pagination).pageSize }) }}',
           onSuccess: [
             {
               type: 'setState',
@@ -432,7 +432,8 @@ function generateListPage(spec) {
             {
               type: 'setState',
               key: 'pagination',
-              value: '{{ response.pageDesc || params.pagination || state.pagination }}',
+              value:
+                '{{ Object.assign({}, state.pagination, params.pagination || {}, response.pageDesc || {}) }}',
             },
           ],
           onError: [
@@ -449,14 +450,14 @@ function generateListPage(spec) {
         {
           type: 'setState',
           key: 'pagination',
-          value: '{{ Object.assign({}, state.pagination, { current: 1 }) }}',
+          value: '{{ Object.assign({}, state.pagination, { pageNo: 1 }) }}',
         },
         {
           type: 'callMethod',
           name: 'query',
           params: {
             filters: '{{ params.values || {} }}',
-            pagination: '{{ Object.assign({}, state.pagination, { current: 1 }) }}',
+            pagination: '{{ Object.assign({}, state.pagination, { pageNo: 1 }) }}',
           },
         },
       ],
@@ -469,14 +470,14 @@ function generateListPage(spec) {
         {
           type: 'setState',
           key: 'pagination',
-          value: '{{ Object.assign({}, state.pagination, { current: 1 }) }}',
+          value: '{{ Object.assign({}, state.pagination, { pageNo: 1 }) }}',
         },
         {
           type: 'callMethod',
           name: 'query',
           params: {
             filters: {},
-            pagination: '{{ Object.assign({}, state.pagination, { current: 1 }) }}',
+            pagination: '{{ Object.assign({}, state.pagination, { pageNo: 1 }) }}',
           },
         },
       ],
@@ -488,7 +489,7 @@ function generateListPage(spec) {
           type: 'setState',
           key: 'pagination',
           value:
-            '{{ Object.assign({}, state.pagination, { current: params.pagination.current, pageSize: params.pagination.pageSize }) }}',
+            '{{ Object.assign({}, state.pagination, { pageNo: params.pagination.current, pageSize: params.pagination.pageSize }) }}',
         },
         {
           type: 'callMethod',
@@ -496,7 +497,7 @@ function generateListPage(spec) {
           params: {
             filters: '{{ state.filterValues }}',
             pagination:
-              '{{ Object.assign({}, state.pagination, { current: params.pagination.current, pageSize: params.pagination.pageSize }) }}',
+              '{{ Object.assign({}, state.pagination, { pageNo: params.pagination.current, pageSize: params.pagination.pageSize }) }}',
           },
         },
       ],
@@ -636,9 +637,9 @@ function generateListPage(spec) {
     },
     scroll: { x: 'max-content', y: 'calc(100% - 56px)' },
     pagination: {
-      current: '{{ state.pagination.current }}',
+      current: '{{ state.pagination.pageNo }}',
       pageSize: '{{ state.pagination.pageSize }}',
-      total: '{{ state.pagination.total }}',
+      total: '{{ state.pagination.totalRows }}',
     },
   };
   const tableEvents = {
@@ -774,7 +775,7 @@ function generateListPage(spec) {
                 id: makeId('table-summary'),
                 component: 'Typography.Text',
                 props: { type: 'secondary' },
-                children: '{{ "共 " + (state.pagination.total || 0) + " 条" }}',
+                children: '{{ "共 " + (state.pagination.totalRows || 0) + " 条" }}',
               },
             ],
           },
