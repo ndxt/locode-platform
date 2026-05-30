@@ -26,7 +26,8 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Every edge `source` and `target` must reference an existing node id.
 - `end.config.returnData` variable values must use the upstream node `id` only. A value like
   `node_query.result` is invalid when `node_query` is a node id; use `node_query`.
-- `script` nodes must include `config.variableName` and `config.code`.
+- `script` nodes must include non-empty `config.scriptText` with a `runOpt(bizModel)` function.
+  Do not generate legacy `config.code` or `config.variableName`; backend ignores them.
 - `query` and `update` metadata nodes must include a non-empty `config.tableId`. For brand-new
   unsynced local metadata this may be an 8-character lowercase hex generated DB table id; for
   backend-synced metadata it must be the real metadata id from the derived AI context

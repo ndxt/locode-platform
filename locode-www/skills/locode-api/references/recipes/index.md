@@ -6,6 +6,7 @@ must call Gateway API documents.
 - `page-callgateway-map.md`: map page methods to query, detail, save, and delete API ids.
 - `crud-api-set.md`: generate or review a consistent CRUD API set for list/form/detail pages.
 - `response-shapes.md`: expected list, detail, save, and delete API response shapes for page consumers.
+- `script-node.md`: Gateway Script node backend field names and `runOpt(bizModel)` shape.
 - `metadata-query-base.md`: metadata query filter key suffixes, pretreat labels, grouping, and sorting.
 - `metadata-query-list.md`: shared list query pagination and node-level required fields.
 - `metadata-query-list-basic.md`: no-filter or exact-filter list query.
@@ -33,6 +34,6 @@ scenario recipes for each operation shape. Apply it next to `update`, `sql-query
 Excel, and file nodes before adding large mixed examples.
 
 The existing `references/examples/query.api.json`, `get.api.json`, `save.api.json`,
-`delete.api.json`, `sql-query-list.api.json`, `sql-query-detail.api.json`,
+`delete.api.json`, `script.api.json`, `sql-query-list.api.json`, `sql-query-detail.api.json`,
 `sql-run-update.api.json`, and `sql-run-batch.api.json` files are already small enough to read
 directly when writing that API type.

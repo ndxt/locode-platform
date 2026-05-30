@@ -27,3 +27,27 @@ Source: `packages/schema/contracts/gateway`
 
 - `output`: 输出; any
 
+## Hard Rules
+
+- Generate `config.scriptText`; do not generate legacy `config.code`.
+- Do not generate `config.variableName`. The backend stores a non-null script return value under
+  the script node id, not under a separate variable name.
+- `scriptText` must define `runOpt(bizModel)`. Backend compiles the text and calls exactly
+  `runOpt` with the current `BizModel`.
+- Return the data that downstream nodes or the end node should use. If `runOpt` returns `null` or
+  `scriptText` is blank, backend returns success count `0` and does not store useful node data.
+- Access request/body data through `bizModel.getDataSet("__request_params")`,
+  `bizModel.getDataSet("__request_body")`, or upstream node ids such as
+  `bizModel.getDataSet("node_query")`.
+- In an end node, return the script node id, for example
+  `{ "__type__": "variable", "value": "node_script" }`; do not return a deleted legacy
+  `variableName`.
+
+## Minimal Config
+
+```json
+{
+  "scriptType": "js",
+  "scriptText": "function runOpt(bizModel) {\n  var body = bizModel.getDataSet(\"__request_body\");\n  return body;\n}"
+}
+```

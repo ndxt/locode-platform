@@ -44,7 +44,8 @@ Use this checklist before finalizing Gateway API JSON.
   directive.
 - SQL run `isBatch: true` is used only when `runParams` is an array source for row-by-row execution;
   every row object contains all SQL params and `runSql` does not use parameter-driver fragments.
-- Script nodes have `config.variableName` and `config.code`.
+- Script nodes have non-empty `config.scriptText` containing `runOpt(bizModel)`; they do not use
+  legacy `config.code` or `config.variableName`.
 - Query API returns `objList` and `pageDesc`; metadata list `pageDesc` uses `pageNo`, `pageSize`, and `totalRows`, not `current` or `total`.
 - Detail API accepts the real metadata primary key field and keeps the same name through public
   params, `queryParams`, and request references; for example `userCode` ->

@@ -35,13 +35,14 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
    anchor only when that SQL shape needs it.
 7. For `sql-run` nodes, read `references/recipes/sql-run-base.md`, then read the smallest
    matching scenario recipe such as `sql-run-update.md`.
-8. For single-table CRUD, make sure a database resource is already bound or selected through `locode-db`, then read the hidden local DB index file `__db_resource__<serviceId>__context` whose JSON has `type: "database-er-ai-context"` and only the target table detail file referenced by `tableContextFileId` / `tableContextFileName` whose JSON has `type: "database-er-ai-table-context"`. Do not classify from ER raw graph JSON, module `table-design`, old `__db` / `__meta` sidecars, screenshots, workspace file-search misses, or all table detail files in bulk. Use metadata `query`/`update` only when the target table context provides a real `metadataTableId`; for context-confirmed `physical_only` tables, ask whether to sync metadata or use SQL before writing nodes.
-9. Read `references/nodes/index.md` before choosing Gateway nodes.
-10. After choosing nodes, read only the matching node contract files listed in `references/nodes/index.md`; do not load every Gateway node contract at once.
-11. Generate API document ids with the declarative id tool in one batch by passing `count`, then record the resulting key map.
-12. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
-13. Before finalizing, check `references/checklist.md`.
-14. Validate according to the Environment Rule.
+8. For `script` nodes, read `references/recipes/script-node.md`.
+9. For single-table CRUD, make sure a database resource is already bound or selected through `locode-db`, then read the hidden local DB index file `__db_resource__<serviceId>__context` whose JSON has `type: "database-er-ai-context"` and only the target table detail file referenced by `tableContextFileId` / `tableContextFileName` whose JSON has `type: "database-er-ai-table-context"`. Do not classify from ER raw graph JSON, module `table-design`, old `__db` / `__meta` sidecars, screenshots, workspace file-search misses, or all table detail files in bulk. Use metadata `query`/`update` only when the target table context provides a real `metadataTableId`; for context-confirmed `physical_only` tables, ask whether to sync metadata or use SQL before writing nodes.
+10. Read `references/nodes/index.md` before choosing Gateway nodes.
+11. After choosing nodes, read only the matching node contract files listed in `references/nodes/index.md`; do not load every Gateway node contract at once.
+12. Generate API document ids with the declarative id tool in one batch by passing `count`, then record the resulting key map.
+13. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
+14. Before finalizing, check `references/checklist.md`.
+15. Validate according to the Environment Rule.
 
 ## Hard Rules
 
@@ -64,6 +65,9 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 - For single-table list/detail/create/update/delete APIs, prefer metadata nodes: `query` for list/detail and `update` for create/update/delete.
 - Gateway node ids are used as backend dataset variable names. Use expression-safe ids matching `[A-Za-z_][A-Za-z0-9_]*`, such as `node_query`, `node_update`, and `node_end`; do not use hyphens like `node-query`.
 - For `end.config.returnData` in variable mode, use the upstream node `id` as the value, such as `node_query` or `node_update`. Do not append output handles or fields such as `.result`; the edge `sourceHandle: "result"` already records the output port.
+- For `script` nodes, generate `scriptText` with a `runOpt(bizModel)` function. Do not generate
+  legacy preview fields `code` or `variableName`; backend reads only `scriptType` and `scriptText`,
+  and stores the return value under the script node id.
 - Do not generate metadata-backed `query` or `update` nodes when the current application has no bound database resource and the user has not selected a referenceable resource. Ask the user to select a database resource first, or continue with non-DB API/page work.
 - Do not conclude "no database metadata was found" from file glob/search results, ER canvas state, or raw DB JSON. For bound DB resources, AI metadata state must come from the `database-er-ai-context` index and target `database-er-ai-table-context` file. If either is absent, say the DB AI context is unavailable and ask the user to open/refresh/sync the DB resource.
 - Metadata evidence has priority over physical evidence inside the derived context. If the target table is `classification: "metadata_backed"`, treat it as metadata-backed even when `hasPhysical: true`; do not call it physical-only and do not ask the user to sync metadata before generating metadata nodes.
@@ -134,6 +138,7 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 - `references/recipes/sql-run-base.md`: SQL execution parameter map, parameter-driven SQL, and node field boundaries.
 - `references/recipes/sql-run-update.md`: custom SQL update/insert/delete execution minimal config.
 - `references/recipes/sql-run-batch.md`: row-by-row SQL execution where `runParams` resolves to an array of objects.
+- `references/recipes/script-node.md`: Gateway Script node `scriptText` and `runOpt(bizModel)` rules.
 - `references/recipes/page-callgateway-map.md`: maps page methods to query/detail/save/delete API ids.
 - `references/recipes/crud-api-set.md`: consistent CRUD API set for list/form/detail pages.
 - `references/recipes/response-shapes.md`: expected API response shapes consumed by generated pages.
@@ -145,6 +150,7 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 - `references/examples/get.api.json`: detail API.
 - `references/examples/save.api.json`: save API.
 - `references/examples/delete.api.json`: delete API.
+- `references/examples/script.api.json`: Script node API.
 - `references/examples/sql-query-list.api.json`: SQL list query API.
 - `references/examples/sql-query-detail.api.json`: SQL detail query API.
 - `references/examples/sql-run-update.api.json`: SQL update execution API.

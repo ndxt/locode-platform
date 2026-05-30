@@ -47,6 +47,7 @@ const SQL_TEXT_CONTEXT_PATTERN =
 const SQL_NAMED_PARAM_PATTERN = /(^|[^:]):([A-Za-z_][A-Za-z0-9_]*)/g;
 const SQL_IN_NAMED_PARAM_PATTERN = /\bin\s*\(\s*:([A-Za-z_][A-Za-z0-9_]*)\s*\)/gi;
 const SQL_PARAMETER_DRIVER_FRAGMENT_PATTERN = /\[[^\]]+\|[^\]]*\]/;
+const SCRIPT_RUNOPT_PATTERN = /\brunOpt\s*\(/;
 
 if (!root) {
   console.error('Usage: node validate-api-json.mjs <output-root>');
@@ -374,6 +375,43 @@ function validateSqlRunConfig(filePath, node) {
   }
 }
 
+function validateScriptConfig(filePath, node) {
+  if (!isObject(node.config)) {
+    errors.push(`${filePath}: script node ${node.id} must include config.scriptText`);
+    return;
+  }
+  const config = node.config;
+
+  if (Object.hasOwn(config, 'code')) {
+    errors.push(
+      `${filePath}: script node ${node.id} uses legacy config.code; backend reads config.scriptText`,
+    );
+  }
+  if (Object.hasOwn(config, 'variableName')) {
+    errors.push(
+      `${filePath}: script node ${node.id} uses legacy config.variableName; backend stores script return data under the node id`,
+    );
+  }
+
+  if (typeof config.scriptText !== 'string' || !config.scriptText.trim()) {
+    errors.push(`${filePath}: script node ${node.id} must include non-empty config.scriptText`);
+    return;
+  }
+  if (!SCRIPT_RUNOPT_PATTERN.test(config.scriptText)) {
+    errors.push(
+      `${filePath}: script node ${node.id} scriptText must define runOpt(bizModel); backend calls runOpt, not top-level return statements`,
+    );
+  }
+
+  if (
+    config.scriptType !== undefined &&
+    config.scriptType !== 'js' &&
+    config.scriptType !== 'python'
+  ) {
+    errors.push(`${filePath}: script node ${node.id} scriptType must be "js" or "python"`);
+  }
+}
+
 function validatePublicParams(filePath, doc) {
   if (!isObject(doc.params)) return;
   for (const key of Object.keys(doc.params)) {
@@ -501,17 +539,7 @@ function validateApi(filePath, doc) {
       );
     }
     nodeIds.add(node.id);
-    if (node.kind === 'script') {
-      if (
-        !isObject(node.config) ||
-        typeof node.config.variableName !== 'string' ||
-        typeof node.config.code !== 'string'
-      ) {
-        errors.push(
-          `${filePath}: script node ${node.id} must include config.variableName and config.code`,
-        );
-      }
-    }
+    if (node.kind === 'script') validateScriptConfig(filePath, node);
     if (node.kind === 'query' || node.kind === 'update') {
       if (
         !isObject(node.config) ||
