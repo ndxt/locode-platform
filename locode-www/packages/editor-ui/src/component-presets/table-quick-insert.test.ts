@@ -168,7 +168,7 @@ describe('table quick insert preset', () => {
             value:
               '{{ Object.assign({}, state.usersTableData, { loading: true, selectedKeys: [] }) }}',
           }),
-          expect.objectContaining({ type: 'callGateway', gatewayFileId: '' }),
+          expect.objectContaining({ type: 'callGateway', method: 'GET', gatewayFileId: '' }),
         ]),
       }),
     );

@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useDiagnosticStore } from '@shenbi/editor-ui';
+import type {
+  EditorDiagnosticFileContext,
+  PluginContext,
+  SidebarTabRenderContext,
+} from '@shenbi/editor-plugin-api';
 import { createGatewayPlugin } from './plugin';
 
 describe('createGatewayPlugin', () => {
@@ -49,7 +54,65 @@ describe('createGatewayPlugin', () => {
     expect(providers?.[0].fileTypes).toEqual(['api']);
   });
 
+  it('resolves gateway schema with HTTP metadata for page callGateway actions', async () => {
+    const plugin = createGatewayPlugin();
+    const command = plugin.contributes?.commands?.find(
+      (item) => item.id === 'locode.schema.resolveGatewaySchema',
+    );
+
+    const commandContext: PluginContext = {
+      filesystem: {
+        createFile: async () => 'api-save',
+        readFile: async () => ({
+          id: 'api-save',
+          name: '保存用户',
+          type: 'api-gateway',
+          nodes: [
+            {
+              id: 'start',
+              kind: 'start',
+              label: '开始',
+              position: { x: 0, y: 0 },
+              config: {},
+            },
+            {
+              id: 'end',
+              kind: 'end',
+              label: '结束',
+              position: { x: 120, y: 0 },
+              config: {},
+            },
+          ],
+          edges: [],
+          meta: {
+            taskType: 'P',
+            routeUrl: '/users',
+            requestBodyType: 'obj',
+          },
+        }),
+        writeFile: async () => undefined,
+        deleteFile: async () => undefined,
+      },
+    };
+
+    const result = await command?.execute(commandContext, {
+      fileId: 'api-save',
+      fileName: '保存用户',
+    });
+
+    expect(result).toMatchObject({
+      fileId: 'api-save',
+      fileName: '保存用户',
+      httpMethod: 'POST',
+      taskType: 'P',
+      requestBodyType: 'obj',
+      routeUrl: '/users',
+    });
+  });
+
   it('counts commandEnum node diagnostics in both outline and context badges', () => {
+    const file: EditorDiagnosticFileContext = { id: 'api-1', type: 'api', name: 'demo.api.json' };
+
     useDiagnosticStore.getState().replaceFileDiagnostics('api-1', {
       gateway: [
         {
@@ -57,7 +120,7 @@ describe('createGatewayPlugin', () => {
           level: 'error',
           code: 'GW_COMMAND_ENUM_SELECTED_VALUE_MISSING',
           message: '当前选择的数据不存在或无可用数据，请重新选择',
-          file: { id: 'api-1', type: 'api', name: 'demo.api.json' } as any,
+          file,
           anchors: {
             fileId: 'api-1',
             nodeId: 'query',
@@ -76,13 +139,16 @@ describe('createGatewayPlugin', () => {
     const panels = plugin.contributes?.fileContextPanels ?? [];
     const outline = panels.find((panel) => panel.id === 'outline');
     const context = panels.find((panel) => panel.id === 'context');
-    const badgeContext = {
+    const badgeContext: SidebarTabRenderContext = {
       file: {
         id: 'api-1',
         name: 'demo.api.json',
         type: 'api',
       },
-    } as any;
+      selection: {},
+      commands: {},
+      environment: {},
+    };
 
     expect(outline?.badgeCount?.(badgeContext)).toBe(1);
     expect(context?.badgeCount?.(badgeContext)).toBe(1);

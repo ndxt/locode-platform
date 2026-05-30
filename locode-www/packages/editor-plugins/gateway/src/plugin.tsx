@@ -21,7 +21,7 @@ import {
   isGatewayDocumentSchema,
   resolveGatewayNodeSchemas,
 } from './gateway-diagnostics';
-import { applyGatewayMetaToDocument } from './backend-flow';
+import { applyGatewayMetaToDocument, getGatewayDebugHttpMethod, getGatewayRouteUrl } from './backend-flow';
 import { inferGatewayInputSchema, inferGatewayOutputSchema } from './gateway-context';
 import { useDiagnosticStore } from '@shenbi/editor-ui';
 
@@ -152,6 +152,10 @@ export function createGatewayPlugin(): EditorPluginManifest {
             return {
               fileId: fileId || document.id,
               fileName: typeof payloadRecord.fileName === 'string' ? payloadRecord.fileName : document.name,
+              httpMethod: getGatewayDebugHttpMethod(document),
+              taskType: document.meta?.taskType,
+              requestBodyType: document.meta?.requestBodyType,
+              routeUrl: getGatewayRouteUrl(document),
               inputSchema: inferGatewayInputSchema(document),
               outputSchema: inferGatewayOutputSchema(document, { nodeSchemas }),
             };

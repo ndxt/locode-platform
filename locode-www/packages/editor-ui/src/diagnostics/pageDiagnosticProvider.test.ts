@@ -472,6 +472,63 @@ describe('collectPageSchemaDiagnostics', () => {
     ).toBe(true);
   });
 
+  it('会提示 callGateway 方法不一致和请求体配置问题', async () => {
+    const diagnostics = await collectPageSchemaDiagnostics({
+      ...createContext({
+        id: 'page-demo',
+        name: 'Demo Page',
+        methods: {
+          save: {
+            body: [
+              {
+                type: 'callGateway',
+                method: 'GET',
+                gatewayFileId: 'api-save',
+                data: { name: 'Alice' },
+              },
+              {
+                type: 'callGateway',
+                method: 'POST',
+                gatewayFileId: 'api-save',
+                data: '',
+              },
+            ],
+          },
+        },
+        body: [],
+      }),
+      pluginContext: {
+        filesystem: {
+          queryFileOptions: () => [{ label: 'Save API', rawValue: 'api-save' }],
+        } as NonNullable<DiagnosticProviderContext['pluginContext']>['filesystem'],
+        commands: {
+          execute: async () => ({
+            fileId: 'api-save',
+            fileName: 'Save API',
+            httpMethod: 'POST',
+            taskType: 'P',
+            requestBodyType: 'obj',
+            routeUrl: '/users',
+            inputSchema: {},
+          }),
+        },
+      },
+    });
+
+    expect(diagnostics.find((item) => item.code === 'CALLGATEWAY_METHOD_MISMATCH')).toMatchObject({
+      level: 'warning',
+      anchors: expect.objectContaining({ actionPath: '0', fieldKey: 'method' }),
+    });
+    expect(diagnostics.find((item) => item.code === 'CALLGATEWAY_BODY_IGNORED')).toMatchObject({
+      level: 'warning',
+      anchors: expect.objectContaining({ actionPath: '0', fieldKey: 'data' }),
+    });
+    expect(diagnostics.find((item) => item.code === 'CALLGATEWAY_BODY_MISSING')).toMatchObject({
+      level: 'warning',
+      anchors: expect.objectContaining({ actionPath: '1', fieldKey: 'data' }),
+    });
+  });
+
   it('会校验 Table/Form 组件绑定规则', async () => {
     const diagnostics = await collectPageSchemaDiagnostics(
       createContext({

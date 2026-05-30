@@ -2,6 +2,7 @@ import type {
   Action,
   ActionChain,
   ContextValueSchema,
+  GatewayHttpMethod,
   PageSchema,
   SchemaNode,
 } from '@shenbi/schema';
@@ -11,6 +12,10 @@ import { isExpressionString } from '@shenbi/schema';
 export interface GatewaySchemaInfo {
   fileId: string;
   fileName: string;
+  httpMethod?: GatewayHttpMethod | undefined;
+  taskType?: string | undefined;
+  requestBodyType?: string | undefined;
+  routeUrl?: string | undefined;
   inputSchema: Record<string, ContextValueSchema>;
   outputSchema?: ContextValueSchema | undefined;
 }
@@ -26,6 +31,13 @@ function isContextValueSchema(value: unknown): value is ContextValueSchema {
   return Boolean(
     value && typeof value === 'object' && typeof (value as { kind?: unknown }).kind === 'string',
   );
+}
+
+function normalizeGatewayHttpMethod(value: unknown): GatewayHttpMethod | undefined {
+  const method = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  return method === 'GET' || method === 'POST' || method === 'PUT' || method === 'DELETE'
+    ? method
+    : undefined;
 }
 
 function toSchemaNodeInput(value: unknown): SchemaNode | SchemaNode[] | undefined {
@@ -50,10 +62,21 @@ function normalizeGatewaySchemaInfo(
         typeof entry[0] === 'string' && isContextValueSchema(entry[1]),
     ),
   );
+  const httpMethod = normalizeGatewayHttpMethod(value.httpMethod);
   return {
     fileId: typeof value.fileId === 'string' && value.fileId.trim() ? value.fileId : fallbackFileId,
     fileName:
       typeof value.fileName === 'string' && value.fileName.trim() ? value.fileName : fallbackFileId,
+    ...(httpMethod ? { httpMethod } : {}),
+    ...(typeof value.taskType === 'string' && value.taskType.trim()
+      ? { taskType: value.taskType.trim() }
+      : {}),
+    ...(typeof value.requestBodyType === 'string' && value.requestBodyType.trim()
+      ? { requestBodyType: value.requestBodyType.trim() }
+      : {}),
+    ...(typeof value.routeUrl === 'string' && value.routeUrl.trim()
+      ? { routeUrl: value.routeUrl.trim() }
+      : {}),
     inputSchema,
     ...(isContextValueSchema(value.outputSchema) ? { outputSchema: value.outputSchema } : {}),
   };

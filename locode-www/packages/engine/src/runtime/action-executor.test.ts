@@ -578,6 +578,48 @@ describe('runtime/action-executor', () => {
     );
   });
 
+  it.each(['POST', 'PUT', 'DELETE'] as const)(
+    'callGateway 在 Gateway 文档不可加载时仍会使用显式 %s 方法',
+    async (method) => {
+      const gatewayExecutor = vi.fn(async () => ({
+        status: 200,
+        data: { ok: true },
+        logs: [],
+        duration: 1,
+      }));
+
+      await executeActions(
+        [
+          {
+            type: 'callGateway',
+            method,
+            gatewayFileId: `gw-${method.toLowerCase()}`,
+            params: { id: 'row-1' },
+            data: { name: 'Alice' },
+          },
+        ],
+        createCtx(),
+        vi.fn(),
+        createOptions({
+          gatewayLoader: vi.fn(async () => {
+            throw new Error('not found');
+          }),
+          gatewayExecutor,
+        }),
+      );
+
+      expect(gatewayExecutor).toHaveBeenCalledWith(
+        `gw-${method.toLowerCase()}`,
+        expect.objectContaining({
+          method,
+          path: '',
+          query: { id: 'row-1' },
+          body: { name: 'Alice' },
+        }),
+      );
+    },
+  );
+
   it('callGateway 会在失败时发出 error 调试事件', async () => {
     const onDebugEvent = vi.fn();
 

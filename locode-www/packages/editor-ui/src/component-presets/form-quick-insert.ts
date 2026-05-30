@@ -121,7 +121,7 @@ function getIdentifierCandidates(value: string | undefined): string[] {
     }
   }
   const pathParts = value
-    .split(/[\/|]+/)
+    .split(/[/|]+/)
     .map((part) => part.trim())
     .filter(Boolean);
   if (pathParts.length > 1) {
@@ -355,6 +355,7 @@ function createLoadMethod(preview: FormQuickInsertPreview): MethodDef {
     body: [
       {
         type: 'callGateway',
+        method: 'GET',
         gatewayFileId: '',
         params: {},
         data: '',

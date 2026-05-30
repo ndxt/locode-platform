@@ -4,6 +4,7 @@ import type {
   ContextSchemaTypeResolver,
   ContextValueSchema,
   ContextTypeRef,
+  GatewayHttpMethod,
   MethodDef,
   PageSchema,
   SchemaNode,
@@ -71,6 +72,23 @@ export const PAGE_SCHEMA_DIAGNOSTIC_PROVIDER_ID = 'shenbi.diagnostics.page-schem
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function normalizeGatewayHttpMethod(value: unknown): GatewayHttpMethod | undefined {
+  const method = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  return method === 'GET' || method === 'POST' || method === 'PUT' || method === 'DELETE'
+    ? method
+    : undefined;
+}
+
+function hasProvidedActionValue(value: unknown): boolean {
+  if (value === undefined || value === null) {
+    return false;
+  }
+  if (typeof value === 'string') {
+    return value.trim().length > 0;
+  }
+  return true;
 }
 
 function isPageSchema(value: unknown): value is PageSchema {
@@ -1249,6 +1267,29 @@ async function walkActionChain(
     if (action.type === 'callGateway') {
       const gatewayFileId =
         typeof action.gatewayFileId === 'string' ? action.gatewayFileId.trim() : '';
+      const actionMethod = normalizeGatewayHttpMethod(action.method);
+      if (hasProvidedActionValue(action.method) && !actionMethod) {
+        addDiagnostic(
+          output,
+          createDiagnostic(
+            context,
+            'CALLGATEWAY_METHOD_INVALID',
+            `Unsupported Gateway HTTP method: ${String(action.method)}`,
+            'callGateway.method',
+            scope,
+            page,
+            `${actionPath}.method`,
+            buildAnchors(
+              context.file.id,
+              methodKey,
+              actionPath,
+              `${actionPath}.method`,
+              'method',
+              nodeId,
+            ),
+          ),
+        );
+      }
       if (!gatewayFileId) {
         addDiagnostic(
           output,
@@ -1307,6 +1348,89 @@ async function walkActionChain(
         }
         const gatewaySchema = await resolveGatewaySchema(context, gatewayFileId);
         gatewayOutputSchema = gatewaySchema?.outputSchema;
+        const effectiveMethod = actionMethod ?? gatewaySchema?.httpMethod;
+        const hasData = hasProvidedActionValue(action.data);
+        if (
+          gatewaySchema?.httpMethod &&
+          actionMethod &&
+          gatewaySchema.httpMethod !== actionMethod
+        ) {
+          addDiagnostic(
+            output,
+            createDiagnostic(
+              context,
+              'CALLGATEWAY_METHOD_MISMATCH',
+              `Gateway method mismatch: action uses ${actionMethod}, file uses ${gatewaySchema.httpMethod}`,
+              `gateway.${gatewayFileId}.method`,
+              scope,
+              page,
+              `${actionPath}.method`,
+              buildAnchors(
+                context.file.id,
+                methodKey,
+                actionPath,
+                `${actionPath}.method`,
+                'method',
+                nodeId,
+              ),
+              { sourceFileId: gatewaySchema.fileId },
+              'warning',
+            ),
+          );
+        }
+        if ((effectiveMethod === 'GET' || effectiveMethod === 'DELETE') && hasData) {
+          addDiagnostic(
+            output,
+            createDiagnostic(
+              context,
+              'CALLGATEWAY_BODY_IGNORED',
+              `${effectiveMethod} Gateway requests do not send request body data`,
+              `gateway.${gatewayFileId}.data`,
+              scope,
+              page,
+              `${actionPath}.data`,
+              buildAnchors(
+                context.file.id,
+                methodKey,
+                actionPath,
+                `${actionPath}.data`,
+                'data',
+                nodeId,
+              ),
+              gatewaySchema ? { sourceFileId: gatewaySchema.fileId } : undefined,
+              'warning',
+            ),
+          );
+        }
+        if (
+          (effectiveMethod === 'POST' || effectiveMethod === 'PUT') &&
+          gatewaySchema &&
+          gatewaySchema.requestBodyType !== 'file' &&
+          !hasData
+        ) {
+          addDiagnostic(
+            output,
+            createDiagnostic(
+              context,
+              'CALLGATEWAY_BODY_MISSING',
+              `${effectiveMethod} Gateway requests should provide request body data`,
+              `gateway.${gatewayFileId}.data`,
+              scope,
+              page,
+              `${actionPath}.data`,
+              buildAnchors(
+                context.file.id,
+                methodKey,
+                actionPath,
+                `${actionPath}.data`,
+                'data',
+                nodeId,
+              ),
+              gatewaySchema ? { sourceFileId: gatewaySchema.fileId } : undefined,
+              'warning',
+            ),
+          );
+        }
         if (gatewaySchema) {
           const params = isRecord(action.params) ? action.params : {};
           for (const [paramKey, paramValue] of Object.entries(params)) {

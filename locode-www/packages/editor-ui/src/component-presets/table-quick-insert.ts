@@ -127,7 +127,7 @@ function getIdentifierCandidates(value: string | undefined): string[] {
     }
   }
   const pathParts = value
-    .split(/[\/|]+/)
+    .split(/[/|]+/)
     .map((part) => part.trim())
     .filter(Boolean);
   if (pathParts.length > 1) {
@@ -350,6 +350,7 @@ function createQueryMethod(preview: TableQuickInsertPreview): MethodDef {
           },
           {
             type: 'callGateway',
+            method: 'GET',
             gatewayFileId: '',
             params: {
               pageNo: `{{ ${statePath}.pageDesc.pageNo }}`,

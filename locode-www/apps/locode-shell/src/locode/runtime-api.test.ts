@@ -335,4 +335,36 @@ describe('locode runtime page loader', () => {
       logs: [],
     });
   });
+
+  it('forwards PUT bodies and omits DELETE bodies for runtime gateway requests', async () => {
+    const request = vi.fn().mockResolvedValue({ ok: true });
+    const executeGateway = createLocodeGatewayExecutor(createClient(request));
+
+    await executeGateway('gateway-put', {
+      method: 'PUT',
+      path: '',
+      query: { id: '1' },
+      params: {},
+      body: { name: 'Alice' },
+      headers: {},
+    });
+    await executeGateway('gateway-delete', {
+      method: 'DELETE',
+      path: '',
+      query: { id: '1' },
+      params: {},
+      body: { id: '1' },
+      headers: {},
+    });
+
+    expect(request).toHaveBeenNthCalledWith(1, '/dde/run/gateway-put', {
+      method: 'PUT',
+      query: { id: '1' },
+      body: { name: 'Alice' },
+    });
+    expect(request).toHaveBeenNthCalledWith(2, '/dde/run/gateway-delete', {
+      method: 'DELETE',
+      query: { id: '1' },
+    });
+  });
 });

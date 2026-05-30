@@ -1,5 +1,8 @@
 import type { PropValue } from './expression';
 
+export type GatewayHttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
+export type FetchHttpMethod = GatewayHttpMethod | 'PATCH';
+
 export interface BaseAction {
   type: string;
 }
@@ -30,7 +33,7 @@ export interface CallModuleMethodAction extends BaseAction {
 export interface FetchAction extends BaseAction {
   type: 'fetch';
   datasource?: string;
-  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  method?: FetchHttpMethod;
   url?: PropValue;
   headers?: Record<string, PropValue>;
   params?: Record<string, PropValue>;
@@ -163,6 +166,8 @@ export interface DownloadAction extends BaseAction {
 
 export interface CallGatewayAction extends BaseAction {
   type: 'callGateway';
+  /** HTTP method used when invoking the Gateway file */
+  method?: GatewayHttpMethod;
   /** Gateway file ID to invoke */
   gatewayFileId: PropValue;
   /** Request query parameters */

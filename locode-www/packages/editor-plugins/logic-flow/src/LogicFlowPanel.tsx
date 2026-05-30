@@ -36,6 +36,7 @@ import type {
   ActionParamDef,
   SchemaNode,
   ContextValueSchema,
+  GatewayHttpMethod,
 } from '@shenbi/schema';
 import {
   DndContext,
@@ -79,6 +80,7 @@ import {
 
 const ACTION_EXPRESSION_FOCUS_EXPAND_CLASS =
   'expression-editor--expand-on-focus af-setter__expr-input--focus-expand';
+const RESOLVE_GATEWAY_SCHEMA_COMMAND_ID = 'locode.schema.resolveGatewaySchema';
 
 function renderIcon(iconName?: string, size = 18, color?: string) {
   if (!iconName) return <LucideIcons.Box size={size} color={color} />;
@@ -89,6 +91,28 @@ function renderIcon(iconName?: string, size = 18, color?: string) {
 
 function stringifySummaryValue(value: unknown): string {
   return String(value ?? '');
+}
+
+function normalizeGatewayHttpMethod(value: unknown): GatewayHttpMethod | undefined {
+  const method = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  return method === 'GET' || method === 'POST' || method === 'PUT' || method === 'DELETE'
+    ? method
+    : undefined;
+}
+
+async function resolveGatewayFileHttpMethod(
+  pluginContext: PluginContext | undefined,
+  gatewayFileId: string,
+): Promise<GatewayHttpMethod | undefined> {
+  const fileId = gatewayFileId.trim();
+  const execute = pluginContext?.commands?.execute;
+  if (!fileId || !execute) {
+    return undefined;
+  }
+  const result = await Promise.resolve(
+    execute(RESOLVE_GATEWAY_SCHEMA_COMMAND_ID, { fileId }),
+  ).catch(() => undefined);
+  return isRecord(result) ? normalizeGatewayHttpMethod(result.httpMethod) : undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -216,7 +240,7 @@ function getActionSummary(action: Action): string {
     case 'fetch':
       return `${a.method ?? 'GET'} ${stringifySummaryValue(a.url ?? a.datasource)}`;
     case 'callGateway':
-      return `Gateway: ${stringifySummaryValue(a.gatewayFileId)}`;
+      return `${normalizeGatewayHttpMethod(a.method) ?? 'GET'} Gateway: ${stringifySummaryValue(a.gatewayFileId)}`;
     case 'navigate':
       return a.back ? '← back' : `→ ${stringifySummaryValue(a.to)}`;
     case 'setQuery':
@@ -1265,6 +1289,21 @@ function InlineActionSetter({
     storageAccess?.filesystem?.queryFileOptions?.('api') ?? [],
     'gateway',
   );
+  const latestGatewayFileIdRef = useRef('');
+  const handleGatewayFileIdChange = useCallback(
+    (nextValue: string) => {
+      latestGatewayFileIdRef.current = nextValue;
+      const nextAction = { ...action, gatewayFileId: nextValue } as Action;
+      onChange(nextAction);
+      void resolveGatewayFileHttpMethod(pluginContext, nextValue).then((method) => {
+        if (!method || latestGatewayFileIdRef.current !== nextValue) {
+          return;
+        }
+        onChange({ ...nextAction, method } as Action);
+      });
+    },
+    [action, onChange, pluginContext],
+  );
 
   if (!contract) {
     return (
@@ -1377,9 +1416,7 @@ function InlineActionSetter({
                     : option.path
                 }
                 mapOptionToLabel={(option) => option.label ?? option.rawValue ?? option.path}
-                onChange={(nextValue) => {
-                  onChange({ ...action, [param.name]: nextValue } as Action);
-                }}
+                onChange={handleGatewayFileIdChange}
               />
             ) : action.type === 'callModuleMethod' && param.name === 'moduleNodeId' ? (
               <VariableSelectInput

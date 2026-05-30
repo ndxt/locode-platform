@@ -3,6 +3,7 @@ import type {
   ActionChain,
   CallModuleMethodAction,
   ExpressionContext,
+  GatewayHttpMethod,
 } from '@shenbi/schema';
 import type { DataSourceDef, MethodDef, PropValue } from '@shenbi/schema';
 import type { GatewayExecuteResult, NestedModuleInvoker, StateAction } from '../types/contracts';
@@ -181,6 +182,13 @@ function stringifyPropValue(value: unknown): string {
   }
 }
 
+function normalizeGatewayHttpMethod(value: unknown): GatewayHttpMethod | undefined {
+  const method = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  return method === 'GET' || method === 'POST' || method === 'PUT' || method === 'DELETE'
+    ? method
+    : undefined;
+}
+
 function extractActionMeta(action: Action): RuntimeActionMeta {
   switch (action.type) {
     case 'setState': {
@@ -225,8 +233,10 @@ function extractActionMeta(action: Action): RuntimeActionMeta {
       };
     case 'message':
       return { summary: `message.${action.level ?? 'info'}()` };
-    case 'callGateway':
-      return { summary: `callGateway(${stringifyPropValue(action.gatewayFileId)})` };
+    case 'callGateway': {
+      const method = normalizeGatewayHttpMethod(action.method) ?? 'GET';
+      return { summary: `${method} callGateway(${stringifyPropValue(action.gatewayFileId)})` };
+    }
     default:
       return { summary: action.type };
   }
@@ -1037,8 +1047,9 @@ export async function executeActions(
                 }
               }
             }
+            const actionMethod = normalizeGatewayHttpMethod(action.method);
             const gwRequest: GatewayRequest = {
-              method: runtime?.httpMethod ?? 'GET',
+              method: actionMethod ?? runtime?.httpMethod ?? 'GET',
               path: runtime?.path ?? '',
               query: (resolveValue(action.params ?? {}, ctx) ?? {}) as Record<string, string>,
               body: resolveValue(action.data, ctx),
