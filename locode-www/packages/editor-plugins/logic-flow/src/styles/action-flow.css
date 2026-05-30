@@ -1036,15 +1036,23 @@
   width: 100%;
 }
 
+.expression-editor.af-setter__expr-input,
 .af-setter__expr-input .expression-editor {
   font-size: 11px;
   border-color: color-mix(in srgb, var(--color-primary) 30%, var(--color-border-ide));
   background: color-mix(in srgb, var(--color-primary) 3%, var(--color-bg-panel));
 }
 
+.expression-editor.af-setter__expr-input--error,
 .af-setter__expr-input--error .expression-editor {
   border-color: #ef4444;
   box-shadow: 0 0 0 1px color-mix(in srgb, #ef4444 40%, transparent);
+}
+
+.expression-editor.af-setter__expr-input--focus-expand.expression-editor--single-line:focus-within
+  .expression-editor__editable {
+  min-height: 96px;
+  max-height: 180px;
 }
 
 .af-setter__suggest {

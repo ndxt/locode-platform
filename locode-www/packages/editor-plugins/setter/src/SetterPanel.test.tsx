@@ -103,6 +103,10 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expandSetterGroup('状态');
 
     expect(screen.queryByRole('switch', { name: 'disabled' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('disabled').closest('.expression-editor')).toHaveClass(
+      'expression-editor--expand-on-focus',
+      'setter-expression-input--focus-expand',
+    );
 
     editExpressionField('disabled', '{{ state.locked }}');
     expect(onPatchProps).toHaveBeenLastCalledWith({ disabled: '{{ state.locked }}' });

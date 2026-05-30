@@ -409,6 +409,8 @@ const SETTER_CONTROL_CLASS =
   'h-6 rounded border px-2 text-[12px] font-normal leading-4 text-text-primary focus:outline-none focus:ring-1';
 const SETTER_TEXT_CONTROL_CLASS = `${SETTER_CONTROL_CLASS} bg-bg-canvas`;
 const SETTER_SELECT_CONTROL_CLASS = `${SETTER_CONTROL_CLASS} bg-bg-canvas appearance-none`;
+const SETTER_EXPRESSION_FOCUS_EXPAND_CLASS =
+  'expression-editor--expand-on-focus setter-expression-input--focus-expand';
 const SETTER_GROUP_FILTERS: Array<{ key: SetterGroupFilter; label: string; icon: string }> = [
   { key: 'all', label: '全部', icon: 'SlidersHorizontal' },
   { key: 'data', label: '数据', icon: 'Box' },
@@ -3045,7 +3047,7 @@ function TypedValueField({
               commitDirectDraft('template', draftValue);
             }
           }}
-          className="w-full min-w-0 expression-editor--expand-on-focus"
+          className={`w-full min-w-0 ${SETTER_EXPRESSION_FOCUS_EXPAND_CLASS}`}
         />
       ) : null}
 
@@ -3196,7 +3198,7 @@ function TypedValueField({
                             singleLine={true}
                             disabled={readOnly}
                             onChange={(text) => commitRow({ rawValue: text })}
-                            className="w-full min-w-0 !border-0 !bg-transparent !text-[12px] !shadow-none [&_.expression-editor__editable]:min-h-[30px] [&_.expression-editor__editable]:max-h-[30px] [&_.expression-editor__editable]:px-2 [&_.expression-editor__editable]:py-1 [&_.expression-editor__editable]:!text-[12px] [&_.expression-editor__editable_*]:!text-[12px] [&_.expression-editor__placeholder]:px-2 [&_.expression-editor__placeholder]:py-1 [&_.expression-editor__placeholder]:!text-[12px]"
+                            className={`w-full min-w-0 ${SETTER_EXPRESSION_FOCUS_EXPAND_CLASS} !border-0 !bg-transparent !text-[12px] !shadow-none [&_.expression-editor__editable]:min-h-[30px] [&_.expression-editor__editable]:max-h-[30px] [&_.expression-editor__editable]:px-2 [&_.expression-editor__editable]:py-1 [&_.expression-editor__editable]:!text-[12px] [&_.expression-editor__editable_*]:!text-[12px] [&_.expression-editor__placeholder]:px-2 [&_.expression-editor__placeholder]:py-1 [&_.expression-editor__placeholder]:!text-[12px]`}
                           />
                         ) : null}
 
@@ -3499,7 +3501,7 @@ function MapTableField({
                             setPendingDeleteIndex(undefined);
                             commitEntries(nextEntries);
                           }}
-                          className="w-full min-w-0 !border-0 !bg-transparent !text-[12px] !shadow-none [&_.expression-editor__editable]:min-h-[32px] [&_.expression-editor__editable]:max-h-[32px] [&_.expression-editor__editable]:px-2 [&_.expression-editor__editable]:py-1 [&_.expression-editor__editable]:!text-[12px] [&_.expression-editor__editable_*]:!text-[12px] [&_.expression-editor__placeholder]:px-2 [&_.expression-editor__placeholder]:py-1 [&_.expression-editor__placeholder]:!text-[12px]"
+                          className={`w-full min-w-0 ${SETTER_EXPRESSION_FOCUS_EXPAND_CLASS} !border-0 !bg-transparent !text-[12px] !shadow-none [&_.expression-editor__editable]:min-h-[32px] [&_.expression-editor__editable]:max-h-[32px] [&_.expression-editor__editable]:px-2 [&_.expression-editor__editable]:py-1 [&_.expression-editor__editable]:!text-[12px] [&_.expression-editor__editable_*]:!text-[12px] [&_.expression-editor__placeholder]:px-2 [&_.expression-editor__placeholder]:py-1 [&_.expression-editor__placeholder]:!text-[12px]`}
                         />
                       ) : null}
                       {entry.kind === 'variable' ? (
@@ -3612,7 +3614,7 @@ function MapTableField({
                               setPendingDeleteIndex(undefined);
                               commitEntries(nextEntries);
                             }}
-                            className="w-full min-w-0 !border-0 !bg-transparent !text-[12px] !shadow-none [&_.expression-editor__editable]:min-h-[30px] [&_.expression-editor__editable]:max-h-[30px] [&_.expression-editor__editable]:px-2 [&_.expression-editor__editable]:py-1 [&_.expression-editor__editable]:!text-[12px] [&_.expression-editor__editable_*]:!text-[12px] [&_.expression-editor__placeholder]:px-2 [&_.expression-editor__placeholder]:py-1 [&_.expression-editor__placeholder]:!text-[12px]"
+                            className={`w-full min-w-0 ${SETTER_EXPRESSION_FOCUS_EXPAND_CLASS} !border-0 !bg-transparent !text-[12px] !shadow-none [&_.expression-editor__editable]:min-h-[30px] [&_.expression-editor__editable]:max-h-[30px] [&_.expression-editor__editable]:px-2 [&_.expression-editor__editable]:py-1 [&_.expression-editor__editable]:!text-[12px] [&_.expression-editor__editable_*]:!text-[12px] [&_.expression-editor__placeholder]:px-2 [&_.expression-editor__placeholder]:py-1 [&_.expression-editor__placeholder]:!text-[12px]`}
                           />
                         ) : null}
                         {entry.kind === 'variable' ? (
@@ -4703,7 +4705,7 @@ function CompactObjectField({
               commitFieldDraftValue(field, fieldDrafts[field.key] ?? displayValue);
             }
           }}
-          className="w-full min-w-0"
+          className={`w-full min-w-0 ${SETTER_EXPRESSION_FOCUS_EXPAND_CLASS}`}
         />
       );
     }
@@ -8159,7 +8161,7 @@ function LogicExpressionField({
               commitDraft();
             }
           }}
-          className="logic-expression-input w-full min-w-0"
+          className={`logic-expression-input w-full min-w-0 ${SETTER_EXPRESSION_FOCUS_EXPAND_CLASS}`}
         />
       </div>
     </div>
@@ -8789,7 +8791,7 @@ function PropertyField({
                 onCommit?.(expressionDraftRef.current);
               }
             }}
-            className={`flex-1 w-full min-w-0 ${fieldError ? 'border-red-400/70 ring-1 ring-red-500/20 rounded' : ''} ${
+            className={`flex-1 w-full min-w-0 ${SETTER_EXPRESSION_FOCUS_EXPAND_CLASS} ${fieldError ? 'border-red-400/70 ring-1 ring-red-500/20 rounded' : ''} ${
               showExpressionBadge
                 ? 'font-mono text-yellow-400 border-yellow-500/50 bg-yellow-500/5'
                 : ''

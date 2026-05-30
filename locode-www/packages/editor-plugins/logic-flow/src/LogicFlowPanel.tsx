@@ -77,6 +77,9 @@ import {
 // Helpers
 // ---------------------------------------------------------------------------
 
+const ACTION_EXPRESSION_FOCUS_EXPAND_CLASS =
+  'expression-editor--expand-on-focus af-setter__expr-input--focus-expand';
+
 function renderIcon(iconName?: string, size = 18, color?: string) {
   if (!iconName) return <LucideIcons.Box size={size} color={color} />;
   const IconComponent = (LucideIcons as any)[iconName];
@@ -1480,6 +1483,7 @@ function InlineActionSetter({
             ) : param.allowExpression !== false ? (
               <ExpressionInput
                 value={typeof val === 'object' ? JSON.stringify(val) : String(val)}
+                ariaLabel={`${action.type}.${param.name}`}
                 onChange={(text) => {
                   let v: any = text;
                   if (param.type === 'object' || param.type === 'array') {
@@ -1501,7 +1505,7 @@ function InlineActionSetter({
                 }}
                 singleLine={true}
                 placeholder={param.descriptionEn ?? param.name}
-                className={`af-setter__expr-input${hasFieldError ? ' af-setter__expr-input--error' : ''}`}
+                className={`af-setter__expr-input ${ACTION_EXPRESSION_FOCUS_EXPAND_CLASS}${hasFieldError ? ' af-setter__expr-input--error' : ''}`}
               />
             ) : (
               <input
