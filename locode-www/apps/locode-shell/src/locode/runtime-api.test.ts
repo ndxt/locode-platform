@@ -302,7 +302,7 @@ describe('locode runtime page loader', () => {
     });
   });
 
-  it('falls back to debug gateway endpoint when run endpoint is unavailable', async () => {
+  it('falls back to debug gateway endpoint for GET when run endpoint is unavailable', async () => {
     const unavailableError = Object.assign(new Error('not found'), { status: 404 });
     const request = vi
       .fn()
@@ -311,23 +311,21 @@ describe('locode runtime page loader', () => {
     const executeGateway = createLocodeGatewayExecutor(createClient(request));
 
     const result = await executeGateway('gateway-2', {
-      method: 'POST',
+      method: 'GET',
       path: '',
-      query: {},
+      query: { id: '1' },
       params: {},
-      body: { id: '1' },
+      body: undefined,
       headers: {},
     });
 
     expect(request).toHaveBeenNthCalledWith(1, '/dde/run/gateway-2', {
-      method: 'POST',
-      query: {},
-      body: { id: '1' },
+      method: 'GET',
+      query: { id: '1' },
     });
     expect(request).toHaveBeenNthCalledWith(2, '/dde/debug/gateway-2', {
-      method: 'POST',
-      query: {},
-      body: { id: '1' },
+      method: 'GET',
+      query: { id: '1' },
     });
     expect(result).toMatchObject({
       status: 200,
@@ -335,6 +333,36 @@ describe('locode runtime page loader', () => {
       logs: [],
     });
   });
+
+  it.each(['POST', 'PUT', 'DELETE'] as const)(
+    'does not fall back to debug gateway endpoint for %s when run endpoint is unavailable',
+    async (method) => {
+      const unavailableError = Object.assign(new Error('method not allowed'), { status: 405 });
+      const request = vi.fn().mockRejectedValueOnce(unavailableError);
+      const executeGateway = createLocodeGatewayExecutor(createClient(request));
+
+      const result = await executeGateway(`gateway-${method.toLowerCase()}`, {
+        method,
+        path: '',
+        query: { id: '1' },
+        params: {},
+        body: { id: '1' },
+        headers: {},
+      });
+
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(request).toHaveBeenCalledWith(`/dde/run/gateway-${method.toLowerCase()}`, {
+        method,
+        query: { id: '1' },
+        ...(method === 'DELETE' ? {} : { body: { id: '1' } }),
+      });
+      expect(result).toMatchObject({
+        status: 405,
+        data: { error: 'method not allowed' },
+        logs: [],
+      });
+    },
+  );
 
   it('forwards PUT bodies and omits DELETE bodies for runtime gateway requests', async () => {
     const request = vi.fn().mockResolvedValue({ ok: true });

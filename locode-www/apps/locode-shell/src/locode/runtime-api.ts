@@ -245,7 +245,7 @@ export function createLocodeGatewayExecutor(client = new LocodeApiClient()): Gat
       };
     } catch (error) {
       const status = getErrorStatus(error);
-      if (status === 404 || status === 405) {
+      if ((status === 404 || status === 405) && options.method === 'GET') {
         try {
           const data = await client.request(`/dde/debug/${gatewayFileId}`, options);
           return {
