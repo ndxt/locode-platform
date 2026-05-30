@@ -46,12 +46,12 @@
         "isAppendRequestParams": false,
         "runParams": {
           "userCode": {
-            "__type__": "template",
-            "value": "=__request_body.userCode"
+            "__type__": "variable",
+            "value": "__request_body.userCode"
           },
           "status": {
-            "__type__": "template",
-            "value": "=__request_body.status"
+            "__type__": "variable",
+            "value": "__request_body.status"
           }
         },
         "name": "批量更新用户状态"

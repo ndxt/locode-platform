@@ -11,8 +11,8 @@ Use this only when one SQL statement must be executed once per row object.
   "isBatch": true,
   "isAppendRequestParams": false,
   "runParams": {
-    "__type__": "template",
-    "value": "=__request_body.rows"
+    "__type__": "variable",
+    "value": "__request_body.rows"
   }
 }
 ```
@@ -33,8 +33,8 @@ Expected request body:
 - `isBatch: true` means row-by-row execution, not `WHERE id IN (...)`.
 - `runParams` must resolve to an array. Each array item must be an object containing every
   `:paramName` used by `runSql`.
-- Use a literal array for static examples, or a `template` / `variable` value that resolves to an
-  array of objects, such as `=__request_body.rows` or `__request_body.rows`.
+- Use a literal array for static examples, or a `variable` value that resolves to an array of
+  objects, such as `__request_body.rows`. Use `template` only for computed array expressions.
 - Keep `runSql` plain named SQL. Do not use parameter-driver fragments, optional SQL blocks, or
   `(CREEPFORIN)` in batch mode.
 - Keep `isAppendRequestParams: false`; backend ignores append behavior in batch mode.

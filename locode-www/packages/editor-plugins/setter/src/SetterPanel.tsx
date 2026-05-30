@@ -3344,6 +3344,7 @@ function MapTableField({
   const commitEntries = (nextEntries: MapTableEntry[]) => {
     onCommit(buildMapTablePayload(nextEntries));
   };
+  const defaultValueKind = supportedValueKinds[0] ?? 'constant';
 
   useEffect(() => {
     if (pendingDeleteIndex !== undefined && pendingDeleteIndex >= entries.length) {
@@ -3382,7 +3383,7 @@ function MapTableField({
                 setPendingDeleteIndex(undefined);
                 commitEntries([
                   ...entries,
-                  { key: buildNextMapTableKey(entries), kind: 'constant', rawValue: '' },
+                  { key: buildNextMapTableKey(entries), kind: defaultValueKind, rawValue: '' },
                 ]);
               }}
               className="inline-flex size-7 items-center justify-center rounded border border-primary/40 text-primary hover:text-blue-300 hover:bg-primary/10"

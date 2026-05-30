@@ -29,9 +29,10 @@ Use this before generating or reviewing a Gateway `sql-run` node.
   `runSql`. Do not pass a whole request object as `runParams`.
 - For GET/DELETE APIs, map request params from `__request_params`.
 - For POST/PUT object APIs, map body values from `__request_body`.
-- Preserve arrays with `=expression`, for example
-  `{ "__type__": "template", "value": "=__request_body.userCode" }`; do not use
-  `${__request_body.userCode}` for array/list values.
+- Preserve direct request values, especially arrays, with `variable`, for example
+  `{ "__type__": "variable", "value": "__request_body.userCode" }`. Use `template` only when the
+  value needs an expression such as `=if(...)`; do not use `${__request_body.userCode}` for
+  array/list values.
 - For array values in an `IN (:paramName)` clause, use the parameter-driver directive
   `(CREEPFORIN)paramName`; plain `IN (:paramName)` does not reliably expand an array into multiple
   SQL placeholders.
@@ -64,8 +65,8 @@ an upstream node has transformed the payload into that shape.
   "isAppendRequestParams": false,
   "runSql": "UPDATE users SET status = :status WHERE user_code = :userCode",
   "runParams": {
-    "__type__": "template",
-    "value": "=__request_body.rows"
+    "__type__": "variable",
+    "value": "__request_body.rows"
   }
 }
 ```
@@ -103,6 +104,9 @@ That is one update with an array parameter, so use `isBatch: false` plus `(CREEP
   `(CREEPFORIN)userCode` directive.
 - Do not use `isBatch: true` with a scalar array such as `=__request_body.userCode`; batch rows
   must be objects, not strings.
+- Do not map a direct request field through `template`, for example
+  `{ "__type__": "template", "value": "=__request_body.userCode" }`. For direct fields use
+  `variable` so the backend fetches the original value and arrays stay arrays.
 - Do not use PageSchema `{{ ... }}` in `runSql` or `runParams`.
 - Do not use JavaScript fallback syntax such as `__request_body.status || 'T'`; use
   `=if(__request_body.status == null || __request_body.status == '', 'T', __request_body.status)`.

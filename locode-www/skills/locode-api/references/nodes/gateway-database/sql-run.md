@@ -14,7 +14,7 @@ Source: `packages/schema/contracts/gateway`
 - `runSql`: string; required; default=; setter=textarea - 执行 SQL 或存储过程调用
 - `isBatch`: boolean; default=false - 是否批量执行
 - `isAppendRequestParams`: boolean; default=false; dependsOn={"field":"isBatch","op":"falsy"} - 是否添加请求参数，isBatch = false时有效
-- `runParams`: object; default={}; setter=mapTable, keyLabel=参数名, valueLabel=参数值, valueKinds=constant|template|variable - SQL 执行参数 Map；非批量模式下 key 是 SQL 参数名，value 可绑定请求体或请求参数表达式。批量数组执行仍可手写 JSON，但不是默认编辑形态。
+- `runParams`: object; default={}; setter=mapTable, keyLabel=参数名, valueLabel=参数值, valueKinds=variable|template|constant - SQL 执行参数 Map；非批量模式下 key 是 SQL 参数名，value 可绑定请求体或请求参数表达式。批量数组执行仍可手写 JSON，但不是默认编辑形态。
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
 - `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。
@@ -36,6 +36,9 @@ Source: `packages/schema/contracts/gateway`
   `__request_params.userCode` or `__request_body.status` inside SQL text.
 - Map request/body data into explicit `runParams.<paramName>` keys. For POST/PUT object APIs use
   `__request_body.<field>`, and for GET/DELETE APIs use `__request_params.<field>`.
+- Direct request/body field mappings should use `variable`, for example
+  `{ "__type__": "variable", "value": "__request_body.userCode" }`. Use `template` only for
+  computed/default values such as `=if(...)`.
 - Keep `isAppendRequestParams` `false` in generated APIs. It appends `__request_params`, not
   POST/PUT JSON body fields.
 - Do not set `runParams` to a whole-object variable such as `__request_body`; bind each SQL

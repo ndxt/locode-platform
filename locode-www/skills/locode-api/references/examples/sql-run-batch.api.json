@@ -41,8 +41,8 @@
         "isBatch": true,
         "isAppendRequestParams": false,
         "runParams": {
-          "__type__": "template",
-          "value": "=__request_body.rows"
+          "__type__": "variable",
+          "value": "__request_body.rows"
         },
         "name": "批量写入用户状态日志"
       }

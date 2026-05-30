@@ -40,7 +40,7 @@ export const sqlRunProps: ContractProps = [
       {
         default: {},
         setter: {
-          valueKinds: ['constant', 'template', 'variable'],
+          valueKinds: ['variable', 'template', 'constant'],
         },
       },
     ),

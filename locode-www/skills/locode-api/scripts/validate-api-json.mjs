@@ -47,6 +47,8 @@ const SQL_TEXT_CONTEXT_PATTERN =
 const SQL_NAMED_PARAM_PATTERN = /(^|[^:]):([A-Za-z_][A-Za-z0-9_]*)/g;
 const SQL_IN_NAMED_PARAM_PATTERN = /\bin\s*\(\s*:([A-Za-z_][A-Za-z0-9_]*)\s*\)/gi;
 const SQL_PARAMETER_DRIVER_FRAGMENT_PATTERN = /\[[^\]]+\|[^\]]*\]/;
+const DIRECT_CONTEXT_TEMPLATE_PATTERN =
+  /^=\s*(__request_body|__request_params|__request_file|__request_url_params|__request_cookies|__request_headers|__module_params|__queue_message)\.[A-Za-z_][A-Za-z0-9_.[\]]*\s*$/;
 const SCRIPT_RUNOPT_PATTERN = /\brunOpt\s*\(/;
 
 if (!root) {
@@ -92,6 +94,19 @@ function isObject(value) {
 
 function isTypedValue(value) {
   return isObject(value) && typeof value.__type__ === 'string';
+}
+
+function isDirectContextTemplate(value) {
+  return (
+    isObject(value) &&
+    value.__type__ === 'template' &&
+    typeof value.value === 'string' &&
+    DIRECT_CONTEXT_TEMPLATE_PATTERN.test(value.value.trim())
+  );
+}
+
+function getDirectContextTemplateExpression(value) {
+  return isDirectContextTemplate(value) ? value.value.trim().slice(1).trim() : '';
 }
 
 function unwrapVariableReference(value) {
@@ -328,6 +343,12 @@ function validateSqlRunConfig(filePath, node) {
       );
     }
 
+    if (isDirectContextTemplate(runParams)) {
+      errors.push(
+        `${filePath}: batch sql-run node ${node.id} runParams should map direct request/body arrays with {"__type__":"variable","value":"${getDirectContextTemplateExpression(runParams)}"}, not template "${runParams.value}"`,
+      );
+    }
+
     if (Array.isArray(runParams)) {
       const namedParams = collectSqlNamedParams(runSql);
       runParams.forEach((row, index) => {
@@ -362,6 +383,13 @@ function validateSqlRunConfig(filePath, node) {
     if (Object.hasOwn(runParams, param)) continue;
     errors.push(
       `${filePath}: sql-run node ${node.id} runSql parameter :${param} must be bound by runParams.${param}`,
+    );
+  }
+
+  for (const [param, value] of Object.entries(runParams)) {
+    if (!isDirectContextTemplate(value)) continue;
+    errors.push(
+      `${filePath}: sql-run node ${node.id} runParams.${param} should map direct request/body fields with {"__type__":"variable","value":"${getDirectContextTemplateExpression(value)}"}, not template "${value.value}"`,
     );
   }
 

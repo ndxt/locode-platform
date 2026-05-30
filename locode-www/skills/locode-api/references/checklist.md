@@ -40,6 +40,8 @@ Use this checklist before finalizing Gateway API JSON.
   arrive through append behavior.
 - SQL run `runParams` is not a whole-object variable such as `__request_body`; every `:paramName`
   has an explicit `runParams.paramName` binding.
+- SQL run direct request/body field mappings use `variable`, for example
+  `__request_body.userCode`, not `template` values like `=__request_body.userCode`.
 - SQL run `IN (:paramName)` for an array parameter includes a matching `(CREEPFORIN)paramName`
   directive.
 - SQL run `isBatch: true` is used only when `runParams` is an array source for row-by-row execution;

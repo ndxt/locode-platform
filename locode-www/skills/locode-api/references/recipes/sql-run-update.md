@@ -13,12 +13,12 @@ node.
   "isAppendRequestParams": false,
   "runParams": {
     "userCode": {
-      "__type__": "template",
-      "value": "=__request_body.userCode"
+      "__type__": "variable",
+      "value": "__request_body.userCode"
     },
     "status": {
-      "__type__": "template",
-      "value": "=__request_body.status"
+      "__type__": "variable",
+      "value": "__request_body.status"
     }
   }
 }
@@ -30,14 +30,18 @@ node.
   physical-only tables, custom SQL, stored procedures, or SQL shapes metadata cannot express.
 - Keep public API params semantic, then map them into `runParams` using the same SQL parameter
   names used by `runSql`.
-- For body-driven POST/PUT update APIs, map from `__request_body`; for DELETE query-param APIs,
-  map from `__request_params`.
+- For body-driven POST/PUT update APIs, map direct fields with `variable` values from
+  `__request_body`; for DELETE query-param APIs, map direct fields with `variable` values from
+  `__request_params`.
 - For enable/disable APIs receiving `{ "userCode": ["xbs", "l4"], "status": "F" }`, write
   `runSql` with both `:status` and `:userCode`, then bind `runParams.status` and
   `runParams.userCode` separately. Do not inline `'F'`/`'T'` in SQL when the request body carries
   `status`.
 - Do not set `runParams` to `{ "__type__": "variable", "value": "__request_body" }`; the generated
   API must show every SQL parameter binding explicitly.
+- Do not use `template` for direct field bindings such as `=__request_body.userCode`; use
+  `{ "__type__": "variable", "value": "__request_body.userCode" }`. Keep `template` for computed
+  values and defaults, for example `=if(__request_body.status == null, 'F', __request_body.status)`.
 - For `IN (:ids)` or `IN (:userCode)`, keep `isBatch: false` and pass an array value to that SQL
   parameter. Use `(CREEPFORIN)<paramName>` in the parameter-driver fragment so the array expands to
   multiple SQL placeholders.

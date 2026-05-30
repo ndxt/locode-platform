@@ -68,6 +68,10 @@ Use these rules to interpret bundled validator output or to manually validate fi
   `__request_params`, not POST/PUT `__request_body` fields.
 - SQL run nodes with named parameters such as `:userCode` must bind matching `runParams.userCode`
   explicitly. Do not use a whole-object `runParams` variable such as `__request_body`.
+- SQL run direct request/body field bindings must use `variable`, not `template`, for example
+  `{ "__type__": "variable", "value": "__request_body.userCode" }`. A direct template such as
+  `=__request_body.userCode` is invalid for generated APIs because it can resolve empty before SQL
+  translation, especially for arrays.
 - SQL run `IN (:paramName)` with array values must include a matching `(CREEPFORIN)paramName`
   parameter-driver directive so the backend expands the array into multiple SQL placeholders.
 - SQL run `isBatch: true` should use an array literal or variable/template array source in

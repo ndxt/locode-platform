@@ -99,6 +99,10 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
   not append POST/PUT JSON body fields.
 - Never set `sql-run.runParams` to a whole-object variable such as `__request_body`; bind every
   `:paramName` separately.
+- For direct `sql-run.runParams` request/body field bindings, generate `variable` values such as
+  `{ "__type__": "variable", "value": "__request_body.userCode" }`. Use `template` only for
+  computed/default expressions such as `=if(...)`; do not generate direct templates like
+  `=__request_body.userCode`.
 - For `sql-run` `IN (:ids)` style updates, keep `isBatch: false`, pass an array parameter, and use
   `(CREEPFORIN)ids` in the parameter-driver SQL fragment. `isBatch: true` is only for row-by-row
   execution where `runParams` resolves to an array of objects, and each object contains every SQL
