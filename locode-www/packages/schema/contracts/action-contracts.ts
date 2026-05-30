@@ -117,16 +117,17 @@ const callGateway: ActionContract = {
   color: '#8b5cf6',
   async: true,
   params: {
+    method: { name: 'method', type: 'enum', required: false, default: 'GET', enum: [{ value: 'GET', label: 'GET' }, { value: 'POST', label: 'POST' }, { value: 'PUT', label: 'PUT' }, { value: 'DELETE', label: 'DELETE' }], description: 'HTTP 方法', descriptionEn: 'HTTP method' },
     gatewayFileId: { name: 'gatewayFileId', type: 'PropValue', required: true, description: 'Gateway 文件 ID', descriptionEn: 'Gateway file ID', allowExpression: true },
     params: { name: 'params', type: 'object', required: false, description: '请求参数', descriptionEn: 'Request query params' },
-    data: { name: 'data', type: 'PropValue', required: false, description: '请求体', descriptionEn: 'Request body', allowExpression: true },
+    data: { name: 'data', type: 'PropValue', required: false, description: 'POST/PUT 请求体', descriptionEn: 'POST/PUT request body', allowExpression: true },
   },
   subChains: [
     { name: 'onSuccess', description: '调用成功后执行', descriptionEn: 'Execute on success', contextInjections: [{ name: 'response', type: 'any', description: '响应数据' }] },
     { name: 'onError', description: '调用失败后执行', descriptionEn: 'Execute on error', contextInjections: [{ name: 'error', type: 'Error', description: '错误对象' }] },
     { name: 'onFinally', description: '调用完成后执行', descriptionEn: 'Execute after completion' },
   ],
-  defaultTemplate: { type: 'callGateway', gatewayFileId: '' },
+  defaultTemplate: { type: 'callGateway', method: 'GET', gatewayFileId: '' },
 };
 
 // ─── Navigation ───────────────────────────────────────────────────────────────

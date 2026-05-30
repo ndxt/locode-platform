@@ -118,7 +118,7 @@ export function GatewayTestPanel({
 
     setDebugDraft(draft);
     setRunning(true);
-    startExecution();
+    startExecution(debugTarget);
 
     try {
       const req: GatewayRequest = {
@@ -147,7 +147,7 @@ export function GatewayTestPanel({
             const runtime = createGatewayRuntime(normalizedDocument as any);
             return runtime.execute(req, runTargetNodeId || undefined);
           })();
-      setExecutionResult(res as any);
+      setExecutionResult(res as any, debugTarget);
       recordGatewayExecutionResult(fileId ?? document.id, res as any, {
         gatewayFileId: fileId ?? document.id,
         method,
@@ -168,7 +168,7 @@ export function GatewayTestPanel({
         logs: [],
         duration: 0,
       };
-      setExecutionResult(errorResult as any);
+      setExecutionResult(errorResult as any, debugTarget);
       recordGatewayExecutionResult(fileId ?? document.id, errorResult as any, {
         gatewayFileId: fileId ?? document.id,
       });

@@ -39,9 +39,15 @@ if (!root) {
 
 const rootPath = path.resolve(root);
 
-function walkJsonFiles(dir) {
-  if (!fs.existsSync(dir)) return [];
-  const entries = fs.readdirSync(dir, { withFileTypes: true });
+function walkJsonFiles(targetPath) {
+  if (!fs.existsSync(targetPath)) return [];
+  const stat = fs.statSync(targetPath);
+  if (stat.isFile()) {
+    return targetPath.endsWith('.json') ? [targetPath] : [];
+  }
+  if (!stat.isDirectory()) return [];
+
+  const entries = fs.readdirSync(targetPath, { withFileTypes: true });
   const files = [];
   for (const entry of entries) {
     if (
@@ -50,7 +56,7 @@ function walkJsonFiles(dir) {
     ) {
       continue;
     }
-    const fullPath = path.join(dir, entry.name);
+    const fullPath = path.join(targetPath, entry.name);
     if (entry.isDirectory()) files.push(...walkJsonFiles(fullPath));
     if (entry.isFile() && entry.name.endsWith('.json')) files.push(fullPath);
   }
@@ -261,6 +267,127 @@ function validateTablePagination(filePath, doc) {
         `${filePath}: Table.props.pagination.showTotal must be omitted or a JSFunction object, not boolean`,
       );
     }
+  }
+}
+
+function validateListPaginationState(filePath, doc) {
+  const paginationState = doc.state?.pagination;
+  if (!paginationState) return;
+
+  const paginationDefault = paginationState.default;
+  if (isObject(paginationDefault)) {
+    if ('current' in paginationDefault || 'total' in paginationDefault) {
+      errors.push(
+        `${filePath}: state.pagination.default must use pageNo/pageSize/totalRows, not current/total`,
+      );
+    }
+    if (!('pageNo' in paginationDefault) || !('pageSize' in paginationDefault)) {
+      errors.push(`${filePath}: state.pagination.default must include pageNo and pageSize`);
+    }
+    if (!('totalRows' in paginationDefault)) {
+      errors.push(`${filePath}: state.pagination.default must include totalRows`);
+    }
+  }
+
+  const text = getText(doc);
+  if (/state\.pagination\.current\b/.test(text) || /state\.pagination\.total\b/.test(text)) {
+    errors.push(
+      `${filePath}: list page pagination state must use state.pagination.pageNo and state.pagination.totalRows; do not read state.pagination.current or state.pagination.total`,
+    );
+  }
+
+  for (const table of findComponents(doc, 'Table')) {
+    const pagination = table.props?.pagination;
+    if (
+      typeof pagination === 'string' &&
+      /^\s*\{\{\s*state\.pagination\s*\}\}\s*$/.test(pagination)
+    ) {
+      errors.push(
+        `${filePath}: Table.props.pagination must map backend-shaped state.pagination into AntD current/pageSize/total; do not bind "{{ state.pagination }}" directly`,
+      );
+    }
+  }
+}
+
+function tableHasSortableColumns(table) {
+  const columns = table.props?.columns;
+  if (!Array.isArray(columns)) return false;
+  return columns.some(
+    (column) =>
+      isObject(column) &&
+      !isOperationColumn(column) &&
+      column.sorter !== undefined &&
+      column.sorter !== false,
+  );
+}
+
+function validateListSorterFlow(filePath, doc) {
+  const sortableTables = findComponents(doc, 'Table').filter(tableHasSortableColumns);
+  const handleTableChangeText = getText(doc.methods?.handleTableChange);
+  const queryText = getText(doc.methods?.query);
+  const receivesSorter =
+    /\bsorter\b/.test(getText(doc.methods?.handleTableChange?.params)) ||
+    /params\.sorter\b/.test(handleTableChangeText) ||
+    /event\[2\]/.test(getText(doc));
+
+  if (/params\.sorter\.field\b/.test(queryText) || /\{\s*field\s*:/.test(queryText)) {
+    errors.push(`${filePath}: list page sorting query params must use sort/order, not field/order`);
+  }
+
+  if (sortableTables.length === 0) {
+    if (receivesSorter && !/(params|state)\.sorter/.test(queryText)) {
+      errors.push(
+        `${filePath}: methods.handleTableChange receives sorter but methods.query does not send state.sorter or params.sorter`,
+      );
+    }
+    return;
+  }
+
+  const sorterState = doc.state?.sorter;
+  if (!isObject(sorterState)) {
+    errors.push(`${filePath}: sortable list page must define state.sorter`);
+  } else if (isObject(sorterState.default)) {
+    if (!('sort' in sorterState.default) || !('order' in sorterState.default)) {
+      errors.push(`${filePath}: state.sorter.default must include sort and order fields`);
+    }
+    if ('field' in sorterState.default) {
+      errors.push(`${filePath}: state.sorter.default must use sort/order, not field/order`);
+    }
+  }
+
+  for (const table of sortableTables) {
+    const eventText = getText(table.events?.onChange);
+    if (!/event\[2\]/.test(eventText)) {
+      errors.push(
+        `${filePath}: sortable Table ${table.id ?? '<unknown>'} must pass event[2] as sorter in events.onChange`,
+      );
+    }
+  }
+
+  if (!hasMethod(doc, 'handleTableChange')) {
+    errors.push(`${filePath}: sortable list page must define methods.handleTableChange`);
+  } else {
+    if (!/\bsorter\b/.test(getText(doc.methods.handleTableChange.params))) {
+      errors.push(`${filePath}: methods.handleTableChange params must include sorter`);
+    }
+    if (
+      !/params\.sorter\b/.test(handleTableChangeText) ||
+      !/\bsort\s*:/.test(handleTableChangeText)
+    ) {
+      errors.push(
+        `${filePath}: methods.handleTableChange must write params.sorter.field/order into state.sorter.sort/order`,
+      );
+    }
+  }
+
+  if (
+    !/(params|state)\.sorter/.test(queryText) ||
+    !/\bsort\s*:/.test(queryText) ||
+    !/\border\s*:/.test(queryText)
+  ) {
+    errors.push(
+      `${filePath}: sortable list page methods.query must send sorter params as sort/order`,
+    );
   }
 }
 
@@ -792,6 +919,7 @@ function validatePage(filePath, doc) {
   validateComponentIds(filePath, doc);
   validateStyleObjects(filePath, doc);
   validateTablePagination(filePath, doc);
+  validateListPaginationState(filePath, doc);
   validateAntdCompatibility(filePath, doc);
   validateFormItemCollectionNames(filePath, doc);
   validatePropsDoNotContainActionChains(filePath, doc);
@@ -829,6 +957,7 @@ function validatePage(filePath, doc) {
   if (isList) {
     validateListLayout(filePath, doc);
     validateListSearchFlow(filePath, doc);
+    validateListSorterFlow(filePath, doc);
     validateDeleteConfirmations(filePath, doc);
     if (!hasMethod(doc, 'query')) errors.push(`${filePath}: list page should define methods.query`);
     if (!isObject(doc.state) || !('tableData' in doc.state)) {

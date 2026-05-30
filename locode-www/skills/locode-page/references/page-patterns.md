@@ -9,13 +9,15 @@ Use a list page as the business entry.
 Required behavior:
 
 - Set top-level `viewport` to `{ "mode": "fixed", "width": 1200, "height": 800 }` so the table shell has a fixed simulation area and internal table scrolling.
-- Maintain `loading`, `tableData`, `pagination`, and `filterValues`.
-- Method `query` calls the query API and writes `tableData` plus `pagination`.
+- Maintain `loading`, `tableData`, `pagination`, `sorter`, and `filterValues`.
+- Store `pagination` as `{ pageNo, pageSize, totalRows }`. Do not use `current` or `total` in page state.
+- Store `sorter` as `{ sort, order }`. AntD `sorter.field` must be mapped to backend param `sort`.
+- Method `query` calls the query API, sends `pageNo/pageSize` plus `sort/order` when present, and writes `tableData` plus `pagination` from `response.pageDesc.pageNo/pageSize/totalRows`.
 - Method `handleSearch(values)` writes filters, resets page number, then calls `query`.
 - Search filters use `Form.Item.props.name` and `Form.events.onFinish` values; do not wire filter Inputs through child `value/onChange` when Form should collect values.
 - Metadata-backed page field keys are the metadata column `propertyName`. Use `propertyName` directly in `Form.Item.props.name`, `Table.dataIndex`, detail expressions, params/state, or Gateway payloads; do not use the physical column `name`.
 - Method `handleReset` clears filters and calls `query`.
-- Method `handleTableChange` writes pagination/sorter and calls `query`.
+- Method `handleTableChange` writes pagination and maps AntD `sorter.field/order` to state/query `sort/order`, then calls `query`.
 - Add button calls `handleOpenForm`.
 - Edit row button calls `handleEditRow(record)`.
 - View row button calls `handleViewDetail(record)`.
@@ -28,7 +30,7 @@ Generation order:
 2. Add `query` from `recipes/list-query-method.md`.
 3. Add search methods and form from `recipes/list-search-form.md` when filters exist.
 4. Add Table pagination events from `recipes/table-pagination.md`.
-5. Add business columns, then add row operations from `recipes/table-row-actions.md`.
+5. Add business columns; only fields explicitly marked `sortable: true` or `sorter: true` get `column.sorter: true`, then add row operations from `recipes/table-row-actions.md`.
 6. Add `dialogs` with `Model` from `recipes/dialog-model-form.md` and/or `recipes/drawer-model-detail.md`.
 7. Add delete and batch behavior from `recipes/delete-confirm.md` and `recipes/batch-selection.md` when needed.
 8. Add `lifecycle.onMount` last so startup calls the final `query` method.

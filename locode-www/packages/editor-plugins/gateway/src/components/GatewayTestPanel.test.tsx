@@ -25,6 +25,8 @@ function resetExecutionStore() {
   useExecutionStore.setState({
     isRunning: false,
     lastResult: null,
+    activeExecutionTargetKey: '',
+    lastResultTargetKey: '',
     showOutput: false,
     openTestPanelId: 0,
     directExecuteId: 0,
@@ -74,12 +76,18 @@ describe('GatewayTestPanel', () => {
       />,
     );
 
-    fireEvent.change(screen.getByLabelText('Body JSON'), {
-      target: { value: '{"name":"demo"}' },
+    fireEvent.blur(await screen.findByLabelText('Body JSON Key'), {
+      target: { value: 'name' },
+    });
+    fireEvent.change(screen.getByLabelText('Body JSON Value'), {
+      target: { value: 'demo' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Query Params' }));
-    fireEvent.change(screen.getByLabelText('Query Params'), {
-      target: { value: '{"pageNo":1}' },
+    fireEvent.blur(await screen.findByLabelText('Query Params Key'), {
+      target: { value: 'pageNo' },
+    });
+    fireEvent.change(screen.getByLabelText('Query Params Value'), {
+      target: { value: '1' },
     });
     fireEvent.click(screen.getByRole('button', { name: /开始运行/ }));
 
@@ -127,8 +135,11 @@ describe('GatewayTestPanel', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'FormData' }));
-    fireEvent.change(screen.getByLabelText('FormData'), {
-      target: { value: '{"name":"demo"}' },
+    fireEvent.blur(await screen.findByLabelText('FormData Key'), {
+      target: { value: 'name' },
+    });
+    fireEvent.change(screen.getByLabelText('FormData Value'), {
+      target: { value: 'demo' },
     });
     fireEvent.click(screen.getByRole('button', { name: /开始运行/ }));
 

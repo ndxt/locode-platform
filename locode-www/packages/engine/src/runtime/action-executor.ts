@@ -3,6 +3,7 @@ import type {
   ActionChain,
   CallModuleMethodAction,
   ExpressionContext,
+  GatewayHttpMethod,
 } from '@shenbi/schema';
 import type { DataSourceDef, MethodDef, PropValue } from '@shenbi/schema';
 import type { GatewayExecuteResult, NestedModuleInvoker, StateAction } from '../types/contracts';
@@ -181,6 +182,13 @@ function stringifyPropValue(value: unknown): string {
   }
 }
 
+function normalizeGatewayHttpMethod(value: unknown): GatewayHttpMethod | undefined {
+  const method = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  return method === 'GET' || method === 'POST' || method === 'PUT' || method === 'DELETE'
+    ? method
+    : undefined;
+}
+
 function extractActionMeta(action: Action): RuntimeActionMeta {
   switch (action.type) {
     case 'setState': {
@@ -225,8 +233,10 @@ function extractActionMeta(action: Action): RuntimeActionMeta {
       };
     case 'message':
       return { summary: `message.${action.level ?? 'info'}()` };
-    case 'callGateway':
-      return { summary: `callGateway(${stringifyPropValue(action.gatewayFileId)})` };
+    case 'callGateway': {
+      const method = normalizeGatewayHttpMethod(action.method) ?? 'GET';
+      return { summary: `${method} callGateway(${stringifyPropValue(action.gatewayFileId)})` };
+    }
     default:
       return { summary: action.type };
   }
@@ -321,6 +331,18 @@ async function loadAntdModule(): Promise<any | null> {
   } catch (_error) {
     return null;
   }
+}
+
+async function showDefaultErrorMessage(options: ExecutorOptions, error: unknown): Promise<void> {
+  const content = error instanceof Error && error.message ? error.message : String(error);
+  const message = content.trim() || '操作失败';
+  if (typeof options.message?.error === 'function') {
+    options.message.error(message);
+    return;
+  }
+
+  const mod = await loadAntdModule();
+  mod?.message?.error?.(message);
 }
 
 async function executeIfPresent(
@@ -1037,8 +1059,9 @@ export async function executeActions(
                 }
               }
             }
+            const actionMethod = normalizeGatewayHttpMethod(action.method);
             const gwRequest: GatewayRequest = {
-              method: runtime?.httpMethod ?? 'GET',
+              method: actionMethod ?? runtime?.httpMethod ?? 'GET',
               path: runtime?.path ?? '',
               query: (resolveValue(action.params ?? {}, ctx) ?? {}) as Record<string, string>,
               body: resolveValue(action.data, ctx),
@@ -1121,13 +1144,15 @@ export async function executeActions(
             });
           } catch (error: any) {
             const errorCtx: ExpressionContext = { ...ctx, error };
-            if (action.onError) {
+            if (action.onError && action.onError.length > 0) {
               await executeActions(action.onError, errorCtx, dispatch, options, {
                 executionId,
                 scope,
                 pathPrefix: `${actionPath}.onError`,
                 depth: depth + 1,
               });
+            } else {
+              await showDefaultErrorMessage(options, error);
             }
             emitRuntimeDebugEvent(options, {
               source: 'callGateway',

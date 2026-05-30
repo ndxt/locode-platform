@@ -694,7 +694,13 @@ export function GatewayDebugRequestFields({
   } = controller;
   const [jsonEditModes, setJsonEditModes] = useState<Partial<Record<DraftField, JsonEditMode>>>({});
 
-  const getJsonEditMode = (field: DraftField): JsonEditMode => jsonEditModes[field] ?? 'json';
+  const getJsonEditMode = (field: DraftField): JsonEditMode => {
+    const explicitMode = jsonEditModes[field];
+    if (explicitMode) {
+      return explicitMode;
+    }
+    return parseJsonObject(String(draft[field] || '{}')) ? 'kv' : 'json';
+  };
 
   const setBodyMode = (mode: BodyMode) => {
     onDraftChange({ bodyMode: mode });
@@ -744,10 +750,12 @@ export function GatewayDebugRequestFields({
 
   const addKeyValueRow = (field: DraftField) => {
     const source = getKeyValueObject(field) ?? {};
+    const nextKey = getNextKeyValueName(source);
     commitKeyValueObject(field, {
       ...source,
-      [getNextKeyValueName(source)]: '',
+      [nextKey]: '',
     });
+    return nextKey;
   };
 
   const deleteKeyValueRow = (field: DraftField, keyToDelete: string) => {
@@ -761,9 +769,6 @@ export function GatewayDebugRequestFields({
 
   const renderJsonField = (field: DebugField) => (
     <div key={field.field} className="flex h-full min-h-0 flex-col gap-1.5">
-      <label htmlFor={`gateway-debug-${field.field}`} className="sr-only">
-        {field.label}
-      </label>
       <div className="flex shrink-0 items-center justify-between gap-3">
         {field.hint && <div className="text-[11px] text-text-muted">{field.hint}</div>}
         <div className="flex items-center gap-1">
@@ -942,11 +947,78 @@ function KeyValueEditor({
 }: {
   field: DebugField;
   value: Record<string, unknown> | null;
-  onAdd: () => void;
+  onAdd: () => string | undefined;
   onKeyChange: (oldKey: string, nextKey: string) => void;
   onValueChange: (key: string, nextValue: string) => void;
   onDelete: (key: string) => void;
 }) {
+  const [pendingFocus, setPendingFocus] = useState<{
+    key: string;
+    column: 'key' | 'value';
+    select?: boolean;
+  } | null>(null);
+  const keyInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const valueInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const entries = value ? Object.entries(value) : [];
+  const focusCell = (key: string, column: 'key' | 'value', select = false) => {
+    setPendingFocus({ key, column, select });
+  };
+  const addAndFocusKey = () => {
+    const nextKey = onAdd();
+    if (nextKey) {
+      focusCell(nextKey, 'key', true);
+    }
+  };
+
+  useEffect(() => {
+    if (!value || entries.length > 0 || pendingFocus) {
+      return;
+    }
+    addAndFocusKey();
+  }, [entries.length, pendingFocus, value]);
+
+  useEffect(() => {
+    if (!pendingFocus) {
+      return;
+    }
+
+    const target =
+      pendingFocus.column === 'key'
+        ? keyInputRefs.current[pendingFocus.key]
+        : valueInputRefs.current[pendingFocus.key];
+    if (!target) {
+      return;
+    }
+
+    target.focus();
+    if (pendingFocus.select) {
+      target.select();
+    }
+    setPendingFocus(null);
+  }, [entries, pendingFocus]);
+
+  const commitKeyChange = (oldKey: string, nextKey: string) => {
+    const normalizedKey = nextKey.trim();
+    if (!normalizedKey || normalizedKey === oldKey) {
+      return;
+    }
+    onKeyChange(oldKey, normalizedKey);
+    focusCell(normalizedKey, 'key', true);
+  };
+
+  const handleValueTab = (event: React.KeyboardEvent<HTMLInputElement>, index: number) => {
+    if (event.shiftKey) {
+      return;
+    }
+    event.preventDefault();
+    const nextEntry = entries[index + 1];
+    if (nextEntry) {
+      focusCell(nextEntry[0], 'key', true);
+      return;
+    }
+    addAndFocusKey();
+  };
+
   if (!value) {
     return (
       <div className="flex min-h-[120px] flex-1 items-center justify-center rounded border border-border-ide bg-bg-canvas px-3 py-4 text-[12px] text-text-muted">
@@ -955,10 +1027,8 @@ function KeyValueEditor({
     );
   }
 
-  const entries = Object.entries(value);
-
   return (
-    <div className="flex min-h-[120px] flex-1 flex-col overflow-hidden rounded border border-border-ide bg-bg-canvas">
+    <div className="flex min-h-[120px] flex-1 flex-col overflow-hidden rounded border border-border-ide bg-bg-canvas shadow-sm">
       <div className="grid shrink-0 grid-cols-[minmax(120px,0.9fr)_minmax(180px,1.4fr)_40px] border-b border-border-ide bg-bg-panel/70 text-[11px] font-medium text-text-secondary">
         <div className="px-2 py-1.5">Key</div>
         <div className="border-l border-border-ide px-2 py-1.5">Value</div>
@@ -967,19 +1037,22 @@ function KeyValueEditor({
       <div className="min-h-0 flex-1 overflow-auto">
         {entries.length === 0 ? (
           <div className="flex h-full items-center justify-center px-3 py-6 text-[12px] text-text-muted">
-            暂无参数，点击下方添加。
+            正在准备第一行参数...
           </div>
         ) : (
-          entries.map(([key, entryValue]) => (
+          entries.map(([key, entryValue], index) => (
             <div
               key={key}
-              className="grid grid-cols-[minmax(120px,0.9fr)_minmax(180px,1.4fr)_40px] border-b border-border-ide last:border-b-0"
+              className="grid min-h-9 grid-cols-[minmax(120px,0.9fr)_minmax(180px,1.4fr)_40px] border-b border-border-ide transition-colors hover:bg-white/5 focus-within:bg-primary/5"
             >
               <input
+                ref={(node) => {
+                  keyInputRefs.current[key] = node;
+                }}
                 aria-label={`${field.label} Key`}
-                className="min-w-0 bg-transparent px-2 py-1.5 font-mono text-[12px] text-text-primary outline-none focus:bg-white/5"
+                className="min-w-0 bg-transparent px-2 py-1.5 font-mono text-[12px] text-text-primary outline-none focus:ring-1 focus:ring-inset focus:ring-primary/60"
                 defaultValue={key}
-                onBlur={(event) => onKeyChange(key, event.target.value)}
+                onBlur={(event) => commitKeyChange(key, event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') {
                     event.currentTarget.blur();
@@ -988,17 +1061,25 @@ function KeyValueEditor({
                 spellCheck={false}
               />
               <input
+                ref={(node) => {
+                  valueInputRefs.current[key] = node;
+                }}
                 aria-label={`${field.label} Value`}
-                className="min-w-0 border-l border-border-ide bg-transparent px-2 py-1.5 font-mono text-[12px] text-[#ce9178] outline-none focus:bg-white/5"
+                className="min-w-0 border-l border-border-ide bg-transparent px-2 py-1.5 font-mono text-[12px] text-[#ce9178] outline-none focus:ring-1 focus:ring-inset focus:ring-primary/60"
                 value={keyValueDisplayValue(entryValue)}
                 onChange={(event) => onValueChange(key, event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Tab') {
+                    handleValueTab(event, index);
+                  }
+                }}
                 spellCheck={false}
               />
               <button
                 type="button"
                 aria-label={`删除 ${key}`}
                 onClick={() => onDelete(key)}
-                className="flex items-center justify-center border-l border-border-ide text-text-secondary hover:bg-white/5 hover:text-red-500"
+                className="flex items-center justify-center border-l border-border-ide text-text-secondary transition-colors hover:bg-red-500/10 hover:text-red-500 focus:outline-none focus:ring-1 focus:ring-inset focus:ring-red-500/50"
                 title="删除参数"
               >
                 <Trash2 size={13} />
@@ -1010,8 +1091,8 @@ function KeyValueEditor({
       <div className="shrink-0 border-t border-border-ide p-2">
         <button
           type="button"
-          onClick={onAdd}
-          className="flex h-7 items-center gap-1 rounded border border-border-ide px-2 text-[11px] text-text-secondary hover:bg-white/5 hover:text-text-primary"
+          onClick={addAndFocusKey}
+          className="flex h-7 items-center gap-1 rounded border border-border-ide bg-bg-panel px-2 text-[11px] text-text-secondary transition-colors hover:border-primary/60 hover:bg-primary/10 hover:text-primary focus:outline-none focus:ring-1 focus:ring-primary/50"
         >
           <Plus size={12} />
           添加参数

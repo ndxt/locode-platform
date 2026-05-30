@@ -48,9 +48,25 @@ export const DEFAULT_GATEWAY_DEBUG_DRAFT: GatewayDebugDraft = {
   timerParams: '{}',
 };
 
+export function getGatewayDebugTargetKey(target: GatewayDebugTarget | null | undefined): string {
+  if (!target) {
+    return '';
+  }
+
+  return JSON.stringify({
+    fileId: target.fileId ?? '',
+    taskType: target.taskType ?? '',
+    method: target.method ?? '',
+    path: target.path ?? '',
+    requestBodyType: target.requestBodyType ?? '',
+  });
+}
+
 export interface ExecutionState {
   isRunning: boolean;
   lastResult: GatewayExecutionResult | null;
+  activeExecutionTargetKey: string;
+  lastResultTargetKey: string;
   showOutput: boolean;
 
   // Request mechanism
@@ -72,8 +88,11 @@ export interface ExecutionState {
   setDebugDraft: (draft: Partial<GatewayDebugDraft>) => void;
   setLastRequestParams: (params: { query: string; body: string }) => void;
   requestApplyResponseSchema: (schema: ContextValueSchema, fileId?: string | undefined) => void;
-  startExecution: () => void;
-  setExecutionResult: (result: GatewayExecutionResult) => void;
+  startExecution: (target?: GatewayDebugTarget | null | undefined) => void;
+  setExecutionResult: (
+    result: GatewayExecutionResult,
+    target?: GatewayDebugTarget | null | undefined,
+  ) => void;
   clearResult: () => void;
   toggleOutput: (show?: boolean) => void;
 }
@@ -81,6 +100,8 @@ export interface ExecutionState {
 export const useExecutionStore = create<ExecutionState>((set) => ({
   isRunning: false,
   lastResult: null,
+  activeExecutionTargetKey: '',
+  lastResultTargetKey: '',
   showOutput: false,
   openTestPanelId: 0,
   directExecuteId: 0,
@@ -97,7 +118,24 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
   requestRunToNode: (nodeId) =>
     set((state) => ({ openTestPanelId: state.openTestPanelId + 1, runTargetNodeId: nodeId })),
   setFocusedNodeId: (id) => set({ focusedNodeId: id }),
-  setDebugTarget: (target) => set({ debugTarget: target }),
+  setDebugTarget: (target) =>
+    set((state) => {
+      const nextTargetKey = getGatewayDebugTargetKey(target);
+      const currentTargetKey = getGatewayDebugTargetKey(state.debugTarget);
+      if (nextTargetKey === currentTargetKey) {
+        return { debugTarget: target };
+      }
+
+      return {
+        debugTarget: target,
+        isRunning: false,
+        lastResult: null,
+        activeExecutionTargetKey: '',
+        lastResultTargetKey: '',
+        focusedNodeId: null,
+        runTargetNodeId: null,
+      };
+    }),
   setDebugDraft: (draft) =>
     set((state) => {
       const nextDraft = {
@@ -130,15 +168,39 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
         schema,
       },
     })),
-  startExecution: () => set({ isRunning: true, showOutput: true }),
-  setExecutionResult: (result) =>
-    set({
-      lastResult: result,
-      isRunning: false,
+  startExecution: (target) =>
+    set((state) => ({
+      isRunning: true,
+      lastResult: null,
+      activeExecutionTargetKey: getGatewayDebugTargetKey(target ?? state.debugTarget),
+      lastResultTargetKey: '',
       showOutput: true,
+    })),
+  setExecutionResult: (result, target) =>
+    set((state) => {
+      const resultTargetKey = getGatewayDebugTargetKey(target ?? state.debugTarget);
+      const currentTargetKey = getGatewayDebugTargetKey(state.debugTarget);
+      if (resultTargetKey && currentTargetKey && resultTargetKey !== currentTargetKey) {
+        return {};
+      }
+
+      return {
+        lastResult: result,
+        isRunning: false,
+        activeExecutionTargetKey: '',
+        lastResultTargetKey: resultTargetKey,
+        showOutput: true,
+      };
     }),
   clearResult: () =>
-    set({ lastResult: null, isRunning: false, focusedNodeId: null, runTargetNodeId: null }),
+    set({
+      lastResult: null,
+      isRunning: false,
+      activeExecutionTargetKey: '',
+      lastResultTargetKey: '',
+      focusedNodeId: null,
+      runTargetNodeId: null,
+    }),
   toggleOutput: (show) =>
     set((state) => ({
       showOutput: show !== undefined ? show : !state.showOutput,

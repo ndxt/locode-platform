@@ -108,6 +108,23 @@ export type GatewayExecutor = (
   request: GatewayExecuteRequest,
 ) => Promise<GatewayExecuteResult>;
 
+export interface RuntimeMessageAdapter {
+  info?: (content: any) => void;
+  success?: (content: any) => void;
+  warning?: (content: any) => void;
+  error?: (content: any) => void;
+  loading?: (content: any) => void;
+}
+
+export interface RuntimeNotificationAdapter {
+  info?: (config: any) => void;
+  success?: (config: any) => void;
+  warning?: (config: any) => void;
+  error?: (config: any) => void;
+}
+
+export type RuntimeConfirmAdapter = (config: any) => void;
+
 export interface ShenbiContextValue {
   runtime: PageRuntime;
   resolver: ComponentResolver;
@@ -119,6 +136,12 @@ export interface ShenbiContextValue {
   mode: ShenbiRenderMode;
   /** 返回页面根容器 DOM 节点，用于将浮层（Modal/Drawer/confirm）挂载到页面容器而非 body */
   getPopupContainer?: () => HTMLElement;
+  /** Runtime message adapter supplied by host applications; nested Model pages inherit it. */
+  message?: RuntimeMessageAdapter;
+  /** Runtime notification adapter supplied by host applications; nested Model pages inherit it. */
+  notification?: RuntimeNotificationAdapter;
+  /** Runtime confirm adapter supplied by host applications; nested Model pages inherit it. */
+  confirm?: RuntimeConfirmAdapter | undefined;
   /** 加载子页面 Schema 的加载器，由宿主环境（如编辑器或预览桌面）提供 */
   fileLoader?: ((fileId: string) => Promise<PageSchema>) | undefined;
   /** 加载 Gateway 文档的加载器，嵌套页面（Model）需继承此配置以支持 callGateway 动作 */

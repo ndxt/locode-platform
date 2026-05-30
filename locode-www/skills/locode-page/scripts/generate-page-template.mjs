@@ -24,7 +24,7 @@ function usage() {
       '  pageId: 8-character lowercase hex page id',
       '  entityName: business object display name',
       '  apis: { query?, detail?, save?, delete? }',
-      '  fields: [{ propertyName?, name|columnName, label, type?, searchable?, table?, form?, detail?, required?, width?, options? }]',
+      '  fields: [{ propertyName?, name|columnName, label, type?, searchable?, sortable?, table?, form?, detail?, required?, width?, options? }]',
       '  metadata propertyName is the runtime field key; column names are physical metadata names',
     ].join('\n'),
   );
@@ -294,9 +294,14 @@ function tableColumnFor(field) {
     key: field.name,
     width: field.width ?? inferColumnWidth(field),
   };
+  if (isSortableField(field)) column.sorter = true;
   if (field.fixed) column.fixed = field.fixed;
   if (field.ellipsis !== false) column.ellipsis = true;
   return column;
+}
+
+function isSortableField(field) {
+  return field.sortable === true || field.sorter === true;
 }
 
 function inferColumnWidth(field) {
@@ -404,8 +409,9 @@ function generateListPage(spec) {
     tableData: { type: 'array', default: [] },
     pagination: {
       type: 'object',
-      default: { current: 1, pageSize: spec.pageSize ?? 20, total: 0 },
+      default: { pageNo: 1, pageSize: spec.pageSize ?? 20, totalRows: 0 },
     },
+    sorter: { type: 'object', default: { sort: '', order: '' } },
     filterValues: { type: 'object', default: {} },
   };
   if (operations.has('batchDelete')) {
@@ -415,14 +421,14 @@ function generateListPage(spec) {
 
   const methods = {
     query: {
-      params: ['filters', 'pagination'],
+      params: ['filters', 'pagination', 'sorter'],
       body: [
         { type: 'setState', key: 'loading', value: true },
         {
           type: 'callGateway',
           gatewayFileId: queryApi,
           params:
-            '{{ Object.assign({}, params.pagination || state.pagination, params.filters || state.filterValues) }}',
+            '{{ Object.assign({}, params.filters || state.filterValues, { pageNo: (params.pagination || state.pagination).pageNo, pageSize: (params.pagination || state.pagination).pageSize }, ((params.sorter || state.sorter).sort && (params.sorter || state.sorter).order ? { sort: (params.sorter || state.sorter).sort, order: (params.sorter || state.sorter).order } : {})) }}',
           onSuccess: [
             {
               type: 'setState',
@@ -432,7 +438,8 @@ function generateListPage(spec) {
             {
               type: 'setState',
               key: 'pagination',
-              value: '{{ response.pageDesc || params.pagination || state.pagination }}',
+              value:
+                '{{ Object.assign({}, state.pagination, params.pagination || {}, response.pageDesc || {}) }}',
             },
           ],
           onError: [
@@ -449,14 +456,14 @@ function generateListPage(spec) {
         {
           type: 'setState',
           key: 'pagination',
-          value: '{{ Object.assign({}, state.pagination, { current: 1 }) }}',
+          value: '{{ Object.assign({}, state.pagination, { pageNo: 1 }) }}',
         },
         {
           type: 'callMethod',
           name: 'query',
           params: {
             filters: '{{ params.values || {} }}',
-            pagination: '{{ Object.assign({}, state.pagination, { current: 1 }) }}',
+            pagination: '{{ Object.assign({}, state.pagination, { pageNo: 1 }) }}',
           },
         },
       ],
@@ -469,26 +476,32 @@ function generateListPage(spec) {
         {
           type: 'setState',
           key: 'pagination',
-          value: '{{ Object.assign({}, state.pagination, { current: 1 }) }}',
+          value: '{{ Object.assign({}, state.pagination, { pageNo: 1 }) }}',
         },
         {
           type: 'callMethod',
           name: 'query',
           params: {
             filters: {},
-            pagination: '{{ Object.assign({}, state.pagination, { current: 1 }) }}',
+            pagination: '{{ Object.assign({}, state.pagination, { pageNo: 1 }) }}',
           },
         },
       ],
     },
     handleTableChange: {
-      params: ['pagination'],
+      params: ['pagination', 'filters', 'sorter', 'extra'],
       body: [
         {
           type: 'setState',
           key: 'pagination',
           value:
-            '{{ Object.assign({}, state.pagination, { current: params.pagination.current, pageSize: params.pagination.pageSize }) }}',
+            '{{ Object.assign({}, state.pagination, { pageNo: params.pagination.current, pageSize: params.pagination.pageSize }) }}',
+        },
+        {
+          type: 'setState',
+          key: 'sorter',
+          value:
+            "{{ params.sorter && params.sorter.field && params.sorter.order ? { sort: params.sorter.field, order: params.sorter.order } : { sort: '', order: '' } }}",
         },
         {
           type: 'callMethod',
@@ -496,7 +509,9 @@ function generateListPage(spec) {
           params: {
             filters: '{{ state.filterValues }}',
             pagination:
-              '{{ Object.assign({}, state.pagination, { current: params.pagination.current, pageSize: params.pagination.pageSize }) }}',
+              '{{ Object.assign({}, state.pagination, { pageNo: params.pagination.current, pageSize: params.pagination.pageSize }) }}',
+            sorter:
+              "{{ params.sorter && params.sorter.field && params.sorter.order ? { sort: params.sorter.field, order: params.sorter.order } : { sort: '', order: '' } }}",
           },
         },
       ],
@@ -636,9 +651,9 @@ function generateListPage(spec) {
     },
     scroll: { x: 'max-content', y: 'calc(100% - 56px)' },
     pagination: {
-      current: '{{ state.pagination.current }}',
+      current: '{{ state.pagination.pageNo }}',
       pageSize: '{{ state.pagination.pageSize }}',
-      total: '{{ state.pagination.total }}',
+      total: '{{ state.pagination.totalRows }}',
     },
   };
   const tableEvents = {
@@ -646,7 +661,12 @@ function generateListPage(spec) {
       {
         type: 'callMethod',
         name: 'handleTableChange',
-        params: { pagination: '{{ event[0] }}' },
+        params: {
+          pagination: '{{ event[0] }}',
+          filters: '{{ event[1] }}',
+          sorter: '{{ event[2] }}',
+          extra: '{{ event[3] }}',
+        },
       },
     ],
   };
@@ -774,7 +794,7 @@ function generateListPage(spec) {
                 id: makeId('table-summary'),
                 component: 'Typography.Text',
                 props: { type: 'secondary' },
-                children: '{{ "共 " + (state.pagination.total || 0) + " 条" }}',
+                children: '{{ "共 " + (state.pagination.totalRows || 0) + " 条" }}',
               },
             ],
           },

@@ -1,3 +1,10 @@
+.shenbi-setter-panel
+  .setter-expression-input--focus-expand.expression-editor--single-line:focus-within
+  .expression-editor__editable {
+  min-height: 96px;
+  max-height: 180px;
+}
+
 .shenbi-setter-panel .event-watcher-source-select .var-select__shell {
   height: 28px;
   min-height: 28px;

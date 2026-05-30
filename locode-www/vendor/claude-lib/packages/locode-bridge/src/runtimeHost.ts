@@ -262,10 +262,28 @@ function createLocodeMemoryServiceFactory(): ReturnType<
           workspaceMemoryService.loadSystemPromptBlock(),
           loadSidecarInstructionBlock(resolveAgentApiPath('/api/agent/instructions')),
         ]);
-        return [workspaceBlock, sidecarBlock].filter(Boolean).join('\n\n') || undefined;
+        return (
+          [workspaceBlock, locodeActionInstructionBlock(), sidecarBlock]
+            .filter(Boolean)
+            .join('\n\n') || undefined
+        );
       },
     };
   };
+}
+
+function locodeActionInstructionBlock(): string {
+  return [
+    '## Locode page action and Gateway invocation rules',
+    '',
+    '- Page files (`*.page.json`) use `callGateway` actions to invoke Gateway API files.',
+    '- To change the HTTP method used by a page invocation, edit the page action field `method` directly. Valid values are `GET`, `POST`, `PUT`, and `DELETE`.',
+    '- Do not treat the Gateway file `meta.taskType` as the page invocation method. Gateway `taskType` is only the source used to infer the page action method when wiring an existing API.',
+    '- Gateway API task type mapping: `G` -> `GET`, `P` -> `POST`, `U` -> `PUT`, `D` -> `DELETE`.',
+    '- If a `callGateway.gatewayFileId` points to a POST/PUT/DELETE Gateway API, make sure that same `callGateway` object in the page JSON has the matching `method` value. For example: `{ "type": "callGateway", "method": "POST", "gatewayFileId": "user-save", "data": "{{ ... }}" }`.',
+    '- For POST/PUT request bodies, use `callGateway.data`. Keep `callGateway.params` only for query parameters. GET/DELETE bodies are ignored by the runtime.',
+    '- When fixing an existing page, search the page JSON for `callGateway` objects by `gatewayFileId`, update their `method`, then re-read the page file to verify the field persisted.',
+  ].join('\n');
 }
 
 async function loadSidecarInstructionBlock(endpoint: string): Promise<string | undefined> {

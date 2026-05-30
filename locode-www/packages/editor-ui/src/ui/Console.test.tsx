@@ -9,6 +9,8 @@ function resetStores() {
   useExecutionStore.setState({
     isRunning: false,
     lastResult: null,
+    activeExecutionTargetKey: '',
+    lastResultTargetKey: '',
     showOutput: false,
     openTestPanelId: 0,
     directExecuteId: 0,
@@ -50,7 +52,8 @@ describe('Console', () => {
     render(<Console activeFile={{ fileId: 'api-1', fileType: 'api', fileName: 'API 1' }} />);
 
     fireEvent.click(screen.getByText('调试'));
-    expect(screen.getByText('准备就绪')).toBeInTheDocument();
+    expect(screen.getByRole('toolbar', { name: '调试控制栏' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '运行结果' })).toBeInTheDocument();
   });
 
   it('网关执行开始时会自动切换到 Debug 页', () => {

@@ -114,7 +114,7 @@ describe('form quick insert preset', () => {
     );
     expect(formNode?.events?.onFinishFailed).toBeUndefined();
 
-    const items = formNode?.children as any[];
+    const items = Array.isArray(formNode?.children) ? formNode.children : [];
     expect(items).toHaveLength(5);
     expect(items[0]).toMatchObject({
       id: expect.stringMatching(/userName|username/i),
@@ -172,6 +172,7 @@ describe('form quick insert preset', () => {
     expect(result.schema.methods?.loadUsersFormData?.body).toEqual([
       expect.objectContaining({
         type: 'callGateway',
+        method: 'GET',
         gatewayFileId: '',
         onSuccess: [
           {

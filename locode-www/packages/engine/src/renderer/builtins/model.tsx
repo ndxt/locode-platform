@@ -99,17 +99,14 @@ function createModelLoading(): ReactElement {
         strokeLinecap: 'round',
         strokeDasharray: '31.4 31.4',
       }),
-      createElement(
-        'animateTransform',
-        {
-          attributeName: 'transform',
-          type: 'rotate',
-          from: '0 25 25',
-          to: '360 25 25',
-          dur: '0.9s',
-          repeatCount: 'indefinite',
-        },
-      ),
+      createElement('animateTransform', {
+        attributeName: 'transform',
+        type: 'rotate',
+        from: '0 25 25',
+        to: '360 25 25',
+        dur: '0.9s',
+        repeatCount: 'indefinite',
+      }),
     ),
     '模块加载中...',
   );
@@ -290,6 +287,10 @@ function ModelContent({
   const runtime = usePageRuntime(schema, {
     params: hostParams,
     onEmit,
+    ...(parentCtx.message ? { message: parentCtx.message } : {}),
+    ...(parentCtx.notification ? { notification: parentCtx.notification } : {}),
+    ...(parentCtx.confirm ? { confirm: parentCtx.confirm } : {}),
+    ...(parentCtx.getPopupContainer ? { getPopupContainer: parentCtx.getPopupContainer } : {}),
     ...(parentCtx.gatewayLoader ? { gatewayLoader: parentCtx.gatewayLoader } : {}),
     ...(parentCtx.gatewayExecutor ? { gatewayExecutor: parentCtx.gatewayExecutor } : {}),
     ...(nestedModuleRegistry ? { nestedModuleRegistry } : {}),
@@ -337,6 +338,9 @@ function ModelContent({
       ...(parentCtx.gatewayLoader ? { gatewayLoader: parentCtx.gatewayLoader } : {}),
       ...(parentCtx.gatewayExecutor ? { gatewayExecutor: parentCtx.gatewayExecutor } : {}),
       ...(parentCtx.getPopupContainer ? { getPopupContainer: parentCtx.getPopupContainer } : {}),
+      ...(parentCtx.message ? { message: parentCtx.message } : {}),
+      ...(parentCtx.notification ? { notification: parentCtx.notification } : {}),
+      ...(parentCtx.confirm ? { confirm: parentCtx.confirm } : {}),
       ...(nestedModuleRegistry ? { nestedModuleRegistry } : {}),
     }),
     [
@@ -347,6 +351,9 @@ function ModelContent({
       parentCtx.gatewayLoader,
       parentCtx.gatewayExecutor,
       parentCtx.getPopupContainer,
+      parentCtx.message,
+      parentCtx.notification,
+      parentCtx.confirm,
       nestedModuleRegistry,
     ],
   );
