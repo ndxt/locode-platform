@@ -40,6 +40,9 @@ Source: `packages/schema/contracts/gateway`
   POST/PUT JSON body fields.
 - Do not set `runParams` to a whole-object variable such as `__request_body`; bind each SQL
   parameter separately.
-- `isBatch: true` means `runParams` is an array and each object executes the SQL once. For
-  `where id in (:ids)`, keep `isBatch: false`, pass an array as the `ids` parameter, and use
+- `isBatch: false`: `runParams` must be an object; backend translates parameter-driven SQL once.
+  Use this for optional fragments and array `IN` expansion with `(CREEPFORIN)paramName`.
+- `isBatch: true`: `runParams` must resolve to an array of row objects; backend executes the same
+  plain named SQL once per row object. Do not use it for `where id in (:ids)`.
+- For `where id in (:ids)`, keep `isBatch: false`, pass an array as the `ids` parameter, and use
   `(CREEPFORIN)ids` in the parameter-driver SQL fragment.

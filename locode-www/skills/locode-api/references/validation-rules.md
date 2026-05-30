@@ -70,7 +70,9 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - SQL run `IN (:paramName)` with array values must include a matching `(CREEPFORIN)paramName`
   parameter-driver directive so the backend expands the array into multiple SQL placeholders.
 - SQL run `isBatch: true` should use an array literal or variable/template array source in
-  `runParams`.
+  `runParams`. Literal array rows must be objects that contain every named SQL parameter.
+- SQL run `isBatch: true` should use plain named SQL only; do not use parameter-driver fragments or
+  `(CREEPFORIN)` in batch mode.
 - Node `kind`, `config`, and handle ids should follow the selected contract under `references/nodes/`.
 - Prefer `query` for single-table list/detail, `update` for single-table create/update/delete, and `sql-query` for cross-table queries.
 

@@ -46,6 +46,7 @@ const SQL_TEXT_CONTEXT_PATTERN =
   /\b(__request_params|__request_body|__request_file|__request_url_params|__request_cookies|__request_headers|__module_params|__queue_message)(?:\.[A-Za-z_][A-Za-z0-9_.]*)?/g;
 const SQL_NAMED_PARAM_PATTERN = /(^|[^:]):([A-Za-z_][A-Za-z0-9_]*)/g;
 const SQL_IN_NAMED_PARAM_PATTERN = /\bin\s*\(\s*:([A-Za-z_][A-Za-z0-9_]*)\s*\)/gi;
+const SQL_PARAMETER_DRIVER_FRAGMENT_PATTERN = /\[[^\]]+\|[^\]]*\]/;
 
 if (!root) {
   console.error('Usage: node validate-api-json.mjs <output-root>');
@@ -318,6 +319,30 @@ function validateSqlRunConfig(filePath, node) {
       errors.push(
         `${filePath}: batch sql-run node ${node.id} must set runParams to an array literal or variable/template array source`,
       );
+    }
+
+    if (runSql.includes('(CREEPFORIN)') || SQL_PARAMETER_DRIVER_FRAGMENT_PATTERN.test(runSql)) {
+      errors.push(
+        `${filePath}: batch sql-run node ${node.id} should use plain named SQL only; parameter-driver fragments and (CREEPFORIN) are for non-batch translation`,
+      );
+    }
+
+    if (Array.isArray(runParams)) {
+      const namedParams = collectSqlNamedParams(runSql);
+      runParams.forEach((row, index) => {
+        if (!isObject(row) || isTypedValue(row)) {
+          errors.push(
+            `${filePath}: batch sql-run node ${node.id} runParams[${index}] must be a row object containing SQL parameter keys`,
+          );
+          return;
+        }
+        for (const param of namedParams) {
+          if (Object.hasOwn(row, param)) continue;
+          errors.push(
+            `${filePath}: batch sql-run node ${node.id} runParams[${index}] must bind runSql parameter :${param}`,
+          );
+        }
+      });
     }
     return;
   }

@@ -97,7 +97,8 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
   `:paramName` separately.
 - For `sql-run` `IN (:ids)` style updates, keep `isBatch: false`, pass an array parameter, and use
   `(CREEPFORIN)ids` in the parameter-driver SQL fragment. `isBatch: true` is only for row-by-row
-  execution from an array of parameter objects.
+  execution where `runParams` resolves to an array of objects, and each object contains every SQL
+  `:paramName`.
 - The most common business API nodes should be `query`, `update`, and `sql-query`; use other nodes only when the workflow needs their contract.
 - Keep API document ids stable 8-character lowercase hex short UUIDs because pages call them with `callGateway.gatewayFileId`.
 - Use the declarative id tool instead of inventing API document ids in model text.
@@ -132,6 +133,7 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 - `references/recipes/sql-query-detail.md`: one-row SQL detail query minimal config.
 - `references/recipes/sql-run-base.md`: SQL execution parameter map, parameter-driven SQL, and node field boundaries.
 - `references/recipes/sql-run-update.md`: custom SQL update/insert/delete execution minimal config.
+- `references/recipes/sql-run-batch.md`: row-by-row SQL execution where `runParams` resolves to an array of objects.
 - `references/recipes/page-callgateway-map.md`: maps page methods to query/detail/save/delete API ids.
 - `references/recipes/crud-api-set.md`: consistent CRUD API set for list/form/detail pages.
 - `references/recipes/response-shapes.md`: expected API response shapes consumed by generated pages.
@@ -146,6 +148,7 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 - `references/examples/sql-query-list.api.json`: SQL list query API.
 - `references/examples/sql-query-detail.api.json`: SQL detail query API.
 - `references/examples/sql-run-update.api.json`: SQL update execution API.
+- `references/examples/sql-run-batch.api.json`: batch SQL execution API.
 - `tools/generate_locode_id.tool.json`: Web Skill declarative tool for 8-character lowercase hex API document ids.
 
 ## Validation

@@ -42,7 +42,8 @@ Use this checklist before finalizing Gateway API JSON.
   has an explicit `runParams.paramName` binding.
 - SQL run `IN (:paramName)` for an array parameter includes a matching `(CREEPFORIN)paramName`
   directive.
-- SQL run `isBatch: true` is used only when `runParams` is an array source for row-by-row execution.
+- SQL run `isBatch: true` is used only when `runParams` is an array source for row-by-row execution;
+  every row object contains all SQL params and `runSql` does not use parameter-driver fragments.
 - Script nodes have `config.variableName` and `config.code`.
 - Query API returns `objList` and `pageDesc`; metadata list `pageDesc` uses `pageNo`, `pageSize`, and `totalRows`, not `current` or `total`.
 - Detail API accepts the real metadata primary key field and keeps the same name through public

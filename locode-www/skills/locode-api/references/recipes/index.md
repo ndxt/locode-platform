@@ -26,12 +26,13 @@ must call Gateway API documents.
 - `sql-query-detail.md`: SQL detail query with `firstRowAsObject`.
 - `sql-run-base.md`: SQL execution parameter map and parameter-driven SQL boundaries.
 - `sql-run-update.md`: custom UPDATE/INSERT/DELETE execution with explicit `runParams`.
+- `sql-run-batch.md`: row-by-row SQL execution where `runParams` resolves to an array of objects.
 
 For complex Gateway nodes, prefer this pattern: one base recipe for shared rules, then small
 scenario recipes for each operation shape. Apply it next to `update`, `sql-query`, `http`, workflow,
 Excel, and file nodes before adding large mixed examples.
 
 The existing `references/examples/query.api.json`, `get.api.json`, `save.api.json`,
-`delete.api.json`, `sql-query-list.api.json`, `sql-query-detail.api.json`, and
-`sql-run-update.api.json` files are already small enough to read directly when writing that API
-type.
+`delete.api.json`, `sql-query-list.api.json`, `sql-query-detail.api.json`,
+`sql-run-update.api.json`, and `sql-run-batch.api.json` files are already small enough to read
+directly when writing that API type.

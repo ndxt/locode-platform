@@ -8,8 +8,12 @@ Use this before generating or reviewing a Gateway `sql-run` node.
   `QueryUtils.translateQuery`; batch mode executes the named SQL once per row object.
 - `runParams` is the SQL parameter source. SQL text references only parameter names such as
   `:userCode`; request/body context roots must be mapped into `runParams` first.
-- Non-batch mode reads `runParams` as one object and executes `runSql` once.
-- Batch mode reads `runParams` as an array and executes the same `runSql` once for each array item.
+- Non-batch mode (`isBatch: false`) reads `runParams` with `getMapParam`, translates `runSql` with
+  `QueryUtils.translateQuery`, and executes once. This is the mode for parameter-driver fragments,
+  optional clauses, and array `IN` expansion with `(CREEPFORIN)paramName`.
+- Batch mode (`isBatch: true`) reads `runParams` with `getArrayParam`, requires it to resolve to an
+  array, and loops `DatabaseAccess.doExecuteNamedSql(conn, runSql, rowMap)` once for each array
+  item. Each item must be an object whose keys match the `:paramName` values in `runSql`.
 - `isAppendRequestParams: true` only affects non-batch mode by merging `__request_params` into the
   SQL parameter map. It does not append POST/PUT JSON body fields from `__request_body`. Generated
   `sql-run` nodes must keep it `false` and bind required params explicitly.
@@ -34,6 +38,59 @@ Use this before generating or reviewing a Gateway `sql-run` node.
 - Use `isBatch: true` only when `runParams` is an array source and each row object should execute
   the SQL once. For SQL such as `where user_code in (:userCode)`, keep `isBatch: false`, pass an
   array as the `userCode` SQL parameter, and expand it with `(CREEPFORIN)userCode`.
+- In batch mode, use plain named SQL parameters only. Do not use parameter-driver fragments such as
+  `[:ids:(CREEPFORIN)ids| ...]`; they are for non-batch translation.
+
+## Batch Data Formats
+
+Use one of these formats only when the request payload is already an array of row objects, or when
+an upstream node has transformed the payload into that shape.
+
+```json
+{
+  "isBatch": true,
+  "isAppendRequestParams": false,
+  "runSql": "INSERT INTO user_status_log (user_code, status) VALUES (:userCode, :status)",
+  "runParams": [
+    { "userCode": "u001", "status": "F" },
+    { "userCode": "u002", "status": "F" }
+  ]
+}
+```
+
+```json
+{
+  "isBatch": true,
+  "isAppendRequestParams": false,
+  "runSql": "UPDATE users SET status = :status WHERE user_code = :userCode",
+  "runParams": {
+    "__type__": "template",
+    "value": "=__request_body.rows"
+  }
+}
+```
+
+The second example expects request body data like:
+
+```json
+{
+  "rows": [
+    { "userCode": "u001", "status": "F" },
+    { "userCode": "u002", "status": "T" }
+  ]
+}
+```
+
+Do not set `isBatch: true` for this payload:
+
+```json
+{
+  "userCode": ["u001", "u002"],
+  "status": "F"
+}
+```
+
+That is one update with an array parameter, so use `isBatch: false` plus `(CREEPFORIN)userCode`.
 
 ## Anti-Patterns
 
@@ -44,6 +101,8 @@ Use this before generating or reviewing a Gateway `sql-run` node.
   map each field explicitly instead.
 - Do not write bare array `IN` SQL: `where user_code in (:userCode)` without a matching
   `(CREEPFORIN)userCode` directive.
+- Do not use `isBatch: true` with a scalar array such as `=__request_body.userCode`; batch rows
+  must be objects, not strings.
 - Do not use PageSchema `{{ ... }}` in `runSql` or `runParams`.
 - Do not use JavaScript fallback syntax such as `__request_body.status || 'T'`; use
   `=if(__request_body.status == null || __request_body.status == '', 'T', __request_body.status)`.

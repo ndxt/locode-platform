@@ -44,6 +44,7 @@ node.
 - For destructive updates, guard empty arrays with `WHERE 1=0 ... OR ...` instead of
   `WHERE 1=1 ... AND ...`; if the list is empty, the API should update zero rows, not every row.
 - Use `isBatch: true` only for row-by-row SQL execution, such as inserting an audit row for every
-  item in an upstream array.
+  item in an upstream array of objects. If the request body has `userCode` as an array and `status`
+  as one shared value, it is not batch-mode data; keep `isBatch: false`.
 - Return the `sql-run` node result directly from the end node when the page only needs the affected
   row count.
