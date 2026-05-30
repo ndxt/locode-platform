@@ -670,6 +670,76 @@ describe('AppShell', () => {
     expect(screen.getByText('Page 1')).toBeInTheDocument();
   });
 
+  it('keeps the primary panel visible for workbench mode activity items with panel targets', async () => {
+    const execute = vi.fn();
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.admin-mode-panel',
+        name: 'Admin Mode Panel Plugin',
+        contributes: {
+          activityBarItems: [
+            {
+              id: 'admin-mode-activity',
+              modeId: 'admin',
+              label: '资源管理',
+              icon: MockIcon,
+              active: true,
+              order: 1,
+              target: {
+                type: 'workbenchMode',
+                modeId: 'admin',
+                panelId: 'admin-panel',
+                viewId: 'admin.resource.database',
+                label: '数据与服务',
+              },
+            },
+          ],
+          primaryPanels: [
+            {
+              id: 'admin-panel',
+              modeId: 'admin',
+              label: '后台管理',
+              render: () => <div>Admin Resource Menu</div>,
+            },
+          ],
+          workbenchViews: [
+            {
+              id: 'admin.resource.database',
+              modeId: 'admin',
+              label: '数据与服务',
+              render: () => <div>Admin Resource View</div>,
+            },
+          ],
+        },
+      }),
+    ];
+
+    render(
+      <AppShell
+        tabs={[createPageTab()]}
+        activeTabId="page-1"
+        plugins={plugins}
+        pluginContext={{
+          commands: {
+            execute,
+          },
+        }}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    const activityBar = document.querySelector('[data-shenbi-shortcut-area="activity-bar"]');
+    expect(activityBar).not.toBeNull();
+    fireEvent.click(within(activityBar as HTMLElement).getByRole('button', { name: '资源管理' }));
+
+    expect(await screen.findByText('Admin Resource Menu')).toBeInTheDocument();
+    expect(execute).toHaveBeenCalledWith('workbench.openView', {
+      viewId: 'admin.resource.database',
+      label: '数据与服务',
+    });
+  });
+
   it('clicking an activity item with closeAuxiliaryOnSelect closes the assistant panel', async () => {
     const adapter: WorkspacePersistenceAdapter = {
       getJSON: vi.fn().mockResolvedValue(undefined),
@@ -1133,9 +1203,7 @@ describe('AppShell', () => {
 
     expect(screen.getByTestId('renderer-external-content')).toHaveTextContent('doc-api-1');
     await waitFor(() => {
-      expect(screen.getByTestId('renderer-external-content')).toHaveTextContent(
-        'doc-api-1-local',
-      );
+      expect(screen.getByTestId('renderer-external-content')).toHaveTextContent('doc-api-1-local');
     });
 
     rendererContentByFileId['api-1'] = { id: 'doc-api-1-agent', type: 'api-gateway' };
@@ -1153,9 +1221,7 @@ describe('AppShell', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId('renderer-external-content')).toHaveTextContent(
-        'doc-api-1-agent',
-      );
+      expect(screen.getByTestId('renderer-external-content')).toHaveTextContent('doc-api-1-agent');
     });
   });
 

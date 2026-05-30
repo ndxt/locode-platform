@@ -264,7 +264,7 @@ export function createHostCommandRegistry(
       keywords: ['console', 'layout', 'logs'],
       description: 'Toggle the visibility of the bottom console panel.',
       shortcut: 'Mod+J',
-      when: '!inputFocused',
+      when: 'designerWorkbenchMode && !inputFocused',
       priority: 10,
       execute: () => {
         options.setShowConsole(!options.showConsole);
@@ -280,7 +280,7 @@ export function createHostCommandRegistry(
       keywords: ['inspector', 'layout', 'properties'],
       description: 'Toggle the visibility of the right inspector panel.',
       shortcut: 'Mod+Shift+I',
-      when: '!inputFocused',
+      when: 'designerWorkbenchMode && !inputFocused',
       priority: 10,
       execute: () => {
         options.setShowInspector(!options.showInspector);

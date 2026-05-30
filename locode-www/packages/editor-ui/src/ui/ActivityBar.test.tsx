@@ -56,6 +56,25 @@ describe('ActivityBar', () => {
     expect(screen.queryByLabelText('后台管理入口')).toBeNull();
   });
 
+  it('admin 模式下保留 admin 默认激活项', () => {
+    const items: ActivityBarItemContribution[] = [
+      {
+        id: 'admin-navigation',
+        modeId: 'admin',
+        label: '后台导航',
+        icon: Rocket,
+        active: true,
+        order: 1,
+        section: 'main',
+      },
+    ];
+
+    render(<ActivityBar items={items} modeId="admin" />);
+
+    expect(screen.getByLabelText('后台导航')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByLabelText('搜索')).toBeNull();
+  });
+
   it('搜索图标使用搜索文案', () => {
     const searchItem = resolveActivityBarItems().find((item) => item.id === 'search');
 

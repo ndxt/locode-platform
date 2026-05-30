@@ -1,5 +1,6 @@
 import type { EditorStateSnapshot, VirtualFileSystemAdapter } from '@shenbi/editor-core';
 import type { EditorPluginManifest } from '@shenbi/editor-plugin-api';
+import type { AdminHostAdapter, AdminHostRuntimeContext } from '@shenbi/editor-plugin-admin';
 import type { PageSchema } from '@shenbi/schema';
 import type {
   CanvasEditingState,
@@ -124,11 +125,15 @@ export interface PreviewPluginFactoryContext {
   adapters: {
     files: FilesHostAdapter & { ref?: { current: FilesHostAdapter } | undefined };
     gitlabSync: PreviewGitLabSyncAdapter;
+    adminHost: AdminHostAdapter[];
+    adminRuntimeContext: AdminHostRuntimeContext;
   };
 }
 
-export type PreviewPluginRegistration =
-  HostPluginRegistration<PreviewPluginFactoryContext, EditorPluginManifest>;
+export type PreviewPluginRegistration = HostPluginRegistration<
+  PreviewPluginFactoryContext,
+  EditorPluginManifest
+>;
 
 export interface PreviewScenarioState {
   initialScenarioSnapshots: Record<ScenarioKey, EditorStateSnapshot>;

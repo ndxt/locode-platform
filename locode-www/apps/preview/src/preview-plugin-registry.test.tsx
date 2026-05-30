@@ -186,6 +186,14 @@ function createContext(appMode: 'shell' | 'scenarios'): PreviewPluginFactoryCont
         activeFileId: workspace.tabSnapshot.activeTabId,
         closeActiveFile: vi.fn(),
       },
+      adminHost: [],
+      adminRuntimeContext: {
+        projectId: 'gitlab-42',
+        applicationId: 'gitlab-42',
+        topUnit: 'tenant-a',
+        userCode: 'tester',
+        source: 'preview-test',
+      },
       gitlabSync: {
         activeProjectId: 42,
         activeBranch: 'main',
@@ -252,6 +260,45 @@ describe('preview-plugin-registry', () => {
     ]);
   });
 
+  it('admin 插件通过 preview 宿主 adapter 响应 admin.invoke', async () => {
+    const context = createContext('shell');
+    context.adapters.adminHost = [
+      {
+        id: 'test.preview-admin-host',
+        supports: () => true,
+        invoke: ({ request, pageModule }) => ({
+          ok: true,
+          reason: 'preview host injected',
+          data: {
+            viewId: request.viewId,
+            hostNamespace: pageModule.hostNamespace,
+          },
+        }),
+      },
+    ];
+
+    const command = resolvePreviewPlugins(context)
+      .find((manifest) => manifest.id === 'admin')
+      ?.contributes?.commands?.find((item) => item.id === 'admin.invoke');
+
+    await expect(
+      command?.execute(
+        {},
+        {
+          viewId: 'admin.resource.dictionary',
+          action: 'list',
+          authorizationScope: 'admin',
+        },
+      ),
+    ).resolves.toEqual({
+      ok: true,
+      reason: 'preview host injected',
+      data: {
+        viewId: 'admin.resource.dictionary',
+        hostNamespace: 'admin.resource.dictionary',
+      },
+    });
+  });
   it('scenarios 模式不会挂载 shell-only 插件', () => {
     const context = createContext('scenarios');
     expect(getEnabledPreviewPluginIds(context)).toEqual([

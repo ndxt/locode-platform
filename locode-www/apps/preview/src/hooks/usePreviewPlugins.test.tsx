@@ -239,4 +239,75 @@ describe('usePreviewPlugins', () => {
 
     expect(result.current.map((manifest) => manifest.id)).toContain('shenbi.plugin.gitlab-sync');
   });
+
+  it('wires dictionary admin actions through the locode host command adapter', async () => {
+    const services = createServices();
+    const project = createProject();
+    const canvas = createCanvas();
+    const executeAppCommand = vi.fn(async () => ({
+      objList: [{ catalogCode: 'SYS_USER_STATUS', catalogName: '用户状态', catalogType: 'L' }],
+      pageDesc: { totalRows: 1 },
+    }));
+    const previewT = vi.fn((key: string) => key);
+    const filesT = vi.fn((key: string) => key);
+    const workspace = createWorkspace();
+    const vfs = {} as never;
+
+    const { result } = renderHook(() =>
+      usePreviewPlugins({
+        appMode: 'shell',
+        previewT,
+        filesT,
+        executeAppCommand,
+        vfs,
+        services,
+        project,
+        workspace,
+        canvas,
+        locode: {
+          applicationId: 'app-1',
+          topUnit: 'tenant-a',
+          userCode: 'u001',
+        },
+      }),
+    );
+
+    const command = result.current
+      .find((manifest) => manifest.id === 'admin')
+      ?.contributes?.commands?.find((item) => item.id === 'admin.invoke');
+
+    await expect(
+      command?.execute(
+        {},
+        {
+          viewId: 'admin.resource.dictionary',
+          action: 'list',
+          authorizationScope: 'admin',
+          params: {
+            query: {
+              catalogCode: 'SYS',
+              catalogType: 'L',
+            },
+          },
+        },
+      ),
+    ).resolves.toMatchObject({
+      ok: true,
+      data: {
+        hostNamespace: 'admin.resource.dictionary',
+        mock: false,
+        rows: [{ catalogCode: 'SYS_USER_STATUS', catalogType: '列表' }],
+      },
+    });
+
+    expect(executeAppCommand).toHaveBeenCalledWith('locode.admin.dictionary.list', {
+      topUnit: 'tenant-a',
+      query: {
+        catalogCode: 'SYS',
+        catalogName: undefined,
+        catalogType: 'L',
+      },
+      page: undefined,
+    });
+  });
 });

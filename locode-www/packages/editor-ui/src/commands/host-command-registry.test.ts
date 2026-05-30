@@ -76,4 +76,13 @@ describe('host-command-registry', () => {
     expect(result).toEqual({ entered: true, modeId: 'admin' });
     expect(enterWorkbenchMode).toHaveBeenCalledWith({ modeId: 'admin', panelId: 'admin' });
   });
+
+  it('designer-only layout commands require designer workbench mode', () => {
+    const commands = createHostCommandRegistry(createOptions());
+    const toggleConsole = commands.find((item) => item.id === 'layout.toggleConsole');
+    const toggleInspector = commands.find((item) => item.id === 'layout.toggleInspector');
+
+    expect(toggleConsole?.when).toBe('designerWorkbenchMode && !inputFocused');
+    expect(toggleInspector?.when).toBe('designerWorkbenchMode && !inputFocused');
+  });
 });

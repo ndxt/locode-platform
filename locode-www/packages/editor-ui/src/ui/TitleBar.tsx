@@ -111,8 +111,10 @@ interface TitleBarProps {
   canToggleFileContextPanel?: boolean | undefined;
   onToggleFileContextPanel?: (() => void) | undefined;
   showInspector: boolean;
+  canToggleInspector?: boolean | undefined;
   onToggleInspector: () => void;
   showConsole: boolean;
+  canToggleConsole?: boolean | undefined;
   onToggleConsole: () => void;
   assistantPanelButtons?: Array<{
     id: string;
@@ -177,8 +179,10 @@ export function TitleBar({
   canToggleFileContextPanel = false,
   onToggleFileContextPanel,
   showInspector,
+  canToggleInspector = true,
   onToggleInspector,
   showConsole,
+  canToggleConsole = true,
   onToggleConsole,
   assistantPanelButtons = [],
   showAssistantPanel,
@@ -280,6 +284,16 @@ export function TitleBar({
     ? t('titleBar.noFileContextSidebar')
     : t('titleBar.toggleFileContextSidebar');
   const FileContextPanelIcon = showFileContextPanel ? PanelLeftClose : PanelLeftOpen;
+  const consoleToggleClassName = !canToggleConsole
+    ? 'cursor-not-allowed text-text-secondary opacity-40'
+    : showConsole
+      ? 'bg-bg-activity-bar text-primary'
+      : 'text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar';
+  const inspectorToggleClassName = !canToggleInspector
+    ? 'cursor-not-allowed text-text-secondary opacity-40'
+    : showInspector
+      ? 'bg-bg-activity-bar text-primary'
+      : 'text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar';
   const maximizeLabel = isMaximized
     ? t('titleBar.restoreLayout')
     : t('titleBar.maximizeCenterArea');
@@ -600,14 +614,16 @@ export function TitleBar({
           <TooltipButton
             label={t('titleBar.toggleConsole')}
             onClick={onToggleConsole}
-            className={`p-1 rounded transition-colors ${showConsole ? 'bg-bg-activity-bar text-primary' : 'text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar'}`}
+            disabled={!canToggleConsole}
+            className={`p-1 rounded transition-colors ${consoleToggleClassName}`}
           >
             <PanelBottom size={14} />
           </TooltipButton>
           <TooltipButton
             label={t('titleBar.toggleInspector')}
             onClick={onToggleInspector}
-            className={`p-1 rounded transition-colors ${showInspector ? 'bg-bg-activity-bar text-primary' : 'text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar'}`}
+            disabled={!canToggleInspector}
+            className={`p-1 rounded transition-colors ${inspectorToggleClassName}`}
           >
             <PanelRight size={14} />
           </TooltipButton>

@@ -433,7 +433,12 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     id: 'shenbi.plugin.admin',
     order: 56.25,
     when: (context) => context.featureFlags.shellMode,
-    create: () => createAdminPlugin(),
+    create: (context) =>
+      createAdminPlugin({
+        hostAdapters: context.adapters.adminHost,
+        useMockHostAdapter: false,
+        runtimeContext: context.adapters.adminRuntimeContext,
+      }),
   },
   {
     id: 'shenbi.plugin.dictionary',

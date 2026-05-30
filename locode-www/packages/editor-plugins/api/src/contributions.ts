@@ -119,6 +119,7 @@ export interface FileContributionContext {
   name?: string | undefined;
   type?: string | undefined;
   path?: string | undefined;
+  isWorkbench?: boolean | undefined;
 }
 
 interface PluginEnvironmentContext {
