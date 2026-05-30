@@ -92,7 +92,8 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 - `references/components/index.md`: lightweight page component index generated from `packages/schema/contracts/page`.
 - `references/components/<category>/<component>.md`: detailed contract for one selected component.
 - `scripts/generate-page-template.mjs`: canonical generator for standard backend list/form/detail PageSchema files. Input is a compact template spec containing page kind, ids, entity name, APIs, fields, operations, and embed mode.
-- Standard list sorting uses `state.sorter: { sort, order }`; AntD `sorter.field` is mapped to backend `sort`, and only fields explicitly marked `sortable: true` or `sorter: true` generate `columns[].sorter: true`.
+- Standard list sorting uses `state.sorter: { sort, order }`, where `order` is backend-facing `asc` or `desc`; AntD `sorter.field` maps to backend `sort`, AntD `sorter.order` is converted from `ascend/descend`, and only fields explicitly marked `sortable: true`, `sorter: true`, `defaultSort: true`, or page spec `defaultSorter` generate `columns[].sorter: true`.
+- If a list API has a default sort, mirror it in the page: set `state.sorter.default` to `{ "sort": "<field>", "order": "asc|desc" }`, mark the matching table column with `sorter: true`, and set that column's `defaultSortOrder` to `ascend` or `descend` so the table header shows the initial arrow.
 - `references/checklist.md`: page review checklist.
 - `references/validation-rules.md`: manual and script validation rules.
 - `references/examples/list.json`: complete list page with Modal/Drawer nested pages; use as a final comparison anchor, not the default first context.

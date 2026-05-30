@@ -29,11 +29,12 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - `Model` components must include string `props.fileId`.
 - List pages should have `query`, a table data state, and dialogs for nested form/detail pages.
 - List pages should store pagination state as `{ pageNo, pageSize, totalRows }`. Do not generate `state.pagination.current` or `state.pagination.total`; those are AntD UI prop names only.
-- Standard list pages with sortable Table columns must store sorter state as `{ sort, order }`. Do not generate `state.sorter.field` or send query params as `{ field, order }`.
+- Standard list pages with sortable Table columns must store sorter state as `{ sort, order }`, using backend-facing `asc` / `desc` values for `order`. Do not generate `state.sorter.field` or send query params as `{ field, order }`.
+- When `state.sorter.default` contains a default sort field/order, exactly one matching Table column should expose the initial UI state with `sorter: true` and `defaultSortOrder: "ascend" | "descend"`.
 - List page Table props should map AntD `pagination.current` from `state.pagination.pageNo` and AntD `pagination.total` from `state.pagination.totalRows`.
 - List page Table props must not bind `pagination` directly to `"{{ state.pagination }}"`, because backend-shaped `pageNo/totalRows` is not AntD's `current/total` contract.
 - List page search Forms with named fields must submit through `Form.events.onFinish`; the search button must use `htmlType: "submit"`, and filter controls must not use child `props.value` / `events.onChange` as the primary value path.
-- List page sortable Tables must pass `event[2]` as `sorter`, `handleTableChange` must write `params.sorter.field/order` into `state.sorter.sort/order`, and `query` must send `sort/order`.
+- List page sortable Tables must pass `event[2]` as `sorter`, `handleTableChange` must write `params.sorter.field/order` into `state.sorter.sort/order` while converting `ascend/descend` to `asc/desc`, and `query` must send `sort/order`.
 - List page root layout must be vertical when search, toolbar, and table sections are present.
 - List page search Card must be full-width; table Card/panel must be full-width or flex to fill the main area.
 - List page toolbar must be inside the table Card/panel above the Table, not a standalone top-level section.

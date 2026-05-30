@@ -38,7 +38,8 @@ the actual list-query API id.
 - `pageDesc` fields are `pageNo`, `pageSize`, and `totalRows`. Do not generate `current` or `total` in page state.
 - Backend `pageDesc` field names are fixed. Do not ask the API/Gateway to return `current` or `total`, and do not convert `response.pageDesc` into those names when writing `state.pagination`.
 - Send only `pageNo/pageSize` from pagination to the Gateway query params; do not send `totalRows`.
-- Standard list sorting sends `sort/order`; do not send `field/order`.
-- `state.sorter` should be `{ sort: "", order: "" }`; write AntD `sorter.field/order` into that shape from `handleTableChange`.
+- Standard list sorting sends backend `sort/order`; do not send `field/order`.
+- `state.sorter` should be `{ sort: "", order: "" }` when there is no default sort, or `{ sort: "<field>", order: "asc|desc" }` when the API has a default sort.
+- Write AntD `sorter.field/order` into `state.sorter`, converting AntD `order` from `ascend/descend` to backend `asc/desc`.
 - Pass filters and pagination through `params`, not direct fetch actions.
 - For custom API response shapes, adapt only the two `onSuccess` assignments.

@@ -316,9 +316,89 @@ function tableHasSortableColumns(table) {
     (column) =>
       isObject(column) &&
       !isOperationColumn(column) &&
-      column.sorter !== undefined &&
-      column.sorter !== false,
+      ((column.sorter !== undefined && column.sorter !== false) ||
+        column.defaultSortOrder !== undefined),
   );
+}
+
+function columnFieldName(column) {
+  if (typeof column.dataIndex === 'string') return column.dataIndex;
+  if (Array.isArray(column.dataIndex)) return column.dataIndex.join('.');
+  if (typeof column.key === 'string') return column.key;
+  if (typeof column.field === 'string') return column.field;
+  return '';
+}
+
+function normalizeBackendSortOrder(value) {
+  const text = String(value ?? '')
+    .trim()
+    .toLowerCase();
+  if (text === 'asc' || text === 'ascend' || text === 'ascending') return 'asc';
+  if (text === 'desc' || text === 'descend' || text === 'descending') return 'desc';
+  return '';
+}
+
+function normalizeAntdSortOrder(value) {
+  const backendOrder = normalizeBackendSortOrder(value);
+  if (backendOrder === 'asc') return 'ascend';
+  if (backendOrder === 'desc') return 'descend';
+  return '';
+}
+
+function validateDefaultSorterFlow(filePath, doc, sortableTables) {
+  const defaultSorter = doc.state?.sorter?.default;
+  const defaultSort = isObject(defaultSorter) ? defaultSorter.sort : undefined;
+  const defaultOrder = isObject(defaultSorter) ? defaultSorter.order : undefined;
+  const columnsWithDefaultSort = [];
+
+  for (const table of sortableTables) {
+    const columns = table.props?.columns;
+    if (!Array.isArray(columns)) continue;
+    for (const column of columns) {
+      if (!isObject(column) || isOperationColumn(column) || column.defaultSortOrder === undefined) {
+        continue;
+      }
+      if (column.sorter === undefined || column.sorter === false) {
+        errors.push(
+          `${filePath}: Table column ${columnFieldName(column) || '<unknown>'} has defaultSortOrder but is missing sorter: true`,
+        );
+      }
+      if (!normalizeAntdSortOrder(column.defaultSortOrder)) {
+        errors.push(
+          `${filePath}: Table column ${columnFieldName(column) || '<unknown>'} defaultSortOrder must be "ascend" or "descend"`,
+        );
+      }
+      columnsWithDefaultSort.push(column);
+    }
+  }
+
+  if (defaultSort || defaultOrder) {
+    const expectedOrder = normalizeAntdSortOrder(defaultOrder);
+    if (!defaultSort || !expectedOrder) {
+      errors.push(
+        `${filePath}: state.sorter.default must use { sort: "<field>", order: "asc|desc" } when a default sort is present`,
+      );
+      return;
+    }
+    const matchingColumns = columnsWithDefaultSort.filter(
+      (column) => columnFieldName(column) === defaultSort,
+    );
+    if (matchingColumns.length === 0) {
+      errors.push(
+        `${filePath}: state.sorter.default.sort "${defaultSort}" must match a Table column with defaultSortOrder`,
+      );
+      return;
+    }
+    if (!matchingColumns.some((column) => column.defaultSortOrder === expectedOrder)) {
+      errors.push(
+        `${filePath}: state.sorter.default.order "${defaultOrder}" must match the column defaultSortOrder "${expectedOrder}"`,
+      );
+    }
+  } else if (columnsWithDefaultSort.length > 0) {
+    errors.push(
+      `${filePath}: Table column defaultSortOrder requires matching state.sorter.default sort/order`,
+    );
+  }
 }
 
 function validateListSorterFlow(filePath, doc) {
@@ -354,6 +434,7 @@ function validateListSorterFlow(filePath, doc) {
       errors.push(`${filePath}: state.sorter.default must use sort/order, not field/order`);
     }
   }
+  validateDefaultSorterFlow(filePath, doc, sortableTables);
 
   for (const table of sortableTables) {
     const eventText = getText(table.events?.onChange);
@@ -376,6 +457,11 @@ function validateListSorterFlow(filePath, doc) {
     ) {
       errors.push(
         `${filePath}: methods.handleTableChange must write params.sorter.field/order into state.sorter.sort/order`,
+      );
+    }
+    if (/order\s*:\s*params\.sorter\.order\b(?!\s*===)/.test(handleTableChangeText)) {
+      errors.push(
+        `${filePath}: methods.handleTableChange must convert AntD sorter.order ascend/descend into backend asc/desc`,
       );
     }
   }

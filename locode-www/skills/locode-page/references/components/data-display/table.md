@@ -44,8 +44,9 @@ Source: `packages/schema/contracts/page`
 - If total text is required, define `pagination.showTotal` as a `JSFunction` object.
 - Table callback ActionChains must be stored in the component `events` map. Write pagination/sort changes as `events.onChange`, not `props.onChange`.
 - For standard Locode list pages, keep page state pagination as `{ pageNo, pageSize, totalRows }` and map it into AntD Table props: `current <- state.pagination.pageNo`, `total <- state.pagination.totalRows`. Do not create `state.pagination.current` or `state.pagination.total`.
-- For standard Locode list pages, keep page state sorter as `{ sort, order }`. AntD emits `sorter.field/order`; map `field` to backend query param `sort`, and never send `{ field, order }` to Gateway queries.
-- Only generate `columns[].sorter: true` for fields explicitly marked `sortable: true` or `sorter: true` in metadata/spec.
+- For standard Locode list pages, keep page state sorter as `{ sort, order }`, with backend-facing `order` values `asc` or `desc`. AntD emits `sorter.field/order`; map `field` to backend query param `sort`, convert `order` from `ascend/descend` to `asc/desc`, and never send `{ field, order }` to Gateway queries.
+- Only generate `columns[].sorter: true` for fields explicitly marked `sortable: true`, `sorter: true`, `defaultSort: true`, or page spec `defaultSorter`.
+- If the list API has default sorting, the sorted column must include both `sorter: true` and `defaultSortOrder: "ascend" | "descend"`; the page state must also initialize `state.sorter.default` to the backend shape `{ "sort": "<field>", "order": "asc|desc" }`.
 - Do not use `pagination: "{{ state.pagination }}"` for standard backend lists. The backend shape is `pageNo/pageSize/totalRows`, while AntD Table requires `current/pageSize/total`.
 - `rowSelection` is a props object for selection state/options only. Keep `selectedRowKeys`, `type`, and similar data options there.
 - Do not put an ActionChain at `props.rowSelection.onChange`. The row selection callback must be written as `events["rowSelection.onChange"]`.
