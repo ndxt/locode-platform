@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
+import zhCN from 'antd/locale/zh_CN';
 import type { PageSchema } from '@shenbi/schema';
 import {
   compileSchema,
@@ -15,7 +16,6 @@ import {
   noMotionTheme,
   notification,
 } from './runtime-component-registry';
-import { zhCNRuntimeLocale } from './antd-runtime-locale';
 
 type RuntimeModalType = 'confirm' | 'info' | 'success' | 'warning' | 'error';
 
@@ -152,7 +152,7 @@ export function RuntimePageView(props: RuntimePageViewProps) {
   return (
     <ConfigProvider
       getPopupContainer={getPopupContainer}
-      locale={zhCNRuntimeLocale}
+      locale={zhCN}
       theme={noMotionTheme}
     >
       <AntdApp style={{ height: '100%', minHeight: '100%', width: '100%' }}>
