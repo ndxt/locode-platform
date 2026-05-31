@@ -1,4 +1,8 @@
-import type { AgentStreamEvent, PermissionDecision, RuntimeAttachment } from '@local/claude-code-agent-runtime/browser'
+import type {
+  AgentStreamEvent,
+  PermissionDecision,
+  RuntimeAttachment,
+} from '@local/claude-code-agent-runtime/browser';
 import type {
   ContextTimelineItem,
   FileChangeTimelineItem,
@@ -8,30 +12,30 @@ import type {
   SubagentTimelineItem,
   TimelineItem,
   ToolTimelineItem,
-} from './types.js'
-import type { LatestContextUsage } from './commands/commandTypes.js'
+} from './types.js';
+import type { LatestContextUsage } from './commands/commandTypes.js';
 
 export interface TimelineState {
-  order: string[]
-  byId: Record<string, TimelineItem>
+  order: string[];
+  byId: Record<string, TimelineItem>;
 }
 
 export function createTimelineState(items: TimelineItem[] = []): TimelineState {
-  return hydrateTimelineState(items)
+  return hydrateTimelineState(items);
 }
 
 export function hydrateTimelineState(items: TimelineItem[]): TimelineState {
-  const order: string[] = []
-  const byId: Record<string, TimelineItem> = {}
+  const order: string[] = [];
+  const byId: Record<string, TimelineItem> = {};
   for (const item of items) {
-    if (!(item.id in byId)) order.push(item.id)
-    byId[item.id] = item
+    if (!(item.id in byId)) order.push(item.id);
+    byId[item.id] = item;
   }
-  return { order, byId }
+  return { order, byId };
 }
 
 export function timelineItemsFromState(state: TimelineState): TimelineItem[] {
-  return state.order.flatMap(id => state.byId[id] ? [state.byId[id]] : [])
+  return state.order.flatMap((id) => (state.byId[id] ? [state.byId[id]] : []));
 }
 
 export function reduceTimelineStateEvent(
@@ -39,15 +43,18 @@ export function reduceTimelineStateEvent(
   event: AgentStreamEvent,
   createdAt = Date.now(),
 ): TimelineState {
-  return hydrateTimelineState(reduceTimelineEvent(timelineItemsFromState(state), event, createdAt))
+  return hydrateTimelineState(reduceTimelineEvent(timelineItemsFromState(state), event, createdAt));
 }
 
-export function createRuntimeEventRecord(event: AgentStreamEvent, createdAt = Date.now()): RuntimeEventRecord {
+export function createRuntimeEventRecord(
+  event: AgentStreamEvent,
+  createdAt = Date.now(),
+): RuntimeEventRecord {
   return {
     id: `event_${createdAt}_${randomId()}`,
     event,
     createdAt,
-  }
+  };
 }
 
 export function appendUserTimelineItem(
@@ -66,7 +73,7 @@ export function appendUserTimelineItem(
       createdAt,
       updatedAt: createdAt,
     },
-  ]
+  ];
 }
 
 export function appendLocalSystemTimelineItem(
@@ -85,7 +92,7 @@ export function appendLocalSystemTimelineItem(
       createdAt,
       updatedAt: createdAt,
     },
-  ]
+  ];
 }
 
 export function appendLocalContextTimelineItem(
@@ -103,8 +110,8 @@ export function appendLocalContextTimelineItem(
     mode: usage.mode,
     createdAt,
     updatedAt: createdAt,
-  }
-  return [...items, item]
+  };
+  return [...items, item];
 }
 
 export function reduceTimelineEvent(
@@ -131,109 +138,133 @@ export function reduceTimelineEvent(
           createdAt,
           updatedAt: createdAt,
         },
-      ]
+      ];
     case 'context_usage':
-      return upsertById(items, `context_${event.agentId ?? 'main'}`, () => ({
-        type: 'context',
-        id: `context_${event.agentId ?? 'main'}`,
-        status: event.status,
-        messageCount: event.messageCount,
-        inputTokensEstimate: event.inputTokensEstimate,
-        maxInputTokens: event.maxInputTokens,
-        warnAt: event.warnAt,
-        compactAt: event.compactAt,
-        blockAt: event.blockAt,
-        mode: event.mode,
-        agentId: event.agentId,
-        createdAt,
-        updatedAt: createdAt,
-      }), item => item.type === 'context'
-        ? {
-            ...item,
-            status: event.status,
-            messageCount: event.messageCount,
-            inputTokensEstimate: event.inputTokensEstimate,
-            maxInputTokens: event.maxInputTokens,
-            warnAt: event.warnAt,
-            compactAt: event.compactAt,
-            blockAt: event.blockAt,
-            mode: event.mode,
-            updatedAt: createdAt,
-          }
-        : item)
+      return upsertById(
+        items,
+        `context_${event.agentId ?? 'main'}`,
+        () => ({
+          type: 'context',
+          id: `context_${event.agentId ?? 'main'}`,
+          status: event.status,
+          messageCount: event.messageCount,
+          inputTokensEstimate: event.inputTokensEstimate,
+          maxInputTokens: event.maxInputTokens,
+          warnAt: event.warnAt,
+          compactAt: event.compactAt,
+          blockAt: event.blockAt,
+          mode: event.mode,
+          agentId: event.agentId,
+          createdAt,
+          updatedAt: createdAt,
+        }),
+        (item) =>
+          item.type === 'context'
+            ? {
+                ...item,
+                status: event.status,
+                messageCount: event.messageCount,
+                inputTokensEstimate: event.inputTokensEstimate,
+                maxInputTokens: event.maxInputTokens,
+                warnAt: event.warnAt,
+                compactAt: event.compactAt,
+                blockAt: event.blockAt,
+                mode: event.mode,
+                updatedAt: createdAt,
+              }
+            : item,
+      );
     case 'assistant_text_delta':
-      return upsertById(items, `assistant_${event.messageId}`, () => ({
-        type: 'assistant',
-        id: `assistant_${event.messageId}`,
-        messageId: event.messageId,
-        text: event.text,
-        streaming: true,
-        agentId: event.agentId,
-        createdAt,
-        updatedAt: createdAt,
-      }), item => item.type === 'assistant'
-        ? { ...item, text: item.text + event.text, streaming: true, updatedAt: createdAt }
-        : item)
+      return upsertById(
+        items,
+        `assistant_${event.messageId}`,
+        () => ({
+          type: 'assistant',
+          id: `assistant_${event.messageId}`,
+          messageId: event.messageId,
+          text: event.text,
+          streaming: true,
+          agentId: event.agentId,
+          createdAt,
+          updatedAt: createdAt,
+        }),
+        (item) =>
+          item.type === 'assistant'
+            ? { ...item, text: item.text + event.text, streaming: true, updatedAt: createdAt }
+            : item,
+      );
     case 'assistant_message':
-      if (!event.text) return updateAssistantStreaming(items, event.messageId, false, createdAt)
-      return upsertById(items, `assistant_${event.messageId}`, () => ({
-        type: 'assistant',
-        id: `assistant_${event.messageId}`,
-        messageId: event.messageId,
-        text: event.text,
-        streaming: false,
-        agentId: event.agentId,
-        createdAt,
-        updatedAt: createdAt,
-      }), item => item.type === 'assistant'
-        ? { ...item, text: event.text || item.text, streaming: false, updatedAt: createdAt }
-        : item)
+      if (!event.text) return updateAssistantStreaming(items, event.messageId, false, createdAt);
+      return upsertById(
+        items,
+        `assistant_${event.messageId}`,
+        () => ({
+          type: 'assistant',
+          id: `assistant_${event.messageId}`,
+          messageId: event.messageId,
+          text: event.text,
+          streaming: false,
+          agentId: event.agentId,
+          createdAt,
+          updatedAt: createdAt,
+        }),
+        (item) =>
+          item.type === 'assistant'
+            ? { ...item, text: event.text || item.text, streaming: false, updatedAt: createdAt }
+            : item,
+      );
     case 'thinking_delta':
-      return upsertById(items, `thinking_${event.messageId}`, () => ({
-        type: 'thinking',
-        id: `thinking_${event.messageId}`,
-        messageId: event.messageId,
-        text: event.text ?? '',
-        redacted: Boolean(event.redacted),
-        agentId: event.agentId,
-        createdAt,
-        updatedAt: createdAt,
-      }), item => item.type === 'thinking'
-        ? {
-            ...item,
-            text: item.text + (event.text ?? ''),
-            redacted: item.redacted || Boolean(event.redacted),
-            updatedAt: createdAt,
-          }
-        : item)
+      return upsertById(
+        items,
+        `thinking_${event.messageId}`,
+        () => ({
+          type: 'thinking',
+          id: `thinking_${event.messageId}`,
+          messageId: event.messageId,
+          text: event.text ?? '',
+          redacted: Boolean(event.redacted),
+          agentId: event.agentId,
+          createdAt,
+          updatedAt: createdAt,
+        }),
+        (item) =>
+          item.type === 'thinking'
+            ? {
+                ...item,
+                text: item.text + (event.text ?? ''),
+                redacted: item.redacted || Boolean(event.redacted),
+                updatedAt: createdAt,
+              }
+            : item,
+      );
     case 'tool_use_start':
-      return upsertTool(items, event.toolUseId, createdAt, tool => ({
+      return upsertTool(items, event.toolUseId, createdAt, (tool) => ({
         ...tool,
         toolName: event.toolName,
         input: event.input,
         status: tool.status === 'waiting_permission' ? tool.status : 'running',
         agentId: event.agentId,
         updatedAt: createdAt,
-      }))
+      }));
     case 'tool_progress':
-      return upsertTool(items, event.toolUseId, createdAt, tool => ({
+      return upsertTool(items, event.toolUseId, createdAt, (tool) => ({
         ...tool,
         toolName: event.toolName ?? tool.toolName,
         progress: [...tool.progress, event.progress],
         agentId: event.agentId ?? tool.agentId,
         updatedAt: createdAt,
-      }))
+      }));
     case 'tool_preview':
-      return upsertTool(items, event.toolUseId, createdAt, tool => ({
+      return upsertTool(items, event.toolUseId, createdAt, (tool) => ({
         ...tool,
         toolName: event.toolName,
         preview: event.preview,
         status: 'preview',
         agentId: event.agentId,
         updatedAt: createdAt,
-      }))
+      }));
     case 'tool_result':
-      return upsertTool(items, event.toolUseId, createdAt, tool => ({
+      return upsertTool(items, event.toolUseId, createdAt, (tool) => ({
         ...tool,
         toolName: event.toolName ?? tool.toolName,
         result: event.result,
@@ -241,44 +272,44 @@ export function reduceTimelineEvent(
         status: event.isError ? 'error' : 'succeeded',
         agentId: event.agentId ?? tool.agentId,
         updatedAt: createdAt,
-      }))
+      }));
     case 'permission_request':
-      return upsertPermission(
-        markToolWaitingForPermission(items, event.toolUseId, createdAt),
-        {
-          type: 'permission',
-          id: `permission_${event.requestId}`,
-          requestId: event.requestId,
-          toolUseId: event.toolUseId,
-          toolName: event.toolName,
-          input: event.input,
-          message: event.message,
-          preview: event.preview,
-          status: 'pending',
-          agentId: event.agentId,
-          createdAt,
-          updatedAt: createdAt,
-        },
-      )
-    case 'permission_resolved':
-      return resolvePermissionItem(items, event.requestId, event.decision, createdAt)
-    case 'file_read':
-      return upsertById(items, `file_read_${event.toolUseId}`, () => ({
-        type: 'file_read',
-        id: `file_read_${event.toolUseId}`,
+      return upsertPermission(markToolWaitingForPermission(items, event.toolUseId, createdAt), {
+        type: 'permission',
+        id: `permission_${event.requestId}`,
+        requestId: event.requestId,
         toolUseId: event.toolUseId,
-        filePath: event.filePath,
-        startLine: event.startLine,
-        numLines: event.numLines,
-        totalLines: event.totalLines,
-        truncated: event.truncated,
+        toolName: event.toolName,
+        input: event.input,
+        message: event.message,
+        preview: event.preview,
+        status: 'pending',
+        agentId: event.agentId,
         createdAt,
         updatedAt: createdAt,
-      }), item => item.type === 'file_read'
-        ? { ...item, ...event, updatedAt: createdAt }
-        : item)
+      });
+    case 'permission_resolved':
+      return resolvePermissionItem(items, event.requestId, event.decision, createdAt);
+    case 'file_read':
+      return upsertById(
+        items,
+        `file_read_${event.toolUseId}`,
+        () => ({
+          type: 'file_read',
+          id: `file_read_${event.toolUseId}`,
+          toolUseId: event.toolUseId,
+          filePath: event.filePath,
+          startLine: event.startLine,
+          numLines: event.numLines,
+          totalLines: event.totalLines,
+          truncated: event.truncated,
+          createdAt,
+          updatedAt: createdAt,
+        }),
+        (item) => (item.type === 'file_read' ? { ...item, ...event, updatedAt: createdAt } : item),
+      );
     case 'file_write_stream':
-      return items
+      return items;
     case 'file_edit_preview':
       return upsertFileChange(items, {
         type: 'file_change',
@@ -289,7 +320,7 @@ export function reduceTimelineEvent(
         structuredPatch: event.structuredPatch,
         createdAt,
         updatedAt: createdAt,
-      })
+      });
     case 'file_edit_applied':
       return upsertFileChange(items, {
         type: 'file_change',
@@ -301,7 +332,7 @@ export function reduceTimelineEvent(
         userModified: event.userModified,
         createdAt,
         updatedAt: createdAt,
-      })
+      });
     case 'file_write_applied':
       return upsertFileChange(items, {
         type: 'file_change',
@@ -312,7 +343,7 @@ export function reduceTimelineEvent(
         structuredPatch: event.structuredPatch,
         createdAt,
         updatedAt: createdAt,
-      })
+      });
     case 'file_delete_applied':
       return upsertFileChange(items, {
         type: 'file_change',
@@ -322,7 +353,19 @@ export function reduceTimelineEvent(
         mode: event.isDirectory ? 'delete_directory' : 'delete_file',
         createdAt,
         updatedAt: createdAt,
-      })
+      });
+    case 'file_move_applied':
+      return upsertFileChange(items, {
+        type: 'file_change',
+        id: `file_change_${event.toolUseId}`,
+        toolUseId: event.toolUseId,
+        filePath: event.destinationPath,
+        mode: event.sourceIsDirectory ? 'move_directory' : 'move_file',
+        sourcePath: event.sourcePath,
+        destinationPath: event.destinationPath,
+        createdAt,
+        updatedAt: createdAt,
+      });
     case 'directory_create_applied':
       return upsertFileChange(items, {
         type: 'file_change',
@@ -332,7 +375,7 @@ export function reduceTimelineEvent(
         mode: 'create_directory',
         createdAt,
         updatedAt: createdAt,
-      })
+      });
     case 'skill_start':
       return [
         ...items,
@@ -346,119 +389,155 @@ export function reduceTimelineEvent(
           createdAt,
           updatedAt: createdAt,
         },
-      ]
+      ];
     case 'skill_result':
-      return updateLast(items, item => item.type === 'skill' && item.skill === event.skill && item.status === 'running', item => ({
-        ...item,
-        status: event.isError ? 'error' : 'succeeded',
-        result: event.result,
-        agentId: event.agentId ?? item.agentId,
-        updatedAt: createdAt,
-      } as SkillTimelineItem), () => [
-        ...items,
-        {
-          type: 'skill',
-          id: `skill_${event.skill}_${createdAt}_${randomId()}`,
-          skill: event.skill,
-          status: event.isError ? 'error' : 'succeeded',
-          result: event.result,
-          agentId: event.agentId,
-          createdAt,
-          updatedAt: createdAt,
-        },
-      ])
-    case 'subagent_start':
-      return upsertById(items, `subagent_${event.agentId}`, () => ({
-        type: 'subagent',
-        id: `subagent_${event.agentId}`,
-        agentId: event.agentId,
-        agentType: event.agentType,
-        description: event.description,
-        async: event.async,
-        parentToolUseId: event.parentToolUseId,
-        status: 'running',
-        eventCount: 0,
-        latestActivity: 'Started',
-        startedAt: createdAt,
-        createdAt,
-        updatedAt: createdAt,
-      }), item => item.type === 'subagent'
-        ? {
-            ...item,
-            status: 'running',
-            latestActivity: 'Started',
-            parentToolUseId: event.parentToolUseId ?? item.parentToolUseId,
-            startedAt: item.startedAt ?? createdAt,
-            completedAt: undefined,
-            durationMs: undefined,
-            updatedAt: createdAt,
-          }
-        : item)
-    case 'subagent_event':
-      return upsertById(items, `subagent_${event.agentId}`, () => ({
-        type: 'subagent',
-        id: `subagent_${event.agentId}`,
-        agentId: event.agentId,
-        agentType: 'agent',
-        description: 'Subagent activity',
-        async: false,
-        status: 'running',
-        eventCount: 1,
-        latestEventType: event.event.type,
-        latestActivity: describeSubagentActivity(event.event),
-        startedAt: createdAt,
-        createdAt,
-        updatedAt: createdAt,
-      }), item => item.type === 'subagent'
-        ? {
-            ...item,
-            eventCount: item.eventCount + 1,
-            latestEventType: event.event.type,
-            latestActivity: describeSubagentActivity(event.event, item.latestActivity),
-            updatedAt: createdAt,
-          }
-        : item)
-    case 'subagent_result':
-      return upsertById(items, `subagent_${event.agentId}`, () => ({
-        type: 'subagent',
-        id: `subagent_${event.agentId}`,
-        agentId: event.agentId,
-        agentType: 'agent',
-        description: 'Subagent result',
-        async: false,
-        status: event.isError ? 'error' : 'succeeded',
-        eventCount: 0,
-        latestActivity: event.isError ? 'Failed' : 'Completed',
-        startedAt: createdAt,
-        completedAt: createdAt,
-        durationMs: 0,
-        result: event.result,
-        createdAt,
-        updatedAt: createdAt,
-      }), item => item.type === 'subagent'
-        ? {
+      return updateLast(
+        items,
+        (item) => item.type === 'skill' && item.skill === event.skill && item.status === 'running',
+        (item) =>
+          ({
             ...item,
             status: event.isError ? 'error' : 'succeeded',
-            latestActivity: event.isError ? 'Failed' : 'Completed',
-            completedAt: createdAt,
-            durationMs: Math.max(0, createdAt - item.startedAt),
             result: event.result,
+            agentId: event.agentId ?? item.agentId,
             updatedAt: createdAt,
-          } as SubagentTimelineItem
-        : item)
+          }) as SkillTimelineItem,
+        () => [
+          ...items,
+          {
+            type: 'skill',
+            id: `skill_${event.skill}_${createdAt}_${randomId()}`,
+            skill: event.skill,
+            status: event.isError ? 'error' : 'succeeded',
+            result: event.result,
+            agentId: event.agentId,
+            createdAt,
+            updatedAt: createdAt,
+          },
+        ],
+      );
+    case 'subagent_start':
+      return upsertById(
+        items,
+        `subagent_${event.agentId}`,
+        () => ({
+          type: 'subagent',
+          id: `subagent_${event.agentId}`,
+          agentId: event.agentId,
+          agentType: event.agentType,
+          description: event.description,
+          async: event.async,
+          parentToolUseId: event.parentToolUseId,
+          status: 'running',
+          eventCount: 0,
+          latestActivity: 'Started',
+          startedAt: createdAt,
+          createdAt,
+          updatedAt: createdAt,
+        }),
+        (item) =>
+          item.type === 'subagent'
+            ? {
+                ...item,
+                status: 'running',
+                latestActivity: 'Started',
+                parentToolUseId: event.parentToolUseId ?? item.parentToolUseId,
+                startedAt: item.startedAt ?? createdAt,
+                completedAt: undefined,
+                durationMs: undefined,
+                updatedAt: createdAt,
+              }
+            : item,
+      );
+    case 'subagent_event':
+      return upsertById(
+        items,
+        `subagent_${event.agentId}`,
+        () => ({
+          type: 'subagent',
+          id: `subagent_${event.agentId}`,
+          agentId: event.agentId,
+          agentType: 'agent',
+          description: 'Subagent activity',
+          async: false,
+          status: 'running',
+          eventCount: 1,
+          latestEventType: event.event.type,
+          latestActivity: describeSubagentActivity(event.event),
+          startedAt: createdAt,
+          createdAt,
+          updatedAt: createdAt,
+        }),
+        (item) =>
+          item.type === 'subagent'
+            ? {
+                ...item,
+                eventCount: item.eventCount + 1,
+                latestEventType: event.event.type,
+                latestActivity: describeSubagentActivity(event.event, item.latestActivity),
+                updatedAt: createdAt,
+              }
+            : item,
+      );
+    case 'subagent_result':
+      return upsertById(
+        items,
+        `subagent_${event.agentId}`,
+        () => ({
+          type: 'subagent',
+          id: `subagent_${event.agentId}`,
+          agentId: event.agentId,
+          agentType: 'agent',
+          description: 'Subagent result',
+          async: false,
+          status: event.isError ? 'error' : 'succeeded',
+          eventCount: 0,
+          latestActivity: event.isError ? 'Failed' : 'Completed',
+          startedAt: createdAt,
+          completedAt: createdAt,
+          durationMs: 0,
+          result: event.result,
+          createdAt,
+          updatedAt: createdAt,
+        }),
+        (item) =>
+          item.type === 'subagent'
+            ? ({
+                ...item,
+                status: event.isError ? 'error' : 'succeeded',
+                latestActivity: event.isError ? 'Failed' : 'Completed',
+                completedAt: createdAt,
+                durationMs: Math.max(0, createdAt - item.startedAt),
+                result: event.result,
+                updatedAt: createdAt,
+              } as SubagentTimelineItem)
+            : item,
+      );
     case 'task_update':
-      return upsertById(items, `task_${event.taskId}`, () => ({
-        type: 'task',
-        id: `task_${event.taskId}`,
-        taskId: event.taskId,
-        status: event.status,
-        summary: event.summary,
-        outputFile: event.outputFile,
-        createdAt,
-        updatedAt: createdAt,
-      }), item => item.type === 'task'
-        ? { ...item, status: event.status, summary: event.summary, outputFile: event.outputFile, updatedAt: createdAt }
-        : item)
+      return upsertById(
+        items,
+        `task_${event.taskId}`,
+        () => ({
+          type: 'task',
+          id: `task_${event.taskId}`,
+          taskId: event.taskId,
+          status: event.status,
+          summary: event.summary,
+          outputFile: event.outputFile,
+          createdAt,
+          updatedAt: createdAt,
+        }),
+        (item) =>
+          item.type === 'task'
+            ? {
+                ...item,
+                status: event.status,
+                summary: event.summary,
+                outputFile: event.outputFile,
+                updatedAt: createdAt,
+              }
+            : item,
+      );
     case 'compact_boundary':
       return [
         ...items,
@@ -469,7 +548,7 @@ export function reduceTimelineEvent(
           createdAt,
           updatedAt: createdAt,
         },
-      ]
+      ];
     case 'runtime_error':
       return [
         ...items,
@@ -483,7 +562,7 @@ export function reduceTimelineEvent(
           createdAt,
           updatedAt: createdAt,
         },
-      ]
+      ];
     case 'result':
       return [
         ...updateAllAssistantsStreaming(items, false, createdAt),
@@ -499,9 +578,9 @@ export function reduceTimelineEvent(
           createdAt,
           updatedAt: createdAt,
         },
-      ]
+      ];
     default:
-      return assertNever(event)
+      return assertNever(event);
   }
 }
 
@@ -511,7 +590,7 @@ export function resolveTimelinePermission(
   decision: PermissionDecision,
   createdAt = Date.now(),
 ): TimelineItem[] {
-  return resolvePermissionItem(items, requestId, decision, createdAt)
+  return resolvePermissionItem(items, requestId, decision, createdAt);
 }
 
 function upsertTool(
@@ -520,40 +599,57 @@ function upsertTool(
   createdAt: number,
   update: (item: ToolTimelineItem) => ToolTimelineItem,
 ): TimelineItem[] {
-  return upsertById(items, `tool_${toolUseId}`, () => update({
-    type: 'tool',
-    id: `tool_${toolUseId}`,
-    toolUseId,
-    toolName: 'Tool',
-    input: undefined,
-    status: 'running',
-    progress: [],
-    createdAt,
-    updatedAt: createdAt,
-  }), item => item.type === 'tool' ? update(item) : item)
+  return upsertById(
+    items,
+    `tool_${toolUseId}`,
+    () =>
+      update({
+        type: 'tool',
+        id: `tool_${toolUseId}`,
+        toolUseId,
+        toolName: 'Tool',
+        input: undefined,
+        status: 'running',
+        progress: [],
+        createdAt,
+        updatedAt: createdAt,
+      }),
+    (item) => (item.type === 'tool' ? update(item) : item),
+  );
 }
 
-function markToolWaitingForPermission(items: TimelineItem[], toolUseId: string | undefined, createdAt: number): TimelineItem[] {
-  if (!toolUseId) return items
-  const index = items.findIndex(item => item.type === 'tool' && item.toolUseId === toolUseId)
-  if (index === -1) return items
-  const item = items[index]
-  if (item.type !== 'tool') return items
-  const next = items.slice()
-  next[index] = { ...item, status: 'waiting_permission', updatedAt: createdAt }
-  return next
+function markToolWaitingForPermission(
+  items: TimelineItem[],
+  toolUseId: string | undefined,
+  createdAt: number,
+): TimelineItem[] {
+  if (!toolUseId) return items;
+  const index = items.findIndex((item) => item.type === 'tool' && item.toolUseId === toolUseId);
+  if (index === -1) return items;
+  const item = items[index];
+  if (item.type !== 'tool') return items;
+  const next = items.slice();
+  next[index] = { ...item, status: 'waiting_permission', updatedAt: createdAt };
+  return next;
 }
 
 function upsertPermission(items: TimelineItem[], next: PermissionTimelineItem): TimelineItem[] {
-  return upsertById(items, next.id, () => next, item => item.type === 'permission'
-    ? { ...item, ...next, createdAt: item.createdAt }
-    : item)
+  return upsertById(
+    items,
+    next.id,
+    () => next,
+    (item) => (item.type === 'permission' ? { ...item, ...next, createdAt: item.createdAt } : item),
+  );
 }
 
 function upsertFileChange(items: TimelineItem[], next: FileChangeTimelineItem): TimelineItem[] {
-  return upsertById(items, next.id, () => next, item => item.type === 'file_change'
-    ? { ...item, ...next, createdAt: item.createdAt }
-    : item)
+  return upsertById(
+    items,
+    next.id,
+    () => next,
+    (item) =>
+      item.type === 'file_change' ? { ...item, ...next, createdAt: item.createdAt } : item,
+  );
 }
 
 function resolvePermissionItem(
@@ -562,13 +658,15 @@ function resolvePermissionItem(
   decision: PermissionDecision,
   createdAt: number,
 ): TimelineItem[] {
-  const index = items.findIndex(item => item.type === 'permission' && item.requestId === requestId)
-  if (index === -1) return items
-  const item = items[index]
-  if (item.type !== 'permission') return items
-  const next = items.slice()
-  next[index] = { ...item, status: decision.behavior, decision, updatedAt: createdAt }
-  return next
+  const index = items.findIndex(
+    (item) => item.type === 'permission' && item.requestId === requestId,
+  );
+  if (index === -1) return items;
+  const item = items[index];
+  if (item.type !== 'permission') return items;
+  const next = items.slice();
+  next[index] = { ...item, status: decision.behavior, decision, updatedAt: createdAt };
+  return next;
 }
 
 function updateAssistantStreaming(
@@ -577,19 +675,27 @@ function updateAssistantStreaming(
   streaming: boolean,
   createdAt: number,
 ): TimelineItem[] {
-  const index = items.findIndex(item => item.type === 'assistant' && item.messageId === messageId)
-  if (index === -1) return items
-  const item = items[index]
-  if (item.type !== 'assistant') return items
-  const next = items.slice()
-  next[index] = { ...item, streaming, updatedAt: createdAt }
-  return next
+  const index = items.findIndex(
+    (item) => item.type === 'assistant' && item.messageId === messageId,
+  );
+  if (index === -1) return items;
+  const item = items[index];
+  if (item.type !== 'assistant') return items;
+  const next = items.slice();
+  next[index] = { ...item, streaming, updatedAt: createdAt };
+  return next;
 }
 
-function updateAllAssistantsStreaming(items: TimelineItem[], streaming: boolean, createdAt: number): TimelineItem[] {
-  return items.map(item => item.type === 'assistant' && item.streaming
-    ? { ...item, streaming, updatedAt: createdAt }
-    : item)
+function updateAllAssistantsStreaming(
+  items: TimelineItem[],
+  streaming: boolean,
+  createdAt: number,
+): TimelineItem[] {
+  return items.map((item) =>
+    item.type === 'assistant' && item.streaming
+      ? { ...item, streaming, updatedAt: createdAt }
+      : item,
+  );
 }
 
 function upsertById(
@@ -598,11 +704,11 @@ function upsertById(
   create: () => TimelineItem,
   update: (item: TimelineItem) => TimelineItem,
 ): TimelineItem[] {
-  const index = items.findIndex(item => item.id === id)
-  if (index === -1) return [...items, create()]
-  const next = items.slice()
-  next[index] = update(items[index])
-  return next
+  const index = items.findIndex((item) => item.id === id);
+  if (index === -1) return [...items, create()];
+  const next = items.slice();
+  next[index] = update(items[index]);
+  return next;
 }
 
 function updateLast(
@@ -612,63 +718,65 @@ function updateLast(
   fallback: () => TimelineItem[],
 ): TimelineItem[] {
   for (let index = items.length - 1; index >= 0; index -= 1) {
-    const item = items[index]
+    const item = items[index];
     if (predicate(item)) {
-      const next = items.slice()
-      next[index] = update(item)
-      return next
+      const next = items.slice();
+      next[index] = update(item);
+      return next;
     }
   }
-  return fallback()
+  return fallback();
 }
 
 function randomId(): string {
-  return Math.random().toString(36).slice(2)
+  return Math.random().toString(36).slice(2);
 }
 
 function describeSubagentActivity(event: AgentStreamEvent, previous?: string): string | undefined {
   switch (event.type) {
     case 'context_usage':
-      return previous
+      return previous;
     case 'assistant_text_delta':
     case 'assistant_message':
-      return 'Responding'
+      return 'Responding';
     case 'thinking_delta':
-      return previous ?? 'Thinking'
+      return previous ?? 'Thinking';
     case 'tool_use_start':
-      return `Running ${event.toolName}`
+      return `Running ${event.toolName}`;
     case 'tool_progress':
-      return event.toolName ? `Running ${event.toolName}` : 'Tool progress'
+      return event.toolName ? `Running ${event.toolName}` : 'Tool progress';
     case 'tool_preview':
-      return `Previewing ${event.toolName}`
+      return `Previewing ${event.toolName}`;
     case 'tool_result':
-      return `${event.toolName ?? 'Tool'} ${event.isError ? 'failed' : 'completed'}`
+      return `${event.toolName ?? 'Tool'} ${event.isError ? 'failed' : 'completed'}`;
     case 'permission_request':
-      return `Waiting for ${event.toolName} permission`
+      return `Waiting for ${event.toolName} permission`;
     case 'permission_resolved':
-      return `Permission ${event.decision.behavior}`
+      return `Permission ${event.decision.behavior}`;
     case 'file_read':
-      return `Read ${event.filePath}`
+      return `Read ${event.filePath}`;
     case 'file_write_stream':
-      return `Writing ${event.filePath}`
+      return `Writing ${event.filePath}`;
     case 'file_edit_preview':
-      return `Editing ${event.filePath}`
+      return `Editing ${event.filePath}`;
     case 'file_edit_applied':
     case 'file_write_applied':
-      return `Wrote ${event.filePath}`
+      return `Wrote ${event.filePath}`;
     case 'file_delete_applied':
-      return `Deleted ${event.filePath}`
+      return `Deleted ${event.filePath}`;
+    case 'file_move_applied':
+      return `Moved ${event.sourcePath} to ${event.destinationPath}`;
     case 'directory_create_applied':
-      return `Created directory ${event.path}`
+      return `Created directory ${event.path}`;
     case 'runtime_error':
-      return 'Runtime error'
+      return 'Runtime error';
     case 'result':
-      return event.isError ? 'Failed' : 'Completed'
+      return event.isError ? 'Failed' : 'Completed';
     default:
-      return event.type.replaceAll('_', ' ')
+      return event.type.replaceAll('_', ' ');
   }
 }
 
 function assertNever(value: never): never {
-  throw new Error(`Unhandled event: ${JSON.stringify(value)}`)
+  throw new Error(`Unhandled event: ${JSON.stringify(value)}`);
 }

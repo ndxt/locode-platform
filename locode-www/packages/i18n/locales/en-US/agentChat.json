@@ -81,6 +81,7 @@
       "Edit": "Edit",
       "MultiEdit": "MultiEdit",
       "Delete": "Delete",
+      "Move": "Move",
       "CreateDirectory": "CreateDirectory",
       "Glob": "Glob",
       "Grep": "Grep",
@@ -104,6 +105,8 @@
     "fileUpdated": "File updated",
     "fileDeleted": "File deleted",
     "directoryDeleted": "Directory deleted",
+    "fileMoved": "File moved",
+    "directoryMoved": "Directory moved",
     "directoryCreated": "Directory created",
     "openFile": "Open {{filePath}}",
     "userModified": "User modified content before apply."

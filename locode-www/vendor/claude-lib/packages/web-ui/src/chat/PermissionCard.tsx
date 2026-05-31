@@ -63,7 +63,7 @@ export const PermissionPanel = memo(function PermissionPanel({
           input={item.input}
           active={active}
           decision={item.decision}
-          onResolvePermission={(decision) => onResolvePermission(decision)}
+          onResolvePermission={decision => onResolvePermission(decision)}
         />
       ) : (
         <>
@@ -133,7 +133,12 @@ function isDangerousPermissionTool(toolName: string): boolean {
 
 function allowAllLabel(toolName: string, t: AgentChatTranslator): string {
   if (toolName === 'Delete') return t('permissions.allowAllDeletes');
-  if (toolName === 'Write' || toolName === 'Edit' || toolName === 'CreateDirectory') {
+  if (
+    toolName === 'Write' ||
+    toolName === 'Edit' ||
+    toolName === 'CreateDirectory' ||
+    toolName === 'Move'
+  ) {
     return t('permissions.allowAllCreatesEdits');
   }
   return t('permissions.allowAllTool', { toolName: displayToolName(toolName, t) });

@@ -1,19 +1,26 @@
-import type { AgentStreamEvent, PermissionDecision, RuntimeAttachment } from '@local/claude-code-agent-runtime/browser'
+import type {
+  AgentStreamEvent,
+  PermissionDecision,
+  RuntimeAttachment,
+} from '@local/claude-code-agent-runtime/browser';
 
-export type PermissionRequestEvent = Extract<AgentStreamEvent, { type: 'permission_request' }>
-export type PatchEvent = Extract<AgentStreamEvent, {
-  type: 'file_edit_preview' | 'file_edit_applied' | 'file_write_applied'
-}>
+export type PermissionRequestEvent = Extract<AgentStreamEvent, { type: 'permission_request' }>;
+export type PatchEvent = Extract<
+  AgentStreamEvent,
+  {
+    type: 'file_edit_preview' | 'file_edit_applied' | 'file_write_applied';
+  }
+>;
 
 export interface RuntimeEventRecord {
-  id: string
-  event: AgentStreamEvent
-  createdAt: number
+  id: string;
+  event: AgentStreamEvent;
+  createdAt: number;
 }
 
 export interface ModelSelectionView {
-  provider: string
-  model: string
+  provider: string;
+  model: string;
 }
 
 export type TimelineItem =
@@ -31,151 +38,162 @@ export type TimelineItem =
   | SystemTimelineItem
   | RuntimeErrorTimelineItem
   | ResultTimelineItem
-  | CompactTimelineItem
+  | CompactTimelineItem;
 
 export interface BaseTimelineItem {
-  id: string
-  createdAt: number
-  updatedAt: number
-  agentId?: string
+  id: string;
+  createdAt: number;
+  updatedAt: number;
+  agentId?: string;
 }
 
 export interface UserTimelineItem extends BaseTimelineItem {
-  type: 'user'
-  text: string
-  attachments: RuntimeAttachment[]
+  type: 'user';
+  text: string;
+  attachments: RuntimeAttachment[];
 }
 
 export interface AssistantTimelineItem extends BaseTimelineItem {
-  type: 'assistant'
-  messageId: string
-  text: string
-  streaming: boolean
+  type: 'assistant';
+  messageId: string;
+  text: string;
+  streaming: boolean;
 }
 
 export interface ThinkingTimelineItem extends BaseTimelineItem {
-  type: 'thinking'
-  messageId: string
-  text: string
-  redacted: boolean
+  type: 'thinking';
+  messageId: string;
+  text: string;
+  redacted: boolean;
 }
 
 export interface ToolTimelineItem extends BaseTimelineItem {
-  type: 'tool'
-  toolUseId: string
-  toolName: string
-  input: unknown
-  status: 'running' | 'preview' | 'waiting_permission' | 'succeeded' | 'error'
-  progress: unknown[]
-  preview?: unknown
-  result?: unknown
-  isError?: boolean
+  type: 'tool';
+  toolUseId: string;
+  toolName: string;
+  input: unknown;
+  status: 'running' | 'preview' | 'waiting_permission' | 'succeeded' | 'error';
+  progress: unknown[];
+  preview?: unknown;
+  result?: unknown;
+  isError?: boolean;
 }
 
 export interface FileReadTimelineItem extends BaseTimelineItem {
-  type: 'file_read'
-  toolUseId: string
-  filePath: string
-  startLine: number
-  numLines: number
-  totalLines: number
-  truncated?: boolean
+  type: 'file_read';
+  toolUseId: string;
+  filePath: string;
+  startLine: number;
+  numLines: number;
+  totalLines: number;
+  truncated?: boolean;
 }
 
 export interface FileChangeTimelineItem extends BaseTimelineItem {
-  type: 'file_change'
-  toolUseId: string
-  filePath: string
-  mode: 'edit_preview' | 'edit_applied' | 'write_create' | 'write_update' | 'delete_file' | 'delete_directory' | 'create_directory'
-  structuredPatch?: PatchEvent['structuredPatch']
-  userModified?: boolean
+  type: 'file_change';
+  toolUseId: string;
+  filePath: string;
+  mode:
+    | 'edit_preview'
+    | 'edit_applied'
+    | 'write_create'
+    | 'write_update'
+    | 'delete_file'
+    | 'delete_directory'
+    | 'create_directory'
+    | 'move_file'
+    | 'move_directory';
+  sourcePath?: string;
+  destinationPath?: string;
+  structuredPatch?: PatchEvent['structuredPatch'];
+  userModified?: boolean;
 }
 
 export interface PermissionTimelineItem extends BaseTimelineItem {
-  type: 'permission'
-  requestId: string
-  toolUseId?: string
-  toolName: string
-  input: unknown
-  message: string
-  preview?: unknown
-  status: 'pending' | PermissionDecision['behavior']
-  decision?: PermissionDecision
+  type: 'permission';
+  requestId: string;
+  toolUseId?: string;
+  toolName: string;
+  input: unknown;
+  message: string;
+  preview?: unknown;
+  status: 'pending' | PermissionDecision['behavior'];
+  decision?: PermissionDecision;
 }
 
 export interface SkillTimelineItem extends BaseTimelineItem {
-  type: 'skill'
-  skill: string
-  args?: string
-  status: 'running' | 'succeeded' | 'error'
-  result?: unknown
+  type: 'skill';
+  skill: string;
+  args?: string;
+  status: 'running' | 'succeeded' | 'error';
+  result?: unknown;
 }
 
 export interface SubagentTimelineItem extends BaseTimelineItem {
-  type: 'subagent'
-  agentId: string
-  agentType: string
-  description: string
-  async: boolean
-  parentToolUseId?: string
-  status: 'running' | 'succeeded' | 'error'
-  eventCount: number
-  latestEventType?: AgentStreamEvent['type']
-  latestActivity?: string
-  startedAt: number
-  completedAt?: number
-  durationMs?: number
-  result?: unknown
+  type: 'subagent';
+  agentId: string;
+  agentType: string;
+  description: string;
+  async: boolean;
+  parentToolUseId?: string;
+  status: 'running' | 'succeeded' | 'error';
+  eventCount: number;
+  latestEventType?: AgentStreamEvent['type'];
+  latestActivity?: string;
+  startedAt: number;
+  completedAt?: number;
+  durationMs?: number;
+  result?: unknown;
 }
 
 export interface TaskTimelineItem extends BaseTimelineItem {
-  type: 'task'
-  taskId: string
-  status: Extract<AgentStreamEvent, { type: 'task_update' }>['status']
-  summary?: string
-  outputFile?: string
+  type: 'task';
+  taskId: string;
+  status: Extract<AgentStreamEvent, { type: 'task_update' }>['status'];
+  summary?: string;
+  outputFile?: string;
 }
 
 export interface ContextTimelineItem extends BaseTimelineItem {
-  type: 'context'
-  status: Extract<AgentStreamEvent, { type: 'context_usage' }>['status']
-  messageCount: number
-  inputTokensEstimate: number
-  maxInputTokens?: number
-  warnAt?: number
-  compactAt?: number
-  blockAt?: number
-  mode: Extract<AgentStreamEvent, { type: 'context_usage' }>['mode']
+  type: 'context';
+  status: Extract<AgentStreamEvent, { type: 'context_usage' }>['status'];
+  messageCount: number;
+  inputTokensEstimate: number;
+  maxInputTokens?: number;
+  warnAt?: number;
+  compactAt?: number;
+  blockAt?: number;
+  mode: Extract<AgentStreamEvent, { type: 'context_usage' }>['mode'];
 }
 
 export interface SystemTimelineItem extends BaseTimelineItem {
-  type: 'system'
-  title: string
-  detail?: string
-  titleI18nKey?: string
-  titleI18nOptions?: Record<string, unknown>
-  detailI18nKey?: string
-  detailI18nOptions?: Record<string, unknown>
+  type: 'system';
+  title: string;
+  detail?: string;
+  titleI18nKey?: string;
+  titleI18nOptions?: Record<string, unknown>;
+  detailI18nKey?: string;
+  detailI18nOptions?: Record<string, unknown>;
 }
 
 export interface RuntimeErrorTimelineItem extends BaseTimelineItem {
-  type: 'runtime_error'
-  message: string
-  code?: string
-  error?: unknown
+  type: 'runtime_error';
+  message: string;
+  code?: string;
+  error?: unknown;
 }
 
 export interface ResultTimelineItem extends BaseTimelineItem {
-  type: 'result'
-  text: string
-  isError: boolean
-  stopReason?: string | null
-  costUsd?: number
-  durationMs?: number
-  errors?: string[]
+  type: 'result';
+  text: string;
+  isError: boolean;
+  stopReason?: string | null;
+  costUsd?: number;
+  durationMs?: number;
+  errors?: string[];
 }
 
 export interface CompactTimelineItem extends BaseTimelineItem {
-  type: 'compact'
-  metadata: unknown
+  type: 'compact';
+  metadata: unknown;
 }

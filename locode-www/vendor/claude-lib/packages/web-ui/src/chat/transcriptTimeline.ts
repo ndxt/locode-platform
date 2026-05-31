@@ -1,46 +1,50 @@
-import type {
-  RuntimeAttachment,
-  RuntimeMessage,
-} from '@local/claude-code-agent-runtime/browser'
-import type { TimelineItem, ToolTimelineItem } from './types.js'
+import type { RuntimeAttachment, RuntimeMessage } from '@local/claude-code-agent-runtime/browser';
+import type { TimelineItem, ToolTimelineItem } from './types.js';
 
-export const WEB_UI_CLEAR_AFTER_MESSAGE_ID = 'webUiClearAfterMessageId'
-type TranscriptToolCall = NonNullable<RuntimeMessage['toolCalls']>[number]
+export const WEB_UI_CLEAR_AFTER_MESSAGE_ID = 'webUiClearAfterMessageId';
+type TranscriptToolCall = NonNullable<RuntimeMessage['toolCalls']>[number];
 
 export function transcriptToTimelineItems(
   messages: RuntimeMessage[],
   options: { clearAfterMessageId?: string } = {},
 ): TimelineItem[] {
-  const visibleMessages = sliceAfterMessage(messages, options.clearAfterMessageId)
-  const items: TimelineItem[] = []
+  const visibleMessages = sliceAfterMessage(messages, options.clearAfterMessageId);
+  const items: TimelineItem[] = [];
 
   for (const [index, message] of visibleMessages.entries()) {
-    const createdAt = index + 1
+    const createdAt = index + 1;
     if (message.role === 'user') {
-      appendUserMessage(items, message, createdAt)
-      continue
+      appendUserMessage(items, message, createdAt);
+      continue;
     }
     if (message.role === 'assistant') {
-      appendAssistantMessage(items, message, createdAt)
-      continue
+      appendAssistantMessage(items, message, createdAt);
+      continue;
     }
     if (message.role === 'tool') {
-      appendToolMessage(items, message, createdAt)
+      appendToolMessage(items, message, createdAt);
     }
   }
 
-  return items
+  return items;
 }
 
-function sliceAfterMessage(messages: RuntimeMessage[], messageId: string | undefined): RuntimeMessage[] {
-  if (!messageId) return messages
-  const index = messages.findIndex(message => message.id === messageId)
-  return index === -1 ? messages : messages.slice(index + 1)
+function sliceAfterMessage(
+  messages: RuntimeMessage[],
+  messageId: string | undefined,
+): RuntimeMessage[] {
+  if (!messageId) return messages;
+  const index = messages.findIndex((message) => message.id === messageId);
+  return index === -1 ? messages : messages.slice(index + 1);
 }
 
-function appendUserMessage(items: TimelineItem[], message: RuntimeMessage, createdAt: number): void {
-  const runtime = runtimeMetadata(message)
-  if (runtime === 'max_output_tokens_recovery') return
+function appendUserMessage(
+  items: TimelineItem[],
+  message: RuntimeMessage,
+  createdAt: number,
+): void {
+  const runtime = runtimeMetadata(message);
+  if (runtime === 'max_output_tokens_recovery') return;
   if (runtime === 'compact_summary') {
     items.push({
       type: 'compact',
@@ -51,8 +55,8 @@ function appendUserMessage(items: TimelineItem[], message: RuntimeMessage, creat
       },
       createdAt,
       updatedAt: createdAt,
-    })
-    return
+    });
+    return;
   }
 
   items.push({
@@ -62,12 +66,16 @@ function appendUserMessage(items: TimelineItem[], message: RuntimeMessage, creat
     attachments: attachmentsFromMetadata(message.metadata),
     createdAt,
     updatedAt: createdAt,
-  })
+  });
 }
 
-function appendAssistantMessage(items: TimelineItem[], message: RuntimeMessage, createdAt: number): void {
+function appendAssistantMessage(
+  items: TimelineItem[],
+  message: RuntimeMessage,
+  createdAt: number,
+): void {
   for (const webSearch of webSearchesFromMetadata(message.metadata)) {
-    items.push(webSearchItemFromMetadata(webSearch, createdAt))
+    items.push(webSearchItemFromMetadata(webSearch, createdAt));
   }
 
   if (message.content.trim()) {
@@ -79,21 +87,27 @@ function appendAssistantMessage(items: TimelineItem[], message: RuntimeMessage, 
       streaming: false,
       createdAt,
       updatedAt: createdAt,
-    })
+    });
   }
 
   for (const toolCall of message.toolCalls ?? []) {
-    items.push(toolItemFromCall(toolCall, createdAt))
+    items.push(toolItemFromCall(toolCall, createdAt));
   }
 }
 
-function appendToolMessage(items: TimelineItem[], message: RuntimeMessage, createdAt: number): void {
-  const toolUseId = message.toolCallId ?? `history_tool_${message.id}`
-  const existingIndex = items.findIndex(item => item.type === 'tool' && item.toolUseId === toolUseId)
-  const result = toolResultFromMessage(message)
+function appendToolMessage(
+  items: TimelineItem[],
+  message: RuntimeMessage,
+  createdAt: number,
+): void {
+  const toolUseId = message.toolCallId ?? `history_tool_${message.id}`;
+  const existingIndex = items.findIndex(
+    (item) => item.type === 'tool' && item.toolUseId === toolUseId,
+  );
+  const result = toolResultFromMessage(message);
 
   if (existingIndex >= 0) {
-    const existing = items[existingIndex]
+    const existing = items[existingIndex];
     if (existing.type === 'tool') {
       items[existingIndex] = {
         ...existing,
@@ -101,7 +115,7 @@ function appendToolMessage(items: TimelineItem[], message: RuntimeMessage, creat
         result,
         status: 'succeeded',
         updatedAt: createdAt,
-      }
+      };
     }
   } else {
     items.push({
@@ -115,10 +129,10 @@ function appendToolMessage(items: TimelineItem[], message: RuntimeMessage, creat
       result,
       createdAt,
       updatedAt: createdAt,
-    })
+    });
   }
 
-  appendFileSummary(items, message, toolUseId, createdAt)
+  appendFileSummary(items, message, toolUseId, createdAt);
 }
 
 function appendFileSummary(
@@ -127,13 +141,30 @@ function appendFileSummary(
   toolUseId: string,
   createdAt: number,
 ): void {
-  const data = objectValue(message.metadata?.data)
-  const filePath = stringValue(data?.filePath)
-  if (!filePath) return
+  const data = objectValue(message.metadata?.data);
+  const sourcePath = stringValue(data?.sourcePath);
+  const destinationPath = stringValue(data?.destinationPath);
+  if (sourcePath && destinationPath) {
+    items.push({
+      type: 'file_change',
+      id: `history_file_change_${toolUseId}`,
+      toolUseId,
+      filePath: destinationPath,
+      mode: data?.sourceIsDirectory === true ? 'move_directory' : 'move_file',
+      sourcePath,
+      destinationPath,
+      createdAt,
+      updatedAt: createdAt,
+    });
+    return;
+  }
 
-  const startLine = numberValue(data?.startLine)
-  const numLines = numberValue(data?.numLines)
-  const totalLines = numberValue(data?.totalLines)
+  const filePath = stringValue(data?.filePath);
+  if (!filePath) return;
+
+  const startLine = numberValue(data?.startLine);
+  const numLines = numberValue(data?.numLines);
+  const totalLines = numberValue(data?.totalLines);
   if (startLine !== undefined && numLines !== undefined && totalLines !== undefined) {
     items.push({
       type: 'file_read',
@@ -146,12 +177,12 @@ function appendFileSummary(
       truncated: Boolean(data?.truncated),
       createdAt,
       updatedAt: createdAt,
-    })
-    return
+    });
+    return;
   }
 
-  const structuredPatch = structuredPatchValue(data?.structuredPatch)
-  if (!structuredPatch) return
+  const structuredPatch = structuredPatchValue(data?.structuredPatch);
+  if (!structuredPatch) return;
   items.push({
     type: 'file_change',
     id: `history_file_change_${toolUseId}`,
@@ -162,7 +193,7 @@ function appendFileSummary(
     userModified: Boolean(data?.userModified),
     createdAt,
     updatedAt: createdAt,
-  })
+  });
 }
 
 function toolItemFromCall(toolCall: TranscriptToolCall, createdAt: number): ToolTimelineItem {
@@ -176,110 +207,127 @@ function toolItemFromCall(toolCall: TranscriptToolCall, createdAt: number): Tool
     progress: [],
     createdAt,
     updatedAt: createdAt,
-  }
+  };
 }
 
-function fileChangeMode(toolName: string | undefined): Extract<TimelineItem, { type: 'file_change' }>['mode'] {
-  if (toolName === 'Edit') return 'edit_applied'
-  if (toolName === 'Write') return 'write_update'
-  return 'edit_applied'
+function fileChangeMode(
+  toolName: string | undefined,
+): Extract<TimelineItem, { type: 'file_change' }>['mode'] {
+  if (toolName === 'Edit') return 'edit_applied';
+  if (toolName === 'Write') return 'write_update';
+  return 'edit_applied';
 }
 
 function toolResultFromMessage(message: RuntimeMessage): unknown {
-  const metadata = message.metadata ?? {}
-  return metadata.data ?? metadata.fullResult ?? message.content
+  const metadata = message.metadata ?? {};
+  return metadata.data ?? metadata.fullResult ?? message.content;
 }
 
 function runtimeMetadata(message: RuntimeMessage): string | undefined {
-  const runtime = message.metadata?.runtime
-  return typeof runtime === 'string' ? runtime : undefined
+  const runtime = message.metadata?.runtime;
+  return typeof runtime === 'string' ? runtime : undefined;
 }
 
 function attachmentsFromMetadata(metadata: RuntimeMessage['metadata']): RuntimeAttachment[] {
-  const attachments = metadata?.attachments
-  if (!Array.isArray(attachments)) return []
-  return attachments.flatMap(attachment => {
-    const record = objectValue(attachment)
-    const type = attachmentTypeValue(record?.type)
-    const name = stringValue(record?.name)
-    if (!type || !name) return []
-    const id = stringValue(record?.id)
-    return [{
-      type,
-      name,
-      mimeType: stringValue(record?.mimeType),
-      uri: id ? `idb://attachments/${id}` : stringValue(record?.sourceUri),
-      metadata: {
-        source: 'history',
-        attachmentId: id,
+  const attachments = metadata?.attachments;
+  if (!Array.isArray(attachments)) return [];
+  return attachments.flatMap((attachment) => {
+    const record = objectValue(attachment);
+    const type = attachmentTypeValue(record?.type);
+    const name = stringValue(record?.name);
+    if (!type || !name) return [];
+    const id = stringValue(record?.id);
+    return [
+      {
+        type,
+        name,
+        mimeType: stringValue(record?.mimeType),
+        uri: id ? `idb://attachments/${id}` : stringValue(record?.sourceUri),
+        metadata: {
+          source: 'history',
+          attachmentId: id,
+        },
       },
-    }]
-  })
+    ];
+  });
 }
 
 function stripAttachmentSections(content: string): string {
-  const stripped = content.replace(/\n{0,2}<attachments>[\s\S]*<\/attachments>\s*$/m, '').trim()
-  return stripped || content.trim()
+  const stripped = content.replace(/\n{0,2}<attachments>[\s\S]*<\/attachments>\s*$/m, '').trim();
+  return stripped || content.trim();
 }
 
 function objectValue(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === 'object' && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : undefined
+    ? (value as Record<string, unknown>)
+    : undefined;
 }
 
 function stringValue(value: unknown): string | undefined {
-  return typeof value === 'string' && value.length > 0 ? value : undefined
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
 function numberValue(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 
 function attachmentTypeValue(value: unknown): RuntimeAttachment['type'] | undefined {
-  return value === 'image' || value === 'file' || value === 'document' ? value : undefined
+  return value === 'image' || value === 'file' || value === 'document' ? value : undefined;
 }
 
 type TranscriptWebSearch = {
-  id: string
-  provider?: string
-  query?: string
-  resultCount?: number
-  sources?: Array<{ title?: string; url: string; snippet?: string; siteName?: string; index?: number }>
-}
+  id: string;
+  provider?: string;
+  query?: string;
+  resultCount?: number;
+  sources?: Array<{
+    title?: string;
+    url: string;
+    snippet?: string;
+    siteName?: string;
+    index?: number;
+  }>;
+};
 
 function webSearchesFromMetadata(metadata: RuntimeMessage['metadata']): TranscriptWebSearch[] {
-  const raw = metadata?.webSearches
-  if (!Array.isArray(raw)) return []
-  return raw.flatMap(item => {
-    const record = objectValue(item)
-    const id = stringValue(record?.id)
-    if (!id) return []
+  const raw = metadata?.webSearches;
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item) => {
+    const record = objectValue(item);
+    const id = stringValue(record?.id);
+    if (!id) return [];
     const sources = Array.isArray(record?.sources)
-      ? record.sources.flatMap(source => {
-          const sourceRecord = objectValue(source)
-          const url = stringValue(sourceRecord?.url)
-          if (!url) return []
-          return [{
-            url,
-            title: stringValue(sourceRecord?.title),
-            snippet: stringValue(sourceRecord?.snippet),
-            siteName: stringValue(sourceRecord?.siteName),
-            index: numberValue(sourceRecord?.index),
-          }]
+      ? record.sources.flatMap((source) => {
+          const sourceRecord = objectValue(source);
+          const url = stringValue(sourceRecord?.url);
+          if (!url) return [];
+          return [
+            {
+              url,
+              title: stringValue(sourceRecord?.title),
+              snippet: stringValue(sourceRecord?.snippet),
+              siteName: stringValue(sourceRecord?.siteName),
+              index: numberValue(sourceRecord?.index),
+            },
+          ];
         })
-      : undefined
-    return [{
-      id,
-      provider: stringValue(record?.provider),
-      query: stringValue(record?.query),
-      resultCount: numberValue(record?.resultCount),
-      sources,
-    }]
-  })
+      : undefined;
+    return [
+      {
+        id,
+        provider: stringValue(record?.provider),
+        query: stringValue(record?.query),
+        resultCount: numberValue(record?.resultCount),
+        sources,
+      },
+    ];
+  });
 }
 
-function webSearchItemFromMetadata(webSearch: TranscriptWebSearch, createdAt: number): ToolTimelineItem {
+function webSearchItemFromMetadata(
+  webSearch: TranscriptWebSearch,
+  createdAt: number,
+): ToolTimelineItem {
   return {
     type: 'tool',
     id: `history_tool_${webSearch.id}`,
@@ -299,12 +347,12 @@ function webSearchItemFromMetadata(webSearch: TranscriptWebSearch, createdAt: nu
     },
     createdAt,
     updatedAt: createdAt,
-  }
+  };
 }
 
 function structuredPatchValue(
   value: unknown,
 ): Extract<TimelineItem, { type: 'file_change' }>['structuredPatch'] | undefined {
-  if (!Array.isArray(value)) return undefined
-  return value as Extract<TimelineItem, { type: 'file_change' }>['structuredPatch']
+  if (!Array.isArray(value)) return undefined;
+  return value as Extract<TimelineItem, { type: 'file_change' }>['structuredPatch'];
 }

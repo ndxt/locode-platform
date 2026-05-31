@@ -5,6 +5,7 @@ import type { AgentChatTranslator } from './i18n.js';
 const compactTools = new Set([
   'Read',
   'CreateDirectory',
+  'Move',
   'Grep',
   'Glob',
   'LS',
@@ -32,12 +33,15 @@ export function summarizeToolInput(item: ToolTimelineItem, t?: AgentChatTranslat
   }
   const input = asRecord(item.input);
   if (!input) return compactText(formatUnknown(item.input), 100);
+  const sourcePath = stringField(input, 'source_path');
+  const destinationPath = stringField(input, 'destination_path');
   const path =
     stringField(input, 'file_path') ?? stringField(input, 'path') ?? stringField(input, 'cwd');
   const pattern =
     stringField(input, 'pattern') ?? stringField(input, 'query') ?? stringField(input, 'glob');
   const url = stringField(input, 'url');
   const command = stringField(input, 'command');
+  if (sourcePath && destinationPath) return `${sourcePath} -> ${destinationPath}`;
   if (path && pattern) return `${pattern} in ${path}`;
   if (path) return path;
   if (pattern) return pattern;

@@ -8,6 +8,7 @@ const TOOL_DISPLAY_KEYS: Record<string, string> = {
   Edit: 'tools.displayName.Edit',
   MultiEdit: 'tools.displayName.MultiEdit',
   Delete: 'tools.displayName.Delete',
+  Move: 'tools.displayName.Move',
   CreateDirectory: 'tools.displayName.CreateDirectory',
   Glob: 'tools.displayName.Glob',
   Grep: 'tools.displayName.Grep',

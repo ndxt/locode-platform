@@ -79,6 +79,7 @@
       "Edit": "编辑",
       "MultiEdit": "批量编辑",
       "Delete": "删除",
+      "Move": "移动",
       "CreateDirectory": "新建目录",
       "Glob": "匹配文件",
       "Grep": "搜索",
@@ -102,6 +103,8 @@
     "fileUpdated": "文件已更新",
     "fileDeleted": "文件已删除",
     "directoryDeleted": "目录已删除",
+    "fileMoved": "文件已移动",
+    "directoryMoved": "目录已移动",
     "directoryCreated": "目录已创建",
     "openFile": "打开 {{filePath}}",
     "userModified": "用户在应用前修改了内容。"
