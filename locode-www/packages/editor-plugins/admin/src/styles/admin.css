@@ -157,6 +157,49 @@
   box-shadow: 0 18px 45px rgba(15, 23, 42, 0.08);
 }
 
+.admin-standalone {
+  max-width: 960px;
+}
+
+.admin-standalone__notice {
+  margin-top: 18px;
+  border: 1px solid var(--border-ide);
+  border-radius: 12px;
+  padding: 12px 14px;
+  color: var(--text-secondary);
+  background: var(--bg-sidebar);
+  font-size: 13px;
+}
+
+.admin-standalone__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.admin-standalone__card {
+  min-height: 132px;
+  border: 1px solid var(--border-ide);
+  border-radius: 14px;
+  padding: 16px;
+  background: var(--bg-sidebar);
+}
+
+.admin-standalone__card h2 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.admin-standalone__card p {
+  margin: 10px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 20px;
+}
+
 .admin-view__eyebrow {
   color: var(--primary);
   font-size: 11px;
@@ -619,6 +662,10 @@
   .admin-query {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .admin-standalone__grid {
+    grid-template-columns: 1fr;
   }
 
   .admin-query__fields {

@@ -5,16 +5,13 @@ import { getAdminPageModule } from '../admin-page-modules';
 import type {
   AdminHostAction,
   AdminHostInvokeResult,
+  AdminPageContentState,
   AdminPageQueryValues,
   AdminViewId,
 } from '../types';
 import { findAdminNavigationItem } from '../admin-navigation';
 import { AdminPageActionBar } from './AdminPageActionBar';
-import {
-  AdminPageContentShell,
-  isAdminPageListData,
-  type AdminPageContentState,
-} from './AdminPageContentShell';
+import { AdminPageContentShell, isAdminPageListData } from './AdminPageContentShell';
 import { AdminPageFrame } from './AdminPageFrame';
 import { AdminPageQueryPanel } from './AdminPageQueryPanel';
 import { AdminDictionaryView } from './AdminDictionaryView';
