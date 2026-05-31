@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { resolveModelOptions } from '../apps/web-api/src/modelOptions.js'
+import { describe, expect, it } from 'vitest';
+import { resolveModelOptions } from '../apps/web-api/src/modelOptions.js';
 import {
   buildAtSuggestions,
   fileToAttachment,
@@ -8,10 +8,10 @@ import {
   insertAtMention,
   modelContextForSelection,
   normalizeModelOptions,
-} from '../packages/web-ui/src/index.js'
-import { contextRuntimeOptionsForSelection } from '../apps/web/src/app/contextBudget.js'
-import type { RuntimeAttachment } from '@local/claude-code-agent-runtime/browser'
-import type { WebAttachmentRecord } from '../packages/web/src/index.js'
+} from '../packages/web-ui/src/index.js';
+import { contextRuntimeOptionsForSelection } from '../apps/web/src/app/contextBudget.js';
+import type { RuntimeAttachment } from '@local/claude-code-agent-runtime/browser';
+import type { WebAttachmentRecord } from '../packages/web/src/index.js';
 
 describe('web model options', () => {
   it('builds provider and model options from env', () => {
@@ -21,18 +21,45 @@ describe('web model options', () => {
       CENTIT_MODELS: 'centit-a, centit-b',
       QWEN_BLOCK_MODEL: 'qwen-coder@0.5',
       QWEN_MODELS: 'qwen-a@0.2,qwen-b',
-    })
+      MODEL_PRICING_JSON: JSON.stringify({
+        'qwen-coder': {
+          currency: 'CNY',
+          inputMissPerMillion: 2,
+          inputHitPerMillion: 0.4,
+          outputPerMillion: 12,
+        },
+        'qwen-a': {
+          currency: 'CNY',
+          tiers: [
+            {
+              maxInputTokens: 256000,
+              inputMissPerMillion: 1.2,
+              inputHitPerMillion: 0.24,
+              outputPerMillion: 7.2,
+            },
+            {
+              maxInputTokens: 1000000,
+              inputMissPerMillion: 4.8,
+              inputHitPerMillion: 0.96,
+              outputPerMillion: 28.8,
+            },
+          ],
+        },
+      }),
+    });
 
-    expect(options.defaultProvider).toBe('qwen')
-    expect(options.defaultModel).toBe('qwen-coder')
-    expect(options.providers.map(provider => ({
-      provider: provider.provider,
-      models: provider.models,
-      defaultModel: provider.defaultModel,
-    }))).toEqual([
+    expect(options.defaultProvider).toBe('qwen');
+    expect(options.defaultModel).toBe('qwen-coder');
+    expect(
+      options.providers.map((provider) => ({
+        provider: provider.provider,
+        models: provider.models,
+        defaultModel: provider.defaultModel,
+      })),
+    ).toEqual([
       { provider: 'centit', models: ['centit-a', 'centit-b'], defaultModel: 'centit-a' },
       { provider: 'qwen', models: ['qwen-coder', 'qwen-a', 'qwen-b'], defaultModel: 'qwen-coder' },
-    ])
+    ]);
     expect(options.providers[1]).toMatchObject({
       contextWindowTokens: 256_000,
       outputReserveTokens: 20_000,
@@ -43,12 +70,37 @@ describe('web model options', () => {
           outputReserveTokens: 20_000,
           autoCompactBufferTokens: 13_000,
           creditMultiplier: 0.5,
+          pricing: {
+            currency: 'CNY',
+            matchedModel: 'qwen-coder',
+            inputMissPerMillion: 2,
+            inputHitPerMillion: 0.4,
+            outputPerMillion: 12,
+          },
         },
         'qwen-a': {
           contextWindowTokens: 256_000,
           outputReserveTokens: 20_000,
           autoCompactBufferTokens: 13_000,
           creditMultiplier: 0.2,
+          pricing: {
+            currency: 'CNY',
+            matchedModel: 'qwen-a',
+            tiers: [
+              {
+                maxInputTokens: 256000,
+                inputMissPerMillion: 1.2,
+                inputHitPerMillion: 0.24,
+                outputPerMillion: 7.2,
+              },
+              {
+                maxInputTokens: 1000000,
+                inputMissPerMillion: 4.8,
+                inputHitPerMillion: 0.96,
+                outputPerMillion: 28.8,
+              },
+            ],
+          },
         },
         'qwen-b': {
           contextWindowTokens: 256_000,
@@ -57,54 +109,58 @@ describe('web model options', () => {
           creditMultiplier: 1,
         },
       },
-    })
-    expect(contextRuntimeOptionsForSelection(options, {
-      provider: 'qwen',
-      model: 'qwen-coder',
-    })).toMatchObject({
+    });
+    expect(
+      contextRuntimeOptionsForSelection(options, {
+        provider: 'qwen',
+        model: 'qwen-coder',
+      }),
+    ).toMatchObject({
       maxInputTokens: 236_000,
       compactAt: 223_000,
       warnAt: 216_000,
       blockAt: 233_000,
       mode: 'compact',
-    })
-  })
+    });
+  });
 
   it('keeps invalid model multipliers as model names with default multiplier', () => {
     const options = resolveModelOptions({
       AI_PROVIDERS: 'qwen',
       AI_PROVIDER: 'qwen',
       QWEN_MODELS: 'qwen@preview,qwen-zero@0,qwen-pro',
-    })
+    });
 
-    expect(options.providers[0]?.models).toEqual(['qwen@preview', 'qwen-zero@0', 'qwen-pro'])
-    expect(options.providers[0]?.modelContexts?.['qwen@preview']?.creditMultiplier).toBe(1)
-    expect(options.providers[0]?.modelContexts?.['qwen-zero@0']?.creditMultiplier).toBe(1)
-    expect(options.providers[0]?.modelContexts?.['qwen-pro']?.creditMultiplier).toBe(1)
-  })
+    expect(options.providers[0]?.models).toEqual(['qwen@preview', 'qwen-zero@0', 'qwen-pro']);
+    expect(options.providers[0]?.modelContexts?.['qwen@preview']?.creditMultiplier).toBe(1);
+    expect(options.providers[0]?.modelContexts?.['qwen-zero@0']?.creditMultiplier).toBe(1);
+    expect(options.providers[0]?.modelContexts?.['qwen-pro']?.creditMultiplier).toBe(1);
+  });
 
   it('falls back to openai when provider env is absent', () => {
     expect(resolveModelOptions({}).providers[0]).toMatchObject({
       provider: 'openai',
       defaultModel: 'gpt-4.1-mini',
-    })
-  })
+    });
+  });
 
   it('uses the Anthropic fallback model when the provider API format is anthropic', () => {
     const options = resolveModelOptions({
       AI_PROVIDERS: 'anthropic',
       AI_PROVIDER: 'anthropic',
       ANTHROPIC_API_FORMAT: 'anthropic',
-    })
+    });
 
-    expect(options.defaultProvider).toBe('anthropic')
-    expect(options.defaultModel).toBe('claude-sonnet-4-20250514')
-    expect(options.providers).toMatchObject([{
-      provider: 'anthropic',
-      models: ['claude-sonnet-4-20250514'],
-      defaultModel: 'claude-sonnet-4-20250514',
-    }])
-  })
+    expect(options.defaultProvider).toBe('anthropic');
+    expect(options.defaultModel).toBe('claude-sonnet-4-20250514');
+    expect(options.providers).toMatchObject([
+      {
+        provider: 'anthropic',
+        models: ['claude-sonnet-4-20250514'],
+        defaultModel: 'claude-sonnet-4-20250514',
+      },
+    ]);
+  });
 
   it('applies model context metadata with model JSON taking priority', () => {
     const options = resolveModelOptions({
@@ -120,65 +176,71 @@ describe('web model options', () => {
           autoCompactBufferTokens: 8000,
         },
       }),
-    })
+    });
 
-    const provider = options.providers[0]!
+    const provider = options.providers[0]!;
     expect(provider).toMatchObject({
       contextWindowTokens: 100000,
       outputReserveTokens: 10000,
       autoCompactBufferTokens: 13000,
-    })
+    });
     expect(provider.modelContexts?.['qwen-coder']).toEqual({
       contextWindowTokens: 64000,
       outputReserveTokens: 10000,
       autoCompactBufferTokens: 8000,
-    })
+    });
     expect(provider.modelContexts?.['qwen-long']).toEqual({
       contextWindowTokens: 100000,
       outputReserveTokens: 10000,
       autoCompactBufferTokens: 13000,
-    })
-  })
+    });
+  });
 
   it('normalizes unknown frontend payloads', () => {
     const options = normalizeModelOptions({
       defaultProvider: 'custom',
       defaultModel: 'custom-model',
-      providers: [{
-        provider: 'custom',
-        models: ['custom-model'],
-        contextWindowTokens: 50000,
-        outputReserveTokens: 5000,
-        autoCompactBufferTokens: 3000,
-        modelContexts: {
-          'custom-model': { contextWindowTokens: 40000 },
+      providers: [
+        {
+          provider: 'custom',
+          models: ['custom-model'],
+          contextWindowTokens: 50000,
+          outputReserveTokens: 5000,
+          autoCompactBufferTokens: 3000,
+          modelContexts: {
+            'custom-model': { contextWindowTokens: 40000 },
+          },
         },
-      }],
-    })
+      ],
+    });
     expect(options).toMatchObject({
       defaultProvider: 'custom',
       defaultModel: 'custom-model',
-    })
-    expect(modelContextForSelection(options, {
-      provider: 'custom',
-      model: 'custom-model',
-    })).toEqual({
+    });
+    expect(
+      modelContextForSelection(options, {
+        provider: 'custom',
+        model: 'custom-model',
+      }),
+    ).toEqual({
       contextWindowTokens: 40000,
       outputReserveTokens: 5000,
       autoCompactBufferTokens: 3000,
-    })
-    expect(contextRuntimeOptionsForSelection(options, {
-      provider: 'custom',
-      model: 'custom-model',
-    })).toMatchObject({
+    });
+    expect(
+      contextRuntimeOptionsForSelection(options, {
+        provider: 'custom',
+        model: 'custom-model',
+      }),
+    ).toMatchObject({
       maxInputTokens: 35000,
       compactAt: 32000,
       warnAt: 25000,
       blockAt: 32000,
       mode: 'compact',
-    })
-  })
-})
+    });
+  });
+});
 
 describe('web @ suggestions', () => {
   const historyRecord: WebAttachmentRecord = {
@@ -198,33 +260,42 @@ describe('web @ suggestions', () => {
     sessions: ['session1'],
     summary: 'release notes',
     text: 'hello',
-  }
+  };
 
   it('finds and replaces @ mentions', () => {
-    const text = 'read @src'
-    const match = findAtMention(text, text.length)
-    expect(match).toEqual({ query: 'src', start: 5, end: 9 })
-    expect(insertAtMention(text, match!, '/workspace/src/app.ts')).toBe('read @/workspace/src/app.ts ')
-  })
+    const text = 'read @src';
+    const match = findAtMention(text, text.length);
+    expect(match).toEqual({ query: 'src', start: 5, end: 9 });
+    expect(insertAtMention(text, match!, '/workspace/src/app.ts')).toBe(
+      'read @/workspace/src/app.ts ',
+    );
+  });
 
   it('builds workspace and history attachment suggestions', () => {
     const suggestions = buildAtSuggestions({
       files: [{ name: 'app.ts', path: '/workspace/src/app.ts', isFile: true, isDirectory: false }],
       attachments: [historyRecord],
       query: 'notes',
-    })
+    });
 
-    expect(suggestions).toHaveLength(1)
-    expect(suggestions[0]).toMatchObject({ type: 'attachment_history', label: 'notes.md' })
+    expect(suggestions).toHaveLength(1);
+    expect(suggestions[0]).toMatchObject({ type: 'attachment_history', label: 'notes.md' });
     expect(historyRecordToAttachment(historyRecord)).toMatchObject({
       uri: 'idb://attachments/att1/text',
       metadata: { source: 'history', attachmentId: 'att1', contentHash: 'hash' },
-    })
-    expect(fileToAttachment({ name: 'app.ts', path: '/workspace/src/app.ts', isFile: true, isDirectory: false })).toMatchObject({
+    });
+    expect(
+      fileToAttachment({
+        name: 'app.ts',
+        path: '/workspace/src/app.ts',
+        isFile: true,
+        isDirectory: false,
+      }),
+    ).toMatchObject({
       uri: '/workspace/src/app.ts',
       metadata: { source: 'workspace', path: '/workspace/src/app.ts' },
-    })
-  })
+    });
+  });
 
   it('includes current composer attachments in @ suggestions', () => {
     const currentAttachment: RuntimeAttachment = {
@@ -233,25 +304,27 @@ describe('web @ suggestions', () => {
       mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
       data: new Uint8Array([1, 2, 3]),
       metadata: { source: 'uploaded', contentHash: 'same-hash', lastModified: 1, size: 3 },
-    }
+    };
 
     const suggestions = buildAtSuggestions({
       files: [],
-      attachments: [{
-        ...historyRecord,
-        id: 'att2',
-        hash: 'same-hash',
-        name: '待办事项跟踪管理系统需求描述.docx',
-      }],
+      attachments: [
+        {
+          ...historyRecord,
+          id: 'att2',
+          hash: 'same-hash',
+          name: '待办事项跟踪管理系统需求描述.docx',
+        },
+      ],
       currentAttachments: [currentAttachment],
       query: '待办',
-    })
+    });
 
-    expect(suggestions).toHaveLength(1)
+    expect(suggestions).toHaveLength(1);
     expect(suggestions[0]).toMatchObject({
       type: 'current_attachment',
       label: '待办事项跟踪管理系统需求描述.docx',
       attachment: currentAttachment,
-    })
-  })
-})
+    });
+  });
+});

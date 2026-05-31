@@ -25,10 +25,17 @@ export interface AiUsageTotals {
   errorCount: number;
   abortedCount: number;
   inputTokens: number;
+  inputMissTokens: number;
   outputTokens: number;
   inputCacheTokens: number;
   totalTokens: number;
   credits: number;
+  costRecordCount: number;
+  inputMissCost: number;
+  inputCacheCost: number;
+  outputCost: number;
+  totalCost: number;
+  currency?: string;
   durationMs: number;
   avgDurationMs: number;
   avgFirstTokenLatencyMs?: number;
@@ -41,9 +48,15 @@ export interface AiUsageModelSlice {
   model?: string | undefined;
   requestCount: number;
   inputTokens: number;
+  inputMissTokens: number;
   outputTokens: number;
   inputCacheTokens: number;
   credits: number;
+  inputMissCost: number;
+  inputCacheCost: number;
+  outputCost: number;
+  totalCost: number;
+  currency?: string;
 }
 
 export interface AiUsageTrendPoint {
@@ -52,6 +65,7 @@ export interface AiUsageTrendPoint {
   inputTokens: number;
   outputTokens: number;
   credits: number;
+  totalCost: number;
 }
 
 export interface AiUsageDashboardData {
@@ -181,29 +195,49 @@ export function buildAiUsageDashboard(records: readonly AiUsageLogRecord[]): AiU
     totals.inputTokens += record.inputTokens;
     totals.outputTokens += record.outputTokens;
     totals.inputCacheTokens += record.inputCacheTokens;
+    totals.inputMissTokens += inputMissTokensForRecord(record);
     totals.totalTokens += record.totalTokens;
     totals.credits += credits;
+    if (record.totalCost !== undefined) {
+      totals.costRecordCount += 1;
+      totals.inputMissCost += costValue(record.inputMissCost);
+      totals.inputCacheCost += costValue(record.inputCacheCost);
+      totals.outputCost += costValue(record.outputCost);
+      totals.totalCost += costValue(record.totalCost);
+      if (!totals.currency && record.currency) totals.currency = record.currency;
+    }
     totals.durationMs += record.durationMs;
     if (record.firstTokenLatencyMs !== undefined) {
       firstTokenLatencies.push(record.firstTokenLatencyMs);
     }
 
-    const modelKey = `${record.provider ?? '未知供应商'}\u0000${record.model ?? '未知模型'}`;
+    const modelKey = record.model ?? '未知模型';
     const slice = modelMap.get(modelKey) ?? {
       key: modelKey,
-      provider: record.provider,
-      model: record.model,
+      ...(record.model ? { model: record.model } : {}),
       requestCount: 0,
       inputTokens: 0,
+      inputMissTokens: 0,
       outputTokens: 0,
       inputCacheTokens: 0,
       credits: 0,
+      inputMissCost: 0,
+      inputCacheCost: 0,
+      outputCost: 0,
+      totalCost: 0,
+      ...(record.currency ? { currency: record.currency } : {}),
     };
     slice.requestCount += 1;
     slice.inputTokens += record.inputTokens;
+    slice.inputMissTokens += inputMissTokensForRecord(record);
     slice.outputTokens += record.outputTokens;
     slice.inputCacheTokens += record.inputCacheTokens;
     slice.credits += credits;
+    slice.inputMissCost += costValue(record.inputMissCost);
+    slice.inputCacheCost += costValue(record.inputCacheCost);
+    slice.outputCost += costValue(record.outputCost);
+    slice.totalCost += costValue(record.totalCost);
+    if (!slice.currency && record.currency) slice.currency = record.currency;
     modelMap.set(modelKey, slice);
 
     const trendKey = dateKey(record.startedAt);
@@ -214,11 +248,13 @@ export function buildAiUsageDashboard(records: readonly AiUsageLogRecord[]): AiU
         inputTokens: 0,
         outputTokens: 0,
         credits: 0,
+        totalCost: 0,
       };
       trend.requestCount += 1;
       trend.inputTokens += record.inputTokens;
       trend.outputTokens += record.outputTokens;
       trend.credits += credits;
+      trend.totalCost += costValue(record.totalCost);
       trendMap.set(trendKey, trend);
     }
   }
@@ -255,8 +291,15 @@ export function aiRequestLogsToCsv(records: readonly AiUsageLogRecord[]): string
       '总时间(s)',
       '是否流式',
       '输入 Tokens',
+      '非缓存输入 Tokens',
       '输出 Tokens',
       'In-Cache Tokens',
+      '非缓存输入费用',
+      '缓存输入费用',
+      '输出费用',
+      '总费用',
+      '币种',
+      '计费模型',
       '生成时间(s)',
       '状态',
       '倍率',
@@ -270,8 +313,15 @@ export function aiRequestLogsToCsv(records: readonly AiUsageLogRecord[]): string
       secondsValue(record.durationMs),
       record.streamed ? '是' : '否',
       String(record.inputTokens),
+      String(inputMissTokensForRecord(record)),
       String(record.outputTokens),
       String(record.inputCacheTokens),
+      csvCost(record.inputMissCost),
+      csvCost(record.inputCacheCost),
+      csvCost(record.outputCost),
+      csvCost(record.totalCost),
+      record.currency ?? '',
+      record.pricingMatchedModel ?? '',
       record.firstTokenLatencyMs === undefined
         ? ''
         : secondsValue(Math.max(0, record.durationMs - record.firstTokenLatencyMs)),
@@ -307,6 +357,24 @@ export function formatCredits(value: number): string {
   return new Intl.NumberFormat('zh-CN', {
     maximumFractionDigits: 0,
   }).format(value);
+}
+
+export function formatCost(value: number | undefined, currency = 'CNY'): string {
+  if (value === undefined || !Number.isFinite(value)) return '-';
+  const formatted = new Intl.NumberFormat('zh-CN', {
+    minimumFractionDigits: value > 0 && value < 0.01 ? 6 : 2,
+    maximumFractionDigits: 6,
+  }).format(value);
+  return currency === 'CNY' ? `¥${formatted}` : `${currency} ${formatted}`;
+}
+
+export function inputMissTokensForRecord(
+  record: Pick<AiUsageLogRecord, 'inputTokens' | 'inputCacheTokens' | 'inputMissTokens'>,
+): number {
+  if (record.inputMissTokens !== undefined && Number.isFinite(record.inputMissTokens)) {
+    return record.inputMissTokens;
+  }
+  return Math.max(record.inputTokens - record.inputCacheTokens, 0);
 }
 
 export function calculateAiUsageCredits(
@@ -348,10 +416,16 @@ function emptyTotals(): AiUsageTotals {
     errorCount: 0,
     abortedCount: 0,
     inputTokens: 0,
+    inputMissTokens: 0,
     outputTokens: 0,
     inputCacheTokens: 0,
     totalTokens: 0,
     credits: 0,
+    costRecordCount: 0,
+    inputMissCost: 0,
+    inputCacheCost: 0,
+    outputCost: 0,
+    totalCost: 0,
     durationMs: 0,
     avgDurationMs: 0,
     successRate: 0,
@@ -385,6 +459,14 @@ function addDays(value: Date, days: number): Date {
 
 function localeCompare(left: string, right: string): number {
   return left.localeCompare(right, 'zh-CN');
+}
+
+function costValue(value: number | undefined): number {
+  return value !== undefined && Number.isFinite(value) ? value : 0;
+}
+
+function csvCost(value: number | undefined): string {
+  return value === undefined || !Number.isFinite(value) ? '' : String(value);
 }
 
 function csvCell(value: string): string {

@@ -411,6 +411,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       locodeContext,
       applicationName: locodeContext?.applicationName ?? projectName,
       creditMultiplier: selectedModelContext?.creditMultiplier ?? 1,
+      pricing: selectedModelContext?.pricing,
       metadata: {
         ...locodeContext,
         projectName,

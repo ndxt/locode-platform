@@ -10,12 +10,14 @@ import {
   buildAiUsageDashboard,
   buildAiUsageFilterOptions,
   calculateAiUsageCredits,
+  formatCost,
   filterAiRequestLogs,
   formatCredits,
   formatDateTime,
   formatMultiplier,
   formatNumber,
   formatPercent,
+  inputMissTokensForRecord,
   secondsValue,
   sortAiRequestDetails,
   statusText,
@@ -482,6 +484,26 @@ function StatsContent({
         <MetricCard title="总输出 Tokens" value={formatNumber(totals.outputTokens)} />
         <MetricCard title="总 In-Cache Tokens" value={formatNumber(totals.inputCacheTokens)} />
         <MetricCard title="总 Credits" value={formatCredits(totals.credits)} />
+        <MetricCard
+          title="总费用"
+          value={totals.costRecordCount > 0 ? formatCost(totals.totalCost, totals.currency) : '-'}
+        />
+        <MetricCard
+          title="非缓存输入费用"
+          value={
+            totals.costRecordCount > 0 ? formatCost(totals.inputMissCost, totals.currency) : '-'
+          }
+        />
+        <MetricCard
+          title="缓存输入费用"
+          value={
+            totals.costRecordCount > 0 ? formatCost(totals.inputCacheCost, totals.currency) : '-'
+          }
+        />
+        <MetricCard
+          title="输出费用"
+          value={totals.costRecordCount > 0 ? formatCost(totals.outputCost, totals.currency) : '-'}
+        />
         <MetricCard title="成功率" value={formatPercent(totals.successRate)} />
       </div>
       <div className="ai-usage-page__charts">
@@ -661,8 +683,14 @@ function DetailsContent({
               <th>总时间(s)</th>
               <th>是否流式</th>
               <th>输入 Tokens</th>
+              <th>非缓存输入 Tokens</th>
               <th>输出 Tokens</th>
               <th>In-Cache Tokens</th>
+              <th>非缓存输入费用</th>
+              <th>缓存输入费用</th>
+              <th>输出费用</th>
+              <th>总费用</th>
+              <th>计费模型</th>
               <th>生成时间(s)</th>
               <th>状态</th>
               <th>倍率</th>
@@ -672,7 +700,7 @@ function DetailsContent({
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={13} className="ai-usage-page__empty-cell">
+                <td colSpan={19} className="ai-usage-page__empty-cell">
                   暂无请求明细
                 </td>
               </tr>
@@ -690,8 +718,14 @@ function DetailsContent({
                     </span>
                   </td>
                   <td>{formatNumber(row.inputTokens)}</td>
+                  <td>{formatNumber(inputMissTokensForRecord(row))}</td>
                   <td>{formatNumber(row.outputTokens)}</td>
                   <td>{formatNumber(row.inputCacheTokens)}</td>
+                  <td>{formatCost(row.inputMissCost, row.currency)}</td>
+                  <td>{formatCost(row.inputCacheCost, row.currency)}</td>
+                  <td>{formatCost(row.outputCost, row.currency)}</td>
+                  <td>{formatCost(row.totalCost, row.currency)}</td>
+                  <td>{row.pricingMatchedModel ?? '-'}</td>
                   <td>
                     {row.firstTokenLatencyMs === undefined
                       ? '-'

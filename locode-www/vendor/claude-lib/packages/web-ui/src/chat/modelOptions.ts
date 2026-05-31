@@ -3,7 +3,24 @@ export interface ModelContextMetadata {
   outputReserveTokens?: number;
   autoCompactBufferTokens?: number;
   creditMultiplier?: number;
+  pricing?: ModelPricingMetadata;
   modalities?: string[];
+}
+
+export interface ModelPricingRate {
+  inputMissPerMillion: number;
+  inputHitPerMillion: number;
+  outputPerMillion: number;
+}
+
+export interface ModelPricingTier extends ModelPricingRate {
+  maxInputTokens?: number;
+}
+
+export interface ModelPricingMetadata extends Partial<ModelPricingRate> {
+  currency: string;
+  matchedModel?: string;
+  tiers?: ModelPricingTier[];
 }
 
 export interface ModelProviderOption {
@@ -73,6 +90,7 @@ export function modelContextForSelection(
       provider.modelContexts?.[selection.model]?.autoCompactBufferTokens ??
       provider.autoCompactBufferTokens,
     creditMultiplier: provider.modelContexts?.[selection.model]?.creditMultiplier,
+    pricing: provider.modelContexts?.[selection.model]?.pricing,
     modalities: provider.modelContexts?.[selection.model]?.modalities,
   };
 }
@@ -126,6 +144,10 @@ function numberValue(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined;
 }
 
+function nonNegativeNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
 function normalizeContextMetadata(
   input: Record<string, unknown> | undefined,
 ): ModelContextMetadata {
@@ -134,13 +156,71 @@ function normalizeContextMetadata(
   const outputReserveTokens = numberValue(input?.outputReserveTokens);
   const autoCompactBufferTokens = numberValue(input?.autoCompactBufferTokens);
   const creditMultiplier = numberValue(input?.creditMultiplier);
+  const pricing = normalizePricingMetadata(asRecord(input?.pricing));
   const modalities = stringArray(input?.modalities);
   if (contextWindowTokens !== undefined) out.contextWindowTokens = contextWindowTokens;
   if (outputReserveTokens !== undefined) out.outputReserveTokens = outputReserveTokens;
   if (autoCompactBufferTokens !== undefined) out.autoCompactBufferTokens = autoCompactBufferTokens;
   if (creditMultiplier !== undefined) out.creditMultiplier = creditMultiplier;
+  if (pricing !== undefined) out.pricing = pricing;
   if (modalities.length > 0) out.modalities = modalities;
   return out;
+}
+
+function normalizePricingMetadata(
+  input: Record<string, unknown> | undefined,
+): ModelPricingMetadata | undefined {
+  if (!input) return undefined;
+  const currency = stringValue(input.currency) ?? 'CNY';
+  const matchedModel = stringValue(input.matchedModel);
+  const tiers = Array.isArray(input.tiers)
+    ? input.tiers
+        .map((tier) => normalizePricingTier(asRecord(tier)))
+        .filter((tier): tier is ModelPricingTier => Boolean(tier))
+    : [];
+  if (tiers.length > 0) {
+    return {
+      currency,
+      ...(matchedModel ? { matchedModel } : {}),
+      tiers,
+    };
+  }
+  const rate = normalizePricingRate(input);
+  return rate
+    ? {
+        currency,
+        ...(matchedModel ? { matchedModel } : {}),
+        ...rate,
+      }
+    : undefined;
+}
+
+function normalizePricingTier(
+  input: Record<string, unknown> | undefined,
+): ModelPricingTier | undefined {
+  const rate = normalizePricingRate(input);
+  if (!rate) return undefined;
+  const maxInputTokens = numberValue(input?.maxInputTokens);
+  return {
+    ...rate,
+    ...(maxInputTokens !== undefined ? { maxInputTokens } : {}),
+  };
+}
+
+function normalizePricingRate(
+  input: Record<string, unknown> | undefined,
+): ModelPricingRate | undefined {
+  const inputMissPerMillion = nonNegativeNumber(input?.inputMissPerMillion);
+  const inputHitPerMillion = nonNegativeNumber(input?.inputHitPerMillion);
+  const outputPerMillion = nonNegativeNumber(input?.outputPerMillion);
+  if (
+    inputMissPerMillion === undefined ||
+    inputHitPerMillion === undefined ||
+    outputPerMillion === undefined
+  ) {
+    return undefined;
+  }
+  return { inputMissPerMillion, inputHitPerMillion, outputPerMillion };
 }
 
 function normalizeModelContexts(value: unknown): Record<string, ModelContextMetadata> | undefined {
@@ -154,6 +234,7 @@ function normalizeModelContexts(value: unknown): Record<string, ModelContextMeta
       normalized.outputReserveTokens !== undefined ||
       normalized.autoCompactBufferTokens !== undefined ||
       normalized.creditMultiplier !== undefined ||
+      normalized.pricing !== undefined ||
       normalized.modalities !== undefined
     ) {
       out[model] = normalized;

@@ -345,11 +345,18 @@ function mapWebAiRequestLogRecord(record: WebAiRequestLogRecord): AiUsageLogReco
     streamed: record.streamed,
     status: record.status,
     inputTokens: record.inputTokens,
+    inputMissTokens: record.inputMissTokens,
     outputTokens: record.outputTokens,
     inputCacheTokens: record.inputCacheTokens,
     totalTokens: record.totalTokens,
     creditMultiplier: record.creditMultiplier,
     credits: record.credits,
+    inputMissCost: record.inputMissCost,
+    inputCacheCost: record.inputCacheCost,
+    outputCost: record.outputCost,
+    totalCost: record.totalCost,
+    currency: record.currency,
+    pricingMatchedModel: record.pricingMatchedModel,
     stopReason: record.stopReason,
   };
 }

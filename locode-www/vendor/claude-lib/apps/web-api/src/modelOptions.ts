@@ -3,7 +3,24 @@ export interface ModelContextMetadata {
   outputReserveTokens?: number;
   autoCompactBufferTokens?: number;
   creditMultiplier?: number;
+  pricing?: ModelPricingMetadata;
   modalities?: string[];
+}
+
+export interface ModelPricingRate {
+  inputMissPerMillion: number;
+  inputHitPerMillion: number;
+  outputPerMillion: number;
+}
+
+export interface ModelPricingTier extends ModelPricingRate {
+  maxInputTokens?: number;
+}
+
+export interface ModelPricingMetadata extends Partial<ModelPricingRate> {
+  currency: string;
+  matchedModel?: string;
+  tiers?: ModelPricingTier[];
 }
 
 export interface ModelProviderOption {
@@ -66,20 +83,28 @@ function resolveProviderOption(
     ...parseContextConfig(env[`${prefix}_MODEL_CONTEXT_CONFIG`]),
     ...parseContextConfig(env[`${prefix}_MODEL_CONTEXT_CONFIG_JSON`]),
   };
+  const pricingConfig = parsePricingConfig(env.MODEL_PRICING_JSON);
   return {
     provider,
     models,
     defaultModel: models[0],
     ...providerContext,
     modelContexts: Object.fromEntries(
-      modelEntries.map((entry) => [
-        entry.model,
-        {
+      modelEntries.map((entry) => {
+        const modelContext = {
           ...providerContext,
           creditMultiplier: entry.creditMultiplier,
           ...contextForModelConfig(modelConfig, provider, entry.model),
-        },
-      ]),
+        };
+        const pricing = pricingForModel(pricingConfig, entry.model);
+        return [
+          entry.model,
+          {
+            ...modelContext,
+            ...(pricing ? { pricing } : {}),
+          },
+        ] as const;
+      }),
     ),
   };
 }
@@ -171,6 +196,100 @@ function parseContextConfig(value: string | undefined): Record<string, unknown> 
   }
 }
 
+function parsePricingConfig(value: string | undefined): Record<string, ModelPricingMetadata> {
+  const text = clean(value);
+  if (!text) return {};
+  try {
+    const parsed = JSON.parse(text);
+    const input =
+      parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : {};
+    const out: Record<string, ModelPricingMetadata> = {};
+    for (const [model, raw] of Object.entries(input)) {
+      const pricing = normalizePricingMetadata(asRecord(raw), model);
+      if (pricing) out[model] = pricing;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function normalizePricingMetadata(
+  value: Record<string, unknown> | undefined,
+  matchedModel: string,
+): ModelPricingMetadata | undefined {
+  if (!value) return undefined;
+  const currency = stringValue(value.currency) ?? 'CNY';
+  const pricingMatchedModel = stringValue(value.matchedModel) ?? matchedModel;
+  const tiers = Array.isArray(value.tiers)
+    ? value.tiers
+        .map((tier) => normalizePricingTier(asRecord(tier)))
+        .filter((tier): tier is ModelPricingTier => Boolean(tier))
+        .sort((left, right) => {
+          const leftMax = left.maxInputTokens ?? Number.POSITIVE_INFINITY;
+          const rightMax = right.maxInputTokens ?? Number.POSITIVE_INFINITY;
+          return leftMax - rightMax;
+        })
+    : [];
+  if (tiers.length > 0) {
+    return {
+      currency,
+      ...(pricingMatchedModel ? { matchedModel: pricingMatchedModel } : {}),
+      tiers,
+    };
+  }
+
+  const rate = normalizePricingRate(value);
+  return rate
+    ? {
+        currency,
+        ...(pricingMatchedModel ? { matchedModel: pricingMatchedModel } : {}),
+        ...rate,
+      }
+    : undefined;
+}
+
+function normalizePricingTier(
+  value: Record<string, unknown> | undefined,
+): ModelPricingTier | undefined {
+  const rate = normalizePricingRate(value);
+  if (!rate) return undefined;
+  const maxInputTokens = positiveIntegerFromUnknown(value?.maxInputTokens);
+  return {
+    ...rate,
+    ...(maxInputTokens !== undefined ? { maxInputTokens } : {}),
+  };
+}
+
+function normalizePricingRate(
+  value: Record<string, unknown> | undefined,
+): ModelPricingRate | undefined {
+  const inputMissPerMillion = nonNegativeNumber(value?.inputMissPerMillion);
+  const inputHitPerMillion = nonNegativeNumber(value?.inputHitPerMillion);
+  const outputPerMillion = nonNegativeNumber(value?.outputPerMillion);
+  if (
+    inputMissPerMillion === undefined ||
+    inputHitPerMillion === undefined ||
+    outputPerMillion === undefined
+  ) {
+    return undefined;
+  }
+  return { inputMissPerMillion, inputHitPerMillion, outputPerMillion };
+}
+
+function pricingForModel(
+  config: Record<string, ModelPricingMetadata>,
+  model: string,
+): ModelPricingMetadata | undefined {
+  return (
+    config[model] ??
+    config[model.toLowerCase()] ??
+    Object.entries(config).find(([key]) => key.toLowerCase() === model.toLowerCase())?.[1]
+  );
+}
+
 function normalizeContextMetadata(
   value: Record<string, unknown> | undefined,
 ): ModelContextMetadata {
@@ -179,11 +298,13 @@ function normalizeContextMetadata(
   const outputReserveTokens = numberValue(value?.outputReserveTokens);
   const autoCompactBufferTokens = numberValue(value?.autoCompactBufferTokens);
   const creditMultiplier = numberValue(value?.creditMultiplier);
+  const pricing = normalizePricingMetadata(asRecord(value?.pricing), '');
   const modalities = stringArray(value?.modalities);
   if (contextWindowTokens !== undefined) out.contextWindowTokens = contextWindowTokens;
   if (outputReserveTokens !== undefined) out.outputReserveTokens = outputReserveTokens;
   if (autoCompactBufferTokens !== undefined) out.autoCompactBufferTokens = autoCompactBufferTokens;
   if (creditMultiplier !== undefined) out.creditMultiplier = creditMultiplier;
+  if (pricing !== undefined) out.pricing = pricing;
   if (modalities.length > 0) out.modalities = modalities;
   return out;
 }
@@ -202,6 +323,18 @@ function positiveInteger(value: string | undefined): number | undefined {
 
 function numberValue(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+function nonNegativeNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
+function positiveIntegerFromUnknown(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined;
+}
+
+function stringValue(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
 }
 
 function stringArray(value: unknown): string[] {

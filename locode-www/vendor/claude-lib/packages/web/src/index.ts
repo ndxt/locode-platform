@@ -10,79 +10,72 @@ export {
   type WebSidechainRecord,
   type WebWorkspaceEntryRecord,
   type WebWorkspaceRecord,
-} from './database.js'
+} from './database.js';
 
 export {
   calculateAiRequestCredits,
+  calculateAiRequestCost,
   deleteAiRequestLogs,
   listAiRequestLogs,
   normalizeModelUsage,
   summarizeAiUsage,
+  type AiRequestCost,
   type AiUsageBucket,
   type AiUsageGroupBy,
   type AiUsageRange,
   type AiUsageSummary,
   type AiUsageSummaryOptions,
+  type ModelPricingMetadata,
+  type ModelPricingRate,
+  type ModelPricingTier,
   type NormalizedModelUsage,
-} from './aiUsage.js'
+} from './aiUsage.js';
 
 export {
   createIndexedDbWorkspaceAdapter,
   entryKey,
   type IndexedDbWorkspaceAdapter,
   type IndexedDbWorkspaceAdapterOptions,
-} from './workspace.js'
+} from './workspace.js';
 
 export {
   createIndexedDbStorageAdapter,
   type IndexedDbStorageAdapter,
   type IndexedDbStorageAdapterOptions,
-} from './storage.js'
+} from './storage.js';
 
 export {
   createIndexedDbAttachmentServiceFactory,
   runtimeAttachmentFromFile,
   type IndexedDbAttachmentServiceOptions,
-} from './attachments.js'
+} from './attachments.js';
 
 export {
   createBrowserWorkspaceMemoryServiceFactory,
   listBrowserWorkspaceInstructionFiles,
   type BrowserWorkspaceInstructionFile,
   type BrowserWorkspaceMemoryOptions,
-} from './memory.js'
+} from './memory.js';
 
-export {
-  createBrowserAgentProvider,
-  createBrowserSkillProvider,
-} from './providers.js'
+export { createBrowserAgentProvider, createBrowserSkillProvider } from './providers.js';
 
 export {
   importBrowserSkillZip,
   listBrowserWorkspaceSkills,
   type BrowserSkillZipImportResult,
   type BrowserWorkspaceSkill,
-} from './skills.js'
+} from './skills.js';
 
-export {
-  createProxyModelAdapter,
-  type ProxyModelAdapterOptions,
-} from './proxyModel.js'
+export { createProxyModelAdapter, type ProxyModelAdapterOptions } from './proxyModel.js';
 
 export {
   createProxyWebFetchServiceFactory,
   type ProxyWebFetchServiceOptions,
-} from './proxyWebFetch.js'
+} from './proxyWebFetch.js';
 
-export {
-  createProxyMcpAdapter,
-  type ProxyMcpAdapterOptions,
-} from './proxyMcp.js'
+export { createProxyMcpAdapter, type ProxyMcpAdapterOptions } from './proxyMcp.js';
 
-export {
-  createBrowserLspAdapter,
-  type BrowserLspAdapterOptions,
-} from './lsp.js'
+export { createBrowserLspAdapter, type BrowserLspAdapterOptions } from './lsp.js';
 
 export {
   basename,
@@ -96,4 +89,4 @@ export {
   relativePath,
   resolveWorkspacePath,
   trimTrailingSlash,
-} from './path.js'
+} from './path.js';

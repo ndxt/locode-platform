@@ -1,18 +1,8 @@
-export {
-  ActivityRail,
-  WorkbenchLayout,
-  type WorkbenchLayoutProps,
-} from './WorkbenchLayout.js'
+export { ActivityRail, WorkbenchLayout, type WorkbenchLayoutProps } from './WorkbenchLayout.js';
 
-export {
-  CodeEditor,
-  type CodeEditorStatus,
-} from './CodeEditor.js'
+export { CodeEditor, type CodeEditorStatus } from './CodeEditor.js';
 
-export {
-  EditorPane,
-  type EditorPaneSnapshot,
-} from './EditorPane.js'
+export { EditorPane, type EditorPaneSnapshot } from './EditorPane.js';
 
 export {
   ChatPanel,
@@ -20,16 +10,16 @@ export {
   type ChatContextUsage,
   type ChatSnapshot,
   type ChatSessionSummary,
-} from './chat/ChatPanel.js'
-export { ChatTimeline, isNearBottom } from './chat/ChatTimeline.js'
+} from './chat/ChatPanel.js';
+export { ChatTimeline, isNearBottom } from './chat/ChatTimeline.js';
 export {
   AskUserQuestionPanel,
   buildAskUserQuestionClarificationMessage,
   buildAskUserQuestionUpdatedInput,
-} from './chat/AskUserQuestionPanel.js'
-export { Composer } from './chat/Composer.js'
-export { DebugEventDrawer } from './chat/DebugEventDrawer.js'
-export { DiffPreview } from './chat/DiffPreview.js'
+} from './chat/AskUserQuestionPanel.js';
+export { Composer } from './chat/Composer.js';
+export { DebugEventDrawer } from './chat/DebugEventDrawer.js';
+export { DiffPreview } from './chat/DiffPreview.js';
 
 export {
   createWebUiEventBus,
@@ -39,7 +29,7 @@ export {
   type ThinkingEffortOption,
   type WebUiEvent,
   type WebUiEventBus,
-} from './protocol.js'
+} from './protocol.js';
 
 export {
   appendLocalContextTimelineItem,
@@ -53,8 +43,11 @@ export {
   resolveTimelinePermission,
   timelineItemsFromState,
   type TimelineState,
-} from './chat/timelineReducer.js'
-export { transcriptToTimelineItems, WEB_UI_CLEAR_AFTER_MESSAGE_ID } from './chat/transcriptTimeline.js'
+} from './chat/timelineReducer.js';
+export {
+  transcriptToTimelineItems,
+  WEB_UI_CLEAR_AFTER_MESSAGE_ID,
+} from './chat/transcriptTimeline.js';
 export type {
   CompactTimelineItem,
   ContextTimelineItem,
@@ -67,7 +60,7 @@ export type {
   SystemTimelineItem,
   TimelineItem,
   ToolTimelineItem,
-} from './chat/types.js'
+} from './chat/types.js';
 
 export {
   buildAtSuggestions,
@@ -77,7 +70,7 @@ export {
   insertAtMention,
   type AtMentionMatch,
   type AtSuggestion,
-} from './chat/atSuggestions.js'
+} from './chat/atSuggestions.js';
 export {
   buildCommandSuggestions,
   applyCommandSuggestionText,
@@ -86,7 +79,7 @@ export {
   getCommandArgumentHint,
   insertCommand,
   parseWebCommand,
-} from './chat/commands/commandSearch.js'
+} from './chat/commands/commandSearch.js';
 export {
   formatContextUsage,
   formatStatus,
@@ -95,7 +88,7 @@ export {
   type CommandRunnerActions,
   type CommandRunnerContext,
   type CommandRunnerHost,
-} from './chat/commands/commandRunner.js'
+} from './chat/commands/commandRunner.js';
 export type {
   CommandMatch,
   CommandRunResult,
@@ -103,7 +96,7 @@ export type {
   CommandSuggestion,
   LatestContextUsage,
   ParsedWebCommand,
-} from './chat/commands/commandTypes.js'
+} from './chat/commands/commandTypes.js';
 
 export {
   modelContextForSelection,
@@ -112,11 +105,14 @@ export {
   providerModels,
   type ModelContextMetadata,
   type ModelOptions,
+  type ModelPricingMetadata,
+  type ModelPricingRate,
+  type ModelPricingTier,
   type ModelProviderOption,
   type ModelSelection,
-} from './chat/modelOptions.js'
+} from './chat/modelOptions.js';
 
-export { filesFromClipboard } from './chat/clipboardAttachments.js'
+export { filesFromClipboard } from './chat/clipboardAttachments.js';
 
 export {
   FileIcon,
@@ -130,19 +126,19 @@ export {
   type FileNode,
   type FileSidebarSnapshot,
   type FlatFileTreeNode,
-} from './workspace/FileSidebar.js'
+} from './workspace/FileSidebar.js';
 export {
   SkillSidebar,
   SkillSidebarView,
   type SkillSidebarItem,
   type SkillSidebarSnapshot,
-} from './workspace/SkillSidebar.js'
+} from './workspace/SkillSidebar.js';
 export {
   InstructionsSidebar,
   InstructionsSidebarView,
   type InstructionFileStatus,
   type InstructionsSidebarSnapshot,
-} from './workspace/InstructionsSidebar.js'
+} from './workspace/InstructionsSidebar.js';
 export {
   createEditorTab,
   nextActivePathAfterClose,
@@ -152,10 +148,5 @@ export {
   serializeTabPaths,
   upsertEditorTab,
   type EditorTab,
-} from './workspace/editorTabs.js'
-export {
-  fileBadge,
-  fileExtension,
-  fileLanguage,
-  fileNameFromPath,
-} from './workspace/fileMeta.js'
+} from './workspace/editorTabs.js';
+export { fileBadge, fileExtension, fileLanguage, fileNameFromPath } from './workspace/fileMeta.js';
