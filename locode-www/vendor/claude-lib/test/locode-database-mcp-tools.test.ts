@@ -3,6 +3,7 @@ import {
   LOCODE_DB_SYNC_METADATA_TOOL_NAME,
   createLocodeDatabaseMcpTools,
 } from '../packages/locode-bridge/src/locodeDatabaseMcpTools.js';
+import { resolveLocodeDatabaseMcpActiveFile } from '../packages/locode-bridge/src/locodeDatabaseAutoHydrate.js';
 import { createLocodeRuntimeToolRegistry } from '../packages/locode-bridge/src/runtimeHost.js';
 import { autoPermission, createTempWorkspace, createTestContainer, runTool } from './helpers.js';
 
@@ -30,6 +31,30 @@ describe('locode database MCP metadata sync tool', () => {
 
       expect(executeCommand).toHaveBeenCalledWith('locode.database.syncSingleTableMetadata', {
         fileId: '__db_resource__svc__context',
+        tableName: 'users',
+      });
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
+  it('uses the auto-hydrated DB context when the active editor file is not DB', async () => {
+    const workspace = await createTempWorkspace();
+    try {
+      const executeCommand = vi.fn(async () => undefined);
+      const tool = getSyncTool({
+        executeCommand,
+        getActiveFile: () =>
+          resolveLocodeDatabaseMcpActiveFile(
+            { fileId: 'home-page', fileType: 'page' },
+            { fileId: '__db_resource__svc-default__context', fileType: 'db' },
+          ),
+      });
+
+      await runTool(tool, { tableNames: ['users'] }, createTestContainer({ cwd: workspace.cwd }));
+
+      expect(executeCommand).toHaveBeenCalledWith('locode.database.syncSingleTableMetadata', {
+        fileId: '__db_resource__svc-default__context',
         tableName: 'users',
       });
     } finally {

@@ -46,7 +46,6 @@ import {
 import type { WebAttachmentRecord, WebSessionRecord } from '@local/claude-code-agent-web';
 import {
   createLocodeWorkspaceAdapter,
-  isLocodeDatabaseSnapshotReference,
   type LocodeWorkspaceAdapter,
   type LocodeWorkspaceChange,
 } from './locodeWorkspaceAdapter.js';
@@ -64,6 +63,12 @@ import {
 import { resolveAgentApiPath } from './agentApi.js';
 import type { CreateLocodeAgentPluginOptions } from './plugin.js';
 import { LOCODE_DB_SYNC_METADATA_TOOL_NAME } from './locodeDatabaseMcpTools.js';
+import {
+  autoHydrateLocodeDatabaseContext,
+  isLocodeDatabaseActiveFile,
+  resolveLocodeDatabaseMcpActiveFile,
+  type LocodeAutoHydratedDatabaseContext,
+} from './locodeDatabaseAutoHydrate.js';
 
 const DEFAULT_MODEL_OPTIONS = normalizeModelOptions({});
 const TITLE_METADATA_KEY = 'locodeAgentTitle';
@@ -71,7 +76,7 @@ const TITLE_SOURCE_METADATA_KEY = 'locodeAgentTitleSource';
 const TITLE_PROMPT_HASH_METADATA_KEY = 'locodeAgentTitlePromptHash';
 const SESSION_TITLE_ENDPOINT = resolveAgentApiPath('/api/agent/session/title');
 const HIDDEN_DATABASE_CONTEXT_PROMPT_HINT =
-  'activeFileDbContext: hidden DB AI context; read by activeFilePath even if workspace listings omit it';
+  'activeFileDbContext: DB resource or hidden DB AI context; read by activeFilePath or activeFileId even if workspace listings omit hidden DB files';
 const DATABASE_METADATA_SYNC_TOOL_PROMPT_HINT = `dbMetadataSyncTool: use ${LOCODE_DB_SYNC_METADATA_TOOL_NAME} to synchronize physical_only DB tables through the ER host command before CRUD metadata work`;
 const DEFAULT_THINKING_EFFORT = 'medium';
 const AGENT_PREFERENCES_NAMESPACE = 'ai-agents';
@@ -100,6 +105,11 @@ function debugAgentTitle(message: string, details: Record<string, unknown>): voi
 function warnAgentTitle(message: string, details: Record<string, unknown>): void {
   if (typeof console === 'undefined') return;
   console.warn(`[LocodeAgentTitle] ${message}`, details);
+}
+
+function warnAgentDatabaseAutoHydrate(message: string, details: Record<string, unknown>): void {
+  if (typeof console === 'undefined') return;
+  console.warn(`[LocodeAgentDatabaseAutoHydrate] ${message}`, details);
 }
 
 function isLocodePersistenceDebugEnabled(): boolean {
@@ -162,6 +172,11 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     { kind: 'file'; path: string } | { kind: 'directory'; path: string } | undefined
   >(undefined);
   const pendingResourceOpenTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const autoHydratedDatabaseContextRef = useRef<LocodeAutoHydratedDatabaseContext | undefined>(
+    undefined,
+  );
+  const autoHydratedDatabaseProjectRef = useRef<string | undefined>(undefined);
+  const autoHydratingDatabaseProjectRef = useRef<string | undefined>(undefined);
   const streamingDocumentsRef = useRef<Map<string, StreamingDocumentState>>(new Map());
   const [host, setHost] = useState<LocodeRuntimeHost>();
   const [hostStatus, setHostStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -199,6 +214,12 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     optionsRef.current = options;
     pluginContextRef.current = pluginContext;
   }, [options, pluginContext]);
+
+  useEffect(() => {
+    autoHydratedDatabaseContextRef.current = undefined;
+    autoHydratedDatabaseProjectRef.current = undefined;
+    autoHydratingDatabaseProjectRef.current = undefined;
+  }, [projectId]);
 
   const handleWorkspaceDidChange = useCallback(async (change?: LocodeWorkspaceChange) => {
     if (change) {
@@ -424,7 +445,11 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           }
           return execute(commandId, payload);
         },
-        getActiveFile: () => optionsRef.current.getActiveFile?.(),
+        getActiveFile: () =>
+          resolveLocodeDatabaseMcpActiveFile(
+            optionsRef.current.getActiveFile?.(),
+            autoHydratedDatabaseContextRef.current,
+          ),
         refreshWorkspace: async ({ fileId }) => {
           const refreshedDraft = await pluginContextRef.current.commands?.execute?.(
             'locode.database.openResourceDraft',
@@ -464,6 +489,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           refreshSessions(nextHost),
           restoreConversation(nextHost),
         ]);
+        void autoHydrateDefaultDatabaseContext(nextHost, projectId);
       })
       .catch((error) => {
         if (!disposed) {
@@ -509,6 +535,46 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   async function refreshWorkspaceFiles(nextHost = hostRef.current) {
     if (!nextHost) return;
     setWorkspaceFiles(await nextHost.workspace.listFiles());
+  }
+
+  async function autoHydrateDefaultDatabaseContext(
+    nextHost: LocodeRuntimeHost,
+    expectedProjectId: string,
+  ) {
+    try {
+      const execute = pluginContextRef.current.commands?.execute;
+      if (
+        autoHydratedDatabaseProjectRef.current === expectedProjectId ||
+        autoHydratingDatabaseProjectRef.current === expectedProjectId ||
+        !execute
+      ) {
+        return;
+      }
+      autoHydratingDatabaseProjectRef.current = expectedProjectId;
+      const databaseContext = await autoHydrateLocodeDatabaseContext({
+        executeCommand: (commandId, payload) => execute(commandId, payload),
+        getActiveFile: () => optionsRef.current.getActiveFile?.(),
+        refreshWorkspace: () => optionsRef.current.refreshWorkspace?.(),
+        refreshWorkspaceFiles: () => refreshWorkspaceFiles(nextHost),
+      });
+      if (
+        databaseContext &&
+        hostRef.current === nextHost &&
+        optionsRef.current.getProjectId() === expectedProjectId
+      ) {
+        autoHydratedDatabaseContextRef.current = databaseContext;
+        autoHydratedDatabaseProjectRef.current = expectedProjectId;
+      }
+    } catch (error) {
+      warnAgentDatabaseAutoHydrate('default database context hydrate failed', {
+        projectId: expectedProjectId,
+        error,
+      });
+    } finally {
+      if (autoHydratingDatabaseProjectRef.current === expectedProjectId) {
+        autoHydratingDatabaseProjectRef.current = undefined;
+      }
+    }
   }
 
   async function syncWorkspaceChangeToEditor(change: LocodeWorkspaceChange) {
@@ -1028,7 +1094,12 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     stopRequestedRef.current = false;
     if (options.autoTitle) void maybeGenerateSessionTitle(nextHost, text, modelSelection);
     try {
-      const inputText = buildLocodePrompt(text, optionsRef.current, pluginContextRef.current);
+      const inputText = buildLocodePrompt(
+        text,
+        optionsRef.current,
+        pluginContextRef.current,
+        autoHydratedDatabaseContextRef.current,
+      );
       const input =
         inputAttachments.length > 0
           ? { text: inputText, attachments: inputAttachments, metadata: { source: 'locode' } }
@@ -1417,9 +1488,12 @@ export function buildLocodePrompt(
   userText: string,
   options: CreateLocodeAgentPluginOptions,
   pluginContext: PluginContext,
+  defaultDatabaseContext?: LocodeAutoHydratedDatabaseContext | undefined,
 ): string {
   const locode = options.getLocodeContext?.();
   const activeFile = options.getActiveFile?.();
+  const shouldIncludeDefaultDatabaseContext =
+    Boolean(defaultDatabaseContext) && !isLocodeDatabaseActiveFile(activeFile);
   const selectedNodeId = pluginContext.selection?.getSelectedNodeId?.();
   const selectedNode = pluginContext.selection?.getSelectedNode?.();
   const contextLines = [
@@ -1434,10 +1508,23 @@ export function buildLocodePrompt(
     activeFile?.fileName ? `activeFileName: ${activeFile.fileName}` : undefined,
     activeFile?.filePath ? `activeFilePath: ${activeFile.filePath}` : undefined,
     activeFile?.fileType ? `activeFileType: ${activeFile.fileType}` : undefined,
-    isLocodeDatabaseSnapshotActiveFile(activeFile)
-      ? HIDDEN_DATABASE_CONTEXT_PROMPT_HINT
+    isLocodeDatabaseActiveFile(activeFile) ? HIDDEN_DATABASE_CONTEXT_PROMPT_HINT : undefined,
+    isLocodeDatabaseActiveFile(activeFile) && pluginContext.commands?.execute
+      ? DATABASE_METADATA_SYNC_TOOL_PROMPT_HINT
       : undefined,
-    isLocodeDatabaseSnapshotActiveFile(activeFile) && pluginContext.commands?.execute
+    shouldIncludeDefaultDatabaseContext && defaultDatabaseContext?.fileId
+      ? `defaultDatabaseContextFileId: ${defaultDatabaseContext.fileId}`
+      : undefined,
+    shouldIncludeDefaultDatabaseContext && defaultDatabaseContext?.fileName
+      ? `defaultDatabaseContextFileName: ${defaultDatabaseContext.fileName}`
+      : undefined,
+    shouldIncludeDefaultDatabaseContext && defaultDatabaseContext?.filePath
+      ? `defaultDatabaseContextFilePath: ${defaultDatabaseContext.filePath}`
+      : undefined,
+    shouldIncludeDefaultDatabaseContext
+      ? 'defaultDatabaseContext: hidden DB AI context; read it when DB metadata is needed and the active file is not DB'
+      : undefined,
+    shouldIncludeDefaultDatabaseContext && pluginContext.commands?.execute
       ? DATABASE_METADATA_SYNC_TOOL_PROMPT_HINT
       : undefined,
     selectedNodeId ? `selectedNodeId: ${selectedNodeId}` : undefined,
@@ -1447,16 +1534,6 @@ export function buildLocodePrompt(
     '</locode-context>',
   ].filter(Boolean);
   return `${contextLines.join('\n')}\n\n${userText}`;
-}
-
-function isLocodeDatabaseSnapshotActiveFile(
-  activeFile: ReturnType<NonNullable<CreateLocodeAgentPluginOptions['getActiveFile']>>,
-): boolean {
-  return (
-    isLocodeDatabaseSnapshotReference(activeFile?.fileId) ||
-    isLocodeDatabaseSnapshotReference(activeFile?.fileName) ||
-    isLocodeDatabaseSnapshotReference(activeFile?.filePath)
-  );
 }
 
 function titleFromSessionId(sessionId: string, sessions: ChatSessionSummary[]): string {
