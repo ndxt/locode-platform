@@ -1,46 +1,17 @@
 import type {
   AdminAuthorizationScope,
   AdminBusinessDomain,
+  AdminHostAdapter,
+  AdminHostAdapterContext,
+  AdminHostAdapterRegistry,
   AdminHostInvokeRequest,
   AdminHostInvokeResult,
   AdminPageModule,
+  AdminHostRuntimeContext,
   AdminViewId,
 } from './types';
 
-export interface AdminHostRuntimeContext {
-  projectId?: string | undefined;
-  applicationId?: string | undefined;
-  topUnit?: string | undefined;
-  userCode?: string | undefined;
-  authorizationScope?: AdminAuthorizationScope | undefined;
-  businessDomain?: AdminBusinessDomain | undefined;
-  viewId?: AdminViewId | undefined;
-  hostNamespace?: string | undefined;
-  source?: string | undefined;
-}
-
-export interface AdminHostAdapterContext {
-  request: AdminHostInvokeRequest;
-  pageModule: AdminPageModule;
-  runtimeContext: AdminHostRuntimeContext;
-}
-
-export interface AdminHostAdapter {
-  id: string;
-  order?: number | undefined;
-  supports: (context: AdminHostAdapterContext) => boolean;
-  invoke: (
-    context: AdminHostAdapterContext,
-  ) => AdminHostInvokeResult | Promise<AdminHostInvokeResult>;
-}
-
-export interface AdminHostAdapterRegistry {
-  adapters: readonly AdminHostAdapter[];
-  invoke: (
-    request: AdminHostInvokeRequest,
-    pageModule: AdminPageModule,
-  ) => Promise<AdminHostInvokeResult>;
-}
+export { AdminHostAdapter, AdminHostAdapterContext, AdminHostAdapterRegistry, AdminHostRuntimeContext };
 
 interface CreateAdminHostAdapterRegistryOptions {
   adapters?: AdminHostAdapter[] | undefined;

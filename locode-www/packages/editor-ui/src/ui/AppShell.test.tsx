@@ -751,6 +751,119 @@ describe('AppShell', () => {
     });
   });
 
+  it('hides the primary panel for workbench mode activity items without panel targets', async () => {
+    const execute = vi.fn();
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.standalone-admin-entry',
+        name: 'Standalone Admin Entry Plugin',
+        contributes: {
+          activityBarItems: [
+            {
+              id: 'admin-my-apps-entry',
+              label: '我的应用',
+              icon: MockIcon,
+              order: 1,
+              target: {
+                type: 'workbenchMode',
+                modeId: 'admin',
+                viewId: 'admin.myApplications',
+                label: '我的应用',
+              },
+            },
+          ],
+          workbenchViews: [
+            {
+              id: 'admin.myApplications',
+              modeId: 'admin',
+              label: '我的应用',
+              render: () => <div>My Apps View</div>,
+            },
+          ],
+        },
+      }),
+    ];
+
+    render(
+      <AppShell
+        tabs={[createPageTab()]}
+        activeTabId="page-1"
+        plugins={plugins}
+        pluginContext={{
+          commands: {
+            execute,
+          },
+        }}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(document.querySelector('[data-shenbi-shortcut-area="sidebar"]')).not.toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '我的应用' }));
+
+    expect(execute).toHaveBeenCalledWith('workbench.openView', {
+      viewId: 'admin.myApplications',
+      label: '我的应用',
+    });
+    await waitFor(() => {
+      expect(document.querySelector('[data-shenbi-shortcut-area="sidebar"]')).toBeNull();
+    });
+  });
+
+  it('keeps the primary panel hidden when activating a standalone workbench tab', async () => {
+    const standaloneTab = {
+      kind: 'workbench' as const,
+      fileId: 'workbench:admin.myApplications',
+      viewId: 'admin.myApplications',
+      fileName: '我的应用',
+      isDirty: false,
+    };
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.standalone-admin-tab',
+        name: 'Standalone Admin Tab Plugin',
+        contributes: {
+          activityBarItems: [
+            {
+              id: 'admin-my-apps-entry',
+              modeId: 'admin',
+              label: '我的应用',
+              icon: MockIcon,
+              order: 1,
+              target: {
+                type: 'workbenchMode',
+                modeId: 'admin',
+                viewId: 'admin.myApplications',
+                label: '我的应用',
+              },
+            },
+          ],
+          workbenchViews: [
+            {
+              id: 'admin.myApplications',
+              modeId: 'admin',
+              label: '我的应用',
+              render: () => <div>My Apps View</div>,
+            },
+          ],
+        },
+      }),
+    ];
+
+    render(
+      <AppShell tabs={[standaloneTab]} activeTabId={standaloneTab.fileId} plugins={plugins}>
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(screen.getByText('My Apps View')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(document.querySelector('[data-shenbi-shortcut-area="sidebar"]')).toBeNull();
+    });
+  });
+
   it('clicking an activity item with closeAuxiliaryOnSelect closes the assistant panel', async () => {
     const adapter: WorkspacePersistenceAdapter = {
       getJSON: vi.fn().mockResolvedValue(undefined),

@@ -147,9 +147,13 @@ locode-platform/
 │   └── ...
 │
 ├── locode-www/                 # 前端 (pnpm workspace monorepo)
+│   ├── apps/                   # 应用
+│   │   ├── admin/              # 管理后台
+│   │   ├── preview/            # 页面编辑器
+│   │   ├── locode-shell/       # 编辑器外壳
+│   │   └── ...
 │   ├── packages/               # 子包
 │   │   ├── base/               # 基础包
-│   │   ├── base_vue/           # Vue基础包
 │   │   └── materials/          # 组件材料包
 │   ├── package.json            # pnpm workspace配置
 │   └── .husky/                 # Git hooks
@@ -392,7 +396,8 @@ locode-timed-task-agent
 - `locode-www/package.json` - pnpm workspace configuration
 - `locode-www/pnpm-workspace.yaml` - Workspace packages configuration
 - `locode-www/.husky/` - Git hooks for pre-commit checks
-- `locode-www/packages/` - Frontend packages (base, base_vue, materials)
+- `locode-www/packages/` - Frontend packages (base, materials)
+- `locode-www/apps/` - Frontend apps (admin, preview, locode-shell, im, documents, ai-api)
 
 ## Module Startup
 

@@ -470,6 +470,31 @@ function resolveActivityItemPanelId(
   return panels.some((panel) => panel.id === targetPanelId) ? targetPanelId : undefined;
 }
 
+function resolveWorkbenchViewActivityPanelId(
+  viewId: string | undefined,
+  modeId: WorkbenchModeId,
+  items: ActivityBarItemContribution[],
+): string | null | undefined {
+  if (!viewId) {
+    return undefined;
+  }
+  const activityItem = items.find((item) => {
+    if ((item.modeId ?? 'ide') !== modeId) {
+      return false;
+    }
+    if (item.target?.type === 'workbenchMode') {
+      return item.target.viewId === viewId;
+    }
+    return item.target?.type === 'workbenchView' && item.target.viewId === viewId;
+  });
+  if (!activityItem) {
+    return undefined;
+  }
+  return activityItem.target?.type === 'workbenchMode'
+    ? (activityItem.target.panelId ?? null)
+    : null;
+}
+
 function isElementTarget(target: EventTarget | null): target is HTMLElement {
   return (
     Boolean(target) &&
@@ -928,6 +953,21 @@ export function AppShell({
   React.useEffect(() => {
     setActiveWorkbenchModeId(getTabWorkbenchModeId(activeEditorTab, workbenchViews));
   }, [activeEditorTab, workbenchViews]);
+  React.useEffect(() => {
+    if (!activeWorkbenchTab || !activeWorkbenchView) {
+      return;
+    }
+    const modeId = activeWorkbenchView.modeId ?? 'ide';
+    const activityPanelId = resolveWorkbenchViewActivityPanelId(
+      activeWorkbenchTab.viewId,
+      modeId,
+      resolvedActivityItems,
+    );
+    if (activityPanelId === null && activeWorkbenchModeId === modeId) {
+      setActivePrimaryPanelId('');
+      setShowSidebar(false);
+    }
+  }, [activeWorkbenchModeId, activeWorkbenchTab, activeWorkbenchView, resolvedActivityItems]);
   const isWorkflowInstanceWorkbench = activeWorkbenchTab?.viewId === 'workflow.instance';
   const canExportActiveCanvasImage = React.useMemo(() => {
     if (activeFileTab) {
@@ -2330,6 +2370,11 @@ export function AppShell({
       setActiveWorkbenchModeId(modeId);
       if (panelId) {
         openPrimaryPanel(panelId, { activityItemId: item.id });
+      } else {
+        setActivePrimaryPanelId('');
+        if (showSidebar) {
+          setShowSidebar(false);
+        }
       }
       if (viewId) {
         const view = workbenchViews.find((entry) => entry.id === viewId);

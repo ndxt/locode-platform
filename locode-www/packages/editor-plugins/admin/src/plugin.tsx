@@ -1,5 +1,5 @@
 import { defineEditorPlugin, type WorkbenchViewContribution } from '@shenbi/editor-plugin-api';
-import { ArrowLeft, LayoutDashboard } from 'lucide-react';
+import { ArrowLeft, LayoutGrid, UserRoundCog } from 'lucide-react';
 import { parseAdminHostInvokeRequest } from './admin-host';
 import {
   createAdminHostAdapterRegistry,
@@ -9,20 +9,25 @@ import {
 import { createMockAdminHostAdapter } from './admin-mock-host';
 import { listAdminPageModules, getAdminPageModule } from './admin-page-modules';
 import { AdminSidebarPanel } from './components/AdminSidebarPanel';
+import { AdminStandaloneView } from './components/AdminStandaloneView';
 import { AdminWorkbenchView } from './components/AdminWorkbenchView';
 import {
   ADMIN_DEFAULT_VIEW_ID,
   ADMIN_NAVIGATION_GROUPS,
-  ADMIN_VIEW_LABELS,
   findAdminNavigationItem,
-} from './components/admin-navigation';
-import type { AdminViewId } from './types';
+} from './admin-navigation';
+import { canAccessAdminView, getAdminViewPermissionDenialReason } from './admin-permissions';
+import type { AdminViewId, CreateAdminPluginOptions } from './types';
 import './styles/admin.css';
 
-export interface CreateAdminPluginOptions {
-  hostAdapters?: AdminHostAdapter[] | undefined;
-  useMockHostAdapter?: boolean | undefined;
-  runtimeContext?: AdminHostRuntimeContext | undefined;
+const ADMIN_MY_APPLICATIONS_VIEW_ID = 'admin.myApplications';
+const ADMIN_PERSONAL_SETTINGS_VIEW_ID = 'admin.personalSettings';
+
+function getAdminGroupActivityOrder(groupId: string, index: number): number {
+  if (groupId === 'resource') {
+    return 2;
+  }
+  return index + 10;
 }
 
 const adminViewContributions: WorkbenchViewContribution[] = listAdminPageModules().map(
@@ -41,9 +46,71 @@ const adminViewContributions: WorkbenchViewContribution[] = listAdminPageModules
   },
 );
 
+const adminStandaloneViewContributions: WorkbenchViewContribution[] = [
+  {
+    id: ADMIN_MY_APPLICATIONS_VIEW_ID,
+    modeId: 'admin',
+    order: 1,
+    label: '我的应用',
+    icon: LayoutGrid,
+    render: () => (
+      <AdminStandaloneView
+        icon={LayoutGrid}
+        title="我的应用"
+        description="查看和管理当前账号可访问的应用入口。"
+        badge="个人工作台"
+        cards={[
+          {
+            title: '最近访问',
+            description: '快速回到最近打开的应用和项目。',
+          },
+          {
+            title: '应用分组',
+            description: '按租户、授权范围或业务域组织应用列表。',
+          },
+          {
+            title: '新建应用',
+            description: '从模板或空白应用开始创建新的低代码项目。',
+          },
+        ]}
+      />
+    ),
+  },
+  {
+    id: ADMIN_PERSONAL_SETTINGS_VIEW_ID,
+    modeId: 'admin',
+    order: 100,
+    label: '个人设置',
+    icon: UserRoundCog,
+    render: () => (
+      <AdminStandaloneView
+        icon={UserRoundCog}
+        title="个人设置"
+        description="维护个人偏好、登录安全和工作台显示配置。"
+        badge="个人配置"
+        cards={[
+          {
+            title: '账号信息',
+            description: '查看头像、姓名、联系方式和登录身份。',
+          },
+          {
+            title: '工作台偏好',
+            description: '配置主题、语言和常用入口展示方式。',
+          },
+          {
+            title: '安全设置',
+            description: '管理密码、登录会话和安全校验方式。',
+          },
+        ]}
+      />
+    ),
+  },
+];
+
 export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
+  const runtimeContext = options.runtimeContext ?? {};
   const hostAdapterRegistry = createAdminHostAdapterRegistry({
-    runtimeContext: options.runtimeContext,
+    runtimeContext,
     adapters: [
       ...(options.hostAdapters ?? []),
       ...(options.useMockHostAdapter === false ? [] : [createMockAdminHostAdapter()]),
@@ -58,23 +125,36 @@ export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
       activityBarItems: [
         {
           id: 'admin.entry',
-          order: 8,
-          label: '后台管理',
-          icon: LayoutDashboard,
+          order: 0,
+          label: '我的应用',
+          icon: LayoutGrid,
           section: 'main',
           target: {
             type: 'workbenchMode',
             modeId: 'admin',
-            panelId: 'admin',
-            viewId: ADMIN_DEFAULT_VIEW_ID,
-            label: ADMIN_VIEW_LABELS[ADMIN_DEFAULT_VIEW_ID],
+            viewId: ADMIN_MY_APPLICATIONS_VIEW_ID,
+            label: '我的应用',
+          },
+        },
+        {
+          id: 'admin.myApplications',
+          modeId: 'admin',
+          order: 1,
+          active: true,
+          label: '我的应用',
+          icon: LayoutGrid,
+          section: 'main',
+          target: {
+            type: 'workbenchMode',
+            modeId: 'admin',
+            viewId: ADMIN_MY_APPLICATIONS_VIEW_ID,
+            label: '我的应用',
           },
         },
         ...ADMIN_NAVIGATION_GROUPS.map((group, index) => ({
           id: `admin.group.${group.id}`,
           modeId: 'admin',
-          order: index + 1,
-          active: group.items.some((item) => item.id === ADMIN_DEFAULT_VIEW_ID),
+          order: getAdminGroupActivityOrder(group.id, index),
           label: group.label,
           icon: group.icon,
           section: 'main' as const,
@@ -99,6 +179,20 @@ export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
             panelId: 'search',
           },
         },
+        {
+          id: 'admin.personalSettings',
+          modeId: 'admin',
+          order: 13,
+          label: '个人设置',
+          icon: UserRoundCog,
+          section: 'main',
+          target: {
+            type: 'workbenchMode',
+            modeId: 'admin',
+            viewId: ADMIN_PERSONAL_SETTINGS_VIEW_ID,
+            label: '个人设置',
+          },
+        },
       ],
       primaryPanels: [
         {
@@ -106,10 +200,10 @@ export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
           modeId: 'admin',
           label: '后台管理',
           allowOverflow: false,
-          render: (context) => <AdminSidebarPanel context={context} />,
+          render: (context) => <AdminSidebarPanel context={context} runtimeContext={runtimeContext} />,
         },
       ],
-      workbenchViews: adminViewContributions,
+      workbenchViews: [...adminStandaloneViewContributions, ...adminViewContributions],
       commands: [
         {
           id: 'admin.openView',
@@ -123,6 +217,20 @@ export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
             const pageModule = getAdminPageModule(viewId);
             if (!pageModule) {
               return { opened: false };
+            }
+            if (
+              !canAccessAdminView(
+                pageModule.viewId,
+                runtimeContext.topUnit,
+                runtimeContext.tenantRole,
+              )
+            ) {
+              return {
+                opened: false,
+                reason:
+                  getAdminViewPermissionDenialReason(pageModule.viewId) ??
+                  '您暂无权限访问该页面',
+              };
             }
             const adminViewId = pageModule.viewId as AdminViewId;
             return context.commands?.execute('workbench.enterMode', {
@@ -143,6 +251,20 @@ export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
             const parsed = parseAdminHostInvokeRequest(payload);
             if (!parsed.ok) {
               return { ok: false, reason: parsed.reason };
+            }
+            if (
+              !canAccessAdminView(
+                parsed.pageModule.viewId,
+                runtimeContext.topUnit,
+                runtimeContext.tenantRole,
+              )
+            ) {
+              return {
+                ok: false,
+                reason:
+                  getAdminViewPermissionDenialReason(parsed.pageModule.viewId) ??
+                  '您暂无权限访问该页面',
+              };
             }
             return hostAdapterRegistry.invoke(parsed.request, parsed.pageModule);
           },

@@ -1,0 +1,1 @@
+- [admin-types-centralized](.claude/memory/project/admin-types-centralized.md) — admin 插件类型定义集中规范

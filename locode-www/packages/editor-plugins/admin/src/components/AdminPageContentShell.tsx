@@ -1,10 +1,4 @@
-﻿import type { AdminHostAction, AdminPageActionContribution, AdminPageListData } from '../types';
-
-export type AdminPageContentState =
-  | { kind: 'empty'; title: string; description: string }
-  | { kind: 'loading'; title: string; description: string }
-  | { kind: 'error'; title: string; description: string }
-  | { kind: 'list'; data: AdminPageListData };
+﻿import type { AdminHostAction, AdminPageActionContribution, AdminPageContentState, AdminPageListData } from '../types';
 
 interface AdminPageContentShellProps {
   state: AdminPageContentState;

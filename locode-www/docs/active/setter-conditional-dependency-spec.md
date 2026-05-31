@@ -221,4 +221,4 @@ const sqlQueryProps = {
 3. 增加隐藏字段 reset 策略，默认保留旧值。
 4. 先给 `Gateway.SqlQuery`、`Gateway.Query`、`Gateway.LoopStart` 补契约和测试。
 5. 再推广到 `Form.Item`、`Table` 等通用组件。
-6. 最后按 `packages/schema/contracts/page/*` 和 `packages/schema/contracts/gateway/*` 批量补其他组件，不改 legacy `packages/base/` 和 `packages/base_vue/`。
+6. 最后按 `packages/schema/contracts/page/*` 和 `packages/schema/contracts/gateway/*` 批量补其他组件。

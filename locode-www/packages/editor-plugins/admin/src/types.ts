@@ -7,9 +7,12 @@ export type AdminViewId =
   | 'admin.system.user'
   | 'admin.system.log'
   | 'admin.system.calendar'
+  | 'admin.system.deptUnit'
+  | 'admin.system.deptUser'
   | 'admin.application.authorization'
   | 'admin.application.apk'
   | 'admin.tenant.current'
+  | 'admin.tenant'
   | 'admin.resource.database'
   | 'admin.resource.dictionary'
   | 'admin.resource.validationRule'
@@ -116,3 +119,72 @@ export interface AdminPageListData {
   mock: boolean;
   appliedQuery?: AdminPageQueryValues | undefined;
 }
+
+// ---------- Admin Page Content State ----------
+
+export type AdminPageContentState =
+  | { kind: 'empty'; title: string; description: string }
+  | { kind: 'loading'; title: string; description: string }
+  | { kind: 'error'; title: string; description: string }
+  | { kind: 'list'; data: AdminPageListData };
+
+// ---------- Admin Plugin ----------
+
+export interface CreateAdminPluginOptions {
+  hostAdapters?: AdminHostAdapter[] | undefined;
+  useMockHostAdapter?: boolean | undefined;
+  runtimeContext?: AdminHostRuntimeContext | undefined;
+}
+
+// ---------- Admin Host Adapter ----------
+
+export interface AdminHostRuntimeContext {
+  projectId?: string | undefined;
+  applicationId?: string | undefined;
+  topUnit?: string | undefined;
+  userCode?: string | undefined;
+  tenantRole?: string | undefined;
+  authorizationScope?: AdminAuthorizationScope | undefined;
+  businessDomain?: AdminBusinessDomain | undefined;
+  viewId?: AdminViewId | undefined;
+  hostNamespace?: string | undefined;
+  source?: string | undefined;
+}
+
+export interface AdminHostAdapterContext {
+  request: AdminHostInvokeRequest;
+  pageModule: AdminPageModule;
+  runtimeContext: AdminHostRuntimeContext;
+}
+
+export interface AdminHostAdapter {
+  id: string;
+  order?: number | undefined;
+  supports: (context: AdminHostAdapterContext) => boolean;
+  invoke: (
+    context: AdminHostAdapterContext,
+  ) => AdminHostInvokeResult | Promise<AdminHostInvokeResult>;
+}
+
+export interface AdminHostAdapterRegistry {
+  adapters: readonly AdminHostAdapter[];
+  invoke: (
+    request: AdminHostInvokeRequest,
+    pageModule: AdminPageModule,
+  ) => Promise<AdminHostInvokeResult>;
+}
+
+// ---------- Admin Host Invoke Parse Result ----------
+
+export interface AdminHostInvokeParseSuccess {
+  ok: true;
+  request: AdminHostInvokeRequest;
+  pageModule: AdminPageModule;
+}
+
+export interface AdminHostInvokeParseFailure {
+  ok: false;
+  reason: string;
+}
+
+export type AdminHostInvokeParseResult = AdminHostInvokeParseSuccess | AdminHostInvokeParseFailure;
