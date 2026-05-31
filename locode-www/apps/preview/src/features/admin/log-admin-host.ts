@@ -1,0 +1,93 @@
+/**
+ * Admin host adapter for `admin.system.log` (系统日志).
+ *
+ * Endpoints:
+ *   list:   GET  /apis/sys/log
+ *   delete: DELETE /apis/sys/log/delete/{beginDate}
+ */
+
+import type { AdminHostAdapter, AdminHostAdapterContext, AdminHostInvokeResult } from '@shenbi/editor-plugin-admin';
+import {
+  buildListData,
+  buildListParams,
+  createLocodeAdminHostAdapter,
+  defaultListNormalizer,
+  extractQueryValues,
+  missingTopUnitResult,
+  pickString,
+  type AdminCommandExecutor,
+  type AdminListCommandParams,
+  type AdminListCommandResult,
+} from './locode-admin-utils';
+
+export const LOCODE_ADMIN_LOG_COMMAND_IDS = {
+  list: 'locode.admin.log.list',
+  delete: 'locode.admin.log.delete',
+} as const;
+
+function supportsLogAction(context: AdminHostAdapterContext): boolean {
+  return (
+    context.pageModule.viewId === 'admin.system.log' &&
+    ['list', 'refresh', 'delete'].includes(context.request.action)
+  );
+}
+
+function buildListQuery(input: AdminListCommandParams): Record<string, unknown> {
+  const q: Record<string, unknown> = {};
+  const kw = input.query.keyword as string | undefined;
+  if (kw) q['(like)operationInfo_lk'] = kw;
+  if (input.page?.pageNo) q.pageNo = input.page.pageNo;
+  if (input.page?.pageSize) q.pageSize = input.page.pageSize;
+  return q;
+}
+
+function normalizeLogListResult(payload: unknown): AdminListCommandResult {
+  return defaultListNormalizer(payload);
+}
+
+function normalizeLogRow(value: unknown): Record<string, unknown> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const row = value as Record<string, unknown>;
+  return { ...row, id: String(row.logId ?? ''), key: String(row.logId ?? '') };
+}
+
+export function createLocodeLogAdminHostAdapter({
+  executeCommand,
+}: {
+  executeCommand: AdminCommandExecutor;
+}): AdminHostAdapter {
+  return createLocodeAdminHostAdapter({
+    id: 'locode.admin.log-host',
+    order: 3,
+    supports: supportsLogAction,
+    async invoke({ request, pageModule, runtimeContext }): Promise<AdminHostInvokeResult> {
+      switch (request.action) {
+        case 'list':
+        case 'refresh': {
+          const params = buildListParams(runtimeContext.topUnit as string | undefined, request);
+          if (!params) return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const payload = await executeCommand(LOCODE_ADMIN_LOG_COMMAND_IDS.list, buildListQuery(params));
+          const result = normalizeLogListResult(payload);
+          result.rows = result.rows.map(normalizeLogRow).filter(Boolean) as Record<string, unknown>[];
+          return {
+            ok: true,
+            data: buildListData(pageModule, request, runtimeContext, result),
+          };
+        }
+
+        case 'delete': {
+          const beginDate = pickString(
+            (request.params?.record ?? request.params ?? {}) as Record<string, unknown>,
+            pageModule.layout.primaryKey,
+          );
+          if (!beginDate) return { ok: false, reason: '缺少主键 beginDate' };
+          await executeCommand(LOCODE_ADMIN_LOG_COMMAND_IDS.delete, { beginDate });
+          return { ok: true, reason: '删除成功' };
+        }
+
+        default:
+          return { ok: false, reason: `未实现 action: ${request.action}` };
+      }
+    },
+  });
+}

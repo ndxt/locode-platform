@@ -12,6 +12,9 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Users,
+  GitBranch,
+  UserPlus,
+  Landmark,
 } from 'lucide-react';
 import type { AdminNavigationGroup, AdminViewId } from './types';
 
@@ -22,9 +25,12 @@ export const ADMIN_VIEW_LABELS: Record<AdminViewId, string> = {
   'admin.system.user': '用户管理',
   'admin.system.log': '系统日志',
   'admin.system.calendar': '企业日历',
+  'admin.system.deptUnit': '部门机构',
+  'admin.system.deptUser': '部门用户',
   'admin.application.authorization': '授权管理',
   'admin.application.apk': 'Apk 管理',
   'admin.tenant.current': '当前租户',
+  'admin.tenant': '租户管理',
   'admin.resource.database': '数据与服务',
   'admin.resource.dictionary': '数据字典',
   'admin.resource.validationRule': '校验规则',
@@ -56,6 +62,20 @@ export const ADMIN_NAVIGATION_GROUPS: AdminNavigationGroup[] = [
         description: '用户账号、状态与权限管理',
         authorizationScope: 'admin',
         icon: IdCard,
+      },
+      {
+        id: 'admin.system.deptUnit',
+        label: ADMIN_VIEW_LABELS['admin.system.deptUnit'],
+        description: '部门与机构映射关系管理',
+        authorizationScope: 'admin',
+        icon: GitBranch,
+      },
+      {
+        id: 'admin.system.deptUser',
+        label: ADMIN_VIEW_LABELS['admin.system.deptUser'],
+        description: '部门与用户关联关系管理',
+        authorizationScope: 'admin',
+        icon: UserPlus,
       },
       {
         id: 'admin.system.log',
@@ -97,7 +117,7 @@ export const ADMIN_NAVIGATION_GROUPS: AdminNavigationGroup[] = [
   {
     id: 'tenant',
     label: '租户信息',
-    icon: Users,
+    icon: Landmark,
     items: [
       {
         id: 'admin.tenant.current',
@@ -105,6 +125,13 @@ export const ADMIN_NAVIGATION_GROUPS: AdminNavigationGroup[] = [
         description: '当前租户基础资料查看与维护',
         authorizationScope: 'admin',
         icon: Users,
+      },
+      {
+        id: 'admin.tenant',
+        label: ADMIN_VIEW_LABELS['admin.tenant'],
+        description: '租户全量管理（仅系统管理员）',
+        authorizationScope: 'admin',
+        icon: Landmark,
       },
     ],
   },

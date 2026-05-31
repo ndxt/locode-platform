@@ -110,6 +110,7 @@ export interface PreviewPluginFactoryContext {
     applicationId?: string;
     topUnit?: string;
     userCode?: string;
+    tenantRole?: string;
   };
   services: PreviewServiceContainer;
   commands: {

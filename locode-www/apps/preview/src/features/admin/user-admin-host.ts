@@ -1,0 +1,116 @@
+/**
+ * Admin host adapter for `admin.system.user` (用户管理).
+ *
+ * Endpoints:
+ *   list:    GET  /apis/sys/user
+ *   create:  POST /apis/sys/user/create
+ *   update:  PUT  /apis/sys/user/update
+ *   delete:  DELETE /apis/sys/user/remove/{topUnit}/{userCode}
+ */
+
+import type { AdminHostAdapter, AdminHostAdapterContext, AdminHostInvokeResult } from '@shenbi/editor-plugin-admin';
+import {
+  buildListData,
+  buildListParams,
+  createLocodeAdminHostAdapter,
+  defaultListNormalizer,
+  extractQueryValues,
+  missingTopUnitResult,
+  pickString,
+  type AdminCommandExecutor,
+  type AdminListCommandParams,
+  type AdminListCommandResult,
+} from './locode-admin-utils';
+
+export const LOCODE_ADMIN_USER_COMMAND_IDS = {
+  list: 'locode.admin.user.list',
+  create: 'locode.admin.user.create',
+  update: 'locode.admin.user.update',
+  delete: 'locode.admin.user.delete',
+} as const;
+
+function supportsUserAction(context: AdminHostAdapterContext): boolean {
+  return (
+    context.pageModule.viewId === 'admin.system.user' &&
+    ['list', 'refresh', 'create', 'update', 'delete'].includes(context.request.action)
+  );
+}
+
+function buildListQuery(input: AdminListCommandParams): Record<string, unknown> {
+  const q: Record<string, unknown> = { topUnit: input.topUnit };
+  const kw = input.query.keyword as string | undefined;
+  if (kw) q['(like)userName_lk'] = kw;
+  if (input.page?.pageNo) q.pageNo = input.page.pageNo;
+  if (input.page?.pageSize) q.pageSize = input.page.pageSize;
+  return q;
+}
+
+function normalizeUserListResult(payload: unknown): AdminListCommandResult {
+  return defaultListNormalizer(payload);
+}
+
+function normalizeUserRow(value: unknown): Record<string, unknown> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const row = value as Record<string, unknown>;
+  const userCode = pickString(row, 'userCode');
+  const userName = pickString(row, 'userName');
+  if (!userCode && !userName) return undefined;
+  return { ...row, id: userCode ?? '', key: userCode ?? '' };
+}
+
+export function createLocodeUserAdminHostAdapter({
+  executeCommand,
+}: {
+  executeCommand: AdminCommandExecutor;
+}): AdminHostAdapter {
+  return createLocodeAdminHostAdapter({
+    id: 'locode.admin.user-host',
+    order: 3,
+    supports: supportsUserAction,
+    async invoke({ request, pageModule, runtimeContext }): Promise<AdminHostInvokeResult> {
+      const topUnit = runtimeContext.topUnit as string | undefined;
+
+      switch (request.action) {
+        case 'list':
+        case 'refresh': {
+          const params = buildListParams(topUnit, request);
+          if (!params) return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const payload = await executeCommand(LOCODE_ADMIN_USER_COMMAND_IDS.list, buildListQuery(params));
+          const result = normalizeUserListResult(payload);
+          result.rows = result.rows.map(normalizeUserRow).filter(Boolean) as Record<string, unknown>[];
+          return {
+            ok: true,
+            data: buildListData(pageModule, request, runtimeContext, result),
+          };
+        }
+
+        case 'create': {
+          if (!topUnit) return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
+          const result = await executeCommand(LOCODE_ADMIN_USER_COMMAND_IDS.create, { topUnit, ...body });
+          return { ok: true, reason: '创建成功', data: result };
+        }
+
+        case 'update': {
+          if (!topUnit) return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
+          const result = await executeCommand(LOCODE_ADMIN_USER_COMMAND_IDS.update, { topUnit, ...body });
+          return { ok: true, reason: '更新成功', data: result };
+        }
+
+        case 'delete': {
+          const userCode = pickString(
+            (request.params?.record ?? request.params ?? {}) as Record<string, unknown>,
+            pageModule.layout.primaryKey,
+          );
+          if (!userCode) return { ok: false, reason: '缺少主键 userCode' };
+          await executeCommand(LOCODE_ADMIN_USER_COMMAND_IDS.delete, { topUnit, userCode });
+          return { ok: true, reason: '删除成功' };
+        }
+
+        default:
+          return { ok: false, reason: `未实现 action: ${request.action}` };
+      }
+    },
+  });
+}

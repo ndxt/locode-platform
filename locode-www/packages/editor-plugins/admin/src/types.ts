@@ -7,9 +7,12 @@ export type AdminViewId =
   | 'admin.system.user'
   | 'admin.system.log'
   | 'admin.system.calendar'
+  | 'admin.system.deptUnit'
+  | 'admin.system.deptUser'
   | 'admin.application.authorization'
   | 'admin.application.apk'
   | 'admin.tenant.current'
+  | 'admin.tenant'
   | 'admin.resource.database'
   | 'admin.resource.dictionary'
   | 'admin.resource.validationRule'
@@ -140,6 +143,7 @@ export interface AdminHostRuntimeContext {
   applicationId?: string | undefined;
   topUnit?: string | undefined;
   userCode?: string | undefined;
+  tenantRole?: string | undefined;
   authorizationScope?: AdminAuthorizationScope | undefined;
   businessDomain?: AdminBusinessDomain | undefined;
   viewId?: AdminViewId | undefined;

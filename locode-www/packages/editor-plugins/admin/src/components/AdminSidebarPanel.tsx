@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getPluginCommandAccess, type SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
-import type { AdminViewId } from '../types';
+import type { AdminViewId, AdminHostRuntimeContext } from '../types';
 import {
   ADMIN_DEFAULT_VIEW_ID,
   ADMIN_NAVIGATION_GROUPS,
   findAdminNavigationGroupByViewId,
   isAdminViewId,
 } from '../admin-navigation';
+import { canAccessAdminView } from '../admin-permissions';
 
 interface AdminSidebarPanelProps {
   context: SidebarTabRenderContext;
+  runtimeContext?: AdminHostRuntimeContext | undefined;
 }
 
-export function AdminSidebarPanel({ context }: AdminSidebarPanelProps) {
+export function AdminSidebarPanel({ context, runtimeContext }: AdminSidebarPanelProps) {
   const pluginContext = context.environment.pluginContext;
   const commandAccess = useMemo(
     () => (pluginContext ? getPluginCommandAccess(pluginContext) : undefined),
@@ -22,8 +24,22 @@ export function AdminSidebarPanel({ context }: AdminSidebarPanelProps) {
   const [fallbackActiveViewId, setFallbackActiveViewId] =
     useState<AdminViewId>(ADMIN_DEFAULT_VIEW_ID);
   const activeViewId = currentAdminViewId ?? fallbackActiveViewId;
-  const activeGroup = findAdminNavigationGroupByViewId(activeViewId) ?? ADMIN_NAVIGATION_GROUPS[0];
-  const ActiveGroupIcon = activeGroup?.icon;
+  const allGroups = useMemo(
+    () =>
+      ADMIN_NAVIGATION_GROUPS.map((group) => ({
+        ...group,
+        items: group.items.filter((item) =>
+          canAccessAdminView(item.id, runtimeContext?.topUnit, runtimeContext?.tenantRole),
+        ),
+      })),
+    [runtimeContext?.topUnit, runtimeContext?.tenantRole],
+  );
+  const activeGroup = findAdminNavigationGroupByViewId(activeViewId) ?? allGroups[0];
+  // Refetch active group from filtered groups if it's the same view
+  const filteredActiveGroup = allGroups.find((g) =>
+    g.items.some((item) => item.id === activeViewId),
+  ) ?? activeGroup;
+  const ActiveGroupIcon = filteredActiveGroup?.icon;
   const openedDefaultRef = useRef(false);
 
   const openView = useCallback(
@@ -41,12 +57,14 @@ export function AdminSidebarPanel({ context }: AdminSidebarPanelProps) {
       setFallbackActiveViewId(currentAdminViewId);
       return;
     }
+    // Find first accessible view as default
     if (openedDefaultRef.current || !commandAccess?.canExecute()) {
       return;
     }
     openedDefaultRef.current = true;
-    openView(ADMIN_DEFAULT_VIEW_ID);
-  }, [commandAccess, currentAdminViewId, openView]);
+    const firstAccessible = allGroups[0]?.items[0]?.id ?? ADMIN_DEFAULT_VIEW_ID;
+    openView(firstAccessible);
+  }, [commandAccess, currentAdminViewId, openView, allGroups]);
 
   return (
     <div className="admin-sidebar">
@@ -56,15 +74,15 @@ export function AdminSidebarPanel({ context }: AdminSidebarPanelProps) {
             {ActiveGroupIcon ? <ActiveGroupIcon size={18} /> : null}
           </div>
           <div>
-            <div className="admin-sidebar__brand-title">{activeGroup?.label ?? '后台管理'}</div>
+            <div className="admin-sidebar__brand-title">{filteredActiveGroup?.label ?? '后台管理'}</div>
             <div className="admin-sidebar__brand-subtitle">治理业务独立于设计器</div>
           </div>
         </div>
 
         <nav className="admin-sidebar__nav" aria-label="后台管理功能导航">
-          {activeGroup ? (
+          {filteredActiveGroup ? (
             <div className="admin-sidebar__group-items">
-              {activeGroup.items.map((item) => {
+              {filteredActiveGroup.items.map((item) => {
                 const ItemIcon = item.icon;
                 const active = item.id === activeViewId;
                 return (

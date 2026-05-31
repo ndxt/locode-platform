@@ -203,6 +203,18 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
     capabilityActions: ['list', 'refresh', 'create', 'update', 'delete'],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
   },
+  'admin.system.deptUnit': {
+    businessDomain: 'system',
+    hostNamespace: 'admin.system.deptUnit',
+    capabilityActions: ['list', 'refresh', 'create', 'update', 'delete', 'export'],
+    boundaryNotes: ADMIN_BOUNDARY_NOTES,
+  },
+  'admin.system.deptUser': {
+    businessDomain: 'system',
+    hostNamespace: 'admin.system.deptUser',
+    capabilityActions: ['list', 'refresh', 'create', 'update', 'delete', 'export'],
+    boundaryNotes: ADMIN_BOUNDARY_NOTES,
+  },
   'admin.application.authorization': {
     businessDomain: 'application',
     hostNamespace: 'admin.application.authorization',
@@ -219,6 +231,12 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
     businessDomain: 'tenant',
     hostNamespace: 'admin.tenant.current',
     capabilityActions: ['list', 'refresh', 'update'],
+    boundaryNotes: ADMIN_BOUNDARY_NOTES,
+  },
+  'admin.tenant': {
+    businessDomain: 'tenant',
+    hostNamespace: 'admin.tenant',
+    capabilityActions: ['list', 'refresh', 'create', 'update', 'delete', 'export'],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
   },
   'admin.resource.database': {

@@ -16,6 +16,7 @@ import {
   ADMIN_NAVIGATION_GROUPS,
   findAdminNavigationItem,
 } from './admin-navigation';
+import { canAccessAdminView, getAdminViewPermissionDenialReason } from './admin-permissions';
 import type { AdminViewId, CreateAdminPluginOptions } from './types';
 import './styles/admin.css';
 
@@ -107,8 +108,9 @@ const adminStandaloneViewContributions: WorkbenchViewContribution[] = [
 ];
 
 export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
+  const runtimeContext = options.runtimeContext ?? {};
   const hostAdapterRegistry = createAdminHostAdapterRegistry({
-    runtimeContext: options.runtimeContext,
+    runtimeContext,
     adapters: [
       ...(options.hostAdapters ?? []),
       ...(options.useMockHostAdapter === false ? [] : [createMockAdminHostAdapter()]),
@@ -198,7 +200,7 @@ export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
           modeId: 'admin',
           label: '后台管理',
           allowOverflow: false,
-          render: (context) => <AdminSidebarPanel context={context} />,
+          render: (context) => <AdminSidebarPanel context={context} runtimeContext={runtimeContext} />,
         },
       ],
       workbenchViews: [...adminStandaloneViewContributions, ...adminViewContributions],
@@ -215,6 +217,20 @@ export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
             const pageModule = getAdminPageModule(viewId);
             if (!pageModule) {
               return { opened: false };
+            }
+            if (
+              !canAccessAdminView(
+                pageModule.viewId,
+                runtimeContext.topUnit,
+                runtimeContext.tenantRole,
+              )
+            ) {
+              return {
+                opened: false,
+                reason:
+                  getAdminViewPermissionDenialReason(pageModule.viewId) ??
+                  '您暂无权限访问该页面',
+              };
             }
             const adminViewId = pageModule.viewId as AdminViewId;
             return context.commands?.execute('workbench.enterMode', {
@@ -235,6 +251,20 @@ export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
             const parsed = parseAdminHostInvokeRequest(payload);
             if (!parsed.ok) {
               return { ok: false, reason: parsed.reason };
+            }
+            if (
+              !canAccessAdminView(
+                parsed.pageModule.viewId,
+                runtimeContext.topUnit,
+                runtimeContext.tenantRole,
+              )
+            ) {
+              return {
+                ok: false,
+                reason:
+                  getAdminViewPermissionDenialReason(parsed.pageModule.viewId) ??
+                  '您暂无权限访问该页面',
+              };
             }
             return hostAdapterRegistry.invoke(parsed.request, parsed.pageModule);
           },
