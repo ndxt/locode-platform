@@ -1,6 +1,6 @@
 # @shenbi/admin
 
-Phase A bootstrap of base_vue refactor target.
+Phase A bootstrap of the admin application.
 
 ## Commands
 
@@ -11,6 +11,5 @@ Phase A bootstrap of base_vue refactor target.
 ## Scope in Phase A
 
 - React + TypeScript scaffold under apps/admin
-- Keep structure compatibility with base_vue: api/components/im/image/pages/utils
 - Replace runtime stack baseline: antd/react-router-dom/zustand/axios
 - Remove LogicFlow baseline dependencies from new app

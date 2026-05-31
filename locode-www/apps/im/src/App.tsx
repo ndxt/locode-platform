@@ -10,7 +10,7 @@ export default function App() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
 
-    // 优先从 localStorage 读取（与 base_vue 同源时自动可用）
+    // 优先从 localStorage 读取（与 legacy 前端同源时自动可用）
     const stored = JSON.parse(
       localStorage.getItem('locode2_store') ?? '{}',
     ) as Record<string, unknown>;

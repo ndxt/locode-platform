@@ -5,8 +5,6 @@ Guidance for AI coding agents working in `locode-www`.
 ## Scope
 
 - This repo is now a pnpm monorepo centered on `apps/*`, `packages/*`, and `packages/editor-plugins/*`.
-- Do **not** spend time scanning or modifying `packages/base/` and `packages/base_vue/`.
-- Treat `packages/base/` and `packages/base_vue/` as legacy / out of scope unless the user explicitly asks for them.
 
 ## Workspace Basics
 
@@ -152,7 +150,6 @@ pnpm test:plugin-context-boundaries
 - Do not push editor-only behavior into `packages/engine`.
 - Do not duplicate schema patch logic in apps; keep it in `packages/editor-core`.
 - When a change affects stable contracts, update the related package README if the documented boundary changed.
-- For Gateway editor work, ignore `packages/base/` and `packages/base_vue/` completely unless the user explicitly asks for legacy code.
 
 ## Files And Paths Worth Knowing
 
