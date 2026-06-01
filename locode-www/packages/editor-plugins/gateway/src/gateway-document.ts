@@ -34,6 +34,21 @@ function cloneGatewayDefaultValue(value: unknown): unknown {
   }
 }
 
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function normalizeGatewayNodePosition(position: unknown): { x: number; y: number } {
+  if (!position || typeof position !== 'object') {
+    return { x: 0, y: 0 };
+  }
+  const candidate = position as { x?: unknown; y?: unknown };
+  return {
+    x: isFiniteNumber(candidate.x) ? candidate.x : 0,
+    y: isFiniteNumber(candidate.y) ? candidate.y : 0,
+  };
+}
+
 export function applyGatewayNodeConfigDefaults(
   kind: GatewayNodeKind,
   config: Record<string, unknown> = {},
@@ -148,7 +163,7 @@ export function gatewayDocumentToGraph(
           withGatewayNodeRuntime({
             id: node.id,
             type: node.kind,
-            position: node.position,
+            position: normalizeGatewayNodePosition(node.position),
             data: {
               kind: node.kind,
               label: node.label,

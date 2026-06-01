@@ -149,6 +149,33 @@ describe('gateway-document', () => {
     ).toBe(true);
   });
 
+  it('normalizes malformed node positions while hydrating graph nodes', () => {
+    const graph = gatewayDocumentToGraph({
+      id: 'api-malformed-position',
+      name: 'Malformed Position API',
+      type: 'api-gateway',
+      nodes: [
+        {
+          id: 'query-missing-position',
+          kind: 'query',
+          label: '缺少坐标',
+          config: {},
+        },
+        {
+          id: 'query-invalid-position',
+          kind: 'query',
+          label: '非法坐标',
+          position: { x: '120', y: Number.NaN },
+          config: {},
+        },
+      ],
+      edges: [],
+    } as unknown as Parameters<typeof gatewayDocumentToGraph>[0]);
+
+    expect(graph.nodes[0]?.position).toEqual({ x: 0, y: 0 });
+    expect(graph.nodes[1]?.position).toEqual({ x: 0, y: 0 });
+  });
+
   it('builds fallback handles from unified contract ports when needed', () => {
     const startHandles = buildGatewayNodeHandles('start', {});
     const endHandles = buildGatewayNodeHandles('end', {});

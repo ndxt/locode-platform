@@ -4,6 +4,7 @@ import {
   DEFAULT_GATEWAY_NODE_WIDTH,
   NODE_CONTRACTS,
   type GatewayNode,
+  type GatewayNodeKind,
 } from '../types';
 
 export interface GatewayViewportState {
@@ -43,6 +44,25 @@ function getNodeHeight(node: GatewayNode) {
   return measured?.height ?? node.height ?? DEFAULT_GATEWAY_NODE_HEIGHT;
 }
 
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function getNodePosition(node: GatewayNode): { x: number; y: number } {
+  const position = (node as GatewayNode & { position?: { x?: unknown; y?: unknown } }).position;
+  return {
+    x: isFiniteNumber(position?.x) ? position.x : 0,
+    y: isFiniteNumber(position?.y) ? position.y : 0,
+  };
+}
+
+function getNodeContractColor(node: GatewayNode): string {
+  const kind = (node as GatewayNode & { data?: { kind?: GatewayNodeKind } }).data?.kind;
+  return kind
+    ? (NODE_CONTRACTS[kind]?.color ?? 'var(--color-node-border)')
+    : 'var(--color-node-border)';
+}
+
 export function buildGatewayMinimapModel({
   nodes,
   viewport,
@@ -58,16 +78,16 @@ export function buildGatewayMinimapModel({
   };
 
   const items = nodes.map((node) => {
-    const contract = NODE_CONTRACTS[node.data.kind];
+    const position = getNodePosition(node);
     return {
       id: node.id,
       kind: 'node' as const,
-      x: node.position.x,
-      y: node.position.y,
+      x: position.x,
+      y: position.y,
       width: getNodeWidth(node),
       height: getNodeHeight(node),
       style: {
-        fill: contract.color ?? 'var(--color-node-border)',
+        fill: getNodeContractColor(node),
         stroke: 'var(--canvas-minimap-stage-border)',
         strokeWidth: 1,
         radius: 4,

@@ -66,4 +66,32 @@ describe('buildGatewayMinimapModel', () => {
       height: 60,
     });
   });
+
+  it('falls back to origin and default styling when node metadata is incomplete', () => {
+    const model = buildGatewayMinimapModel({
+      nodes: [
+        {
+          id: 'node-missing-position',
+          type: 'unknown',
+          data: {
+            kind: 'unknown',
+            label: '未知节点',
+            config: {},
+          },
+        } as unknown as GatewayNode,
+      ],
+      viewport: { x: 0, y: 0, zoom: 1 },
+      viewportWidth: 600,
+      viewportHeight: 400,
+    });
+
+    expect(model.items[0]).toMatchObject({
+      id: 'node-missing-position',
+      x: 0,
+      y: 0,
+      style: expect.objectContaining({
+        fill: 'var(--color-node-border)',
+      }),
+    });
+  });
 });

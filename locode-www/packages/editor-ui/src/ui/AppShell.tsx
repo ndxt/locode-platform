@@ -3149,13 +3149,10 @@ export function AppShell({
     const previous = observedProblemCountRef.current[fileId] ?? 0;
     const current = activeFileProblemCount;
     observedProblemCountRef.current[fileId] = current;
-    if (current > previous) {
+    if (current > previous && showConsole) {
       setProblemFocusTick((value) => value + 1);
-      if (!showConsole) {
-        setShowConsole(true);
-      }
     }
-  }, [activeFileTab?.fileId, activeFileProblemCount, setShowConsole, showConsole]);
+  }, [activeFileTab?.fileId, activeFileProblemCount, showConsole]);
 
   // Reset page-only transient UI when switching tabs.
   React.useEffect(() => {

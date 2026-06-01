@@ -3,12 +3,17 @@ import { AppShell as RawAppShell } from './AppShell';
 import { SelectionOverlay } from './SelectionOverlay';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import React from 'react';
-import { defineEditorPlugin, type CanvasRendererRenderContext } from '@shenbi/editor-plugin-api';
+import {
+  defineEditorPlugin,
+  type CanvasRendererRenderContext,
+  type DiagnosticProviderContext,
+} from '@shenbi/editor-plugin-api';
 import type { CanvasSurfaceHandle } from '../canvas/types';
 import type { WorkspacePersistenceAdapter } from '../persistence/workspace-persistence';
 import type { ComponentContract } from '@shenbi/schema';
 import { createPageCanvasPlugin } from '@shenbi/editor-plugin-page-canvas';
 import { usePageDebugStore } from '../store/pageDebugStore';
+import { useDiagnosticStore } from '../store/diagnosticStore';
 import { i18n } from '@shenbi/i18n';
 import { COMPONENT_USAGE_STORAGE_KEY } from '../panels/component-usage';
 
@@ -224,6 +229,9 @@ describe('AppShell', () => {
       files: {},
       nextFocusToken: 1,
     });
+    useDiagnosticStore.setState({
+      files: {},
+    });
   });
 
   afterEach(async () => {
@@ -353,6 +361,69 @@ describe('AppShell', () => {
     expect(screen.getByRole('button', { name: 'Run' })).toBeInTheDocument();
     expect(screen.getByText('Locode IDE')).toBeInTheDocument();
     expect(screen.getByTestId('test-content')).toBeInTheDocument();
+  });
+
+  it('诊断问题新增时不会自动展开 Console，手动按钮仍可打开', async () => {
+    window.localStorage.clear();
+    const diagnosticProvider = vi.fn(({ file }: DiagnosticProviderContext) => [
+      {
+        id: 'diag-generated-problem',
+        level: 'error' as const,
+        code: 'GENERATED_PROBLEM',
+        message: 'Generated problem',
+        file,
+        schemaPath: 'body[0]',
+        chain: {
+          reference: 'schema',
+          scope: 'document',
+          page: file.name ?? file.id,
+        },
+      },
+    ]);
+    const diagnosticsPlugin = defineEditorPlugin({
+      id: 'plugin.console-diagnostics',
+      name: 'Console Diagnostics Plugin',
+      contributes: {
+        diagnosticProviders: [
+          {
+            id: 'plugin.console-diagnostics.provider',
+            fileTypes: ['page'],
+            provide: diagnosticProvider,
+          },
+        ],
+      },
+    });
+
+    render(
+      <AppShell
+        workspaceId="diagnostic-console-workspace"
+        tabs={[createPageTab()]}
+        activeTabId="page-1"
+        plugins={[diagnosticsPlugin]}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    await waitFor(() => {
+      expect(diagnosticProvider).toHaveBeenCalled();
+    });
+    await waitFor(() => {
+      expect(
+        useDiagnosticStore
+          .getState()
+          .getFileDiagnostics('page-1')
+          .some((diagnostic) => diagnostic.id === 'diag-generated-problem'),
+      ).toBe(true);
+    });
+
+    expect(screen.queryByText(/^(Problems|问题)$/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Generated problem')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Toggle Console|切换控制台/ }));
+
+    expect(await screen.findByText(/^(Problems|问题)$/)).toBeInTheDocument();
+    expect(screen.getByText('Generated problem')).toBeInTheDocument();
   });
 
   it('opens the documents site from the title bar help button', () => {

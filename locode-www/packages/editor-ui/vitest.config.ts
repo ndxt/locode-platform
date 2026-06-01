@@ -8,7 +8,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export default defineConfig({
   plugins: [react()],
   resolve: {
+    dedupe: ['react', 'react-dom'],
     alias: {
+      react: path.resolve(__dirname, 'node_modules/react'),
+      'react-dom': path.resolve(__dirname, 'node_modules/react-dom'),
+      'react-i18next': path.resolve(__dirname, './src/test/react-i18next.tsx'),
       '@shenbi/engine': path.resolve(__dirname, '../engine/src/index.ts'),
       '@shenbi/editor-core': path.resolve(__dirname, '../editor-core/src/index.ts'),
       '@shenbi/editor-ui/context-schema-editor': path.resolve(
