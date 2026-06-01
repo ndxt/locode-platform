@@ -114,6 +114,12 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
   `(CREEPFORIN)ids` in the parameter-driver SQL fragment. `isBatch: true` is only for row-by-row
   execution where `runParams` resolves to an array of objects, and each object contains every SQL
   `:paramName`.
+- A `sql-run` node represents exactly one SQL statement or one stored procedure/function call.
+  Multiple DML statements must be split into multiple `sql-run` nodes connected by edges; never put
+  `update ...; insert ...; delete ...` in one `runSql`.
+- Branch conditions are authored on `branch.config.conditions[]` with `id`, `name`, `expression`,
+  and `order`; outgoing edges use `sourceHandle` equal to that condition `id` or `"else"`. Do not
+  write branch `expression` directly on editor JSON edges.
 - `check` nodes must follow the backend `CheckRuleOperation` field names. `config.targetData` is a
   leftValue reference to the data being checked. Each `config.checkRules[]` row uses `checkField`,
   `ruleId`, and `params`; do not generate `fieldName`, `ruleParams`, or `ruleParameters`.
@@ -152,6 +158,7 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 - `references/recipes/sql-run-base.md`: SQL execution parameter map, parameter-driven SQL, and node field boundaries.
 - `references/recipes/sql-run-update.md`: custom SQL update/insert/delete execution minimal config.
 - `references/recipes/sql-run-batch.md`: row-by-row SQL execution where `runParams` resolves to an array of objects.
+- `references/recipes/branch-flow.md`: Gateway branch node conditions and outgoing edge handles.
 - `references/recipes/script-node.md`: Gateway Script node `scriptText` and `runOpt(bizModel)` rules.
 - `references/recipes/page-callgateway-map.md`: maps page methods to query/detail/save/delete API ids.
 - `references/recipes/crud-api-set.md`: consistent CRUD API set for list/form/detail pages.

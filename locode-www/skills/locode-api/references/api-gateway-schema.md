@@ -36,6 +36,8 @@ Read `references/nodes/index.md` before choosing processing nodes. After choosin
 - Connect request/data flow from `start` through processing nodes to `end`.
 - Keep ids readable, for example `edge-start-script`.
 - Node ids are backend dataset variable names. Use expression-safe ids matching `[A-Za-z_][A-Za-z0-9_]*`, for example `node_query`; do not use hyphens like `node-query`.
+- Branch editor JSON stores conditions on the branch node. Branch outgoing edges set
+  `sourceHandle` to a condition id or `else`; do not put `expression` on edges.
 - When `end.config.returnData` uses `{ "__type__": "variable" }` to return an upstream node result, `value` is the upstream node `id` only, for example `node_query`. Do not write `node_query.result`; output handles belong on edges.
 
 ## Context Root Access

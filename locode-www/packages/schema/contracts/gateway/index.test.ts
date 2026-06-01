@@ -192,9 +192,25 @@ describe('gateway contracts align with backend templates', () => {
         allowCustomVariable: false,
       }),
     );
+    const branchConditionsSetter = contractPropsToRecord(getGatewayContractByKind('branch')?.props)
+      .conditions?.setter;
+    expect(branchConditionsSetter).toEqual(
+      expect.objectContaining({
+        type: 'objectList',
+        rowTemplate: { id: '', name: '条件', expression: '' },
+        columns: expect.arrayContaining([
+          expect.objectContaining({ key: 'id' }),
+          expect.objectContaining({ key: 'name' }),
+          expect.objectContaining({ key: 'expression' }),
+          expect.objectContaining({ key: 'order' }),
+        ]),
+      }),
+    );
     expect(
-      contractPropsToRecord(getGatewayContractByKind('branch')?.props).conditions?.setter,
-    ).toEqual(expect.objectContaining({ type: 'objectList' }));
+      (branchConditionsSetter as { columns?: Array<{ key?: string }> } | undefined)?.columns?.map(
+        (column) => column.key,
+      ),
+    ).not.toContain('stepOrder');
     expect(
       contractPropsToRecord(getGatewayContractByKind('append')?.props).fieldMap?.setter,
     ).toEqual(expect.objectContaining({ type: 'mapTable' }));

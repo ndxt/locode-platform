@@ -150,6 +150,78 @@ function collectSqlNamedParams(sql) {
   return [...params];
 }
 
+function countSqlStatements(sql) {
+  let statementCount = 0;
+  let hasContent = false;
+  let quote = '';
+  let lineComment = false;
+  let blockComment = false;
+
+  for (let index = 0; index < sql.length; index += 1) {
+    const char = sql[index];
+    const next = sql[index + 1];
+
+    if (lineComment) {
+      if (char === '\n' || char === '\r') lineComment = false;
+      continue;
+    }
+
+    if (blockComment) {
+      if (char === '*' && next === '/') {
+        blockComment = false;
+        index += 1;
+      }
+      continue;
+    }
+
+    if (quote) {
+      if (quote === "'" && char === "'" && next === "'") {
+        index += 1;
+        continue;
+      }
+      if (char === '\\' && next) {
+        index += 1;
+        continue;
+      }
+      if (char === quote) quote = '';
+      continue;
+    }
+
+    if (char === '-' && next === '-') {
+      lineComment = true;
+      index += 1;
+      continue;
+    }
+
+    if (char === '/' && next === '*') {
+      blockComment = true;
+      index += 1;
+      continue;
+    }
+
+    if (char === "'" || char === '"' || char === '`') {
+      quote = char;
+      hasContent = true;
+      continue;
+    }
+
+    if (char === ';') {
+      if (hasContent) {
+        statementCount += 1;
+        hasContent = false;
+      }
+      continue;
+    }
+
+    if (!/\s/.test(char)) {
+      hasContent = true;
+    }
+  }
+
+  if (hasContent) statementCount += 1;
+  return statementCount;
+}
+
 function getTaskType(doc, startNode) {
   const metaTaskType = doc.meta?.taskType;
   if (TASK_TYPES.has(metaTaskType)) return metaTaskType;
@@ -340,6 +412,18 @@ function validateSqlRunConfig(filePath, node) {
   const runSql = typeof config.runSql === 'string' ? config.runSql : '';
   const runParams = config.runParams;
 
+  if (Array.isArray(config.runSql)) {
+    errors.push(
+      `${filePath}: sql-run node ${node.id} runSql must be one SQL string, not an array; split multiple SQL statements into separate sql-run nodes`,
+    );
+  } else if (typeof config.runSql !== 'string' || !config.runSql.trim()) {
+    errors.push(`${filePath}: sql-run node ${node.id} must include non-empty string runSql`);
+  } else if (countSqlStatements(config.runSql) > 1) {
+    errors.push(
+      `${filePath}: sql-run node ${node.id} runSql contains multiple SQL statements; create one sql-run node per statement and connect them with edges`,
+    );
+  }
+
   for (const match of runSql.matchAll(SQL_TEXT_CONTEXT_PATTERN)) {
     errors.push(
       `${filePath}: sql-run node ${node.id} runSql must reference SQL parameter names only; map ${match[0]} through runParams instead`,
@@ -429,6 +513,44 @@ function validateSqlRunConfig(filePath, node) {
       `${filePath}: sql-run node ${node.id} uses IN (:${param}); add the parameter-driver directive (CREEPFORIN)${param} so array values expand into SQL placeholders`,
     );
   }
+}
+
+function validateBranchConfig(filePath, node) {
+  if (!isObject(node.config)) {
+    errors.push(`${filePath}: branch node ${node.id} must include config.conditions`);
+    return;
+  }
+  const conditions = Array.isArray(node.config.conditions) ? node.config.conditions : [];
+  if (conditions.length === 0) {
+    errors.push(`${filePath}: branch node ${node.id} must include non-empty config.conditions`);
+    return;
+  }
+
+  const conditionIds = new Set();
+  conditions.forEach((condition, index) => {
+    const label = `branch node ${node.id} conditions[${index}]`;
+    if (!isObject(condition)) {
+      errors.push(`${filePath}: ${label} must be an object`);
+      return;
+    }
+    const conditionId = typeof condition.id === 'string' ? condition.id.trim() : '';
+    if (!conditionId) {
+      errors.push(`${filePath}: ${label} must include stable non-empty id`);
+    } else if (conditionIds.has(conditionId)) {
+      errors.push(`${filePath}: ${label} duplicates condition id ${conditionId}`);
+    } else {
+      conditionIds.add(conditionId);
+    }
+    if (typeof condition.expression !== 'string' || !condition.expression.trim()) {
+      errors.push(`${filePath}: ${label} must include non-empty expression`);
+    }
+    if (condition.stepOrder !== undefined) {
+      errors.push(`${filePath}: ${label} uses deprecated stepOrder; use order instead`);
+    }
+    if (typeof condition.order !== 'number' || !Number.isFinite(condition.order)) {
+      errors.push(`${filePath}: ${label}.order must be a finite number`);
+    }
+  });
 }
 
 function validateCheckConfig(filePath, node) {
@@ -631,6 +753,7 @@ function validateApi(filePath, doc) {
   if (!Array.isArray(doc.nodes) || !Array.isArray(doc.edges)) return;
 
   const nodeIds = new Set();
+  const nodesById = new Map();
   for (const node of doc.nodes) {
     if (!isObject(node) || typeof node.id !== 'string' || !node.id.trim()) {
       errors.push(`${filePath}: every node must include string id`);
@@ -643,6 +766,8 @@ function validateApi(filePath, doc) {
       );
     }
     nodeIds.add(node.id);
+    nodesById.set(node.id, node);
+    if (node.kind === 'branch') validateBranchConfig(filePath, node);
     if (node.kind === 'script') validateScriptConfig(filePath, node);
     if (node.kind === 'query' || node.kind === 'update') {
       if (
@@ -719,10 +844,39 @@ function validateApi(filePath, doc) {
       errors.push(`${filePath}: every edge must include source and target`);
       continue;
     }
+    if (edge.expression !== undefined) {
+      errors.push(
+        `${filePath}: edge ${edge.id ?? '<unknown>'} uses expression in editor JSON; put branch expressions in branch.config.conditions[].expression`,
+      );
+    }
     if (!nodeIds.has(edge.source))
       errors.push(`${filePath}: edge ${edge.id ?? '<unknown>'} has missing source ${edge.source}`);
     if (!nodeIds.has(edge.target))
       errors.push(`${filePath}: edge ${edge.id ?? '<unknown>'} has missing target ${edge.target}`);
+    const sourceNode = nodesById.get(edge.source);
+    if (sourceNode?.kind !== 'branch') continue;
+    const conditions = Array.isArray(sourceNode.config?.conditions)
+      ? sourceNode.config.conditions
+      : [];
+    const conditionIds = new Set(
+      conditions
+        .filter((condition) => isObject(condition) && typeof condition.id === 'string')
+        .map((condition) => condition.id.trim())
+        .filter(Boolean),
+    );
+    if (edge.sourceHandle === 'else') {
+      if (sourceNode.config?.elseBranch === false) {
+        errors.push(
+          `${filePath}: branch edge ${edge.id ?? '<unknown>'} uses else handle but branch ${edge.source} has elseBranch false`,
+        );
+      }
+      continue;
+    }
+    if (typeof edge.sourceHandle !== 'string' || !conditionIds.has(edge.sourceHandle)) {
+      errors.push(
+        `${filePath}: branch edge ${edge.id ?? '<unknown>'} sourceHandle must reference a branch.config.conditions[].id or "else"`,
+      );
+    }
   }
 
   const text = documentText;

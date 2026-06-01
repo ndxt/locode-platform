@@ -129,6 +129,18 @@ express.
   anchors use `{table alias}` or `{required table alias}` inside `querySql`; do not mix the two
   mechanisms.
 
+## Branch Flow
+
+Use `branch` when one API must choose between multiple downstream paths.
+
+- Read `references/recipes/branch-flow.md` before generating a branch node.
+- Author branch rules on `branch.config.conditions[]`. Each item has stable `id`, user-facing
+  `name`, non-empty backend expression, and numeric `order`.
+- Connect each branch edge with `sourceHandle` equal to the condition `id`. Use `sourceHandle:
+"else"` only for the fallback path.
+- Do not write `expression` directly on editor JSON edges. The editor writes backend edge
+  `expression` and `stepOrder` when saving.
+
 ## Query API
 
 Use for list pages.

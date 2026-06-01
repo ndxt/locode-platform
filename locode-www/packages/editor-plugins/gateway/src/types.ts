@@ -291,6 +291,22 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+function readBranchConditionOrder(condition: Record<string, unknown>, fallback: number): number {
+  if (typeof condition.order === 'number' && Number.isFinite(condition.order)) {
+    return condition.order;
+  }
+  if (typeof condition.stepOrder === 'number' && Number.isFinite(condition.stepOrder)) {
+    return condition.stepOrder;
+  }
+  if (typeof condition.stepOrder === 'string' && condition.stepOrder.trim()) {
+    const parsed = Number(condition.stepOrder);
+    if (Number.isFinite(parsed)) {
+      return parsed;
+    }
+  }
+  return fallback;
+}
+
 function normalizeBranchConditions(config?: Record<string, unknown>): GatewayBranchCondition[] {
   const rawConditions = Array.isArray(config?.conditions) ? config.conditions : [];
   const conditions = rawConditions
@@ -309,7 +325,7 @@ function normalizeBranchConditions(config?: Record<string, unknown>): GatewayBra
             ? condition.name.trim()
             : `条件 ${index + 1}`,
         expression: typeof condition.expression === 'string' ? condition.expression : '',
-        order: typeof condition.order === 'number' ? condition.order : index + 1,
+        order: readBranchConditionOrder(condition, index + 1),
       } satisfies GatewayBranchCondition;
     })
     .filter((condition): condition is GatewayBranchCondition => Boolean(condition))

@@ -6,6 +6,8 @@ Use this before generating or reviewing a Gateway `sql-run` node.
 
 - `runSql` is parameter-driven SQL. Non-batch mode translates it with backend
   `QueryUtils.translateQuery`; batch mode executes the named SQL once per row object.
+- A `sql-run` node accepts one SQL string and executes one SQL statement or one stored
+  procedure/function call. It is not a multi-statement script runner.
 - `runParams` is the SQL parameter source. SQL text references only parameter names such as
   `:userCode`; request/body context roots must be mapped into `runParams` first.
 - Non-batch mode (`isBatch: false`) reads `runParams` with `getMapParam`, translates `runSql` with
@@ -21,6 +23,8 @@ Use this before generating or reviewing a Gateway `sql-run` node.
 ## Node Rules
 
 - Use physical table names and physical column names in `runSql`.
+- Put only one executable statement in `runSql`. For multiple DML operations, create multiple
+  `sql-run` nodes and connect them in execution order.
 - Keep SQL parameter names simple and semantic, for example `userCode`, `status`, or `ids`.
 - Use backend template syntax only in `runParams` values.
 - The editor setter for `runParams` is a map table like metadata `queryParams`: add one row per SQL
@@ -96,6 +100,7 @@ That is one update with an array parameter, so use `isBatch: false` plus `(CREEP
 ## Anti-Patterns
 
 - Do not put Gateway roots in SQL: `where user_code = :__request_params.userCode`.
+- Do not put multiple SQL statements in one node: `update ...; insert ...; delete ...`.
 - Do not use `isAppendRequestParams: true` in generated `sql-run` APIs.
 - Do not set `runParams` to the whole body object:
   `{ "__type__": "variable", "value": "__request_body" }`. This hides the SQL parameter contract;

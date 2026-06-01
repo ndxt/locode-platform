@@ -39,6 +39,8 @@ Use this checklist before finalizing Gateway API JSON.
   aliases stay `snake_case`.
 - Paged SQL query nodes include `queryParams.pageNo` and `queryParams.pageSize`.
 - SQL run nodes were checked against `sql-run-base.md` and the smallest matching SQL run recipe.
+- Each SQL run node has exactly one SQL statement or one stored procedure/function call. Multiple
+  DML statements are split into multiple connected `sql-run` nodes.
 - SQL run `runSql` does not contain Gateway context roots; request/body values are mapped through
   explicit `runParams`.
 - SQL run nodes set `isAppendRequestParams` to `false`; POST/PUT body fields are never expected to
@@ -51,6 +53,9 @@ Use this checklist before finalizing Gateway API JSON.
   directive.
 - SQL run `isBatch: true` is used only when `runParams` is an array source for row-by-row execution;
   every row object contains all SQL params and `runSql` does not use parameter-driver fragments.
+- Branch nodes use `config.conditions[]` with stable `id`, `name`, non-empty `expression`, and
+  `order`; outgoing edges use `sourceHandle` equal to the condition id or `else`, and editor JSON
+  edges do not contain `expression`.
 - Script nodes have non-empty `config.scriptText` containing `runOpt(bizModel)`; they do not use
   legacy `config.code` or `config.variableName`.
 - Check nodes use `checkRules[].checkField`, `checkRules[].ruleId`, and `checkRules[].params`; no

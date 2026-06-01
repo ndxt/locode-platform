@@ -94,18 +94,31 @@ function normalizeBranchConditionsPatch(
 
   return rawConditions
     .filter((condition): condition is Record<string, unknown> => isRecord(condition))
-    .map((condition, index) => ({
-      id:
-        typeof condition.id === 'string' && condition.id.trim()
-          ? condition.id.trim()
-          : (existingConditions[index]?.id ?? `condition-${index + 1}`),
-      name:
-        typeof condition.name === 'string' && condition.name.trim()
-          ? condition.name.trim()
-          : `条件 ${index + 1}`,
-      expression: typeof condition.expression === 'string' ? condition.expression : '',
-      order: index + 1,
-    }));
+    .map((condition, index) => {
+      const legacyStepOrder =
+        typeof condition.stepOrder === 'string' && condition.stepOrder.trim()
+          ? Number(condition.stepOrder)
+          : condition.stepOrder;
+      const order =
+        typeof condition.order === 'number' && Number.isFinite(condition.order)
+          ? condition.order
+          : typeof legacyStepOrder === 'number' && Number.isFinite(legacyStepOrder)
+            ? legacyStepOrder
+            : index + 1;
+
+      return {
+        id:
+          typeof condition.id === 'string' && condition.id.trim()
+            ? condition.id.trim()
+            : (existingConditions[index]?.id ?? `condition-${index + 1}`),
+        name:
+          typeof condition.name === 'string' && condition.name.trim()
+            ? condition.name.trim()
+            : `条件 ${index + 1}`,
+        expression: typeof condition.expression === 'string' ? condition.expression : '',
+        order,
+      };
+    });
 }
 
 function normalizeGatewayPatch(

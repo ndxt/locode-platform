@@ -10,7 +10,7 @@ Source: `packages/schema/contracts/gateway`
 
 ## Config Props
 
-- `conditions`: array; default=[]; setter=objectList - 分支条件列表，真实执行表达式仍然写在边上。
+- `conditions`: array; default=[]; setter=objectList - 分支条件列表；每项使用 `id`、`name`、`expression`、`order`。真实执行表达式保存到后台边上。
 - `elseBranch`: boolean; default=true - 是否保留 else 分支出口
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
@@ -25,6 +25,16 @@ Source: `packages/schema/contracts/gateway`
 
 ### Outputs
 
-- `true`: 是; any
-- `false`: 否; any
+- dynamic condition handles: each `config.conditions[].id`; any
+- `else`: 否则; any, only when `elseBranch` is not `false`
 
+## Hard Rules
+
+- Editor JSON writes branch rules on `config.conditions[]`; do not write `expression` directly on
+  edges.
+- Every condition must include stable `id`, readable `name`, non-empty `expression`, and numeric
+  `order`.
+- Outgoing branch edges use `sourceHandle` equal to a condition `id`, or `sourceHandle: "else"` for
+  fallback.
+- Do not generate deprecated `conditions[].stepOrder`; save/sync writes backend edge `stepOrder`
+  from `conditions[].order`.

@@ -28,6 +28,8 @@ node.
 
 - Prefer metadata `update` for normal single-table create/update/delete. Use `sql-run` only for
   physical-only tables, custom SQL, stored procedures, or SQL shapes metadata cannot express.
+- One `sql-run` node is one SQL statement. If an API must update two tables, write two `sql-run`
+  nodes and connect them in order.
 - Keep public API params semantic, then map them into `runParams` using the same SQL parameter
   names used by `runSql`.
 - For body-driven POST/PUT update APIs, map direct fields with `variable` values from

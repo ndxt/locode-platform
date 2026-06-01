@@ -87,11 +87,41 @@ function createBranchDocument(): GatewayDocumentSchema {
       },
     ],
     edges: [
-      { id: 'edge-1', source: 'start-1', sourceHandle: 'request', target: 'branch-1', targetHandle: 'condition' },
-      { id: 'edge-2', source: 'branch-1', sourceHandle: 'condition-1', target: 'http-1', targetHandle: 'request' },
-      { id: 'edge-3', source: 'branch-1', sourceHandle: 'condition-2', target: 'script-1', targetHandle: 'input' },
-      { id: 'edge-4', source: 'branch-1', sourceHandle: 'condition-3', target: 'query-1', targetHandle: 'params' },
-      { id: 'edge-5', source: 'branch-1', sourceHandle: 'else', target: 'end-1', targetHandle: 'result' },
+      {
+        id: 'edge-1',
+        source: 'start-1',
+        sourceHandle: 'request',
+        target: 'branch-1',
+        targetHandle: 'condition',
+      },
+      {
+        id: 'edge-2',
+        source: 'branch-1',
+        sourceHandle: 'condition-1',
+        target: 'http-1',
+        targetHandle: 'request',
+      },
+      {
+        id: 'edge-3',
+        source: 'branch-1',
+        sourceHandle: 'condition-2',
+        target: 'script-1',
+        targetHandle: 'input',
+      },
+      {
+        id: 'edge-4',
+        source: 'branch-1',
+        sourceHandle: 'condition-3',
+        target: 'query-1',
+        targetHandle: 'params',
+      },
+      {
+        id: 'edge-5',
+        source: 'branch-1',
+        sourceHandle: 'else',
+        target: 'end-1',
+        targetHandle: 'result',
+      },
     ],
     params: {
       orderId: 1,
@@ -130,65 +160,79 @@ describe('backend-flow', () => {
         },
       ],
       edges: [
-        { id: 'edge-1', source: 'start-1', sourceHandle: 'request', target: 'end-1', targetHandle: 'result' },
+        {
+          id: 'edge-1',
+          source: 'start-1',
+          sourceHandle: 'request',
+          target: 'end-1',
+          targetHandle: 'result',
+        },
       ],
     });
 
-    expect(document.meta).toEqual(expect.objectContaining({
-      taskType: 'P',
-      routeUrl: '/api/orders',
-    }));
-    expect(document.nodes.find((node) => node.id === 'start-1')?.config).toEqual(expect.objectContaining({
-      httpMethod: 'POST',
-      path: '/api/orders',
-    }));
+    expect(document.meta).toEqual(
+      expect.objectContaining({
+        taskType: 'P',
+        routeUrl: '/api/orders',
+      }),
+    );
+    expect(document.nodes.find((node) => node.id === 'start-1')?.config).toEqual(
+      expect.objectContaining({
+        httpMethod: 'POST',
+        path: '/api/orders',
+      }),
+    );
   });
 
   it('converts gateway documents into backend optFlow structures', () => {
     const flow = gatewayDocumentToBackendFlow(createBranchDocument());
 
     expect(flow.description).toBe('订单提交');
-    expect(flow.nodes).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        id: 'start-1',
-        type: 'start',
-        callParams: {},
-      }),
-      expect.objectContaining({
-        id: 'end-1',
-        type: 'results',
-        callParams: expect.objectContaining({
-          resultType: 'data',
-          returnData: 'resultData',
+    expect(flow.nodes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'start-1',
+          type: 'start',
+          callParams: {},
         }),
-      }),
-      expect.objectContaining({
-        id: 'query-1',
-        type: 'query',
-        name: '查询',
-        description: '查询数据库中所有运行中的项目记录',
-        exceptionAsError: true,
-        logLevel: 'debug',
-      }),
-    ]));
+        expect.objectContaining({
+          id: 'end-1',
+          type: 'results',
+          callParams: expect.objectContaining({
+            resultType: 'data',
+            returnData: 'resultData',
+          }),
+        }),
+        expect.objectContaining({
+          id: 'query-1',
+          type: 'query',
+          name: '查询',
+          description: '查询数据库中所有运行中的项目记录',
+          exceptionAsError: true,
+          logLevel: 'debug',
+        }),
+      ]),
+    );
 
-    expect(flow.edges).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        id: 'edge-2',
-        sourceNodeId: 'branch-1',
-        targetNodeId: 'http-1',
-        edgeType: 'T',
-        expression: '${stock > 0}',
-        stepOrder: '1',
-      }),
-      expect.objectContaining({
-        id: 'edge-5',
-        sourceNodeId: 'branch-1',
-        targetNodeId: 'end-1',
-        expression: 'else',
-        stepOrder: '4',
-      }),
-    ]));
+    expect(flow.edges).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'edge-2',
+          sourceNodeId: 'branch-1',
+          targetNodeId: 'http-1',
+          edgeType: 'T',
+          expression: '${stock > 0}',
+          stepOrder: '1',
+        }),
+        expect.objectContaining({
+          id: 'edge-5',
+          sourceNodeId: 'branch-1',
+          targetNodeId: 'end-1',
+          expression: 'else',
+          stepOrder: '4',
+        }),
+      ]),
+    );
   });
 
   it('rebuilds gateway documents from backend drafts and preserves multi-branch semantics', () => {
@@ -211,14 +255,16 @@ describe('backend-flow', () => {
       },
     });
 
-    expect(rebuilt.meta).toEqual(expect.objectContaining({
-      taskType: 'P',
-      routeUrl: '/orders/submit',
-      requestBodyType: 'obj',
-      logLevel: 7,
-      exitWhenError: true,
-      optDesc: '订单提交',
-    }));
+    expect(rebuilt.meta).toEqual(
+      expect.objectContaining({
+        taskType: 'P',
+        routeUrl: '/orders/submit',
+        requestBodyType: 'obj',
+        logLevel: 7,
+        exitWhenError: true,
+        optDesc: '订单提交',
+      }),
+    );
 
     const branchNode = rebuilt.nodes.find((node) => node.id === 'branch-1');
     expect(branchNode?.kind).toBe('branch');
@@ -229,18 +275,96 @@ describe('backend-flow', () => {
     ]);
     expect(branchNode?.config.elseBranch).toBe(true);
 
-    expect(rebuilt.edges).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: 'edge-2', sourceHandle: 'condition-1', target: 'http-1' }),
-      expect.objectContaining({ id: 'edge-5', sourceHandle: 'else', target: 'end-1' }),
-    ]));
-    expect(rebuilt.nodes.find((node) => node.id === 'query-1')).toEqual(expect.objectContaining({
-      label: '查询',
-      config: expect.objectContaining({
-        description: '查询数据库中所有运行中的项目记录',
-        exceptionAsError: true,
-        logLevel: 'debug',
+    expect(rebuilt.edges).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 'edge-2', sourceHandle: 'condition-1', target: 'http-1' }),
+        expect.objectContaining({ id: 'edge-5', sourceHandle: 'else', target: 'end-1' }),
+      ]),
+    );
+    expect(rebuilt.nodes.find((node) => node.id === 'query-1')).toEqual(
+      expect.objectContaining({
+        label: '查询',
+        config: expect.objectContaining({
+          description: '查询数据库中所有运行中的项目记录',
+          exceptionAsError: true,
+          logLevel: 'debug',
+        }),
       }),
-    }));
+    );
+  });
+
+  it('accepts legacy branch condition stepOrder while normalizing to order', () => {
+    const legacyDocument = applyGatewayMetaToDocument({
+      id: 'api-branch-legacy',
+      name: 'Legacy Branch API',
+      type: 'api-gateway',
+      nodes: [
+        {
+          id: 'start-1',
+          kind: 'start',
+          label: '开始',
+          position: { x: 0, y: 0 },
+          config: {},
+        },
+        {
+          id: 'branch-1',
+          kind: 'branch',
+          label: '条件分支',
+          position: { x: 200, y: 0 },
+          config: {
+            conditions: [
+              {
+                id: 'legacy-condition',
+                name: '旧顺序字段',
+                expression: '${stock > 0}',
+                stepOrder: 3,
+              },
+            ],
+            elseBranch: false,
+          },
+        },
+        {
+          id: 'end-1',
+          kind: 'end',
+          label: '结束',
+          position: { x: 400, y: 0 },
+          config: {},
+        },
+      ],
+      edges: [
+        {
+          id: 'edge-1',
+          source: 'start-1',
+          sourceHandle: 'request',
+          target: 'branch-1',
+          targetHandle: 'condition',
+        },
+        {
+          id: 'edge-2',
+          source: 'branch-1',
+          sourceHandle: 'legacy-condition',
+          target: 'end-1',
+          targetHandle: 'result',
+        },
+      ],
+    });
+
+    expect(legacyDocument.nodes.find((node) => node.id === 'branch-1')?.config.conditions).toEqual([
+      expect.objectContaining({
+        id: 'legacy-condition',
+        expression: '${stock > 0}',
+        order: 3,
+      }),
+    ]);
+
+    expect(
+      gatewayDocumentToBackendFlow(legacyDocument).edges.find((edge) => edge.id === 'edge-2'),
+    ).toEqual(
+      expect.objectContaining({
+        expression: '${stock > 0}',
+        stepOrder: '3',
+      }),
+    );
   });
 
   it('prefers schemaProps gateway editor documents while merging backend metadata fields', () => {
@@ -310,22 +434,40 @@ describe('backend-flow', () => {
             },
           ],
           edges: [
-            { id: 'edge-1', source: 'start-1', sourceHandle: 'request', target: 'script-1', targetHandle: 'input' },
-            { id: 'edge-2', source: 'script-1', sourceHandle: 'output', target: 'end-1', targetHandle: 'result' },
+            {
+              id: 'edge-1',
+              source: 'start-1',
+              sourceHandle: 'request',
+              target: 'script-1',
+              targetHandle: 'input',
+            },
+            {
+              id: 'edge-2',
+              source: 'script-1',
+              sourceHandle: 'output',
+              target: 'end-1',
+              targetHandle: 'result',
+            },
           ],
         },
       },
     });
 
-    expect(rebuilt.nodes.find((node) => node.id === 'script-1')?.config).toEqual(expect.objectContaining({
-      scriptType: 'js',
-      scriptText: 'return 1;',
-    }));
-    expect(rebuilt.nodes.find((node) => node.id === 'end-1')?.config).toEqual(expect.objectContaining({
-      resultType: 'data',
-      returnData: 'legacyResult',
-    }));
+    expect(rebuilt.nodes.find((node) => node.id === 'script-1')?.config).toEqual(
+      expect.objectContaining({
+        scriptType: 'js',
+        scriptText: 'return 1;',
+      }),
+    );
+    expect(rebuilt.nodes.find((node) => node.id === 'end-1')?.config).toEqual(
+      expect.objectContaining({
+        resultType: 'data',
+        returnData: 'legacyResult',
+      }),
+    );
     expect(rebuilt.nodes.find((node) => node.id === 'script-1')?.config).not.toHaveProperty('code');
-    expect(rebuilt.nodes.find((node) => node.id === 'end-1')?.config).not.toHaveProperty('resultDataName');
+    expect(rebuilt.nodes.find((node) => node.id === 'end-1')?.config).not.toHaveProperty(
+      'resultDataName',
+    );
   });
 });

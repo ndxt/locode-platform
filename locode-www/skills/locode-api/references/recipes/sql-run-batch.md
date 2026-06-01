@@ -30,7 +30,8 @@ Expected request body:
 
 ## Rules
 
-- `isBatch: true` means row-by-row execution, not `WHERE id IN (...)`.
+- `isBatch: true` means one SQL statement is executed row by row, not multiple SQL statements and
+  not `WHERE id IN (...)`.
 - `runParams` must resolve to an array. Each array item must be an object containing every
   `:paramName` used by `runSql`.
 - Use a literal array for static examples, or a `variable` value that resolves to an array of

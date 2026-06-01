@@ -77,7 +77,7 @@ Generated from `packages/schema/contracts/gateway`. Total node contracts: 86.
 
 ## gateway-flow
 
-- `branch` -> `gateway-flow/branch.md` - 根据条件走不同路径; ports: condition:in:any, true:out:any, false:out:any
+- `branch` -> `gateway-flow/branch.md` - 根据条件走不同路径，条件写在 `config.conditions[]`，出边 `sourceHandle` 引用条件 id 或 `else`; ports: condition:in:any, dynamic:out:any
 - `loop-break` -> `gateway-flow/loop-break.md` - 提前结束循环并跳到循环外继续执行; ports: input:in:any, output:out:any
 - `loop-continue` -> `gateway-flow/loop-continue.md` - 跳过当前剩余步骤，直接进入下一次循环; ports: input:in:any, output:out:any
 - `loop-end` -> `gateway-flow/loop-end.md` - 结束当前循环体并输出汇总结果; ports: input:in:any, output:out:any
@@ -116,4 +116,3 @@ Generated from `packages/schema/contracts/gateway`. Total node contracts: 86.
 - `submit-flow` -> `gateway-workflow/submit-flow.md` - 提交流程实例; ports: flowId:in:string, result:out:object
 - `task-list` -> `gateway-workflow/task-list.md` - 获取任务列表; ports: params:in:object, tasks:out:array
 - `task-manager` -> `gateway-workflow/task-manager.md` - 管理任务; ports: task:in:object, result:out:object
-

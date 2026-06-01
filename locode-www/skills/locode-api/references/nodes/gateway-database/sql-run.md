@@ -11,7 +11,7 @@ Source: `packages/schema/contracts/gateway`
 ## Config Props
 
 - `databaseId`: string; required; setter=commandEnum, command=locode.database.listBoundResourceOptions - 数据库ID
-- `runSql`: string; required; default=; setter=textarea - 执行 SQL 或存储过程调用
+- `runSql`: string; required; default=; setter=textarea - 执行单条 SQL 或一次存储过程调用；多条 SQL 请拆分为多个 sql-run 节点
 - `isBatch`: boolean; default=false - 是否批量执行
 - `isAppendRequestParams`: boolean; default=false; dependsOn={"field":"isBatch","op":"falsy"} - 是否添加请求参数，isBatch = false时有效
 - `runParams`: object; default={}; setter=mapTable, keyLabel=参数名, valueLabel=参数值, valueKinds=variable|template|constant - SQL 执行参数 Map；非批量模式下 key 是 SQL 参数名，value 可绑定请求体或请求参数表达式。批量数组执行仍可手写 JSON，但不是默认编辑形态。
@@ -32,6 +32,8 @@ Source: `packages/schema/contracts/gateway`
 
 ## Hard Rules
 
+- A `sql-run` node represents exactly one SQL statement or one stored procedure/function call.
+  Split multiple DML statements into multiple connected `sql-run` nodes.
 - `runSql` uses named SQL parameters such as `:userCode`; never put Gateway context roots such as
   `__request_params.userCode` or `__request_body.status` inside SQL text.
 - Map request/body data into explicit `runParams.<paramName>` keys. For POST/PUT object APIs use

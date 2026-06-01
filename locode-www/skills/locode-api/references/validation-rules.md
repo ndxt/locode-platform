@@ -69,6 +69,8 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - SQL run `runSql` must not contain Gateway context roots such as `__request_params` or
   `__request_body`. SQL text references SQL parameter map names only; request/body values are mapped
   in `runParams`.
+- SQL run `runSql` must be one SQL string containing exactly one executable statement or one stored
+  procedure/function call. Split multiple SQL statements into multiple connected `sql-run` nodes.
 - Generated SQL run nodes must keep `isAppendRequestParams: false`; it only appends
   `__request_params`, not POST/PUT `__request_body` fields.
 - SQL run nodes with named parameters such as `:userCode` must bind matching `runParams.userCode`
@@ -83,6 +85,9 @@ Use these rules to interpret bundled validator output or to manually validate fi
   `runParams`. Literal array rows must be objects that contain every named SQL parameter.
 - SQL run `isBatch: true` should use plain named SQL only; do not use parameter-driver fragments or
   `(CREEPFORIN)` in batch mode.
+- Branch nodes must write conditions on `config.conditions[]` using `id`, `name`, non-empty
+  `expression`, and `order`. Branch edges must use `sourceHandle` equal to a condition id or `else`;
+  editor JSON edges must not contain `expression`.
 - Check nodes must use backend field names: `targetData` is a leftValue reference, and each
   `checkRules[]` item uses `checkField`, `ruleId`, and optional object `params`. `fieldName` and
   `ruleParams` are invalid in generated API JSON.
