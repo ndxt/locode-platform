@@ -50,11 +50,13 @@ public class SystemBeanConfig {
         ds.setPassword(SecurityOptUtils.decodeSecurityString(jdbcConfig.getPassword()));
         ds.setJdbcUrl(jdbcConfig.getUrl());
         ds.setConnectionTimeout(30000);
-        ds.setMaximumPoolSize(100);
-        ds.setMaxLifetime(80000000);
-        ds.setIdleTimeout(6000000);
+        ds.setMaximumPoolSize(20);
+        ds.setMaxLifetime(1200000);
+        ds.setIdleTimeout(600000);
         ds.setValidationTimeout(5000);
         ds.setMinimumIdle(5);
+        ds.setLeakDetectionThreshold(60000);
+        ds.setPoolName("HikariPool-locode");
         if(StringUtils.isNotBlank(jdbcConfig.getValidationQuery())) {
             ds.setConnectionTestQuery(jdbcConfig.getValidationQuery());
         } else {
