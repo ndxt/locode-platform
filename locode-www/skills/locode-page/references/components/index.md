@@ -2,7 +2,7 @@
 
 Read this index first. After deciding which components a page needs, read only the listed component contract files for those components.
 
-Generated from `packages/schema/contracts/page`. Total components: 107.
+Generated from `packages/schema/contracts/page`. Total components: 106.
 
 ## chart
 
@@ -110,7 +110,6 @@ Generated from `packages/schema/contracts/page`. Total components: 107.
 - `Layout.Sider` -> `layout/layout-sider.md` - antd.Layout.Sider
 - `Masonry` -> `layout/masonry.md` - antd.Masonry
 - `Model` -> `layout/model.md` - 将另一个页面作为可复用组件嵌入
-- `PageEmbed` -> `layout/page-embed.md` - shenbi.PageEmbed
 - `Row` -> `layout/row.md` - antd.Row
 - `Space` -> `layout/space.md` - 控制相邻元素间距（如按钮组、标签组），不适合用作动态/历史记录列表容器
 - `Space.Compact` -> `layout/space-compact.md` - antd.Space.Compact
@@ -134,4 +133,3 @@ Generated from `packages/schema/contracts/page`. Total components: 107.
 - `App` -> `other/app.md` - antd.App
 - `BackTop` -> `other/back-top.md` - antd.BackTop
 - `ConfigProvider` -> `other/config-provider.md` - antd.ConfigProvider
-

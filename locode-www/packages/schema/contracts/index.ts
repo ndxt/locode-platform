@@ -35,7 +35,7 @@ import {
   layoutFooterContract,
   layoutSiderContract,
 } from './page/layout';
-import { containerContract, pageEmbedContract } from './page/layout';
+import { containerContract } from './page/layout';
 import { modelContract } from './page/layout';
 
 import { rowContract, colContract } from './page/layout';
@@ -197,7 +197,6 @@ export const builtinContracts: ComponentContract[] = [
   layoutFooterContract,
   layoutSiderContract,
   containerContract,
-  pageEmbedContract,
   modelContract,
   rowContract,
   colContract,

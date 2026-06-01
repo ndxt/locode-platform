@@ -517,6 +517,53 @@ function validateAntdCompatibility(filePath, doc) {
       );
     }
   }
+  for (const pageEmbed of findComponents(doc, 'PageEmbed')) {
+    errors.push(
+      `${filePath}: PageEmbed component ${pageEmbed.id ?? '<unknown>'} is not a valid page module embed component; use Model with props.fileId and props.params instead`,
+    );
+  }
+  for (const tabs of findComponents(doc, 'Tabs')) {
+    if (tabs.props?.tabPosition !== undefined) {
+      errors.push(
+        `${filePath}: Tabs.props.tabPosition is deprecated in Ant Design 6; use props.tabPlacement instead`,
+      );
+    }
+    if (tabs.props?.destroyInactiveTabPane !== undefined) {
+      errors.push(
+        `${filePath}: Tabs.props.destroyInactiveTabPane is deprecated; use props.destroyOnHidden instead`,
+      );
+    }
+    if (Array.isArray(tabs.props?.items)) {
+      tabs.props.items.forEach((item, index) => {
+        if (!isObject(item)) return;
+        if (containsSchemaNode(item.children)) {
+          errors.push(
+            `${filePath}: Tabs.props.items[${index}].children contains PageSchema nodes; use Tabs.TabPane children so nested Model components are compiled correctly`,
+          );
+        }
+      });
+    }
+  }
+  for (const tabPane of findComponents(doc, 'Tabs.TabPane')) {
+    if (tabPane.props?.tab !== undefined) {
+      errors.push(
+        `${filePath}: Tabs.TabPane ${tabPane.id ?? '<unknown>'} uses deprecated props.tab; use props.label instead`,
+      );
+    }
+    if (tabPane.props?.destroyInactiveTabPane !== undefined) {
+      errors.push(
+        `${filePath}: Tabs.TabPane ${tabPane.id ?? '<unknown>'} uses deprecated props.destroyInactiveTabPane; use props.destroyOnHidden instead`,
+      );
+    }
+  }
+}
+
+function containsSchemaNode(value) {
+  let found = false;
+  visit(value, (item) => {
+    if (typeof item.component === 'string') found = true;
+  });
+  return found;
 }
 
 function isActionChain(value) {

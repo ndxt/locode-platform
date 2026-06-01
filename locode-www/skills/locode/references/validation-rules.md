@@ -25,6 +25,8 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - `start.config.path` must start with `/`.
 - Page `callGateway` actions must include `gatewayFileId`.
 - Page `Model` components must include `props.fileId`.
+- Page `PageEmbed` components are invalid; embedded child pages must use `Model.props.fileId` and optional `Model.props.params`.
+- Page `Tabs.TabPane` uses `props.label`, not deprecated `props.tab`; nested page tabs should place `Model` under `Tabs.TabPane`, not under `Tabs.props.items[].children`.
 - Page `watchers`, when present, must be an array; each enabled watcher needs a valid watch path and either `methodName` or a non-empty `handler` array.
 - Page `dialogs`, when present, must be an array of dialog SchemaNodes and must not be an object dictionary keyed by dialog id.
 - Page component ActionChain arrays must not live under event-like `props` keys such as `props.onClick` or `props.rowSelection.onChange`; put them in `events`, using dotted event keys such as `events["rowSelection.onChange"]`.

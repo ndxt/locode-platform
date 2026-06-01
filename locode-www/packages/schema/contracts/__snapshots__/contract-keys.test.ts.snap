@@ -1377,17 +1377,6 @@ exports[`contract-keys snapshot > Model keys snapshot 1`] = `
 }
 `;
 
-exports[`contract-keys snapshot > PageEmbed keys snapshot 1`] = `
-{
-  "category": "layout",
-  "childrenType": "mixed",
-  "componentType": "PageEmbed",
-  "eventKeys": [],
-  "propKeys": [],
-  "slotKeys": [],
-}
-`;
-
 exports[`contract-keys snapshot > Pagination keys snapshot 1`] = `
 {
   "category": "navigation",
@@ -1993,7 +1982,7 @@ exports[`contract-keys snapshot > Table keys snapshot 1`] = `
 exports[`contract-keys snapshot > Tabs keys snapshot 1`] = `
 {
   "category": "navigation",
-  "childrenType": "none",
+  "childrenType": "nodes",
   "componentType": "Tabs",
   "eventKeys": [
     "onChange",
@@ -2006,16 +1995,20 @@ exports[`contract-keys snapshot > Tabs keys snapshot 1`] = `
     "addIcon",
     "animated",
     "centered",
+    "classNames",
     "defaultActiveKey",
     "destroyInactiveTabPane",
     "destroyOnHidden",
     "hideAdd",
     "indicator",
     "items",
+    "keyboard",
     "more",
+    "moreIcon",
     "removeIcon",
     "renderTabBar",
     "size",
+    "styles",
     "tabBarExtraContent",
     "tabBarGutter",
     "tabBarStyle",
@@ -2036,12 +2029,14 @@ exports[`contract-keys snapshot > Tabs.TabPane keys snapshot 1`] = `
   "propKeys": [
     "closable",
     "closeIcon",
+    "destroyInactiveTabPane",
     "destroyOnHidden",
     "disabled",
     "forceRender",
     "icon",
     "key",
     "label",
+    "tab",
   ],
   "slotKeys": [],
 }
@@ -2527,4 +2522,4 @@ exports[`contract-keys snapshot > Watermark keys snapshot 1`] = `
 }
 `;
 
-exports[`contract-keys snapshot > total component count 1`] = `107`;
+exports[`contract-keys snapshot > total component count 1`] = `106`;

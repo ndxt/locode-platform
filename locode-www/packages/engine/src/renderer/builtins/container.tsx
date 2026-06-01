@@ -17,6 +17,7 @@ export function Container(props: ContainerProps) {
   );
 }
 
+/** @deprecated Historical compatibility shim. New page module embeds must use Model. */
 export function PageEmbed({ children }: { children?: ReactNode }) {
   return <>{children}</>;
 }

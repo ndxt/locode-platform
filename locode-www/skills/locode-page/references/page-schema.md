@@ -50,7 +50,8 @@ can cause editor selection ambiguity and React list key warnings.
 - Use `Table` for list pages and keep row actions in method calls.
 - Use `Descriptions` for detail pages; bind `Descriptions.props.dataSource` to the detail object and set each `Descriptions.Item.props.name` to the field path.
 - Use `Modal` or `Drawer` in `dialogs` for nested workflows.
-- Use `Model` only to embed another page by `props.fileId`.
+- Use `Model` only to embed another page by `props.fileId`; never use `PageEmbed`.
+- In `Tabs`, keep editable content as `Tabs.TabPane` children with `props.key` and `props.label`. The runtime converts panes to Ant Design `items`.
 - For `Card`, use `props.variant: "outlined"` or `"borderless"` instead of deprecated `props.bordered`.
 - For `Space` and `Space.Compact`, use `props.orientation` instead of deprecated `props.direction`.
 

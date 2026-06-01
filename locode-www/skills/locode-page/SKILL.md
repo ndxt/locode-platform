@@ -70,8 +70,10 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 - Detail pages own read-only loading logic.
 - Use `callGateway` for API calls; do not use direct fetch-style actions unless explicitly requested.
 - `callGateway` defaults to GET. When the target Gateway API is POST/PUT/DELETE/PATCH, always set `method` to the exact API method. Save, enable/disable, and other body-based calls using `data` usually need `"method": "POST"`.
-- Use `Model` inside `Modal` or `Drawer` to embed a form or detail page.
-- Pass dialog payload into nested pages through `Model.props.params`.
+- Use `Model` for every page/module embed, including pages embedded in `Modal`, `Drawer`, or `Tabs.TabPane` content. Never generate `PageEmbed`.
+- `Model.props.fileId` must be the embedded page id, and `Model.props.params` passes dialog/tab/page payload into the child page.
+- For `Tabs`, write editable PageSchema as `Tabs` with `Tabs.TabPane` children. Each pane uses `props.key` and `props.label`; do not use deprecated `props.tab`.
+- Do not put page nodes such as `Model` directly inside `Tabs.props.items[].children`; the renderer converts `Tabs.TabPane` children to Ant Design `items` at runtime.
 - Keep table row buttons calling page methods instead of embedding gateway calls directly in every button.
 - Keep generated component ids stable and unique within the page.
 - Component ids are page-local and do not use the 8-character document id rule, but they must still be unique across the whole page document, including dialogs, slots, prop-node content, and `Table.columns[].render` nodes. Do not reuse simple ids such as `button`, `space`, or `actions` in repeated render nodes.
@@ -81,6 +83,7 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 - For AntD function-valued props, never use boolean placeholders. In particular, `Table.props.pagination.showTotal` must be omitted or written as a `JSFunction` object, not `true` / `false`.
 - For AntD Card, use `props.variant: "outlined"` or `"borderless"` and do not generate deprecated `props.bordered`.
 - For AntD Space and Space.Compact, use `props.orientation` and do not generate deprecated `props.direction`.
+- For AntD Tabs, use `props.tabPlacement` instead of deprecated `props.tabPosition`, and use `props.destroyOnHidden` instead of deprecated `props.destroyInactiveTabPane`.
 
 ## Reference Index
 

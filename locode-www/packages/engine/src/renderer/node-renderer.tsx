@@ -1150,6 +1150,9 @@ export function NodeRenderer({
         resolver,
         itemNode.id ?? `item-${i}`,
       );
+      if (resolvedItemProps.label === undefined && resolvedItemProps.tab !== undefined) {
+        resolvedItemProps.label = resolvedItemProps.tab;
+      }
       if ('label' in resolvedItemProps) {
         resolvedItemProps.label = convertSchemaLikeToReactNode(
           resolvedItemProps.label,
@@ -1157,13 +1160,7 @@ export function NodeRenderer({
           `${itemNode.id ?? `item-${i}`}-label`,
         );
       }
-      if ('tab' in resolvedItemProps) {
-        resolvedItemProps.tab = convertSchemaLikeToReactNode(
-          resolvedItemProps.tab,
-          resolver,
-          `${itemNode.id ?? `item-${i}`}-tab`,
-        );
-      }
+      delete resolvedItemProps.tab;
 
       // 确保有 key
       resolvedItemProps.key = resolvedItemProps.key ?? itemNode.id ?? `item-${i}`;
@@ -1229,6 +1226,9 @@ export function NodeRenderer({
         ...item,
         key: item.key ?? item.id ?? `item-${i}`,
       };
+      if (nextItem.label === undefined && nextItem.tab !== undefined) {
+        nextItem.label = nextItem.tab;
+      }
       if ('children' in nextItem) {
         nextItem.children = convertSchemaLikeToReactNode(
           nextItem.children,
@@ -1243,9 +1243,7 @@ export function NodeRenderer({
           `${nextItem.key}-label`,
         );
       }
-      if ('tab' in nextItem) {
-        nextItem.tab = convertSchemaLikeToReactNode(nextItem.tab, resolver, `${nextItem.key}-tab`);
-      }
+      delete nextItem.tab;
       // Check if item.children contains schema-like objects
       if (Array.isArray(item.children)) {
         const hasSchemaNodes = item.children.some(

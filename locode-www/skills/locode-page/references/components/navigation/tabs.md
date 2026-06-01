@@ -16,10 +16,10 @@ Source: `packages/schema/contracts/page`
 - `tabPosition`: enum; expression; default=top; enum=top | right | bottom | left - 页签位置（已废弃）
 - `centered`: boolean; expression; default=false - 标签居中显示
 - `animated`: any; expression; default={"inkBar":true,"tabPane":false} - 是否启用动画
-- `items`: array; expression - 配置选项卡内容
+- `items`: array; expression - Ant Design items 配置。生成可编辑 PageSchema 时优先使用 Tabs.TabPane 子节点，运行时会转换为 items；不要把 Model 等页面节点直接塞进 items.children。
 - `tabBarGutter`: number; expression - Tab 之间的间隙
 - `tabBarStyle`: object - TabBar 的样式对象
-- `tabBarExtraContent`: SchemaNode - TabBar 上额外渲染的元素
+- `tabBarExtraContent`: any; expression - TabBar 上额外渲染的元素，支持 ReactNode 或 { left, right }
 - `hideAdd`: boolean; expression; default=false - 是否隐藏加号图标
 - `addIcon`: SchemaNode - 自定义添加按钮
 - `removeIcon`: SchemaNode - 自定义删除图标
@@ -28,6 +28,10 @@ Source: `packages/schema/contracts/page`
 - `renderTabBar`: function - 替换 TabBar
 - `indicator`: object; expression - 自定义指示器的大小和位置
 - `more`: object; expression - 自定义折叠下拉菜单
+- `moreIcon`: SchemaNode - 自定义折叠图标
+- `keyboard`: boolean; expression; default=true - 是否启用键盘切换
+- `classNames`: object; expression - 语义 DOM className 配置
+- `styles`: object; expression - 语义 DOM 样式配置
 
 ## Events
 
@@ -38,5 +42,4 @@ Source: `packages/schema/contracts/page`
 
 ## Children
 
-- type: `none` - 使用 items 属性配置
-
+- type: `nodes` - PageSchema 编写时使用 Tabs.TabPane 子节点承载可编辑内容；运行时转换为 Ant Design items。

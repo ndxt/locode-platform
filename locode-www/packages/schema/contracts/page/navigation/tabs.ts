@@ -67,7 +67,8 @@ export const tabsContract: ComponentContract = {
     items: {
       type: 'array',
       allowExpression: true,
-      description: '配置选项卡内容',
+      description:
+        'Ant Design items 配置。生成可编辑 PageSchema 时优先使用 Tabs.TabPane 子节点，运行时会转换为 items；不要把 Model 等页面节点直接塞进 items.children。',
       setter: {
         type: 'objectList',
         layout: 'compactList',
@@ -140,8 +141,9 @@ export const tabsContract: ComponentContract = {
       description: 'TabBar 的样式对象',
     },
     tabBarExtraContent: {
-      type: 'SchemaNode',
-      description: 'TabBar 上额外渲染的元素',
+      type: 'any',
+      allowExpression: true,
+      description: 'TabBar 上额外渲染的元素，支持 ReactNode 或 { left, right }',
     },
     hideAdd: {
       type: 'boolean',
@@ -185,6 +187,26 @@ export const tabsContract: ComponentContract = {
       allowExpression: true,
       description: '自定义折叠下拉菜单',
     },
+    moreIcon: {
+      type: 'SchemaNode',
+      description: '自定义折叠图标',
+    },
+    keyboard: {
+      type: 'boolean',
+      default: true,
+      allowExpression: true,
+      description: '是否启用键盘切换',
+    },
+    classNames: {
+      type: 'object',
+      allowExpression: true,
+      description: '语义 DOM className 配置',
+    },
+    styles: {
+      type: 'object',
+      allowExpression: true,
+      description: '语义 DOM 样式配置',
+    },
   }),
   events: {
     onChange: {
@@ -212,12 +234,13 @@ export const tabsContract: ComponentContract = {
   },
   slots: {},
   children: {
-    type: 'none',
-    description: '使用 items 属性配置',
+    type: 'nodes',
+    description:
+      'PageSchema 编写时使用 Tabs.TabPane 子节点承载可编辑内容；运行时转换为 Ant Design items。',
   },
 };
 
-// Tabs.TabPane（使用 items 配置时的 TabItemType）
+// Tabs.TabPane（PageSchema 编辑结构；运行时转换为 Ant Design TabItemType）
 export const tabPaneContract: ComponentContract = {
   componentType: 'Tabs.TabPane',
   runtimeType: 'antd.Tabs.TabPane',
@@ -232,6 +255,12 @@ export const tabPaneContract: ComponentContract = {
     label: {
       type: 'SchemaNode',
       description: '选项卡头显示文字',
+    },
+    tab: {
+      type: 'SchemaNode',
+      deprecated: true,
+      deprecatedMessage: 'Ant Design 6 使用 label，请改用 label',
+      description: '旧版选项卡头显示文字',
     },
     icon: {
       type: 'SchemaNode',
@@ -264,6 +293,14 @@ export const tabPaneContract: ComponentContract = {
       default: false,
       allowExpression: true,
       description: '隐藏时销毁 DOM',
+    },
+    destroyInactiveTabPane: {
+      type: 'boolean',
+      default: false,
+      allowExpression: true,
+      deprecated: true,
+      deprecatedMessage: '请使用 destroyOnHidden 替换',
+      description: '隐藏时销毁 DOM（已废弃）',
     },
   }),
   events: {},

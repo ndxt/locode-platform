@@ -5,6 +5,7 @@ Use this checklist before finalizing page JSON.
 - Page has stable 8-character lowercase hex `id` and user-facing `name`.
 - New standard pages set top-level `viewport`: list/table pages use fixed `1200 × 800`; form/detail content pages use `mode: "content"` with `widthMode: "fill"` so the editor shows `100% × auto`.
 - Static `Model.props.fileId` and `callGateway.gatewayFileId` references use 8-character lowercase hex ids.
+- No page uses `component: "PageEmbed"`; embedded child pages use `Model`.
 - Page has `body` as an object or array.
 - Page root layout has appropriate padding: standard backend templates usually use `24`, compact embedded pages may use `0`, and minimal custom pages may use `8`.
 - Every component node has a stable page-local `id`, including nodes inside table column renderers, and no two component nodes share the same `id` in the page.
@@ -42,6 +43,7 @@ Use this checklist before finalizing page JSON.
 - List page opens form/detail through `dialogs`.
 - Dialog children use `component: "Model"`.
 - `Model.props.fileId` references the child page id.
+- Tabs use `Tabs.TabPane` children with `props.label`, not deprecated `props.tab`; embedded tab pages are `Model` nodes under the pane.
 - Form page accepts `params.id` and has `handleSubmit`.
 - Form `onFinish` calls `handleSubmit`.
 - Every editable form field has `Form.Item.props.name` matching `initialValues`, submitted `values`, and the save API payload.

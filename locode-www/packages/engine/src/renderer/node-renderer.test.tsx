@@ -804,7 +804,7 @@ describe('NodeRenderer', () => {
     expect(screen.getByTestId('tl-content-tl-object').textContent).toBe('{}');
   });
 
-  it('Tabs 将 compiledChildren 转换为 items prop，确保 tab/children 不丢失', () => {
+  it('Tabs 将 compiledChildren 转换为 items prop，并兼容旧 tab 到 label', () => {
     const TabsComp = (props: any) => {
       const items = props.items ?? [];
       return createElement(
@@ -817,8 +817,9 @@ describe('NodeRenderer', () => {
             createElement(
               'span',
               { 'data-testid': `tab-label-${item.key}` },
-              item.tab ?? item.label ?? '',
+              item.label ?? '',
             ),
+            createElement('span', { 'data-testid': `tab-legacy-${item.key}` }, String(item.tab)),
             createElement('span', { 'data-testid': `tab-content-${item.key}` }, item.children),
           ),
         ),
@@ -863,8 +864,10 @@ describe('NodeRenderer', () => {
 
     renderWithContext(node);
     expect(screen.getByTestId('tab-label-pane-1').textContent).toBe('基本信息');
+    expect(screen.getByTestId('tab-legacy-pane-1').textContent).toBe('undefined');
     expect(screen.getByTestId('tab-content-pane-1').textContent).toBe('内容一');
     expect(screen.getByTestId('tab-label-pane-2').textContent).toBe('详细资料');
+    expect(screen.getByTestId('tab-legacy-pane-2').textContent).toBe('undefined');
     expect(screen.getByTestId('tab-content-pane-2').textContent).toContain('详细内容');
   });
 

@@ -43,17 +43,3 @@ export const containerContract: ComponentContract = {
     description: '容器子节点',
   },
 };
-
-export const pageEmbedContract: ComponentContract = {
-  componentType: 'PageEmbed',
-  runtimeType: 'shenbi.PageEmbed',
-  category: 'layout',
-  version: COMPONENT_CONTRACT_V1_VERSION,
-  props: defineContractProps({}),
-  events: {},
-  slots: {},
-  children: {
-    type: 'mixed',
-    description: '页面嵌入占位容器',
-  },
-};

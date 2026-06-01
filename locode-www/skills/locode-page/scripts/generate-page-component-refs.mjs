@@ -28,11 +28,12 @@ function walkTsFiles(dir) {
       continue;
     }
     if (
-      entry.isFile() &&
-      entry.name.endsWith('.ts') &&
-      !entry.name.endsWith('.test.ts') &&
-      !entry.name.endsWith('.test.tsx')
-    ) {
+    entry.isFile() &&
+    entry.name.endsWith('.ts') &&
+    !entry.name.endsWith('.d.ts') &&
+    !entry.name.endsWith('.test.ts') &&
+    !entry.name.endsWith('.test.tsx')
+  ) {
       files.push(fullPath);
     }
   }
@@ -151,7 +152,7 @@ function writeContractFile(contract) {
   lines.push('');
   lines.push(childrenLine(contract.children));
   lines.push('');
-  fs.writeFileSync(output, `${lines.join('\n')}\n`, 'utf8');
+  fs.writeFileSync(output, `${lines.join(os.EOL)}${os.EOL}`, 'utf8');
   return relative;
 }
 
@@ -180,7 +181,7 @@ function writeIndex(contracts, fileByComponent) {
     }
     lines.push('');
   }
-  fs.writeFileSync(path.join(componentsRoot, 'index.md'), `${lines.join('\n')}\n`, 'utf8');
+  fs.writeFileSync(path.join(componentsRoot, 'index.md'), `${lines.join(os.EOL)}${os.EOL}`, 'utf8');
 }
 
 function main() {
