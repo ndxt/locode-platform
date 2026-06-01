@@ -1,5 +1,7 @@
 package net.locode.platform.resource.controller;
 
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
@@ -185,11 +187,50 @@ public class TableDesignController extends BaseController {
         return ResponseData.makeSuccessResponse();
     }
 
-    // batchCreateColumns  "批量创建字段"
-    // 参照 MetaObjectController.java 中的 batchUpdateTableColumns 在这个表结构设计中批量添加字段
-    // TableStruct 中的字段是写在json格式写在metadataJson 中的， 如果这个表中不存在需要添加的字段 则添加，如果有则覆盖
-    // 接口的参数格式和 MetaObjectController.java 中的 batchUpdateTableColumns 保存一致
+    @Operation(summary = "批量创建或更新字段", description = "在多个表中批量添加或覆盖字段，字段信息在metadataJson中")
+    @PostMapping("/batchCreateColumns")
+    @WrapUpResponseBody
+    public ResponseData batchCreateColumns(
+            @Parameter(description = "批量操作参数，包含tableIds和字段信息", required = true) @RequestBody JSONObject formJson,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        JSONArray tableIds = formJson.getJSONArray("tableIds");
+        if (tableIds == null || tableIds.isEmpty()) {
+            return ResponseData.makeErrorMessage(611, I18nSupport.getMessage("error.611.table_id_required"));
+        }
 
+        JSONObject columns = formJson.getJSONObject("columns");
+        if (columns == null || !columns.containsKey("columns")) {
+            return ResponseData.makeErrorMessage(611, I18nSupport.getMessage("error.611.columns_required"));
+        }
+
+        int successCount = 0;
+        for (Object tableIdObj : tableIds) {
+            String tableId = tableIdObj.toString();
+            TableStruct existingStruct = tableStructManager.getTableStruct(tableId);
+            if (existingStruct == null) {
+                continue;
+            }
+            applicationResourcesManager.assertDataServicePower(existingStruct.getServiceId(), currentUser.getUserCode());
+            TableStruct newStruct = new TableStruct();
+            newStruct.setMetadataJson(columns);
+            tableStructManager.batchCreateColumns(existingStruct, newStruct);
+            existingStruct.setLastUpdator(currentUser.getUserCode());
+            existingStruct.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+            tableStructManager.updateTableStruct(existingStruct);
+            DataService dataService = metaDataCache.getDataService(existingStruct.getServiceId());
+            OperationLogCenter.log(OperationLog.create()
+                .module("tableDesign").method("batchCreateColumns")
+                .user(currentUser.getUserCode())
+                .topUnit(dataService != null ? dataService.getTopUnit() : null)
+                .loginIp(WebOptUtils.getRequestAddr(request))
+                .content("批量创建或更新字段：" + existingStruct.getTableName()));
+
+            successCount++;
+        }
+
+        return ResponseData.makeSuccessResponse("成功处理 " + successCount + " 个表");
+    }
 
     @Operation(summary = "根据创建表SQL导入字段")
     @PostMapping("/updateFromSql")

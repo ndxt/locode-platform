@@ -4,6 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const LOCODE_ID_PATTERN = /^[0-9a-f]{8}$/;
+const HTTP_METHODS = new Set(['GET', 'POST', 'PUT', 'DELETE', 'PATCH']);
 const TIMELINE_TEXT_PATTERN = /动态|日志|记录|进展|审批意见|history|log|record|progress/i;
 
 function fixedListViewport() {
@@ -23,7 +24,8 @@ function usage() {
       '  pageKind: "list" | "form" | "detail"',
       '  pageId: 8-character lowercase hex page id',
       '  entityName: business object display name',
-      '  apis: { query?, detail?, save?, delete? }',
+      '  apis: { query?, detail?, save?, delete? } where values are api ids or { id, method }',
+      '  defaultSorter?: { sort|field: string, order: "asc" | "desc" | "ascend" | "descend" }',
       '  fields: [{ propertyName?, name|columnName, label, type?, searchable?, sortable?, table?, form?, detail?, required?, width?, options? }]',
       '  metadata propertyName is the runtime field key; column names are physical metadata names',
     ].join('\n'),
@@ -59,6 +61,10 @@ function assertLocodeId(label, value) {
 
 function asArray(value) {
   return Array.isArray(value) ? value : [];
+}
+
+function isObject(value) {
+  return value && typeof value === 'object' && !Array.isArray(value);
 }
 
 function sanitizeIdPart(value, fallback) {
@@ -111,6 +117,10 @@ function pickStringField(object, keys) {
   return undefined;
 }
 
+function sameStringValue(left, right) {
+  return typeof left === 'string' && typeof right === 'string' && left.trim() === right.trim();
+}
+
 function normalizeKind(spec) {
   const kind = spec.pageKind ?? spec.kind ?? spec.type;
   if (!['list', 'form', 'detail'].includes(kind)) {
@@ -144,10 +154,10 @@ function normalizeField(field, index, primaryKey, rawPrimaryKey) {
   const type = field.type ?? field.valueType ?? 'string';
   const isPrimaryKey =
     name === primaryKey ||
-    physicalName === rawPrimaryKey ||
-    rawName === rawPrimaryKey ||
-    physicalName === field.primaryKeyName ||
-    rawName === field.primaryKeyName ||
+    sameStringValue(physicalName, rawPrimaryKey) ||
+    sameStringValue(rawName, rawPrimaryKey) ||
+    sameStringValue(physicalName, field.primaryKeyName) ||
+    sameStringValue(rawName, field.primaryKeyName) ||
     field.primaryKey === true;
   return {
     ...field,
@@ -187,17 +197,57 @@ function normalizeSpec(spec) {
   };
 }
 
-function requireApi(spec, name) {
-  const value = spec.apis?.[name];
-  assertLocodeId(`apis.${name}`, value);
-  return value;
+function normalizeApiMethod(label, value, fallback = 'GET') {
+  const raw = value ?? fallback;
+  if (typeof raw !== 'string' || !raw.trim()) {
+    throw new Error(`${label}.method must be a non-empty HTTP method`);
+  }
+  const method = raw.trim().toUpperCase();
+  if (!HTTP_METHODS.has(method)) {
+    throw new Error(`${label}.method must be one of ${[...HTTP_METHODS].join(', ')}`);
+  }
+  return method;
 }
 
-function optionalApi(spec, name) {
+function normalizeApiRef(spec, name, { required = false, defaultMethod = 'GET' } = {}) {
   const value = spec.apis?.[name];
-  if (value === undefined || value === null || value === '') return undefined;
-  assertLocodeId(`apis.${name}`, value);
-  return value;
+  if (value === undefined || value === null || value === '') {
+    if (required) throw new Error(`apis.${name} is required`);
+    return undefined;
+  }
+
+  if (typeof value === 'string') {
+    assertLocodeId(`apis.${name}`, value);
+    return { id: value, method: normalizeApiMethod(`apis.${name}`, undefined, defaultMethod) };
+  }
+
+  if (isObject(value)) {
+    const id = value.id ?? value.gatewayFileId ?? value.fileId;
+    assertLocodeId(`apis.${name}.id`, id);
+    return {
+      id,
+      method: normalizeApiMethod(`apis.${name}`, value.method ?? value.httpMethod, defaultMethod),
+    };
+  }
+
+  throw new Error(`apis.${name} must be an api id string or { id, method } object`);
+}
+
+function requireApi(spec, name, defaultMethod = 'GET') {
+  return normalizeApiRef(spec, name, { required: true, defaultMethod });
+}
+
+function optionalApi(spec, name, defaultMethod = 'GET') {
+  return normalizeApiRef(spec, name, { defaultMethod });
+}
+
+function gatewayAction(api, fields = {}) {
+  const action = {
+    type: 'callGateway',
+    gatewayFileId: api.id,
+  };
+  if (api.method && api.method !== 'GET') action.method = api.method;
+  return { ...action, ...fields };
 }
 
 function hasOperation(spec, name) {
@@ -295,13 +345,90 @@ function tableColumnFor(field) {
     width: field.width ?? inferColumnWidth(field),
   };
   if (isSortableField(field)) column.sorter = true;
+  const defaultSortOrder = normalizeAntdSortOrder(
+    field.defaultSortOrder ?? field.defaultOrder ?? field.sortOrder,
+  );
+  if (field.defaultSort === true && !column.sorter) column.sorter = true;
+  if (defaultSortOrder) {
+    column.sorter = true;
+    column.defaultSortOrder = defaultSortOrder;
+  }
   if (field.fixed) column.fixed = field.fixed;
   if (field.ellipsis !== false) column.ellipsis = true;
   return column;
 }
 
 function isSortableField(field) {
-  return field.sortable === true || field.sorter === true;
+  return (
+    field.sortable === true ||
+    field.sorter === true ||
+    field.defaultSort === true ||
+    field.defaultSortOrder !== undefined ||
+    field.defaultOrder !== undefined
+  );
+}
+
+function normalizeBackendSortOrder(value) {
+  const text = String(value ?? '')
+    .trim()
+    .toLowerCase();
+  if (text === 'asc' || text === 'ascend' || text === 'ascending') return 'asc';
+  if (text === 'desc' || text === 'descend' || text === 'descending') return 'desc';
+  return '';
+}
+
+function normalizeAntdSortOrder(value) {
+  const backendOrder = normalizeBackendSortOrder(value);
+  if (backendOrder === 'asc') return 'ascend';
+  if (backendOrder === 'desc') return 'descend';
+  return undefined;
+}
+
+function isOperationColumn(column) {
+  return typeof column?.title === 'string' && column.title.includes('操作');
+}
+
+function normalizeDefaultSorter(spec) {
+  const explicit = spec.defaultSorter ?? spec.defaultSort;
+  const explicitField = isObject(explicit)
+    ? pickStringField(explicit, ['sort', 'field', 'dataIndex', 'key', 'name'])
+    : typeof explicit === 'string'
+      ? explicit
+      : undefined;
+  const explicitOrder = isObject(explicit)
+    ? (explicit.order ?? explicit.direction ?? explicit.sortOrder)
+    : (spec.defaultOrder ?? spec.defaultSortOrder);
+
+  if (explicitField) {
+    const targetName = toRuntimeFieldName(explicitField);
+    const field = spec.fields.find(
+      (item) =>
+        item.name === explicitField ||
+        item.name === targetName ||
+        item.rawName === explicitField ||
+        item.physicalName === explicitField,
+    );
+    const sort = field?.name ?? targetName;
+    const backendOrder = normalizeBackendSortOrder(explicitOrder || 'desc');
+    return backendOrder
+      ? { sort, order: backendOrder, antdOrder: normalizeAntdSortOrder(backendOrder) }
+      : null;
+  }
+
+  const field = spec.fields.find(
+    (item) =>
+      item.defaultSort === true ||
+      item.defaultSortOrder !== undefined ||
+      item.defaultOrder !== undefined ||
+      item.sortOrder !== undefined,
+  );
+  if (!field) return null;
+  const backendOrder = normalizeBackendSortOrder(
+    field.defaultSortOrder ?? field.defaultOrder ?? field.sortOrder ?? 'desc',
+  );
+  return backendOrder
+    ? { sort: field.name, order: backendOrder, antdOrder: normalizeAntdSortOrder(backendOrder) }
+    : null;
 }
 
 function inferColumnWidth(field) {
@@ -384,8 +511,8 @@ function actionColumn(operations, makeId, spec) {
 
 function generateListPage(spec) {
   const makeId = uniqueIdFactory('node');
-  const queryApi = requireApi(spec, 'query');
-  const deleteApi = optionalApi(spec, 'delete');
+  const queryApi = requireApi(spec, 'query', 'GET');
+  const deleteApi = optionalApi(spec, 'delete', 'POST');
   const operations = new Set(
     ['view', 'edit', 'delete', 'add', 'batchDelete'].filter((name) => hasOperation(spec, name)),
   );
@@ -400,7 +527,21 @@ function generateListPage(spec) {
   }
   const searchFields = visibleFields(spec.fields, 'searchable', spec.primaryKey);
   const tableFields = visibleFields(spec.fields, 'table', spec.primaryKey);
+  const defaultSorter = normalizeDefaultSorter(spec);
   const columns = tableFields.map(tableColumnFor);
+  if (defaultSorter) {
+    const defaultColumn = columns.find(
+      (column) =>
+        !isOperationColumn(column) &&
+        (column.dataIndex === defaultSorter.sort ||
+          column.key === defaultSorter.sort ||
+          column.field === defaultSorter.sort),
+    );
+    if (defaultColumn) {
+      defaultColumn.sorter = true;
+      defaultColumn.defaultSortOrder = defaultSorter.antdOrder;
+    }
+  }
   const opColumn = actionColumn(operations, makeId, spec);
   if (opColumn) columns.push(opColumn);
 
@@ -411,7 +552,12 @@ function generateListPage(spec) {
       type: 'object',
       default: { pageNo: 1, pageSize: spec.pageSize ?? 20, totalRows: 0 },
     },
-    sorter: { type: 'object', default: { sort: '', order: '' } },
+    sorter: {
+      type: 'object',
+      default: defaultSorter
+        ? { sort: defaultSorter.sort, order: defaultSorter.order }
+        : { sort: '', order: '' },
+    },
     filterValues: { type: 'object', default: {} },
   };
   if (operations.has('batchDelete')) {
@@ -424,9 +570,7 @@ function generateListPage(spec) {
       params: ['filters', 'pagination', 'sorter'],
       body: [
         { type: 'setState', key: 'loading', value: true },
-        {
-          type: 'callGateway',
-          gatewayFileId: queryApi,
+        gatewayAction(queryApi, {
           params:
             '{{ Object.assign({}, params.filters || state.filterValues, { pageNo: (params.pagination || state.pagination).pageNo, pageSize: (params.pagination || state.pagination).pageSize }, ((params.sorter || state.sorter).sort && (params.sorter || state.sorter).order ? { sort: (params.sorter || state.sorter).sort, order: (params.sorter || state.sorter).order } : {})) }}',
           onSuccess: [
@@ -446,7 +590,7 @@ function generateListPage(spec) {
             { type: 'message', level: 'error', content: "{{ '查询失败: ' + error.message }}" },
           ],
           onFinally: [{ type: 'setState', key: 'loading', value: false }],
-        },
+        }),
       ],
     },
     handleSearch: {
@@ -501,7 +645,7 @@ function generateListPage(spec) {
           type: 'setState',
           key: 'sorter',
           value:
-            "{{ params.sorter && params.sorter.field && params.sorter.order ? { sort: params.sorter.field, order: params.sorter.order } : { sort: '', order: '' } }}",
+            "{{ params.sorter && params.sorter.field && params.sorter.order ? { sort: params.sorter.field, order: params.sorter.order === 'ascend' ? 'asc' : params.sorter.order === 'descend' ? 'desc' : params.sorter.order } : { sort: '', order: '' } }}",
         },
         {
           type: 'callMethod',
@@ -511,7 +655,7 @@ function generateListPage(spec) {
             pagination:
               '{{ Object.assign({}, state.pagination, { pageNo: params.pagination.current, pageSize: params.pagination.pageSize }) }}',
             sorter:
-              "{{ params.sorter && params.sorter.field && params.sorter.order ? { sort: params.sorter.field, order: params.sorter.order } : { sort: '', order: '' } }}",
+              "{{ params.sorter && params.sorter.field && params.sorter.order ? { sort: params.sorter.field, order: params.sorter.order === 'ascend' ? 'asc' : params.sorter.order === 'descend' ? 'desc' : params.sorter.order } : { sort: '', order: '' } }}",
           },
         },
       ],
@@ -554,15 +698,13 @@ function generateListPage(spec) {
     methods.handleDeleteRow = {
       params: ['record'],
       body: [
-        {
-          type: 'callGateway',
-          gatewayFileId: deleteApi,
+        gatewayAction(deleteApi, {
           data: `{{ { id: params.record.${spec.primaryKey} } }}`,
           onSuccess: [
             { type: 'message', level: 'success', content: '删除成功' },
             { type: 'callMethod', name: 'query' },
           ],
-        },
+        }),
       ],
     };
   }
@@ -575,9 +717,7 @@ function generateListPage(spec) {
           if: '{{ !state.selectedRowKeys || state.selectedRowKeys.length === 0 }}',
           then: [{ type: 'message', level: 'warning', content: '请先选择要删除的数据' }],
           else: [
-            {
-              type: 'callGateway',
-              gatewayFileId: deleteApi,
+            gatewayAction(deleteApi, {
               data: '{{ { ids: state.selectedRowKeys || [] } }}',
               onSuccess: [
                 { type: 'message', level: 'success', content: '批量删除成功' },
@@ -585,7 +725,7 @@ function generateListPage(spec) {
                 { type: 'setState', key: 'selectedRows', value: [] },
                 { type: 'callMethod', name: 'query' },
               ],
-            },
+            }),
           ],
         },
       ],
@@ -919,8 +1059,8 @@ function generateListPage(spec) {
 
 function generateFormPage(spec) {
   const makeId = uniqueIdFactory('node');
-  const detailApi = optionalApi(spec, 'detail');
-  const saveApi = requireApi(spec, 'save');
+  const detailApi = optionalApi(spec, 'detail', 'GET');
+  const saveApi = requireApi(spec, 'save', 'POST');
   const formFields = visibleFields(spec.fields, 'form', spec.primaryKey);
   const formId = 'record-form';
   const embedded = spec.embedMode === 'modalEmbedded' || spec.embedMode === 'drawerEmbedded';
@@ -988,9 +1128,7 @@ function generateFormPage(spec) {
       if: '{{ !!params.id }}',
       then: [
         { type: 'setState', key: 'loading', value: true },
-        {
-          type: 'callGateway',
-          gatewayFileId: detailApi,
+        gatewayAction(detailApi, {
           params: '{{ { id: params.id } }}',
           onSuccess: [
             { type: 'setState', key: 'formValues', value: '{{ response || {} }}' },
@@ -998,7 +1136,7 @@ function generateFormPage(spec) {
             { type: 'setState', key: 'isEdit', value: true },
           ],
           onFinally: [{ type: 'setState', key: 'loading', value: false }],
-        },
+        }),
       ],
     });
   }
@@ -1022,9 +1160,7 @@ function generateFormPage(spec) {
         params: ['values'],
         body: [
           { type: 'setState', key: 'submitting', value: true },
-          {
-            type: 'callGateway',
-            gatewayFileId: saveApi,
+          gatewayAction(saveApi, {
             data: '{{ Object.assign({}, params.values, state.isEdit ? { id: state.recordId || params.id } : {}) }}',
             onSuccess: [
               {
@@ -1038,7 +1174,7 @@ function generateFormPage(spec) {
               { type: 'message', level: 'error', content: "{{ '保存失败: ' + error.message }}" },
             ],
             onFinally: [{ type: 'setState', key: 'submitting', value: false }],
-          },
+          }),
         ],
       },
       submitFromDialog: {
@@ -1088,7 +1224,7 @@ function normalizeTimelineSections(spec) {
 
 function generateDetailPage(spec) {
   const makeId = uniqueIdFactory('node');
-  const detailApi = requireApi(spec, 'detail');
+  const detailApi = requireApi(spec, 'detail', 'GET');
   const detailFields = visibleFields(spec.fields, 'detail', spec.primaryKey).filter(
     (field) => !TIMELINE_TEXT_PATTERN.test(`${field.name} ${field.label}`),
   );
@@ -1153,9 +1289,7 @@ function generateDetailPage(spec) {
         params: [],
         body: [
           { type: 'setState', key: 'loading', value: true },
-          {
-            type: 'callGateway',
-            gatewayFileId: detailApi,
+          gatewayAction(detailApi, {
             params: '{{ { id: params.id } }}',
             onSuccess: [{ type: 'setState', key: 'detail', value: '{{ response || {} }}' }],
             onError: [
@@ -1166,7 +1300,7 @@ function generateDetailPage(spec) {
               },
             ],
             onFinally: [{ type: 'setState', key: 'loading', value: false }],
-          },
+          }),
         ],
       },
     },

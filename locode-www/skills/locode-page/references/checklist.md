@@ -18,6 +18,7 @@ Use this checklist before finalizing page JSON.
 - Component ActionChains are stored only in `events`. Nested callbacks use dotted event keys such as `rowSelection.onChange`; do not put ActionChain arrays under `props.onXxx` or `props.rowSelection.onChange`.
 - Watchers are arrays, and each watcher uses a valid `watch`/`sourcePath` plus `methodName` or a non-empty `handler` array.
 - `callGateway` actions include `gatewayFileId`.
+- `callGateway` actions targeting POST/PUT/DELETE/PATCH APIs include the matching `method`; any action using `data` has an explicit method, usually `"POST"`.
 - List page has `query` and table data state.
 - List page `state.pagination` uses `pageNo`, `pageSize`, and `totalRows`; it does not use `current` or `total`.
 - List page `state.sorter` uses `sort` and `order`; it does not use `field` as the persisted/query parameter name.
@@ -28,7 +29,7 @@ Use this checklist before finalizing page JSON.
 - List page `handleSearch` writes `state.filterValues`, resets `pagination.pageNo` to `1`, and calls `query`; `query` sends filters plus `pageNo/pageSize` and current `sort/order` before `callGateway`.
 - List page `handleTableChange` maps AntD `params.sorter.field/order` into `state.sorter.sort/order` and passes the same sorter to `query`.
 - Sortable table columns are generated only for fields explicitly marked `sortable: true` or `sorter: true`; when any column has `sorter`, the query request must send `sort/order`.
-- List page reset calls `resetForm`, clears `state.filterValues`, resets pagination, and queries again; do not rely only on `htmlType: "reset"`.
+- List page reset calls `resetForm`, clears `state.filterValues`, resets pagination, and queries again with empty filters; do not rely only on `htmlType: "reset"`.
 - List page root layout is vertical; search, toolbar, and table sections are not horizontal siblings.
 - List page search Card is full-width, and the table Card/panel is full-width or flexes to fill the main area.
 - List page toolbar is inside the table Card/panel above the Table, not a standalone narrow card.
@@ -44,6 +45,7 @@ Use this checklist before finalizing page JSON.
 - Form page accepts `params.id` and has `handleSubmit`.
 - Form `onFinish` calls `handleSubmit`.
 - Every editable form field has `Form.Item.props.name` matching `initialValues`, submitted `values`, and the save API payload.
+- Simple required fields use `Form.Item.props.required: true`; runtime converts it to AntD required validation unless explicit `rules` are present.
 - Form pages embedded by a parent Modal expose `submitFromDialog`, emit `save` after successful save, and do not include visible save/cancel buttons in the form body unless the user explicitly asks for them.
 - Parent Modal footers own save/cancel by default; Modal `onOk` calls the nested Model with `callModuleMethod`, and `Model.events.onSave` closes the Modal and refreshes the list.
 - Detail page accepts `params.id` and loads detail.

@@ -26,7 +26,8 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Every edge `source` and `target` must reference an existing node id.
 - `end.config.returnData` variable values must use the upstream node `id` only. A value like
   `node_query.result` is invalid when `node_query` is a node id; use `node_query`.
-- `script` nodes must include `config.variableName` and `config.code`.
+- `script` nodes must include non-empty `config.scriptText` with a `runOpt(bizModel)` function.
+  Do not generate legacy `config.code` or `config.variableName`; backend ignores them.
 - `query` and `update` metadata nodes must include a non-empty `config.tableId`. For brand-new
   unsynced local metadata this may be an 8-character lowercase hex generated DB table id; for
   backend-synced metadata it must be the real metadata id from the derived AI context
@@ -60,6 +61,23 @@ Use these rules to interpret bundled validator output or to manually validate fi
   are mapped in `queryParams`.
 - Paged SQL query nodes must expose `pageNo` and `pageSize` in the final SQL parameter map. Generated
   examples should bind them explicitly as `queryParams.pageNo` and `queryParams.pageSize`.
+- SQL run `runSql` must not contain Gateway context roots such as `__request_params` or
+  `__request_body`. SQL text references SQL parameter map names only; request/body values are mapped
+  in `runParams`.
+- Generated SQL run nodes must keep `isAppendRequestParams: false`; it only appends
+  `__request_params`, not POST/PUT `__request_body` fields.
+- SQL run nodes with named parameters such as `:userCode` must bind matching `runParams.userCode`
+  explicitly. Do not use a whole-object `runParams` variable such as `__request_body`.
+- SQL run direct request/body field bindings must use `variable`, not `template`, for example
+  `{ "__type__": "variable", "value": "__request_body.userCode" }`. A direct template such as
+  `=__request_body.userCode` is invalid for generated APIs because it can resolve empty before SQL
+  translation, especially for arrays.
+- SQL run `IN (:paramName)` with array values must include a matching `(CREEPFORIN)paramName`
+  parameter-driver directive so the backend expands the array into multiple SQL placeholders.
+- SQL run `isBatch: true` should use an array literal or variable/template array source in
+  `runParams`. Literal array rows must be objects that contain every named SQL parameter.
+- SQL run `isBatch: true` should use plain named SQL only; do not use parameter-driver fragments or
+  `(CREEPFORIN)` in batch mode.
 - Node `kind`, `config`, and handle ids should follow the selected contract under `references/nodes/`.
 - Prefer `query` for single-table list/detail, `update` for single-table create/update/delete, and `sql-query` for cross-table queries.
 

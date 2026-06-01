@@ -21,7 +21,38 @@ describe('locode agent prompt context', () => {
 
     expect(prompt).toContain('activeFileId: __db_resource__svc__context');
     expect(prompt).toContain('activeFilePath: /__db_resource__svc__context.db.json');
-    expect(prompt).toContain('activeFileDbContext: hidden DB AI context');
+    expect(prompt).toContain('activeFileDbContext: DB resource or hidden DB AI context');
+    expect(prompt).toContain(`dbMetadataSyncTool: use ${LOCODE_DB_SYNC_METADATA_TOOL_NAME}`);
+  });
+
+  it('adds the default DB context when the active editor file is not DB', () => {
+    const prompt = buildLocodePrompt(
+      '生成用户表 CRUD',
+      {
+        vfs: {} as never,
+        getProjectId: () => 'app-1',
+        getActiveFile: () => ({
+          fileId: 'home-page',
+          fileName: 'home',
+          filePath: '/home.page.json',
+          fileType: 'page',
+        }),
+      },
+      { commands: { execute: async () => undefined } } as never,
+      {
+        fileId: '__db_resource__svc_default__context',
+        fileName: '默认库',
+        filePath: '/__db_resource__svc_default__context.db.json',
+        fileType: 'db',
+      },
+    );
+
+    expect(prompt).toContain('activeFileId: home-page');
+    expect(prompt).toContain('defaultDatabaseContextFileId: __db_resource__svc_default__context');
+    expect(prompt).toContain(
+      'defaultDatabaseContextFilePath: /__db_resource__svc_default__context.db.json',
+    );
+    expect(prompt).toContain('defaultDatabaseContext: hidden DB AI context');
     expect(prompt).toContain(`dbMetadataSyncTool: use ${LOCODE_DB_SYNC_METADATA_TOOL_NAME}`);
   });
 });

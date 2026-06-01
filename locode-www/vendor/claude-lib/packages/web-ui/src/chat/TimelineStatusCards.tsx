@@ -41,6 +41,12 @@ export const FileChangeCard = memo(function FileChangeCard({
   const { t } = useTranslation('agentChat');
   const isDelete = item.mode === 'delete_file' || item.mode === 'delete_directory';
   const isDirectoryCreate = item.mode === 'create_directory';
+  const isMove = item.mode === 'move_file' || item.mode === 'move_directory';
+  const canOpenFile = !isDelete && !isDirectoryCreate && item.mode !== 'move_directory';
+  const pathLabel =
+    isMove && item.sourcePath && item.destinationPath
+      ? `${item.sourcePath} -> ${item.destinationPath}`
+      : item.filePath;
   return (
     <details className="timeline-card file-card">
       <summary>
@@ -52,9 +58,9 @@ export const FileChangeCard = memo(function FileChangeCard({
           <GitCompare size={15} />
         )}
         <span>{fileChangeTitle(item.mode, t)}</span>
-        <span className="file-card-path">{item.filePath}</span>
+        <span className="file-card-path">{pathLabel}</span>
       </summary>
-      {!isDelete && !isDirectoryCreate && (
+      {canOpenFile && (
         <button className="text-button file-card-open" onClick={() => onOpenFile(item.filePath)}>
           {t('fileChange.openFile', { filePath: item.filePath })}
         </button>
@@ -216,7 +222,7 @@ export const RuntimeErrorCard = memo(function RuntimeErrorCard({
         <span className="card-summary-text">{item.message}</span>
         {onRetry ? (
           <RetryButton
-            onRetry={(event) => {
+            onRetry={event => {
               event.preventDefault();
               event.stopPropagation();
               onRetry();
@@ -261,11 +267,7 @@ export const ResultCard = memo(function ResultCard({
   );
 });
 
-function RetryButton({
-  onRetry,
-}: {
-  onRetry: MouseEventHandler<HTMLButtonElement>;
-}) {
+function RetryButton({ onRetry }: { onRetry: MouseEventHandler<HTMLButtonElement> }) {
   const { t } = useTranslation('agentChat');
   return (
     <button
@@ -338,6 +340,10 @@ function fileChangeTitle(
       return t('fileChange.directoryDeleted');
     case 'create_directory':
       return t('fileChange.directoryCreated');
+    case 'move_file':
+      return t('fileChange.fileMoved');
+    case 'move_directory':
+      return t('fileChange.directoryMoved');
     default:
       return assertNever(mode);
   }

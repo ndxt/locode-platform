@@ -89,10 +89,63 @@ describe('locode workspace adapter hidden DB context files', () => {
       undefined,
     );
   });
+
+  it('renames files through the VFS rename operation', async () => {
+    const { adapter, vfs, visibleNode } = createAdapter();
+
+    await adapter.movePath!('/workspace/home.page.json', '/workspace/dashboard.page.json');
+
+    expect(vfs.rename).toHaveBeenCalledWith('app-1', visibleNode.id, 'dashboard');
+    expect(vfs.move).not.toHaveBeenCalled();
+  });
+
+  it('moves files through the VFS move operation', async () => {
+    const { adapter, vfs, visibleNode, folderNode } = createAdapter();
+
+    await adapter.movePath!('/workspace/home.page.json', '/workspace/folder/home.page.json');
+
+    expect(vfs.move).toHaveBeenCalledWith('app-1', visibleNode.id, folderNode.id);
+    expect(vfs.rename).not.toHaveBeenCalled();
+  });
+
+  it('rejects Locode file type changes during rename', async () => {
+    const { adapter, vfs } = createAdapter();
+
+    await expect(
+      adapter.movePath!('/workspace/home.page.json', '/workspace/home.api.json'),
+    ).rejects.toThrow(/file type changes/);
+    expect(vfs.rename).not.toHaveBeenCalled();
+    expect(vfs.move).not.toHaveBeenCalled();
+  });
+
+  it('rejects moving hidden DB context snapshots', async () => {
+    const { adapter, vfs } = createAdapter();
+
+    await expect(
+      adapter.movePath!(
+        '/workspace/__db_resource__svc__context.db.json',
+        '/workspace/context.db.json',
+      ),
+    ).rejects.toThrow(/Hidden DB AI context/);
+    expect(vfs.rename).not.toHaveBeenCalled();
+    expect(vfs.move).not.toHaveBeenCalled();
+  });
 });
 
+type TestNode = {
+  id: string;
+  name: string;
+  type: 'file' | 'directory';
+  fileType?: string;
+  parentId: string | null;
+  path: string;
+  createdAt: number;
+  updatedAt: number;
+  size: number;
+};
+
 function createAdapter(options?: { markdown?: boolean }) {
-  const visibleNode = {
+  const visibleNode: TestNode = {
     id: 'page-1',
     name: 'home',
     type: 'file',
@@ -103,7 +156,7 @@ function createAdapter(options?: { markdown?: boolean }) {
     updatedAt: 2,
     size: 20,
   };
-  const hiddenNode = {
+  const hiddenNode: TestNode = {
     id: '__db_resource__svc__context',
     name: 'AI测试库',
     type: 'file',
@@ -114,15 +167,25 @@ function createAdapter(options?: { markdown?: boolean }) {
     updatedAt: 4,
     size: 120,
   };
-  const markdownNode = {
+  const folderNode: TestNode = {
+    id: 'folder-1',
+    name: 'folder',
+    type: 'directory',
+    parentId: null,
+    path: '/folder',
+    createdAt: 5,
+    updatedAt: 6,
+    size: 0,
+  };
+  const markdownNode: TestNode = {
     id: 'readme-1',
     name: 'README',
     type: 'file',
     fileType: 'md',
     parentId: null,
     path: '/README.md',
-    createdAt: 5,
-    updatedAt: 6,
+    createdAt: 7,
+    updatedAt: 8,
     size: 14,
   };
   const contentById = new Map<string, Record<string, unknown> | string>([
@@ -142,15 +205,32 @@ function createAdapter(options?: { markdown?: boolean }) {
   ]);
   const nodesById = new Map([
     [visibleNode.id, visibleNode],
+    [folderNode.id, folderNode],
     [markdownNode.id, markdownNode],
     [hiddenNode.id, hiddenNode],
   ]);
   const nodesByPath = new Map([
     [visibleNode.path, visibleNode],
+    [folderNode.path, folderNode],
     [markdownNode.path, markdownNode],
     [hiddenNode.path, hiddenNode],
   ]);
-  const visibleNodes = options?.markdown ? [visibleNode, markdownNode] : [visibleNode];
+  const visibleNodes: TestNode[] = options?.markdown
+    ? [visibleNode, folderNode, markdownNode]
+    : [visibleNode, folderNode];
+  const updateNode = (node: TestNode) => {
+    const previous = nodesById.get(node.id);
+    if (previous) nodesByPath.delete(previous.path);
+    nodesById.set(node.id, node);
+    nodesByPath.set(node.path, node);
+    const index = visibleNodes.findIndex((item) => item.id === node.id);
+    if (index >= 0) visibleNodes[index] = node;
+  };
+  const fileDisplayName = (node: { name: string; fileType?: string }) => {
+    if (node.fileType === 'page') return `${node.name}.page.json`;
+    if (node.fileType === 'db') return `${node.name}.db.json`;
+    return `${node.name}.${node.fileType}`;
+  };
   const vfs = {
     initialize: vi.fn(async () => undefined),
     listTree: vi.fn(async () => visibleNodes),
@@ -187,6 +267,52 @@ function createAdapter(options?: { markdown?: boolean }) {
         contentById.set(fileId, content);
       },
     ),
+    deleteFile: vi.fn(async () => undefined),
+    deleteDirectory: vi.fn(async () => undefined),
+    createDirectory: vi.fn(async (_projectId: string, parentId: string | null, name: string) => {
+      const parent = parentId ? nodesById.get(parentId) : undefined;
+      const node = {
+        id: `${name}-directory-id`,
+        name,
+        type: 'directory',
+        parentId,
+        path: `${parent?.path ?? ''}/${name}`,
+        createdAt: 9,
+        updatedAt: 10,
+        size: 0,
+      };
+      updateNode(node);
+      return node;
+    }),
+    rename: vi.fn(async (_projectId: string, nodeId: string, newName: string) => {
+      const node = nodesById.get(nodeId);
+      if (!node) throw new Error(`Missing node: ${nodeId}`);
+      const parent = node.parentId ? nodesById.get(node.parentId) : undefined;
+      const renamed =
+        node.type === 'directory'
+          ? { ...node, name: newName, path: `${parent?.path ?? ''}/${newName}`, updatedAt: 11 }
+          : {
+              ...node,
+              name: newName,
+              path: `${parent?.path ?? ''}/${fileDisplayName({ ...node, name: newName })}`,
+              updatedAt: 11,
+            };
+      updateNode(renamed);
+      return renamed;
+    }),
+    move: vi.fn(async (_projectId: string, nodeId: string, parentId: string | null) => {
+      const node = nodesById.get(nodeId);
+      if (!node) throw new Error(`Missing node: ${nodeId}`);
+      const parent = parentId ? nodesById.get(parentId) : undefined;
+      const moved = {
+        ...node,
+        parentId,
+        path: `${parent?.path ?? ''}/${node.type === 'directory' ? node.name : fileDisplayName(node)}`,
+        updatedAt: 12,
+      };
+      updateNode(moved);
+      return moved;
+    }),
     getNode: vi.fn(async (_projectId: string, fileId: string) => nodesById.get(fileId)),
     getNodeByPath: vi.fn(async (_projectId: string, path: string) => nodesByPath.get(path)),
   };
@@ -198,6 +324,7 @@ function createAdapter(options?: { markdown?: boolean }) {
     }),
     vfs,
     visibleNode,
+    folderNode,
     hiddenNode,
   };
 }

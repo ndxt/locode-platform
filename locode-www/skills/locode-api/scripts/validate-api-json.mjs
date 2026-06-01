@@ -42,6 +42,14 @@ const METADATA_FILTER_SUFFIX_PATTERN = /_(gt|ge|lt|le|ne|nv|nn|in|ni|lk|nk|ft|eq
 const REQUEST_PARAM_REFERENCE_PATTERN = /__request_params\.([A-Za-z_][A-Za-z0-9_]*)/g;
 const SQL_QUERY_CONTEXT_PATTERN =
   /\b(__request_params|__request_body|__request_file|__request_url_params|__request_cookies|__request_headers|__module_params|__queue_message)\.[A-Za-z_][A-Za-z0-9_.]*/g;
+const SQL_TEXT_CONTEXT_PATTERN =
+  /\b(__request_params|__request_body|__request_file|__request_url_params|__request_cookies|__request_headers|__module_params|__queue_message)(?:\.[A-Za-z_][A-Za-z0-9_.]*)?/g;
+const SQL_NAMED_PARAM_PATTERN = /(^|[^:]):([A-Za-z_][A-Za-z0-9_]*)/g;
+const SQL_IN_NAMED_PARAM_PATTERN = /\bin\s*\(\s*:([A-Za-z_][A-Za-z0-9_]*)\s*\)/gi;
+const SQL_PARAMETER_DRIVER_FRAGMENT_PATTERN = /\[[^\]]+\|[^\]]*\]/;
+const DIRECT_CONTEXT_TEMPLATE_PATTERN =
+  /^=\s*(__request_body|__request_params|__request_file|__request_url_params|__request_cookies|__request_headers|__module_params|__queue_message)\.[A-Za-z_][A-Za-z0-9_.[\]]*\s*$/;
+const SCRIPT_RUNOPT_PATTERN = /\brunOpt\s*\(/;
 
 if (!root) {
   console.error('Usage: node validate-api-json.mjs <output-root>');
@@ -52,6 +60,9 @@ const rootPath = path.resolve(root);
 
 function walkJsonFiles(dir) {
   if (!fs.existsSync(dir)) return [];
+  const stat = fs.statSync(dir);
+  if (stat.isFile()) return dir.endsWith('.json') ? [dir] : [];
+  if (!stat.isDirectory()) return [];
   const entries = fs.readdirSync(dir, { withFileTypes: true });
   const files = [];
   for (const entry of entries) {
@@ -79,6 +90,23 @@ function readJson(filePath) {
 
 function isObject(value) {
   return value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isTypedValue(value) {
+  return isObject(value) && typeof value.__type__ === 'string';
+}
+
+function isDirectContextTemplate(value) {
+  return (
+    isObject(value) &&
+    value.__type__ === 'template' &&
+    typeof value.value === 'string' &&
+    DIRECT_CONTEXT_TEMPLATE_PATTERN.test(value.value.trim())
+  );
+}
+
+function getDirectContextTemplateExpression(value) {
+  return isDirectContextTemplate(value) ? value.value.trim().slice(1).trim() : '';
 }
 
 function unwrapVariableReference(value) {
@@ -111,6 +139,14 @@ function collectRequestParamReferences(value) {
     refs.add(match[1]);
   }
   return [...refs];
+}
+
+function collectSqlNamedParams(sql) {
+  const params = new Set();
+  for (const match of sql.matchAll(SQL_NAMED_PARAM_PATTERN)) {
+    params.add(match[2]);
+  }
+  return [...params];
 }
 
 function getTaskType(doc, startNode) {
@@ -270,6 +306,140 @@ function validateSqlQueryConfig(filePath, node) {
   }
 }
 
+function validateSqlRunConfig(filePath, node) {
+  if (!isObject(node.config)) return;
+  const config = node.config;
+  const runSql = typeof config.runSql === 'string' ? config.runSql : '';
+  const runParams = config.runParams;
+
+  for (const match of runSql.matchAll(SQL_TEXT_CONTEXT_PATTERN)) {
+    errors.push(
+      `${filePath}: sql-run node ${node.id} runSql must reference SQL parameter names only; map ${match[0]} through runParams instead`,
+    );
+  }
+
+  if (config.isAppendRequestParams === true) {
+    errors.push(
+      `${filePath}: generated sql-run node ${node.id} must keep isAppendRequestParams false and bind every SQL parameter explicitly in runParams`,
+    );
+  }
+
+  if (config.isBatch === true) {
+    const hasArraySource =
+      Array.isArray(runParams) ||
+      (isTypedValue(runParams) &&
+        ['variable', 'template'].includes(runParams.__type__) &&
+        typeof runParams.value === 'string' &&
+        runParams.value.trim());
+    if (!hasArraySource) {
+      errors.push(
+        `${filePath}: batch sql-run node ${node.id} must set runParams to an array literal or variable/template array source`,
+      );
+    }
+
+    if (runSql.includes('(CREEPFORIN)') || SQL_PARAMETER_DRIVER_FRAGMENT_PATTERN.test(runSql)) {
+      errors.push(
+        `${filePath}: batch sql-run node ${node.id} should use plain named SQL only; parameter-driver fragments and (CREEPFORIN) are for non-batch translation`,
+      );
+    }
+
+    if (isDirectContextTemplate(runParams)) {
+      errors.push(
+        `${filePath}: batch sql-run node ${node.id} runParams should map direct request/body arrays with {"__type__":"variable","value":"${getDirectContextTemplateExpression(runParams)}"}, not template "${runParams.value}"`,
+      );
+    }
+
+    if (Array.isArray(runParams)) {
+      const namedParams = collectSqlNamedParams(runSql);
+      runParams.forEach((row, index) => {
+        if (!isObject(row) || isTypedValue(row)) {
+          errors.push(
+            `${filePath}: batch sql-run node ${node.id} runParams[${index}] must be a row object containing SQL parameter keys`,
+          );
+          return;
+        }
+        for (const param of namedParams) {
+          if (Object.hasOwn(row, param)) continue;
+          errors.push(
+            `${filePath}: batch sql-run node ${node.id} runParams[${index}] must bind runSql parameter :${param}`,
+          );
+        }
+      });
+    }
+    return;
+  }
+
+  const namedParams = collectSqlNamedParams(runSql);
+  if (namedParams.length === 0) return;
+
+  if (!isObject(runParams) || isTypedValue(runParams)) {
+    errors.push(
+      `${filePath}: sql-run node ${node.id} must bind named SQL params as explicit runParams object keys; do not pass a whole object such as __request_body`,
+    );
+    return;
+  }
+
+  for (const param of namedParams) {
+    if (Object.hasOwn(runParams, param)) continue;
+    errors.push(
+      `${filePath}: sql-run node ${node.id} runSql parameter :${param} must be bound by runParams.${param}`,
+    );
+  }
+
+  for (const [param, value] of Object.entries(runParams)) {
+    if (!isDirectContextTemplate(value)) continue;
+    errors.push(
+      `${filePath}: sql-run node ${node.id} runParams.${param} should map direct request/body fields with {"__type__":"variable","value":"${getDirectContextTemplateExpression(value)}"}, not template "${value.value}"`,
+    );
+  }
+
+  for (const match of runSql.matchAll(SQL_IN_NAMED_PARAM_PATTERN)) {
+    const param = match[1];
+    const creepForInPattern = new RegExp(`\\(CREEPFORIN\\)${param}\\b`, 'i');
+    if (creepForInPattern.test(runSql)) continue;
+    errors.push(
+      `${filePath}: sql-run node ${node.id} uses IN (:${param}); add the parameter-driver directive (CREEPFORIN)${param} so array values expand into SQL placeholders`,
+    );
+  }
+}
+
+function validateScriptConfig(filePath, node) {
+  if (!isObject(node.config)) {
+    errors.push(`${filePath}: script node ${node.id} must include config.scriptText`);
+    return;
+  }
+  const config = node.config;
+
+  if (Object.hasOwn(config, 'code')) {
+    errors.push(
+      `${filePath}: script node ${node.id} uses legacy config.code; backend reads config.scriptText`,
+    );
+  }
+  if (Object.hasOwn(config, 'variableName')) {
+    errors.push(
+      `${filePath}: script node ${node.id} uses legacy config.variableName; backend stores script return data under the node id`,
+    );
+  }
+
+  if (typeof config.scriptText !== 'string' || !config.scriptText.trim()) {
+    errors.push(`${filePath}: script node ${node.id} must include non-empty config.scriptText`);
+    return;
+  }
+  if (!SCRIPT_RUNOPT_PATTERN.test(config.scriptText)) {
+    errors.push(
+      `${filePath}: script node ${node.id} scriptText must define runOpt(bizModel); backend calls runOpt, not top-level return statements`,
+    );
+  }
+
+  if (
+    config.scriptType !== undefined &&
+    config.scriptType !== 'js' &&
+    config.scriptType !== 'python'
+  ) {
+    errors.push(`${filePath}: script node ${node.id} scriptType must be "js" or "python"`);
+  }
+}
+
 function validatePublicParams(filePath, doc) {
   if (!isObject(doc.params)) return;
   for (const key of Object.keys(doc.params)) {
@@ -397,17 +567,7 @@ function validateApi(filePath, doc) {
       );
     }
     nodeIds.add(node.id);
-    if (node.kind === 'script') {
-      if (
-        !isObject(node.config) ||
-        typeof node.config.variableName !== 'string' ||
-        typeof node.config.code !== 'string'
-      ) {
-        errors.push(
-          `${filePath}: script node ${node.id} must include config.variableName and config.code`,
-        );
-      }
-    }
+    if (node.kind === 'script') validateScriptConfig(filePath, node);
     if (node.kind === 'query' || node.kind === 'update') {
       if (
         !isObject(node.config) ||
@@ -420,6 +580,7 @@ function validateApi(filePath, doc) {
     if (node.kind === 'query') validateMetadataQueryConfig(filePath, node);
     if (node.kind === 'update') validateMetadataUpdateConfig(filePath, node);
     if (node.kind === 'sql-query') validateSqlQueryConfig(filePath, node);
+    if (node.kind === 'sql-run') validateSqlRunConfig(filePath, node);
   }
 
   const startNode = doc.nodes.find((node) => node.kind === 'start');

@@ -23,6 +23,7 @@ import {
   createProxyModelAdapter,
   createProxyWebFetchServiceFactory,
   runtimeAttachmentFromFile,
+  type ModelPricingMetadata,
   type WebAttachmentRecord,
 } from '@local/claude-code-agent-web';
 import { resolveAgentApiPath } from './agentApi.js';
@@ -56,6 +57,7 @@ export interface LocodeRuntimeHostOptions {
   locodeContext?: LocodeAgentContext | undefined;
   applicationName?: string | undefined;
   creditMultiplier?: number | undefined;
+  pricing?: ModelPricingMetadata | undefined;
   metadata?: Record<string, unknown> | undefined;
   locodeDatabaseMcpTools?: LocodeDatabaseMcpToolBridge | undefined;
   allowAllPermissions?: ((request: ToolPermissionRequest) => boolean) | undefined;
@@ -116,6 +118,7 @@ export async function createLocodeRuntimeHost(
           sessionId: () => activeSessionId,
           cwd: options.workspace.cwd(),
           creditMultiplier: options.creditMultiplier ?? 1,
+          pricing: options.pricing,
         },
       }),
       workspace: options.workspace,

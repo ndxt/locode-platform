@@ -93,6 +93,7 @@
         {
           "type": "callGateway",
           "gatewayFileId": "e7a30b91",
+          "method": "POST",
           "data": "{{ Object.assign({}, params.values, state.isEdit ? { id: state.recordId || params.id } : {}) }}",
           "onSuccess": [
             {

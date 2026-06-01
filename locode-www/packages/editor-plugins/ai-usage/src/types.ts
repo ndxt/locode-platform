@@ -12,11 +12,18 @@ export interface AiUsageLogRecord {
   streamed: boolean;
   status: AiUsageLogStatus;
   inputTokens: number;
+  inputMissTokens?: number | undefined;
   outputTokens: number;
   inputCacheTokens: number;
   totalTokens: number;
   creditMultiplier: number;
   credits: number;
+  inputMissCost?: number | undefined;
+  inputCacheCost?: number | undefined;
+  outputCost?: number | undefined;
+  totalCost?: number | undefined;
+  currency?: string | undefined;
+  pricingMatchedModel?: string | undefined;
   stopReason?: string | null | undefined;
 }
 

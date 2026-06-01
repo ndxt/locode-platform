@@ -152,8 +152,14 @@ describe('editor-plugin-ai-usage', () => {
         inputTokens: 10,
         outputTokens: 5,
         inputCacheTokens: 2,
+        inputMissTokens: 8,
         totalTokens: 15,
         credits: 3,
+        inputMissCost: 1,
+        inputCacheCost: 2,
+        outputCost: 3,
+        totalCost: 6,
+        currency: 'CNY',
         durationMs: 1000,
         firstTokenLatencyMs: 250,
       }),
@@ -177,10 +183,17 @@ describe('editor-plugin-ai-usage', () => {
       successCount: 1,
       errorCount: 1,
       inputTokens: 17,
+      inputMissTokens: 15,
       outputTokens: 5,
       inputCacheTokens: 2,
       totalTokens: 22,
       credits: 2,
+      costRecordCount: 1,
+      inputMissCost: 1,
+      inputCacheCost: 2,
+      outputCost: 3,
+      totalCost: 6,
+      currency: 'CNY',
       avgDurationMs: 750,
       avgFirstTokenLatencyMs: 250,
       successRate: 0.5,
@@ -202,13 +215,23 @@ describe('editor-plugin-ai-usage', () => {
         inputTokens: 1,
         outputTokens: 2,
         inputCacheTokens: 3,
+        inputMissTokens: 0,
+        inputMissCost: 0,
+        inputCacheCost: 0.000001,
+        outputCost: 0.000012,
+        totalCost: 0.000013,
+        currency: 'CNY',
+        pricingMatchedModel: 'gpt-a',
         credits: 0.6,
         creditMultiplier: 0.2,
       }),
     ]);
 
     expect(csv).toContain('时间,供应商,模型,首字事件时间(s)');
+    expect(csv).toContain('非缓存输入 Tokens');
+    expect(csv).toContain('非缓存输入费用,缓存输入费用,输出费用,总费用,币种,计费模型');
     expect(csv).toContain('openai,gpt-a');
+    expect(csv).toContain('0,2,3,0,0.000001,0.000012,0.000013,CNY,gpt-a');
     expect(csv).toContain('0.2x');
     expect(csv).not.toContain('prompt');
     expect(csv).not.toContain('response');

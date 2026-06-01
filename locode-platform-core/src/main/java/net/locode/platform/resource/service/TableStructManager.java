@@ -36,4 +36,6 @@ public interface TableStructManager {
 
     ResponseData publishDatabaseTables(String databaseId, UserInfo recorder);
 
+    void batchCreateColumns(TableStruct existingStruct, TableStruct newStruct);
+
 }

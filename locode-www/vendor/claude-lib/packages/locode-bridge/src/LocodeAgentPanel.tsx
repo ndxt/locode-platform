@@ -46,7 +46,6 @@ import {
 import type { WebAttachmentRecord, WebSessionRecord } from '@local/claude-code-agent-web';
 import {
   createLocodeWorkspaceAdapter,
-  isLocodeDatabaseSnapshotReference,
   type LocodeWorkspaceAdapter,
   type LocodeWorkspaceChange,
 } from './locodeWorkspaceAdapter.js';
@@ -64,6 +63,12 @@ import {
 import { resolveAgentApiPath } from './agentApi.js';
 import type { CreateLocodeAgentPluginOptions } from './plugin.js';
 import { LOCODE_DB_SYNC_METADATA_TOOL_NAME } from './locodeDatabaseMcpTools.js';
+import {
+  autoHydrateLocodeDatabaseContext,
+  isLocodeDatabaseActiveFile,
+  resolveLocodeDatabaseMcpActiveFile,
+  type LocodeAutoHydratedDatabaseContext,
+} from './locodeDatabaseAutoHydrate.js';
 
 const DEFAULT_MODEL_OPTIONS = normalizeModelOptions({});
 const TITLE_METADATA_KEY = 'locodeAgentTitle';
@@ -71,7 +76,7 @@ const TITLE_SOURCE_METADATA_KEY = 'locodeAgentTitleSource';
 const TITLE_PROMPT_HASH_METADATA_KEY = 'locodeAgentTitlePromptHash';
 const SESSION_TITLE_ENDPOINT = resolveAgentApiPath('/api/agent/session/title');
 const HIDDEN_DATABASE_CONTEXT_PROMPT_HINT =
-  'activeFileDbContext: hidden DB AI context; read by activeFilePath even if workspace listings omit it';
+  'activeFileDbContext: DB resource or hidden DB AI context; read by activeFilePath or activeFileId even if workspace listings omit hidden DB files';
 const DATABASE_METADATA_SYNC_TOOL_PROMPT_HINT = `dbMetadataSyncTool: use ${LOCODE_DB_SYNC_METADATA_TOOL_NAME} to synchronize physical_only DB tables through the ER host command before CRUD metadata work`;
 const DEFAULT_THINKING_EFFORT = 'medium';
 const AGENT_PREFERENCES_NAMESPACE = 'ai-agents';
@@ -100,6 +105,11 @@ function debugAgentTitle(message: string, details: Record<string, unknown>): voi
 function warnAgentTitle(message: string, details: Record<string, unknown>): void {
   if (typeof console === 'undefined') return;
   console.warn(`[LocodeAgentTitle] ${message}`, details);
+}
+
+function warnAgentDatabaseAutoHydrate(message: string, details: Record<string, unknown>): void {
+  if (typeof console === 'undefined') return;
+  console.warn(`[LocodeAgentDatabaseAutoHydrate] ${message}`, details);
 }
 
 function isLocodePersistenceDebugEnabled(): boolean {
@@ -162,6 +172,11 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     { kind: 'file'; path: string } | { kind: 'directory'; path: string } | undefined
   >(undefined);
   const pendingResourceOpenTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const autoHydratedDatabaseContextRef = useRef<LocodeAutoHydratedDatabaseContext | undefined>(
+    undefined,
+  );
+  const autoHydratedDatabaseProjectRef = useRef<string | undefined>(undefined);
+  const autoHydratingDatabaseProjectRef = useRef<string | undefined>(undefined);
   const streamingDocumentsRef = useRef<Map<string, StreamingDocumentState>>(new Map());
   const [host, setHost] = useState<LocodeRuntimeHost>();
   const [hostStatus, setHostStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -199,6 +214,12 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     optionsRef.current = options;
     pluginContextRef.current = pluginContext;
   }, [options, pluginContext]);
+
+  useEffect(() => {
+    autoHydratedDatabaseContextRef.current = undefined;
+    autoHydratedDatabaseProjectRef.current = undefined;
+    autoHydratingDatabaseProjectRef.current = undefined;
+  }, [projectId]);
 
   const handleWorkspaceDidChange = useCallback(async (change?: LocodeWorkspaceChange) => {
     if (change) {
@@ -247,7 +268,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   useEffect(() => {
     let disposed = false;
     void loadModelOptions(resolveAgentApiPath('/api/agent/model/options'))
-      .then((options) => {
+      .then(options => {
         if (disposed) return;
         debugAgentPreferences('model options loaded', {
           projectId,
@@ -257,7 +278,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         setModelOptions(options);
         setModelOptionsLoaded(true);
       })
-      .catch((error) => {
+      .catch(error => {
         if (disposed) return;
         warnAgentPreferences('model options load failed', { projectId, error });
         setModelOptionsLoaded(true);
@@ -282,7 +303,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     }
     void persistence
       .getJSON<AgentRuntimePreferences>(AGENT_PREFERENCES_NAMESPACE, AGENT_RUNTIME_PREFERENCES_KEY)
-      .then((preferences) => {
+      .then(preferences => {
         if (disposed) return;
         const normalizedPreferences = normalizeAgentRuntimePreferences(preferences);
         debugAgentPreferences('loaded preferences', {
@@ -293,7 +314,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         setStoredPreferences(normalizedPreferences);
         setPreferencesLoaded(true);
       })
-      .catch((error) => {
+      .catch(error => {
         if (disposed) return;
         warnAgentPreferences('load preferences failed', { projectId, error });
         setPreferencesLoaded(true);
@@ -358,7 +379,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       thinkingEnabled,
       thinkingEffort,
     };
-    setAppliedRuntimeConfig((current) =>
+    setAppliedRuntimeConfig(current =>
       current && appliedRuntimeConfigEquals(current, nextConfig) ? current : nextConfig,
     );
   }, [
@@ -411,6 +432,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       locodeContext,
       applicationName: locodeContext?.applicationName ?? projectName,
       creditMultiplier: selectedModelContext?.creditMultiplier ?? 1,
+      pricing: selectedModelContext?.pricing,
       metadata: {
         ...locodeContext,
         projectName,
@@ -423,7 +445,11 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           }
           return execute(commandId, payload);
         },
-        getActiveFile: () => optionsRef.current.getActiveFile?.(),
+        getActiveFile: () =>
+          resolveLocodeDatabaseMcpActiveFile(
+            optionsRef.current.getActiveFile?.(),
+            autoHydratedDatabaseContextRef.current,
+          ),
         refreshWorkspace: async ({ fileId }) => {
           const refreshedDraft = await pluginContextRef.current.commands?.execute?.(
             'locode.database.openResourceDraft',
@@ -445,10 +471,10 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           return refreshedDraft;
         },
       },
-      allowAllPermissions: (request) =>
+      allowAllPermissions: request =>
         shouldAutoAllowPermission(allowedPermissionScopesRef.current, request),
     })
-      .then(async (nextHost) => {
+      .then(async nextHost => {
         if (disposed) {
           await nextHost.session.dispose();
           await nextHost.runtime.dispose();
@@ -463,8 +489,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           refreshSessions(nextHost),
           restoreConversation(nextHost),
         ]);
+        void autoHydrateDefaultDatabaseContext(nextHost, projectId);
       })
-      .catch((error) => {
+      .catch(error => {
         if (!disposed) {
           setHostStatus('error');
           appendLocalSystemMessageToState(
@@ -491,7 +518,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   ]);
 
   useEffect(() => {
-    return bus.subscribe((event) => {
+    return bus.subscribe(event => {
       void handleWebUiEvent(event);
     });
   });
@@ -510,8 +537,48 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     setWorkspaceFiles(await nextHost.workspace.listFiles());
   }
 
+  async function autoHydrateDefaultDatabaseContext(
+    nextHost: LocodeRuntimeHost,
+    expectedProjectId: string,
+  ) {
+    try {
+      const execute = pluginContextRef.current.commands?.execute;
+      if (
+        autoHydratedDatabaseProjectRef.current === expectedProjectId ||
+        autoHydratingDatabaseProjectRef.current === expectedProjectId ||
+        !execute
+      ) {
+        return;
+      }
+      autoHydratingDatabaseProjectRef.current = expectedProjectId;
+      const databaseContext = await autoHydrateLocodeDatabaseContext({
+        executeCommand: (commandId, payload) => execute(commandId, payload),
+        getActiveFile: () => optionsRef.current.getActiveFile?.(),
+        refreshWorkspace: () => optionsRef.current.refreshWorkspace?.(),
+        refreshWorkspaceFiles: () => refreshWorkspaceFiles(nextHost),
+      });
+      if (
+        databaseContext &&
+        hostRef.current === nextHost &&
+        optionsRef.current.getProjectId() === expectedProjectId
+      ) {
+        autoHydratedDatabaseContextRef.current = databaseContext;
+        autoHydratedDatabaseProjectRef.current = expectedProjectId;
+      }
+    } catch (error) {
+      warnAgentDatabaseAutoHydrate('default database context hydrate failed', {
+        projectId: expectedProjectId,
+        error,
+      });
+    } finally {
+      if (autoHydratingDatabaseProjectRef.current === expectedProjectId) {
+        autoHydratingDatabaseProjectRef.current = undefined;
+      }
+    }
+  }
+
   async function syncWorkspaceChangeToEditor(change: LocodeWorkspaceChange) {
-    if (change.operation === 'delete') {
+    if (change.operation === 'delete' || change.operation === 'move') {
       return;
     }
     await pluginContextRef.current.commands?.execute?.('tab.reloadFromVfs', {
@@ -695,9 +762,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     const records = await nextHost.db.sessions.toArray();
     setSessions(
       records
-        .filter((record) => record.metadata?.locodeProjectId === nextHost.projectId)
+        .filter(record => record.metadata?.locodeProjectId === nextHost.projectId)
         .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
-        .map((record) => ({
+        .map(record => ({
           sessionId: record.sessionId,
           title: titleFromSessionRecord(record),
           updatedAt: record.updatedAt,
@@ -749,7 +816,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           preferences: nextPreferences,
         });
       })
-      .catch((error) => {
+      .catch(error => {
         warnAgentPreferences('save preferences failed', {
           projectId,
           reason,
@@ -915,7 +982,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         await attachFiles(event.files, event.source);
         return;
       case 'chat.attachment.clear':
-        setAttachments((current) => current.filter((_item, index) => index !== event.index));
+        setAttachments(current => current.filter((_item, index) => index !== event.index));
         return;
       case 'chat.atSuggestion.select':
         selectAtSuggestion(event.suggestion, event.match);
@@ -967,22 +1034,22 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   ) {
     if (!files || files.length === 0) return;
     const nextAttachments = await runtimeAttachmentsFromFiles(files, source);
-    setAttachments((current) => [...current, ...nextAttachments]);
+    setAttachments(current => [...current, ...nextAttachments]);
   }
 
   function selectAtSuggestion(suggestion: AtSuggestion, match: AtMentionMatch) {
-    setPrompt((current) => insertAtMention(current, match, suggestion.label));
-    setAttachments((current) => [...current, suggestion.attachment]);
+    setPrompt(current => insertAtMention(current, match, suggestion.label));
+    setAttachments(current => [...current, suggestion.attachment]);
   }
 
   function selectCommandSuggestion(suggestion: CommandSuggestion, match: CommandMatch) {
     if (suggestion.disabled) return;
-    setPrompt((current) => applyCommandSuggestionText(current, match, suggestion));
+    setPrompt(current => applyCommandSuggestionText(current, match, suggestion));
   }
 
   function completeCommand() {
     if (!commandMatch) return;
-    const suggestion = commandSuggestions.find((item) => !item.disabled);
+    const suggestion = commandSuggestions.find(item => !item.disabled);
     if (suggestion) selectCommandSuggestion(suggestion, commandMatch);
   }
 
@@ -1021,13 +1088,18 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     if (options.attachments === undefined) {
       setAttachments([]);
     }
-    setTimelineItems((current) => appendUserTimelineItem(current, text, inputAttachments));
+    setTimelineItems(current => appendUserTimelineItem(current, text, inputAttachments));
     setRunning(true);
     startRunTimer();
     stopRequestedRef.current = false;
     if (options.autoTitle) void maybeGenerateSessionTitle(nextHost, text, modelSelection);
     try {
-      const inputText = buildLocodePrompt(text, optionsRef.current, pluginContextRef.current);
+      const inputText = buildLocodePrompt(
+        text,
+        optionsRef.current,
+        pluginContextRef.current,
+        autoHydratedDatabaseContextRef.current,
+      );
       const input =
         inputAttachments.length > 0
           ? { text: inputText, attachments: inputAttachments, metadata: { source: 'locode' } }
@@ -1065,9 +1137,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
 
   function addRuntimeEvent(event: AgentStreamEvent) {
     const record = createRuntimeEventRecord(event);
-    setRawEvents((current) => [...current, record].slice(-300));
-    setTimelineItems((current) => reduceTimelineEvent(current, event));
-    setPendingPermission((current) => {
+    setRawEvents(current => [...current, record].slice(-300));
+    setTimelineItems(current => reduceTimelineEvent(current, event));
+    setPendingPermission(current => {
       if (event.type === 'permission_request') return event;
       if (event.type === 'permission_resolved' && current?.requestId === event.requestId)
         return undefined;
@@ -1093,7 +1165,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       allowedPermissionScopesRef.current.add(permissionScopeForTool(pendingPermission.toolName));
     }
     await nextHost.session.resolvePermission(pendingPermission.requestId, decision);
-    setTimelineItems((current) =>
+    setTimelineItems(current =>
       decision
         ? resolveTimelinePermission(current, pendingPermission.requestId, decision)
         : current,
@@ -1105,6 +1177,11 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   function scheduleResourceOpen(event: AgentStreamEvent) {
     if (event.type === 'file_write_applied' || event.type === 'file_edit_applied') {
       pendingResourceOpenRef.current = { kind: 'file', path: event.filePath };
+    } else if (event.type === 'file_move_applied') {
+      pendingResourceOpenRef.current = {
+        kind: event.sourceIsDirectory ? 'directory' : 'file',
+        path: event.destinationPath,
+      };
     } else if (event.type === 'directory_create_applied') {
       pendingResourceOpenRef.current = { kind: 'directory', path: event.path };
     } else {
@@ -1238,11 +1315,11 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       confirm: (message: string) => window.confirm(message),
       actions: {
         addUserMessage: (text: string, files?: RuntimeAttachment[]) =>
-          setTimelineItems((current) => appendUserTimelineItem(current, text, files)),
+          setTimelineItems(current => appendUserTimelineItem(current, text, files)),
         addLocalSystemMessage: (title: string, detail?: string) =>
           appendLocalSystemMessageToState(setTimelineItems, title, detail),
         addLocalContextUsage: (usage: LatestContextUsage) =>
-          setTimelineItems((current) => appendLocalContextTimelineItem(current, usage)),
+          setTimelineItems(current => appendLocalContextTimelineItem(current, usage)),
         addRuntimeEvent,
         clearConversation: () => {
           setTimelineItems([]);
@@ -1251,7 +1328,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         },
         applyModelSelection: (selection: ModelSelection) =>
           setModelSelection(normalizeSelection(selection, modelOptions)),
-        openModelSelector: () => setModelSelectorFocusToken((value) => value + 1),
+        openModelSelector: () => setModelSelectorFocusToken(value => value + 1),
         openFile: openWorkspaceFile,
       },
     };
@@ -1312,10 +1389,10 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           commandSuggestions,
           commandArgumentHint: getCommandArgumentHint(prompt),
           commandCompletion: commandMatch
-            ? commandSuggestions.find((item) => !item.disabled)?.command
+            ? commandSuggestions.find(item => !item.disabled)?.command
             : undefined,
           commandPaletteTitle: commandMatch
-            ? commandSuggestions.find((item) => !item.disabled)?.command
+            ? commandSuggestions.find(item => !item.disabled)?.command
             : undefined,
           statusItems: [
             options.getProjectName?.() ?? projectId,
@@ -1416,9 +1493,12 @@ export function buildLocodePrompt(
   userText: string,
   options: CreateLocodeAgentPluginOptions,
   pluginContext: PluginContext,
+  defaultDatabaseContext?: LocodeAutoHydratedDatabaseContext | undefined,
 ): string {
   const locode = options.getLocodeContext?.();
   const activeFile = options.getActiveFile?.();
+  const shouldIncludeDefaultDatabaseContext =
+    Boolean(defaultDatabaseContext) && !isLocodeDatabaseActiveFile(activeFile);
   const selectedNodeId = pluginContext.selection?.getSelectedNodeId?.();
   const selectedNode = pluginContext.selection?.getSelectedNode?.();
   const contextLines = [
@@ -1433,10 +1513,23 @@ export function buildLocodePrompt(
     activeFile?.fileName ? `activeFileName: ${activeFile.fileName}` : undefined,
     activeFile?.filePath ? `activeFilePath: ${activeFile.filePath}` : undefined,
     activeFile?.fileType ? `activeFileType: ${activeFile.fileType}` : undefined,
-    isLocodeDatabaseSnapshotActiveFile(activeFile)
-      ? HIDDEN_DATABASE_CONTEXT_PROMPT_HINT
+    isLocodeDatabaseActiveFile(activeFile) ? HIDDEN_DATABASE_CONTEXT_PROMPT_HINT : undefined,
+    isLocodeDatabaseActiveFile(activeFile) && pluginContext.commands?.execute
+      ? DATABASE_METADATA_SYNC_TOOL_PROMPT_HINT
       : undefined,
-    isLocodeDatabaseSnapshotActiveFile(activeFile) && pluginContext.commands?.execute
+    shouldIncludeDefaultDatabaseContext && defaultDatabaseContext?.fileId
+      ? `defaultDatabaseContextFileId: ${defaultDatabaseContext.fileId}`
+      : undefined,
+    shouldIncludeDefaultDatabaseContext && defaultDatabaseContext?.fileName
+      ? `defaultDatabaseContextFileName: ${defaultDatabaseContext.fileName}`
+      : undefined,
+    shouldIncludeDefaultDatabaseContext && defaultDatabaseContext?.filePath
+      ? `defaultDatabaseContextFilePath: ${defaultDatabaseContext.filePath}`
+      : undefined,
+    shouldIncludeDefaultDatabaseContext
+      ? 'defaultDatabaseContext: hidden DB AI context; read it when DB metadata is needed and the active file is not DB'
+      : undefined,
+    shouldIncludeDefaultDatabaseContext && pluginContext.commands?.execute
       ? DATABASE_METADATA_SYNC_TOOL_PROMPT_HINT
       : undefined,
     selectedNodeId ? `selectedNodeId: ${selectedNodeId}` : undefined,
@@ -1448,18 +1541,8 @@ export function buildLocodePrompt(
   return `${contextLines.join('\n')}\n\n${userText}`;
 }
 
-function isLocodeDatabaseSnapshotActiveFile(
-  activeFile: ReturnType<NonNullable<CreateLocodeAgentPluginOptions['getActiveFile']>>,
-): boolean {
-  return (
-    isLocodeDatabaseSnapshotReference(activeFile?.fileId) ||
-    isLocodeDatabaseSnapshotReference(activeFile?.fileName) ||
-    isLocodeDatabaseSnapshotReference(activeFile?.filePath)
-  );
-}
-
 function titleFromSessionId(sessionId: string, sessions: ChatSessionSummary[]): string {
-  return sessions.find((session) => session.sessionId === sessionId)?.title ?? '';
+  return sessions.find(session => session.sessionId === sessionId)?.title ?? '';
 }
 
 function titleFromSessionRecord(record: WebSessionRecord): string {
@@ -1539,7 +1622,7 @@ function appendLocalSystemMessageToState(
   title: string,
   detail?: string,
 ) {
-  setItems((current) => appendLocalSystemTimelineItem(current, title, detail));
+  setItems(current => appendLocalSystemTimelineItem(current, title, detail));
 }
 
 function isWorkspaceChangeEvent(event: AgentStreamEvent): boolean {
@@ -1547,6 +1630,7 @@ function isWorkspaceChangeEvent(event: AgentStreamEvent): boolean {
     event.type === 'file_edit_applied' ||
     event.type === 'file_write_applied' ||
     event.type === 'file_delete_applied' ||
+    event.type === 'file_move_applied' ||
     event.type === 'directory_create_applied'
   );
 }

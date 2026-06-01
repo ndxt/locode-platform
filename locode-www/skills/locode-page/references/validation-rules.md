@@ -26,14 +26,17 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Every component node must include `id`, including nested nodes in `Table.columns[].render` and `Table.columns[].editRender`.
 - Component `id` values must be unique within the whole page document, including dialogs, slots, prop-node content, and table column renderers.
 - `callGateway` actions must include a string `gatewayFileId`.
+- `callGateway` defaults to GET. Actions with `data` must set `method` explicitly, usually `"POST"`.
+- When the referenced Gateway API JSON is present in the same validation root, `callGateway.method` must match the API method derived from `meta.taskType` (`G/P/U/D` = `GET/POST/PUT/DELETE`). Non-GET API calls must declare the method; GET calls may omit it.
 - `Model` components must include string `props.fileId`.
 - List pages should have `query`, a table data state, and dialogs for nested form/detail pages.
 - List pages should store pagination state as `{ pageNo, pageSize, totalRows }`. Do not generate `state.pagination.current` or `state.pagination.total`; those are AntD UI prop names only.
-- Standard list pages with sortable Table columns must store sorter state as `{ sort, order }`. Do not generate `state.sorter.field` or send query params as `{ field, order }`.
+- Standard list pages with sortable Table columns must store sorter state as `{ sort, order }`, using backend-facing `asc` / `desc` values for `order`. Do not generate `state.sorter.field` or send query params as `{ field, order }`.
+- When `state.sorter.default` contains a default sort field/order, exactly one matching Table column should expose the initial UI state with `sorter: true` and `defaultSortOrder: "ascend" | "descend"`.
 - List page Table props should map AntD `pagination.current` from `state.pagination.pageNo` and AntD `pagination.total` from `state.pagination.totalRows`.
 - List page Table props must not bind `pagination` directly to `"{{ state.pagination }}"`, because backend-shaped `pageNo/totalRows` is not AntD's `current/total` contract.
 - List page search Forms with named fields must submit through `Form.events.onFinish`; the search button must use `htmlType: "submit"`, and filter controls must not use child `props.value` / `events.onChange` as the primary value path.
-- List page sortable Tables must pass `event[2]` as `sorter`, `handleTableChange` must write `params.sorter.field/order` into `state.sorter.sort/order`, and `query` must send `sort/order`.
+- List page sortable Tables must pass `event[2]` as `sorter`, `handleTableChange` must write `params.sorter.field/order` into `state.sorter.sort/order` while converting `ascend/descend` to `asc/desc`, and `query` must send `sort/order`.
 - List page root layout must be vertical when search, toolbar, and table sections are present.
 - List page search Card must be full-width; table Card/panel must be full-width or flex to fill the main area.
 - List page toolbar must be inside the table Card/panel above the Table, not a standalone top-level section.
@@ -46,6 +49,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Table columns titled `操作` must include `render`, `fixed: "right"`, and a stable `width`.
 - Form pages should have `handleSubmit`.
 - Any `Form.Item` wrapping a value control (`Input`, `InputNumber`, `Select`, `DatePicker`, `Checkbox`, `Radio`, `Switch`, `Upload`, `Cascader`, `TreeSelect`, etc.) must set `props.name` so AntD Form can collect, validate, reset, and submit the value.
+- Simple required fields may use `Form.Item.props.required: true`; runtime converts it to AntD required validation. Explicit `rules` are only needed for complex validation.
 - When a page is generated from DB metadata, `Form.Item.props.name`, `Table.dataIndex` / `rowKey`, detail expressions, and Gateway payload fields must use column `propertyName`, not raw physical column names.
 - Detail pages should have `params.id` and a detail loading method.
 - Page input defaults should live in `params`; type metadata such as `{ "kind": "string" }` should live in `paramsSchema`.

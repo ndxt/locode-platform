@@ -1,162 +1,173 @@
-import { describe, expect, it } from 'vitest'
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
-import path from 'node:path'
-import { createDirectoryTool } from '../packages/core/src/tools/file/createDirectoryTool.js'
-import { createDeleteTool } from '../packages/core/src/tools/file/createDeleteTool.js'
-import { createReadTool } from '../packages/core/src/tools/file/createReadTool.js'
-import { createEditTool } from '../packages/core/src/tools/file/createEditTool.js'
-import { createWriteTool } from '../packages/core/src/tools/file/createWriteTool.js'
-import { askPermission, autoPermission, createTempWorkspace, createTestContainer, runTool } from './helpers.js'
+import { describe, expect, it } from 'vitest';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { createDirectoryTool } from '../packages/core/src/tools/file/createDirectoryTool.js';
+import { createDeleteTool } from '../packages/core/src/tools/file/createDeleteTool.js';
+import { createMoveTool } from '../packages/core/src/tools/file/createMoveTool.js';
+import { createReadTool } from '../packages/core/src/tools/file/createReadTool.js';
+import { createEditTool } from '../packages/core/src/tools/file/createEditTool.js';
+import { createWriteTool } from '../packages/core/src/tools/file/createWriteTool.js';
+import {
+  askPermission,
+  autoPermission,
+  createTempWorkspace,
+  createTestContainer,
+  runTool,
+} from './helpers.js';
 
 describe('file tools', () => {
   it('reads offset and limit with line-numbered output', async () => {
-    const workspace = await createTempWorkspace({ 'a.txt': 'one\ntwo\nthree\n' })
+    const workspace = await createTempWorkspace({ 'a.txt': 'one\ntwo\nthree\n' });
     try {
-      const container = createTestContainer({ cwd: workspace.cwd })
+      const container = createTestContainer({ cwd: workspace.cwd });
       const { events, result } = await runTool(
         createReadTool(),
         { file_path: 'a.txt', offset: 2, limit: 1 },
         container,
-      )
-      expect(result.content).toContain('2\ttwo')
+      );
+      expect(result.content).toContain('2\ttwo');
       expect(events[0]).toMatchObject({
         type: 'file_read',
         startLine: 2,
         numLines: 1,
-      })
-      const fullPath = await container.adapters.workspace.resolvePath('a.txt', workspace.cwd)
+      });
+      const fullPath = await container.adapters.workspace.resolvePath('a.txt', workspace.cwd);
       expect(container.fileState.get(fullPath)).toMatchObject({
         offset: 2,
         limit: 1,
         isPartialView: true,
-      })
+      });
     } finally {
-      await workspace.cleanup()
+      await workspace.cleanup();
     }
-  })
+  });
 
   it('rejects edit after only a partial read', async () => {
-    const workspace = await createTempWorkspace({ 'a.txt': 'one\ntwo\nthree\n' })
+    const workspace = await createTempWorkspace({ 'a.txt': 'one\ntwo\nthree\n' });
     try {
-      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() })
-      await runTool(createReadTool(), { file_path: 'a.txt', offset: 2, limit: 1 }, container)
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() });
+      await runTool(createReadTool(), { file_path: 'a.txt', offset: 2, limit: 1 }, container);
 
       const { result } = await runTool(
         createEditTool(),
         { file_path: 'a.txt', old_string: 'two', new_string: 'TWO' },
         container,
-      )
+      );
 
-      expect(result.isError).toBe(true)
-      expect(result.content).toContain('partially read')
-      await expect(readFile(path.join(workspace.cwd, 'a.txt'), 'utf8')).resolves.toBe('one\ntwo\nthree\n')
+      expect(result.isError).toBe(true);
+      expect(result.content).toContain('partially read');
+      await expect(readFile(path.join(workspace.cwd, 'a.txt'), 'utf8')).resolves.toBe(
+        'one\ntwo\nthree\n',
+      );
     } finally {
-      await workspace.cleanup()
+      await workspace.cleanup();
     }
-  })
+  });
 
   it('rejects edit before read and missing or ambiguous old_string', async () => {
-    const workspace = await createTempWorkspace({ 'a.txt': 'same\nsame\n' })
+    const workspace = await createTempWorkspace({ 'a.txt': 'same\nsame\n' });
     try {
-      const container = createTestContainer({ cwd: workspace.cwd })
-      const edit = createEditTool()
+      const container = createTestContainer({ cwd: workspace.cwd });
+      const edit = createEditTool();
 
       const notRead = await runTool(
         edit,
         { file_path: 'a.txt', old_string: 'same', new_string: 'next' },
         container,
-      )
-      expect(notRead.result.isError).toBe(true)
-      expect(notRead.result.content).toContain('has not been read')
+      );
+      expect(notRead.result.isError).toBe(true);
+      expect(notRead.result.content).toContain('has not been read');
 
-      await runTool(createReadTool(), { file_path: 'a.txt' }, container)
+      await runTool(createReadTool(), { file_path: 'a.txt' }, container);
       const missing = await runTool(
         edit,
         { file_path: 'a.txt', old_string: 'absent', new_string: 'next' },
         container,
-      )
-      expect(missing.result.isError).toBe(true)
-      expect(missing.result.content).toContain('not found')
+      );
+      expect(missing.result.isError).toBe(true);
+      expect(missing.result.content).toContain('not found');
 
       const ambiguous = await runTool(
         edit,
         { file_path: 'a.txt', old_string: 'same', new_string: 'next' },
         container,
-      )
-      expect(ambiguous.result.isError).toBe(true)
-      expect(ambiguous.result.content).toContain('Found 2 matches')
+      );
+      expect(ambiguous.result.isError).toBe(true);
+      expect(ambiguous.result.content).toContain('Found 2 matches');
     } finally {
-      await workspace.cleanup()
+      await workspace.cleanup();
     }
-  })
+  });
 
   it('supports replace_all edit and emits preview, permission, and applied events', async () => {
-    const workspace = await createTempWorkspace({ 'a.txt': 'same\nsame\n' })
+    const workspace = await createTempWorkspace({ 'a.txt': 'same\nsame\n' });
     try {
-      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() })
-      await runTool(createReadTool(), { file_path: 'a.txt' }, container)
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() });
+      await runTool(createReadTool(), { file_path: 'a.txt' }, container);
       const { events, result } = await runTool(
         createEditTool(),
         { file_path: 'a.txt', old_string: 'same', new_string: 'next', replace_all: true },
         container,
-      )
+      );
 
-      expect(result.isError).toBeUndefined()
-      expect(events.map(event => event.type)).toEqual([
+      expect(result.isError).toBeUndefined();
+      expect(events.map((event) => event.type)).toEqual([
         'file_edit_preview',
         'permission_request',
         'permission_resolved',
         'file_edit_applied',
-      ])
-      await expect(readFile(path.join(workspace.cwd, 'a.txt'), 'utf8')).resolves.toBe('next\nnext\n')
+      ]);
+      await expect(readFile(path.join(workspace.cwd, 'a.txt'), 'utf8')).resolves.toBe(
+        'next\nnext\n',
+      );
     } finally {
-      await workspace.cleanup()
+      await workspace.cleanup();
     }
-  })
+  });
 
   it('refreshes file read state from the workspace after successful edits', async () => {
-    const workspace = await createTempWorkspace({ 'a.txt': 'first\nsecond\n' })
+    const workspace = await createTempWorkspace({ 'a.txt': 'first\nsecond\n' });
     try {
-      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() })
-      const adapter = container.adapters.workspace
-      const readTextWithMetadata = adapter.readTextWithMetadata.bind(adapter)
-      const writeTextAtomic = adapter.writeTextAtomic.bind(adapter)
-      let readVersion = 0
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() });
+      const adapter = container.adapters.workspace;
+      const readTextWithMetadata = adapter.readTextWithMetadata.bind(adapter);
+      const writeTextAtomic = adapter.writeTextAtomic.bind(adapter);
+      let readVersion = 0;
       container.adapters.workspace = {
         ...adapter,
         async readTextWithMetadata(input) {
-          const file = await readTextWithMetadata(input)
-          if (!file.exists) return file
-          readVersion += 1
-          return { ...file, version: `read:${readVersion}` }
+          const file = await readTextWithMetadata(input);
+          if (!file.exists) return file;
+          readVersion += 1;
+          return { ...file, version: `read:${readVersion}` };
         },
         async writeTextAtomic(input, content, options) {
-          const result = await writeTextAtomic(input, content, options)
-          return { ...result, version: `write:${result.contentHash ?? result.mtimeMs}` }
+          const result = await writeTextAtomic(input, content, options);
+          return { ...result, version: `write:${result.contentHash ?? result.mtimeMs}` };
         },
-      }
+      };
 
-      await runTool(createReadTool(), { file_path: 'a.txt' }, container)
+      await runTool(createReadTool(), { file_path: 'a.txt' }, container);
       const first = await runTool(
         createEditTool(),
         { file_path: 'a.txt', old_string: 'first', new_string: 'FIRST' },
         container,
-      )
+      );
       const second = await runTool(
         createEditTool(),
         { file_path: 'a.txt', old_string: 'second', new_string: 'SECOND' },
         container,
-      )
+      );
 
-      expect(first.result.isError).toBeUndefined()
-      expect(second.result.isError).toBeUndefined()
+      expect(first.result.isError).toBeUndefined();
+      expect(second.result.isError).toBeUndefined();
       await expect(readFile(path.join(workspace.cwd, 'a.txt'), 'utf8')).resolves.toBe(
         'FIRST\nSECOND\n',
-      )
+      );
     } finally {
-      await workspace.cleanup()
+      await workspace.cleanup();
     }
-  })
+  });
 
   it('emits localized edit hunks for small replacements in larger files', async () => {
     const content = [
@@ -164,19 +175,19 @@ describe('file tools', () => {
       'target = old',
       ...Array.from({ length: 20 }, (_, index) => `after ${index + 1}`),
       '',
-    ].join('\n')
-    const workspace = await createTempWorkspace({ 'a.txt': content })
+    ].join('\n');
+    const workspace = await createTempWorkspace({ 'a.txt': content });
     try {
-      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() })
-      await runTool(createReadTool(), { file_path: 'a.txt' }, container)
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() });
+      await runTool(createReadTool(), { file_path: 'a.txt' }, container);
       const { events } = await runTool(
         createEditTool(),
         { file_path: 'a.txt', old_string: 'target = old', new_string: 'target = new' },
         container,
-      )
-      const preview = events.find(event => event.type === 'file_edit_preview')
+      );
+      const preview = events.find((event) => event.type === 'file_edit_preview');
 
-      expect(preview?.structuredPatch).toHaveLength(1)
+      expect(preview?.structuredPatch).toHaveLength(1);
       expect(preview?.structuredPatch[0]?.lines).toEqual([
         ' before 18',
         ' before 19',
@@ -186,22 +197,22 @@ describe('file tools', () => {
         ' after 1',
         ' after 2',
         ' after 3',
-      ])
+      ]);
     } finally {
-      await workspace.cleanup()
+      await workspace.cleanup();
     }
-  })
+  });
 
   it('emits localized edit hunks for appending at the end of a file', async () => {
     const content = [
       ...Array.from({ length: 30 }, (_, index) => `line ${index + 1}`),
       'export default app',
       '',
-    ].join('\n')
-    const workspace = await createTempWorkspace({ 'a.txt': content })
+    ].join('\n');
+    const workspace = await createTempWorkspace({ 'a.txt': content });
     try {
-      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() })
-      await runTool(createReadTool(), { file_path: 'a.txt' }, container)
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() });
+      await runTool(createReadTool(), { file_path: 'a.txt' }, container);
       const { events } = await runTool(
         createEditTool(),
         {
@@ -210,349 +221,532 @@ describe('file tools', () => {
           new_string: 'export default app\nconsole.log("ready")',
         },
         container,
-      )
-      const preview = events.find(event => event.type === 'file_edit_preview')
+      );
+      const preview = events.find((event) => event.type === 'file_edit_preview');
 
-      expect(preview?.structuredPatch).toHaveLength(1)
+      expect(preview?.structuredPatch).toHaveLength(1);
       expect(preview?.structuredPatch[0]?.lines).toEqual([
         ' line 29',
         ' line 30',
         ' export default app',
         '+console.log("ready")',
-      ])
+      ]);
     } finally {
-      await workspace.cleanup()
+      await workspace.cleanup();
     }
-  })
+  });
 
   it('preserves ampersands and dollar signs in structured edit hunks', async () => {
-    const workspace = await createTempWorkspace({ 'a.txt': 'const value = "a & $b"\n' })
+    const workspace = await createTempWorkspace({ 'a.txt': 'const value = "a & $b"\n' });
     try {
-      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() })
-      await runTool(createReadTool(), { file_path: 'a.txt' }, container)
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() });
+      await runTool(createReadTool(), { file_path: 'a.txt' }, container);
       const { events } = await runTool(
         createEditTool(),
-        { file_path: 'a.txt', old_string: 'const value = "a & $b"', new_string: 'const value = "a & $c"' },
+        {
+          file_path: 'a.txt',
+          old_string: 'const value = "a & $b"',
+          new_string: 'const value = "a & $c"',
+        },
         container,
-      )
-      const preview = events.find(event => event.type === 'file_edit_preview')
+      );
+      const preview = events.find((event) => event.type === 'file_edit_preview');
 
-      expect(preview?.structuredPatch[0]?.lines).toContain('-const value = "a & $b"')
-      expect(preview?.structuredPatch[0]?.lines).toContain('+const value = "a & $c"')
-      expect(preview?.structuredPatch[0]?.lines.join('\n')).not.toContain('TOKEN')
+      expect(preview?.structuredPatch[0]?.lines).toContain('-const value = "a & $b"');
+      expect(preview?.structuredPatch[0]?.lines).toContain('+const value = "a & $c"');
+      expect(preview?.structuredPatch[0]?.lines.join('\n')).not.toContain('TOKEN');
     } finally {
-      await workspace.cleanup()
+      await workspace.cleanup();
     }
-  })
+  });
 
   it('denies edits through event-driven permission resolution', async () => {
-    const workspace = await createTempWorkspace({ 'a.txt': 'old\n' })
+    const workspace = await createTempWorkspace({ 'a.txt': 'old\n' });
     try {
-      const container = createTestContainer({ cwd: workspace.cwd, permissions: askPermission() })
-      await runTool(createReadTool(), { file_path: 'a.txt' }, container)
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: askPermission() });
+      await runTool(createReadTool(), { file_path: 'a.txt' }, container);
       const { events, result } = await runTool(
         createEditTool(),
         { file_path: 'a.txt', old_string: 'old', new_string: 'new' },
         container,
-        async event => {
+        async (event) => {
           if (event.type === 'permission_request') {
             await container.permissionChannel.resolve(event.requestId, {
               behavior: 'deny',
               message: 'no',
-            })
+            });
           }
         },
-      )
+      );
 
-      expect(events.some(event => event.type === 'permission_request')).toBe(true)
-      expect(result.isError).toBe(true)
-      expect(result.content).toBe('no')
-      await expect(readFile(path.join(workspace.cwd, 'a.txt'), 'utf8')).resolves.toBe('old\n')
+      expect(events.some((event) => event.type === 'permission_request')).toBe(true);
+      expect(result.isError).toBe(true);
+      expect(result.content).toBe('no');
+      await expect(readFile(path.join(workspace.cwd, 'a.txt'), 'utf8')).resolves.toBe('old\n');
     } finally {
-      await workspace.cleanup()
+      await workspace.cleanup();
     }
-  })
+  });
 
   it('rejects stale edit commits', async () => {
-    const workspace = await createTempWorkspace({ 'a.txt': 'old\n' })
+    const workspace = await createTempWorkspace({ 'a.txt': 'old\n' });
     try {
-      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() })
-      await runTool(createReadTool(), { file_path: 'a.txt' }, container)
-      await new Promise(resolve => setTimeout(resolve, 30))
-      await writeFile(path.join(workspace.cwd, 'a.txt'), 'changed\n', 'utf8')
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() });
+      await runTool(createReadTool(), { file_path: 'a.txt' }, container);
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      await writeFile(path.join(workspace.cwd, 'a.txt'), 'changed\n', 'utf8');
       const { result } = await runTool(
         createEditTool(),
         { file_path: 'a.txt', old_string: 'old', new_string: 'new' },
         container,
-      )
-      expect(result.isError).toBe(true)
-      expect(result.content).toContain('modified since read')
+      );
+      expect(result.isError).toBe(true);
+      expect(result.content).toContain('modified since read');
     } finally {
-      await workspace.cleanup()
+      await workspace.cleanup();
     }
-  })
+  });
 
   it('creates files and requires read before overwriting existing files', async () => {
-    const workspace = await createTempWorkspace({ 'existing.txt': 'before' })
+    const workspace = await createTempWorkspace({ 'existing.txt': 'before' });
     try {
-      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() })
-      const write = createWriteTool()
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() });
+      const write = createWriteTool();
       const created = await runTool(
         write,
         { file_path: 'new.txt', content: 'new content' },
         container,
-      )
-      expect(created.result.isError).toBeUndefined()
-      await expect(readFile(path.join(workspace.cwd, 'new.txt'), 'utf8')).resolves.toBe('new content')
+      );
+      expect(created.result.isError).toBeUndefined();
+      await expect(readFile(path.join(workspace.cwd, 'new.txt'), 'utf8')).resolves.toBe(
+        'new content',
+      );
 
       const overwriteWithoutRead = await runTool(
         write,
         { file_path: 'existing.txt', content: 'after' },
         container,
-      )
-      expect(overwriteWithoutRead.result.isError).toBe(true)
-      expect(overwriteWithoutRead.result.content).toContain('has not been read')
+      );
+      expect(overwriteWithoutRead.result.isError).toBe(true);
+      expect(overwriteWithoutRead.result.content).toContain('has not been read');
 
-      await runTool(createReadTool(), { file_path: 'existing.txt' }, container)
+      await runTool(createReadTool(), { file_path: 'existing.txt' }, container);
       const overwritten = await runTool(
         write,
         { file_path: 'existing.txt', content: 'after' },
         container,
-      )
-      expect(overwritten.result.isError).toBeUndefined()
-      await expect(readFile(path.join(workspace.cwd, 'existing.txt'), 'utf8')).resolves.toBe('after')
+      );
+      expect(overwritten.result.isError).toBeUndefined();
+      await expect(readFile(path.join(workspace.cwd, 'existing.txt'), 'utf8')).resolves.toBe(
+        'after',
+      );
     } finally {
-      await workspace.cleanup()
+      await workspace.cleanup();
     }
-  })
+  });
 
   it('creates empty directories after permission approval', async () => {
-    const workspace = await createTempWorkspace()
+    const workspace = await createTempWorkspace();
     try {
-      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() })
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() });
       const { events, result } = await runTool(
         createDirectoryTool(),
         { path: 'empty/nested' },
         container,
-      )
+      );
 
-      expect(result.isError).toBeUndefined()
-      expect(events.map(event => event.type)).toEqual([
+      expect(result.isError).toBeUndefined();
+      expect(events.map((event) => event.type)).toEqual([
         'permission_request',
         'permission_resolved',
         'directory_create_applied',
-      ])
+      ]);
       expect(events[0]).toMatchObject({
         type: 'permission_request',
         toolName: 'CreateDirectory',
         message: expect.stringContaining('Create directory'),
-      })
-      expect((await stat(path.join(workspace.cwd, 'empty', 'nested'))).isDirectory()).toBe(true)
+      });
+      expect((await stat(path.join(workspace.cwd, 'empty', 'nested'))).isDirectory()).toBe(true);
 
-      const repeated = await runTool(
-        createDirectoryTool(),
-        { path: 'empty/nested' },
-        container,
-      )
-      expect(repeated.result.isError).toBeUndefined()
-      expect(repeated.result.content).toContain('already exists')
+      const repeated = await runTool(createDirectoryTool(), { path: 'empty/nested' }, container);
+      expect(repeated.result.isError).toBeUndefined();
+      expect(repeated.result.content).toContain('already exists');
     } finally {
-      await workspace.cleanup()
+      await workspace.cleanup();
     }
-  })
+  });
 
   it('rejects directory creation in plan mode', async () => {
-    const workspace = await createTempWorkspace()
+    const workspace = await createTempWorkspace();
     try {
-      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() })
-      container.appState.set(prev => ({ ...prev, permissionMode: 'plan' }))
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() });
+      container.appState.set((prev) => ({ ...prev, permissionMode: 'plan' }));
 
       const { result } = await runTool(
         createDirectoryTool(),
         { path: 'planned-directory' },
         container,
-      )
+      );
 
-      expect(result.isError).toBe(true)
-      expect(result.content).toContain('Plan mode')
-      await expect(stat(path.join(workspace.cwd, 'planned-directory'))).rejects.toThrow()
+      expect(result.isError).toBe(true);
+      expect(result.content).toContain('Plan mode');
+      await expect(stat(path.join(workspace.cwd, 'planned-directory'))).rejects.toThrow();
     } finally {
-      await workspace.cleanup()
+      await workspace.cleanup();
     }
-  })
+  });
 
   it('reports unsupported workspace adapters for directory creation', async () => {
-    const workspace = await createTempWorkspace()
+    const workspace = await createTempWorkspace();
     try {
-      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() })
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() });
       container.adapters.workspace = {
         ...container.adapters.workspace,
         createDirectory: undefined,
-      }
+      };
 
-      const { result } = await runTool(
-        createDirectoryTool(),
-        { path: 'unsupported' },
-        container,
-      )
+      const { result } = await runTool(createDirectoryTool(), { path: 'unsupported' }, container);
 
-      expect(result.isError).toBe(true)
-      expect(result.content).toContain('does not support creating directories')
+      expect(result.isError).toBe(true);
+      expect(result.content).toContain('does not support creating directories');
     } finally {
-      await workspace.cleanup()
+      await workspace.cleanup();
     }
-  })
+  });
 
   it('rejects overwriting an existing file after only a partial read', async () => {
-    const workspace = await createTempWorkspace({ 'existing.txt': 'one\ntwo\nthree\n' })
+    const workspace = await createTempWorkspace({ 'existing.txt': 'one\ntwo\nthree\n' });
     try {
-      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() })
-      await runTool(createReadTool(), { file_path: 'existing.txt', offset: 1, limit: 1 }, container)
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() });
+      await runTool(
+        createReadTool(),
+        { file_path: 'existing.txt', offset: 1, limit: 1 },
+        container,
+      );
 
       const { result } = await runTool(
         createWriteTool(),
         { file_path: 'existing.txt', content: 'after' },
         container,
-      )
+      );
 
-      expect(result.isError).toBe(true)
-      expect(result.content).toContain('partially read')
-      await expect(readFile(path.join(workspace.cwd, 'existing.txt'), 'utf8')).resolves.toBe('one\ntwo\nthree\n')
+      expect(result.isError).toBe(true);
+      expect(result.content).toContain('partially read');
+      await expect(readFile(path.join(workspace.cwd, 'existing.txt'), 'utf8')).resolves.toBe(
+        'one\ntwo\nthree\n',
+      );
     } finally {
-      await workspace.cleanup()
+      await workspace.cleanup();
     }
-  })
+  });
 
   it('deletes files after permission approval', async () => {
-    const workspace = await createTempWorkspace({ 'remove.txt': 'delete me\n' })
+    const workspace = await createTempWorkspace({ 'remove.txt': 'delete me\n' });
     try {
-      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() })
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() });
       const { events, result } = await runTool(
         createDeleteTool(),
         { file_path: 'remove.txt' },
         container,
-      )
+      );
 
-      expect(result.isError).toBeUndefined()
-      expect(events.map(event => event.type)).toEqual([
+      expect(result.isError).toBeUndefined();
+      expect(events.map((event) => event.type)).toEqual([
         'permission_request',
         'permission_resolved',
         'file_delete_applied',
-      ])
+      ]);
       expect(events[0]).toMatchObject({
         type: 'permission_request',
         toolName: 'Delete',
         preview: expect.objectContaining({ kind: 'file', recursive: false }),
-      })
-      await expect(readFile(path.join(workspace.cwd, 'remove.txt'), 'utf8')).rejects.toThrow()
+      });
+      await expect(readFile(path.join(workspace.cwd, 'remove.txt'), 'utf8')).rejects.toThrow();
     } finally {
-      await workspace.cleanup()
+      await workspace.cleanup();
     }
-  })
+  });
 
   it('keeps files when delete permission is denied', async () => {
-    const workspace = await createTempWorkspace({ 'keep.txt': 'keep\n' })
+    const workspace = await createTempWorkspace({ 'keep.txt': 'keep\n' });
     try {
-      const container = createTestContainer({ cwd: workspace.cwd, permissions: askPermission() })
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: askPermission() });
       const { result } = await runTool(
         createDeleteTool(),
         { file_path: 'keep.txt' },
         container,
-        async event => {
+        async (event) => {
           if (event.type === 'permission_request') {
             await container.permissionChannel.resolve(event.requestId, {
               behavior: 'deny',
               message: 'no delete',
-            })
+            });
           }
         },
-      )
+      );
 
-      expect(result.isError).toBe(true)
-      expect(result.content).toBe('no delete')
-      await expect(readFile(path.join(workspace.cwd, 'keep.txt'), 'utf8')).resolves.toBe('keep\n')
+      expect(result.isError).toBe(true);
+      expect(result.content).toBe('no delete');
+      await expect(readFile(path.join(workspace.cwd, 'keep.txt'), 'utf8')).resolves.toBe('keep\n');
     } finally {
-      await workspace.cleanup()
+      await workspace.cleanup();
     }
-  })
+  });
 
   it('requires explicit recursive deletion for directories', async () => {
-    const workspace = await createTempWorkspace()
+    const workspace = await createTempWorkspace();
     try {
-      await mkdir(path.join(workspace.cwd, 'nested'), { recursive: true })
-      await writeFile(path.join(workspace.cwd, 'nested', 'item.txt'), 'inside\n', 'utf8')
-      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() })
+      await mkdir(path.join(workspace.cwd, 'nested'), { recursive: true });
+      await writeFile(path.join(workspace.cwd, 'nested', 'item.txt'), 'inside\n', 'utf8');
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() });
 
       const withoutRecursive = await runTool(
         createDeleteTool(),
         { file_path: 'nested' },
         container,
-      )
-      expect(withoutRecursive.result.isError).toBe(true)
-      expect(withoutRecursive.result.content).toContain('recursive')
-      await expect(readFile(path.join(workspace.cwd, 'nested', 'item.txt'), 'utf8')).resolves.toBe('inside\n')
+      );
+      expect(withoutRecursive.result.isError).toBe(true);
+      expect(withoutRecursive.result.content).toContain('recursive');
+      await expect(readFile(path.join(workspace.cwd, 'nested', 'item.txt'), 'utf8')).resolves.toBe(
+        'inside\n',
+      );
 
       const deleted = await runTool(
         createDeleteTool(),
         { file_path: 'nested', recursive: true },
         container,
-      )
-      expect(deleted.result.isError).toBeUndefined()
+      );
+      expect(deleted.result.isError).toBeUndefined();
       expect(deleted.events.at(-1)).toMatchObject({
         type: 'file_delete_applied',
         isDirectory: true,
         recursive: true,
-      })
-      await expect(readFile(path.join(workspace.cwd, 'nested', 'item.txt'), 'utf8')).rejects.toThrow()
+      });
+      await expect(
+        readFile(path.join(workspace.cwd, 'nested', 'item.txt'), 'utf8'),
+      ).rejects.toThrow();
     } finally {
-      await workspace.cleanup()
+      await workspace.cleanup();
     }
-  })
+  });
 
   it('rejects dangerous delete targets', async () => {
-    const workspace = await createTempWorkspace({ 'safe.txt': 'safe\n' })
+    const workspace = await createTempWorkspace({ 'safe.txt': 'safe\n' });
     try {
-      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() })
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() });
 
-      const rootDelete = await runTool(createDeleteTool(), { file_path: workspace.cwd, recursive: true }, container)
-      expect(rootDelete.result.isError).toBe(true)
-      expect(rootDelete.result.content).toContain('workspace root')
+      const rootDelete = await runTool(
+        createDeleteTool(),
+        { file_path: workspace.cwd, recursive: true },
+        container,
+      );
+      expect(rootDelete.result.isError).toBe(true);
+      expect(rootDelete.result.content).toContain('workspace root');
 
       const ancestorDelete = await runTool(
         createDeleteTool(),
         { file_path: path.dirname(workspace.cwd), recursive: true },
         container,
-      )
-      expect(ancestorDelete.result.isError).toBe(true)
-      expect(ancestorDelete.result.content).toContain('workspace root')
+      );
+      expect(ancestorDelete.result.isError).toBe(true);
+      expect(ancestorDelete.result.content).toContain('workspace root');
 
-      const globDelete = await runTool(createDeleteTool(), { file_path: '*.txt' }, container)
-      expect(globDelete.result.isError).toBe(true)
-      expect(globDelete.result.content).toContain('Glob patterns')
+      const globDelete = await runTool(createDeleteTool(), { file_path: '*.txt' }, container);
+      expect(globDelete.result.isError).toBe(true);
+      expect(globDelete.result.content).toContain('Glob patterns');
 
-      await expect(readFile(path.join(workspace.cwd, 'safe.txt'), 'utf8')).resolves.toBe('safe\n')
+      await expect(readFile(path.join(workspace.cwd, 'safe.txt'), 'utf8')).resolves.toBe('safe\n');
     } finally {
-      await workspace.cleanup()
+      await workspace.cleanup();
     }
-  })
+  });
 
   it('rejects deletes in plan mode', async () => {
-    const workspace = await createTempWorkspace({ 'planned.txt': 'still here\n' })
+    const workspace = await createTempWorkspace({ 'planned.txt': 'still here\n' });
     try {
-      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() })
-      container.appState.set(prev => ({ ...prev, permissionMode: 'plan' }))
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() });
+      container.appState.set((prev) => ({ ...prev, permissionMode: 'plan' }));
 
-      const { result } = await runTool(
-        createDeleteTool(),
-        { file_path: 'planned.txt' },
-        container,
-      )
+      const { result } = await runTool(createDeleteTool(), { file_path: 'planned.txt' }, container);
 
-      expect(result.isError).toBe(true)
-      expect(result.content).toContain('Plan mode')
-      await expect(readFile(path.join(workspace.cwd, 'planned.txt'), 'utf8')).resolves.toBe('still here\n')
+      expect(result.isError).toBe(true);
+      expect(result.content).toContain('Plan mode');
+      await expect(readFile(path.join(workspace.cwd, 'planned.txt'), 'utf8')).resolves.toBe(
+        'still here\n',
+      );
     } finally {
-      await workspace.cleanup()
+      await workspace.cleanup();
     }
-  })
-})
+  });
+
+  it('moves and renames files after permission approval', async () => {
+    const workspace = await createTempWorkspace({ 'old.txt': 'move me\n' });
+    try {
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() });
+      const { events, result } = await runTool(
+        createMoveTool(),
+        { source_path: 'old.txt', destination_path: 'renamed.txt' },
+        container,
+      );
+
+      expect(result.isError).toBeUndefined();
+      expect(events.map((event) => event.type)).toEqual([
+        'permission_request',
+        'permission_resolved',
+        'file_move_applied',
+      ]);
+      expect(events[0]).toMatchObject({
+        type: 'permission_request',
+        toolName: 'Move',
+        preview: expect.objectContaining({ kind: 'move', mode: 'rename', overwrite: false }),
+      });
+      expect(events.at(-1)).toMatchObject({
+        type: 'file_move_applied',
+        sourcePath: path.join(workspace.cwd, 'old.txt'),
+        destinationPath: path.join(workspace.cwd, 'renamed.txt'),
+        sourceIsDirectory: false,
+      });
+      await expect(readFile(path.join(workspace.cwd, 'old.txt'), 'utf8')).rejects.toThrow();
+      await expect(readFile(path.join(workspace.cwd, 'renamed.txt'), 'utf8')).resolves.toBe(
+        'move me\n',
+      );
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
+  it('moves directories and preserves child files', async () => {
+    const workspace = await createTempWorkspace();
+    try {
+      await mkdir(path.join(workspace.cwd, 'src', 'nested'), { recursive: true });
+      await mkdir(path.join(workspace.cwd, 'dest'), { recursive: true });
+      await writeFile(path.join(workspace.cwd, 'src', 'nested', 'item.txt'), 'inside\n', 'utf8');
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() });
+
+      const { events, result } = await runTool(
+        createMoveTool(),
+        { source_path: 'src', destination_path: 'dest/src' },
+        container,
+      );
+
+      expect(result.isError).toBeUndefined();
+      expect(events.at(-1)).toMatchObject({
+        type: 'file_move_applied',
+        sourceIsDirectory: true,
+        destinationPath: path.join(workspace.cwd, 'dest', 'src'),
+      });
+      await expect(
+        readFile(path.join(workspace.cwd, 'src', 'nested', 'item.txt'), 'utf8'),
+      ).rejects.toThrow();
+      await expect(
+        readFile(path.join(workspace.cwd, 'dest', 'src', 'nested', 'item.txt'), 'utf8'),
+      ).resolves.toBe('inside\n');
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
+  it('rejects unsafe move requests before changing files', async () => {
+    const workspace = await createTempWorkspace({
+      'source.txt': 'source\n',
+      'exists.txt': 'exists\n',
+    });
+    try {
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() });
+      const move = createMoveTool();
+
+      const existingDestination = await runTool(
+        move,
+        { source_path: 'source.txt', destination_path: 'exists.txt' },
+        container,
+      );
+      expect(existingDestination.result.isError).toBe(true);
+      expect(existingDestination.result.content).toContain('destination path already exists');
+
+      const rootMove = await runTool(
+        move,
+        { source_path: workspace.cwd, destination_path: path.join(workspace.cwd, 'moved-root') },
+        container,
+      );
+      expect(rootMove.result.isError).toBe(true);
+      expect(rootMove.result.content).toContain('workspace root');
+
+      const globMove = await runTool(
+        move,
+        { source_path: '*.txt', destination_path: 'out.txt' },
+        container,
+      );
+      expect(globMove.result.isError).toBe(true);
+      expect(globMove.result.content).toContain('Glob patterns');
+
+      const hiddenContextMove = await runTool(
+        move,
+        {
+          source_path: '__db_resource__svc__context.db.json',
+          destination_path: 'context.db.json',
+        },
+        container,
+      );
+      expect(hiddenContextMove.result.isError).toBe(true);
+      expect(hiddenContextMove.result.content).toContain('hidden DB AI context');
+
+      await mkdir(path.join(workspace.cwd, 'nested'), { recursive: true });
+      const descendantMove = await runTool(
+        move,
+        { source_path: 'nested', destination_path: 'nested/child' },
+        container,
+      );
+      expect(descendantMove.result.isError).toBe(true);
+      expect(descendantMove.result.content).toContain('descendants');
+
+      await expect(readFile(path.join(workspace.cwd, 'source.txt'), 'utf8')).resolves.toBe(
+        'source\n',
+      );
+      await expect(readFile(path.join(workspace.cwd, 'exists.txt'), 'utf8')).resolves.toBe(
+        'exists\n',
+      );
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
+  it('rejects moves in plan mode and unsupported adapters', async () => {
+    const workspace = await createTempWorkspace({ 'planned.txt': 'still here\n' });
+    try {
+      const planContainer = createTestContainer({
+        cwd: workspace.cwd,
+        permissions: autoPermission(),
+      });
+      planContainer.appState.set((prev) => ({ ...prev, permissionMode: 'plan' }));
+
+      const planMove = await runTool(
+        createMoveTool(),
+        { source_path: 'planned.txt', destination_path: 'renamed.txt' },
+        planContainer,
+      );
+      expect(planMove.result.isError).toBe(true);
+      expect(planMove.result.content).toContain('Plan mode');
+
+      const unsupportedContainer = createTestContainer({
+        cwd: workspace.cwd,
+        permissions: autoPermission(),
+      });
+      unsupportedContainer.adapters.workspace = {
+        ...unsupportedContainer.adapters.workspace,
+        movePath: undefined,
+      };
+      const unsupportedMove = await runTool(
+        createMoveTool(),
+        { source_path: 'planned.txt', destination_path: 'renamed.txt' },
+        unsupportedContainer,
+      );
+      expect(unsupportedMove.result.isError).toBe(true);
+      expect(unsupportedMove.result.content).toContain('does not support moving or renaming');
+      await expect(readFile(path.join(workspace.cwd, 'planned.txt'), 'utf8')).resolves.toBe(
+        'still here\n',
+      );
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+});

@@ -1,49 +1,49 @@
-import type { AgentDefinition } from '../protocol/agents.js'
-import type { RuntimeMessage } from '../protocol/events.js'
-import type { ToolPermissionRequest, PermissionDecision } from '../protocol/permissions.js'
-import type { LoadedSkill, SkillDefinition } from '../protocol/skills.js'
-import type { RuntimeToolSchema } from '../protocol/tools.js'
+import type { AgentDefinition } from '../protocol/agents.js';
+import type { RuntimeMessage } from '../protocol/events.js';
+import type { ToolPermissionRequest, PermissionDecision } from '../protocol/permissions.js';
+import type { LoadedSkill, SkillDefinition } from '../protocol/skills.js';
+import type { RuntimeToolSchema } from '../protocol/tools.js';
 
 export interface RuntimeAdapters {
-  model: ModelAdapter
-  workspace: WorkspaceAdapter
-  permissions: PermissionAdapter
-  storage?: StorageAdapter
-  agents?: AgentDefinitionProvider
-  skills?: SkillProvider
-  mcp?: McpAdapter
-  lsp?: LspAdapter
-  telemetry?: TelemetryAdapter
+  model: ModelAdapter;
+  workspace: WorkspaceAdapter;
+  permissions: PermissionAdapter;
+  storage?: StorageAdapter;
+  agents?: AgentDefinitionProvider;
+  skills?: SkillProvider;
+  mcp?: McpAdapter;
+  lsp?: LspAdapter;
+  telemetry?: TelemetryAdapter;
 }
 
-export type ModelThinkingEffort = 'low' | 'medium' | 'high' | 'max'
-export type ModelThinkingRequestType = 'adaptive' | 'enabled' | 'disabled'
+export type ModelThinkingEffort = 'low' | 'medium' | 'high' | 'max';
+export type ModelThinkingRequestType = 'adaptive' | 'enabled' | 'disabled';
 
 export interface ThinkingRuntimeOptions {
-  mode?: 'none' | 'status' | 'provider-blocks'
-  enabled?: boolean
-  type?: ModelThinkingRequestType
-  budgetTokens?: number
-  effort?: ModelThinkingEffort
+  mode?: 'none' | 'status' | 'provider-blocks';
+  enabled?: boolean;
+  type?: ModelThinkingRequestType;
+  budgetTokens?: number;
+  effort?: ModelThinkingEffort;
 }
 
 export interface ModelRequest {
-  model?: string
-  system: string
-  messages: RuntimeMessage[]
-  tools: RuntimeToolSchema[]
-  toolChoice?: unknown
-  thinking?: ThinkingRuntimeOptions
-  signal?: AbortSignal
-  metadata?: Record<string, unknown>
+  model?: string;
+  system: string;
+  messages: RuntimeMessage[];
+  tools: RuntimeToolSchema[];
+  toolChoice?: unknown;
+  thinking?: ThinkingRuntimeOptions;
+  signal?: AbortSignal;
+  metadata?: Record<string, unknown>;
 }
 
 export interface WebSearchSource {
-  title?: string
-  url: string
-  snippet?: string
-  siteName?: string
-  index?: number
+  title?: string;
+  url: string;
+  snippet?: string;
+  siteName?: string;
+  index?: number;
 }
 
 export type ModelStreamEvent =
@@ -51,162 +51,166 @@ export type ModelStreamEvent =
   | { type: 'text_delta'; text: string; raw?: unknown }
   | { type: 'thinking_delta'; text?: string; redacted?: boolean; raw?: unknown }
   | {
-      type: 'tool_use_delta'
-      index?: number
-      toolUseId?: string
-      name?: string
-      inputDelta?: string
-      raw?: unknown
+      type: 'tool_use_delta';
+      index?: number;
+      toolUseId?: string;
+      name?: string;
+      inputDelta?: string;
+      raw?: unknown;
     }
   | {
-      type: 'web_search_start'
-      webSearchId: string
-      query?: string
-      provider?: string
-      raw?: unknown
+      type: 'web_search_start';
+      webSearchId: string;
+      query?: string;
+      provider?: string;
+      raw?: unknown;
     }
   | {
-      type: 'web_search_progress'
-      webSearchId: string
-      query?: string
-      resultCount?: number
-      sources?: WebSearchSource[]
-      raw?: unknown
+      type: 'web_search_progress';
+      webSearchId: string;
+      query?: string;
+      resultCount?: number;
+      sources?: WebSearchSource[];
+      raw?: unknown;
     }
   | {
-      type: 'web_search_end'
-      webSearchId: string
-      query?: string
-      resultCount?: number
-      sources?: WebSearchSource[]
-      raw?: unknown
+      type: 'web_search_end';
+      webSearchId: string;
+      query?: string;
+      resultCount?: number;
+      sources?: WebSearchSource[];
+      raw?: unknown;
     }
   | {
-      type: 'message_stop'
-      stopReason?: string | null
-      usage?: unknown
-      reasoning?: string
-      raw?: unknown
+      type: 'message_stop';
+      stopReason?: string | null;
+      usage?: unknown;
+      reasoning?: string;
+      raw?: unknown;
     }
-  | { type: 'error'; error: unknown }
+  | { type: 'error'; error: unknown };
 
 export interface ModelAdapter {
-  stream(request: ModelRequest): AsyncIterable<ModelStreamEvent>
-  countTokens?(request: { text: string; model?: string }): Promise<number>
+  stream(request: ModelRequest): AsyncIterable<ModelStreamEvent>;
+  countTokens?(request: { text: string; model?: string }): Promise<number>;
 }
 
 export interface FileStat {
-  exists: boolean
-  isFile: boolean
-  isDirectory: boolean
-  size: number
-  mtimeMs?: number
-  mode?: number
-  version?: string
+  exists: boolean;
+  isFile: boolean;
+  isDirectory: boolean;
+  size: number;
+  mtimeMs?: number;
+  mode?: number;
+  version?: string;
 }
 
 export interface WorkspaceTextRange {
-  content: string
-  startLine: number
-  numLines: number
-  totalLines: number
-  totalBytes: number
-  readBytes: number
-  mtimeMs?: number
-  version?: string
-  truncated?: boolean
+  content: string;
+  startLine: number;
+  numLines: number;
+  totalLines: number;
+  totalBytes: number;
+  readBytes: number;
+  mtimeMs?: number;
+  version?: string;
+  truncated?: boolean;
 }
 
-export type WorkspaceTextEncoding = 'utf8' | 'utf16le'
+export type WorkspaceTextEncoding = 'utf8' | 'utf16le';
 
 export interface WorkspaceTextFile {
-  exists: boolean
-  content: string
-  encoding: WorkspaceTextEncoding
-  lineEndings: 'LF' | 'CRLF'
-  mtimeMs?: number
-  mode?: number
-  contentHash?: string
-  version?: string
+  exists: boolean;
+  content: string;
+  encoding: WorkspaceTextEncoding;
+  lineEndings: 'LF' | 'CRLF';
+  mtimeMs?: number;
+  mode?: number;
+  contentHash?: string;
+  version?: string;
 }
 
 export interface DirEntry {
-  name: string
-  path: string
-  isFile: boolean
-  isDirectory: boolean
+  name: string;
+  path: string;
+  isFile: boolean;
+  isDirectory: boolean;
 }
 
 export interface GrepMatch {
-  path: string
-  line: number
-  text: string
+  path: string;
+  line: number;
+  text: string;
 }
 
 export interface WorkspaceAdapter {
-  cwd(): string
-  resolvePath(path: string, cwd?: string): Promise<string>
-  isSamePath?(a: string, b: string): boolean
-  stat(path: string): Promise<FileStat>
+  cwd(): string;
+  resolvePath(path: string, cwd?: string): Promise<string>;
+  isSamePath?(a: string, b: string): boolean;
+  stat(path: string): Promise<FileStat>;
   readTextRange(
     path: string,
     options: {
-      offsetLine?: number
-      limitLines?: number
-      maxBytes?: number
-      signal?: AbortSignal
+      offsetLine?: number;
+      limitLines?: number;
+      maxBytes?: number;
+      signal?: AbortSignal;
     },
-  ): Promise<WorkspaceTextRange>
-  readTextWithMetadata(path: string): Promise<WorkspaceTextFile>
+  ): Promise<WorkspaceTextRange>;
+  readTextWithMetadata(path: string): Promise<WorkspaceTextFile>;
   writeTextAtomic(
     path: string,
     content: string,
     options: {
-      encoding?: WorkspaceTextEncoding
-      lineEndings?: 'LF' | 'CRLF'
-      preserveMode?: boolean
-      expectedMtimeMs?: number
-      expectedContentHash?: string
-      expectedVersion?: string
-      createDirs?: boolean
+      encoding?: WorkspaceTextEncoding;
+      lineEndings?: 'LF' | 'CRLF';
+      preserveMode?: boolean;
+      expectedMtimeMs?: number;
+      expectedContentHash?: string;
+      expectedVersion?: string;
+      createDirs?: boolean;
     },
-  ): Promise<{ mtimeMs?: number; contentHash?: string; version?: string }>
-  listDir(path: string): Promise<DirEntry[]>
-  createDirectory?(path: string, options?: { recursive?: boolean }): Promise<void>
-  glob(pattern: string, options?: { cwd?: string; maxResults?: number; signal?: AbortSignal }): Promise<string[]>
+  ): Promise<{ mtimeMs?: number; contentHash?: string; version?: string }>;
+  listDir(path: string): Promise<DirEntry[]>;
+  createDirectory?(path: string, options?: { recursive?: boolean }): Promise<void>;
+  glob(
+    pattern: string,
+    options?: { cwd?: string; maxResults?: number; signal?: AbortSignal },
+  ): Promise<string[]>;
   grep(
     pattern: string,
     options?: { cwd?: string; include?: string; maxMatches?: number; signal?: AbortSignal },
-  ): Promise<GrepMatch[]>
-  deleteFile?(path: string, options?: { recursive?: boolean }): Promise<void>
+  ): Promise<GrepMatch[]>;
+  deleteFile?(path: string, options?: { recursive?: boolean }): Promise<void>;
+  movePath?(sourcePath: string, destinationPath: string): Promise<void>;
 }
 
 export interface PermissionAdapter {
-  decide(request: ToolPermissionRequest): Promise<PermissionDecision>
+  decide(request: ToolPermissionRequest): Promise<PermissionDecision>;
 }
 
 export interface TranscriptMetadata {
-  cwd?: string
-  model?: string
-  provider?: string
-  [key: string]: unknown
+  cwd?: string;
+  model?: string;
+  provider?: string;
+  [key: string]: unknown;
 }
 
 export interface StoredSessionSummary {
-  sessionId: string
-  cwd?: string
-  createdAt: string
-  updatedAt: string
-  firstPrompt?: string
-  lastPrompt?: string
-  messageCount: number
-  model?: string
-  provider?: string
-  metadata?: TranscriptMetadata
+  sessionId: string;
+  cwd?: string;
+  createdAt: string;
+  updatedAt: string;
+  firstPrompt?: string;
+  lastPrompt?: string;
+  messageCount: number;
+  model?: string;
+  provider?: string;
+  metadata?: TranscriptMetadata;
 }
 
 export interface ListSessionsOptions {
-  cwd?: string
+  cwd?: string;
 }
 
 export interface StorageAdapter {
@@ -214,82 +218,86 @@ export interface StorageAdapter {
     sessionId: string,
     messages: RuntimeMessage[],
     metadata?: TranscriptMetadata,
-  ): Promise<void>
-  appendTranscript(sessionId: string, messages: RuntimeMessage[]): Promise<void>
-  readTranscript(sessionId: string): Promise<RuntimeMessage[]>
-  listSessions?(options?: ListSessionsOptions): Promise<StoredSessionSummary[]>
-  getLatestSession?(options?: ListSessionsOptions): Promise<StoredSessionSummary | undefined>
+  ): Promise<void>;
+  appendTranscript(sessionId: string, messages: RuntimeMessage[]): Promise<void>;
+  readTranscript(sessionId: string): Promise<RuntimeMessage[]>;
+  listSessions?(options?: ListSessionsOptions): Promise<StoredSessionSummary[]>;
+  getLatestSession?(options?: ListSessionsOptions): Promise<StoredSessionSummary | undefined>;
   appendSidechainTranscript(
     agentId: string,
     messages: RuntimeMessage[],
     parentUuid?: string | null,
     sessionId?: string,
-  ): Promise<void>
-  readSidechainTranscript(agentId: string): Promise<RuntimeMessage[]>
-  writeAgentMetadata(agentId: string, metadata: Record<string, unknown>, sessionId?: string): Promise<void>
-  readAgentMetadata(agentId: string): Promise<Record<string, unknown> | undefined>
+  ): Promise<void>;
+  readSidechainTranscript(agentId: string): Promise<RuntimeMessage[]>;
+  writeAgentMetadata(
+    agentId: string,
+    metadata: Record<string, unknown>,
+    sessionId?: string,
+  ): Promise<void>;
+  readAgentMetadata(agentId: string): Promise<Record<string, unknown> | undefined>;
 }
 
 export interface AgentDefinitionProvider {
-  listAgents(context: { cwd: string; workspace: WorkspaceAdapter }): Promise<AgentDefinition[]>
+  listAgents(context: { cwd: string; workspace: WorkspaceAdapter }): Promise<AgentDefinition[]>;
 }
 
 export interface SkillProvider {
-  listSkills(context: { cwd: string; workspace: WorkspaceAdapter }): Promise<SkillDefinition[]>
+  listSkills(context: { cwd: string; workspace: WorkspaceAdapter }): Promise<SkillDefinition[]>;
   loadSkill(
     name: string,
     context: { cwd: string; args?: string; workspace: WorkspaceAdapter; sessionId?: string },
-  ): Promise<LoadedSkill | undefined>
+  ): Promise<LoadedSkill | undefined>;
   activateForPaths?(
     paths: string[],
     context: { cwd: string; workspace: WorkspaceAdapter },
-  ): Promise<void>
-  clearCache?(): void
+  ): Promise<void>;
+  clearCache?(): void;
 }
 
 export interface McpResource {
-  uri: string
-  name?: string
-  description?: string
-  mimeType?: string
-  server?: string
+  uri: string;
+  name?: string;
+  description?: string;
+  mimeType?: string;
+  server?: string;
 }
 
 export interface McpAdapter {
-  listResources(options?: { server?: string }): Promise<McpResource[]>
-  readResource(uri: string, options?: { server?: string }): Promise<unknown>
-  listSkills?(context: { cwd: string; workspace: WorkspaceAdapter }): Promise<SkillDefinition[]>
+  listResources(options?: { server?: string }): Promise<McpResource[]>;
+  readResource(uri: string, options?: { server?: string }): Promise<unknown>;
+  listSkills?(context: { cwd: string; workspace: WorkspaceAdapter }): Promise<SkillDefinition[]>;
   loadSkill?(
     name: string,
     context: { cwd: string; args?: string; workspace: WorkspaceAdapter; sessionId?: string },
-  ): Promise<LoadedSkill | undefined>
+  ): Promise<LoadedSkill | undefined>;
 }
 
 export interface LspDiagnostic {
-  filePath: string
-  line: number
-  column?: number
-  severity?: 'error' | 'warning' | 'information' | 'hint'
-  message: string
-  source?: string
+  filePath: string;
+  line: number;
+  column?: number;
+  severity?: 'error' | 'warning' | 'information' | 'hint';
+  message: string;
+  source?: string;
 }
 
 export interface LspSymbol {
-  name: string
-  kind?: string
-  filePath: string
-  line: number
-  column?: number
-  containerName?: string
+  name: string;
+  kind?: string;
+  filePath: string;
+  line: number;
+  column?: number;
+  containerName?: string;
 }
 
 export interface LspAdapter {
-  diagnostics(options?: { filePath?: string }): Promise<LspDiagnostic[]>
-  symbols(options?: { query?: string; filePath?: string }): Promise<LspSymbol[]>
+  diagnostics(options?: { filePath?: string }): Promise<LspDiagnostic[]>;
+  symbols(options?: { query?: string; filePath?: string }): Promise<LspSymbol[]>;
 }
 
 export interface TelemetryAdapter {
-  event(name: string, data?: Record<string, unknown>): void
-  error(error: unknown, data?: Record<string, unknown>): void
-  debug(message: string, data?: Record<string, unknown>): void
+  event(name: string, data?: Record<string, unknown>): void;
+  error(error: unknown, data?: Record<string, unknown>): void;
+  debug(message: string, data?: Record<string, unknown>): void;
 }

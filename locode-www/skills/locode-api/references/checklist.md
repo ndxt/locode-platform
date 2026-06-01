@@ -33,7 +33,21 @@ Use this checklist before finalizing Gateway API JSON.
 - SQL text does not contain Gateway context roots such as `__request_params.userName`; request
   values are mapped through `queryParams`.
 - Paged SQL query nodes include `queryParams.pageNo` and `queryParams.pageSize`.
-- Script nodes have `config.variableName` and `config.code`.
+- SQL run nodes were checked against `sql-run-base.md` and the smallest matching SQL run recipe.
+- SQL run `runSql` does not contain Gateway context roots; request/body values are mapped through
+  explicit `runParams`.
+- SQL run nodes set `isAppendRequestParams` to `false`; POST/PUT body fields are never expected to
+  arrive through append behavior.
+- SQL run `runParams` is not a whole-object variable such as `__request_body`; every `:paramName`
+  has an explicit `runParams.paramName` binding.
+- SQL run direct request/body field mappings use `variable`, for example
+  `__request_body.userCode`, not `template` values like `=__request_body.userCode`.
+- SQL run `IN (:paramName)` for an array parameter includes a matching `(CREEPFORIN)paramName`
+  directive.
+- SQL run `isBatch: true` is used only when `runParams` is an array source for row-by-row execution;
+  every row object contains all SQL params and `runSql` does not use parameter-driver fragments.
+- Script nodes have non-empty `config.scriptText` containing `runOpt(bizModel)`; they do not use
+  legacy `config.code` or `config.variableName`.
 - Query API returns `objList` and `pageDesc`; metadata list `pageDesc` uses `pageNo`, `pageSize`, and `totalRows`, not `current` or `total`.
 - Detail API accepts the real metadata primary key field and keeps the same name through public
   params, `queryParams`, and request references; for example `userCode` ->

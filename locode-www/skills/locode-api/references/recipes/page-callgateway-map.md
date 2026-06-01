@@ -5,12 +5,12 @@ with the actual API file ids.
 
 ## Page method to API map
 
-| Page method                             | API type     | Sample id  | Request field | Expected result         |
-| --------------------------------------- | ------------ | ---------- | ------------- | ----------------------- |
-| `query`                                 | list query   | `9f1b6a72` | `params`      | `{ objList, pageDesc }` |
-| `loadDetail` / `fetchDetail`            | detail query | `4d8c2e5f` | `params`      | one object              |
-| `handleSubmit`                          | save         | `e7a30b91` | `data`        | saved object or result  |
-| `handleDeleteRow` / `handleBatchDelete` | delete       | `6c5f8d20` | `params`      | delete metadata         |
+| Page method                             | API type     | Sample id  | Request field | Method rule         | Expected result         |
+| --------------------------------------- | ------------ | ---------- | ------------- | ------------------- | ----------------------- |
+| `query`                                 | list query   | `9f1b6a72` | `params`      | omit or `GET`       | `{ objList, pageDesc }` |
+| `loadDetail` / `fetchDetail`            | detail query | `4d8c2e5f` | `params`      | omit or `GET`       | one object              |
+| `handleSubmit`                          | save         | `e7a30b91` | `data`        | explicit `POST`     | saved object or result  |
+| `handleDeleteRow` / `handleBatchDelete` | destructive  | `6c5f8d20` | `data/params` | exact target method | operation metadata      |
 
 ## Page action shapes
 
@@ -30,16 +30,28 @@ These snippets are PageSchema action expressions. Page actions may use `{{ ... }
 {
   "type": "callGateway",
   "gatewayFileId": "e7a30b91",
+  "method": "POST",
   "data": "{{ params.values }}"
+}
+```
+
+```json
+{
+  "type": "callGateway",
+  "gatewayFileId": "6c5f8d20",
+  "method": "POST",
+  "data": "{{ { ids: state.selectedRowKeys } }}"
 }
 ```
 
 ## Rules
 
 - `gatewayFileId` must be the target API document's real 8-character lowercase hex id.
+- Page `callGateway` defaults to GET. If the target API `meta.taskType` is `P`, `U`, or `D`, set `method` to `POST`, `PUT`, or `DELETE` explicitly.
 - GET-like query/detail APIs normally use action `params`.
 - Save APIs normally use action `data`, which becomes `__request_body`.
-- DELETE APIs normally use action `params`, which becomes `__request_params`.
+- POST save/enable/disable/destructive APIs that read `__request_body` must use action `data` and `method: "POST"`.
+- DELETE APIs that read query parameters normally use action `params` and `method: "DELETE"`; do not omit `method` for DELETE.
 - List query `pageDesc` uses `pageNo`, `pageSize`, and `totalRows`; do not map it as `current` or `total`.
 - When payload fields come from DB metadata, `params` and `data` keys are metadata column `propertyName` values. Example: a form field for `{ "name": "USER_CODE_ABC", "propertyName": "userCodeAbc" }` submits `{ "userCodeAbc": ... }`.
 - Keep API ids stable because pages store them as static references.

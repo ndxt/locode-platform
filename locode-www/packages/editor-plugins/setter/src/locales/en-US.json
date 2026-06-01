@@ -470,7 +470,7 @@
     "extraFilters": "Additional filter mappings appended to the query.",
     "runSql": "SQL text to execute.",
     "isBatch": "Whether to execute SQL in batch mode.",
-    "runParams": "Execution params for SQL; the shape depends on single or batch mode.",
+    "runParams": "SQL execution parameter mappings; key is the SQL parameter name and value can bind request body or request params.",
     "scriptType": "Script engine type.",
     "scriptText": "Script body content.",
     "jsonValue": "JSON or template content produced by the define-data node.",

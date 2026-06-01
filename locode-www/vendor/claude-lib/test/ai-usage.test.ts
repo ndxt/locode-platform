@@ -1,18 +1,19 @@
-import { describe, expect, it, vi } from 'vitest'
-import type { ModelStreamEvent } from '../packages/core/src/adapters/types.js'
+import { describe, expect, it, vi } from 'vitest';
+import type { ModelStreamEvent } from '../packages/core/src/adapters/types.js';
 import {
+  calculateAiRequestCost,
   createProxyModelAdapter,
   normalizeModelUsage,
   summarizeAiUsage,
   type ClaudeWebDatabase,
   type WebAiRequestLogRecord,
-} from '../packages/web/src/index.js'
+} from '../packages/web/src/index.js';
 
 describe('AI usage logs', () => {
   it('writes successful streaming model request logs', async () => {
-    const db = testDb('success')
-    const fetchMock = vi.spyOn(globalThis, 'fetch')
-      .mockResolvedValue(modelResponse([
+    const db = testDb('success');
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      modelResponse([
         { type: 'message_start', messageId: 'msg_1' },
         { type: 'text_delta', text: 'hello' },
         {
@@ -25,7 +26,8 @@ describe('AI usage logs', () => {
             prompt_tokens_details: { cached_tokens: 3 },
           },
         },
-      ]))
+      ]),
+    );
     try {
       const adapter = createProxyModelAdapter({
         endpoint: '/api/model/stream',
@@ -41,17 +43,24 @@ describe('AI usage logs', () => {
           sessionId: 'session_1',
           cwd: '/workspace',
           creditMultiplier: 0.2,
+          pricing: {
+            currency: 'CNY',
+            matchedModel: 'gpt-test',
+            inputMissPerMillion: 2,
+            inputHitPerMillion: 0.4,
+            outputPerMillion: 12,
+          },
         },
-      })
+      });
 
-      const events = await collectModelEvents(adapter.stream(modelRequest()))
-      expect(events.map(event => event.type)).toEqual([
+      const events = await collectModelEvents(adapter.stream(modelRequest()));
+      expect(events.map((event) => event.type)).toEqual([
         'message_start',
         'text_delta',
         'message_stop',
-      ])
+      ]);
 
-      const record = await waitForLog(db)
+      const record = await waitForLog(db);
       expect(record).toMatchObject({
         sessionId: 'session_1',
         projectId: 'project_1',
@@ -66,36 +75,42 @@ describe('AI usage logs', () => {
         status: 'success',
         inputTokens: 10,
         outputTokens: 4,
+        inputMissTokens: 7,
         inputCacheTokens: 3,
         totalTokens: 14,
         creditMultiplier: 0.2,
         credits: 1,
+        inputMissCost: 0.000014,
+        inputCacheCost: 0.000001,
+        outputCost: 0.000048,
+        totalCost: 0.000063,
+        currency: 'CNY',
+        pricingMatchedModel: 'gpt-test',
         stopReason: 'stop',
-      })
-      expect(record.firstTokenAt).toEqual(expect.any(String))
-      expect(record.durationMs).toBeGreaterThanOrEqual(0)
-      expect(record.firstTokenLatencyMs).toBeGreaterThanOrEqual(0)
+      });
+      expect(record.firstTokenAt).toEqual(expect.any(String));
+      expect(record.durationMs).toBeGreaterThanOrEqual(0);
+      expect(record.firstTokenLatencyMs).toBeGreaterThanOrEqual(0);
     } finally {
-      fetchMock.mockRestore()
-      await db.delete()
+      fetchMock.mockRestore();
+      await db.delete();
     }
-  })
+  });
 
   it('writes error model request logs', async () => {
-    const db = testDb('error')
-    const fetchMock = vi.spyOn(globalThis, 'fetch')
-      .mockResolvedValue(modelResponse([
-        { type: 'error', error: { message: 'provider failed' } },
-      ]))
+    const db = testDb('error');
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(modelResponse([{ type: 'error', error: { message: 'provider failed' } }]));
     try {
       const adapter = createProxyModelAdapter({
         endpoint: '/api/model/stream',
         provider: 'deepseek',
         model: 'deepseek-test',
         usageLog: { db },
-      })
+      });
 
-      await collectModelEvents(adapter.stream(modelRequest({ model: 'deepseek-test' })))
+      await collectModelEvents(adapter.stream(modelRequest({ model: 'deepseek-test' })));
 
       await expect(waitForLog(db)).resolves.toMatchObject({
         provider: 'deepseek',
@@ -103,58 +118,58 @@ describe('AI usage logs', () => {
         status: 'error',
         errorMessage: 'provider failed',
         totalTokens: 0,
-      })
+      });
     } finally {
-      fetchMock.mockRestore()
-      await db.delete()
+      fetchMock.mockRestore();
+      await db.delete();
     }
-  })
+  });
 
   it('writes aborted model request logs', async () => {
-    const db = testDb('aborted')
-    const fetchMock = vi.spyOn(globalThis, 'fetch')
-      .mockImplementation(async (_url, init) => {
-        if ((init as RequestInit).signal?.aborted) {
-          throw new DOMException('Aborted', 'AbortError')
-        }
-        return modelResponse([])
-      })
+    const db = testDb('aborted');
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      if ((init as RequestInit).signal?.aborted) {
+        throw new DOMException('Aborted', 'AbortError');
+      }
+      return modelResponse([]);
+    });
     try {
-      const controller = new AbortController()
-      controller.abort()
+      const controller = new AbortController();
+      controller.abort();
       const adapter = createProxyModelAdapter({
         provider: 'openai',
         model: 'gpt-test',
         usageLog: { db },
-      })
+      });
 
-      await collectModelEvents(adapter.stream(modelRequest({ signal: controller.signal })))
+      await collectModelEvents(adapter.stream(modelRequest({ signal: controller.signal })));
 
       await expect(waitForLog(db)).resolves.toMatchObject({
         status: 'aborted',
         errorMessage: 'Aborted',
-      })
+      });
     } finally {
-      fetchMock.mockRestore()
-      await db.delete()
+      fetchMock.mockRestore();
+      await db.delete();
     }
-  })
+  });
 
   it('stores zero token counts when usage is missing', async () => {
-    const db = testDb('missing-usage')
-    const fetchMock = vi.spyOn(globalThis, 'fetch')
-      .mockResolvedValue(modelResponse([
+    const db = testDb('missing-usage');
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      modelResponse([
         { type: 'message_start', messageId: 'msg_1' },
         { type: 'message_stop', stopReason: 'stop' },
-      ]))
+      ]),
+    );
     try {
       const adapter = createProxyModelAdapter({
         provider: 'openai',
         model: 'gpt-test',
         usageLog: { db },
-      })
+      });
 
-      await collectModelEvents(adapter.stream(modelRequest()))
+      await collectModelEvents(adapter.stream(modelRequest()));
 
       await expect(waitForLog(db)).resolves.toMatchObject({
         status: 'success',
@@ -163,15 +178,15 @@ describe('AI usage logs', () => {
         inputCacheTokens: 0,
         totalTokens: 0,
         credits: 0,
-      })
+      });
     } finally {
-      fetchMock.mockRestore()
-      await db.delete()
+      fetchMock.mockRestore();
+      await db.delete();
     }
-  })
+  });
 
   it('summarizes usage by time bucket and provider model', async () => {
-    const db = testDb('summary')
+    const db = testDb('summary');
     try {
       await db.aiRequestLogs.bulkPut([
         logRecord({
@@ -211,16 +226,18 @@ describe('AI usage logs', () => {
           credits: 3,
           durationMs: 10,
         }),
-      ])
+      ]);
 
-      await expect(summarizeAiUsage(db, {
-        range: {
-          start: '2026-05-01T00:00:00.000Z',
-          end: '2026-05-31T23:59:59.999Z',
-        },
-        bucket: 'day',
-        groupBy: ['providerModel'],
-      })).resolves.toEqual([
+      await expect(
+        summarizeAiUsage(db, {
+          range: {
+            start: '2026-05-01T00:00:00.000Z',
+            end: '2026-05-31T23:59:59.999Z',
+          },
+          bucket: 'day',
+          groupBy: ['providerModel'],
+        }),
+      ).resolves.toEqual([
         expect.objectContaining({
           bucketKey: '2026-05-01',
           provider: 'openai',
@@ -238,66 +255,121 @@ describe('AI usage logs', () => {
           avgDurationMs: 70,
           avgFirstTokenLatencyMs: 20,
         }),
-      ])
+      ]);
 
-      await expect(summarizeAiUsage(db, {
-        bucket: 'month',
-        groupBy: ['providerModel'],
-      })).resolves.toEqual([
+      await expect(
+        summarizeAiUsage(db, {
+          bucket: 'month',
+          groupBy: ['providerModel'],
+        }),
+      ).resolves.toEqual([
         expect.objectContaining({ bucketKey: '2026-05', provider: 'openai', requestCount: 2 }),
         expect.objectContaining({ bucketKey: '2026-06', provider: 'deepseek', requestCount: 1 }),
-      ])
+      ]);
 
-      await expect(summarizeAiUsage(db, {
-        bucket: 'none',
-        groupBy: ['model'],
-      })).resolves.toEqual([
+      await expect(
+        summarizeAiUsage(db, {
+          bucket: 'none',
+          groupBy: ['model'],
+        }),
+      ).resolves.toEqual([
         expect.objectContaining({ model: 'deepseek-a', requestCount: 1, totalTokens: 3 }),
         expect.objectContaining({ model: 'gpt-a', requestCount: 2, totalTokens: 22 }),
-      ])
+      ]);
     } finally {
-      await db.delete()
+      await db.delete();
     }
-  })
+  });
 
   it('normalizes common cache token usage shapes', () => {
-    expect(normalizeModelUsage({
-      input_tokens: 8,
-      output_tokens: 3,
-      input_token_details: { cache_read: 4 },
-    })).toEqual({
+    expect(
+      normalizeModelUsage({
+        input_tokens: 8,
+        output_tokens: 3,
+        input_token_details: { cache_read: 4 },
+      }),
+    ).toEqual({
       inputTokens: 8,
       outputTokens: 3,
       inputCacheTokens: 4,
       totalTokens: 11,
-    })
-  })
-})
+    });
+  });
+
+  it('calculates model costs from cache, non-cache, output, and pricing tiers', () => {
+    expect(
+      calculateAiRequestCost(
+        {
+          inputTokens: 300000,
+          inputCacheTokens: 100000,
+          outputTokens: 50000,
+        },
+        {
+          currency: 'CNY',
+          matchedModel: 'qwen3.6-plus',
+          tiers: [
+            {
+              maxInputTokens: 256000,
+              inputMissPerMillion: 2,
+              inputHitPerMillion: 0.4,
+              outputPerMillion: 12,
+            },
+            {
+              maxInputTokens: 1000000,
+              inputMissPerMillion: 8,
+              inputHitPerMillion: 1.6,
+              outputPerMillion: 48,
+            },
+          ],
+        },
+      ),
+    ).toEqual({
+      inputMissTokens: 200000,
+      inputMissCost: 1.6,
+      inputCacheCost: 0.16,
+      outputCost: 2.4,
+      totalCost: 4.16,
+      currency: 'CNY',
+      pricingMatchedModel: 'qwen3.6-plus',
+    });
+
+    expect(
+      calculateAiRequestCost(
+        {
+          inputTokens: 10,
+          inputCacheTokens: 0,
+          outputTokens: 1,
+        },
+        undefined,
+      ),
+    ).toBeUndefined();
+  });
+});
 
 function testDb(): ClaudeWebDatabase {
-  const records: WebAiRequestLogRecord[] = []
+  const records: WebAiRequestLogRecord[] = [];
   return {
     aiRequestLogs: {
       async put(record: WebAiRequestLogRecord) {
-        const existing = records.findIndex(item => item.id === record.id)
-        if (existing === -1) records.push(record)
-        else records[existing] = record
-        return record.id
+        const existing = records.findIndex((item) => item.id === record.id);
+        if (existing === -1) records.push(record);
+        else records[existing] = record;
+        return record.id;
       },
       async bulkPut(nextRecords: WebAiRequestLogRecord[]) {
         for (const record of nextRecords) {
-          const existing = records.findIndex(item => item.id === record.id)
-          if (existing === -1) records.push(record)
-          else records[existing] = record
+          const existing = records.findIndex((item) => item.id === record.id);
+          if (existing === -1) records.push(record);
+          else records[existing] = record;
         }
-        return nextRecords.at(-1)?.id
+        return nextRecords.at(-1)?.id;
       },
       async toArray() {
-        return records.map(record => ({ ...record }))
+        return records.map((record) => ({ ...record }));
       },
     },
     async delete() {},
-  } as unknown as ClaudeWebDatabase
+  } as unknown as ClaudeWebDatabase;
 }
 
 function modelRequest(patch: Record<string, unknown> = {}) {
@@ -307,37 +379,39 @@ function modelRequest(patch: Record<string, unknown> = {}) {
     messages: [],
     tools: [],
     ...patch,
-  } as Parameters<ReturnType<typeof createProxyModelAdapter>['stream']>[0]
+  } as Parameters<ReturnType<typeof createProxyModelAdapter>['stream']>[0];
 }
 
-async function collectModelEvents(iterable: AsyncIterable<ModelStreamEvent>): Promise<ModelStreamEvent[]> {
-  const events: ModelStreamEvent[] = []
-  for await (const event of iterable) events.push(event)
-  return events
+async function collectModelEvents(
+  iterable: AsyncIterable<ModelStreamEvent>,
+): Promise<ModelStreamEvent[]> {
+  const events: ModelStreamEvent[] = [];
+  for await (const event of iterable) events.push(event);
+  return events;
 }
 
 function modelResponse(events: unknown[]): Response {
-  const encoder = new TextEncoder()
+  const encoder = new TextEncoder();
   return new Response(
     new ReadableStream({
       start(controller) {
         for (const event of events) {
-          controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`))
+          controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
         }
-        controller.close()
+        controller.close();
       },
     }),
-  )
+  );
 }
 
 async function waitForLog(db: ClaudeWebDatabase): Promise<WebAiRequestLogRecord> {
-  const started = Date.now()
+  const started = Date.now();
   while (Date.now() - started < 500) {
-    const logs = await db.aiRequestLogs.toArray()
-    if (logs[0]) return logs[0]
-    await new Promise(resolve => setTimeout(resolve, 5))
+    const logs = await db.aiRequestLogs.toArray();
+    if (logs[0]) return logs[0];
+    await new Promise((resolve) => setTimeout(resolve, 5));
   }
-  throw new Error('Timed out waiting for AI usage log')
+  throw new Error('Timed out waiting for AI usage log');
 }
 
 function logRecord(patch: Partial<WebAiRequestLogRecord>): WebAiRequestLogRecord {
@@ -355,5 +429,5 @@ function logRecord(patch: Partial<WebAiRequestLogRecord>): WebAiRequestLogRecord
     creditMultiplier: 1,
     credits: 0,
     ...patch,
-  }
+  };
 }

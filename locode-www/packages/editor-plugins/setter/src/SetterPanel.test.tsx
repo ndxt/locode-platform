@@ -4408,6 +4408,69 @@ describe('SetterPanel/Props contract-driven controls', () => {
     });
   });
 
+  it('mapTable setter 新增行使用配置的首个 valueKind', () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Gateway.SqlRun',
+      version: '1.0.0',
+      props: defineContractProps({
+        runParams: {
+          type: 'object',
+          default: {},
+          setter: {
+            type: 'mapTable',
+            keyLabel: '参数名',
+            valueLabel: '参数值',
+            valueKinds: ['variable', 'template', 'constant'],
+          },
+        },
+      }),
+    };
+    function Host() {
+      const [selectedNode, setSelectedNode] = useState<SchemaNode>({
+        id: 'gateway-sql-run-1',
+        component: 'Gateway.SqlRun',
+        props: { runParams: {} },
+      });
+      return (
+        <SetterPanel
+          selectedNode={selectedNode}
+          contract={contract}
+          onPatchProps={(patch) => {
+            onPatchProps(patch);
+            setSelectedNode((prev) => ({
+              ...prev,
+              props: {
+                ...(prev.props ?? {}),
+                ...patch,
+              },
+            }));
+          }}
+          activeTab="props"
+        />
+      );
+    }
+
+    render(<Host />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'runParams-add' }));
+
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      runParams: {
+        field1: {
+          __type__: 'variable',
+          value: '',
+        },
+      },
+    });
+    fireEvent.mouseEnter(
+      screen.getByRole('textbox', { name: 'runParams-0-key' }).closest('.group')!,
+    );
+    expect(screen.getByRole('combobox', { name: 'runParams-0-value-kind' })).toHaveValue(
+      'variable',
+    );
+  });
+
   it('stringList setter 可编辑字符串数组', () => {
     const onPatchProps = vi.fn();
     const contract: ComponentContract = {

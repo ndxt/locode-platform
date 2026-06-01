@@ -470,7 +470,7 @@
     "extraFilters": "查询时追加的额外过滤条件映射。",
     "runSql": "要执行的 SQL 文本。",
     "isBatch": "是否按批量模式执行 SQL。",
-    "runParams": "SQL 执行参数，单条或批量模式结构不同。",
+    "runParams": "SQL 执行参数映射，key 是 SQL 参数名，value 可绑定请求体或请求参数表达式。",
     "scriptType": "脚本执行引擎类型。",
     "scriptText": "脚本正文内容。",
     "jsonValue": "定义数据节点输出的 JSON 或模板内容。",

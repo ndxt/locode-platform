@@ -508,4 +508,46 @@ public class TableStructManagerImpl implements TableStructManager {
                         successTable, failTable));
     }
 
+    @Override
+    public void batchCreateColumns(TableStruct existingStruct, TableStruct newStruct) {
+        if (newStruct.getMetadataJson() == null || !newStruct.getMetadataJson().containsKey("columns")) {
+            return;
+        }
+
+        com.alibaba.fastjson2.JSONArray newColumns = newStruct.getMetadataJson().getJSONArray("columns");
+        com.alibaba.fastjson2.JSONObject existingMetadata = existingStruct.getMetadataJson();
+        if (existingMetadata == null) {
+            existingMetadata = new com.alibaba.fastjson2.JSONObject();
+            existingStruct.setMetadataJson(existingMetadata);
+        }
+
+        com.alibaba.fastjson2.JSONArray existingColumns = existingMetadata.getJSONArray("columns");
+        if (existingColumns == null) {
+            existingColumns = new com.alibaba.fastjson2.JSONArray();
+            existingMetadata.put("columns", existingColumns);
+        }
+
+        for (Object newColObj : newColumns) {
+            if (newColObj instanceof com.alibaba.fastjson2.JSONObject newCol) {
+                String newColumnName = newCol.getString("columnName");
+                boolean found = false;
+
+                for (int i = 0; i < existingColumns.size(); i++) {
+                    Object existingColObj = existingColumns.get(i);
+                    if (existingColObj instanceof com.alibaba.fastjson2.JSONObject existingCol) {
+                        if (newColumnName.equals(existingCol.getString("columnName"))) {
+                            existingColumns.set(i, newCol);
+                            found = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (!found) {
+                    existingColumns.add(newCol);
+                }
+            }
+        }
+    }
+
 }

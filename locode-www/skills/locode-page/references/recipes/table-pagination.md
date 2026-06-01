@@ -16,7 +16,7 @@ Use this when the Table has server-side pagination, sorting, or filtering.
     {
       "type": "setState",
       "key": "sorter",
-      "value": "{{ params.sorter && params.sorter.field && params.sorter.order ? { sort: params.sorter.field, order: params.sorter.order } : { sort: '', order: '' } }}"
+      "value": "{{ params.sorter && params.sorter.field && params.sorter.order ? { sort: params.sorter.field, order: params.sorter.order === 'ascend' ? 'asc' : params.sorter.order === 'descend' ? 'desc' : params.sorter.order } : { sort: '', order: '' } }}"
     },
     {
       "type": "callMethod",
@@ -24,7 +24,7 @@ Use this when the Table has server-side pagination, sorting, or filtering.
       "params": {
         "filters": "{{ Object.assign({}, state.filterValues, params.filters || {}) }}",
         "pagination": "{{ Object.assign({}, state.pagination, { pageNo: params.pagination?.current || 1, pageSize: params.pagination?.pageSize || state.pagination.pageSize }) }}",
-        "sorter": "{{ params.sorter && params.sorter.field && params.sorter.order ? { sort: params.sorter.field, order: params.sorter.order } : { sort: '', order: '' } }}"
+        "sorter": "{{ params.sorter && params.sorter.field && params.sorter.order ? { sort: params.sorter.field, order: params.sorter.order === 'ascend' ? 'asc' : params.sorter.order === 'descend' ? 'desc' : params.sorter.order } : { sort: '', order: '' } }}"
       }
     }
   ]
@@ -57,7 +57,7 @@ Place this object under `Table.events`, not under `Table.props`.
 - Table `onChange` receives multiple arguments, so read them from `event[0]` through `event[3]`.
 - `event[0]` is AntD pagination and uses `current/pageSize`; immediately convert `current` to page state `pageNo`.
 - Page state pagination must use `{ pageNo, pageSize, totalRows }`; never write `state.pagination.current` or `state.pagination.total`.
-- Standard list page sorter state must use `{ sort, order }`. Read AntD `params.sorter.field/order`, then send `sort/order` to `query`.
+- Standard list page sorter state must use `{ sort, order }`, with backend-facing `order` values `asc` or `desc`. Read AntD `params.sorter.field/order`, convert `ascend/descend` to `asc/desc`, then send `sort/order` to `query`.
 - Do not send sorter as `{ field, order }`; `field` is only the AntD event property name.
 - Do not generate `Table.props.onChange` with an ActionChain array. Component callbacks belong in `events`.
 - Keep server pagination in page state, then call `query`.

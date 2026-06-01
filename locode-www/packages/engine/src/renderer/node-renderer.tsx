@@ -228,6 +228,12 @@ function shouldUseFullHeightTable(props: Record<string, any>): boolean {
   );
 }
 
+function hasFormItemName(name: unknown): boolean {
+  if (typeof name === 'string') return name.trim().length > 0;
+  if (Array.isArray(name)) return name.length > 0;
+  return name !== undefined && name !== null;
+}
+
 function normalizeAntdCompatProps(componentType: string, props: Record<string, any>): void {
   if (componentType === 'Card' && 'bordered' in props) {
     if (props.variant === undefined) {
@@ -243,6 +249,14 @@ function normalizeAntdCompatProps(componentType: string, props: Record<string, a
       props.orientation = props.direction;
     }
     delete props.direction;
+  }
+  if (
+    componentType === 'Form.Item' &&
+    props.required === true &&
+    hasFormItemName(props.name) &&
+    props.rules === undefined
+  ) {
+    props.rules = [{ required: true }];
   }
   if (componentType === 'Table' && shouldUseFullHeightTable(props)) {
     const style = toStyleRecord(props.style);
@@ -264,6 +278,26 @@ function withPositionRelativeStyle(value: unknown): Record<string, any> {
     ...toStyleRecord(value),
     position: 'relative',
   };
+}
+
+function nextInitialValuesForForm(
+  previous: unknown,
+  next: unknown,
+): Record<string, any> | unknown {
+  if (!isPlainRecord(next)) {
+    return next;
+  }
+  if (!isPlainRecord(previous)) {
+    return next;
+  }
+
+  const merged = { ...next };
+  for (const key of Object.keys(previous)) {
+    if (!(key in next)) {
+      merged[key] = undefined;
+    }
+  }
+  return merged;
 }
 
 function wrapDescriptionsDesignSlot(
@@ -447,7 +481,7 @@ function FormRuntimeBinder({
     if (Object.is(prevInitialValuesRef.current, initialValues)) {
       return;
     }
-    form.setFieldsValue(initialValues);
+    form.setFieldsValue(nextInitialValuesForForm(prevInitialValuesRef.current, initialValues));
     prevInitialValuesRef.current = initialValues;
   }, [form, initialValues]);
 

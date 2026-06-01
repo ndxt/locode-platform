@@ -37,9 +37,10 @@ export interface LocodeWorkspaceAdapterOptions {
 }
 
 export interface LocodeWorkspaceChange {
-  operation: 'create' | 'write' | 'delete';
+  operation: 'create' | 'write' | 'delete' | 'move';
   fileId: string;
   path: string;
+  previousPath?: string | undefined;
   fileType?: FileType | undefined;
   content?: FileContent | undefined;
 }
@@ -401,6 +402,76 @@ export function createLocodeWorkspaceAdapter({
           : undefined,
       );
     },
+    async movePath(sourceInput, destinationInput) {
+      if (isSkillResourceUri(sourceInput) || isSkillResourceUri(destinationInput)) {
+        throw new Error('Skill resources are read-only.');
+      }
+      const sourcePath = resolveWorkspacePath(sourceInput, workspaceRoot, workspaceRoot);
+      const destinationPath = resolveWorkspacePath(destinationInput, workspaceRoot, workspaceRoot);
+      if (sourcePath === workspaceRoot) throw new Error('Cannot move the workspace root.');
+      if (sourcePath === destinationPath)
+        throw new Error('Source and destination are the same path.');
+      if (
+        isLocodeDatabaseSnapshotPath(sourcePath) ||
+        isLocodeDatabaseSnapshotReference(sourcePath) ||
+        isLocodeDatabaseSnapshotPath(destinationPath) ||
+        isLocodeDatabaseSnapshotReference(destinationPath)
+      ) {
+        throw new Error('Hidden DB AI context files cannot be moved or renamed.');
+      }
+
+      const sourceNode = await findNodeByWorkspacePath(sourcePath);
+      if (!sourceNode) throw new Error(`Source path does not exist: ${sourcePath}`);
+      if (isLocodeDatabaseSnapshotNode(sourceNode)) {
+        throw new Error('Hidden DB AI context files cannot be moved or renamed.');
+      }
+
+      const destinationInfo = await adapter.stat(destinationPath);
+      if (destinationInfo.exists) {
+        throw new Error(`Destination path already exists: ${destinationPath}`);
+      }
+      if (sourceNode.type === 'directory' && isSameOrDescendantPath(destinationPath, sourcePath)) {
+        throw new Error('Cannot move a directory into itself or one of its descendants.');
+      }
+
+      const destinationNodePath = toNodePath(destinationPath, workspaceRoot);
+      if (!destinationNodePath) throw new Error('Destination path must not be the workspace root.');
+      const destinationParentNodePath = dirnameNodePath(destinationNodePath);
+      const destinationParentId = await ensureDirectoryPath(destinationParentNodePath, false);
+      const targetName =
+        sourceNode.type === 'file'
+          ? inferCompatibleMoveTarget(sourceNode, destinationPath).name
+          : basenamePath(destinationNodePath);
+      if (!targetName) throw new Error(`Invalid destination path: ${destinationPath}`);
+
+      const parentChanged = (sourceNode.parentId ?? null) !== destinationParentId;
+      const nameChanged = sourceNode.name !== targetName;
+      let movedNode = sourceNode;
+      if (parentChanged && nameChanged) {
+        const sameNameDestination = `${nodePathToWorkspacePath(destinationParentNodePath, workspaceRoot)}/${displayNameForNode(sourceNode)}`;
+        if (
+          sameNameDestination !== destinationPath &&
+          (await adapter.stat(sameNameDestination)).exists
+        ) {
+          throw new Error(
+            `Cannot move and rename in one step because the target directory already contains ${sameNameDestination}. Rename first or choose a destination without that conflict.`,
+          );
+        }
+      }
+      if (parentChanged) {
+        movedNode = await vfs.move(projectId, movedNode.id, destinationParentId);
+      }
+      if (nameChanged) {
+        movedNode = await vfs.rename(projectId, movedNode.id, targetName);
+      }
+      await onDidChange?.({
+        operation: 'move',
+        fileId: movedNode.id,
+        previousPath: sourcePath,
+        path: destinationPath,
+        fileType: movedNode.type === 'file' ? movedNode.fileType : undefined,
+      });
+    },
     async listFiles() {
       return (await listNodes())
         .filter((node) => node.type === 'file')
@@ -583,6 +654,22 @@ function inferLocodeFile(path: string): { name: string; fileType: FileType } {
   );
 }
 
+function inferCompatibleMoveTarget(
+  sourceNode: FSNodeMetadata,
+  destinationPath: string,
+): { name: string; fileType: FileType } {
+  if (sourceNode.type !== 'file') {
+    throw new Error('Only file nodes have Locode file type suffixes.');
+  }
+  const target = inferLocodeFile(destinationPath);
+  if (target.fileType !== sourceNode.fileType) {
+    throw new Error(
+      `Cannot move or rename ${displayNameForNode(sourceNode)} to ${destinationPath}: Locode file type changes are not supported.`,
+    );
+  }
+  return target;
+}
+
 function displayNameForNode(node: FSNodeMetadata): string {
   if (node.type === 'directory') return node.name;
   const suffix = FILE_SUFFIXES.find((item) => item.fileType === node.fileType)?.suffix ?? '';
@@ -648,6 +735,12 @@ function relativeWorkspacePath(base: string, path: string, root: string): string
     return normalizedPath.slice(normalizedBase.length + 1);
   if (normalizedPath.startsWith(`${root}/`)) return normalizedPath.slice(root.length + 1);
   return normalizedPath;
+}
+
+function isSameOrDescendantPath(path: string, base: string): boolean {
+  const normalizedPath = trimTrailingSlash(slashPath(path));
+  const normalizedBase = trimTrailingSlash(slashPath(base));
+  return normalizedPath === normalizedBase || normalizedPath.startsWith(`${normalizedBase}/`);
 }
 
 function trimTrailingSlash(path: string): string {
