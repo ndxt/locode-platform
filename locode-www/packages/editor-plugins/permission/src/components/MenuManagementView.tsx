@@ -229,7 +229,77 @@ function buildParentOptions(items: PermissionMenuItem[], currentId: string | und
   ];
 }
 
-function normalizeMenuFileDocument(
+function isMenuRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function readMenuStringProperty(record: Record<string, unknown>, key: string, fallback = '') {
+  const value = record[key];
+  return typeof value === 'string' ? value : fallback;
+}
+
+function readMenuBooleanProperty(record: Record<string, unknown>, key: string, fallback: boolean) {
+  const value = record[key];
+  return typeof value === 'boolean' ? value : fallback;
+}
+
+function readMenuNumberProperty(record: Record<string, unknown>, key: string, fallback: number) {
+  const value = record[key];
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+function normalizePermissionMenuItem(
+  value: unknown,
+  index: number,
+  fallbackParentId: string | null = null,
+): PermissionMenuItem | undefined {
+  if (!isMenuRecord(value)) {
+    return undefined;
+  }
+  const id = readMenuStringProperty(value, 'id', `permission-menu-${index + 1}`).trim();
+  const normalizedId = id || `permission-menu-${index + 1}`;
+  const statusValue = value.status === 'hidden' ? 'hidden' : 'enabled';
+  const visible = readMenuBooleanProperty(value, 'visible', statusValue !== 'hidden');
+  const children = Array.isArray(value.children)
+    ? value.children
+        .map((child, childIndex) => normalizePermissionMenuItem(child, childIndex, normalizedId))
+        .filter((child): child is PermissionMenuItem => Boolean(child))
+    : [];
+  const parentId =
+    typeof value.parentId === 'string' && value.parentId.trim() ? value.parentId : fallbackParentId;
+  const openMode = value.openMode === 'new-tab' ? 'new-tab' : 'internal';
+
+  return {
+    ...value,
+    id: normalizedId,
+    parentId,
+    name: readMenuStringProperty(value, 'name', '未命名菜单'),
+    order: readMenuNumberProperty(value, 'order', index + 1),
+    status: visible ? statusValue : 'hidden',
+    route: readMenuStringProperty(value, 'route'),
+    component: readMenuStringProperty(value, 'component'),
+    permission: readMenuStringProperty(value, 'permission'),
+    icon: readMenuStringProperty(value, 'icon', 'icon-menu'),
+    visible,
+    cache: readMenuBooleanProperty(value, 'cache', true),
+    external: readMenuBooleanProperty(value, 'external', false),
+    externalUrl: readMenuStringProperty(value, 'externalUrl'),
+    openMode,
+    remark: readMenuStringProperty(value, 'remark'),
+    ...(children.length > 0 ? { children } : {}),
+  };
+}
+
+function normalizePermissionMenus(value: unknown): PermissionMenuItem[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value
+    .map((item, index) => normalizePermissionMenuItem(item, index))
+    .filter((item): item is PermissionMenuItem => Boolean(item));
+}
+
+export function normalizeMenuFileDocument(
   content: unknown,
   fallbackName: string | undefined,
 ): {
@@ -250,7 +320,7 @@ function normalizeMenuFileDocument(
           : (fallbackName ?? '菜单配置'),
       type: 'permission-menu',
     },
-    menus: Array.isArray(record.menus) ? record.menus : [],
+    menus: normalizePermissionMenus(record.menus),
     menuRoleGrants: Array.isArray(record.menuRoleGrants) ? record.menuRoleGrants : [],
   };
 }
@@ -648,16 +718,17 @@ function resolveMenuDropTarget(event: DragEvent<HTMLElement>, row: MenuTableRow)
 }
 
 function getMenuIcon(item: PermissionMenuItem) {
+  const permission = typeof item.permission === 'string' ? item.permission : '';
   if (item.children?.length) {
     return Folder;
   }
-  if (item.permission.includes(':role')) {
+  if (permission.includes(':role')) {
     return UserCog;
   }
-  if (item.permission.includes(':org')) {
+  if (permission.includes(':org')) {
     return Users;
   }
-  if (item.permission.includes(':user')) {
+  if (permission.includes(':user')) {
     return User;
   }
   return Menu;
