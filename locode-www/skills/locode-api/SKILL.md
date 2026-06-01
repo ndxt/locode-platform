@@ -88,6 +88,9 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 - Metadata list query nodes should keep public API params semantic, map filters explicitly in `queryParams`, set `isAppendRequestParams: false`, bind sorting in the node's independent `sort/order` fields, and bind pagination only in the node's independent `pageNo/pageSize` fields. Unless the user explicitly asks for fixed sorting, generate `sort/order` as template defaults that use `__request_params.sort` / `__request_params.order` when present and fall back to a chosen metadata `propertyName` / `asc|desc` when blank.
 - For create and update without special requirements, prefer `update` with `updateType: "merge"` so one save API can handle both operations.
 - For cross-table queries or non-trivial joins, prefer the `sql-query` node.
+- Every `sql-query` node must include non-empty `config.databaseId` and `config.querySql`. Do not
+  generate `config.sql` or `config.databaseCode`; the backend reads the node config key
+  `databaseId` even though its error message may say `databaseCode`.
 - SQL query nodes must follow `references/recipes/sql-query-base.md`: `querySql` uses
   parameter-driven SQL and only references SQL parameter map names; Gateway context roots such as
   `__request_params.userName` appear in `queryParams` values, not inside SQL text.

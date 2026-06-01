@@ -279,10 +279,32 @@ function validateMetadataUpdateConfig(filePath, node) {
 }
 
 function validateSqlQueryConfig(filePath, node) {
-  if (!isObject(node.config)) return;
+  if (!isObject(node.config)) {
+    errors.push(
+      `${filePath}: sql-query node ${node.id} must include config.databaseId and config.querySql`,
+    );
+    return;
+  }
   const config = node.config;
   const querySql = typeof config.querySql === 'string' ? config.querySql : '';
   const queryParams = isObject(config.queryParams) ? config.queryParams : {};
+
+  if (config.sql !== undefined) {
+    errors.push(
+      `${filePath}: sql-query node ${node.id} uses unsupported config.sql; use config.querySql instead`,
+    );
+  }
+  if (config.databaseCode !== undefined && config.databaseId === undefined) {
+    errors.push(
+      `${filePath}: sql-query node ${node.id} uses unsupported config.databaseCode; use config.databaseId instead`,
+    );
+  }
+  if (typeof config.databaseId !== 'string' || !config.databaseId.trim()) {
+    errors.push(`${filePath}: sql-query node ${node.id} must include non-empty config.databaseId`);
+  }
+  if (!querySql.trim()) {
+    errors.push(`${filePath}: sql-query node ${node.id} must include non-empty config.querySql`);
+  }
 
   for (const match of querySql.matchAll(SQL_QUERY_CONTEXT_PATTERN)) {
     errors.push(

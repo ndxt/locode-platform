@@ -30,6 +30,8 @@ Use this checklist before finalizing Gateway API JSON.
   `propertyName` fields; no `id_eq`, `userCode_eq`, or other filter suffix key is used there.
 - Cross-table or join queries use `sql-query`.
 - SQL query nodes were checked against `sql-query-base.md` and the smallest matching SQL recipe.
+- Every SQL query node has non-empty `config.databaseId` and `config.querySql`; no `config.sql` or
+  `config.databaseCode` appears.
 - SQL text does not contain Gateway context roots such as `__request_params.userName`; request
   values are mapped through `queryParams`.
 - SQL query result aliases do not rename normal physical columns to camelCase; result keys rely on
