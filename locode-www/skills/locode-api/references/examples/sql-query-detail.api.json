@@ -21,7 +21,7 @@
       "position": { "x": 380, "y": 250 },
       "config": {
         "databaseId": "CwSwQl9kSqaX39CMHaDu3w",
-        "querySql": "select u.user_code as userCode, u.user_name as userName, u.login_name as loginName, u.status from users u where u.user_code = :userCode",
+        "querySql": "select u.user_code, u.user_name, u.login_name, u.status from users u where u.user_code = :userCode",
         "queryParams": {
           "userCode": {
             "__type__": "template",

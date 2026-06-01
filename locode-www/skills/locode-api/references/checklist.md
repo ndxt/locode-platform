@@ -32,6 +32,9 @@ Use this checklist before finalizing Gateway API JSON.
 - SQL query nodes were checked against `sql-query-base.md` and the smallest matching SQL recipe.
 - SQL text does not contain Gateway context roots such as `__request_params.userName`; request
   values are mapped through `queryParams`.
+- SQL query result aliases do not rename normal physical columns to camelCase; result keys rely on
+  `Gateway.SqlQuery` snake_case-to-camelCase conversion, and any required expression/duplicate
+  aliases stay `snake_case`.
 - Paged SQL query nodes include `queryParams.pageNo` and `queryParams.pageSize`.
 - SQL run nodes were checked against `sql-run-base.md` and the smallest matching SQL run recipe.
 - SQL run `runSql` does not contain Gateway context roots; request/body values are mapped through

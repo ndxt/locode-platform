@@ -8,7 +8,7 @@ cannot express.
 ```json
 {
   "databaseId": "<bound-data-service-id>",
-  "querySql": "select u.user_code as userCode, u.user_name as userName from users u where 1=1 [:(like)userName| and u.user_name like :userName] order by u.add_time desc",
+  "querySql": "select u.user_code, u.user_name from users u where 1=1 [:(like)userName| and u.user_name like :userName] order by u.add_time desc",
   "queryParams": {
     "userName": { "__type__": "template", "value": "${__request_params.userName}" },
     "pageNo": { "__type__": "template", "value": "${__request_params.pageNo}" },
@@ -22,7 +22,9 @@ cannot express.
 
 ## Rules
 
-- Use physical table/column names in SQL and alias output columns to API-friendly names.
+- Use physical table/column names in SQL. Do not alias normal `snake_case` columns to camelCase;
+  `Gateway.SqlQuery` converts result keys such as `user_code` to `userCode` automatically.
+- Use `AS snake_case` only for expressions, aggregates, or duplicate column names.
 - Put each request-bound SQL parameter in `queryParams`.
 - For paging, include `pageNo` and `pageSize` in `queryParams`; current backend reads paging from
   the final SQL parameter map.

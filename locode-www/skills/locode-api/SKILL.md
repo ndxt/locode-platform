@@ -91,6 +91,10 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 - SQL query nodes must follow `references/recipes/sql-query-base.md`: `querySql` uses
   parameter-driven SQL and only references SQL parameter map names; Gateway context roots such as
   `__request_params.userName` appear in `queryParams` values, not inside SQL text.
+- `Gateway.SqlQuery` automatically converts result column names from `snake_case` to camelCase for
+  API/page consumption. In `querySql`, do not alias normal physical columns to camelCase, such as
+  `goods_id as goodsId`; select the physical `snake_case` column directly, or alias expressions /
+  duplicate names to a stable `snake_case` name.
 - For paged SQL query nodes, put `pageNo` and `pageSize` in `queryParams` because current backend
   reads paging from the final SQL parameter map.
 - SQL run nodes must follow `references/recipes/sql-run-base.md`: `runSql` uses parameter-driven

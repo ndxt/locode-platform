@@ -47,6 +47,7 @@ const SQL_TEXT_CONTEXT_PATTERN =
 const SQL_NAMED_PARAM_PATTERN = /(^|[^:]):([A-Za-z_][A-Za-z0-9_]*)/g;
 const SQL_IN_NAMED_PARAM_PATTERN = /\bin\s*\(\s*:([A-Za-z_][A-Za-z0-9_]*)\s*\)/gi;
 const SQL_PARAMETER_DRIVER_FRAGMENT_PATTERN = /\[[^\]]+\|[^\]]*\]/;
+const SQL_CAMEL_RESULT_ALIAS_PATTERN = /\bas\s+([A-Za-z_][A-Za-z0-9]*[A-Z][A-Za-z0-9_]*)\b/gi;
 const DIRECT_CONTEXT_TEMPLATE_PATTERN =
   /^=\s*(__request_body|__request_params|__request_file|__request_url_params|__request_cookies|__request_headers|__module_params|__queue_message)\.[A-Za-z_][A-Za-z0-9_.[\]]*\s*$/;
 const SCRIPT_RUNOPT_PATTERN = /\brunOpt\s*\(/;
@@ -286,6 +287,11 @@ function validateSqlQueryConfig(filePath, node) {
   for (const match of querySql.matchAll(SQL_QUERY_CONTEXT_PATTERN)) {
     errors.push(
       `${filePath}: sql-query node ${node.id} querySql must reference SQL parameter names only; map ${match[0]} through queryParams instead`,
+    );
+  }
+  for (const match of querySql.matchAll(SQL_CAMEL_RESULT_ALIAS_PATTERN)) {
+    errors.push(
+      `${filePath}: sql-query node ${node.id} should not alias result columns to camelCase "${match[1]}"; SqlQuery converts snake_case result columns to camelCase automatically`,
     );
   }
 

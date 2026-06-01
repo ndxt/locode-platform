@@ -6,6 +6,8 @@ Use this before generating or reviewing a Gateway `sql-query` node.
 
 - `querySql` is parameter-driven SQL processed by backend `QueryUtils.translateQuery`.
 - `queryParams` is the SQL parameter map. Gateway request values must be mapped here first.
+- Result column names returned by `Gateway.SqlQuery` are automatically converted from `snake_case`
+  to camelCase before API/page consumption.
 - SQL text references only parameter map names, such as `userName` or `:userName`; do not write
   `__request_params.userName`, `__request_body.userName`, `request.query`, or `request.body` inside
   SQL text.
@@ -18,6 +20,10 @@ Use this before generating or reviewing a Gateway `sql-query` node.
 ## Node Rules
 
 - Use physical table names and physical column names in `querySql`.
+- Do not alias ordinary physical columns to camelCase. Prefer `select u.user_code, u.user_name`
+  instead of `select u.user_code as userCode, u.user_name as userName`.
+- Use `AS snake_case` only when SQL needs a stable name for an expression, aggregate, or duplicate
+  column; the backend will still expose it as camelCase.
 - Use semantic API request params in `params`, then map them to SQL params in `queryParams`.
 - Keep `queryParams` keys simple SQL parameter names, such as `userName`, `status`, `pageNo`, and
   `pageSize`.
@@ -31,5 +37,7 @@ Use this before generating or reviewing a Gateway `sql-query` node.
 - Do not put Gateway roots in SQL: `where u.user_name = :__request_params.userName`.
 - Do not use PageSchema `{{ ... }}` in SQL or `queryParams`.
 - Do not use metadata filter keys such as `(like)userName_lk` in SQL `queryParams`.
+- Do not generate `AS camelCase` result aliases such as `goods_id AS goodsId`; they are redundant
+  and can break the automatic result-name normalization expectations.
 - Do not bind raw user input into `order by` through `inplace`; use fixed ordering unless the
   value is explicitly whitelisted before it reaches SQL.

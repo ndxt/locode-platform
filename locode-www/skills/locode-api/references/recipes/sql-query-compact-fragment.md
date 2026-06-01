@@ -26,7 +26,7 @@ Examples:
 ## Recommended List Filter Example
 
 ```sql
-select u.user_code as userCode, u.user_name as userName, u.status
+select u.user_code, u.user_name, u.status
 from users u
 where 1=1
 [:(like)userName| and u.user_name like :userName]
