@@ -55,16 +55,17 @@ export default defineConfig(({ command }) => {
       port: applicationsPort,
       strictPort: true,
       proxy: {
-        // '/apis/locode': {
-        //   target: 'http://192.168.133.23:8080',
-        //   changeOrigin: true,
-        //   rewrite: (proxyPath) => proxyPath.replace(/^\/apis\/locode/, '/apis'),
-        // },
         '/apis/locode': {
-          target: 'https://cloud.centit.com/locode/v2',
+          // target: 'http://192.168.133.23:8080',
+          target: 'http://192.168.137.10:8080',
           changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/apis\/locode/, '/api'),
+          rewrite: (proxyPath) => proxyPath.replace(/^\/apis\/locode/, '/apis'),
         },
+        // '/apis/locode': {
+        //   target: 'https://cloud.centit.com/locode/v2',
+        //   changeOrigin: true,
+        //   rewrite: (path) => path.replace(/^\/apis\/locode/, '/api'),
+        // },
       },
     },
     appType: 'spa',
