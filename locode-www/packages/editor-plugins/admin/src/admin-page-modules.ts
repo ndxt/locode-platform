@@ -50,11 +50,55 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
     label: '导出',
     description: '通过宿主命令触发后台导出能力',
   },
+  preview: {
+    action: 'preview',
+    label: '运行',
+    description: '通过宿主命令解析应用运行入口',
+  },
+  openIde: {
+    action: 'openIde',
+    label: '进入 IDE',
+    description: '通过宿主命令解析应用设计器入口',
+  },
+  changeManager: {
+    action: 'changeManager',
+    label: '更换项目经理',
+    description: '通过宿主命令更换应用项目经理',
+  },
+  listServices: {
+    action: 'listServices',
+    label: '资源配置',
+    description: '通过宿主命令读取应用关联资源',
+  },
+  listDictionaries: {
+    action: 'listDictionaries',
+    label: '字典配置',
+    description: '通过宿主命令读取应用关联字典',
+  },
+  listResourceOptions: {
+    action: 'listResourceOptions',
+    label: '可引入资源',
+    description: '通过宿主命令读取可引入资源',
+  },
+  listDictionaryOptions: {
+    action: 'listDictionaryOptions',
+    label: '可引入字典',
+    description: '通过宿主命令读取可引入字典',
+  },
+  addDispense: {
+    action: 'addDispense',
+    label: '引入资源',
+    description: '通过宿主命令引入应用资源',
+  },
+  removeDispense: {
+    action: 'removeDispense',
+    label: '解除关联',
+    description: '通过宿主命令解除应用资源关联',
+  },
   syncResources: {
     action: 'syncResources',
     label: '同步资源库',
-    description:
-      '通过宿主命令读取可同步的资源库',
+    description: '通过宿主命令读取可同步的资源库',
   },
   syncTables: {
     action: 'syncTables',
@@ -69,8 +113,7 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
   syncRows: {
     action: 'syncRows',
     label: '同步明细',
-    description:
-      '通过宿主命令读取并生成字典明细',
+    description: '通过宿主命令读取并生成字典明细',
   },
 };
 
@@ -315,6 +358,35 @@ function buildLayout(config: AdminPageModuleConfig): AdminPageTableLayout {
 }
 
 const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
+  'admin.myApplications': {
+    businessDomain: 'application',
+    hostNamespace: 'admin.application.myApplications',
+    capabilityActions: [
+      'list',
+      'refresh',
+      'detail',
+      'create',
+      'preview',
+      'openIde',
+      'changeManager',
+      'listServices',
+      'listDictionaries',
+      'listResourceOptions',
+      'listDictionaryOptions',
+      'addDispense',
+      'removeDispense',
+    ],
+    boundaryNotes: APPLICATION_BOUNDARY_NOTES,
+    primaryKey: 'applicationId',
+    queryFields: [textField('appName', '应用名称', '按应用名称搜索')],
+    columns: [
+      { key: 'logoFileId', label: 'Logo', width: 90 },
+      { key: 'appName', label: '应用名称', width: 220 },
+      { key: 'projectManagerName', label: '项目经理', width: 120 },
+      { key: 'creatorName', label: '创建人', width: 110 },
+      { key: 'createTime', label: '创建时间', width: 170 },
+    ],
+  },
   'admin.system.unit': {
     businessDomain: 'system',
     hostNamespace: 'admin.system.unit',
@@ -462,14 +534,20 @@ export function getAdminPageModule(viewId: unknown): AdminPageModule | undefined
   }
   const navItem = findAdminNavigationItem(viewId as AdminViewId);
   const config = ADMIN_PAGE_CONFIGS[viewId as AdminViewId];
-  if (!navItem || !config) {
+  if (!config) {
     return undefined;
   }
+  const label = navItem?.label ?? (viewId === 'admin.myApplications' ? '我的应用' : viewId);
+  const description =
+    navItem?.description ??
+    (viewId === 'admin.myApplications' ? '查看和管理当前账号可访问的应用入口' : '后台管理页面');
+  const authorizationScope =
+    navItem?.authorizationScope ?? (viewId === 'admin.myApplications' ? 'application' : 'admin');
   return {
-    viewId: navItem.id,
-    label: navItem.label,
-    description: navItem.description,
-    authorizationScope: navItem.authorizationScope,
+    viewId: viewId as AdminViewId,
+    label,
+    description,
+    authorizationScope,
     businessDomain: config.businessDomain,
     hostNamespace: config.hostNamespace,
     capabilities: pickCapabilities(config.capabilityActions),

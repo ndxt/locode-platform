@@ -1,0 +1,98 @@
+.app-management-page {
+  padding: 20px;
+}
+
+.app-catalog-list,
+.app-detail-panel {
+  min-height: 0;
+}
+
+.app-catalog-table .dictionary-catalog-table__head,
+.app-catalog-table .dictionary-catalog-table__row {
+  grid-template-columns: 72px minmax(0, 1fr) 120px;
+}
+
+.app-catalog-table__name {
+  gap: 10px;
+}
+
+.app-catalog-table__logo-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.app-catalog-table__logo {
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--bg-sidebar);
+  flex: none;
+}
+
+.app-catalog-table__logo--empty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--primary);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.app-catalog-list__footer {
+  padding: 10px 2px 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.app-detail-toolbar {
+  align-items: center;
+}
+
+.app-detail-toolbar__manager {
+  width: 220px;
+}
+
+.app-detail-toolbar__current {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.app-resource-section__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+}
+
+.app-resource-section__header > span {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.app-resource-table {
+  max-height: 280px;
+}
+
+.app-resource-table__head--service,
+.app-resource-table__row--service {
+  grid-template-columns: minmax(160px, 1.2fr) minmax(200px, 1.6fr) 96px 146px 96px 72px;
+}
+
+.app-resource-table__head--dictionary,
+.app-resource-table__row--dictionary {
+  grid-template-columns: minmax(140px, 1fr) minmax(140px, 1fr) minmax(220px, 1.6fr) 72px;
+}
+
+.app-resource-table__row > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-pull-select {
+  width: 100%;
+}

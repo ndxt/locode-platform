@@ -15,12 +15,19 @@ import { createLocodeUnitAdminHostAdapter } from '../features/admin/unit-admin-h
 import { createLocodeUserAdminHostAdapter } from '../features/admin/user-admin-host';
 import { createLocodeLogAdminHostAdapter } from '../features/admin/log-admin-host';
 import { createLocodeCalendarAdminHostAdapter } from '../features/admin/calendar-admin-host';
-import { createLocodeDeptUnitAdminHostAdapter, createLocodeDeptUserAdminHostAdapter } from '../features/admin/dept-admin-host';
+import {
+  createLocodeDeptUnitAdminHostAdapter,
+  createLocodeDeptUserAdminHostAdapter,
+} from '../features/admin/dept-admin-host';
 import { createLocodeTenantAdminHostAdapter } from '../features/admin/tenant-admin-host';
 import { createLocodeAuthorizationAdminHostAdapter } from '../features/admin/authorization-admin-host';
 import { createLocodeApkAdminHostAdapter } from '../features/admin/apk-admin-host';
+import { createLocodeApplicationAdminHostAdapter } from '../features/admin/application-admin-host';
 import { createLocodeDatabaseAdminHostAdapter } from '../features/admin/database-admin-host';
-import { createLocodeRuleAdminHostAdapter, createLocodeFormulaAdminHostAdapter } from '../features/admin/rule-formula-admin-host';
+import {
+  createLocodeRuleAdminHostAdapter,
+  createLocodeFormulaAdminHostAdapter,
+} from '../features/admin/rule-formula-admin-host';
 import { createPreviewGitLabSyncAdapter } from '../features/gitlab-sync/createPreviewGitLabSyncAdapter';
 import { resolvePreviewPlugins } from '../preview-plugin-registry';
 import type {
@@ -163,6 +170,7 @@ export function usePreviewPlugins({
             createLocodeTenantAdminHostAdapter({ executeCommand: executeAppCommand }),
             createLocodeAuthorizationAdminHostAdapter({ executeCommand: executeAppCommand }),
             createLocodeApkAdminHostAdapter({ executeCommand: executeAppCommand }),
+            createLocodeApplicationAdminHostAdapter({ executeCommand: executeAppCommand }),
             createLocodeDatabaseAdminHostAdapter({ executeCommand: executeAppCommand }),
             createLocodeRuleAdminHostAdapter({ executeCommand: executeAppCommand }),
             createLocodeFormulaAdminHostAdapter({ executeCommand: executeAppCommand }),

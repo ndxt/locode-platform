@@ -7,6 +7,7 @@ export type AdminAuthorizationScope = 'admin' | 'application';
 export type AdminViewPermissionLevel = 'orgAdmin' | 'admin' | 'system+admin';
 
 export type AdminViewId =
+  | 'admin.myApplications'
   | 'admin.system.unit'
   | 'admin.system.user'
   | 'admin.system.log'
@@ -46,6 +47,15 @@ export type AdminHostAction =
   | 'delete'
   | 'import'
   | 'export'
+  | 'preview'
+  | 'openIde'
+  | 'changeManager'
+  | 'listServices'
+  | 'listDictionaries'
+  | 'listResourceOptions'
+  | 'listDictionaryOptions'
+  | 'addDispense'
+  | 'removeDispense'
   | 'syncResources'
   | 'syncTables'
   | 'syncFields'
@@ -296,6 +306,54 @@ export interface AdminDictionaryDetailDragTarget {
 }
 
 export interface AdminDictionaryViewProps {
+  viewId: AdminViewId;
+  pageModule: AdminPageModule;
+  pluginContext: PluginContext;
+}
+
+// ---------- Admin Application View ----------
+
+export interface AdminApplicationRow {
+  applicationId: string;
+  appName: string;
+  creatorName: string;
+  createTime: string;
+  projectManager: string;
+  projectManagerName: string;
+  managerName: string;
+  topUnit: string;
+  logoFileId: string;
+  logoPreviewUrl: string;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminApplicationResourceRow {
+  id: string;
+  applicationId: string;
+  resourceId: string;
+  serviceId: string;
+  serviceName: string;
+  serviceUrl: string;
+  serviceType: string;
+  catalogCode: string;
+  catalogName: string;
+  catalogDesc: string;
+  allotTime: string;
+  allotUser: string;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminApplicationOption {
+  label: string;
+  value: string;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminApplicationFilters {
+  appName: string;
+}
+
+export interface AdminApplicationViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;

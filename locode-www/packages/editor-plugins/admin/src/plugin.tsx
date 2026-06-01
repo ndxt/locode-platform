@@ -9,6 +9,7 @@ import {
 import { createMockAdminHostAdapter } from './admin-mock-host';
 import { listAdminPageModules, getAdminPageModule } from './admin-page-modules';
 import { AdminSidebarPanel } from './components/AdminSidebarPanel';
+import { AdminApplicationView } from './components/AdminApplicationView';
 import { AdminStandaloneView } from './components/AdminStandaloneView';
 import { AdminWorkbenchView } from './components/AdminWorkbenchView';
 import {
@@ -53,28 +54,16 @@ const adminStandaloneViewContributions: WorkbenchViewContribution[] = [
     order: 1,
     label: '我的应用',
     icon: LayoutGrid,
-    render: () => (
-      <AdminStandaloneView
-        icon={LayoutGrid}
-        title="我的应用"
-        description="查看和管理当前账号可访问的应用入口。"
-        badge="个人工作台"
-        cards={[
-          {
-            title: '最近访问',
-            description: '快速回到最近打开的应用和项目。',
-          },
-          {
-            title: '应用分组',
-            description: '按租户、授权范围或业务域组织应用列表。',
-          },
-          {
-            title: '新建应用',
-            description: '从模板或空白应用开始创建新的低代码项目。',
-          },
-        ]}
-      />
-    ),
+    render: (context) => {
+      const pageModule = getAdminPageModule(ADMIN_MY_APPLICATIONS_VIEW_ID);
+      return pageModule ? (
+        <AdminApplicationView
+          viewId={ADMIN_MY_APPLICATIONS_VIEW_ID}
+          pageModule={pageModule}
+          pluginContext={context}
+        />
+      ) : null;
+    },
   },
   {
     id: ADMIN_PERSONAL_SETTINGS_VIEW_ID,
@@ -200,7 +189,9 @@ export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
           modeId: 'admin',
           label: '后台管理',
           allowOverflow: false,
-          render: (context) => <AdminSidebarPanel context={context} runtimeContext={runtimeContext} />,
+          render: (context) => (
+            <AdminSidebarPanel context={context} runtimeContext={runtimeContext} />
+          ),
         },
       ],
       workbenchViews: [...adminStandaloneViewContributions, ...adminViewContributions],
@@ -228,8 +219,7 @@ export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
               return {
                 opened: false,
                 reason:
-                  getAdminViewPermissionDenialReason(pageModule.viewId) ??
-                  '您暂无权限访问该页面',
+                  getAdminViewPermissionDenialReason(pageModule.viewId) ?? '您暂无权限访问该页面',
               };
             }
             const adminViewId = pageModule.viewId as AdminViewId;

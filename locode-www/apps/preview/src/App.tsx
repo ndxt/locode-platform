@@ -116,6 +116,7 @@ import {
 import { LOCODE_ADMIN_TENANT_COMMAND_IDS } from './features/admin/tenant-admin-host';
 import { LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS } from './features/admin/authorization-admin-host';
 import { LOCODE_ADMIN_APK_COMMAND_IDS } from './features/admin/apk-admin-host';
+import { LOCODE_ADMIN_APPLICATION_COMMAND_IDS } from './features/admin/application-admin-host';
 import { LOCODE_ADMIN_DATABASE_COMMAND_IDS } from './features/admin/database-admin-host';
 import {
   LOCODE_ADMIN_RULE_COMMAND_IDS,
@@ -1954,6 +1955,132 @@ function PreviewShellAppContent({
         if (!locodeDatabaseApiClient) return {};
         const p = payload as Record<string, unknown>;
         return locodeDatabaseApiClient.request(`/app/apk/${p.id}`, { method: 'DELETE' });
+      },
+
+      // --- Application ---
+      [LOCODE_ADMIN_APPLICATION_COMMAND_IDS.list]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+        const p = payload as Record<string, unknown>;
+        return locodeDatabaseApiClient
+          .request('/app/info', {
+            query: p as Record<string, unknown>,
+          })
+          .then((result) => {
+            const response = result as Record<string, unknown>;
+            const rows = Array.isArray(response?.rows)
+              ? response.rows
+              : Array.isArray(response?.objList)
+                ? response.objList
+                : [];
+            const withLogoPreview = rows.map((row) => {
+              if (!row || typeof row !== 'object' || Array.isArray(row)) {
+                return row;
+              }
+              const record = row as Record<string, unknown>;
+              const logoFileId = typeof record.logoFileId === 'string' ? record.logoFileId : '';
+              return {
+                ...record,
+                logoPreviewUrl: logoFileId
+                  ? `/apis/locode/file/download/preview/${encodeURIComponent(logoFileId)}`
+                  : '',
+              };
+            });
+            if (Array.isArray(response?.rows)) {
+              return { ...response, rows: withLogoPreview };
+            }
+            if (Array.isArray(response?.objList)) {
+              return { ...response, objList: withLogoPreview };
+            }
+            return result;
+          });
+      },
+      [LOCODE_ADMIN_APPLICATION_COMMAND_IDS.create]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return {};
+        return locodeDatabaseApiClient.request('/app/info', { method: 'POST', body: payload });
+      },
+      [LOCODE_ADMIN_APPLICATION_COMMAND_IDS.detail]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return {};
+        const p = payload as Record<string, unknown>;
+        return locodeDatabaseApiClient.request(
+          `/app/info/manager/${encodeURIComponent(String(p.applicationId ?? ''))}`,
+        );
+      },
+      [LOCODE_ADMIN_APPLICATION_COMMAND_IDS.preview]: (payload: unknown) => {
+        const p = payload as Record<string, unknown>;
+        const applicationId = String(p.applicationId ?? '');
+        return { url: applicationId ? `/page/#/apps/${encodeURIComponent(applicationId)}` : '' };
+      },
+      [LOCODE_ADMIN_APPLICATION_COMMAND_IDS.openIde]: (payload: unknown) => {
+        const p = payload as Record<string, unknown>;
+        const applicationId = String(p.applicationId ?? '');
+        const topUnit = String(p.topUnit ?? locodeDatabaseHost?.topUnit ?? '');
+        const token = getAccessToken();
+        if (!applicationId || !topUnit || !token) return { url: '' };
+        const url = new URL('/locode/shenbi', window.location.origin);
+        url.searchParams.set('id', applicationId);
+        url.searchParams.set('unit', topUnit);
+        url.searchParams.set('token', token);
+        return { url: url.toString() };
+      },
+      [LOCODE_ADMIN_APPLICATION_COMMAND_IDS.changeManager]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return {};
+        const p = payload as Record<string, unknown>;
+        return locodeDatabaseApiClient.request(
+          `/app/info/chgPM/${encodeURIComponent(String(p.applicationId ?? ''))}`,
+          { method: 'PUT', body: payload },
+        );
+      },
+      [LOCODE_ADMIN_APPLICATION_COMMAND_IDS.listServices]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+        const p = payload as Record<string, unknown>;
+        const applicationId = encodeURIComponent(String(p.applicationId ?? ''));
+        return locodeDatabaseApiClient.request(`/app/info/resources/services/${applicationId}`, {
+          query: p as Record<string, unknown>,
+        });
+      },
+      [LOCODE_ADMIN_APPLICATION_COMMAND_IDS.listDictionaries]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+        const p = payload as Record<string, unknown>;
+        const applicationId = encodeURIComponent(String(p.applicationId ?? ''));
+        return locodeDatabaseApiClient.request(
+          `/app/info/resources/dictionaries/${applicationId}`,
+          {
+            query: p as Record<string, unknown>,
+          },
+        );
+      },
+      [LOCODE_ADMIN_APPLICATION_COMMAND_IDS.listResourceOptions]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+        const p = payload as Record<string, unknown>;
+        return locodeDatabaseApiClient.request('/res/service', {
+          query: { ...p, pageSize: -1 },
+        });
+      },
+      [LOCODE_ADMIN_APPLICATION_COMMAND_IDS.listDictionaryOptions]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return { rows: [], total: 0 };
+        const p = payload as Record<string, unknown>;
+        return locodeDatabaseApiClient.request('/res/dict', {
+          query: { ...p, pageSize: -1 },
+        });
+      },
+      [LOCODE_ADMIN_APPLICATION_COMMAND_IDS.addDispense]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return {};
+        return locodeDatabaseApiClient.request('/app/info/resources', {
+          method: 'POST',
+          body: payload,
+        });
+      },
+      [LOCODE_ADMIN_APPLICATION_COMMAND_IDS.removeDispense]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return {};
+        const p = payload as Record<string, unknown>;
+        const applicationId = encodeURIComponent(String(p.applicationId ?? ''));
+        const resourceId = encodeURIComponent(String(p.resourceId ?? ''));
+        return locodeDatabaseApiClient.request(
+          `/app/info/resources/${applicationId}/${resourceId}`,
+          {
+            method: 'DELETE',
+          },
+        );
       },
 
       // --- Database ---

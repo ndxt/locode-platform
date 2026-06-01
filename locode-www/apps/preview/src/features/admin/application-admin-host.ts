@@ -1,0 +1,234 @@
+/**
+ * Admin host adapter for `admin.myApplications` (我的应用).
+ *
+ * Endpoints:
+ *   list:             GET    /apis/app/info
+ *   create:           POST   /apis/app/info
+ *   detail:           GET    /apis/app/info/manager/{applicationId}
+ *   changeManager:    PUT    /apis/app/info/chgPM/{applicationId}
+ *   listServices:     GET    /apis/app/info/resources/services/{applicationId}
+ *   listDictionaries: GET    /apis/app/info/resources/dictionaries/{applicationId}
+ *   addDispense:      POST   /apis/app/info/resources
+ *   removeDispense:   DELETE /apis/app/info/resources/{applicationId}/{resourceId}
+ */
+
+import type {
+  AdminHostAdapter,
+  AdminHostAdapterContext,
+  AdminHostInvokeResult,
+} from '@shenbi/editor-plugin-admin';
+import {
+  buildListData,
+  buildListParams,
+  createLocodeAdminHostAdapter,
+  defaultListNormalizer,
+  firstQueryString,
+  missingTopUnitResult,
+  pickString,
+  type AdminCommandExecutor,
+  type AdminListCommandParams,
+  type AdminListCommandResult,
+} from './locode-admin-utils';
+
+export const LOCODE_ADMIN_APPLICATION_COMMAND_IDS = {
+  list: 'locode.admin.application.list',
+  create: 'locode.admin.application.create',
+  detail: 'locode.admin.application.detail',
+  preview: 'locode.admin.application.preview',
+  openIde: 'locode.admin.application.openIde',
+  changeManager: 'locode.admin.application.changeManager',
+  listServices: 'locode.admin.application.listServices',
+  listDictionaries: 'locode.admin.application.listDictionaries',
+  listResourceOptions: 'locode.admin.application.listResourceOptions',
+  listDictionaryOptions: 'locode.admin.application.listDictionaryOptions',
+  addDispense: 'locode.admin.application.addDispense',
+  removeDispense: 'locode.admin.application.removeDispense',
+} as const;
+
+function supportsApplicationAction(context: AdminHostAdapterContext): boolean {
+  return (
+    context.pageModule.viewId === 'admin.myApplications' &&
+    [
+      'list',
+      'refresh',
+      'create',
+      'detail',
+      'preview',
+      'openIde',
+      'changeManager',
+      'listServices',
+      'listDictionaries',
+      'listResourceOptions',
+      'listDictionaryOptions',
+      'addDispense',
+      'removeDispense',
+    ].includes(context.request.action)
+  );
+}
+
+function buildListQuery(input: AdminListCommandParams): Record<string, unknown> {
+  const appName = firstQueryString(input.query, ['appName', 'keyword']);
+  return {
+    topUnit: input.topUnit,
+    ...(appName ? { '(like)appName_lk': appName } : {}),
+    ...(input.page?.pageNo ? { pageNo: input.page.pageNo } : {}),
+    ...(input.page?.pageSize ? { pageSize: input.page.pageSize } : {}),
+  };
+}
+
+function normalizeApplicationListResult(payload: unknown): AdminListCommandResult {
+  const result = defaultListNormalizer(payload);
+  result.rows = result.rows.map((row) => {
+    const applicationId = pickString(row, 'applicationId') ?? '';
+    return { ...row, id: applicationId, key: applicationId };
+  });
+  return result;
+}
+
+function getRequestRecord(params: Record<string, unknown> | undefined): Record<string, unknown> {
+  const record = params?.record;
+  return record && typeof record === 'object' && !Array.isArray(record)
+    ? (record as Record<string, unknown>)
+    : (params ?? {});
+}
+
+function getApplicationId(params: Record<string, unknown> | undefined): string {
+  return (
+    pickString(getRequestRecord(params), 'applicationId') ??
+    pickString(params ?? {}, 'applicationId') ??
+    ''
+  );
+}
+
+export function createLocodeApplicationAdminHostAdapter({
+  executeCommand,
+}: {
+  executeCommand: AdminCommandExecutor;
+}): AdminHostAdapter {
+  return createLocodeAdminHostAdapter({
+    id: 'locode.admin.application-host',
+    order: 2,
+    supports: supportsApplicationAction,
+    async invoke({ request, pageModule, runtimeContext }): Promise<AdminHostInvokeResult> {
+      const topUnit = runtimeContext.topUnit as string | undefined;
+
+      switch (request.action) {
+        case 'list':
+        case 'refresh': {
+          const params = buildListParams(topUnit, request);
+          if (!params)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const payload = await executeCommand(
+            LOCODE_ADMIN_APPLICATION_COMMAND_IDS.list,
+            buildListQuery(params),
+          );
+          const result = normalizeApplicationListResult(payload);
+          return {
+            ok: true,
+            data: buildListData(pageModule, request, runtimeContext, result),
+          };
+        }
+
+        case 'create': {
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const record = getRequestRecord(request.params);
+          const result = await executeCommand(LOCODE_ADMIN_APPLICATION_COMMAND_IDS.create, {
+            ...record,
+            topUnit,
+          });
+          return { ok: true, reason: '新建应用成功', data: result };
+        }
+
+        case 'detail': {
+          const applicationId = getApplicationId(request.params);
+          if (!applicationId) return { ok: false, reason: '缺少应用 ID' };
+          const result = await executeCommand(LOCODE_ADMIN_APPLICATION_COMMAND_IDS.detail, {
+            applicationId,
+          });
+          return { ok: true, data: result };
+        }
+
+        case 'preview':
+        case 'openIde': {
+          const applicationId = getApplicationId(request.params);
+          if (!applicationId) return { ok: false, reason: '缺少应用 ID' };
+          const result = await executeCommand(
+            LOCODE_ADMIN_APPLICATION_COMMAND_IDS[request.action],
+            {
+              applicationId,
+              topUnit: pickString(getRequestRecord(request.params), 'topUnit') || topUnit,
+            },
+          );
+          return { ok: true, data: result };
+        }
+
+        case 'changeManager': {
+          const record = getRequestRecord(request.params);
+          const applicationId = pickString(record, 'applicationId');
+          const newManagerId = pickString(record, 'newManagerId');
+          if (!applicationId || !newManagerId) {
+            return { ok: false, reason: '缺少应用 ID 或项目经理' };
+          }
+          const result = await executeCommand(LOCODE_ADMIN_APPLICATION_COMMAND_IDS.changeManager, {
+            applicationId,
+            newManagerId,
+          });
+          return { ok: true, reason: '更换成功', data: result };
+        }
+
+        case 'listServices':
+        case 'listDictionaries': {
+          const applicationId = getApplicationId(request.params);
+          if (!applicationId) return { ok: false, reason: '缺少应用 ID' };
+          const result = await executeCommand(
+            LOCODE_ADMIN_APPLICATION_COMMAND_IDS[request.action],
+            {
+              applicationId,
+            },
+          );
+          return { ok: true, data: result };
+        }
+
+        case 'listResourceOptions':
+        case 'listDictionaryOptions': {
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const result = await executeCommand(
+            LOCODE_ADMIN_APPLICATION_COMMAND_IDS[request.action],
+            {
+              topUnit,
+            },
+          );
+          return { ok: true, data: result };
+        }
+
+        case 'addDispense': {
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const record = getRequestRecord(request.params);
+          const result = await executeCommand(LOCODE_ADMIN_APPLICATION_COMMAND_IDS.addDispense, {
+            ...record,
+            topUnit,
+          });
+          return { ok: true, reason: '引入成功', data: result };
+        }
+
+        case 'removeDispense': {
+          const record = getRequestRecord(request.params);
+          const applicationId = pickString(record, 'applicationId');
+          const resourceId = pickString(record, 'resourceId');
+          if (!applicationId || !resourceId) return { ok: false, reason: '缺少资源关联信息' };
+          const result = await executeCommand(LOCODE_ADMIN_APPLICATION_COMMAND_IDS.removeDispense, {
+            applicationId,
+            resourceId,
+          });
+          return { ok: true, reason: '解除成功', data: result };
+        }
+
+        default:
+          return { ok: false, reason: `未实现 action: ${request.action}` };
+      }
+    },
+  });
+}
