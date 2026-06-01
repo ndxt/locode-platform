@@ -1,6 +1,8 @@
 package net.locode.platform.config;
 
+import com.centit.support.database.utils.DBType;
 import com.centit.support.security.SecurityOptUtils;
+import com.zaxxer.hikari.HikariDataSource;
 import io.lettuce.core.RedisClient;
 import net.locode.platform.file.service.impl.SystemFileStore;
 import net.locode.platform.framework.certification.DefaultPasswordEncoder;
@@ -37,6 +39,32 @@ public class SystemBeanConfig {
         ApplicationProperties.EmailService emailService = applicationProperties.getEmailService();
         return new EmailMessageSender(emailService.getSmtpHost(), emailService.getSmtpPort(),
             emailService.getSmtpUser(), emailService.getSmtpPassword());
+    }
+
+    @Bean(destroyMethod = "close")
+    public HikariDataSource dataSource() {
+        ApplicationProperties.JdbcConfig c = applicationProperties.getJdbc();
+        HikariDataSource ds = new HikariDataSource();
+        ds.setDriverClassName(c.getDriver());
+        ds.setJdbcUrl(c.getUrl());
+        ds.setUsername(SecurityOptUtils.decodeSecurityString(c.getUsername()));
+        ds.setPassword(SecurityOptUtils.decodeSecurityString(c.getPassword()));
+        ds.setMaximumPoolSize(c.getMaximumPoolSize());
+        ds.setMinimumIdle(c.getMinimumIdle());
+        ds.setMaxLifetime(c.getMaxLifetime());
+        ds.setIdleTimeout(c.getIdleTimeout());
+        ds.setConnectionTimeout(c.getConnectionTimeout());
+        ds.setLeakDetectionThreshold(c.getLeakDetectionThreshold());
+        ds.setPoolName(c.getPoolName());
+        ds.setValidationTimeout(5000);
+        if (StringUtils.isNotBlank(c.getConnectionTestQuery())) {
+            ds.setConnectionTestQuery(c.getConnectionTestQuery());
+        } else if (StringUtils.isNotBlank(c.getValidationQuery())) {
+            ds.setConnectionTestQuery(c.getValidationQuery());
+        } else {
+            ds.setConnectionTestQuery(DBType.getDBValidationQuery(DBType.mapDBType(c.getUrl())));
+        }
+        return ds;
     }
 
     @SuppressWarnings("SpringJavaAutowiringInspection")

@@ -47,6 +47,14 @@ public class ApplicationProperties {
         private String username;
         private String password;
         private String validationQuery;
+        private int maximumPoolSize = 20;
+        private int minimumIdle = 5;
+        private long maxLifetime = 1200000;
+        private long idleTimeout = 600000;
+        private long connectionTimeout = 30000;
+        private String connectionTestQuery;
+        private String poolName = "HikariPool-locode";
+        private long leakDetectionThreshold = 60000;
     }
 
     @Data
