@@ -19,7 +19,12 @@ const ADMIN_HOST_ACTIONS: AdminHostAction[] = [
   'create',
   'update',
   'delete',
+  'import',
   'export',
+  'syncResources',
+  'syncTables',
+  'syncFields',
+  'syncRows',
 ];
 const ADMIN_HOST_ACTION_SET = new Set<AdminHostAction>(ADMIN_HOST_ACTIONS);
 

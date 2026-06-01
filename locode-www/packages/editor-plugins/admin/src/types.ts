@@ -42,7 +42,12 @@ export type AdminHostAction =
   | 'create'
   | 'update'
   | 'delete'
-  | 'export';
+  | 'import'
+  | 'export'
+  | 'syncResources'
+  | 'syncTables'
+  | 'syncFields'
+  | 'syncRows';
 
 export type AdminBusinessDomain = 'system' | 'application' | 'tenant' | 'resource';
 
@@ -203,6 +208,43 @@ export type AdminHostInvokeParseResult = AdminHostInvokeParseSuccess | AdminHost
 export type AdminDictionaryCatalogType = 'list' | 'tree';
 
 export type AdminDictionaryDetailStatus = 'enabled' | 'disabled';
+
+export type AdminDictionaryFieldDescKey =
+  | 'dataCode'
+  | 'dataValue'
+  | 'dataOrder'
+  | 'parentCode'
+  | 'extraCode'
+  | 'dataDesc';
+
+export interface AdminDictionaryFieldDescEntry {
+  isUse?: 'T' | 'F' | string | undefined;
+  value?: string | undefined;
+}
+
+export type AdminDictionaryFieldDescPayload = Record<
+  AdminDictionaryFieldDescKey,
+  AdminDictionaryFieldDescEntry
+>;
+
+export type AdminDictionaryFieldDescDraft = Record<AdminDictionaryFieldDescKey, string>;
+
+export interface AdminDictionarySyncFormData {
+  resId?: string | undefined;
+  tableId?: string | undefined;
+  valueKey?: string | undefined;
+  titleKey?: string | undefined;
+  sort?: string | undefined;
+  order: 'asc' | 'desc';
+  params?: string | undefined;
+}
+
+export interface AdminDictionarySyncOption {
+  label: string;
+  value: string;
+  raw?: Record<string, unknown> | undefined;
+  [key: string]: unknown;
+}
 
 export interface AdminDictionaryCatalog {
   id: string;

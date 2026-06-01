@@ -179,6 +179,134 @@ describe('dictionary-admin-host', () => {
     });
   });
 
+  it('maps import, export, and sync actions into host commands', async () => {
+    const pageModule = getAdminPageModule('admin.resource.dictionary');
+    expect(pageModule).toBeDefined();
+    const executeCommand = vi.fn(async (_commandId: string, payload: unknown) => ({ payload }));
+    const adapter = createLocodeDictionaryAdminHostAdapter({ executeCommand });
+    const runtimeContext = {
+      topUnit: 'tenant-a',
+      authorizationScope: 'admin' as const,
+      businessDomain: 'resource' as const,
+      viewId: 'admin.resource.dictionary' as const,
+      hostNamespace: 'admin.resource.dictionary',
+    };
+    const file = new Blob(['catalogCode,dataCode']);
+
+    await adapter.invoke({
+      pageModule: pageModule!,
+      request: {
+        viewId: 'admin.resource.dictionary',
+        action: 'import',
+        authorizationScope: 'admin',
+        params: {
+          rowId: 'SYS_STATUS',
+          record: { catalogCode: 'SYS_STATUS' },
+          file,
+        },
+      },
+      runtimeContext,
+    });
+    expect(executeCommand).toHaveBeenLastCalledWith(LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.import, {
+      topUnit: 'tenant-a',
+      catalogCode: 'SYS_STATUS',
+      record: {
+        topUnit: 'tenant-a',
+        catalogCode: 'SYS_STATUS',
+      },
+      file,
+    });
+
+    await adapter.invoke({
+      pageModule: pageModule!,
+      request: {
+        viewId: 'admin.resource.dictionary',
+        action: 'export',
+        authorizationScope: 'admin',
+        params: { rowId: 'SYS_STATUS' },
+      },
+      runtimeContext,
+    });
+    expect(executeCommand).toHaveBeenLastCalledWith(LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.export, {
+      topUnit: 'tenant-a',
+      catalogCode: 'SYS_STATUS',
+      record: {
+        topUnit: 'tenant-a',
+        rowId: 'SYS_STATUS',
+        catalogCode: 'SYS_STATUS',
+      },
+    });
+
+    await adapter.invoke({
+      pageModule: pageModule!,
+      request: {
+        viewId: 'admin.resource.dictionary',
+        action: 'syncResources',
+        authorizationScope: 'admin',
+        params: { record: { serviceType: 'D' } },
+      },
+      runtimeContext,
+    });
+    expect(executeCommand).toHaveBeenLastCalledWith(
+      LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.syncResources,
+      {
+        topUnit: 'tenant-a',
+        record: { serviceType: 'D', topUnit: 'tenant-a' },
+      },
+    );
+
+    await adapter.invoke({
+      pageModule: pageModule!,
+      request: {
+        viewId: 'admin.resource.dictionary',
+        action: 'syncTables',
+        authorizationScope: 'admin',
+        params: { record: { resId: 'svc-1' } },
+      },
+      runtimeContext,
+    });
+    expect(executeCommand).toHaveBeenLastCalledWith(
+      LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.syncTables,
+      {
+        topUnit: 'tenant-a',
+        record: { resId: 'svc-1', topUnit: 'tenant-a' },
+      },
+    );
+
+    await adapter.invoke({
+      pageModule: pageModule!,
+      request: {
+        viewId: 'admin.resource.dictionary',
+        action: 'syncFields',
+        authorizationScope: 'admin',
+        params: { record: { tableId: 'table-1' } },
+      },
+      runtimeContext,
+    });
+    expect(executeCommand).toHaveBeenLastCalledWith(
+      LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.syncFields,
+      {
+        topUnit: 'tenant-a',
+        record: { tableId: 'table-1', topUnit: 'tenant-a' },
+      },
+    );
+
+    await adapter.invoke({
+      pageModule: pageModule!,
+      request: {
+        viewId: 'admin.resource.dictionary',
+        action: 'syncRows',
+        authorizationScope: 'admin',
+        params: { record: { tableId: 'table-1', valueKey: 'id', titleKey: 'name' } },
+      },
+      runtimeContext,
+    });
+    expect(executeCommand).toHaveBeenLastCalledWith(LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.syncRows, {
+      topUnit: 'tenant-a',
+      record: { tableId: 'table-1', valueKey: 'id', titleKey: 'name', topUnit: 'tenant-a' },
+    });
+  });
+
   it('normalizes common backend page response shapes', () => {
     expect(
       normalizeLocodeAdminDictionaryListResult({

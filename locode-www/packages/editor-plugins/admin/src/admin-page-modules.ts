@@ -40,10 +40,37 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
     label: '删除',
     description: '通过宿主命令提交后台资源删除请求',
   },
+  import: {
+    action: 'import',
+    label: '\u5bfc\u5165',
+    description: '\u901a\u8fc7\u5bbf\u4e3b\u547d\u4ee4\u63d0\u4ea4\u5bfc\u5165\u8bf7\u6c42',
+  },
   export: {
     action: 'export',
     label: '导出',
     description: '通过宿主命令触发后台导出能力',
+  },
+  syncResources: {
+    action: 'syncResources',
+    label: '\u540c\u6b65\u8d44\u6e90\u5e93',
+    description:
+      '\u901a\u8fc7\u5bbf\u4e3b\u547d\u4ee4\u8bfb\u53d6\u53ef\u540c\u6b65\u7684\u8d44\u6e90\u5e93',
+  },
+  syncTables: {
+    action: 'syncTables',
+    label: '\u540c\u6b65\u8868',
+    description: '\u901a\u8fc7\u5bbf\u4e3b\u547d\u4ee4\u8bfb\u53d6\u8d44\u6e90\u8868\u5217\u8868',
+  },
+  syncFields: {
+    action: 'syncFields',
+    label: '\u540c\u6b65\u5b57\u6bb5',
+    description: '\u901a\u8fc7\u5bbf\u4e3b\u547d\u4ee4\u8bfb\u53d6\u8868\u5b57\u6bb5\u5217\u8868',
+  },
+  syncRows: {
+    action: 'syncRows',
+    label: '\u540c\u6b65\u660e\u7ec6',
+    description:
+      '\u901a\u8fc7\u5bbf\u4e3b\u547d\u4ee4\u8bfb\u53d6\u5e76\u751f\u6210\u5b57\u5178\u660e\u7ec6',
   },
 };
 
@@ -390,7 +417,20 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
   'admin.resource.dictionary': {
     businessDomain: 'resource',
     hostNamespace: 'admin.resource.dictionary',
-    capabilityActions: ['list', 'refresh', 'create', 'update', 'delete', 'export'],
+    capabilityActions: [
+      'list',
+      'refresh',
+      'detail',
+      'create',
+      'update',
+      'delete',
+      'import',
+      'export',
+      'syncResources',
+      'syncTables',
+      'syncFields',
+      'syncRows',
+    ],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
     primaryKey: 'catalogCode',
     queryFields: DICTIONARY_QUERY_FIELDS,

@@ -15,6 +15,12 @@ export const LOCODE_ADMIN_DICTIONARY_COMMAND_IDS = {
   create: 'locode.admin.dictionary.create',
   update: 'locode.admin.dictionary.update',
   delete: 'locode.admin.dictionary.delete',
+  import: 'locode.admin.dictionary.import',
+  export: 'locode.admin.dictionary.export',
+  syncResources: 'locode.admin.dictionary.syncResources',
+  syncTables: 'locode.admin.dictionary.syncTables',
+  syncFields: 'locode.admin.dictionary.syncFields',
+  syncRows: 'locode.admin.dictionary.syncRows',
 } as const;
 
 export interface LocodeAdminDictionaryCatalogRow extends Record<string, unknown> {
@@ -28,6 +34,15 @@ export interface LocodeAdminDictionaryCatalogRow extends Record<string, unknown>
 export interface LocodeAdminDictionaryMutationParams {
   topUnit: string;
   catalogCode?: string | undefined;
+  record?: Record<string, unknown> | undefined;
+}
+
+export interface LocodeAdminDictionaryImportParams extends LocodeAdminDictionaryMutationParams {
+  file?: unknown;
+}
+
+export interface LocodeAdminDictionarySyncParams {
+  topUnit: string;
   record?: Record<string, unknown> | undefined;
 }
 
@@ -242,7 +257,20 @@ function supportsDictionaryAction(context: AdminHostAdapterContext): boolean {
     context.pageModule.hostNamespace === 'admin.resource.dictionary' &&
     context.pageModule.authorizationScope === 'admin' &&
     context.pageModule.businessDomain === 'resource' &&
-    ['list', 'refresh', 'detail', 'create', 'update', 'delete'].includes(context.request.action)
+    [
+      'list',
+      'refresh',
+      'detail',
+      'create',
+      'update',
+      'delete',
+      'import',
+      'export',
+      'syncResources',
+      'syncTables',
+      'syncFields',
+      'syncRows',
+    ].includes(context.request.action)
   );
 }
 
@@ -283,6 +311,47 @@ function buildDictionaryMutationParams(
       ...record,
       topUnit,
       ...(catalogCode ? { catalogCode } : {}),
+    },
+  };
+}
+
+function buildDictionaryImportParams(
+  runtimeContext: AdminHostRuntimeContext,
+  request: AdminHostInvokeRequest,
+  pageModule: AdminPageModule,
+): LocodeAdminDictionaryImportParams | AdminHostInvokeResult {
+  const params = buildDictionaryMutationParams(runtimeContext, request, pageModule);
+  if (isInvokeResult(params)) return params;
+  return {
+    ...params,
+    file: request.params?.file,
+  };
+}
+
+function buildDictionarySyncParams(
+  runtimeContext: AdminHostRuntimeContext,
+  request: AdminHostInvokeRequest,
+  pageModule: AdminPageModule,
+): LocodeAdminDictionarySyncParams | AdminHostInvokeResult {
+  const topUnit = runtimeContext.topUnit?.trim();
+  if (!topUnit) {
+    return {
+      ok: false,
+      reason:
+        '\u6570\u636e\u5b57\u5178\u9700\u8981 topUnit \u540e\u624d\u80fd\u6267\u884c\u64cd\u4f5c',
+      data: {
+        viewId: request.viewId,
+        action: request.action,
+        hostNamespace: pageModule.hostNamespace,
+      },
+    };
+  }
+  const record = pickRecord(request.params);
+  return {
+    topUnit,
+    record: {
+      ...record,
+      topUnit,
     },
   };
 }
@@ -360,6 +429,51 @@ export function createLocodeDictionaryAdminHostAdapter({
           }
           const payload = await executeCommand(LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.delete, params);
           return { ok: true, reason: '\u6570\u636e\u5b57\u5178\u5df2\u5220\u9664', data: payload };
+        }
+        case 'import': {
+          const params = buildDictionaryImportParams(runtimeContext, request, pageModule);
+          if (isInvokeResult(params)) return params;
+          if (!params.catalogCode) {
+            return { ok: false, reason: '\u7f3a\u5c11\u5b57\u5178\u7f16\u7801 catalogCode' };
+          }
+          if (!params.file) {
+            return {
+              ok: false,
+              reason: '\u8bf7\u9009\u62e9\u8981\u5bfc\u5165\u7684 Excel \u6587\u4ef6',
+            };
+          }
+          const payload = await executeCommand(LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.import, params);
+          return { ok: true, reason: '\u6570\u636e\u5b57\u5178\u5df2\u5bfc\u5165', data: payload };
+        }
+        case 'export': {
+          const params = buildDictionaryMutationParams(runtimeContext, request, pageModule);
+          if (isInvokeResult(params)) return params;
+          if (!params.catalogCode) {
+            return { ok: false, reason: '\u7f3a\u5c11\u5b57\u5178\u7f16\u7801 catalogCode' };
+          }
+          const payload = await executeCommand(LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.export, params);
+          return { ok: true, reason: '\u6570\u636e\u5b57\u5178\u5df2\u5bfc\u51fa', data: payload };
+        }
+        case 'syncResources':
+        case 'syncTables':
+        case 'syncFields':
+        case 'syncRows': {
+          const params = buildDictionarySyncParams(runtimeContext, request, pageModule);
+          if (isInvokeResult(params)) return params;
+          const commandId =
+            request.action === 'syncResources'
+              ? LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.syncResources
+              : request.action === 'syncTables'
+                ? LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.syncTables
+                : request.action === 'syncFields'
+                  ? LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.syncFields
+                  : LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.syncRows;
+          const payload = await executeCommand(commandId, params);
+          return {
+            ok: true,
+            reason: '\u6570\u636e\u5b57\u5178\u540c\u6b65\u6570\u636e\u5df2\u8bfb\u53d6',
+            data: payload,
+          };
         }
         default:
           return { ok: false, reason: '\u672a\u5b9e\u73b0 action: ' + request.action };

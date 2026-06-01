@@ -1,4 +1,4 @@
-import { App, Button, Input, Select, Switch } from 'antd';
+﻿import { App, Button, Input, Modal, Radio, Select, Switch } from 'antd';
 import {
   Check,
   Copy,
@@ -10,18 +10,23 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { DragEvent } from 'react';
+import type { ChangeEvent, DragEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import type {
   AdminDictionaryCatalog as DictCatalog,
   AdminDictionaryCatalogType as DictCatalogType,
   AdminDictionaryDetail as DictDetail,
+  AdminDictionaryFieldDescDraft as FieldDescDraft,
+  AdminDictionaryFieldDescKey as FieldDescKey,
+  AdminDictionaryFieldDescPayload as FieldDescPayload,
   AdminDictionaryDetailDragTarget as DetailDragTarget,
   AdminDictionaryDetailDropPosition as DetailDropPosition,
   AdminDictionaryDetailRow as DetailRow,
   AdminDictionaryDetailStatus as DictDetailStatus,
   AdminDictionaryFilters as DictFilters,
+  AdminDictionarySyncFormData as SyncFormData,
+  AdminDictionarySyncOption as SyncOption,
   AdminDictionaryViewProps,
   AdminDictionaryVirtualDetailRow as VirtualDetailRow,
   AdminHostAction,
@@ -55,14 +60,27 @@ const EMPTY_FILTERS: DictFilters = {
 
 // ---------- Helpers ----------
 
-const DEFAULT_FIELD_DESC_KEYS = [
+const DEFAULT_FIELD_DESC_KEYS: FieldDescKey[] = [
   'dataCode',
   'dataValue',
   'dataOrder',
   'parentCode',
   'extraCode',
   'dataDesc',
-] as const;
+];
+
+const FIELD_DESC_LABELS: Record<FieldDescKey, string> = {
+  dataCode: '\u6570\u636e\u4ee3\u7801',
+  dataValue: '\u6570\u636e\u503c',
+  dataOrder: '\u6570\u636e\u6392\u5e8f',
+  parentCode: '\u7236\u7ea7\u4ee3\u7801',
+  extraCode: '\u9644\u52a0\u4ee3\u7801',
+  dataDesc: '\u5907\u6ce8',
+};
+
+const EMPTY_SYNC_FORM: SyncFormData = {
+  order: 'asc',
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -223,11 +241,159 @@ function createDraftCatalog(): DictCatalog {
   };
 }
 
-function createDefaultFieldDesc(): Record<string, unknown> {
-  return DEFAULT_FIELD_DESC_KEYS.reduce<Record<string, unknown>>((result, key) => {
+function createEmptyFieldDescDraft(): FieldDescDraft {
+  return DEFAULT_FIELD_DESC_KEYS.reduce<FieldDescDraft>((result, key) => {
+    result[key] = '';
+    return result;
+  }, {} as FieldDescDraft);
+}
+
+function createDefaultFieldDesc(): FieldDescPayload {
+  return DEFAULT_FIELD_DESC_KEYS.reduce<FieldDescPayload>((result, key) => {
     result[key] = { isUse: 'F', value: '' };
     return result;
-  }, {});
+  }, {} as FieldDescPayload);
+}
+
+function normalizeFieldDescDraft(value: unknown): FieldDescDraft {
+  const source = isRecord(value) ? value : {};
+  return DEFAULT_FIELD_DESC_KEYS.reduce<FieldDescDraft>((result, key) => {
+    const rawValue = source[key];
+    result[key] = isRecord(rawValue)
+      ? pickString(rawValue, 'value')
+      : typeof rawValue === 'string'
+        ? rawValue
+        : '';
+    return result;
+  }, {} as FieldDescDraft);
+}
+
+function buildFieldDescPayload(fieldDesc: FieldDescDraft): FieldDescPayload {
+  return DEFAULT_FIELD_DESC_KEYS.reduce<FieldDescPayload>((result, key) => {
+    const value = fieldDesc[key].trim();
+    result[key] = {
+      isUse: value ? 'T' : 'F',
+      value,
+    };
+    return result;
+  }, {} as FieldDescPayload);
+}
+
+function extractCollectionRows(value: unknown): Record<string, unknown>[] {
+  const payload = unwrapResponsePayload(value);
+  if (Array.isArray(payload)) {
+    return payload.filter(isRecord);
+  }
+  if (!isRecord(payload)) {
+    return [];
+  }
+  for (const key of ['objList', 'list', 'records', 'rows', 'dataDictionaries', 'details']) {
+    const rows = payload[key];
+    if (Array.isArray(rows)) {
+      return rows.filter(isRecord);
+    }
+  }
+  return [];
+}
+
+function createSyncOption(
+  row: Record<string, unknown>,
+  valueKeys: string[],
+  labelKeys: string[],
+  suffixKeys: string[] = [],
+): SyncOption | undefined {
+  const value = valueKeys.map((key) => pickString(row, key).trim()).find(Boolean);
+  if (!value) return undefined;
+  const label = labelKeys.map((key) => pickString(row, key).trim()).find(Boolean) ?? value;
+  const suffix = suffixKeys.map((key) => pickString(row, key).trim()).find(Boolean);
+  return {
+    label: suffix && suffix !== label ? label + '\uff08' + suffix + '\uff09' : label,
+    value,
+    raw: row,
+  };
+}
+
+function normalizeSyncResourceOptions(value: unknown): SyncOption[] {
+  return extractCollectionRows(value)
+    .map((row) =>
+      createSyncOption(
+        row,
+        ['serviceId', 'resId', 'resourceId', 'id'],
+        ['serviceName', 'resName', 'resourceName', 'databaseName', 'name'],
+        ['serviceType', 'databaseType'],
+      ),
+    )
+    .filter((option): option is SyncOption => Boolean(option));
+}
+
+function normalizeSyncTableOptions(value: unknown): SyncOption[] {
+  return extractCollectionRows(value)
+    .map((row) =>
+      createSyncOption(
+        row,
+        ['tableId', 'tableName', 'id'],
+        ['tableName', 'tableLabelName', 'name'],
+        ['tableLabelName', 'tableComment'],
+      ),
+    )
+    .filter((option): option is SyncOption => Boolean(option));
+}
+
+function normalizeSyncFieldOptions(value: unknown): SyncOption[] {
+  return extractCollectionRows(value)
+    .map((row) =>
+      createSyncOption(
+        row,
+        ['columnName', 'fieldName', 'name', 'id'],
+        ['columnName', 'fieldName', 'name'],
+        ['fieldLabelName', 'columnLabelName', 'label'],
+      ),
+    )
+    .filter((option): option is SyncOption => Boolean(option));
+}
+
+function resolveDownloadUrl(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (!isRecord(value)) return '';
+  return (
+    pickString(value, 'url') ||
+    pickString(value, 'href') ||
+    pickString(value, 'downloadUrl')
+  ).trim();
+}
+
+function buildSyncedDetails(
+  rows: Record<string, unknown>[],
+  formData: SyncFormData,
+  catalog: DictCatalog,
+): DictDetail[] {
+  const valueKey = formData.valueKey ?? '';
+  const titleKey = formData.titleKey ?? '';
+  return rows
+    .map((row, index): DictDetail | undefined => {
+      const dataCode = pickString(row, valueKey).trim();
+      const dataValue = pickString(row, titleKey).trim();
+      if (!dataCode && !dataValue) return undefined;
+      return {
+        id: dataCode || catalog.id + '-sync-' + (index + 1),
+        dictionaryId: catalog.id,
+        dataCode,
+        dataValue,
+        dataOrder: index + 1,
+        parentCode: '',
+        extraCode: '',
+        dataDesc: '',
+        dataStatus: 'enabled',
+        raw: {
+          ...row,
+          dataTag: 'T',
+          ...(catalog.catalogCode && dataCode
+            ? { id: { catalogCode: catalog.catalogCode, dataCode } }
+            : {}),
+        },
+      };
+    })
+    .filter((detail): detail is DictDetail => Boolean(detail));
 }
 
 function buildDictionaryPayload(
@@ -235,7 +401,9 @@ function buildDictionaryPayload(
   details: DictDetail[],
 ): Record<string, unknown> {
   const raw = catalog.raw ?? {};
-  const fieldDesc = isRecord(raw.fieldDesc) ? raw.fieldDesc : createDefaultFieldDesc();
+  const fieldDesc = isRecord(raw.fieldDesc)
+    ? buildFieldDescPayload(normalizeFieldDescDraft(raw.fieldDesc))
+    : createDefaultFieldDesc();
   return {
     ...raw,
     catalogCode: catalog.catalogCode.trim(),
@@ -316,34 +484,65 @@ export function AdminDictionaryView({
   const [listLoading, setListLoading] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(false);
+  const [syncLoading, setSyncLoading] = useState(false);
+  const [syncResourceLoading, setSyncResourceLoading] = useState(false);
+  const [syncTableLoading, setSyncTableLoading] = useState(false);
+  const [syncFieldLoading, setSyncFieldLoading] = useState(false);
+  const [syncForm, setSyncForm] = useState<SyncFormData>(EMPTY_SYNC_FORM);
+  const [syncResourceOptions, setSyncResourceOptions] = useState<SyncOption[]>([]);
+  const [syncTableOptions, setSyncTableOptions] = useState<SyncOption[]>([]);
+  const [syncFieldOptions, setSyncFieldOptions] = useState<SyncOption[]>([]);
+  const [fieldDescOpen, setFieldDescOpen] = useState(false);
+  const [fieldDescDraft, setFieldDescDraft] = useState<FieldDescDraft>(() =>
+    createEmptyFieldDescDraft(),
+  );
   const [draggingDetailId, setDraggingDetailId] = useState<string | null>(null);
   const [dragTarget, setDragTarget] = useState<DetailDragTarget | null>(null);
   const [detailScrollTop, setDetailScrollTop] = useState(0);
   const [detailViewportHeight, setDetailViewportHeight] = useState(DETAIL_VIEWPORT_FALLBACK_HEIGHT);
   const detailBodyRef = useRef<HTMLDivElement | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
   const draggingDetailIdRef = useRef<string | null>(null);
+
+  // Use a ref to keep messageApi stable across renders — App.useApp() may
+  // return a new object reference each render, which would cascade into
+  // unstable callbacks and cause the loadCatalogs effect to fire repeatedly.
+  const messageApiRef = useRef(messageApi);
+  messageApiRef.current = messageApi;
+
+  // Same stabilization for pluginContext and pageModule — the parent render
+  // function creates new objects each time.
+  const pluginContextRef = useRef(pluginContext);
+  pluginContextRef.current = pluginContext;
+  const pageModuleRef = useRef(pageModule);
+  pageModuleRef.current = pageModule;
 
   // ---------- Actions ----------
 
   const notifySuccess = useCallback((message: string) => {
-    void messageApi.success(message);
-  }, [messageApi]);
+    void messageApiRef.current.success(message);
+  }, []);
 
   const notifyWarning = useCallback((message: string) => {
-    void messageApi.warning(message);
-  }, [messageApi]);
+    void messageApiRef.current.warning(message);
+  }, []);
 
   const notifyError = useCallback((message: string) => {
-    void messageApi.error(message);
-  }, [messageApi]);
+    void messageApiRef.current.error(message);
+  }, []);
 
   const loadCatalogs = useCallback(
     async (nextFilters: DictFilters) => {
       setListLoading(true);
       try {
-        const result = await invokeAdminHostAction(pluginContext, pageModule, 'list', {
-          query: buildListQuery(nextFilters),
-        });
+        const result = await invokeAdminHostAction(
+          pluginContextRef.current,
+          pageModuleRef.current,
+          'list',
+          { query: buildListQuery(nextFilters) },
+        );
         if (!result.ok) {
           notifyWarning(result.reason ?? '字典列表读取失败。');
           setCatalogs([]);
@@ -363,7 +562,7 @@ export function AdminDictionaryView({
         setListLoading(false);
       }
     },
-    [notifyError, notifyWarning, pageModule, pluginContext],
+    [notifyError, notifyWarning],
   );
 
   const loadDetails = useCallback(
@@ -373,10 +572,15 @@ export function AdminDictionaryView({
       }
       setDetailLoading(true);
       try {
-        const result = await invokeAdminHostAction(pluginContext, pageModule, 'detail', {
-          rowId: catalog.catalogCode,
-          record: catalog.raw ?? catalog,
-        });
+        const result = await invokeAdminHostAction(
+          pluginContextRef.current,
+          pageModuleRef.current,
+          'detail',
+          {
+            rowId: catalog.catalogCode,
+            record: catalog.raw ?? catalog,
+          },
+        );
         if (!result.ok) {
           notifyWarning(result.reason ?? '字典明细读取失败。');
           setDetails((previous) => previous.filter((detail) => detail.dictionaryId !== catalog.id));
@@ -399,7 +603,7 @@ export function AdminDictionaryView({
         setDetailLoading(false);
       }
     },
-    [notifyError, notifyWarning, pageModule, pluginContext],
+    [notifyError, notifyWarning],
   );
 
   // ---------- Derived State ----------
@@ -484,6 +688,12 @@ export function AdminDictionaryView({
   useEffect(() => {
     setCatalogDraft(null);
     setPendingDeleteCatalogId(null);
+    setSyncOpen(false);
+    setSyncForm(EMPTY_SYNC_FORM);
+    setSyncTableOptions([]);
+    setSyncFieldOptions([]);
+    setFieldDescOpen(false);
+    setFieldDescDraft(createEmptyFieldDescDraft());
     setDraggingDetailId(null);
     draggingDetailIdRef.current = null;
     setDragTarget(null);
@@ -598,7 +808,7 @@ export function AdminDictionaryView({
         setSaving(false);
       }
     },
-    [notifyError, notifyWarning, pageModule, pluginContext],
+    [notifyError, notifyWarning],
   );
 
   const saveCatalog = useCallback(async () => {
@@ -719,6 +929,332 @@ export function AdminDictionaryView({
     setDetailDrafts((previous) => ({ ...previous, [nextDetail.id]: nextDetail }));
     notifySuccess('\u5df2\u65b0\u589e\u5b57\u5178\u660e\u7ec6\u3002');
   }, [notifySuccess, selectedDetails, selectedCatalog]);
+
+  const openImportPicker = useCallback(() => {
+    if (!selectedCatalog || Boolean(selectedCatalog.isNew)) {
+      notifyWarning(
+        '\u8bf7\u5148\u4fdd\u5b58\u5b57\u5178\u4fe1\u606f\u540e\u518d\u5bfc\u5165\u3002',
+      );
+      return;
+    }
+    if (catalogDraft) {
+      notifyWarning('\u8bf7\u5148\u4fdd\u5b58\u5b57\u5178\u4fe1\u606f\u3002');
+      return;
+    }
+    if (importInputRef.current) {
+      importInputRef.current.value = '';
+      importInputRef.current.click();
+    }
+  }, [catalogDraft, notifyWarning, selectedCatalog]);
+
+  const importExcel = useCallback(
+    async (event: ChangeEvent<HTMLInputElement>) => {
+      const input = event.currentTarget;
+      const file = input.files?.[0];
+      input.value = '';
+      if (!file || !selectedCatalog) return;
+      setSaving(true);
+      try {
+        const result = await invokeAdminHostAction(pluginContext, pageModule, 'import', {
+          rowId: selectedCatalog.catalogCode,
+          record: selectedCatalog.raw ?? selectedCatalog,
+          file,
+        });
+        if (!result.ok) {
+          notifyWarning(result.reason ?? '\u5b57\u5178\u5bfc\u5165\u5931\u8d25\u3002');
+          return;
+        }
+        await loadDetails(selectedCatalog);
+        notifySuccess('\u5df2\u5bfc\u5165\u5b57\u5178 Excel\u3002');
+      } catch (error) {
+        notifyError(
+          error instanceof Error ? error.message : '\u5b57\u5178\u5bfc\u5165\u5931\u8d25\u3002',
+        );
+      } finally {
+        setSaving(false);
+      }
+    },
+    [
+      loadDetails,
+      notifyError,
+      notifySuccess,
+      notifyWarning,
+      pageModule,
+      pluginContext,
+      selectedCatalog,
+    ],
+  );
+
+  const exportExcel = useCallback(async () => {
+    if (!selectedCatalog || Boolean(selectedCatalog.isNew)) {
+      notifyWarning(
+        '\u8bf7\u5148\u4fdd\u5b58\u5b57\u5178\u4fe1\u606f\u540e\u518d\u5bfc\u51fa\u3002',
+      );
+      return;
+    }
+    if (catalogDraft) {
+      notifyWarning('\u8bf7\u5148\u4fdd\u5b58\u5b57\u5178\u4fe1\u606f\u3002');
+      return;
+    }
+    setExporting(true);
+    try {
+      const result = await invokeAdminHostAction(pluginContext, pageModule, 'export', {
+        rowId: selectedCatalog.catalogCode,
+        record: selectedCatalog.raw ?? selectedCatalog,
+      });
+      if (!result.ok) {
+        notifyWarning(result.reason ?? '\u5b57\u5178\u5bfc\u51fa\u5931\u8d25\u3002');
+        return;
+      }
+      const url = resolveDownloadUrl(result.data);
+      if (!url) {
+        notifyWarning('\u5b57\u5178\u5bfc\u51fa\u672a\u8fd4\u56de\u4e0b\u8f7d\u5730\u5740\u3002');
+        return;
+      }
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = (selectedCatalog.catalogCode || 'dictionary') + '.xlsx';
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      if (url.startsWith('blob:')) {
+        window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+      }
+      notifySuccess('\u5df2\u5bfc\u51fa\u5b57\u5178 Excel\u3002');
+    } catch (error) {
+      notifyError(
+        error instanceof Error ? error.message : '\u5b57\u5178\u5bfc\u51fa\u5931\u8d25\u3002',
+      );
+    } finally {
+      setExporting(false);
+    }
+  }, [
+    catalogDraft,
+    notifyError,
+    notifySuccess,
+    notifyWarning,
+    pageModule,
+    pluginContext,
+    selectedCatalog,
+  ]);
+
+  const loadSyncResources = useCallback(async () => {
+    setSyncResourceLoading(true);
+    try {
+      const result = await invokeAdminHostAction(pluginContext, pageModule, 'syncResources', {
+        record: { serviceType: 'D' },
+      });
+      if (!result.ok) {
+        notifyWarning(
+          result.reason ?? '\u8d44\u6e90\u5e93\u5217\u8868\u8bfb\u53d6\u5931\u8d25\u3002',
+        );
+        setSyncResourceOptions([]);
+        return;
+      }
+      setSyncResourceOptions(normalizeSyncResourceOptions(result.data));
+    } catch (error) {
+      notifyError(
+        error instanceof Error
+          ? error.message
+          : '\u8d44\u6e90\u5e93\u5217\u8868\u8bfb\u53d6\u5931\u8d25\u3002',
+      );
+    } finally {
+      setSyncResourceLoading(false);
+    }
+  }, [notifyError, notifyWarning, pageModule, pluginContext]);
+
+  const loadSyncTables = useCallback(
+    async (resourceId: string) => {
+      if (!resourceId) {
+        setSyncTableOptions([]);
+        return;
+      }
+      setSyncTableLoading(true);
+      try {
+        const result = await invokeAdminHostAction(pluginContext, pageModule, 'syncTables', {
+          record: { resId: resourceId, serviceId: resourceId, resourceId },
+        });
+        if (!result.ok) {
+          notifyWarning(result.reason ?? '\u8868\u5217\u8868\u8bfb\u53d6\u5931\u8d25\u3002');
+          setSyncTableOptions([]);
+          return;
+        }
+        setSyncTableOptions(normalizeSyncTableOptions(result.data));
+      } catch (error) {
+        notifyError(
+          error instanceof Error
+            ? error.message
+            : '\u8868\u5217\u8868\u8bfb\u53d6\u5931\u8d25\u3002',
+        );
+      } finally {
+        setSyncTableLoading(false);
+      }
+    },
+    [notifyError, notifyWarning],
+  );
+
+  const loadSyncFields = useCallback(
+    async (tableId: string) => {
+      if (!tableId) {
+        setSyncFieldOptions([]);
+        return;
+      }
+      setSyncFieldLoading(true);
+      try {
+        const result = await invokeAdminHostAction(pluginContext, pageModule, 'syncFields', {
+          record: { tableId },
+        });
+        if (!result.ok) {
+          notifyWarning(result.reason ?? '\u5b57\u6bb5\u5217\u8868\u8bfb\u53d6\u5931\u8d25\u3002');
+          setSyncFieldOptions([]);
+          return;
+        }
+        setSyncFieldOptions(normalizeSyncFieldOptions(result.data));
+      } catch (error) {
+        notifyError(
+          error instanceof Error
+            ? error.message
+            : '\u5b57\u6bb5\u5217\u8868\u8bfb\u53d6\u5931\u8d25\u3002',
+        );
+      } finally {
+        setSyncFieldLoading(false);
+      }
+    },
+    [notifyError, notifyWarning],
+  );
+
+  const openSyncModal = useCallback(() => {
+    if (!selectedCatalog || Boolean(selectedCatalog.isNew)) {
+      notifyWarning(
+        '\u8bf7\u5148\u4fdd\u5b58\u5b57\u5178\u4fe1\u606f\u540e\u518d\u540c\u6b65\u3002',
+      );
+      return;
+    }
+    if (catalogDraft) {
+      notifyWarning('\u8bf7\u5148\u4fdd\u5b58\u5b57\u5178\u4fe1\u606f\u3002');
+      return;
+    }
+    setSyncForm(EMPTY_SYNC_FORM);
+    setSyncTableOptions([]);
+    setSyncFieldOptions([]);
+    setSyncOpen(true);
+    void loadSyncResources();
+  }, [catalogDraft, loadSyncResources, notifyWarning, selectedCatalog]);
+
+  const changeSyncResource = useCallback(
+    (value?: string) => {
+      const resId = value ?? '';
+      setSyncForm({ ...EMPTY_SYNC_FORM, ...(resId ? { resId } : {}) });
+      setSyncTableOptions([]);
+      setSyncFieldOptions([]);
+      void loadSyncTables(resId);
+    },
+    [loadSyncTables],
+  );
+
+  const changeSyncTable = useCallback(
+    (value?: string) => {
+      const tableId = value ?? '';
+      setSyncForm((previous) => ({
+        ...previous,
+        ...(tableId ? { tableId } : { tableId: undefined }),
+        valueKey: undefined,
+        titleKey: undefined,
+        sort: undefined,
+      }));
+      setSyncFieldOptions([]);
+      void loadSyncFields(tableId);
+    },
+    [loadSyncFields],
+  );
+
+  const submitSyncDetails = useCallback(async () => {
+    if (!selectedCatalog) return;
+    if (!syncForm.resId || !syncForm.tableId || !syncForm.valueKey || !syncForm.titleKey) {
+      notifyWarning(
+        '\u8bf7\u5b8c\u6574\u9009\u62e9\u8d44\u6e90\u5e93\u3001\u8868\u548c\u5b57\u6bb5\u3002',
+      );
+      return;
+    }
+    setSyncLoading(true);
+    try {
+      const result = await invokeAdminHostAction(pluginContext, pageModule, 'syncRows', {
+        record: syncForm,
+      });
+      if (!result.ok) {
+        notifyWarning(result.reason ?? '\u540c\u6b65\u6570\u636e\u8bfb\u53d6\u5931\u8d25\u3002');
+        return;
+      }
+      const nextDetails = buildSyncedDetails(
+        extractCollectionRows(result.data),
+        syncForm,
+        selectedCatalog,
+      );
+      if (nextDetails.length === 0) {
+        notifyWarning('\u6ca1\u6709\u53ef\u540c\u6b65\u7684\u5b57\u5178\u660e\u7ec6\u3002');
+        return;
+      }
+      const saved = await persistCatalog(
+        selectedCatalog,
+        nextDetails,
+        selectedCatalog.isNew ? 'create' : 'update',
+      );
+      if (!saved) return;
+      setDetailDrafts({});
+      setSyncOpen(false);
+      notifySuccess('\u5df2\u540c\u6b65\u5e76\u4fdd\u5b58\u5b57\u5178\u660e\u7ec6\u3002');
+    } catch (error) {
+      notifyError(
+        error instanceof Error
+          ? error.message
+          : '\u540c\u6b65\u6570\u636e\u8bfb\u53d6\u5931\u8d25\u3002',
+      );
+    } finally {
+      setSyncLoading(false);
+    }
+  }, [
+    notifyError,
+    notifySuccess,
+    notifyWarning,
+    pageModule,
+    persistCatalog,
+    pluginContext,
+    selectedCatalog,
+    syncForm,
+  ]);
+
+  const openFieldDescModal = useCallback(() => {
+    if (!selectedCatalog) return;
+    if (catalogDraft) {
+      notifyWarning('\u8bf7\u5148\u4fdd\u5b58\u5b57\u5178\u4fe1\u606f\u3002');
+      return;
+    }
+    setFieldDescDraft(normalizeFieldDescDraft(selectedCatalog.raw?.fieldDesc));
+    setFieldDescOpen(true);
+  }, [catalogDraft, notifyWarning, selectedCatalog]);
+
+  const updateFieldDescDraft = useCallback((key: FieldDescKey, value: string) => {
+    setFieldDescDraft((previous) => ({ ...previous, [key]: value }));
+  }, []);
+
+  const saveFieldDesc = useCallback(async () => {
+    if (!selectedCatalog) return;
+    const nextCatalog: DictCatalog = {
+      ...selectedCatalog,
+      raw: {
+        ...(selectedCatalog.raw ?? {}),
+        fieldDesc: buildFieldDescPayload(fieldDescDraft),
+      },
+    };
+    const saved = await persistCatalog(
+      nextCatalog,
+      selectedDetails,
+      selectedCatalog.isNew ? 'create' : 'update',
+    );
+    if (!saved) return;
+    setFieldDescOpen(false);
+    notifySuccess('\u5df2\u4fdd\u5b58\u5b57\u6bb5\u8bf4\u660e\u3002');
+  }, [fieldDescDraft, notifySuccess, persistCatalog, selectedCatalog, selectedDetails]);
 
   const getDetailDraft = useCallback(
     (detail: DictDetail) => detailDrafts[detail.id] ?? detail,
@@ -1202,7 +1738,44 @@ export function AdminDictionaryView({
                   disabled={detailLoading || Boolean(catalogDraft)}
                   onClick={createDetail}
                 >
-                  新增明细
+                  {'\u65b0\u589e\u660e\u7ec6'}
+                </Button>
+                <Button
+                  size="small"
+                  loading={saving}
+                  disabled={
+                    detailLoading || Boolean(catalogDraft) || Boolean(selectedCatalog.isNew)
+                  }
+                  onClick={openImportPicker}
+                >
+                  {'\u5bfc\u5165'}
+                </Button>
+                <Button
+                  size="small"
+                  loading={exporting}
+                  disabled={
+                    detailLoading || Boolean(catalogDraft) || Boolean(selectedCatalog.isNew)
+                  }
+                  onClick={exportExcel}
+                >
+                  {'\u5bfc\u51fa'}
+                </Button>
+                <Button
+                  size="small"
+                  loading={syncLoading}
+                  disabled={
+                    detailLoading || Boolean(catalogDraft) || Boolean(selectedCatalog.isNew)
+                  }
+                  onClick={openSyncModal}
+                >
+                  {'\u540c\u6b65'}
+                </Button>
+                <Button
+                  size="small"
+                  disabled={detailLoading || Boolean(catalogDraft)}
+                  onClick={openFieldDescModal}
+                >
+                  {'\u5b57\u6bb5\u8bf4\u660e'}
                 </Button>
               </div>
 
@@ -1403,6 +1976,156 @@ export function AdminDictionaryView({
           )}
         </div>
       </AdminSplitPane>
+      <input
+        ref={importInputRef}
+        className="dictionary-hidden-file-input"
+        type="file"
+        accept=".xls,.xlsx"
+        onChange={importExcel}
+      />
+      <Modal
+        title={'\u540c\u6b65\u6570\u636e\u5b57\u5178'}
+        open={syncOpen}
+        okText={'\u540c\u6b65\u5e76\u4fdd\u5b58'}
+        cancelText={'\u53d6\u6d88'}
+        width={640}
+        confirmLoading={syncLoading || saving}
+        onOk={submitSyncDetails}
+        onCancel={() => setSyncOpen(false)}
+      >
+        <div className="dictionary-dialog-form">
+          <label className="dictionary-dialog-form__item">
+            <span>{'\u8d44\u6e90\u5e93'}</span>
+            <Select
+              showSearch
+              allowClear
+              optionFilterProp="label"
+              placeholder={'\u8bf7\u9009\u62e9\u8d44\u6e90\u5e93'}
+              loading={syncResourceLoading}
+              disabled={syncLoading || saving}
+              options={syncResourceOptions}
+              value={syncForm.resId}
+              onChange={changeSyncResource}
+            />
+          </label>
+          <label className="dictionary-dialog-form__item">
+            <span>{'\u8868'}</span>
+            <Select
+              showSearch
+              allowClear
+              optionFilterProp="label"
+              placeholder={'\u8bf7\u9009\u62e9\u6570\u636e\u8868'}
+              loading={syncTableLoading}
+              disabled={!syncForm.resId || syncLoading || saving}
+              options={syncTableOptions}
+              value={syncForm.tableId}
+              onChange={changeSyncTable}
+            />
+          </label>
+          <label className="dictionary-dialog-form__item">
+            <span>{'\u503c\u5b57\u6bb5'}</span>
+            <Select
+              showSearch
+              allowClear
+              optionFilterProp="label"
+              placeholder={'\u8bf7\u9009\u62e9\u503c\u5b57\u6bb5'}
+              loading={syncFieldLoading}
+              disabled={!syncForm.tableId || syncLoading || saving}
+              options={syncFieldOptions}
+              value={syncForm.valueKey}
+              onChange={(value) => setSyncForm((previous) => ({ ...previous, valueKey: value }))}
+            />
+          </label>
+          <label className="dictionary-dialog-form__item">
+            <span>{'\u6807\u9898\u5b57\u6bb5'}</span>
+            <Select
+              showSearch
+              allowClear
+              optionFilterProp="label"
+              placeholder={'\u8bf7\u9009\u62e9\u6807\u9898\u5b57\u6bb5'}
+              loading={syncFieldLoading}
+              disabled={!syncForm.tableId || syncLoading || saving}
+              options={syncFieldOptions}
+              value={syncForm.titleKey}
+              onChange={(value) => setSyncForm((previous) => ({ ...previous, titleKey: value }))}
+            />
+          </label>
+          <label className="dictionary-dialog-form__item">
+            <span>{'\u6392\u5e8f\u5b57\u6bb5'}</span>
+            <Select
+              showSearch
+              allowClear
+              optionFilterProp="label"
+              placeholder={'\u8bf7\u9009\u62e9\u6392\u5e8f\u5b57\u6bb5'}
+              loading={syncFieldLoading}
+              disabled={!syncForm.tableId || syncLoading || saving}
+              options={syncFieldOptions}
+              value={syncForm.sort}
+              onChange={(value) => setSyncForm((previous) => ({ ...previous, sort: value }))}
+            />
+          </label>
+          <label className="dictionary-dialog-form__item">
+            <span>{'\u987a\u5e8f'}</span>
+            <Radio.Group
+              optionType="button"
+              buttonStyle="solid"
+              value={syncForm.order}
+              disabled={syncLoading || saving}
+              options={[
+                { label: '\u6b63\u5e8f', value: 'asc' },
+                { label: '\u5012\u5e8f', value: 'desc' },
+              ]}
+              onChange={(event) =>
+                setSyncForm((previous) => ({
+                  ...previous,
+                  order: event.target.value as SyncFormData['order'],
+                }))
+              }
+            />
+          </label>
+          <label className="dictionary-dialog-form__item dictionary-dialog-form__item--wide">
+            <span>{'\u8fc7\u6ee4\u53c2\u6570'}</span>
+            <Input.TextArea
+              rows={3}
+              placeholder={'\u8f93\u5165\u5f62\u5982\uff1aname=admin&type=tree'}
+              value={syncForm.params}
+              disabled={syncLoading || saving}
+              onChange={(event) =>
+                setSyncForm((previous) => ({ ...previous, params: event.target.value }))
+              }
+            />
+          </label>
+        </div>
+      </Modal>
+      <Modal
+        title={'\u5b57\u6bb5\u8bf4\u660e'}
+        open={fieldDescOpen}
+        okText={'\u4fdd\u5b58'}
+        cancelText={'\u53d6\u6d88'}
+        width={560}
+        confirmLoading={saving}
+        onOk={saveFieldDesc}
+        onCancel={() => setFieldDescOpen(false)}
+      >
+        <div className="dictionary-dialog-form dictionary-dialog-form--field-desc">
+          {DEFAULT_FIELD_DESC_KEYS.map((key) => (
+            <label key={key} className="dictionary-dialog-form__item">
+              <span>{FIELD_DESC_LABELS[key]}</span>
+              <Input
+                placeholder={key}
+                value={fieldDescDraft[key]}
+                disabled={saving}
+                onChange={(event) => updateFieldDescDraft(key, event.target.value)}
+              />
+            </label>
+          ))}
+          <p className="dictionary-dialog-form__hint">
+            {
+              '\u7559\u7a7a\u8868\u793a\u4e0d\u542f\u7528\u81ea\u5b9a\u4e49\u5b57\u6bb5\u8bf4\u660e\uff0c\u4fdd\u5b58\u540e\u4f1a\u968f\u5b57\u5178\u5b9a\u4e49\u4e00\u8d77\u5199\u56de\u540e\u53f0\u3002'
+            }
+          </p>
+        </div>
+      </Modal>
     </section>
   );
 }

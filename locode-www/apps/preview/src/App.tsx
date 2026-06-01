@@ -138,7 +138,12 @@ import type {
   LocodeApplicationListItem,
   LocodeTenantOption,
 } from '../../locode-shell/src/locode/application';
-import { getAccessToken, LocodeApiClient } from '../../locode-shell/src/locode/client';
+import {
+  getAccessToken,
+  LocodeApiClient,
+  resolveLocodeApiPrefix,
+  setAccessToken,
+} from '../../locode-shell/src/locode/client';
 import {
   createLocodeDatabaseResourceApi,
   type LocodeExpressionCalculateInput,
@@ -260,6 +265,129 @@ const DEFAULT_DOCUMENTS_URL = 'https://cloud.centit.com/locode/shenbi/documents/
 function resolveDocumentsUrl(): string {
   const configuredUrl = (import.meta as ImportMetaWithOptionalEnv).env?.VITE_DOCUMENTS_URL?.trim();
   return configuredUrl || DEFAULT_DOCUMENTS_URL;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function appendLocodeQuery(url: URL, query?: Record<string, unknown>): void {
+  if (!query) return;
+  for (const [key, rawValue] of Object.entries(query)) {
+    if (rawValue === undefined || rawValue === null || rawValue === '') continue;
+    if (Array.isArray(rawValue)) {
+      rawValue.forEach((value) => url.searchParams.append(key, String(value)));
+      continue;
+    }
+    url.searchParams.set(key, String(rawValue));
+  }
+}
+
+function resolveLocodeRequestUrl(
+  path: string,
+  query?: Record<string, unknown> | undefined,
+): string {
+  const resolvedPath =
+    path.startsWith('/apis/') || path.startsWith('/locode/')
+      ? path
+      : resolveLocodeApiPrefix() + (path.startsWith('/') ? path : '/' + path);
+  const url = new URL(resolvedPath, window.location.origin);
+  appendLocodeQuery(url, query);
+  return url.toString();
+}
+
+function extractLocodeErrorMessage(payload: unknown, fallback: string): string {
+  if (!isPlainRecord(payload)) return fallback;
+  const data = isPlainRecord(payload.data) ? payload.data : undefined;
+  if (typeof data?.originMessage === 'string' && data.originMessage.trim()) {
+    return data.originMessage.trim();
+  }
+  if (typeof payload.message === 'string' && payload.message.trim()) {
+    return payload.message.trim();
+  }
+  return fallback;
+}
+
+function normalizeLocodeResponseCode(code: unknown): number | undefined {
+  if (typeof code === 'number' && Number.isFinite(code)) return code;
+  if (typeof code === 'string' && code.trim()) {
+    const parsed = Number(code);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+  return undefined;
+}
+
+async function readLocodeFetchPayload(response: Response): Promise<unknown> {
+  const nextToken = response.headers.get('x-auth-token');
+  if (nextToken) {
+    setAccessToken(nextToken);
+  }
+  const text = await response.text();
+  let payload: unknown = undefined;
+  if (text) {
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      payload = text;
+    }
+  }
+  if (!response.ok) {
+    throw new Error(
+      extractLocodeErrorMessage(payload, '\u8bf7\u6c42\u5931\u8d25\uff1a' + response.status),
+    );
+  }
+  if (isPlainRecord(payload) && Object.prototype.hasOwnProperty.call(payload, 'code')) {
+    const code = normalizeLocodeResponseCode(payload.code);
+    if (code !== 0) {
+      throw new Error(
+        extractLocodeErrorMessage(payload, '\u540e\u53f0\u63a5\u53e3\u8c03\u7528\u5931\u8d25'),
+      );
+    }
+    return payload.data;
+  }
+  return payload;
+}
+
+function postLocodeFormData(
+  path: string,
+  query: Record<string, unknown>,
+  body: FormData,
+): Promise<unknown> {
+  const headers = new Headers({ Accept: 'application/json' });
+  const token = getAccessToken();
+  if (token) {
+    headers.set('x-auth-token', token);
+  }
+  return fetch(resolveLocodeRequestUrl(path, query), {
+    method: 'POST',
+    credentials: 'include',
+    headers,
+    body,
+  }).then(readLocodeFetchPayload);
+}
+
+function pickCommandRecord(payload: unknown): Record<string, unknown> {
+  if (isPlainRecord(payload) && isPlainRecord(payload.record)) return payload.record;
+  return isPlainRecord(payload) ? payload : {};
+}
+
+function pickCommandString(record: Record<string, unknown>, key: string): string {
+  const value = record[key];
+  return typeof value === 'string' && value.trim()
+    ? value.trim()
+    : value === undefined || value === null
+      ? ''
+      : String(value);
+}
+
+function parseDictionarySyncQuery(value: unknown): Record<string, string> {
+  const source = typeof value === 'string' ? value.trim() : '';
+  if (!source) return {};
+  const result: Record<string, string> = {};
+  new URLSearchParams(source).forEach((paramValue, key) => {
+    result[key] = paramValue;
+  });
+  return result;
 }
 
 function resolveApplicationsRuntimeUrl(): URL {
@@ -1514,6 +1642,95 @@ function PreviewShellAppContent({
         return locodeDatabaseApiClient.request(`/res/dict/${catalogCode}`, {
           method: 'DELETE',
         });
+      },
+      [LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.import]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return {};
+        const envelope = isPlainRecord(payload) ? payload : {};
+        const record = pickCommandRecord(payload);
+        const file = envelope.file;
+        if (!(file instanceof Blob)) {
+          throw new Error('\u8bf7\u9009\u62e9\u8981\u5bfc\u5165\u7684 Excel \u6587\u4ef6');
+        }
+        const catalogCode = encodeURIComponent(
+          pickCommandString(envelope, 'catalogCode') || pickCommandString(record, 'catalogCode'),
+        );
+        const topUnit =
+          pickCommandString(envelope, 'topUnit') || pickCommandString(record, 'topUnit');
+        const formData = new FormData();
+        formData.append('file', file);
+        return postLocodeFormData(`/res/dict/fromExcel/${catalogCode}`, { topUnit }, formData);
+      },
+      [LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.export]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return '';
+        const envelope = isPlainRecord(payload) ? payload : {};
+        const record = pickCommandRecord(payload);
+        const catalogCode = encodeURIComponent(
+          pickCommandString(envelope, 'catalogCode') || pickCommandString(record, 'catalogCode'),
+        );
+        const topUnit =
+          pickCommandString(envelope, 'topUnit') || pickCommandString(record, 'topUnit');
+        const query = new URLSearchParams({ topUnit }).toString();
+        return locodeDatabaseApiClient.createObjectUrl(`/res/dict/toExcel/${catalogCode}?${query}`);
+      },
+      [LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.syncResources]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+        const record = pickCommandRecord(payload);
+        return locodeDatabaseApiClient.request('/res/service', {
+          query: {
+            ...record,
+            topUnit: pickCommandString(record, 'topUnit'),
+            serviceType: pickCommandString(record, 'serviceType') || 'D',
+            pageSize: -1,
+          },
+        });
+      },
+      [LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.syncTables]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+        const record = pickCommandRecord(payload);
+        const resourceId =
+          pickCommandString(record, 'resId') ||
+          pickCommandString(record, 'serviceId') ||
+          pickCommandString(record, 'resourceId');
+        if (!resourceId) return { objList: [], pageDesc: { totalRows: 0 } };
+        const encodedResourceId = encodeURIComponent(resourceId);
+        const query = { topUnit: pickCommandString(record, 'topUnit') };
+        return locodeDatabaseApiClient
+          .request(`/res/meta/database/${encodedResourceId}`, { query })
+          .catch(() =>
+            locodeDatabaseApiClient.request(`/res/meta/tables/${encodedResourceId}`, { query }),
+          );
+      },
+      [LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.syncFields]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+        const record = pickCommandRecord(payload);
+        const tableId = pickCommandString(record, 'tableId');
+        if (!tableId) return { objList: [], pageDesc: { totalRows: 0 } };
+        return locodeDatabaseApiClient.request(`/res/meta/columns/${encodeURIComponent(tableId)}`, {
+          query: {
+            ...record,
+            tableId,
+            pageSize: -1,
+          },
+        });
+      },
+      [LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.syncRows]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+        const record = pickCommandRecord(payload);
+        const tableId = pickCommandString(record, 'tableId');
+        if (!tableId) return { objList: [], pageDesc: { totalRows: 0 } };
+        const sort = pickCommandString(record, 'sort');
+        return locodeDatabaseApiClient.request(
+          `/res/tableData/${encodeURIComponent(tableId)}/list`,
+          {
+            query: {
+              pageSize: -1,
+              order: pickCommandString(record, 'order') || 'asc',
+              ...(sort ? { sort } : {}),
+              ...parseDictionarySyncQuery(record.params),
+              tableId,
+            },
+          },
+        );
       },
 
       // --- Unit ---

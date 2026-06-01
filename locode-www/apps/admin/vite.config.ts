@@ -28,19 +28,19 @@ export default defineConfig(({ mode }) => ({
     host: '0.0.0.0',
     port: 8888,
     proxy: {
-      '/apis/ws/info': {
-        target,
-        ws: true,
-        changeOrigin: true,
-        rewrite: (requestPath) => requestPath.replace('/apis/ws/info', '/apis/ws'),
-      },
-      '/apis/ws': {
-        target,
-        ws: true,
-        changeOrigin: true,
-      },
+      // '/apis/ws/info': {
+      //   target,
+      //   ws: true,
+      //   changeOrigin: true,
+      //   rewrite: (requestPath) => requestPath.replace('/apis/ws/info', '/apis/ws'),
+      // },
+      // '/apis/ws': {
+      //   target,
+      //   ws: true,
+      //   changeOrigin: true,
+      // },
       '/apis': {
-        target,
+        target: 'http://192.168.134.250:30659',
         rewrite: (path) => path.replace(/^\/apis\/locode/, '/apis'),
         changeOrigin: true,
       },
