@@ -2,12 +2,16 @@
 import {
   Check,
   Copy,
+  Download,
+  FileText,
   GripVertical,
   Pencil,
   Plus,
   RotateCcw,
+  RotateCw,
   Search,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import type { ChangeEvent, DragEvent } from 'react';
@@ -70,12 +74,12 @@ const DEFAULT_FIELD_DESC_KEYS: FieldDescKey[] = [
 ];
 
 const FIELD_DESC_LABELS: Record<FieldDescKey, string> = {
-  dataCode: '\u6570\u636e\u4ee3\u7801',
-  dataValue: '\u6570\u636e\u503c',
-  dataOrder: '\u6570\u636e\u6392\u5e8f',
-  parentCode: '\u7236\u7ea7\u4ee3\u7801',
-  extraCode: '\u9644\u52a0\u4ee3\u7801',
-  dataDesc: '\u5907\u6ce8',
+  dataCode: '数据代码',
+  dataValue: '数据值',
+  dataOrder: '数据排序',
+  parentCode: '父级代码',
+  extraCode: '附加代码',
+  dataDesc: '备注',
 };
 
 const EMPTY_SYNC_FORM: SyncFormData = {
@@ -307,7 +311,7 @@ function createSyncOption(
   const label = labelKeys.map((key) => pickString(row, key).trim()).find(Boolean) ?? value;
   const suffix = suffixKeys.map((key) => pickString(row, key).trim()).find(Boolean);
   return {
-    label: suffix && suffix !== label ? label + '\uff08' + suffix + '\uff09' : label,
+    label: suffix && suffix !== label ? label + '（' + suffix + '）' : label,
     value,
     raw: row,
   };
@@ -505,6 +509,8 @@ export function AdminDictionaryView({
   const detailBodyRef = useRef<HTMLDivElement | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const draggingDetailIdRef = useRef<string | null>(null);
+  // Guard against duplicate catalog loads (e.g. from React Strict Mode double-mount).
+  const catalogsLoadedRef = useRef(false);
 
   // Use a ref to keep messageApi stable across renders — App.useApp() may
   // return a new object reference each render, which would cascade into
@@ -665,7 +671,11 @@ export function AdminDictionaryView({
 
   // ---------- Effects ----------
 
+  // Initial catalog load — guarded so Strict Mode double-mount doesn't trigger
+  // a second API call while the first one is still in-flight.
   useEffect(() => {
+    if (catalogsLoadedRef.current) return;
+    catalogsLoadedRef.current = true;
     void loadCatalogs(filters);
   }, [filters, loadCatalogs]);
 
@@ -739,7 +749,7 @@ export function AdminDictionaryView({
     setCatalogDraft({ ...nextCatalog });
     setPendingDeleteCatalogId(null);
     notifySuccess(
-      '\u5df2\u65b0\u589e\u5b57\u5178\uff0c\u8bf7\u4fdd\u5b58\u540e\u5199\u5165\u540e\u53f0\u3002',
+      '已新增字典，请保存后写入后台。',
     );
   }, [notifySuccess]);
 
@@ -753,7 +763,7 @@ export function AdminDictionaryView({
           record: payload,
         });
         if (!result.ok) {
-          notifyWarning(result.reason ?? '\u5b57\u5178\u4fdd\u5b58\u5931\u8d25\u3002');
+          notifyWarning(result.reason ?? '字典保存失败。');
           return false;
         }
 
@@ -801,7 +811,7 @@ export function AdminDictionaryView({
         return true;
       } catch (error) {
         notifyError(
-          error instanceof Error ? error.message : '\u5b57\u5178\u4fdd\u5b58\u5931\u8d25\u3002',
+          error instanceof Error ? error.message : '字典保存失败。',
         );
         return false;
       } finally {
@@ -816,11 +826,11 @@ export function AdminDictionaryView({
     const catalogName = catalogDraft.catalogName.trim();
     const catalogCode = catalogDraft.catalogCode.trim();
     if (!catalogName) {
-      notifyWarning('\u8bf7\u8f93\u5165\u5b57\u5178\u540d\u79f0\u3002');
+      notifyWarning('请输入字典名称。');
       return;
     }
     if (!catalogCode) {
-      notifyWarning('\u8bf7\u8f93\u5165\u5b57\u5178\u7f16\u7801\u3002');
+      notifyWarning('请输入字典编码。');
       return;
     }
     if (
@@ -828,7 +838,7 @@ export function AdminDictionaryView({
         (catalog) => catalog.id !== selectedCatalog.id && catalog.catalogCode === catalogCode,
       )
     ) {
-      notifyWarning('\u5b57\u5178\u7f16\u7801\u5df2\u5b58\u5728\u3002');
+      notifyWarning('字典编码已存在。');
       return;
     }
 
@@ -846,7 +856,7 @@ export function AdminDictionaryView({
     const action: AdminHostAction = selectedCatalog.isNew ? 'create' : 'update';
     const saved = await persistCatalog(nextCatalog, selectedDetails, action);
     if (saved) {
-      notifySuccess('\u5df2\u4fdd\u5b58\u300c' + catalogName + '\u300d\u3002');
+      notifySuccess('已保存「' + catalogName + '」。');
     }
   }, [
     catalogDraft,
@@ -861,7 +871,7 @@ export function AdminDictionaryView({
   const copyCatalogCode = useCallback(() => {
     if (!selectedCatalog) return;
     void navigator.clipboard?.writeText(selectedCatalog.catalogCode);
-    notifySuccess('\u5df2\u590d\u5236\u5b57\u5178\u7f16\u7801\u3002');
+    notifySuccess('已复制字典编码。');
   }, [notifySuccess, selectedCatalog]);
 
   const deleteCatalog = useCallback(
@@ -871,7 +881,7 @@ export function AdminDictionaryView({
         setDetails((previous) => previous.filter((detail) => detail.dictionaryId !== catalog.id));
         setCatalogDraft(null);
         setPendingDeleteCatalogId(null);
-        notifySuccess('\u5df2\u79fb\u9664\u300c' + catalog.catalogName + '\u300d\u3002');
+        notifySuccess('已移除「' + catalog.catalogName + '」。');
         return;
       }
       setSaving(true);
@@ -881,7 +891,7 @@ export function AdminDictionaryView({
           record: catalog.raw ?? catalog,
         });
         if (!result.ok) {
-          notifyWarning(result.reason ?? '\u5b57\u5178\u5220\u9664\u5931\u8d25\u3002');
+          notifyWarning(result.reason ?? '字典删除失败。');
           return;
         }
         setCatalogs((previous) => previous.filter((item) => item.id !== catalog.id));
@@ -895,10 +905,10 @@ export function AdminDictionaryView({
         });
         setCatalogDraft(null);
         setPendingDeleteCatalogId(null);
-        notifySuccess('\u5df2\u5220\u9664\u300c' + catalog.catalogName + '\u300d\u3002');
+        notifySuccess('已删除「' + catalog.catalogName + '」。');
       } catch (error) {
         notifyError(
-          error instanceof Error ? error.message : '\u5b57\u5178\u5220\u9664\u5931\u8d25\u3002',
+          error instanceof Error ? error.message : '字典删除失败。',
         );
       } finally {
         setSaving(false);
@@ -918,7 +928,7 @@ export function AdminDictionaryView({
       id: createDetailId(),
       dictionaryId: selectedCatalog.id,
       dataCode: 'ITEM_' + suffix,
-      dataValue: '\u65b0\u5efa\u660e\u7ec6',
+      dataValue: '新建明细',
       dataOrder: maxOrder + 1,
       parentCode: '',
       extraCode: '',
@@ -927,18 +937,18 @@ export function AdminDictionaryView({
     };
     setDetails((previous) => [...previous, nextDetail]);
     setDetailDrafts((previous) => ({ ...previous, [nextDetail.id]: nextDetail }));
-    notifySuccess('\u5df2\u65b0\u589e\u5b57\u5178\u660e\u7ec6\u3002');
+    notifySuccess('已新增字典明细。');
   }, [notifySuccess, selectedDetails, selectedCatalog]);
 
   const openImportPicker = useCallback(() => {
     if (!selectedCatalog || Boolean(selectedCatalog.isNew)) {
       notifyWarning(
-        '\u8bf7\u5148\u4fdd\u5b58\u5b57\u5178\u4fe1\u606f\u540e\u518d\u5bfc\u5165\u3002',
+        '请先保存字典信息后再导入。',
       );
       return;
     }
     if (catalogDraft) {
-      notifyWarning('\u8bf7\u5148\u4fdd\u5b58\u5b57\u5178\u4fe1\u606f\u3002');
+      notifyWarning('请先保存字典信息。');
       return;
     }
     if (importInputRef.current) {
@@ -961,14 +971,14 @@ export function AdminDictionaryView({
           file,
         });
         if (!result.ok) {
-          notifyWarning(result.reason ?? '\u5b57\u5178\u5bfc\u5165\u5931\u8d25\u3002');
+          notifyWarning(result.reason ?? '字典导入失败。');
           return;
         }
         await loadDetails(selectedCatalog);
-        notifySuccess('\u5df2\u5bfc\u5165\u5b57\u5178 Excel\u3002');
+        notifySuccess('已导入字典 Excel。');
       } catch (error) {
         notifyError(
-          error instanceof Error ? error.message : '\u5b57\u5178\u5bfc\u5165\u5931\u8d25\u3002',
+          error instanceof Error ? error.message : '字典导入失败。',
         );
       } finally {
         setSaving(false);
@@ -988,12 +998,12 @@ export function AdminDictionaryView({
   const exportExcel = useCallback(async () => {
     if (!selectedCatalog || Boolean(selectedCatalog.isNew)) {
       notifyWarning(
-        '\u8bf7\u5148\u4fdd\u5b58\u5b57\u5178\u4fe1\u606f\u540e\u518d\u5bfc\u51fa\u3002',
+        '请先保存字典信息后再导出。',
       );
       return;
     }
     if (catalogDraft) {
-      notifyWarning('\u8bf7\u5148\u4fdd\u5b58\u5b57\u5178\u4fe1\u606f\u3002');
+      notifyWarning('请先保存字典信息。');
       return;
     }
     setExporting(true);
@@ -1003,12 +1013,12 @@ export function AdminDictionaryView({
         record: selectedCatalog.raw ?? selectedCatalog,
       });
       if (!result.ok) {
-        notifyWarning(result.reason ?? '\u5b57\u5178\u5bfc\u51fa\u5931\u8d25\u3002');
+        notifyWarning(result.reason ?? '字典导出失败。');
         return;
       }
       const url = resolveDownloadUrl(result.data);
       if (!url) {
-        notifyWarning('\u5b57\u5178\u5bfc\u51fa\u672a\u8fd4\u56de\u4e0b\u8f7d\u5730\u5740\u3002');
+        notifyWarning('字典导出未返回下载地址。');
         return;
       }
       const anchor = document.createElement('a');
@@ -1020,10 +1030,10 @@ export function AdminDictionaryView({
       if (url.startsWith('blob:')) {
         window.setTimeout(() => URL.revokeObjectURL(url), 30000);
       }
-      notifySuccess('\u5df2\u5bfc\u51fa\u5b57\u5178 Excel\u3002');
+      notifySuccess('已导出字典 Excel。');
     } catch (error) {
       notifyError(
-        error instanceof Error ? error.message : '\u5b57\u5178\u5bfc\u51fa\u5931\u8d25\u3002',
+        error instanceof Error ? error.message : '字典导出失败。',
       );
     } finally {
       setExporting(false);
@@ -1046,7 +1056,7 @@ export function AdminDictionaryView({
       });
       if (!result.ok) {
         notifyWarning(
-          result.reason ?? '\u8d44\u6e90\u5e93\u5217\u8868\u8bfb\u53d6\u5931\u8d25\u3002',
+          result.reason ?? '资源库列表读取失败。',
         );
         setSyncResourceOptions([]);
         return;
@@ -1056,7 +1066,7 @@ export function AdminDictionaryView({
       notifyError(
         error instanceof Error
           ? error.message
-          : '\u8d44\u6e90\u5e93\u5217\u8868\u8bfb\u53d6\u5931\u8d25\u3002',
+          : '资源库列表读取失败。',
       );
     } finally {
       setSyncResourceLoading(false);
@@ -1075,7 +1085,7 @@ export function AdminDictionaryView({
           record: { resId: resourceId, serviceId: resourceId, resourceId },
         });
         if (!result.ok) {
-          notifyWarning(result.reason ?? '\u8868\u5217\u8868\u8bfb\u53d6\u5931\u8d25\u3002');
+          notifyWarning(result.reason ?? '表列表读取失败。');
           setSyncTableOptions([]);
           return;
         }
@@ -1084,7 +1094,7 @@ export function AdminDictionaryView({
         notifyError(
           error instanceof Error
             ? error.message
-            : '\u8868\u5217\u8868\u8bfb\u53d6\u5931\u8d25\u3002',
+            : '表列表读取失败。',
         );
       } finally {
         setSyncTableLoading(false);
@@ -1105,7 +1115,7 @@ export function AdminDictionaryView({
           record: { tableId },
         });
         if (!result.ok) {
-          notifyWarning(result.reason ?? '\u5b57\u6bb5\u5217\u8868\u8bfb\u53d6\u5931\u8d25\u3002');
+          notifyWarning(result.reason ?? '字段列表读取失败。');
           setSyncFieldOptions([]);
           return;
         }
@@ -1114,7 +1124,7 @@ export function AdminDictionaryView({
         notifyError(
           error instanceof Error
             ? error.message
-            : '\u5b57\u6bb5\u5217\u8868\u8bfb\u53d6\u5931\u8d25\u3002',
+            : '字段列表读取失败。',
         );
       } finally {
         setSyncFieldLoading(false);
@@ -1126,12 +1136,12 @@ export function AdminDictionaryView({
   const openSyncModal = useCallback(() => {
     if (!selectedCatalog || Boolean(selectedCatalog.isNew)) {
       notifyWarning(
-        '\u8bf7\u5148\u4fdd\u5b58\u5b57\u5178\u4fe1\u606f\u540e\u518d\u540c\u6b65\u3002',
+        '请先保存字典信息后再同步。',
       );
       return;
     }
     if (catalogDraft) {
-      notifyWarning('\u8bf7\u5148\u4fdd\u5b58\u5b57\u5178\u4fe1\u606f\u3002');
+      notifyWarning('请先保存字典信息。');
       return;
     }
     setSyncForm(EMPTY_SYNC_FORM);
@@ -1170,10 +1180,24 @@ export function AdminDictionaryView({
 
   const submitSyncDetails = useCallback(async () => {
     if (!selectedCatalog) return;
-    if (!syncForm.resId || !syncForm.tableId || !syncForm.valueKey || !syncForm.titleKey) {
-      notifyWarning(
-        '\u8bf7\u5b8c\u6574\u9009\u62e9\u8d44\u6e90\u5e93\u3001\u8868\u548c\u5b57\u6bb5\u3002',
-      );
+    if (!syncForm.resId) {
+      notifyWarning('请选择资源库。');
+      return;
+    }
+    if (!syncForm.tableId) {
+      notifyWarning('请选择表。');
+      return;
+    }
+    if (!syncForm.valueKey) {
+      notifyWarning('请选择值字段。');
+      return;
+    }
+    if (!syncForm.titleKey) {
+      notifyWarning('请选择标题字段。');
+      return;
+    }
+    if (!syncForm.sort) {
+      notifyWarning('请选择排序字段。');
       return;
     }
     setSyncLoading(true);
@@ -1182,7 +1206,7 @@ export function AdminDictionaryView({
         record: syncForm,
       });
       if (!result.ok) {
-        notifyWarning(result.reason ?? '\u540c\u6b65\u6570\u636e\u8bfb\u53d6\u5931\u8d25\u3002');
+        notifyWarning(result.reason ?? '同步数据读取失败。');
         return;
       }
       const nextDetails = buildSyncedDetails(
@@ -1191,7 +1215,7 @@ export function AdminDictionaryView({
         selectedCatalog,
       );
       if (nextDetails.length === 0) {
-        notifyWarning('\u6ca1\u6709\u53ef\u540c\u6b65\u7684\u5b57\u5178\u660e\u7ec6\u3002');
+        notifyWarning('没有可同步的字典明细。');
         return;
       }
       const saved = await persistCatalog(
@@ -1202,12 +1226,12 @@ export function AdminDictionaryView({
       if (!saved) return;
       setDetailDrafts({});
       setSyncOpen(false);
-      notifySuccess('\u5df2\u540c\u6b65\u5e76\u4fdd\u5b58\u5b57\u5178\u660e\u7ec6\u3002');
+      notifySuccess('已同步并保存字典明细。');
     } catch (error) {
       notifyError(
         error instanceof Error
           ? error.message
-          : '\u540c\u6b65\u6570\u636e\u8bfb\u53d6\u5931\u8d25\u3002',
+          : '同步数据读取失败。',
       );
     } finally {
       setSyncLoading(false);
@@ -1226,7 +1250,7 @@ export function AdminDictionaryView({
   const openFieldDescModal = useCallback(() => {
     if (!selectedCatalog) return;
     if (catalogDraft) {
-      notifyWarning('\u8bf7\u5148\u4fdd\u5b58\u5b57\u5178\u4fe1\u606f\u3002');
+      notifyWarning('请先保存字典信息。');
       return;
     }
     setFieldDescDraft(normalizeFieldDescDraft(selectedCatalog.raw?.fieldDesc));
@@ -1253,7 +1277,7 @@ export function AdminDictionaryView({
     );
     if (!saved) return;
     setFieldDescOpen(false);
-    notifySuccess('\u5df2\u4fdd\u5b58\u5b57\u6bb5\u8bf4\u660e\u3002');
+    notifySuccess('已保存字段说明。');
   }, [fieldDescDraft, notifySuccess, persistCatalog, selectedCatalog, selectedDetails]);
 
   const getDetailDraft = useCallback(
@@ -1277,30 +1301,30 @@ export function AdminDictionaryView({
   const validateDetail = useCallback(
     (draft: DictDetail): boolean => {
       if (!draft.dataCode.trim()) {
-        notifyWarning('\u8bf7\u8f93\u5165\u660e\u7ec6\u7f16\u7801\u3002');
+        notifyWarning('请输入明细编码。');
         return false;
       }
       if (!draft.dataValue.trim()) {
-        notifyWarning('\u8bf7\u8f93\u5165\u660e\u7ec6\u540d\u79f0\u3002');
+        notifyWarning('请输入明细名称。');
         return false;
       }
       const duplicated = selectedDetails.some(
         (detail) => detail.id !== draft.id && detail.dataCode === draft.dataCode.trim(),
       );
       if (duplicated) {
-        notifyWarning('\u660e\u7ec6\u7f16\u7801\u5df2\u5b58\u5728\u3002');
+        notifyWarning('明细编码已存在。');
         return false;
       }
       if (selectedCatalog?.catalogType === 'tree') {
         const parentCode = draft.parentCode.trim();
         if (parentCode === draft.dataCode.trim()) {
           notifyWarning(
-            '\u7236\u7ea7\u4ee3\u7801\u4e0d\u80fd\u7b49\u4e8e\u81ea\u8eab\u7f16\u7801\u3002',
+            '父级代码不能等于自身编码。',
           );
           return false;
         }
         if (parentCode && !selectedDetails.some((detail) => detail.dataCode === parentCode)) {
-          notifyWarning('\u7236\u7ea7\u4ee3\u7801\u4e0d\u5b58\u5728\u3002');
+          notifyWarning('父级代码不存在。');
           return false;
         }
       }
@@ -1313,7 +1337,7 @@ export function AdminDictionaryView({
     async (detail: DictDetail) => {
       if (!selectedCatalog) return;
       if (catalogDraft) {
-        notifyWarning('\u8bf7\u5148\u4fdd\u5b58\u5b57\u5178\u4fe1\u606f\u3002');
+        notifyWarning('请先保存字典信息。');
         return;
       }
       const currentDraft = getDetailDraft(detail);
@@ -1337,7 +1361,7 @@ export function AdminDictionaryView({
         const { [detail.id]: _removed, ...rest } = previous;
         return rest;
       });
-      notifySuccess('\u5df2\u4fdd\u5b58\u300c' + draft.dataValue + '\u300d\u3002');
+      notifySuccess('已保存「' + draft.dataValue + '」。');
     },
     [
       catalogDraft,
@@ -1362,7 +1386,7 @@ export function AdminDictionaryView({
     async (detail: DictDetail) => {
       if (!selectedCatalog) return;
       if (selectedDetails.some((item) => item.parentCode === detail.dataCode)) {
-        notifyWarning('\u8bf7\u5148\u5220\u9664\u4e0b\u7ea7\u660e\u7ec6\u3002');
+        notifyWarning('请先删除下级明细。');
         return;
       }
       const nextDetails = selectedDetails
@@ -1378,7 +1402,7 @@ export function AdminDictionaryView({
         const { [detail.id]: _removed, ...rest } = previous;
         return rest;
       });
-      notifySuccess('\u5df2\u5220\u9664\u300c' + detail.dataValue + '\u300d\u3002');
+      notifySuccess('已删除「' + detail.dataValue + '」。');
     },
     [notifySuccess, notifyWarning, persistCatalog, selectedCatalog, selectedDetails],
   );
@@ -1467,7 +1491,7 @@ export function AdminDictionaryView({
         selectedCatalog.isNew ? 'create' : 'update',
       );
       if (saved) {
-        notifySuccess('\u5df2\u66f4\u65b0\u660e\u7ec6\u6392\u5e8f\u3002');
+        notifySuccess('已更新明细排序。');
       }
     },
     [draggingDetailId, notifySuccess, persistCatalog, selectedCatalog, selectedDetails],
@@ -1738,44 +1762,48 @@ export function AdminDictionaryView({
                   disabled={detailLoading || Boolean(catalogDraft)}
                   onClick={createDetail}
                 >
-                  {'\u65b0\u589e\u660e\u7ec6'}
+                  {'新增明细'}
                 </Button>
                 <Button
                   size="small"
+                  icon={<Download size={13} />}
                   loading={saving}
                   disabled={
                     detailLoading || Boolean(catalogDraft) || Boolean(selectedCatalog.isNew)
                   }
                   onClick={openImportPicker}
                 >
-                  {'\u5bfc\u5165'}
+                  {'导入'}
                 </Button>
                 <Button
                   size="small"
+                  icon={<Upload size={13} />}
                   loading={exporting}
                   disabled={
                     detailLoading || Boolean(catalogDraft) || Boolean(selectedCatalog.isNew)
                   }
                   onClick={exportExcel}
                 >
-                  {'\u5bfc\u51fa'}
+                  {'导出'}
                 </Button>
                 <Button
                   size="small"
+                  icon={<RotateCw size={13} />}
                   loading={syncLoading}
                   disabled={
                     detailLoading || Boolean(catalogDraft) || Boolean(selectedCatalog.isNew)
                   }
                   onClick={openSyncModal}
                 >
-                  {'\u540c\u6b65'}
+                  {'同步'}
                 </Button>
                 <Button
                   size="small"
+                  icon={<FileText size={13} />}
                   disabled={detailLoading || Boolean(catalogDraft)}
                   onClick={openFieldDescModal}
                 >
-                  {'\u5b57\u6bb5\u8bf4\u660e'}
+                  {'字段说明'}
                 </Button>
               </div>
 
@@ -1984,23 +2012,23 @@ export function AdminDictionaryView({
         onChange={importExcel}
       />
       <Modal
-        title={'\u540c\u6b65\u6570\u636e\u5b57\u5178'}
+        title={'同步数据字典'}
         open={syncOpen}
-        okText={'\u540c\u6b65\u5e76\u4fdd\u5b58'}
-        cancelText={'\u53d6\u6d88'}
+        okText={'同步并保存'}
+        cancelText={'取消'}
         width={640}
         confirmLoading={syncLoading || saving}
         onOk={submitSyncDetails}
         onCancel={() => setSyncOpen(false)}
       >
         <div className="dictionary-dialog-form">
-          <label className="dictionary-dialog-form__item">
-            <span>{'\u8d44\u6e90\u5e93'}</span>
+          <label className="dictionary-dialog-form__item dictionary-dialog-form__item--required">
+            <span>{'资源库'}</span>
             <Select
               showSearch
               allowClear
               optionFilterProp="label"
-              placeholder={'\u8bf7\u9009\u62e9\u8d44\u6e90\u5e93'}
+              placeholder={'请选择资源库'}
               loading={syncResourceLoading}
               disabled={syncLoading || saving}
               options={syncResourceOptions}
@@ -2008,13 +2036,13 @@ export function AdminDictionaryView({
               onChange={changeSyncResource}
             />
           </label>
-          <label className="dictionary-dialog-form__item">
-            <span>{'\u8868'}</span>
+          <label className="dictionary-dialog-form__item dictionary-dialog-form__item--required">
+            <span>{'表'}</span>
             <Select
               showSearch
               allowClear
               optionFilterProp="label"
-              placeholder={'\u8bf7\u9009\u62e9\u6570\u636e\u8868'}
+              placeholder={'请选择数据表'}
               loading={syncTableLoading}
               disabled={!syncForm.resId || syncLoading || saving}
               options={syncTableOptions}
@@ -2022,13 +2050,13 @@ export function AdminDictionaryView({
               onChange={changeSyncTable}
             />
           </label>
-          <label className="dictionary-dialog-form__item">
-            <span>{'\u503c\u5b57\u6bb5'}</span>
+          <label className="dictionary-dialog-form__item dictionary-dialog-form__item--required">
+            <span>{'值字段'}</span>
             <Select
               showSearch
               allowClear
               optionFilterProp="label"
-              placeholder={'\u8bf7\u9009\u62e9\u503c\u5b57\u6bb5'}
+              placeholder={'请选择值字段'}
               loading={syncFieldLoading}
               disabled={!syncForm.tableId || syncLoading || saving}
               options={syncFieldOptions}
@@ -2036,13 +2064,13 @@ export function AdminDictionaryView({
               onChange={(value) => setSyncForm((previous) => ({ ...previous, valueKey: value }))}
             />
           </label>
-          <label className="dictionary-dialog-form__item">
-            <span>{'\u6807\u9898\u5b57\u6bb5'}</span>
+          <label className="dictionary-dialog-form__item dictionary-dialog-form__item--required">
+            <span>{'标题字段'}</span>
             <Select
               showSearch
               allowClear
               optionFilterProp="label"
-              placeholder={'\u8bf7\u9009\u62e9\u6807\u9898\u5b57\u6bb5'}
+              placeholder={'请选择标题字段'}
               loading={syncFieldLoading}
               disabled={!syncForm.tableId || syncLoading || saving}
               options={syncFieldOptions}
@@ -2050,13 +2078,13 @@ export function AdminDictionaryView({
               onChange={(value) => setSyncForm((previous) => ({ ...previous, titleKey: value }))}
             />
           </label>
-          <label className="dictionary-dialog-form__item">
-            <span>{'\u6392\u5e8f\u5b57\u6bb5'}</span>
+          <label className="dictionary-dialog-form__item dictionary-dialog-form__item--required">
+            <span>{'排序字段'}</span>
             <Select
               showSearch
               allowClear
               optionFilterProp="label"
-              placeholder={'\u8bf7\u9009\u62e9\u6392\u5e8f\u5b57\u6bb5'}
+              placeholder={'请选择排序字段'}
               loading={syncFieldLoading}
               disabled={!syncForm.tableId || syncLoading || saving}
               options={syncFieldOptions}
@@ -2065,15 +2093,15 @@ export function AdminDictionaryView({
             />
           </label>
           <label className="dictionary-dialog-form__item">
-            <span>{'\u987a\u5e8f'}</span>
+            <span>{'顺序'}</span>
             <Radio.Group
               optionType="button"
               buttonStyle="solid"
               value={syncForm.order}
               disabled={syncLoading || saving}
               options={[
-                { label: '\u6b63\u5e8f', value: 'asc' },
-                { label: '\u5012\u5e8f', value: 'desc' },
+                { label: '正序', value: 'asc' },
+                { label: '倒序', value: 'desc' },
               ]}
               onChange={(event) =>
                 setSyncForm((previous) => ({
@@ -2084,10 +2112,10 @@ export function AdminDictionaryView({
             />
           </label>
           <label className="dictionary-dialog-form__item dictionary-dialog-form__item--wide">
-            <span>{'\u8fc7\u6ee4\u53c2\u6570'}</span>
+            <span>{'过滤参数'}</span>
             <Input.TextArea
               rows={3}
-              placeholder={'\u8f93\u5165\u5f62\u5982\uff1aname=admin&type=tree'}
+              placeholder={'输入形如：name=admin&type=tree'}
               value={syncForm.params}
               disabled={syncLoading || saving}
               onChange={(event) =>
@@ -2098,10 +2126,10 @@ export function AdminDictionaryView({
         </div>
       </Modal>
       <Modal
-        title={'\u5b57\u6bb5\u8bf4\u660e'}
+        title={'字段说明'}
         open={fieldDescOpen}
-        okText={'\u4fdd\u5b58'}
-        cancelText={'\u53d6\u6d88'}
+        okText={'保存'}
+        cancelText={'取消'}
         width={560}
         confirmLoading={saving}
         onOk={saveFieldDesc}
@@ -2121,7 +2149,7 @@ export function AdminDictionaryView({
           ))}
           <p className="dictionary-dialog-form__hint">
             {
-              '\u7559\u7a7a\u8868\u793a\u4e0d\u542f\u7528\u81ea\u5b9a\u4e49\u5b57\u6bb5\u8bf4\u660e\uff0c\u4fdd\u5b58\u540e\u4f1a\u968f\u5b57\u5178\u5b9a\u4e49\u4e00\u8d77\u5199\u56de\u540e\u53f0\u3002'
+              '留空表示不启用自定义字段说明，保存后会随字典定义一起写回后台。'
             }
           </p>
         </div>

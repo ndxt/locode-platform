@@ -42,8 +42,8 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
   },
   import: {
     action: 'import',
-    label: '\u5bfc\u5165',
-    description: '\u901a\u8fc7\u5bbf\u4e3b\u547d\u4ee4\u63d0\u4ea4\u5bfc\u5165\u8bf7\u6c42',
+    label: '导入',
+    description: '通过宿主命令提交导入请求',
   },
   export: {
     action: 'export',
@@ -52,25 +52,25 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
   },
   syncResources: {
     action: 'syncResources',
-    label: '\u540c\u6b65\u8d44\u6e90\u5e93',
+    label: '同步资源库',
     description:
-      '\u901a\u8fc7\u5bbf\u4e3b\u547d\u4ee4\u8bfb\u53d6\u53ef\u540c\u6b65\u7684\u8d44\u6e90\u5e93',
+      '通过宿主命令读取可同步的资源库',
   },
   syncTables: {
     action: 'syncTables',
-    label: '\u540c\u6b65\u8868',
-    description: '\u901a\u8fc7\u5bbf\u4e3b\u547d\u4ee4\u8bfb\u53d6\u8d44\u6e90\u8868\u5217\u8868',
+    label: '同步表',
+    description: '通过宿主命令读取资源表列表',
   },
   syncFields: {
     action: 'syncFields',
-    label: '\u540c\u6b65\u5b57\u6bb5',
-    description: '\u901a\u8fc7\u5bbf\u4e3b\u547d\u4ee4\u8bfb\u53d6\u8868\u5b57\u6bb5\u5217\u8868',
+    label: '同步字段',
+    description: '通过宿主命令读取表字段列表',
   },
   syncRows: {
     action: 'syncRows',
-    label: '\u540c\u6b65\u660e\u7ec6',
+    label: '同步明细',
     description:
-      '\u901a\u8fc7\u5bbf\u4e3b\u547d\u4ee4\u8bfb\u53d6\u5e76\u751f\u6210\u5b57\u5178\u660e\u7ec6',
+      '通过宿主命令读取并生成字典明细',
   },
 };
 

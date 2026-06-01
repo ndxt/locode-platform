@@ -19,7 +19,7 @@
  * All other views are accessible to any authenticated user.
  */
 
-export type AdminViewPermissionLevel = 'orgAdmin' | 'admin' | 'system+admin';
+import type { AdminViewPermissionLevel } from './types';
 
 const PERMISSION_REQUIRED_VIEWS: Record<string, AdminViewPermissionLevel> = {
   'admin.system.deptUnit': 'orgAdmin',

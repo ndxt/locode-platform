@@ -169,10 +169,10 @@ export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
         {
           id: 'admin.backToIde',
           modeId: 'admin',
-          order: 1,
+          order: 0,
           label: '返回设计器',
           icon: ArrowLeft,
-          section: 'bottom',
+          section: 'main',
           target: {
             type: 'workbenchMode',
             modeId: 'ide',

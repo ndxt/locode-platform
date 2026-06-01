@@ -4,6 +4,8 @@ import type { PluginContext } from '@shenbi/editor-plugin-api';
 
 export type AdminAuthorizationScope = 'admin' | 'application';
 
+export type AdminViewPermissionLevel = 'orgAdmin' | 'admin' | 'system+admin';
+
 export type AdminViewId =
   | 'admin.system.unit'
   | 'admin.system.user'
