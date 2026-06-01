@@ -1,8 +1,6 @@
 package net.locode.platform.agent.config;
 
-import com.centit.support.database.utils.DBType;
 import com.centit.support.security.SecurityOptUtils;
-import com.zaxxer.hikari.HikariDataSource;
 import io.lettuce.core.RedisClient;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.file.service.impl.SystemFileStore;
@@ -40,29 +38,6 @@ public class SystemBeanConfig {
         ApplicationProperties.EmailService emailService = applicationProperties.getEmailService();
         return new EmailMessageSender(emailService.getSmtpHost(), emailService.getSmtpPort(),
             emailService.getSmtpUser(), emailService.getSmtpPassword());
-    }
-
-    @Bean(destroyMethod = "close")
-    public HikariDataSource dataSource() {
-        ApplicationProperties.JdbcConfig jdbcConfig = applicationProperties.getJdbc();
-        HikariDataSource ds = new HikariDataSource();
-        ds.setDriverClassName(jdbcConfig.getDriver());
-        ds.setUsername(SecurityOptUtils.decodeSecurityString(jdbcConfig.getUsername()));
-        ds.setPassword(SecurityOptUtils.decodeSecurityString(jdbcConfig.getPassword()));
-        ds.setJdbcUrl(jdbcConfig.getUrl());
-        ds.setConnectionTimeout(30000);
-        ds.setMaximumPoolSize(100);
-        ds.setMaxLifetime(80000000);
-        ds.setIdleTimeout(6000000);
-        ds.setValidationTimeout(5000);
-        ds.setMinimumIdle(5);
-        if(StringUtils.isNotBlank(jdbcConfig.getValidationQuery())) {
-            ds.setConnectionTestQuery(jdbcConfig.getValidationQuery());
-        } else {
-            String vsql = DBType.getDBValidationQuery(DBType.mapDBType(jdbcConfig.getUrl()));
-            ds.setConnectionTestQuery(vsql);
-        }
-        return ds;
     }
 
     @SuppressWarnings("SpringJavaAutowiringInspection")

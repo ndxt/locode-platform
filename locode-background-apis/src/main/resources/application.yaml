@@ -16,6 +16,18 @@ spring:
       max-request-size: 1000MB
   freemarker:
     check-template-location: false
+  datasource:
+    url: jdbc:mysql://192.168.134.250:30308/locodetest?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 5
+      max-lifetime: 1200000
+      idle-timeout: 600000
+      connection-timeout: 30000
+      connection-test-query: SELECT 1
+      pool-name: HikariPool-locode-apis
+      leak-detection-threshold: 60000
 # swagger文档分组展示
 springdoc:
   api-docs:

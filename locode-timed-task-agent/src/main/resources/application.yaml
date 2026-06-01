@@ -14,6 +14,18 @@ spring:
     multipart:
       max-file-size: 100MB
       max-request-size: 1000MB
+  datasource:
+    url: jdbc:mysql://192.168.134.250:30308/locodetest?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 2
+      max-lifetime: 1800000
+      idle-timeout: 900000
+      connection-timeout: 30000
+      connection-test-query: SELECT 1
+      pool-name: HikariPool-locode-agent
+      leak-detection-threshold: 120000
 agent:
   name: agent-ip-192.168.133.15
   log-path: /Users/codefan/projects/RunData/locode/logs
