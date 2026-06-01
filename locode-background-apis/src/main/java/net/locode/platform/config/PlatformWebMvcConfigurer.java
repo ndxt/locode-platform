@@ -21,7 +21,7 @@ import java.util.List;
 /**
  * 平台 WebMvc 配置
  * <p>
- * 合并了原 MvcConfigUtil、PlatfromWebMvcConfigurer、SpringMvcApplicationConfig 的功能：
+ * 合并了原 MvcConfigUtil、PlatformWebMvcConfigurer、SpringMvcApplicationConfig 的功能：
  * 1. 配置 FastJson 作为 JSON 消息转换器
  * 2. 注册 WrapUpResponseBodyReturnValueHandler 处理 @WrapUpResponseBody 注解
  * <p>
@@ -33,15 +33,17 @@ public class PlatformWebMvcConfigurer implements WebMvcConfigurer, ApplicationCo
     private FastJsonHttpMessageConverter jsonHttpMessageConverter;
 
     @Override
-    public void configureMessageConverters(List<HttpMessageConverter<?>> converters) {
-        this.jsonHttpMessageConverter = createFastJsonHttpMessageConverter();
+    public void configureMessageConverters(@SuppressWarnings("NullableProblems") List<HttpMessageConverter<?>> converters) {
+        if (this.jsonHttpMessageConverter == null) {
+            this.jsonHttpMessageConverter = createFastJsonHttpMessageConverter();
+        }
         converters.add(0, jsonHttpMessageConverter);
     }
 
     @Override
     public void setApplicationContext(@SuppressWarnings("NullableProblems") ApplicationContext applicationContext) throws BeansException {
         if (this.jsonHttpMessageConverter == null) {
-            return;
+            this.jsonHttpMessageConverter = createFastJsonHttpMessageConverter();
         }
 
         RequestMappingHandlerAdapter requestMappingHandlerAdapter =
@@ -51,7 +53,7 @@ public class PlatformWebMvcConfigurer implements WebMvcConfigurer, ApplicationCo
         List<HandlerMethodReturnValueHandler> defaultHandlers = requestMappingHandlerAdapter.getReturnValueHandlers();
 
         // 将 WrapUpResponseBodyReturnValueHandler 放在最前面，提高 @WrapUpResponseBody 注解的处理性能
-        sortedHandlers.add(new WrapUpResponseBodyReturnValueHandler(jsonHttpMessageConverter));
+        sortedHandlers.add(new WrapUpResponseBodyReturnValueHandler(this.jsonHttpMessageConverter));
         if (defaultHandlers != null) {
             sortedHandlers.addAll(defaultHandlers);
         }
