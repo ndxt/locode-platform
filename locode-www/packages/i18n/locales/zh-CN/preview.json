@@ -50,6 +50,7 @@
     "untitled": "未命名页面",
     "importJSON": "导入 JSON 文件",
     "exportJSON": "导出 JSON 文件",
+    "downloadMarkdown": "下载 Markdown 文件",
     "clearLocalDatabases": "清除本地数据库"
   },
   "import": {

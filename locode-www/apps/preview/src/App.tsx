@@ -129,6 +129,7 @@ import {
   type ScenarioKey,
 } from './preview-types';
 import {
+  resolvePreviewMarkdownDownloadPayload,
   resolvePreviewJsonExportPayload,
   resolvePreviewJsonTransferVisibility,
 } from './json-transfer';
@@ -984,6 +985,39 @@ function PreviewShellAppContent({
     anchor.remove();
     window.URL.revokeObjectURL(downloadUrl);
   }, [activeDocumentTab, activeEditorTab, activeSchema, fileEditor.sessions, shellSchemaName]);
+
+  const handleDownloadMarkdown = useCallback(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') {
+      return;
+    }
+
+    const downloadPayload = resolvePreviewMarkdownDownloadPayload({
+      activeFileTab: activeDocumentTab
+        ? {
+            fileId: activeDocumentTab.fileId,
+            fileType: activeDocumentTab.fileType,
+            fileName: activeDocumentTab.fileName,
+            filePath: activeDocumentTab.filePath,
+          }
+        : undefined,
+      sessions: fileEditor.sessions,
+    });
+    if (!downloadPayload) {
+      return;
+    }
+
+    const blob = new Blob([downloadPayload.content], {
+      type: 'text/markdown;charset=utf-8',
+    });
+    const downloadUrl = window.URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = downloadUrl;
+    anchor.download = downloadPayload.fileName;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.URL.revokeObjectURL(downloadUrl);
+  }, [activeDocumentTab, fileEditor.sessions]);
 
   const handleOpenRuntimePage = useCallback(
     (file: FileTabState) => {
@@ -2486,9 +2520,11 @@ function PreviewShellAppContent({
             fileInputRef={fileInputRef}
             onImportJSONFile={workspaceState.handleImportJSONFile}
             onExportJSON={handleExportJSON}
+            onDownloadMarkdown={handleDownloadMarkdown}
             showSaveAction={jsonTransferVisibility.save}
             showImportJSON={jsonTransferVisibility.importJSON}
             showExportJSON={jsonTransferVisibility.exportJSON}
+            showDownloadMarkdown={jsonTransferVisibility.downloadMarkdown}
             showHistoryActions={jsonTransferVisibility.history}
             isDirty={workspaceState.isDirty}
             isSaving={Boolean(

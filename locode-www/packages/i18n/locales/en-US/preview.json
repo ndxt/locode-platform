@@ -50,6 +50,7 @@
     "untitled": "Untitled Page",
     "importJSON": "Import JSON File",
     "exportJSON": "Export JSON File",
+    "downloadMarkdown": "Download Markdown File",
     "clearLocalDatabases": "Clear Local Databases"
   },
   "import": {

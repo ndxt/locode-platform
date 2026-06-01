@@ -11,6 +11,7 @@ const translations: Record<string, string> = {
   'toolbar.save': '保存 (Ctrl+S)',
   'toolbar.saving': '保存中...',
   'toolbar.importJSON': '导入 JSON 文件',
+  'toolbar.downloadMarkdown': '下载 Markdown 文件',
   'toolbar.undo': '撤销 (Ctrl+Z)',
   'toolbar.redo': '重做 (Ctrl+Shift+Z)',
 };
@@ -83,5 +84,21 @@ describe('PreviewToolbar', () => {
     fireEvent.click(saveButton);
 
     expect(onSave).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows markdown download action when enabled', () => {
+    const onDownloadMarkdown = vi.fn();
+    renderToolbar({ showDownloadMarkdown: true, onDownloadMarkdown });
+
+    const downloadButton = screen.getByRole('button', { name: '下载 Markdown 文件' });
+    fireEvent.click(downloadButton);
+
+    expect(onDownloadMarkdown).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides markdown download action by default', () => {
+    renderToolbar();
+
+    expect(screen.queryByRole('button', { name: '下载 Markdown 文件' })).not.toBeInTheDocument();
   });
 });

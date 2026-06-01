@@ -17,9 +17,11 @@ interface PreviewToolbarProps {
   fileInputRef: RefObject<HTMLInputElement | null>;
   onImportJSONFile: (event: ChangeEvent<HTMLInputElement>) => void | Promise<void>;
   onExportJSON: () => void;
+  onDownloadMarkdown?: (() => void) | undefined;
   showSaveAction?: boolean | undefined;
   showImportJSON?: boolean | undefined;
   showExportJSON?: boolean | undefined;
+  showDownloadMarkdown?: boolean | undefined;
   showHistoryActions?: boolean | undefined;
   isDirty: boolean;
   isSaving: boolean;
@@ -40,9 +42,11 @@ export function PreviewToolbar({
   fileInputRef,
   onImportJSONFile,
   onExportJSON,
+  onDownloadMarkdown,
   showSaveAction = true,
   showImportJSON = true,
   showExportJSON = true,
+  showDownloadMarkdown = false,
   showHistoryActions = true,
   isDirty: _isDirty,
   isSaving,
@@ -134,6 +138,15 @@ export function PreviewToolbar({
                 <Redo2 size={15} />
               </TooltipButton>
             </>
+          ) : null}
+          {showDownloadMarkdown && onDownloadMarkdown ? (
+            <TooltipButton
+              label={previewT('toolbar.downloadMarkdown')}
+              className="p-1.5 rounded text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary"
+              onClick={onDownloadMarkdown}
+            >
+              <FileDown size={15} />
+            </TooltipButton>
           ) : null}
           {showExportJSON ? (
             <>

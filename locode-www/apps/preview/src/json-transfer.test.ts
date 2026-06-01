@@ -5,6 +5,7 @@ import { WorkspaceHostImportValidationError } from '@shenbi/editor-ui';
 import type { PageSchema } from '@shenbi/schema';
 import {
   createPreviewJsonImportHandlers,
+  resolvePreviewMarkdownDownloadPayload,
   resolvePreviewJsonExportPayload,
   resolvePreviewJsonTransferVisibility,
 } from './json-transfer';
@@ -120,7 +121,44 @@ describe('json-transfer', () => {
       save: true,
       importJSON: false,
       exportJSON: false,
+      downloadMarkdown: true,
       history: true,
+    });
+  });
+
+  it('resolves markdown downloads from current working source content', () => {
+    expect(
+      resolvePreviewMarkdownDownloadPayload({
+        activeFileTab: {
+          fileId: 'readme',
+          fileType: 'md',
+          fileName: 'PLAN',
+        },
+        sessions: {
+          getSession: () => createDocumentSession('md', '# Updated\n\nDraft content'),
+        },
+      }),
+    ).toEqual({
+      content: '# Updated\n\nDraft content',
+      fileName: 'PLAN.md',
+    });
+  });
+
+  it('keeps markdown download file names with an existing md extension', () => {
+    expect(
+      resolvePreviewMarkdownDownloadPayload({
+        activeFileTab: {
+          fileId: 'readme',
+          fileType: 'md',
+          filePath: '/workspace/docs/README.md',
+        },
+        sessions: {
+          getSession: () => createDocumentSession('md', '# README'),
+        },
+      }),
+    ).toEqual({
+      content: '# README',
+      fileName: 'README.md',
     });
   });
 
