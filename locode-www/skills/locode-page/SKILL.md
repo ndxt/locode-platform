@@ -74,6 +74,9 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 - `Model.props.fileId` must be the embedded page id, and `Model.props.params` passes dialog/tab/page payload into the child page.
 - For `Tabs`, write editable PageSchema as `Tabs` with `Tabs.TabPane` children. Each pane uses `props.key` and `props.label`; do not use deprecated `props.tab`.
 - Do not put page nodes such as `Model` directly inside `Tabs.props.items[].children`; the renderer converts `Tabs.TabPane` children to Ant Design `items` at runtime.
+- There is no generic `Chart` page component. For charts, use the exact registered components from
+  `references/components/index.md`: `Chart.Line`, `Chart.Column`, `Chart.Bar`, `Chart.Area`,
+  `Chart.Pie`, or `Chart.Gauge`.
 - Keep table row buttons calling page methods instead of embedding gateway calls directly in every button.
 - Keep generated component ids stable and unique within the page.
 - Component ids are page-local and do not use the 8-character document id rule, but they must still be unique across the whole page document, including dialogs, slots, prop-node content, and `Table.columns[].render` nodes. Do not reuse simple ids such as `button`, `space`, or `actions` in repeated render nodes.

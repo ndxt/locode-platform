@@ -30,6 +30,8 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - When the referenced Gateway API JSON is present in the same validation root, `callGateway.method` must match the API method derived from `meta.taskType` (`G/P/U/D` = `GET/POST/PUT/DELETE`). Non-GET API calls must declare the method; GET calls may omit it.
 - `Model` components must include string `props.fileId`.
 - `PageEmbed` is invalid. Embedded child pages must use `Model.props.fileId` and optional `Model.props.params`.
+- Generic `Chart` is invalid. Use a registered chart component such as `Chart.Line`,
+  `Chart.Column`, `Chart.Bar`, `Chart.Area`, `Chart.Pie`, or `Chart.Gauge`.
 - `Tabs.TabPane` must use `props.label`; deprecated `props.tab` is invalid in generated pages.
 - `Tabs.props.items[].children` must not contain PageSchema nodes such as `Model`; use `Tabs.TabPane` children so nested pages are compiled correctly.
 - `Tabs.props.tabPosition` and `destroyInactiveTabPane` are deprecated; use `tabPlacement` and `destroyOnHidden`.

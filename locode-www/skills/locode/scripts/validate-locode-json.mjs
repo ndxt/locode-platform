@@ -259,6 +259,11 @@ function validateAntdCompatibility(filePath, doc) {
       `${filePath}: PageEmbed component ${pageEmbed.id ?? '<unknown>'} is not a valid page module embed component; use Model with props.fileId and props.params instead`,
     );
   }
+  for (const chart of findComponents(doc, 'Chart')) {
+    errors.push(
+      `${filePath}: Chart component ${chart.id ?? '<unknown>'} is not registered; use Chart.Line, Chart.Column, Chart.Bar, Chart.Area, Chart.Pie, or Chart.Gauge instead`,
+    );
+  }
   for (const tabs of findComponents(doc, 'Tabs')) {
     if (tabs.props?.tabPosition !== undefined) {
       errors.push(
