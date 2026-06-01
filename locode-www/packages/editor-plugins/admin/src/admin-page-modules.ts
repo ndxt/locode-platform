@@ -20,6 +20,11 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
     label: '刷新',
     description: '重新拉取当前页面所需的后台数据',
   },
+  detail: {
+    action: 'detail',
+    label: '详情',
+    description: '通过宿主命令读取后台资源详情',
+  },
   create: {
     action: 'create',
     label: '新增',
@@ -42,59 +47,145 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
   },
 };
 
-const DEFAULT_QUERY_FIELDS: AdminPageQueryField[] = [
-  {
-    key: 'keyword',
-    label: '关键词',
-    type: 'text',
-    placeholder: '按名称搜索',
-  },
-  {
-    key: 'status',
-    label: '状态',
-    type: 'select',
-    options: [
-      { label: '全部', value: '' },
-      { label: '平台治理', value: '平台治理' },
-      { label: '应用上下文', value: '应用上下文' },
-      { label: '租户维护', value: '租户维护' },
-      { label: '资源治理', value: '资源治理' },
-      { label: '待接真实接口', value: '待接真实接口' },
-    ],
-  },
+function textField(key: string, label: string, placeholder: string): AdminPageQueryField {
+  return { key, label, type: 'text', placeholder };
+}
+
+function selectField(
+  key: string,
+  label: string,
+  options: AdminPageQueryField['options'],
+): AdminPageQueryField {
+  return { key, label, type: 'select', options };
+}
+
+const DEFAULT_QUERY_FIELDS: AdminPageQueryField[] = [textField('keyword', '关键词', '按名称搜索')];
+
+const CATALOG_TYPE_OPTIONS = [
+  { label: '全部', value: '' },
+  { label: '列表', value: 'L' },
+  { label: '树型', value: 'T' },
+];
+
+const DEFAULT_TABLE_COLUMNS: AdminPageListColumn[] = [{ key: 'id', label: 'ID' }];
+
+const UNIT_QUERY_FIELDS: AdminPageQueryField[] = [
+  textField('unitName', '名称', '按机构名称搜索'),
+  textField('unitCode', '编码', '按机构编码搜索'),
+];
+
+const UNIT_TABLE_COLUMNS: AdminPageListColumn[] = [
+  { key: 'unitCode', label: '编码', width: 160 },
+  { key: 'unitName', label: '名称', width: 180 },
+  { key: 'unitShortName', label: '简称', width: 120 },
+  { key: 'unitType', label: '类别', width: 100 },
+  { key: 'unitStatus', label: '启用', width: 80 },
+  { key: 'unitDesc', label: '描述' },
+];
+
+const USER_QUERY_FIELDS: AdminPageQueryField[] = [
+  textField('userName', '姓名', '按姓名搜索'),
+  textField('loginName', '登录名', '按登录名搜索'),
+  textField('phoneNumber', '手机', '按手机搜索'),
+];
+
+const USER_TABLE_COLUMNS: AdminPageListColumn[] = [
+  { key: 'userName', label: '姓名', width: 140 },
+  { key: 'loginName', label: '登录名', width: 140 },
+  { key: 'phoneNumber', label: '手机', width: 140 },
+  { key: 'emailId', label: '邮箱' },
 ];
 
 const LOG_QUERY_FIELDS: AdminPageQueryField[] = [
-  {
-    key: 'keyword',
-    label: '关键词',
-    type: 'text',
-    placeholder: '按操作人 / 日志内容搜索',
-  },
-  {
-    key: 'status',
-    label: '类型',
-    type: 'select',
-    options: [
-      { label: '全部', value: '' },
-      { label: '平台治理', value: '平台治理' },
-      { label: '待接真实接口', value: '待接真实接口' },
-    ],
-  },
-];
-
-const DEFAULT_TABLE_COLUMNS: AdminPageListColumn[] = [
-  { key: 'name', label: '名称' },
-  { key: 'scope', label: '鉴权范围', width: 120 },
-  { key: 'status', label: '状态', width: 140 },
-  { key: 'owner', label: '来源', width: 140 },
+  textField('userName', '操作用户', '按操作用户搜索'),
+  textField('optMethod', '操作方法', '按操作方法搜索'),
+  textField('moduleId', '操作模块', '按操作模块搜索'),
 ];
 
 const LOG_TABLE_COLUMNS: AdminPageListColumn[] = [
-  { key: 'name', label: '日志摘要' },
-  { key: 'scope', label: '鉴权范围', width: 120 },
-  { key: 'status', label: '类型', width: 140 },
-  { key: 'owner', label: '来源', width: 140 },
+  { key: 'optTime', label: '创建时间', width: 180 },
+  { key: 'logLevel', label: '日志级别', width: 100 },
+  { key: 'userName', label: '操作用户', width: 140 },
+  { key: 'optMethod', label: '操作方法', width: 220 },
+  { key: 'moduleId', label: '操作模块', width: 140 },
+  { key: 'operationInfo', label: '日志内容' },
+];
+
+const CALENDAR_QUERY_FIELDS: AdminPageQueryField[] = [
+  textField('year', '年份', '例如 2026'),
+  textField('month', '月份', '例如 06'),
+];
+
+const CALENDAR_TABLE_COLUMNS: AdminPageListColumn[] = [
+  { key: 'workDay', label: '日期', width: 140 },
+  { key: 'dayType', label: '类型', width: 100 },
+  { key: 'workDayDesc', label: '描述' },
+  { key: 'topUnit', label: '租户', width: 140 },
+];
+
+const DEPT_USER_TABLE_COLUMNS: AdminPageListColumn[] = [
+  { key: 'userName', label: '姓名', width: 120 },
+  { key: 'loginName', label: '登录名', width: 140 },
+  { key: 'unitName', label: '部门机构', width: 180 },
+  { key: 'userStationText', label: '岗位', width: 120 },
+  { key: 'userRankText', label: '职务', width: 120 },
+  { key: 'userPostText', label: '职级', width: 120 },
+  { key: 'relTypeText', label: '关系', width: 120 },
+];
+
+const AUTHORIZATION_QUERY_FIELDS: AdminPageQueryField[] = [
+  textField('roleName', '名称', '按角色名称搜索'),
+  textField('roleCode', '编码', '按角色编码搜索'),
+];
+
+const AUTHORIZATION_TABLE_COLUMNS: AdminPageListColumn[] = [
+  { key: 'roleCode', label: '编码', width: 160 },
+  { key: 'roleName', label: '名称', width: 180 },
+  { key: 'roleType', label: '类型', width: 100 },
+  { key: 'roleDesc', label: '描述' },
+];
+
+const APK_QUERY_FIELDS: AdminPageQueryField[] = [
+  textField('appName', '应用名称', '按应用名称搜索'),
+  textField('apkVersion', '版本号', '按版本号搜索'),
+  textField('apkType', '设备类型', '按设备类型搜索'),
+];
+
+const APK_TABLE_COLUMNS: AdminPageListColumn[] = [
+  { key: 'appName', label: '应用名称' },
+  { key: 'apkVersion', label: '版本号', width: 120 },
+  { key: 'apkType', label: '设备类型', width: 120 },
+  { key: 'apkFileSize', label: '安装包大小', width: 130 },
+  { key: 'createTime', label: '创建时间', width: 180 },
+];
+
+const TENANT_QUERY_FIELDS: AdminPageQueryField[] = [
+  textField('tenantName', '名称', '按租户名称搜索'),
+  textField('topUnit', '编码', '按租户编码搜索'),
+];
+
+const TENANT_TABLE_COLUMNS: AdminPageListColumn[] = [
+  { key: 'topUnit', label: '编码', width: 160 },
+  { key: 'tenantName', label: '名称', width: 180 },
+  { key: 'tenantStatus', label: '状态', width: 90 },
+  { key: 'ownUser', label: '归属人', width: 140 },
+  { key: 'appNumberLimit', label: '应用数量', width: 100 },
+  { key: 'remarks', label: '描述' },
+];
+
+const DATABASE_QUERY_FIELDS: AdminPageQueryField[] = [
+  textField('serviceName', '名称', '按数据源名称搜索'),
+  textField('serviceUrl', 'URL', '按 URL 搜索'),
+  textField('serviceType', '类型', '按类型搜索'),
+];
+
+const DATABASE_TABLE_COLUMNS: AdminPageListColumn[] = [
+  { key: 'serviceName', label: '名称', width: 180 },
+  { key: 'serviceUrl', label: 'URL' },
+  { key: 'username', label: '用户', width: 120 },
+  { key: 'serviceType', label: '类型', width: 120 },
+  { key: 'creator', label: '创建人', width: 100 },
+  { key: 'createTime', label: '创建时间', width: 180 },
 ];
 
 const DICTIONARY_QUERY_FIELDS: AdminPageQueryField[] = [
@@ -114,11 +205,7 @@ const DICTIONARY_QUERY_FIELDS: AdminPageQueryField[] = [
     key: 'catalogType',
     label: '类别',
     type: 'select',
-    options: [
-      { label: '全部', value: '' },
-      { label: '列表', value: 'L' },
-      { label: '树型', value: 'T' },
-    ],
+    options: CATALOG_TYPE_OPTIONS,
   },
 ];
 
@@ -127,6 +214,30 @@ const DICTIONARY_TABLE_COLUMNS: AdminPageListColumn[] = [
   { key: 'catalogName', label: '名称', width: 180 },
   { key: 'catalogType', label: '类别', width: 100 },
   { key: 'catalogDesc', label: '描述' },
+  { key: 'lastUpdateTime', label: '更新时间', width: 180 },
+];
+
+const RULE_QUERY_FIELDS: AdminPageQueryField[] = [
+  textField('ruleName', '名称', '按规则名称搜索'),
+  textField('ruleType', '类别', '按规则类别搜索'),
+];
+
+const RULE_TABLE_COLUMNS: AdminPageListColumn[] = [
+  { key: 'ruleId', label: 'ID', width: 160 },
+  { key: 'ruleName', label: '名称', width: 180 },
+  { key: 'ruleType', label: '类别', width: 120 },
+  { key: 'ruleFormula', label: '表达式' },
+  { key: 'ruleDesc', label: '描述' },
+];
+
+const FORMULA_QUERY_FIELDS: AdminPageQueryField[] = [
+  textField('formulaName', '名称', '按表达式名称搜索'),
+];
+
+const FORMULA_TABLE_COLUMNS: AdminPageListColumn[] = [
+  { key: 'formulaName', label: '名称', width: 180 },
+  { key: 'roleFormula', label: '表达式' },
+  { key: 'formulaDesc', label: '描述' },
   { key: 'lastUpdateTime', label: '更新时间', width: 180 },
 ];
 
@@ -182,18 +293,25 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
     hostNamespace: 'admin.system.unit',
     capabilityActions: ['list', 'refresh', 'create', 'update', 'delete', 'export'],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
+    primaryKey: 'unitCode',
+    queryFields: UNIT_QUERY_FIELDS,
+    columns: UNIT_TABLE_COLUMNS,
   },
   'admin.system.user': {
     businessDomain: 'system',
     hostNamespace: 'admin.system.user',
     capabilityActions: ['list', 'refresh', 'create', 'update', 'delete', 'export'],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
+    primaryKey: 'userCode',
+    queryFields: USER_QUERY_FIELDS,
+    columns: USER_TABLE_COLUMNS,
   },
   'admin.system.log': {
     businessDomain: 'system',
     hostNamespace: 'admin.system.log',
     capabilityActions: ['list', 'refresh', 'export'],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
+    primaryKey: 'logId',
     queryFields: LOG_QUERY_FIELDS,
     columns: LOG_TABLE_COLUMNS,
   },
@@ -202,48 +320,72 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
     hostNamespace: 'admin.system.calendar',
     capabilityActions: ['list', 'refresh', 'create', 'update', 'delete'],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
+    primaryKey: 'workDay',
+    queryFields: CALENDAR_QUERY_FIELDS,
+    columns: CALENDAR_TABLE_COLUMNS,
   },
   'admin.system.deptUnit': {
     businessDomain: 'system',
     hostNamespace: 'admin.system.deptUnit',
     capabilityActions: ['list', 'refresh', 'create', 'update', 'delete', 'export'],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
+    primaryKey: 'unitCode',
+    queryFields: UNIT_QUERY_FIELDS,
+    columns: UNIT_TABLE_COLUMNS,
   },
   'admin.system.deptUser': {
     businessDomain: 'system',
     hostNamespace: 'admin.system.deptUser',
     capabilityActions: ['list', 'refresh', 'create', 'update', 'delete', 'export'],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
+    primaryKey: 'userUnitId',
+    queryFields: USER_QUERY_FIELDS,
+    columns: DEPT_USER_TABLE_COLUMNS,
   },
   'admin.application.authorization': {
     businessDomain: 'application',
     hostNamespace: 'admin.application.authorization',
     capabilityActions: ['list', 'refresh', 'create', 'update', 'delete'],
     boundaryNotes: APPLICATION_BOUNDARY_NOTES,
+    primaryKey: 'roleCode',
+    queryFields: AUTHORIZATION_QUERY_FIELDS,
+    columns: AUTHORIZATION_TABLE_COLUMNS,
   },
   'admin.application.apk': {
     businessDomain: 'application',
     hostNamespace: 'admin.application.apk',
     capabilityActions: ['list', 'refresh', 'create', 'update', 'delete', 'export'],
     boundaryNotes: APPLICATION_BOUNDARY_NOTES,
+    primaryKey: 'id',
+    queryFields: APK_QUERY_FIELDS,
+    columns: APK_TABLE_COLUMNS,
   },
   'admin.tenant.current': {
     businessDomain: 'tenant',
     hostNamespace: 'admin.tenant.current',
     capabilityActions: ['list', 'refresh', 'update'],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
+    primaryKey: 'topUnit',
+    queryFields: TENANT_QUERY_FIELDS,
+    columns: TENANT_TABLE_COLUMNS,
   },
   'admin.tenant': {
     businessDomain: 'tenant',
     hostNamespace: 'admin.tenant',
     capabilityActions: ['list', 'refresh', 'create', 'update', 'delete', 'export'],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
+    primaryKey: 'topUnit',
+    queryFields: TENANT_QUERY_FIELDS,
+    columns: TENANT_TABLE_COLUMNS,
   },
   'admin.resource.database': {
     businessDomain: 'resource',
     hostNamespace: 'admin.resource.database',
     capabilityActions: ['list', 'refresh', 'create', 'update', 'delete', 'export'],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
+    primaryKey: 'serviceId',
+    queryFields: DATABASE_QUERY_FIELDS,
+    columns: DATABASE_TABLE_COLUMNS,
   },
   'admin.resource.dictionary': {
     businessDomain: 'resource',
@@ -259,12 +401,18 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
     hostNamespace: 'admin.resource.validationRule',
     capabilityActions: ['list', 'refresh', 'create', 'update', 'delete'],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
+    primaryKey: 'ruleId',
+    queryFields: RULE_QUERY_FIELDS,
+    columns: RULE_TABLE_COLUMNS,
   },
   'admin.resource.permissionExpression': {
     businessDomain: 'resource',
     hostNamespace: 'admin.resource.permissionExpression',
     capabilityActions: ['list', 'refresh', 'create', 'update', 'delete'],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
+    primaryKey: 'formulaCode',
+    queryFields: FORMULA_QUERY_FIELDS,
+    columns: FORMULA_TABLE_COLUMNS,
   },
 };
 

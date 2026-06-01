@@ -8,13 +8,18 @@
  *   delete:  POST /apis/sys/tenant/blankOut
  */
 
-import type { AdminHostAdapter, AdminHostAdapterContext, AdminHostInvokeResult } from '@shenbi/editor-plugin-admin';
+import type {
+  AdminHostAdapter,
+  AdminHostAdapterContext,
+  AdminHostInvokeResult,
+} from '@shenbi/editor-plugin-admin';
 import {
   buildListData,
   buildListParams,
   createLocodeAdminHostAdapter,
   defaultListNormalizer,
   extractQueryValues,
+  firstQueryString,
   missingTopUnitResult,
   pickString,
   type AdminCommandExecutor,
@@ -31,15 +36,18 @@ export const LOCODE_ADMIN_TENANT_COMMAND_IDS = {
 
 function supportsTenantAction(context: AdminHostAdapterContext): boolean {
   return (
-    (context.pageModule.viewId === 'admin.tenant.current' || context.pageModule.viewId === 'admin.tenant') &&
+    (context.pageModule.viewId === 'admin.tenant.current' ||
+      context.pageModule.viewId === 'admin.tenant') &&
     ['list', 'refresh', 'create', 'update', 'delete'].includes(context.request.action)
   );
 }
 
 function buildListQuery(input: AdminListCommandParams): Record<string, unknown> {
   const q: Record<string, unknown> = {};
-  const kw = input.query.keyword as string | undefined;
-  if (kw) q['(like)tenantName_lk'] = kw;
+  const tenantName = firstQueryString(input.query, ['tenantName', 'keyword']);
+  const topUnit = firstQueryString(input.query, ['topUnit']);
+  if (tenantName) q['(like)tenantName_lk'] = tenantName;
+  if (topUnit) q['(like)topUnit_lk'] = topUnit;
   if (input.page?.pageNo) q.pageNo = input.page.pageNo;
   if (input.page?.pageSize) q.pageSize = input.page.pageSize;
   return q;
@@ -74,10 +82,17 @@ export function createLocodeTenantAdminHostAdapter({
         case 'list':
         case 'refresh': {
           const params = buildListParams(topUnit, request);
-          if (!params) return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
-          const payload = await executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.list, buildListQuery(params));
+          if (!params)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const payload = await executeCommand(
+            LOCODE_ADMIN_TENANT_COMMAND_IDS.list,
+            buildListQuery(params),
+          );
           const result = normalizeTenantListResult(payload);
-          result.rows = result.rows.map(normalizeTenantRow).filter(Boolean) as Record<string, unknown>[];
+          result.rows = result.rows.map(normalizeTenantRow).filter(Boolean) as Record<
+            string,
+            unknown
+          >[];
           return {
             ok: true,
             data: buildListData(pageModule, request, runtimeContext, result),

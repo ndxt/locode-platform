@@ -39,16 +39,16 @@ export default defineConfig(({ command }) => ({
         target: 'http://127.0.0.1:3100',
         changeOrigin: true,
       },
-      // '/apis/locode': {
-      //   target,
-      //   changeOrigin: true,
-      //   rewrite: (path) => path.replace(/^\/apis\/locode/, '/apis'),
-      // },
       '/apis/locode': {
-        target: 'https://cloud.centit.com/locode/v2',
+        target,
         changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/apis\/locode/, '/api'),
+        rewrite: (path) => path.replace(/^\/apis\/locode/, '/apis'),
       },
+      // '/apis/locode': {
+      //   target: 'https://cloud.centit.com/locode/v2',
+      //   changeOrigin: true,
+      //   rewrite: (path) => path.replace(/^\/apis\/locode/, '/api'),
+      // },
     },
   },
   appType: 'spa',

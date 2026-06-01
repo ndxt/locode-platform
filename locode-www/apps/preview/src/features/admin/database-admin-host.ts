@@ -8,13 +8,18 @@
  *   delete:  DELETE /apis/res/service/{serviceId}
  */
 
-import type { AdminHostAdapter, AdminHostAdapterContext, AdminHostInvokeResult } from '@shenbi/editor-plugin-admin';
+import type {
+  AdminHostAdapter,
+  AdminHostAdapterContext,
+  AdminHostInvokeResult,
+} from '@shenbi/editor-plugin-admin';
 import {
   buildListData,
   buildListParams,
   createLocodeAdminHostAdapter,
   defaultListNormalizer,
   extractQueryValues,
+  firstQueryString,
   missingTopUnitResult,
   pickString,
   type AdminCommandExecutor,
@@ -38,8 +43,12 @@ function supportsDatabaseAction(context: AdminHostAdapterContext): boolean {
 
 function buildListQuery(input: AdminListCommandParams): Record<string, unknown> {
   const q: Record<string, unknown> = {};
-  const kw = input.query.keyword as string | undefined;
-  if (kw) q['(like)serviceUrl_lk'] = kw;
+  const serviceName = firstQueryString(input.query, ['serviceName', 'keyword']);
+  const serviceUrl = firstQueryString(input.query, ['serviceUrl']);
+  const serviceType = firstQueryString(input.query, ['serviceType']);
+  if (serviceName) q['(like)serviceName_lk'] = serviceName;
+  if (serviceUrl) q['(like)serviceUrl_lk'] = serviceUrl;
+  if (serviceType) q.serviceType = serviceType;
   if (input.page?.pageNo) q.pageNo = input.page.pageNo;
   if (input.page?.pageSize) q.pageSize = input.page.pageSize;
   return q;
@@ -70,10 +79,17 @@ export function createLocodeDatabaseAdminHostAdapter({
         case 'list':
         case 'refresh': {
           const params = buildListParams(runtimeContext.topUnit as string | undefined, request);
-          if (!params) return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
-          const payload = await executeCommand(LOCODE_ADMIN_DATABASE_COMMAND_IDS.list, buildListQuery(params));
+          if (!params)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const payload = await executeCommand(
+            LOCODE_ADMIN_DATABASE_COMMAND_IDS.list,
+            buildListQuery(params),
+          );
           const result = normalizeDatabaseListResult(payload);
-          result.rows = result.rows.map(normalizeDatabaseRow).filter(Boolean) as Record<string, unknown>[];
+          result.rows = result.rows.map(normalizeDatabaseRow).filter(Boolean) as Record<
+            string,
+            unknown
+          >[];
           return {
             ok: true,
             data: buildListData(pageModule, request, runtimeContext, result),

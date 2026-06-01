@@ -14,13 +14,18 @@
  *   delete:  DELETE /apis/sys/org/userUnit/{userUnitId}
  */
 
-import type { AdminHostAdapter, AdminHostAdapterContext, AdminHostInvokeResult } from '@shenbi/editor-plugin-admin';
+import type {
+  AdminHostAdapter,
+  AdminHostAdapterContext,
+  AdminHostInvokeResult,
+} from '@shenbi/editor-plugin-admin';
 import {
   buildListData,
   buildListParams,
   createLocodeAdminHostAdapter,
   defaultListNormalizer,
   extractQueryValues,
+  firstQueryString,
   missingTopUnitResult,
   pickString,
   type AdminCommandExecutor,
@@ -58,17 +63,24 @@ function supportsDeptUserAction(context: AdminHostAdapterContext): boolean {
 
 function buildListQuery(input: AdminListCommandParams): Record<string, unknown> {
   const q: Record<string, unknown> = { topUnit: input.topUnit };
-  const kw = input.query.keyword as string | undefined;
-  if (kw) q['(like)unitName_lk'] = kw;
+  const unitName = firstQueryString(input.query, ['unitName', 'keyword']);
+  const unitCode = firstQueryString(input.query, ['unitCode']);
+  if (unitName) q['(like)unitName_lk'] = unitName;
+  if (unitCode) q['(like)unitCode_lk'] = unitCode;
   if (input.page?.pageNo) q.pageNo = input.page.pageNo;
   if (input.page?.pageSize) q.pageSize = input.page.pageSize;
   return q;
 }
 
 function buildDeptUserListQuery(input: AdminListCommandParams): Record<string, unknown> {
+  const userName = firstQueryString(input.query, ['userName', 'keyword']);
+  const loginName = firstQueryString(input.query, ['loginName']);
+  const phoneNumber = firstQueryString(input.query, ['phoneNumber']);
   return {
     topUnit: input.topUnit,
-    ...(input.query.keyword ? { '(like)userName_lk': input.query.keyword } : {}),
+    ...(userName ? { '(like)userName_lk': userName } : {}),
+    ...(loginName ? { '(like)loginName_lk': loginName } : {}),
+    ...(phoneNumber ? { '(like)phoneNumber_lk': phoneNumber } : {}),
     ...(input.page?.pageNo ? { pageNo: input.page.pageNo } : {}),
     ...(input.page?.pageSize ? { pageSize: input.page.pageSize } : {}),
   };
@@ -112,10 +124,17 @@ export function createLocodeDeptUnitAdminHostAdapter({
         case 'list':
         case 'refresh': {
           const params = buildListParams(topUnit, request);
-          if (!params) return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
-          const payload = await executeCommand(LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS.list, buildListQuery(params));
+          if (!params)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const payload = await executeCommand(
+            LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS.list,
+            buildListQuery(params),
+          );
           const result = normalizeListResult(payload);
-          result.rows = result.rows.map(normalizeDeptUnitRow).filter(Boolean) as Record<string, unknown>[];
+          result.rows = result.rows.map(normalizeDeptUnitRow).filter(Boolean) as Record<
+            string,
+            unknown
+          >[];
           return {
             ok: true,
             data: buildListData(pageModule, request, runtimeContext, result),
@@ -123,16 +142,24 @@ export function createLocodeDeptUnitAdminHostAdapter({
         }
 
         case 'create': {
-          if (!topUnit) return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
           const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
-          const result = await executeCommand(LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS.create, { topUnit, ...body });
+          const result = await executeCommand(LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS.create, {
+            topUnit,
+            ...body,
+          });
           return { ok: true, reason: '创建成功', data: result };
         }
 
         case 'update': {
-          if (!topUnit) return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
           const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
-          const result = await executeCommand(LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS.update, { topUnit, ...body });
+          const result = await executeCommand(LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS.update, {
+            topUnit,
+            ...body,
+          });
           return { ok: true, reason: '更新成功', data: result };
         }
 
@@ -169,10 +196,17 @@ export function createLocodeDeptUserAdminHostAdapter({
         case 'list':
         case 'refresh': {
           const params = buildListParams(topUnit, request);
-          if (!params) return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
-          const payload = await executeCommand(LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.list, buildDeptUserListQuery(params));
+          if (!params)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const payload = await executeCommand(
+            LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.list,
+            buildDeptUserListQuery(params),
+          );
           const result = normalizeListResult(payload);
-          result.rows = result.rows.map(normalizeDeptUserRow).filter(Boolean) as Record<string, unknown>[];
+          result.rows = result.rows.map(normalizeDeptUserRow).filter(Boolean) as Record<
+            string,
+            unknown
+          >[];
           return {
             ok: true,
             data: buildListData(pageModule, request, runtimeContext, result),
@@ -180,16 +214,24 @@ export function createLocodeDeptUserAdminHostAdapter({
         }
 
         case 'create': {
-          if (!topUnit) return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
           const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
-          const result = await executeCommand(LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.create, { topUnit, ...body });
+          const result = await executeCommand(LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.create, {
+            topUnit,
+            ...body,
+          });
           return { ok: true, reason: '创建成功', data: result };
         }
 
         case 'update': {
-          if (!topUnit) return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
           const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
-          const result = await executeCommand(LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.update, { topUnit, ...body });
+          const result = await executeCommand(LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.update, {
+            topUnit,
+            ...body,
+          });
           return { ok: true, reason: '更新成功', data: result };
         }
 

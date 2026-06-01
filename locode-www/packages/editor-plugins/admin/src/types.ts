@@ -1,5 +1,7 @@
 ﻿import type { LucideIcon } from 'lucide-react';
 
+import type { PluginContext } from '@shenbi/editor-plugin-api';
+
 export type AdminAuthorizationScope = 'admin' | 'application';
 
 export type AdminViewId =
@@ -33,7 +35,14 @@ export interface AdminNavigationGroup {
   items: AdminNavigationItem[];
 }
 
-export type AdminHostAction = 'list' | 'refresh' | 'create' | 'update' | 'delete' | 'export';
+export type AdminHostAction =
+  | 'list'
+  | 'refresh'
+  | 'detail'
+  | 'create'
+  | 'update'
+  | 'delete'
+  | 'export';
 
 export type AdminBusinessDomain = 'system' | 'application' | 'tenant' | 'resource';
 
@@ -188,3 +197,62 @@ export interface AdminHostInvokeParseFailure {
 }
 
 export type AdminHostInvokeParseResult = AdminHostInvokeParseSuccess | AdminHostInvokeParseFailure;
+
+// ---------- Admin Dictionary View ----------
+
+export type AdminDictionaryCatalogType = 'list' | 'tree';
+
+export type AdminDictionaryDetailStatus = 'enabled' | 'disabled';
+
+export interface AdminDictionaryCatalog {
+  id: string;
+  catalogCode: string;
+  catalogName: string;
+  catalogType: AdminDictionaryCatalogType;
+  catalogStyle: string;
+  catalogDesc: string;
+  raw?: Record<string, unknown> | undefined;
+  isNew?: boolean | undefined;
+}
+
+export interface AdminDictionaryDetail {
+  id: string;
+  dictionaryId: string;
+  dataCode: string;
+  dataValue: string;
+  dataOrder: number;
+  parentCode: string;
+  extraCode: string;
+  dataDesc: string;
+  dataStatus: AdminDictionaryDetailStatus;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminDictionaryFilters {
+  catalogCode: string;
+  catalogName: string;
+  catalogType: AdminDictionaryCatalogType | '';
+}
+
+export interface AdminDictionaryDetailRow {
+  detail: AdminDictionaryDetail;
+  depth: number;
+  displayOrder: number;
+}
+
+export interface AdminDictionaryVirtualDetailRow extends AdminDictionaryDetailRow {
+  virtualIndex: number;
+}
+
+export type AdminDictionaryDetailDropPosition = 'before' | 'inside' | 'after';
+
+export interface AdminDictionaryDetailDragTarget {
+  detailId: string;
+  position: AdminDictionaryDetailDropPosition;
+}
+
+export interface AdminDictionaryViewProps {
+  viewId: AdminViewId;
+  pageModule: AdminPageModule;
+  pluginContext: PluginContext;
+}

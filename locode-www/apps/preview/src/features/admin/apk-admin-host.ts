@@ -7,13 +7,18 @@
  *   delete: DELETE /apis/app/apk/{id}
  */
 
-import type { AdminHostAdapter, AdminHostAdapterContext, AdminHostInvokeResult } from '@shenbi/editor-plugin-admin';
+import type {
+  AdminHostAdapter,
+  AdminHostAdapterContext,
+  AdminHostInvokeResult,
+} from '@shenbi/editor-plugin-admin';
 import {
   buildListData,
   buildListParams,
   createLocodeAdminHostAdapter,
   defaultListNormalizer,
   extractQueryValues,
+  firstQueryString,
   missingTopUnitResult,
   pickString,
   type AdminCommandExecutor,
@@ -36,8 +41,14 @@ function supportsApkAction(context: AdminHostAdapterContext): boolean {
 }
 
 function buildListQuery(input: AdminListCommandParams): Record<string, unknown> {
+  const appName = firstQueryString(input.query, ['appName', 'keyword']);
+  const apkVersion = firstQueryString(input.query, ['apkVersion']);
+  const apkType = firstQueryString(input.query, ['apkType']);
   return {
     topUnit: input.topUnit,
+    ...(appName ? { '(like)appName_lk': appName } : {}),
+    ...(apkVersion ? { '(like)apkVersion_lk': apkVersion } : {}),
+    ...(apkType ? { apkType } : {}),
     ...(input.page?.pageNo ? { pageNo: input.page.pageNo } : {}),
     ...(input.page?.pageSize ? { pageSize: input.page.pageSize } : {}),
   };
@@ -69,10 +80,17 @@ export function createLocodeApkAdminHostAdapter({
         case 'list':
         case 'refresh': {
           const params = buildListParams(topUnit, request);
-          if (!params) return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
-          const payload = await executeCommand(LOCODE_ADMIN_APK_COMMAND_IDS.list, buildListQuery(params));
+          if (!params)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const payload = await executeCommand(
+            LOCODE_ADMIN_APK_COMMAND_IDS.list,
+            buildListQuery(params),
+          );
           const result = normalizeApkListResult(payload);
-          result.rows = result.rows.map(normalizeApkRow).filter(Boolean) as Record<string, unknown>[];
+          result.rows = result.rows.map(normalizeApkRow).filter(Boolean) as Record<
+            string,
+            unknown
+          >[];
           return {
             ok: true,
             data: buildListData(pageModule, request, runtimeContext, result),
@@ -80,15 +98,22 @@ export function createLocodeApkAdminHostAdapter({
         }
 
         case 'create': {
-          if (!topUnit) return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
           const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
-          const result = await executeCommand(LOCODE_ADMIN_APK_COMMAND_IDS.create, { topUnit, ...body });
+          const result = await executeCommand(LOCODE_ADMIN_APK_COMMAND_IDS.create, {
+            topUnit,
+            ...body,
+          });
           return { ok: true, reason: '创建成功', data: result };
         }
 
         case 'update': {
           const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
-          const result = await executeCommand(LOCODE_ADMIN_APK_COMMAND_IDS.update, { topUnit, ...body });
+          const result = await executeCommand(LOCODE_ADMIN_APK_COMMAND_IDS.update, {
+            topUnit,
+            ...body,
+          });
           return { ok: true, reason: '更新成功', data: result };
         }
 

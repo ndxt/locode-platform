@@ -6,13 +6,18 @@
  *   delete: DELETE /apis/sys/log/delete/{beginDate}
  */
 
-import type { AdminHostAdapter, AdminHostAdapterContext, AdminHostInvokeResult } from '@shenbi/editor-plugin-admin';
+import type {
+  AdminHostAdapter,
+  AdminHostAdapterContext,
+  AdminHostInvokeResult,
+} from '@shenbi/editor-plugin-admin';
 import {
   buildListData,
   buildListParams,
   createLocodeAdminHostAdapter,
   defaultListNormalizer,
   extractQueryValues,
+  firstQueryString,
   missingTopUnitResult,
   pickString,
   type AdminCommandExecutor,
@@ -34,8 +39,12 @@ function supportsLogAction(context: AdminHostAdapterContext): boolean {
 
 function buildListQuery(input: AdminListCommandParams): Record<string, unknown> {
   const q: Record<string, unknown> = {};
-  const kw = input.query.keyword as string | undefined;
-  if (kw) q['(like)operationInfo_lk'] = kw;
+  const userName = firstQueryString(input.query, ['userName', 'keyword']);
+  const optMethod = firstQueryString(input.query, ['optMethod']);
+  const moduleId = firstQueryString(input.query, ['moduleId']);
+  if (userName) q['(like)userName_lk'] = userName;
+  if (optMethod) q['(like)optMethod_lk'] = optMethod;
+  if (moduleId) q['(like)moduleId_lk'] = moduleId;
   if (input.page?.pageNo) q.pageNo = input.page.pageNo;
   if (input.page?.pageSize) q.pageSize = input.page.pageSize;
   return q;
@@ -65,10 +74,17 @@ export function createLocodeLogAdminHostAdapter({
         case 'list':
         case 'refresh': {
           const params = buildListParams(runtimeContext.topUnit as string | undefined, request);
-          if (!params) return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
-          const payload = await executeCommand(LOCODE_ADMIN_LOG_COMMAND_IDS.list, buildListQuery(params));
+          if (!params)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const payload = await executeCommand(
+            LOCODE_ADMIN_LOG_COMMAND_IDS.list,
+            buildListQuery(params),
+          );
           const result = normalizeLogListResult(payload);
-          result.rows = result.rows.map(normalizeLogRow).filter(Boolean) as Record<string, unknown>[];
+          result.rows = result.rows.map(normalizeLogRow).filter(Boolean) as Record<
+            string,
+            unknown
+          >[];
           return {
             ok: true,
             data: buildListData(pageModule, request, runtimeContext, result),

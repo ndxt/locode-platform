@@ -109,12 +109,18 @@ import { LOCODE_ADMIN_UNIT_COMMAND_IDS } from './features/admin/unit-admin-host'
 import { LOCODE_ADMIN_USER_COMMAND_IDS } from './features/admin/user-admin-host';
 import { LOCODE_ADMIN_LOG_COMMAND_IDS } from './features/admin/log-admin-host';
 import { LOCODE_ADMIN_CALENDAR_COMMAND_IDS } from './features/admin/calendar-admin-host';
-import { LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS, LOCODE_ADMIN_DEPT_USER_COMMAND_IDS } from './features/admin/dept-admin-host';
+import {
+  LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS,
+  LOCODE_ADMIN_DEPT_USER_COMMAND_IDS,
+} from './features/admin/dept-admin-host';
 import { LOCODE_ADMIN_TENANT_COMMAND_IDS } from './features/admin/tenant-admin-host';
 import { LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS } from './features/admin/authorization-admin-host';
 import { LOCODE_ADMIN_APK_COMMAND_IDS } from './features/admin/apk-admin-host';
 import { LOCODE_ADMIN_DATABASE_COMMAND_IDS } from './features/admin/database-admin-host';
-import { LOCODE_ADMIN_RULE_COMMAND_IDS, LOCODE_ADMIN_FORMULA_COMMAND_IDS } from './features/admin/rule-formula-admin-host';
+import {
+  LOCODE_ADMIN_RULE_COMMAND_IDS,
+  LOCODE_ADMIN_FORMULA_COMMAND_IDS,
+} from './features/admin/rule-formula-admin-host';
 import {
   type AppMode,
   DEFAULT_RENDER_MODE,
@@ -1476,12 +1482,47 @@ function PreviewShellAppContent({
           ),
         });
       },
+      [LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.detail]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return {};
+        const p = payload as Record<string, unknown>;
+        const catalogCode = encodeURIComponent(String(p.catalogCode ?? ''));
+        return locodeDatabaseApiClient.request(`/res/dict/${catalogCode}`, {
+          query: { topUnit: p.topUnit },
+        });
+      },
+      [LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.create]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return {};
+        const p = payload as Record<string, unknown>;
+        return locodeDatabaseApiClient.request('/res/dict', {
+          method: 'POST',
+          body: p.record ?? payload,
+        });
+      },
+      [LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.update]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return {};
+        const p = payload as Record<string, unknown>;
+        const catalogCode = encodeURIComponent(String(p.catalogCode ?? ''));
+        return locodeDatabaseApiClient.request(`/res/dict/${catalogCode}`, {
+          method: 'PUT',
+          body: p.record ?? payload,
+        });
+      },
+      [LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.delete]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return {};
+        const p = payload as Record<string, unknown>;
+        const catalogCode = encodeURIComponent(String(p.catalogCode ?? ''));
+        return locodeDatabaseApiClient.request(`/res/dict/${catalogCode}`, {
+          method: 'DELETE',
+        });
+      },
 
       // --- Unit ---
       [LOCODE_ADMIN_UNIT_COMMAND_IDS.list]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
         const p = payload as Record<string, unknown>;
-        return locodeDatabaseApiClient.request('/sys/org/managedUnit', { query: p as Record<string, unknown> });
+        return locodeDatabaseApiClient.request('/sys/org/managedUnit', {
+          query: p as Record<string, unknown>,
+        });
       },
       [LOCODE_ADMIN_UNIT_COMMAND_IDS.create]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return {};
@@ -1501,22 +1542,32 @@ function PreviewShellAppContent({
       [LOCODE_ADMIN_USER_COMMAND_IDS.list]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
         const p = payload as Record<string, unknown>;
-        return locodeDatabaseApiClient.request('/sys/user', { query: p as Record<string, unknown> });
+        return locodeDatabaseApiClient.request('/sys/user', {
+          query: p as Record<string, unknown>,
+        });
       },
       [LOCODE_ADMIN_USER_COMMAND_IDS.create]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return {};
         const p = payload as Record<string, unknown>;
-        return locodeDatabaseApiClient.request('/sys/user/create', { method: 'POST', body: payload });
+        return locodeDatabaseApiClient.request('/sys/user/create', {
+          method: 'POST',
+          body: payload,
+        });
       },
       [LOCODE_ADMIN_USER_COMMAND_IDS.update]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return {};
         const p = payload as Record<string, unknown>;
-        return locodeDatabaseApiClient.request(`/sys/user/update?topUnit=${p.topUnit ?? ''}`, { method: 'PUT', body: payload });
+        return locodeDatabaseApiClient.request(`/sys/user/update?topUnit=${p.topUnit ?? ''}`, {
+          method: 'PUT',
+          body: payload,
+        });
       },
       [LOCODE_ADMIN_USER_COMMAND_IDS.delete]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return {};
         const p = payload as Record<string, unknown>;
-        return locodeDatabaseApiClient.request(`/sys/user/remove/${p.topUnit}/${p.userCode}`, { method: 'DELETE' });
+        return locodeDatabaseApiClient.request(`/sys/user/remove/${p.topUnit}/${p.userCode}`, {
+          method: 'DELETE',
+        });
       },
 
       // --- Log ---
@@ -1528,34 +1579,48 @@ function PreviewShellAppContent({
       [LOCODE_ADMIN_LOG_COMMAND_IDS.delete]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return {};
         const p = payload as Record<string, unknown>;
-        return locodeDatabaseApiClient.request(`/sys/log/delete/${p.beginDate}`, { method: 'DELETE' });
+        return locodeDatabaseApiClient.request(`/sys/log/delete/${p.beginDate}`, {
+          method: 'DELETE',
+        });
       },
 
       // --- Calendar ---
       [LOCODE_ADMIN_CALENDAR_COMMAND_IDS.list]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return {};
         const p = payload as Record<string, unknown>;
-        return locodeDatabaseApiClient.request(`/sys/calendar/month/${p.topUnit ?? ''}`, { query: p as Record<string, unknown> });
+        return locodeDatabaseApiClient.request(`/sys/calendar/month/${p.topUnit ?? ''}`, {
+          query: p as Record<string, unknown>,
+        });
       },
       [LOCODE_ADMIN_CALENDAR_COMMAND_IDS.create]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return {};
-        return locodeDatabaseApiClient.request('/sys/calendar/save', { method: 'POST', body: payload });
+        return locodeDatabaseApiClient.request('/sys/calendar/save', {
+          method: 'POST',
+          body: payload,
+        });
       },
       [LOCODE_ADMIN_CALENDAR_COMMAND_IDS.update]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return {};
-        return locodeDatabaseApiClient.request('/sys/calendar/save', { method: 'PUT', body: payload });
+        return locodeDatabaseApiClient.request('/sys/calendar/save', {
+          method: 'PUT',
+          body: payload,
+        });
       },
       [LOCODE_ADMIN_CALENDAR_COMMAND_IDS.delete]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return {};
         const p = payload as Record<string, unknown>;
-        return locodeDatabaseApiClient.request(`/sys/calendar/${p.topUnit}/${p.sCurDate}`, { method: 'DELETE' });
+        return locodeDatabaseApiClient.request(`/sys/calendar/${p.topUnit}/${p.sCurDate}`, {
+          method: 'DELETE',
+        });
       },
 
       // --- DeptUnit ---
       [LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS.list]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
         const p = payload as Record<string, unknown>;
-        return locodeDatabaseApiClient.request('/sys/org/managedUnit', { query: p as Record<string, unknown> });
+        return locodeDatabaseApiClient.request('/sys/org/managedUnit', {
+          query: p as Record<string, unknown>,
+        });
       },
       [LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS.create]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return {};
@@ -1575,27 +1640,39 @@ function PreviewShellAppContent({
       [LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.list]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
         const p = payload as Record<string, unknown>;
-        return locodeDatabaseApiClient.request('/sys/org/managedUnitUser', { query: p as Record<string, unknown> });
+        return locodeDatabaseApiClient.request('/sys/org/managedUnitUser', {
+          query: p as Record<string, unknown>,
+        });
       },
       [LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.create]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return {};
-        return locodeDatabaseApiClient.request('/sys/org/userUnit', { method: 'POST', body: payload });
+        return locodeDatabaseApiClient.request('/sys/org/userUnit', {
+          method: 'POST',
+          body: payload,
+        });
       },
       [LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.update]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return {};
-        return locodeDatabaseApiClient.request('/sys/org/userUnit', { method: 'PUT', body: payload });
+        return locodeDatabaseApiClient.request('/sys/org/userUnit', {
+          method: 'PUT',
+          body: payload,
+        });
       },
       [LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.delete]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return {};
         const p = payload as Record<string, unknown>;
-        return locodeDatabaseApiClient.request(`/sys/org/userUnit/${p.userUnitId}`, { method: 'DELETE' });
+        return locodeDatabaseApiClient.request(`/sys/org/userUnit/${p.userUnitId}`, {
+          method: 'DELETE',
+        });
       },
 
       // --- Tenant ---
       [LOCODE_ADMIN_TENANT_COMMAND_IDS.list]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
         const p = payload as Record<string, unknown>;
-        return locodeDatabaseApiClient.request('/sys/tenant/list', { query: p as Record<string, unknown> });
+        return locodeDatabaseApiClient.request('/sys/tenant/list', {
+          query: p as Record<string, unknown>,
+        });
       },
       [LOCODE_ADMIN_TENANT_COMMAND_IDS.create]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return {};
@@ -1607,18 +1684,26 @@ function PreviewShellAppContent({
       },
       [LOCODE_ADMIN_TENANT_COMMAND_IDS.delete]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return {};
-        return locodeDatabaseApiClient.request('/sys/tenant/blankOut', { method: 'POST', body: payload });
+        return locodeDatabaseApiClient.request('/sys/tenant/blankOut', {
+          method: 'POST',
+          body: payload,
+        });
       },
 
       // --- Authorization ---
       [LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.list]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return [];
         const p = payload as Record<string, unknown>;
-        return locodeDatabaseApiClient.request(`/sys/power/topUnitRole/${p.topUnit ?? ''}`, { query: p as Record<string, unknown> });
+        return locodeDatabaseApiClient.request(`/sys/power/topUnitRole/${p.topUnit ?? ''}`, {
+          query: p as Record<string, unknown>,
+        });
       },
       [LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.create]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return {};
-        return locodeDatabaseApiClient.request('/sys/power/role', { method: 'POST', body: payload });
+        return locodeDatabaseApiClient.request('/sys/power/role', {
+          method: 'POST',
+          body: payload,
+        });
       },
       [LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.update]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return {};
@@ -1627,14 +1712,18 @@ function PreviewShellAppContent({
       [LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.delete]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return {};
         const p = payload as Record<string, unknown>;
-        return locodeDatabaseApiClient.request(`/sys/power/role/${p.roleCode}`, { method: 'DELETE' });
+        return locodeDatabaseApiClient.request(`/sys/power/role/${p.roleCode}`, {
+          method: 'DELETE',
+        });
       },
 
       // --- Apk ---
       [LOCODE_ADMIN_APK_COMMAND_IDS.list]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
         const p = payload as Record<string, unknown>;
-        return locodeDatabaseApiClient.request(`/apis/app/apk/list/${p.topUnit ?? ''}`, { query: p as Record<string, unknown> });
+        return locodeDatabaseApiClient.request(`/apis/app/apk/list/${p.topUnit ?? ''}`, {
+          query: p as Record<string, unknown>,
+        });
       },
       [LOCODE_ADMIN_APK_COMMAND_IDS.create]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return {};
@@ -1654,7 +1743,9 @@ function PreviewShellAppContent({
       [LOCODE_ADMIN_DATABASE_COMMAND_IDS.list]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
         const p = payload as Record<string, unknown>;
-        return locodeDatabaseApiClient.request('/res/service', { query: p as Record<string, unknown> });
+        return locodeDatabaseApiClient.request('/res/service', {
+          query: p as Record<string, unknown>,
+        });
       },
       [LOCODE_ADMIN_DATABASE_COMMAND_IDS.create]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return {};
@@ -1674,7 +1765,9 @@ function PreviewShellAppContent({
       [LOCODE_ADMIN_RULE_COMMAND_IDS.list]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
         const p = payload as Record<string, unknown>;
-        return locodeDatabaseApiClient.request('/res/check/list', { query: p as Record<string, unknown> });
+        return locodeDatabaseApiClient.request('/res/check/list', {
+          query: p as Record<string, unknown>,
+        });
       },
       [LOCODE_ADMIN_RULE_COMMAND_IDS.create]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return {};
@@ -1694,20 +1787,30 @@ function PreviewShellAppContent({
       [LOCODE_ADMIN_FORMULA_COMMAND_IDS.list]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
         const p = payload as Record<string, unknown>;
-        return locodeDatabaseApiClient.request('/res/roleFormula', { query: p as Record<string, unknown> });
+        return locodeDatabaseApiClient.request('/res/roleFormula', {
+          query: p as Record<string, unknown>,
+        });
       },
       [LOCODE_ADMIN_FORMULA_COMMAND_IDS.create]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return {};
-        return locodeDatabaseApiClient.request('/res/roleFormula', { method: 'POST', body: payload });
+        return locodeDatabaseApiClient.request('/res/roleFormula', {
+          method: 'POST',
+          body: payload,
+        });
       },
       [LOCODE_ADMIN_FORMULA_COMMAND_IDS.update]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return {};
-        return locodeDatabaseApiClient.request('/res/roleFormula', { method: 'PUT', body: payload });
+        return locodeDatabaseApiClient.request('/res/roleFormula', {
+          method: 'PUT',
+          body: payload,
+        });
       },
       [LOCODE_ADMIN_FORMULA_COMMAND_IDS.delete]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return {};
         const p = payload as Record<string, unknown>;
-        return locodeDatabaseApiClient.request(`/res/roleFormula/${p.formulaCode}`, { method: 'DELETE' });
+        return locodeDatabaseApiClient.request(`/res/roleFormula/${p.formulaCode}`, {
+          method: 'DELETE',
+        });
       },
 
       ...locodeDatabaseCommandHandlers,

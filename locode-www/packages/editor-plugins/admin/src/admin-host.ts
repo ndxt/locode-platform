@@ -15,6 +15,7 @@ export const ADMIN_HOST_COMMAND_ID = 'admin.invoke';
 const ADMIN_HOST_ACTIONS: AdminHostAction[] = [
   'list',
   'refresh',
+  'detail',
   'create',
   'update',
   'delete',

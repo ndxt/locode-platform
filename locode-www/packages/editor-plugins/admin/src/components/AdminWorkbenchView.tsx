@@ -118,7 +118,9 @@ export function AdminWorkbenchView({ viewId, pluginContext, tab }: AdminWorkbenc
 
   // Dictionary uses a dedicated split-pane layout matching the IDE dictionary style
   if (viewId === 'admin.resource.dictionary') {
-    return <AdminDictionaryView viewId={viewId} />;
+    return pageModule ? (
+      <AdminDictionaryView viewId={viewId} pageModule={pageModule} pluginContext={pluginContext} />
+    ) : null;
   }
 
   return (
@@ -154,6 +156,7 @@ export function AdminWorkbenchView({ viewId, pluginContext, tab }: AdminWorkbenc
           void runAction(action, {
             source: 'row',
             rowId: row[pageModule?.layout.primaryKey ?? 'id'],
+            record: row,
           })
         }
       />

@@ -43,7 +43,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-export function extractQueryValues(params: Record<string, unknown> | undefined): AdminPageQueryValues {
+export function extractQueryValues(
+  params: Record<string, unknown> | undefined,
+): AdminPageQueryValues {
   if (!isRecord(params?.query)) {
     return {};
   }
@@ -74,6 +76,19 @@ export function extractPageParams(
 export function pickString(record: Record<string, unknown>, key: string): string | undefined {
   const value = record[key];
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+export function firstQueryString(
+  query: Record<string, unknown>,
+  keys: string[],
+): string | undefined {
+  for (const key of keys) {
+    const value = query[key];
+    if (typeof value === 'string' && value.trim()) {
+      return value.trim();
+    }
+  }
+  return undefined;
 }
 
 // ---------- Response normalization ----------

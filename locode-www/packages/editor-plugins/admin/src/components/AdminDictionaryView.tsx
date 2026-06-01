@@ -1,4 +1,4 @@
-import { Button, Input, Select, Switch, message as antdMessage } from 'antd';
+import { App, Button, Input, Select, Switch } from 'antd';
 import {
   Check,
   Copy,
@@ -12,51 +12,24 @@ import {
 } from 'lucide-react';
 import type { DragEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { AdminViewId } from '../types';
+import { invokeAdminHostAction } from '../admin-host';
+import type {
+  AdminDictionaryCatalog as DictCatalog,
+  AdminDictionaryCatalogType as DictCatalogType,
+  AdminDictionaryDetail as DictDetail,
+  AdminDictionaryDetailDragTarget as DetailDragTarget,
+  AdminDictionaryDetailDropPosition as DetailDropPosition,
+  AdminDictionaryDetailRow as DetailRow,
+  AdminDictionaryDetailStatus as DictDetailStatus,
+  AdminDictionaryFilters as DictFilters,
+  AdminDictionaryViewProps,
+  AdminDictionaryVirtualDetailRow as VirtualDetailRow,
+  AdminHostAction,
+  AdminPageListData,
+} from '../types';
 import { AdminSplitPane } from './AdminSplitPane';
 import '../styles/admin-split-pane.css';
 import '../styles/admin-dictionary-view.css';
-
-// ---------- Types ----------
-
-type DictCatalogType = 'list' | 'tree';
-type DictDetailStatus = 'enabled' | 'disabled';
-
-interface DictCatalog {
-  id: string;
-  catalogCode: string;
-  catalogName: string;
-  catalogType: DictCatalogType;
-  catalogDesc: string;
-}
-
-interface DictDetail {
-  id: string;
-  dictionaryId: string;
-  dataCode: string;
-  dataValue: string;
-  dataOrder: number;
-  parentCode: string;
-  extraCode: string;
-  dataDesc: string;
-  dataStatus: DictDetailStatus;
-}
-
-interface DictFilters {
-  catalogCode: string;
-  catalogName: string;
-  catalogType: DictCatalogType | '';
-}
-
-interface DetailRow {
-  detail: DictDetail;
-  depth: number;
-  displayOrder: number;
-}
-
-interface VirtualDetailRow extends DetailRow {
-  virtualIndex: number;
-}
 
 // ---------- Constants ----------
 
@@ -80,83 +53,217 @@ const EMPTY_FILTERS: DictFilters = {
   catalogType: '',
 };
 
-// ---------- Mock Data (replace with admin adapter calls later) ----------
-
-const MOCK_CATALOGS: DictCatalog[] = [
-  {
-    id: 'dict-1',
-    catalogCode: 'TUDACI-DT',
-    catalogName: '机构类别',
-    catalogType: 'list',
-    catalogDesc: '平台内置的字典，用于创建子机构时指定',
-  },
-  {
-    id: 'dict-2',
-    catalogCode: 'TUDACI-PR',
-    catalogName: '职级',
-    catalogType: 'list',
-    catalogDesc: '平台内置的字典，用于关联用户和单位时指定',
-  },
-  {
-    id: 'dict-3',
-    catalogCode: 'TUDACI-RL',
-    catalogName: '用户机构关系',
-    catalogType: 'list',
-    catalogDesc: '平台内置的字典，用于关联用户和单位时指定',
-  },
-  {
-    id: 'dict-4',
-    catalogCode: 'TUDACI-RT',
-    catalogName: '行政职务',
-    catalogType: 'list',
-    catalogDesc: '平台内置的字典，用于关联用户和单位时指定',
-  },
-  {
-    id: 'dict-5',
-    catalogCode: 'TUDACI-ST',
-    catalogName: '用户岗位',
-    catalogType: 'list',
-    catalogDesc: '平台内置的字典，用于关联用户和单位时指定',
-  },
-];
-
-const MOCK_DETAILS: DictDetail[] = [
-  {
-    id: 'detail-1',
-    dictionaryId: 'dict-1',
-    dataCode: 'WORKDAY',
-    dataValue: '工作日加班',
-    dataOrder: 1,
-    parentCode: '',
-    extraCode: 'WD',
-    dataDesc: '普通工作日延时加班。',
-    dataStatus: 'enabled',
-  },
-  {
-    id: 'detail-2',
-    dictionaryId: 'dict-1',
-    dataCode: 'WEEKEND',
-    dataValue: '休息日加班',
-    dataOrder: 2,
-    parentCode: '',
-    extraCode: 'WE',
-    dataDesc: '周末或调休日加班。',
-    dataStatus: 'enabled',
-  },
-  {
-    id: 'detail-3',
-    dictionaryId: 'dict-1',
-    dataCode: 'HOLIDAY',
-    dataValue: '法定节假日',
-    dataOrder: 3,
-    parentCode: '',
-    extraCode: 'HD',
-    dataDesc: '法定节假日加班。',
-    dataStatus: 'enabled',
-  },
-];
-
 // ---------- Helpers ----------
+
+const DEFAULT_FIELD_DESC_KEYS = [
+  'dataCode',
+  'dataValue',
+  'dataOrder',
+  'parentCode',
+  'extraCode',
+  'dataDesc',
+] as const;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function pickString(record: Record<string, unknown> | undefined, key: string): string {
+  const value = record?.[key];
+  return typeof value === 'string'
+    ? value
+    : value === undefined || value === null
+      ? ''
+      : String(value);
+}
+
+function pickNumber(
+  record: Record<string, unknown> | undefined,
+  key: string,
+  fallback: number,
+): number {
+  const value = record?.[key];
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return fallback;
+}
+
+function createCatalogId(): string {
+  return `dict-new-${Date.now().toString(36)}`;
+}
+
+function createDetailId(): string {
+  return `detail-new-${Date.now().toString(36)}`;
+}
+
+function getDefaultSelectedId(catalogs: DictCatalog[]): string {
+  return catalogs[0]?.id ?? '';
+}
+
+function normalizeCatalogType(value: unknown): DictCatalogType {
+  if (value === 'T' || value === 'tree' || value === '树型' || value === '树形') return 'tree';
+  return 'list';
+}
+
+function serializeCatalogType(value: DictCatalogType): 'L' | 'T' {
+  return value === 'tree' ? 'T' : 'L';
+}
+
+function normalizeDetailStatus(value: unknown): DictDetailStatus {
+  return value === 'F' || value === false || value === 'disabled' || value === '停用'
+    ? 'disabled'
+    : 'enabled';
+}
+
+function serializeDetailStatus(value: DictDetailStatus): 'T' | 'F' {
+  return value === 'enabled' ? 'T' : 'F';
+}
+
+function unwrapResponsePayload(value: unknown): unknown {
+  if (
+    isRecord(value) &&
+    isRecord(value.data) &&
+    Object.prototype.hasOwnProperty.call(value, 'code')
+  ) {
+    return value.data;
+  }
+  return value;
+}
+
+function isAdminPageListData(value: unknown): value is AdminPageListData {
+  return isRecord(value) && Array.isArray(value.rows) && typeof value.total === 'number';
+}
+
+function normalizeCatalog(value: unknown): DictCatalog | undefined {
+  if (!isRecord(value)) return undefined;
+  const catalogCode = pickString(value, 'catalogCode').trim();
+  const catalogName = pickString(value, 'catalogName').trim();
+  if (!catalogCode && !catalogName) return undefined;
+  return {
+    id: catalogCode || catalogName,
+    catalogCode,
+    catalogName,
+    catalogType: normalizeCatalogType(value.catalogType),
+    catalogStyle: pickString(value, 'catalogStyle') || 'D',
+    catalogDesc: pickString(value, 'catalogDesc'),
+    raw: { ...value },
+  };
+}
+
+function normalizeCatalogsFromListData(value: unknown): DictCatalog[] {
+  if (!isAdminPageListData(value)) return [];
+  return value.rows
+    .map(normalizeCatalog)
+    .filter((catalog): catalog is DictCatalog => Boolean(catalog));
+}
+
+function extractDetailRows(value: unknown): unknown[] {
+  const payload = unwrapResponsePayload(value);
+  if (Array.isArray(payload)) return payload;
+  if (!isRecord(payload)) return [];
+  for (const key of ['dataDictionaries', 'details', 'objList', 'list', 'records', 'rows']) {
+    const rows = payload[key];
+    if (Array.isArray(rows)) return rows;
+  }
+  return [];
+}
+
+function normalizeDetail(
+  value: unknown,
+  dictionaryId: string,
+  index: number,
+): DictDetail | undefined {
+  if (!isRecord(value)) return undefined;
+  const dataCode = pickString(value, 'dataCode').trim();
+  const dataValue = pickString(value, 'dataValue').trim();
+  if (!dataCode && !dataValue) return undefined;
+  return {
+    id: dataCode || `${dictionaryId}-${index}`,
+    dictionaryId,
+    dataCode,
+    dataValue,
+    dataOrder: pickNumber(value, 'dataOrder', index + 1),
+    parentCode: pickString(value, 'parentCode'),
+    extraCode: pickString(value, 'extraCode'),
+    dataDesc: pickString(value, 'dataDesc'),
+    dataStatus: normalizeDetailStatus(value.dataStatus),
+    raw: { ...value },
+  };
+}
+
+function normalizeDetails(value: unknown, dictionaryId: string): DictDetail[] {
+  return extractDetailRows(value)
+    .map((item, index) => normalizeDetail(item, dictionaryId, index))
+    .filter((detail): detail is DictDetail => Boolean(detail));
+}
+
+function normalizeDetailCatalog(value: unknown, fallback: DictCatalog): DictCatalog {
+  const payload = unwrapResponsePayload(value);
+  const catalog = normalizeCatalog(isRecord(payload) ? payload : fallback.raw);
+  return catalog ? { ...fallback, ...catalog, id: fallback.id, isNew: false } : fallback;
+}
+
+function createDraftCatalog(): DictCatalog {
+  const suffix = Date.now().toString(36).toUpperCase();
+  return {
+    id: createCatalogId(),
+    catalogCode: `DICT_${suffix}`,
+    catalogName: '新建字典',
+    catalogType: 'list',
+    catalogStyle: 'D',
+    catalogDesc: '新增的数据字典。',
+    isNew: true,
+    raw: {
+      catalogStyle: 'D',
+      catalogType: 'L',
+    },
+  };
+}
+
+function createDefaultFieldDesc(): Record<string, unknown> {
+  return DEFAULT_FIELD_DESC_KEYS.reduce<Record<string, unknown>>((result, key) => {
+    result[key] = { isUse: 'F', value: '' };
+    return result;
+  }, {});
+}
+
+function buildDictionaryPayload(
+  catalog: DictCatalog,
+  details: DictDetail[],
+): Record<string, unknown> {
+  const raw = catalog.raw ?? {};
+  const fieldDesc = isRecord(raw.fieldDesc) ? raw.fieldDesc : createDefaultFieldDesc();
+  return {
+    ...raw,
+    catalogCode: catalog.catalogCode.trim(),
+    catalogName: catalog.catalogName.trim(),
+    catalogType: serializeCatalogType(catalog.catalogType),
+    catalogStyle: catalog.catalogStyle || pickString(raw, 'catalogStyle') || 'D',
+    catalogDesc: catalog.catalogDesc.trim(),
+    fieldDesc,
+    dataDictionaries: details.map((detail, index) => ({
+      ...(detail.raw ?? {}),
+      dataCode: detail.dataCode.trim(),
+      dataValue: detail.dataValue.trim(),
+      dataOrder: Number(detail.dataOrder || index + 1),
+      parentCode: detail.parentCode.trim(),
+      extraCode: detail.extraCode.trim(),
+      dataDesc: detail.dataDesc.trim(),
+      dataStatus: serializeDetailStatus(detail.dataStatus),
+    })),
+  };
+}
+
+function buildListQuery(filters: DictFilters): Record<string, string> {
+  return {
+    ...(filters.catalogCode.trim() ? { catalogCode: filters.catalogCode.trim() } : {}),
+    ...(filters.catalogName.trim() ? { catalogName: filters.catalogName.trim() } : {}),
+    ...(filters.catalogType ? { catalogType: serializeCatalogType(filters.catalogType) } : {}),
+  };
+}
 
 function matchesText(source: string, keyword: string): boolean {
   const normalizedKeyword = keyword.trim().toLowerCase();
@@ -168,15 +275,6 @@ function getCatalogTypeOptions() {
     { value: 'list', label: CATALOG_TYPE_LABELS.list },
     { value: 'tree', label: CATALOG_TYPE_LABELS.tree },
   ];
-}
-
-// ---------- Detail Drag & Drop Types ----------
-
-type DetailDropPosition = 'before' | 'inside' | 'after';
-
-interface DetailDragTarget {
-  detailId: string;
-  position: DetailDropPosition;
 }
 
 function getDetailDropPosition(
@@ -201,25 +299,108 @@ function getDetailDropPosition(
 
 // ---------- Main Component ----------
 
-interface AdminDictionaryViewProps {
-  viewId: AdminViewId;
-}
-
-export function AdminDictionaryView({ viewId: _viewId }: AdminDictionaryViewProps) {
-  const [catalogs, setCatalogs] = useState(MOCK_CATALOGS);
-  const [details, setDetails] = useState(MOCK_DETAILS);
-  const [selectedId, setSelectedId] = useState(MOCK_CATALOGS[0]?.id ?? '');
+export function AdminDictionaryView({
+  viewId: _viewId,
+  pageModule,
+  pluginContext,
+}: AdminDictionaryViewProps) {
+  const { message: messageApi } = App.useApp();
+  const [catalogs, setCatalogs] = useState<DictCatalog[]>([]);
+  const [details, setDetails] = useState<DictDetail[]>([]);
+  const [selectedId, setSelectedId] = useState('');
   const [draftFilters, setDraftFilters] = useState<DictFilters>(EMPTY_FILTERS);
   const [filters, setFilters] = useState<DictFilters>(EMPTY_FILTERS);
   const [detailDrafts, setDetailDrafts] = useState<Record<string, DictDetail>>({});
   const [catalogDraft, setCatalogDraft] = useState<DictCatalog | null>(null);
   const [pendingDeleteCatalogId, setPendingDeleteCatalogId] = useState<string | null>(null);
+  const [listLoading, setListLoading] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [draggingDetailId, setDraggingDetailId] = useState<string | null>(null);
   const [dragTarget, setDragTarget] = useState<DetailDragTarget | null>(null);
   const [detailScrollTop, setDetailScrollTop] = useState(0);
   const [detailViewportHeight, setDetailViewportHeight] = useState(DETAIL_VIEWPORT_FALLBACK_HEIGHT);
   const detailBodyRef = useRef<HTMLDivElement | null>(null);
   const draggingDetailIdRef = useRef<string | null>(null);
+
+  // ---------- Actions ----------
+
+  const notifySuccess = useCallback((message: string) => {
+    void messageApi.success(message);
+  }, [messageApi]);
+
+  const notifyWarning = useCallback((message: string) => {
+    void messageApi.warning(message);
+  }, [messageApi]);
+
+  const notifyError = useCallback((message: string) => {
+    void messageApi.error(message);
+  }, [messageApi]);
+
+  const loadCatalogs = useCallback(
+    async (nextFilters: DictFilters) => {
+      setListLoading(true);
+      try {
+        const result = await invokeAdminHostAction(pluginContext, pageModule, 'list', {
+          query: buildListQuery(nextFilters),
+        });
+        if (!result.ok) {
+          notifyWarning(result.reason ?? '字典列表读取失败。');
+          setCatalogs([]);
+          setSelectedId('');
+          return;
+        }
+        const nextCatalogs = normalizeCatalogsFromListData(result.data);
+        setCatalogs(nextCatalogs);
+        setSelectedId((previous) =>
+          nextCatalogs.some((catalog) => catalog.id === previous)
+            ? previous
+            : getDefaultSelectedId(nextCatalogs),
+        );
+      } catch (error) {
+        notifyError(error instanceof Error ? error.message : '字典列表读取失败。');
+      } finally {
+        setListLoading(false);
+      }
+    },
+    [notifyError, notifyWarning, pageModule, pluginContext],
+  );
+
+  const loadDetails = useCallback(
+    async (catalog: DictCatalog) => {
+      if (catalog.isNew) {
+        return;
+      }
+      setDetailLoading(true);
+      try {
+        const result = await invokeAdminHostAction(pluginContext, pageModule, 'detail', {
+          rowId: catalog.catalogCode,
+          record: catalog.raw ?? catalog,
+        });
+        if (!result.ok) {
+          notifyWarning(result.reason ?? '字典明细读取失败。');
+          setDetails((previous) => previous.filter((detail) => detail.dictionaryId !== catalog.id));
+          return;
+        }
+        const nextCatalog = normalizeDetailCatalog(result.data, catalog);
+        const nextDetails = normalizeDetails(result.data, catalog.id);
+        setCatalogs((previous) =>
+          previous.map((item) =>
+            item.id === catalog.id ? { ...nextCatalog, id: catalog.id } : item,
+          ),
+        );
+        setDetails((previous) => [
+          ...previous.filter((detail) => detail.dictionaryId !== catalog.id),
+          ...nextDetails,
+        ]);
+      } catch (error) {
+        notifyError(error instanceof Error ? error.message : '字典明细读取失败。');
+      } finally {
+        setDetailLoading(false);
+      }
+    },
+    [notifyError, notifyWarning, pageModule, pluginContext],
+  );
 
   // ---------- Derived State ----------
 
@@ -241,9 +422,7 @@ export function AdminDictionaryView({ viewId: _viewId }: AdminDictionaryViewProp
 
   const selectedDetails = useMemo(
     () =>
-      selectedCatalog
-        ? details.filter((detail) => detail.dictionaryId === selectedCatalog.id)
-        : [],
+      selectedCatalog ? details.filter((detail) => detail.dictionaryId === selectedCatalog.id) : [],
     [details, selectedCatalog],
   );
 
@@ -283,6 +462,26 @@ export function AdminDictionaryView({ viewId: _viewId }: AdminDictionaryViewProp
   // ---------- Effects ----------
 
   useEffect(() => {
+    void loadCatalogs(filters);
+  }, [filters, loadCatalogs]);
+
+  useEffect(() => {
+    if (selectedId && catalogs.some((catalog) => catalog.id === selectedId)) {
+      return;
+    }
+    setSelectedId(getDefaultSelectedId(catalogs));
+  }, [catalogs, selectedId]);
+
+  useEffect(() => {
+    const catalog = catalogs.find((item) => item.id === selectedId);
+    if (!catalog) {
+      setDetails([]);
+      return;
+    }
+    void loadDetails(catalog);
+  }, [selectedId, loadDetails]);
+
+  useEffect(() => {
     setCatalogDraft(null);
     setPendingDeleteCatalogId(null);
     setDraggingDetailId(null);
@@ -308,16 +507,6 @@ export function AdminDictionaryView({ viewId: _viewId }: AdminDictionaryViewProp
     }
   }, [selectedId]);
 
-  // ---------- Actions ----------
-
-  const notifySuccess = useCallback((message: string) => {
-    void antdMessage.success(message);
-  }, []);
-
-  const notifyWarning = useCallback((message: string) => {
-    void antdMessage.warning(message);
-  }, []);
-
   const resetFilters = () => {
     setDraftFilters(EMPTY_FILTERS);
     setFilters(EMPTY_FILTERS);
@@ -333,66 +522,179 @@ export function AdminDictionaryView({ viewId: _viewId }: AdminDictionaryViewProp
     setPendingDeleteCatalogId(null);
   }, [selectedCatalog]);
 
-  const saveCatalog = useCallback(() => {
+  const createCatalog = useCallback(() => {
+    const nextCatalog = createDraftCatalog();
+    setCatalogs((previous) => [...previous, nextCatalog]);
+    setSelectedId(nextCatalog.id);
+    setCatalogDraft({ ...nextCatalog });
+    setPendingDeleteCatalogId(null);
+    notifySuccess(
+      '\u5df2\u65b0\u589e\u5b57\u5178\uff0c\u8bf7\u4fdd\u5b58\u540e\u5199\u5165\u540e\u53f0\u3002',
+    );
+  }, [notifySuccess]);
+
+  const persistCatalog = useCallback(
+    async (catalog: DictCatalog, nextDetails: DictDetail[], action: AdminHostAction) => {
+      const payload = buildDictionaryPayload(catalog, nextDetails);
+      setSaving(true);
+      try {
+        const result = await invokeAdminHostAction(pluginContext, pageModule, action, {
+          rowId: catalog.catalogCode,
+          record: payload,
+        });
+        if (!result.ok) {
+          notifyWarning(result.reason ?? '\u5b57\u5178\u4fdd\u5b58\u5931\u8d25\u3002');
+          return false;
+        }
+
+        const fallbackCatalog = { ...catalog, raw: payload, isNew: false };
+        const normalizedCatalog = normalizeDetailCatalog(result.data ?? payload, fallbackCatalog);
+        const nextId = normalizedCatalog.catalogCode || catalog.catalogCode || catalog.id;
+        const savedCatalog: DictCatalog = {
+          ...normalizedCatalog,
+          id: nextId,
+          isNew: false,
+          raw: {
+            ...payload,
+            ...(normalizedCatalog.raw ?? {}),
+          },
+        };
+        const responseDetails = normalizeDetails(result.data, nextId);
+        const savedDetails = (responseDetails.length > 0 ? responseDetails : nextDetails).map(
+          (detail, index) => ({
+            ...detail,
+            id: detail.dataCode || detail.id,
+            dictionaryId: nextId,
+            dataOrder: Number(detail.dataOrder || index + 1),
+          }),
+        );
+
+        setCatalogs((previous) => {
+          let replaced = false;
+          const nextCatalogs = previous.map((item) => {
+            if (item.id === catalog.id || item.id === nextId) {
+              replaced = true;
+              return savedCatalog;
+            }
+            return item;
+          });
+          return replaced ? nextCatalogs : [...nextCatalogs, savedCatalog];
+        });
+        setDetails((previous) => [
+          ...previous.filter(
+            (detail) => detail.dictionaryId !== catalog.id && detail.dictionaryId !== nextId,
+          ),
+          ...savedDetails,
+        ]);
+        setSelectedId(nextId);
+        setCatalogDraft(null);
+        return true;
+      } catch (error) {
+        notifyError(
+          error instanceof Error ? error.message : '\u5b57\u5178\u4fdd\u5b58\u5931\u8d25\u3002',
+        );
+        return false;
+      } finally {
+        setSaving(false);
+      }
+    },
+    [notifyError, notifyWarning, pageModule, pluginContext],
+  );
+
+  const saveCatalog = useCallback(async () => {
     if (!selectedCatalog || !catalogDraft) return;
     const catalogName = catalogDraft.catalogName.trim();
     const catalogCode = catalogDraft.catalogCode.trim();
     if (!catalogName) {
-      notifyWarning('请输入字典名称。');
+      notifyWarning('\u8bf7\u8f93\u5165\u5b57\u5178\u540d\u79f0\u3002');
       return;
     }
     if (!catalogCode) {
-      notifyWarning('请输入字典编码。');
+      notifyWarning('\u8bf7\u8f93\u5165\u5b57\u5178\u7f16\u7801\u3002');
       return;
     }
     if (
       catalogs.some(
-        (catalog) =>
-          catalog.id !== selectedCatalog.id && catalog.catalogCode === catalogCode,
+        (catalog) => catalog.id !== selectedCatalog.id && catalog.catalogCode === catalogCode,
       )
     ) {
-      notifyWarning('字典编码已存在。');
+      notifyWarning('\u5b57\u5178\u7f16\u7801\u5df2\u5b58\u5728\u3002');
       return;
     }
-    setCatalogs((previous) =>
-      previous.map((catalog) =>
-        catalog.id === selectedCatalog.id
-          ? {
-              ...catalog,
-              catalogName,
-              catalogCode,
-              catalogType: catalogDraft.catalogType,
-              catalogDesc: catalogDraft.catalogDesc.trim(),
-            }
-          : catalog,
-      ),
-    );
-    setCatalogDraft(null);
-    notifySuccess(`已保存「${catalogName}」。`);
-  }, [catalogDraft, catalogs, notifySuccess, notifyWarning, selectedCatalog]);
+
+    const nextCatalog: DictCatalog = {
+      ...selectedCatalog,
+      ...catalogDraft,
+      catalogName,
+      catalogCode,
+      catalogDesc: catalogDraft.catalogDesc.trim(),
+      raw: {
+        ...(selectedCatalog.raw ?? {}),
+        ...(catalogDraft.raw ?? {}),
+      },
+    };
+    const action: AdminHostAction = selectedCatalog.isNew ? 'create' : 'update';
+    const saved = await persistCatalog(nextCatalog, selectedDetails, action);
+    if (saved) {
+      notifySuccess('\u5df2\u4fdd\u5b58\u300c' + catalogName + '\u300d\u3002');
+    }
+  }, [
+    catalogDraft,
+    catalogs,
+    notifySuccess,
+    notifyWarning,
+    persistCatalog,
+    selectedCatalog,
+    selectedDetails,
+  ]);
 
   const copyCatalogCode = useCallback(() => {
     if (!selectedCatalog) return;
     void navigator.clipboard?.writeText(selectedCatalog.catalogCode);
-    notifySuccess('已复制字典编码。');
+    notifySuccess('\u5df2\u590d\u5236\u5b57\u5178\u7f16\u7801\u3002');
   }, [notifySuccess, selectedCatalog]);
 
   const deleteCatalog = useCallback(
-    (catalog: DictCatalog) => {
-      setCatalogs((previous) => previous.filter((item) => item.id !== catalog.id));
-      setDetails((previous) => previous.filter((detail) => detail.dictionaryId !== catalog.id));
-      setDetailDrafts((previous) => {
-        const rest = { ...previous };
-        for (const detail of selectedDetails) {
-          delete rest[detail.id];
+    async (catalog: DictCatalog) => {
+      if (catalog.isNew) {
+        setCatalogs((previous) => previous.filter((item) => item.id !== catalog.id));
+        setDetails((previous) => previous.filter((detail) => detail.dictionaryId !== catalog.id));
+        setCatalogDraft(null);
+        setPendingDeleteCatalogId(null);
+        notifySuccess('\u5df2\u79fb\u9664\u300c' + catalog.catalogName + '\u300d\u3002');
+        return;
+      }
+      setSaving(true);
+      try {
+        const result = await invokeAdminHostAction(pluginContext, pageModule, 'delete', {
+          rowId: catalog.catalogCode,
+          record: catalog.raw ?? catalog,
+        });
+        if (!result.ok) {
+          notifyWarning(result.reason ?? '\u5b57\u5178\u5220\u9664\u5931\u8d25\u3002');
+          return;
         }
-        return rest;
-      });
-      setCatalogDraft(null);
-      setPendingDeleteCatalogId(null);
-      notifySuccess(`已删除「${catalog.catalogName}」。`);
+        setCatalogs((previous) => previous.filter((item) => item.id !== catalog.id));
+        setDetails((previous) => previous.filter((detail) => detail.dictionaryId !== catalog.id));
+        setDetailDrafts((previous) => {
+          const rest = { ...previous };
+          for (const detail of selectedDetails) {
+            delete rest[detail.id];
+          }
+          return rest;
+        });
+        setCatalogDraft(null);
+        setPendingDeleteCatalogId(null);
+        notifySuccess('\u5df2\u5220\u9664\u300c' + catalog.catalogName + '\u300d\u3002');
+      } catch (error) {
+        notifyError(
+          error instanceof Error ? error.message : '\u5b57\u5178\u5220\u9664\u5931\u8d25\u3002',
+        );
+      } finally {
+        setSaving(false);
+      }
     },
-    [notifySuccess, selectedDetails],
+    [notifyError, notifySuccess, notifyWarning, pageModule, pluginContext, selectedDetails],
   );
 
   const createDetail = useCallback(() => {
@@ -403,10 +705,10 @@ export function AdminDictionaryView({ viewId: _viewId }: AdminDictionaryViewProp
     );
     const suffix = Date.now().toString(36).toUpperCase();
     const nextDetail: DictDetail = {
-      id: `detail-new-${Date.now().toString(36)}`,
+      id: createDetailId(),
       dictionaryId: selectedCatalog.id,
-      dataCode: `ITEM_${suffix}`,
-      dataValue: '新建明细',
+      dataCode: 'ITEM_' + suffix,
+      dataValue: '\u65b0\u5efa\u660e\u7ec6',
       dataOrder: maxOrder + 1,
       parentCode: '',
       extraCode: '',
@@ -415,7 +717,7 @@ export function AdminDictionaryView({ viewId: _viewId }: AdminDictionaryViewProp
     };
     setDetails((previous) => [...previous, nextDetail]);
     setDetailDrafts((previous) => ({ ...previous, [nextDetail.id]: nextDetail }));
-    notifySuccess('已新增字典明细。');
+    notifySuccess('\u5df2\u65b0\u589e\u5b57\u5178\u660e\u7ec6\u3002');
   }, [notifySuccess, selectedDetails, selectedCatalog]);
 
   const getDetailDraft = useCallback(
@@ -439,41 +741,78 @@ export function AdminDictionaryView({ viewId: _viewId }: AdminDictionaryViewProp
   const validateDetail = useCallback(
     (draft: DictDetail): boolean => {
       if (!draft.dataCode.trim()) {
-        notifyWarning('请输入明细编码。');
+        notifyWarning('\u8bf7\u8f93\u5165\u660e\u7ec6\u7f16\u7801\u3002');
         return false;
       }
       if (!draft.dataValue.trim()) {
-        notifyWarning('请输入明细名称。');
+        notifyWarning('\u8bf7\u8f93\u5165\u660e\u7ec6\u540d\u79f0\u3002');
         return false;
       }
       const duplicated = selectedDetails.some(
         (detail) => detail.id !== draft.id && detail.dataCode === draft.dataCode.trim(),
       );
       if (duplicated) {
-        notifyWarning('明细编码已存在。');
+        notifyWarning('\u660e\u7ec6\u7f16\u7801\u5df2\u5b58\u5728\u3002');
         return false;
+      }
+      if (selectedCatalog?.catalogType === 'tree') {
+        const parentCode = draft.parentCode.trim();
+        if (parentCode === draft.dataCode.trim()) {
+          notifyWarning(
+            '\u7236\u7ea7\u4ee3\u7801\u4e0d\u80fd\u7b49\u4e8e\u81ea\u8eab\u7f16\u7801\u3002',
+          );
+          return false;
+        }
+        if (parentCode && !selectedDetails.some((detail) => detail.dataCode === parentCode)) {
+          notifyWarning('\u7236\u7ea7\u4ee3\u7801\u4e0d\u5b58\u5728\u3002');
+          return false;
+        }
       }
       return true;
     },
-    [notifyWarning, selectedDetails],
+    [notifyWarning, selectedCatalog?.catalogType, selectedDetails],
   );
 
   const saveDetail = useCallback(
-    (detail: DictDetail) => {
+    async (detail: DictDetail) => {
+      if (!selectedCatalog) return;
+      if (catalogDraft) {
+        notifyWarning('\u8bf7\u5148\u4fdd\u5b58\u5b57\u5178\u4fe1\u606f\u3002');
+        return;
+      }
+      const currentDraft = getDetailDraft(detail);
       const draft = {
-        ...getDetailDraft(detail),
-        dataCode: getDetailDraft(detail).dataCode.trim(),
-        dataValue: getDetailDraft(detail).dataValue.trim(),
+        ...currentDraft,
+        dataCode: currentDraft.dataCode.trim(),
+        dataValue: currentDraft.dataValue.trim(),
+        parentCode: currentDraft.parentCode.trim(),
+        extraCode: currentDraft.extraCode.trim(),
+        dataDesc: currentDraft.dataDesc.trim(),
       };
       if (!validateDetail(draft)) return;
-      setDetails((previous) => previous.map((item) => (item.id === detail.id ? draft : item)));
+      const nextDetails = selectedDetails.map((item) => (item.id === detail.id ? draft : item));
+      const saved = await persistCatalog(
+        selectedCatalog,
+        nextDetails,
+        selectedCatalog.isNew ? 'create' : 'update',
+      );
+      if (!saved) return;
       setDetailDrafts((previous) => {
         const { [detail.id]: _removed, ...rest } = previous;
         return rest;
       });
-      notifySuccess(`已保存「${draft.dataValue}」。`);
+      notifySuccess('\u5df2\u4fdd\u5b58\u300c' + draft.dataValue + '\u300d\u3002');
     },
-    [getDetailDraft, notifySuccess, validateDetail],
+    [
+      catalogDraft,
+      getDetailDraft,
+      notifySuccess,
+      notifyWarning,
+      persistCatalog,
+      selectedCatalog,
+      selectedDetails,
+      validateDetail,
+    ],
   );
 
   const resetDetail = useCallback((detail: DictDetail) => {
@@ -484,22 +823,35 @@ export function AdminDictionaryView({ viewId: _viewId }: AdminDictionaryViewProp
   }, []);
 
   const deleteDetail = useCallback(
-    (detail: DictDetail) => {
-      setDetails((previous) => previous.filter((item) => item.id !== detail.id));
+    async (detail: DictDetail) => {
+      if (!selectedCatalog) return;
+      if (selectedDetails.some((item) => item.parentCode === detail.dataCode)) {
+        notifyWarning('\u8bf7\u5148\u5220\u9664\u4e0b\u7ea7\u660e\u7ec6\u3002');
+        return;
+      }
+      const nextDetails = selectedDetails
+        .filter((item) => item.id !== detail.id)
+        .map((item, index) => ({ ...item, dataOrder: index + 1 }));
+      const saved = await persistCatalog(
+        selectedCatalog,
+        nextDetails,
+        selectedCatalog.isNew ? 'create' : 'update',
+      );
+      if (!saved) return;
       setDetailDrafts((previous) => {
         const { [detail.id]: _removed, ...rest } = previous;
         return rest;
       });
-      notifySuccess(`已删除「${detail.dataValue}」。`);
+      notifySuccess('\u5df2\u5220\u9664\u300c' + detail.dataValue + '\u300d\u3002');
     },
-    [notifySuccess, notifyWarning, selectedDetails],
+    [notifySuccess, notifyWarning, persistCatalog, selectedCatalog, selectedDetails],
   );
 
   // ---------- Drag & Drop ----------
 
   const startDetailDrag = useCallback(
     (event: DragEvent<HTMLDivElement>, detail: DictDetail, isEditing: boolean) => {
-      if (isEditing) {
+      if (isEditing || saving) {
         event.preventDefault();
         return;
       }
@@ -508,13 +860,13 @@ export function AdminDictionaryView({ viewId: _viewId }: AdminDictionaryViewProp
       draggingDetailIdRef.current = detail.id;
       setDraggingDetailId(detail.id);
     },
-    [],
+    [saving],
   );
 
   const overDetailDrag = useCallback(
     (event: DragEvent<HTMLDivElement>, detail: DictDetail, isEditing: boolean) => {
       const sourceDetailId = draggingDetailIdRef.current ?? draggingDetailId;
-      if (!sourceDetailId || isEditing || sourceDetailId === detail.id) return;
+      if (!sourceDetailId || isEditing || sourceDetailId === detail.id || saving) return;
       event.preventDefault();
       event.dataTransfer.dropEffect = 'move';
       setDragTarget({
@@ -522,7 +874,7 @@ export function AdminDictionaryView({ viewId: _viewId }: AdminDictionaryViewProp
         position: getDetailDropPosition(event, selectedCatalog?.catalogType ?? 'list'),
       });
     },
-    [draggingDetailId, selectedCatalog?.catalogType],
+    [draggingDetailId, saving, selectedCatalog?.catalogType],
   );
 
   const endDetailDrag = useCallback(() => {
@@ -532,9 +884,9 @@ export function AdminDictionaryView({ viewId: _viewId }: AdminDictionaryViewProp
   }, []);
 
   const reorderDetail = useCallback(
-    (targetDetail: DictDetail, position: DetailDropPosition) => {
+    async (targetDetail: DictDetail, position: DetailDropPosition) => {
       const sourceDetailId = draggingDetailIdRef.current ?? draggingDetailId;
-      if (!sourceDetailId || sourceDetailId === targetDetail.id) {
+      if (!selectedCatalog || !sourceDetailId || sourceDetailId === targetDetail.id) {
         setDraggingDetailId(null);
         draggingDetailIdRef.current = null;
         setDragTarget(null);
@@ -566,34 +918,26 @@ export function AdminDictionaryView({ viewId: _viewId }: AdminDictionaryViewProp
       }
       const orderedSiblings = [...sortedSiblings];
       orderedSiblings.splice(insertIndex, 0, sourceDetail);
-      const nextOrders = new Map<string, number>();
-      orderedSiblings.forEach((detail, index) => {
-        nextOrders.set(detail.id, index + 1);
-      });
-      setDetails((previous) =>
-        previous.map((detail) => {
-          const nextOrder = nextOrders.get(detail.id);
-          return nextOrder ? { ...detail, dataOrder: nextOrder } : detail;
-        }),
-      );
-      setDetailDrafts((previous) => {
-        const nextDrafts = { ...previous };
-        for (const [detailId, nextOrder] of nextOrders) {
-          if (nextDrafts[detailId]) {
-            nextDrafts[detailId] = { ...nextDrafts[detailId], dataOrder: nextOrder };
-          }
-        }
-        return nextDrafts;
-      });
+      const nextDetails = orderedSiblings.map((detail, index) => ({
+        ...detail,
+        dataOrder: index + 1,
+      }));
       setDraggingDetailId(null);
       draggingDetailIdRef.current = null;
       setDragTarget(null);
-      notifySuccess('已更新明细排序。');
+      const saved = await persistCatalog(
+        selectedCatalog,
+        nextDetails,
+        selectedCatalog.isNew ? 'create' : 'update',
+      );
+      if (saved) {
+        notifySuccess('\u5df2\u66f4\u65b0\u660e\u7ec6\u6392\u5e8f\u3002');
+      }
     },
-    [draggingDetailId, notifySuccess, selectedDetails],
+    [draggingDetailId, notifySuccess, persistCatalog, selectedCatalog, selectedDetails],
   );
 
-  // ---------- Render ----------
+  // ---------- Render ----------  // ---------- Render ----------
 
   return (
     <section className="dictionary-page dictionary-management-page">
@@ -608,7 +952,13 @@ export function AdminDictionaryView({ viewId: _viewId }: AdminDictionaryViewProp
           <div className="dictionary-section-title">
             <span>字典列表</span>
             <div className="dictionary-menu-tools">
-              <Button size="small" type="text" icon={<Plus size={14} />} />
+              <Button
+                size="small"
+                type="text"
+                icon={<Plus size={14} />}
+                disabled={saving}
+                onClick={createCatalog}
+              />
             </div>
           </div>
 
@@ -655,11 +1005,18 @@ export function AdminDictionaryView({ viewId: _viewId }: AdminDictionaryViewProp
                 size="small"
                 type="primary"
                 icon={<Search size={13} />}
+                loading={listLoading}
+                disabled={saving}
                 onClick={() => setFilters(draftFilters)}
               >
                 搜索
               </Button>
-              <Button size="small" icon={<RotateCcw size={13} />} onClick={resetFilters}>
+              <Button
+                size="small"
+                icon={<RotateCcw size={13} />}
+                disabled={listLoading || saving}
+                onClick={resetFilters}
+              >
                 重置
               </Button>
             </div>
@@ -841,16 +1198,15 @@ export function AdminDictionaryView({ viewId: _viewId }: AdminDictionaryViewProp
                   size="small"
                   type="primary"
                   icon={<Plus size={13} />}
+                  loading={saving}
+                  disabled={detailLoading || Boolean(catalogDraft)}
                   onClick={createDetail}
                 >
                   新增明细
                 </Button>
               </div>
 
-              <div
-                className="dictionary-detail-table"
-                data-testid="dictionary-detail-table"
-              >
+              <div className="dictionary-detail-table" data-testid="dictionary-detail-table">
                 <div className="dictionary-detail-table__head">
                   <span>名称</span>
                   <span>编码</span>

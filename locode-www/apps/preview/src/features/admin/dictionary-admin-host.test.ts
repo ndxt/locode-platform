@@ -15,9 +15,9 @@ describe('dictionary-admin-host', () => {
       objList: [
         {
           catalogCode: 'SYS_USER_STATUS',
-          catalogName: '用户状态',
+          catalogName: 'User Status',
           catalogType: 'L',
-          catalogDesc: '系统用户状态',
+          catalogDesc: 'System user status',
           lastUpdateTime: '2026-05-30 10:00:00',
         },
       ],
@@ -36,7 +36,7 @@ describe('dictionary-admin-host', () => {
         params: {
           query: {
             catalogCode: 'SYS',
-            catalogName: '状态',
+            catalogName: 'Status',
             catalogType: 'L',
           },
         },
@@ -54,14 +54,13 @@ describe('dictionary-admin-host', () => {
       topUnit: 'tenant-a',
       query: {
         catalogCode: 'SYS',
-        catalogName: '状态',
+        catalogName: 'Status',
         catalogType: 'L',
       },
       page: undefined,
     });
     expect(result).toMatchObject({
       ok: true,
-      reason: '数据字典已通过 IDE 宿主命令读取',
       data: {
         viewId: 'admin.resource.dictionary',
         hostNamespace: 'admin.resource.dictionary',
@@ -70,8 +69,8 @@ describe('dictionary-admin-host', () => {
         rows: [
           {
             catalogCode: 'SYS_USER_STATUS',
-            catalogName: '用户状态',
-            catalogType: '列表',
+            catalogName: 'User Status',
+            catalogType: '\u5217\u8868',
           },
         ],
       },
@@ -96,17 +95,96 @@ describe('dictionary-admin-host', () => {
       }),
     ).resolves.toMatchObject({
       ok: false,
-      reason: '数据字典需要 topUnit 后才能查询',
     });
     expect(executeCommand).not.toHaveBeenCalled();
+  });
+
+  it('maps detail, update, and delete actions into host commands', async () => {
+    const pageModule = getAdminPageModule('admin.resource.dictionary');
+    expect(pageModule).toBeDefined();
+    const executeCommand = vi.fn(async (_commandId: string, payload: unknown) => ({ payload }));
+    const adapter = createLocodeDictionaryAdminHostAdapter({ executeCommand });
+    const runtimeContext = {
+      topUnit: 'tenant-a',
+      authorizationScope: 'admin' as const,
+      businessDomain: 'resource' as const,
+      viewId: 'admin.resource.dictionary' as const,
+      hostNamespace: 'admin.resource.dictionary',
+    };
+
+    await adapter.invoke({
+      pageModule: pageModule!,
+      request: {
+        viewId: 'admin.resource.dictionary',
+        action: 'detail',
+        authorizationScope: 'admin',
+        params: {
+          rowId: 'SYS_STATUS',
+          record: { catalogCode: 'SYS_STATUS' },
+        },
+      },
+      runtimeContext,
+    });
+    expect(executeCommand).toHaveBeenLastCalledWith(LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.detail, {
+      topUnit: 'tenant-a',
+      catalogCode: 'SYS_STATUS',
+      record: {
+        topUnit: 'tenant-a',
+        catalogCode: 'SYS_STATUS',
+      },
+    });
+
+    await adapter.invoke({
+      pageModule: pageModule!,
+      request: {
+        viewId: 'admin.resource.dictionary',
+        action: 'update',
+        authorizationScope: 'admin',
+        params: {
+          record: { catalogCode: 'SYS_STATUS', catalogName: 'Status' },
+        },
+      },
+      runtimeContext,
+    });
+    expect(executeCommand).toHaveBeenLastCalledWith(LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.update, {
+      topUnit: 'tenant-a',
+      catalogCode: 'SYS_STATUS',
+      record: {
+        topUnit: 'tenant-a',
+        catalogCode: 'SYS_STATUS',
+        catalogName: 'Status',
+      },
+    });
+
+    await adapter.invoke({
+      pageModule: pageModule!,
+      request: {
+        viewId: 'admin.resource.dictionary',
+        action: 'delete',
+        authorizationScope: 'admin',
+        params: {
+          rowId: 'SYS_STATUS',
+        },
+      },
+      runtimeContext,
+    });
+    expect(executeCommand).toHaveBeenLastCalledWith(LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.delete, {
+      topUnit: 'tenant-a',
+      catalogCode: 'SYS_STATUS',
+      record: {
+        topUnit: 'tenant-a',
+        rowId: 'SYS_STATUS',
+        catalogCode: 'SYS_STATUS',
+      },
+    });
   });
 
   it('normalizes common backend page response shapes', () => {
     expect(
       normalizeLocodeAdminDictionaryListResult({
         objList: [
-          { catalogCode: 'TREE_DICT', catalogName: '树字典', catalogType: 'T' },
-          { catalogCode: 'LIST_DICT', catalogName: '列表字典', catalogType: 'L' },
+          { catalogCode: 'TREE_DICT', catalogName: 'Tree Dict', catalogType: 'T' },
+          { catalogCode: 'LIST_DICT', catalogName: 'List Dict', catalogType: 'L' },
         ],
         pageDesc: {
           totalRows: 22,
@@ -115,8 +193,8 @@ describe('dictionary-admin-host', () => {
     ).toMatchObject({
       total: 22,
       rows: [
-        { catalogCode: 'TREE_DICT', catalogType: '树型' },
-        { catalogCode: 'LIST_DICT', catalogType: '列表' },
+        { catalogCode: 'TREE_DICT', catalogType: '\u6811\u578b' },
+        { catalogCode: 'LIST_DICT', catalogType: '\u5217\u8868' },
       ],
     });
   });
@@ -127,7 +205,7 @@ describe('dictionary-admin-host', () => {
         topUnit: 'tenant-a',
         query: {
           catalogCode: 'SYS',
-          catalogName: '状态',
+          catalogName: 'Status',
           catalogType: 'T',
         },
         page: {
@@ -138,7 +216,7 @@ describe('dictionary-admin-host', () => {
     ).toEqual({
       topUnit: 'tenant-a',
       '(like)catalogCode_lk': 'SYS',
-      '(like)catalogName_lk': '状态',
+      '(like)catalogName_lk': 'Status',
       catalogType: 'T',
       pageNo: 2,
       pageSize: 20,

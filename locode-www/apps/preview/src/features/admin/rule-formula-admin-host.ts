@@ -14,13 +14,18 @@
  *   delete:  DELETE /apis/res/roleFormula/{formulaCode}
  */
 
-import type { AdminHostAdapter, AdminHostAdapterContext, AdminHostInvokeResult } from '@shenbi/editor-plugin-admin';
+import type {
+  AdminHostAdapter,
+  AdminHostAdapterContext,
+  AdminHostInvokeResult,
+} from '@shenbi/editor-plugin-admin';
 import {
   buildListData,
   buildListParams,
   createLocodeAdminHostAdapter,
   defaultListNormalizer,
   extractQueryValues,
+  firstQueryString,
   missingTopUnitResult,
   pickString,
   type AdminCommandExecutor,
@@ -58,8 +63,10 @@ function supportsFormulaAction(context: AdminHostAdapterContext): boolean {
 
 function buildRuleListQuery(input: AdminListCommandParams): Record<string, unknown> {
   const q: Record<string, unknown> = {};
-  const kw = input.query.keyword as string | undefined;
-  if (kw) q['(like)checkRuleName_lk'] = kw;
+  const ruleName = firstQueryString(input.query, ['ruleName', 'keyword']);
+  const ruleType = firstQueryString(input.query, ['ruleType']);
+  if (ruleName) q['(like)ruleName_lk'] = ruleName;
+  if (ruleType) q.ruleType = ruleType;
   if (input.page?.pageNo) q.pageNo = input.page.pageNo;
   if (input.page?.pageSize) q.pageSize = input.page.pageSize;
   return q;
@@ -67,8 +74,8 @@ function buildRuleListQuery(input: AdminListCommandParams): Record<string, unkno
 
 function buildFormulaListQuery(input: AdminListCommandParams): Record<string, unknown> {
   const q: Record<string, unknown> = {};
-  const kw = input.query.keyword as string | undefined;
-  if (kw) q['(like)formulaName_lk'] = kw;
+  const formulaName = firstQueryString(input.query, ['formulaName', 'keyword']);
+  if (formulaName) q['(like)formulaName_lk'] = formulaName;
   if (input.page?.pageNo) q.pageNo = input.page.pageNo;
   if (input.page?.pageSize) q.pageSize = input.page.pageSize;
   return q;
@@ -106,10 +113,17 @@ export function createLocodeRuleAdminHostAdapter({
         case 'list':
         case 'refresh': {
           const params = buildListParams(runtimeContext.topUnit as string | undefined, request);
-          if (!params) return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
-          const payload = await executeCommand(LOCODE_ADMIN_RULE_COMMAND_IDS.list, buildRuleListQuery(params));
+          if (!params)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const payload = await executeCommand(
+            LOCODE_ADMIN_RULE_COMMAND_IDS.list,
+            buildRuleListQuery(params),
+          );
           const result = normalizeListResult(payload);
-          result.rows = result.rows.map(normalizeRuleRow).filter(Boolean) as Record<string, unknown>[];
+          result.rows = result.rows.map(normalizeRuleRow).filter(Boolean) as Record<
+            string,
+            unknown
+          >[];
           return {
             ok: true,
             data: buildListData(pageModule, request, runtimeContext, result),
@@ -159,10 +173,17 @@ export function createLocodeFormulaAdminHostAdapter({
         case 'list':
         case 'refresh': {
           const params = buildListParams(runtimeContext.topUnit as string | undefined, request);
-          if (!params) return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
-          const payload = await executeCommand(LOCODE_ADMIN_FORMULA_COMMAND_IDS.list, buildFormulaListQuery(params));
+          if (!params)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const payload = await executeCommand(
+            LOCODE_ADMIN_FORMULA_COMMAND_IDS.list,
+            buildFormulaListQuery(params),
+          );
           const result = normalizeListResult(payload);
-          result.rows = result.rows.map(normalizeFormulaRow).filter(Boolean) as Record<string, unknown>[];
+          result.rows = result.rows.map(normalizeFormulaRow).filter(Boolean) as Record<
+            string,
+            unknown
+          >[];
           return {
             ok: true,
             data: buildListData(pageModule, request, runtimeContext, result),

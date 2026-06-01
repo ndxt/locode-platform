@@ -11,6 +11,10 @@ import type {
 
 export const LOCODE_ADMIN_DICTIONARY_COMMAND_IDS = {
   list: 'locode.admin.dictionary.list',
+  detail: 'locode.admin.dictionary.detail',
+  create: 'locode.admin.dictionary.create',
+  update: 'locode.admin.dictionary.update',
+  delete: 'locode.admin.dictionary.delete',
 } as const;
 
 export interface LocodeAdminDictionaryCatalogRow extends Record<string, unknown> {
@@ -19,6 +23,12 @@ export interface LocodeAdminDictionaryCatalogRow extends Record<string, unknown>
   catalogType: string;
   catalogDesc?: string | undefined;
   lastUpdateTime?: string | undefined;
+}
+
+export interface LocodeAdminDictionaryMutationParams {
+  topUnit: string;
+  catalogCode?: string | undefined;
+  record?: Record<string, unknown> | undefined;
 }
 
 export interface LocodeAdminDictionaryListParams {
@@ -226,14 +236,55 @@ function buildListData(
   } as AdminPageListData;
 }
 
-function supportsDictionaryList(context: AdminHostAdapterContext): boolean {
+function supportsDictionaryAction(context: AdminHostAdapterContext): boolean {
   return (
     context.pageModule.viewId === 'admin.resource.dictionary' &&
     context.pageModule.hostNamespace === 'admin.resource.dictionary' &&
     context.pageModule.authorizationScope === 'admin' &&
     context.pageModule.businessDomain === 'resource' &&
-    (context.request.action === 'list' || context.request.action === 'refresh')
+    ['list', 'refresh', 'detail', 'create', 'update', 'delete'].includes(context.request.action)
   );
+}
+
+function pickRecord(params: Record<string, unknown> | undefined): Record<string, unknown> {
+  const record = params?.record;
+  return isRecord(record) ? record : (params ?? {});
+}
+
+function isInvokeResult(value: unknown): value is AdminHostInvokeResult {
+  return isRecord(value) && typeof value.ok === 'boolean';
+}
+
+function buildDictionaryMutationParams(
+  runtimeContext: AdminHostRuntimeContext,
+  request: AdminHostInvokeRequest,
+  pageModule: AdminPageModule,
+): LocodeAdminDictionaryMutationParams | AdminHostInvokeResult {
+  const topUnit = runtimeContext.topUnit?.trim();
+  if (!topUnit) {
+    return {
+      ok: false,
+      reason:
+        '\u6570\u636e\u5b57\u5178\u9700\u8981 topUnit \u540e\u624d\u80fd\u6267\u884c\u64cd\u4f5c',
+      data: {
+        viewId: request.viewId,
+        action: request.action,
+        hostNamespace: pageModule.hostNamespace,
+      },
+    };
+  }
+  const record = pickRecord(request.params);
+  const rowId = typeof request.params?.rowId === 'string' ? request.params.rowId : undefined;
+  const catalogCode = pickString(record, pageModule.layout.primaryKey) ?? rowId;
+  return {
+    topUnit,
+    ...(catalogCode ? { catalogCode } : {}),
+    record: {
+      ...record,
+      topUnit,
+      ...(catalogCode ? { catalogCode } : {}),
+    },
+  };
 }
 
 export function createLocodeDictionaryAdminHostAdapter({
@@ -242,32 +293,80 @@ export function createLocodeDictionaryAdminHostAdapter({
   return {
     id: 'locode.admin.dictionary-host',
     order: 5,
-    supports: supportsDictionaryList,
+    supports: supportsDictionaryAction,
     async invoke({ request, pageModule, runtimeContext }): Promise<AdminHostInvokeResult> {
-      const params = buildDictionaryListParams(runtimeContext, request);
-      if (!params) {
-        return {
-          ok: false,
-          reason: '数据字典需要 topUnit 后才能查询',
-          data: {
-            viewId: request.viewId,
-            action: request.action,
-            hostNamespace: pageModule.hostNamespace,
-          },
-        };
-      }
+      switch (request.action) {
+        case 'list':
+        case 'refresh': {
+          const params = buildDictionaryListParams(runtimeContext, request);
+          if (!params) {
+            return {
+              ok: false,
+              reason: '\u6570\u636e\u5b57\u5178\u9700\u8981 topUnit \u540e\u624d\u80fd\u67e5\u8be2',
+              data: {
+                viewId: request.viewId,
+                action: request.action,
+                hostNamespace: pageModule.hostNamespace,
+              },
+            };
+          }
 
-      const payload = await executeCommand(LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.list, params);
-      const result = normalizeLocodeAdminDictionaryListResult(payload);
-      return {
-        ok: true,
-        reason: '数据字典已通过 IDE 宿主命令读取',
-        data: buildListData(pageModule, request, runtimeContext, result),
-      };
+          const payload = await executeCommand(LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.list, params);
+          const result = normalizeLocodeAdminDictionaryListResult(payload);
+          return {
+            ok: true,
+            reason:
+              '\u6570\u636e\u5b57\u5178\u5df2\u901a\u8fc7 IDE \u5bbf\u4e3b\u547d\u4ee4\u8bfb\u53d6',
+            data: buildListData(pageModule, request, runtimeContext, result),
+          };
+        }
+        case 'detail': {
+          const params = buildDictionaryMutationParams(runtimeContext, request, pageModule);
+          if (isInvokeResult(params)) return params;
+          if (!params.catalogCode) {
+            return { ok: false, reason: '\u7f3a\u5c11\u5b57\u5178\u7f16\u7801 catalogCode' };
+          }
+          const payload = await executeCommand(LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.detail, params);
+          return {
+            ok: true,
+            reason: '\u6570\u636e\u5b57\u5178\u8be6\u60c5\u5df2\u8bfb\u53d6',
+            data: payload,
+          };
+        }
+        case 'create':
+        case 'update': {
+          const params = buildDictionaryMutationParams(runtimeContext, request, pageModule);
+          if (isInvokeResult(params)) return params;
+          const payload = await executeCommand(
+            request.action === 'create'
+              ? LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.create
+              : LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.update,
+            params,
+          );
+          return {
+            ok: true,
+            reason:
+              request.action === 'create'
+                ? '\u6570\u636e\u5b57\u5178\u5df2\u521b\u5efa'
+                : '\u6570\u636e\u5b57\u5178\u5df2\u66f4\u65b0',
+            data: payload,
+          };
+        }
+        case 'delete': {
+          const params = buildDictionaryMutationParams(runtimeContext, request, pageModule);
+          if (isInvokeResult(params)) return params;
+          if (!params.catalogCode) {
+            return { ok: false, reason: '\u7f3a\u5c11\u5b57\u5178\u7f16\u7801 catalogCode' };
+          }
+          const payload = await executeCommand(LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.delete, params);
+          return { ok: true, reason: '\u6570\u636e\u5b57\u5178\u5df2\u5220\u9664', data: payload };
+        }
+        default:
+          return { ok: false, reason: '\u672a\u5b9e\u73b0 action: ' + request.action };
+      }
     },
   };
 }
-
 export function buildLocodeDictionaryListRequestQuery(
   input: LocodeAdminDictionaryListParams,
 ): Record<string, unknown> {

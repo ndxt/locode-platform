@@ -8,13 +8,18 @@
  *   delete:  DELETE /apis/sys/power/role/{roleCode}
  */
 
-import type { AdminHostAdapter, AdminHostAdapterContext, AdminHostInvokeResult } from '@shenbi/editor-plugin-admin';
+import type {
+  AdminHostAdapter,
+  AdminHostAdapterContext,
+  AdminHostInvokeResult,
+} from '@shenbi/editor-plugin-admin';
 import {
   buildListData,
   buildListParams,
   createLocodeAdminHostAdapter,
   defaultListNormalizer,
   extractQueryValues,
+  firstQueryString,
   missingTopUnitResult,
   pickString,
   type AdminCommandExecutor,
@@ -37,8 +42,12 @@ function supportsAuthorizationAction(context: AdminHostAdapterContext): boolean 
 }
 
 function buildListQuery(input: AdminListCommandParams): Record<string, unknown> {
+  const roleName = firstQueryString(input.query, ['roleName', 'keyword']);
+  const roleCode = firstQueryString(input.query, ['roleCode']);
   return {
     topUnit: input.topUnit,
+    ...(roleName ? { '(like)roleName_lk': roleName } : {}),
+    ...(roleCode ? { '(like)roleCode_lk': roleCode } : {}),
     ...(input.page?.pageNo ? { pageNo: input.page.pageNo } : {}),
     ...(input.page?.pageSize ? { pageSize: input.page.pageSize } : {}),
   };
@@ -80,10 +89,17 @@ export function createLocodeAuthorizationAdminHostAdapter({
         case 'list':
         case 'refresh': {
           const params = buildListParams(topUnit, request);
-          if (!params) return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
-          const payload = await executeCommand(LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.list, buildListQuery(params));
+          if (!params)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const payload = await executeCommand(
+            LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.list,
+            buildListQuery(params),
+          );
           const result = normalizeAuthorizationListResult(payload);
-          result.rows = result.rows.map(normalizeRoleRow).filter(Boolean) as Record<string, unknown>[];
+          result.rows = result.rows.map(normalizeRoleRow).filter(Boolean) as Record<
+            string,
+            unknown
+          >[];
           return {
             ok: true,
             data: buildListData(pageModule, request, runtimeContext, result),
@@ -91,15 +107,22 @@ export function createLocodeAuthorizationAdminHostAdapter({
         }
 
         case 'create': {
-          if (!topUnit) return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
           const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
-          const result = await executeCommand(LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.create, { topUnit, ...body });
+          const result = await executeCommand(LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.create, {
+            topUnit,
+            ...body,
+          });
           return { ok: true, reason: '创建成功', data: result };
         }
 
         case 'update': {
           const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
-          const result = await executeCommand(LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.update, { topUnit, ...body });
+          const result = await executeCommand(LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.update, {
+            topUnit,
+            ...body,
+          });
           return { ok: true, reason: '更新成功', data: result };
         }
 
