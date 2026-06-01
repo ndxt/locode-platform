@@ -75,6 +75,11 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
     label: '字典配置',
     description: '通过宿主命令读取应用关联字典',
   },
+  listUserOptions: {
+    action: 'listUserOptions',
+    label: '用户选项',
+    description: '通过宿主命令读取可选用户列表',
+  },
   listResourceOptions: {
     action: 'listResourceOptions',
     label: '可引入资源',
@@ -84,6 +89,11 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
     action: 'listDictionaryOptions',
     label: '可引入字典',
     description: '通过宿主命令读取可引入字典',
+  },
+  uploadLogo: {
+    action: 'uploadLogo',
+    label: '上传 Logo',
+    description: '通过宿主命令上传应用 Logo 文件',
   },
   addDispense: {
     action: 'addDispense',
@@ -371,8 +381,10 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
       'changeManager',
       'listServices',
       'listDictionaries',
+      'listUserOptions',
       'listResourceOptions',
       'listDictionaryOptions',
+      'uploadLogo',
       'addDispense',
       'removeDispense',
     ],

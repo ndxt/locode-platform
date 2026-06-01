@@ -1,15 +1,5 @@
-import { App, Button, Form, Input, Modal, Select, Tooltip } from 'antd';
-import {
-  Check,
-  Copy,
-  Database,
-  Link2Off,
-  Pencil,
-  Plus,
-  RefreshCw,
-  Search,
-  X,
-} from 'lucide-react';
+import { App, Button, Form, Input, Modal, Select, Tooltip, Upload, type UploadFile } from 'antd';
+import { Check, Copy, Database, Link2Off, Pencil, Plus, RefreshCw, Search, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import type {
@@ -34,6 +24,11 @@ type ApplicationFormValues = {
   projectManager: string;
   applicationId?: string | undefined;
   logoFileId?: string | undefined;
+};
+
+type LogoUploadState = {
+  fileList: UploadFile[];
+  uploading: boolean;
 };
 
 type ManagerDraft = {
@@ -146,8 +141,43 @@ function normalizeOptions(value: unknown, type: PullResourceType): AdminApplicat
     .filter((option): option is AdminApplicationOption => Boolean(option));
 }
 
+function normalizeUserOptions(value: unknown): AdminApplicationOption[] {
+  const payload = unwrapPayload(value);
+  const rows = Array.isArray(payload) ? payload.filter(isRecord) : extractRows(value);
+  return rows
+    .map((row): AdminApplicationOption | undefined => {
+      const userCode = pickString(row, 'userCode');
+      if (!userCode) return undefined;
+      const userName = pickString(row, 'userName');
+      const loginName = pickString(row, 'loginName');
+      const primaryLabel = userName || loginName || userCode;
+      const suffix = loginName || userCode;
+      return {
+        value: userCode,
+        label: `${primaryLabel} (${suffix})`,
+        raw: row,
+      };
+    })
+    .filter((option): option is AdminApplicationOption => Boolean(option));
+}
+
 function buildListQuery(filters: AdminApplicationFilters): Record<string, string> {
   return filters.appName.trim() ? { appName: filters.appName.trim() } : {};
+}
+
+function normalizeUploadFile(payload: unknown, fallbackName: string): UploadFile | undefined {
+  const record = unwrapPayload(payload);
+  if (!isRecord(record)) return undefined;
+  const fileId = pickString(record, 'fileId').trim();
+  if (!fileId) return undefined;
+  const previewUrl = pickString(record, 'previewUrl').trim();
+  return {
+    uid: fileId,
+    name: pickString(record, 'fileName').trim() || fallbackName || fileId,
+    status: 'done',
+    url: previewUrl || centitIcon,
+    thumbUrl: previewUrl || centitIcon,
+  };
 }
 
 export function AdminApplicationView({ pageModule, pluginContext }: AdminApplicationViewProps) {
@@ -166,9 +196,15 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
   const [pullOpen, setPullOpen] = useState(false);
   const [pullOptions, setPullOptions] = useState<AdminApplicationOption[]>([]);
   const [pullValue, setPullValue] = useState<string>();
+  const [managerOptions, setManagerOptions] = useState<AdminApplicationOption[]>([]);
+  const [managerOptionsLoading, setManagerOptionsLoading] = useState(false);
   const [serviceRows, setServiceRows] = useState<AdminApplicationResourceRow[]>([]);
   const [dictionaryRows, setDictionaryRows] = useState<AdminApplicationResourceRow[]>([]);
   const [managerDraft, setManagerDraft] = useState<ManagerDraft | null>(null);
+  const [logoUploadState, setLogoUploadState] = useState<LogoUploadState>({
+    fileList: [],
+    uploading: false,
+  });
   const [createForm] = Form.useForm<ApplicationFormValues>();
   const applicationsLoadedRef = useRef(false);
   const pageModuleRef = useRef(pageModule);
@@ -230,11 +266,28 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
 
         const managerData = unwrapPayload(manager.data);
         const managerRecord = isRecord(managerData) ? managerData : {};
+        const nextManagerCode =
+          pickString(managerRecord, 'userCode') ||
+          app.projectManager ||
+          pickString(app.raw, 'projectManager');
+        const nextManagerName =
+          pickString(managerRecord, 'userName') ||
+          app.projectManagerName ||
+          app.managerName ||
+          pickString(app.raw, 'managerName');
         setManagerDraft({
-          projectManager:
-            pickString(managerRecord, 'userCode') ||
-            app.projectManager ||
-            pickString(app.raw, 'projectManager'),
+          projectManager: nextManagerCode,
+        });
+        setManagerOptions((previous) => {
+          if (!nextManagerCode) return previous;
+          if (previous.some((item) => item.value === nextManagerCode)) return previous;
+          return [
+            {
+              value: nextManagerCode,
+              label: `${nextManagerName || nextManagerCode} (${nextManagerCode})`,
+            },
+            ...previous,
+          ];
         });
       } catch (error) {
         notifyError(error instanceof Error ? error.message : '资源分配读取失败。');
@@ -296,6 +349,12 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
     void loadResources(selectedApp);
   }, [loadResources, selectedApp]);
 
+  const resetCreateModal = useCallback(() => {
+    setCreateOpen(false);
+    createForm.resetFields();
+    setLogoUploadState({ fileList: [], uploading: false });
+  }, [createForm]);
+
   const submitCreate = useCallback(async () => {
     const values = await createForm.validateFields();
     setCreateSaving(true);
@@ -306,13 +365,12 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         return;
       }
       notifySuccess(result.reason ?? '新建应用成功。');
-      setCreateOpen(false);
-      createForm.resetFields();
+      resetCreateModal();
       await loadApplications(filters);
     } finally {
       setCreateSaving(false);
     }
-  }, [createForm, filters, invoke, loadApplications, notifyError, notifySuccess]);
+  }, [filters, invoke, loadApplications, notifyError, notifySuccess, resetCreateModal]);
 
   const copyApplicationId = useCallback(async () => {
     if (!selectedApp?.applicationId) return;
@@ -341,10 +399,6 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
       }
       notifySuccess(result.reason ?? '更换成功。');
       await loadApplications(filters);
-      await loadResources({
-        ...selectedApp,
-        projectManager: managerDraft.projectManager.trim(),
-      });
     } finally {
       setResourceSaving(false);
     }
@@ -352,13 +406,81 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
     filters,
     invoke,
     loadApplications,
-    loadResources,
     managerDraft,
     notifyError,
     notifySuccess,
     notifyWarning,
     selectedApp,
   ]);
+
+  const loadManagerOptions = useCallback(
+    async (keyword = '') => {
+      const result = await invoke('listUserOptions', { keyword });
+      if (!result.ok) {
+        notifyWarning(result.reason ?? '用户列表读取失败。');
+        return;
+      }
+      const options = normalizeUserOptions(result.data);
+      setManagerOptions((previous) => {
+        const preserved = previous.filter(
+          (item) =>
+            item.value === managerDraft?.projectManager &&
+            !options.some((option) => option.value === item.value),
+        );
+        return [...preserved, ...options];
+      });
+    },
+    [invoke, managerDraft?.projectManager, notifyWarning],
+  );
+
+  const handleManagerSearch = useCallback(
+    async (keyword: string) => {
+      setManagerOptionsLoading(true);
+      try {
+        await loadManagerOptions(keyword);
+      } finally {
+        setManagerOptionsLoading(false);
+      }
+    },
+    [loadManagerOptions],
+  );
+
+  const mergeManagerOption = useCallback((value: string) => {
+    const nextValue = value.trim();
+    if (!nextValue) return;
+    setManagerOptions((previous) => {
+      if (previous.some((item) => item.value === nextValue)) return previous;
+      return [{ value: nextValue, label: nextValue }, ...previous];
+    });
+  }, []);
+
+  const uploadLogo = useCallback(
+    async (file: File) => {
+      setLogoUploadState((previous) => ({ ...previous, uploading: true }));
+      try {
+        const result = await invoke('uploadLogo', {
+          file,
+          fileName: file.name,
+          applicationId: 'locode',
+        });
+        if (!result.ok) {
+          throw new Error(result.reason ?? '上传失败。');
+        }
+        const nextFile = normalizeUploadFile(result.data, file.name);
+        if (!nextFile) {
+          throw new Error('上传结果缺少文件信息。');
+        }
+        createForm.setFieldValue('logoFileId', nextFile.uid);
+        setLogoUploadState({ fileList: [nextFile], uploading: false });
+        notifySuccess(result.reason ?? '上传成功。');
+      } catch (error) {
+        setLogoUploadState((previous) => ({ ...previous, uploading: false }));
+        notifyError(error instanceof Error ? error.message : '上传失败。');
+        throw error;
+      }
+    },
+    [createForm, invoke, notifyError, notifySuccess],
+  );
 
   const openPull = useCallback(
     async (type: PullResourceType) => {
@@ -444,7 +566,11 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
               <button
                 type="button"
                 className="dictionary-icon-button"
-                onClick={() => setCreateOpen(true)}
+                onClick={() => {
+                  createForm.resetFields();
+                  setLogoUploadState({ fileList: [], uploading: false });
+                  setCreateOpen(true);
+                }}
               >
                 <Plus size={13} />
               </button>
@@ -507,19 +633,17 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
                     }`}
                     onClick={() => setSelectedId(application.applicationId)}
                   >
-                    <span className="app-catalog-table__logo-cell">
-                      <img
-                        className="app-catalog-table__logo"
-                        src={application.logoPreviewUrl || centitIcon}
-                        alt=""
-                        onError={(event) => {
-                          if (event.currentTarget.src === centitIcon) {
-                            return;
-                          }
-                          event.currentTarget.src = centitIcon;
-                        }}
-                      />
-                    </span>
+                    <img
+                      className="app-catalog-table__logo"
+                      src={application.logoPreviewUrl || centitIcon}
+                      alt=""
+                      onError={(event) => {
+                        if (event.currentTarget.src === centitIcon) {
+                          return;
+                        }
+                        event.currentTarget.src = centitIcon;
+                      }}
+                    />
                     <span className="dictionary-catalog-table__name app-catalog-table__name">
                       <span>{application.appName || application.applicationId}</span>
                     </span>
@@ -563,15 +687,30 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
           {selectedApp ? (
             <>
               <div className="dictionary-detail-toolbar app-detail-toolbar">
-                <Input
+                <Select
                   size="small"
+                  showSearch
+                  allowClear={false}
                   className="app-detail-toolbar__manager"
-                  placeholder="项目经理用户代码"
+                  placeholder="请选择项目经理"
+                  optionFilterProp="label"
+                  filterOption={false}
+                  popupMatchSelectWidth={360}
                   value={managerDraft?.projectManager ?? ''}
+                  options={managerOptions}
                   disabled={resourceLoading}
-                  onChange={(event) =>
+                  loading={managerOptionsLoading}
+                  onOpenChange={(open) => {
+                    if (open && managerOptions.length === 0) {
+                      void handleManagerSearch('');
+                    }
+                  }}
+                  onSearch={(value) => {
+                    void handleManagerSearch(value);
+                  }}
+                  onChange={(value) =>
                     setManagerDraft((previous) => ({
-                      projectManager: event.target.value,
+                      projectManager: String(value ?? ''),
                       ...(previous ?? {}),
                     }))
                   }
@@ -699,17 +838,29 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
       <Modal
         title="新建应用"
         open={createOpen}
-        okText="保存"
+        centered
+        destroyOnHidden
+        closeIcon={<X size={18} />}
+        okText="确定"
         cancelText="取消"
         confirmLoading={createSaving}
         onOk={() => void submitCreate()}
-        onCancel={() => setCreateOpen(false)}
+        onCancel={() => {
+          resetCreateModal();
+        }}
       >
-        <Form form={createForm} layout="vertical" className="dictionary-dialog-form">
+        <Form
+          form={createForm}
+          layout="horizontal"
+          labelCol={{ span: 5 }}
+          wrapperCol={{ span: 19 }}
+          className="app-create-form"
+        >
           <Form.Item
             label="应用名称"
             name="appName"
             rules={[{ required: true, message: '请输入应用名称' }]}
+            className="app-create-form__item"
           >
             <Input />
           </Form.Item>
@@ -717,14 +868,72 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
             label="项目经理"
             name="projectManager"
             rules={[{ required: true, message: '请输入项目经理用户代码' }]}
+            className="app-create-form__item"
           >
-            <Input placeholder="用户代码" />
+            <Select
+              showSearch
+              allowClear={false}
+              placeholder="用户代码"
+              optionFilterProp="label"
+              filterOption={false}
+              popupMatchSelectWidth={360}
+              options={managerOptions}
+              loading={managerOptionsLoading}
+              onOpenChange={(open) => {
+                if (open && managerOptions.length === 0) {
+                  void handleManagerSearch('');
+                }
+              }}
+              onSearch={(value) => {
+                void handleManagerSearch(value);
+              }}
+              onChange={(value) => {
+                mergeManagerOption(String(value ?? ''));
+              }}
+            />
           </Form.Item>
-          <Form.Item label="指定应用 ID" name="applicationId">
+          <Form.Item label="指定应用 ID:" name="applicationId" className="app-create-form__item">
             <Input />
           </Form.Item>
-          <Form.Item label="Logo 文件 ID" name="logoFileId">
-            <Input />
+          <Form.Item label="Logo:" name="logoFileId" className="app-create-form__item">
+            <Upload
+              accept=".jpg,.jpeg,.png"
+              listType="picture-card"
+              maxCount={1}
+              fileList={logoUploadState.fileList}
+              showUploadList={{ showPreviewIcon: false }}
+              beforeUpload={(file) => {
+                const isImage = ['image/jpeg', 'image/jpg', 'image/png'].includes(file.type);
+                if (!isImage) {
+                  notifyWarning('请上传 jpg、jpeg、png 图片。');
+                  return Upload.LIST_IGNORE;
+                }
+                const isValidSize = file.size / 1024 / 1024 <= 120;
+                if (!isValidSize) {
+                  notifyWarning('文件大小不能超过 120MB。');
+                  return Upload.LIST_IGNORE;
+                }
+                return true;
+              }}
+              customRequest={({ file, onError, onSuccess }) => {
+                void uploadLogo(file as File)
+                  .then(() => {
+                    onSuccess?.({});
+                  })
+                  .catch((error) => {
+                    onError?.(error as Error);
+                  });
+              }}
+              onRemove={() => {
+                createForm.setFieldValue('logoFileId', '');
+                setLogoUploadState({ fileList: [], uploading: false });
+                return true;
+              }}
+            >
+              {logoUploadState.fileList.length === 0 ? (
+                <div className="app-create-form__upload-trigger">上传</div>
+              ) : null}
+            </Upload>
           </Form.Item>
         </Form>
       </Modal>

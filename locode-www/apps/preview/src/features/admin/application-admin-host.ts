@@ -39,8 +39,10 @@ export const LOCODE_ADMIN_APPLICATION_COMMAND_IDS = {
   changeManager: 'locode.admin.application.changeManager',
   listServices: 'locode.admin.application.listServices',
   listDictionaries: 'locode.admin.application.listDictionaries',
+  listUserOptions: 'locode.admin.application.listUserOptions',
   listResourceOptions: 'locode.admin.application.listResourceOptions',
   listDictionaryOptions: 'locode.admin.application.listDictionaryOptions',
+  uploadLogo: 'locode.admin.application.uploadLogo',
   addDispense: 'locode.admin.application.addDispense',
   removeDispense: 'locode.admin.application.removeDispense',
 } as const;
@@ -58,8 +60,10 @@ function supportsApplicationAction(context: AdminHostAdapterContext): boolean {
       'changeManager',
       'listServices',
       'listDictionaries',
+      'listUserOptions',
       'listResourceOptions',
       'listDictionaryOptions',
+      'uploadLogo',
       'addDispense',
       'removeDispense',
     ].includes(context.request.action)
@@ -190,6 +194,7 @@ export function createLocodeApplicationAdminHostAdapter({
           return { ok: true, data: result };
         }
 
+        case 'listUserOptions':
         case 'listResourceOptions':
         case 'listDictionaryOptions': {
           if (!topUnit)
@@ -198,9 +203,20 @@ export function createLocodeApplicationAdminHostAdapter({
             LOCODE_ADMIN_APPLICATION_COMMAND_IDS[request.action],
             {
               topUnit,
+              ...getRequestRecord(request.params),
             },
           );
           return { ok: true, data: result };
+        }
+
+        case 'uploadLogo': {
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const result = await executeCommand(LOCODE_ADMIN_APPLICATION_COMMAND_IDS.uploadLogo, {
+            topUnit,
+            ...getRequestRecord(request.params),
+          });
+          return { ok: true, reason: '上传成功', data: result };
         }
 
         case 'addDispense': {

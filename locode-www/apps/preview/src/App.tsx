@@ -2049,6 +2049,25 @@ function PreviewShellAppContent({
           },
         );
       },
+      [LOCODE_ADMIN_APPLICATION_COMMAND_IDS.listUserOptions]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+        const p = payload as Record<string, unknown>;
+        const keyword = typeof p.keyword === 'string' && p.keyword.trim() ? p.keyword.trim() : '';
+        if (keyword) {
+          return locodeDatabaseApiClient.request('/sys/user/exactQueryUser', {
+            query: {
+              topUnit: p.topUnit,
+              loginName: keyword,
+            },
+          });
+        }
+        return locodeDatabaseApiClient.request('/sys/user', {
+          query: {
+            topUnit: p.topUnit,
+            pageSize: -1,
+          },
+        });
+      },
       [LOCODE_ADMIN_APPLICATION_COMMAND_IDS.listResourceOptions]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
         const p = payload as Record<string, unknown>;
@@ -2062,6 +2081,48 @@ function PreviewShellAppContent({
         return locodeDatabaseApiClient.request('/res/dict', {
           query: { ...p, pageSize: -1 },
         });
+      },
+      [LOCODE_ADMIN_APPLICATION_COMMAND_IDS.uploadLogo]: async (payload: unknown) => {
+        const p = payload as Record<string, unknown>;
+        const rawFile = p.file;
+        if (!(rawFile instanceof File)) {
+          throw new Error('缺少上传文件');
+        }
+        const formData = new FormData();
+        formData.append('file', rawFile);
+        const topUnitValue =
+          typeof p.topUnit === 'string' && p.topUnit.trim()
+            ? p.topUnit.trim()
+            : locodeDatabaseHost?.topUnit ?? '';
+        const applicationIdValue =
+          typeof p.applicationId === 'string' && p.applicationId.trim()
+            ? p.applicationId.trim()
+            : 'locode';
+        const fileNameValue =
+          typeof p.fileName === 'string' && p.fileName.trim()
+            ? p.fileName.trim()
+            : rawFile.name;
+        const result = await postLocodeFormData(
+          '/file/upload/whole',
+          {
+            topUnit: topUnitValue,
+            applicationId: applicationIdValue,
+            libraryId: 'locode',
+            folderPath: 'static',
+            fileName: fileNameValue,
+          },
+          formData,
+        );
+        const record = isPlainRecord(result) ? result : {};
+        const fileId =
+          typeof record.fileId === 'string' && record.fileId.trim() ? record.fileId.trim() : '';
+        return {
+          ...record,
+          fileId,
+          previewUrl: fileId
+            ? `/apis/locode/file/download/preview/${encodeURIComponent(fileId)}`
+            : '',
+        };
       },
       [LOCODE_ADMIN_APPLICATION_COMMAND_IDS.addDispense]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return {};
