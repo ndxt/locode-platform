@@ -121,6 +121,9 @@ public class CheckRuleOperation implements BizOperation {
                     String ruleId = ruleInfo.getString("ruleId");
                     DataCheckRule dataCheckRule = ruleMap.get(ruleId);
                     String checkField = ruleInfo.getString("checkField");
+                    if(checkField == null || checkField.isBlank()){
+                        checkField = ruleInfo.getString("fieldName");
+                    }
                     paramMap.put(DataCheckRule.CHECK_VALUE_TAG, checkField);
                     boolean checkResult = result.checkData(jsonObject, dataCheckRule, paramMap, appendMsg, false);
                     if(!checkResult){

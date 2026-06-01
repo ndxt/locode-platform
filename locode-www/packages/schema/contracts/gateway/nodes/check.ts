@@ -1,5 +1,5 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
 import {
   booleanProp,
   objectListProp,
@@ -15,8 +15,7 @@ export const checkProps: ContractProps = [
     ...leftValueProp('待校验的数据'),
     required: true,
   }),
-  propEntry('appendResult', booleanProp('是否在源数据中追加校验结果',
-    { default: false })),
+  propEntry('appendResult', booleanProp('是否在源数据中追加校验结果', { default: false })),
   propEntry(
     'resultFieldName',
     textProp('校验结果属性标签 boolean 值', {
@@ -24,8 +23,12 @@ export const checkProps: ContractProps = [
       dependsOn: { field: 'appendResult', op: 'truthy' },
     }),
   ),
-  propEntry('appendMsg', booleanProp('是否在源数据中追加校验结果描述', {
-    default: false })),
+  propEntry(
+    'appendMsg',
+    booleanProp('是否在源数据中追加校验结果描述', {
+      default: false,
+    }),
+  ),
   propEntry(
     'msgFieldName',
     textProp('校验结果描述属性标签', {
@@ -33,22 +36,23 @@ export const checkProps: ContractProps = [
       dependsOn: { field: 'appendMsg', op: 'truthy' },
     }),
   ),
-  propEntry('ruleRefTableMate',
+  propEntry(
+    'ruleRefTableMate',
     stringListProp('表 ID，可以是多个', {
-        setter: {
-          type: 'commandEnum',
-          commandId: 'locode.database.listMetadataTableOptions',
-          multiSelect: true,
-          separator: ',',
-        },
-      }),
-    ),
+      setter: {
+        type: 'commandEnum',
+        commandId: 'locode.database.listMetadataTableOptions',
+        multiSelect: true,
+        separator: ',',
+      },
+    }),
+  ),
   propEntry(
     'checkRules',
     objectListProp(
-      '校验规则列表',
+      '校验规则列表；每项使用 checkField、ruleId、params',
       [
-        { key: 'fieldName', label: '字段名', prop: textProp('待校验字段名称', { default: '' }) },
+        { key: 'checkField', label: '字段名', prop: textProp('待校验字段名称', { default: '' }) },
         { key: 'ruleId', label: '规则ID', prop: textProp('规则ID', { default: '' }) },
         {
           key: 'params',
@@ -61,10 +65,12 @@ export const checkProps: ContractProps = [
           },
         },
       ],
-      {fieldName: '', ruleId: '', params: {} },
-      {setter: typedValueSetter({
-        valueKinds: ['constant', 'template', 'variable'],
-      }),}
+      { checkField: '', ruleId: '', params: {} },
+      {
+        setter: typedValueSetter({
+          valueKinds: ['constant', 'template', 'variable'],
+        }),
+      },
     ),
   ),
 ];

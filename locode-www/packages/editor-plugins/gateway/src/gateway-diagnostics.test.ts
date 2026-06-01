@@ -364,6 +364,52 @@ describe('collectGatewayDiagnostics', () => {
     );
   });
 
+  it('checks Gateway.Check checkField against the target data schema', async () => {
+    const diagnostics = await collectGatewayDiagnostics(
+      createContextDocument(
+        createDocument({
+          nodes: [
+            {
+              id: 'define',
+              kind: 'define-data',
+              label: '定义数据',
+              position: { x: 0, y: 0 },
+              config: {
+                jsonValue: '{"stockNum":10}',
+              },
+            },
+            {
+              id: 'check',
+              kind: 'check',
+              label: '校验库存',
+              position: { x: 220, y: 0 },
+              config: {
+                targetData: {
+                  __type__: 'leftValue',
+                  value: 'define',
+                },
+                checkRules: [{ checkField: 'missingStock', ruleId: 'rule-1', params: {} }],
+              },
+            },
+          ],
+        }),
+      ),
+    );
+
+    expect(diagnostics).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'GW_CHECK_FIELD_NOT_FOUND',
+          message: '校验库存 校验规则引用了不存在的字段：missingStock',
+          anchors: expect.objectContaining({
+            nodeId: 'check',
+            fieldKey: 'checkRules',
+          }),
+        }),
+      ]),
+    );
+  });
+
   it('reports type mismatches for gateway node config references', async () => {
     const diagnostics = await collectGatewayDiagnostics(
       createContextDocument(

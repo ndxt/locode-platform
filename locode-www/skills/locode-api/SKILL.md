@@ -114,6 +114,9 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
   `(CREEPFORIN)ids` in the parameter-driver SQL fragment. `isBatch: true` is only for row-by-row
   execution where `runParams` resolves to an array of objects, and each object contains every SQL
   `:paramName`.
+- `check` nodes must follow the backend `CheckRuleOperation` field names. `config.targetData` is a
+  leftValue reference to the data being checked. Each `config.checkRules[]` row uses `checkField`,
+  `ruleId`, and `params`; do not generate `fieldName`, `ruleParams`, or `ruleParameters`.
 - The most common business API nodes should be `query`, `update`, and `sql-query`; use other nodes only when the workflow needs their contract.
 - Keep API document ids stable 8-character lowercase hex short UUIDs because pages call them with `callGateway.gatewayFileId`.
 - Use the declarative id tool instead of inventing API document ids in model text.

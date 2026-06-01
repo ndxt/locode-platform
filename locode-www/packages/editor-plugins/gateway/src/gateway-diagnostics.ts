@@ -963,16 +963,24 @@ function collectStructuredReferenceDiagnostics(
 
       if (targetSchema?.kind === 'object' && targetSchema.allowUnknownChildren !== true) {
         for (const rule of node.config.checkRules) {
-          if (!isRecord(rule) || typeof rule.fieldName !== 'string' || !rule.fieldName.trim()) {
+          if (!isRecord(rule)) {
             continue;
           }
-          const fieldName = rule.fieldName.trim();
-          if (!targetSchema.properties?.[fieldName]) {
+          const checkField =
+            typeof rule.checkField === 'string' && rule.checkField.trim()
+              ? rule.checkField.trim()
+              : typeof rule.fieldName === 'string' && rule.fieldName.trim()
+                ? rule.fieldName.trim()
+                : undefined;
+          if (!checkField) {
+            continue;
+          }
+          if (!targetSchema.properties?.[checkField]) {
             output.push(
               createDiagnostic(
                 context,
                 'GW_CHECK_FIELD_NOT_FOUND',
-                `${node.label} 校验规则引用了不存在的字段：${fieldName}`,
+                `${node.label} 校验规则引用了不存在的字段：${checkField}`,
                 createNodeAnchor(context.file.id, node.id, 'checkRules'),
               ),
             );

@@ -20,6 +20,10 @@ Before writing node `config`, read the matching node contract:
 
 The `query` node contract defines list/detail selection, pagination, and cascade depth fields. The `update` node contract defines `new`, `update`, `delete`, `merge`, `softDelete`, and `updateWithVersion`. The `sql-query` node contract defines SQL text, parameters, paging, and page info return.
 
+For `check` nodes, use backend `CheckRuleOperation` field names exactly: `targetData` is a
+leftValue reference, and `checkRules[]` rows use `checkField`, `ruleId`, and `params`. Do not use
+the UI label-like aliases `fieldName` or `ruleParams`.
+
 For metadata `query` nodes, also read `references/recipes/metadata-query-base.md`, then choose the
 smallest matching scenario recipe. For `sql-query` nodes, read
 `references/recipes/sql-query-base.md`, then choose the smallest matching SQL scenario recipe. Do

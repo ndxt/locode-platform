@@ -431,6 +431,54 @@ function validateSqlRunConfig(filePath, node) {
   }
 }
 
+function validateCheckConfig(filePath, node) {
+  if (!isObject(node.config)) {
+    errors.push(`${filePath}: check node ${node.id} must include config.targetData`);
+    return;
+  }
+  const config = node.config;
+  const targetData = config.targetData;
+  const hasTargetData =
+    (typeof targetData === 'string' && targetData.trim()) ||
+    (isObject(targetData) && typeof targetData.value === 'string' && targetData.value.trim());
+  if (!hasTargetData) {
+    errors.push(
+      `${filePath}: check node ${node.id} must include targetData as a leftValue reference to the data being checked`,
+    );
+  }
+
+  const hasRuleRef =
+    Array.isArray(config.ruleRefTableMate) &&
+    config.ruleRefTableMate.some((item) => typeof item === 'string' && item.trim());
+  const checkRules = Array.isArray(config.checkRules) ? config.checkRules : [];
+  if (!hasRuleRef && checkRules.length === 0) {
+    errors.push(`${filePath}: check node ${node.id} must include checkRules or ruleRefTableMate`);
+  }
+
+  checkRules.forEach((rule, index) => {
+    const label = `check node ${node.id} checkRules[${index}]`;
+    if (!isObject(rule)) {
+      errors.push(`${filePath}: ${label} must be an object`);
+      return;
+    }
+    if (rule.fieldName !== undefined) {
+      errors.push(`${filePath}: ${label} uses unsupported fieldName; use checkField instead`);
+    }
+    if (rule.ruleParams !== undefined) {
+      errors.push(`${filePath}: ${label} uses unsupported ruleParams; use params instead`);
+    }
+    if (typeof rule.checkField !== 'string' || !rule.checkField.trim()) {
+      errors.push(`${filePath}: ${label} must include non-empty checkField`);
+    }
+    if (typeof rule.ruleId !== 'string' || !rule.ruleId.trim()) {
+      errors.push(`${filePath}: ${label} must include non-empty ruleId`);
+    }
+    if (rule.params !== undefined && !isObject(rule.params)) {
+      errors.push(`${filePath}: ${label}.params must be an object when present`);
+    }
+  });
+}
+
 function validateScriptConfig(filePath, node) {
   if (!isObject(node.config)) {
     errors.push(`${filePath}: script node ${node.id} must include config.scriptText`);
@@ -609,6 +657,7 @@ function validateApi(filePath, doc) {
     if (node.kind === 'update') validateMetadataUpdateConfig(filePath, node);
     if (node.kind === 'sql-query') validateSqlQueryConfig(filePath, node);
     if (node.kind === 'sql-run') validateSqlRunConfig(filePath, node);
+    if (node.kind === 'check') validateCheckConfig(filePath, node);
   }
 
   const startNode = doc.nodes.find((node) => node.kind === 'start');

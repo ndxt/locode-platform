@@ -53,6 +53,8 @@ Use this checklist before finalizing Gateway API JSON.
   every row object contains all SQL params and `runSql` does not use parameter-driver fragments.
 - Script nodes have non-empty `config.scriptText` containing `runOpt(bizModel)`; they do not use
   legacy `config.code` or `config.variableName`.
+- Check nodes use `checkRules[].checkField`, `checkRules[].ruleId`, and `checkRules[].params`; no
+  `fieldName` / `ruleParams` aliases remain.
 - Query API returns `objList` and `pageDesc`; metadata list `pageDesc` uses `pageNo`, `pageSize`, and `totalRows`, not `current` or `total`.
 - Detail API accepts the real metadata primary key field and keeps the same name through public
   params, `queryParams`, and request references; for example `userCode` ->

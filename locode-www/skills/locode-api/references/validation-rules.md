@@ -83,6 +83,9 @@ Use these rules to interpret bundled validator output or to manually validate fi
   `runParams`. Literal array rows must be objects that contain every named SQL parameter.
 - SQL run `isBatch: true` should use plain named SQL only; do not use parameter-driver fragments or
   `(CREEPFORIN)` in batch mode.
+- Check nodes must use backend field names: `targetData` is a leftValue reference, and each
+  `checkRules[]` item uses `checkField`, `ruleId`, and optional object `params`. `fieldName` and
+  `ruleParams` are invalid in generated API JSON.
 - Node `kind`, `config`, and handle ids should follow the selected contract under `references/nodes/`.
 - Prefer `query` for single-table list/detail, `update` for single-table create/update/delete, and `sql-query` for cross-table queries.
 

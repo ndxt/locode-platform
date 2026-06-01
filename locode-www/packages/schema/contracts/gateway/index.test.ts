@@ -208,6 +208,19 @@ describe('gateway contracts align with backend templates', () => {
       }),
     );
     expect(
+      contractPropsToRecord(getGatewayContractByKind('check')?.props).checkRules?.setter,
+    ).toEqual(
+      expect.objectContaining({
+        type: 'objectList',
+        rowTemplate: { checkField: '', ruleId: '', params: {} },
+        columns: expect.arrayContaining([
+          expect.objectContaining({ key: 'checkField' }),
+          expect.objectContaining({ key: 'ruleId' }),
+          expect.objectContaining({ key: 'params' }),
+        ]),
+      }),
+    );
+    expect(
       contractPropsToRecord(getGatewayContractByKind('query')?.props).queryParams?.setter,
     ).toEqual(
       expect.objectContaining({

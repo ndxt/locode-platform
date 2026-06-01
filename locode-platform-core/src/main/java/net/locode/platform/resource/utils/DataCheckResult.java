@@ -134,7 +134,7 @@ public class DataCheckResult {
         for (MetaColumn metaColumn : checkFieldList) {
             JSONObject checkRule = new JSONObject();
             checkRule.put("ruleId", metaColumn.getCheckRuleId());
-            checkRule.put("fieldName",  metaColumn.getColumnName());
+            checkRule.put("checkField",  metaColumn.getColumnName());
             checkRule.put("params", metaColumn.getCheckRuleParams());
             ruleIds.add(metaColumn.getCheckRuleId());
             checkRules.add(checkRule);
