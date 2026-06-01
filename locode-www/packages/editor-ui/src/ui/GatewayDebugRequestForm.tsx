@@ -1003,7 +1003,6 @@ function KeyValueEditor({
       return;
     }
     onKeyChange(oldKey, normalizedKey);
-    focusCell(normalizedKey, 'key', true);
   };
 
   const handleValueTab = (event: React.KeyboardEvent<HTMLInputElement>, index: number) => {
@@ -1042,7 +1041,7 @@ function KeyValueEditor({
         ) : (
           entries.map(([key, entryValue], index) => (
             <div
-              key={key}
+              key={`${field.field}-${index}`}
               className="grid min-h-9 grid-cols-[minmax(120px,0.9fr)_minmax(180px,1.4fr)_40px] border-b border-border-ide transition-colors hover:bg-white/5 focus-within:bg-primary/5"
             >
               <input
@@ -1051,7 +1050,8 @@ function KeyValueEditor({
                 }}
                 aria-label={`${field.label} Key`}
                 className="min-w-0 bg-transparent px-2 py-1.5 font-mono text-[12px] text-text-primary outline-none focus:ring-1 focus:ring-inset focus:ring-primary/60"
-                defaultValue={key}
+                value={key}
+                onChange={(event) => commitKeyChange(key, event.target.value)}
                 onBlur={(event) => commitKeyChange(key, event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') {

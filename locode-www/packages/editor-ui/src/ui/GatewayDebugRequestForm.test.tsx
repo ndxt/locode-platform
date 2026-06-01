@@ -207,6 +207,49 @@ describe('GatewayDebugRequestForm', () => {
     expect(await screen.findByLabelText('Body JSON Key')).toBeInTheDocument();
   });
 
+  it('Key-Value 键名未显式失焦时运行也会使用最新参数', async () => {
+    const onRun = vi.fn();
+    render(<ControlledDebugForm target={createTarget()} onRun={onRun} />);
+
+    fireEvent.change(await screen.findByLabelText('Query Params Key'), {
+      target: { value: 'sort' },
+    });
+    fireEvent.change(screen.getByLabelText('Query Params Value'), {
+      target: { value: 'addTime' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '添加参数' }));
+    await waitFor(() => {
+      expect(screen.getAllByLabelText('Query Params Key')).toHaveLength(2);
+    });
+    fireEvent.change(screen.getAllByLabelText('Query Params Key')[1], {
+      target: { value: 'order' },
+    });
+    fireEvent.change(screen.getAllByLabelText('Query Params Value')[1], {
+      target: { value: 'desc' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '添加参数' }));
+    await waitFor(() => {
+      expect(screen.getAllByLabelText('Query Params Key')).toHaveLength(3);
+    });
+    fireEvent.change(screen.getAllByLabelText('Query Params Key')[2], {
+      target: { value: 'pageNo' },
+    });
+    fireEvent.change(screen.getAllByLabelText('Query Params Value')[2], {
+      target: { value: '1' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /开始运行/ }));
+
+    expect(onRun).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(onRun.mock.calls[0]![0].query)).toEqual({
+      sort: 'addTime',
+      order: 'desc',
+      pageNo: 1,
+    });
+  });
+
   it('历史下拉支持选择、单条删除、清空，并按接口分组', async () => {
     const { rerender } = render(<ControlledDebugForm target={createTarget()} />);
 
