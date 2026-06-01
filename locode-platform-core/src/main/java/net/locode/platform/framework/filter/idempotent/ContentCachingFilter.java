@@ -1,4 +1,4 @@
-package net.locode.platform.framework.idempotent;
+package net.locode.platform.framework.filter.idempotent;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;

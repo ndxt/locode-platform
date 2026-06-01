@@ -5,13 +5,16 @@ import com.alibaba.fastjson2.JSONWriter;
 import com.alibaba.fastjson2.support.config.FastJsonConfig;
 import com.alibaba.fastjson2.support.spring6.http.converter.FastJsonHttpMessageConverter;
 import net.locode.platform.framework.controller.WrapUpResponseBodyReturnValueHandler;
+import org.jetbrains.annotations.NotNull;
 import org.springframework.beans.BeansException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.web.method.support.HandlerMethodReturnValueHandler;
+import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter;
 
@@ -30,10 +33,29 @@ import java.util.List;
 @Configuration
 public class PlatformWebMvcConfigurer implements WebMvcConfigurer, ApplicationContextAware {
 
+    @Autowired
+    private ApplicationProperties applicationProperties;
+
     private FastJsonHttpMessageConverter jsonHttpMessageConverter;
 
     @Override
-    public void configureMessageConverters(@SuppressWarnings("NullableProblems") List<HttpMessageConverter<?>> converters) {
+    public void addCorsMappings(@NotNull CorsRegistry registry) {
+        ApplicationProperties.CorsConfig cors = applicationProperties.getCors();
+        if (!cors.isEnabled()) {
+            return;
+        }
+        String[] origins = cors.getAllowedOrigins().toArray(new String[0]);
+        String[] methods = cors.getAllowedMethods().split(",");
+        registry.addMapping("/**")
+            .allowedOriginPatterns(origins)
+            .allowedMethods(methods)
+            .allowedHeaders(cors.getAllowedHeaders())
+            .allowCredentials(cors.isAllowCredentials())
+            .maxAge(cors.getMaxAge());
+    }
+
+    @Override
+    public void configureMessageConverters(@NotNull List<HttpMessageConverter<?>> converters) {
         if (this.jsonHttpMessageConverter == null) {
             this.jsonHttpMessageConverter = createFastJsonHttpMessageConverter();
         }
@@ -41,7 +63,7 @@ public class PlatformWebMvcConfigurer implements WebMvcConfigurer, ApplicationCo
     }
 
     @Override
-    public void setApplicationContext(@SuppressWarnings("NullableProblems") ApplicationContext applicationContext) throws BeansException {
+    public void setApplicationContext(@NotNull ApplicationContext applicationContext) throws BeansException {
         if (this.jsonHttpMessageConverter == null) {
             this.jsonHttpMessageConverter = createFastJsonHttpMessageConverter();
         }

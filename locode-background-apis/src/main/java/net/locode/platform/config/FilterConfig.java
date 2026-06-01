@@ -1,25 +1,88 @@
 package net.locode.platform.config;
 
+import net.locode.platform.framework.filter.RateLimitFilter;
+import net.locode.platform.framework.filter.SecurityHeadersFilter;
+import net.locode.platform.framework.filter.XssFilter;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.web.filter.FormContentFilter;
 
 /**
- * 过滤器bean配置类
+ * 过滤器配置类
+ * <p>
+ * 注册顺序（Filter 执行顺序由 order 决定）：
+ * 1. SecurityHeadersFilter  — 添加安全响应头
+ * 2. XssFilter              — XSS 防护
+ * 3. RateLimitFilter         — 请求速率限制
+ * 4. FormContentFilter       — PUT 表单内容处理
  * <p>
  * 注意：CharacterEncodingFilter 和 HiddenHttpMethodFilter 已由 Spring Boot 自动配置，
- * 无需手动注册（通过 server.servlet.encoding 和 spring.mvc.hiddenmethod.filter 配置）。
+ * 无需手动注册。
  */
 @Configuration
 public class FilterConfig {
 
+    @Autowired
+    private ApplicationProperties applicationProperties;
+
+    @Autowired
+    private StringRedisTemplate stringRedisTemplate;
+
+    /**
+     * 安全响应头过滤器
+     */
+    @Bean
+    public FilterRegistrationBean<SecurityHeadersFilter> securityHeadersFilter() {
+        FilterRegistrationBean<SecurityHeadersFilter> bean = new FilterRegistrationBean<>();
+        bean.setFilter(new SecurityHeadersFilter(applicationProperties.getSecurityHeaders()));
+        bean.addUrlPatterns("/*");
+        bean.setOrder(1);
+        bean.setAsyncSupported(true);
+        return bean;
+    }
+
+    /**
+     * XSS 防护过滤器
+     */
+    @Bean
+    public FilterRegistrationBean<XssFilter> xssFilter() {
+        ApplicationProperties.XssConfig xssConfig = applicationProperties.getXss();
+        FilterRegistrationBean<XssFilter> bean = new FilterRegistrationBean<>();
+        bean.setFilter(new XssFilter(xssConfig.isEnabled(), xssConfig.getExcludePaths()));
+        bean.addUrlPatterns("/*");
+        bean.setOrder(2);
+        bean.setAsyncSupported(true);
+        return bean;
+    }
+
+    /**
+     * 请求速率限制过滤器
+     */
+    @Bean
+    public FilterRegistrationBean<RateLimitFilter> rateLimitFilter() {
+        ApplicationProperties.RateLimitConfig rlConfig = applicationProperties.getRateLimit();
+        FilterRegistrationBean<RateLimitFilter> bean = new FilterRegistrationBean<>();
+        bean.setFilter(new RateLimitFilter(rlConfig.isEnabled(), rlConfig.getDefaultLimit(),
+                rlConfig.getLoginLimit(), rlConfig.getSmsLimit(), stringRedisTemplate));
+        bean.addUrlPatterns("/*");
+        bean.setOrder(3);
+        bean.setAsyncSupported(true);
+        return bean;
+    }
+
+    /**
+     * PUT 表单内容过滤器
+     */
     @Bean("httpPutFormContentFilter")
-    public FilterRegistrationBean<FormContentFilter> httpPutFormContentFilter(){
+    public FilterRegistrationBean<FormContentFilter> httpPutFormContentFilter() {
         FilterRegistrationBean<FormContentFilter> bean = new FilterRegistrationBean<>();
         bean.setFilter(new FormContentFilter());
         bean.setAsyncSupported(true);
         bean.addUrlPatterns("/*");
+        bean.setOrder(4);
         return bean;
     }
 }

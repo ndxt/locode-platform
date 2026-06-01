@@ -1,4 +1,4 @@
-package net.locode.platform.framework.idempotent;
+package net.locode.platform.framework.filter.idempotent;
 
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
@@ -6,7 +6,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.Part;
 import org.apache.commons.lang3.StringUtils;
 import org.jetbrains.annotations.NotNull;
-import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 
@@ -19,7 +18,7 @@ import java.util.Set;
  * 幂等性拦截器
  * 自动拦截所有 POST/PUT/DELETE 请求，防止重复提交
  */
-@Component
+//@Component
 public class IdempotentInterceptor implements HandlerInterceptor {
 
     @Resource
