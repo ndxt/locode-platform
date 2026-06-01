@@ -112,7 +112,7 @@ public class SystemBeanConfig {
         // redis:[password@]host[:port][/database]
         StringBuilder redisUri = new StringBuilder("redis://");
         if (StringUtils.isNotBlank(password)) {
-            redisUri.append(SecurityOptUtils.decodeSecurityString(password)).append("@");
+            redisUri.append(password).append("@");
         }
         redisUri.append(host).append(":").append(port).append("/").append(database);
         return RedisClient.create(redisUri.toString());
