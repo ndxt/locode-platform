@@ -1,4 +1,4 @@
-package net.locode.platform.framework.idempotent;
+package net.locode.platform.framework.filter.idempotent;
 
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
@@ -9,7 +9,6 @@ import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.stereotype.Component;
 import org.springframework.util.DigestUtils;
 
 import java.nio.charset.StandardCharsets;
@@ -22,7 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 幂等性检查工具类
  * 支持本地内存和 Redis 两种模式，通过配置切换
  */
-@Component
+//@Component
 public class IdempotentHelper {
 
     @Resource

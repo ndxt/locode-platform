@@ -44,23 +44,26 @@ public class SystemBeanConfig {
 
     @Bean(destroyMethod = "close")
     public HikariDataSource dataSource() {
-        ApplicationProperties.JdbcConfig jdbcConfig = applicationProperties.getJdbc();
+        ApplicationProperties.JdbcConfig c = applicationProperties.getJdbc();
         HikariDataSource ds = new HikariDataSource();
-        ds.setDriverClassName(jdbcConfig.getDriver());
-        ds.setUsername(SecurityOptUtils.decodeSecurityString(jdbcConfig.getUsername()));
-        ds.setPassword(SecurityOptUtils.decodeSecurityString(jdbcConfig.getPassword()));
-        ds.setJdbcUrl(jdbcConfig.getUrl());
-        ds.setConnectionTimeout(30000);
-        ds.setMaximumPoolSize(100);
-        ds.setMaxLifetime(80000000);
-        ds.setIdleTimeout(6000000);
+        ds.setDriverClassName(c.getDriver());
+        ds.setJdbcUrl(c.getUrl());
+        ds.setUsername(SecurityOptUtils.decodeSecurityString(c.getUsername()));
+        ds.setPassword(SecurityOptUtils.decodeSecurityString(c.getPassword()));
+        ds.setMaximumPoolSize(c.getMaximumPoolSize());
+        ds.setMinimumIdle(c.getMinimumIdle());
+        ds.setMaxLifetime(c.getMaxLifetime());
+        ds.setIdleTimeout(c.getIdleTimeout());
+        ds.setConnectionTimeout(c.getConnectionTimeout());
+        ds.setLeakDetectionThreshold(c.getLeakDetectionThreshold());
+        ds.setPoolName(c.getPoolName());
         ds.setValidationTimeout(5000);
-        ds.setMinimumIdle(5);
-        if(StringUtils.isNotBlank(jdbcConfig.getValidationQuery())) {
-            ds.setConnectionTestQuery(jdbcConfig.getValidationQuery());
+        if (StringUtils.isNotBlank(c.getConnectionTestQuery())) {
+            ds.setConnectionTestQuery(c.getConnectionTestQuery());
+        } else if (StringUtils.isNotBlank(c.getValidationQuery())) {
+            ds.setConnectionTestQuery(c.getValidationQuery());
         } else {
-            String vsql = DBType.getDBValidationQuery(DBType.mapDBType(jdbcConfig.getUrl()));
-            ds.setConnectionTestQuery(vsql);
+            ds.setConnectionTestQuery(DBType.getDBValidationQuery(DBType.mapDBType(c.getUrl())));
         }
         return ds;
     }

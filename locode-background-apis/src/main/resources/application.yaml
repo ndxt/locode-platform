@@ -64,6 +64,14 @@ framework:
     url: jdbc:mysql://192.168.134.250:30308/locodetest?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
     username: locode2
     password: aescbc:k556Ug617iPVULItZldkOQ==
+    maximum-pool-size: 20
+    minimum-idle: 5
+    max-lifetime: 1200000
+    idle-timeout: 600000
+    connection-timeout: 30000
+    connection-test-query: SELECT 1
+    pool-name: HikariPool-locode-apis
+    leak-detection-threshold: 60000
     validation-query: select 1
   cache-redis:
     host: cloud.centit.com
@@ -105,6 +113,34 @@ framework:
     allowed-origins:        # WebSocket 允许的来源域名
       - "http://localhost:*"
       - "http://127.0.0.1:*"
+  # CORS 跨域配置
+  cors:
+    enabled: true
+    allowed-origins:
+      - "http://localhost:*"
+      - "http://127.0.0.1:*"
+    allowed-methods: GET,POST,PUT,DELETE,OPTIONS
+    allowed-headers: "*"
+    allow-credentials: true
+    max-age: 3600
+  # 安全响应头
+  security-headers:
+    enabled: true
+    content-type-options: nosniff
+    frame-options: SAMEORIGIN
+    xss-protection: "1; mode=block"
+    referrer-policy: strict-origin-when-cross-origin
+  # XSS 防护
+  xss:
+    enabled: true
+    exclude-paths:           # 排除路径（如富文本编辑器接口）
+      - /apis/res/meta/
+  # 请求速率限制
+  rate-limit:
+    enabled: true
+    default-limit: 100      # 每分钟默认请求限制
+    login-limit: 10         # 登录接口每分钟限制
+    sms-limit: 1            # 短信接口每分钟限制
   aliyun-sms-service:
     access-key: aescbc:TONKvx2YV04PN4jFgz133lJh4D+iA6aYruotddfjNso=
     access-secret: ${ALIYUN_SMS_SECRET_KEY}

@@ -1,4 +1,4 @@
-package net.locode.platform.framework.idempotent;
+package net.locode.platform.framework.filter.idempotent;
 
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletInputStream;

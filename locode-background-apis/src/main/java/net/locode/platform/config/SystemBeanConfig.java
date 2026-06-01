@@ -43,25 +43,26 @@ public class SystemBeanConfig {
 
     @Bean(destroyMethod = "close")
     public HikariDataSource dataSource() {
-        ApplicationProperties.JdbcConfig jdbcConfig = applicationProperties.getJdbc();
+        ApplicationProperties.JdbcConfig c = applicationProperties.getJdbc();
         HikariDataSource ds = new HikariDataSource();
-        ds.setDriverClassName(jdbcConfig.getDriver());
-        ds.setUsername(SecurityOptUtils.decodeSecurityString(jdbcConfig.getUsername()));
-        ds.setPassword(SecurityOptUtils.decodeSecurityString(jdbcConfig.getPassword()));
-        ds.setJdbcUrl(jdbcConfig.getUrl());
-        ds.setConnectionTimeout(30000);
-        ds.setMaximumPoolSize(20);
-        ds.setMaxLifetime(1200000);
-        ds.setIdleTimeout(600000);
+        ds.setDriverClassName(c.getDriver());
+        ds.setJdbcUrl(c.getUrl());
+        ds.setUsername(SecurityOptUtils.decodeSecurityString(c.getUsername()));
+        ds.setPassword(SecurityOptUtils.decodeSecurityString(c.getPassword()));
+        ds.setMaximumPoolSize(c.getMaximumPoolSize());
+        ds.setMinimumIdle(c.getMinimumIdle());
+        ds.setMaxLifetime(c.getMaxLifetime());
+        ds.setIdleTimeout(c.getIdleTimeout());
+        ds.setConnectionTimeout(c.getConnectionTimeout());
+        ds.setLeakDetectionThreshold(c.getLeakDetectionThreshold());
+        ds.setPoolName(c.getPoolName());
         ds.setValidationTimeout(5000);
-        ds.setMinimumIdle(5);
-        ds.setLeakDetectionThreshold(60000);
-        ds.setPoolName("HikariPool-locode");
-        if(StringUtils.isNotBlank(jdbcConfig.getValidationQuery())) {
-            ds.setConnectionTestQuery(jdbcConfig.getValidationQuery());
+        if (StringUtils.isNotBlank(c.getConnectionTestQuery())) {
+            ds.setConnectionTestQuery(c.getConnectionTestQuery());
+        } else if (StringUtils.isNotBlank(c.getValidationQuery())) {
+            ds.setConnectionTestQuery(c.getValidationQuery());
         } else {
-            String vsql = DBType.getDBValidationQuery(DBType.mapDBType(jdbcConfig.getUrl()));
-            ds.setConnectionTestQuery(vsql);
+            ds.setConnectionTestQuery(DBType.getDBValidationQuery(DBType.mapDBType(c.getUrl())));
         }
         return ds;
     }
@@ -111,7 +112,7 @@ public class SystemBeanConfig {
         // redis:[password@]host[:port][/database]
         StringBuilder redisUri = new StringBuilder("redis://");
         if (StringUtils.isNotBlank(password)) {
-            redisUri.append(SecurityOptUtils.decodeSecurityString(password)).append("@");
+            redisUri.append(password).append("@");
         }
         redisUri.append(host).append(":").append(port).append("/").append(database);
         return RedisClient.create(redisUri.toString());

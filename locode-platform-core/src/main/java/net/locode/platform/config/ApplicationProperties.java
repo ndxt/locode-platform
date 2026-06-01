@@ -27,6 +27,10 @@ public class ApplicationProperties {
     private EncryptConfig encrypt;
     private DefaultValues defaultValues;
     private WebSocketCorsConfig websocket = new WebSocketCorsConfig();
+    private CorsConfig cors = new CorsConfig();
+    private SecurityHeadersConfig securityHeaders = new SecurityHeadersConfig();
+    private XssConfig xss = new XssConfig();
+    private RateLimitConfig rateLimit = new RateLimitConfig();
 
     @Data
     public static class AppConfig{
@@ -47,6 +51,14 @@ public class ApplicationProperties {
         private String username;
         private String password;
         private String validationQuery;
+        private int maximumPoolSize = 20;
+        private int minimumIdle = 5;
+        private long maxLifetime = 1200000;
+        private long idleTimeout = 600000;
+        private long connectionTimeout = 30000;
+        private String connectionTestQuery;
+        private String poolName = "HikariPool-locode";
+        private long leakDetectionThreshold = 60000;
     }
 
     @Data
@@ -166,6 +178,39 @@ public class ApplicationProperties {
     @Data
     public static class WebSocketCorsConfig{
         private Set<String> allowedOrigins = Set.of("http://localhost:*", "http://127.0.0.1:*");
+    }
+
+    @Data
+    public static class CorsConfig {
+        private boolean enabled = true;
+        private Set<String> allowedOrigins = Set.of("http://localhost:*", "http://127.0.0.1:*");
+        private String allowedMethods = "GET,POST,PUT,DELETE,OPTIONS";
+        private String allowedHeaders = "*";
+        private boolean allowCredentials = true;
+        private long maxAge = 3600;
+    }
+
+    @Data
+    public static class SecurityHeadersConfig {
+        private boolean enabled = true;
+        private String contentTypeOptions = "nosniff";
+        private String frameOptions = "SAMEORIGIN";
+        private String xssProtection = "1; mode=block";
+        private String referrerPolicy = "strict-origin-when-cross-origin";
+    }
+
+    @Data
+    public static class XssConfig {
+        private boolean enabled = true;
+        private Set<String> excludePaths;
+    }
+
+    @Data
+    public static class RateLimitConfig {
+        private boolean enabled = true;
+        private int defaultLimit = 100;     // 每分钟默认请求限制
+        private int loginLimit = 10;        // 登录接口每分钟限制
+        private int smsLimit = 1;           // 短信接口每分钟限制
     }
 
 }
