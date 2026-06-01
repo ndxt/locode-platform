@@ -506,12 +506,26 @@ function renderChild(child: CompiledNode, key: string | number, extra?: Record<s
   return createElement(NodeRenderer, { key, node: child, extraContext: extra });
 }
 
+function stringifyObjectChild(value: unknown): string {
+  try {
+    const text = JSON.stringify(value);
+    return text === undefined ? String(value) : text;
+  } catch {
+    return String(value);
+  }
+}
+
 function convertSchemaLikeToReactNode(
   value: unknown,
   resolver: ShenbiContextValue['resolver'],
   fallbackKey?: string | number,
 ): ReactNode {
-  if (value == null || typeof value === 'string' || typeof value === 'number') {
+  if (
+    value == null ||
+    typeof value === 'string' ||
+    typeof value === 'number' ||
+    typeof value === 'boolean'
+  ) {
     return value as ReactNode;
   }
 
@@ -565,7 +579,11 @@ function convertSchemaLikeToReactNode(
     return createElement(Comp, elementProps, children);
   }
 
-  return value as ReactNode;
+  if (typeof value === 'object') {
+    return stringifyObjectChild(value);
+  }
+
+  return String(value);
 }
 
 function tryParseOptions(input: unknown): unknown {
@@ -1127,7 +1145,25 @@ export function NodeRenderer({
           itemChildren = toDescriptionsItemContent(dataSourceValue);
         }
       }
-      resolvedItemProps.children = itemChildren;
+      resolvedItemProps.children = convertSchemaLikeToReactNode(
+        itemChildren,
+        resolver,
+        itemNode.id ?? `item-${i}`,
+      );
+      if ('label' in resolvedItemProps) {
+        resolvedItemProps.label = convertSchemaLikeToReactNode(
+          resolvedItemProps.label,
+          resolver,
+          `${itemNode.id ?? `item-${i}`}-label`,
+        );
+      }
+      if ('tab' in resolvedItemProps) {
+        resolvedItemProps.tab = convertSchemaLikeToReactNode(
+          resolvedItemProps.tab,
+          resolver,
+          `${itemNode.id ?? `item-${i}`}-tab`,
+        );
+      }
 
       // 确保有 key
       resolvedItemProps.key = resolvedItemProps.key ?? itemNode.id ?? `item-${i}`;
@@ -1189,6 +1225,27 @@ export function NodeRenderer({
   if (isItemsBased && Array.isArray(resolvedProps.items)) {
     resolvedProps.items = resolvedProps.items.map((item: any, i: number) => {
       if (!item || typeof item !== 'object') return item;
+      const nextItem = {
+        ...item,
+        key: item.key ?? item.id ?? `item-${i}`,
+      };
+      if ('children' in nextItem) {
+        nextItem.children = convertSchemaLikeToReactNode(
+          nextItem.children,
+          resolver,
+          `${nextItem.key}-children`,
+        );
+      }
+      if ('label' in nextItem) {
+        nextItem.label = convertSchemaLikeToReactNode(
+          nextItem.label,
+          resolver,
+          `${nextItem.key}-label`,
+        );
+      }
+      if ('tab' in nextItem) {
+        nextItem.tab = convertSchemaLikeToReactNode(nextItem.tab, resolver, `${nextItem.key}-tab`);
+      }
       // Check if item.children contains schema-like objects
       if (Array.isArray(item.children)) {
         const hasSchemaNodes = item.children.some(
@@ -1196,8 +1253,7 @@ export function NodeRenderer({
         );
         if (hasSchemaNodes) {
           return {
-            ...item,
-            key: item.key ?? item.id ?? `item-${i}`,
+            ...nextItem,
             children: item.children.map((c: any, j: number) => {
               if (c && typeof c === 'object' && typeof c.component === 'string') {
                 // This is a schema node in the items — render as a simple element
@@ -1224,7 +1280,7 @@ export function NodeRenderer({
                                   ? [gc.children]
                                   : []),
                             )
-                          : gc,
+                          : convertSchemaLikeToReactNode(gc, resolver, `${nextItem.key}-${j}`),
                       )
                     : typeof c.children === 'string'
                       ? [c.children]
@@ -1242,12 +1298,12 @@ export function NodeRenderer({
                   );
                 }
               }
-              return c;
+              return convertSchemaLikeToReactNode(c, resolver, `${nextItem.key}-${j}`);
             }),
           };
         }
       }
-      return item;
+      return nextItem;
     });
   }
 
@@ -1262,6 +1318,7 @@ export function NodeRenderer({
       renderChild(child, child.id ?? i, extraContext),
     );
   }
+  children = convertSchemaLikeToReactNode(children, resolver, node.id);
 
   // Step 12: 错误边界
   let element =

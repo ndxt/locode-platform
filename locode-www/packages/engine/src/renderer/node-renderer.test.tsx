@@ -29,6 +29,22 @@ describe('NodeRenderer', () => {
     expect(button.getAttribute('data-shenbi-node-id')).toBe('btn_1');
   });
 
+  it('children 表达式返回普通对象时会安全渲染为文本', () => {
+    const node: CompiledNode = {
+      id: 'text_object',
+      Component: 'span',
+      componentType: 'Typography.Text',
+      staticProps: {},
+      dynamicProps: {},
+      childrenFn: expr('{{state.value}}', (ctx) => ctx.state.value),
+      allDeps: ['state.value'],
+    };
+
+    renderWithContext(node, { value: {} });
+
+    expect(screen.getByText('{}')).toBeTruthy();
+  });
+
   it('局部 lazy 组件挂起时不清空兄弟节点', () => {
     const LazyNever = lazy(() => new Promise<{ default: any }>(() => {}));
     const node: CompiledNode = {
@@ -746,6 +762,46 @@ describe('NodeRenderer', () => {
     expect(screen.getByTestId('tl-content-tl-1').textContent).toBe('入职通过试用期');
     expect(screen.getByTestId('tl-color-tl-1').textContent).toBe('green');
     expect(screen.getByTestId('tl-content-tl-2').textContent).toBe('完成季度考核');
+  });
+
+  it('Timeline 子项 children 是普通对象时不会让 span 渲染崩溃', () => {
+    const TimelineComp = (props: any) => {
+      const items = props.items ?? [];
+      return createElement(
+        'div',
+        { 'data-testid': 'timeline' },
+        ...items.map((item: any) =>
+          createElement(
+            'div',
+            { key: item.key, 'data-testid': `tl-${item.key}` },
+            createElement('span', { 'data-testid': `tl-content-${item.key}` }, item.children),
+          ),
+        ),
+      );
+    };
+
+    const node: CompiledNode = {
+      Component: TimelineComp,
+      componentType: 'Timeline',
+      staticProps: {},
+      dynamicProps: {},
+      compiledChildren: [
+        {
+          id: 'tl-object',
+          Component: 'div',
+          componentType: 'Timeline.Item',
+          staticProps: {},
+          dynamicProps: {},
+          childrenFn: expr('{{state.latest}}', (ctx) => ctx.state.latest),
+          allDeps: ['state.latest'],
+        },
+      ],
+      allDeps: [],
+    };
+
+    renderWithContext(node, { latest: {} });
+
+    expect(screen.getByTestId('tl-content-tl-object').textContent).toBe('{}');
   });
 
   it('Tabs 将 compiledChildren 转换为 items prop，确保 tab/children 不丢失', () => {
