@@ -1,5 +1,7 @@
 package net.locode.platform.resource.controller;
 
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
@@ -189,15 +191,15 @@ public class TableDesignController extends BaseController {
     @PostMapping("/batchCreateColumns")
     @WrapUpResponseBody
     public ResponseData batchCreateColumns(
-            @Parameter(description = "批量操作参数，包含tableIds和字段信息", required = true) @RequestBody com.alibaba.fastjson2.JSONObject formJson,
+            @Parameter(description = "批量操作参数，包含tableIds和字段信息", required = true) @RequestBody JSONObject formJson,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        com.alibaba.fastjson2.JSONArray tableIds = formJson.getJSONArray("tableIds");
+        JSONArray tableIds = formJson.getJSONArray("tableIds");
         if (tableIds == null || tableIds.isEmpty()) {
             return ResponseData.makeErrorMessage(611, I18nSupport.getMessage("error.611.table_id_required"));
         }
 
-        com.alibaba.fastjson2.JSONObject columns = formJson.getJSONObject("columns");
+        JSONObject columns = formJson.getJSONObject("columns");
         if (columns == null || !columns.containsKey("columns")) {
             return ResponseData.makeErrorMessage(611, I18nSupport.getMessage("error.611.columns_required"));
         }
@@ -209,17 +211,13 @@ public class TableDesignController extends BaseController {
             if (existingStruct == null) {
                 continue;
             }
-
             applicationResourcesManager.assertDataServicePower(existingStruct.getServiceId(), currentUser.getUserCode());
-
             TableStruct newStruct = new TableStruct();
             newStruct.setMetadataJson(columns);
             tableStructManager.batchCreateColumns(existingStruct, newStruct);
-
             existingStruct.setLastUpdator(currentUser.getUserCode());
             existingStruct.setLastUpdateTime(DatetimeOpt.currentUtilDate());
             tableStructManager.updateTableStruct(existingStruct);
-
             DataService dataService = metaDataCache.getDataService(existingStruct.getServiceId());
             OperationLogCenter.log(OperationLog.create()
                 .module("tableDesign").method("batchCreateColumns")
