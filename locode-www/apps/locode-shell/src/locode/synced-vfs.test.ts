@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FileContent, FSNodeMetadata, VirtualFileSystemAdapter } from '@shenbi/editor-core';
+import type { PageSchema } from '@shenbi/schema';
 import { LocodeSyncedVfsAdapter } from './synced-vfs';
 import type { LocodeDraftLink } from './draft-link-store';
 
@@ -44,7 +45,7 @@ vi.mock('./draft-link-store', () => ({
   removeLocodeDraftLink: removeLocodeDraftLinkMock,
 }));
 
-function createPageSchema(name: string): FileContent {
+function createPageSchema(name: string): PageSchema {
   return {
     id: name,
     name,
@@ -200,7 +201,7 @@ function createPublishableFlowSchema(name: string): FileContent {
   };
 }
 
-function createGatewaySchema(name: string): FileContent {
+function createGatewaySchema(name: string): Record<string, unknown> {
   return {
     type: 'api-gateway',
     name,
@@ -524,15 +525,15 @@ describe('LocodeSyncedVfsAdapter', () => {
         body: expect.objectContaining({
           pageId: 'remote-page-1',
           pageDefinition: {
-            computed: (nextContent as Record<string, unknown>).computed,
+            computed: nextContent.computed,
             body: [],
             dialogs: [],
           },
           dataStructure: {
-            state: (nextContent as Record<string, unknown>).state,
-            params: (nextContent as Record<string, unknown>).params,
-            methods: (nextContent as Record<string, unknown>).methods,
-            lifecycle: (nextContent as Record<string, unknown>).lifecycle,
+            state: nextContent.state,
+            params: nextContent.params,
+            methods: nextContent.methods,
+            lifecycle: nextContent.lifecycle,
           },
         }),
       }),
