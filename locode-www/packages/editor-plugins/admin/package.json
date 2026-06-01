@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@shenbi/editor-plugin-api": "workspace:*",
+    "antd": "^6.3.0",
     "lucide-react": "^0.575.0"
   },
   "peerDependencies": {
