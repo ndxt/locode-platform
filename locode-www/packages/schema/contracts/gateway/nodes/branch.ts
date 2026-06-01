@@ -12,7 +12,7 @@ const branchConditionsProp = objectListProp(
       label: '表达式',
       prop: {
         type: 'string',
-        description: '条件表达式',
+        description: '布尔条件表达式，结果应为 true/false',
         allowExpression: true,
         setter: {
           type: 'expression',

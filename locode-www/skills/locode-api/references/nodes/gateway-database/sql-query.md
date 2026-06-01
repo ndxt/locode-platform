@@ -36,3 +36,13 @@ Source: `packages/schema/contracts/gateway`
 ### Outputs
 
 - `rows`: 结果集; array
+
+## Return Shape
+
+- Default output is an array: use `node_sql.size > 0` and `node_sql[0].fieldName` in branch
+  expressions.
+- `firstRowAsObject: true` outputs one object: `node_sql.fieldName` is valid.
+- `isPaging: true` with `isReturnPageInfo: true` outputs `{ objList, pageDesc }`: use
+  `node_sql.objList.size > 0` and `node_sql.objList[0].fieldName`.
+- Returned column names are camelCase after backend conversion, so access `stockId`, not
+  `stock_id`.

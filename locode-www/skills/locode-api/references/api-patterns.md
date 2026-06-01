@@ -123,6 +123,9 @@ express.
 - For paged SQL list APIs, set `isPaging: true`, `isReturnPageInfo: true`, and include
   `pageNo/pageSize` in `queryParams` because current backend reads paging from the final SQL
   parameter map.
+- Default SQL query output is an array. Branch conditions should use `node_sql.size > 0`,
+  `node_sql[0].fieldName`, or `node_sql.objList.size > 0` for page-info results; direct
+  `node_sql.fieldName` is valid only when `firstRowAsObject: true`.
 - Use fixed `order by` unless dynamic sorting is backed by an explicit whitelist/mapping before it
   reaches SQL. Do not bind raw request text through `inplace`.
 - `extraFilters` replaces literal `{condition}` with generated filter SQL. Data-scope permission
@@ -136,6 +139,8 @@ Use `branch` when one API must choose between multiple downstream paths.
 - Read `references/recipes/branch-flow.md` before generating a branch node.
 - Author branch rules on `branch.config.conditions[]`. Each item has stable `id`, user-facing
   `name`, non-empty backend expression, and numeric `order`.
+- Branch expressions must evaluate to boolean true/false. Use explicit comparisons and functions
+  from `expression-functions.md`, such as `isempty`, `isnotempty`, `count`, `nvl`, and `if`.
 - Connect each branch edge with `sourceHandle` equal to the condition `id`. Use `sourceHandle:
 "else"` only for the fallback path.
 - Do not write `expression` directly on editor JSON edges. The editor writes backend edge

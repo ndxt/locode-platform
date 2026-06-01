@@ -30,3 +30,5 @@ cannot express.
   the final SQL parameter map.
 - Prefer fixed `order by`. Only use dynamic ordering after explicit whitelist or fixed mapping.
 - Return shape with `isReturnPageInfo: true` is `{ objList, pageDesc }`.
+- Without page info, the return value is an array. Branch conditions should check
+  `node_sql.size > 0`; for page-info queries, check `node_sql.objList.size > 0`.

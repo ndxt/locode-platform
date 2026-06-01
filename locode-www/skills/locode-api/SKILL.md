@@ -35,14 +35,16 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
    anchor only when that SQL shape needs it.
 7. For `sql-run` nodes, read `references/recipes/sql-run-base.md`, then read the smallest
    matching scenario recipe such as `sql-run-update.md`.
-8. For `script` nodes, read `references/recipes/script-node.md`.
-9. For single-table CRUD, make sure a database resource is already bound or selected through `locode-db`, then read the hidden local DB index file `__db_resource__<serviceId>__context` whose JSON has `type: "database-er-ai-context"` and only the target table detail file referenced by `tableContextFileId` / `tableContextFileName` whose JSON has `type: "database-er-ai-table-context"`. Do not classify from ER raw graph JSON, module `table-design`, old `__db` / `__meta` sidecars, screenshots, workspace file-search misses, or all table detail files in bulk. Use metadata `query`/`update` only when the target table context provides a real `metadataTableId`; for context-confirmed `physical_only` tables, ask whether to sync metadata or use SQL before writing nodes.
-10. Read `references/nodes/index.md` before choosing Gateway nodes.
-11. After choosing nodes, read only the matching node contract files listed in `references/nodes/index.md`; do not load every Gateway node contract at once.
-12. Generate API document ids with the declarative id tool in one batch by passing `count`, then record the resulting key map.
-13. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
-14. Before finalizing, check `references/checklist.md`.
-15. Validate according to the Environment Rule.
+8. For `branch` nodes, read `references/recipes/branch-flow.md` and
+   `references/recipes/expression-functions.md`.
+9. For `script` nodes, read `references/recipes/script-node.md`.
+10. For single-table CRUD, make sure a database resource is already bound or selected through `locode-db`, then read the hidden local DB index file `__db_resource__<serviceId>__context` whose JSON has `type: "database-er-ai-context"` and only the target table detail file referenced by `tableContextFileId` / `tableContextFileName` whose JSON has `type: "database-er-ai-table-context"`. Do not classify from ER raw graph JSON, module `table-design`, old `__db` / `__meta` sidecars, screenshots, workspace file-search misses, or all table detail files in bulk. Use metadata `query`/`update` only when the target table context provides a real `metadataTableId`; for context-confirmed `physical_only` tables, ask whether to sync metadata or use SQL before writing nodes.
+11. Read `references/nodes/index.md` before choosing Gateway nodes.
+12. After choosing nodes, read only the matching node contract files listed in `references/nodes/index.md`; do not load every Gateway node contract at once.
+13. Generate API document ids with the declarative id tool in one batch by passing `count`, then record the resulting key map.
+14. Read the smallest relevant file in `references/examples/` for concrete JSON shape.
+15. Before finalizing, check `references/checklist.md`.
+16. Validate according to the Environment Rule.
 
 ## Hard Rules
 
@@ -100,6 +102,10 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
   duplicate names to a stable `snake_case` name.
 - For paged SQL query nodes, put `pageNo` and `pageSize` in `queryParams` because current backend
   reads paging from the final SQL parameter map.
+- SQL query result shape depends on config: default is an array; `firstRowAsObject: true` returns
+  one object; paging with `isReturnPageInfo: true` returns `{ objList, pageDesc }`. Branches that
+  check a default SQL query must use boolean expressions such as `node_sql.size > 0`, not
+  `node_sql.stockId`.
 - SQL run nodes must follow `references/recipes/sql-run-base.md`: `runSql` uses parameter-driven
   SQL and only references SQL parameter map names; Gateway context roots appear in explicit
   `runParams.<paramName>` values, not inside SQL text. Keep `isAppendRequestParams` `false`; it does
@@ -118,8 +124,9 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
   Multiple DML statements must be split into multiple `sql-run` nodes connected by edges; never put
   `update ...; insert ...; delete ...` in one `runSql`.
 - Branch conditions are authored on `branch.config.conditions[]` with `id`, `name`, `expression`,
-  and `order`; outgoing edges use `sourceHandle` equal to that condition `id` or `"else"`. Do not
-  write branch `expression` directly on editor JSON edges.
+  and `order`; each expression must evaluate to boolean `true`/`false`. Outgoing edges use
+  `sourceHandle` equal to that condition `id` or `"else"`. Do not write branch `expression`
+  directly on editor JSON edges.
 - `check` nodes must follow the backend `CheckRuleOperation` field names. `config.targetData` is a
   leftValue reference to the data being checked. Each `config.checkRules[]` row uses `checkField`,
   `ruleId`, and `params`; do not generate `fieldName`, `ruleParams`, or `ruleParameters`.
@@ -159,6 +166,7 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 - `references/recipes/sql-run-update.md`: custom SQL update/insert/delete execution minimal config.
 - `references/recipes/sql-run-batch.md`: row-by-row SQL execution where `runParams` resolves to an array of objects.
 - `references/recipes/branch-flow.md`: Gateway branch node conditions and outgoing edge handles.
+- `references/recipes/expression-functions.md`: backend expression functions for branch and typed values.
 - `references/recipes/script-node.md`: Gateway Script node `scriptText` and `runOpt(bizModel)` rules.
 - `references/recipes/page-callgateway-map.md`: maps page methods to query/detail/save/delete API ids.
 - `references/recipes/crud-api-set.md`: consistent CRUD API set for list/form/detail pages.

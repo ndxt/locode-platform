@@ -29,6 +29,8 @@ must call Gateway API documents.
 - `sql-run-update.md`: custom UPDATE/INSERT/DELETE execution with explicit `runParams`.
 - `sql-run-batch.md`: row-by-row SQL execution where `runParams` resolves to an array of objects.
 - `branch-flow.md`: branch conditions authored on the node and connected through edge handles.
+- `expression-functions.md`: backend expression helpers such as `isempty`, `isnotempty`, and
+  `count`.
 
 For complex Gateway nodes, prefer this pattern: one base recipe for shared rules, then small
 scenario recipes for each operation shape. Apply it next to `update`, `sql-query`, `http`, workflow,

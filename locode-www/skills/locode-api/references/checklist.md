@@ -37,6 +37,9 @@ Use this checklist before finalizing Gateway API JSON.
 - SQL query result aliases do not rename normal physical columns to camelCase; result keys rely on
   `Gateway.SqlQuery` snake_case-to-camelCase conversion, and any required expression/duplicate
   aliases stay `snake_case`.
+- SQL query result references match backend shape: default arrays use `node_sql.size` and
+  `node_sql[0].fieldName`; `firstRowAsObject: true` may use `node_sql.fieldName`; page-info results
+  use `node_sql.objList`.
 - Paged SQL query nodes include `queryParams.pageNo` and `queryParams.pageSize`.
 - SQL run nodes were checked against `sql-run-base.md` and the smallest matching SQL run recipe.
 - Each SQL run node has exactly one SQL statement or one stored procedure/function call. Multiple
@@ -54,8 +57,9 @@ Use this checklist before finalizing Gateway API JSON.
 - SQL run `isBatch: true` is used only when `runParams` is an array source for row-by-row execution;
   every row object contains all SQL params and `runSql` does not use parameter-driver fragments.
 - Branch nodes use `config.conditions[]` with stable `id`, `name`, non-empty `expression`, and
-  `order`; outgoing edges use `sourceHandle` equal to the condition id or `else`, and editor JSON
-  edges do not contain `expression`.
+  `order`; each expression is boolean true/false, uses backend expression functions when needed,
+  outgoing edges use `sourceHandle` equal to the condition id or `else`, and editor JSON edges do
+  not contain `expression`.
 - Script nodes have non-empty `config.scriptText` containing `runOpt(bizModel)`; they do not use
   legacy `config.code` or `config.variableName`.
 - Check nodes use `checkRules[].checkField`, `checkRules[].ruleId`, and `checkRules[].params`; no

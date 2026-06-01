@@ -24,3 +24,6 @@ Use this for one-row SQL details, especially custom joins or physical-only table
   conversion automatically.
 - Keep public request params semantic and stable, such as `userCode`.
 - Do not use metadata filter suffixes such as `userCode_eq` in SQL `queryParams`.
+- If `firstRowAsObject` is omitted or false, the backend stores an array and callers must use
+  `node_sql[0].fieldName` plus `node_sql.size > 0`. For one-row branch/detail logic, prefer
+  `firstRowAsObject: true`.

@@ -150,6 +150,16 @@ function collectSqlNamedParams(sql) {
   return [...params];
 }
 
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function unwrapFormulaExpression(value) {
+  const expression = typeof value === 'string' ? value.trim() : '';
+  const match = expression.match(/^\$\{([\s\S]*)\}$/);
+  return match ? match[1].trim() : expression;
+}
+
 function countSqlStatements(sql) {
   let statementCount = 0;
   let hasContent = false;
@@ -406,6 +416,23 @@ function validateSqlQueryConfig(filePath, node) {
   }
 }
 
+function getSqlQueryResultShape(node) {
+  if (!isObject(node?.config)) return 'array';
+  if (node.config.offlineFile === true) return 'file';
+  if (node.config.firstRowAsObject === true) return 'object';
+  if (node.config.isPaging === true && node.config.isReturnPageInfo === true) return 'page';
+  return 'array';
+}
+
+function buildSqlQueryResultShapes(nodes) {
+  const resultShapes = new Map();
+  for (const node of nodes) {
+    if (!isObject(node) || node.kind !== 'sql-query' || typeof node.id !== 'string') continue;
+    resultShapes.set(node.id, getSqlQueryResultShape(node));
+  }
+  return resultShapes;
+}
+
 function validateSqlRunConfig(filePath, node) {
   if (!isObject(node.config)) return;
   const config = node.config;
@@ -515,7 +542,25 @@ function validateSqlRunConfig(filePath, node) {
   }
 }
 
-function validateBranchConfig(filePath, node) {
+function validateBranchExpressionReferences(filePath, conditionLabel, expression, sqlQueryShapes) {
+  const unwrappedExpression = unwrapFormulaExpression(expression);
+  for (const [nodeId, shape] of sqlQueryShapes.entries()) {
+    if (shape !== 'array') continue;
+    const directFieldPattern = new RegExp(
+      `(^|[^A-Za-z0-9_\\]])${escapeRegExp(nodeId)}\\.([A-Za-z_][A-Za-z0-9_]*)\\b`,
+      'g',
+    );
+    for (const match of unwrappedExpression.matchAll(directFieldPattern)) {
+      const fieldName = match[2];
+      if (fieldName === 'size') continue;
+      errors.push(
+        `${filePath}: ${conditionLabel} references sql-query array result "${nodeId}.${fieldName}"; use ${nodeId}.size for existence, ${nodeId}[0].${fieldName} for the first row, or set firstRowAsObject true for one-row queries`,
+      );
+    }
+  }
+}
+
+function validateBranchConfig(filePath, node, sqlQueryShapes) {
   if (!isObject(node.config)) {
     errors.push(`${filePath}: branch node ${node.id} must include config.conditions`);
     return;
@@ -543,6 +588,8 @@ function validateBranchConfig(filePath, node) {
     }
     if (typeof condition.expression !== 'string' || !condition.expression.trim()) {
       errors.push(`${filePath}: ${label} must include non-empty expression`);
+    } else {
+      validateBranchExpressionReferences(filePath, label, condition.expression, sqlQueryShapes);
     }
     if (condition.stepOrder !== undefined) {
       errors.push(`${filePath}: ${label} uses deprecated stepOrder; use order instead`);
@@ -752,6 +799,7 @@ function validateApi(filePath, doc) {
   if (!Array.isArray(doc.edges)) errors.push(`${filePath}: edges must be an array`);
   if (!Array.isArray(doc.nodes) || !Array.isArray(doc.edges)) return;
 
+  const sqlQueryShapes = buildSqlQueryResultShapes(doc.nodes);
   const nodeIds = new Set();
   const nodesById = new Map();
   for (const node of doc.nodes) {
@@ -767,7 +815,7 @@ function validateApi(filePath, doc) {
     }
     nodeIds.add(node.id);
     nodesById.set(node.id, node);
-    if (node.kind === 'branch') validateBranchConfig(filePath, node);
+    if (node.kind === 'branch') validateBranchConfig(filePath, node, sqlQueryShapes);
     if (node.kind === 'script') validateScriptConfig(filePath, node);
     if (node.kind === 'query' || node.kind === 'update') {
       if (

@@ -8,6 +8,9 @@ Use this before generating or reviewing a Gateway `sql-query` node.
 - `queryParams` is the SQL parameter map. Gateway request values must be mapped here first.
 - Result column names returned by `Gateway.SqlQuery` are automatically converted from `snake_case`
   to camelCase before API/page consumption.
+- Result shape depends on config: default is a `JSONArray`; `firstRowAsObject: true` stores the
+  first row object; `isPaging: true` with `isReturnPageInfo: true` stores `{ objList, pageDesc }`;
+  `offlineFile: true` stores file data.
 - SQL text references only parameter map names, such as `userName` or `:userName`; do not write
   `__request_params.userName`, `__request_body.userName`, `request.query`, or `request.body` inside
   SQL text.
@@ -31,6 +34,9 @@ Use this before generating or reviewing a Gateway `sql-query` node.
   map. Add `queryParams.pageNo` and `queryParams.pageSize` explicitly.
 - Use Gateway template syntax only in `queryParams` values, for example
   `{ "__type__": "template", "value": "${__request_params.userName}" }`.
+- When a branch reads a default SQL query result, treat it as an array: use `node_sql.size > 0` for
+  existence, `node_sql[0].fieldName` for the first row, and `node_sql.objList` only for paged page
+  info results.
 
 ## Anti-Patterns
 
@@ -39,5 +45,7 @@ Use this before generating or reviewing a Gateway `sql-query` node.
 - Do not use metadata filter keys such as `(like)userName_lk` in SQL `queryParams`.
 - Do not generate `AS camelCase` result aliases such as `goods_id AS goodsId`; they are redundant
   and can break the automatic result-name normalization expectations.
+- Do not write branch expressions like `node_sql.stockId` for a default SQL query. Use
+  `node_sql[0].stockId` with a size guard, or set `firstRowAsObject: true` for one-row queries.
 - Do not bind raw user input into `order by` through `inplace`; use fixed ordering unless the
   value is explicitly whitelisted before it reaches SQL.

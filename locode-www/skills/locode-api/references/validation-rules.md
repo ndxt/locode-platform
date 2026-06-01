@@ -66,6 +66,9 @@ Use these rules to interpret bundled validator output or to manually validate fi
   an alias is needed for expressions or duplicate names, use a stable `snake_case` alias.
 - Paged SQL query nodes must expose `pageNo` and `pageSize` in the final SQL parameter map. Generated
   examples should bind them explicitly as `queryParams.pageNo` and `queryParams.pageSize`.
+- Default SQL query output is an array. Branch/detail references must use `node_sql.size`,
+  `node_sql[0].fieldName`, or `node_sql.objList` for page-info results; direct `node_sql.fieldName`
+  is valid only with `firstRowAsObject: true`.
 - SQL run `runSql` must not contain Gateway context roots such as `__request_params` or
   `__request_body`. SQL text references SQL parameter map names only; request/body values are mapped
   in `runParams`.
@@ -86,8 +89,10 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - SQL run `isBatch: true` should use plain named SQL only; do not use parameter-driver fragments or
   `(CREEPFORIN)` in batch mode.
 - Branch nodes must write conditions on `config.conditions[]` using `id`, `name`, non-empty
-  `expression`, and `order`. Branch edges must use `sourceHandle` equal to a condition id or `else`;
-  editor JSON edges must not contain `expression`.
+  `expression`, and `order`. Expressions must evaluate to boolean true/false and should use
+  backend functions such as `isempty`, `isnotempty`, and `count` when checking null or collection
+  state. Branch edges must use `sourceHandle` equal to a condition id or `else`; editor JSON edges
+  must not contain `expression`.
 - Check nodes must use backend field names: `targetData` is a leftValue reference, and each
   `checkRules[]` item uses `checkField`, `ruleId`, and optional object `params`. `fieldName` and
   `ruleParams` are invalid in generated API JSON.
