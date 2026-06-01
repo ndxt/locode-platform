@@ -1,4 +1,4 @@
-﻿import { App, Button, Input, Modal, Radio, Select, Switch } from 'antd';
+﻿import { App, Button, Form, Input, Modal, Radio, Select, Switch } from 'antd';
 import {
   Check,
   Copy,
@@ -494,14 +494,14 @@ export function AdminDictionaryView({
   const [syncResourceLoading, setSyncResourceLoading] = useState(false);
   const [syncTableLoading, setSyncTableLoading] = useState(false);
   const [syncFieldLoading, setSyncFieldLoading] = useState(false);
-  const [syncForm, setSyncForm] = useState<SyncFormData>(EMPTY_SYNC_FORM);
+  const [syncForm] = Form.useForm<SyncFormData>();
+  const [syncResId, setSyncResId] = useState('');
+  const [syncTableId, setSyncTableId] = useState('');
   const [syncResourceOptions, setSyncResourceOptions] = useState<SyncOption[]>([]);
   const [syncTableOptions, setSyncTableOptions] = useState<SyncOption[]>([]);
   const [syncFieldOptions, setSyncFieldOptions] = useState<SyncOption[]>([]);
   const [fieldDescOpen, setFieldDescOpen] = useState(false);
-  const [fieldDescDraft, setFieldDescDraft] = useState<FieldDescDraft>(() =>
-    createEmptyFieldDescDraft(),
-  );
+  const [fieldDescForm] = Form.useForm<FieldDescDraft>();
   const [draggingDetailId, setDraggingDetailId] = useState<string | null>(null);
   const [dragTarget, setDragTarget] = useState<DetailDragTarget | null>(null);
   const [detailScrollTop, setDetailScrollTop] = useState(0);
@@ -699,11 +699,13 @@ export function AdminDictionaryView({
     setCatalogDraft(null);
     setPendingDeleteCatalogId(null);
     setSyncOpen(false);
-    setSyncForm(EMPTY_SYNC_FORM);
+    syncForm.resetFields();
+    setSyncResId('');
+    setSyncTableId('');
     setSyncTableOptions([]);
     setSyncFieldOptions([]);
     setFieldDescOpen(false);
-    setFieldDescDraft(createEmptyFieldDescDraft());
+    fieldDescForm.resetFields();
     setDraggingDetailId(null);
     draggingDetailIdRef.current = null;
     setDragTarget(null);
@@ -711,7 +713,7 @@ export function AdminDictionaryView({
     if (detailBodyRef.current) {
       detailBodyRef.current.scrollTop = 0;
     }
-  }, [selectedId]);
+  }, [selectedId, syncForm, fieldDescForm]);
 
   useEffect(() => {
     const detailBody = detailBodyRef.current;
@@ -1144,66 +1146,57 @@ export function AdminDictionaryView({
       notifyWarning('请先保存字典信息。');
       return;
     }
-    setSyncForm(EMPTY_SYNC_FORM);
+    syncForm.resetFields();
+    setSyncResId('');
+    setSyncTableId('');
     setSyncTableOptions([]);
     setSyncFieldOptions([]);
     setSyncOpen(true);
     void loadSyncResources();
-  }, [catalogDraft, loadSyncResources, notifyWarning, selectedCatalog]);
+  }, [catalogDraft, loadSyncResources, notifyWarning, selectedCatalog, syncForm]);
 
-  const changeSyncResource = useCallback(
-    (value?: string) => {
-      const resId = value ?? '';
-      setSyncForm({ ...EMPTY_SYNC_FORM, ...(resId ? { resId } : {}) });
-      setSyncTableOptions([]);
-      setSyncFieldOptions([]);
-      void loadSyncTables(resId);
+  const handleSyncValuesChange = useCallback(
+    (changed: Partial<SyncFormData>) => {
+      if ('resId' in changed) {
+        const resId = changed.resId ?? '';
+        setSyncResId(resId);
+        setSyncTableId('');
+        syncForm.setFieldsValue({
+          tableId: undefined,
+          valueKey: undefined,
+          titleKey: undefined,
+          sort: undefined,
+        });
+        setSyncTableOptions([]);
+        setSyncFieldOptions([]);
+        void loadSyncTables(resId);
+      } else if ('tableId' in changed) {
+        const tableId = changed.tableId ?? '';
+        setSyncTableId(tableId);
+        syncForm.setFieldsValue({
+          valueKey: undefined,
+          titleKey: undefined,
+          sort: undefined,
+        });
+        setSyncFieldOptions([]);
+        void loadSyncFields(tableId);
+      }
     },
-    [loadSyncTables],
-  );
-
-  const changeSyncTable = useCallback(
-    (value?: string) => {
-      const tableId = value ?? '';
-      setSyncForm((previous) => ({
-        ...previous,
-        ...(tableId ? { tableId } : { tableId: undefined }),
-        valueKey: undefined,
-        titleKey: undefined,
-        sort: undefined,
-      }));
-      setSyncFieldOptions([]);
-      void loadSyncFields(tableId);
-    },
-    [loadSyncFields],
+    [loadSyncTables, loadSyncFields, syncForm],
   );
 
   const submitSyncDetails = useCallback(async () => {
     if (!selectedCatalog) return;
-    if (!syncForm.resId) {
-      notifyWarning('请选择资源库。');
-      return;
-    }
-    if (!syncForm.tableId) {
-      notifyWarning('请选择表。');
-      return;
-    }
-    if (!syncForm.valueKey) {
-      notifyWarning('请选择值字段。');
-      return;
-    }
-    if (!syncForm.titleKey) {
-      notifyWarning('请选择标题字段。');
-      return;
-    }
-    if (!syncForm.sort) {
-      notifyWarning('请选择排序字段。');
+    let formValues: SyncFormData;
+    try {
+      formValues = await syncForm.validateFields();
+    } catch {
       return;
     }
     setSyncLoading(true);
     try {
       const result = await invokeAdminHostAction(pluginContext, pageModule, 'syncRows', {
-        record: syncForm,
+        record: formValues,
       });
       if (!result.ok) {
         notifyWarning(result.reason ?? '同步数据读取失败。');
@@ -1211,7 +1204,7 @@ export function AdminDictionaryView({
       }
       const nextDetails = buildSyncedDetails(
         extractCollectionRows(result.data),
-        syncForm,
+        formValues,
         selectedCatalog,
       );
       if (nextDetails.length === 0) {
@@ -1253,21 +1246,18 @@ export function AdminDictionaryView({
       notifyWarning('请先保存字典信息。');
       return;
     }
-    setFieldDescDraft(normalizeFieldDescDraft(selectedCatalog.raw?.fieldDesc));
+    fieldDescForm.setFieldsValue(normalizeFieldDescDraft(selectedCatalog.raw?.fieldDesc));
     setFieldDescOpen(true);
-  }, [catalogDraft, notifyWarning, selectedCatalog]);
-
-  const updateFieldDescDraft = useCallback((key: FieldDescKey, value: string) => {
-    setFieldDescDraft((previous) => ({ ...previous, [key]: value }));
-  }, []);
+  }, [catalogDraft, fieldDescForm, notifyWarning, selectedCatalog]);
 
   const saveFieldDesc = useCallback(async () => {
     if (!selectedCatalog) return;
+    const draft = fieldDescForm.getFieldsValue(true) as FieldDescDraft;
     const nextCatalog: DictCatalog = {
       ...selectedCatalog,
       raw: {
         ...(selectedCatalog.raw ?? {}),
-        fieldDesc: buildFieldDescPayload(fieldDescDraft),
+        fieldDesc: buildFieldDescPayload(draft),
       },
     };
     const saved = await persistCatalog(
@@ -1278,7 +1268,7 @@ export function AdminDictionaryView({
     if (!saved) return;
     setFieldDescOpen(false);
     notifySuccess('已保存字段说明。');
-  }, [fieldDescDraft, notifySuccess, persistCatalog, selectedCatalog, selectedDetails]);
+  }, [fieldDescForm, notifySuccess, persistCatalog, selectedCatalog, selectedDetails]);
 
   const getDetailDraft = useCallback(
     (detail: DictDetail) => detailDrafts[detail.id] ?? detail,
@@ -2021,9 +2011,19 @@ export function AdminDictionaryView({
         onOk={submitSyncDetails}
         onCancel={() => setSyncOpen(false)}
       >
-        <div className="dictionary-dialog-form">
-          <label className="dictionary-dialog-form__item dictionary-dialog-form__item--required">
-            <span>{'资源库'}</span>
+        <Form
+          form={syncForm}
+          layout="vertical"
+          className="dictionary-dialog-form"
+          initialValues={EMPTY_SYNC_FORM}
+          onValuesChange={handleSyncValuesChange}
+        >
+          <Form.Item
+            className="dictionary-dialog-form__item"
+            label={'资源库'}
+            name="resId"
+            rules={[{ required: true, message: '请选择资源库' }]}
+          >
             <Select
               showSearch
               allowClear
@@ -2032,98 +2032,99 @@ export function AdminDictionaryView({
               loading={syncResourceLoading}
               disabled={syncLoading || saving}
               options={syncResourceOptions}
-              value={syncForm.resId}
-              onChange={changeSyncResource}
             />
-          </label>
-          <label className="dictionary-dialog-form__item dictionary-dialog-form__item--required">
-            <span>{'表'}</span>
+          </Form.Item>
+          <Form.Item
+            className="dictionary-dialog-form__item"
+            label={'表'}
+            name="tableId"
+            rules={[{ required: true, message: '请选择表' }]}
+          >
             <Select
               showSearch
               allowClear
               optionFilterProp="label"
               placeholder={'请选择数据表'}
               loading={syncTableLoading}
-              disabled={!syncForm.resId || syncLoading || saving}
+              disabled={!syncResId || syncLoading || saving}
               options={syncTableOptions}
-              value={syncForm.tableId}
-              onChange={changeSyncTable}
             />
-          </label>
-          <label className="dictionary-dialog-form__item dictionary-dialog-form__item--required">
-            <span>{'值字段'}</span>
+          </Form.Item>
+          <Form.Item
+            className="dictionary-dialog-form__item"
+            label={'值字段'}
+            name="valueKey"
+            rules={[{ required: true, message: '请选择值字段' }]}
+          >
             <Select
               showSearch
               allowClear
               optionFilterProp="label"
               placeholder={'请选择值字段'}
               loading={syncFieldLoading}
-              disabled={!syncForm.tableId || syncLoading || saving}
+              disabled={!syncTableId || syncLoading || saving}
               options={syncFieldOptions}
-              value={syncForm.valueKey}
-              onChange={(value) => setSyncForm((previous) => ({ ...previous, valueKey: value }))}
             />
-          </label>
-          <label className="dictionary-dialog-form__item dictionary-dialog-form__item--required">
-            <span>{'标题字段'}</span>
+          </Form.Item>
+          <Form.Item
+            className="dictionary-dialog-form__item"
+            label={'标题字段'}
+            name="titleKey"
+            rules={[{ required: true, message: '请选择标题字段' }]}
+          >
             <Select
               showSearch
               allowClear
               optionFilterProp="label"
               placeholder={'请选择标题字段'}
               loading={syncFieldLoading}
-              disabled={!syncForm.tableId || syncLoading || saving}
+              disabled={!syncTableId || syncLoading || saving}
               options={syncFieldOptions}
-              value={syncForm.titleKey}
-              onChange={(value) => setSyncForm((previous) => ({ ...previous, titleKey: value }))}
             />
-          </label>
-          <label className="dictionary-dialog-form__item dictionary-dialog-form__item--required">
-            <span>{'排序字段'}</span>
+          </Form.Item>
+          <Form.Item
+            className="dictionary-dialog-form__item"
+            label={'排序字段'}
+            name="sort"
+            rules={[{ required: true, message: '请选择排序字段' }]}
+          >
             <Select
               showSearch
               allowClear
               optionFilterProp="label"
               placeholder={'请选择排序字段'}
               loading={syncFieldLoading}
-              disabled={!syncForm.tableId || syncLoading || saving}
+              disabled={!syncTableId || syncLoading || saving}
               options={syncFieldOptions}
-              value={syncForm.sort}
-              onChange={(value) => setSyncForm((previous) => ({ ...previous, sort: value }))}
             />
-          </label>
-          <label className="dictionary-dialog-form__item">
-            <span>{'顺序'}</span>
+          </Form.Item>
+          <Form.Item
+            className="dictionary-dialog-form__item"
+            label={'顺序'}
+            name="order"
+          >
             <Radio.Group
               optionType="button"
               buttonStyle="solid"
-              value={syncForm.order}
               disabled={syncLoading || saving}
               options={[
                 { label: '正序', value: 'asc' },
                 { label: '倒序', value: 'desc' },
               ]}
-              onChange={(event) =>
-                setSyncForm((previous) => ({
-                  ...previous,
-                  order: event.target.value as SyncFormData['order'],
-                }))
-              }
             />
-          </label>
-          <label className="dictionary-dialog-form__item dictionary-dialog-form__item--wide">
-            <span>{'过滤参数'}</span>
+          </Form.Item>
+          <Form.Item
+            className="dictionary-dialog-form__item dictionary-dialog-form__item--wide"
+            label={'过滤参数'}
+            name="params"
+          >
             <Input.TextArea
               rows={3}
               placeholder={'输入形如：name=admin&type=tree'}
-              value={syncForm.params}
               disabled={syncLoading || saving}
-              onChange={(event) =>
-                setSyncForm((previous) => ({ ...previous, params: event.target.value }))
-              }
             />
-          </label>
-        </div>
+          </Form.Item>
+        </Form>
       </Modal>
       <Modal
         title={'字段说明'}
@@ -2135,24 +2136,25 @@ export function AdminDictionaryView({
         onOk={saveFieldDesc}
         onCancel={() => setFieldDescOpen(false)}
       >
-        <div className="dictionary-dialog-form dictionary-dialog-form--field-desc">
+        <Form
+          form={fieldDescForm}
+          layout="vertical"
+          className="dictionary-dialog-form dictionary-dialog-form--field-desc"
+        >
           {DEFAULT_FIELD_DESC_KEYS.map((key) => (
-            <label key={key} className="dictionary-dialog-form__item">
-              <span>{FIELD_DESC_LABELS[key]}</span>
-              <Input
-                placeholder={key}
-                value={fieldDescDraft[key]}
-                disabled={saving}
-                onChange={(event) => updateFieldDescDraft(key, event.target.value)}
-              />
-            </label>
+            <Form.Item
+              key={key}
+              className="dictionary-dialog-form__item"
+              label={FIELD_DESC_LABELS[key]}
+              name={key}
+            >
+              <Input placeholder={key} disabled={saving} />
+            </Form.Item>
           ))}
           <p className="dictionary-dialog-form__hint">
-            {
-              '留空表示不启用自定义字段说明，保存后会随字典定义一起写回后台。'
-            }
+            {'留空表示不启用自定义字段说明，保存后会随字典定义一起写回后台。'}
           </p>
-        </div>
+        </Form>
       </Modal>
     </section>
   );

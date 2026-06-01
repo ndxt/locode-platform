@@ -531,17 +531,6 @@
   line-height: 18px;
 }
 
-.dictionary-dialog-form__item > span {
-  color: var(--text-secondary);
-  font-weight: 650;
-}
-
-.dictionary-dialog-form__item--required > span::before {
-  content: '*';
-  color: #ff4d4f;
-  margin-right: 2px;
-}
-
 .dictionary-dialog-form__item--wide,
 .dictionary-dialog-form__hint {
   grid-column: 1 / -1;
