@@ -3,6 +3,23 @@
   min-height: 0;
 }
 
+.admin-validation-rule-page .admin-validation-rule-summary .ant-input,
+.admin-validation-rule-page .admin-validation-rule-summary .ant-input-affix-wrapper,
+.admin-validation-rule-page .admin-validation-rule-summary .ant-input-textarea textarea,
+.admin-validation-rule-page .admin-validation-rule-summary .ant-select,
+.admin-validation-rule-page .admin-validation-rule-summary .ant-select-selection-item,
+.admin-validation-rule-page .admin-validation-rule-summary .ant-select-selection-placeholder,
+.admin-validation-rule-page .admin-validation-rule-detail__content .ant-input,
+.admin-validation-rule-page .admin-validation-rule-detail__content .ant-input-affix-wrapper,
+.admin-validation-rule-page .admin-validation-rule-detail__content .ant-input-textarea textarea,
+.admin-validation-rule-page .admin-validation-rule-detail__content .ant-select,
+.admin-validation-rule-page .admin-validation-rule-detail__content .ant-select-selection-item,
+.admin-validation-rule-page
+  .admin-validation-rule-detail__content
+  .ant-select-selection-placeholder {
+  font-size: 14px;
+}
+
 .admin-validation-rule-page__split {
   height: 100%;
   min-height: 0;
@@ -355,7 +372,7 @@
   font-size: 13px;
 }
 
-.admin-validation-rule-detail .dictionary-empty--large {
+.admin-validation-rule-detail .admin-empty--large {
   margin: 14px;
 }
 

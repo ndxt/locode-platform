@@ -1,16 +1,6 @@
 import { App, Button, Input, Popconfirm, Select, Tooltip } from 'antd';
 import { ExpressionDialog } from '@shenbi/expression-dialog';
-import {
-  Check,
-  Copy,
-  Pencil,
-  Plus,
-  RotateCcw,
-  Search,
-  Trash2,
-  Type,
-  X,
-} from 'lucide-react';
+import { Check, Copy, Pencil, Plus, RotateCcw, Search, Trash2, Type, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import { AdminSplitPane } from './AdminSplitPane';
@@ -23,7 +13,6 @@ import type {
   AdminValidationRuleViewProps,
 } from '../types';
 import '../styles/admin-split-pane.css';
-import '../styles/admin-dictionary-view.css';
 import '../styles/admin-validation-rule-view.css';
 
 const EMPTY_FILTERS: AdminValidationRuleFilters = {
@@ -243,7 +232,9 @@ export function AdminValidationRuleView({
         setRuleTypeOptions(
           Array.from(new Set(rows.map((row) => row.ruleType).filter(Boolean))).filter(Boolean),
         );
-        setSelectedId((current) => (rows.some((item) => item.id === current) ? current : rows[0]?.id || ''));
+        setSelectedId((current) =>
+          rows.some((item) => item.id === current) ? current : rows[0]?.id || '',
+        );
         loadedListKeyRef.current = requestKey;
       } finally {
         if (inFlightListKeyRef.current === requestKey) {
@@ -419,12 +410,12 @@ export function AdminValidationRuleView({
     setDraft((previous) =>
       previous
         ? {
-            ...previous,
-            params: [
-              ...previous.params,
-              { key: `param${previous.params.length + 1}`, name: '', type: '' },
-            ],
-          }
+          ...previous,
+          params: [
+            ...previous.params,
+            { key: `param${previous.params.length + 1}`, name: '', type: '' },
+          ],
+        }
         : previous,
     );
   }, []);
@@ -448,31 +439,26 @@ export function AdminValidationRuleView({
   }, [activeRule?.ruleId, notifySuccess, notifyWarning]);
 
   return (
-    <section className="dictionary-page dictionary-management-page admin-validation-rule-page">
+    <section className="admin-page admin-management-page admin-validation-rule-page">
       <AdminSplitPane
         className="admin-validation-rule-page__split"
         defaultLeftWidth={430}
         minLeftWidth={360}
         minRightWidth={620}
       >
-        <div className="dictionary-catalog-list admin-validation-rule-page__list">
-          <div className="dictionary-section-title">
+        <div className="admin-catalog-list admin-validation-rule-page__list">
+          <div className="admin-section-title">
             <span>校验规则列表</span>
-            <div className="dictionary-menu-tools">
+            <div className="admin-menu-tools">
               <Tooltip title="新建规则">
-                <button
-                  type="button"
-                  className="dictionary-icon-button"
-                  onClick={openCreate}
-                  aria-label="新建规则"
-                >
+                <Button size="small" className="admin-icon-button" onClick={openCreate}>
                   <Plus size={13} />
-                </button>
+                </Button>
               </Tooltip>
             </div>
           </div>
 
-          <div className="dictionary-catalog-list__filters admin-validation-rule-page__filters">
+          <div className="admin-catalog-list__filters admin-validation-rule-page__filters">
             <Input
               allowClear
               size="small"
@@ -489,6 +475,7 @@ export function AdminValidationRuleView({
               size="small"
               allowClear
               showSearch
+              popupMatchSelectWidth={false}
               placeholder="请选择规则类别"
               value={filtersDraft.ruleType || undefined}
               options={ruleTypeOptions.map((item) => ({ label: item, value: item }))}
@@ -499,7 +486,7 @@ export function AdminValidationRuleView({
                 }))
               }
             />
-            <div className="dictionary-catalog-list__filter-actions admin-validation-rule-page__filter-actions">
+            <div className="admin-catalog-list__filter-actions admin-validation-rule-page__filter-actions">
               <Button
                 size="small"
                 type="primary"
@@ -508,11 +495,7 @@ export function AdminValidationRuleView({
               >
                 搜索
               </Button>
-              <Button
-                size="small"
-                icon={<RotateCcw size={13} />}
-                onClick={resetFilters}
-              >
+              <Button size="small" icon={<RotateCcw size={13} />} onClick={resetFilters}>
                 重置
               </Button>
             </div>
@@ -526,7 +509,7 @@ export function AdminValidationRuleView({
             </div>
             <div className="admin-validation-rule-list__body">
               {loading ? (
-                <div className="dictionary-empty">正在加载...</div>
+                <div className="admin-empty">正在加载...</div>
               ) : rules.length ? (
                 rules.map((rule) => {
                   const selected = !draft && selectedRule?.id === rule.id;
@@ -534,9 +517,8 @@ export function AdminValidationRuleView({
                     <button
                       key={rule.id}
                       type="button"
-                      className={`admin-validation-rule-list__row ${
-                        selected ? 'admin-validation-rule-list__row--selected' : ''
-                      }`}
+                      className={`admin-validation-rule-list__row ${selected ? 'admin-validation-rule-list__row--selected' : ''
+                        }`}
                       onClick={() => {
                         setSelectedId(rule.id);
                         resetDraft();
@@ -553,13 +535,13 @@ export function AdminValidationRuleView({
                   );
                 })
               ) : (
-                <div className="dictionary-empty">暂无数据。</div>
+                <div className="admin-empty">暂无数据。</div>
               )}
             </div>
           </div>
         </div>
 
-        <div className="dictionary-detail-panel admin-validation-rule-page__detail">
+        <div className="admin-detail-panel admin-validation-rule-page__detail">
           <div className="admin-validation-rule-summary">
             {activeRule ? (
               <>
@@ -580,78 +562,85 @@ export function AdminValidationRuleView({
                     {isEditing ? (
                       <>
                         <Tooltip title="保存">
-                          <button
-                            type="button"
-                            className="dictionary-icon-button"
+                          <Button
+                            size="small"
+                            className="admin-icon-button"
                             onClick={() => void saveDraft()}
                             disabled={saving}
                           >
                             <Check size={13} />
-                          </button>
+                          </Button>
                         </Tooltip>
                         <Tooltip title="取消编辑">
-                          <button
-                            type="button"
-                            className="dictionary-icon-button"
+                          <Button
+                            size="small"
+                            className="admin-icon-button"
                             onClick={cancelDraft}
                           >
                             <X size={13} />
-                          </button>
+                          </Button>
                         </Tooltip>
                         {!draft?.id.startsWith('rule-new-') ? (
+                          <Tooltip title="删除规则">
+                            <Popconfirm
+                              title={`删除规则（${activeRule.ruleName || ''}）？`}
+                              onConfirm={() =>
+                                void (selectedRule ? removeRule(selectedRule) : Promise.resolve())
+                              }
+                            >
+                              <Button
+                                size="small"
+                                danger
+                                className="admin-icon-button admin-icon-button--danger"
+                              >
+                                <Trash2 size={13} />
+                              </Button>
+                            </Popconfirm>
+                          </Tooltip>
+                        ) : null}
+                      </>
+                    ) : (
+                      <>
+                        <Tooltip title="编辑规则">
+                          <Button
+                            size="small"
+                            className="admin-icon-button"
+                            onClick={openEdit}
+                          >
+                            <Pencil size={13} />
+                          </Button>
+                        </Tooltip>
+                        <Tooltip title="删除规则">
                           <Popconfirm
                             title={`删除规则（${activeRule.ruleName || ''}）？`}
                             onConfirm={() =>
                               void (selectedRule ? removeRule(selectedRule) : Promise.resolve())
                             }
                           >
-                            <button
-                              type="button"
-                              className="dictionary-icon-button dictionary-icon-button--danger"
+                            <Button
+                              size="small"
+                              danger
+                              className="admin-icon-button admin-icon-button--danger"
                             >
                               <Trash2 size={13} />
-                            </button>
+                            </Button>
                           </Popconfirm>
-                        ) : null}
-                      </>
-                    ) : (
-                      <>
-                        <Tooltip title="编辑规则">
-                          <button
-                            type="button"
-                            className="dictionary-icon-button"
-                            onClick={openEdit}
-                          >
-                            <Pencil size={13} />
-                          </button>
                         </Tooltip>
-                        <Popconfirm
-                          title={`删除规则（${activeRule.ruleName || ''}）？`}
-                          onConfirm={() =>
-                            void (selectedRule ? removeRule(selectedRule) : Promise.resolve())
-                          }
-                        >
-                          <button
-                            type="button"
-                            className="dictionary-icon-button dictionary-icon-button--danger"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </Popconfirm>
                       </>
                     )}
                   </div>
                 </div>
                 <div className="admin-validation-rule-summary__meta">
                   <span className="admin-validation-rule-summary__id">{activeRule.ruleId}</span>
-                  <button
-                    type="button"
-                    className="dictionary-icon-button"
-                    title="复制规则编码"
-                    onClick={() => void copyRuleId()}
-                  >
-                    <Copy size={13} />
-                  </button>
+                  <Tooltip title="复制规则编码">
+                    <Button
+                      size="small"
+                      className="admin-icon-button"
+                      onClick={() => void copyRuleId()}
+                    >
+                      <Copy size={13} />
+                    </Button>
+                  </Tooltip>
                   <span
                     className="admin-validation-rule-summary__formula"
                     title={activeRule.ruleFormula}
@@ -669,6 +658,7 @@ export function AdminValidationRuleView({
                         options={ruleTypeOptions.map((item) => ({ label: item, value: item }))}
                         showSearch
                         allowClear
+                        popupMatchSelectWidth={false}
                         className="admin-validation-rule-summary__type-select"
                         onChange={(value) => updateDraft({ ruleType: String(value ?? '') })}
                       />
@@ -679,7 +669,7 @@ export function AdminValidationRuleView({
                 </div>
               </>
             ) : (
-              <span className="dictionary-detail-summary__empty">请选择左侧规则。</span>
+              <span className="admin-detail-summary__empty">请选择左侧规则。</span>
             )}
           </div>
 
@@ -708,14 +698,13 @@ export function AdminValidationRuleView({
                     <em>*</em> 脚本
                   </span>
                   {isEditing ? (
-                    <button
-                      type="button"
+                    <Button
+                      type="text"
                       className="admin-validation-rule-detail__script-preview"
-                      title="编辑脚本"
                       onClick={() => setExpressionDialogOpen(true)}
                     >
                       {draft!.ruleFormula || '请输入脚本'}
-                    </button>
+                    </Button>
                   ) : (
                     <div className="admin-validation-rule-detail__field admin-validation-rule-detail__field--script">
                       {activeRule.ruleFormula || '暂无脚本'}
@@ -727,9 +716,15 @@ export function AdminValidationRuleView({
                   <div className="admin-validation-rule-detail__params-title">
                     <span>参数描述</span>
                     {isEditing ? (
-                      <button type="button" className="dictionary-icon-button" onClick={addParam}>
-                        <Plus size={15} />
-                      </button>
+                      <Tooltip title="新增参数">
+                        <Button
+                          size="small"
+                          className="admin-icon-button"
+                          onClick={addParam}
+                        >
+                          <Plus size={15} />
+                        </Button>
+                      </Tooltip>
                     ) : null}
                   </div>
                   <div className="admin-validation-rule-param-table">
@@ -741,7 +736,10 @@ export function AdminValidationRuleView({
                     </div>
                     {activeParams.length > 0 ? (
                       activeParams.map((param, index) => (
-                        <div key={`${param.key}-${index}`} className="admin-validation-rule-param-table__row">
+                        <div
+                          key={`${param.key}-${index}`}
+                          className="admin-validation-rule-param-table__row"
+                        >
                           <span>{index + 1}</span>
                           {isEditing ? (
                             <Input
@@ -760,6 +758,7 @@ export function AdminValidationRuleView({
                               placeholder="请选择字段类型"
                               options={PARAM_TYPES.map((item) => ({ label: item, value: item }))}
                               showSearch
+                              popupMatchSelectWidth={false}
                               onChange={(value) =>
                                 updateParam(index, { type: String(value ?? '') })
                               }
@@ -769,14 +768,16 @@ export function AdminValidationRuleView({
                           )}
                           <span className="admin-validation-rule-param-table__actions">
                             {isEditing ? (
-                              <button
-                                type="button"
-                                className="dictionary-icon-button dictionary-icon-button--danger"
-                                title="删除参数"
-                                onClick={() => removeParam(index)}
-                              >
-                                <Trash2 size={14} />
-                              </button>
+                              <Tooltip title="删除参数">
+                                <Button
+                                  size="small"
+                                  danger
+                                  className="admin-icon-button admin-icon-button--danger"
+                                  onClick={() => removeParam(index)}
+                                >
+                                  <Trash2 size={14} />
+                                </Button>
+                              </Tooltip>
                             ) : (
                               <span>-</span>
                             )}
@@ -807,7 +808,7 @@ export function AdminValidationRuleView({
               </div>
             </div>
           ) : (
-            <div className="dictionary-empty dictionary-empty--large">请选择左侧规则。</div>
+            <div className="admin-empty admin-empty--large">请选择左侧规则。</div>
           )}
         </div>
       </AdminSplitPane>

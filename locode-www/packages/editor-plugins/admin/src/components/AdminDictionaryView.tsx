@@ -1839,7 +1839,6 @@ export function AdminDictionaryView({
                 <Tooltip title="新增明细">
                   <Button
                     size="small"
-                    type="primary"
                     icon={<Plus size={14} />}
                     loading={saving}
                     disabled={detailLoading || Boolean(catalogDraft)}
