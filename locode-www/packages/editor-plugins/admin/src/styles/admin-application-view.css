@@ -1,5 +1,5 @@
 .app-management-page {
-  padding: 20px;
+  padding: 10px;
 }
 
 .app-catalog-list,
@@ -46,7 +46,7 @@
 .app-catalog-table :where(.ant-table-thead > tr > th) {
   background: var(--bg-canvas);
   padding: 6px 8px;
-  color: var(--text-secondary);
+  color: var(--text-secondary) !important;
   font-size: 12px;
   line-height: 16px;
   font-weight: 650;
@@ -100,34 +100,6 @@
   background: rgba(37, 99, 235, 0.08);
 }
 
-.dictionary-icon-button:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.app-catalog-list__footer {
-  padding: 10px 2px 0;
-  color: var(--text-muted);
-  font-size: 10px;
-}
-
-.app-detail-summary__line {
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.app-detail-summary__actions {
-  min-width: 0;
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.app-detail-toolbar__manager {
-  width: 220px;
-}
-
 .app-resource-stack {
   flex: 1 1 auto;
   min-height: 0;
@@ -140,6 +112,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .app-resource-section__header {
@@ -189,7 +162,7 @@
 .app-resource-table :where(.ant-table-thead > tr > th) {
   background: var(--bg-canvas);
   padding: 6px 8px;
-  color: var(--text-secondary);
+  color: var(--text-secondary) !important;
   font-size: 12px;
   line-height: 16px;
   font-weight: 650;

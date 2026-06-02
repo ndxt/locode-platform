@@ -11,17 +11,7 @@ import {
   type TableColumnsType,
   type UploadFile,
 } from 'antd';
-import {
-  BookOpen,
-  Copy,
-  Link2,
-  Link2Off,
-  Plus,
-  RefreshCw,
-  Save,
-  Search,
-  X,
-} from 'lucide-react';
+import { BookOpen, Copy, Link2, Link2Off, Plus, RefreshCw, Save, Search, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import type {
@@ -40,7 +30,6 @@ import type {
 import { AdminSplitPane } from './AdminSplitPane';
 import centitIcon from '../assets/centit_icon.png';
 import '../styles/admin-split-pane.css';
-import '../styles/admin-dictionary-view.css';
 import '../styles/admin-application-view.css';
 
 const EMPTY_FILTERS: AdminApplicationFilters = { appName: '' };
@@ -132,7 +121,10 @@ function normalizeResource(value: unknown, index: number): AdminApplicationResou
   };
 }
 
-function normalizeOptions(value: unknown, type: AdminApplicationPullResourceType): AdminApplicationOption[] {
+function normalizeOptions(
+  value: unknown,
+  type: AdminApplicationPullResourceType,
+): AdminApplicationOption[] {
   return extractRows(value)
     .map((row): AdminApplicationOption | undefined => {
       const nextValue =
@@ -380,15 +372,18 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
     }
   }, [filters, invoke, loadApplications, notifyError, notifySuccess, resetCreateModal]);
 
-  const copyApplicationId = useCallback(async (applicationId: string) => {
-    if (!applicationId) return;
-    try {
-      await navigator.clipboard.writeText(applicationId);
-      notifySuccess('应用 ID 已复制。');
-    } catch {
-      notifyWarning('当前环境不支持复制。');
-    }
-  }, [notifySuccess, notifyWarning]);
+  const copyApplicationId = useCallback(
+    async (applicationId: string) => {
+      if (!applicationId) return;
+      try {
+        await navigator.clipboard.writeText(applicationId);
+        notifySuccess('应用 ID 已复制。');
+      } catch {
+        notifyWarning('当前环境不支持复制。');
+      }
+    },
+    [notifySuccess, notifyWarning],
+  );
 
   const applicationTableColumns = useMemo<TableColumnsType<AdminApplicationRow>>(
     () => [
@@ -425,7 +420,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
               <Tooltip title="复制应用ID">
                 <button
                   type="button"
-                  className="dictionary-icon-button app-catalog-table__copy-button"
+                  className="admin-icon-button app-catalog-table__copy-button"
                   aria-label="复制应用ID"
                   onClick={(event) => {
                     event.stopPropagation();
@@ -452,7 +447,8 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         key: 'projectManagerName',
         width: '14%',
         ellipsis: true,
-        render: (_, application) => application.projectManagerName || application.managerName || '-',
+        render: (_, application) =>
+          application.projectManagerName || application.managerName || '-',
       },
       {
         title: '创建人',
@@ -699,7 +695,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
             <button
               type="button"
               title="解除关联"
-              className="dictionary-icon-button dictionary-icon-button--danger"
+              className="admin-icon-button admin-icon-button--danger"
               onClick={(event) => {
                 event.stopPropagation();
                 void removeDispense(row);
@@ -748,7 +744,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
             <button
               type="button"
               title="解除关联"
-              className="dictionary-icon-button dictionary-icon-button--danger"
+              className="admin-icon-button admin-icon-button--danger"
               onClick={(event) => {
                 event.stopPropagation();
                 void removeDispense(row);
@@ -764,15 +760,15 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
   );
 
   return (
-    <section className="dictionary-page dictionary-management-page app-management-page">
+    <section className="admin-page admin-management-page app-management-page">
       <AdminSplitPane defaultLeftWidth={420} minLeftWidth={360} minRightWidth={760}>
-        <div className="dictionary-catalog-list app-catalog-list">
-          <div className="dictionary-section-title">
+        <div className="admin-catalog-list app-catalog-list">
+          <div className="admin-section-title">
             <span>应用列表</span>
-            <div className="dictionary-menu-tools">
+            <div className="admin-menu-tools">
               <button
                 type="button"
-                className="dictionary-icon-button"
+                className="admin-icon-button"
                 onClick={() => {
                   createForm.resetFields();
                   setLogoUploadState({ fileList: [], uploading: false });
@@ -784,7 +780,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
             </div>
           </div>
 
-          <div className="dictionary-catalog-list__filters">
+          <div className="admin-catalog-list__filters">
             <Input
               allowClear
               size="small"
@@ -796,7 +792,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
                 void loadApplications(draftFilters);
               }}
             />
-            <div className="dictionary-catalog-list__filter-actions">
+            <div className="admin-catalog-list__filter-actions">
               <Button
                 size="small"
                 type="primary"
@@ -842,23 +838,23 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
               onClick: () => setSelectedId(record.applicationId),
             })}
           />
-          <div className="app-catalog-list__footer">共 {total} 个应用</div>
+          <div className="admin-catalog-list__footer">共 {total} 个应用</div>
         </div>
 
-        <div className="dictionary-detail-panel app-detail-panel">
-          <div className="dictionary-detail-summary app-detail-summary">
+        <div className="admin-detail-panel app-detail-panel">
+          <div className="admin-detail-summary">
             {selectedApp ? (
-              <div className="dictionary-detail-summary__line app-detail-summary__line">
-                <span className="dictionary-detail-summary__name">{selectedApp.appName}</span>
-                <div className="app-detail-summary__actions">
+              <div className="admin-detail-summary__line">
+                <span className="admin-detail-summary__name">{selectedApp.appName}</span>
+                <div className="admin-detail-summary__actions">
                   <Select
                     size="small"
                     showSearch
-                    allowClear={false}
-                    className="app-detail-toolbar__manager"
-                    placeholder="请选择项目经理"
-                    optionFilterProp="label"
                     filterOption={false}
+                    onSearch={handleManagerSearch}
+                    allowClear={false}
+                    className="admin-detail-summary__manager"
+                    placeholder="请选择项目经理"
                     popupMatchSelectWidth={360}
                     value={managerDraft?.projectManager ?? ''}
                     options={managerOptions}
@@ -868,9 +864,6 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
                       if (open && managerOptions.length === 0) {
                         void handleManagerSearch('');
                       }
-                    }}
-                    onSearch={(value) => {
-                      void handleManagerSearch(value);
                     }}
                     onChange={(value) =>
                       setManagerDraft((previous) => ({
@@ -882,7 +875,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
                   <Tooltip title="保存项目经理">
                     <button
                       type="button"
-                      className="dictionary-icon-button app-detail-summary__save-button"
+                      className="admin-icon-button"
                       aria-label="保存项目经理"
                       disabled={resourceSaving || resourceLoading}
                       onClick={() => void saveManager()}
@@ -893,7 +886,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
                 </div>
               </div>
             ) : (
-              <span className="dictionary-detail-summary__empty">暂无选中应用</span>
+              <span className="admin-detail-summary__empty">暂无选中应用</span>
             )}
           </div>
 
@@ -905,7 +898,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
                   <Tooltip title="引入资源">
                     <button
                       type="button"
-                      className="dictionary-icon-button"
+                      className="admin-icon-button"
                       aria-label="引入资源"
                       disabled={resourceSaving || resourceLoading}
                       onClick={() => void openPull('database')}
@@ -936,7 +929,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
                   <Tooltip title="引入字典">
                     <button
                       type="button"
-                      className="dictionary-icon-button"
+                      className="admin-icon-button"
                       aria-label="引入字典"
                       disabled={resourceSaving || resourceLoading}
                       onClick={() => void openPull('dictionary')}
@@ -962,7 +955,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
               </div>
             </div>
           ) : (
-            <div className="dictionary-empty dictionary-empty--large">请选择左侧应用。</div>
+            <div className="admin-empty admin-empty--large">请选择左侧应用。</div>
           )}
         </div>
       </AdminSplitPane>
@@ -1005,10 +998,9 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
           >
             <Select
               showSearch
-              allowClear={false}
-              placeholder="用户代码"
-              optionFilterProp="label"
               filterOption={false}
+              onSearch={handleManagerSearch}
+              allowClear={false}
               popupMatchSelectWidth={360}
               options={managerOptions}
               loading={managerOptionsLoading}
@@ -1016,9 +1008,6 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
                 if (open && managerOptions.length === 0) {
                   void handleManagerSearch('');
                 }
-              }}
-              onSearch={(value) => {
-                void handleManagerSearch(value);
               }}
               onChange={(value) => {
                 mergeManagerOption(String(value ?? ''));
@@ -1083,10 +1072,10 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
       >
         <Select
           showSearch
+          optionFilterProp="label"
           allowClear
           className="app-pull-select"
           placeholder={pullType === 'database' ? '请选择资源' : '请选择字典'}
-          optionFilterProp="label"
           value={pullValue}
           options={pullOptions}
           onChange={setPullValue}
