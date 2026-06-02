@@ -158,7 +158,7 @@ public class UserManagerController extends BaseController {
         if(userInfo == null) {
             return null;
         }
-        return UserInfoUtil.toJsonWithoutSensitive(userInfo);
+        return UserInfoUtil.toJsonWithoutSensitive(userInfo, 1);
     }
     /**
      * 精确查询用户接口

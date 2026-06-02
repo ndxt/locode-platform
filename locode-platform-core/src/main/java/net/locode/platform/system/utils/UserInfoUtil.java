@@ -12,27 +12,33 @@ import java.util.List;
 
 public abstract class UserInfoUtil {
 
-    public static JSONObject toJsonWithoutSensitive(UserInfo userInfo){
+    public static JSONObject toJsonWithoutSensitive(UserInfo userInfo, int level){
         if(userInfo==null){
             return null;
         }
         JSONObject jsonObject = (JSONObject) JSON.toJSON(userInfo);
         jsonObject.remove("userPin");
-        //"idCardNo","regCellPhone", "regEmail",
-        String idCardNo = jsonObject.getString("idCardNo");
-        if(StringUtils.isNotBlank(idCardNo)){
-            jsonObject.put("idCardNo", DesensitizeOptUtils.idCardNum(idCardNo));
-        }
-        String regCellPhone = jsonObject.getString("phoneNumber");
-        if(StringUtils.isNotBlank(regCellPhone)){
-            jsonObject.put("phoneNumber", DesensitizeOptUtils.phone(
-                    SecurityOptUtils.decodeSecurityString(regCellPhone)));
-        }
-        String regEmail = jsonObject.getString("emailId");
-        if(StringUtils.isNotBlank(regEmail)){
-            jsonObject.put("emailId", DesensitizeOptUtils.email(regEmail));
+        if(level>1) {
+            //"idCardNo","regCellPhone", "regEmail",
+            String idCardNo = jsonObject.getString("idCardNo");
+            if(StringUtils.isNotBlank(idCardNo)){
+                jsonObject.put("idCardNo", DesensitizeOptUtils.idCardNum(idCardNo));
+            }
+            String regCellPhone = jsonObject.getString("phoneNumber");
+            if (StringUtils.isNotBlank(regCellPhone)) {
+                jsonObject.put("phoneNumber", DesensitizeOptUtils.phone(
+                        SecurityOptUtils.decodeSecurityString(regCellPhone)));
+            }
+            String regEmail = jsonObject.getString("emailId");
+            if (StringUtils.isNotBlank(regEmail)) {
+                jsonObject.put("emailId", DesensitizeOptUtils.email(regEmail));
+            }
         }
         return jsonObject;
+    }
+
+    public static JSONObject toJsonWithoutSensitive(UserInfo userInfo){
+        return toJsonWithoutSensitive(userInfo, 2);
     }
 
     public static JSONArray toJsonArrayWithoutSensitive(List<UserInfo> userInfoList){
@@ -40,7 +46,7 @@ public abstract class UserInfoUtil {
         if(userInfoList==null||userInfoList.isEmpty())
             return jsonArray;
         for(UserInfo userInfo : userInfoList){
-            jsonArray.add(UserInfoUtil.toJsonWithoutSensitive(userInfo));
+            jsonArray.add(UserInfoUtil.toJsonWithoutSensitive(userInfo, 2));
         }
         return jsonArray;
     }
