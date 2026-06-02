@@ -192,6 +192,8 @@ export function AdminPersonalSettingsView({
   const [emailForm] = Form.useForm();
   const [loginNameForm] = Form.useForm();
   const [passwordForm] = Form.useForm();
+  const initializedRef = useRef(false);
+  const tenantEffectReadyRef = useRef(false);
   const pageModuleRef = useRef(pageModule);
   const pluginContextRef = useRef(pluginContext);
   const messageApiRef = useRef(messageApi);
@@ -257,12 +259,24 @@ export function AdminPersonalSettingsView({
   );
 
   useEffect(() => {
+    if (initializedRef.current) {
+      return;
+    }
+    initializedRef.current = true;
+    tenantEffectReadyRef.current = false;
     void refreshProfile();
     void refreshLoginInfos();
-    void refreshTenants('O');
+    void refreshTenants(tenantMode);
   }, [refreshLoginInfos, refreshProfile, refreshTenants]);
 
   useEffect(() => {
+    if (!initializedRef.current) {
+      return;
+    }
+    if (!tenantEffectReadyRef.current) {
+      tenantEffectReadyRef.current = true;
+      return;
+    }
     void refreshTenants(tenantMode);
   }, [refreshTenants, tenantMode]);
 
@@ -492,29 +506,40 @@ export function AdminPersonalSettingsView({
       render: (_: unknown, row: LoginInfoRow) => (
         <Space size="small">
           {row.autoLogin ? (
-            <Popconfirm
-              title="关闭自动登录？"
-              onConfirm={() =>
-                void invoke('cancelAutoLogin', {
-                  accessToken: row.accessToken,
-                  userCode: row.userCode,
-                  loginSource: row.loginSource,
-                })
-              }
-            >
-              <Button size="small" type="text" icon={<XCircle size={14} />}>
-                关闭
-              </Button>
-            </Popconfirm>
+            <Tooltip title="关闭自动登录">
+              <Popconfirm
+                title="关闭自动登录？"
+                onConfirm={() =>
+                  void invoke('cancelAutoLogin', {
+                    accessToken: row.accessToken,
+                    userCode: row.userCode,
+                    loginSource: row.loginSource,
+                  })
+                }
+              >
+                <Button
+                  size="small"
+                  type="text"
+                  className="personal-settings-page__icon-button"
+                  icon={<XCircle size={16} />}
+                />
+              </Popconfirm>
+            </Tooltip>
           ) : null}
-          <Popconfirm
-            title="删除该登录信息？"
-            onConfirm={() => void invoke('deleteLoginInfo', { loginSource: row.loginSource })}
-          >
-            <Button size="small" type="text" danger icon={<Trash2 size={14} />}>
-              删除
-            </Button>
-          </Popconfirm>
+          <Tooltip title="删除登录信息">
+            <Popconfirm
+              title="删除该登录信息？"
+              onConfirm={() => void invoke('deleteLoginInfo', { loginSource: row.loginSource })}
+            >
+              <Button
+                size="small"
+                type="text"
+                danger
+                className="personal-settings-page__icon-button"
+                icon={<Trash2 size={16} />}
+              />
+            </Popconfirm>
+          </Tooltip>
         </Space>
       ),
     },
@@ -631,15 +656,6 @@ export function AdminPersonalSettingsView({
                         onClick={() => setPasswordOpen(true)}
                       />
                     </Tooltip>
-                    <Tooltip title="刷新">
-                      <Button
-                        size="small"
-                        type="text"
-                        className="personal-settings-page__icon-button"
-                        icon={<RefreshCw size={16} />}
-                        onClick={() => void refreshProfile()}
-                      />
-                    </Tooltip>
                   </Space>
                 </div>
               </div>
@@ -650,9 +666,24 @@ export function AdminPersonalSettingsView({
             <div className="dictionary-section-title">
               <span>租户信息</span>
               <div className="dictionary-menu-tools">
-                <Button size="small" icon={<UserPlus size={14} />} onClick={() => void openJoinTenant()}>
-                  加入租户
-                </Button>
+                <Tooltip title="刷新租户信息">
+                  <Button
+                    size="small"
+                    type="text"
+                    className="personal-settings-page__icon-button"
+                    icon={<RefreshCw size={16} />}
+                    onClick={() => void refreshTenants(tenantMode)}
+                  />
+                </Tooltip>
+                <Tooltip title="加入租户">
+                  <Button
+                    size="small"
+                    type="text"
+                    className="personal-settings-page__icon-button"
+                    icon={<UserPlus size={16} />}
+                    onClick={() => void openJoinTenant()}
+                  />
+                </Tooltip>
               </div>
             </div>
             <Tabs
@@ -676,87 +707,100 @@ export function AdminPersonalSettingsView({
                     <div className="personal-settings-page__tenant-desc">{item.tenantDesc || '-'}</div>
                     <div className="personal-settings-page__tenant-actions">
                       {tenantMode === 'O' ? (
-                        <Popconfirm
-                          title={`退出租户（${item.tenantName || ''}）?`}
-                          onConfirm={async () => {
-                            const result = await invoke('quitTenant', { topUnit: item.topUnit });
-                            if (result.ok) {
-                              notifySuccess('已退出');
-                              await refreshTenants('O');
-                              await refreshProfile();
-                            } else {
-                              notifyError(result.reason ?? '退出失败。');
-                            }
-                          }}
-                        >
-                          <Button size="small" type="text" danger icon={<LogOut size={14} />}>
-                            退出
-                          </Button>
-                        </Popconfirm>
+                        <Tooltip title="退出租户">
+                          <Popconfirm
+                            title={`退出租户（${item.tenantName || ''}）?`}
+                            onConfirm={async () => {
+                              const result = await invoke('quitTenant', { topUnit: item.topUnit });
+                              if (result.ok) {
+                                notifySuccess('已退出');
+                                await refreshTenants('O');
+                                await refreshProfile();
+                              } else {
+                                notifyError(result.reason ?? '退出失败。');
+                              }
+                            }}
+                          >
+                            <Button
+                              size="small"
+                              type="text"
+                              danger
+                              className="personal-settings-page__icon-button"
+                              icon={<LogOut size={16} />}
+                            />
+                          </Popconfirm>
+                        </Tooltip>
                       ) : tenantMode === 'U' ? (
-                        <Popconfirm
-                          title={`撤销申请（${item.tenantName || ''}）?`}
-                          onConfirm={async () => {
-                            const result = await invoke('cancelJoinTenant', {
-                              topUnit: item.topUnit,
-                              userCode: profile.userCode,
-                            });
-                            if (result.ok) {
-                              notifySuccess('已撤销');
-                              await refreshTenants('U');
-                              await refreshProfile();
-                            } else {
-                              notifyError(result.reason ?? '撤销失败。');
-                            }
-                          }}
-                        >
-                          <Button size="small" type="text" icon={<Undo2 size={14} />}>
-                            撤销
-                          </Button>
-                        </Popconfirm>
+                        <Tooltip title="撤销申请">
+                          <Popconfirm
+                            title={`撤销申请（${item.tenantName || ''}）?`}
+                            onConfirm={async () => {
+                              const result = await invoke('cancelJoinTenant', {
+                                topUnit: item.topUnit,
+                                userCode: profile.userCode,
+                              });
+                              if (result.ok) {
+                                notifySuccess('已撤销');
+                                await refreshTenants('U');
+                                await refreshProfile();
+                              } else {
+                                notifyError(result.reason ?? '撤销失败。');
+                              }
+                            }}
+                          >
+                            <Button
+                              size="small"
+                              type="text"
+                              className="personal-settings-page__icon-button"
+                              icon={<Undo2 size={16} />}
+                            />
+                          </Popconfirm>
+                        </Tooltip>
                       ) : (
                         <Space size="small">
-                          <Button
-                            size="small"
-                            type="text"
-                            icon={<CheckCircle2 size={14} />}
-                            onClick={async () => {
-                              const result = await invoke('acceptTenant', {
-                                topUnit: item.topUnit,
-                                userCode: profile.userCode,
-                              });
-                              if (result.ok) {
-                                notifySuccess('已同意');
-                                await refreshTenants('T');
-                                await refreshProfile();
-                              } else {
-                                notifyError(result.reason ?? '操作失败。');
-                              }
-                            }}
-                          >
-                            同意
-                          </Button>
-                          <Button
-                            size="small"
-                            type="text"
-                            danger
-                            icon={<XCircle size={14} />}
-                            onClick={async () => {
-                              const result = await invoke('rejectTenant', {
-                                topUnit: item.topUnit,
-                                userCode: profile.userCode,
-                              });
-                              if (result.ok) {
-                                notifySuccess('已拒绝');
-                                await refreshTenants('T');
-                                await refreshProfile();
-                              } else {
-                                notifyError(result.reason ?? '操作失败。');
-                              }
-                            }}
-                          >
-                            拒绝
-                          </Button>
+                          <Tooltip title="同意">
+                            <Button
+                              size="small"
+                              type="text"
+                              className="personal-settings-page__icon-button"
+                              icon={<CheckCircle2 size={16} />}
+                              onClick={async () => {
+                                const result = await invoke('acceptTenant', {
+                                  topUnit: item.topUnit,
+                                  userCode: profile.userCode,
+                                });
+                                if (result.ok) {
+                                  notifySuccess('已同意');
+                                  await refreshTenants('T');
+                                  await refreshProfile();
+                                } else {
+                                  notifyError(result.reason ?? '操作失败。');
+                                }
+                              }}
+                            />
+                          </Tooltip>
+                          <Tooltip title="拒绝">
+                            <Button
+                              size="small"
+                              type="text"
+                              danger
+                              className="personal-settings-page__icon-button"
+                              icon={<XCircle size={16} />}
+                              onClick={async () => {
+                                const result = await invoke('rejectTenant', {
+                                  topUnit: item.topUnit,
+                                  userCode: profile.userCode,
+                                });
+                                if (result.ok) {
+                                  notifySuccess('已拒绝');
+                                  await refreshTenants('T');
+                                  await refreshProfile();
+                                } else {
+                                  notifyError(result.reason ?? '操作失败。');
+                                }
+                              }}
+                            />
+                          </Tooltip>
                         </Space>
                       )}
                     </div>
@@ -773,9 +817,15 @@ export function AdminPersonalSettingsView({
           <div className="dictionary-section-title">
             <span>登录信息</span>
             <div className="dictionary-menu-tools">
-              <Button size="small" icon={<RefreshCw size={14} />} onClick={() => void refreshLoginInfos()}>
-                刷新
-              </Button>
+              <Tooltip title="刷新登录信息">
+                <Button
+                  size="small"
+                  type="text"
+                  className="personal-settings-page__icon-button"
+                  icon={<RefreshCw size={16} />}
+                  onClick={() => void refreshLoginInfos()}
+                />
+              </Tooltip>
             </div>
           </div>
           <Table

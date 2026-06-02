@@ -2184,9 +2184,24 @@ function PreviewShellAppContent({
         if (!locodeDatabaseApiClient) return {};
         const p = payload as Record<string, unknown>;
         const userCode = String(p.userCode ?? '');
-        return locodeDatabaseApiClient.request('/sys/auth/currentUser', {
-          ...(userCode ? { query: { userCode } } : {}),
-        });
+        return locodeDatabaseApiClient
+          .request('/sys/auth/currentUser', {
+            ...(userCode ? { query: { userCode } } : {}),
+          })
+          .then((result) => {
+            const record = isPlainRecord(result) ? result : {};
+            const avatarImage =
+              typeof record.avatarImage === 'string' && record.avatarImage.trim()
+                ? record.avatarImage.trim()
+                : '';
+            return {
+              ...record,
+              userInfo: record,
+              avatarPreviewUrl: avatarImage
+                ? `/apis/locode/file/download/preview/${encodeURIComponent(avatarImage)}`
+                : '',
+            };
+          });
       },
       [LOCODE_ADMIN_PERSONAL_COMMAND_IDS.uploadAvatar]: async (payload: unknown) => {
         const p = payload as Record<string, unknown>;
