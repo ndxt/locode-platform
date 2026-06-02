@@ -109,6 +109,14 @@ function eventLine([name, event]) {
   return `- \`${name}\`${event?.description ? `: ${event.description}` : ''}${params}`;
 }
 
+function customEventLines(contract) {
+  if (contract.componentType !== 'Model') return [];
+  return [
+    '- custom `onXxx`: Child page `emit("xxx", payload)` triggers parent `Model.events.onXxx`.',
+    '- Model custom events are notification-style and are not awaited; use `callModuleMethod` for awaited child submit methods.',
+  ];
+}
+
 function childrenLine(children) {
   if (!children) return '- none';
   return `- type: \`${children.type}\`${children.description ? ` - ${children.description}` : ''}`;
@@ -142,8 +150,11 @@ function writeContractFile(contract) {
   lines.push('## Events');
   lines.push('');
   const events = Object.entries(contract.events ?? {});
+  const customEvents = customEventLines(contract);
   if (events.length > 0) {
     for (const event of events) lines.push(eventLine(event));
+  } else if (customEvents.length > 0) {
+    lines.push(...customEvents);
   } else {
     lines.push('- none');
   }

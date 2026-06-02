@@ -38,6 +38,7 @@ const CONTRACTS = {
   throttle: { required: ['wait', 'body'], subChains: ['body'], wait: true },
   delay: { required: ['wait'], subChains: [], wait: true },
   tryCatch: { required: ['body'], subChains: ['body', 'catch', 'finally'] },
+  throw: { required: ['message'], subChains: [] },
   script: { required: ['code'], subChains: [] },
   copy: { required: ['text'], subChains: [] },
   download: { required: ['url'], subChains: [] },

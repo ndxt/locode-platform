@@ -714,6 +714,15 @@
             "type": "callModuleMethod",
             "moduleNodeId": "model-record-form",
             "name": "submitFromDialog"
+          },
+          {
+            "type": "callMethod",
+            "name": "query"
+          },
+          {
+            "type": "modal",
+            "id": "record-form",
+            "open": false
           }
         ]
       },
@@ -724,19 +733,6 @@
           "props": {
             "fileId": "5b7d2f10",
             "params": "{{ dialogPayload || {} }}"
-          },
-          "events": {
-            "onSave": [
-              {
-                "type": "modal",
-                "id": "record-form",
-                "open": false
-              },
-              {
-                "type": "callMethod",
-                "name": "query"
-              }
-            ]
           }
         }
       ]

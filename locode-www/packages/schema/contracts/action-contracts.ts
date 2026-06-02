@@ -48,6 +48,7 @@ const callModuleMethod: ActionContract = {
   group: 'state',
   icon: 'BoxSelect',
   color: '#3b82f6',
+  async: true,
   params: {
     moduleNodeId: {
       name: 'moduleNodeId',
@@ -453,6 +454,28 @@ const tryCatch: ActionContract = {
   defaultTemplate: { type: 'tryCatch', body: [], catch: [], finally: [] },
 };
 
+const throw_: ActionContract = {
+  type: 'throw',
+  displayName: '抛出错误',
+  displayNameEn: 'Throw Error',
+  description: '抛出错误并中断当前动作链',
+  descriptionEn: 'Throw an error and stop the current action chain',
+  group: 'flow',
+  icon: 'CircleX',
+  color: '#dc2626',
+  params: {
+    message: {
+      name: 'message',
+      type: 'PropValue',
+      required: true,
+      description: '错误消息（支持表达式）',
+      descriptionEn: 'Error message (supports expressions)',
+      allowExpression: true,
+    },
+  },
+  defaultTemplate: { type: 'throw', message: '操作失败' },
+};
+
 // ─── Advanced ─────────────────────────────────────────────────────────────────
 
 const script: ActionContract = {
@@ -551,6 +574,7 @@ export const ACTION_CONTRACTS: Record<string, ActionContract> = {
   throttle,
   delay,
   tryCatch,
+  throw: throw_,
   // Advanced
   script,
   copy,

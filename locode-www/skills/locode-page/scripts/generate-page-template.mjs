@@ -991,6 +991,8 @@ function generateListPage(spec) {
             moduleNodeId: 'model-record-form',
             name: 'submitFromDialog',
           },
+          { type: 'callMethod', name: 'query' },
+          { type: 'modal', id: 'record-form', open: false },
         ],
       },
       children: [
@@ -998,12 +1000,6 @@ function generateListPage(spec) {
           id: 'model-record-form',
           component: 'Model',
           props: { fileId: spec.formPageId, params: '{{ dialogPayload || {} }}' },
-          events: {
-            onSave: [
-              { type: 'modal', id: 'record-form', open: false },
-              { type: 'callMethod', name: 'query' },
-            ],
-          },
         },
       ],
     });
@@ -1172,6 +1168,7 @@ function generateFormPage(spec) {
             ],
             onError: [
               { type: 'message', level: 'error', content: "{{ '保存失败: ' + error.message }}" },
+              { type: 'throw', message: "{{ '保存失败: ' + error.message }}" },
             ],
             onFinally: [{ type: 'setState', key: 'submitting', value: false }],
           }),
@@ -1185,6 +1182,10 @@ function generateFormPage(spec) {
             formRef: formId,
             onSuccess: [
               { type: 'callMethod', name: 'handleSubmit', params: { values: '{{ values }}' } },
+            ],
+            onError: [
+              { type: 'message', level: 'error', content: '请先修正表单校验错误' },
+              { type: 'throw', message: '表单校验失败' },
             ],
           },
         ],

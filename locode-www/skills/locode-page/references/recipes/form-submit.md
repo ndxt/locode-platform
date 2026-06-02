@@ -67,7 +67,8 @@ Use this for a reusable add/edit form page embedded by `Model`.
           { "type": "emit", "event": "save", "payload": "{{ response || params.values }}" }
         ],
         "onError": [
-          { "type": "message", "level": "error", "content": "{{ '提交失败: ' + error.message }}" }
+          { "type": "message", "level": "error", "content": "{{ '提交失败: ' + error.message }}" },
+          { "type": "throw", "message": "{{ '提交失败: ' + error.message }}" }
         ],
         "onFinally": [{ "type": "setState", "key": "submitting", "value": false }]
       }
@@ -85,6 +86,10 @@ Use this for a reusable add/edit form page embedded by `Model`.
             "name": "handleSubmit",
             "params": { "values": "{{ values }}" }
           }
+        ],
+        "onError": [
+          { "type": "message", "level": "error", "content": "请先修正表单校验错误" },
+          { "type": "throw", "message": "表单校验失败" }
         ]
       }
     ]
@@ -116,4 +121,5 @@ Use this for a reusable add/edit form page embedded by `Model`.
 - Use `lifecycle.onMount` or a watcher to call `loadDetail`.
 - When the form page is embedded in a `Modal` or `Drawer` through `Model`, do not generate visible save/cancel buttons inside the form body unless the user explicitly asks for in-form actions.
 - Embedded form pages should expose `submitFromDialog`; the parent Modal footer calls it with `callModuleMethod`.
-- After a successful save, emit `save` so the parent `Model.events.onSave` can close the dialog and refresh the list.
+- In embedded submit flows, validation/save failure branches must use `throw` after any message so the parent `Modal.onOk` chain stops before refresh/close.
+- `emit` remains optional for notification-style parent reactions; it is not awaited and should not control Modal close.

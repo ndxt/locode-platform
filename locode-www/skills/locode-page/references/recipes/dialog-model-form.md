@@ -56,7 +56,9 @@ Use this when a list page opens a reusable add/edit form page in a Modal.
         "type": "callModuleMethod",
         "moduleNodeId": "model-record-form",
         "name": "submitFromDialog"
-      }
+      },
+      { "type": "callMethod", "name": "query" },
+      { "type": "modal", "id": "record-form", "open": false }
     ]
   },
   "children": [
@@ -66,12 +68,6 @@ Use this when a list page opens a reusable add/edit form page in a Modal.
       "props": {
         "fileId": "5b7d2f10",
         "params": "{{ dialogPayload || {} }}"
-      },
-      "events": {
-        "onSave": [
-          { "type": "modal", "id": "record-form", "open": false },
-          { "type": "callMethod", "name": "query" }
-        ]
       }
     }
   ]
@@ -87,4 +83,6 @@ Use this when a list page opens a reusable add/edit form page in a Modal.
 - Do not invent modal visibility state names. The modal action uses runtime key `__dialog_${id}` internally.
 - Keep save/cancel controls in the Modal footer by default. Do not set `footer: null` unless the user explicitly asks for custom in-form actions.
 - `Modal.events.onOk` should call the nested form page with `callModuleMethod`; the target `moduleNodeId` must match the nested `Model.id`.
-- The child form page should expose `submitFromDialog` and emit `save` after a successful save. Handle `Model.events.onSave` in the list page to close the Modal and refresh the table.
+- After `callModuleMethod`, run `query`, then close the Modal. Do not add a `delay`.
+- The child form page should expose `submitFromDialog` and throw on validation/save failure so parent `onOk` does not refresh or close.
+- Use `Model.events.onXxx` only for notification-style child `emit("xxx")` events; these events are not awaited.

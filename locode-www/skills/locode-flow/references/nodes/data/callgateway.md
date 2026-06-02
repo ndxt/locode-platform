@@ -10,9 +10,10 @@ Source: `packages/schema/contracts/action-contracts.ts`
 
 ## Params
 
+- `method`: enum; default=GET; enum=GET | POST | PUT | DELETE - HTTP 方法
 - `gatewayFileId`: PropValue; required; expression - Gateway 文件 ID
 - `params`: object - 请求参数
-- `data`: PropValue; expression - 请求体
+- `data`: PropValue; expression - POST/PUT 请求体
 
 ## Sub-Chains
 
@@ -25,6 +26,7 @@ Source: `packages/schema/contracts/action-contracts.ts`
 ```json
 {
   "type": "callGateway",
+  "method": "GET",
   "gatewayFileId": ""
 }
 ```

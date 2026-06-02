@@ -13,9 +13,9 @@ Source: `packages/schema/contracts/page`
 
 ## Events
 
-- none
+- custom `onXxx`: Child page `emit("xxx", payload)` triggers parent `Model.events.onXxx`.
+- Model custom events are notification-style and are not awaited; use `callModuleMethod` for awaited child submit methods.
 
 ## Children
 
 - type: `none` - 不支持子节点，内容由子页面 Schema 决定
-

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ACTION_CONTRACTS, buildActionPromptSummary } from './action-contracts';
-import type { CallGatewayAction } from '../types/action';
+import type { CallGatewayAction, ThrowAction } from '../types/action';
 
 describe('action contracts', () => {
   it('exposes callGateway HTTP method options for editor and AI prompts', () => {
@@ -33,5 +33,27 @@ describe('action contracts', () => {
     };
 
     expect(action.method).toBe('DELETE');
+  });
+
+  it('marks callModuleMethod as async and exposes throw for flow interruption', () => {
+    expect(ACTION_CONTRACTS.callModuleMethod.async).toBe(true);
+    expect(ACTION_CONTRACTS.throw).toMatchObject({
+      type: 'throw',
+      group: 'flow',
+      params: {
+        message: expect.objectContaining({
+          type: 'PropValue',
+          required: true,
+          allowExpression: true,
+        }),
+      },
+    });
+    expect(buildActionPromptSummary()).toContain('`throw`');
+
+    const action: ThrowAction = {
+      type: 'throw',
+      message: '{{ error.message }}',
+    };
+    expect(action.message).toBe('{{ error.message }}');
   });
 });
