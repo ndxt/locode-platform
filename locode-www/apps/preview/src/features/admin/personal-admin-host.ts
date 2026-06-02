@@ -25,6 +25,7 @@ import {
 export const LOCODE_ADMIN_PERSONAL_COMMAND_IDS = {
   getProfile: 'locode.admin.personal.getProfile',
   uploadAvatar: 'locode.admin.personal.uploadAvatar',
+  loadVerifyCaptcha: 'locode.admin.personal.loadVerifyCaptcha',
   sendVerifyCode: 'locode.admin.personal.sendVerifyCode',
   updateSelf: 'locode.admin.personal.updateSelf',
   changePhone: 'locode.admin.personal.changePhone',
@@ -49,6 +50,7 @@ function supportsPersonalAction(context: AdminHostAdapterContext): boolean {
     [
       'getProfile',
       'uploadAvatar',
+      'loadVerifyCaptcha',
       'sendVerifyCode',
       'updateSelf',
       'changePhone',
@@ -126,6 +128,18 @@ export function createLocodePersonalAdminHostAdapter({
             userCode,
           });
           return { ok: true, reason: '上传成功', data: result };
+        }
+
+        case 'loadVerifyCaptcha': {
+          const result = await executeCommand(
+            LOCODE_ADMIN_PERSONAL_COMMAND_IDS.loadVerifyCaptcha,
+            {
+              ...getRequestRecord(request.params),
+              topUnit,
+              userCode,
+            },
+          );
+          return { ok: true, data: result };
         }
 
         case 'sendVerifyCode': {

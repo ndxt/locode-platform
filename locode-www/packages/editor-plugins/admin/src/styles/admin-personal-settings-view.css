@@ -7,9 +7,6 @@
   overflow: auto;
   padding: 16px;
   box-sizing: border-box;
-}
-
-.personal-settings-page__profile-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;

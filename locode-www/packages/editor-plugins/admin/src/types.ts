@@ -1,5 +1,6 @@
 ﻿import type { LucideIcon } from 'lucide-react';
 
+import type { UploadFile } from 'antd';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 
 export type AdminAuthorizationScope = 'admin' | 'application';
@@ -59,6 +60,7 @@ export type AdminHostAction =
   | 'uploadLogo'
   | 'getProfile'
   | 'uploadAvatar'
+  | 'loadVerifyCaptcha'
   | 'sendVerifyCode'
   | 'updateSelf'
   | 'changePhone'
@@ -378,4 +380,78 @@ export interface AdminApplicationViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;
+}
+
+export interface AdminApplicationFormValues {
+  appName: string;
+  projectManager: string;
+  applicationId?: string | undefined;
+  logoFileId?: string | undefined;
+}
+
+export interface AdminApplicationLogoUploadState {
+  fileList: UploadFile[];
+  uploading: boolean;
+}
+
+export interface AdminApplicationManagerDraft {
+  projectManager: string;
+}
+
+export type AdminApplicationPullResourceType = 'database' | 'dictionary';
+
+// ---------- Admin Personal Settings View ----------
+
+export interface AdminPersonalProfile {
+  userCode?: string | undefined;
+  userName?: string | undefined;
+  loginName?: string | undefined;
+  userSex?: string | undefined;
+  userBirthday?: string | undefined;
+  userDesc?: string | undefined;
+  phoneNumber?: string | undefined;
+  emailId?: string | undefined;
+  avatarImage?: string | undefined;
+  avatarPreviewUrl?: string | undefined;
+  userStatus?: string | undefined;
+}
+
+export interface AdminPersonalTenantRow {
+  topUnit?: string | undefined;
+  tenantName?: string | undefined;
+  tenantDesc?: string | undefined;
+  applyState?: string | undefined;
+  approveRemark?: string | undefined;
+  applied?: boolean | undefined;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminPersonalLoginInfoRow {
+  loginTime?: string | undefined;
+  loginSource?: string | undefined;
+  loginType?: string | undefined;
+  loginIp?: string | undefined;
+  autoLogin?: boolean | undefined;
+  accessToken?: string | undefined;
+  userCode?: string | undefined;
+  raw?: Record<string, unknown> | undefined;
+}
+
+// ---------- Admin Validation ----------
+
+export type AdminValidationRuleName =
+  | 'primary'
+  | 'english'
+  | 'chinese'
+  | 'loginName'
+  | 'password'
+  | 'email'
+  | 'phone'
+  | 'globe'
+  | 'card';
+
+export interface AdminValidationRuleConfig {
+  rule: RegExp;
+  message: string;
+  text?: string | undefined;
 }

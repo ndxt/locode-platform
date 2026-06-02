@@ -4,7 +4,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import type {
   AdminApplicationFilters,
+  AdminApplicationFormValues,
+  AdminApplicationLogoUploadState,
+  AdminApplicationManagerDraft,
   AdminApplicationOption,
+  AdminApplicationPullResourceType,
   AdminApplicationResourceRow,
   AdminApplicationRow,
   AdminApplicationViewProps,
@@ -18,24 +22,6 @@ import '../styles/admin-dictionary-view.css';
 import '../styles/admin-application-view.css';
 
 const EMPTY_FILTERS: AdminApplicationFilters = { appName: '' };
-
-type ApplicationFormValues = {
-  appName: string;
-  projectManager: string;
-  applicationId?: string | undefined;
-  logoFileId?: string | undefined;
-};
-
-type LogoUploadState = {
-  fileList: UploadFile[];
-  uploading: boolean;
-};
-
-type ManagerDraft = {
-  projectManager: string;
-};
-
-type PullResourceType = 'database' | 'dictionary';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -124,7 +110,7 @@ function normalizeResource(value: unknown, index: number): AdminApplicationResou
   };
 }
 
-function normalizeOptions(value: unknown, type: PullResourceType): AdminApplicationOption[] {
+function normalizeOptions(value: unknown, type: AdminApplicationPullResourceType): AdminApplicationOption[] {
   return extractRows(value)
     .map((row): AdminApplicationOption | undefined => {
       const nextValue =
@@ -192,7 +178,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
   const [resourceSaving, setResourceSaving] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [createSaving, setCreateSaving] = useState(false);
-  const [pullType, setPullType] = useState<PullResourceType>('database');
+  const [pullType, setPullType] = useState<AdminApplicationPullResourceType>('database');
   const [pullOpen, setPullOpen] = useState(false);
   const [pullOptions, setPullOptions] = useState<AdminApplicationOption[]>([]);
   const [pullValue, setPullValue] = useState<string>();
@@ -200,12 +186,12 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
   const [managerOptionsLoading, setManagerOptionsLoading] = useState(false);
   const [serviceRows, setServiceRows] = useState<AdminApplicationResourceRow[]>([]);
   const [dictionaryRows, setDictionaryRows] = useState<AdminApplicationResourceRow[]>([]);
-  const [managerDraft, setManagerDraft] = useState<ManagerDraft | null>(null);
-  const [logoUploadState, setLogoUploadState] = useState<LogoUploadState>({
+  const [managerDraft, setManagerDraft] = useState<AdminApplicationManagerDraft | null>(null);
+  const [logoUploadState, setLogoUploadState] = useState<AdminApplicationLogoUploadState>({
     fileList: [],
     uploading: false,
   });
-  const [createForm] = Form.useForm<ApplicationFormValues>();
+  const [createForm] = Form.useForm<AdminApplicationFormValues>();
   const applicationsLoadedRef = useRef(false);
   const pageModuleRef = useRef(pageModule);
   const pluginContextRef = useRef(pluginContext);
@@ -483,7 +469,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
   );
 
   const openPull = useCallback(
-    async (type: PullResourceType) => {
+    async (type: AdminApplicationPullResourceType) => {
       if (!selectedApp) {
         notifyWarning('请先选择应用。');
         return;
@@ -839,6 +825,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         title="新建应用"
         open={createOpen}
         centered
+        mask={{ closable: false }}
         destroyOnHidden
         closeIcon={<X size={18} />}
         okText="确定"
@@ -941,6 +928,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
       <Modal
         title={pullType === 'database' ? '引入资源' : '引入字典'}
         open={pullOpen}
+        mask={{ closable: false }}
         okText="引入"
         cancelText="取消"
         confirmLoading={resourceSaving}

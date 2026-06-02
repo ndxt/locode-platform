@@ -32,6 +32,7 @@ const ADMIN_HOST_ACTIONS: AdminHostAction[] = [
   'uploadLogo',
   'getProfile',
   'uploadAvatar',
+  'loadVerifyCaptcha',
   'sendVerifyCode',
   'updateSelf',
   'changePhone',

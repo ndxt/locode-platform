@@ -2241,6 +2241,15 @@ function PreviewShellAppContent({
             : '',
         };
       },
+      [LOCODE_ADMIN_PERSONAL_COMMAND_IDS.loadVerifyCaptcha]: async () => {
+        if (!locodeDatabaseApiClient) {
+          return { captchaUrl: '' };
+        }
+        const captchaUrl = await locodeDatabaseApiClient.createObjectUrl(
+          `/sys/auth/captcha?rand=${Math.random()}`,
+        );
+        return { captchaUrl };
+      },
       [LOCODE_ADMIN_PERSONAL_COMMAND_IDS.sendVerifyCode]: (payload: unknown) => {
         if (!locodeDatabaseApiClient) return {};
         return locodeDatabaseApiClient.request('/sys/auth/sendVerifyCode', {

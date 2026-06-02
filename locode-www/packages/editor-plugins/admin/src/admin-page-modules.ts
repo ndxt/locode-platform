@@ -105,6 +105,11 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
     label: '上传头像',
     description: '通过宿主命令上传个人头像',
   },
+  loadVerifyCaptcha: {
+    action: 'loadVerifyCaptcha',
+    label: '加载校验码',
+    description: '通过宿主命令读取发送验证码前的校验码图片',
+  },
   sendVerifyCode: {
     action: 'sendVerifyCode',
     label: '发送验证码',
@@ -464,6 +469,7 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
     capabilityActions: [
       'getProfile',
       'uploadAvatar',
+      'loadVerifyCaptcha',
       'sendVerifyCode',
       'updateSelf',
       'changePhone',

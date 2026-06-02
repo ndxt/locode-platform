@@ -2004,6 +2004,7 @@ export function AdminDictionaryView({
       <Modal
         title={'同步数据字典'}
         open={syncOpen}
+        mask={{ closable: false }}
         okText={'同步并保存'}
         cancelText={'取消'}
         width={640}
@@ -2129,6 +2130,7 @@ export function AdminDictionaryView({
       <Modal
         title={'字段说明'}
         open={fieldDescOpen}
+        mask={{ closable: false }}
         okText={'保存'}
         cancelText={'取消'}
         width={560}
