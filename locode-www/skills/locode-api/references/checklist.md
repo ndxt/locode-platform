@@ -15,6 +15,8 @@ Use this checklist before finalizing Gateway API JSON.
 - `start.config.httpMethod` is valid and uppercase.
 - `start.config.path` starts with `/`.
 - Every edge references existing source and target node ids.
+- Mutating APIs, including create, update, delete, SQL write, and inventory deduction, set
+  `meta.exitWhenError: true` unless the user explicitly requested best-effort continuation.
 - Single-table metadata `query`/`update` APIs have a corresponding `locode-db` metadata table.
 - Hidden `database-er-ai-context` index and the target `database-er-ai-table-context` file were the only bound-resource DB contexts used for metadata state.
 - ER raw graph JSON, module `table-design`, old `__db` / `__meta` sidecars, screenshots, workspace search misses, and non-target table files were not used to infer metadata state.
@@ -64,6 +66,11 @@ Use this checklist before finalizing Gateway API JSON.
   legacy `config.code` or `config.variableName`.
 - Check nodes use `checkRules[].checkField`, `checkRules[].ruleId`, and `checkRules[].params`; no
   `fieldName` / `ruleParams` aliases remain.
+- Check rule ids are confirmed built-ins or real current-application custom rules; no unconfirmed
+  `ge`, `required`, or `notBlank` ids remain.
+- Check rule params match rule formulas, for example `min` uses `param1`.
+- A check node that is intended to block a write has a branch/error-response path before any
+  write/deduct node; it is not connected unconditionally to mutation nodes.
 - Query API returns `objList` and `pageDesc`; metadata list `pageDesc` uses `pageNo`, `pageSize`, and `totalRows`, not `current` or `total`.
 - Detail API accepts the real metadata primary key field and keeps the same name through public
   params, `queryParams`, and request references; for example `userCode` ->

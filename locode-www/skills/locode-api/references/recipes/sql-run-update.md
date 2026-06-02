@@ -49,6 +49,12 @@ node.
   multiple SQL placeholders.
 - For destructive updates, guard empty arrays with `WHERE 1=0 ... OR ...` instead of
   `WHERE 1=1 ... AND ...`; if the list is empty, the API should update zero rows, not every row.
+- For inventory or quota deduction, protect the update at the database level, for example
+  `WHERE id = :stockId AND stock_num >= :outNum`. A pre-query/check node alone is not concurrency
+  safe.
+- `sql-run` returns success with the affected row count, and an affected count of `0` is still a
+  success response. If `0` rows means business failure, branch on the `sql-run` result or use a
+  follow-up error-producing node before returning success.
 - Use `isBatch: true` only for row-by-row SQL execution, such as inserting an audit row for every
   item in an upstream array of objects. If the request body has `userCode` as an array and `status`
   as one shared value, it is not batch-mode data; keep `isBatch: false`.

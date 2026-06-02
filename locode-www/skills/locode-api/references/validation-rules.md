@@ -24,6 +24,8 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - `start.config.httpMethod` must be `GET`, `POST`, `PUT`, `PATCH`, or `DELETE`.
 - `start.config.path` must start with `/`.
 - Every edge `source` and `target` must reference an existing node id.
+- Mutating APIs, including create, update, delete, SQL write, and inventory deduction, should set
+  `meta.exitWhenError: true`. Use `false` only when continuing after node errors is intentional.
 - `end.config.returnData` variable values must use the upstream node `id` only. A value like
   `node_query.result` is invalid when `node_query` is a node id; use `node_query`.
 - `script` nodes must include non-empty `config.scriptText` with a `runOpt(bizModel)` function.
@@ -96,6 +98,15 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Check nodes must use backend field names: `targetData` is a leftValue reference, and each
   `checkRules[]` item uses `checkField`, `ruleId`, and optional object `params`. `fieldName` and
   `ruleParams` are invalid in generated API JSON.
+- Default built-in check rule ids are `between`, `email`, `idCard`, `isInDictionary`, `length`,
+  `match`, `max`, `min`, `mobile`, `regexMatch`, and `telephone`. Custom rule ids are valid only
+  when confirmed from current application/rule resources; do not invent `ge`, `required`, or
+  `notBlank`.
+- Check rule `params` keys must match the selected rule formula. Use `min` with `param1` for
+  `checkValue >= requestedValue`; do not use `ge` with `value`.
+- Check nodes output failed rows but return success. When a check is meant to block a mutating API,
+  the generated flow must branch on the check node result and return an error, or otherwise convert
+  the failure into an actual error response before any write/deduct node.
 - Node `kind`, `config`, and handle ids should follow the selected contract under `references/nodes/`.
 - Prefer `query` for single-table list/detail, `update` for single-table create/update/delete, and `sql-query` for cross-table queries.
 

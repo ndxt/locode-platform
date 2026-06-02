@@ -24,6 +24,18 @@ For `check` nodes, use backend `CheckRuleOperation` field names exactly: `target
 leftValue reference, and `checkRules[]` rows use `checkField`, `ruleId`, and `params`. Do not use
 the UI label-like aliases `fieldName` or `ruleParams`.
 
+`check` rule ids are data records loaded from `F_DATA_CHECK_RULE`. The default built-ins available
+from platform initialization are `between`, `email`, `idCard`, `isInDictionary`, `length`, `match`,
+`max`, `min`, `mobile`, `regexMatch`, and `telephone`; custom ids are valid only when the current
+application/rule resources actually contain them. Do not invent `ge`, `required`, `notBlank`, or
+similar ids. Parameter names must match the rule formula: for example `min` uses `param1`.
+
+`check` is not a gate. Backend `CheckRuleOperation` writes failed rows into the check node dataset
+and still returns a success response. For business blocking before mutation, branch on that failed
+row dataset and return an error response before write nodes, or use guarded SQL plus a later
+error-producing step. `meta.exitWhenError: true` is still required for mutating APIs, but it only
+stops on actual error responses/exceptions.
+
 For metadata `query` nodes, also read `references/recipes/metadata-query-base.md`, then choose the
 smallest matching scenario recipe. For `sql-query` nodes, read
 `references/recipes/sql-query-base.md`, then choose the smallest matching SQL scenario recipe. Do

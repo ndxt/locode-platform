@@ -53,6 +53,9 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 - Every API document must use `type: "api-gateway"`.
 - Every API must include one `start` node and one `end` node.
 - Every API should include `meta.taskType`; use `G`/`P`/`U`/`D`/`T`/`M`/`S` to match the runtime API type.
+- APIs that create, update, delete, write SQL, deduct inventory, or otherwise mutate state must set
+  `meta.exitWhenError: true` unless the user explicitly asks for best-effort/batch-tolerant
+  execution. `exitWhenError: false` means later nodes can continue after an error response.
 - `start.config.httpMethod` must be uppercase and match the operation.
 - `start.config.path` must be a stable route path beginning with `/`.
 - Every edge `source` and `target` must reference an existing node id.
@@ -130,6 +133,15 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
 - `check` nodes must follow the backend `CheckRuleOperation` field names. `config.targetData` is a
   leftValue reference to the data being checked. Each `config.checkRules[]` row uses `checkField`,
   `ruleId`, and `params`; do not generate `fieldName`, `ruleParams`, or `ruleParameters`.
+- `check` rule ids come from backend `F_DATA_CHECK_RULE` records. Default built-ins are `between`,
+  `email`, `idCard`, `isInDictionary`, `length`, `match`, `max`, `min`, `mobile`, `regexMatch`, and
+  `telephone`. Do not invent unverified ids such as `ge`, `required`, or `notBlank`; use a custom
+  rule id only when it exists in the current application/rule resources.
+- `checkRules[].params` keys must match the selected rule formula. For "stock must be at least
+  requested outbound quantity", use `ruleId: "min"` with `params.param1`, not `ge` with `value`.
+- A `check` node stores failed rows under its own node id but returns a success response. To block a
+  mutating flow, add a branch/error response path or make a later execution node return/throw an
+  error; do not rely on `check` plus `exitWhenError` alone.
 - The most common business API nodes should be `query`, `update`, and `sql-query`; use other nodes only when the workflow needs their contract.
 - Keep API document ids stable 8-character lowercase hex short UUIDs because pages call them with `callGateway.gatewayFileId`.
 - Use the declarative id tool instead of inventing API document ids in model text.

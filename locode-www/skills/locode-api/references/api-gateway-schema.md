@@ -14,6 +14,15 @@ An API document is a JSON object:
 - `nodes`: ordered Gateway nodes.
 - `edges`: connections between node handles.
 
+## Runtime Meta
+
+- `meta.taskType` selects the request context roots described below.
+- For state-changing APIs such as create, update, delete, SQL write, and inventory deduction, set
+  `meta.exitWhenError: true`. Use `false` only for explicit best-effort or batch-tolerant flows.
+- `exitWhenError: true` stops the flow only after a node returns an error response or throws an
+  exception that is treated as an error. It does not convert a `check` node's failed-row output into
+  an error by itself.
+
 ## Required Nodes
 
 Every API must include:
