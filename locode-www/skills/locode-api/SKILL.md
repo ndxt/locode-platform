@@ -103,6 +103,10 @@ After this skill loads, use the declarative tool `skill_locode-api_generate_loco
   API/page consumption. In `querySql`, do not alias normal physical columns to camelCase, such as
   `goods_id as goodsId`; select the physical `snake_case` column directly, or alias expressions /
   duplicate names to a stable `snake_case` name.
+- All downstream references to `sql-query` result fields must use the converted camelCase keys:
+  `node_sql.stockNum`, `node_sql[0].stockNum`, `stock.get("stockNum")`, and
+  `runParams.stockId = node_query_stock.stockId`; never read `stock_num` / `stock_id` from a SQL
+  query result dataset.
 - For paged SQL query nodes, put `pageNo` and `pageSize` in `queryParams` because current backend
   reads paging from the final SQL parameter map.
 - SQL query result shape depends on config: default is an array; `firstRowAsObject: true` returns

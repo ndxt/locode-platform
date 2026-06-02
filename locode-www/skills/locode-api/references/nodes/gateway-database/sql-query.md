@@ -46,3 +46,5 @@ Source: `packages/schema/contracts/gateway`
   `node_sql.objList.size > 0` and `node_sql.objList[0].fieldName`.
 - Returned column names are camelCase after backend conversion, so access `stockId`, not
   `stock_id`.
+- A script reading a `sql-query` row gets a Java/Fastjson object with converted keys, so use
+  `stock.get("stockNum")`, not `stock.get("stock_num")`.

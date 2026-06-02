@@ -39,6 +39,9 @@ Use this checklist before finalizing Gateway API JSON.
 - SQL query result aliases do not rename normal physical columns to camelCase; result keys rely on
   `Gateway.SqlQuery` snake_case-to-camelCase conversion, and any required expression/duplicate
   aliases stay `snake_case`.
+- Every downstream SQL result field reference uses the converted camelCase key, including branch
+  expressions, `script` reads such as `stock.get("stockNum")`, and `sql-run.runParams` values; no
+  generated code reads SQL result keys such as `stock_num`.
 - SQL query result references match backend shape: default arrays use `node_sql.size` and
   `node_sql[0].fieldName`; `firstRowAsObject: true` may use `node_sql.fieldName`; page-info results
   use `node_sql.objList`.

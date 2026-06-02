@@ -131,6 +131,25 @@ function findModels(doc) {
   return models;
 }
 
+function expectedModelEventName(eventName) {
+  if (typeof eventName !== 'string' || eventName.length === 0) return 'onXxx';
+  return `on${eventName.charAt(0).toUpperCase()}${eventName.slice(1)}`;
+}
+
+function isValidModelEventName(eventName) {
+  return typeof eventName === 'string' && /^on[A-Z]/.test(eventName);
+}
+
+function validateModelEventNames(filePath, model) {
+  if (!isObject(model?.events)) return;
+  for (const eventName of Object.keys(model.events)) {
+    if (isValidModelEventName(eventName)) continue;
+    errors.push(
+      `${filePath}: Model ${model.id ?? '<unknown>'} event "${eventName}" must use "${expectedModelEventName(eventName)}" to receive child emit("${eventName}")`,
+    );
+  }
+}
+
 function findComponents(doc, component) {
   const nodes = [];
   visit(doc, (item) => {
@@ -1031,6 +1050,7 @@ function validatePage(filePath, doc) {
     } else {
       validateLocodeId(filePath, 'Model.props.fileId', model.props.fileId, { allowDynamic: true });
     }
+    validateModelEventNames(filePath, model);
   }
 }
 

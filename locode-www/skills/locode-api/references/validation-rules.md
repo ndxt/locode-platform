@@ -66,6 +66,10 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - SQL query result columns should not be aliased to camelCase, such as `goods_id AS goodsId`.
   `Gateway.SqlQuery` automatically converts returned `snake_case` column names to camelCase; when
   an alias is needed for expressions or duplicate names, use a stable `snake_case` alias.
+- All generated references to SQL query result fields must use the converted camelCase key. This
+  includes branch expressions, `script` Java object reads like `stock.get("stockNum")`, and
+  downstream `runParams` values such as `node_query_stock.stockId`; do not read SQL result keys as
+  `stock_num` / `stock_id`.
 - Paged SQL query nodes must expose `pageNo` and `pageSize` in the final SQL parameter map. Generated
   examples should bind them explicitly as `queryParams.pageNo` and `queryParams.pageSize`.
 - Default SQL query output is an array. Branch/detail references must use `node_sql.size`,

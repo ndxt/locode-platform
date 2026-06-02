@@ -51,6 +51,9 @@ Use this checklist before finalizing page JSON.
 - Form pages embedded by a parent Modal expose `submitFromDialog`, throw on validation/save failure, and do not include visible save/cancel buttons in the form body unless the user explicitly asks for them.
 - Parent Modal footers own save/cancel by default; Modal `onOk` calls the nested Model with `callModuleMethod`, then refreshes the list, then closes the Modal without a delay.
 - Use `Model.events.onXxx` only for notification-style child `emit("xxx")` events; emitted events are not awaited.
+- Model custom event keys use the `onXxx` form exactly: child `emit("openStockOut")` is handled by
+  `events.onOpenStockOut`, and child `emit("saved")` is handled by `events.onSaved`. No
+  `events.openStockOut` / `events.saved` keys remain.
 - Detail page accepts `params.id` and loads detail.
 - Detail, dashboard, and activity pages that show latest activity, logs, update records, progress records, or approval opinions use `Timeline` / `Timeline.Item` rather than empty Cards or plain text placeholders.
 - Visible backend/admin pages have a themed page shell, panels/cards, density, spacing, and visual hierarchy from `locode-page-theme`.

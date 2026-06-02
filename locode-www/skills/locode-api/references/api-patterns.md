@@ -138,6 +138,9 @@ express.
 - Default SQL query output is an array. Branch conditions should use `node_sql.size > 0`,
   `node_sql[0].fieldName`, or `node_sql.objList.size > 0` for page-info results; direct
   `node_sql.fieldName` is valid only when `firstRowAsObject: true`.
+- SQL result fields are consumed as camelCase after backend conversion. Downstream branch
+  expressions, `script` nodes, and `sql-run.runParams` should use `stockNum` / `stockId`, not
+  physical names such as `stock_num` / `stock_id`.
 - Use fixed `order by` unless dynamic sorting is backed by an explicit whitelist/mapping before it
   reaches SQL. Do not bind raw request text through `inplace`.
 - `extraFilters` replaces literal `{condition}` with generated filter SQL. Data-scope permission

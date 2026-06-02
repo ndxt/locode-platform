@@ -6,7 +6,7 @@ Source: `packages/schema/contracts/gateway`
 - kind: `script`
 - nodeType: `script`
 - category: `gateway-data-proc`
-- description: 利用 Nashorn（Java 嵌入式 JavaScript 引擎）通过 JS 脚本进行处理
+- description: 利用 Java 嵌入式脚本引擎（JS 运行时为 GraalJS）通过脚本进行处理
 
 ## Config Props
 
@@ -39,6 +39,9 @@ Source: `packages/schema/contracts/gateway`
 - Access request/body data through `bizModel.getDataSet("__request_params")`,
   `bizModel.getDataSet("__request_body")`, or upstream node ids such as
   `bizModel.getDataSet("node_query")`.
+- When reading a `sql-query` result dataset, returned SQL column labels have already been converted
+  from `snake_case` to camelCase. For example, `SELECT stock_num ...` is read as
+  `stock.get("stockNum")`; do not use `stock.get("stock_num")`.
 - In an end node, return the script node id, for example
   `{ "__type__": "variable", "value": "node_script" }`; do not return a deleted legacy
   `variableName`.

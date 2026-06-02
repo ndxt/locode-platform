@@ -72,6 +72,9 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 - `callGateway` defaults to GET. When the target Gateway API is POST/PUT/DELETE/PATCH, always set `method` to the exact API method. Save, enable/disable, and other body-based calls using `data` usually need `"method": "POST"`.
 - Use `Model` for every page/module embed, including pages embedded in `Modal`, `Drawer`, or `Tabs.TabPane` content. Never generate `PageEmbed`.
 - `Model.props.fileId` must be the embedded page id, and `Model.props.params` passes dialog/tab/page payload into the child page.
+- Child page `emit("xxx", payload)` is received by the host Model as `Model.events.onXxx`.
+  Always write `onOpenStockOut`, `onSaved`, etc.; never write `events.openStockOut` or
+  `events.saved`.
 - For `Tabs`, write editable PageSchema as `Tabs` with `Tabs.TabPane` children. Each pane uses `props.key` and `props.label`; do not use deprecated `props.tab`.
 - Do not put page nodes such as `Model` directly inside `Tabs.props.items[].children`; the renderer converts `Tabs.TabPane` children to Ant Design `items` at runtime.
 - There is no generic `Chart` page component. For charts, use the exact registered components from

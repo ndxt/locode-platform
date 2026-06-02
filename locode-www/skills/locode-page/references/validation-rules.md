@@ -29,6 +29,9 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - `callGateway` defaults to GET. Actions with `data` must set `method` explicitly, usually `"POST"`.
 - When the referenced Gateway API JSON is present in the same validation root, `callGateway.method` must match the API method derived from `meta.taskType` (`G/P/U/D` = `GET/POST/PUT/DELETE`). Non-GET API calls must declare the method; GET calls may omit it.
 - `Model` components must include string `props.fileId`.
+- `Model.events` custom child-event handlers must use `onXxx` keys. Child `emit("saved")` maps to
+  `events.onSaved`; child `emit("openStockOut")` maps to `events.onOpenStockOut`. Bare keys such as
+  `events.saved` or `events.openStockOut` are invalid.
 - `PageEmbed` is invalid. Embedded child pages must use `Model.props.fileId` and optional `Model.props.params`.
 - Generic `Chart` is invalid. Use a registered chart component such as `Chart.Line`,
   `Chart.Column`, `Chart.Bar`, `Chart.Area`, `Chart.Pie`, or `Chart.Gauge`.

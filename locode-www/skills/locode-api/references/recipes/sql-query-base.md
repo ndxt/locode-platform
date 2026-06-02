@@ -8,6 +8,9 @@ Use this before generating or reviewing a Gateway `sql-query` node.
 - `queryParams` is the SQL parameter map. Gateway request values must be mapped here first.
 - Result column names returned by `Gateway.SqlQuery` are automatically converted from `snake_case`
   to camelCase before API/page consumption.
+- Downstream consumers must use the converted keys. A row from `SELECT id, stock_num FROM stock`
+  is read as `row.id` / `row.stockNum`; a script should call `stock.get("stockNum")`, not
+  `stock.get("stock_num")`.
 - Result shape depends on config: default is a `JSONArray`; `firstRowAsObject: true` stores the
   first row object; `isPaging: true` with `isReturnPageInfo: true` stores `{ objList, pageDesc }`;
   `offlineFile: true` stores file data.
@@ -27,6 +30,8 @@ Use this before generating or reviewing a Gateway `sql-query` node.
   instead of `select u.user_code as userCode, u.user_name as userName`.
 - Use `AS snake_case` only when SQL needs a stable name for an expression, aggregate, or duplicate
   column; the backend will still expose it as camelCase.
+- When mapping SQL results into a later `sql-run.runParams`, reference the camelCase dataset field,
+  for example `node_query_stock.stockId` or `node_query_stock.stockNum`.
 - Use semantic API request params in `params`, then map them to SQL params in `queryParams`.
 - Keep `queryParams` keys simple SQL parameter names, such as `userName`, `status`, `pageNo`, and
   `pageSize`.

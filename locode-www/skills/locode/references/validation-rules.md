@@ -25,6 +25,9 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - `start.config.path` must start with `/`.
 - Page `callGateway` actions must include `gatewayFileId`.
 - Page `Model` components must include `props.fileId`.
+- Page `Model.events` custom child-event handlers must use `onXxx` keys. Child `emit("saved")`
+  maps to `events.onSaved`; child `emit("openStockOut")` maps to `events.onOpenStockOut`. Bare
+  keys such as `events.saved` or `events.openStockOut` are invalid.
 - Page `PageEmbed` components are invalid; embedded child pages must use `Model.props.fileId` and optional `Model.props.params`.
 - Page generic `Chart` components are invalid; use registered chart components such as
   `Chart.Line`, `Chart.Column`, `Chart.Bar`, `Chart.Area`, `Chart.Pie`, or `Chart.Gauge`.
