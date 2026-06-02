@@ -327,6 +327,12 @@ function ModelContent({
   const compiledBody = useMemo(() => {
     return compileSchema(schema.body, resolver) as CompiledNode | CompiledNode[];
   }, [schema.body, resolver]);
+  const compiledDialogs = useMemo(() => {
+    if (!schema.dialogs || schema.dialogs.length === 0) {
+      return undefined;
+    }
+    return compileSchema(schema.dialogs, resolver) as CompiledNode[];
+  }, [schema.dialogs, resolver]);
   const isEmptyBody = Array.isArray(schema.body) ? schema.body.length === 0 : !schema.body;
 
   const contextValue = useMemo(
@@ -364,7 +370,36 @@ function ModelContent({
       : Array.isArray(compiledBody)
         ? compiledBody.map((node, i) => createElement(NodeRenderer, { key: node.id ?? i, node }))
         : createElement(NodeRenderer, { node: compiledBody });
+  const dialogElements = compiledDialogs?.map((dialog, i) => {
+    const dialogId = dialog.id ?? `dialog_${i}`;
+    const isDrawer = dialog.componentType === 'Drawer';
+    const visibleKey = isDrawer ? `__drawer_${dialogId}` : `__dialog_${dialogId}`;
+    const isOpen = runtime.state[visibleKey] === true;
+    const payload = runtime.dialogPayloads[dialogId];
+
+    if (!isOpen) {
+      return null;
+    }
+
+    return createElement(NodeRenderer, {
+      key: dialogId,
+      node: dialog,
+      extraContext: { dialogPayload: payload, dialogId },
+      open: isOpen,
+      ...(isDrawer
+        ? {
+            onClose: () => {
+              runtime.dispatch({ type: 'SET', key: visibleKey, value: false });
+            },
+          }
+        : {
+            onCancel: () => {
+              runtime.dispatch({ type: 'SET', key: visibleKey, value: false });
+            },
+          }),
+    });
+  });
 
   // 使用嵌套的 ShenbiContext 实现运行时隔离
-  return createElement(ShenbiContext, { value: contextValue as any }, elements);
+  return createElement(ShenbiContext, { value: contextValue as any }, elements, dialogElements);
 }

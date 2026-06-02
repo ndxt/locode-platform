@@ -1,5 +1,5 @@
 import { createElement } from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { createMockResolver } from '../../__mocks__/resolver';
 import { createMockRuntime } from '../../__mocks__/runtime';
@@ -13,10 +13,11 @@ function renderModel(
     fileLoader?: ((fileId: string) => Promise<any>) | undefined;
     nestedModuleRegistry?: Map<string, any>;
     message?: Record<string, any>;
+    components?: Record<string, any>;
   } = {},
 ) {
   const runtime = createMockRuntime();
-  const resolver = createMockResolver();
+  const resolver = createMockResolver(options.components ?? {});
   return render(
     createElement(
       ShenbiContext,
@@ -35,6 +36,17 @@ function renderModel(
       createElement(Model, props),
     ),
   );
+}
+
+function createOverlayStub(name: string) {
+  return function OverlayStub(props: Record<string, any>) {
+    if (!props.open) {
+      return null;
+    }
+
+    const { children, open, onCancel, onClose, onOk, getContainer, ...rest } = props;
+    return createElement('div', { ...rest, 'data-overlay-stub': name }, children);
+  };
 }
 
 describe('Model builtin', () => {
@@ -139,5 +151,45 @@ describe('Model builtin', () => {
     await nestedModuleRegistry.get('model-1').invokeMethod('submitFromDialog');
 
     expect(onSave).toHaveBeenCalledWith({ id: 7 });
+  });
+
+  it('运行态嵌套页面可以打开自身 dialogs 中的弹窗', async () => {
+    const nestedModuleRegistry = new Map<string, any>();
+    renderModel(
+      { fileId: 'page.child', 'data-shenbi-node-id': 'model-1' },
+      {
+        mode: 'runtime',
+        nestedModuleRegistry,
+        components: {
+          Modal: createOverlayStub('Modal'),
+        },
+        fileLoader: async () => ({
+          id: 'page.child',
+          name: 'Child',
+          body: [],
+          methods: {
+            openChildDialog: {
+              body: [{ type: 'modal', id: 'child-dialog', open: true }],
+            },
+          },
+          dialogs: [
+            {
+              id: 'child-dialog',
+              component: 'Modal',
+              children: '子页面弹窗内容',
+            },
+          ],
+        }),
+      },
+    );
+
+    await waitFor(() => expect(nestedModuleRegistry.has('model-1')).toBe(true));
+    expect(screen.queryByText('子页面弹窗内容')).toBeNull();
+
+    await act(async () => {
+      await nestedModuleRegistry.get('model-1').invokeMethod('openChildDialog');
+    });
+
+    expect(await screen.findByText('子页面弹窗内容')).toBeTruthy();
   });
 });
