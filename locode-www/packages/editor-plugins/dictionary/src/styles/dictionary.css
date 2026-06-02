@@ -437,20 +437,6 @@
   font-weight: 650;
 }
 
-.dictionary-detail-summary__id {
-  min-width: 0;
-  max-width: 260px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--text-muted);
-  font-size: 12px;
-  line-height: 18px;
-}
-
-.dictionary-detail-summary__id-input {
-  width: 220px;
-}
-
 .dictionary-detail-summary__desc {
   min-width: 0;
   max-width: 420px;

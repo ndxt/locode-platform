@@ -34,6 +34,17 @@ import '../styles/admin-application-view.css';
 
 const EMPTY_FILTERS: AdminApplicationFilters = { appName: '' };
 
+const SERVICE_TYPE_LABELS: Record<string, string> = {
+  D: '数据库',
+  M: 'MongoDB',
+  R: 'Redis',
+  E: 'Elasticsearch',
+  K: 'Kafka',
+  B: 'RabbitMQ',
+  H: 'HTTP',
+  A: '全部',
+};
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -418,17 +429,16 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
             </span>
             {value ? (
               <Tooltip title="复制应用ID">
-                <button
-                  type="button"
+                <Button
+                  size="small"
                   className="admin-icon-button app-catalog-table__copy-button"
-                  aria-label="复制应用ID"
                   onClick={(event) => {
                     event.stopPropagation();
                     void copyApplicationId(value);
                   }}
                 >
                   <Copy size={12} />
-                </button>
+                </Button>
               </Tooltip>
             ) : null}
           </div>
@@ -663,12 +673,12 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         render: (value: string) => value || '-',
       },
       {
-        title: '类型',
+        title: '资源类型',
         dataIndex: 'serviceType',
         key: 'serviceType',
         width: '12%',
         ellipsis: true,
-        render: (value: string) => value || '-',
+        render: (value: string) => SERVICE_TYPE_LABELS[value] || value || '-',
       },
       {
         title: '关联时间',
@@ -692,17 +702,19 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         width: 56,
         render: (_, row) => (
           <span className="app-resource-table__actions">
-            <button
-              type="button"
-              title="解除关联"
-              className="admin-icon-button admin-icon-button--danger"
-              onClick={(event) => {
-                event.stopPropagation();
-                void removeDispense(row);
-              }}
-            >
-              <Link2Off size={14} />
-            </button>
+            <Tooltip title="解除关联">
+              <Button
+                size="small"
+                danger
+                className="admin-icon-button admin-icon-button--danger"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void removeDispense(row);
+                }}
+              >
+                <Link2Off size={14} />
+              </Button>
+            </Tooltip>
           </span>
         ),
       },
@@ -741,17 +753,19 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         width: 56,
         render: (_, row) => (
           <span className="app-resource-table__actions">
-            <button
-              type="button"
-              title="解除关联"
-              className="admin-icon-button admin-icon-button--danger"
-              onClick={(event) => {
-                event.stopPropagation();
-                void removeDispense(row);
-              }}
-            >
-              <Link2Off size={14} />
-            </button>
+            <Tooltip title="解除关联">
+              <Button
+                size="small"
+                danger
+                className="admin-icon-button admin-icon-button--danger"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void removeDispense(row);
+                }}
+              >
+                <Link2Off size={14} />
+              </Button>
+            </Tooltip>
           </span>
         ),
       },
@@ -760,23 +774,25 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
   );
 
   return (
-    <section className="admin-page admin-management-page app-management-page">
+    <section className="admin-page admin-management-page">
       <AdminSplitPane defaultLeftWidth={420} minLeftWidth={360} minRightWidth={760}>
         <div className="admin-catalog-list app-catalog-list">
           <div className="admin-section-title">
             <span>应用列表</span>
             <div className="admin-menu-tools">
-              <button
-                type="button"
-                className="admin-icon-button"
-                onClick={() => {
-                  createForm.resetFields();
-                  setLogoUploadState({ fileList: [], uploading: false });
-                  setCreateOpen(true);
-                }}
-              >
-                <Plus size={14} />
-              </button>
+              <Tooltip title="新建应用">
+                <Button
+                  size="small"
+                  className="admin-icon-button"
+                  onClick={() => {
+                    createForm.resetFields();
+                    setLogoUploadState({ fileList: [], uploading: false });
+                    setCreateOpen(true);
+                  }}
+                >
+                  <Plus size={14} />
+                </Button>
+              </Tooltip>
             </div>
           </div>
 
@@ -855,7 +871,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
                     allowClear={false}
                     className="admin-detail-summary__manager"
                     placeholder="请选择项目经理"
-                    popupMatchSelectWidth={360}
+                    popupMatchSelectWidth={false}
                     value={managerDraft?.projectManager ?? ''}
                     options={managerOptions}
                     disabled={resourceLoading}
@@ -872,16 +888,15 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
                       }))
                     }
                   />
-                  <Tooltip title="保存项目经理">
-                    <button
-                      type="button"
+                  <Tooltip title="保存更换">
+                    <Button
+                      size="small"
                       className="admin-icon-button"
-                      aria-label="保存项目经理"
                       disabled={resourceSaving || resourceLoading}
                       onClick={() => void saveManager()}
                     >
                       <Save size={14} />
-                    </button>
+                    </Button>
                   </Tooltip>
                 </div>
               </div>
@@ -896,15 +911,14 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
                 <div className="app-resource-section__header">
                   <span>资源配置</span>
                   <Tooltip title="引入资源">
-                    <button
-                      type="button"
+                    <Button
+                      size="small"
                       className="admin-icon-button"
-                      aria-label="引入资源"
                       disabled={resourceSaving || resourceLoading}
                       onClick={() => void openPull('database')}
                     >
                       <Link2 size={14} />
-                    </button>
+                    </Button>
                   </Tooltip>
                 </div>
                 <Table
@@ -927,15 +941,14 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
                 <div className="app-resource-section__header">
                   <span>字典配置</span>
                   <Tooltip title="引入字典">
-                    <button
-                      type="button"
+                    <Button
+                      size="small"
                       className="admin-icon-button"
-                      aria-label="引入字典"
                       disabled={resourceSaving || resourceLoading}
                       onClick={() => void openPull('dictionary')}
                     >
                       <BookOpen size={14} />
-                    </button>
+                    </Button>
                   </Tooltip>
                 </div>
                 <Table
@@ -1001,7 +1014,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
               filterOption={false}
               onSearch={handleManagerSearch}
               allowClear={false}
-              popupMatchSelectWidth={360}
+              popupMatchSelectWidth={false}
               options={managerOptions}
               loading={managerOptionsLoading}
               onOpenChange={(open) => {
@@ -1075,6 +1088,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
           optionFilterProp="label"
           allowClear
           className="app-pull-select"
+          popupMatchSelectWidth={false}
           placeholder={pullType === 'database' ? '请选择资源' : '请选择字典'}
           value={pullValue}
           options={pullOptions}
