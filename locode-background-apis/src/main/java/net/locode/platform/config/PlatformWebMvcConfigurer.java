@@ -6,10 +6,8 @@ import com.alibaba.fastjson2.support.config.FastJsonConfig;
 import com.alibaba.fastjson2.support.spring6.http.converter.FastJsonHttpMessageConverter;
 import net.locode.platform.framework.controller.WrapUpResponseBodyReturnValueHandler;
 import org.jetbrains.annotations.NotNull;
-import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationContext;
-import org.springframework.context.ApplicationContextAware;
+import org.springframework.boot.autoconfigure.web.servlet.WebMvcRegistrations;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageConverter;
@@ -31,7 +29,7 @@ import java.util.List;
  * 注意：不再使用 @EnableWebMvc，保留 Spring Boot 的 WebMvc 自动配置
  */
 @Configuration
-public class PlatformWebMvcConfigurer implements WebMvcConfigurer, ApplicationContextAware {
+public class PlatformWebMvcConfigurer implements WebMvcConfigurer, WebMvcRegistrations {
 
     @Autowired
     private ApplicationProperties applicationProperties;
@@ -56,30 +54,38 @@ public class PlatformWebMvcConfigurer implements WebMvcConfigurer, ApplicationCo
 
     @Override
     public void configureMessageConverters(@NotNull List<HttpMessageConverter<?>> converters) {
-        if (this.jsonHttpMessageConverter == null) {
-            this.jsonHttpMessageConverter = createFastJsonHttpMessageConverter();
-        }
-        converters.add(0, jsonHttpMessageConverter);
+        converters.add(0, getJsonHttpMessageConverter());
     }
 
     @Override
-    public void setApplicationContext(@NotNull ApplicationContext applicationContext) throws BeansException {
-        if (this.jsonHttpMessageConverter == null) {
-            this.jsonHttpMessageConverter = createFastJsonHttpMessageConverter();
-        }
+    public RequestMappingHandlerAdapter getRequestMappingHandlerAdapter() {
+        return new RequestMappingHandlerAdapter() {
+            @Override
+            public void afterPropertiesSet() {
+                super.afterPropertiesSet();
+                prependWrapUpResponseBodyReturnValueHandler(this);
+            }
+        };
+    }
 
-        RequestMappingHandlerAdapter requestMappingHandlerAdapter =
-            applicationContext.getBean(RequestMappingHandlerAdapter.class);
-
-        List<HandlerMethodReturnValueHandler> sortedHandlers = new ArrayList<>(20);
+    private void prependWrapUpResponseBodyReturnValueHandler(RequestMappingHandlerAdapter requestMappingHandlerAdapter) {
         List<HandlerMethodReturnValueHandler> defaultHandlers = requestMappingHandlerAdapter.getReturnValueHandlers();
+        List<HandlerMethodReturnValueHandler> sortedHandlers =
+            new ArrayList<>(defaultHandlers == null ? 1 : defaultHandlers.size() + 1);
 
-        // 将 WrapUpResponseBodyReturnValueHandler 放在最前面，提高 @WrapUpResponseBody 注解的处理性能
-        sortedHandlers.add(new WrapUpResponseBodyReturnValueHandler(this.jsonHttpMessageConverter));
+        // 将 WrapUpResponseBodyReturnValueHandler 放在最前面，避免 String/Map 等返回值先被默认处理器消费
+        sortedHandlers.add(new WrapUpResponseBodyReturnValueHandler(getJsonHttpMessageConverter()));
         if (defaultHandlers != null) {
             sortedHandlers.addAll(defaultHandlers);
         }
         requestMappingHandlerAdapter.setReturnValueHandlers(sortedHandlers);
+    }
+
+    private FastJsonHttpMessageConverter getJsonHttpMessageConverter() {
+        if (this.jsonHttpMessageConverter == null) {
+            this.jsonHttpMessageConverter = createFastJsonHttpMessageConverter();
+        }
+        return this.jsonHttpMessageConverter;
     }
 
     private static FastJsonHttpMessageConverter createFastJsonHttpMessageConverter() {

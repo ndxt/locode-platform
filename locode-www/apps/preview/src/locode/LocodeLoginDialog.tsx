@@ -39,6 +39,12 @@ const inputStyle: React.CSSProperties = {
   color: 'var(--text-primary)',
 };
 
+const errorMessageStyle: React.CSSProperties = {
+  color: '#b42318',
+  fontWeight: 600,
+  lineHeight: 1.4,
+};
+
 export function normalizeLocodeLoginMode(value: unknown): LoginTabKey {
   return value === 'password' ? 'password' : DEFAULT_LOCODE_LOGIN_MODE;
 }
@@ -492,7 +498,7 @@ export function LocodeLoginDialog({
                 style={{ marginBottom: 20, borderRadius: 8 }}
                 type="error"
                 showIcon
-                title={submitError}
+                message={<span style={errorMessageStyle}>{submitError}</span>}
               />
             ) : null}
 
