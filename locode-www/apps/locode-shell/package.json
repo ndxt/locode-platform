@@ -24,6 +24,7 @@
     "@shenbi/editor-plugin-page-canvas": "workspace:*",
     "@shenbi/editor-ui": "workspace:*",
     "@shenbi/engine": "workspace:*",
+    "@shenbi/expression-dialog": "workspace:*",
     "@shenbi/formula-dialog": "workspace:*",
     "@shenbi/i18n": "workspace:*",
     "@shenbi/schema": "workspace:*",

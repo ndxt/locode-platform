@@ -3409,7 +3409,7 @@ export function AppShell({
                 {activePrimaryPanel &&
                 activePrimaryPanel.id !== 'files' &&
                 activePrimaryPanel.id !== 'workflow' ? (
-                  <div className="h-8 shrink-0 flex items-center px-3 border-b border-border-ide bg-bg-panel text-[11px] font-semibold uppercase tracking-wide text-text-secondary">
+                  <div className="h-9 shrink-0 flex items-center px-3 border-b border-border-ide bg-bg-panel text-[11px] font-semibold uppercase tracking-wide text-text-secondary">
                     {activePrimaryPanel.label}
                   </div>
                 ) : null}

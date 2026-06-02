@@ -1,0 +1,1413 @@
+import { EXPRESSION_DIALOG_HOST_COMMAND_IDS } from '@shenbi/expression-dialog';
+import { FORMULA_DIALOG_HOST_COMMAND_IDS } from '@shenbi/formula-dialog';
+import {
+  FLOW_HOST_COMMAND_IDS,
+  type FlowHostDeletePayload,
+  type FlowInstanceBatchDeletePayload,
+  type FlowInstanceCreateInput,
+  type FlowInstanceListQuery,
+  type FlowInstanceNodeOperationPayload,
+  type FlowInstanceNodeRollbackPayload,
+  type FlowInstanceNodeStateUpdatePayload,
+  type FlowInstanceNodeSubmitPayload,
+  type FlowInstanceNodeTaskMovePayload,
+  type FlowInstanceOperationPayload,
+  type FlowInstanceRolePayload,
+  type FlowInstanceVariablePayload,
+} from '@shenbi/editor-plugin-workflow';
+import type {
+  DatabaseDiffScanEnqueueInput,
+  DatabaseMetadataSyncInput,
+  DatabaseResourceBindInput,
+  DatabaseResourceCreateInput,
+  DatabaseResourceDraftOpenInput,
+  DatabaseResourceUnbindInput,
+  DatabaseResourceUpdateInput,
+  DatabaseSchemaBundleReadInput,
+  DatabaseSchemaProjectionPositionPersistInput,
+  DatabaseSingleTableMetadataSyncInput,
+  DatabaseTableDataReadInput,
+  DatabaseTablePublishInput,
+} from '@shenbi/editor-plugin-database-er';
+import {
+  LOCODE_ADMIN_DICTIONARY_COMMAND_IDS,
+  buildLocodeDictionaryListRequestQuery,
+  type LocodeAdminDictionaryListParams,
+} from '../../../preview/src/features/admin/dictionary-admin-host';
+import { LOCODE_ADMIN_UNIT_COMMAND_IDS as LOCODE_ADMIN_UNIT_COMMAND_IDS_FROM_HOST } from '../../../preview/src/features/admin/unit-admin-host';
+import { LOCODE_ADMIN_USER_COMMAND_IDS as LOCODE_ADMIN_USER_COMMAND_IDS_FROM_HOST } from '../../../preview/src/features/admin/user-admin-host';
+import { LOCODE_ADMIN_LOG_COMMAND_IDS as LOCODE_ADMIN_LOG_COMMAND_IDS_FROM_HOST } from '../../../preview/src/features/admin/log-admin-host';
+import { LOCODE_ADMIN_CALENDAR_COMMAND_IDS as LOCODE_ADMIN_CALENDAR_COMMAND_IDS_FROM_HOST } from '../../../preview/src/features/admin/calendar-admin-host';
+import {
+  LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS as LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS_FROM_HOST,
+  LOCODE_ADMIN_DEPT_USER_COMMAND_IDS as LOCODE_ADMIN_DEPT_USER_COMMAND_IDS_FROM_HOST,
+} from '../../../preview/src/features/admin/dept-admin-host';
+import { LOCODE_ADMIN_TENANT_COMMAND_IDS as LOCODE_ADMIN_TENANT_COMMAND_IDS_FROM_HOST } from '../../../preview/src/features/admin/tenant-admin-host';
+import { LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS as LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS_FROM_HOST } from '../../../preview/src/features/admin/authorization-admin-host';
+import { LOCODE_ADMIN_APK_COMMAND_IDS as LOCODE_ADMIN_APK_COMMAND_IDS_FROM_HOST } from '../../../preview/src/features/admin/apk-admin-host';
+import { LOCODE_ADMIN_APPLICATION_COMMAND_IDS as LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST } from '../../../preview/src/features/admin/application-admin-host';
+import { LOCODE_ADMIN_PERSONAL_COMMAND_IDS as LOCODE_ADMIN_PERSONAL_COMMAND_IDS_FROM_HOST } from '../../../preview/src/features/admin/personal-admin-host';
+import {
+  LOCODE_ADMIN_RULE_COMMAND_IDS as LOCODE_ADMIN_RULE_COMMAND_IDS_FROM_HOST,
+  LOCODE_ADMIN_FORMULA_COMMAND_IDS as LOCODE_ADMIN_FORMULA_COMMAND_IDS_FROM_HOST,
+} from '../../../preview/src/features/admin/rule-formula-admin-host';
+import type {
+  LocodeExpressionCalculateInput,
+  LocodeDatabaseResourceApi,
+} from './database-resources';
+import {
+  bindLocodeDatabaseResource,
+  createAndBindLocodeDatabaseResource,
+  enqueueLocodeDatabaseDiffScan,
+  getLocodeDatabaseMetadataTableSchema,
+  getLocodeDatabaseResourceDetail,
+  listLocodeDatabaseFieldTypeLabels,
+  listLocodeBoundDatabaseResourceOptions,
+  listLocodeDatabaseMetadataTableOptions,
+  listLocodeDatabaseResourceList,
+  listLocodeReferenceableDatabaseResources,
+  openLocodeDatabaseResourceDraft,
+  persistLocodeDatabaseResourceTableDesign,
+  persistLocodeDatabaseSchemaProjectionPositions,
+  publishLocodeDatabaseDraftTable,
+  readLocodeDatabaseTableData,
+  readCachedLocodeDatabaseSchemaBundle,
+  syncLocodeDatabaseMetadataTables,
+  syncLocodeDatabaseSingleTableMetadata,
+  testLocodeDatabaseResourceConnection,
+  unbindLocodeDatabaseResource,
+  updateLocodeDatabaseResource,
+  type LocodeDatabaseCommandContext,
+} from './database-resource-host';
+import {
+  getAccessToken,
+  setAccessToken,
+  type LocodeApiClient,
+  resolveLocodeApiPrefix,
+} from './client';
+import type { LocodeFlowInstanceApi } from './flow-instance-resources';
+import type { LocodeFlowModuleApi } from './flow-module-resources';
+import type { LocodeFlowCommandContext } from './flow-resource-host';
+import {
+  createLocodeFlowOrganize,
+  createLocodeFlowRole,
+  createLocodeFlowStage,
+  createLocodeFlowVariable,
+  deleteLocodeFlowOrganize,
+  deleteLocodeFlowRole,
+  deleteLocodeFlowStage,
+  deleteLocodeFlowVariable,
+  getLocodeFlowModuleContext,
+  listLocodeFlowInsideUnitExpressions,
+  listLocodeFlowLogs,
+  listLocodeFlowNodeLogs,
+  listLocodeFlowOrganizes,
+  listLocodeFlowRoles,
+  listLocodeFlowRolesByType,
+  listLocodeFlowRoleTypes,
+  listLocodeFlowStages,
+  listLocodeFlowSystemRoles,
+  listLocodeFlowUserLogs,
+  listLocodeFlowVariables,
+  listLocodeFlowWarnings,
+  updateLocodeFlowOrganize,
+  updateLocodeFlowRole,
+  updateLocodeFlowStage,
+  updateLocodeFlowVariable,
+} from './flow-resource-host';
+
+type LocodeAdminCommandHandler = (payload?: unknown) => unknown | Promise<unknown>;
+
+export interface LocodeAdminCommandBindingsInput {
+  locodeDatabaseApiClient?: LocodeApiClient | undefined;
+  locodeDatabaseApi?: LocodeDatabaseResourceApi | undefined;
+  locodeFlowApi?: LocodeFlowModuleApi | undefined;
+  locodeFlowInstanceApi?: LocodeFlowInstanceApi | undefined;
+  locodeDatabaseHost?:
+    | {
+        applicationId?: string | undefined;
+        topUnit?: string | undefined;
+        userCode?: string | undefined;
+        tenantRole?: string | undefined;
+      }
+    | undefined;
+  locodeDatabaseCommandContext?: LocodeDatabaseCommandContext | undefined;
+  locodeFlowCommandContext?: LocodeFlowCommandContext | undefined;
+}
+
+export type LocodeAdminCommandBindings = Record<string, LocodeAdminCommandHandler>;
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function resolveLocodeRequestUrl(path: string, query?: Record<string, unknown>): string {
+  const resolvedPath =
+    path.startsWith('/apis/') || path.startsWith('/locode/')
+      ? path
+      : resolveLocodeApiPrefix() + (path.startsWith('/') ? path : '/' + path);
+  const url = new URL(resolvedPath, window.location.origin);
+  if (query) {
+    for (const [key, rawValue] of Object.entries(query)) {
+      if (rawValue === undefined || rawValue === null || rawValue === '') {
+        continue;
+      }
+      if (Array.isArray(rawValue)) {
+        rawValue.forEach((value) => url.searchParams.append(key, String(value)));
+        continue;
+      }
+      url.searchParams.set(key, String(rawValue));
+    }
+  }
+  return url.toString();
+}
+
+function extractLocodeErrorMessage(payload: unknown, fallback: string): string {
+  if (!isPlainRecord(payload)) return fallback;
+  const data = isPlainRecord(payload.data) ? payload.data : undefined;
+  if (typeof data?.originMessage === 'string' && data.originMessage.trim()) {
+    return data.originMessage.trim();
+  }
+  if (typeof payload.message === 'string' && payload.message.trim()) {
+    return payload.message.trim();
+  }
+  return fallback;
+}
+
+function normalizeLocodeResponseCode(code: unknown): number | undefined {
+  if (typeof code === 'number' && Number.isFinite(code)) return code;
+  if (typeof code === 'string' && code.trim()) {
+    const parsed = Number(code);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+  return undefined;
+}
+
+async function readLocodeFetchPayload(response: Response): Promise<unknown> {
+  const nextToken = response.headers.get('x-auth-token');
+  if (nextToken) {
+    setAccessToken(nextToken);
+  }
+  const text = await response.text();
+  let payload: unknown = undefined;
+  if (text) {
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      payload = text;
+    }
+  }
+  if (!response.ok) {
+    throw new Error(
+      extractLocodeErrorMessage(payload, '\u8bf7\u6c42\u5931\u8d25\uff1a' + response.status),
+    );
+  }
+  if (isPlainRecord(payload) && Object.prototype.hasOwnProperty.call(payload, 'code')) {
+    const code = normalizeLocodeResponseCode(payload.code);
+    if (code !== 0) {
+      throw new Error(
+        extractLocodeErrorMessage(payload, '\u540e\u53f0\u63a5\u53e3\u8c03\u7528\u5931\u8d25'),
+      );
+    }
+    return payload.data;
+  }
+  return payload;
+}
+
+function postLocodeFormData(
+  path: string,
+  query: Record<string, unknown>,
+  body: FormData,
+): Promise<unknown> {
+  const headers = new Headers({ Accept: 'application/json' });
+  const token = getAccessToken();
+  if (token) {
+    headers.set('x-auth-token', token);
+  }
+  return fetch(resolveLocodeRequestUrl(path, query), {
+    method: 'POST',
+    credentials: 'include',
+    headers,
+    body,
+  }).then(readLocodeFetchPayload);
+}
+
+function pickCommandRecord(payload: unknown): Record<string, unknown> {
+  if (isPlainRecord(payload) && isPlainRecord(payload.record)) return payload.record;
+  return isPlainRecord(payload) ? payload : {};
+}
+
+function pickCommandString(record: Record<string, unknown>, key: string): string {
+  const value = record[key];
+  return typeof value === 'string' && value.trim()
+    ? value.trim()
+    : value === undefined || value === null
+      ? ''
+      : String(value);
+}
+
+function parseDictionarySyncQuery(value: unknown): Record<string, string> {
+  const source = typeof value === 'string' ? value.trim() : '';
+  if (!source) return {};
+  const result: Record<string, string> = {};
+  new URLSearchParams(source).forEach((paramValue, key) => {
+    result[key] = paramValue;
+  });
+  return result;
+}
+
+function buildOpenIdeUrl(applicationId: string, topUnit: string): string {
+  const token = getAccessToken();
+  if (!applicationId || !topUnit || !token) return '';
+  const url = new URL('/locode/shenbi', window.location.origin);
+  url.searchParams.set('id', applicationId);
+  url.searchParams.set('unit', topUnit);
+  url.searchParams.set('token', token);
+  return url.toString();
+}
+
+export function createLocodeAdminCommandBindings({
+  locodeDatabaseApiClient,
+  locodeDatabaseApi,
+  locodeFlowApi,
+  locodeFlowInstanceApi,
+  locodeDatabaseHost,
+  locodeDatabaseCommandContext,
+  locodeFlowCommandContext,
+}: LocodeAdminCommandBindingsInput): LocodeAdminCommandBindings {
+  const databaseHostTopUnit = locodeDatabaseHost?.topUnit ?? '';
+  const flowTopUnit = locodeFlowCommandContext?.topUnit ?? '';
+  const flowApplicationId = locodeFlowCommandContext?.applicationId ?? '';
+  const flowUserCode = locodeFlowCommandContext?.userCode ?? '';
+
+  return {
+    [EXPRESSION_DIALOG_HOST_COMMAND_IDS.calculate]: (payload) =>
+      locodeDatabaseApi?.calculateExpression(payload as LocodeExpressionCalculateInput),
+    [FORMULA_DIALOG_HOST_COMMAND_IDS.previewUsers]: (payload) => {
+      const request = payload as { formula?: string; topUnit?: string; unitCode?: string };
+      if (!request.formula) {
+        return [];
+      }
+      const query = new URLSearchParams({
+        formula: request.formula,
+        topUnit: request.topUnit ?? databaseHostTopUnit ?? '',
+      });
+      if (request.unitCode) {
+        query.set('unitCode', request.unitCode);
+      }
+      const token = getAccessToken();
+      return fetch(`/apis/locode/res/roleFormula/calcUsers?${query.toString()}`, {
+        headers: {
+          Accept: 'application/json',
+          ...(token ? { 'x-auth-token': token } : {}),
+        },
+      })
+        .then((response) => response.json())
+        .then((responsePayload) => responsePayload?.data ?? responsePayload ?? []);
+    },
+
+    // Dictionary
+    [LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.list]: (payload) => {
+      if (!locodeDatabaseApiClient) {
+        return { rows: [], total: 0 };
+      }
+      return locodeDatabaseApiClient.request('/res/dict', {
+        query: buildLocodeDictionaryListRequestQuery(
+          (payload ?? {}) as LocodeAdminDictionaryListParams,
+        ),
+      });
+    },
+    [LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.detail]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      const catalogCode = encodeURIComponent(String(p.catalogCode ?? ''));
+      return locodeDatabaseApiClient.request(`/res/dict/${catalogCode}`, {
+        query: { topUnit: p.topUnit },
+      });
+    },
+    [LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.create]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/res/dict', {
+        method: 'POST',
+        body: p.record ?? payload,
+      });
+    },
+    [LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.update]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      const catalogCode = encodeURIComponent(String(p.catalogCode ?? ''));
+      return locodeDatabaseApiClient.request(`/res/dict/${catalogCode}`, {
+        method: 'PUT',
+        body: p.record ?? payload,
+      });
+    },
+    [LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.delete]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      const catalogCode = encodeURIComponent(String(p.catalogCode ?? ''));
+      return locodeDatabaseApiClient.request(`/res/dict/${catalogCode}`, {
+        method: 'DELETE',
+      });
+    },
+    [LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.import]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const envelope = isPlainRecord(payload) ? payload : {};
+      const record = pickCommandRecord(payload);
+      const file = envelope.file;
+      if (!(file instanceof Blob)) {
+        throw new Error('请选择要导入的 Excel 文件');
+      }
+      const catalogCode = encodeURIComponent(
+        pickCommandString(envelope, 'catalogCode') || pickCommandString(record, 'catalogCode'),
+      );
+      const topUnit =
+        pickCommandString(envelope, 'topUnit') || pickCommandString(record, 'topUnit');
+      const formData = new FormData();
+      formData.append('file', file);
+      return postLocodeFormData(`/res/dict/fromExcel/${catalogCode}`, { topUnit }, formData);
+    },
+    [LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.export]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return '';
+      const envelope = isPlainRecord(payload) ? payload : {};
+      const record = pickCommandRecord(payload);
+      const catalogCode = encodeURIComponent(
+        pickCommandString(envelope, 'catalogCode') || pickCommandString(record, 'catalogCode'),
+      );
+      const topUnit =
+        pickCommandString(envelope, 'topUnit') || pickCommandString(record, 'topUnit');
+      const query = new URLSearchParams({ topUnit }).toString();
+      return locodeDatabaseApiClient.createObjectUrl(`/res/dict/toExcel/${catalogCode}?${query}`);
+    },
+    [LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.syncResources]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const record = pickCommandRecord(payload);
+      return locodeDatabaseApiClient.request('/res/service', {
+        query: {
+          ...record,
+          topUnit: pickCommandString(record, 'topUnit'),
+          serviceType: pickCommandString(record, 'serviceType') || 'D',
+          pageSize: -1,
+        },
+      });
+    },
+    [LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.syncTables]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const record = pickCommandRecord(payload);
+      const resourceId =
+        pickCommandString(record, 'resId') ||
+        pickCommandString(record, 'serviceId') ||
+        pickCommandString(record, 'resourceId');
+      if (!resourceId) return { objList: [], pageDesc: { totalRows: 0 } };
+      const encodedResourceId = encodeURIComponent(resourceId);
+      const query = { topUnit: pickCommandString(record, 'topUnit') };
+      return locodeDatabaseApiClient
+        .request(`/res/meta/database/${encodedResourceId}`, { query })
+        .catch(() =>
+          locodeDatabaseApiClient.request(`/res/meta/tables/${encodedResourceId}`, { query }),
+        );
+    },
+    [LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.syncFields]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const record = pickCommandRecord(payload);
+      const tableId = pickCommandString(record, 'tableId');
+      if (!tableId) return { objList: [], pageDesc: { totalRows: 0 } };
+      return locodeDatabaseApiClient.request(`/res/meta/columns/${encodeURIComponent(tableId)}`, {
+        query: {
+          ...record,
+          tableId,
+          pageSize: -1,
+        },
+      });
+    },
+    [LOCODE_ADMIN_DICTIONARY_COMMAND_IDS.syncRows]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const record = pickCommandRecord(payload);
+      const tableId = pickCommandString(record, 'tableId');
+      if (!tableId) return { objList: [], pageDesc: { totalRows: 0 } };
+      const sort = pickCommandString(record, 'sort');
+      return locodeDatabaseApiClient.request(`/res/tableData/${encodeURIComponent(tableId)}/list`, {
+        query: {
+          pageSize: -1,
+          order: pickCommandString(record, 'order') || 'asc',
+          ...(sort ? { sort } : {}),
+          ...parseDictionarySyncQuery(record.params),
+          tableId,
+        },
+      });
+    },
+
+    // Unit
+    [LOCODE_ADMIN_UNIT_COMMAND_IDS_FROM_HOST.list]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/sys/org/managedUnit', {
+        query: p as Record<string, unknown>,
+      });
+    },
+    [LOCODE_ADMIN_UNIT_COMMAND_IDS_FROM_HOST.create]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/org/unit', { method: 'POST', body: payload });
+    },
+    [LOCODE_ADMIN_UNIT_COMMAND_IDS_FROM_HOST.update]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/org/unit', { method: 'PUT', body: payload });
+    },
+    [LOCODE_ADMIN_UNIT_COMMAND_IDS_FROM_HOST.delete]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(`/sys/org/unit/${p.unitCode}`, { method: 'DELETE' });
+    },
+
+    // User
+    [LOCODE_ADMIN_USER_COMMAND_IDS_FROM_HOST.list]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/sys/user', {
+        query: p as Record<string, unknown>,
+      });
+    },
+    [LOCODE_ADMIN_USER_COMMAND_IDS_FROM_HOST.create]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/user/create', { method: 'POST', body: payload });
+    },
+    [LOCODE_ADMIN_USER_COMMAND_IDS_FROM_HOST.update]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(`/sys/user/update?topUnit=${p.topUnit ?? ''}`, {
+        method: 'PUT',
+        body: payload,
+      });
+    },
+    [LOCODE_ADMIN_USER_COMMAND_IDS_FROM_HOST.delete]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(`/sys/user/remove/${p.topUnit}/${p.userCode}`, {
+        method: 'DELETE',
+      });
+    },
+
+    // Log
+    [LOCODE_ADMIN_LOG_COMMAND_IDS_FROM_HOST.list]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/sys/log', { query: p as Record<string, unknown> });
+    },
+    [LOCODE_ADMIN_LOG_COMMAND_IDS_FROM_HOST.delete]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(`/sys/log/delete/${p.beginDate}`, {
+        method: 'DELETE',
+      });
+    },
+
+    // Calendar
+    [LOCODE_ADMIN_CALENDAR_COMMAND_IDS_FROM_HOST.list]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(`/sys/calendar/month/${p.topUnit ?? ''}`, {
+        query: p as Record<string, unknown>,
+      });
+    },
+    [LOCODE_ADMIN_CALENDAR_COMMAND_IDS_FROM_HOST.create]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/calendar/save', {
+        method: 'POST',
+        body: payload,
+      });
+    },
+    [LOCODE_ADMIN_CALENDAR_COMMAND_IDS_FROM_HOST.update]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/calendar/save', {
+        method: 'PUT',
+        body: payload,
+      });
+    },
+    [LOCODE_ADMIN_CALENDAR_COMMAND_IDS_FROM_HOST.delete]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(`/sys/calendar/${p.topUnit}/${p.sCurDate}`, {
+        method: 'DELETE',
+      });
+    },
+
+    // DeptUnit
+    [LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS_FROM_HOST.list]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/sys/org/managedUnit', {
+        query: p as Record<string, unknown>,
+      });
+    },
+    [LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS_FROM_HOST.create]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/org/unit', { method: 'POST', body: payload });
+    },
+    [LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS_FROM_HOST.update]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/org/unit', { method: 'PUT', body: payload });
+    },
+    [LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS_FROM_HOST.delete]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(`/sys/org/unit/${p.unitCode}`, { method: 'DELETE' });
+    },
+
+    // DeptUser
+    [LOCODE_ADMIN_DEPT_USER_COMMAND_IDS_FROM_HOST.list]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/sys/org/managedUnitUser', {
+        query: p as Record<string, unknown>,
+      });
+    },
+    [LOCODE_ADMIN_DEPT_USER_COMMAND_IDS_FROM_HOST.create]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/org/userUnit', {
+        method: 'POST',
+        body: payload,
+      });
+    },
+    [LOCODE_ADMIN_DEPT_USER_COMMAND_IDS_FROM_HOST.update]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/org/userUnit', {
+        method: 'PUT',
+        body: payload,
+      });
+    },
+    [LOCODE_ADMIN_DEPT_USER_COMMAND_IDS_FROM_HOST.delete]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(`/sys/org/userUnit/${p.userUnitId}`, {
+        method: 'DELETE',
+      });
+    },
+
+    // Tenant
+    [LOCODE_ADMIN_TENANT_COMMAND_IDS_FROM_HOST.list]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/sys/tenant/list', {
+        query: p as Record<string, unknown>,
+      });
+    },
+    [LOCODE_ADMIN_TENANT_COMMAND_IDS_FROM_HOST.create]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/tenant', { method: 'POST', body: payload });
+    },
+    [LOCODE_ADMIN_TENANT_COMMAND_IDS_FROM_HOST.update]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/tenant', { method: 'PUT', body: payload });
+    },
+    [LOCODE_ADMIN_TENANT_COMMAND_IDS_FROM_HOST.delete]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/tenant/blankOut', {
+        method: 'POST',
+        body: payload,
+      });
+    },
+
+    // Authorization
+    [LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS_FROM_HOST.list]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return [];
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(`/sys/power/topUnitRole/${p.topUnit ?? ''}`, {
+        query: p as Record<string, unknown>,
+      });
+    },
+    [LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS_FROM_HOST.create]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/power/role', {
+        method: 'POST',
+        body: payload,
+      });
+    },
+    [LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS_FROM_HOST.update]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/power/role', { method: 'PUT', body: payload });
+    },
+    [LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS_FROM_HOST.delete]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(`/sys/power/role/${p.roleCode}`, {
+        method: 'DELETE',
+      });
+    },
+
+    // Apk
+    [LOCODE_ADMIN_APK_COMMAND_IDS_FROM_HOST.list]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(`/apis/app/apk/list/${p.topUnit ?? ''}`, {
+        query: p as Record<string, unknown>,
+      });
+    },
+    [LOCODE_ADMIN_APK_COMMAND_IDS_FROM_HOST.create]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/app/apk', { method: 'POST', body: payload });
+    },
+    [LOCODE_ADMIN_APK_COMMAND_IDS_FROM_HOST.update]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/app/apk', { method: 'PUT', body: payload });
+    },
+    [LOCODE_ADMIN_APK_COMMAND_IDS_FROM_HOST.delete]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(`/app/apk/${p.id}`, { method: 'DELETE' });
+    },
+
+    // Application
+    [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.list]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient
+        .request('/app/info', {
+          query: p as Record<string, unknown>,
+        })
+        .then((result) => {
+          const response = result as Record<string, unknown>;
+          const rows = Array.isArray(response?.rows)
+            ? response.rows
+            : Array.isArray(response?.objList)
+              ? response.objList
+              : [];
+          const withLogoPreview = rows.map((row) => {
+            if (!row || typeof row !== 'object' || Array.isArray(row)) {
+              return row;
+            }
+            const record = row as Record<string, unknown>;
+            const logoFileId = typeof record.logoFileId === 'string' ? record.logoFileId : '';
+            return {
+              ...record,
+              logoPreviewUrl: logoFileId
+                ? `/apis/locode/file/download/preview/${encodeURIComponent(logoFileId)}`
+                : '',
+            };
+          });
+          if (Array.isArray(response?.rows)) {
+            return { ...response, rows: withLogoPreview };
+          }
+          if (Array.isArray(response?.objList)) {
+            return { ...response, objList: withLogoPreview };
+          }
+          return result;
+        });
+    },
+    [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.create]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/app/info', { method: 'POST', body: payload });
+    },
+    [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.detail]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(
+        `/app/info/manager/${encodeURIComponent(String(p.applicationId ?? ''))}`,
+      );
+    },
+    [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.preview]: (payload: unknown) => {
+      const p = payload as Record<string, unknown>;
+      const applicationId = String(p.applicationId ?? '');
+      return { url: applicationId ? `/page/#/apps/${encodeURIComponent(applicationId)}` : '' };
+    },
+    [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.openIde]: (payload: unknown) => {
+      const p = payload as Record<string, unknown>;
+      const applicationId = String(p.applicationId ?? '');
+      const topUnit = String(p.topUnit ?? databaseHostTopUnit ?? '');
+      return { url: buildOpenIdeUrl(applicationId, topUnit) };
+    },
+    [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.changeManager]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(
+        `/app/info/chgPM/${encodeURIComponent(String(p.applicationId ?? ''))}`,
+        { method: 'PUT', body: payload },
+      );
+    },
+    [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.listServices]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      const applicationId = encodeURIComponent(String(p.applicationId ?? ''));
+      return locodeDatabaseApiClient.request(`/app/info/resources/services/${applicationId}`, {
+        query: p as Record<string, unknown>,
+      });
+    },
+    [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.listDictionaries]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      const applicationId = encodeURIComponent(String(p.applicationId ?? ''));
+      return locodeDatabaseApiClient.request(`/app/info/resources/dictionaries/${applicationId}`, {
+        query: p as Record<string, unknown>,
+      });
+    },
+    [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.listUserOptions]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      const keyword = typeof p.keyword === 'string' && p.keyword.trim() ? p.keyword.trim() : '';
+      if (keyword) {
+        return locodeDatabaseApiClient.request('/sys/user/exactQueryUser', {
+          query: {
+            topUnit: p.topUnit,
+            loginName: keyword,
+          },
+        });
+      }
+      return locodeDatabaseApiClient.request('/sys/user', {
+        query: {
+          topUnit: p.topUnit,
+          pageSize: -1,
+        },
+      });
+    },
+    [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.listResourceOptions]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/res/service', {
+        query: { ...p, pageSize: -1 },
+      });
+    },
+    [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.listDictionaryOptions]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { rows: [], total: 0 };
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/res/dict', {
+        query: { ...p, pageSize: -1 },
+      });
+    },
+    [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.uploadLogo]: async (payload: unknown) => {
+      const p = payload as Record<string, unknown>;
+      const rawFile = p.file;
+      if (!(rawFile instanceof File)) {
+        throw new Error('缺少上传文件');
+      }
+      const formData = new FormData();
+      formData.append('file', rawFile);
+      const topUnitValue =
+        typeof p.topUnit === 'string' && p.topUnit.trim() ? p.topUnit.trim() : databaseHostTopUnit;
+      const applicationIdValue =
+        typeof p.applicationId === 'string' && p.applicationId.trim()
+          ? p.applicationId.trim()
+          : 'locode';
+      const fileNameValue =
+        typeof p.fileName === 'string' && p.fileName.trim() ? p.fileName.trim() : rawFile.name;
+      const result = await postLocodeFormData(
+        '/file/upload/whole',
+        {
+          topUnit: topUnitValue,
+          applicationId: applicationIdValue,
+          libraryId: 'locode',
+          folderPath: 'static',
+          fileName: fileNameValue,
+        },
+        formData,
+      );
+      const record = isPlainRecord(result) ? result : {};
+      const fileId =
+        typeof record.fileId === 'string' && record.fileId.trim() ? record.fileId.trim() : '';
+      return {
+        ...record,
+        fileId,
+        previewUrl: fileId
+          ? `/apis/locode/file/download/preview/${encodeURIComponent(fileId)}`
+          : '',
+      };
+    },
+    [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.addDispense]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/app/info/resources', {
+        method: 'POST',
+        body: payload,
+      });
+    },
+    [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.removeDispense]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      const applicationId = encodeURIComponent(String(p.applicationId ?? ''));
+      const resourceId = encodeURIComponent(String(p.resourceId ?? ''));
+      return locodeDatabaseApiClient.request(`/app/info/resources/${applicationId}/${resourceId}`, {
+        method: 'DELETE',
+      });
+    },
+
+    // Personal
+    [LOCODE_ADMIN_PERSONAL_COMMAND_IDS_FROM_HOST.getProfile]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      const userCode = String(p.userCode ?? '');
+      return locodeDatabaseApiClient
+        .request('/sys/auth/currentUser', {
+          ...(userCode ? { query: { userCode } } : {}),
+        })
+        .then((result) => {
+          const record = isPlainRecord(result) ? result : {};
+          const avatarImage =
+            typeof record.avatarImage === 'string' && record.avatarImage.trim()
+              ? record.avatarImage.trim()
+              : '';
+          return {
+            ...record,
+            userInfo: record,
+            avatarPreviewUrl: avatarImage
+              ? `/apis/locode/file/download/preview/${encodeURIComponent(avatarImage)}`
+              : '',
+          };
+        });
+    },
+    [LOCODE_ADMIN_PERSONAL_COMMAND_IDS_FROM_HOST.uploadAvatar]: async (payload: unknown) => {
+      const p = payload as Record<string, unknown>;
+      const rawFile = p.file;
+      if (!(rawFile instanceof File)) {
+        throw new Error('缺少上传文件');
+      }
+      const formData = new FormData();
+      formData.append('file', rawFile);
+      const topUnitValue =
+        typeof p.topUnit === 'string' && p.topUnit.trim() ? p.topUnit.trim() : databaseHostTopUnit;
+      const fileNameValue =
+        typeof p.fileName === 'string' && p.fileName.trim() ? p.fileName.trim() : rawFile.name;
+      const result = await postLocodeFormData(
+        '/file/upload/whole',
+        {
+          topUnit: topUnitValue,
+          applicationId: 'locode',
+          libraryId: 'locode',
+          folderPath: 'avatar',
+          fileName: fileNameValue,
+        },
+        formData,
+      );
+      const record = isPlainRecord(result) ? result : {};
+      const fileId =
+        typeof record.fileId === 'string' && record.fileId.trim() ? record.fileId.trim() : '';
+      return {
+        ...record,
+        fileId,
+        previewUrl: fileId
+          ? `/apis/locode/file/download/preview/${encodeURIComponent(fileId)}`
+          : '',
+      };
+    },
+    [LOCODE_ADMIN_PERSONAL_COMMAND_IDS_FROM_HOST.loadVerifyCaptcha]: async () => {
+      if (!locodeDatabaseApiClient) {
+        return { captchaUrl: '' };
+      }
+      const captchaUrl = await locodeDatabaseApiClient.createObjectUrl(
+        `/sys/auth/captcha?rand=${Math.random()}`,
+      );
+      return { captchaUrl };
+    },
+    [LOCODE_ADMIN_PERSONAL_COMMAND_IDS_FROM_HOST.sendVerifyCode]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/auth/sendVerifyCode', {
+        method: 'POST',
+        body: payload,
+      });
+    },
+    [LOCODE_ADMIN_PERSONAL_COMMAND_IDS_FROM_HOST.updateSelf]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/person/updateSelf', {
+        method: 'PUT',
+        body: payload,
+      });
+    },
+    [LOCODE_ADMIN_PERSONAL_COMMAND_IDS_FROM_HOST.changePhone]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/person/changePhone', {
+        method: 'PUT',
+        body: payload,
+      });
+    },
+    [LOCODE_ADMIN_PERSONAL_COMMAND_IDS_FROM_HOST.changeEmail]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/person/changeEmail', {
+        method: 'PUT',
+        body: payload,
+      });
+    },
+    [LOCODE_ADMIN_PERSONAL_COMMAND_IDS_FROM_HOST.changeLoginName]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/person/changeLoginName', {
+        method: 'PUT',
+        body: payload,
+      });
+    },
+    [LOCODE_ADMIN_PERSONAL_COMMAND_IDS_FROM_HOST.changePassword]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/person/changePassword', {
+        method: 'PUT',
+        body: payload,
+      });
+    },
+    [LOCODE_ADMIN_PERSONAL_COMMAND_IDS_FROM_HOST.loginInfos]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/sys/person/loginInfos', {
+        query: p as Record<string, unknown>,
+      });
+    },
+    [LOCODE_ADMIN_PERSONAL_COMMAND_IDS_FROM_HOST.cancelAutoLogin]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/person/closeAutoLogin', {
+        method: 'PUT',
+        body: payload,
+      });
+    },
+    [LOCODE_ADMIN_PERSONAL_COMMAND_IDS_FROM_HOST.deleteLoginInfo]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      const loginSource = encodeURIComponent(String(p.loginSource ?? ''));
+      return locodeDatabaseApiClient.request(`/sys/person/loginInfo/${loginSource}`, {
+        method: 'DELETE',
+      });
+    },
+    [LOCODE_ADMIN_PERSONAL_COMMAND_IDS_FROM_HOST.listTenants]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      const mode = String(p.mode ?? 'O');
+      if (mode === 'O') {
+        return locodeDatabaseApiClient.request('/sys/user/listTenant', {
+          query: p as Record<string, unknown>,
+        });
+      }
+      return locodeDatabaseApiClient.request('/sys/person/applyList', {
+        query: p as Record<string, unknown>,
+      });
+    },
+    [LOCODE_ADMIN_PERSONAL_COMMAND_IDS_FROM_HOST.listAvailableTenants]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/sys/tenant/listTopUnit', {
+        query: p as Record<string, unknown>,
+      });
+    },
+    [LOCODE_ADMIN_PERSONAL_COMMAND_IDS_FROM_HOST.quitTenant]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/sys/person/exitTenant', {
+        method: 'DELETE',
+        query: p as Record<string, unknown>,
+      });
+    },
+    [LOCODE_ADMIN_PERSONAL_COMMAND_IDS_FROM_HOST.cancelJoinTenant]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/person/cancelJoinTenant', {
+        method: 'POST',
+        body: payload,
+      });
+    },
+    [LOCODE_ADMIN_PERSONAL_COMMAND_IDS_FROM_HOST.applyJoinTenant]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/person/applyJoinTenant', {
+        method: 'POST',
+        body: payload,
+      });
+    },
+    [LOCODE_ADMIN_PERSONAL_COMMAND_IDS_FROM_HOST.acceptTenant]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/person/acceptTenant', {
+        method: 'POST',
+        body: payload,
+      });
+    },
+    [LOCODE_ADMIN_PERSONAL_COMMAND_IDS_FROM_HOST.rejectTenant]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/person/rejectTenant', {
+        method: 'POST',
+        body: payload,
+      });
+    },
+
+    // Rule
+    [LOCODE_ADMIN_RULE_COMMAND_IDS_FROM_HOST.list]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/res/check/list', {
+        query: p as Record<string, unknown>,
+      });
+    },
+    [LOCODE_ADMIN_RULE_COMMAND_IDS_FROM_HOST.create]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/res/check', { method: 'POST', body: payload });
+    },
+    [LOCODE_ADMIN_RULE_COMMAND_IDS_FROM_HOST.update]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/res/check', { method: 'PUT', body: payload });
+    },
+    [LOCODE_ADMIN_RULE_COMMAND_IDS_FROM_HOST.delete]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(`/res/check/${p.ruleId}`, { method: 'DELETE' });
+    },
+
+    // Formula
+    [LOCODE_ADMIN_FORMULA_COMMAND_IDS_FROM_HOST.list]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/res/roleFormula', {
+        query: p as Record<string, unknown>,
+      });
+    },
+    [LOCODE_ADMIN_FORMULA_COMMAND_IDS_FROM_HOST.create]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/res/roleFormula', {
+        method: 'POST',
+        body: payload,
+      });
+    },
+    [LOCODE_ADMIN_FORMULA_COMMAND_IDS_FROM_HOST.update]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/res/roleFormula', {
+        method: 'PUT',
+        body: payload,
+      });
+    },
+    [LOCODE_ADMIN_FORMULA_COMMAND_IDS_FROM_HOST.delete]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(`/res/roleFormula/${p.formulaCode}`, {
+        method: 'DELETE',
+      });
+    },
+    ...((locodeDatabaseApi && locodeDatabaseCommandContext
+      ? {
+          'locode.database.listFieldTypeLabels': () =>
+            listLocodeDatabaseFieldTypeLabels(locodeDatabaseCommandContext, locodeDatabaseApi),
+          'locode.database.listResources': () =>
+            listLocodeDatabaseResourceList(locodeDatabaseCommandContext, locodeDatabaseApi),
+          'locode.database.listBoundResourceOptions': () =>
+            listLocodeBoundDatabaseResourceOptions(locodeDatabaseCommandContext, locodeDatabaseApi),
+          'locode.database.listMetadataTableOptions': (payload: unknown) =>
+            listLocodeDatabaseMetadataTableOptions(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              (payload ?? {}) as { resourceId?: string },
+            ),
+          'locode.database.getMetadataTableSchema': (payload: unknown) =>
+            getLocodeDatabaseMetadataTableSchema(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              (payload ?? {}) as { tableId: string; resourceId?: string },
+            ),
+          'locode.database.listReferenceableResources': () =>
+            listLocodeReferenceableDatabaseResources(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+            ),
+          'locode.database.getResourceDetail': (payload: unknown) =>
+            getLocodeDatabaseResourceDetail(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              payload as { resourceId: string },
+            ),
+          'locode.database.testResourceConnection': (payload: unknown) =>
+            testLocodeDatabaseResourceConnection(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              payload as DatabaseResourceCreateInput,
+            ),
+          'locode.database.createAndBindResource': (payload: unknown) =>
+            createAndBindLocodeDatabaseResource(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              payload as DatabaseResourceCreateInput,
+            ),
+          'locode.database.bindResource': (payload: unknown) =>
+            bindLocodeDatabaseResource(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              payload as DatabaseResourceBindInput,
+            ),
+          'locode.database.updateResource': (payload: unknown) =>
+            updateLocodeDatabaseResource(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              payload as DatabaseResourceUpdateInput,
+            ),
+          'locode.database.unbindResource': (payload: unknown) =>
+            unbindLocodeDatabaseResource(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              payload as DatabaseResourceUnbindInput,
+            ),
+          'locode.database.openResourceDraft': (payload: unknown) =>
+            openLocodeDatabaseResourceDraft(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              (payload ?? {}) as DatabaseResourceDraftOpenInput,
+            ),
+          'locode.database.enqueueDiffScan': (payload: unknown) =>
+            enqueueLocodeDatabaseDiffScan(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              (payload ?? {}) as DatabaseDiffScanEnqueueInput,
+            ),
+          'locode.database.readCachedSchemaBundle': (payload: unknown) =>
+            readCachedLocodeDatabaseSchemaBundle(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              (payload ?? {}) as DatabaseSchemaBundleReadInput,
+            ),
+          'locode.database.persistProjectionPositions': (payload: unknown) =>
+            persistLocodeDatabaseSchemaProjectionPositions(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              (payload ?? {}) as DatabaseSchemaProjectionPositionPersistInput,
+            ),
+          'locode.database.persistTableDesign': (payload: unknown) =>
+            persistLocodeDatabaseResourceTableDesign(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              (payload ?? {}) as DatabaseSchemaBundleReadInput,
+            ),
+          'locode.database.readTableData': (payload: unknown) =>
+            readLocodeDatabaseTableData(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              (payload ?? {}) as DatabaseTableDataReadInput,
+            ),
+          'locode.database.syncTables': (payload: unknown) =>
+            syncLocodeDatabaseMetadataTables(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              (payload ?? {}) as DatabaseMetadataSyncInput,
+            ),
+          'locode.database.syncSingleTableMetadata': (payload: unknown) =>
+            syncLocodeDatabaseSingleTableMetadata(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              (payload ?? {}) as DatabaseSingleTableMetadataSyncInput,
+            ),
+          'locode.database.publishTable': (payload: unknown) =>
+            publishLocodeDatabaseDraftTable(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              (payload ?? {}) as DatabaseTablePublishInput,
+            ),
+        }
+      : {}) as LocodeAdminCommandBindings),
+    ...((locodeFlowApi && locodeFlowCommandContext && locodeDatabaseApiClient
+      ? {
+          [FLOW_HOST_COMMAND_IDS.getModuleContext]: () =>
+            getLocodeFlowModuleContext(locodeFlowCommandContext),
+          [FLOW_HOST_COMMAND_IDS.listInsideUnitExpressions]: () =>
+            listLocodeFlowInsideUnitExpressions(locodeFlowCommandContext, locodeFlowApi),
+          [FLOW_HOST_COMMAND_IDS.listRoleTypes]: () =>
+            listLocodeFlowRoleTypes(locodeFlowCommandContext, locodeFlowApi),
+          [FLOW_HOST_COMMAND_IDS.listRolesByType]: (payload: unknown) =>
+            listLocodeFlowRolesByType(
+              locodeFlowCommandContext,
+              locodeFlowApi,
+              String((payload as { roleType?: string } | undefined)?.roleType ?? ''),
+            ),
+          [FLOW_HOST_COMMAND_IDS.listSystemRoles]: () =>
+            listLocodeFlowSystemRoles(locodeFlowCommandContext, locodeFlowApi),
+          [FLOW_HOST_COMMAND_IDS.listVariables]: () =>
+            listLocodeFlowVariables(locodeFlowCommandContext, locodeFlowApi),
+          [FLOW_HOST_COMMAND_IDS.createVariable]: (payload: unknown) =>
+            createLocodeFlowVariable(
+              locodeFlowCommandContext,
+              locodeFlowApi,
+              locodeDatabaseApiClient,
+              (payload ?? {}) as Record<string, unknown>,
+            ),
+          [FLOW_HOST_COMMAND_IDS.updateVariable]: (payload: unknown) =>
+            updateLocodeFlowVariable(
+              locodeFlowCommandContext,
+              locodeFlowApi,
+              locodeDatabaseApiClient,
+              (payload ?? {}) as Record<string, unknown>,
+            ),
+          [FLOW_HOST_COMMAND_IDS.deleteVariable]: (payload: unknown) =>
+            deleteLocodeFlowVariable(
+              locodeFlowCommandContext,
+              locodeFlowApi,
+              locodeDatabaseApiClient,
+              ((payload ?? {}) as FlowHostDeletePayload).code,
+            ),
+          [FLOW_HOST_COMMAND_IDS.listStages]: () =>
+            listLocodeFlowStages(locodeFlowCommandContext, locodeFlowApi),
+          [FLOW_HOST_COMMAND_IDS.createStage]: (payload: unknown) =>
+            createLocodeFlowStage(
+              locodeFlowCommandContext,
+              locodeFlowApi,
+              locodeDatabaseApiClient,
+              (payload ?? {}) as Record<string, unknown>,
+            ),
+          [FLOW_HOST_COMMAND_IDS.updateStage]: (payload: unknown) =>
+            updateLocodeFlowStage(
+              locodeFlowCommandContext,
+              locodeFlowApi,
+              locodeDatabaseApiClient,
+              (payload ?? {}) as Record<string, unknown>,
+            ),
+          [FLOW_HOST_COMMAND_IDS.deleteStage]: (payload: unknown) =>
+            deleteLocodeFlowStage(
+              locodeFlowCommandContext,
+              locodeFlowApi,
+              locodeDatabaseApiClient,
+              ((payload ?? {}) as FlowHostDeletePayload).code,
+            ),
+          [FLOW_HOST_COMMAND_IDS.listRoles]: () =>
+            listLocodeFlowRoles(locodeFlowCommandContext, locodeFlowApi),
+          [FLOW_HOST_COMMAND_IDS.createRole]: (payload: unknown) =>
+            createLocodeFlowRole(
+              locodeFlowCommandContext,
+              locodeFlowApi,
+              locodeDatabaseApiClient,
+              (payload ?? {}) as Record<string, unknown>,
+            ),
+          [FLOW_HOST_COMMAND_IDS.updateRole]: (payload: unknown) =>
+            updateLocodeFlowRole(
+              locodeFlowCommandContext,
+              locodeFlowApi,
+              locodeDatabaseApiClient,
+              (payload ?? {}) as Record<string, unknown>,
+            ),
+          [FLOW_HOST_COMMAND_IDS.deleteRole]: (payload: unknown) =>
+            deleteLocodeFlowRole(
+              locodeFlowCommandContext,
+              locodeFlowApi,
+              locodeDatabaseApiClient,
+              ((payload ?? {}) as FlowHostDeletePayload).code,
+            ),
+          [FLOW_HOST_COMMAND_IDS.listOrganizes]: () =>
+            listLocodeFlowOrganizes(locodeFlowCommandContext, locodeFlowApi),
+          [FLOW_HOST_COMMAND_IDS.createOrganize]: (payload: unknown) =>
+            createLocodeFlowOrganize(
+              locodeFlowCommandContext,
+              locodeFlowApi,
+              locodeDatabaseApiClient,
+              (payload ?? {}) as Record<string, unknown>,
+            ),
+          [FLOW_HOST_COMMAND_IDS.updateOrganize]: (payload: unknown) =>
+            updateLocodeFlowOrganize(
+              locodeFlowCommandContext,
+              locodeFlowApi,
+              locodeDatabaseApiClient,
+              (payload ?? {}) as Record<string, unknown>,
+            ),
+          [FLOW_HOST_COMMAND_IDS.deleteOrganize]: (payload: unknown) =>
+            deleteLocodeFlowOrganize(
+              locodeFlowCommandContext,
+              locodeFlowApi,
+              locodeDatabaseApiClient,
+              ((payload ?? {}) as FlowHostDeletePayload).code,
+            ),
+          [FLOW_HOST_COMMAND_IDS.listInstances]: (payload: unknown) =>
+            locodeFlowInstanceApi?.listInstances((payload ?? {}) as FlowInstanceListQuery),
+          [FLOW_HOST_COMMAND_IDS.createInstance]: (payload: unknown) =>
+            locodeFlowInstanceApi?.createInstance((payload ?? {}) as FlowInstanceCreateInput),
+          [FLOW_HOST_COMMAND_IDS.deleteInstance]: (payload: unknown) =>
+            locodeFlowInstanceApi?.deleteInstance((payload ?? {}) as FlowInstanceOperationPayload),
+          [FLOW_HOST_COMMAND_IDS.deleteInstances]: (payload: unknown) =>
+            locodeFlowInstanceApi?.deleteInstances(
+              (payload ?? {}) as FlowInstanceBatchDeletePayload,
+            ),
+          [FLOW_HOST_COMMAND_IDS.suspendInstance]: (payload: unknown) =>
+            locodeFlowInstanceApi?.suspendInstance((payload ?? {}) as FlowInstanceOperationPayload),
+          [FLOW_HOST_COMMAND_IDS.activateInstance]: (payload: unknown) =>
+            locodeFlowInstanceApi?.activateInstance(
+              (payload ?? {}) as FlowInstanceOperationPayload,
+            ),
+          [FLOW_HOST_COMMAND_IDS.stopInstance]: (payload: unknown) =>
+            locodeFlowInstanceApi?.stopInstance((payload ?? {}) as FlowInstanceOperationPayload),
+          [FLOW_HOST_COMMAND_IDS.restartInstance]: (payload: unknown) =>
+            locodeFlowInstanceApi?.restartInstance((payload ?? {}) as FlowInstanceOperationPayload),
+          [FLOW_HOST_COMMAND_IDS.updateInstance]: (payload: unknown) =>
+            locodeFlowInstanceApi?.updateInstance(
+              (payload ?? {}) as FlowInstanceOperationPayload & { timerStatus?: string },
+            ),
+          [FLOW_HOST_COMMAND_IDS.listInstanceRoles]: (payload: unknown) =>
+            locodeFlowInstanceApi?.listInstanceRoles(
+              (payload ?? {}) as FlowInstanceOperationPayload,
+            ),
+          [FLOW_HOST_COMMAND_IDS.createInstanceRole]: (payload: unknown) =>
+            locodeFlowInstanceApi?.createInstanceRole((payload ?? {}) as FlowInstanceRolePayload),
+          [FLOW_HOST_COMMAND_IDS.deleteInstanceRole]: (payload: unknown) =>
+            locodeFlowInstanceApi?.deleteInstanceRole((payload ?? {}) as FlowInstanceRolePayload),
+          [FLOW_HOST_COMMAND_IDS.listInstanceVariables]: (payload: unknown) =>
+            locodeFlowInstanceApi?.listInstanceVariables(
+              (payload ?? {}) as FlowInstanceOperationPayload,
+            ),
+          [FLOW_HOST_COMMAND_IDS.saveInstanceVariable]: (payload: unknown) =>
+            locodeFlowInstanceApi?.saveInstanceVariable(
+              (payload ?? {}) as FlowInstanceVariablePayload,
+            ),
+          [FLOW_HOST_COMMAND_IDS.deleteInstanceVariable]: (payload: unknown) =>
+            locodeFlowInstanceApi?.deleteInstanceVariable(
+              (payload ?? {}) as FlowInstanceVariablePayload,
+            ),
+          [FLOW_HOST_COMMAND_IDS.listUsers]: () => locodeFlowInstanceApi?.listUsers(flowTopUnit),
+          [FLOW_HOST_COMMAND_IDS.listUnits]: () => locodeFlowInstanceApi?.listUnits(flowTopUnit),
+          [FLOW_HOST_COMMAND_IDS.getInstanceGraph]: (payload: unknown) =>
+            locodeFlowInstanceApi?.getInstanceGraph(
+              (payload ?? {}) as {
+                flowInstId?: string;
+                flowCode?: string;
+                runtimeOnly?: boolean;
+              },
+            ),
+          [FLOW_HOST_COMMAND_IDS.listInstanceNodes]: (payload: unknown) =>
+            locodeFlowInstanceApi?.listInstanceNodes(
+              (payload ?? {}) as FlowInstanceOperationPayload,
+            ),
+          [FLOW_HOST_COMMAND_IDS.getNodeProgress]: (payload: unknown) =>
+            locodeFlowInstanceApi?.getNodeProgress(
+              (payload ?? {}) as { flowInstId: string; nodeId: string; nodeInstId?: string },
+            ),
+          [FLOW_HOST_COMMAND_IDS.listInstanceNodeOperators]: (payload: unknown) =>
+            locodeFlowInstanceApi?.listInstanceNodeOperators({
+              ...((payload ?? {}) as FlowInstanceNodeOperationPayload),
+              applicationId: flowApplicationId,
+            }),
+          [FLOW_HOST_COMMAND_IDS.updateInstanceNodeState]: (payload: unknown) =>
+            locodeFlowInstanceApi?.updateInstanceNodeState(
+              (payload ?? {}) as FlowInstanceNodeStateUpdatePayload,
+            ),
+          [FLOW_HOST_COMMAND_IDS.rollbackInstanceNode]: (payload: unknown) =>
+            locodeFlowInstanceApi?.rollbackInstanceNode(
+              (payload ?? {}) as FlowInstanceNodeRollbackPayload,
+            ),
+          [FLOW_HOST_COMMAND_IDS.resetInstanceNode]: (payload: unknown) =>
+            locodeFlowInstanceApi?.resetInstanceNode(
+              (payload ?? {}) as FlowInstanceNodeOperationPayload,
+            ),
+          [FLOW_HOST_COMMAND_IDS.submitInstanceNode]: (payload: unknown) =>
+            locodeFlowInstanceApi?.submitInstanceNode(
+              (payload ?? {}) as FlowInstanceNodeSubmitPayload,
+            ),
+          [FLOW_HOST_COMMAND_IDS.moveInstanceNodeTasks]: (payload: unknown) =>
+            locodeFlowInstanceApi?.moveInstanceNodeTasks({
+              ...((payload ?? {}) as FlowInstanceNodeTaskMovePayload),
+              applicationId: flowApplicationId,
+              operatorUser: flowUserCode,
+            }),
+          [FLOW_HOST_COMMAND_IDS.listFlowLogs]: (payload: unknown) =>
+            listLocodeFlowLogs(
+              locodeFlowCommandContext,
+              locodeFlowInstanceApi,
+              String((payload as { flowInstId?: string } | undefined)?.flowInstId ?? ''),
+            ),
+          [FLOW_HOST_COMMAND_IDS.listFlowWarnings]: (payload: unknown) =>
+            listLocodeFlowWarnings(
+              locodeFlowCommandContext,
+              locodeFlowInstanceApi,
+              String((payload as { flowInstId?: string } | undefined)?.flowInstId ?? ''),
+            ),
+          [FLOW_HOST_COMMAND_IDS.listFlowUserLogs]: (payload: unknown) =>
+            listLocodeFlowUserLogs(
+              locodeFlowCommandContext,
+              locodeFlowInstanceApi,
+              String((payload as { userCode?: string } | undefined)?.userCode ?? ''),
+            ),
+          [FLOW_HOST_COMMAND_IDS.listFlowNodeLogs]: (payload: unknown) => {
+            const p = (payload ?? {}) as { flowInstId?: string; nodeInstId?: string };
+            return listLocodeFlowNodeLogs(
+              locodeFlowCommandContext,
+              locodeFlowInstanceApi,
+              String(p.flowInstId ?? ''),
+              String(p.nodeInstId ?? ''),
+            );
+          },
+        }
+      : {}) as LocodeAdminCommandBindings),
+  };
+}
