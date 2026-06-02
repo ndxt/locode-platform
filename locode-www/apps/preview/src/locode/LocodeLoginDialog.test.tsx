@@ -78,4 +78,23 @@ describe('LocodeLoginDialog', () => {
       );
     });
   });
+
+  it('renders the submit error message returned by login', async () => {
+    localStorage.setItem('locode2_store', JSON.stringify({ loginMode: 'ldap' }));
+    const onSubmit = vi.fn(async () => {
+      throw new Error('用户名和密码不匹配！');
+    });
+    const user = userEvent.setup();
+
+    render(<LocodeLoginDialog {...baseProps} onSubmit={onSubmit} />);
+
+    await user.type(screen.getByPlaceholderText('请输入登录名'), 'zk');
+    await user.type(screen.getByPlaceholderText('请输入密码'), '123456');
+    await user.type(screen.getByPlaceholderText('请输入验证码'), 'abcd');
+    await user.click(screen.getByRole('button', { name: /^登\s*录$/ }));
+
+    const errorMessage = await screen.findByText('用户名和密码不匹配！');
+    expect(errorMessage).toBeVisible();
+    expect(errorMessage).toHaveStyle({ color: '#b42318', fontWeight: '600' });
+  });
 });
