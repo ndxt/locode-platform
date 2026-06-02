@@ -1,5 +1,27 @@
-import { App, Button, Form, Input, Modal, Select, Tooltip, Upload, type UploadFile } from 'antd';
-import { Check, Copy, Database, Link2Off, Pencil, Plus, RefreshCw, Search, X } from 'lucide-react';
+import {
+  App,
+  Button,
+  Form,
+  Input,
+  Modal,
+  Select,
+  Table,
+  Tooltip,
+  Upload,
+  type TableColumnsType,
+  type UploadFile,
+} from 'antd';
+import {
+  BookOpen,
+  Copy,
+  Link2,
+  Link2Off,
+  Plus,
+  RefreshCw,
+  Save,
+  Search,
+  X,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import type {
@@ -358,15 +380,99 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
     }
   }, [filters, invoke, loadApplications, notifyError, notifySuccess, resetCreateModal]);
 
-  const copyApplicationId = useCallback(async () => {
-    if (!selectedApp?.applicationId) return;
+  const copyApplicationId = useCallback(async (applicationId: string) => {
+    if (!applicationId) return;
     try {
-      await navigator.clipboard.writeText(selectedApp.applicationId);
+      await navigator.clipboard.writeText(applicationId);
       notifySuccess('应用 ID 已复制。');
     } catch {
       notifyWarning('当前环境不支持复制。');
     }
-  }, [notifySuccess, notifyWarning, selectedApp?.applicationId]);
+  }, [notifySuccess, notifyWarning]);
+
+  const applicationTableColumns = useMemo<TableColumnsType<AdminApplicationRow>>(
+    () => [
+      {
+        title: 'Logo',
+        key: 'logo',
+        width: 45,
+        render: (_, application) => (
+          <img
+            className="app-catalog-table__logo"
+            src={application.logoPreviewUrl || centitIcon}
+            alt=""
+            onError={(event) => {
+              if (event.currentTarget.src === centitIcon) {
+                return;
+              }
+              event.currentTarget.src = centitIcon;
+            }}
+          />
+        ),
+      },
+      {
+        title: '应用ID',
+        dataIndex: 'applicationId',
+        key: 'applicationId',
+        width: '18%',
+        ellipsis: true,
+        render: (value: string) => (
+          <div className="app-catalog-table__id-cell">
+            <span className="app-catalog-table__id-text" title={value}>
+              {value || '-'}
+            </span>
+            {value ? (
+              <Tooltip title="复制应用ID">
+                <button
+                  type="button"
+                  className="dictionary-icon-button app-catalog-table__copy-button"
+                  aria-label="复制应用ID"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void copyApplicationId(value);
+                  }}
+                >
+                  <Copy size={12} />
+                </button>
+              </Tooltip>
+            ) : null}
+          </div>
+        ),
+      },
+      {
+        title: '应用名称',
+        dataIndex: 'appName',
+        key: 'appName',
+        width: '32%',
+        ellipsis: true,
+        render: (_, application) => application.appName || application.applicationId || '-',
+      },
+      {
+        title: '项目经理',
+        key: 'projectManagerName',
+        width: '14%',
+        ellipsis: true,
+        render: (_, application) => application.projectManagerName || application.managerName || '-',
+      },
+      {
+        title: '创建人',
+        dataIndex: 'creatorName',
+        key: 'creatorName',
+        width: '12%',
+        ellipsis: true,
+        render: (value: string) => value || '-',
+      },
+      {
+        title: '创建时间',
+        dataIndex: 'createTime',
+        key: 'createTime',
+        width: '17%',
+        ellipsis: true,
+        render: (value: string) => value || '-',
+      },
+    ],
+    [copyApplicationId],
+  );
 
   const saveManager = useCallback(async () => {
     if (!selectedApp || !managerDraft?.projectManager.trim()) {
@@ -542,6 +648,121 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
     [invoke, loadResources, notifyError, notifySuccess, selectedApp],
   );
 
+  const serviceTableColumns = useMemo<TableColumnsType<AdminApplicationResourceRow>>(
+    () => [
+      {
+        title: '名称',
+        dataIndex: 'serviceName',
+        key: 'serviceName',
+        width: '18%',
+        ellipsis: true,
+        render: (value: string) => value || '-',
+      },
+      {
+        title: 'URL',
+        dataIndex: 'serviceUrl',
+        key: 'serviceUrl',
+        width: '34%',
+        ellipsis: true,
+        render: (value: string) => value || '-',
+      },
+      {
+        title: '类型',
+        dataIndex: 'serviceType',
+        key: 'serviceType',
+        width: '12%',
+        ellipsis: true,
+        render: (value: string) => value || '-',
+      },
+      {
+        title: '关联时间',
+        dataIndex: 'allotTime',
+        key: 'allotTime',
+        width: '16%',
+        ellipsis: true,
+        render: (value: string) => value || '-',
+      },
+      {
+        title: '分配人',
+        dataIndex: 'allotUser',
+        key: 'allotUser',
+        width: '12%',
+        ellipsis: true,
+        render: (value: string) => value || '-',
+      },
+      {
+        title: '操作',
+        key: 'actions',
+        width: 56,
+        render: (_, row) => (
+          <span className="app-resource-table__actions">
+            <button
+              type="button"
+              title="解除关联"
+              className="dictionary-icon-button dictionary-icon-button--danger"
+              onClick={(event) => {
+                event.stopPropagation();
+                void removeDispense(row);
+              }}
+            >
+              <Link2Off size={14} />
+            </button>
+          </span>
+        ),
+      },
+    ],
+    [removeDispense],
+  );
+
+  const dictionaryTableColumns = useMemo<TableColumnsType<AdminApplicationResourceRow>>(
+    () => [
+      {
+        title: '编码',
+        dataIndex: 'catalogCode',
+        key: 'catalogCode',
+        width: '24%',
+        ellipsis: true,
+        render: (value: string) => value || '-',
+      },
+      {
+        title: '名称',
+        dataIndex: 'catalogName',
+        key: 'catalogName',
+        width: '24%',
+        ellipsis: true,
+        render: (value: string) => value || '-',
+      },
+      {
+        title: '描述',
+        dataIndex: 'catalogDesc',
+        key: 'catalogDesc',
+        ellipsis: true,
+        render: (value: string) => value || '-',
+      },
+      {
+        title: '操作',
+        key: 'actions',
+        width: 56,
+        render: (_, row) => (
+          <span className="app-resource-table__actions">
+            <button
+              type="button"
+              title="解除关联"
+              className="dictionary-icon-button dictionary-icon-button--danger"
+              onClick={(event) => {
+                event.stopPropagation();
+                void removeDispense(row);
+              }}
+            >
+              <Link2Off size={14} />
+            </button>
+          </span>
+        ),
+      },
+    ],
+    [removeDispense],
+  );
+
   return (
     <section className="dictionary-page dictionary-management-page app-management-page">
       <AdminSplitPane defaultLeftWidth={420} minLeftWidth={360} minRightWidth={760}>
@@ -558,7 +779,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
                   setCreateOpen(true);
                 }}
               >
-                <Plus size={13} />
+                <Plus size={14} />
               </button>
             </div>
           </div>
@@ -601,69 +822,75 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
             </div>
           </div>
 
-          <div className="dictionary-catalog-table app-catalog-table">
-            <div className="dictionary-catalog-table__head">
-              <span>Logo</span>
-              <span>应用名称</span>
-              <span>项目经理</span>
-            </div>
-            <div className="dictionary-catalog-table__body">
-              {applications.map((application) => {
-                const selected = application.applicationId === selectedId;
-                return (
-                  <button
-                    key={application.applicationId}
-                    type="button"
-                    className={`dictionary-catalog-table__row ${
-                      selected ? 'dictionary-catalog-table__row--selected' : ''
-                    }`}
-                    onClick={() => setSelectedId(application.applicationId)}
-                  >
-                    <img
-                      className="app-catalog-table__logo"
-                      src={application.logoPreviewUrl || centitIcon}
-                      alt=""
-                      onError={(event) => {
-                        if (event.currentTarget.src === centitIcon) {
-                          return;
-                        }
-                        event.currentTarget.src = centitIcon;
-                      }}
-                    />
-                    <span className="dictionary-catalog-table__name app-catalog-table__name">
-                      <span>{application.appName || application.applicationId}</span>
-                    </span>
-                    <span>{application.projectManagerName || '-'}</span>
-                  </button>
-                );
-              })}
-              {!listLoading && applications.length === 0 ? (
-                <div className="dictionary-empty">没有匹配的应用。</div>
-              ) : null}
-            </div>
-          </div>
+          <Table
+            className="app-catalog-table"
+            size="small"
+            rowKey="applicationId"
+            columns={applicationTableColumns}
+            dataSource={applications}
+            loading={listLoading}
+            pagination={false}
+            tableLayout="fixed"
+            scroll={{ y: '100%' }}
+            locale={{
+              emptyText: listLoading ? '正在加载...' : '没有匹配的应用。',
+            }}
+            rowClassName={(record) =>
+              record.applicationId === selectedId ? 'app-catalog-table__row--selected' : ''
+            }
+            onRow={(record) => ({
+              onClick: () => setSelectedId(record.applicationId),
+            })}
+          />
           <div className="app-catalog-list__footer">共 {total} 个应用</div>
         </div>
 
         <div className="dictionary-detail-panel app-detail-panel">
-          <div className="dictionary-detail-summary">
+          <div className="dictionary-detail-summary app-detail-summary">
             {selectedApp ? (
-              <div className="dictionary-detail-summary__line">
+              <div className="dictionary-detail-summary__line app-detail-summary__line">
                 <span className="dictionary-detail-summary__name">{selectedApp.appName}</span>
-                <span className="dictionary-detail-summary__id">{selectedApp.applicationId}</span>
-                <button
-                  type="button"
-                  className="dictionary-icon-button"
-                  onClick={() => void copyApplicationId()}
-                >
-                  <Copy size={13} />
-                </button>
-                <span className="dictionary-detail-summary__desc">
-                  · 创建人：{selectedApp.creatorName || '-'}
-                </span>
-                <span className="dictionary-detail-summary__category">
-                  创建时间：{selectedApp.createTime || '-'}
-                </span>
+                <div className="app-detail-summary__actions">
+                  <Select
+                    size="small"
+                    showSearch
+                    allowClear={false}
+                    className="app-detail-toolbar__manager"
+                    placeholder="请选择项目经理"
+                    optionFilterProp="label"
+                    filterOption={false}
+                    popupMatchSelectWidth={360}
+                    value={managerDraft?.projectManager ?? ''}
+                    options={managerOptions}
+                    disabled={resourceLoading}
+                    loading={managerOptionsLoading}
+                    onOpenChange={(open) => {
+                      if (open && managerOptions.length === 0) {
+                        void handleManagerSearch('');
+                      }
+                    }}
+                    onSearch={(value) => {
+                      void handleManagerSearch(value);
+                    }}
+                    onChange={(value) =>
+                      setManagerDraft((previous) => ({
+                        projectManager: String(value ?? ''),
+                        ...(previous ?? {}),
+                      }))
+                    }
+                  />
+                  <Tooltip title="保存项目经理">
+                    <button
+                      type="button"
+                      className="dictionary-icon-button app-detail-summary__save-button"
+                      aria-label="保存项目经理"
+                      disabled={resourceSaving || resourceLoading}
+                      onClick={() => void saveManager()}
+                    >
+                      <Save size={14} />
+                    </button>
+                  </Tooltip>
+                </div>
               </div>
             ) : (
               <span className="dictionary-detail-summary__empty">暂无选中应用</span>
@@ -671,150 +898,69 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
           </div>
 
           {selectedApp ? (
-            <>
-              <div className="dictionary-detail-toolbar app-detail-toolbar">
-                <Select
-                  size="small"
-                  showSearch
-                  allowClear={false}
-                  className="app-detail-toolbar__manager"
-                  placeholder="请选择项目经理"
-                  optionFilterProp="label"
-                  filterOption={false}
-                  popupMatchSelectWidth={360}
-                  value={managerDraft?.projectManager ?? ''}
-                  options={managerOptions}
-                  disabled={resourceLoading}
-                  loading={managerOptionsLoading}
-                  onOpenChange={(open) => {
-                    if (open && managerOptions.length === 0) {
-                      void handleManagerSearch('');
-                    }
-                  }}
-                  onSearch={(value) => {
-                    void handleManagerSearch(value);
-                  }}
-                  onChange={(value) =>
-                    setManagerDraft((previous) => ({
-                      projectManager: String(value ?? ''),
-                      ...(previous ?? {}),
-                    }))
-                  }
-                />
-                <Button
-                  size="small"
-                  icon={<Pencil size={13} />}
-                  loading={resourceSaving}
-                  disabled={resourceLoading}
-                  onClick={() => void saveManager()}
-                >
-                  更换项目经理
-                </Button>
-                <span className="app-detail-toolbar__current">
-                  当前：{selectedApp.projectManagerName || selectedApp.managerName || '-'}
-                </span>
-              </div>
-
+            <div className="app-resource-stack">
               <div className="app-resource-section">
                 <div className="app-resource-section__header">
                   <span>资源配置</span>
-                  <Button
-                    size="small"
-                    icon={<Plus size={13} />}
-                    loading={resourceSaving}
-                    disabled={resourceLoading}
-                    onClick={() => void openPull('database')}
-                  >
-                    引入资源
-                  </Button>
+                  <Tooltip title="引入资源">
+                    <button
+                      type="button"
+                      className="dictionary-icon-button"
+                      aria-label="引入资源"
+                      disabled={resourceSaving || resourceLoading}
+                      onClick={() => void openPull('database')}
+                    >
+                      <Link2 size={14} />
+                    </button>
+                  </Tooltip>
                 </div>
-                <div className="dictionary-detail-table app-resource-table">
-                  <div className="dictionary-detail-table__head app-resource-table__head app-resource-table__head--service">
-                    <span>名称</span>
-                    <span>URL</span>
-                    <span>类型</span>
-                    <span>关联时间</span>
-                    <span>分配人</span>
-                    <span>操作</span>
-                  </div>
-                  <div className="dictionary-detail-table__body">
-                    {serviceRows.map((row) => (
-                      <div
-                        key={row.id}
-                        className="dictionary-detail-table__row app-resource-table__row app-resource-table__row--service"
-                      >
-                        <span>{row.serviceName || '-'}</span>
-                        <span>{row.serviceUrl || '-'}</span>
-                        <span>{row.serviceType || '-'}</span>
-                        <span>{row.allotTime || '-'}</span>
-                        <span>{row.allotUser || '-'}</span>
-                        <span className="dictionary-row-actions">
-                          <button
-                            type="button"
-                            title="解除关联"
-                            className="dictionary-icon-button dictionary-icon-button--danger"
-                            onClick={() => void removeDispense(row)}
-                          >
-                            <Link2Off size={13} />
-                          </button>
-                        </span>
-                      </div>
-                    ))}
-                    {!resourceLoading && serviceRows.length === 0 ? (
-                      <div className="dictionary-empty">当前应用还没有关联资源。</div>
-                    ) : null}
-                  </div>
-                </div>
+                <Table
+                  className="app-resource-table"
+                  size="small"
+                  rowKey="id"
+                  columns={serviceTableColumns}
+                  dataSource={serviceRows}
+                  loading={resourceLoading}
+                  pagination={false}
+                  tableLayout="fixed"
+                  scroll={{ y: '100%' }}
+                  locale={{
+                    emptyText: resourceLoading ? '正在加载...' : '当前应用还没有关联资源。',
+                  }}
+                />
               </div>
 
               <div className="app-resource-section">
                 <div className="app-resource-section__header">
                   <span>字典配置</span>
-                  <Button
-                    size="small"
-                    icon={<Database size={13} />}
-                    loading={resourceSaving}
-                    disabled={resourceLoading}
-                    onClick={() => void openPull('dictionary')}
-                  >
-                    引入字典
-                  </Button>
+                  <Tooltip title="引入字典">
+                    <button
+                      type="button"
+                      className="dictionary-icon-button"
+                      aria-label="引入字典"
+                      disabled={resourceSaving || resourceLoading}
+                      onClick={() => void openPull('dictionary')}
+                    >
+                      <BookOpen size={14} />
+                    </button>
+                  </Tooltip>
                 </div>
-                <div className="dictionary-detail-table app-resource-table">
-                  <div className="dictionary-detail-table__head app-resource-table__head app-resource-table__head--dictionary">
-                    <span>编码</span>
-                    <span>名称</span>
-                    <span>描述</span>
-                    <span>操作</span>
-                  </div>
-                  <div className="dictionary-detail-table__body">
-                    {dictionaryRows.map((row) => (
-                      <div
-                        key={row.id}
-                        className="dictionary-detail-table__row app-resource-table__row app-resource-table__row--dictionary"
-                      >
-                        <span>{row.catalogCode || '-'}</span>
-                        <span>{row.catalogName || '-'}</span>
-                        <span>{row.catalogDesc || '-'}</span>
-                        <span className="dictionary-row-actions">
-                          <button
-                            type="button"
-                            title="解除关联"
-                            className="dictionary-icon-button dictionary-icon-button--danger"
-                            onClick={() => void removeDispense(row)}
-                          >
-                            <Link2Off size={13} />
-                          </button>
-                        </span>
-                      </div>
-                    ))}
-                    {!resourceLoading && dictionaryRows.length === 0 ? (
-                      <div className="dictionary-empty">当前应用还没有关联字典。</div>
-                    ) : null}
-                  </div>
-                </div>
+                <Table
+                  className="app-resource-table"
+                  size="small"
+                  rowKey="id"
+                  columns={dictionaryTableColumns}
+                  dataSource={dictionaryRows}
+                  loading={resourceLoading}
+                  pagination={false}
+                  tableLayout="fixed"
+                  scroll={{ y: '100%' }}
+                  locale={{
+                    emptyText: resourceLoading ? '正在加载...' : '当前应用还没有关联字典。',
+                  }}
+                />
               </div>
-            </>
+            </div>
           ) : (
             <div className="dictionary-empty dictionary-empty--large">请选择左侧应用。</div>
           )}

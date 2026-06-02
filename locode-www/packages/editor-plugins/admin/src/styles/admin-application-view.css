@@ -7,50 +7,139 @@
   min-height: 0;
 }
 
-.app-catalog-table .dictionary-catalog-table__head,
-.app-catalog-table .dictionary-catalog-table__row {
-  grid-template-columns: 72px minmax(0, 1fr) 120px;
+.app-catalog-table {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
 }
 
-.app-catalog-table__name {
-  gap: 10px;
+.app-catalog-table :where(.ant-table) {
+  height: 100%;
+  width: 100%;
+}
+
+.app-catalog-table :where(.ant-table-container) {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.app-catalog-table :where(.ant-table-body) {
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.app-catalog-table :where(.ant-table table) {
+  width: 100%;
+  table-layout: fixed;
 }
 
 .app-catalog-table__logo {
-  width: 25px;
-  height: 25px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
-  object-fit: cover;
-  background: var(--bg-sidebar);
+}
+
+.app-catalog-table :where(.ant-table-thead > tr > th) {
+  background: var(--bg-canvas);
+  padding: 6px 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 650;
+}
+
+.app-catalog-table :where(.ant-table-tbody > tr > td) {
+  padding: 5px 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+  transition: background-color 0.12s ease;
+}
+
+.app-catalog-table :where(.ant-table-tbody > tr) {
+  cursor: pointer;
+}
+
+.app-catalog-table :where(.ant-table-tbody > tr:hover > td) {
+  background: var(--hover-bg);
+}
+
+.app-catalog-table :where(.ant-table-tbody > tr.app-catalog-table__row--selected > td) {
+  background: var(--primary-bg);
+  color: var(--text-primary);
+}
+
+.app-catalog-table__id-cell {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.app-catalog-table__id-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-catalog-table__copy-button {
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  color: var(--text-secondary);
   flex: none;
 }
 
-.app-catalog-table__logo--empty {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.app-catalog-table__copy-button:hover {
   color: var(--primary);
-  font-size: 10px;
-  font-weight: 700;
+  background: rgba(37, 99, 235, 0.08);
+}
+
+.dictionary-icon-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .app-catalog-list__footer {
   padding: 10px 2px 0;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 10px;
 }
 
-.app-detail-toolbar {
+.app-detail-summary__line {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.app-detail-summary__actions {
+  min-width: 0;
+  display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .app-detail-toolbar__manager {
   width: 220px;
 }
 
-.app-detail-toolbar__current {
-  color: var(--text-secondary);
-  font-size: 12px;
+.app-resource-stack {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.app-resource-section {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .app-resource-section__header {
@@ -68,23 +157,60 @@
 }
 
 .app-resource-table {
-  max-height: 280px;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
 }
 
-.app-resource-table__head--service,
-.app-resource-table__row--service {
-  grid-template-columns: minmax(160px, 1.2fr) minmax(200px, 1.6fr) 96px 146px 96px 72px;
+.app-resource-table :where(.ant-table) {
+  height: 100%;
+  width: 100%;
 }
 
-.app-resource-table__head--dictionary,
-.app-resource-table__row--dictionary {
-  grid-template-columns: minmax(140px, 1fr) minmax(140px, 1fr) minmax(220px, 1.6fr) 72px;
-}
-
-.app-resource-table__row > span {
+.app-resource-table :where(.ant-table-container) {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.app-resource-table :where(.ant-table-body) {
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.app-resource-table :where(.ant-table table) {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.app-resource-table :where(.ant-table-thead > tr > th) {
+  background: var(--bg-canvas);
+  padding: 6px 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 650;
+}
+
+.app-resource-table :where(.ant-table-tbody > tr > td) {
+  padding: 5px 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+  transition: background-color 0.12s ease;
+}
+
+.app-resource-table :where(.ant-table-tbody > tr:hover > td) {
+  background: var(--hover-bg);
+}
+
+.app-resource-table__actions {
+  display: inline-flex;
+  justify-content: center;
+  width: 100%;
 }
 
 .app-pull-select {
