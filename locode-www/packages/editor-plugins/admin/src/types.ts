@@ -455,3 +455,41 @@ export interface AdminValidationRuleConfig {
   message: string;
   text?: string | undefined;
 }
+
+// ---------- Admin Validation Rule View ----------
+
+export interface AdminValidationRuleParameter {
+  key: string;
+  name: string;
+  type: string;
+}
+
+export interface AdminValidationRuleRow {
+  id: string;
+  ruleId: string;
+  ruleName: string;
+  ruleType: string;
+  ruleFormula: string;
+  faultMessage: string;
+  ruleDesc: string;
+  ruleParamDesc?: string | Record<string, { name?: string; type?: string }> | undefined;
+  ruleParamSum?: number | undefined;
+  topUnit?: string | undefined;
+  params?: AdminValidationRuleParameter[] | undefined;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminValidationRuleFilters {
+  ruleName: string;
+  ruleType: string;
+}
+
+export interface AdminValidationRuleDraft extends AdminValidationRuleRow {
+  params: AdminValidationRuleParameter[];
+}
+
+export interface AdminValidationRuleViewProps {
+  viewId: AdminViewId;
+  pageModule: AdminPageModule;
+  pluginContext: PluginContext;
+}

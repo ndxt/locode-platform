@@ -11,6 +11,7 @@ import { listAdminPageModules, getAdminPageModule } from './admin-page-modules';
 import { AdminSidebarPanel } from './components/AdminSidebarPanel';
 import { AdminApplicationView } from './components/AdminApplicationView';
 import { AdminPersonalSettingsView } from './components/AdminPersonalSettingsView';
+import { AdminValidationRuleView } from './components/AdminValidationRuleView';
 import { AdminWorkbenchView } from './components/AdminWorkbenchView';
 import {
   ADMIN_DEFAULT_VIEW_ID,
@@ -40,9 +41,16 @@ const adminViewContributions: WorkbenchViewContribution[] = listAdminPageModules
       order: index + 10,
       label: pageModule.label,
       ...(item?.icon ? { icon: item.icon } : {}),
-      render: (context, tab) => (
-        <AdminWorkbenchView viewId={pageModule.viewId} pluginContext={context} tab={tab} />
-      ),
+      render: (context, tab) =>
+        pageModule.viewId === 'admin.resource.validationRule' ? (
+          <AdminValidationRuleView
+            viewId={pageModule.viewId}
+            pageModule={pageModule}
+            pluginContext={context}
+          />
+        ) : (
+          <AdminWorkbenchView viewId={pageModule.viewId} pluginContext={context} tab={tab} />
+        ),
     };
   },
 );
