@@ -47,6 +47,41 @@ export const LOCODE_ADMIN_FORMULA_COMMAND_IDS = {
   delete: 'locode.admin.permissionExpression.delete',
 } as const;
 
+const LIST_CACHE_TTL_MS = 1500;
+
+interface CachedListResult {
+  cachedAt: number;
+  result: AdminListCommandResult;
+}
+
+const ruleListCache = new Map<string, CachedListResult>();
+const ruleListInflight = new Map<string, Promise<AdminListCommandResult>>();
+const formulaListCache = new Map<string, CachedListResult>();
+const formulaListInflight = new Map<string, Promise<AdminListCommandResult>>();
+
+function getFreshCachedListResult(
+  cache: Map<string, CachedListResult>,
+  cacheKey: string,
+): AdminListCommandResult | undefined {
+  const cached = cache.get(cacheKey);
+  if (!cached) {
+    return undefined;
+  }
+  if (Date.now() - cached.cachedAt > LIST_CACHE_TTL_MS) {
+    cache.delete(cacheKey);
+    return undefined;
+  }
+  return cached.result;
+}
+
+function clearListCaches(
+  cache: Map<string, CachedListResult>,
+  inflight: Map<string, Promise<AdminListCommandResult>>,
+): void {
+  cache.clear();
+  inflight.clear();
+}
+
 function supportsRuleAction(context: AdminHostAdapterContext): boolean {
   return (
     context.pageModule.viewId === 'admin.resource.validationRule' &&
@@ -62,7 +97,7 @@ function supportsFormulaAction(context: AdminHostAdapterContext): boolean {
 }
 
 function buildRuleListQuery(input: AdminListCommandParams): Record<string, unknown> {
-  const q: Record<string, unknown> = {};
+  const q: Record<string, unknown> = { topUnit: input.topUnit };
   const ruleName = firstQueryString(input.query, ['ruleName', 'keyword']);
   const ruleType = firstQueryString(input.query, ['ruleType']);
   if (ruleName) q['(like)ruleName_lk'] = ruleName;
@@ -73,7 +108,7 @@ function buildRuleListQuery(input: AdminListCommandParams): Record<string, unkno
 }
 
 function buildFormulaListQuery(input: AdminListCommandParams): Record<string, unknown> {
-  const q: Record<string, unknown> = {};
+  const q: Record<string, unknown> = { topUnit: input.topUnit };
   const formulaName = firstQueryString(input.query, ['formulaName', 'keyword']);
   if (formulaName) q['(like)formulaName_lk'] = formulaName;
   if (input.page?.pageNo) q.pageNo = input.page.pageNo;
@@ -99,6 +134,66 @@ function normalizeFormulaRow(value: unknown): Record<string, unknown> | undefine
   return { ...row, id: formulaCode ?? '', key: formulaCode ?? '' };
 }
 
+async function loadRuleListResult(
+  executeCommand: AdminCommandExecutor,
+  params: AdminListCommandParams,
+): Promise<AdminListCommandResult> {
+  const query = buildRuleListQuery(params);
+  const cacheKey = JSON.stringify(query);
+  const cached = getFreshCachedListResult(ruleListCache, cacheKey);
+  if (cached) {
+    return cached;
+  }
+  const inflight = ruleListInflight.get(cacheKey);
+  if (inflight) {
+    return await inflight;
+  }
+  const promise = (async () => {
+    const payload = await executeCommand(LOCODE_ADMIN_RULE_COMMAND_IDS.list, query);
+    const result = normalizeListResult(payload);
+    result.rows = result.rows.map(normalizeRuleRow).filter(Boolean) as Record<string, unknown>[];
+    ruleListCache.set(cacheKey, { cachedAt: Date.now(), result });
+    return result;
+  })();
+  ruleListInflight.set(cacheKey, promise);
+  try {
+    return await promise;
+  } finally {
+    ruleListInflight.delete(cacheKey);
+  }
+}
+
+async function loadFormulaListResult(
+  executeCommand: AdminCommandExecutor,
+  params: AdminListCommandParams,
+): Promise<AdminListCommandResult> {
+  const query = buildFormulaListQuery(params);
+  const cacheKey = JSON.stringify(query);
+  const cached = getFreshCachedListResult(formulaListCache, cacheKey);
+  if (cached) {
+    return cached;
+  }
+  const inflight = formulaListInflight.get(cacheKey);
+  if (inflight) {
+    return await inflight;
+  }
+  const promise = (async () => {
+    const payload = await executeCommand(LOCODE_ADMIN_FORMULA_COMMAND_IDS.list, query);
+    const result = normalizeListResult(payload);
+    result.rows = result.rows
+      .map(normalizeFormulaRow)
+      .filter(Boolean) as Record<string, unknown>[];
+    formulaListCache.set(cacheKey, { cachedAt: Date.now(), result });
+    return result;
+  })();
+  formulaListInflight.set(cacheKey, promise);
+  try {
+    return await promise;
+  } finally {
+    formulaListInflight.delete(cacheKey);
+  }
+}
+
 export function createLocodeRuleAdminHostAdapter({
   executeCommand,
 }: {
@@ -115,15 +210,7 @@ export function createLocodeRuleAdminHostAdapter({
           const params = buildListParams(runtimeContext.topUnit as string | undefined, request);
           if (!params)
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
-          const payload = await executeCommand(
-            LOCODE_ADMIN_RULE_COMMAND_IDS.list,
-            buildRuleListQuery(params),
-          );
-          const result = normalizeListResult(payload);
-          result.rows = result.rows.map(normalizeRuleRow).filter(Boolean) as Record<
-            string,
-            unknown
-          >[];
+          const result = await loadRuleListResult(executeCommand, params);
           return {
             ok: true,
             data: buildListData(pageModule, request, runtimeContext, result),
@@ -133,12 +220,14 @@ export function createLocodeRuleAdminHostAdapter({
         case 'create': {
           const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
           const result = await executeCommand(LOCODE_ADMIN_RULE_COMMAND_IDS.create, body);
+          clearListCaches(ruleListCache, ruleListInflight);
           return { ok: true, reason: '创建成功', data: result };
         }
 
         case 'update': {
           const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
           const result = await executeCommand(LOCODE_ADMIN_RULE_COMMAND_IDS.update, body);
+          clearListCaches(ruleListCache, ruleListInflight);
           return { ok: true, reason: '更新成功', data: result };
         }
 
@@ -149,6 +238,7 @@ export function createLocodeRuleAdminHostAdapter({
           );
           if (!ruleId) return { ok: false, reason: '缺少主键 ruleId' };
           await executeCommand(LOCODE_ADMIN_RULE_COMMAND_IDS.delete, { ruleId });
+          clearListCaches(ruleListCache, ruleListInflight);
           return { ok: true, reason: '删除成功' };
         }
 
@@ -175,15 +265,7 @@ export function createLocodeFormulaAdminHostAdapter({
           const params = buildListParams(runtimeContext.topUnit as string | undefined, request);
           if (!params)
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
-          const payload = await executeCommand(
-            LOCODE_ADMIN_FORMULA_COMMAND_IDS.list,
-            buildFormulaListQuery(params),
-          );
-          const result = normalizeListResult(payload);
-          result.rows = result.rows.map(normalizeFormulaRow).filter(Boolean) as Record<
-            string,
-            unknown
-          >[];
+          const result = await loadFormulaListResult(executeCommand, params);
           return {
             ok: true,
             data: buildListData(pageModule, request, runtimeContext, result),
@@ -193,12 +275,14 @@ export function createLocodeFormulaAdminHostAdapter({
         case 'create': {
           const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
           const result = await executeCommand(LOCODE_ADMIN_FORMULA_COMMAND_IDS.create, body);
+          clearListCaches(formulaListCache, formulaListInflight);
           return { ok: true, reason: '创建成功', data: result };
         }
 
         case 'update': {
           const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
           const result = await executeCommand(LOCODE_ADMIN_FORMULA_COMMAND_IDS.update, body);
+          clearListCaches(formulaListCache, formulaListInflight);
           return { ok: true, reason: '更新成功', data: result };
         }
 
@@ -209,6 +293,7 @@ export function createLocodeFormulaAdminHostAdapter({
           );
           if (!formulaCode) return { ok: false, reason: '缺少主键 formulaCode' };
           await executeCommand(LOCODE_ADMIN_FORMULA_COMMAND_IDS.delete, { formulaCode });
+          clearListCaches(formulaListCache, formulaListInflight);
           return { ok: true, reason: '删除成功' };
         }
 
