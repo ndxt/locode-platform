@@ -4869,6 +4869,75 @@ describe('SetterPanel/Events watchers', () => {
     expect(screen.queryByText('绑定已有方法：query')).not.toBeInTheDocument();
   });
 
+  it('Model 组件事件支持新增自定义事件并规范化为 onXxx', () => {
+    const onPatchEvents = vi.fn();
+    const modelContract: ComponentContract = {
+      componentType: 'Model',
+      version: '1.0.0',
+      props: {},
+      events: {},
+    };
+
+    render(
+      <SetterPanel
+        activeTab="events"
+        selectedNode={{
+          id: 'model-record-form',
+          component: 'Model',
+          events: {},
+        }}
+        contract={modelContract}
+        schema={createPageSchema()}
+        onPatchEvents={onPatchEvents}
+      />,
+    );
+
+    expect(screen.queryByText('新增 onClick')).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('自定义事件名'), { target: { value: 'save' } });
+    fireEvent.click(screen.getByRole('button', { name: '新增自定义事件' }));
+
+    expect(onPatchEvents).toHaveBeenCalledWith({ onSave: [] });
+  });
+
+  it('Model 自定义事件阻止重复和非法事件名', () => {
+    const onPatchEvents = vi.fn();
+    const modelContract: ComponentContract = {
+      componentType: 'Model',
+      version: '1.0.0',
+      props: {},
+      events: {},
+    };
+
+    render(
+      <SetterPanel
+        activeTab="events"
+        selectedNode={{
+          id: 'model-record-form',
+          component: 'Model',
+          events: {
+            onSave: [{ type: 'callMethod', name: 'query' }],
+          },
+        }}
+        contract={modelContract}
+        schema={createPageSchema()}
+        onPatchEvents={onPatchEvents}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('自定义事件名'), { target: { value: 'onSave' } });
+    fireEvent.click(screen.getByRole('button', { name: '新增自定义事件' }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent('事件 onSave 已存在。');
+    expect(onPatchEvents).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText('自定义事件名'), { target: { value: 'save.done' } });
+    fireEvent.click(screen.getByRole('button', { name: '新增自定义事件' }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent('事件名必须是字母开头的英文标识符');
+    expect(onPatchEvents).not.toHaveBeenCalled();
+  });
+
   it('组件事件支持外部请求直接打开指定事件辅助', async () => {
     render(
       <SetterPanel

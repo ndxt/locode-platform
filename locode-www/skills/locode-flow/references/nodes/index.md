@@ -2,12 +2,12 @@
 
 Read this index first. After deciding which Action nodes a workflow needs, read only the listed node contract files for those action types.
 
-Generated from `packages/schema/contracts/action-contracts.ts`. Total action contracts: 28.
+Generated from `packages/schema/contracts/action-contracts.ts`. Total action contracts: 29.
 
 ## state - State & Invocation
 
 - `callMethod` -> `state/callmethod.md` - 调用页面中定义的其他方法
-- `callModuleMethod` -> `state/callmodulemethod.md` - 调用嵌套 Model 子页面中定义的方法
+- `callModuleMethod` -> `state/callmodulemethod.md` - 调用嵌套 Model 子页面中定义的方法; async
 - `callProp` -> `state/callprop.md` - 触发组件暴露的属性回调
 - `setState` -> `state/setstate.md` - 修改页面状态变量的值
 
@@ -47,6 +47,7 @@ Generated from `packages/schema/contracts/action-contracts.ts`. Total action con
 - `delay` -> `flow/delay.md` - 等待指定毫秒后继续执行
 - `loop` -> `flow/loop.md` - 循环执行子动作列表; subChains: body
 - `throttle` -> `flow/throttle.md` - 节流：降低高频触发的频率; subChains: body
+- `throw` -> `flow/throw.md` - 抛出错误并中断当前动作链
 - `tryCatch` -> `flow/trycatch.md` - 包裹动作链，捕获异常走备用分支; subChains: body, catch, finally
 
 ## advanced - Advanced

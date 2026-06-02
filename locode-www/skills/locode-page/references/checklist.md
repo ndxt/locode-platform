@@ -48,8 +48,9 @@ Use this checklist before finalizing page JSON.
 - Form `onFinish` calls `handleSubmit`.
 - Every editable form field has `Form.Item.props.name` matching `initialValues`, submitted `values`, and the save API payload.
 - Simple required fields use `Form.Item.props.required: true`; runtime converts it to AntD required validation unless explicit `rules` are present.
-- Form pages embedded by a parent Modal expose `submitFromDialog`, emit `save` after successful save, and do not include visible save/cancel buttons in the form body unless the user explicitly asks for them.
-- Parent Modal footers own save/cancel by default; Modal `onOk` calls the nested Model with `callModuleMethod`, and `Model.events.onSave` closes the Modal and refreshes the list.
+- Form pages embedded by a parent Modal expose `submitFromDialog`, throw on validation/save failure, and do not include visible save/cancel buttons in the form body unless the user explicitly asks for them.
+- Parent Modal footers own save/cancel by default; Modal `onOk` calls the nested Model with `callModuleMethod`, then refreshes the list, then closes the Modal without a delay.
+- Use `Model.events.onXxx` only for notification-style child `emit("xxx")` events; emitted events are not awaited.
 - Detail page accepts `params.id` and loads detail.
 - Detail, dashboard, and activity pages that show latest activity, logs, update records, progress records, or approval opinions use `Timeline` / `Timeline.Item` rather than empty Cards or plain text placeholders.
 - Visible backend/admin pages have a themed page shell, panels/cards, density, spacing, and visual hierarchy from `locode-page-theme`.

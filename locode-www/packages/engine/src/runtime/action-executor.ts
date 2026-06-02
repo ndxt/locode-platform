@@ -223,6 +223,8 @@ function extractActionMeta(action: Action): RuntimeActionMeta {
       return {
         summary: `try { ${action.body.length} action${action.body.length > 1 ? 's' : ''} }`,
       };
+    case 'throw':
+      return { summary: `throw ${stringifyPropValue(action.message)}` };
     case 'loop': {
       const dataStr = truncateStr(stringifyPropValue(action.data), 30);
       return { summary: `loop(${dataStr})` };
@@ -1229,6 +1231,10 @@ export async function executeActions(
             );
           }
           break;
+        }
+        case 'throw': {
+          const message = String(resolveValue(action.message, ctx) ?? '').trim();
+          throw new Error(message || '操作失败');
         }
         case 'setFormField': {
           const formRef = resolveFormRef(action.formRef, options, ctx);

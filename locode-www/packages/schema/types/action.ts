@@ -199,6 +199,12 @@ export interface TryCatchAction extends BaseAction {
   finally?: ActionChain;
 }
 
+export interface ThrowAction extends BaseAction {
+  type: 'throw';
+  /** Error message to throw */
+  message: PropValue;
+}
+
 export interface SetFormFieldAction extends BaseAction {
   type: 'setFormField';
   /** Form ref name */
@@ -244,6 +250,7 @@ export type Action =
   | CallGatewayAction
   | DelayAction
   | TryCatchAction
+  | ThrowAction
   | SetFormFieldAction
   | OpenUrlAction;
 

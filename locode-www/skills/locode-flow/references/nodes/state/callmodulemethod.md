@@ -5,7 +5,7 @@ Source: `packages/schema/contracts/action-contracts.ts`
 - type: `callModuleMethod`
 - group: `state`
 - displayNameEn: Call Module Method
-- async: false
+- async: true
 - description: 调用嵌套 Model 子页面中定义的方法
 
 ## Params

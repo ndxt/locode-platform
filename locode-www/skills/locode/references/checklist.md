@@ -35,7 +35,7 @@ Use this checklist before finalizing Locode JSON definition output.
 - Form page owns `loadDetail` and `handleSubmit`.
 - Form page submit calls the save API through `callGateway`.
 - Every editable form field has `Form.Item.props.name` matching `initialValues`, submitted `values`, and the save API payload.
-- Forms embedded through Modal/Drawer do not include visible save/cancel buttons in the form body by default. The parent Modal footer owns save/cancel, calls the child form with `callModuleMethod`, and reacts to the child `emit("save")`.
+- Forms embedded through Modal/Drawer do not include visible save/cancel buttons in the form body by default. The parent Modal footer owns save/cancel, calls the child form with awaited `callModuleMethod`, then refreshes and closes. Child submit failures must `throw`; child `emit("save")` is notification-style and not awaited.
 - Detail page loads by `params.id` and calls the detail API through `callGateway`.
 - Page `watchers` are arrays and do not use object-shaped single watcher shortcuts.
 - Dashboard/detail pages that show latest activity, operation logs, update records, progress records, or approval opinions use `Timeline` / `Timeline.Item`.

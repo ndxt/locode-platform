@@ -100,6 +100,62 @@ describe('runtime/action-executor', () => {
     expect(dispatch).not.toHaveBeenCalled();
   });
 
+  it('callModuleMethod 会等待子模块异步方法完成后再执行后续动作', async () => {
+    const dispatch = vi.fn();
+    let resolveInvoke!: () => void;
+    const invokeMethod = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveInvoke = resolve;
+        }),
+    );
+    const registry = new Map([['node-form-1', { invokeMethod }]]);
+
+    const execution = executeActions(
+      [
+        { type: 'callModuleMethod', moduleNodeId: 'node-form-1', name: 'submitFromDialog' },
+        { type: 'setState', key: 'afterSubmit', value: true },
+      ],
+      createCtx(),
+      dispatch,
+      createOptions({ nestedModuleRegistry: registry }),
+    );
+
+    await Promise.resolve();
+
+    expect(invokeMethod).toHaveBeenCalledWith('submitFromDialog', {});
+    expect(dispatch).not.toHaveBeenCalled();
+
+    resolveInvoke();
+    await execution;
+
+    expect(dispatch).toHaveBeenCalledWith({
+      type: 'SET',
+      key: 'afterSubmit',
+      value: true,
+    });
+  });
+
+  it('callModuleMethod 子模块方法失败时会中断后续动作', async () => {
+    const dispatch = vi.fn();
+    const invokeMethod = vi.fn().mockRejectedValue(new Error('保存失败'));
+    const registry = new Map([['node-form-1', { invokeMethod }]]);
+
+    await expect(
+      executeActions(
+        [
+          { type: 'callModuleMethod', moduleNodeId: 'node-form-1', name: 'submitFromDialog' },
+          { type: 'setState', key: 'afterSubmit', value: true },
+        ],
+        createCtx(),
+        dispatch,
+        createOptions({ nestedModuleRegistry: registry }),
+      ),
+    ).rejects.toThrow('保存失败');
+
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
   it('condition 为 true 执行 then 分支', async () => {
     const dispatch = vi.fn();
     const action: ActionChain = [
@@ -1337,6 +1393,46 @@ describe('runtime/action-executor', () => {
     expect(emit).toHaveBeenCalledWith('saved', 7);
     expect(propFn).toHaveBeenCalledWith(7);
     expect(setQuery).toHaveBeenCalledWith({ id: 7 });
+  });
+
+  it('emit 使用 onEmit 时不等待异步事件处理器', async () => {
+    const dispatch = vi.fn();
+    const onEmit = vi.fn(() => new Promise<void>(() => {}));
+
+    await executeActions(
+      [
+        { type: 'emit', event: 'save', payload: '{{state.id}}' },
+        { type: 'setState', key: 'afterEmit', value: true },
+      ],
+      createCtx({ id: 7 }),
+      dispatch,
+      createOptions({ onEmit }),
+    );
+
+    expect(onEmit).toHaveBeenCalledWith('save', 7);
+    expect(dispatch).toHaveBeenCalledWith({
+      type: 'SET',
+      key: 'afterEmit',
+      value: true,
+    });
+  });
+
+  it('throw 会按解析后的 message 抛出错误', async () => {
+    const dispatch = vi.fn();
+
+    await expect(
+      executeActions(
+        [
+          { type: 'throw', message: "{{ '提交失败: ' + state.reason }}" },
+          { type: 'setState', key: 'afterThrow', value: true },
+        ],
+        createCtx({ reason: '校验失败' }),
+        dispatch,
+        createOptions(),
+      ),
+    ).rejects.toThrow('提交失败: 校验失败');
+
+    expect(dispatch).not.toHaveBeenCalled();
   });
 
   it('copy 和 download 会调用浏览器能力', async () => {

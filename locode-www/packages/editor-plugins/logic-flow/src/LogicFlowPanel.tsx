@@ -275,6 +275,8 @@ function getActionSummary(action: Action): string {
       return `等待 ${a.wait}ms`;
     case 'tryCatch':
       return `try { ${a.body?.length ?? 0} } catch { ${a.catch?.length ?? 0} }`;
+    case 'throw':
+      return `抛错: ${stringifySummaryValue(a.message)}`;
     case 'script':
       return `脚本 (${a.code?.length ?? 0} chars)`;
     case 'copy':

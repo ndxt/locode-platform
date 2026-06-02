@@ -6508,6 +6508,20 @@ function resolveComponentEventDescription(
   return t('pageEvents.componentEventDescriptions.default');
 }
 
+function normalizeModelCustomEventName(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed || !/^[A-Za-z][A-Za-z0-9_]*$/.test(trimmed)) {
+    return null;
+  }
+  if (trimmed.startsWith('on') && trimmed.length > 2 && !/^on[A-Z]/.test(trimmed)) {
+    return null;
+  }
+  const candidate = /^on[A-Z]/.test(trimmed)
+    ? trimmed
+    : `on${trimmed.charAt(0).toUpperCase()}${trimmed.slice(1)}`;
+  return /^on[A-Z][A-Za-z0-9_]*$/.test(candidate) ? candidate : null;
+}
+
 function formatEventCount(count: number): string {
   return i18n.t('pageEvents.itemsCount', { ns: 'pluginSetter', count });
 }
@@ -7438,6 +7452,8 @@ function EventSetter({
     null,
   );
   const [activeAssistEventName, setActiveAssistEventName] = useState<string | null>(null);
+  const [customEventInput, setCustomEventInput] = useState('');
+  const [customEventError, setCustomEventError] = useState('');
 
   const availableMethods = Object.keys(schema?.methods ?? {});
   const rootSelected = isRootSelection(selectedNode, schema);
@@ -7450,6 +7466,8 @@ function EventSetter({
     setCollapsedSections(new Set());
     setConfirmingWatcherDeleteIndex(null);
     setActiveAssistEventName(null);
+    setCustomEventInput('');
+    setCustomEventError('');
   }, [showPageEvents, selectedNode?.id]);
 
   useEffect(() => {
@@ -7785,6 +7803,8 @@ function EventSetter({
   const eventRecord = selectedNode.events ?? {};
   const eventMeta = selectedNode.eventMeta ?? {};
   const contractEventNames = contract?.events ? Object.keys(contract.events) : [];
+  const isModelComponent =
+    selectedNode.component === 'Model' || contract?.componentType === 'Model';
   const schemaEventNames = Object.keys(eventRecord);
   const eventMetaNames = Object.keys(eventMeta);
   const eventNamesUnion = Array.from(
@@ -7873,6 +7893,20 @@ function EventSetter({
     }
     setActiveAssistEventName(null);
   };
+  const addModelCustomEvent = () => {
+    const eventName = normalizeModelCustomEventName(customEventInput);
+    if (!eventName) {
+      setCustomEventError(t('pageEvents.customEventInvalid'));
+      return;
+    }
+    if (eventNamesUnion.includes(eventName)) {
+      setCustomEventError(t('pageEvents.customEventDuplicate', { event: eventName }));
+      return;
+    }
+    onPatchEvents?.({ [eventName]: [] });
+    setCustomEventInput('');
+    setCustomEventError('');
+  };
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-2 text-text-primary">
@@ -7896,7 +7930,35 @@ function EventSetter({
         open={isSectionOpen('componentEvents')}
         onToggle={() => toggleSection('componentEvents')}
         action={
-          !hasContractEvents ? (
+          isModelComponent ? (
+            <div className="flex min-w-0 items-center gap-1">
+              <input
+                aria-label={t('pageEvents.customEventName')}
+                value={customEventInput}
+                placeholder={t('pageEvents.customEventPlaceholder')}
+                onChange={(event) => {
+                  setCustomEventInput(event.target.value);
+                  setCustomEventError('');
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    addModelCustomEvent();
+                  }
+                }}
+                className="h-6 w-28 min-w-0 rounded border border-border-ide bg-bg-canvas px-2 text-[11px] text-text-primary outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
+              />
+              <button
+                type="button"
+                aria-label={t('pageEvents.addCustomEvent')}
+                className="inline-flex h-6 shrink-0 items-center gap-1 rounded border border-border-ide bg-bg-sidebar px-2 text-[11px] text-text-secondary transition-colors hover:border-primary/30 hover:text-text-primary"
+                onClick={addModelCustomEvent}
+              >
+                <Plus size={12} />
+                {t('pageEvents.addCustomEvent')}
+              </button>
+            </div>
+          ) : !hasContractEvents ? (
             <button
               type="button"
               className="inline-flex h-6 shrink-0 items-center gap-1 rounded border border-border-ide bg-bg-sidebar px-2 text-[11px] text-text-secondary transition-colors hover:border-primary/30 hover:text-text-primary"
@@ -7915,6 +7977,14 @@ function EventSetter({
         }
       >
         <EventGroupBody>
+          {customEventError ? (
+            <div
+              role="alert"
+              className="rounded border border-red-500/30 bg-red-500/10 px-2 py-1 text-[11px] text-red-400"
+            >
+              {customEventError}
+            </div>
+          ) : null}
           {componentEventRows.length === 0 ? (
             <EventEmptyState>{t('empty.noEvents')}</EventEmptyState>
           ) : null}

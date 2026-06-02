@@ -386,6 +386,7 @@ export class SchemaValidator {
       'callProp',
       'setQuery',
       'download',
+      'throw',
     ]);
 
     actions.forEach((action, index) => {
@@ -456,6 +457,7 @@ export class SchemaValidator {
       callProp: ['name'],
       setQuery: ['query'],
       download: ['url'],
+      throw: ['message'],
     };
 
     const fields = requiredFields[actionType] || [];
@@ -479,6 +481,13 @@ export class SchemaValidator {
 
     if (actionType === 'condition' && typeof action.if === 'string') {
       this.validateExpression(action.if as string, `${path}.if`);
+    }
+
+    if (actionType === 'throw' && typeof action.message === 'string') {
+      const message = action.message as string;
+      if (message.startsWith('{{') && message.endsWith('}}')) {
+        this.validateExpression(message, `${path}.message`);
+      }
     }
   }
 

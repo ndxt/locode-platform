@@ -113,4 +113,31 @@ describe('Model builtin', () => {
 
     expect(error).toHaveBeenCalledWith('提交失败');
   });
+
+  it('运行态子页面 emit 会映射到宿主 Model 自定义事件回调', async () => {
+    const nestedModuleRegistry = new Map<string, any>();
+    const onSave = vi.fn();
+    renderModel(
+      { fileId: 'page.child', 'data-shenbi-node-id': 'model-1', onSave },
+      {
+        mode: 'runtime',
+        nestedModuleRegistry,
+        fileLoader: async () => ({
+          id: 'page.child',
+          name: 'Child',
+          body: [],
+          methods: {
+            submitFromDialog: {
+              body: [{ type: 'emit', event: 'save', payload: '{{ { id: 7 } }}' }],
+            },
+          },
+        }),
+      },
+    );
+
+    await waitFor(() => expect(nestedModuleRegistry.has('model-1')).toBe(true));
+    await nestedModuleRegistry.get('model-1').invokeMethod('submitFromDialog');
+
+    expect(onSave).toHaveBeenCalledWith({ id: 7 });
+  });
 });
