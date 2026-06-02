@@ -10,7 +10,7 @@ import { createMockAdminHostAdapter } from './admin-mock-host';
 import { listAdminPageModules, getAdminPageModule } from './admin-page-modules';
 import { AdminSidebarPanel } from './components/AdminSidebarPanel';
 import { AdminApplicationView } from './components/AdminApplicationView';
-import { AdminStandaloneView } from './components/AdminStandaloneView';
+import { AdminPersonalSettingsView } from './components/AdminPersonalSettingsView';
 import { AdminWorkbenchView } from './components/AdminWorkbenchView';
 import {
   ADMIN_DEFAULT_VIEW_ID,
@@ -71,28 +71,16 @@ const adminStandaloneViewContributions: WorkbenchViewContribution[] = [
     order: 100,
     label: '个人设置',
     icon: UserRoundCog,
-    render: () => (
-      <AdminStandaloneView
-        icon={UserRoundCog}
-        title="个人设置"
-        description="维护个人偏好、登录安全和工作台显示配置。"
-        badge="个人配置"
-        cards={[
-          {
-            title: '账号信息',
-            description: '查看头像、姓名、联系方式和登录身份。',
-          },
-          {
-            title: '工作台偏好',
-            description: '配置主题、语言和常用入口展示方式。',
-          },
-          {
-            title: '安全设置',
-            description: '管理密码、登录会话和安全校验方式。',
-          },
-        ]}
-      />
-    ),
+    render: (context) => {
+      const pageModule = getAdminPageModule(ADMIN_PERSONAL_SETTINGS_VIEW_ID);
+      return pageModule ? (
+        <AdminPersonalSettingsView
+          viewId={ADMIN_PERSONAL_SETTINGS_VIEW_ID}
+          pageModule={pageModule}
+          pluginContext={context}
+        />
+      ) : null;
+    },
   },
 ];
 

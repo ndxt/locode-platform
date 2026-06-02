@@ -95,6 +95,96 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
     label: '上传 Logo',
     description: '通过宿主命令上传应用 Logo 文件',
   },
+  getProfile: {
+    action: 'getProfile',
+    label: '获取资料',
+    description: '通过宿主命令读取个人资料',
+  },
+  uploadAvatar: {
+    action: 'uploadAvatar',
+    label: '上传头像',
+    description: '通过宿主命令上传个人头像',
+  },
+  sendVerifyCode: {
+    action: 'sendVerifyCode',
+    label: '发送验证码',
+    description: '通过宿主命令发送验证码',
+  },
+  updateSelf: {
+    action: 'updateSelf',
+    label: '保存资料',
+    description: '通过宿主命令保存个人资料',
+  },
+  changePhone: {
+    action: 'changePhone',
+    label: '修改手机号',
+    description: '通过宿主命令修改手机号',
+  },
+  changeEmail: {
+    action: 'changeEmail',
+    label: '修改邮箱',
+    description: '通过宿主命令修改邮箱',
+  },
+  changeLoginName: {
+    action: 'changeLoginName',
+    label: '修改登录名',
+    description: '通过宿主命令修改登录名',
+  },
+  changePassword: {
+    action: 'changePassword',
+    label: '修改密码',
+    description: '通过宿主命令修改密码',
+  },
+  loginInfos: {
+    action: 'loginInfos',
+    label: '登录信息',
+    description: '通过宿主命令读取登录信息',
+  },
+  cancelAutoLogin: {
+    action: 'cancelAutoLogin',
+    label: '关闭自动登录',
+    description: '通过宿主命令关闭自动登录',
+  },
+  deleteLoginInfo: {
+    action: 'deleteLoginInfo',
+    label: '删除登录记录',
+    description: '通过宿主命令删除登录记录',
+  },
+  listTenants: {
+    action: 'listTenants',
+    label: '租户信息',
+    description: '通过宿主命令读取个人租户信息',
+  },
+  listAvailableTenants: {
+    action: 'listAvailableTenants',
+    label: '可申请租户',
+    description: '通过宿主命令读取可申请加入的租户',
+  },
+  quitTenant: {
+    action: 'quitTenant',
+    label: '退出租户',
+    description: '通过宿主命令退出租户',
+  },
+  cancelJoinTenant: {
+    action: 'cancelJoinTenant',
+    label: '撤销申请',
+    description: '通过宿主命令撤销租户申请',
+  },
+  applyJoinTenant: {
+    action: 'applyJoinTenant',
+    label: '申请加入',
+    description: '通过宿主命令申请加入租户',
+  },
+  acceptTenant: {
+    action: 'acceptTenant',
+    label: '同意加入',
+    description: '通过宿主命令同意租户申请',
+  },
+  rejectTenant: {
+    action: 'rejectTenant',
+    label: '拒绝加入',
+    description: '通过宿主命令拒绝租户申请',
+  },
   addDispense: {
     action: 'addDispense',
     label: '引入资源',
@@ -368,6 +458,37 @@ function buildLayout(config: AdminPageModuleConfig): AdminPageTableLayout {
 }
 
 const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
+  'admin.personalSettings': {
+    businessDomain: 'tenant',
+    hostNamespace: 'admin.personalSettings',
+    capabilityActions: [
+      'getProfile',
+      'uploadAvatar',
+      'sendVerifyCode',
+      'updateSelf',
+      'changePhone',
+      'changeEmail',
+      'changeLoginName',
+      'changePassword',
+      'loginInfos',
+      'cancelAutoLogin',
+      'deleteLoginInfo',
+      'listTenants',
+      'listAvailableTenants',
+      'quitTenant',
+      'cancelJoinTenant',
+      'applyJoinTenant',
+      'acceptTenant',
+      'rejectTenant',
+    ],
+    boundaryNotes: [
+      '个人设置页面仅操作当前登录用户资料与会话相关数据。',
+      '数据请求只能通过 admin.invoke 宿主命令桥接。',
+    ],
+    primaryKey: 'userCode',
+    queryFields: [],
+    columns: [],
+  },
   'admin.myApplications': {
     businessDomain: 'application',
     hostNamespace: 'admin.application.myApplications',
@@ -549,12 +670,23 @@ export function getAdminPageModule(viewId: unknown): AdminPageModule | undefined
   if (!config) {
     return undefined;
   }
-  const label = navItem?.label ?? (viewId === 'admin.myApplications' ? '我的应用' : viewId);
+  const label =
+    navItem?.label ??
+    (viewId === 'admin.myApplications'
+      ? '我的应用'
+      : viewId === 'admin.personalSettings'
+        ? '个人设置'
+        : viewId);
   const description =
     navItem?.description ??
-    (viewId === 'admin.myApplications' ? '查看和管理当前账号可访问的应用入口' : '后台管理页面');
+    (viewId === 'admin.myApplications'
+      ? '查看和管理当前账号可访问的应用入口'
+      : viewId === 'admin.personalSettings'
+        ? '维护当前账号的个人信息、登录会话和租户关系'
+        : '后台管理页面');
   const authorizationScope =
-    navItem?.authorizationScope ?? (viewId === 'admin.myApplications' ? 'application' : 'admin');
+    navItem?.authorizationScope ??
+    (viewId === 'admin.myApplications' ? 'application' : 'admin');
   return {
     viewId: viewId as AdminViewId,
     label,

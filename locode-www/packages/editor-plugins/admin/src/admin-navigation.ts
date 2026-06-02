@@ -22,6 +22,7 @@ export const ADMIN_DEFAULT_VIEW_ID: AdminViewId = 'admin.system.unit';
 
 export const ADMIN_VIEW_LABELS: Record<AdminViewId, string> = {
   'admin.myApplications': '我的应用',
+  'admin.personalSettings': '个人设置',
   'admin.system.unit': '机构维护',
   'admin.system.user': '用户管理',
   'admin.system.log': '系统日志',

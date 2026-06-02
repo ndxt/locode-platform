@@ -117,6 +117,7 @@ import { LOCODE_ADMIN_TENANT_COMMAND_IDS } from './features/admin/tenant-admin-h
 import { LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS } from './features/admin/authorization-admin-host';
 import { LOCODE_ADMIN_APK_COMMAND_IDS } from './features/admin/apk-admin-host';
 import { LOCODE_ADMIN_APPLICATION_COMMAND_IDS } from './features/admin/application-admin-host';
+import { LOCODE_ADMIN_PERSONAL_COMMAND_IDS } from './features/admin/personal-admin-host';
 import { LOCODE_ADMIN_DATABASE_COMMAND_IDS } from './features/admin/database-admin-host';
 import {
   LOCODE_ADMIN_RULE_COMMAND_IDS,
@@ -2176,6 +2177,174 @@ function PreviewShellAppContent({
             method: 'DELETE',
           },
         );
+      },
+
+      // --- Personal ---
+      [LOCODE_ADMIN_PERSONAL_COMMAND_IDS.getProfile]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return {};
+        const p = payload as Record<string, unknown>;
+        const userCode = String(p.userCode ?? '');
+        return locodeDatabaseApiClient.request('/sys/auth/currentUser', {
+          ...(userCode ? { query: { userCode } } : {}),
+        });
+      },
+      [LOCODE_ADMIN_PERSONAL_COMMAND_IDS.uploadAvatar]: async (payload: unknown) => {
+        const p = payload as Record<string, unknown>;
+        const rawFile = p.file;
+        if (!(rawFile instanceof File)) {
+          throw new Error('缺少上传文件');
+        }
+        const formData = new FormData();
+        formData.append('file', rawFile);
+        const topUnitValue =
+          typeof p.topUnit === 'string' && p.topUnit.trim()
+            ? p.topUnit.trim()
+            : locodeDatabaseHost?.topUnit ?? '';
+        const fileNameValue =
+          typeof p.fileName === 'string' && p.fileName.trim()
+            ? p.fileName.trim()
+            : rawFile.name;
+        const result = await postLocodeFormData(
+          '/file/upload/whole',
+          {
+            topUnit: topUnitValue,
+            applicationId: 'locode',
+            libraryId: 'locode',
+            folderPath: 'avatar',
+            fileName: fileNameValue,
+          },
+          formData,
+        );
+        const record = isPlainRecord(result) ? result : {};
+        const fileId =
+          typeof record.fileId === 'string' && record.fileId.trim() ? record.fileId.trim() : '';
+        return {
+          ...record,
+          fileId,
+          previewUrl: fileId
+            ? `/apis/locode/file/download/preview/${encodeURIComponent(fileId)}`
+            : '',
+        };
+      },
+      [LOCODE_ADMIN_PERSONAL_COMMAND_IDS.sendVerifyCode]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return {};
+        return locodeDatabaseApiClient.request('/sys/auth/sendVerifyCode', {
+          method: 'POST',
+          body: payload,
+        });
+      },
+      [LOCODE_ADMIN_PERSONAL_COMMAND_IDS.updateSelf]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return {};
+        return locodeDatabaseApiClient.request('/sys/person/updateSelf', {
+          method: 'PUT',
+          body: payload,
+        });
+      },
+      [LOCODE_ADMIN_PERSONAL_COMMAND_IDS.changePhone]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return {};
+        return locodeDatabaseApiClient.request('/sys/person/changePhone', {
+          method: 'PUT',
+          body: payload,
+        });
+      },
+      [LOCODE_ADMIN_PERSONAL_COMMAND_IDS.changeEmail]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return {};
+        return locodeDatabaseApiClient.request('/sys/person/changeEmail', {
+          method: 'PUT',
+          body: payload,
+        });
+      },
+      [LOCODE_ADMIN_PERSONAL_COMMAND_IDS.changeLoginName]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return {};
+        return locodeDatabaseApiClient.request('/sys/person/changeLoginName', {
+          method: 'PUT',
+          body: payload,
+        });
+      },
+      [LOCODE_ADMIN_PERSONAL_COMMAND_IDS.changePassword]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return {};
+        return locodeDatabaseApiClient.request('/sys/person/changePassword', {
+          method: 'PUT',
+          body: payload,
+        });
+      },
+      [LOCODE_ADMIN_PERSONAL_COMMAND_IDS.loginInfos]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+        const p = payload as Record<string, unknown>;
+        return locodeDatabaseApiClient.request('/sys/person/loginInfos', {
+          query: p as Record<string, unknown>,
+        });
+      },
+      [LOCODE_ADMIN_PERSONAL_COMMAND_IDS.cancelAutoLogin]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return {};
+        return locodeDatabaseApiClient.request('/sys/person/closeAutoLogin', {
+          method: 'PUT',
+          body: payload,
+        });
+      },
+      [LOCODE_ADMIN_PERSONAL_COMMAND_IDS.deleteLoginInfo]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return {};
+        const p = payload as Record<string, unknown>;
+        const loginSource = encodeURIComponent(String(p.loginSource ?? ''));
+        return locodeDatabaseApiClient.request(`/sys/person/loginInfo/${loginSource}`, {
+          method: 'DELETE',
+        });
+      },
+      [LOCODE_ADMIN_PERSONAL_COMMAND_IDS.listTenants]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+        const p = payload as Record<string, unknown>;
+        const mode = String(p.mode ?? 'O');
+        if (mode === 'O') {
+          return locodeDatabaseApiClient.request('/sys/user/listTenant', {
+            query: p as Record<string, unknown>,
+          });
+        }
+        return locodeDatabaseApiClient.request('/sys/person/applyList', {
+          query: p as Record<string, unknown>,
+        });
+      },
+      [LOCODE_ADMIN_PERSONAL_COMMAND_IDS.listAvailableTenants]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+        const p = payload as Record<string, unknown>;
+        return locodeDatabaseApiClient.request('/sys/tenant/listTopUnit', {
+          query: p as Record<string, unknown>,
+        });
+      },
+      [LOCODE_ADMIN_PERSONAL_COMMAND_IDS.quitTenant]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return {};
+        const p = payload as Record<string, unknown>;
+        return locodeDatabaseApiClient.request('/sys/person/exitTenant', {
+          method: 'DELETE',
+          query: p as Record<string, unknown>,
+        });
+      },
+      [LOCODE_ADMIN_PERSONAL_COMMAND_IDS.cancelJoinTenant]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return {};
+        return locodeDatabaseApiClient.request('/sys/person/cancelJoinTenant', {
+          method: 'POST',
+          body: payload,
+        });
+      },
+      [LOCODE_ADMIN_PERSONAL_COMMAND_IDS.applyJoinTenant]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return {};
+        return locodeDatabaseApiClient.request('/sys/person/applyJoinTenant', {
+          method: 'POST',
+          body: payload,
+        });
+      },
+      [LOCODE_ADMIN_PERSONAL_COMMAND_IDS.acceptTenant]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return {};
+        return locodeDatabaseApiClient.request('/sys/person/acceptTenant', {
+          method: 'POST',
+          body: payload,
+        });
+      },
+      [LOCODE_ADMIN_PERSONAL_COMMAND_IDS.rejectTenant]: (payload: unknown) => {
+        if (!locodeDatabaseApiClient) return {};
+        return locodeDatabaseApiClient.request('/sys/person/rejectTenant', {
+          method: 'POST',
+          body: payload,
+        });
       },
 
       // --- Database ---

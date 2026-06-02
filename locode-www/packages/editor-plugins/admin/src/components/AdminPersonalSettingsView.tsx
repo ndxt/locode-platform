@@ -1,0 +1,1035 @@
+import {
+  App,
+  Avatar,
+  Button,
+  Card,
+  Descriptions,
+  Form,
+  Input,
+  Modal,
+  Popconfirm,
+  Select,
+  Space,
+  Spin,
+  Table,
+  Tag,
+  Tabs,
+  Tooltip,
+  Upload,
+} from 'antd';
+import type { UploadProps } from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import {
+  Camera,
+  CheckCircle2,
+  Edit,
+  KeyRound,
+  LogOut,
+  Mail,
+  Phone,
+  RefreshCw,
+  Trash2,
+  Undo2,
+  Upload as UploadIcon,
+  User,
+  UserPlus,
+  UserRoundCog,
+  XCircle,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { invokeAdminHostAction } from '../admin-host';
+import type { AdminHostAction, AdminPageModule, AdminViewId } from '../types';
+import '../styles/admin-dictionary-view.css';
+import '../styles/admin-personal-settings-view.css';
+
+type PersonalProfile = {
+  userCode?: string;
+  userName?: string;
+  loginName?: string;
+  userSex?: string;
+  userBirthday?: string;
+  userDesc?: string;
+  phoneNumber?: string;
+  emailId?: string;
+  avatarImage?: string;
+  avatarPreviewUrl?: string;
+  userStatus?: string;
+};
+
+type TenantRow = {
+  topUnit?: string;
+  tenantName?: string;
+  tenantDesc?: string;
+  applyState?: string;
+  approveRemark?: string;
+  applied?: boolean;
+  raw?: Record<string, unknown>;
+};
+
+type LoginInfoRow = {
+  loginTime?: string;
+  loginSource?: string;
+  loginType?: string;
+  loginIp?: string;
+  autoLogin?: boolean;
+  accessToken?: string;
+  userCode?: string;
+  raw?: Record<string, unknown>;
+};
+
+const loginTypeMap: Record<string, string> = {
+  A: '自动登录',
+  P: '密码',
+  T: '第三方认证',
+  E: '企业认证',
+  K: 'USB_KEY',
+  B: '生物认证',
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function pickString(record: Record<string, unknown> | undefined, key: string): string {
+  const value = record?.[key];
+  return typeof value === 'string' ? value : value === undefined || value === null ? '' : String(value);
+}
+
+function unwrapPayload(value: unknown): unknown {
+  if (isRecord(value) && Object.prototype.hasOwnProperty.call(value, 'code')) {
+    return value.data;
+  }
+  return value;
+}
+
+function extractRows(value: unknown): Record<string, unknown>[] {
+  const payload = unwrapPayload(value);
+  if (Array.isArray(payload)) return payload.filter(isRecord);
+  if (!isRecord(payload)) return [];
+  for (const key of ['rows', 'objList', 'list', 'records', 'data']) {
+    const rows = payload[key];
+    if (Array.isArray(rows)) return rows.filter(isRecord);
+  }
+  return [];
+}
+
+function normalizeProfile(value: unknown): PersonalProfile {
+  const payload = unwrapPayload(value);
+  return isRecord(payload) ? { ...payload } : {};
+}
+
+function normalizeTenants(value: unknown): TenantRow[] {
+  return extractRows(value).map((row) => ({
+    ...row,
+    topUnit: pickString(row, 'topUnit'),
+    tenantName: pickString(row, 'tenantName'),
+    tenantDesc: pickString(row, 'tenantDesc'),
+    applyState: pickString(row, 'applyState'),
+    applied: Boolean(row.applied),
+    raw: row,
+  }));
+}
+
+function normalizeLoginInfos(value: unknown): LoginInfoRow[] {
+  return extractRows(value).map((row) => ({
+    ...row,
+    loginTime: pickString(row, 'loginTime'),
+    loginSource: pickString(row, 'loginSource'),
+    loginType: pickString(row, 'loginType'),
+    loginIp: pickString(row, 'loginIp'),
+    autoLogin: Boolean(row.autoLogin),
+    accessToken: pickString(row, 'accessToken'),
+    userCode: pickString(row, 'userCode'),
+    raw: row,
+  }));
+}
+
+function userStatusLabel(status?: string): { text: string; color: string } {
+  if (status === 'T') return { text: '正常', color: 'green' };
+  if (status === 'F') return { text: '禁用', color: 'red' };
+  return { text: '失效', color: 'red' };
+}
+
+function sexLabel(value?: string): string {
+  if (value === 'M') return '男';
+  if (value === 'W') return '女';
+  return '-';
+}
+
+function getAvatarPreviewUrl(profile: PersonalProfile): string | undefined {
+  return profile.avatarPreviewUrl?.trim() ? profile.avatarPreviewUrl : undefined;
+}
+
+export function AdminPersonalSettingsView({
+  pageModule,
+  pluginContext,
+}: {
+  viewId: AdminViewId;
+  pageModule: AdminPageModule;
+  pluginContext: any;
+}) {
+  const { message: messageApi } = App.useApp();
+  const [profile, setProfile] = useState<PersonalProfile>({});
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [tenantMode, setTenantMode] = useState<'O' | 'U' | 'T'>('O');
+  const [tenantLoading, setTenantLoading] = useState(false);
+  const [tenantRows, setTenantRows] = useState<TenantRow[]>([]);
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [loginRows, setLoginRows] = useState<LoginInfoRow[]>([]);
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const [editProfileOpen, setEditProfileOpen] = useState(false);
+  const [phoneOpen, setPhoneOpen] = useState(false);
+  const [emailOpen, setEmailOpen] = useState(false);
+  const [loginNameOpen, setLoginNameOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [joinTenantOpen, setJoinTenantOpen] = useState(false);
+  const [joinTenantQuery, setJoinTenantQuery] = useState('');
+  const [joinTenantRows, setJoinTenantRows] = useState<TenantRow[]>([]);
+  const [joinTenantLoading, setJoinTenantLoading] = useState(false);
+  const [verifyCountdown, setVerifyCountdown] = useState(0);
+  const [profileForm] = Form.useForm();
+  const [phoneForm] = Form.useForm();
+  const [emailForm] = Form.useForm();
+  const [loginNameForm] = Form.useForm();
+  const [passwordForm] = Form.useForm();
+  const pageModuleRef = useRef(pageModule);
+  const pluginContextRef = useRef(pluginContext);
+  const messageApiRef = useRef(messageApi);
+  pageModuleRef.current = pageModule;
+  pluginContextRef.current = pluginContext;
+  messageApiRef.current = messageApi;
+
+  const invoke = useCallback(async (action: AdminHostAction, params?: Record<string, unknown>) => {
+    return await invokeAdminHostAction(pluginContextRef.current, pageModuleRef.current, action, params);
+  }, []);
+
+  const notifySuccess = useCallback((text: string) => void messageApiRef.current.success(text), []);
+  const notifyWarning = useCallback((text: string) => void messageApiRef.current.warning(text), []);
+  const notifyError = useCallback((text: string) => void messageApiRef.current.error(text), []);
+
+  const refreshProfile = useCallback(async () => {
+    const result = await invoke('getProfile');
+    if (!result.ok) {
+      notifyWarning(result.reason ?? '个人资料读取失败。');
+      return;
+    }
+    const payload = isRecord(result.data) ? result.data : {};
+    const nextProfile = normalizeProfile(payload.userInfo ?? payload.profile ?? result.data);
+    const avatarPreviewUrl =
+      typeof payload.avatarPreviewUrl === 'string' ? payload.avatarPreviewUrl : '';
+    setProfile({ ...nextProfile, avatarPreviewUrl });
+  }, [invoke, notifyWarning]);
+
+  const refreshLoginInfos = useCallback(async () => {
+    setLoginLoading(true);
+    try {
+      const result = await invoke('loginInfos');
+      if (!result.ok) {
+        notifyWarning(result.reason ?? '登录信息读取失败。');
+        return;
+      }
+      setLoginRows(normalizeLoginInfos(result.data));
+    } catch (error) {
+      notifyError(error instanceof Error ? error.message : '登录信息读取失败。');
+    } finally {
+      setLoginLoading(false);
+    }
+  }, [invoke, notifyError, notifyWarning]);
+
+  const refreshTenants = useCallback(
+    async (mode: 'O' | 'U' | 'T' = tenantMode) => {
+      setTenantLoading(true);
+      try {
+        const result = await invoke('listTenants', { mode });
+        if (!result.ok) {
+          notifyWarning(result.reason ?? '租户信息读取失败。');
+          setTenantRows([]);
+          return;
+        }
+        setTenantRows(normalizeTenants(result.data));
+      } catch (error) {
+        notifyError(error instanceof Error ? error.message : '租户信息读取失败。');
+      } finally {
+        setTenantLoading(false);
+      }
+    },
+    [invoke, notifyError, notifyWarning, tenantMode],
+  );
+
+  useEffect(() => {
+    void refreshProfile();
+    void refreshLoginInfos();
+    void refreshTenants('O');
+  }, [refreshLoginInfos, refreshProfile, refreshTenants]);
+
+  useEffect(() => {
+    void refreshTenants(tenantMode);
+  }, [refreshTenants, tenantMode]);
+
+  useEffect(() => {
+    if (verifyCountdown <= 0) return undefined;
+    const timer = window.setInterval(() => {
+      setVerifyCountdown((current) => (current > 0 ? current - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [verifyCountdown]);
+
+  const avatarUrl = getAvatarPreviewUrl(profile);
+  const statusTag = useMemo(() => userStatusLabel(profile.userStatus), [profile.userStatus]);
+
+  const uploadAvatar = useCallback(
+    async (file: File) => {
+      setAvatarUploading(true);
+      try {
+        const result = await invoke('uploadAvatar', { file, fileName: file.name });
+        if (!result.ok) {
+          throw new Error(result.reason ?? '上传失败。');
+        }
+        const payload = isRecord(result.data) ? result.data : {};
+        const fileId = pickString(payload, 'fileId');
+        const updateResult = await invoke('updateSelf', {
+          userCode: profile.userCode,
+          userName: profile.userName,
+          userSex: profile.userSex,
+          userBirthday: profile.userBirthday,
+          userDesc: profile.userDesc,
+          avatarImage: fileId,
+        });
+        if (!updateResult.ok) {
+          throw new Error(updateResult.reason ?? '头像更新失败。');
+        }
+        notifySuccess('头像更新成功');
+        await refreshProfile();
+      } catch (error) {
+        notifyError(error instanceof Error ? error.message : '头像更新失败。');
+        throw error;
+      } finally {
+        setAvatarUploading(false);
+      }
+    },
+    [invoke, notifyError, notifySuccess, profile, refreshProfile],
+  );
+
+  const handleAvatarUpload = useCallback<NonNullable<UploadProps['customRequest']>>(
+    (options) => {
+      const { file, onSuccess, onError } = options as {
+        file: File;
+        onSuccess?: (response?: unknown, xhr?: XMLHttpRequest) => void;
+        onError?: (error: Error) => void;
+      };
+      void uploadAvatar(file as File)
+        .then(() => onSuccess?.({}, new XMLHttpRequest()))
+        .catch((error) => onError?.(error as Error));
+    },
+    [uploadAvatar],
+  );
+
+  const sendVerify = useCallback(
+    async (verifyType: string, sendValue: string) => {
+      if (!sendValue.trim()) {
+        notifyWarning('请先填写接收地址。');
+        return;
+      }
+      const result = await invoke('sendVerifyCode', {
+        verifyType,
+        sendValue,
+        userCode: profile.userCode,
+      });
+      if (!result.ok) {
+        notifyError(result.reason ?? '验证码发送失败。');
+        return;
+      }
+      notifySuccess('验证码已发送');
+      setVerifyCountdown(60);
+    },
+    [invoke, notifyError, notifySuccess, notifyWarning, profile.userCode],
+  );
+
+  const submitProfile = useCallback(async () => {
+    const values = await profileForm.validateFields();
+    const result = await invoke('updateSelf', {
+      userCode: profile.userCode,
+      userName: values.userName,
+      userSex: values.userSex,
+      userBirthday: values.userBirthday,
+      userDesc: values.userDesc,
+      avatarImage: profile.avatarImage,
+    });
+    if (!result.ok) {
+      notifyError(result.reason ?? '保存失败。');
+      return;
+    }
+    notifySuccess('保存成功');
+    setEditProfileOpen(false);
+    await refreshProfile();
+  }, [invoke, notifyError, notifySuccess, profile.avatarImage, profile.userCode, profileForm, refreshProfile]);
+
+  const submitPhone = useCallback(async () => {
+    const values = await phoneForm.validateFields();
+    const result = await invoke('changePhone', {
+      userCode: profile.userCode,
+      phoneNumber: values.phoneNumber,
+      verifyCode: values.verifyCode,
+      verifyChannel: 'C',
+    });
+    if (!result.ok) {
+      notifyError(result.reason ?? '修改失败。');
+      return;
+    }
+    notifySuccess('修改成功');
+    setPhoneOpen(false);
+    await refreshProfile();
+  }, [invoke, notifyError, notifySuccess, phoneForm, profile.userCode, refreshProfile]);
+
+  const submitEmail = useCallback(async () => {
+    const values = await emailForm.validateFields();
+    const result = await invoke('changeEmail', {
+      userCode: profile.userCode,
+      emailId: values.emailId,
+      verifyCode: values.verifyCode,
+      verifyChannel: 'C',
+    });
+    if (!result.ok) {
+      notifyError(result.reason ?? '修改失败。');
+      return;
+    }
+    notifySuccess('修改成功');
+    setEmailOpen(false);
+    await refreshProfile();
+  }, [emailForm, invoke, notifyError, notifySuccess, profile.userCode, refreshProfile]);
+
+  const submitLoginName = useCallback(async () => {
+    const values = await loginNameForm.validateFields();
+    const result = await invoke('changeLoginName', {
+      userCode: profile.userCode,
+      loginName: values.loginName,
+      verifyChannel: values.verifyChannel,
+      verifyCode: values.verifyCode,
+    });
+    if (!result.ok) {
+      notifyError(result.reason ?? '修改失败。');
+      return;
+    }
+    notifySuccess('修改成功');
+    setLoginNameOpen(false);
+    await refreshProfile();
+  }, [invoke, loginNameForm, notifyError, notifySuccess, profile.userCode, refreshProfile]);
+
+  const submitPassword = useCallback(async () => {
+    const values = await passwordForm.validateFields();
+    const result = await invoke('changePassword', {
+      username: profile.userCode,
+      password: values.password,
+      newPassword: values.newPassword,
+    });
+    if (!result.ok) {
+      notifyError(result.reason ?? '修改失败。');
+      return;
+    }
+    notifySuccess('密码已变更');
+    setPasswordOpen(false);
+  }, [invoke, notifyError, notifySuccess, passwordForm, profile.userCode]);
+
+  const openJoinTenant = useCallback(async () => {
+    setJoinTenantOpen(true);
+    setJoinTenantLoading(true);
+    try {
+      const result = await invoke('listAvailableTenants', { tenantName: joinTenantQuery });
+      if (!result.ok) {
+        notifyWarning(result.reason ?? '可申请租户读取失败。');
+        setJoinTenantRows([]);
+        return;
+      }
+      setJoinTenantRows(normalizeTenants(result.data));
+    } catch (error) {
+      notifyError(error instanceof Error ? error.message : '可申请租户读取失败。');
+    } finally {
+      setJoinTenantLoading(false);
+    }
+  }, [invoke, joinTenantQuery, notifyError, notifyWarning]);
+
+  const applyJoinTenant = useCallback(
+    async (row: TenantRow) => {
+      const result = await invoke('applyJoinTenant', {
+        topUnit: row.topUnit,
+        inviterUserCode: profile.userCode,
+        applyType: 'U',
+      });
+      if (!result.ok) {
+        notifyError(result.reason ?? '申请失败。');
+        return;
+      }
+      notifySuccess('申请成功');
+      await openJoinTenant();
+      await refreshTenants('U');
+    },
+    [invoke, notifyError, notifySuccess, openJoinTenant, profile.userCode, refreshTenants],
+  );
+
+  const loginColumns: ColumnsType<LoginInfoRow> = [
+    { title: '登录时间', dataIndex: 'loginTime', width: 180 },
+    { title: '登录设备', dataIndex: 'loginSource' },
+    {
+      title: '验证方式',
+      dataIndex: 'loginType',
+      align: 'center',
+      width: 110,
+      render: (value: unknown) => loginTypeMap[String(value ?? '')] || String(value ?? '-'),
+    },
+    { title: '登录IP', dataIndex: 'loginIp', align: 'center', width: 150 },
+    {
+      title: '自动登录',
+      dataIndex: 'autoLogin',
+      align: 'center',
+      width: 100,
+      render: (value: unknown) => <Tag color={value ? 'green' : 'default'}>{value ? '已开启' : '未开启'}</Tag>,
+    },
+    {
+      title: '操作',
+      dataIndex: 'operation',
+      align: 'center',
+      width: 140,
+      render: (_: unknown, row: LoginInfoRow) => (
+        <Space size="small">
+          {row.autoLogin ? (
+            <Popconfirm
+              title="关闭自动登录？"
+              onConfirm={() =>
+                void invoke('cancelAutoLogin', {
+                  accessToken: row.accessToken,
+                  userCode: row.userCode,
+                  loginSource: row.loginSource,
+                })
+              }
+            >
+              <Button size="small" type="text" icon={<XCircle size={14} />}>
+                关闭
+              </Button>
+            </Popconfirm>
+          ) : null}
+          <Popconfirm
+            title="删除该登录信息？"
+            onConfirm={() => void invoke('deleteLoginInfo', { loginSource: row.loginSource })}
+          >
+            <Button size="small" type="text" danger icon={<Trash2 size={14} />}>
+              删除
+            </Button>
+          </Popconfirm>
+        </Space>
+      ),
+    },
+  ];
+
+  return (
+    <section className="dictionary-page dictionary-management-page personal-settings-page">
+      <div className="personal-settings-page__scroll">
+        <div className="personal-settings-page__profile-row">
+          <Card className="personal-settings-page__profile-card">
+            {profileLoading ? (
+              <div className="personal-settings-page__loading">
+                <Spin />
+              </div>
+            ) : (
+              <div className="personal-settings-page__profile-main">
+                <div className="personal-settings-page__profile-side">
+                  <Avatar
+                    size={64}
+                    {...(avatarUrl ? { src: avatarUrl } : {})}
+                    icon={<User size={28} />}
+                  />
+                  <div className="personal-settings-page__profile-head-text">
+                    <div className="personal-settings-page__name">{profile.userName || '未命名用户'}</div>
+                  </div>
+                  <div className="personal-settings-page__profile-status">
+                    <Tag color={statusTag.color}>{statusTag.text}</Tag>
+                  </div>
+                </div>
+                <div className="personal-settings-page__profile-content">
+                  <Descriptions
+                    size="small"
+                    column={3}
+                    className="personal-settings-page__profile-desc"
+                    items={[
+                      { key: 'loginName', label: '登录名', children: profile.loginName || '-' },
+                      { key: 'userCode', label: '代码', children: profile.userCode || '-' },
+                      { key: 'phone', label: '手机', children: profile.phoneNumber || '-' },
+                      { key: 'email', label: '邮箱', children: profile.emailId || '-' },
+                      { key: 'sex', label: '性别', children: sexLabel(profile.userSex) },
+                      { key: 'birthday', label: '生日', children: profile.userBirthday || '-' },
+                      { key: 'desc', label: '描述', children: profile.userDesc || '-' },
+                    ]}
+                  />
+                  <Space wrap className="personal-settings-page__actions">
+                    <Tooltip title="更换头像">
+                      <Upload
+                        accept="image/*"
+                        showUploadList={false}
+                        beforeUpload={(file) => {
+                          if (!file.type.startsWith('image/')) {
+                            messageApi.error('只能上传图片文件');
+                            return Upload.LIST_IGNORE;
+                          }
+                          if (file.size / 1024 / 1024 >= 2) {
+                            messageApi.error('图片大小不能超过2MB');
+                            return Upload.LIST_IGNORE;
+                          }
+                          return true;
+                        }}
+                        customRequest={handleAvatarUpload}
+                      >
+                        <Button
+                          size="small"
+                          type="text"
+                          className="personal-settings-page__icon-button"
+                          icon={<Camera size={16} />}
+                          loading={avatarUploading}
+                        />
+                      </Upload>
+                    </Tooltip>
+                    <Tooltip title="修改基本信息">
+                      <Button
+                        size="small"
+                        type="text"
+                        className="personal-settings-page__icon-button"
+                        icon={<Edit size={16} />}
+                        onClick={() => setEditProfileOpen(true)}
+                      />
+                    </Tooltip>
+                    <Tooltip title="修改手机号">
+                      <Button
+                        size="small"
+                        type="text"
+                        className="personal-settings-page__icon-button"
+                        icon={<Phone size={16} />}
+                        onClick={() => setPhoneOpen(true)}
+                      />
+                    </Tooltip>
+                    <Tooltip title="修改邮箱">
+                      <Button
+                        size="small"
+                        type="text"
+                        className="personal-settings-page__icon-button"
+                        icon={<Mail size={16} />}
+                        onClick={() => setEmailOpen(true)}
+                      />
+                    </Tooltip>
+                    <Tooltip title="修改登录名">
+                      <Button
+                        size="small"
+                        type="text"
+                        className="personal-settings-page__icon-button"
+                        icon={<UserRoundCog size={16} />}
+                        onClick={() => setLoginNameOpen(true)}
+                      />
+                    </Tooltip>
+                    <Tooltip title="修改密码">
+                      <Button
+                        size="small"
+                        type="text"
+                        className="personal-settings-page__icon-button"
+                        icon={<KeyRound size={16} />}
+                        onClick={() => setPasswordOpen(true)}
+                      />
+                    </Tooltip>
+                    <Tooltip title="刷新">
+                      <Button
+                        size="small"
+                        type="text"
+                        className="personal-settings-page__icon-button"
+                        icon={<RefreshCw size={16} />}
+                        onClick={() => void refreshProfile()}
+                      />
+                    </Tooltip>
+                  </Space>
+                </div>
+              </div>
+            )}
+          </Card>
+
+          <Card className="personal-settings-page__tenant-card">
+            <div className="dictionary-section-title">
+              <span>租户信息</span>
+              <div className="dictionary-menu-tools">
+                <Button size="small" icon={<UserPlus size={14} />} onClick={() => void openJoinTenant()}>
+                  加入租户
+                </Button>
+              </div>
+            </div>
+            <Tabs
+              activeKey={tenantMode}
+              onChange={(key) => setTenantMode(key as 'O' | 'U' | 'T')}
+              items={[
+                { key: 'O', label: '机构/组织/团队' },
+                { key: 'U', label: '待审核租户' },
+                { key: 'T', label: '待确认租户' },
+              ]}
+            />
+            {tenantLoading ? (
+              <div className="personal-settings-page__loading">
+                <Spin />
+              </div>
+            ) : tenantRows.length ? (
+              <div className="personal-settings-page__tenant-grid">
+                {tenantRows.map((item, index) => (
+                  <Card key={String(item.topUnit ?? index)} className="personal-settings-page__tenant-item">
+                    <div className="personal-settings-page__tenant-title">{item.tenantName || '暂无名称'}</div>
+                    <div className="personal-settings-page__tenant-desc">{item.tenantDesc || '-'}</div>
+                    <div className="personal-settings-page__tenant-actions">
+                      {tenantMode === 'O' ? (
+                        <Popconfirm
+                          title={`退出租户（${item.tenantName || ''}）?`}
+                          onConfirm={async () => {
+                            const result = await invoke('quitTenant', { topUnit: item.topUnit });
+                            if (result.ok) {
+                              notifySuccess('已退出');
+                              await refreshTenants('O');
+                              await refreshProfile();
+                            } else {
+                              notifyError(result.reason ?? '退出失败。');
+                            }
+                          }}
+                        >
+                          <Button size="small" type="text" danger icon={<LogOut size={14} />}>
+                            退出
+                          </Button>
+                        </Popconfirm>
+                      ) : tenantMode === 'U' ? (
+                        <Popconfirm
+                          title={`撤销申请（${item.tenantName || ''}）?`}
+                          onConfirm={async () => {
+                            const result = await invoke('cancelJoinTenant', {
+                              topUnit: item.topUnit,
+                              userCode: profile.userCode,
+                            });
+                            if (result.ok) {
+                              notifySuccess('已撤销');
+                              await refreshTenants('U');
+                              await refreshProfile();
+                            } else {
+                              notifyError(result.reason ?? '撤销失败。');
+                            }
+                          }}
+                        >
+                          <Button size="small" type="text" icon={<Undo2 size={14} />}>
+                            撤销
+                          </Button>
+                        </Popconfirm>
+                      ) : (
+                        <Space size="small">
+                          <Button
+                            size="small"
+                            type="text"
+                            icon={<CheckCircle2 size={14} />}
+                            onClick={async () => {
+                              const result = await invoke('acceptTenant', {
+                                topUnit: item.topUnit,
+                                userCode: profile.userCode,
+                              });
+                              if (result.ok) {
+                                notifySuccess('已同意');
+                                await refreshTenants('T');
+                                await refreshProfile();
+                              } else {
+                                notifyError(result.reason ?? '操作失败。');
+                              }
+                            }}
+                          >
+                            同意
+                          </Button>
+                          <Button
+                            size="small"
+                            type="text"
+                            danger
+                            icon={<XCircle size={14} />}
+                            onClick={async () => {
+                              const result = await invoke('rejectTenant', {
+                                topUnit: item.topUnit,
+                                userCode: profile.userCode,
+                              });
+                              if (result.ok) {
+                                notifySuccess('已拒绝');
+                                await refreshTenants('T');
+                                await refreshProfile();
+                              } else {
+                                notifyError(result.reason ?? '操作失败。');
+                              }
+                            }}
+                          >
+                            拒绝
+                          </Button>
+                        </Space>
+                      )}
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            ) : (
+              <div className="dictionary-empty">暂无数据。</div>
+            )}
+          </Card>
+        </div>
+
+        <Card className="personal-settings-page__section">
+          <div className="dictionary-section-title">
+            <span>登录信息</span>
+            <div className="dictionary-menu-tools">
+              <Button size="small" icon={<RefreshCw size={14} />} onClick={() => void refreshLoginInfos()}>
+                刷新
+              </Button>
+            </div>
+          </div>
+          <Table
+            className="personal-settings-page__login-table"
+            size="small"
+            rowKey={(row) => String(row.loginSource ?? row.loginTime ?? Math.random())}
+            loading={loginLoading}
+            dataSource={loginRows}
+            columns={loginColumns}
+            pagination={false}
+          />
+        </Card>
+      </div>
+
+      <Modal
+        title="修改基本信息"
+        open={editProfileOpen}
+        destroyOnHidden
+        okText="保存"
+        cancelText="取消"
+        onOk={() => void submitProfile()}
+        onCancel={() => setEditProfileOpen(false)}
+      >
+        <Form
+          form={profileForm}
+          layout="vertical"
+          initialValues={{
+            userName: profile.userName,
+            userSex: profile.userSex,
+            userBirthday: profile.userBirthday,
+            userDesc: profile.userDesc,
+          }}
+        >
+          <Form.Item name="userName" label="姓名" rules={[{ required: true, message: '请输入姓名' }]}>
+            <Input />
+          </Form.Item>
+          <Form.Item name="userSex" label="性别">
+            <Select
+              options={[
+                { label: '男', value: 'M' },
+                { label: '女', value: 'W' },
+              ]}
+            />
+          </Form.Item>
+          <Form.Item name="userBirthday" label="生日">
+            <Input placeholder="YYYY-MM-DD" />
+          </Form.Item>
+          <Form.Item name="userDesc" label="描述">
+            <Input.TextArea rows={3} />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        title="修改手机号"
+        open={phoneOpen}
+        destroyOnHidden
+        okText="保存"
+        cancelText="取消"
+        onOk={() => void submitPhone()}
+        onCancel={() => setPhoneOpen(false)}
+      >
+        <Form form={phoneForm} layout="vertical" initialValues={{ phoneNumber: profile.phoneNumber }}>
+          <Form.Item label="手机号" name="phoneNumber" rules={[{ required: true, message: '请输入手机号' }]}>
+            <Input />
+          </Form.Item>
+          <Form.Item label="验证码" name="verifyCode" rules={[{ required: true, message: '请输入验证码' }]}>
+            <Input
+              suffix={
+                <Button
+                  type="link"
+                  size="small"
+                  disabled={verifyCountdown > 0}
+                  onClick={() => void sendVerify('C', String(phoneForm.getFieldValue('phoneNumber') ?? ''))}
+                >
+                  {verifyCountdown > 0 ? `${verifyCountdown}s` : '发送验证码'}
+                </Button>
+              }
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        title="修改邮箱"
+        open={emailOpen}
+        destroyOnHidden
+        okText="保存"
+        cancelText="取消"
+        onOk={() => void submitEmail()}
+        onCancel={() => setEmailOpen(false)}
+      >
+        <Form form={emailForm} layout="vertical" initialValues={{ emailId: profile.emailId }}>
+          <Form.Item label="邮箱" name="emailId" rules={[{ required: true, message: '请输入邮箱' }]}>
+            <Input />
+          </Form.Item>
+          <Form.Item label="验证码" name="verifyCode" rules={[{ required: true, message: '请输入验证码' }]}>
+            <Input
+              suffix={
+                <Button
+                  type="link"
+                  size="small"
+                  disabled={verifyCountdown > 0}
+                  onClick={() => void sendVerify('C', String(emailForm.getFieldValue('emailId') ?? ''))}
+                >
+                  {verifyCountdown > 0 ? `${verifyCountdown}s` : '发送验证码'}
+                </Button>
+              }
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        title="修改登录名"
+        open={loginNameOpen}
+        destroyOnHidden
+        okText="保存"
+        cancelText="取消"
+        onOk={() => void submitLoginName()}
+        onCancel={() => setLoginNameOpen(false)}
+      >
+        <Form
+          form={loginNameForm}
+          layout="vertical"
+          initialValues={{ loginName: profile.loginName, verifyChannel: 'P' }}
+        >
+          <Form.Item label="新登录名" name="loginName" rules={[{ required: true, message: '请输入新登录名' }]}>
+            <Input />
+          </Form.Item>
+          <Form.Item label="发送方式" name="verifyChannel" rules={[{ required: true, message: '请选择发送方式' }]}>
+            <Select
+              options={[
+                { label: '手机', value: 'P' },
+                { label: '邮箱', value: 'E' },
+              ]}
+            />
+          </Form.Item>
+          <Form.Item label="验证码" name="verifyCode" rules={[{ required: true, message: '请输入验证码' }]}>
+            <Input
+              suffix={
+                <Button
+                  type="link"
+                  size="small"
+                  disabled={verifyCountdown > 0}
+                  onClick={() =>
+                    void sendVerify(
+                      'V',
+                      String(
+                        loginNameForm.getFieldValue('verifyChannel') === 'E'
+                          ? profile.emailId ?? ''
+                          : profile.phoneNumber ?? '',
+                      ),
+                    )
+                  }
+                >
+                  {verifyCountdown > 0 ? `${verifyCountdown}s` : '发送验证码'}
+                </Button>
+              }
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        title="修改密码"
+        open={passwordOpen}
+        destroyOnHidden
+        okText="保存"
+        cancelText="取消"
+        onOk={() => void submitPassword()}
+        onCancel={() => setPasswordOpen(false)}
+      >
+        <Form form={passwordForm} layout="vertical">
+          <Form.Item label="旧密码" name="password" rules={[{ required: true, message: '请输入旧密码' }]}>
+            <Input.Password />
+          </Form.Item>
+          <Form.Item
+            label="新密码"
+            name="newPassword"
+            rules={[{ required: true, message: '请输入新密码' }, { min: 6, message: '密码至少 6 位' }]}
+          >
+            <Input.Password />
+          </Form.Item>
+          <Form.Item
+            label="确认密码"
+            name="password2"
+            dependencies={['newPassword']}
+            rules={[
+              { required: true, message: '请再次输入新密码' },
+              ({ getFieldValue }) => ({
+                validator(_, value) {
+                  if (!value || getFieldValue('newPassword') === value) {
+                    return Promise.resolve();
+                  }
+                  return Promise.reject(new Error('密码不一致'));
+                },
+              }),
+            ]}
+          >
+            <Input.Password />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        title="搜索并申请加入租户"
+        open={joinTenantOpen}
+        destroyOnHidden
+        footer={null}
+        onCancel={() => setJoinTenantOpen(false)}
+      >
+        <Space style={{ marginBottom: 12 }} align="center">
+          <Input
+            allowClear
+            placeholder="请输入租户名称"
+            value={joinTenantQuery}
+            onChange={(event) => setJoinTenantQuery(event.target.value)}
+            onPressEnter={() => void openJoinTenant()}
+          />
+          <Button type="primary" onClick={() => void openJoinTenant()}>
+            搜索
+          </Button>
+        </Space>
+        {joinTenantLoading ? (
+          <Spin />
+        ) : joinTenantRows.length ? (
+          <Table
+            size="small"
+            pagination={false}
+            rowKey={(row) => String(row.topUnit ?? Math.random())}
+            dataSource={joinTenantRows}
+            columns={[
+              { title: '名称', dataIndex: 'tenantName' },
+              { title: '描述', dataIndex: 'tenantDesc' },
+              {
+                title: '操作',
+                dataIndex: 'operation',
+                width: 90,
+                render: (_: unknown, row: TenantRow) =>
+                  row.applied ? (
+                    <Tag color="green">已申请</Tag>
+                  ) : (
+                    <Button size="small" type="link" onClick={() => void applyJoinTenant(row)}>
+                      申请
+                    </Button>
+                  ),
+              },
+            ]}
+          />
+        ) : (
+          <div className="dictionary-empty">没有匹配的租户。</div>
+        )}
+      </Modal>
+    </section>
+  );
+}

@@ -23,6 +23,7 @@ import { createLocodeTenantAdminHostAdapter } from '../features/admin/tenant-adm
 import { createLocodeAuthorizationAdminHostAdapter } from '../features/admin/authorization-admin-host';
 import { createLocodeApkAdminHostAdapter } from '../features/admin/apk-admin-host';
 import { createLocodeApplicationAdminHostAdapter } from '../features/admin/application-admin-host';
+import { createLocodePersonalAdminHostAdapter } from '../features/admin/personal-admin-host';
 import { createLocodeDatabaseAdminHostAdapter } from '../features/admin/database-admin-host';
 import {
   createLocodeRuleAdminHostAdapter,
@@ -171,6 +172,7 @@ export function usePreviewPlugins({
             createLocodeAuthorizationAdminHostAdapter({ executeCommand: executeAppCommand }),
             createLocodeApkAdminHostAdapter({ executeCommand: executeAppCommand }),
             createLocodeApplicationAdminHostAdapter({ executeCommand: executeAppCommand }),
+            createLocodePersonalAdminHostAdapter({ executeCommand: executeAppCommand }),
             createLocodeDatabaseAdminHostAdapter({ executeCommand: executeAppCommand }),
             createLocodeRuleAdminHostAdapter({ executeCommand: executeAppCommand }),
             createLocodeFormulaAdminHostAdapter({ executeCommand: executeAppCommand }),
