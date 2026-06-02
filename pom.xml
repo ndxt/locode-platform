@@ -34,6 +34,7 @@
         <commons-email.version>1.6.0</commons-email.version>
         <elasticsearch.version>7.17.29</elasticsearch.version>
         <aspectjweaver.version>1.9.24</aspectjweaver.version>
+        <graaljs.version>25.0.1</graaljs.version>
         <centit-support.version>JDK21-SNAPSHOT</centit-support.version>
         <springdoc.version>2.2.0</springdoc.version>
         <swagger.version>2.2.15</swagger.version>
