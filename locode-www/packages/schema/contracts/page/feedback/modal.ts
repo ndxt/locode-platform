@@ -29,6 +29,15 @@ export const modalContract: ComponentContract = {
       type: 'boolean',
       default: false,
       allowExpression: true,
+      deprecated: true,
+      deprecatedMessage: '请使用 destroyOnHidden 替换',
+      description: '关闭时销毁 Modal 里的子元素（已废弃）',
+    },
+    destroyOnHidden: {
+      type: 'boolean',
+      default: false,
+      allowExpression: true,
+      description: '关闭时销毁 Modal 里的子元素（隐藏时）',
     },
     maskClosable: {
       type: 'boolean',

@@ -29,8 +29,8 @@ Use this when a list page opens a reusable detail page in a Drawer.
   "props": {
     "title": "详情",
     "open": false,
-    "width": 640,
-    "destroyOnClose": true
+    "size": 640,
+    "destroyOnHidden": true
   },
   "children": [
     {

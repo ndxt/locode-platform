@@ -982,7 +982,7 @@ function generateListPage(spec) {
         width: spec.formDialogWidth ?? 720,
         okText: '保存',
         cancelText: '取消',
-        destroyOnClose: true,
+        destroyOnHidden: true,
       },
       events: {
         onOk: [
@@ -1012,8 +1012,8 @@ function generateListPage(spec) {
       props: {
         title: `${spec.entityName}详情`,
         open: false,
-        width: spec.detailDrawerWidth ?? 760,
-        destroyOnClose: true,
+        size: spec.detailDrawerWidth ?? 760,
+        destroyOnHidden: true,
       },
       children: [
         {

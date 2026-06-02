@@ -40,6 +40,20 @@ function walkTsFiles(dir) {
   return files;
 }
 
+function walkMarkdownFiles(dir) {
+  if (!fs.existsSync(dir)) return [];
+  const files = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...walkMarkdownFiles(fullPath));
+      continue;
+    }
+    if (entry.isFile() && entry.name.endsWith('.md')) files.push(fullPath);
+  }
+  return files;
+}
+
 function compileSchemaToTemp() {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'locode-page-contracts-'));
   const sourceDirs = [path.join(schemaRoot, 'types'), path.join(schemaRoot, 'contracts')];
@@ -91,13 +105,19 @@ function enumSummary(values) {
     .join(' | ');
 }
 
-function propLine(entry) {
+function isDeprecatedPropEntry(entry) {
+  return entry?.prop?.deprecated === true;
+}
+
+function propLine(entry, { deprecated = false } = {}) {
   const prop = entry.prop ?? {};
   const parts = [`- \`${entry.key}\`: ${prop.type ?? 'any'}`];
   if (prop.required) parts.push('required');
   if (prop.allowExpression) parts.push('expression');
   if (prop.default !== undefined) parts.push(`default=${jsonSummary(prop.default)}`);
   if (prop.enum) parts.push(`enum=${enumSummary(prop.enum)}`);
+  if (deprecated) parts.push('deprecated');
+  if (deprecated && prop.deprecatedMessage) parts.push(prop.deprecatedMessage);
   const meta = parts.join('; ');
   return prop.description ? `${meta} - ${prop.description}` : meta;
 }
@@ -114,12 +134,34 @@ function customEventLines(contract) {
   return [
     '- custom `onXxx`: Child page `emit("xxx", payload)` triggers parent `Model.events.onXxx`.',
     '- Model custom events are notification-style and are not awaited; use `callModuleMethod` for awaited child submit methods.',
+    '- `callModuleMethod.moduleNodeId` must target a same-page mounted `Model.id` / `data-shenbi-node-id`.',
+    '- Do not call hidden, conditional, unopened-dialog, or inactive-tab sibling Models from a child Model event; bubble with `emit("saved")` and let the parent refresh mounted areas.',
   ];
 }
 
 function childrenLine(children) {
   if (!children) return '- none';
   return `- type: \`${children.type}\`${children.description ? ` - ${children.description}` : ''}`;
+}
+
+function writeMarkdown(filePath, lines) {
+  const legacyLines = [...lines];
+  if (legacyLines[legacyLines.length - 1] !== '') legacyLines.push('');
+  const legacyContent = `${legacyLines.join(os.EOL)}${os.EOL}`;
+  const normalizeForCompare = (content) =>
+    content.replace(/\r\n/g, '\n').replace(/(?:\n)+$/, '\n');
+  if (
+    fs.existsSync(filePath) &&
+    normalizeForCompare(fs.readFileSync(filePath, 'utf8')) === normalizeForCompare(legacyContent)
+  ) {
+    return;
+  }
+
+  const trimmedLines = [...lines];
+  while (trimmedLines.length > 0 && trimmedLines[trimmedLines.length - 1] === '') {
+    trimmedLines.pop();
+  }
+  fs.writeFileSync(filePath, `${trimmedLines.join(os.EOL)}${os.EOL}`, 'utf8');
 }
 
 function writeContractFile(contract) {
@@ -139,12 +181,26 @@ function writeContractFile(contract) {
   if (contract.usageScenario) lines.push(`- usageScenario: ${contract.usageScenario}`);
   if (contract.description) lines.push(`- description: ${contract.description}`);
   lines.push('');
+  const propEntries = Array.isArray(contract.props) ? contract.props : [];
+  const activeProps = propEntries.filter((entry) => !isDeprecatedPropEntry(entry));
+  const deprecatedProps = propEntries.filter(isDeprecatedPropEntry);
+
   lines.push('## Props');
   lines.push('');
-  if (Array.isArray(contract.props) && contract.props.length > 0) {
-    for (const entry of contract.props) lines.push(propLine(entry));
+  if (activeProps.length > 0) {
+    for (const entry of activeProps) lines.push(propLine(entry));
   } else {
     lines.push('- none');
+  }
+  if (deprecatedProps.length > 0) {
+    lines.push('');
+    lines.push('## Deprecated Props');
+    lines.push('');
+    lines.push(
+      'Do not generate these props in new JSON. They are listed only for migrating existing JSON.',
+    );
+    lines.push('');
+    for (const entry of deprecatedProps) lines.push(propLine(entry, { deprecated: true }));
   }
   lines.push('');
   lines.push('## Events');
@@ -162,8 +218,7 @@ function writeContractFile(contract) {
   lines.push('## Children');
   lines.push('');
   lines.push(childrenLine(contract.children));
-  lines.push('');
-  fs.writeFileSync(output, `${lines.join(os.EOL)}${os.EOL}`, 'utf8');
+  writeMarkdown(output, lines);
   return relative;
 }
 
@@ -192,7 +247,7 @@ function writeIndex(contracts, fileByComponent) {
     }
     lines.push('');
   }
-  fs.writeFileSync(path.join(componentsRoot, 'index.md'), `${lines.join(os.EOL)}${os.EOL}`, 'utf8');
+  writeMarkdown(path.join(componentsRoot, 'index.md'), lines);
 }
 
 function main() {
@@ -200,13 +255,21 @@ function main() {
   try {
     const contractsIndex = require(path.join(tempRoot, 'contracts', 'index.js'));
     const contracts = [...contractsIndex.builtinContracts].filter(contract => contract?.componentType);
-    rmDir(componentsRoot);
     fs.mkdirSync(componentsRoot, { recursive: true });
+    const staleFiles = new Set(
+      walkMarkdownFiles(componentsRoot).map((file) =>
+        path.relative(componentsRoot, file).replace(/\\/g, '/'),
+      ),
+    );
     const fileByComponent = new Map();
     for (const contract of contracts.sort((a, b) => a.componentType.localeCompare(b.componentType))) {
-      fileByComponent.set(contract.componentType, writeContractFile(contract));
+      const relative = writeContractFile(contract);
+      fileByComponent.set(contract.componentType, relative);
+      staleFiles.delete(relative);
     }
     writeIndex(contracts, fileByComponent);
+    staleFiles.delete('index.md');
+    for (const relative of staleFiles) fs.rmSync(path.join(componentsRoot, relative), { force: true });
     console.log(`Generated ${contracts.length} component references in ${componentsRoot}`);
   } finally {
     rmDir(tempRoot);

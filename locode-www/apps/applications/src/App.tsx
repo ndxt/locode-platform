@@ -46,9 +46,9 @@ const ENTERPRISE_DIRECTORY_NAME = '企业目录';
 const DEFAULT_DOCUMENT_TITLE = 'Locode Applications Runtime';
 const SENSITIVE_RUNTIME_QUERY_KEYS = ['token', 'unit'] as const;
 
-function RuntimeSpin({ tip }: { tip: string }) {
+function RuntimeSpin({ description }: { description: string }) {
   return (
-    <Spin className="runtime-spin" size="large" spinning tip={tip}>
+    <Spin className="runtime-spin" size="large" spinning description={description}>
       <div className="runtime-spin-container" />
     </Spin>
   );
@@ -545,7 +545,7 @@ export function App() {
         user={auth.state.user!}
         onLogout={auth.logout}
       >
-        <RuntimeSpin tip="页面加载中..." />
+        <RuntimeSpin description="页面加载中..." />
       </ApplicationRuntimeLayout>
     );
   }

@@ -826,7 +826,7 @@
         "width": 720,
         "okText": "保存",
         "cancelText": "取消",
-        "destroyOnClose": true
+        "destroyOnHidden": true
       },
       "events": {
         "onOk": [
@@ -863,8 +863,8 @@
       "props": {
         "title": "请假申请详情",
         "open": false,
-        "width": 760,
-        "destroyOnClose": true
+        "size": 760,
+        "destroyOnHidden": true
       },
       "children": [
         {

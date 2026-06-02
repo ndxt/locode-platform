@@ -39,12 +39,14 @@ Use this checklist before finalizing Locode JSON definition output.
 - Model custom events use `onXxx` keys: child `emit("openStockOut")` is handled by
   `Model.events.onOpenStockOut`, and child `emit("saved")` is handled by `Model.events.onSaved`.
   Do not generate `Model.events.openStockOut` or `Model.events.saved`.
+- Every `callModuleMethod.moduleNodeId` points to a same-page Model that is mounted when the action runs; no child event calls hidden sibling Models in inactive Tabs, conditional regions, or unopened dialogs.
 - Detail page loads by `params.id` and calls the detail API through `callGateway`.
 - Page `watchers` are arrays and do not use object-shaped single watcher shortcuts.
 - Dashboard/detail pages that show latest activity, operation logs, update records, progress records, or approval opinions use `Timeline` / `Timeline.Item`.
 - Visible backend/admin pages apply `locode-page-theme` layout quality: themed page shell, Card/panel grouping, consistent spacing, dense tables/forms, and clear visual hierarchy.
 - Card panels use `props.variant` instead of deprecated `props.bordered`.
 - Space groups use `props.orientation` instead of deprecated `props.direction`.
+- AntD 6 deprecated props are absent: no `Skeleton.Button/Input.size: "default"`, no `Spin.tip`, no `Modal/Drawer.destroyOnClose`, and no `Drawer.width` / `Drawer.height`.
 - `style` and `props.style` are JSON objects, not stringified object literals.
 - Every `callGateway.gatewayFileId` references an existing generated API id.
 - API documents use `type: "api-gateway"` and include `start` and `end` nodes.

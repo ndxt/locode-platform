@@ -374,7 +374,7 @@ export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
           {menuLoading ? (
             <div className="admin-menu-skeleton">
               {Array.from({ length: 5 }).map((_, i) => (
-                <Skeleton.Button active block key={i} size="default" style={{ borderRadius: 6 }} />
+                <Skeleton.Button active block key={i} size="medium" style={{ borderRadius: 6 }} />
               ))}
             </div>
           ) : (
@@ -544,7 +544,7 @@ export function ApplicationRuntimeLayout({
           {menuLoading ? (
             <div className="admin-menu-skeleton">
               {Array.from({ length: 5 }).map((_, i) => (
-                <Skeleton.Button active block key={i} size="default" style={{ borderRadius: 6 }} />
+                <Skeleton.Button active block key={i} size="medium" style={{ borderRadius: 6 }} />
               ))}
             </div>
           ) : (

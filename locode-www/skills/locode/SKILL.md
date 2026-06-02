@@ -63,6 +63,8 @@ For ordinary generation:
 - Every `Form.Item` that wraps a value control must set `props.name` so AntD Form can collect, validate, reset, and submit the field value. Omit `name` only for action/layout/help-text items.
 - Ordinary CRUD does not need workflow files. Add workflow files only when the user explicitly needs approval.
 - Pages call APIs through `callGateway`; nested page modules are embedded with `Model.props.fileId`. Never use `PageEmbed`.
+- Page `callModuleMethod.moduleNodeId` must target a same-page `Model.id` / `data-shenbi-node-id` that is already mounted when the action runs. Do not call hidden sibling Models in inactive Tabs, conditional regions, or unopened dialogs from child Model events.
+- Use `callModuleMethod` for awaited child submit methods. Child `emit("xxx")` is notification-style and maps to `Model.events.onXxx`; it is not awaited.
 - Pages must use exact registered chart components such as `Chart.Line`, `Chart.Column`, or
   `Chart.Pie`; never generate a generic `Chart` component.
 - Page component ActionChains belong in `events`, not in `props`. Nested component callbacks use dotted event keys such as `events["rowSelection.onChange"]`; do not generate `props.rowSelection.onChange: [...]` or other `props.onXxx` ActionChain arrays.
@@ -70,6 +72,7 @@ For ordinary generation:
 - Page `dialogs` must be arrays of `Modal` / `Drawer` SchemaNodes, never object dictionaries keyed by dialog id.
 - Card panels use AntD `props.variant` and must not generate deprecated `props.bordered`.
 - Space groups use AntD `props.orientation` and must not generate deprecated `props.direction`.
+- AntD 6 deprecated props must not be generated: use `Skeleton.Button/Input.props.size: "medium"` instead of `"default"`, `Spin.props.description` instead of `tip`, `Modal/Drawer.props.destroyOnHidden` instead of `destroyOnClose`, and `Drawer.props.size` instead of `width` / `height`.
 - Visible backend/admin pages must not be bare control layouts. They need a themed page shell, panel/card grouping, consistent 8px-based spacing, dense table/form settings, and a clear visual hierarchy from `locode-page-theme`.
 
 ## Validation

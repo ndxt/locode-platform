@@ -13,7 +13,6 @@ Source: `packages/schema/contracts/page`
 - `type`: enum; expression; default=line; enum=line | card | editable-card - 页签的基本样式
 - `size`: enum; expression; default=middle; enum=large | middle | small - 大小
 - `tabPlacement`: enum; expression; default=top; enum=top | end | bottom | start - 页签位置
-- `tabPosition`: enum; expression; default=top; enum=top | right | bottom | left - 页签位置（已废弃）
 - `centered`: boolean; expression; default=false - 标签居中显示
 - `animated`: any; expression; default={"inkBar":true,"tabPane":false} - 是否启用动画
 - `items`: array; expression - Ant Design items 配置。生成可编辑 PageSchema 时优先使用 Tabs.TabPane 子节点，运行时会转换为 items；不要把 Model 等页面节点直接塞进 items.children。
@@ -24,7 +23,6 @@ Source: `packages/schema/contracts/page`
 - `addIcon`: SchemaNode - 自定义添加按钮
 - `removeIcon`: SchemaNode - 自定义删除图标
 - `destroyOnHidden`: boolean; expression; default=false - 隐藏时销毁 DOM
-- `destroyInactiveTabPane`: boolean; expression; default=false - 隐藏时销毁 DOM（已废弃）
 - `renderTabBar`: function - 替换 TabBar
 - `indicator`: object; expression - 自定义指示器的大小和位置
 - `more`: object; expression - 自定义折叠下拉菜单
@@ -32,6 +30,13 @@ Source: `packages/schema/contracts/page`
 - `keyboard`: boolean; expression; default=true - 是否启用键盘切换
 - `classNames`: object; expression - 语义 DOM className 配置
 - `styles`: object; expression - 语义 DOM 样式配置
+
+## Deprecated Props
+
+Do not generate these props in new JSON. They are listed only for migrating existing JSON.
+
+- `tabPosition`: enum; expression; default=top; enum=top | right | bottom | left; deprecated; 请使用 tabPlacement 替换 - 页签位置（已废弃）
+- `destroyInactiveTabPane`: boolean; expression; default=false; deprecated; 请使用 destroyOnHidden 替换 - 隐藏时销毁 DOM（已废弃）
 
 ## Events
 

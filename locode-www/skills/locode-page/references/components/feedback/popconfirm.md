@@ -32,9 +32,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `node` - 触发元素
-
-## Usage Notes
-
-- Use `Popconfirm` as the default confirmation wrapper for visible row delete and toolbar batch-delete buttons.
-- Put the real delete action chain in `events.onConfirm`; the child Button should not directly call the delete method.
-- Use `props.disabled` on `Popconfirm` when the child Button is disabled, otherwise users can still open a confirmation bubble from a disabled-looking batch action.

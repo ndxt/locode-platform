@@ -1351,6 +1351,7 @@ exports[`contract-keys snapshot > Modal keys snapshot 1`] = `
   ],
   "propKeys": [
     "destroyOnClose",
+    "destroyOnHidden",
     "footer",
     "maskClosable",
     "open",
@@ -1797,6 +1798,7 @@ exports[`contract-keys snapshot > Spin keys snapshot 1`] = `
   "eventKeys": [],
   "propKeys": [
     "delay",
+    "description",
     "fullscreen",
     "indicator",
     "percent",

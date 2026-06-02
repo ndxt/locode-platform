@@ -10,11 +10,16 @@ Source: `packages/schema/contracts/page`
 
 - `title`: any; expression
 - `extra`: any; expression
-- `bordered`: boolean; expression; default=true - Deprecated. Use `variant` instead.
 - `variant`: enum; expression; default=outlined; enum=outlined | borderless
 - `size`: enum; expression; enum=default | small
 - `hoverable`: boolean; expression; default=false
-- `styles`: object; expression - Ant Design semantic DOM styles, for example `{ body: { display: "flex" } }`.
+- `styles`: object; expression - Ant Design semantic DOM styles, for example { body: { display: "flex" } }.
+
+## Deprecated Props
+
+Do not generate these props in new JSON. They are listed only for migrating existing JSON.
+
+- `bordered`: boolean; expression; default=true; deprecated; Use variant instead.
 
 ## Events
 

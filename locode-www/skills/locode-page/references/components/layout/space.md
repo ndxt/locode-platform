@@ -9,12 +9,17 @@ Source: `packages/schema/contracts/page`
 ## Props
 
 - `align`: enum; expression; enum=start | end | center | baseline - 对齐方式
-- `direction`: enum; expression; default=horizontal; enum=vertical | horizontal - Deprecated. Use `orientation` instead.
 - `orientation`: enum; expression; default=horizontal; enum=vertical | horizontal - 间距方向
 - `size`: any; expression; default=small - 间距大小，可传 small | middle | large | number | [水平, 垂直]
-- `split`: SchemaNode - Deprecated. Use `separator` instead.
 - `separator`: SchemaNode - 自定义分隔符
 - `wrap`: boolean; expression; default=false - 是否自动换行，仅在 horizontal 时有效
+
+## Deprecated Props
+
+Do not generate these props in new JSON. They are listed only for migrating existing JSON.
+
+- `direction`: enum; expression; default=horizontal; enum=vertical | horizontal; deprecated; Use orientation instead. - 间距方向（已废弃，请用 orientation）
+- `split`: SchemaNode; deprecated - 拆分符（已废弃，请用 separator）
 
 ## Events
 

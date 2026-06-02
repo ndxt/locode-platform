@@ -7,7 +7,7 @@ Source: `packages/schema/contracts/page`
 
 ## Props
 
-- `name`: any; expression - 字段路径，支持 string 或 string[]；包裹 Input、Select、DatePicker 等需要被 Form 收集的控件时必须设置
+- `name`: any; expression - 字段路径，支持 string 或 string[]。包含 Input/Select/DatePicker 等需要由 Form 收集值的控件时必须设置；只有按钮区、说明文案或外层布局 Form.Item 才可省略。
 - `id`: string; expression - 字段 DOM id
 - `label`: any; expression - 标签文本或自定义内容
 - `labelAlign`: enum; expression; enum=left | right - 标签文本对齐方式
@@ -15,7 +15,7 @@ Source: `packages/schema/contracts/page`
 - `wrapperCol`: object; expression - 输入控件布局，会覆盖 Form 的 wrapperCol
 - `colon`: boolean; expression - 是否显示 label 后面的冒号
 - `htmlFor`: string; expression - 设置子元素 label 的 htmlFor
-- `rules`: array; expression - 复杂校验规则；单纯必填优先使用 `required: true`
+- `rules`: array; expression - 复杂校验规则；单纯必填优先使用 required: true
 - `required`: boolean; expression - 必填标记和基础必填校验；简单必填场景不要同时生成 required rule
 - `initialValue`: any; expression - 字段默认值
 - `valuePropName`: string; expression - 子节点值属性名，如 checked
@@ -49,13 +49,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `mixed` - 通常为 Input/Select 等单个子组件
-
-## Generation Rules
-
-- If the field only needs a required marker/basic required validation, generate `props.required: true` and do not generate `props.rules`.
-- Use `props.rules` only for complex validation such as pattern, length, custom validator, or multiple validation triggers.
-- A `Form.Item` that wraps a value control such as `Input`, `InputNumber`, `Select`, `DatePicker`, `Checkbox`, `Radio`, `Switch`, `Upload`, `Cascader`, or `TreeSelect` must set `props.name`; this is how AntD Form collects, validates, resets, and submits the value.
-- When the field comes from DB metadata, `props.name` is the metadata column `propertyName`, not the physical `name` / `columnName`.
-- Omit `props.name` only for action areas, pure layout/help text, or outer wrapper items that do not directly collect a field.
-- For boolean controls such as `Switch` and `Checkbox`, set `props.valuePropName: "checked"` together with `props.name`.
-- Do not bind child control `props.value` and `events.onChange` when the value is meant to be collected by Form; let `Form.events.onFinish` or the `validate` action receive the named field values.

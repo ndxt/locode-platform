@@ -32,6 +32,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - `Model.events` custom child-event handlers must use `onXxx` keys. Child `emit("saved")` maps to
   `events.onSaved`; child `emit("openStockOut")` maps to `events.onOpenStockOut`. Bare keys such as
   `events.saved` or `events.openStockOut` are invalid.
+- `callModuleMethod.moduleNodeId` must match a `Model.id` in the same page JSON. The target Model must be mounted at runtime before the action runs; static validation catches missing ids, and review must catch inactive Tab / conditional / unopened-dialog targets.
 - `PageEmbed` is invalid. Embedded child pages must use `Model.props.fileId` and optional `Model.props.params`.
 - Generic `Chart` is invalid. Use a registered chart component such as `Chart.Line`,
   `Chart.Column`, `Chart.Bar`, `Chart.Area`, `Chart.Pie`, or `Chart.Gauge`.
@@ -66,6 +67,10 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - `Table.props.pagination.showTotal` must not be boolean. Omit it, or define it as `{ "type": "JSFunction", "params": ["total"], "body": "return '共 ' + total + ' 条';" }`.
 - `Card.props.bordered` is deprecated; generated Card nodes must use `props.variant: "outlined"` or `"borderless"` instead.
 - `Space.props.direction` and `Space.Compact.props.direction` are deprecated; generated nodes must use `props.orientation` instead.
+- `Skeleton.Button.props.size` and `Skeleton.Input.props.size` must not be `"default"`; use `"medium"`.
+- `Spin.props.tip` is deprecated; generated nodes must use `props.description`.
+- `Modal.props.destroyOnClose` and `Drawer.props.destroyOnClose` are deprecated; generated nodes must use `props.destroyOnHidden`.
+- `Drawer.props.width` and `Drawer.props.height` are deprecated; generated nodes must use `props.size`.
 - Component ActionChain arrays must not be placed in event-like `props` keys such as `props.onClick` or `props.rowSelection.onChange`. Put them in `events`, using dotted event names such as `events["rowSelection.onChange"]` for nested callbacks.
 
 ## Known Limits

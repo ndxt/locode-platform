@@ -54,11 +54,13 @@ Use this checklist before finalizing page JSON.
 - Model custom event keys use the `onXxx` form exactly: child `emit("openStockOut")` is handled by
   `events.onOpenStockOut`, and child `emit("saved")` is handled by `events.onSaved`. No
   `events.openStockOut` / `events.saved` keys remain.
+- Every `callModuleMethod.moduleNodeId` points to a same-page Model that is mounted when the action runs; no child event calls hidden sibling Models in inactive Tabs, conditional regions, or unopened dialogs.
 - Detail page accepts `params.id` and loads detail.
 - Detail, dashboard, and activity pages that show latest activity, logs, update records, progress records, or approval opinions use `Timeline` / `Timeline.Item` rather than empty Cards or plain text placeholders.
 - Visible backend/admin pages have a themed page shell, panels/cards, density, spacing, and visual hierarchy from `locode-page-theme`.
 - Card panels use `props.variant` instead of deprecated `props.bordered`.
 - Space groups use `props.orientation` instead of deprecated `props.direction`.
+- AntD 6 deprecated props are absent: no `Skeleton.Button/Input.size: "default"`, no `Spin.tip`, no `Modal/Drawer.destroyOnClose`, and no `Drawer.width` / `Drawer.height`.
 - `style` and `props.style` values are JSON objects, not stringified object literals such as `"{ marginBottom: 16 }"`.
 - Non-visual destructive flows may still use the `confirm` action, but visible list delete buttons should use `Popconfirm`.
 - Output is JSON only unless the user asked for other artifacts.

@@ -75,6 +75,8 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 - Child page `emit("xxx", payload)` is received by the host Model as `Model.events.onXxx`.
   Always write `onOpenStockOut`, `onSaved`, etc.; never write `events.openStockOut` or
   `events.saved`.
+- `callModuleMethod.moduleNodeId` must match a same-page `Model.id` / `data-shenbi-node-id` that is already mounted when the action runs. Do not call sibling Models hidden in inactive Tabs, conditional regions, or unopened dialogs; bubble child notifications with `emit("saved")` and let the parent refresh mounted areas.
+- `callModuleMethod` is awaited by the action chain; use it for dialog submit methods that must finish before refresh/close. `emit` is notification-style and is not awaited.
 - For `Tabs`, write editable PageSchema as `Tabs` with `Tabs.TabPane` children. Each pane uses `props.key` and `props.label`; do not use deprecated `props.tab`.
 - Do not put page nodes such as `Model` directly inside `Tabs.props.items[].children`; the renderer converts `Tabs.TabPane` children to Ant Design `items` at runtime.
 - There is no generic `Chart` page component. For charts, use the exact registered components from
@@ -90,6 +92,10 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 - For AntD Card, use `props.variant: "outlined"` or `"borderless"` and do not generate deprecated `props.bordered`.
 - For AntD Space and Space.Compact, use `props.orientation` and do not generate deprecated `props.direction`.
 - For AntD Tabs, use `props.tabPlacement` instead of deprecated `props.tabPosition`, and use `props.destroyOnHidden` instead of deprecated `props.destroyInactiveTabPane`.
+- For AntD Skeleton.Button and Skeleton.Input, use `props.size: "medium"` when a default-sized skeleton is needed; do not generate deprecated `props.size: "default"`.
+- For AntD Spin, use `props.description`; do not generate deprecated `props.tip`.
+- For AntD Modal and Drawer, use `props.destroyOnHidden`; do not generate deprecated `props.destroyOnClose`.
+- For AntD Drawer, use `props.size` for panel width/height; do not generate deprecated `props.width` or `props.height`.
 
 ## Reference Index
 

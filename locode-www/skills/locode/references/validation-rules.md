@@ -28,6 +28,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Page `Model.events` custom child-event handlers must use `onXxx` keys. Child `emit("saved")`
   maps to `events.onSaved`; child `emit("openStockOut")` maps to `events.onOpenStockOut`. Bare
   keys such as `events.saved` or `events.openStockOut` are invalid.
+- Page `callModuleMethod.moduleNodeId` must match a `Model.id` in the same page JSON. The target Model must be mounted at runtime before the action runs; static validation catches missing ids, and review must catch inactive Tab / conditional / unopened-dialog targets.
 - Page `PageEmbed` components are invalid; embedded child pages must use `Model.props.fileId` and optional `Model.props.params`.
 - Page generic `Chart` components are invalid; use registered chart components such as
   `Chart.Line`, `Chart.Column`, `Chart.Bar`, `Chart.Area`, `Chart.Pie`, or `Chart.Gauge`.
@@ -37,6 +38,10 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Page component ActionChain arrays must not live under event-like `props` keys such as `props.onClick` or `props.rowSelection.onChange`; put them in `events`, using dotted event keys such as `events["rowSelection.onChange"]`.
 - Page `Card` nodes must use `props.variant` instead of deprecated `props.bordered`.
 - Page `Space` and `Space.Compact` nodes must use `props.orientation` instead of deprecated `props.direction`.
+- Page `Skeleton.Button` / `Skeleton.Input` nodes must not use deprecated `props.size: "default"`; use `"medium"`.
+- Page `Spin` nodes must use `props.description`, not deprecated `props.tip`.
+- Page `Modal` / `Drawer` nodes must use `props.destroyOnHidden`, not deprecated `props.destroyOnClose`.
+- Page `Drawer` nodes must use `props.size`, not deprecated `props.width` / `props.height`.
 - DB table nodes must include 8-character lowercase hex `id`, `type: "table"`, `data.tableName`, and `data.columns`.
 - Menu items must include route, component, permission, status, visible, and open mode fields.
 - Flow documents must include exactly one start node, at least one end node, and edges that reference existing workflow node ids.

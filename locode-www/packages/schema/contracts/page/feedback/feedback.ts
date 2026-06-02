@@ -163,7 +163,20 @@ export const popconfirmContract: ComponentContract = {
     },
     placement: {
       type: 'enum',
-      enum: ['top', 'left', 'right', 'bottom', 'topLeft', 'topRight', 'bottomLeft', 'bottomRight', 'leftTop', 'leftBottom', 'rightTop', 'rightBottom'],
+      enum: [
+        'top',
+        'left',
+        'right',
+        'bottom',
+        'topLeft',
+        'topRight',
+        'bottomLeft',
+        'bottomRight',
+        'leftTop',
+        'leftBottom',
+        'rightTop',
+        'rightBottom',
+      ],
       default: 'top',
       allowExpression: true,
       description: '气泡弹出位置',
@@ -416,8 +429,8 @@ export const skeletonButtonContract: ComponentContract = {
     },
     size: {
       type: 'enum',
-      enum: ['large', 'small', 'default'],
-      default: 'default',
+      enum: ['large', 'small', 'medium'],
+      default: 'medium',
       allowExpression: true,
       description: '按钮大小',
     },
@@ -445,8 +458,8 @@ export const skeletonInputContract: ComponentContract = {
     },
     size: {
       type: 'enum',
-      enum: ['large', 'small', 'default'],
-      default: 'default',
+      enum: ['large', 'small', 'medium'],
+      default: 'medium',
       allowExpression: true,
       description: '输入框大小',
     },
@@ -526,9 +539,15 @@ export const spinContract: ComponentContract = {
       allowExpression: true,
       description: '是否加载中',
     },
-    tip: {
+    description: {
       type: 'SchemaNode',
       description: '自定义描述文案',
+    },
+    tip: {
+      type: 'SchemaNode',
+      deprecated: true,
+      deprecatedMessage: '请使用 description 替换',
+      description: '自定义描述文案（已废弃）',
     },
     wrapperClassName: {
       type: 'string',

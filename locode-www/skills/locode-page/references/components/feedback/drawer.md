@@ -14,7 +14,6 @@ Source: `packages/schema/contracts/page`
 - `closable`: boolean; expression; default=true - 是否显示关闭按钮
 - `mask`: any; expression; default=true - 遮罩效果
 - `maskClosable`: boolean; expression; default=true - 点击蒙层是否允许关闭
-- `destroyOnClose`: boolean; expression; default=false - 关闭时销毁 Drawer 里的子元素
 - `destroyOnHidden`: boolean; expression; default=false - 关闭时销毁 Drawer 里的子元素（隐藏时）
 - `footer`: SchemaNode - 抽屉的页脚
 - `extra`: SchemaNode - 抽屉右上角的操作区域
@@ -28,9 +27,15 @@ Source: `packages/schema/contracts/page`
 - `style`: object - Drawer 面板的样式
 - `rootClassName`: string - Drawer 最外层容器的 className
 - `rootStyle`: object - Drawer 最外层容器的样式
-- `width`: any - 宽度（已废弃）
-- `height`: any - 高度（已废弃）
-- `headerStyle`: object - 头部样式（已废弃）
+
+## Deprecated Props
+
+Do not generate these props in new JSON. They are listed only for migrating existing JSON.
+
+- `destroyOnClose`: boolean; expression; default=false; deprecated; 请使用 destroyOnHidden 替换 - 关闭时销毁 Drawer 里的子元素（已废弃）
+- `width`: any; deprecated; 请使用 size 替换 - 宽度（已废弃）
+- `height`: any; deprecated; 请使用 size 替换 - 高度（已废弃）
+- `headerStyle`: object; deprecated; 请使用 styles.header 替换 - 头部样式（已废弃）
 
 ## Events
 
@@ -40,4 +45,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `nodes` - 抽屉内容
-

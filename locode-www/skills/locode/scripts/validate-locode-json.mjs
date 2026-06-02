@@ -150,6 +150,31 @@ function validateModelEventNames(filePath, model) {
   }
 }
 
+function validateCallModuleMethodTargets(filePath, doc) {
+  const modelIds = new Set(
+    findModels(doc)
+      .map((model) => (typeof model.id === 'string' ? model.id.trim() : ''))
+      .filter(Boolean),
+  );
+
+  for (const action of findActions(doc, 'callModuleMethod')) {
+    const moduleNodeId =
+      typeof action.moduleNodeId === 'string' ? action.moduleNodeId.trim() : '';
+    if (!moduleNodeId) {
+      errors.push(
+        `${filePath}: callModuleMethod.moduleNodeId must be a non-empty string matching a same-page mounted Model.id`,
+      );
+      continue;
+    }
+    if (isDynamicRef(moduleNodeId)) continue;
+    if (!modelIds.has(moduleNodeId)) {
+      errors.push(
+        `${filePath}: callModuleMethod.moduleNodeId "${moduleNodeId}" does not match any Model.id in the same page; target Model must already be mounted before callModuleMethod runs`,
+      );
+    }
+  }
+}
+
 function findComponents(doc, component) {
   const nodes = [];
   visit(doc, (item) => {
@@ -270,6 +295,47 @@ function validateAntdCompatibility(filePath, doc) {
     if (space.props?.direction !== undefined) {
       errors.push(
         `${filePath}: ${space.component}.props.direction is deprecated in Ant Design; use props.orientation instead`,
+      );
+    }
+  }
+  for (const skeleton of [
+    ...findComponents(doc, 'Skeleton.Button'),
+    ...findComponents(doc, 'Skeleton.Input'),
+  ]) {
+    if (skeleton.props?.size === 'default') {
+      errors.push(
+        `${filePath}: ${skeleton.component}.props.size="default" is deprecated in Ant Design 6; use props.size="medium" instead`,
+      );
+    }
+  }
+  for (const spin of findComponents(doc, 'Spin')) {
+    if (spin.props?.tip !== undefined) {
+      errors.push(
+        `${filePath}: Spin.props.tip is deprecated in Ant Design 6; use props.description instead`,
+      );
+    }
+  }
+  for (const modal of findComponents(doc, 'Modal')) {
+    if (modal.props?.destroyOnClose !== undefined) {
+      errors.push(
+        `${filePath}: Modal.props.destroyOnClose is deprecated in Ant Design 6; use props.destroyOnHidden instead`,
+      );
+    }
+  }
+  for (const drawer of findComponents(doc, 'Drawer')) {
+    if (drawer.props?.destroyOnClose !== undefined) {
+      errors.push(
+        `${filePath}: Drawer.props.destroyOnClose is deprecated in Ant Design 6; use props.destroyOnHidden instead`,
+      );
+    }
+    if (drawer.props?.width !== undefined) {
+      errors.push(
+        `${filePath}: Drawer.props.width is deprecated in Ant Design 6; use props.size instead`,
+      );
+    }
+    if (drawer.props?.height !== undefined) {
+      errors.push(
+        `${filePath}: Drawer.props.height is deprecated in Ant Design 6; use props.size instead`,
       );
     }
   }
@@ -1027,6 +1093,7 @@ function validatePage(filePath, doc) {
     errors.push(`${filePath}: dialogs must be an array`);
   validateStyleObjects(filePath, doc);
   validateAntdCompatibility(filePath, doc);
+  validateCallModuleMethodTargets(filePath, doc);
   validateFormItemCollectionNames(filePath, doc);
   validatePropsDoNotContainActionChains(filePath, doc);
   validateWatchers(filePath, doc);

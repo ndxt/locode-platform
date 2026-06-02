@@ -48,7 +48,7 @@ Use this when a list page opens a reusable add/edit form page in a Modal.
     "width": 640,
     "okText": "保存",
     "cancelText": "取消",
-    "destroyOnClose": true
+    "destroyOnHidden": true
   },
   "events": {
     "onOk": [

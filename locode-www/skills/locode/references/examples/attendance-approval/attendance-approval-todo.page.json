@@ -82,7 +82,7 @@
       "props": {
         "title": "考勤审批处理",
         "open": "{{ state.__drawer_attendance_approval_handle || false }}",
-        "width": 760
+        "size": 760
       },
       "children": [
         {

@@ -15,6 +15,8 @@ Source: `packages/schema/contracts/page`
 
 - custom `onXxx`: Child page `emit("xxx", payload)` triggers parent `Model.events.onXxx`.
 - Model custom events are notification-style and are not awaited; use `callModuleMethod` for awaited child submit methods.
+- `callModuleMethod.moduleNodeId` must target a same-page mounted `Model.id` / `data-shenbi-node-id`.
+- Do not call hidden, conditional, unopened-dialog, or inactive-tab sibling Models from a child Model event; bubble with `emit("saved")` and let the parent refresh mounted areas.
 
 ## Children
 

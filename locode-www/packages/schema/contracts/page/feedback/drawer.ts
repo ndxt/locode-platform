@@ -57,7 +57,9 @@ export const drawerContract: ComponentContract = {
       type: 'boolean',
       default: false,
       allowExpression: true,
-      description: '关闭时销毁 Drawer 里的子元素',
+      deprecated: true,
+      deprecatedMessage: '请使用 destroyOnHidden 替换',
+      description: '关闭时销毁 Drawer 里的子元素（已废弃）',
     },
     destroyOnHidden: {
       type: 'boolean',
