@@ -82,9 +82,11 @@ public class RunSqlOperation implements BizOperation {
                         messageSource.getMessage("error.701.field_is_blank", new String[]{"runParams"}, dataOptContext.getLocale()));
             }
             QueryAndNamedParams qap = QueryUtils.translateQuery(runSql, queryParams);
+            Map<String, Object> executeParams = CollectionsOpt.unionTwoMap(qap.getParams(), queryParams);
+            QueryAndNamedParams executeQap = new QueryAndNamedParams(qap.getQuery(), executeParams);
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect( metaDataCache.getDataService(databaseCode));
-            QueryAndParams q = QueryAndParams.createFromQueryAndNamedParams(qap);
-            bizModel.putDataSet(bizOptNode.getId(), qap);
+            QueryAndParams q = QueryAndParams.createFromQueryAndNamedParams(executeQap);
+            bizModel.putDataSet(bizOptNode.getId(), executeQap);
             int count = DatabaseAccess.doExecuteSql(conn, q.getQuery(), q.getParams());
             return BizOptUtil.createResponseSuccessData(count);
         }
