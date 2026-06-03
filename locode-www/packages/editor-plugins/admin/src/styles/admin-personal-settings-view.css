@@ -10,23 +10,9 @@
 
 .personal-settings-page__left,
 .personal-settings-page__right {
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  overflow: auto;
-}
-
-.personal-settings-page__right > .ant-card,
-.personal-settings-page__left > .ant-card {
-  min-width: 0;
-  flex: auto;
-}
-
-.personal-settings-page__profile-card,
-.personal-settings-page__tenant-card {
-  min-width: 0;
+  overflow-y: auto !important;
+  padding: 20px;
+  display: block !important;
 }
 
 .personal-settings-page__profile-main {
@@ -75,17 +61,8 @@
 
 .personal-settings-page__actions {
   margin-top: 16px;
-  gap: 4px;
+  gap: 10px;
   justify-content: center;
-}
-
-.personal-settings-page__icon-button {
-  width: 32px !important;
-  height: 32px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 6px;
 }
 
 .personal-settings-page__loading {
@@ -127,89 +104,38 @@
 }
 
 .personal-settings-page__login-table {
-  margin-top: 8px;
+  margin-top: 20px;
 }
 
-.personal-settings-page__login-table :where(.ant-table) {
-  width: 100%;
+.personal-settings-page__login-table.ant-table-wrapper {
+  display: block;
+  flex: none;
+  height: auto;
+  overflow: visible;
 }
 
-.personal-settings-page__login-table :where(.ant-table-container) {
-  overflow: hidden;
+.personal-settings-page__login-table.admin-table--compact {
+  flex: none;
+  height: auto;
 }
 
-.personal-settings-page__login-table :where(.ant-table-thead > tr > th) {
-  padding: 5px 8px;
-  background: var(--bg-canvas);
-  color: var(--text-secondary) !important;
-  font-size: 12px;
-  line-height: 14px;
-  font-weight: 650;
+.personal-settings-page__login-table :where(.ant-spin-nested-loading),
+.personal-settings-page__login-table :where(.ant-spin) {
+  display: block;
+  flex: none;
+  height: auto;
+  overflow: visible;
 }
 
-.personal-settings-page__login-table :where(.ant-table-tbody > tr > td) {
-  padding: 3px 8px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 14px;
-  transition: background-color 0.12s ease;
-}
-
-.personal-settings-page__login-table :where(.ant-table-tbody > tr:hover > td) {
-  background: var(--hover-bg);
-}
-
-.personal-settings-page__login-table :where(.ant-table-tbody > tr > td:last-child) {
-  text-align: center;
-}
-
-.personal-settings-page__login-action-button {
-  width: 24px !important;
-  height: 24px;
-  border-radius: 4px;
-}
-
-.personal-settings-page__join-tenant-table {
-  margin-top: 8px;
-}
-
-.personal-settings-page__join-tenant-table :where(.ant-table) {
-  width: 100%;
-}
-
-.personal-settings-page__join-tenant-table :where(.ant-table-container) {
-  overflow: hidden;
-}
-
-.personal-settings-page__join-tenant-table :where(.ant-table-thead > tr > th) {
-  padding: 5px 8px;
-  background: var(--bg-canvas);
-  color: var(--text-secondary) !important;
-  font-size: 12px;
-  line-height: 14px;
-  font-weight: 650;
-}
-
-.personal-settings-page__join-tenant-table :where(.ant-table-tbody > tr > td) {
-  padding: 3px 8px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 14px;
-  transition: background-color 0.12s ease;
-}
-
-.personal-settings-page__join-tenant-table :where(.ant-table-tbody > tr:hover > td) {
-  background: var(--hover-bg);
-}
-
-.personal-settings-page__join-tenant-table :where(.ant-table-tbody > tr > td:last-child) {
-  text-align: center;
-}
-
-.personal-settings-page__join-tenant-button {
-  width: 24px !important;
-  height: 24px;
-  border-radius: 4px;
+.personal-settings-page__login-table.admin-table--compact :where(.ant-table-content),
+.personal-settings-page__login-table.admin-table--compact :where(.ant-spin-container),
+.personal-settings-page__login-table.admin-table--compact :where(.ant-table),
+.personal-settings-page__login-table.admin-table--compact :where(.ant-table-container),
+.personal-settings-page__login-table.admin-table--compact :where(.ant-table-body) {
+  display: block;
+  height: auto;
+  min-height: 0;
+  overflow: visible;
 }
 
 @media (max-width: 1280px) {

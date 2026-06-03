@@ -67,13 +67,11 @@ public interface FileStore {
     /**
      * @param fileStoreInfo 文件存储信息
      * @return File 文件句柄
-     * @throws IOException io异常
      */
     File getFile(FileStoreInfo fileStoreInfo);
     /**
      * 删除文件
      * @param fileStoreInfo 文件存储信息
-     * @throws IOException IOException
      * @return true 删除成功 或者文件本来就不存在  false
      */
     boolean deleteFile(FileStoreInfo fileStoreInfo);

@@ -126,13 +126,12 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
     @Override
     @Transactional
     public void createUserTenant(TenantInfo tenantInfo) {
-        if (tenantInfo == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.tenant_info_required"));
-        }
-        if(tenantManager.countOwnerTenant(tenantInfo.getOwnUser()) > 0){
+        if(tenantManager.countUserCreateTenant(tenantInfo.getOwnUser()) > 0){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.user_can_only_create_one_tenant"));
         }
+        tenantInfo.setTenantStatus("T");
+        tenantInfo.setTenantDesc("用户"+ tenantInfo.getCreator()+"个人创建的租户：。" );
         tenantManager.createTenant(tenantInfo);
     }
 

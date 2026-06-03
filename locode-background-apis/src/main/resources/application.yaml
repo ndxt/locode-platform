@@ -43,7 +43,6 @@ springdoc:
       packages-to-scan: 'net.locode.platform.pm.controller'
     - group: 'A. IM即时通讯'
       packages-to-scan: 'net.locode.platform.im.controller'
-
 # keytool -genkey -alias training -keyalg RSA -keystore training.jks -validity 3650
 # D:/Projects/RunData/demo_home
 framework:
@@ -56,9 +55,6 @@ framework:
     log-dir: ${framework.app.home}/logs
     psw-encrypt-type: Sha1_SALT
     psw-validity-period: 180
-  # 幂等性检查配置
-  idempotent:
-    use-redis: true  # true=使用Redis（多实例部署），false=使用本地内存（单机部署）
   jdbc:
     driver: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://192.168.134.250:30308/locodetest?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
@@ -76,7 +72,7 @@ framework:
   cache-redis:
     host: cloud.centit.com
     port: 31729
-    password: 7SwNe2FC
+    password: aescbc:EoY+lSH+AfBMQTKsN4IPSg==
     database: 3
   session:
     cookie-fist: false
@@ -92,7 +88,7 @@ framework:
   session-redis:
     host: cloud.centit.com
     port: 31729
-    password: 7SwNe2FC
+    password: aescbc:EoY+lSH+AfBMQTKsN4IPSg==
     database: 4
   elastic-search:
     server-host-ip: 192.168.134.250

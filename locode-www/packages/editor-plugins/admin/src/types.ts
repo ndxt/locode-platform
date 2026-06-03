@@ -169,6 +169,11 @@ export interface AdminPageListData {
   appliedQuery?: AdminPageQueryValues | undefined;
 }
 
+export interface AdminListPaginationState {
+  current: number;
+  pageSize: number;
+}
+
 // ---------- Admin Page Content State ----------
 
 export type AdminPageContentState =
@@ -485,6 +490,16 @@ export interface AdminValidationRuleFilters {
 }
 
 export interface AdminValidationRuleDraft extends AdminValidationRuleRow {
+  params: AdminValidationRuleParameter[];
+}
+
+export interface AdminValidationRuleFormValues {
+  ruleId: string;
+  ruleName: string;
+  ruleType: string;
+  faultMessage: string;
+  ruleFormula: string;
+  ruleDesc: string;
   params: AdminValidationRuleParameter[];
 }
 

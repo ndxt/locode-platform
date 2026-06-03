@@ -1,4 +1,4 @@
-import { Children, useCallback, useEffect, useRef, useState } from 'react';
+import { Children, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 
 interface AdminSplitPaneProps {
@@ -12,14 +12,14 @@ interface AdminSplitPaneProps {
 
 export function AdminSplitPane({
   children,
-  defaultLeftWidth = 520,
-  minLeftWidth = 380,
-  minRightWidth = 620,
+  defaultLeftWidth,
+  minLeftWidth = 400,
+  minRightWidth = 500,
   className,
   resizerLabel = '调整左右区域宽度',
 }: AdminSplitPaneProps) {
   const workspaceRef = useRef<HTMLDivElement | null>(null);
-  const [leftWidth, setLeftWidth] = useState(defaultLeftWidth);
+  const [leftWidth, setLeftWidth] = useState(defaultLeftWidth ?? minLeftWidth);
   const [isResizing, setIsResizing] = useState(false);
   const panes = Children.toArray(children);
 
@@ -28,11 +28,22 @@ export function AdminSplitPane({
       const workspaceWidth = workspaceRef.current?.getBoundingClientRect().width;
       const maxWidth = workspaceWidth
         ? Math.max(minLeftWidth, workspaceWidth - minRightWidth - 12)
-        : defaultLeftWidth + 200;
+        : (defaultLeftWidth ?? minLeftWidth) + 200;
       return Math.round(Math.min(Math.max(width, minLeftWidth), maxWidth));
     },
     [defaultLeftWidth, minLeftWidth, minRightWidth],
   );
+
+  useLayoutEffect(() => {
+    if (defaultLeftWidth !== undefined) {
+      return;
+    }
+    const workspaceWidth = workspaceRef.current?.getBoundingClientRect().width;
+    if (!workspaceWidth) {
+      return;
+    }
+    setLeftWidth(clampLeftWidth((workspaceWidth - 12) / 3));
+  }, [clampLeftWidth, defaultLeftWidth]);
 
   useEffect(() => {
     if (!isResizing) {

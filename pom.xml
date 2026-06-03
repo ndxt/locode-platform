@@ -17,7 +17,6 @@
     <modules>
         <module>locode-platform-adaptor</module>
         <module>locode-platform-core</module>
-        <module>locode-ai-support</module>
     </modules>
 
     <properties>

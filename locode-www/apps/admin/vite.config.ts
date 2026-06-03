@@ -7,7 +7,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // const target = process.env.TARGET || 'http://192.168.137.10:8080';
 // const target = process.env.TARGET || 'http://192.168.133.23:8080';
-const target = process.env.TARGET || 'http://192.168.134.250:30659';
+// const target = process.env.TARGET || 'http://192.168.134.250:30659';
+const target = process.env.TARGET || 'https://cloud.centit.com/locode/v2';
 
 export default defineConfig(({ mode }) => ({
   plugins: [react()],
@@ -40,8 +41,8 @@ export default defineConfig(({ mode }) => ({
       //   changeOrigin: true,
       // },
       '/apis': {
-        target: 'http://192.168.134.250:30659',
-        rewrite: (path) => path.replace(/^\/apis\/locode/, '/apis'),
+        target,
+        rewrite: (path) => path.replace(/^\/apis/, '/api'),
         changeOrigin: true,
       },
     },

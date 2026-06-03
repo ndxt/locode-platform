@@ -1,4 +1,4 @@
-package net.locode.platform.im.config;
+package net.locode.platform.im.controller;
 
 import com.centit.support.algorithm.DatetimeOpt;
 import net.locode.platform.im.po.ImMessage;

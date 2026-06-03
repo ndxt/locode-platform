@@ -30,7 +30,7 @@ public interface TenantManager {
      * @param userCode 筛选条件
      * @return 租户数量
      */
-    int countOwnerTenant(String userCode);
+    int countUserCreateTenant(String userCode);
 
     /**
      * 新建租户
