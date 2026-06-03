@@ -17,9 +17,7 @@ import {
   Tag,
   Tabs,
   Tooltip,
-  Upload,
 } from 'antd';
-import type { UploadProps } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs, { type Dayjs } from 'dayjs';
 import 'dayjs/locale/zh-cn';
@@ -51,6 +49,7 @@ import type {
   AdminPersonalTenantRow,
   AdminViewId,
 } from '../types';
+import { AdminUploadBlock } from './AdminUploadBlock';
 import { AdminSplitPane } from './AdminSplitPane';
 import '../styles/admin-split-pane.css';
 import '../styles/admin-personal-settings-view.css';
@@ -370,20 +369,6 @@ export function AdminPersonalSettingsView({
     [invoke, notifyError, notifySuccess, profile, refreshProfile],
   );
 
-  const handleAvatarUpload = useCallback<NonNullable<UploadProps['customRequest']>>(
-    (options) => {
-      const { file, onSuccess, onError } = options as {
-        file: File;
-        onSuccess?: (response?: unknown, xhr?: XMLHttpRequest) => void;
-        onError?: (error: Error) => void;
-      };
-      void uploadAvatar(file as File)
-        .then(() => onSuccess?.({}, new XMLHttpRequest()))
-        .catch((error) => onError?.(error as Error));
-    },
-    [uploadAvatar],
-  );
-
   const refreshVerifyCaptcha = useCallback(async () => {
     setVerifyCaptchaLoading(true);
     try {
@@ -700,21 +685,17 @@ export function AdminPersonalSettingsView({
                   />
                   <Space wrap className="personal-settings-page__actions">
                     <Tooltip title="更换头像">
-                      <Upload
+                      <AdminUploadBlock
+                        fileList={[]}
+                        uploading={avatarUploading}
+                        onUpload={uploadAvatar}
+                        notifyWarning={notifyWarning}
+                        onRemove={() => {}}
                         accept="image/*"
                         showUploadList={false}
-                        beforeUpload={(file) => {
-                          if (!file.type.startsWith('image/')) {
-                            messageApi.error('只能上传图片文件');
-                            return Upload.LIST_IGNORE;
-                          }
-                          if (file.size / 1024 / 1024 >= 2) {
-                            messageApi.error('图片大小不能超过2MB');
-                            return Upload.LIST_IGNORE;
-                          }
-                          return true;
-                        }}
-                        customRequest={handleAvatarUpload}
+                        useCardStyle={false}
+                        uploadKind="image"
+                        maxSizeMb={2}
                       >
                         <Button
                           size="small"
@@ -722,7 +703,7 @@ export function AdminPersonalSettingsView({
                           icon={<Camera size={16} />}
                           loading={avatarUploading}
                         />
-                      </Upload>
+                      </AdminUploadBlock>
                     </Tooltip>
                     <Tooltip title="修改基本信息">
                       <Button
