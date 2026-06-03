@@ -56,6 +56,8 @@ For menus, do not repeat the shape per business folder. Maintain one root `ËèúÂç
 
 - Page to API: `callGateway.gatewayFileId` equals the target API document `id`.
 - Page to page: `Model.props.fileId` equals the target page document `id`.
+- Visible page route navigation: `navigate.to.pageId` or `navigate.to.fileId` equals the target
+  page document `id`; pass URL params through `navigate.to.query` / `navigate.to.params`.
 - The target document `id` must be the target file's actual `fileId`; do not use file names, paths, or temporary aliases in static references.
 - API to DB metadata: Gateway `query`/`update` node `config.tableId` equals the DB table node `id`.
 - Menu to page: menu `component` points to the visible page id when no file path convention is supplied.

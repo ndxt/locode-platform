@@ -72,6 +72,11 @@ After this skill loads, use the declarative tool `skill_locode-page_generate_loc
 - `callGateway` defaults to GET. When the target Gateway API is POST/PUT/DELETE/PATCH, always set `method` to the exact API method. Save, enable/disable, and other body-based calls using `data` usually need `"method": "POST"`.
 - Use `Model` for every page/module embed, including pages embedded in `Modal`, `Drawer`, or `Tabs.TabPane` content. Never generate `PageEmbed`.
 - `Model.props.fileId` must be the embedded page id, and `Model.props.params` passes dialog/tab/page payload into the child page.
+- Use `navigate` only for visible runtime route changes between application pages. For embedded
+  form/detail workflows, keep using `Modal` / `Drawer` + `Model`.
+- `navigate.to.pageId` / `navigate.to.fileId` must use the target page's actual 8-character page id.
+  Pass route parameters through `navigate.to.query` / `navigate.to.params`; use `replace: true`
+  to replace history and `back: true` to return to the previous route.
 - Child page `emit("xxx", payload)` is received by the host Model as `Model.events.onXxx`.
   Always write `onOpenStockOut`, `onSaved`, etc.; never write `events.openStockOut` or
   `events.saved`.

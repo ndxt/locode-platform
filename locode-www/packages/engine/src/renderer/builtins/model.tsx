@@ -290,6 +290,7 @@ function ModelContent({
     ...(parentCtx.message ? { message: parentCtx.message } : {}),
     ...(parentCtx.notification ? { notification: parentCtx.notification } : {}),
     ...(parentCtx.confirm ? { confirm: parentCtx.confirm } : {}),
+    ...(parentCtx.router ? { router: parentCtx.router } : {}),
     ...(parentCtx.getPopupContainer ? { getPopupContainer: parentCtx.getPopupContainer } : {}),
     ...(parentCtx.gatewayLoader ? { gatewayLoader: parentCtx.gatewayLoader } : {}),
     ...(parentCtx.gatewayExecutor ? { gatewayExecutor: parentCtx.gatewayExecutor } : {}),
@@ -347,6 +348,7 @@ function ModelContent({
       ...(parentCtx.message ? { message: parentCtx.message } : {}),
       ...(parentCtx.notification ? { notification: parentCtx.notification } : {}),
       ...(parentCtx.confirm ? { confirm: parentCtx.confirm } : {}),
+      ...(parentCtx.router ? { router: parentCtx.router } : {}),
       ...(nestedModuleRegistry ? { nestedModuleRegistry } : {}),
     }),
     [
@@ -360,6 +362,7 @@ function ModelContent({
       parentCtx.message,
       parentCtx.notification,
       parentCtx.confirm,
+      parentCtx.router,
       nestedModuleRegistry,
     ],
   );

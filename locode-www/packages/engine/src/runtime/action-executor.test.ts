@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ActionChain, ExpressionContext } from '@shenbi/schema';
 import { executeActions, resolveValue, type ExecutorOptions } from './action-executor';
 
-function createCtx(state: Record<string, any> = {}): ExpressionContext {
+function createCtx(state: Record<string, unknown> = {}): ExpressionContext {
   return {
     state,
     params: {},
@@ -22,7 +22,7 @@ function createOptions(overrides: Partial<ExecutorOptions> = {}): ExecutorOption
   };
 }
 
-function createResponse(data: any, ok = true, status = 200) {
+function createResponse(data: unknown, ok = true, status = 200) {
   return {
     ok,
     status,
@@ -1393,6 +1393,38 @@ describe('runtime/action-executor', () => {
     expect(emit).toHaveBeenCalledWith('saved', 7);
     expect(propFn).toHaveBeenCalledWith(7);
     expect(setQuery).toHaveBeenCalledWith({ id: 7 });
+  });
+
+  it('navigate 会调用 router 适配器并解析表达式目标', async () => {
+    const push = vi.fn();
+    const replace = vi.fn();
+    const back = vi.fn();
+
+    await executeActions(
+      [
+        { type: 'navigate', to: "{{'/applications/?pageId=' + state.nextPageId}}" },
+        {
+          type: 'navigate',
+          replace: true,
+          to: {
+            pageId: '{{state.detailPageId}}',
+            query: {
+              id: '{{state.id}}',
+            },
+          },
+        },
+        { type: 'navigate', back: true },
+      ],
+      createCtx({ id: 7, nextPageId: 'list', detailPageId: 'detail' }),
+      vi.fn(),
+      createOptions({
+        router: { push, replace, back },
+      }),
+    );
+
+    expect(push).toHaveBeenCalledWith('/applications/?pageId=list');
+    expect(replace).toHaveBeenCalledWith({ pageId: 'detail', query: { id: 7 } });
+    expect(back).toHaveBeenCalledTimes(1);
   });
 
   it('emit 使用 onEmit 时不等待异步事件处理器', async () => {

@@ -6,11 +6,9 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-// const target = process.env.WEB_API_ORIGIN || 'http://192.168.137.10:8080';
+const target = process.env.WEB_API_ORIGIN || 'http://192.168.137.10:8080';
 // const target = process.env.WEB_API_ORIGIN || 'http://192.168.133.23:8080';
-const target = 'http://192.168.134.250:30659';
-
-console.log(`Using API target: ${target}`);
+// const target = 'http://192.168.134.250:30659';
 
 const DEFAULT_APPLICATIONS_PORT = 8888;
 

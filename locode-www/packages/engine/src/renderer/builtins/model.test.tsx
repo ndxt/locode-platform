@@ -13,6 +13,7 @@ function renderModel(
     fileLoader?: ((fileId: string) => Promise<any>) | undefined;
     nestedModuleRegistry?: Map<string, any>;
     message?: Record<string, any>;
+    router?: Record<string, any>;
     components?: Record<string, any>;
   } = {},
 ) {
@@ -31,6 +32,7 @@ function renderModel(
             ? { nestedModuleRegistry: options.nestedModuleRegistry }
             : {}),
           ...(options.message ? { message: options.message } : {}),
+          ...(options.router ? { router: options.router } : {}),
         },
       },
       createElement(Model, props),
@@ -124,6 +126,34 @@ describe('Model builtin', () => {
     await nestedModuleRegistry.get('model-1').invokeMethod('submitFromDialog');
 
     expect(error).toHaveBeenCalledWith('提交失败');
+  });
+
+  it('运行态嵌套页面继承父级 router 适配器', async () => {
+    const nestedModuleRegistry = new Map<string, any>();
+    const push = vi.fn();
+    renderModel(
+      { fileId: 'page.child', 'data-shenbi-node-id': 'model-1' },
+      {
+        mode: 'runtime',
+        nestedModuleRegistry,
+        router: { push },
+        fileLoader: async () => ({
+          id: 'page.child',
+          name: 'Child',
+          body: [],
+          methods: {
+            openDetail: {
+              body: [{ type: 'navigate', to: { pageId: 'detail01', query: { id: 7 } } }],
+            },
+          },
+        }),
+      },
+    );
+
+    await waitFor(() => expect(nestedModuleRegistry.has('model-1')).toBe(true));
+    await nestedModuleRegistry.get('model-1').invokeMethod('openDetail');
+
+    expect(push).toHaveBeenCalledWith({ pageId: 'detail01', query: { id: 7 } });
   });
 
   it('运行态子页面 emit 会映射到宿主 Model 自定义事件回调', async () => {

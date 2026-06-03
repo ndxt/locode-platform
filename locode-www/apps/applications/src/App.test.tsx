@@ -57,6 +57,7 @@ vi.mock('./runtime/RuntimePageView', async () => {
       schema: { name?: string };
       fetcher: typeof fetch;
       gatewayExecutor: () => Promise<unknown>;
+      applicationId?: string | undefined;
       fileLoader?: (fileId: string) => Promise<{ name?: string }>;
     }) => {
       React.useEffect(() => {

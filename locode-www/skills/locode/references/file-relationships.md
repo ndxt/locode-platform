@@ -98,6 +98,9 @@ Example:
 
 - Page to API: use `callGateway.gatewayFileId` with the target API document `id`.
 - Page to page: use a `Model` component with `props.fileId` equal to the target page document `id`.
+- Page route jump: use a `navigate` action with `to.pageId` or `to.fileId` equal to the target page
+  document `id` only when the user should move to another visible application page. Use
+  `to.query` / `to.params` for URL parameters.
 - For new generated files, the target document `id` is also the real workspace/backend `fileId`; references must use that actual id, not a file name, file path, or temporary alias.
 - For existing files, preserve and reference the existing real `fileId` / document `id`; do not regenerate ids during edits.
 - API to metadata: use Gateway `query`/`update` node `config.tableId` equal to the intended metadata table node `id`; generated table node ids must be 8-character lowercase hex ids.

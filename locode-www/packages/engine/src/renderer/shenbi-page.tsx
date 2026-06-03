@@ -10,6 +10,7 @@ import type {
   RuntimeConfirmAdapter,
   RuntimeMessageAdapter,
   RuntimeNotificationAdapter,
+  RuntimeRouterAdapter,
 } from '../types/contracts';
 import { compileSchema } from '../compiler/schema';
 import { ShenbiContext, NodeRenderer, PageErrorBoundary } from './node-renderer';
@@ -29,6 +30,7 @@ export interface ShenbiPageProps {
   message?: RuntimeMessageAdapter;
   notification?: RuntimeNotificationAdapter;
   confirm?: RuntimeConfirmAdapter | undefined;
+  router?: RuntimeRouterAdapter | undefined;
   /** 渲染模式：'design'（编辑画布，无副作用）或 'runtime'（完整运行），默认 'runtime' */
   mode?: ShenbiRenderMode;
   /** 与 usePageRuntime 共用同一 Map，供嵌套 Model 登记与 callModuleMethod */
@@ -50,6 +52,7 @@ export function ShenbiPage({
   message,
   notification,
   confirm,
+  router,
   mode = 'runtime',
   nestedModuleRegistry,
 }: ShenbiPageProps): ReactElement | null {
@@ -78,6 +81,7 @@ export function ShenbiPage({
       ...(message ? { message } : {}),
       ...(notification ? { notification } : {}),
       ...(confirm ? { confirm } : {}),
+      ...(router ? { router } : {}),
       ...(nestedModuleRegistry ? { nestedModuleRegistry } : {}),
     }),
     [
@@ -91,6 +95,7 @@ export function ShenbiPage({
       message,
       notification,
       confirm,
+      router,
       nestedModuleRegistry,
     ],
   );

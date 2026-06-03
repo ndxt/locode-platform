@@ -587,6 +587,7 @@ export function App() {
           schema={loadState.page}
           fetcher={runtimeFetch}
           gatewayExecutor={gatewayExecutor}
+          applicationId={runtimeShellApplicationId}
           fileLoader={fileLoader}
         />
       </main>

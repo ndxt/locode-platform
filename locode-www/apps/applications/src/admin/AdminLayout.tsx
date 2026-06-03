@@ -31,6 +31,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import type { LocodeSessionUser } from '../../../locode-shell/src/locode/auth';
 import { LocodeApiClient, resolveLocodeApiPrefix } from '../../../locode-shell/src/locode/client';
 import { ChangePasswordModal } from './ChangePasswordModal';
+import { buildRuntimePageSearch } from '../runtime/runtime-router';
 import './admin.css';
 
 const { Header, Sider, Content } = Layout;
@@ -157,23 +158,6 @@ function renderMenuIcon(iconUri: string | undefined): ReactNode {
   }
   const Icon = iconRegistry[iconUri];
   return Icon ? <Icon /> : undefined;
-}
-
-function buildRuntimePageSearch(
-  search: string,
-  applicationId: string | undefined,
-  pageId: string,
-): string {
-  const params = new URLSearchParams(search);
-  params.set('pageId', pageId);
-  if (applicationId) {
-    params.set('applicationId', applicationId);
-  }
-  params.delete('fileId');
-  params.delete('id');
-  params.delete('token');
-  params.delete('unit');
-  return `?${params.toString()}`;
 }
 
 function buildModuleMenuItems(

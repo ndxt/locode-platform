@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import zhCN from 'antd/locale/zh_CN';
+import { useLocation, useNavigate } from 'react-router-dom';
 import type { PageSchema } from '@shenbi/schema';
 import {
   compileSchema,
@@ -16,6 +17,7 @@ import {
   noMotionTheme,
   notification,
 } from './runtime-component-registry';
+import { createApplicationRuntimeRouterAdapter } from './runtime-router';
 
 type RuntimeModalType = 'confirm' | 'info' | 'success' | 'warning' | 'error';
 
@@ -39,6 +41,7 @@ export interface RuntimePageViewProps {
   schema: PageSchema;
   fetcher: typeof fetch;
   gatewayExecutor: GatewayExecutor;
+  applicationId?: string | undefined;
   fileLoader?: ((fileId: string) => Promise<PageSchema>) | undefined;
 }
 
@@ -71,11 +74,18 @@ function RuntimePageViewContent({
   schema,
   fetcher,
   gatewayExecutor,
+  applicationId,
   fileLoader,
 }: RuntimePageViewProps) {
   const [pageRoot, setPageRoot] = useState<HTMLElement | null>(null);
   const nestedModuleRegistryRef = useRef(new Map<string, NestedModuleInvoker>());
+  const location = useLocation();
+  const navigate = useNavigate();
   const resolver = useMemo(() => createRuntimeResolver(schema), [schema]);
+  const router = useMemo(
+    () => createApplicationRuntimeRouterAdapter({ location, navigate, applicationId }),
+    [applicationId, location, navigate],
+  );
   const supportsScopedMessage = typeof message.useMessage === 'function';
   const supportsScopedNotification = typeof notification.useNotification === 'function';
   const [messageApi, messageContextHolder] = supportsScopedMessage
@@ -106,6 +116,7 @@ function RuntimePageViewContent({
     gatewayExecutor,
     message: messageApi,
     notification: notificationApi,
+    router,
     getPopupContainer,
     nestedModuleRegistry: nestedModuleRegistryRef.current,
     ...(confirm ? { confirm } : {}),
@@ -131,6 +142,7 @@ function RuntimePageViewContent({
         gatewayExecutor={gatewayExecutor}
         message={messageApi}
         notification={notificationApi}
+        router={router}
         {...(confirm ? { confirm } : {})}
         onRootReady={setPageRoot}
         mode="runtime"

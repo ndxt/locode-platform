@@ -29,6 +29,9 @@ can cause editor selection ambiguity and React list key warnings.
 - Use `setState` to update local state.
 - Use `callMethod` to reuse a page method.
 - Use `callGateway` to invoke a Gateway API document.
+- Use `navigate` for visible runtime route changes between application pages.
+- Use `setQuery` to update URL query parameters without changing the current page.
+- Use `openUrl` for external links or non-Locode URLs.
 - Use `modal` and `drawer` actions to open or close dialogs.
 - Use `confirm` before destructive actions.
 - Use `message` for success, warning, and error feedback.
@@ -40,6 +43,24 @@ can cause editor selection ambiguity and React list key warnings.
 - Do not generate event-like ActionChain props such as `props.onClick: [...]` or
   `props.rowSelection.onChange: [...]`. Those are runtime functions in AntD, but Locode page
   actions must go through the PageSchema `events` map.
+- For application page route jumps, prefer object targets so the runtime can preserve the current
+  application route shell:
+
+```json
+{
+  "type": "navigate",
+  "to": {
+    "pageId": "target8id",
+    "query": {
+      "id": "{{ state.currentId }}"
+    }
+  }
+}
+```
+
+- `navigate.to.pageId` / `navigate.to.fileId` must be the target page's real 8-character page id.
+  Use `replace: true` to replace the current history entry, or `{ "type": "navigate", "back": true }`
+  to return to the previous route.
 
 ## Component Basics
 
