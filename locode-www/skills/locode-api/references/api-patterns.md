@@ -231,7 +231,8 @@ Use for add/edit form submit.
 
 ## Delete API
 
-Use for row delete or batch delete.
+Use for single-row delete by default. Generate a batch delete API only when the user explicitly asks
+for batch, bulk, or multi-select deletion.
 
 - Method: `DELETE`.
 - Path: `/<business>/delete`.
@@ -244,6 +245,9 @@ Use for row delete or batch delete.
 - Metadata `update.data` is object data for `new` / `update` / `merge` / `updateWithVersion` and
   a primary key map for `delete` / `softDelete`; it always uses raw metadata `propertyName` fields,
   not filter suffixes.
+- For explicit batch delete, accept primary-key object rows such as `[{ userCode }]` unless the API
+  contract explicitly says it accepts `{ ids }`. Do not make `{ ids }` the default for metadata
+  delete.
 - Connect the `update` node `result` output to `end.result`, and set `end.config.returnData` variable value to the update node `id` only, such as `node_update`.
 - Return delete metadata such as `{ success: true, deletedCount, deletedIds }`.
 

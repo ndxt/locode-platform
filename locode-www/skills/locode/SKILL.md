@@ -13,7 +13,9 @@ For ordinary generation:
 
 1. Read `references/minimal-dsl.md`.
 2. Decide the business capability folders before writing any file. For a full system, split only by custom business logic such as `考勤申请/`, `考勤审批/`, `考勤记录/`, and `考勤设置/`. Do not create folders for built-in employees/users, organizations, roles, or permissions unless the user explicitly requests a custom extension of those built-ins.
-3. Read exactly one relevant example:
+3. For ordinary CRUD, skip page examples at this stage and use the page template generator after
+   ids and metadata are known. Read exactly one relevant example only for a special pattern not
+   covered by the template generator:
    - List page: `references/examples/list-page.json`
    - Form page: `references/examples/form-page.json`
    - Detail or drawer detail page: `references/examples/detail-drawer.json`
@@ -58,7 +60,11 @@ For ordinary generation:
 - Query APIs return pagination metadata as `pageDesc.pageNo`, `pageDesc.pageSize`, and `pageDesc.totalRows`; page query actions should send `pageNo/pageSize`, not `current/total`.
 - The backend pagination fields are not negotiable. Do not ask Gateway/backend code to return AntD names, do not store `current/total` in page state, and do not bind `Table.props.pagination` directly to `"{{ state.pagination }}"`; map backend state to AntD props explicitly.
 - Search filter controls must be collected through named `Form.Item` nodes; do not use child Input/Select `props.value` plus `events.onChange` as the primary query-value path.
-- Visible row delete and batch delete controls use `Popconfirm.events.onConfirm` by default. Keep the `confirm` action for non-visual or special workflow confirmations; do not put direct delete calls on visible delete buttons.
+- Visible row delete controls use `Popconfirm.events.onConfirm` by default. Keep the `confirm` action for non-visual or special workflow confirmations; do not put direct delete calls on visible delete buttons.
+- Ordinary CRUD does not include batch delete. Generate row selection state, `rowSelection`, `selectedRowKeys`, `selectedRows`, `handleBatchDelete`, or a `批量删除` button only when the user explicitly asks for batch/bulk/multi-select operations.
+- Metadata-backed CRUD uses the real primary key `propertyName` end to end. For example, if the primary key is `userCode`, table `rowKey`, edit/detail route params, form/detail `params`, detail API calls, delete payloads, and save payloads all use `userCode`. Use `id` only when the metadata primary key itself is named `id`.
+- If the user asks for add/edit/view by page jump, list actions use `navigate.to.pageId` with the real primary key in `to.query`, and the target form/detail pages read the same param. Do not require list `dialogs` for this route-jump mode.
+- If metadata has required/not-null fields that are not rendered in the form, generated submit payloads must provide safe defaults: metadata `defaultValue` first, current timestamp for hidden audit datetime fields such as `addTime`/`createTime`/`createdAt` on create and `updateTime`/`modifyTime`/`updatedAt` on save. Do not guess defaults for other hidden required fields.
 - Form fields that only need a required marker/basic required validation should use `Form.Item.props.required: true`; do not generate `rules: [{ required: true, ... }]` unless the field also needs complex validation.
 - Every `Form.Item` that wraps a value control must set `props.name` so AntD Form can collect, validate, reset, and submit the field value. Omit `name` only for action/layout/help-text items.
 - Ordinary CRUD does not need workflow files. Add workflow files only when the user explicitly needs approval.

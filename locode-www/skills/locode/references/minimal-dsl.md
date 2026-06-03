@@ -77,8 +77,22 @@ For menus, do not repeat the shape per business folder. Maintain one root `菜�
 - Query and submit forms collect values through named `Form.Item` fields. Search Forms pass `Form.events.onFinish` `event` values into `handleSearch`; submit Forms pass them into `handleSubmit`.
 - Detail page owns read-only loading and display.
 - New page JSON must include `viewport`: list/table pages use fixed `1200 × 800`; form/detail pages use content mode with fill width so editor chrome displays `100% × auto`.
-- Form/detail module pages should be opened by a list page through `Modal` or `Drawer` with a nested `Model`.
-- Page `dialogs` must be an array of `Modal` / `Drawer` SchemaNodes, not an object keyed by dialog id.
+- Form/detail module pages are opened by a list page through `Modal` or `Drawer` with a nested
+  `Model` by default. When the user asks for page route jumps, list actions use `navigate` instead
+  and the list page does not need `dialogs`.
+- Page `dialogs`, when used, must be an array of `Modal` / `Drawer` SchemaNodes, not an object keyed by dialog id.
+- Ordinary CRUD means add, edit, view, list, and single-row delete. Do not add batch delete,
+  `rowSelection`, `selectedRowKeys`, `selectedRows`, or `handleBatchDelete` unless the user
+  explicitly asks for batch/bulk/multi-select operations.
+- Metadata-backed CRUD uses the real primary key `propertyName` end to end. If the primary key is
+  `userCode`, list row actions pass `userCode`, form/detail pages accept `params.userCode`, detail
+  calls send `{ userCode: params.userCode }`, delete sends `{ userCode: params.record.userCode }`,
+  and save includes `userCode` on edit. Use `id` only when the metadata primary key is actually
+  named `id`.
+- If required/not-null metadata fields are hidden from the form, pass safe submit defaults:
+  metadata `defaultValue` first; current timestamp for hidden audit datetime fields such as
+  `addTime` / `createTime` on create and `updateTime` / `modifyTime` on save; no guessed values for
+  other hidden required fields.
 
 ## Read More Only When Needed
 

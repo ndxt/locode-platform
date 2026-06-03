@@ -27,9 +27,10 @@ Use this when generating or reviewing the API files used by one list/form/detail
 - Save APIs should read `__request_body`.
 - Save/update APIs should send object fields with raw metadata `propertyName` values; PUT/update is
   not a filter and must not use `_eq` suffixes.
-- Delete APIs should read raw primary key fields from `__request_params` for one row or a primary
-  key object list for batch delete. Keep the field name aligned with metadata, for example
-  `userCode`, not `id` and not `userCode_eq`.
+- Delete APIs should read raw primary key fields from `__request_params` for one row. Batch delete
+  APIs are opt-in for explicit batch/bulk/multi-select requests and should use primary-key object
+  rows such as `[{ userCode }]` unless the contract explicitly says `{ ids }`. Keep the field name
+  aligned with metadata, for example `userCode`, not `id` and not `userCode_eq`.
 - Use `sql-query` only for joins, aggregation, or custom projection that metadata `query` cannot express.
 
 ## Related references

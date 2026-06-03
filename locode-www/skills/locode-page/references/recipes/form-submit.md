@@ -1,16 +1,18 @@
 # Form Submit Recipe
 
-Use this for a reusable add/edit form page embedded by `Model`.
+Use this for a reusable add/edit form page embedded by `Model` or opened by route navigation.
+Replace `userCode` with the real metadata primary key `propertyName`; use `id` only when the
+primary key is actually named `id`.
 
 ## Params and state
 
 ```json
 {
   "params": {
-    "id": ""
+    "userCode": ""
   },
   "paramsSchema": {
-    "id": { "kind": "string", "description": "编辑时传入的记录ID" }
+    "userCode": { "kind": "string", "description": "编辑时传入的用户编码" }
   },
   "state": {
     "loading": { "type": "boolean", "default": false },
@@ -31,16 +33,22 @@ Use this for a reusable add/edit form page embedded by `Model`.
     "body": [
       {
         "type": "condition",
-        "if": "{{ !!params.id }}",
+        "if": "{{ !!params.userCode }}",
         "then": [
           { "type": "setState", "key": "loading", "value": true },
           {
             "type": "callGateway",
             "gatewayFileId": "4d8c2e5f",
-            "params": "{{ { id: params.id } }}",
+            "params": "{{ { userCode: params.userCode } }}",
             "onSuccess": [
               { "type": "setState", "key": "formValues", "value": "{{ response || {} }}" },
-              { "type": "setState", "key": "recordId", "value": "{{ params.id }}" },
+              {
+                "type": "setFormField",
+                "formRef": "record-form-ref",
+                "field": "userName",
+                "value": "{{ (response || {}).userName }}"
+              },
+              { "type": "setState", "key": "recordId", "value": "{{ params.userCode }}" },
               { "type": "setState", "key": "isEdit", "value": true }
             ],
             "onFinally": [{ "type": "setState", "key": "loading", "value": false }]
@@ -57,7 +65,7 @@ Use this for a reusable add/edit form page embedded by `Model`.
         "type": "callGateway",
         "gatewayFileId": "e7a30b91",
         "method": "POST",
-        "data": "{{ Object.assign({}, params.values, state.isEdit ? { id: state.recordId || params.id } : {}) }}",
+        "data": "{{ Object.assign({}, state.isEdit ? {} : { addTime: new Date().toISOString().slice(0, 19).replace('T', ' ') }, params.values, state.isEdit ? { userCode: state.recordId || params.userCode } : {}, state.isEdit ? { updateTime: new Date().toISOString().slice(0, 19).replace('T', ' ') } : {}) }}",
         "onSuccess": [
           {
             "type": "message",
@@ -110,6 +118,7 @@ Use this for a reusable add/edit form page embedded by `Model`.
 ## Rules
 
 - `params` stores runtime defaults. Put parameter types and descriptions in `paramsSchema`.
+- Metadata-backed edit params use the real primary key `propertyName`, for example `userCode`; do not rename it to `id` unless the metadata primary key is actually `id`.
 - Replace `4d8c2e5f` and `e7a30b91` with actual detail and save API ids.
 - `callGateway` defaults to GET; save APIs using `data` must set `method` to the target API method, usually `"POST"`.
 - Replace `record-form-ref` with the actual Form component id/ref used in the page.
@@ -118,7 +127,10 @@ Use this for a reusable add/edit form page embedded by `Model`.
 - For simple required fields, set `Form.Item.props.required: true`; runtime turns this shorthand into AntD required validation. Use `rules` only for complex validation.
 - If fields come from DB metadata, use column `propertyName` for `Form.Item.props.name`, `initialValues`, submitted `values`, and save API payload keys.
 - Bind `Form.props.initialValues` to `{{ state.formValues }}`.
+- After async detail load succeeds, update `state.formValues` and set visible Form fields with `setFormField` (one action per generated field, or an equivalent supported form action) so edit values appear immediately.
+- If a metadata required/not-null field is not rendered in the form, include a submit default. Use metadata `defaultValue` first; for hidden audit datetime fields such as `addTime`, `createTime`, or `createdAt`, pass current time on create; for `updateTime`, `modifyTime`, or `updatedAt`, pass current time on save. Do not guess values for other hidden required fields.
 - Use `lifecycle.onMount` or a watcher to call `loadDetail`.
+- In route-jump form pages, visible cancel/back controls should use `{ "type": "navigate", "back": true }`; embedded form pages should keep save/cancel in the parent Modal footer.
 - When the form page is embedded in a `Modal` or `Drawer` through `Model`, do not generate visible save/cancel buttons inside the form body unless the user explicitly asks for in-form actions.
 - Embedded form pages should expose `submitFromDialog`; the parent Modal footer calls it with `callModuleMethod`.
 - In embedded submit flows, validation/save failure branches must use `throw` after any message so the parent `Modal.onOk` chain stops before refresh/close.

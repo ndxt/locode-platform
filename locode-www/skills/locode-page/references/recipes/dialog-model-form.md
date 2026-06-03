@@ -1,6 +1,7 @@
 # Dialog Model Form Recipe
 
 Use this when a list page opens a reusable add/edit form page in a Modal.
+For route-jump add/edit, use `navigate` instead of this recipe.
 
 ## Open methods
 
@@ -17,7 +18,7 @@ Use this when a list page opens a reusable add/edit form page in a Modal.
         "type": "modal",
         "id": "record-form",
         "open": true,
-        "payload": "{{ { id: params.record.id, record: params.record } }}"
+        "payload": "{{ { userCode: params.record.userCode } }}"
       }
     ]
   }
@@ -43,7 +44,7 @@ Use this when a list page opens a reusable add/edit form page in a Modal.
   "id": "record-form",
   "component": "Modal",
   "props": {
-    "title": "{{ dialogPayload?.id ? '编辑' : '新增' }}",
+    "title": "{{ dialogPayload?.userCode ? '编辑' : '新增' }}",
     "open": false,
     "width": 640,
     "okText": "保存",
@@ -78,7 +79,9 @@ Use this when a list page opens a reusable add/edit form page in a Modal.
 
 - Put this node in top-level `dialogs`, not inside `body`.
 - Replace `Model.props.fileId` with the actual child form page id.
-- Pass `dialogPayload` into `Model.props.params`; the child page reads it as `params.id`.
+- Pass `dialogPayload` into `Model.props.params`; the child page reads the real primary key param,
+  for example `params.userCode`. Use `params.id` only when the metadata primary key is actually
+  `id`.
 - In `page.dialogs`, keep `props.open` as `false` or omit runtime state binding; `ShenbiPage` injects the real `open` value.
 - Do not invent modal visibility state names. The modal action uses runtime key `__dialog_${id}` internally.
 - Keep save/cancel controls in the Modal footer by default. Do not set `footer: null` unless the user explicitly asks for custom in-form actions.

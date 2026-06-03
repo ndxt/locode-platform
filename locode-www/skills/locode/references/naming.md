@@ -76,7 +76,9 @@ Use these method names unless the user gives existing names:
 
 - Physical table and column names stay in DB metadata and SQL-specific text.
 - DB column `propertyName` is the page/API runtime key. Use it directly instead of calculating a camelCase key from physical `name`.
-- The same `propertyName` must be used end to end across page `Form.Item.props.name`, table `dataIndex`, API `params`, `request.query`, `request.body`, response objects, `queryParams` suffix keys, and `update.data`.
+- The same `propertyName` must be used end to end across page `Form.Item.props.name`, table
+  `dataIndex`, API public params, `__request_params`, `__request_body`, response objects,
+  metadata list `queryParams` suffix keys, and `update.data`.
 
 ## API Paths
 

@@ -1,0 +1,294 @@
+#!/usr/bin/env node
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { generatePageTemplate } from './generate-page-template.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, '../../..');
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'locode-crud-generation-'));
+
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+function writeJson(fileName, doc) {
+  fs.writeFileSync(path.join(tmpDir, fileName), `${JSON.stringify(doc, null, 2)}\n`, 'utf8');
+}
+
+function apiDoc({ id, name, taskType, method, path: routePath, nodeKind, nodeId, nodeConfig }) {
+  const startId = 'node_start';
+  const endId = 'node_end';
+  return {
+    id,
+    name,
+    type: 'api-gateway',
+    meta: { taskType, routeUrl: routePath, requestBodyType: 'obj', exitWhenError: taskType !== 'G' },
+    nodes: [
+      {
+        id: startId,
+        kind: 'start',
+        label: '开始',
+        position: { x: 100, y: 250 },
+        config: { httpMethod: method, path: routePath },
+      },
+      {
+        id: nodeId,
+        kind: nodeKind,
+        label: name,
+        position: { x: 380, y: 250 },
+        config: nodeConfig,
+      },
+      {
+        id: endId,
+        kind: 'end',
+        label: '返回结果',
+        position: { x: 660, y: 250 },
+        config: {
+          resultType: 'data',
+          returnData: { __type__: 'variable', value: nodeId },
+        },
+      },
+    ],
+    edges: [
+      {
+        id: `edge-start-${nodeId}`,
+        source: startId,
+        sourceHandle: 'request',
+        target: nodeId,
+        targetHandle: nodeKind === 'query' ? 'params' : 'data',
+      },
+      {
+        id: `edge-${nodeId}-end`,
+        source: nodeId,
+        sourceHandle: 'result',
+        target: endId,
+        targetHandle: 'result',
+      },
+    ],
+  };
+}
+
+const tableId = '7a3e9b24';
+const ids = {
+  list: '1111aaaa',
+  form: '2222bbbb',
+  detail: '3333cccc',
+  query: 'a1b2c3d4',
+  get: 'b2c3d4e5',
+  save: 'c3d4e5f6',
+  delete: 'd4e5f6a7',
+};
+
+const fields = [
+  {
+    propertyName: 'userCode',
+    name: 'USER_CODE',
+    label: '用户编码',
+    type: 'string',
+    primaryKey: true,
+    table: false,
+    form: false,
+    detail: true,
+  },
+  {
+    propertyName: 'loginName',
+    name: 'LOGIN_NAME',
+    label: '登录名',
+    type: 'string',
+    required: true,
+    table: true,
+    form: true,
+    detail: true,
+  },
+  {
+    propertyName: 'userName',
+    name: 'USER_NAME',
+    label: '用户名',
+    type: 'string',
+    required: true,
+    searchable: true,
+    table: true,
+    form: true,
+    detail: true,
+  },
+  {
+    propertyName: 'status',
+    name: 'STATUS',
+    label: '状态',
+    type: 'select',
+    required: true,
+    table: true,
+    form: true,
+    detail: true,
+    options: [
+      { label: '启用', value: 'T' },
+      { label: '停用', value: 'F' },
+    ],
+  },
+  {
+    propertyName: 'addTime',
+    name: 'ADD_TIME',
+    label: '添加时间',
+    type: 'datetime',
+    required: true,
+    form: false,
+    table: true,
+    detail: true,
+  },
+  {
+    propertyName: 'updateTime',
+    name: 'UPDATE_TIME',
+    label: '修改时间',
+    type: 'datetime',
+    required: true,
+    form: false,
+    table: false,
+    detail: true,
+  },
+];
+
+const commonSpec = {
+  entityName: '用户',
+  primaryKey: 'userCode',
+  fields,
+  navigationMode: 'route',
+  apis: {
+    query: ids.query,
+    detail: ids.get,
+    save: { id: ids.save, method: 'POST' },
+    delete: { id: ids.delete, method: 'DELETE' },
+  },
+};
+
+const listPage = generatePageTemplate({
+  ...commonSpec,
+  pageKind: 'list',
+  pageId: ids.list,
+  formPageId: ids.form,
+  detailPageId: ids.detail,
+  operations: ['add', 'edit', 'view', 'delete'],
+});
+const formPage = generatePageTemplate({
+  ...commonSpec,
+  pageKind: 'form',
+  pageId: ids.form,
+});
+const detailPage = generatePageTemplate({
+  ...commonSpec,
+  pageKind: 'detail',
+  pageId: ids.detail,
+});
+
+const listText = JSON.stringify(listPage);
+const formText = JSON.stringify(formPage);
+const detailText = JSON.stringify(detailPage);
+
+assert(!listText.includes('批量删除'), 'standard CRUD list must not include batch delete button');
+assert(!listText.includes('selectedRowKeys'), 'standard CRUD list must not include selection state');
+assert(!listText.includes('rowSelection'), 'standard CRUD list must not include rowSelection');
+assert(Array.isArray(listPage.dialogs) && listPage.dialogs.length === 0, 'route list should not generate dialogs');
+assert(listPage.body && listPage.methods.handleEditRow.body[0].to.query.userCode, 'edit route must pass userCode');
+assert(listPage.methods.handleViewDetail.body[0].to.query.userCode, 'detail route must pass userCode');
+assert(listPage.methods.handleDeleteRow.body[0].data.includes('userCode'), 'delete payload must use userCode');
+assert(formPage.params.userCode === '', 'form params must use userCode');
+assert(formText.includes('setFormField'), 'edit load must set form fields after async detail');
+assert(formText.includes('addTime'), 'create submit must include hidden required addTime default');
+assert(formText.includes('updateTime'), 'save submit must include hidden required updateTime default');
+assert(detailPage.params.userCode === '', 'detail params must use userCode');
+assert(detailText.includes('params.userCode'), 'detail fetch/watch must use userCode');
+
+writeJson('用户列表.page.json', listPage);
+writeJson('用户表单.page.json', formPage);
+writeJson('用户详情.page.json', detailPage);
+writeJson(
+  '用户查询.api.json',
+  apiDoc({
+    id: ids.query,
+    name: '用户查询',
+    taskType: 'G',
+    method: 'GET',
+    path: '/users/list',
+    nodeKind: 'query',
+    nodeId: 'node_query',
+    nodeConfig: {
+      tableId,
+      queryType: 'list',
+      queryParams: {
+        '(like)userName_lk': { __type__: 'template', value: '${__request_params.userName}' },
+      },
+      isAppendRequestParams: false,
+      pageNo: { __type__: 'template', value: '${__request_params.pageNo}' },
+      pageSize: { __type__: 'template', value: '${__request_params.pageSize}' },
+      isReturnPageInfo: true,
+      name: '查询用户列表',
+    },
+  }),
+);
+writeJson(
+  '用户详情.api.json',
+  apiDoc({
+    id: ids.get,
+    name: '用户详情',
+    taskType: 'G',
+    method: 'GET',
+    path: '/users/detail',
+    nodeKind: 'query',
+    nodeId: 'node_query',
+    nodeConfig: {
+      tableId,
+      queryType: 'get',
+      withChildrenDeep: 0,
+      isAppendRequestParams: true,
+      name: '查询用户详情',
+    },
+  }),
+);
+writeJson(
+  '用户保存.api.json',
+  apiDoc({
+    id: ids.save,
+    name: '用户保存',
+    taskType: 'P',
+    method: 'POST',
+    path: '/users/save',
+    nodeKind: 'update',
+    nodeId: 'node_update',
+    nodeConfig: {
+      tableId,
+      updateType: 'merge',
+      data: { __type__: 'variable', value: '__request_body' },
+      name: '保存用户',
+    },
+  }),
+);
+writeJson(
+  '用户删除.api.json',
+  apiDoc({
+    id: ids.delete,
+    name: '用户删除',
+    taskType: 'D',
+    method: 'DELETE',
+    path: '/users/delete',
+    nodeKind: 'update',
+    nodeId: 'node_update',
+    nodeConfig: {
+      tableId,
+      updateType: 'delete',
+      data: { __type__: 'variable', value: '__request_params' },
+      name: '删除用户',
+    },
+  }),
+);
+
+execFileSync(process.execPath, [path.join(repoRoot, 'skills/locode-api/scripts/validate-api-json.mjs'), tmpDir], {
+  stdio: 'inherit',
+});
+execFileSync(process.execPath, [path.join(repoRoot, 'skills/locode-page/scripts/validate-page-json.mjs'), tmpDir], {
+  stdio: 'inherit',
+});
+
+console.log('CRUD generation test passed');

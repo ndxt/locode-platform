@@ -39,7 +39,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - `Tabs.TabPane` must use `props.label`; deprecated `props.tab` is invalid in generated pages.
 - `Tabs.props.items[].children` must not contain PageSchema nodes such as `Model`; use `Tabs.TabPane` children so nested pages are compiled correctly.
 - `Tabs.props.tabPosition` and `destroyInactiveTabPane` are deprecated; use `tabPlacement` and `destroyOnHidden`.
-- List pages should have `query`, a table data state, and dialogs for nested form/detail pages.
+- List pages should have `query`, a table data state, and either dialogs for embedded form/detail pages or `navigate` actions for explicit route-jump pages.
 - List pages should store pagination state as `{ pageNo, pageSize, totalRows }`. Do not generate `state.pagination.current` or `state.pagination.total`; those are AntD UI prop names only.
 - Standard list pages with sortable Table columns must store sorter state as `{ sort, order }`, using backend-facing `asc` / `desc` values for `order`. Do not generate `state.sorter.field` or send query params as `{ field, order }`.
 - When `state.sorter.default` contains a default sort field/order, exactly one matching Table column should expose the initial UI state with `sorter: true` and `defaultSortOrder: "ascend" | "descend"`.
@@ -60,8 +60,11 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Form pages should have `handleSubmit`.
 - Any `Form.Item` wrapping a value control (`Input`, `InputNumber`, `Select`, `DatePicker`, `Checkbox`, `Radio`, `Switch`, `Upload`, `Cascader`, `TreeSelect`, etc.) must set `props.name` so AntD Form can collect, validate, reset, and submit the value.
 - Simple required fields may use `Form.Item.props.required: true`; runtime converts it to AntD required validation. Explicit `rules` are only needed for complex validation.
-- When a page is generated from DB metadata, `Form.Item.props.name`, `Table.dataIndex` / `rowKey`, detail expressions, and Gateway payload fields must use column `propertyName`, not raw physical column names.
-- Detail pages should have `params.id` and a detail loading method.
+- When a page is generated from DB metadata, `Form.Item.props.name`, `Table.dataIndex` / `rowKey`, detail expressions, primary key route/query params, and Gateway payload fields must use column `propertyName`, not raw physical column names.
+- Metadata-backed form/detail pages should accept the real primary key param, for example `params.userCode`; `params.id` is correct only when the metadata primary key is actually `id`.
+- Edit form detail success should update actual Form fields with `setFormField` or an equivalent supported action, not only update local state.
+- Ordinary CRUD should not include batch delete, `rowSelection`, `selectedRowKeys`, `selectedRows`, or `handleBatchDelete` unless the user explicitly requested batch/bulk/multi-select operations.
+- Detail pages should have a primary key param and a detail loading method.
 - Page input defaults should live in `params`; type metadata such as `{ "kind": "string" }` should live in `paramsSchema`.
 - Detail `Descriptions` should bind `props.dataSource` once and use `Descriptions.Item.props.name` for simple fields.
 - `Table.props.pagination.showTotal` must not be boolean. Omit it, or define it as `{ "type": "JSFunction", "params": ["total"], "body": "return '共 ' + total + ' 条';" }`.

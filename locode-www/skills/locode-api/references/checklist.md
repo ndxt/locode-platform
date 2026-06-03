@@ -76,12 +76,15 @@ Use this checklist before finalizing Gateway API JSON.
 - A check node that is intended to block a write has a branch/error-response path before any
   write/deduct node; it is not connected unconditionally to mutation nodes.
 - Query API returns `objList` and `pageDesc`; metadata list `pageDesc` uses `pageNo`, `pageSize`, and `totalRows`, not `current` or `total`.
-- Detail API accepts the real metadata primary key field and keeps the same name through public
-  params, `queryParams`, and request references; for example `userCode` ->
-  `${__request_params.userCode}`. Use `id` only when the actual primary key is `id`.
+- Detail API accepts the real metadata primary key field, omits `queryParams`, enables
+  `isAppendRequestParams: true`, and keeps the same request param name; for example `userCode`.
+  Use `id` only when the actual primary key is `id`.
 - Save API reads `__request_body`.
 - Delete API reads the real metadata primary key field from `__request_params` for `DELETE`; for
   example `userCode`, not an invented `id` alias and not `userCode_eq`.
+- Batch delete is generated only for explicit batch/bulk/multi-select requests, and metadata batch
+  delete should use primary-key object rows such as `[{ userCode }]` unless the API contract
+  explicitly says `{ ids }`.
 - `end.config.returnData` variable values use upstream node ids only, not `node-id.result`.
 - API response shapes match `references/recipes/response-shapes.md` when the API is consumed by generated pages.
 - Output is JSON only unless the user asked for other artifacts.

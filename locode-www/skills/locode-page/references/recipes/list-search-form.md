@@ -110,7 +110,7 @@ the Form inside the full-width `search-card`, above `table-card`.
 ## Rules
 
 - Add one `Form.Item` per filter and bind its `props.name`.
-- If a filter comes from DB metadata, set `props.name` from column `propertyName`. The matching API query param is `request.query.<propertyName>` and metadata `queryParams` should use `<propertyName>_like` or `<propertyName>_eq`.
+- If a filter comes from DB metadata, set `props.name` from column `propertyName`. The page sends that key in `callGateway.params`; the Gateway list API reads it from `__request_params.<propertyName>` and maps metadata `queryParams` with backend suffixes such as `(like)<propertyName>_lk` or `<propertyName>_eq`.
 - Search Form must have a stable `id`, usually `search-form`, so reset actions can target it.
 - Search button uses `htmlType: "submit"`; `Form.events.onFinish` receives AntD Form values in `event` and must pass them into `handleSearch`.
 - Filter child controls should not bind `props.value` or `events.onChange` for normal collection; the named `Form.Item` owns collection and `handleSearch(event)` owns filter state updates.

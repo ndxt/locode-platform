@@ -22,6 +22,8 @@ Required behavior:
 - Add button calls `handleOpenForm`.
 - Edit row button calls `handleEditRow(record)`.
 - View row button calls `handleViewDetail(record)`.
+- Ordinary CRUD includes single-row delete only. Add batch delete, row selection, selected row state, or batch request wiring only when the user explicitly asks for batch/bulk/multi-select operations.
+- For metadata-backed CRUD, `Table.props.rowKey`, edit/view navigation params, delete payloads, form params, detail params, and save payload keys use the real metadata primary key `propertyName`, for example `userCode`. Do not normalize this key to `id` unless the primary key is actually named `id`.
 - Delete row button confirms, then calls the delete API. If the delete/enable/disable API is POST and uses a request body, the page action must set `method: "POST"`.
 - Table components should set `props.bordered: true` by default.
 
@@ -32,8 +34,8 @@ Generation order:
 3. Add search methods and form from `recipes/list-search-form.md` when filters exist.
 4. Add Table pagination events from `recipes/table-pagination.md`.
 5. Add business columns; only fields explicitly marked `sortable: true`, `sorter: true`, `defaultSort: true`, or the page-level `defaultSorter` get `column.sorter: true`. If a column is the initial default sort, also set `column.defaultSortOrder`.
-6. Add `dialogs` with `Model` from `recipes/dialog-model-form.md` and/or `recipes/drawer-model-detail.md`.
-7. Add delete and batch behavior from `recipes/delete-confirm.md` and `recipes/batch-selection.md` when needed.
+6. If the workflow is embedded, add `dialogs` with `Model` from `recipes/dialog-model-form.md` and/or `recipes/drawer-model-detail.md`; if the user requested page route jumps, use `navigate` to the form/detail page instead and do not require dialogs.
+7. Add single-row delete behavior from `recipes/delete-confirm.md`; add `recipes/batch-selection.md` only for explicit batch operations.
 8. Add `lifecycle.onMount` last so startup calls the final `query` method.
 
 Recipe fragments are reference material only. The generated artifact must still be one
@@ -58,10 +60,12 @@ Use a form page as a reusable add/edit module.
 Required behavior:
 
 - Set top-level `viewport` to `{ "mode": "content", "widthMode": "fill" }` so the editor displays `100% × auto` and the form height is determined by content.
-- Accept `params.id` for edit mode.
+- Accept the real metadata primary key param for edit mode, for example `params.userCode`; use `params.id` only when the primary key is actually `id`.
 - Maintain `loading`, `submitting`, `isEdit`, `recordId`, and `formValues`.
 - Method `loadDetail` calls the detail API when `recordId` exists.
+- After async detail success, update `state.formValues` and also set the Form fields through `setFormField` or an equivalent supported form action so edit values are visible immediately.
 - Method `handleSubmit(values)` calls the save API with `data` and explicit `method: "POST"` unless the API contract says another non-GET method.
+- If metadata has required/not-null fields hidden from the form, include submit defaults: metadata `defaultValue` first, current timestamp for hidden create/update audit datetime fields, and no guessed value for other hidden required fields.
 - `Form.events.onFinish` calls `handleSubmit`.
 - Every editable `Form.Item` has `props.name` matching the field key collected in `values`.
 - Success feedback should be inside the form page.
@@ -73,10 +77,10 @@ Use a detail page as a reusable read-only module.
 Required behavior:
 
 - Set top-level `viewport` to `{ "mode": "content", "widthMode": "fill" }` so the editor displays `100% × auto` and detail height is determined by content.
-- Accept `params.id`.
+- Accept the real metadata primary key param, for example `params.userCode`; use `params.id` only when the primary key is actually `id`.
 - Maintain `loading` and `detail`.
 - Method `fetchDetail` calls the detail API.
-- A watcher on `params.id` or `lifecycle.onMount` loads detail.
+- A watcher on that primary key param, for example `params.userCode`, or `lifecycle.onMount` loads detail.
 - Use `Descriptions`, read-only `Form`, or display components.
 - When using `Descriptions`, bind `props.dataSource` to the detail object and set each `Descriptions.Item.props.name` to a field path. Do not duplicate simple field expressions in item `children`.
 

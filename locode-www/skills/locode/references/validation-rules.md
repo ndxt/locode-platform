@@ -61,13 +61,18 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Each `callGateway.gatewayFileId` should resolve to an API document id in the same generated output root.
 - Each `Model.props.fileId` should resolve to a page document id in the same generated output root.
 - Each visible menu leaf `component` should resolve to a generated page id or to the page filePath convention used by the workspace.
-- A business list page should reference its form/detail pages through dialogs, not inline duplicate form/detail structures.
+- A business list page should reference its form/detail pages through dialogs by default, or through `navigate` when the user explicitly requested page route jumps. It should not inline duplicate form/detail structures.
+- Ordinary CRUD should not include batch delete, `rowSelection`, `selectedRowKeys`, `selectedRows`, or `handleBatchDelete` unless the user explicitly requested batch/bulk/multi-select operations.
 - Business list page search Forms with named fields must submit through `Form.events.onFinish`; the search button must use `htmlType: "submit"`, and filter controls must not use child `props.value` / `events.onChange` as the primary value path.
 - Business list pages with sortable columns must store sorter state as `{ sort, order }`, map AntD `sorter.field/order` in `handleTableChange`, and send Gateway query params as `sort/order`, not `field/order`.
 - Business list pages should use the template generator shape: vertical root, full-width search panel, full-width table panel, toolbar inside the table panel, and Table as the primary content.
 - Business list pages should preserve the full-height flex chain: root `height: "100%"` with hidden outer overflow, fixed search Card, flex-column table Card plus flex-column `props.styles.body`, flexing table region, and `Table.props.style.height: "100%"` plus `Table.props.scroll.y` for internal table scrolling.
 - Operation columns titled `操作` should include `render`, `fixed: "right"`, and a stable width so row actions stay visible.
 - A form page should reference save and detail APIs from its own methods.
+- Metadata-backed form/detail pages should use the real primary key param, for example
+  `params.userCode`; `params.id` is correct only when the metadata primary key is actually `id`.
+- Edit form detail success should update actual Form fields with `setFormField` or an equivalent
+  supported action so values appear after async loading.
 - Any page `Form.Item` wrapping a value control (`Input`, `InputNumber`, `Select`, `DatePicker`, `Checkbox`, `Radio`, `Switch`, `Upload`, `Cascader`, `TreeSelect`, etc.) must set `props.name` so AntD Form can collect, validate, reset, and submit the value.
 
 ## Known Limits

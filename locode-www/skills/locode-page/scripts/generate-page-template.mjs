@@ -25,6 +25,8 @@ function usage() {
       '  pageId: 8-character lowercase hex page id',
       '  entityName: business object display name',
       '  apis: { query?, detail?, save?, delete? } where values are api ids or { id, method }',
+      '  primaryKey?: metadata propertyName used by params, rowKey, detail, save, and delete',
+      '  navigationMode?: "dialog" | "route"; route opens form/detail pages with navigate',
       '  defaultSorter?: { sort|field: string, order: "asc" | "desc" | "ascend" | "descend" }',
       '  fields: [{ propertyName?, name|columnName, label, type?, searchable?, sortable?, table?, form?, detail?, required?, width?, options? }]',
       '  metadata propertyName is the runtime field key; column names are physical metadata names',
@@ -194,6 +196,7 @@ function normalizeSpec(spec) {
     apis,
     operations: asArray(spec.operations),
     embedMode: spec.embedMode ?? spec.mode ?? 'standalone',
+    navigationMode: spec.navigationMode ?? spec.openMode ?? 'dialog',
   };
 }
 
@@ -257,6 +260,119 @@ function hasOperation(spec, name) {
   if (name === 'view') return Boolean(spec.detailPageId);
   if (name === 'delete') return Boolean(optionalApi(spec, 'delete'));
   return false;
+}
+
+function usesRouteNavigation(spec) {
+  return ['route', 'page', 'navigate', 'pageRoute'].includes(spec.navigationMode);
+}
+
+function primaryKeyParamObject(spec, source = `params.${spec.primaryKey}`) {
+  return `{ ${JSON.stringify(spec.primaryKey)}: ${source} }`;
+}
+
+function primaryKeyParamExpression(spec, source = `params.${spec.primaryKey}`) {
+  return `{{ ${primaryKeyParamObject(spec, source)} }}`;
+}
+
+function routeQueryForRecord(spec) {
+  return { [spec.primaryKey]: `{{ params.record.${spec.primaryKey} }}` };
+}
+
+function fieldDefaultValue(field) {
+  if (field.defaultValue !== undefined) return field.defaultValue;
+  if (field.default !== undefined) return field.default;
+  if (field.initialValue !== undefined) return field.initialValue;
+  if (field.defaultVal !== undefined) return field.defaultVal;
+  return undefined;
+}
+
+function hasFieldDefault(field) {
+  return fieldDefaultValue(field) !== undefined;
+}
+
+function isRequiredField(field) {
+  return (
+    field.required === true ||
+    field.notNull === true ||
+    field.nullable === false ||
+    field.isNullable === false ||
+    field.nullable === 'N' ||
+    field.nullable === 'NO'
+  );
+}
+
+function normalizedFieldName(field) {
+  return String(field.name ?? '')
+    .replace(/[^A-Za-z0-9]/g, '')
+    .toLowerCase();
+}
+
+function isCreateAuditField(field) {
+  return /^(addtime|createtime|createdat|createdtime|createddate)$/.test(
+    normalizedFieldName(field),
+  );
+}
+
+function isUpdateAuditField(field) {
+  return /^(updatetime|modifytime|modifiedtime|updatedat|updatedtime|updateddate)$/.test(
+    normalizedFieldName(field),
+  );
+}
+
+function sqlDateTimeNowExpression() {
+  return "new Date().toISOString().slice(0, 19).replace('T', ' ')";
+}
+
+function jsLiteral(value) {
+  if (
+    typeof value === 'string' &&
+    /^(current_timestamp|current time|now\(\)|sysdate)$/i.test(value.trim())
+  ) {
+    return sqlDateTimeNowExpression();
+  }
+  return JSON.stringify(value);
+}
+
+function defaultExpressionForHiddenField(field, phase) {
+  if (phase === 'create' && hasFieldDefault(field)) return jsLiteral(fieldDefaultValue(field));
+  if (phase === 'create' && (isCreateAuditField(field) || isUpdateAuditField(field))) {
+    return sqlDateTimeNowExpression();
+  }
+  if (phase === 'update' && isUpdateAuditField(field)) return sqlDateTimeNowExpression();
+  return undefined;
+}
+
+function collectHiddenDefaults(spec, formFields, phase) {
+  const formNames = new Set(formFields.map((field) => field.name));
+  const defaults = [];
+  for (const field of spec.fields) {
+    if (field.isPrimaryKey || formNames.has(field.name)) continue;
+    if (!isRequiredField(field)) continue;
+    const expression = defaultExpressionForHiddenField(field, phase);
+    if (!expression && phase === 'update') continue;
+    if (!expression) {
+      throw new Error(
+        `field ${field.name} is required but hidden from the form; expose it or provide defaultValue`,
+      );
+    }
+    defaults.push([field.name, expression]);
+  }
+  return defaults;
+}
+
+function jsObjectFromEntries(entries) {
+  if (entries.length === 0) return '{}';
+  return `{ ${entries.map(([key, value]) => `${JSON.stringify(key)}: ${value}`).join(', ')} }`;
+}
+
+function buildSaveDataExpression(spec, formFields) {
+  const createDefaults = jsObjectFromEntries(collectHiddenDefaults(spec, formFields, 'create'));
+  const updateDefaults = jsObjectFromEntries(collectHiddenDefaults(spec, formFields, 'update'));
+  const primaryKeyPatch = primaryKeyParamObject(
+    spec,
+    `state.recordId || params.${spec.primaryKey}`,
+  );
+  return `{{ Object.assign({}, state.isEdit ? {} : ${createDefaults}, params.values, state.isEdit ? ${primaryKeyPatch} : {}, state.isEdit ? ${updateDefaults} : {}) }}`;
 }
 
 function visibleFields(fields, area, primaryKey) {
@@ -513,6 +629,7 @@ function generateListPage(spec) {
   const makeId = uniqueIdFactory('node');
   const queryApi = requireApi(spec, 'query', 'GET');
   const deleteApi = optionalApi(spec, 'delete', 'POST');
+  const routeMode = usesRouteNavigation(spec);
   const operations = new Set(
     ['view', 'edit', 'delete', 'add', 'batchDelete'].filter((name) => hasOperation(spec, name)),
   );
@@ -521,6 +638,12 @@ function generateListPage(spec) {
   }
   if (operations.has('view') && !spec.detailPageId) {
     throw new Error('detailPageId is required when list operations include view');
+  }
+  if ((operations.has('add') || operations.has('edit')) && spec.formPageId) {
+    assertLocodeId('formPageId', spec.formPageId);
+  }
+  if (operations.has('view') && spec.detailPageId) {
+    assertLocodeId('detailPageId', spec.detailPageId);
   }
   if ((operations.has('delete') || operations.has('batchDelete')) && !deleteApi) {
     throw new Error('apis.delete is required when list operations include delete or batchDelete');
@@ -665,33 +788,44 @@ function generateListPage(spec) {
   if (operations.has('add')) {
     methods.handleOpenForm = {
       params: [],
-      body: [{ type: 'modal', id: 'record-form', open: true, payload: {} }],
+      body: routeMode
+        ? [{ type: 'navigate', to: { pageId: spec.formPageId, query: {} } }]
+        : [{ type: 'modal', id: 'record-form', open: true, payload: {} }],
     };
   }
   if (operations.has('edit')) {
     methods.handleEditRow = {
       params: ['record'],
-      body: [
-        {
-          type: 'modal',
-          id: 'record-form',
-          open: true,
-          payload: `{{ { id: params.record.${spec.primaryKey}, record: params.record } }}`,
-        },
-      ],
+      body: routeMode
+        ? [{ type: 'navigate', to: { pageId: spec.formPageId, query: routeQueryForRecord(spec) } }]
+        : [
+            {
+              type: 'modal',
+              id: 'record-form',
+              open: true,
+              payload: primaryKeyParamExpression(spec, `params.record.${spec.primaryKey}`),
+            },
+          ],
     };
   }
   if (operations.has('view')) {
     methods.handleViewDetail = {
       params: ['record'],
-      body: [
-        {
-          type: 'drawer',
-          id: 'record-detail',
-          open: true,
-          payload: `{{ { id: params.record.${spec.primaryKey}, record: params.record } }}`,
-        },
-      ],
+      body: routeMode
+        ? [
+            {
+              type: 'navigate',
+              to: { pageId: spec.detailPageId, query: routeQueryForRecord(spec) },
+            },
+          ]
+        : [
+            {
+              type: 'drawer',
+              id: 'record-detail',
+              open: true,
+              payload: primaryKeyParamExpression(spec, `params.record.${spec.primaryKey}`),
+            },
+          ],
     };
   }
   if (operations.has('delete')) {
@@ -699,7 +833,7 @@ function generateListPage(spec) {
       params: ['record'],
       body: [
         gatewayAction(deleteApi, {
-          data: `{{ { id: params.record.${spec.primaryKey} } }}`,
+          data: primaryKeyParamExpression(spec, `params.record.${spec.primaryKey}`),
           onSuccess: [
             { type: 'message', level: 'success', content: '删除成功' },
             { type: 'callMethod', name: 'query' },
@@ -718,7 +852,10 @@ function generateListPage(spec) {
           then: [{ type: 'message', level: 'warning', content: '请先选择要删除的数据' }],
           else: [
             gatewayAction(deleteApi, {
-              data: '{{ { ids: state.selectedRowKeys || [] } }}',
+              data: `{{ (state.selectedRows || []).map(function(row) { return ${primaryKeyParamObject(
+                spec,
+                `row.${spec.primaryKey}`,
+              )}; }) }}`,
               onSuccess: [
                 { type: 'message', level: 'success', content: '批量删除成功' },
                 { type: 'setState', key: 'selectedRowKeys', value: [] },
@@ -971,13 +1108,12 @@ function generateListPage(spec) {
   });
 
   const dialogs = [];
-  if ((operations.has('add') || operations.has('edit')) && spec.formPageId) {
-    assertLocodeId('formPageId', spec.formPageId);
+  if (!routeMode && (operations.has('add') || operations.has('edit')) && spec.formPageId) {
     dialogs.push({
       id: 'record-form',
       component: 'Modal',
       props: {
-        title: `{{ dialogPayload?.id ? '编辑${spec.entityName}' : '新增${spec.entityName}' }}`,
+        title: `{{ dialogPayload?.${spec.primaryKey} ? '编辑${spec.entityName}' : '新增${spec.entityName}' }}`,
         open: false,
         width: spec.formDialogWidth ?? 720,
         okText: '保存',
@@ -1004,8 +1140,7 @@ function generateListPage(spec) {
       ],
     });
   }
-  if (operations.has('view') && spec.detailPageId) {
-    assertLocodeId('detailPageId', spec.detailPageId);
+  if (!routeMode && operations.has('view') && spec.detailPageId) {
     dialogs.push({
       id: 'record-detail',
       component: 'Drawer',
@@ -1060,6 +1195,8 @@ function generateFormPage(spec) {
   const formFields = visibleFields(spec.fields, 'form', spec.primaryKey);
   const formId = 'record-form';
   const embedded = spec.embedMode === 'modalEmbedded' || spec.embedMode === 'drawerEmbedded';
+  const routeMode = usesRouteNavigation(spec);
+  const saveDataExpression = buildSaveDataExpression(spec, formFields);
   const formNode = {
     id: formId,
     component: 'Form',
@@ -1087,12 +1224,20 @@ function generateFormPage(spec) {
           props: { type: 'primary', htmlType: 'submit', loading: '{{ state.submitting }}' },
           children: '保存',
         },
-        {
-          id: makeId('btn-reset'),
-          component: 'Button',
-          props: { htmlType: 'reset' },
-          children: '重置',
-        },
+        routeMode
+          ? {
+              id: makeId('btn-back'),
+              component: 'Button',
+              props: { htmlType: 'button' },
+              events: { onClick: [{ type: 'navigate', back: true }] },
+              children: '返回',
+            }
+          : {
+              id: makeId('btn-reset'),
+              component: 'Button',
+              props: { htmlType: 'reset' },
+              children: '重置',
+            },
       ],
     });
   }
@@ -1121,14 +1266,20 @@ function generateFormPage(spec) {
   if (detailApi) {
     loadBody.push({
       type: 'condition',
-      if: '{{ !!params.id }}',
+      if: `{{ !!params.${spec.primaryKey} }}`,
       then: [
         { type: 'setState', key: 'loading', value: true },
         gatewayAction(detailApi, {
-          params: '{{ { id: params.id } }}',
+          params: primaryKeyParamExpression(spec),
           onSuccess: [
             { type: 'setState', key: 'formValues', value: '{{ response || {} }}' },
-            { type: 'setState', key: 'recordId', value: '{{ params.id }}' },
+            ...formFields.map((field) => ({
+              type: 'setFormField',
+              formRef: formId,
+              field: field.name,
+              value: `{{ (response || {}).${field.name} }}`,
+            })),
+            { type: 'setState', key: 'recordId', value: `{{ params.${spec.primaryKey} }}` },
             { type: 'setState', key: 'isEdit', value: true },
           ],
           onFinally: [{ type: 'setState', key: 'loading', value: false }],
@@ -1141,8 +1292,10 @@ function generateFormPage(spec) {
     id: spec.pageId,
     name: spec.pageName ?? `${spec.entityName}表单`,
     viewport: contentAutoViewport(),
-    params: { id: '' },
-    paramsSchema: { id: { kind: 'string', description: '编辑时传入的记录ID' } },
+    params: { [spec.primaryKey]: '' },
+    paramsSchema: {
+      [spec.primaryKey]: { kind: 'string', description: `编辑时传入的${spec.primaryKey}` },
+    },
     state: {
       loading: { type: 'boolean', default: false },
       submitting: { type: 'boolean', default: false },
@@ -1157,7 +1310,7 @@ function generateFormPage(spec) {
         body: [
           { type: 'setState', key: 'submitting', value: true },
           gatewayAction(saveApi, {
-            data: '{{ Object.assign({}, params.values, state.isEdit ? { id: state.recordId || params.id } : {}) }}',
+            data: saveDataExpression,
             onSuccess: [
               {
                 type: 'message',
@@ -1165,6 +1318,7 @@ function generateFormPage(spec) {
                 content: "{{ state.isEdit ? '更新成功' : '保存成功' }}",
               },
               { type: 'emit', event: 'save', payload: '{{ response || params.values }}' },
+              ...(routeMode ? [{ type: 'navigate', back: true }] : []),
             ],
             onError: [
               { type: 'message', level: 'error', content: "{{ '保存失败: ' + error.message }}" },
@@ -1226,6 +1380,7 @@ function normalizeTimelineSections(spec) {
 function generateDetailPage(spec) {
   const makeId = uniqueIdFactory('node');
   const detailApi = requireApi(spec, 'detail', 'GET');
+  const routeMode = usesRouteNavigation(spec);
   const detailFields = visibleFields(spec.fields, 'detail', spec.primaryKey).filter(
     (field) => !TIMELINE_TEXT_PATTERN.test(`${field.name} ${field.label}`),
   );
@@ -1279,8 +1434,10 @@ function generateDetailPage(spec) {
     id: spec.pageId,
     name: spec.pageName ?? `${spec.entityName}详情`,
     viewport: contentAutoViewport(),
-    params: { id: '' },
-    paramsSchema: { id: { kind: 'string', description: '详情记录ID' } },
+    params: { [spec.primaryKey]: '' },
+    paramsSchema: {
+      [spec.primaryKey]: { kind: 'string', description: `详情记录${spec.primaryKey}` },
+    },
     state: {
       loading: { type: 'boolean', default: false },
       detail: { type: 'object', default: {} },
@@ -1291,7 +1448,7 @@ function generateDetailPage(spec) {
         body: [
           { type: 'setState', key: 'loading', value: true },
           gatewayAction(detailApi, {
-            params: '{{ { id: params.id } }}',
+            params: primaryKeyParamExpression(spec),
             onSuccess: [{ type: 'setState', key: 'detail', value: '{{ response || {} }}' }],
             onError: [
               {
@@ -1307,7 +1464,7 @@ function generateDetailPage(spec) {
     },
     watchers: [
       {
-        watch: 'params.id',
+        watch: `params.${spec.primaryKey}`,
         immediate: true,
         handler: [{ type: 'callMethod', name: 'fetchDetail' }],
       },
@@ -1326,6 +1483,24 @@ function generateDetailPage(spec) {
         },
       },
       children: [
+        ...(routeMode
+          ? [
+              {
+                id: 'detail-actions',
+                component: 'Flex',
+                props: { justify: 'flex-start', align: 'center' },
+                children: [
+                  {
+                    id: makeId('btn-back'),
+                    component: 'Button',
+                    props: { htmlType: 'button' },
+                    events: { onClick: [{ type: 'navigate', back: true }] },
+                    children: '返回',
+                  },
+                ],
+              },
+            ]
+          : []),
         {
           id: 'detail-spin',
           component: 'Spin',
