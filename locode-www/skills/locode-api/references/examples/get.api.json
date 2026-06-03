@@ -22,13 +22,8 @@
       "config": {
         "tableId": "7a3e9b24",
         "queryType": "get",
-        "withChildrenDeep": 1,
-        "queryParams": {
-          "userCode": {
-            "__type__": "template",
-            "value": "${__request_params.userCode}"
-          }
-        },
+        "withChildrenDeep": 0,
+        "isAppendRequestParams": true,
         "name": "查询用户详情"
       }
     },

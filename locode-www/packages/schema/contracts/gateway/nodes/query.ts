@@ -42,14 +42,17 @@ export const queryProps: ContractProps = [
   propEntry(
     'queryParams',
     mapTableProp(
-      'queryType=list 时是元数据过滤参数，过滤 key 使用元数据 propertyName 加后台过滤后缀/预处理，例如 `(like)userName_lk`、`status_eq`；queryType=get 时是主键 Map，必须使用真实原始主键 propertyName，例如 `userCode`，不要为了通用而改成 `id`，也不要写 `userCode_eq`。key 和请求表达式路径必须保持同名，例如 `userCode` -> `${__request_params.userCode}`；不要 key 写 `userCode` 但 value 读取 `${__request_params.id}`。排序使用独立 sort/order 配置，可信固定 SQL 片段可用 `orderBy`。分页使用独立 pageNo/pageSize 配置，不要放在 queryParams。value/template 使用后台变量模板语法，例如 `${__request_params.userName}`。不要使用 `_like` 或 `{{ ... }}`。',
+      'queryType=list 时是元数据过滤参数，过滤 key 使用元数据 propertyName 加后台过滤后缀/预处理，例如 `(like)userName_lk`、`status_eq`；列表查询需要显式配置 queryParams，不要开启追加请求参数。queryType=get 生成详情接口时通常不配置 queryParams，而是开启追加请求参数，前台直接传真实主键 propertyName，例如 `userCode`，不要为了通用而改成 `id`，也不要写 `userCode_eq`。排序使用独立 sort/order 配置，可信固定 SQL 片段可用 `orderBy`。分页使用独立 pageNo/pageSize 配置，不要放在 queryParams。value/template 使用后台变量模板语法，例如 `${__request_params.userName}`。不要使用 `_like` 或 `{{ ... }}`。',
       '字段名/过滤键',
       '参数表达式',
     ),
   ),
   propEntry(
     'isAppendRequestParams',
-    booleanProp('是否将 HTTP 请求参数追加到查询条件，默认false', { default: false }),
+    booleanProp(
+      '是否将 HTTP 请求参数追加到查询条件。列表查询保持 false 并显式配置 queryParams；单条详情 get 推荐 true 并省略 queryParams',
+      { default: false },
+    ),
   ),
   propEntry(
     'sort',

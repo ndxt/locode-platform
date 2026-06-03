@@ -16,13 +16,14 @@ Use this when generating or reviewing the API files used by one list/form/detail
 - All four API document ids must be 8-character lowercase hex ids.
 - `query.config.tableId` and `update.config.tableId` must reference the same metadata table id for ordinary single-table CRUD.
 - Metadata column `propertyName` is the runtime API field key. Pages, API `params`,
-  `__request_params`, `__request_body`, response objects, detail `queryParams`, and `update.data`
+  `__request_params`, `__request_body`, response objects, detail primary key params, and `update.data`
   must use raw `propertyName` values. Only list query filters add suffix keys such as `_eq` or
   `_lk`.
 - List APIs should return `{ objList, pageDesc }` so list pages can write `state.tableData` and `state.pagination`; metadata list `pageDesc` fields are `pageNo`, `pageSize`, and `totalRows`.
-- Detail APIs should accept the real primary key field, and bind it with the same raw field name:
-  `queryParams.userCode` -> `${__request_params.userCode}`. Do not rename `userCode` to `id`
-  unless the metadata primary key is actually named `id`, and do not use `id_eq` / `userCode_eq`.
+- Detail APIs should accept the real primary key field as a request param, omit `queryParams`, and
+  set `isAppendRequestParams: true` on the metadata `queryType: "get"` node. Do not rename
+  `userCode` to `id` unless the metadata primary key is actually named `id`, and do not use
+  `id_eq` / `userCode_eq`.
 - Save APIs should read `__request_body`.
 - Save/update APIs should send object fields with raw metadata `propertyName` values; PUT/update is
   not a filter and must not use `_eq` suffixes.

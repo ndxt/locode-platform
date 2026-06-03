@@ -290,17 +290,22 @@ function validateMetadataQueryConfig(filePath, node) {
   }
 
   if (config.queryType === 'get') {
+    if (config.isAppendRequestParams !== true) {
+      errors.push(
+        `${filePath}: metadata detail query node ${node.id} should set isAppendRequestParams true so backend uses __request_params as the primary key map`,
+      );
+    }
+    if (Object.hasOwn(config, 'queryParams')) {
+      errors.push(
+        `${filePath}: metadata detail query node ${node.id} should omit queryParams; pass the raw primary key request param directly and append request params`,
+      );
+    }
     for (const key of queryParamKeys) {
       if (hasMetadataFilterSuffix(key)) {
         errors.push(
           `${filePath}: metadata detail query node ${node.id} should use raw primary key propertyName "${key.replace(METADATA_FILTER_SUFFIX_PATTERN, '')}", not filter key "${key}"`,
         );
       }
-      const requestParamRefs = collectRequestParamReferences(queryParams[key]);
-      if (requestParamRefs.length !== 1 || requestParamRefs[0] === key) continue;
-      errors.push(
-        `${filePath}: metadata detail query node ${node.id} queryParams.${key} should bind __request_params.${key}, not __request_params.${requestParamRefs[0]}`,
-      );
     }
     return;
   }
