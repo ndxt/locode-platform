@@ -759,8 +759,9 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         title: '操作',
         key: 'actions',
         width: 56,
+        className: 'admin-table__actions-cell',
         render: (_, row) => (
-          <span className="app-resource-table__actions">
+          <span className="admin-table__actions">
             <Tooltip title="解除关联">
               <Button
                 size="small"
@@ -810,8 +811,9 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         title: '操作',
         key: 'actions',
         width: 56,
+        className: 'admin-table__actions-cell',
         render: (_, row) => (
-          <span className="app-resource-table__actions">
+          <span className="admin-table__actions">
             <Tooltip title="解除关联">
               <Button
                 size="small"
@@ -893,7 +895,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
           >
             {(paginationConfig) => (
               <Table
-                className="app-catalog-table"
+                className="admin-table--compact"
                 size="small"
                 rowKey="applicationId"
                 columns={applicationTableColumns}
@@ -906,7 +908,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
                   emptyText: listLoading ? '正在加载...' : '没有匹配的应用。',
                 }}
                 rowClassName={(record) =>
-                  record.applicationId === selectedId ? 'app-catalog-table__row--selected' : ''
+                  record.applicationId === selectedId ? 'admin-table__row--selected' : ''
                 }
                 onRow={(record) => ({
                   onClick: () => setSelectedId(record.applicationId),
@@ -981,7 +983,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
                   </Tooltip>
                 </div>
                 <Table
-                  className="app-resource-table"
+                  className="admin-table--compact"
                   size="small"
                   rowKey="id"
                   columns={serviceTableColumns}
@@ -1011,7 +1013,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
                   </Tooltip>
                 </div>
                 <Table
-                  className="app-resource-table"
+                  className="admin-table--compact"
                   size="small"
                   rowKey="id"
                   columns={dictionaryTableColumns}

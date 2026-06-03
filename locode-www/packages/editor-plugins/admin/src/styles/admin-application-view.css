@@ -3,70 +3,10 @@
   min-height: 0;
 }
 
-.app-catalog-table {
-  flex: 1 1 auto;
-  min-height: 0;
-  height: 100%;
-}
-
-.app-catalog-table :where(.ant-table) {
-  height: 100%;
-  width: 100%;
-}
-
-.app-catalog-table :where(.ant-table-container) {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.app-catalog-table :where(.ant-table-body) {
-  min-width: 0;
-  min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-}
-
-.app-catalog-table :where(.ant-table table) {
-  width: 100%;
-  table-layout: fixed;
-}
-
 .app-catalog-table__logo {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-}
-
-.app-catalog-table :where(.ant-table-thead > tr > th) {
-  background: var(--bg-canvas);
-  padding: 6px 8px;
-  color: var(--text-secondary) !important;
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 650;
-}
-
-.app-catalog-table :where(.ant-table-tbody > tr > td) {
-  padding: 5px 8px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 16px;
-  transition: background-color 0.12s ease;
-}
-
-.app-catalog-table :where(.ant-table-tbody > tr) {
-  cursor: pointer;
-}
-
-.app-catalog-table :where(.ant-table-tbody > tr:hover > td) {
-  background: var(--hover-bg);
-}
-
-.app-catalog-table :where(.ant-table-tbody > tr.app-catalog-table__row--selected > td) {
-  background: var(--primary-bg);
-  color: var(--text-primary);
 }
 
 .app-catalog-table__id-cell {
@@ -123,63 +63,6 @@
   color: var(--text-primary);
   font-size: 13px;
   font-weight: 700;
-}
-
-.app-resource-table {
-  flex: 1 1 auto;
-  min-height: 0;
-  height: 100%;
-}
-
-.app-resource-table :where(.ant-table) {
-  height: 100%;
-  width: 100%;
-}
-
-.app-resource-table :where(.ant-table-container) {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.app-resource-table :where(.ant-table-body) {
-  min-width: 0;
-  min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-}
-
-.app-resource-table :where(.ant-table table) {
-  width: 100%;
-  table-layout: fixed;
-}
-
-.app-resource-table :where(.ant-table-thead > tr > th) {
-  background: var(--bg-canvas);
-  padding: 6px 8px;
-  color: var(--text-secondary) !important;
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 650;
-}
-
-.app-resource-table :where(.ant-table-tbody > tr > td) {
-  padding: 5px 8px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 16px;
-  transition: background-color 0.12s ease;
-}
-
-.app-resource-table :where(.ant-table-tbody > tr:hover > td) {
-  background: var(--hover-bg);
-}
-
-.app-resource-table__actions {
-  display: inline-flex;
-  justify-content: center;
-  width: 100%;
 }
 
 .app-pull-select {

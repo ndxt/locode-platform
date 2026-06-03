@@ -525,9 +525,10 @@ export function AdminValidationRuleView({
         key: 'actions',
         width: 64,
         align: 'center',
+        className: 'admin-table__actions-cell',
         render: (_value, _param, index) =>
           isEditing ? (
-            <span className="admin-validation-rule-param-table__actions">
+            <span className="admin-table__actions">
               <Tooltip title="删除参数">
                 <Button
                   size="small"
@@ -614,8 +615,9 @@ export function AdminValidationRuleView({
         title: '操作',
         key: 'actions',
         width: 50,
+        className: 'admin-table__actions-cell',
         render: (_, rule) => (
-          <span className="admin-validation-rule-list-table__actions">
+          <span className="admin-table__actions">
             <Tooltip title="删除规则">
               <Popconfirm
                 title={`删除规则（${rule.ruleName || rule.ruleId || ''}）？`}
@@ -706,7 +708,7 @@ export function AdminValidationRuleView({
           >
             {(paginationConfig) => (
               <Table
-                className="admin-validation-rule-list-table"
+                className="admin-table--compact"
                 size="small"
                 rowKey="id"
                 columns={validationRuleTableColumns}
@@ -720,7 +722,7 @@ export function AdminValidationRuleView({
                 }}
                 rowClassName={(record) =>
                   !draft && selectedRule?.id === record.id
-                    ? 'admin-validation-rule-list-table__row--selected'
+                    ? 'admin-table__row--selected'
                     : ''
                 }
                 onRow={(record) => ({
@@ -872,7 +874,7 @@ export function AdminValidationRuleView({
                     ) : null}
                   </div>
                   <Table
-                    className="admin-validation-rule-param-table__table"
+                    className="admin-table--compact"
                     size="small"
                     rowKey="key"
                     columns={paramTableColumns}

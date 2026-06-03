@@ -1109,12 +1109,13 @@ export function AdminDictionaryView({
         title: '操作',
         key: 'actions',
         width: 80,
+        className: 'admin-table__actions-cell',
         render: (_, catalog) => {
           const isEditing = catalogDraft?.id === catalog.id;
           const isDeleting = pendingDeleteCatalogId === catalog.id;
           const rowDisabled = saving || (Boolean(catalogDraft) && !isEditing);
           return (
-            <span className="dictionary-row-actions">
+            <span className="admin-table__actions">
               {isEditing ? (
                 <>
                   <Tooltip title="保存字典">
@@ -1848,7 +1849,7 @@ export function AdminDictionaryView({
           >
             {(paginationConfig) => (
               <Table
-                className="dictionary-catalog-table"
+                className="admin-table--compact"
                 size="small"
                 rowKey="id"
                 columns={catalogTableColumns}
@@ -1861,7 +1862,7 @@ export function AdminDictionaryView({
                   emptyText: listLoading ? '正在加载...' : '没有匹配的数据字典。',
                 }}
                 rowClassName={(record) =>
-                  record.id === selectedId ? 'dictionary-catalog-table__row--selected' : ''
+                  record.id === selectedId ? 'admin-table__row--selected' : ''
                 }
                 onRow={(record) => ({
                   onClick: () => setSelectedId(record.id),
@@ -2078,7 +2079,7 @@ export function AdminDictionaryView({
                                 </span>
                               )}
                             </span>
-                            <span className="dictionary-row-actions">
+                            <span className="admin-table__actions">
                               {isEditing ? (
                                 <>
                                   <Tooltip title="保存明细">
