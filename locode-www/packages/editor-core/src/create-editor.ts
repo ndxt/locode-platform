@@ -499,6 +499,32 @@ function extractTabReloadFromVfsArgs(args: unknown): {
   };
 }
 
+function extractTabSaveSource(args: unknown): NonNullable<EditorEventMap['file:saved']['source']> {
+  if (!isRecord(args) || !Object.prototype.hasOwnProperty.call(args, 'source')) {
+    return 'manual';
+  }
+  if (
+    args.source === 'manual' ||
+    args.source === 'auto' ||
+    args.source === 'agent' ||
+    args.source === 'external'
+  ) {
+    return args.source;
+  }
+  throw new Error('tab.save source must be one of manual, auto, agent, external');
+}
+
+function extractTabSaveFileArgs(args: unknown): {
+  fileId: string;
+  source: NonNullable<EditorEventMap['file:saved']['source']>;
+} {
+  const fileId = extractFileIdFromArgs(args);
+  return {
+    fileId,
+    source: extractTabSaveSource(args),
+  };
+}
+
 function createVFSFileStorageAdapter(
   vfs: VirtualFileSystemAdapter,
   projectId: string,
@@ -1981,6 +2007,44 @@ function registerTabCommands(
     },
   });
 
+  const saveFileTab = async (
+    currentState: EditorState,
+    fileId: string,
+    source: NonNullable<EditorEventMap['file:saved']['source']>,
+  ): Promise<{ saved: boolean; fileId?: string }> => {
+    const tab = tabManager.getTab(fileId);
+    if (!tab || !isFileTabState(tab)) {
+      return { saved: false };
+    }
+
+    if (!vfs || !projectId) {
+      throw new Error('VFS not configured, cannot save tab');
+    }
+
+    const session = getSessionSnapshot(tab.fileId);
+    if (!session) {
+      throw new Error(`Document session not found: ${tab.fileId}`);
+    }
+
+    const isActiveTab = tabManager.getActiveTabId() === tab.fileId;
+    let content = session.workingContent;
+    if (session.owner === 'page-editor' && isActiveTab) {
+      content = currentState.getSchema();
+      sessions.updateWorkingContent(tab.fileId, content, currentState.getIsDirty());
+    }
+
+    await vfs.writeFile(projectId, tab.fileId, content);
+    sessions.replacePersistedContent(tab.fileId, content);
+    tabManager.markDirty(tab.fileId, false);
+    if (session.owner === 'page-editor' && isActiveTab) {
+      currentState.setDirty(false);
+      history.replaceCurrent(currentState.getSnapshot());
+    }
+    eventBus.emit('tab:dirtyChanged', { fileId: tab.fileId, isDirty: false });
+    eventBus.emit('file:saved', { fileId: tab.fileId, source });
+    return { saved: true, fileId: tab.fileId };
+  };
+
   commands.register({
     id: 'tab.save',
     label: 'Save Current Tab',
@@ -1993,30 +2057,21 @@ function registerTabCommands(
       if (!isFileTabState(activeTab)) {
         return { saved: false };
       }
+      const result = await saveFileTab(currentState, activeTab.fileId, extractTabSaveSource(args));
+      if (!result.saved) {
+        return result;
+      }
+      return undefined;
+    },
+  });
 
-      if (!vfs || !projectId) {
-        throw new Error('VFS not configured, cannot save tab');
-      }
-
-      const source = isRecord(args) && args.source === 'auto' ? 'auto' : 'manual';
-      const session = getSessionSnapshot(activeTab.fileId);
-      if (!session) {
-        throw new Error(`Document session not found: ${activeTab.fileId}`);
-      }
-      let content = session.workingContent;
-      if (session.owner === 'page-editor') {
-        content = currentState.getSchema();
-        sessions.updateWorkingContent(activeTab.fileId, content, currentState.getIsDirty());
-      }
-      await vfs.writeFile(projectId, activeTab.fileId, content);
-      sessions.replacePersistedContent(activeTab.fileId, content);
-      tabManager.markDirty(activeTab.fileId, false);
-      if (session.owner === 'page-editor') {
-        currentState.setDirty(false);
-        history.replaceCurrent(currentState.getSnapshot());
-      }
-      eventBus.emit('tab:dirtyChanged', { fileId: activeTab.fileId, isDirty: false });
-      eventBus.emit('file:saved', { fileId: activeTab.fileId, source });
+  commands.register({
+    id: 'tab.saveFile',
+    label: 'Save File Tab',
+    recordHistory: false,
+    async execute(currentState, args) {
+      const { fileId, source } = extractTabSaveFileArgs(args);
+      return saveFileTab(currentState, fileId, source);
     },
   });
 }

@@ -61,6 +61,15 @@
     "successPreview": "Import successful (preview mode)",
     "readError": "Failed to read file"
   },
+  "projectExport": {
+    "success": "Page/API project exported",
+    "failed": "Failed to export Page/API project: {{message}}"
+  },
+  "projectImport": {
+    "overwriteConfirm": "Import will overwrite {{count}} page/API files with the same paths. Continue?",
+    "success": "Page/API project imported. Created {{created}}, updated {{updated}}",
+    "failed": "Failed to import Page/API project: {{message}}"
+  },
   "prompt": {
     "enterFileName": "Enter file name",
     "confirmClose": "File has unsaved changes. Close anyway?"

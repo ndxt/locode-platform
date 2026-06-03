@@ -455,6 +455,7 @@ describe('createEditor', () => {
     expect(editor.commands.has('tab.closeAll')).toBe(true);
     expect(editor.commands.has('tab.closeSaved')).toBe(true);
     expect(editor.commands.has('tab.save')).toBe(true);
+    expect(editor.commands.has('tab.saveFile')).toBe(true);
     expect(editor.commands.has('tab.syncState')).toBe(true);
     expect(editor.commands.has('tab.reloadFromVfs')).toBe(true);
     expect(editor.commands.has('tab.pin')).toBe(true);
@@ -931,6 +932,42 @@ describe('createEditor', () => {
 
     expect(await vfs.readFile('project-1', 'demo')).toEqual(updated);
     expect(tabManager.getTab('demo')?.isDirty).toBe(false);
+  });
+
+  it('tab.saveFile writes a non-active tab from canonical session state without switching tabs', async () => {
+    const initial = createSchema('active-page');
+    const vfs = createMemoryVFS(initial);
+    const backgroundNode = await vfs.createFile(
+      'project-1',
+      null,
+      'background-api',
+      'api',
+      createGatewaySchema('background-api'),
+    );
+    const tabManager = new TabManager();
+    const editor = createEditor({
+      initialSchema: initial,
+      tabManager,
+      vfs,
+      projectId: 'project-1',
+    });
+
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    await editor.commands.execute('tab.open', { fileId: backgroundNode.id, activate: false });
+    const updated = createGatewaySchema('background-updated');
+    await editor.commands.execute('tab.syncState', {
+      fileId: backgroundNode.id,
+      schema: updated,
+      isDirty: true,
+    });
+
+    await expect(
+      editor.commands.execute('tab.saveFile', { fileId: backgroundNode.id, source: 'auto' }),
+    ).resolves.toEqual({ saved: true, fileId: backgroundNode.id });
+
+    expect(tabManager.getActiveTabId()).toBe('demo');
+    expect(await vfs.readFile('project-1', backgroundNode.id)).toEqual(updated);
+    expect(tabManager.getTab(backgroundNode.id)?.isDirty).toBe(false);
   });
 
   it('keeps active tab snapshot in sync with editor state and closes saved tabs through command flow', async () => {

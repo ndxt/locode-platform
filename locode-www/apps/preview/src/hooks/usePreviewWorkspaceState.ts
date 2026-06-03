@@ -15,12 +15,14 @@ type PreviewMessageApi = {
   success: (message: string) => unknown;
 };
 
+type PreviewTranslator = (key: string) => string;
+
 type UsePreviewWorkspaceStateOptions = Omit<
   UseWorkspaceHostOptions,
   'createEmptySchema' | 'messages' | 'dialogs' | 'notifications'
 > & {
-  previewT: (...args: any[]) => string;
-  filesT: (...args: any[]) => string;
+  previewT: PreviewTranslator;
+  filesT: PreviewTranslator;
   dialogs?: WorkspaceHostDialogs;
   messageApi: PreviewMessageApi;
 };
@@ -39,33 +41,43 @@ export function usePreviewWorkspaceState({
   const stableDialogs = useMemo<WorkspaceHostDialogs | undefined>(() => {
     if (!dialogs) return undefined;
     return {
-      confirmClose: (message: string) => dialogsRef.current?.confirmClose?.(message) ?? Promise.resolve(true),
-      promptFileName: (defaultName: string) => dialogsRef.current?.promptFileName?.(defaultName) ?? Promise.resolve(null),
+      confirmClose: (message: string) =>
+        dialogsRef.current?.confirmClose?.(message) ?? Promise.resolve(true),
+      confirmProjectImportOverwrite: (message: string) =>
+        dialogsRef.current?.confirmProjectImportOverwrite?.(message) ??
+        dialogsRef.current?.confirmClose?.(message) ??
+        Promise.resolve(true),
+      promptFileName: (defaultName: string) =>
+        dialogsRef.current?.promptFileName?.(defaultName) ?? Promise.resolve(null),
     };
-  // Only create once (identity stable).
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Only create once (identity stable).
   }, [!!dialogs]);
 
   // Stabilize messages — strings are value-compared, but the object ref must be stable.
-  const messages = useMemo(() => ({
-    promptEnterFileName: previewT('prompt.enterFileName'),
-    promptConfirmClose: previewT('prompt.confirmClose'),
-    toolbarUntitled: previewT('toolbar.untitled'),
-    importInvalidJSON: previewT('import.invalidJSON'),
-    importMissingBody: previewT('import.missingBody'),
-    importSuccess: previewT('import.success'),
-    importReadError: previewT('import.readError'),
-    generationLockReasonFallback: 'AI 正在生成此页面，当前页为只读预览。',
-    statusNoActiveFile: filesT('status.noActiveFile'),
-    statusUnsavedShort: filesT('status.unsavedShort'),
-    statusSavingShort: filesT('status.savingShort'),
-    statusAutoSaved: filesT('status.autoSaved'),
-    statusSavedShort: filesT('status.savedShort'),
-  }), [previewT, filesT]);
-  const jsonImportHandlers = useMemo(
-    () => createPreviewJsonImportHandlers(previewT),
-    [previewT],
+  const messages = useMemo(
+    () => ({
+      promptEnterFileName: previewT('prompt.enterFileName'),
+      promptConfirmClose: previewT('prompt.confirmClose'),
+      toolbarUntitled: previewT('toolbar.untitled'),
+      importInvalidJSON: previewT('import.invalidJSON'),
+      importMissingBody: previewT('import.missingBody'),
+      importSuccess: previewT('import.success'),
+      importReadError: previewT('import.readError'),
+      projectExportSuccess: previewT('projectExport.success'),
+      projectExportFailed: previewT('projectExport.failed'),
+      projectImportOverwriteConfirm: previewT('projectImport.overwriteConfirm'),
+      projectImportSuccess: previewT('projectImport.success'),
+      projectImportFailed: previewT('projectImport.failed'),
+      generationLockReasonFallback: 'AI 正在生成此页面，当前页为只读预览。',
+      statusNoActiveFile: filesT('status.noActiveFile'),
+      statusUnsavedShort: filesT('status.unsavedShort'),
+      statusSavingShort: filesT('status.savingShort'),
+      statusAutoSaved: filesT('status.autoSaved'),
+      statusSavedShort: filesT('status.savedShort'),
+    }),
+    [previewT, filesT],
   );
+  const jsonImportHandlers = useMemo(() => createPreviewJsonImportHandlers(previewT), [previewT]);
   const messageApiRef = useRef(messageApi);
   messageApiRef.current = messageApi;
   const stableNotifications = useMemo(

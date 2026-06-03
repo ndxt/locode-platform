@@ -13,7 +13,8 @@
     "test": "node ./node_modules/vitest/vitest.mjs run --passWithNoTests"
   },
   "dependencies": {
-    "@shenbi/schema": "workspace:*"
+    "@shenbi/schema": "workspace:*",
+    "fflate": "^0.8.3"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

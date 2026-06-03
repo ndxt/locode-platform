@@ -12,7 +12,10 @@ import {
   type FileType,
   type EditorStateSnapshot,
   type FSTreeNode,
+  exportPageApiProjectZip,
   buildFSTree,
+  importPageApiProjectZip,
+  previewImportPageApiProjectZip,
   type TabManager,
   type TabManagerSnapshot,
   cloneSchema,
@@ -57,6 +60,43 @@ function findNodeAncestors(
 type SaveSource = 'manual' | 'auto' | 'agent' | 'external';
 
 const MIN_SAVE_PENDING_MS = 300;
+const PROJECT_ZIP_FILE_TYPES = new Set<FileType>(['page', 'api']);
+
+function formatMessageTemplate(template: string, values: Record<string, string | number>): string {
+  return Object.entries(values).reduce(
+    (message, [key, value]) => message.replaceAll(`{{${key}}}`, String(value)),
+    template,
+  );
+}
+
+function formatZipTimestamp(date = new Date()): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return [
+    date.getFullYear(),
+    pad(date.getMonth() + 1),
+    pad(date.getDate()),
+    '-',
+    pad(date.getHours()),
+    pad(date.getMinutes()),
+    pad(date.getSeconds()),
+  ].join('');
+}
+
+function downloadProjectZip(bytes: Uint8Array, filename: string): void {
+  const payload = bytes.buffer.slice(
+    bytes.byteOffset,
+    bytes.byteOffset + bytes.byteLength,
+  ) as ArrayBuffer;
+  const blob = new Blob([payload], { type: 'application/zip' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
 
 export class WorkspaceHostImportValidationError extends Error {
   constructor(message: string) {
@@ -87,6 +127,11 @@ export interface WorkspaceHostMessages {
   importMissingBody: string;
   importSuccess: string;
   importReadError: string;
+  projectExportSuccess: string;
+  projectExportFailed: string;
+  projectImportOverwriteConfirm: string;
+  projectImportSuccess: string;
+  projectImportFailed: string;
   generationLockReasonFallback: string;
   statusNoActiveFile: string;
   statusUnsavedShort: string;
@@ -98,6 +143,7 @@ export interface WorkspaceHostMessages {
 export interface WorkspaceHostDialogs {
   promptFileName?: (defaultName: string) => string | null | Promise<string | null>;
   confirmClose?: (message: string) => boolean | Promise<boolean>;
+  confirmProjectImportOverwrite?: (message: string) => boolean | Promise<boolean>;
 }
 
 export interface WorkspaceHostNotifications {
@@ -115,6 +161,8 @@ export interface WorkspaceHostVfsAdapter extends Pick<
   | 'writeFile'
   | 'deleteFile'
   | 'createDirectory'
+  | 'getNode'
+  | 'getNodeByPath'
 > {
   hasFiles?: ((projectId: string) => Promise<boolean>) | undefined;
   copyProject?: ((sourceProjectId: string, targetProjectId: string) => Promise<void>) | undefined;
@@ -190,6 +238,8 @@ export interface WorkspaceHostState {
   handleRenameNode: (nodeId: string, newName: string) => void;
   handleMoveNode: (nodeId: string, newParentId: string | null, afterNodeId: string | null) => void;
   handleImportJSONFile: (event: ChangeEvent<HTMLInputElement>) => Promise<void>;
+  handleExportProjectZip: () => Promise<void>;
+  handleImportProjectZip: (event: ChangeEvent<HTMLInputElement>) => Promise<void>;
 }
 
 export interface UseWorkspaceHostOptions {
@@ -892,6 +942,131 @@ export function useWorkspaceHost({
     });
   }, []);
 
+  const saveDirtyPageApiTabs = useCallback(async () => {
+    const dirtyTabs = tabManager
+      .getTabs()
+      .filter(
+        (tab) => tab.kind === 'file' && tab.isDirty && PROJECT_ZIP_FILE_TYPES.has(tab.fileType),
+      );
+
+    for (const tab of dirtyTabs) {
+      markFileSaving(tab.fileId, true);
+      try {
+        await fileEditor.commands.execute('tab.saveFile', {
+          fileId: tab.fileId,
+          source: 'manual',
+        });
+      } finally {
+        markFileSaving(tab.fileId, false);
+      }
+    }
+  }, [fileEditor.commands, markFileSaving, tabManager]);
+
+  const handleExportProjectZip = useCallback(async () => {
+    try {
+      if (notifyGenerationLock()) {
+        return;
+      }
+      await saveDirtyPageApiTabs();
+      const bytes = await exportPageApiProjectZip(vfs, activeProjectId);
+      downloadProjectZip(bytes, `locode-pages-apis-${formatZipTimestamp()}.zip`);
+      notificationsRef.current.success(messagesRef.current.projectExportSuccess);
+    } catch (error) {
+      const message = error instanceof Error && error.message ? error.message : 'unknown error';
+      notificationsRef.current.error(
+        formatMessageTemplate(messagesRef.current.projectExportFailed, { message }),
+      );
+    }
+  }, [activeProjectId, notifyGenerationLock, saveDirtyPageApiTabs, vfs]);
+
+  const confirmProjectImportOverwrite = useCallback(async (message: string): Promise<boolean> => {
+    const dialog = dialogsRef.current;
+    if (dialog?.confirmProjectImportOverwrite) {
+      return await dialog.confirmProjectImportOverwrite(message);
+    }
+    if (dialog?.confirmClose) {
+      return await dialog.confirmClose(message);
+    }
+    return window.confirm(message);
+  }, []);
+
+  const handleImportProjectZip = useCallback(
+    async (event: ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      if (!file) {
+        return;
+      }
+
+      const input = event.target;
+      input.value = '';
+
+      try {
+        if (notifyGenerationLock()) {
+          return;
+        }
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const preview = await previewImportPageApiProjectZip(vfs, activeProjectId, bytes);
+        if (preview.blockingConflicts.length > 0) {
+          const first = preview.blockingConflicts[0]!;
+          notificationsRef.current.error(
+            formatMessageTemplate(messagesRef.current.projectImportFailed, {
+              message:
+                first.reason === 'id-used-by-other-path'
+                  ? `文件 ID 已被其他路径占用: ${first.fileId ?? ''}`
+                  : `路径冲突: ${first.path}`,
+            }),
+          );
+          return;
+        }
+
+        if (preview.conflicts.length > 0) {
+          const confirmed = await confirmProjectImportOverwrite(
+            formatMessageTemplate(messagesRef.current.projectImportOverwriteConfirm, {
+              count: preview.conflicts.length,
+            }),
+          );
+          if (!confirmed) {
+            return;
+          }
+        }
+
+        const result = await importPageApiProjectZip(vfs, activeProjectId, bytes, {
+          overwriteExisting: true,
+        });
+        refreshFsTree();
+        for (const node of result.updated) {
+          if (tabManager.getTab(node.id)) {
+            await fileEditor.commands.execute('tab.reloadFromVfs', {
+              fileId: node.id,
+              force: true,
+              source: 'external',
+            });
+          }
+        }
+        notificationsRef.current.success(
+          formatMessageTemplate(messagesRef.current.projectImportSuccess, {
+            created: result.created.length,
+            updated: result.updated.length,
+          }),
+        );
+      } catch (error) {
+        const message = error instanceof Error && error.message ? error.message : 'unknown error';
+        notificationsRef.current.error(
+          formatMessageTemplate(messagesRef.current.projectImportFailed, { message }),
+        );
+      }
+    },
+    [
+      activeProjectId,
+      confirmProjectImportOverwrite,
+      fileEditor.commands,
+      notifyGenerationLock,
+      refreshFsTree,
+      tabManager,
+      vfs,
+    ],
+  );
+
   const handleSaveGuarded = useCallback(async () => {
     if (!notifyGenerationLock()) {
       const fileId = activeSavingFileIdRef.current;
@@ -985,5 +1160,7 @@ export function useWorkspaceHost({
     handleRenameNode,
     handleMoveNode,
     handleImportJSONFile,
+    handleExportProjectZip,
+    handleImportProjectZip,
   };
 }

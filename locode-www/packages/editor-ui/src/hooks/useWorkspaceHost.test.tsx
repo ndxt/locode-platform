@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { TabManager, type EditorStateSnapshot } from '@shenbi/editor-core';
+import { exportPageApiProjectZip, TabManager, type EditorStateSnapshot } from '@shenbi/editor-core';
 import type { PageSchema } from '@shenbi/schema';
 import { useWorkspaceHost, WorkspaceHostImportValidationError } from './useWorkspaceHost';
 
@@ -36,6 +36,8 @@ function createVfs() {
     writeFile: vi.fn(async () => undefined),
     deleteFile: vi.fn(async () => undefined),
     createDirectory: vi.fn(async () => undefined),
+    getNode: vi.fn(async () => undefined),
+    getNodeByPath: vi.fn(async () => undefined),
   };
 }
 
@@ -48,6 +50,11 @@ function createMessages() {
     importMissingBody: '缺少 body',
     importSuccess: '导入成功',
     importReadError: '读取失败',
+    projectExportSuccess: '工程已导出',
+    projectExportFailed: '导出失败: {{message}}',
+    projectImportOverwriteConfirm: '覆盖 {{count}} 个文件？',
+    projectImportSuccess: '导入成功，新建 {{created}} 个，覆盖 {{updated}} 个',
+    projectImportFailed: '导入失败: {{message}}',
     generationLockReasonFallback: '只读',
     statusNoActiveFile: '无活动文件',
     statusUnsavedShort: '未保存',
@@ -847,6 +854,233 @@ describe('useWorkspaceHost', () => {
     });
     expect(notifications.success).toHaveBeenCalledWith('导入成功');
     expect(notifications.error).not.toHaveBeenCalled();
+  });
+
+  it('exports page/api project zip after saving dirty page and api tabs', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+    const createObjectURL = vi.fn(() => 'blob:project');
+    const revokeObjectURL = vi.fn();
+    Object.defineProperty(globalThis.URL, 'createObjectURL', {
+      configurable: true,
+      value: createObjectURL,
+    });
+    Object.defineProperty(globalThis.URL, 'revokeObjectURL', {
+      configurable: true,
+      value: revokeObjectURL,
+    });
+    const anchorClick = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+
+    const tabManager = new TabManager();
+    tabManager.openTab('page-1', {
+      filePath: '/page-1.page.json',
+      fileType: 'page',
+      fileName: 'Page 1',
+      isDirty: true,
+    });
+    tabManager.openTab(
+      'api-1',
+      {
+        filePath: '/api-1.api.json',
+        fileType: 'api',
+        fileName: 'API 1',
+        isDirty: true,
+      },
+      { activate: false },
+    );
+    tabManager.openTab(
+      'flow-1',
+      {
+        filePath: '/flow-1.flow.json',
+        fileType: 'flow',
+        fileName: 'Flow 1',
+        isDirty: true,
+      },
+      { activate: false },
+    );
+
+    const execute = vi.fn(async () => undefined);
+    const vfs = createVfs();
+    vfs.listTree.mockResolvedValue([
+      {
+        id: 'page-1',
+        name: 'Page 1',
+        type: 'file',
+        fileType: 'page',
+        parentId: null,
+        path: '/page-1.page.json',
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      {
+        id: 'api-1',
+        name: 'API 1',
+        type: 'file',
+        fileType: 'api',
+        parentId: null,
+        path: '/api-1.api.json',
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ]);
+    vfs.readFile.mockImplementation(async (_projectId, fileId) => ({ id: fileId }));
+    const notifications = {
+      warning: vi.fn(),
+      error: vi.fn(),
+      success: vi.fn(),
+    };
+
+    const { result } = renderWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: 'page-1',
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager,
+      vfs,
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications,
+    });
+
+    await result.current.handleExportProjectZip();
+
+    expect(execute).toHaveBeenCalledWith('tab.saveFile', {
+      fileId: 'page-1',
+      source: 'manual',
+    });
+    expect(execute).toHaveBeenCalledWith('tab.saveFile', {
+      fileId: 'api-1',
+      source: 'manual',
+    });
+    expect(execute).not.toHaveBeenCalledWith('tab.saveFile', {
+      fileId: 'flow-1',
+      source: 'manual',
+    });
+    expect(createObjectURL).toHaveBeenCalled();
+    expect(anchorClick).toHaveBeenCalled();
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:project');
+    expect(notifications.success).toHaveBeenCalledWith('工程已导出');
+    anchorClick.mockRestore();
+  });
+
+  it('confirms and imports a page/api project zip, then reloads overwritten open tabs', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+    const sourceVfs = createVfs();
+    sourceVfs.listTree.mockResolvedValue([
+      {
+        id: 'source-page',
+        name: 'home',
+        type: 'file',
+        fileType: 'page',
+        parentId: null,
+        path: '/home.page.json',
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ]);
+    sourceVfs.readFile.mockResolvedValue(createSchema('home-imported'));
+    const zipBytes = await exportPageApiProjectZip(sourceVfs, 'source-project');
+    const zipBuffer = zipBytes.buffer.slice(
+      zipBytes.byteOffset,
+      zipBytes.byteOffset + zipBytes.byteLength,
+    );
+    const existingNode = {
+      id: 'page-1',
+      name: 'home',
+      type: 'file' as const,
+      fileType: 'page' as const,
+      parentId: null,
+      path: '/home.page.json',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const vfs = createVfs();
+    vfs.getNodeByPath.mockResolvedValue(existingNode);
+    const tabManager = new TabManager();
+    tabManager.openTab('page-1', {
+      filePath: '/home.page.json',
+      fileType: 'page',
+      fileName: 'home',
+      isDirty: false,
+    });
+    const execute = vi.fn(async () => undefined);
+    const confirmClose = vi.fn(async () => true);
+    const notifications = {
+      warning: vi.fn(),
+      error: vi.fn(),
+      success: vi.fn(),
+    };
+
+    const { result } = renderWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: 'page-1',
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager,
+      vfs,
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      dialogs: { confirmClose },
+      notifications,
+    });
+
+    const event = {
+      target: {
+        files: [
+          {
+            arrayBuffer: vi.fn(async () => zipBuffer),
+          },
+        ],
+        value: 'C:\\fakepath\\project.zip',
+      },
+    };
+
+    await result.current.handleImportProjectZip(event as never);
+
+    expect(confirmClose).toHaveBeenCalledWith('覆盖 1 个文件？');
+    expect(vfs.writeFile).toHaveBeenCalledWith(
+      'project-1',
+      'page-1',
+      expect.objectContaining({ name: 'home-imported' }),
+    );
+    expect(execute).toHaveBeenCalledWith('tab.reloadFromVfs', {
+      fileId: 'page-1',
+      force: true,
+      source: 'external',
+    });
+    expect(notifications.success).toHaveBeenCalledWith('导入成功，新建 0 个，覆盖 1 个');
+    expect(event.target.value).toBe('');
   });
 
   it('exposes filesystem deleteFile and refreshes the tree after deletion', async () => {

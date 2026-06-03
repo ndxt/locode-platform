@@ -39,6 +39,8 @@ function createWorkspace() {
     handleRenameNode: vi.fn(),
     refreshFsTree: vi.fn(),
     handleMoveNode: vi.fn(),
+    handleExportProjectZip: vi.fn(),
+    handleImportProjectZip: vi.fn(),
   };
 }
 
@@ -56,6 +58,8 @@ describe('files-host-adapter', () => {
     expect(adapter.explorerProps.savingFileIds).toBe(workspace.savingFileIds);
     expect(adapter.explorerProps.statusText).toBe('Unsaved');
     expect(adapter.explorerProps.canSaveActiveFile).toBe(true);
+    expect(adapter.explorerProps.onExportProject).toBe(workspace.handleExportProjectZip);
+    expect(adapter.explorerProps.onImportProject).toBe(workspace.handleImportProjectZip);
     adapter.closeActiveFile();
     expect(workspace.handleCloseTab).toHaveBeenCalledWith('page-1');
   });

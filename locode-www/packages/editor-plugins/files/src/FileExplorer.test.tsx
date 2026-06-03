@@ -164,6 +164,27 @@ describe('FileExplorer', () => {
     expect(screen.queryByText('事项管理元数据')).not.toBeInTheDocument();
   });
 
+  it('shows page/api project import and export actions when handlers are provided', async () => {
+    const onExportProject = vi.fn();
+    const onImportProject = vi.fn();
+    renderExplorer({
+      onExportProject,
+      onImportProject,
+    });
+
+    fireEvent.click(screen.getByLabelText('导出页面/API工程'));
+    expect(onExportProject).toHaveBeenCalledTimes(1);
+
+    const input = document.querySelector('input[accept=".zip,application/zip"]');
+    expect(input).not.toBeNull();
+    fireEvent.change(input!, {
+      target: {
+        files: [new File(['{}'], 'project.zip', { type: 'application/zip' })],
+      },
+    });
+    expect(onImportProject).toHaveBeenCalledTimes(1);
+  });
+
   it('auto-expands ancestors for the active file', async () => {
     render(
       <FileExplorer
