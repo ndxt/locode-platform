@@ -940,14 +940,14 @@ export function AdminPersonalSettingsView({
         centered
         mask={{ closable: false }}
         destroyOnHidden
-        okText="保存"
-        cancelText="取消"
         onOk={() => void submitProfile()}
         onCancel={() => setEditProfileOpen(false)}
       >
         <Form
           form={profileForm}
-          layout="vertical"
+          layout="horizontal"
+          className="admin-modal-form"
+          labelCol={{ span: 4 }}
           initialValues={{
             userName: profile.userName,
             userSex: profile.userSex,
@@ -985,14 +985,14 @@ export function AdminPersonalSettingsView({
         centered
         mask={{ closable: false }}
         destroyOnHidden
-        okText="保存"
-        cancelText="取消"
         onOk={() => void submitPhone()}
         onCancel={() => setPhoneOpen(false)}
       >
         <Form
           form={phoneForm}
-          layout="vertical"
+          layout="horizontal"
+          className="admin-modal-form"
+          labelCol={{ span: 4 }}
           initialValues={{ phoneNumber: profile.phoneNumber }}
         >
           <Form.Item
@@ -1042,12 +1042,16 @@ export function AdminPersonalSettingsView({
         centered
         mask={{ closable: false }}
         destroyOnHidden
-        okText="保存"
-        cancelText="取消"
         onOk={() => void submitEmail()}
         onCancel={() => setEmailOpen(false)}
       >
-        <Form form={emailForm} layout="vertical" initialValues={{ emailId: profile.emailId }}>
+        <Form
+          form={emailForm}
+          layout="horizontal"
+          className="admin-modal-form"
+          labelCol={{ span: 4 }}
+          initialValues={{ emailId: profile.emailId }}
+        >
           <Form.Item
             label="邮箱"
             name="emailId"
@@ -1092,14 +1096,14 @@ export function AdminPersonalSettingsView({
         centered
         mask={{ closable: false }}
         destroyOnHidden
-        okText="保存"
-        cancelText="取消"
         onOk={() => void submitLoginName()}
         onCancel={() => setLoginNameOpen(false)}
       >
         <Form
           form={loginNameForm}
-          layout="vertical"
+          layout="horizontal"
+          className="admin-modal-form"
+          labelCol={{ span: 4 }}
           initialValues={{ loginName: profile.loginName, verifyChannel: 'P' }}
         >
           <Form.Item
@@ -1161,12 +1165,10 @@ export function AdminPersonalSettingsView({
         centered
         mask={{ closable: false }}
         destroyOnHidden
-        okText="保存"
-        cancelText="取消"
         onOk={() => void submitPassword()}
         onCancel={() => setPasswordOpen(false)}
       >
-        <Form form={passwordForm} layout="vertical">
+        <Form form={passwordForm} layout="horizontal" className="admin-modal-form" labelCol={{ span: 4 }}>
           <Form.Item
             label="旧密码"
             name="password"
@@ -1218,13 +1220,14 @@ export function AdminPersonalSettingsView({
         centered
         mask={{ closable: false }}
         destroyOnHidden
+        width={350}
         footer={null}
         onCancel={() => {
           setVerifyModalOpen(false);
           verifyForm.resetFields();
         }}
       >
-        <Form form={verifyForm} onFinish={() => void sendVerify()}>
+        <Form form={verifyForm} className="admin-modal-form" onFinish={() => void sendVerify()}>
           <Form.Item name="captchaCode" rules={[{ required: true, message: '请输入校验码' }]}>
             <Space.Compact block>
               <Input
@@ -1277,6 +1280,7 @@ export function AdminPersonalSettingsView({
         title="搜索并申请加入租户"
         open={joinTenantOpen}
         mask={{ closable: false }}
+        centered
         destroyOnHidden
         footer={null}
         onCancel={() => setJoinTenantOpen(false)}

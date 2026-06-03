@@ -19,10 +19,10 @@ import {
   Pencil,
   Plus,
   RotateCcw,
-  RotateCw,
   Search,
   Trash2,
   Upload,
+  RefreshCw,
   X,
 } from 'lucide-react';
 import type { ChangeEvent } from 'react';
@@ -1596,6 +1596,16 @@ export function AdminDictionaryView({
     [detailDrafts],
   );
 
+  const detailToolbarDisabled = useMemo(
+    () =>
+      detailLoading ||
+      saving ||
+      Boolean(catalogDraft) ||
+      Boolean(selectedCatalog?.isNew) ||
+      Boolean(activeEditingDetailId),
+    [activeEditingDetailId, catalogDraft, detailLoading, saving, selectedCatalog?.isNew],
+  );
+
   const detailColumns = useMemo<TableColumnsType<DetailRow>>(
     () => [
       {
@@ -1680,6 +1690,7 @@ export function AdminDictionaryView({
         key: 'dataStatus',
         width: 88,
         align: 'center',
+        className: 'dictionary-detail-table__status-cell',
         render: (_value, row) => {
           const { detail } = row;
           const draft = getDetailDraft(detail);
@@ -1697,7 +1708,9 @@ export function AdminDictionaryView({
               }
             />
           ) : (
-            draft.dataStatus === 'enabled' ? <Check size={14} /> : '-'
+            <span className="dictionary-detail-table__status-value">
+              {draft.dataStatus === 'enabled' ? <Check size={14} /> : '-'}
+            </span>
           );
         },
       },
@@ -1916,7 +1929,7 @@ export function AdminDictionaryView({
                     className="admin-icon-button"
                     icon={<Plus size={14} />}
                     loading={saving}
-                    disabled={detailLoading || Boolean(catalogDraft)}
+                    disabled={detailToolbarDisabled}
                     onClick={createDetail}
                   />
                 </Tooltip>
@@ -1926,9 +1939,7 @@ export function AdminDictionaryView({
                     className="admin-icon-button"
                     icon={<Download size={14} />}
                     loading={saving}
-                    disabled={
-                      detailLoading || Boolean(catalogDraft) || Boolean(selectedCatalog.isNew)
-                    }
+                    disabled={detailToolbarDisabled}
                     onClick={openImportPicker}
                   />
                 </Tooltip>
@@ -1938,9 +1949,7 @@ export function AdminDictionaryView({
                     className="admin-icon-button"
                     icon={<Upload size={14} />}
                     loading={exporting}
-                    disabled={
-                      detailLoading || Boolean(catalogDraft) || Boolean(selectedCatalog.isNew)
-                    }
+                    disabled={detailToolbarDisabled}
                     onClick={exportExcel}
                   />
                 </Tooltip>
@@ -1948,11 +1957,9 @@ export function AdminDictionaryView({
                   <Button
                     size="small"
                     className="admin-icon-button"
-                    icon={<RotateCw size={14} />}
+                    icon={<RefreshCw size={14} />}
                     loading={syncLoading}
-                    disabled={
-                      detailLoading || Boolean(catalogDraft) || Boolean(selectedCatalog.isNew)
-                    }
+                    disabled={detailToolbarDisabled}
                     onClick={openSyncModal}
                   />
                 </Tooltip>
@@ -1961,7 +1968,7 @@ export function AdminDictionaryView({
                     size="small"
                     className="admin-icon-button"
                     icon={<FileText size={14} />}
-                    disabled={detailLoading || Boolean(catalogDraft)}
+                    disabled={detailToolbarDisabled}
                     onClick={openFieldDescModal}
                   />
                 </Tooltip>
@@ -1993,10 +2000,10 @@ export function AdminDictionaryView({
       <Modal
         title={'同步数据字典'}
         open={syncOpen}
+        centered
         forceRender
         mask={{ closable: false }}
         okText={'同步并保存'}
-        cancelText={'取消'}
         width={640}
         confirmLoading={syncLoading || saving}
         onOk={submitSyncDetails}
@@ -2005,16 +2012,11 @@ export function AdminDictionaryView({
         <Form
           form={syncForm}
           layout="vertical"
-          className="dictionary-dialog-form"
+          className="admin-modal-form admin-modal-form--two-column"
           initialValues={EMPTY_SYNC_FORM}
           onValuesChange={handleSyncValuesChange}
         >
-          <Form.Item
-            className="dictionary-dialog-form__item"
-            label={'资源库'}
-            name="resId"
-            rules={[{ required: true, message: '请选择资源库' }]}
-          >
+          <Form.Item label={'资源库'} name="resId" rules={[{ required: true, message: '请选择资源库' }]}>
             <Select
               showSearch
               allowClear
@@ -2026,12 +2028,7 @@ export function AdminDictionaryView({
               options={syncResourceOptions}
             />
           </Form.Item>
-          <Form.Item
-            className="dictionary-dialog-form__item"
-            label={'表'}
-            name="tableId"
-            rules={[{ required: true, message: '请选择表' }]}
-          >
+          <Form.Item label={'表'} name="tableId" rules={[{ required: true, message: '请选择表' }]}>
             <Select
               showSearch
               allowClear
@@ -2043,12 +2040,7 @@ export function AdminDictionaryView({
               options={syncTableOptions}
             />
           </Form.Item>
-          <Form.Item
-            className="dictionary-dialog-form__item"
-            label={'值字段'}
-            name="valueKey"
-            rules={[{ required: true, message: '请选择值字段' }]}
-          >
+          <Form.Item label={'值字段'} name="valueKey" rules={[{ required: true, message: '请选择值字段' }]}>
             <Select
               showSearch
               allowClear
@@ -2060,12 +2052,7 @@ export function AdminDictionaryView({
               options={syncFieldOptions}
             />
           </Form.Item>
-          <Form.Item
-            className="dictionary-dialog-form__item"
-            label={'标题字段'}
-            name="titleKey"
-            rules={[{ required: true, message: '请选择标题字段' }]}
-          >
+          <Form.Item label={'标题字段'} name="titleKey" rules={[{ required: true, message: '请选择标题字段' }]}>
             <Select
               showSearch
               allowClear
@@ -2077,12 +2064,7 @@ export function AdminDictionaryView({
               options={syncFieldOptions}
             />
           </Form.Item>
-          <Form.Item
-            className="dictionary-dialog-form__item"
-            label={'排序字段'}
-            name="sort"
-            rules={[{ required: true, message: '请选择排序字段' }]}
-          >
+          <Form.Item label={'排序字段'} name="sort" rules={[{ required: true, message: '请选择排序字段' }]}>
             <Select
               showSearch
               allowClear
@@ -2094,10 +2076,8 @@ export function AdminDictionaryView({
               options={syncFieldOptions}
             />
           </Form.Item>
-          <Form.Item className="dictionary-dialog-form__item" label={'顺序'} name="order">
+          <Form.Item label={'顺序'} name="order">
             <Radio.Group
-              optionType="button"
-              buttonStyle="solid"
               disabled={syncLoading || saving}
               options={[
                 { label: '正序', value: 'asc' },
@@ -2105,11 +2085,7 @@ export function AdminDictionaryView({
               ]}
             />
           </Form.Item>
-          <Form.Item
-            className="dictionary-dialog-form__item dictionary-dialog-form__item--wide"
-            label={'过滤参数'}
-            name="params"
-          >
+          <Form.Item label={'过滤参数'} name="params">
             <Input.TextArea
               rows={3}
               placeholder={'输入形如：name=admin&type=tree'}
@@ -2121,6 +2097,7 @@ export function AdminDictionaryView({
       <Modal
         title={'字段说明'}
         open={fieldDescOpen}
+        centered
         forceRender
         mask={{ closable: false }}
         okText={'保存'}
@@ -2133,21 +2110,13 @@ export function AdminDictionaryView({
         <Form
           form={fieldDescForm}
           layout="vertical"
-          className="dictionary-dialog-form dictionary-dialog-form--field-desc"
+          className="admin-modal-form admin-modal-form--two-column"
         >
           {DEFAULT_FIELD_DESC_KEYS.map((key) => (
-            <Form.Item
-              key={key}
-              className="dictionary-dialog-form__item"
-              label={FIELD_DESC_LABELS[key]}
-              name={key}
-            >
+            <Form.Item key={key} label={FIELD_DESC_LABELS[key]} name={key}>
               <Input placeholder={key} disabled={saving} />
             </Form.Item>
           ))}
-          <p className="dictionary-dialog-form__hint">
-            {'留空表示不启用自定义字段说明，保存后会随字典定义一起写回后台。'}
-          </p>
         </Form>
       </Modal>
     </section>

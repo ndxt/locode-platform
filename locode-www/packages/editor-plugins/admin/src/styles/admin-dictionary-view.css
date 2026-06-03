@@ -15,6 +15,17 @@
   white-space: nowrap;
 }
 
+.dictionary-detail-table__status-cell {
+  text-align: center;
+}
+
+.dictionary-detail-table__status-value {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .dictionary-detail-summary {
   flex: 0 0 auto;
   min-height: 48px;
@@ -90,44 +101,4 @@
 
 .dictionary-hidden-file-input {
   display: none;
-}
-
-.dictionary-dialog-form {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 14px;
-  padding-top: 4px;
-}
-
-.dictionary-dialog-form--field-desc {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.dictionary-dialog-form__item {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 18px;
-}
-
-.dictionary-dialog-form__item--wide,
-.dictionary-dialog-form__hint {
-  grid-column: 1 / -1;
-}
-
-.dictionary-dialog-form .ant-select,
-.dictionary-dialog-form .ant-input,
-.dictionary-dialog-form .ant-input-affix-wrapper,
-.dictionary-dialog-form .ant-radio-group {
-  width: 100%;
-}
-
-.dictionary-dialog-form__hint {
-  margin: 2px 0 0;
-  color: var(--text-muted);
-  font-size: 12px;
-  line-height: 18px;
 }

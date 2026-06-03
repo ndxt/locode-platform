@@ -1040,9 +1040,6 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         centered
         mask={{ closable: false }}
         destroyOnHidden
-        closeIcon={<X size={18} />}
-        okText="确定"
-        cancelText="取消"
         confirmLoading={createSaving}
         onOk={() => void submitCreate()}
         onCancel={() => {
@@ -1053,14 +1050,12 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
           form={createForm}
           layout="horizontal"
           labelCol={{ span: 5 }}
-          wrapperCol={{ span: 19 }}
-          className="app-create-form"
+          className="admin-modal-form"
         >
           <Form.Item
             label="应用名称"
             name="appName"
             rules={[{ required: true, message: '请输入应用名称' }]}
-            className="app-create-form__item"
           >
             <Input />
           </Form.Item>
@@ -1068,7 +1063,6 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
             label="项目经理"
             name="projectManager"
             rules={[{ required: true, message: '请输入项目经理用户代码' }]}
-            className="app-create-form__item"
           >
             <Select
               showSearch
@@ -1088,10 +1082,10 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
               }}
             />
           </Form.Item>
-          <Form.Item label="指定应用 ID:" name="applicationId" className="app-create-form__item">
+          <Form.Item label="指定应用 ID:" name="applicationId">
             <Input />
           </Form.Item>
-          <Form.Item label="Logo:" name="logoFileId" className="app-create-form__item">
+          <Form.Item label="Logo:" name="logoFileId" className="admin-modal-form__upload">
             <Upload
               accept=".jpg,.jpeg,.png"
               listType="picture-card"
@@ -1127,7 +1121,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
               }}
             >
               {logoUploadState.fileList.length === 0 ? (
-                <div className="app-create-form__upload-trigger">上传</div>
+                <div className="admin-modal-form__upload-trigger">上传</div>
               ) : null}
             </Upload>
           </Form.Item>
@@ -1135,11 +1129,11 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
       </Modal>
 
       <Modal
+        centered
         title={pullType === 'database' ? '引入资源' : '引入字典'}
         open={pullOpen}
         mask={{ closable: false }}
         okText="引入"
-        cancelText="取消"
         confirmLoading={resourceSaving}
         onOk={() => void submitPull()}
         onCancel={() => setPullOpen(false)}
