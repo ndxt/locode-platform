@@ -33,8 +33,8 @@ public class TenantInfoDao extends BaseDaoImpl<TenantInfo, String> {
     public int countUserCreateTenant(String userCode){
         return NumberBaseOpt.castObjectToInteger(
                 DatabaseOptUtils.getScalarObjectQuery(this,
-                        "select count(*) as unitSum from F_TENANT_INFO " +
-                                "where creator = ?", new Object[]{userCode}),0);
+                        "select count(*) as tenantSum from F_TENANT_INFO " +
+                                "where creator = ? or own_user = ? ", new Object[]{userCode, userCode}),0);
     }
 
 }
