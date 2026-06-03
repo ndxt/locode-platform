@@ -16,6 +16,7 @@ import type { LocodeApplicationDetail } from '../../locode-shell/src/locode/stor
 import { AdminHeader, ApplicationRuntimeLayout } from './admin/AdminLayout';
 import { LoginPage } from './login/LoginPage';
 import { RuntimePageView } from './runtime/RuntimePageView';
+import { buildRuntimePagePath, buildRuntimePageSearch } from './runtime/runtime-router';
 
 interface RuntimeRouteContext {
   pageId?: string;
@@ -45,6 +46,7 @@ interface ApplicationPreloadState {
 const ENTERPRISE_DIRECTORY_NAME = '企业目录';
 const DEFAULT_DOCUMENT_TITLE = 'Locode Applications Runtime';
 const SENSITIVE_RUNTIME_QUERY_KEYS = ['token', 'unit'] as const;
+const RUNTIME_ROUTE_QUERY_KEYS = ['pageId', 'fileId', 'applicationId'] as const;
 
 function RuntimeSpin({ description }: { description: string }) {
   return (
@@ -89,16 +91,16 @@ function parseRuntimeRouteContext(
   const hashContext = parseRuntimeHashContext(hash);
   const params = new URLSearchParams(search);
   const pageId =
-    params.get('pageId')?.trim() ||
-    params.get('fileId')?.trim() ||
     pathContext.pageId ||
     hashContext.pageId ||
+    params.get('pageId')?.trim() ||
+    params.get('fileId')?.trim() ||
     undefined;
   const applicationId =
-    params.get('applicationId')?.trim() ||
-    params.get('id')?.trim() ||
     pathContext.applicationId ||
     hashContext.applicationId ||
+    params.get('applicationId')?.trim() ||
+    params.get('id')?.trim() ||
     undefined;
   const unit = params.get('unit')?.trim() || hashContext.unit || undefined;
   const token = params.get('token')?.trim() || hashContext.token || undefined;
@@ -175,11 +177,11 @@ function parseRuntimeHashContext(hash = window.location.hash): RuntimeRouteConte
   const pathContext = parseRuntimePathContext(hashPath);
   const params = new URLSearchParams(hashSearch);
   const pageId =
-    params.get('pageId')?.trim() || params.get('fileId')?.trim() || pathContext.pageId || undefined;
+    pathContext.pageId || params.get('pageId')?.trim() || params.get('fileId')?.trim() || undefined;
   const applicationId =
+    pathContext.applicationId ||
     params.get('applicationId')?.trim() ||
     params.get('id')?.trim() ||
-    pathContext.applicationId ||
     undefined;
   const unit = params.get('unit')?.trim() || undefined;
   const token = params.get('token')?.trim() || undefined;
@@ -190,6 +192,67 @@ function parseRuntimeHashContext(hash = window.location.hash): RuntimeRouteConte
     ...(unit ? { unit } : {}),
     ...(token ? { token } : {}),
   };
+}
+
+function getRuntimeHashSearch(hash: string): { search: string; pathContext: RuntimeRouteContext } {
+  if (!hash) {
+    return { search: '', pathContext: {} };
+  }
+  const rawHash = hash.startsWith('#') ? hash.slice(1) : hash;
+  const queryIndex = rawHash.indexOf('?');
+  if (queryIndex < 0) {
+    return { search: '', pathContext: parseRuntimePathContext(rawHash) };
+  }
+  return {
+    search: rawHash.slice(queryIndex),
+    pathContext: parseRuntimePathContext(rawHash.slice(0, queryIndex)),
+  };
+}
+
+function appendRuntimePageParams(
+  result: Record<string, string>,
+  search: string,
+  stripLegacyApplicationIdKey: boolean,
+): void {
+  if (!search) {
+    return;
+  }
+  const params = new URLSearchParams(search);
+  for (const key of [...RUNTIME_ROUTE_QUERY_KEYS, ...SENSITIVE_RUNTIME_QUERY_KEYS]) {
+    params.delete(key);
+  }
+  if (stripLegacyApplicationIdKey) {
+    params.delete('id');
+  }
+  for (const [key, value] of params.entries()) {
+    result[key] = value;
+  }
+}
+
+function readRuntimePageParams(
+  search = window.location.search,
+  pathname = window.location.pathname,
+  hash = window.location.hash,
+): Record<string, string> {
+  const pathContext = parseRuntimePathContext(pathname);
+  const hashSearch = getRuntimeHashSearch(hash);
+  const searchParams = new URLSearchParams(search);
+  const hashParams = new URLSearchParams(hashSearch.search);
+  const shouldStripSearchId =
+    !pathContext.applicationId &&
+    !hashSearch.pathContext.applicationId &&
+    !searchParams.get('applicationId')?.trim() &&
+    Boolean(searchParams.get('id')?.trim());
+  const shouldStripHashId =
+    !pathContext.applicationId &&
+    !hashSearch.pathContext.applicationId &&
+    !hashParams.get('applicationId')?.trim() &&
+    Boolean(hashParams.get('id')?.trim());
+  const pageParams: Record<string, string> = {};
+
+  appendRuntimePageParams(pageParams, search, shouldStripSearchId);
+  appendRuntimePageParams(pageParams, hashSearch.search, shouldStripHashId);
+  return pageParams;
 }
 
 function toLocodeShellContext(routeContext: RuntimeRouteContext): LocodeShellContext {
@@ -243,19 +306,11 @@ function replaceApplicationEntryUrl(
   location: Location,
   navigate: NavigateFunction,
 ): void {
-  const params = new URLSearchParams(location.search);
-  params.set('pageId', pageId);
-  params.set('applicationId', applicationId);
-  params.delete('fileId');
-  params.delete('id');
-  params.delete('token');
-  params.delete('unit');
-  const query = params.toString();
   navigate(
     {
-      pathname: location.pathname,
-      search: query ? `?${query}` : '',
-      hash: location.hash,
+      pathname: buildRuntimePagePath(applicationId, pageId),
+      search: buildRuntimePageSearch(location.search),
+      hash: '',
     },
     { replace: true },
   );
@@ -274,6 +329,10 @@ export function App() {
   const navigate = useNavigate();
   const routeContext = useMemo(
     () => parseRuntimeRouteContext(location.search, location.pathname, location.hash),
+    [location.hash, location.pathname, location.search],
+  );
+  const runtimePageParams = useMemo(
+    () => readRuntimePageParams(location.search, location.pathname, location.hash),
     [location.hash, location.pathname, location.search],
   );
   const locodeContext = useMemo(
@@ -589,6 +648,7 @@ export function App() {
           gatewayExecutor={gatewayExecutor}
           applicationId={runtimeShellApplicationId}
           fileLoader={fileLoader}
+          params={runtimePageParams}
         />
       </main>
     </ApplicationRuntimeLayout>

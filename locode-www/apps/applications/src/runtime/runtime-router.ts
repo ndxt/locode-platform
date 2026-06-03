@@ -19,6 +19,9 @@ interface RuntimeRouteTarget {
   params?: unknown;
 }
 
+const RUNTIME_PAGE_ROUTE_QUERY_KEYS = ['pageId', 'fileId', 'applicationId'] as const;
+const RUNTIME_AUTH_QUERY_KEYS = ['token', 'unit'] as const;
+
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -60,26 +63,44 @@ function applyQueryPatch(
   }
 }
 
-export function buildRuntimePageSearch(
-  search: string,
-  applicationId: string | undefined,
-  pageId: string,
-  query?: Record<string, unknown>,
-): string {
-  const params = new URLSearchParams(search);
-  params.delete('fileId');
-  params.delete('id');
-  params.delete('token');
-  params.delete('unit');
-  applyQueryPatch(params, query);
-  params.set('pageId', pageId);
-  if (applicationId) {
-    params.set('applicationId', applicationId);
+function mergeRouteQuery(target: RuntimeRouteTarget): Record<string, unknown> | undefined {
+  const params = asRecord(target.params);
+  const query = asRecord(target.query);
+  if (!params && !query) {
+    return undefined;
   }
-  params.delete('fileId');
-  params.delete('token');
-  params.delete('unit');
-  return `?${params.toString()}`;
+  return {
+    ...(params ?? {}),
+    ...(query ?? {}),
+  };
+}
+
+function stripRuntimePageRouteParams(params: URLSearchParams): void {
+  for (const key of RUNTIME_PAGE_ROUTE_QUERY_KEYS) {
+    params.delete(key);
+  }
+  for (const key of RUNTIME_AUTH_QUERY_KEYS) {
+    params.delete(key);
+  }
+  // Legacy runtime URLs used "id" as applicationId. New standard routes may re-add
+  // id as a business primary key through the explicit navigation query.
+  params.delete('id');
+}
+
+export function buildRuntimePagePath(applicationId: string | undefined, pageId: string): string {
+  const encodedPageId = encodeURIComponent(pageId);
+  if (!applicationId) {
+    return `/page/${encodedPageId}`;
+  }
+  return `/app/${encodeURIComponent(applicationId)}/page/${encodedPageId}`;
+}
+
+export function buildRuntimePageSearch(search: string, query?: Record<string, unknown>): string {
+  const params = new URLSearchParams(search);
+  stripRuntimePageRouteParams(params);
+  applyQueryPatch(params, query);
+  const nextSearch = params.toString();
+  return nextSearch ? `?${nextSearch}` : '';
 }
 
 function buildRuntimeQuerySearch(
@@ -106,17 +127,13 @@ export function resolveRuntimeNavigateTarget(
     return location.pathname;
   }
 
-  const query = asRecord(target.query) ?? asRecord(target.params);
+  const query = mergeRouteQuery(target);
   const pageId = firstString(target.pageId, target.fileId);
   if (pageId) {
+    const targetApplicationId = firstString(target.applicationId) ?? applicationId;
     return {
-      pathname: firstString(target.pathname) ?? location.pathname,
-      search: buildRuntimePageSearch(
-        location.search,
-        firstString(target.applicationId, target.id) ?? applicationId,
-        pageId,
-        query,
-      ),
+      pathname: firstString(target.pathname) ?? buildRuntimePagePath(targetApplicationId, pageId),
+      search: buildRuntimePageSearch(location.search, query),
       hash: firstString(target.hash) ?? location.hash,
     };
   }

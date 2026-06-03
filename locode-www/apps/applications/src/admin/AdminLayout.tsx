@@ -27,11 +27,11 @@ import {
 } from 'antd';
 import type { ItemType, MenuItemType } from 'antd/es/menu/interface';
 import zhCN from 'antd/locale/zh_CN';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import type { LocodeSessionUser } from '../../../locode-shell/src/locode/auth';
 import { LocodeApiClient, resolveLocodeApiPrefix } from '../../../locode-shell/src/locode/client';
 import { ChangePasswordModal } from './ChangePasswordModal';
-import { buildRuntimePageSearch } from '../runtime/runtime-router';
+import { buildRuntimePagePath } from '../runtime/runtime-router';
 import './admin.css';
 
 const { Header, Sider, Content } = Layout;
@@ -464,7 +464,6 @@ export function ApplicationRuntimeLayout({
   const [menuLoading, setMenuLoading] = useState(Boolean(applicationId));
   const [openKeys, setOpenKeys] = useState<string[]>([]);
   const [breadcrumbItems, setBreadcrumbItems] = useState<{ title: string }[]>([]);
-  const location = useLocation();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -544,9 +543,9 @@ export function ApplicationRuntimeLayout({
                 const pageId = String(key).startsWith('page-') ? String(key).slice(5) : '';
                 if (pageId && pageId !== currentPageId) {
                   navigate({
-                    pathname: location.pathname,
-                    search: buildRuntimePageSearch(location.search, applicationId, pageId),
-                    hash: location.hash,
+                    pathname: buildRuntimePagePath(applicationId, pageId),
+                    search: '',
+                    hash: '',
                   });
                 }
               }}

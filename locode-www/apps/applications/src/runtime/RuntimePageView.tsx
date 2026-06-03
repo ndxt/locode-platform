@@ -43,6 +43,7 @@ export interface RuntimePageViewProps {
   gatewayExecutor: GatewayExecutor;
   applicationId?: string | undefined;
   fileLoader?: ((fileId: string) => Promise<PageSchema>) | undefined;
+  params?: Record<string, unknown> | undefined;
 }
 
 export function createRuntimeConfirmAdapter(
@@ -76,6 +77,7 @@ function RuntimePageViewContent({
   gatewayExecutor,
   applicationId,
   fileLoader,
+  params,
 }: RuntimePageViewProps) {
   const [pageRoot, setPageRoot] = useState<HTMLElement | null>(null);
   const nestedModuleRegistryRef = useRef(new Map<string, NestedModuleInvoker>());
@@ -119,6 +121,7 @@ function RuntimePageViewContent({
     router,
     getPopupContainer,
     nestedModuleRegistry: nestedModuleRegistryRef.current,
+    ...(params ? { params } : {}),
     ...(confirm ? { confirm } : {}),
   });
 

@@ -36,6 +36,7 @@ const DEFAULT_MAX_MARKDOWN_CHARS = 100_000;
 const DEFAULT_MAX_ATTACHMENT_EXTRACT_BYTES = 50 * 1024 * 1024;
 const DEFAULT_MAX_INSTRUCTION_CHARS = 100_000;
 const DEFAULT_TIMEOUT_MS = 60_000;
+const DEFAULT_MODEL_TEMPERATURE = 0.1;
 const MAX_REDIRECTS = 10;
 const LOCODE_SKILLS_MCP_SERVER = 'locode-skills';
 const SKILL_RESOURCE_PREFIX = 'skill://';
@@ -729,6 +730,10 @@ function resolveModelConfig(providerArg: string | undefined, modelArg: string | 
       optionalIntegerEnv('OPENAI_MAX_TOKENS') ??
       optionalIntegerEnv('MODEL_MAX_TOKENS'),
     maxTokensField: parseMaxTokensField(optionalEnv('MODEL_MAX_TOKENS_FIELD')),
+    temperature:
+      optionalNonNegativeNumberEnv(`${prefix}_TEMPERATURE`) ??
+      optionalNonNegativeNumberEnv('MODEL_TEMPERATURE') ??
+      DEFAULT_MODEL_TEMPERATURE,
     webSearch,
     thinking,
   };
@@ -955,6 +960,16 @@ function optionalNonNegativeIntegerEnv(name: string): number | undefined {
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed < 0) {
     throw new Error(`${name} must be a non-negative integer.`);
+  }
+  return parsed;
+}
+
+function optionalNonNegativeNumberEnv(name: string): number | undefined {
+  const value = optionalEnv(name);
+  if (!value) return undefined;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    throw new Error(`${name} must be a non-negative number.`);
   }
   return parsed;
 }
