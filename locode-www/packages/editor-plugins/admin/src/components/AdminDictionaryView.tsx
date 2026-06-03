@@ -1760,12 +1760,7 @@ export function AdminDictionaryView({
 
   return (
     <section className="admin-page admin-management-page">
-      <AdminSplitPane
-        defaultLeftWidth={420}
-        minLeftWidth={340}
-        minRightWidth={620}
-        resizerLabel="调整字典列表宽度"
-      >
+      <AdminSplitPane>
         <div className="admin-catalog-list">
           <div className="admin-section-title">
             <span>字典列表</span>

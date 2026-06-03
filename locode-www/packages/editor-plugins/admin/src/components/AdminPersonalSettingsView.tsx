@@ -658,13 +658,7 @@ export function AdminPersonalSettingsView({
   return (
     <section className="admin-page admin-management-page">
       <div className="personal-settings-page">
-        <AdminSplitPane
-          className="personal-settings-page__split"
-          defaultLeftWidth={420}
-          minLeftWidth={360}
-          minRightWidth={720}
-          resizerLabel="调整个人信息区域宽度"
-        >
+        <AdminSplitPane className="personal-settings-page__split">
           <div className="personal-settings-page__left">
             <Card className="personal-settings-page__profile-card">
               {profileLoading ? (
@@ -1235,15 +1229,14 @@ export function AdminPersonalSettingsView({
       </Modal>
 
       <Modal
-        title={`发送验证码 - ${
-          !verifyRequest
-            ? ''
-            : verifyRequest.sendValue === 'P'
-              ? '手机'
-              : verifyRequest.sendValue === 'E'
-                ? '邮箱'
-                : verifyRequest.sendValue
-        }`}
+        title={`发送验证码 - ${!verifyRequest
+          ? ''
+          : verifyRequest.sendValue === 'P'
+            ? '手机'
+            : verifyRequest.sendValue === 'E'
+              ? '邮箱'
+              : verifyRequest.sendValue
+          }`}
         open={verifyModalOpen}
         centered
         mask={{ closable: false }}

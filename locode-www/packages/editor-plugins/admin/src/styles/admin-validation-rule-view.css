@@ -116,6 +116,13 @@
   background: rgba(37, 99, 235, 0.08);
 }
 
+.admin-validation-rule-list-table__actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
 .admin-validation-rule-list-table :where(.ant-table-tbody > tr:hover > td) {
   background: var(--hover-bg);
 }
@@ -183,23 +190,6 @@
   color: var(--text-secondary);
   font-size: 12px;
   line-height: 18px;
-}
-
-.admin-validation-rule-summary__id,
-.admin-validation-rule-summary__formula {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.admin-validation-rule-summary__id {
-  color: var(--text-muted);
-}
-
-.admin-validation-rule-summary__formula {
-  max-width: min(420px, 100%);
-  color: var(--text-secondary);
 }
 
 .admin-validation-rule-summary__type {

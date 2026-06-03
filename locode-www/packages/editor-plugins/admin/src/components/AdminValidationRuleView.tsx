@@ -549,18 +549,37 @@ export function AdminValidationRuleView({
         ellipsis: true,
         render: (value: string | undefined) => value || '-',
       },
+      {
+        title: '操作',
+        key: 'actions',
+        width: 50,
+        render: (_, rule) => (
+          <span className="admin-validation-rule-list-table__actions">
+            <Tooltip title="删除规则">
+              <Popconfirm
+                title={`删除规则（${rule.ruleName || rule.ruleId || ''}）？`}
+                onConfirm={() => void removeRule(rule)}
+              >
+                <Button
+                  size="small"
+                  danger
+                  className="admin-icon-button admin-icon-button--danger"
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <Trash2 size={14} />
+                </Button>
+              </Popconfirm>
+            </Tooltip>
+          </span>
+        ),
+      },
     ],
-    [copyRuleId],
+    [copyRuleId, removeRule],
   );
 
   return (
     <section className="admin-page admin-management-page admin-validation-rule-page">
-      <AdminSplitPane
-        className="admin-validation-rule-page__split"
-        defaultLeftWidth={430}
-        minLeftWidth={360}
-        minRightWidth={620}
-      >
+      <AdminSplitPane className="admin-validation-rule-page__split">
         <div className="admin-catalog-list admin-validation-rule-page__list">
           <div className="admin-section-title">
             <span>校验规则列表</span>
@@ -694,24 +713,6 @@ export function AdminValidationRuleView({
                             <X size={14} />
                           </Button>
                         </Tooltip>
-                        {!draft?.id.startsWith('rule-new-') ? (
-                          <Tooltip title="删除规则">
-                            <Popconfirm
-                              title={`删除规则（${activeRule.ruleName || ''}）？`}
-                              onConfirm={() =>
-                                void (selectedRule ? removeRule(selectedRule) : Promise.resolve())
-                              }
-                            >
-                              <Button
-                                size="small"
-                                danger
-                                className="admin-icon-button admin-icon-button--danger"
-                              >
-                                <Trash2 size={14} />
-                              </Button>
-                            </Popconfirm>
-                          </Tooltip>
-                        ) : null}
                       </>
                     ) : (
                       <>
@@ -724,34 +725,11 @@ export function AdminValidationRuleView({
                             <Pencil size={14} />
                           </Button>
                         </Tooltip>
-                        <Tooltip title="删除规则">
-                          <Popconfirm
-                            title={`删除规则（${activeRule.ruleName || ''}）？`}
-                            onConfirm={() =>
-                              void (selectedRule ? removeRule(selectedRule) : Promise.resolve())
-                            }
-                          >
-                            <Button
-                              size="small"
-                              danger
-                              className="admin-icon-button admin-icon-button--danger"
-                            >
-                              <Trash2 size={14} />
-                            </Button>
-                          </Popconfirm>
-                        </Tooltip>
                       </>
                     )}
                   </div>
                 </div>
                 <div className="admin-validation-rule-summary__meta">
-                  <span className="admin-validation-rule-summary__id">{activeRule.ruleId}</span>
-                  <span
-                    className="admin-validation-rule-summary__formula"
-                    title={activeRule.ruleFormula}
-                  >
-                    · {activeRule.ruleFormula || '暂无脚本'}
-                  </span>
                   <span className="admin-validation-rule-summary__type">
                     <Type size={14} />
                     类别：

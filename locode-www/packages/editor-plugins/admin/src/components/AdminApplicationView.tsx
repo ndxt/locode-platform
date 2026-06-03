@@ -834,7 +834,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
 
   return (
     <section className="admin-page admin-management-page">
-      <AdminSplitPane defaultLeftWidth={420} minLeftWidth={360} minRightWidth={760}>
+      <AdminSplitPane >
         <div className="admin-catalog-list app-catalog-list">
           <div className="admin-section-title">
             <span>应用列表</span>
