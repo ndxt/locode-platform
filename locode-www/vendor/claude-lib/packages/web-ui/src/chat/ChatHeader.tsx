@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Bug, Eraser, History, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from '@shenbi/i18n';
 import type { ChatContextUsage, ChatSessionSummary } from './chatPanelTypes.js';
@@ -34,6 +34,7 @@ export function ChatHeader({
   onRenameSession,
   onDeleteSession,
   onShowDebug,
+  headerActionSlot,
 }: {
   hostStatus: 'loading' | 'ready' | 'error';
   rawEventCount: number;
@@ -60,6 +61,7 @@ export function ChatHeader({
   onRenameSession(sessionId: string, title: string): void;
   onDeleteSession(sessionId: string): void;
   onShowDebug(): void;
+  headerActionSlot?: ReactNode;
 }) {
   const { t } = useTranslation('agentChat');
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -95,6 +97,7 @@ export function ChatHeader({
           onRenameSession={onRenameSession}
         />
         <div className="chat-header-actions">
+          {headerActionSlot}
           <button
             className="icon-button subtle-button"
             disabled={!canManageSessions}

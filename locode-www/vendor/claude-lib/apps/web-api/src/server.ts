@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import type { Server } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { delimiter, dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +19,10 @@ import {
   type WebFetchResult,
 } from '@local/claude-code-agent-runtime/node';
 import { parseModelEntry, resolveModelOptions } from './modelOptions.js';
+import {
+  attachMobileAgentWebSocket,
+  registerMobileAgentPairingRoutes,
+} from './mobilePairing.js';
 import { buildSessionTitleMessages, sanitizeGeneratedSessionTitle } from './sessionTitle.js';
 import { createWebSkillRegistry } from './webSkillRegistry.js';
 
@@ -239,6 +244,8 @@ app.get('/api/agent/model/options', (context) => {
   return context.json(resolveModelOptions(process.env));
 });
 
+registerMobileAgentPairingRoutes(app);
+
 app.post('/api/agent/model/stream', streamModelResponse);
 
 app.post('/api/agent/session/title', generateAgentSessionTitleResponse);
@@ -278,7 +285,8 @@ app.post('/api/agent/mcp/skill', loadAgentSkillResponse);
 
 export async function startServer() {
   const port = numberEnv('WEB_API_PORT') ?? numberEnv('PORT') ?? 3100;
-  serve({ fetch: app.fetch, port });
+  const server = serve({ fetch: app.fetch, port });
+  attachMobileAgentWebSocket(server as unknown as Server);
   console.log(`claude web api listening on http://127.0.0.1:${port}`);
   console.log(`env file: ${loadedEnvFile ?? 'not found'}`);
   console.log(

@@ -1,5 +1,5 @@
 import type { PermissionDecision } from '@local/claude-code-agent-runtime/browser'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { AtMentionMatch, AtSuggestion } from './atSuggestions.js'
 import { ChatHeader } from './ChatHeader.js'
 import { ChatTimeline } from './ChatTimeline.js'
@@ -12,10 +12,19 @@ import type { ThinkingEffortOption, WebUiEventBus } from '../protocol.js'
 
 export type { ChatContextUsage, ChatSessionSummary, ChatSnapshot } from './chatPanelTypes.js'
 
-export function ChatPanel({ snapshot, bus }: { snapshot: ChatSnapshot; bus: WebUiEventBus }) {
+export function ChatPanel({
+  snapshot,
+  bus,
+  headerActionSlot,
+}: {
+  snapshot: ChatSnapshot
+  bus: WebUiEventBus
+  headerActionSlot?: ReactNode
+}) {
   return (
     <ChatPanelView
       {...snapshot}
+      headerActionSlot={headerActionSlot}
       onModelSelectionChange={selection => bus.publish({ type: 'chat.model.select', selection })}
       onSubagentsEnabledChange={enabled => bus.publish({ type: 'chat.subagents.toggle', enabled })}
       onThinkingEnabledChange={enabled => bus.publish({ type: 'chat.thinking.toggle', enabled })}
@@ -96,6 +105,7 @@ export function ChatPanelView({
   onStop,
   onResolvePermission,
   onOpenFile,
+  headerActionSlot,
 }: ChatSnapshot & {
   onModelSelectionChange(selection: ModelSelection): void
   onSubagentsEnabledChange(enabled: boolean): void
@@ -119,6 +129,7 @@ export function ChatPanelView({
   onStop(): void
   onResolvePermission(decision: PermissionDecision, options?: { allowAll?: boolean }): void
   onOpenFile(path: string): void
+  headerActionSlot?: ReactNode
 }) {
   const [debugOpen, setDebugOpen] = useState(false)
 
@@ -150,6 +161,7 @@ export function ChatPanelView({
         onRenameSession={onRenameSession}
         onDeleteSession={onDeleteSession}
         onShowDebug={() => setDebugOpen(true)}
+        headerActionSlot={headerActionSlot}
       />
       <ChatTimeline
         items={items}

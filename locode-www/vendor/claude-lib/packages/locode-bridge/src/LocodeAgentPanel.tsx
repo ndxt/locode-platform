@@ -69,6 +69,8 @@ import {
   resolveLocodeDatabaseMcpActiveFile,
   type LocodeAutoHydratedDatabaseContext,
 } from './locodeDatabaseAutoHydrate.js';
+import { MobileAgentPairingControl } from './MobileAgentPairingControl.js';
+import type { MobileAgentSnapshot } from './mobileRemoteTypes.js';
 
 const DEFAULT_MODEL_OPTIONS = normalizeModelOptions({});
 const TITLE_METADATA_KEY = 'locodeAgentTitle';
@@ -1054,19 +1056,27 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   }
 
   async function sendPrompt() {
-    const text = prompt.trim();
+    await sendPromptText(prompt, { clearPrompt: true });
+  }
+
+  async function sendRemotePrompt(text: string) {
+    await sendPromptText(text, { clearPrompt: false });
+  }
+
+  async function sendPromptText(textValue: string, options: { clearPrompt: boolean }) {
+    const text = textValue.trim();
     if (!text) return;
     try {
       const command = parseWebCommand(text);
       if (command.type !== 'message') {
-        setPrompt('');
+        if (options.clearPrompt) setPrompt('');
         const result = await runWebCommand(command, createCommandRunnerContext());
         if (result.type === 'runtime' || result.type === 'prompt') {
           await submitToRuntime(result.input, { autoTitle: false });
         }
         return;
       }
-      setPrompt('');
+      if (options.clearPrompt) setPrompt('');
       await submitToRuntime(text, { autoTitle: true });
     } catch (error) {
       addRuntimeError('Send failed', error);
@@ -1172,6 +1182,18 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     );
     setPendingPermission(undefined);
     resumeRunTimer();
+  }
+
+  async function resolveRemotePermission(requestId: string, decision: PermissionDecision) {
+    if (!pendingPermission || pendingPermission.requestId !== requestId) {
+      appendLocalSystemMessageToState(
+        setTimelineItems,
+        'Remote permission ignored',
+        'Permission request is no longer pending.',
+      );
+      return;
+    }
+    await resolvePermission(decision);
   }
 
   function scheduleResourceOpen(event: AgentStreamEvent) {
@@ -1343,6 +1365,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     if (parsed.definition.runPolicy === 'idle') return Boolean(host && !running);
     return true;
   }, [host, prompt, running]);
+  const remoteCanSend = Boolean(host && !running);
 
   const contextUsage = latestContextUsage
     ? {
@@ -1356,6 +1379,30 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         mode: latestContextUsage.mode,
       }
     : undefined;
+  const currentSessionTitle = host ? titleFromSessionId(host.session.id, sessions) : '';
+  const locodeContext = options.getLocodeContext?.();
+  const mobileSnapshot = useMemo<MobileAgentSnapshot>(() => {
+    const snapshot: MobileAgentSnapshot = {
+      projectId: projectId ?? '',
+      sessionId: host?.session.id ?? '',
+      sessionTitle: currentSessionTitle,
+      items: sanitizeMobileTimelineItems(timelineItems),
+      running,
+      canSend: remoteCanSend,
+    };
+    if (contextUsage) snapshot.contextUsage = contextUsage;
+    if (pendingPermission) snapshot.pendingPermission = pendingPermission;
+    return snapshot;
+  }, [
+    contextUsage,
+    currentSessionTitle,
+    host?.session.id,
+    pendingPermission,
+    projectId,
+    remoteCanSend,
+    running,
+    timelineItems,
+  ]);
 
   if (!projectId) {
     return (
@@ -1404,10 +1451,25 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           canRetryLastError: Boolean(host && !running),
           canClearSessionHistory: timelineItems.length > 0,
           currentSessionId: host?.session.id,
-          currentSessionTitle: host ? titleFromSessionId(host.session.id, sessions) : '',
+          currentSessionTitle,
           sessions,
           canManageSessions: Boolean(host),
         }}
+        headerActionSlot={
+          host ? (
+            <MobileAgentPairingControl
+              projectId={projectId}
+              sessionId={host.session.id}
+              sessionTitle={currentSessionTitle}
+              userCode={locodeContext?.userCode}
+              userName={locodeContext?.userName}
+              snapshot={mobileSnapshot}
+              onRemoteSendText={sendRemotePrompt}
+              onRemoteStopRun={stopCurrentRun}
+              onRemoteResolvePermission={resolveRemotePermission}
+            />
+          ) : undefined
+        }
       />
     </div>
   );
@@ -1422,6 +1484,19 @@ function AgentPanelPlaceholder({ title, detail }: { title: string; detail: strin
       </div>
     </div>
   );
+}
+
+function sanitizeMobileTimelineItems(items: TimelineItem[]): TimelineItem[] {
+  return items.map(item => {
+    if (item.type !== 'user') return item;
+    return {
+      ...item,
+      attachments: item.attachments.map(attachment => {
+        const { data: _data, ...metadata } = attachment;
+        return metadata;
+      }),
+    };
+  });
 }
 
 async function loadModelOptions(endpoint: string): Promise<ModelOptions> {

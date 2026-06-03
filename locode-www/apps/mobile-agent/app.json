@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "Locode Mobile Agent",
+    "slug": "locode-mobile-agent",
+    "scheme": "locode-agent",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "assetBundlePatterns": ["**/*"],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "net.locode.mobileagent"
+    },
+    "android": {
+      "package": "net.locode.mobileagent"
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "用于扫描 Locode AI 对话接入二维码。"
+        }
+      ],
+      "expo-secure-store"
+    ]
+  }
+}
