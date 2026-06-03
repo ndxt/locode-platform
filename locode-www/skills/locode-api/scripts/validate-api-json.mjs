@@ -935,13 +935,14 @@ function validateApi(filePath, doc) {
   const text = documentText;
   const routePath = startNode?.config?.path ?? '';
   const roleText = `${doc.id} ${doc.name} ${routePath}`.toLowerCase();
-  const isQuery =
-    roleText.includes('query') ||
-    roleText.includes('list') ||
-    roleText.includes('查询') ||
-    roleText.includes('列表');
   const isSave = roleText.includes('save') || roleText.includes('保存');
   const isDelete = roleText.includes('delete') || roleText.includes('删除');
+  const hasMetadataListQuery = doc.nodes.some(
+    (node) => node.kind === 'query' && node.config?.queryType === 'list',
+  );
+  const hasPagedSqlListQuery = doc.nodes.some(
+    (node) => node.kind === 'sql-query' && node.config?.isPaging === true,
+  );
   const hasPageInfoListQuery = doc.nodes.some(
     (node) =>
       (node.kind === 'query' &&
@@ -951,21 +952,26 @@ function validateApi(filePath, doc) {
         node.config?.isPaging === true &&
         node.config?.isReturnPageInfo === true),
   );
+  const isListQuery =
+    roleText.includes('list') ||
+    roleText.includes('列表') ||
+    hasMetadataListQuery ||
+    hasPagedSqlListQuery;
 
   if (
-    isQuery &&
+    isListQuery &&
     !hasPageInfoListQuery &&
     (!text.includes('objList') || !text.includes('pageDesc'))
   ) {
     errors.push(`${filePath}: query/list API should return objList and pageDesc`);
   }
-  if (isQuery && text.includes('__request_params.current')) {
+  if (isListQuery && text.includes('__request_params.current')) {
     errors.push(
       `${filePath}: query/list API should use __request_params.pageNo, not __request_params.current`,
     );
   }
   if (
-    isQuery &&
+    isListQuery &&
     text.includes('pageDesc') &&
     (text.includes('"current"') || text.includes('"total"'))
   ) {

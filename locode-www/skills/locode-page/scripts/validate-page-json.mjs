@@ -122,6 +122,10 @@ function findActions(doc, type) {
   return actions;
 }
 
+function findCallMethodActions(doc, name) {
+  return findActions(doc, 'callMethod').filter((action) => action.name === name);
+}
+
 function escapeRegExp(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -168,11 +172,14 @@ function navigateTargetId(action) {
       : '';
 }
 
-function navigatePayload(action) {
-  if (!isObject(action?.to)) return undefined;
-  if (isObject(action.to.query)) return action.to.query;
-  if (isObject(action.to.params)) return action.to.params;
-  return undefined;
+function navigateQueryPayload(action) {
+  if (!isObject(action?.to) || !isObject(action.to.query)) return undefined;
+  return action.to.query;
+}
+
+function navigateParamsPayload(action) {
+  if (!isObject(action?.to) || !isObject(action.to.params)) return undefined;
+  return action.to.params;
 }
 
 function getApiHttpMethod(doc) {
@@ -1106,6 +1113,38 @@ function hasNamedFormItems(form) {
   });
 }
 
+function callMethodParams(action) {
+  return isObject(action?.params) ? action.params : undefined;
+}
+
+function isEmptyObjectParam(value) {
+  if (isObject(value) && Object.keys(value).length === 0) return true;
+  if (typeof value !== 'string') return false;
+  return /^\s*(\{\{\s*)?\{\s*\}(\s*\}\})?\s*$/.test(value);
+}
+
+function getTextWithObjectKeys(value) {
+  if (isObject(value)) return `${JSON.stringify(value)} ${getText(value)}`;
+  return getText(value);
+}
+
+function queryCallPassesSubmittedSearchValues(action) {
+  const params = callMethodParams(action);
+  if (!params || !Object.prototype.hasOwnProperty.call(params, 'filters')) return false;
+  if (!Object.prototype.hasOwnProperty.call(params, 'pagination')) return false;
+  const filtersText = getTextWithObjectKeys(params.filters);
+  const paginationText = getTextWithObjectKeys(params.pagination);
+  return /params\.values\b/.test(filtersText) && /"?pageNo"?\s*:\s*1\b/.test(paginationText);
+}
+
+function queryCallPassesResetValues(action) {
+  const params = callMethodParams(action);
+  if (!params || !Object.prototype.hasOwnProperty.call(params, 'filters')) return false;
+  if (!Object.prototype.hasOwnProperty.call(params, 'pagination')) return false;
+  const paginationText = getTextWithObjectKeys(params.pagination);
+  return isEmptyObjectParam(params.filters) && /"?pageNo"?\s*:\s*1\b/.test(paginationText);
+}
+
 function validateListSearchFlow(filePath, doc) {
   const searchForms = findComponents(doc.body, 'Form').filter(
     (form) => isSearchSection(form) && hasNamedFormItems(form),
@@ -1154,6 +1193,15 @@ function validateListSearchFlow(filePath, doc) {
       `${filePath}: methods.handleSearch must store search values in state.filterValues and call query`,
     );
   }
+  const handleSearchQueryCalls = findCallMethodActions(doc.methods?.handleSearch, 'query');
+  if (
+    handleSearchQueryCalls.length > 0 &&
+    !handleSearchQueryCalls.some(queryCallPassesSubmittedSearchValues)
+  ) {
+    errors.push(
+      `${filePath}: methods.handleSearch must call query with explicit params.filters from params.values and pagination.pageNo = 1; do not call query with no params after setState because state updates are async and the first click will use stale filters`,
+    );
+  }
 
   const queryText = getText(doc.methods?.query);
   if (!/params\.filters/.test(queryText) || !/state\.filterValues/.test(queryText)) {
@@ -1166,6 +1214,12 @@ function validateListSearchFlow(filePath, doc) {
   if (!/resetForm/.test(resetText) || !/filterValues/.test(getText(doc.methods?.handleReset))) {
     errors.push(
       `${filePath}: list reset action must reset the search Form and clear state.filterValues before querying`,
+    );
+  }
+  const handleResetQueryCalls = findCallMethodActions(doc.methods?.handleReset, 'query');
+  if (handleResetQueryCalls.length > 0 && !handleResetQueryCalls.some(queryCallPassesResetValues)) {
+    errors.push(
+      `${filePath}: methods.handleReset must call query with explicit params.filters = {} and pagination.pageNo = 1; do not call query with no params after clearing state because the first reset will use stale filters`,
     );
   }
 }
@@ -1190,6 +1244,30 @@ function validateDeleteConfirmations(filePath, doc) {
     if (!/删除/.test(text)) continue;
     if (!Array.isArray(popconfirm.events?.onConfirm) || popconfirm.events.onConfirm.length === 0) {
       errors.push(`${filePath}: delete Popconfirm must execute deletion from events.onConfirm`);
+    }
+  }
+}
+
+function validateFormActionRefs(filePath, doc) {
+  const formIds = new Set(
+    findComponents(doc, 'Form')
+      .map((form) => (typeof form.id === 'string' ? form.id.trim() : ''))
+      .filter(Boolean),
+  );
+
+  for (const actionType of ['validate', 'resetForm', 'setFormField']) {
+    for (const action of findActions(doc, actionType)) {
+      const formRef = typeof action.formRef === 'string' ? action.formRef.trim() : '';
+      if (!formRef) {
+        errors.push(`${filePath}: ${actionType}.formRef must target a same-page Form.id`);
+        continue;
+      }
+      if (isDynamicRef(formRef)) continue;
+      if (!formIds.has(formRef)) {
+        errors.push(
+          `${filePath}: ${actionType}.formRef "${formRef}" does not match any same-page Form.id; form actions cannot update or reset the form`,
+        );
+      }
     }
   }
 }
@@ -1268,6 +1346,7 @@ function validatePage(filePath, doc, { apiMethodsById = new Map() } = {}) {
   validateAntdCompatibility(filePath, doc);
   validateCallModuleMethodTargets(filePath, doc);
   validateFormItemCollectionNames(filePath, doc);
+  validateFormActionRefs(filePath, doc);
   validatePropsDoNotContainActionChains(filePath, doc);
   validateWatchers(filePath, doc);
   validateOperationColumns(filePath, doc);
@@ -1367,15 +1446,24 @@ function validateRouteNavigationParams(filePath, doc, pagesById) {
       if (targetKeys.length !== 1) continue;
 
       const key = targetKeys[0];
-      const payload = navigatePayload(action);
-      if (!isObject(payload) || !(key in payload)) {
+      const queryPayload = navigateQueryPayload(action);
+      const paramsPayload = navigateParamsPayload(action);
+      if (!isObject(queryPayload) || !(key in queryPayload)) {
         errors.push(
-          `${filePath}: methods.${methodName} route ${label} jump to ${targetId} must pass primary key query/params "${key}"`,
+          `${filePath}: methods.${methodName} route ${label} jump to ${targetId} must pass primary key query "${key}" for the URL`,
         );
-        continue;
       }
-      const valueText = getText(payload[key]);
-      if (!new RegExp(`params\\.record\\.${escapeRegExp(key)}\\b`).test(valueText)) {
+      if (!isObject(paramsPayload) || !(key in paramsPayload)) {
+        errors.push(
+          `${filePath}: methods.${methodName} route ${label} jump to ${targetId} must also pass primary key params "${key}" so the target page can read params.${key}`,
+        );
+      }
+
+      const payloads = [queryPayload, paramsPayload].filter(isObject);
+      for (const payload of payloads) {
+        if (!(key in payload)) continue;
+        const valueText = getText(payload[key]);
+        if (new RegExp(`params\\.record\\.${escapeRegExp(key)}\\b`).test(valueText)) continue;
         errors.push(
           `${filePath}: methods.${methodName} must pass "${key}" from params.record.${key}, not a different key or empty value`,
         );

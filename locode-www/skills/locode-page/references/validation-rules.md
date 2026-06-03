@@ -62,6 +62,8 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Simple required fields may use `Form.Item.props.required: true`; runtime converts it to AntD required validation. Explicit `rules` are only needed for complex validation.
 - When a page is generated from DB metadata, `Form.Item.props.name`, `Table.dataIndex` / `rowKey`, detail expressions, primary key route/query params, and Gateway payload fields must use column `propertyName`, not raw physical column names.
 - Metadata-backed form/detail pages should accept the real primary key param, for example `params.userCode`; `params.id` is correct only when the metadata primary key is actually `id`.
+- Route-jump CRUD row actions must pass the real primary key through both `navigate.to.query` and `navigate.to.params`, and target form/detail pages must use that same key in top-level `params` and their detail `callGateway.params`.
+- List search and reset flows must call `query` with explicit `params.filters` and reset pagination; a no-param `query` immediately after `setState` is invalid because it reads stale state on the first click.
 - Edit form detail success should update actual Form fields with `setFormField` or an equivalent supported action, not only update local state.
 - Ordinary CRUD should not include batch delete, `rowSelection`, `selectedRowKeys`, `selectedRows`, or `handleBatchDelete` unless the user explicitly requested batch/bulk/multi-select operations.
 - Detail pages should have a primary key param and a detail loading method.

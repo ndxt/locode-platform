@@ -14,10 +14,10 @@ Required behavior:
 - Store `sorter` as `{ sort, order }`, with backend-facing `order` values `asc` or `desc`. AntD `sorter.field` must be mapped to backend param `sort`, and AntD `sorter.order` must be converted from `ascend/descend` to `asc/desc`.
 - When the list API has default sorting, initialize `state.sorter.default` with that same field/order, add `sorter: true` to the matching table column, and set `defaultSortOrder` to `ascend` or `descend` so the header arrow matches the initial request.
 - Method `query` calls the query API, sends `pageNo/pageSize` plus backend `sort/order` when present, and writes `tableData` plus `pagination` from `response.pageDesc.pageNo/pageSize/totalRows`.
-- Method `handleSearch(values)` writes filters, resets page number, then calls `query`.
+- Method `handleSearch(values)` writes filters, resets page number, then calls `query` with explicit `filters: values` and reset pagination. Do not rely on the just-written `state.filterValues` for the same click.
 - Search filters use `Form.Item.props.name` and `Form.events.onFinish` values; do not wire filter Inputs through child `value/onChange` when Form should collect values.
 - Metadata-backed page field keys are the metadata column `propertyName`. Use `propertyName` directly in `Form.Item.props.name`, `Table.dataIndex`, detail expressions, params/state, or Gateway payloads; do not use the physical column `name`.
-- Method `handleReset` clears filters and calls `query`.
+- Method `handleReset` calls `resetForm`, clears filters, resets page number, then calls `query` with explicit empty filters and reset pagination.
 - Method `handleTableChange` writes pagination, maps AntD `sorter.field` to state/query `sort`, converts AntD `sorter.order` to backend `asc/desc`, then calls `query`.
 - Add button calls `handleOpenForm`.
 - Edit row button calls `handleEditRow(record)`.
@@ -60,7 +60,7 @@ Use a form page as a reusable add/edit module.
 Required behavior:
 
 - Set top-level `viewport` to `{ "mode": "content", "widthMode": "fill" }` so the editor displays `100% × auto` and the form height is determined by content.
-- Accept the real metadata primary key param for edit mode, for example `params.userCode`; use `params.id` only when the primary key is actually `id`.
+- Accept the real metadata primary key param for edit mode, for example `params.userCode`; use `params.id` only when the primary key is actually `id`. When opened by route jump, the list page must pass that same key in both `navigate.to.query` and `navigate.to.params`.
 - Maintain `loading`, `submitting`, `isEdit`, `recordId`, and `formValues`.
 - Method `loadDetail` calls the detail API when `recordId` exists.
 - After async detail success, update `state.formValues` and also set the Form fields through `setFormField` or an equivalent supported form action so edit values are visible immediately.
@@ -77,7 +77,7 @@ Use a detail page as a reusable read-only module.
 Required behavior:
 
 - Set top-level `viewport` to `{ "mode": "content", "widthMode": "fill" }` so the editor displays `100% × auto` and detail height is determined by content.
-- Accept the real metadata primary key param, for example `params.userCode`; use `params.id` only when the primary key is actually `id`.
+- Accept the real metadata primary key param, for example `params.userCode`; use `params.id` only when the primary key is actually `id`. When opened by route jump, the list page must pass that same key in both `navigate.to.query` and `navigate.to.params`.
 - Maintain `loading` and `detail`.
 - Method `fetchDetail` calls the detail API.
 - A watcher on that primary key param, for example `params.userCode`, or `lifecycle.onMount` loads detail.

@@ -278,6 +278,15 @@ function routeQueryForRecord(spec) {
   return { [spec.primaryKey]: `{{ params.record.${spec.primaryKey} }}` };
 }
 
+function routeTargetForRecord(pageId, spec) {
+  const primaryKeyPayload = routeQueryForRecord(spec);
+  return {
+    pageId,
+    query: primaryKeyPayload,
+    params: primaryKeyPayload,
+  };
+}
+
 function fieldDefaultValue(field) {
   if (field.defaultValue !== undefined) return field.defaultValue;
   if (field.default !== undefined) return field.default;
@@ -797,7 +806,7 @@ function generateListPage(spec) {
     methods.handleEditRow = {
       params: ['record'],
       body: routeMode
-        ? [{ type: 'navigate', to: { pageId: spec.formPageId, query: routeQueryForRecord(spec) } }]
+        ? [{ type: 'navigate', to: routeTargetForRecord(spec.formPageId, spec) }]
         : [
             {
               type: 'modal',
@@ -815,7 +824,7 @@ function generateListPage(spec) {
         ? [
             {
               type: 'navigate',
-              to: { pageId: spec.detailPageId, query: routeQueryForRecord(spec) },
+              to: routeTargetForRecord(spec.detailPageId, spec),
             },
           ]
         : [

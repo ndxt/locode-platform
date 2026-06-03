@@ -75,7 +75,7 @@ Use this checklist before finalizing Gateway API JSON.
 - Check rule params match rule formulas, for example `min` uses `param1`.
 - A check node that is intended to block a write has a branch/error-response path before any
   write/deduct node; it is not connected unconditionally to mutation nodes.
-- Query API returns `objList` and `pageDesc`; metadata list `pageDesc` uses `pageNo`, `pageSize`, and `totalRows`, not `current` or `total`.
+- List query API returns `objList` and `pageDesc`; metadata list `pageDesc` uses `pageNo`, `pageSize`, and `totalRows`, not `current` or `total`. Detail `queryType: "get"` returns the single object directly from the query node.
 - Detail API accepts the real metadata primary key field, omits `queryParams`, enables
   `isAppendRequestParams: true`, and keeps the same request param name; for example `userCode`.
   Use `id` only when the actual primary key is `id`.

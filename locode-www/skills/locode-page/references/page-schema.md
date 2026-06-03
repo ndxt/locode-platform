@@ -56,13 +56,19 @@ can cause editor selection ambiguity and React list key warnings.
   "to": {
     "pageId": "target8id",
     "query": {
-      "id": "{{ state.currentId }}"
+      "userCode": "{{ params.record.userCode }}"
+    },
+    "params": {
+      "userCode": "{{ params.record.userCode }}"
     }
   }
 }
 ```
 
 - `navigate.to.pageId` / `navigate.to.fileId` must be the target page's real 8-character page id.
+  For route-jump CRUD, put the real metadata primary key in both `to.query` and `to.params`;
+  target pages declare the same key in top-level `params` / `paramsSchema` and read
+  `params.<primaryKey>` for detail/edit loading.
   Use `replace: true` to replace the current history entry, or `{ "type": "navigate", "back": true }`
   to return to the previous route.
 

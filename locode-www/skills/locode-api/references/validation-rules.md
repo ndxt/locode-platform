@@ -34,8 +34,10 @@ Use these rules to interpret bundled validator output or to manually validate fi
   unsynced local metadata this may be an 8-character lowercase hex generated DB table id; for
   backend-synced metadata it must be the real metadata id from the derived AI context
   `metadataTableId`, even when it is not 8-character hex.
-- Query/list APIs should return `objList` and `pageDesc`; metadata list `pageDesc` must use
+- List query APIs should return `objList` and `pageDesc`; metadata list `pageDesc` must use
   `pageNo`, `pageSize`, and `totalRows`, not `current` or `total`.
+- Detail `queryType: "get"` APIs should return the single object directly from the query node and
+  must not be forced into the list `objList/pageDesc` response shape.
 - Backend template syntax must not use `{{ ... }}`. Use `variable` values, `=expression`, or
   `${expression}` from `references/value-expressions.md`.
 - Constant values must be stored directly. Do not write `{ "__type__": "constant" }`.

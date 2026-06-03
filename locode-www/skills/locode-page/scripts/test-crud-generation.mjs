@@ -192,7 +192,9 @@ assert(!listText.includes('selectedRowKeys'), 'standard CRUD list must not inclu
 assert(!listText.includes('rowSelection'), 'standard CRUD list must not include rowSelection');
 assert(Array.isArray(listPage.dialogs) && listPage.dialogs.length === 0, 'route list should not generate dialogs');
 assert(listPage.body && listPage.methods.handleEditRow.body[0].to.query.userCode, 'edit route must pass userCode');
+assert(listPage.methods.handleEditRow.body[0].to.params.userCode, 'edit route must pass userCode into page params');
 assert(listPage.methods.handleViewDetail.body[0].to.query.userCode, 'detail route must pass userCode');
+assert(listPage.methods.handleViewDetail.body[0].to.params.userCode, 'detail route must pass userCode into page params');
 assert(listPage.methods.handleDeleteRow.body[0].data.includes('userCode'), 'delete payload must use userCode');
 assert(formPage.params.userCode === '', 'form params must use userCode');
 assert(formText.includes('setFormField'), 'edit load must set form fields after async detail');
