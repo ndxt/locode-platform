@@ -11,7 +11,7 @@ import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import com.centit.support.file.FileSystemOpt;
-import com.centit.support.json.JsonExcludeFieldsFilters;
+import com.centit.support.json.JSONExcludeFieldsFilters;
 import lombok.extern.slf4j.Slf4j;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.dao.ApplicationVersionDao;
@@ -185,7 +185,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             // 8-1. 导出模块信息
             List<ModuleInfo> modules = appData.getRight();
             saveStringToFile(JSON.toJSONString(modules,
-                            JsonExcludeFieldsFilters.create(ModuleInfo.class,
+                            JSONExcludeFieldsFilters.create(ModuleInfo.class,
                                     "requirementDesc", "tableDesignJson"),
                             JSONWriter.Feature.PrettyFormat),
                     repPath + File.separator + "modules.json");
