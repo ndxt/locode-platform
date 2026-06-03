@@ -9,6 +9,7 @@ import {
   Tooltip,
   Upload,
   type TableColumnsType,
+  type UploadProps,
   type UploadFile,
 } from 'antd';
 import { BookOpen, Copy, Link2, Link2Off, Plus, RefreshCw, Save, Search, X } from 'lucide-react';
@@ -29,6 +30,7 @@ import type {
   AdminListPaginationState,
 } from '../types';
 import { AdminPaginatedBlock } from './AdminPaginatedBlock';
+import { AdminUploadBlock } from './AdminUploadBlock';
 import { AdminSplitPane } from './AdminSplitPane';
 import centitIcon from '../assets/centit_icon.png';
 import '../styles/admin-split-pane.css';
@@ -639,6 +641,23 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
     [createForm, invoke, notifyError, notifySuccess],
   );
 
+  const handleLogoBeforeUpload = useCallback<NonNullable<UploadProps['beforeUpload']>>(
+    (file) => {
+      const isImage = ['image/jpeg', 'image/jpg', 'image/png'].includes(file.type);
+      if (!isImage) {
+        notifyWarning('请上传 jpg、jpeg、png 图片。');
+        return Upload.LIST_IGNORE;
+      }
+      const isValidSize = file.size / 1024 / 1024 <= 120;
+      if (!isValidSize) {
+        notifyWarning('文件大小不能超过 120MB。');
+        return Upload.LIST_IGNORE;
+      }
+      return true;
+    },
+    [notifyWarning],
+  );
+
   const openPull = useCallback(
     async (type: AdminApplicationPullResourceType) => {
       if (!selectedApp) {
@@ -1086,44 +1105,17 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
             <Input />
           </Form.Item>
           <Form.Item label="Logo:" name="logoFileId" className="admin-modal-form__upload">
-            <Upload
-              accept=".jpg,.jpeg,.png"
-              listType="picture-card"
-              maxCount={1}
+            <AdminUploadBlock
               fileList={logoUploadState.fileList}
-              showUploadList={{ showPreviewIcon: false }}
-              beforeUpload={(file) => {
-                const isImage = ['image/jpeg', 'image/jpg', 'image/png'].includes(file.type);
-                if (!isImage) {
-                  notifyWarning('请上传 jpg、jpeg、png 图片。');
-                  return Upload.LIST_IGNORE;
-                }
-                const isValidSize = file.size / 1024 / 1024 <= 120;
-                if (!isValidSize) {
-                  notifyWarning('文件大小不能超过 120MB。');
-                  return Upload.LIST_IGNORE;
-                }
-                return true;
-              }}
-              customRequest={({ file, onError, onSuccess }) => {
-                void uploadLogo(file as File)
-                  .then(() => {
-                    onSuccess?.({});
-                  })
-                  .catch((error) => {
-                    onError?.(error as Error);
-                  });
-              }}
+              uploading={logoUploadState.uploading}
+              onUpload={uploadLogo}
               onRemove={() => {
                 createForm.setFieldValue('logoFileId', '');
                 setLogoUploadState({ fileList: [], uploading: false });
-                return true;
               }}
-            >
-              {logoUploadState.fileList.length === 0 ? (
-                <div className="admin-modal-form__upload-trigger">上传</div>
-              ) : null}
-            </Upload>
+              beforeUpload={handleLogoBeforeUpload}
+              accept=".jpg,.jpeg,.png"
+            />
           </Form.Item>
         </Form>
       </Modal>

@@ -338,14 +338,14 @@ export function AdminValidationRuleView({
     ? draft
       ? toFormValues(draft)
       : {
-          ruleId: activeRule.ruleId,
-          ruleName: activeRule.ruleName,
-          ruleType: activeRule.ruleType,
-          faultMessage: activeRule.faultMessage,
-          ruleFormula: activeRule.ruleFormula,
-          ruleDesc: activeRule.ruleDesc,
-          params: activeParams,
-        }
+        ruleId: activeRule.ruleId,
+        ruleName: activeRule.ruleName,
+        ruleType: activeRule.ruleType,
+        faultMessage: activeRule.faultMessage,
+        ruleFormula: activeRule.ruleFormula,
+        ruleDesc: activeRule.ruleDesc,
+        params: activeParams,
+      }
     : undefined;
   const isEditing = Boolean(draft);
 
@@ -632,7 +632,7 @@ export function AdminValidationRuleView({
             </div>
           </div>
 
-          <div className="admin-catalog-list__filters admin-validation-rule-page__filters">
+          <div className="admin-catalog-list__filters ">
             <Input
               allowClear
               size="small"
@@ -777,179 +777,177 @@ export function AdminValidationRuleView({
 
           {activeRule ? (
             <div className="admin-validation-rule-detail">
-              <div className="admin-validation-rule-detail__content">
-                <Form
-                  form={detailForm}
-                  layout="vertical"
-                  className={`admin-form--compact${isEditing ? '' : ' admin-form--readonly'}`}
-                  {...(activeFormValues ? { initialValues: activeFormValues } : {})}
-                  onValuesChange={(_changedValues, allValues: AdminValidationRuleFormValues) => {
-                    if (!draft) return;
-                    const nextParams = Array.isArray(allValues.params) ? allValues.params : draft.params;
-                    const nextDraft: AdminValidationRuleDraft = {
-                      ...draft,
-                      ...allValues,
-                      params: nextParams,
-                    };
-                    setDraft(nextDraft);
-                  }}
-                >
-                  <div className="admin-form__grid">
-                    <div className="admin-validation-rule-page__form-primary-row">
-                      <Form.Item
-                        name="ruleType"
-                        label="类别"
-                        rules={[{ required: true, message: '请选择规则类别' }]}
-                      >
-                        {isEditing ? (
-                          <Select
-                            size="small"
-                            className="admin-form__control admin-form__control--select"
-                            placeholder="请选择规则类别"
-                            options={ruleTypeOptions}
-                            showSearch
-                            allowClear
-                            popupMatchSelectWidth={false}
-                            onChange={(value) => updateDraft({ ruleType: String(value ?? '') })}
-                          />
-                        ) : (
-                          <Input
-                            size="small"
-                            className="admin-form__control admin-form__control--input admin-form__control--readonly"
-                            value={formatRuleType(activeRule.ruleType)}
-                            readOnly
-                          />
-                        )}
-                      </Form.Item>
-
-                      <Form.Item
-                        name="faultMessage"
-                        label="不符合提示"
-                        rules={[{ required: true, message: '请输入不符合提示' }]}
-                      >
+              <Form
+                form={detailForm}
+                layout="vertical"
+                className={`admin-form--compact${isEditing ? '' : ' admin-form--readonly'}`}
+                {...(activeFormValues ? { initialValues: activeFormValues } : {})}
+                onValuesChange={(_changedValues, allValues: AdminValidationRuleFormValues) => {
+                  if (!draft) return;
+                  const nextParams = Array.isArray(allValues.params) ? allValues.params : draft.params;
+                  const nextDraft: AdminValidationRuleDraft = {
+                    ...draft,
+                    ...allValues,
+                    params: nextParams,
+                  };
+                  setDraft(nextDraft);
+                }}
+              >
+                <div className="admin-form__grid">
+                  <div className="admin-validation-rule-page__form-primary-row">
+                    <Form.Item
+                      name="ruleType"
+                      label="类别"
+                      rules={[{ required: true, message: '请选择规则类别' }]}
+                    >
+                      {isEditing ? (
+                        <Select
+                          size="small"
+                          className="admin-form__control admin-form__control--select"
+                          placeholder="请选择规则类别"
+                          options={ruleTypeOptions}
+                          showSearch
+                          allowClear
+                          popupMatchSelectWidth={false}
+                          onChange={(value) => updateDraft({ ruleType: String(value ?? '') })}
+                        />
+                      ) : (
                         <Input
                           size="small"
-                          className={`admin-form__control admin-form__control--input${isEditing ? '' : ' admin-form__control--readonly'}`}
-                          placeholder="请输入不符合提示"
-                          readOnly={!isEditing}
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={formatRuleType(activeRule.ruleType)}
+                          readOnly
                         />
-                      </Form.Item>
-                    </div>
-
-                    <Form.Item
-                      name="ruleFormula"
-                      label="脚本"
-                      rules={[{ required: true, message: '请输入脚本' }]}
-                    >
-                      <Input.TextArea
-                        className={`admin-form__control admin-form__control--textarea admin-form__control--script${isEditing ? ' admin-form__control--interactive' : ' admin-form__control--readonly'}`}
-                        placeholder="请输入脚本"
-                        rows={3}
-                        readOnly={!isEditing}
-                        autoSize={{ minRows: 3, maxRows: 5 }}
-                        onClick={isEditing ? () => setExpressionDialogOpen(true) : undefined}
-                      />
+                      )}
                     </Form.Item>
 
-                    <div className="admin-form__params">
-                      <div className="admin-form__params-header">
-                        <span>参数描述</span>
-                        {isEditing ? (
-                          <Tooltip title="新增参数">
-                            <Button size="small" className="admin-icon-button" onClick={addParam}>
-                              <Plus size={14} />
-                            </Button>
-                          </Tooltip>
-                        ) : null}
-                      </div>
-                      <Form.List name="params">
-                        {(fields) => (
-                          <div className="admin-form__param-form">
-                            <div className="admin-form__param-head">
-                              <span>参数名称</span>
-                              <span>参数类型</span>
-                              <span>操作</span>
-                            </div>
-                            {fields.length ? (
-                              fields.map((field, index) => (
-                                <div
-                                  key={field.key}
-                                  className="admin-form__param-row"
-                                >
-                                  <Form.Item
-                                    name={[field.name, 'name']}
-                                    rules={[{ required: true, message: '请输入参数名称' }]}
-                                  >
-                                    <Input
-                                      size="small"
-                                      className={`admin-form__control admin-form__control--input${isEditing ? '' : ' admin-form__control--readonly'}`}
-                                      placeholder="请输入参数名称"
-                                      readOnly={!isEditing}
-                                    />
-                                  </Form.Item>
-                                  {isEditing ? (
-                                    <Form.Item
-                                      name={[field.name, 'type']}
-                                      rules={[{ required: true, message: '请选择参数类型' }]}
-                                    >
-                                      <Select
-                                        size="small"
-                                        className="admin-form__control admin-form__control--select"
-                                        placeholder="请选择字段类型"
-                                        options={PARAM_TYPES.map((item) => ({
-                                          label: item,
-                                          value: item,
-                                        }))}
-                                        showSearch
-                                        popupMatchSelectWidth={false}
-                                      />
-                                    </Form.Item>
-                                  ) : (
-                                    <div className="admin-form__display-value">
-                                      {formatParamType(activeParams[index]?.type)}
-                                    </div>
-                                  )}
-                                  <div className="admin-form__param-action">
-                                    {isEditing ? (
-                                      <Tooltip title="删除参数">
-                                        <Button
-                                          size="small"
-                                          danger
-                                          className="admin-icon-button admin-icon-button--danger"
-                                          onClick={(event) => {
-                                            event.stopPropagation();
-                                            removeParam(index);
-                                          }}
-                                        >
-                                          <Trash2 size={14} />
-                                        </Button>
-                                      </Tooltip>
-                                    ) : null}
-                                    {isEditing ? null : (
-                                      <span className="admin-form__param-action-placeholder">-</span>
-                                    )}
-                                  </div>
-                                </div>
-                              ))
-                            ) : (
-                              <div className="dictionary-empty">暂无参数。</div>
-                            )}
-                          </div>
-                        )}
-                      </Form.List>
-                    </div>
-
-                    <Form.Item name="ruleDesc" label="说明">
-                      <Input.TextArea
-                        className={`admin-form__control admin-form__control--textarea${isEditing ? '' : ' admin-form__control--readonly'}`}
-                        placeholder="请输入说明"
-                        rows={3}
+                    <Form.Item
+                      name="faultMessage"
+                      label="不符合提示"
+                      rules={[{ required: true, message: '请输入不符合提示' }]}
+                    >
+                      <Input
+                        size="small"
+                        className={`admin-form__control admin-form__control--input${isEditing ? '' : ' admin-form__control--readonly'}`}
+                        placeholder="请输入不符合提示"
                         readOnly={!isEditing}
                       />
                     </Form.Item>
                   </div>
-                </Form>
-              </div>
+
+                  <Form.Item
+                    name="ruleFormula"
+                    label="脚本"
+                    rules={[{ required: true, message: '请输入脚本' }]}
+                  >
+                    <Input.TextArea
+                      className={`admin-form__control admin-form__control--textarea admin-form__control--script${isEditing ? ' admin-form__control--interactive' : ' admin-form__control--readonly'}`}
+                      placeholder="请输入脚本"
+                      rows={3}
+                      readOnly={!isEditing}
+                      autoSize={{ minRows: 3, maxRows: 5 }}
+                      onClick={isEditing ? () => setExpressionDialogOpen(true) : undefined}
+                    />
+                  </Form.Item>
+
+                  <div className="admin-form__params">
+                    <div className="admin-form__params-header">
+                      <span>参数描述</span>
+                      {isEditing ? (
+                        <Tooltip title="新增参数">
+                          <Button size="small" className="admin-icon-button" onClick={addParam}>
+                            <Plus size={14} />
+                          </Button>
+                        </Tooltip>
+                      ) : null}
+                    </div>
+                    <Form.List name="params">
+                      {(fields) => (
+                        <div className="admin-form__param-form">
+                          <div className="admin-form__param-head">
+                            <span>参数名称</span>
+                            <span>参数类型</span>
+                            <span>操作</span>
+                          </div>
+                          {fields.length ? (
+                            fields.map((field, index) => (
+                              <div
+                                key={field.key}
+                                className="admin-form__param-row"
+                              >
+                                <Form.Item
+                                  name={[field.name, 'name']}
+                                  rules={[{ required: true, message: '请输入参数名称' }]}
+                                >
+                                  <Input
+                                    size="small"
+                                    className={`admin-form__control admin-form__control--input${isEditing ? '' : ' admin-form__control--readonly'}`}
+                                    placeholder="请输入参数名称"
+                                    readOnly={!isEditing}
+                                  />
+                                </Form.Item>
+                                {isEditing ? (
+                                  <Form.Item
+                                    name={[field.name, 'type']}
+                                    rules={[{ required: true, message: '请选择参数类型' }]}
+                                  >
+                                    <Select
+                                      size="small"
+                                      className="admin-form__control admin-form__control--select"
+                                      placeholder="请选择字段类型"
+                                      options={PARAM_TYPES.map((item) => ({
+                                        label: item,
+                                        value: item,
+                                      }))}
+                                      showSearch
+                                      popupMatchSelectWidth={false}
+                                    />
+                                  </Form.Item>
+                                ) : (
+                                  <div className="admin-form__display-value">
+                                    {formatParamType(activeParams[index]?.type)}
+                                  </div>
+                                )}
+                                <div className="admin-form__param-action">
+                                  {isEditing ? (
+                                    <Tooltip title="删除参数">
+                                      <Button
+                                        size="small"
+                                        danger
+                                        className="admin-icon-button admin-icon-button--danger"
+                                        onClick={(event) => {
+                                          event.stopPropagation();
+                                          removeParam(index);
+                                        }}
+                                      >
+                                        <Trash2 size={14} />
+                                      </Button>
+                                    </Tooltip>
+                                  ) : null}
+                                  {isEditing ? null : (
+                                    <span className="admin-form__param-action-placeholder">-</span>
+                                  )}
+                                </div>
+                              </div>
+                            ))
+                          ) : (
+                            <div className="dictionary-empty">暂无参数。</div>
+                          )}
+                        </div>
+                      )}
+                    </Form.List>
+                  </div>
+
+                  <Form.Item name="ruleDesc" label="说明">
+                    <Input.TextArea
+                      className={`admin-form__control admin-form__control--textarea${isEditing ? '' : ' admin-form__control--readonly'}`}
+                      placeholder="请输入说明"
+                      rows={3}
+                      readOnly={!isEditing}
+                    />
+                  </Form.Item>
+                </div>
+              </Form>
             </div>
           ) : (
             <div className="admin-empty admin-empty--large">请选择左侧规则。</div>
