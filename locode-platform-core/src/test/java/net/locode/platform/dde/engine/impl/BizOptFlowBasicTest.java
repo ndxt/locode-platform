@@ -4,7 +4,7 @@ import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.DataOptResult;
 import net.locode.platform.dde.po.OptApiInfo;
 import org.junit.jupiter.api.Test;
-
+import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -21,10 +21,8 @@ public class BizOptFlowBasicTest extends BizOptFlowTestBase {
         // 准备
         OptApiInfo apiInfo = loadFlowFromJson("tc001_minimal.json");
         DataOptContext context = createContext();
-
         // 执行
         DataOptResult result = bizOptFlow.run(apiInfo, context);
-
         // 验证
         assertNotNull(result);
         assertFalse(result.hasErrors(), "流程不应该有错误");
@@ -41,19 +39,15 @@ public class BizOptFlowBasicTest extends BizOptFlowTestBase {
         // 准备
         OptApiInfo apiInfo = loadFlowFromJson("tc002_single_definedata.json");
         DataOptContext context = createContext();
-
         // 执行
         DataOptResult result = bizOptFlow.run(apiInfo, context);
-
         // 验证
         assertNotNull(result);
         assertFalse(result.hasErrors(), "流程不应该有错误");
         assertEquals(DataOptResult.RETURN_DATA_AS_RAW, result.getResultType(), "返回类型应该是原始数据");
         assertNotNull(result.getResultData(), "返回数据不应该为空");
-
         // resultType=raw 返回指定节点的数据（List）
-        assertTrue(result.getResultData() instanceof java.util.List, "返回数据应该是 List");
-
+        assertInstanceOf(List.class, result.getResultData(), "返回数据应该是 List");
         // 验证数据内容
         java.util.List<?> resultList = (java.util.List<?>) result.getResultData();
         assertEquals(2, resultList.size(), "应该有 2 个元素");
@@ -68,22 +62,18 @@ public class BizOptFlowBasicTest extends BizOptFlowTestBase {
         // 准备
         OptApiInfo apiInfo = loadFlowFromJson("tc003_sequential.json");
         DataOptContext context = createContext();
-
         // 执行
         DataOptResult result = bizOptFlow.run(apiInfo, context);
-
         // 验证
         assertNotNull(result);
         assertFalse(result.hasErrors(), "流程不应该有错误");
         assertEquals(DataOptResult.RETURN_DATA_AS_RAW, result.getResultType(), "返回类型应该是原始数据");
         assertNotNull(result.getResultData(), "返回数据不应该为空");
-
         // resultType=raw 返回指定节点的数据（List）
-        assertTrue(result.getResultData() instanceof java.util.List, "返回数据应该是 List");
-
+        assertInstanceOf(List.class, result.getResultData(), "返回数据应该是 List");
         // 验证 map 转换后的数据
         java.util.List<?> resultList = (java.util.List<?>) result.getResultData();
-        assertTrue(resultList.size() > 0, "结果列表不应该为空");
+        assertFalse(resultList.isEmpty(), "结果列表不应该为空");
     }
 
     /**
@@ -95,21 +85,17 @@ public class BizOptFlowBasicTest extends BizOptFlowTestBase {
         // 准备
         OptApiInfo apiInfo = loadFlowFromJson("tc004_param_dependency.json");
         DataOptContext context = createContext();
-
         // 执行
         DataOptResult result = bizOptFlow.run(apiInfo, context);
-
         // 验证
         assertNotNull(result);
         assertFalse(result.hasErrors(), "流程不应该有错误");
         assertEquals(DataOptResult.RETURN_DATA_AS_RAW, result.getResultType(), "返回类型应该是原始数据");
         assertNotNull(result.getResultData(), "返回数据不应该为空");
-
         // resultType=data 返回指定节点的数据（List）
-        assertTrue(result.getResultData() instanceof java.util.List, "返回数据应该是 List");
-
+        assertInstanceOf(List.class, result.getResultData(), "返回数据应该是 List");
         // 验证参数依赖是否正确传递
         java.util.List<?> resultList = (java.util.List<?>) result.getResultData();
-        assertTrue(resultList.size() > 0, "结果列表不应该为空");
+        assertFalse(resultList.isEmpty(), "结果列表不应该为空");
     }
 }

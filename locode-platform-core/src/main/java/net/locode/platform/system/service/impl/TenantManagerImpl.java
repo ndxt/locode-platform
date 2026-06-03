@@ -87,8 +87,8 @@ public class TenantManagerImpl implements TenantManager {
     }
 
     @Override
-    public int countOwnerTenant(String userCode) {
-        return tenantInfoDao.countOwnerTenant(userCode);
+    public int countUserCreateTenant(String userCode) {
+        return tenantInfoDao.countUserCreateTenant(userCode);
     }
 
     private UnitInfo saveUnitInfoByTenantInfo(TenantInfo tenantInfo) {
