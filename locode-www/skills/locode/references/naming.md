@@ -13,7 +13,7 @@ Use this reference before choosing folders, file names, document ids, method nam
 
 ## File Names
 
-Prefer readable business names with a type suffix:
+Prefer readable user-facing Chinese business names with a type suffix for generated deliverables:
 
 - `<业务>列表.page.json`
 - `<业务>表单.page.json`
@@ -28,7 +28,13 @@ Prefer readable business names with a type suffix:
 - `<业务>删除.api.json`
 - `菜单.menu.json` for the single application-level menu document at the workspace root.
 
-If the surrounding project already uses English slugs, keep the same business grouping and use:
+Do not default to English slugs such as `user-list.page.json`, `user-form.page.json`,
+`user-query.api.json`, or `user-save.api.json` just because the physical table name, route path, or
+metadata `propertyName` values are English. File names are for humans in the Locode file tree; JSON
+document ids and static references still use generated ids.
+
+Use English slugs only if the surrounding project already uses English file names or the user
+explicitly asks for English. In that case, keep the same business grouping and use:
 
 - `<business>-list.page.json`
 - `<business>-form.page.json`

@@ -44,8 +44,8 @@ with the actual delete API id.
     {
       "type": "callGateway",
       "gatewayFileId": "6c5f8d20",
-      "method": "POST",
-      "data": "{{ { userCode: params.record.userCode } }}",
+      "method": "DELETE",
+      "params": { "userCode": "{{ params.record.userCode }}" },
       "onSuccess": [
         { "type": "message", "level": "success", "content": "删除成功" },
         { "type": "callMethod", "name": "query" }
@@ -58,43 +58,13 @@ with the actual delete API id.
 }
 ```
 
-## Batch delete method
-
-Only use this section when the user explicitly asks for batch, bulk, or multi-select delete.
-
-```json
-{
-  "params": [],
-  "body": [
-    {
-      "type": "condition",
-      "if": "{{ !state.selectedRowKeys || state.selectedRowKeys.length === 0 }}",
-      "then": [{ "type": "message", "level": "warning", "content": "请先选择记录" }],
-      "else": [
-        {
-          "type": "callGateway",
-          "gatewayFileId": "6c5f8d20",
-          "method": "POST",
-          "data": "{{ (state.selectedRows || []).map(function(row) { return { userCode: row.userCode }; }) }}",
-          "onSuccess": [
-            { "type": "message", "level": "success", "content": "删除成功" },
-            { "type": "setState", "key": "selectedRowKeys", "value": [] },
-            { "type": "setState", "key": "selectedRows", "value": [] },
-            { "type": "callMethod", "name": "query" }
-          ]
-        }
-      ]
-    }
-  ]
-}
-```
-
 ## Rules
 
 - Visible delete buttons must use `Popconfirm` or an equivalent visible confirmation wrapper before executing deletion.
 - Delete methods invoked from `Popconfirm.events.onConfirm` should not include a second `confirm` action.
-- `callGateway` defaults to GET. If the delete/disable/enable API is POST and uses `data`, set `method: "POST"`; if the real API is DELETE/PUT/PATCH, set that exact method.
+- `callGateway` defaults to GET. If the delete/disable/enable API is DELETE and uses URL params,
+  set `method: "DELETE"` and send the primary key through `params`; if the real API is POST/PUT/PATCH,
+  set that exact method and use the API's expected body or param shape.
 - For single-row delete, pass an object keyed by the real metadata primary key, for example `{ userCode: params.record.userCode }`; use `{ id }` only when the primary key is actually `id`.
-- For batch delete, only when explicitly requested, pass primary-key object rows such as `[{ userCode }]` unless the API contract explicitly says it accepts `{ ids }`.
+- For batch delete, switch to `batch-selection.md`; do not copy batch state or toolbar actions from this single-row recipe.
 - Always refresh the list after success.
-- Clear selection after successful batch delete.

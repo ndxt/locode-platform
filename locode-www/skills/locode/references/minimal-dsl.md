@@ -1,6 +1,7 @@
 # Minimal Locode DSL
 
-Use this as the first reference for ordinary Locode generation. It defines the smallest cross-file rules needed before reading one task-matched example.
+Use this as the first reference for ordinary Locode generation. It defines the smallest cross-file
+rules needed before routing to specialized skills and small recipes.
 
 ## Business Set
 
@@ -52,6 +53,10 @@ For multi-capability systems, repeat this shape per business folder instead of c
 
 For menus, do not repeat the shape per business folder. Maintain one root `菜单.menu.json` that contains all visible business entries.
 
+For Chinese business output, use these Chinese business-description file names by default. Do not
+default to English slugs such as `user-list.page.json` or `user-query.api.json` just because the
+physical table, route path, or runtime field keys are English.
+
 ## Cross-File References
 
 - Page to API: `callGateway.gatewayFileId` equals the target API document `id`.
@@ -67,7 +72,9 @@ For menus, do not repeat the shape per business folder. Maintain one root `菜�
 
 - DB metadata columns keep physical names in `.db.json` column `name`, usually uppercase snake case or the existing database style.
 - DB metadata column `propertyName` is the runtime field key used by pages and Gateway APIs.
-- Use `propertyName` for `Form.Item.props.name`, table `dataIndex` / `rowKey`, detail expressions, page params/state, API request params/body fields, response fields, `queryParams` keys with suffixes such as `userName_like`, and `update.data`.
+- Use `propertyName` for `Form.Item.props.name`, table `dataIndex` / `rowKey`, detail
+  expressions, page params/state, API params/body fields, response fields, metadata list
+  `queryParams` keys with backend suffixes such as `(like)userName_lk`, and `update.data`.
 - Do not re-derive a camelCase key from physical `name` when `propertyName` exists.
 
 ## Page Roles
@@ -98,4 +105,6 @@ For menus, do not repeat the shape per business folder. Maintain one root `菜�
 
 - Multi-file ownership or built-in capability boundaries: `references/file-relationships.md`.
 - File names, method names, API path names, or manual id checks: `references/naming.md`.
+- Standard backend CRUD pages: use `locode-page/scripts/generate-page-template.mjs` first.
+- API query/save/delete behavior: use `locode-api` recipes, not full historical examples.
 - Final review and validation: `references/checklist.md` and `references/validation-rules.md`.

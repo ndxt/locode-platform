@@ -190,7 +190,9 @@ Approval business tables are created only for custom business data. Do not recre
 For one business table, use Gateway metadata nodes once metadata exists:
 
 - List query: `query` node with `queryType: "list"`, `tableId` equal to the resolved metadata table id, pagination enabled.
-- Detail query: `query` node with `queryType: "get"` and `queryParams` mapped from request id.
+- Detail query: `query` node with `queryType: "get"`, no `queryParams`, and
+  `isAppendRequestParams: true`; the frontend/API passes the raw primary-key param such as
+  `userCode`.
 - Save: `update` node with `updateType: "merge"` unless separate create/update behavior is required.
 - Delete: `update` node with `updateType: "delete"` or `softDelete` when the business requires logical delete.
 
@@ -218,7 +220,10 @@ The DB skill owns the contract for page/API field keys:
 - `data.columns[].name` is the physical column name used by metadata table creation and SQL-specific contexts.
 - `data.columns[].propertyName` is the runtime field key. Generate it explicitly for every column when creating metadata.
 - Page and API artifacts use `propertyName` directly. Do not re-compute camelCase from `name` when `propertyName` exists.
-- Example: `{ "name": "USER_CODE_ABC", "propertyName": "userCodeAbc" }`; use `userCodeAbc` in page `Form.Item.props.name`, table `dataIndex` / `rowKey`, page params/state, API `params`, `request.query`, `request.body`, response objects, metadata `queryParams` suffix keys, and `update.data`.
+- Example: `{ "name": "USER_CODE_ABC", "propertyName": "userCodeAbc" }`; use `userCodeAbc`
+  in page `Form.Item.props.name`, table `dataIndex` / `rowKey`, page params/state, API public
+  params, API body fields, response objects, metadata list `queryParams` suffix keys, and
+  `update.data`.
 - Only for legacy metadata that lacks `propertyName`, fall back to the runtime context schema key if available; otherwise derive a lowerCamelCase compatibility key from `name`.
 - Keep physical names in `.db.json` column definitions and raw SQL text only.
 - User-facing summaries and status reports should display metadata columns by `propertyName` first. If you include physical database names, put them in a separate secondary column such as `name` / `物理列名`; do not make snake_case physical names the primary metadata display.

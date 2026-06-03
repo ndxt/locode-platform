@@ -1,57 +1,56 @@
 {
   "id": "4d8c2e5f",
-  "name": "获取考勤审批详情",
+  "name": "用户详情",
   "type": "api-gateway",
+  "meta": { "taskType": "G", "routeUrl": "/users/detail", "requestBodyType": "obj" },
   "params": {
-    "id": { "type": "string", "description": "审批单ID" }
+    "userCode": { "type": "string", "description": "用户编码" }
   },
   "nodes": [
     {
-      "id": "node-start",
+      "id": "node_start",
       "kind": "start",
       "label": "开始",
       "position": { "x": 100, "y": 250 },
-      "config": { "httpMethod": "GET", "path": "/attendance/approval/detail" }
+      "config": { "httpMethod": "GET", "path": "/users/detail" }
     },
     {
-      "id": "node-query",
+      "id": "node_query",
       "kind": "query",
       "label": "元数据详情查询",
       "position": { "x": 380, "y": 250 },
       "config": {
         "tableId": "7a3e9b24",
         "queryType": "get",
-        "withChildrenDeep": 1,
-        "queryParams": {
-          "id_eq": "{{ request.query.id }}"
-        },
-        "name": "查询考勤审批详情"
+        "withChildrenDeep": 0,
+        "isAppendRequestParams": true,
+        "name": "查询用户详情"
       }
     },
     {
-      "id": "node-end",
+      "id": "node_end",
       "kind": "end",
       "label": "返回结果",
       "position": { "x": 660, "y": 250 },
       "config": {
         "resultType": "data",
-        "returnData": { "__type__": "variable", "value": "node-query" }
+        "returnData": { "__type__": "variable", "value": "node_query" }
       }
     }
   ],
   "edges": [
     {
       "id": "edge-start-query",
-      "source": "node-start",
+      "source": "node_start",
       "sourceHandle": "request",
-      "target": "node-query",
+      "target": "node_query",
       "targetHandle": "params"
     },
     {
       "id": "edge-query-end",
-      "source": "node-query",
+      "source": "node_query",
       "sourceHandle": "result",
-      "target": "node-end",
+      "target": "node_end",
       "targetHandle": "result"
     }
   ]
