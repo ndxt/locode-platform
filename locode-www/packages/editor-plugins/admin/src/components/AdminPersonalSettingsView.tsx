@@ -592,19 +592,19 @@ export function AdminPersonalSettingsView({
   );
 
   const loginColumns: ColumnsType<AdminPersonalLoginInfoRow> = [
-    { title: '登录时间', dataIndex: 'loginTime' },
-    { title: '登录设备', dataIndex: 'loginSource' },
+    { title: '登录时间', dataIndex: 'loginTime', ellipsis: true },
+    { title: '登录设备', dataIndex: 'loginSource', ellipsis: true },
     {
       title: '验证方式',
       dataIndex: 'loginType',
-      align: 'center',
+      ellipsis: true,
       render: (value: unknown) => loginTypeMap[String(value ?? '')] || String(value ?? '-'),
     },
-    { title: '登录IP', dataIndex: 'loginIp', align: 'center' },
+    { title: '登录IP', dataIndex: 'loginIp', ellipsis: true },
     {
       title: '自动登录',
       dataIndex: 'autoLogin',
-      align: 'center',
+      ellipsis: true,
       render: (value: unknown) => (
         <Tag color={value ? 'green' : 'default'}>{value ? '已开启' : '未开启'}</Tag>
       ),
@@ -658,301 +658,294 @@ export function AdminPersonalSettingsView({
   return (
     <section className="admin-page admin-management-page">
       <div className="personal-settings-page">
-        <AdminSplitPane className="personal-settings-page__split">
-          <div className="personal-settings-page__left">
-            <Card className="personal-settings-page__profile-card">
-              {profileLoading ? (
-                <div className="personal-settings-page__loading">
-                  <Spin />
-                </div>
-              ) : (
-                <div className="personal-settings-page__profile-main">
-                  <div className="personal-settings-page__profile-side">
-                    <Avatar
-                      size={64}
-                      {...(avatarUrl ? { src: avatarUrl } : {})}
-                      icon={<User size={28} />}
-                    />
-                    <div className="personal-settings-page__profile-head-text">
-                      <div className="personal-settings-page__name">
-                        {profile.userName || '未命名用户'}
-                      </div>
-                    </div>
-                    <div className="personal-settings-page__profile-status">
-                      <Tag color={statusTag.color}>{statusTag.text}</Tag>
+        <AdminSplitPane defaultLeftWidth={300} className="personal-settings-page__split">
+          <div className="admin-catalog-list personal-settings-page__left">
+            {profileLoading ? (
+              <div className="personal-settings-page__loading">
+                <Spin />
+              </div>
+            ) : (
+              <div className="personal-settings-page__profile-main">
+                <div className="personal-settings-page__profile-side">
+                  <Avatar
+                    size={64}
+                    {...(avatarUrl ? { src: avatarUrl } : {})}
+                    icon={<User size={28} />}
+                  />
+                  <div className="personal-settings-page__profile-head-text">
+                    <div className="personal-settings-page__name">
+                      {profile.userName || '未命名用户'}
                     </div>
                   </div>
-                  <div className="personal-settings-page__profile-content">
-                    <Descriptions
-                      size="small"
-                      column={1}
-                      className="personal-settings-page__profile-desc"
-                      items={[
-                        { key: 'loginName', label: '登录名', children: profile.loginName || '-' },
-                        { key: 'userCode', label: '代码', children: profile.userCode || '-' },
-                        { key: 'phone', label: '手机', children: profile.phoneNumber || '-' },
-                        { key: 'email', label: '邮箱', children: profile.emailId || '-' },
-                        { key: 'sex', label: '性别', children: sexLabel(profile.userSex) },
-                        {
-                          key: 'birthday',
-                          label: '生日',
-                          children: formatBirthdayLabel(profile.userBirthday),
-                        },
-                        { key: 'desc', label: '描述', children: profile.userDesc || '-' },
-                      ]}
-                    />
-                    <Space wrap className="personal-settings-page__actions">
-                      <Tooltip title="更换头像">
-                        <Upload
-                          accept="image/*"
-                          showUploadList={false}
-                          beforeUpload={(file) => {
-                            if (!file.type.startsWith('image/')) {
-                              messageApi.error('只能上传图片文件');
-                              return Upload.LIST_IGNORE;
-                            }
-                            if (file.size / 1024 / 1024 >= 2) {
-                              messageApi.error('图片大小不能超过2MB');
-                              return Upload.LIST_IGNORE;
-                            }
-                            return true;
-                          }}
-                          customRequest={handleAvatarUpload}
-                        >
-                          <Button
-                            size="small"
-                            type="text"
-                            className="personal-settings-page__icon-button"
-                            icon={<Camera size={16} />}
-                            loading={avatarUploading}
-                          />
-                        </Upload>
-                      </Tooltip>
-                      <Tooltip title="修改基本信息">
-                        <Button
-                          size="small"
-                          type="text"
-                          className="personal-settings-page__icon-button"
-                          icon={<Edit size={16} />}
-                          onClick={() => setEditProfileOpen(true)}
-                        />
-                      </Tooltip>
-                      <Tooltip title="修改手机号">
-                        <Button
-                          size="small"
-                          type="text"
-                          className="personal-settings-page__icon-button"
-                          icon={<Phone size={16} />}
-                          onClick={() => setPhoneOpen(true)}
-                        />
-                      </Tooltip>
-                      <Tooltip title="修改邮箱">
-                        <Button
-                          size="small"
-                          type="text"
-                          className="personal-settings-page__icon-button"
-                          icon={<Mail size={16} />}
-                          onClick={() => setEmailOpen(true)}
-                        />
-                      </Tooltip>
-                      <Tooltip title="修改登录名">
-                        <Button
-                          size="small"
-                          type="text"
-                          className="personal-settings-page__icon-button"
-                          icon={<UserRoundCog size={16} />}
-                          onClick={() => setLoginNameOpen(true)}
-                        />
-                      </Tooltip>
-                      <Tooltip title="修改密码">
-                        <Button
-                          size="small"
-                          type="text"
-                          className="personal-settings-page__icon-button"
-                          icon={<KeyRound size={16} />}
-                          onClick={() => setPasswordOpen(true)}
-                        />
-                      </Tooltip>
-                    </Space>
+                  <div className="personal-settings-page__profile-status">
+                    <Tag color={statusTag.color}>{statusTag.text}</Tag>
                   </div>
                 </div>
-              )}
-            </Card>
+                <div className="personal-settings-page__profile-content">
+                  <Descriptions
+                    size="small"
+                    column={1}
+                    className="personal-settings-page__profile-desc"
+                    items={[
+                      { key: 'loginName', label: '登录名', children: profile.loginName || '-' },
+                      { key: 'userCode', label: '代码', children: profile.userCode || '-' },
+                      { key: 'phone', label: '手机', children: profile.phoneNumber || '-' },
+                      { key: 'email', label: '邮箱', children: profile.emailId || '-' },
+                      { key: 'sex', label: '性别', children: sexLabel(profile.userSex) },
+                      {
+                        key: 'birthday',
+                        label: '生日',
+                        children: formatBirthdayLabel(profile.userBirthday),
+                      },
+                      { key: 'desc', label: '描述', children: profile.userDesc || '-' },
+                    ]}
+                  />
+                  <Space wrap className="personal-settings-page__actions">
+                    <Tooltip title="更换头像">
+                      <Upload
+                        accept="image/*"
+                        showUploadList={false}
+                        beforeUpload={(file) => {
+                          if (!file.type.startsWith('image/')) {
+                            messageApi.error('只能上传图片文件');
+                            return Upload.LIST_IGNORE;
+                          }
+                          if (file.size / 1024 / 1024 >= 2) {
+                            messageApi.error('图片大小不能超过2MB');
+                            return Upload.LIST_IGNORE;
+                          }
+                          return true;
+                        }}
+                        customRequest={handleAvatarUpload}
+                      >
+                        <Button
+                          size="small"
+                          type="text"
+                          className="personal-settings-page__icon-button"
+                          icon={<Camera size={16} />}
+                          loading={avatarUploading}
+                        />
+                      </Upload>
+                    </Tooltip>
+                    <Tooltip title="修改基本信息">
+                      <Button
+                        size="small"
+                        type="text"
+                        className="personal-settings-page__icon-button"
+                        icon={<Edit size={16} />}
+                        onClick={() => setEditProfileOpen(true)}
+                      />
+                    </Tooltip>
+                    <Tooltip title="修改手机号">
+                      <Button
+                        size="small"
+                        type="text"
+                        className="personal-settings-page__icon-button"
+                        icon={<Phone size={16} />}
+                        onClick={() => setPhoneOpen(true)}
+                      />
+                    </Tooltip>
+                    <Tooltip title="修改邮箱">
+                      <Button
+                        size="small"
+                        type="text"
+                        className="personal-settings-page__icon-button"
+                        icon={<Mail size={16} />}
+                        onClick={() => setEmailOpen(true)}
+                      />
+                    </Tooltip>
+                    <Tooltip title="修改登录名">
+                      <Button
+                        size="small"
+                        type="text"
+                        className="personal-settings-page__icon-button"
+                        icon={<UserRoundCog size={16} />}
+                        onClick={() => setLoginNameOpen(true)}
+                      />
+                    </Tooltip>
+                    <Tooltip title="修改密码">
+                      <Button
+                        size="small"
+                        type="text"
+                        className="personal-settings-page__icon-button"
+                        icon={<KeyRound size={16} />}
+                        onClick={() => setPasswordOpen(true)}
+                      />
+                    </Tooltip>
+                  </Space>
+                </div>
+              </div>
+            )}
           </div>
 
-          <div className="personal-settings-page__right">
-            <Card className="personal-settings-page__tenant-card">
-              <Tabs
-                activeKey={tenantMode}
-                onChange={(key) => setTenantMode(key as 'O' | 'U' | 'T')}
-                items={[
-                  { key: 'O', label: '机构/组织/团队' },
-                  { key: 'U', label: '待审核租户' },
-                  { key: 'T', label: '待确认租户' },
-                ]}
-                tabBarExtraContent={{
-                  right: (
-                    <div className="admin-menu-tools">
-                      <Tooltip title="刷新租户信息">
-                        <Button
-                          size="small"
-                          type="text"
-                          className="personal-settings-page__icon-button"
-                          icon={<RefreshCw size={16} />}
-                          onClick={() => void refreshTenants(tenantMode)}
-                        />
-                      </Tooltip>
-                      <Tooltip title="加入租户">
-                        <Button
-                          size="small"
-                          type="text"
-                          className="personal-settings-page__icon-button"
-                          icon={<UserPlus size={16} />}
-                          onClick={() => void openJoinTenant()}
-                        />
-                      </Tooltip>
+          <div className="admin-detail-panel personal-settings-page__right">
+            <Tabs
+              activeKey={tenantMode}
+              onChange={(key) => setTenantMode(key as 'O' | 'U' | 'T')}
+              items={[
+                { key: 'O', label: '机构/组织/团队' },
+                { key: 'U', label: '待审核租户' },
+                { key: 'T', label: '待确认租户' },
+              ]}
+              tabBarExtraContent={{
+                right: (
+                  <div className="admin-menu-tools">
+                    <Tooltip title="刷新租户信息">
+                      <Button
+                        size="small"
+                        type="text"
+                        className="personal-settings-page__icon-button"
+                        icon={<RefreshCw size={16} />}
+                        onClick={() => void refreshTenants(tenantMode)}
+                      />
+                    </Tooltip>
+                    <Tooltip title="加入租户">
+                      <Button
+                        size="small"
+                        type="text"
+                        className="personal-settings-page__icon-button"
+                        icon={<UserPlus size={16} />}
+                        onClick={() => void openJoinTenant()}
+                      />
+                    </Tooltip>
+                  </div>
+                ),
+              }}
+            />
+            {tenantLoading ? (
+              <div className="personal-settings-page__loading">
+                <Spin />
+              </div>
+            ) : tenantRows.length ? (
+              <div className="personal-settings-page__tenant-grid">
+                {tenantRows.map((item, index) => (
+                  <Card
+                    key={String(item.topUnit ?? index)}
+                    className="personal-settings-page__tenant-item"
+                  >
+                    <div className="personal-settings-page__tenant-title">
+                      {item.tenantName || '暂无名称'}
                     </div>
-                  ),
-                }}
-              />
-              {tenantLoading ? (
-                <div className="personal-settings-page__loading">
-                  <Spin />
-                </div>
-              ) : tenantRows.length ? (
-                <div className="personal-settings-page__tenant-grid">
-                  {tenantRows.map((item, index) => (
-                    <Card
-                      key={String(item.topUnit ?? index)}
-                      className="personal-settings-page__tenant-item"
-                    >
-                      <div className="personal-settings-page__tenant-title">
-                        {item.tenantName || '暂无名称'}
-                      </div>
-                      <div className="personal-settings-page__tenant-desc">
-                        {item.tenantDesc || '-'}
-                      </div>
-                      <div className="personal-settings-page__tenant-actions">
-                        {tenantMode === 'O' ? (
-                          <Tooltip title="退出租户">
-                            <Popconfirm
-                              title={`退出租户（${item.tenantName || ''}）?`}
-                              onConfirm={async () => {
-                                const result = await invoke('quitTenant', {
-                                  topUnit: item.topUnit,
-                                });
-                                if (result.ok) {
-                                  notifySuccess('已退出');
-                                  await refreshTenants('O');
-                                  await refreshProfile();
-                                } else {
-                                  notifyError(result.reason ?? '退出失败。');
-                                }
-                              }}
-                            >
-                              <Button
-                                size="small"
-                                type="text"
-                                danger
-                                className="personal-settings-page__icon-button"
-                                icon={<LogOut size={16} />}
-                              />
-                            </Popconfirm>
-                          </Tooltip>
-                        ) : tenantMode === 'U' ? (
-                          <Tooltip title="撤销申请">
-                            <Popconfirm
-                              title={`撤销申请（${item.tenantName || ''}）?`}
-                              onConfirm={async () => {
-                                const result = await invoke('cancelJoinTenant', {
+                    <div className="personal-settings-page__tenant-desc">
+                      {item.tenantDesc || '-'}
+                    </div>
+                    <div className="personal-settings-page__tenant-actions">
+                      {tenantMode === 'O' ? (
+                        <Tooltip title="退出租户">
+                          <Popconfirm
+                            title={`退出租户（${item.tenantName || ''}）?`}
+                            onConfirm={async () => {
+                              const result = await invoke('quitTenant', {
+                                topUnit: item.topUnit,
+                              });
+                              if (result.ok) {
+                                notifySuccess('已退出');
+                                await refreshTenants('O');
+                                await refreshProfile();
+                              } else {
+                                notifyError(result.reason ?? '退出失败。');
+                              }
+                            }}
+                          >
+                            <Button
+                              size="small"
+                              type="text"
+                              danger
+                              className="personal-settings-page__icon-button"
+                              icon={<LogOut size={16} />}
+                            />
+                          </Popconfirm>
+                        </Tooltip>
+                      ) : tenantMode === 'U' ? (
+                        <Tooltip title="撤销申请">
+                          <Popconfirm
+                            title={`撤销申请（${item.tenantName || ''}）?`}
+                            onConfirm={async () => {
+                              const result = await invoke('cancelJoinTenant', {
+                                topUnit: item.topUnit,
+                                userCode: profile.userCode,
+                              });
+                              if (result.ok) {
+                                notifySuccess('已撤销');
+                                await refreshTenants('U');
+                                await refreshProfile();
+                              } else {
+                                notifyError(result.reason ?? '撤销失败。');
+                              }
+                            }}
+                          >
+                            <Button
+                              size="small"
+                              type="text"
+                              className="personal-settings-page__icon-button"
+                              icon={<Undo2 size={16} />}
+                            />
+                          </Popconfirm>
+                        </Tooltip>
+                      ) : (
+                        <Space size="small">
+                          <Tooltip title="同意">
+                            <Button
+                              size="small"
+                              type="text"
+                              className="personal-settings-page__icon-button"
+                              icon={<CheckCircle2 size={16} />}
+                              onClick={async () => {
+                                const result = await invoke('acceptTenant', {
                                   topUnit: item.topUnit,
                                   userCode: profile.userCode,
                                 });
                                 if (result.ok) {
-                                  notifySuccess('已撤销');
-                                  await refreshTenants('U');
+                                  notifySuccess('已同意');
+                                  await refreshTenants('T');
                                   await refreshProfile();
                                 } else {
-                                  notifyError(result.reason ?? '撤销失败。');
+                                  notifyError(result.reason ?? '操作失败。');
                                 }
                               }}
-                            >
-                              <Button
-                                size="small"
-                                type="text"
-                                className="personal-settings-page__icon-button"
-                                icon={<Undo2 size={16} />}
-                              />
-                            </Popconfirm>
+                            />
                           </Tooltip>
-                        ) : (
-                          <Space size="small">
-                            <Tooltip title="同意">
-                              <Button
-                                size="small"
-                                type="text"
-                                className="personal-settings-page__icon-button"
-                                icon={<CheckCircle2 size={16} />}
-                                onClick={async () => {
-                                  const result = await invoke('acceptTenant', {
-                                    topUnit: item.topUnit,
-                                    userCode: profile.userCode,
-                                  });
-                                  if (result.ok) {
-                                    notifySuccess('已同意');
-                                    await refreshTenants('T');
-                                    await refreshProfile();
-                                  } else {
-                                    notifyError(result.reason ?? '操作失败。');
-                                  }
-                                }}
-                              />
-                            </Tooltip>
-                            <Tooltip title="拒绝">
-                              <Button
-                                size="small"
-                                type="text"
-                                danger
-                                className="personal-settings-page__icon-button"
-                                icon={<XCircle size={16} />}
-                                onClick={async () => {
-                                  const result = await invoke('rejectTenant', {
-                                    topUnit: item.topUnit,
-                                    userCode: profile.userCode,
-                                  });
-                                  if (result.ok) {
-                                    notifySuccess('已拒绝');
-                                    await refreshTenants('T');
-                                    await refreshProfile();
-                                  } else {
-                                    notifyError(result.reason ?? '操作失败。');
-                                  }
-                                }}
-                              />
-                            </Tooltip>
-                          </Space>
-                        )}
-                      </div>
-                    </Card>
-                  ))}
-                </div>
-              ) : (
-                <div className="admin-empty">暂无数据。</div>
-              )}
-            </Card>
-
-            <Card>
-              <Table
-                className="personal-settings-page__login-table"
-                size="small"
-                rowKey={(row) => String(row.loginSource ?? row.loginTime ?? Math.random())}
-                loading={loginLoading}
-                dataSource={loginRows}
-                columns={loginColumns}
-                pagination={false}
-                tableLayout="fixed"
-              />
-            </Card>
+                          <Tooltip title="拒绝">
+                            <Button
+                              size="small"
+                              type="text"
+                              danger
+                              className="personal-settings-page__icon-button"
+                              icon={<XCircle size={16} />}
+                              onClick={async () => {
+                                const result = await invoke('rejectTenant', {
+                                  topUnit: item.topUnit,
+                                  userCode: profile.userCode,
+                                });
+                                if (result.ok) {
+                                  notifySuccess('已拒绝');
+                                  await refreshTenants('T');
+                                  await refreshProfile();
+                                } else {
+                                  notifyError(result.reason ?? '操作失败。');
+                                }
+                              }}
+                            />
+                          </Tooltip>
+                        </Space>
+                      )}
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            ) : (
+              <div className="admin-empty">暂无数据。</div>
+            )}
+            <Table
+              className="personal-settings-page__login-table"
+              size="small"
+              rowKey={(row) => String(row.loginSource ?? row.loginTime ?? Math.random())}
+              loading={loginLoading}
+              dataSource={loginRows}
+              columns={loginColumns}
+              pagination={false}
+              tableLayout="fixed"
+            />
           </div>
         </AdminSplitPane>
       </div>

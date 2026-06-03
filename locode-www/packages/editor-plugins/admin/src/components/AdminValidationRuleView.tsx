@@ -487,6 +487,67 @@ export function AdminValidationRuleView({
     );
   }, []);
 
+  const paramTableColumns = useMemo<TableColumnsType<AdminValidationRuleParameter>>(
+    () => [
+      {
+        title: '参数名称',
+        dataIndex: 'name',
+        key: 'name',
+        render: (value: string | undefined, _param, index) =>
+          isEditing ? (
+            <Input
+              size="small"
+              value={value}
+              placeholder="请输入参数名称"
+              onChange={(event) => updateParam(index, { name: event.target.value })}
+            />
+          ) : <>{value || '-'}</>,
+      },
+      {
+        title: '参数类型',
+        dataIndex: 'type',
+        key: 'type',
+        render: (value: string | undefined, _param, index) =>
+          isEditing ? (
+            <Select
+              size="small"
+              value={value || undefined}
+              placeholder="请选择字段类型"
+              options={PARAM_TYPES.map((item) => ({ label: item, value: item }))}
+              showSearch
+              popupMatchSelectWidth={false}
+              onChange={(nextValue) => updateParam(index, { type: String(nextValue ?? '') })}
+            />
+          ) : <>{value || '-'}</>,
+      },
+      {
+        title: '操作',
+        key: 'actions',
+        width: 64,
+        align: 'center',
+        render: (_value, _param, index) =>
+          isEditing ? (
+            <span className="admin-validation-rule-param-table__actions">
+              <Tooltip title="删除参数">
+                <Button
+                  size="small"
+                  danger
+                  className="admin-icon-button admin-icon-button--danger"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    removeParam(index);
+                  }}
+                >
+                  <Trash2 size={14} />
+                </Button>
+              </Tooltip>
+            </span>
+          ) : null,
+      },
+    ],
+    [isEditing, removeParam, updateParam],
+  );
+
   const copyRuleId = useCallback(async (ruleId: string) => {
     if (!ruleId) return;
     try {
@@ -796,7 +857,7 @@ export function AdminValidationRuleView({
                 </label>
 
                 <div className="admin-validation-rule-detail__params">
-                  <div className="admin-validation-rule-detail__params-title">
+                  <div className="admin-validation-rule-detail__params__header">
                     <span>参数描述</span>
                     {isEditing ? (
                       <Tooltip title="新增参数">
@@ -810,67 +871,18 @@ export function AdminValidationRuleView({
                       </Tooltip>
                     ) : null}
                   </div>
-                  <div className="admin-validation-rule-param-table">
-                    <div className="admin-validation-rule-param-table__head">
-                      <span>序号</span>
-                      <span>参数名称</span>
-                      <span>参数类型</span>
-                      <span>操作</span>
-                    </div>
-                    {activeParams.length > 0 ? (
-                      activeParams.map((param, index) => (
-                        <div
-                          key={`${param.key}-${index}`}
-                          className="admin-validation-rule-param-table__row"
-                        >
-                          <span>{index + 1}</span>
-                          {isEditing ? (
-                            <Input
-                              size="small"
-                              value={param.name}
-                              placeholder="请输入参数名称"
-                              onChange={(event) => updateParam(index, { name: event.target.value })}
-                            />
-                          ) : (
-                            <strong>{param.name || '-'}</strong>
-                          )}
-                          {isEditing ? (
-                            <Select
-                              size="small"
-                              value={param.type || undefined}
-                              placeholder="请选择字段类型"
-                              options={PARAM_TYPES.map((item) => ({ label: item, value: item }))}
-                              showSearch
-                              popupMatchSelectWidth={false}
-                              onChange={(value) =>
-                                updateParam(index, { type: String(value ?? '') })
-                              }
-                            />
-                          ) : (
-                            <span>{param.type || '-'}</span>
-                          )}
-                          <span className="admin-validation-rule-param-table__actions">
-                            {isEditing ? (
-                              <Tooltip title="删除参数">
-                                <Button
-                                  size="small"
-                                  danger
-                                  className="admin-icon-button admin-icon-button--danger"
-                                  onClick={() => removeParam(index)}
-                                >
-                                  <Trash2 size={14} />
-                                </Button>
-                              </Tooltip>
-                            ) : (
-                              <span>-</span>
-                            )}
-                          </span>
-                        </div>
-                      ))
-                    ) : (
-                      <div className="admin-validation-rule-param-table__empty">暂无参数</div>
-                    )}
-                  </div>
+                  <Table
+                    className="admin-validation-rule-param-table__table"
+                    size="small"
+                    rowKey="key"
+                    columns={paramTableColumns}
+                    dataSource={activeParams}
+                    pagination={false}
+                    tableLayout="fixed"
+                    locale={{
+                      emptyText: '暂无参数',
+                    }}
+                  />
                 </div>
 
                 <label className="admin-validation-rule-detail__block">
