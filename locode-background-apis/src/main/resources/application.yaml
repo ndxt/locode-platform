@@ -76,7 +76,7 @@ framework:
   cache-redis:
     host: cloud.centit.com
     port: 31729
-    password: 7SwNe2FC
+    password: aescbc:EoY+lSH+AfBMQTKsN4IPSg==
     database: 3
   session:
     cookie-fist: false
@@ -92,7 +92,7 @@ framework:
   session-redis:
     host: cloud.centit.com
     port: 31729
-    password: 7SwNe2FC
+    password: aescbc:EoY+lSH+AfBMQTKsN4IPSg==
     database: 4
   elastic-search:
     server-host-ip: 192.168.134.250
