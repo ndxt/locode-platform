@@ -960,6 +960,7 @@ describe('useWorkspaceHost', () => {
     const { result } = renderWorkspaceHost({
       appMode: 'shell',
       activeProjectId: 'project-1',
+      activeProjectName: '库存管理系统',
       activeScenarioSnapshot: createSnapshot('scenario'),
       consumePendingMigration: () => null,
       fileEditor: {
@@ -1000,6 +1001,9 @@ describe('useWorkspaceHost', () => {
     });
     expect(createObjectURL).toHaveBeenCalled();
     expect(anchorClick).toHaveBeenCalled();
+    expect((anchorClick.mock.contexts[0] as HTMLAnchorElement).download).toMatch(
+      /^库存管理系统-\d{8}-\d{6}\.zip$/,
+    );
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:project');
     expect(notifications.success).toHaveBeenCalledWith('工程已导出');
     anchorClick.mockRestore();

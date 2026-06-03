@@ -82,6 +82,18 @@ function formatZipTimestamp(date = new Date()): string {
   ].join('');
 }
 
+function sanitizeProjectZipFileNamePrefix(value: string | undefined): string {
+  const normalized =
+    value
+      ?.trim()
+      .replace(/[\\/:*?"<>|]+/g, '-')
+      .split('')
+      .map((char) => (char.charCodeAt(0) < 32 ? '-' : char))
+      .join('')
+      .replace(/\s+/g, '-') ?? '';
+  return normalized.replace(/^[.]+|[.]+$/g, '') || 'locode-pages-apis-docs';
+}
+
 function downloadProjectZip(bytes: Uint8Array, filename: string): void {
   const payload = bytes.buffer.slice(
     bytes.byteOffset,
@@ -245,6 +257,7 @@ export interface WorkspaceHostState {
 export interface UseWorkspaceHostOptions {
   appMode: 'shell' | 'scenarios';
   activeProjectId: string;
+  activeProjectName?: string | undefined;
   activeScenarioSnapshot: EditorStateSnapshot;
   consumePendingMigration: () => { sourceProjectId: string; targetProjectId: string } | null;
   fileEditor: {
@@ -295,6 +308,7 @@ export interface UseWorkspaceHostOptions {
 export function useWorkspaceHost({
   appMode,
   activeProjectId,
+  activeProjectName,
   activeScenarioSnapshot,
   consumePendingMigration,
   fileEditor,
@@ -969,7 +983,8 @@ export function useWorkspaceHost({
       }
       await saveDirtyPageApiTabs();
       const bytes = await exportPageApiProjectZip(vfs, activeProjectId);
-      downloadProjectZip(bytes, `locode-pages-apis-docs-${formatZipTimestamp()}.zip`);
+      const filenamePrefix = sanitizeProjectZipFileNamePrefix(activeProjectName);
+      downloadProjectZip(bytes, `${filenamePrefix}-${formatZipTimestamp()}.zip`);
       notificationsRef.current.success(messagesRef.current.projectExportSuccess);
     } catch (error) {
       const message = error instanceof Error && error.message ? error.message : 'unknown error';
@@ -977,7 +992,7 @@ export function useWorkspaceHost({
         formatMessageTemplate(messagesRef.current.projectExportFailed, { message }),
       );
     }
-  }, [activeProjectId, notifyGenerationLock, saveDirtyPageApiTabs, vfs]);
+  }, [activeProjectId, activeProjectName, notifyGenerationLock, saveDirtyPageApiTabs, vfs]);
 
   const confirmProjectImportOverwrite = useCallback(async (message: string): Promise<boolean> => {
     const dialog = dialogsRef.current;
