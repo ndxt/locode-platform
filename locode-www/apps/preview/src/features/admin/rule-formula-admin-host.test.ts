@@ -32,7 +32,7 @@ describe('rule-formula-admin-host', () => {
           ruleType: '字符串',
         },
       },
-    };
+    } as const;
     const runtimeContext = {
       topUnit: 'tenant-a',
       authorizationScope: 'admin' as const,
@@ -107,9 +107,9 @@ describe('rule-formula-admin-host', () => {
     await adapter.invoke({
       pageModule: pageModule!,
       request: {
-        viewId: 'admin.resource.validationRule',
-        action: 'list',
-        authorizationScope: 'admin',
+        viewId: 'admin.resource.validationRule' as const,
+        action: 'list' as const,
+        authorizationScope: 'admin' as const,
         params: { query: { ruleName: '手机号' } },
       },
       runtimeContext,
@@ -117,9 +117,9 @@ describe('rule-formula-admin-host', () => {
     await adapter.invoke({
       pageModule: pageModule!,
       request: {
-        viewId: 'admin.resource.validationRule',
-        action: 'create',
-        authorizationScope: 'admin',
+        viewId: 'admin.resource.validationRule' as const,
+        action: 'create' as const,
+        authorizationScope: 'admin' as const,
         params: { record: { ruleId: 'RULE_3' } },
       },
       runtimeContext,
@@ -127,16 +127,18 @@ describe('rule-formula-admin-host', () => {
     await adapter.invoke({
       pageModule: pageModule!,
       request: {
-        viewId: 'admin.resource.validationRule',
-        action: 'list',
-        authorizationScope: 'admin',
+        viewId: 'admin.resource.validationRule' as const,
+        action: 'list' as const,
+        authorizationScope: 'admin' as const,
         params: { query: { ruleName: '手机号' } },
       },
       runtimeContext,
     });
 
     expect(
-      executeCommand.mock.calls.filter(([commandId]) => commandId === LOCODE_ADMIN_RULE_COMMAND_IDS.list),
+      executeCommand.mock.calls.filter(
+        ([commandId]) => commandId === LOCODE_ADMIN_RULE_COMMAND_IDS.list,
+      ),
     ).toHaveLength(2);
   });
 });
