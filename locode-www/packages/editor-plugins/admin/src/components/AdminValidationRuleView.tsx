@@ -11,13 +11,20 @@ import type {
   AdminValidationRuleParameter,
   AdminValidationRuleRow,
   AdminValidationRuleViewProps,
+  AdminListPaginationState,
 } from '../types';
+import { AdminPaginatedBlock } from './AdminPaginatedBlock';
 import '../styles/admin-split-pane.css';
 import '../styles/admin-validation-rule-view.css';
 
 const EMPTY_FILTERS: AdminValidationRuleFilters = {
   ruleName: '',
   ruleType: '',
+};
+const DEFAULT_PAGE_SIZE = 10;
+const INITIAL_PAGINATION: AdminListPaginationState = {
+  current: 1,
+  pageSize: DEFAULT_PAGE_SIZE,
 };
 
 const PARAM_TYPES = [
@@ -70,6 +77,14 @@ function extractRows(value: unknown): Record<string, unknown>[] {
     if (Array.isArray(rows)) return rows.filter(isRecord);
   }
   return [];
+}
+
+function extractTotal(value: unknown, fallback: number): number {
+  if (!isRecord(value)) return fallback;
+  if (typeof value.total === 'number') return value.total;
+  const pageDesc = isRecord(value.pageDesc) ? value.pageDesc : undefined;
+  const total = pageDesc?.totalRows ?? pageDesc?.total ?? value.totalRows ?? value.rowCount;
+  return typeof total === 'number' && Number.isFinite(total) ? total : fallback;
 }
 
 function normalizeParams(
@@ -179,10 +194,14 @@ export function AdminValidationRuleView({
 }: AdminValidationRuleViewProps) {
   const { message } = App.useApp();
   const [rules, setRules] = useState<AdminValidationRuleRow[]>([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [selectedId, setSelectedId] = useState('');
   const [filtersDraft, setFiltersDraft] = useState<AdminValidationRuleFilters>(EMPTY_FILTERS);
+  const [filters, setFilters] = useState<AdminValidationRuleFilters>(EMPTY_FILTERS);
+  const [pagination, setPagination] =
+    useState<AdminListPaginationState>(INITIAL_PAGINATION);
   const [draft, setDraft] = useState<AdminValidationRuleDraft | null>(null);
   const [ruleTypeValues, setRuleTypeValues] = useState<string[]>([]);
   const [expressionDialogOpen, setExpressionDialogOpen] = useState(false);
@@ -217,8 +236,12 @@ export function AdminValidationRuleView({
   );
 
   const loadRules = useCallback(
-    async (nextFilters: AdminValidationRuleFilters = EMPTY_FILTERS, force = false) => {
-      const requestKey = JSON.stringify(nextFilters);
+    async (
+      nextFilters: AdminValidationRuleFilters = EMPTY_FILTERS,
+      nextPagination: AdminListPaginationState = INITIAL_PAGINATION,
+      force = false,
+    ) => {
+      const requestKey = JSON.stringify({ filters: nextFilters, pagination: nextPagination });
       if (
         !force &&
         (inFlightListKeyRef.current === requestKey || loadedListKeyRef.current === requestKey)
@@ -228,18 +251,26 @@ export function AdminValidationRuleView({
       inFlightListKeyRef.current = requestKey;
       setLoading(true);
       try {
-        const result = await invoke('list', buildRuleListQuery(nextFilters));
+        const result = await invoke('list', {
+          ...buildRuleListQuery(nextFilters),
+          page: {
+            pageNo: nextPagination.current,
+            pageSize: nextPagination.pageSize,
+          },
+        });
         if (!result.ok) {
           notifyWarning(result.reason ?? '校验规则列表读取失败。');
           setRules([]);
           setRuleTypeValues([]);
           setSelectedId('');
+          setTotal(0);
           return;
         }
         const rows = extractRows(result.data)
           .map(normalizeRule)
           .filter((row): row is AdminValidationRuleRow => Boolean(row));
         setRules(rows);
+        setTotal(extractTotal(result.data, rows.length));
         setRuleTypeValues(
           Array.from(new Set(rows.map((row) => row.ruleType).filter(Boolean))).filter(Boolean),
         );
@@ -270,8 +301,8 @@ export function AdminValidationRuleView({
   );
 
   useEffect(() => {
-    void loadRules(EMPTY_FILTERS, true);
-  }, [loadRules]);
+    void loadRules(filters, pagination);
+  }, [filters, loadRules, pagination]);
 
   const selectedRule = useMemo(
     () => rules.find((item) => item.id === selectedId) ?? null,
@@ -304,12 +335,17 @@ export function AdminValidationRuleView({
 
   const applyFilters = useCallback(() => {
     const nextFilters = filtersDraft;
-    void loadRules(nextFilters, true);
-  }, [filtersDraft, loadRules]);
+    const nextPagination = { ...INITIAL_PAGINATION, pageSize: pagination.pageSize };
+    setFilters(nextFilters);
+    setPagination(nextPagination);
+    void loadRules(nextFilters, nextPagination);
+  }, [filtersDraft, loadRules, pagination.pageSize]);
 
   const resetFilters = useCallback(() => {
     setFiltersDraft(EMPTY_FILTERS);
-    void loadRules(EMPTY_FILTERS, true);
+    setFilters(EMPTY_FILTERS);
+    setPagination(INITIAL_PAGINATION);
+    void loadRules(EMPTY_FILTERS, INITIAL_PAGINATION);
   }, [loadRules]);
 
   const saveDraft = useCallback(async () => {
@@ -381,7 +417,7 @@ export function AdminValidationRuleView({
         notifyWarning(result.reason ?? '保存校验规则失败。');
         return;
       }
-      await loadRules(EMPTY_FILTERS, true);
+      await loadRules(filters, pagination, true);
       setDraft(null);
       setExpressionDialogOpen(false);
       setSelectedId(payload.ruleId);
@@ -389,7 +425,7 @@ export function AdminValidationRuleView({
     } finally {
       setSaving(false);
     }
-  }, [draft, invoke, loadRules, notifySuccess, notifyWarning, saving]);
+  }, [draft, filters, invoke, loadRules, notifySuccess, notifyWarning, pagination, saving]);
 
   const removeRule = useCallback(
     async (rule: AdminValidationRuleRow) => {
@@ -398,12 +434,12 @@ export function AdminValidationRuleView({
         notifyWarning(result.reason ?? '删除校验规则失败。');
         return;
       }
-      await loadRules(EMPTY_FILTERS, true);
+      await loadRules(filters, pagination, true);
       setDraft(null);
       setExpressionDialogOpen(false);
       notifySuccess('已删除校验规则。');
     },
-    [invoke, loadRules, notifySuccess, notifyWarning],
+    [filters, invoke, loadRules, notifySuccess, notifyWarning, pagination],
   );
 
   const cancelDraft = useCallback(() => {
@@ -580,32 +616,43 @@ export function AdminValidationRuleView({
             </div>
           </div>
 
-          <Table
-            className="admin-validation-rule-list-table"
-            size="small"
-            rowKey="id"
-            columns={validationRuleTableColumns}
-            dataSource={rules}
-            loading={loading}
-            pagination={false}
-            tableLayout="fixed"
-            scroll={{ y: '100%' }}
-            locale={{
-              emptyText: loading ? '正在加载...' : '暂无数据。',
+          <AdminPaginatedBlock
+            paginationState={pagination}
+            total={total}
+            onPageChange={(nextPagination) => {
+              setPagination(nextPagination);
+              void loadRules(filters, nextPagination);
             }}
-            rowClassName={(record) =>
-              !draft && selectedRule?.id === record.id
-                ? 'admin-validation-rule-list-table__row--selected'
-                : ''
-            }
-            onRow={(record) => ({
-              onClick: () => {
-                setSelectedId(record.id);
-                resetDraft();
-              },
-            })}
-            data-testid="validation-rule-table"
-          />
+          >
+            {(paginationConfig) => (
+              <Table
+                className="admin-validation-rule-list-table"
+                size="small"
+                rowKey="id"
+                columns={validationRuleTableColumns}
+                dataSource={rules}
+                loading={loading}
+                pagination={paginationConfig}
+                tableLayout="fixed"
+                scroll={{ y: '100%' }}
+                locale={{
+                  emptyText: loading ? '正在加载...' : '暂无数据。',
+                }}
+                rowClassName={(record) =>
+                  !draft && selectedRule?.id === record.id
+                    ? 'admin-validation-rule-list-table__row--selected'
+                    : ''
+                }
+                onRow={(record) => ({
+                  onClick: () => {
+                    setSelectedId(record.id);
+                    resetDraft();
+                  },
+                })}
+                data-testid="validation-rule-table"
+              />
+            )}
+          </AdminPaginatedBlock>
         </div>
 
         <div className="admin-detail-panel admin-validation-rule-page__detail">

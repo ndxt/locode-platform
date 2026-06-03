@@ -169,6 +169,11 @@ export interface AdminPageListData {
   appliedQuery?: AdminPageQueryValues | undefined;
 }
 
+export interface AdminListPaginationState {
+  current: number;
+  pageSize: number;
+}
+
 // ---------- Admin Page Content State ----------
 
 export type AdminPageContentState =

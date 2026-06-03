@@ -26,13 +26,20 @@ import type {
   AdminApplicationViewProps,
   AdminHostAction,
   AdminPageListData,
+  AdminListPaginationState,
 } from '../types';
+import { AdminPaginatedBlock } from './AdminPaginatedBlock';
 import { AdminSplitPane } from './AdminSplitPane';
 import centitIcon from '../assets/centit_icon.png';
 import '../styles/admin-split-pane.css';
 import '../styles/admin-application-view.css';
 
 const EMPTY_FILTERS: AdminApplicationFilters = { appName: '' };
+const DEFAULT_PAGE_SIZE = 10;
+const INITIAL_PAGINATION: AdminListPaginationState = {
+  current: 1,
+  pageSize: DEFAULT_PAGE_SIZE,
+};
 
 const SERVICE_TYPE_LABELS: Record<string, string> = {
   D: '数据库',
@@ -195,6 +202,8 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
   const { message: messageApi } = App.useApp();
   const [draftFilters, setDraftFilters] = useState<AdminApplicationFilters>(EMPTY_FILTERS);
   const [filters, setFilters] = useState<AdminApplicationFilters>(EMPTY_FILTERS);
+  const [pagination, setPagination] =
+    useState<AdminListPaginationState>(INITIAL_PAGINATION);
   const [applications, setApplications] = useState<AdminApplicationRow[]>([]);
   const [total, setTotal] = useState(0);
   const [selectedId, setSelectedId] = useState('');
@@ -221,6 +230,8 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
   const pageModuleRef = useRef(pageModule);
   const pluginContextRef = useRef(pluginContext);
   const messageApiRef = useRef(messageApi);
+  const listInFlightKeyRef = useRef('');
+  const listLoadedKeyRef = useRef('');
   pageModuleRef.current = pageModule;
   pluginContextRef.current = pluginContext;
   messageApiRef.current = messageApi;
@@ -310,10 +321,31 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
   );
 
   const loadApplications = useCallback(
-    async (nextFilters: AdminApplicationFilters) => {
+    async (
+      nextFilters: AdminApplicationFilters,
+      nextPagination: AdminListPaginationState = INITIAL_PAGINATION,
+      force = false,
+    ) => {
+      const requestKey = JSON.stringify({
+        filters: nextFilters,
+        pagination: nextPagination,
+      });
+      if (
+        !force &&
+        (listInFlightKeyRef.current === requestKey || listLoadedKeyRef.current === requestKey)
+      ) {
+        return;
+      }
+      listInFlightKeyRef.current = requestKey;
       setListLoading(true);
       try {
-        const result = await invoke('list', { query: buildListQuery(nextFilters) });
+        const result = await invoke('list', {
+          query: buildListQuery(nextFilters),
+          page: {
+            pageNo: nextPagination.current,
+            pageSize: nextPagination.pageSize,
+          },
+        });
         if (!result.ok) {
           notifyWarning(result.reason ?? '应用列表读取失败。');
           setApplications([]);
@@ -335,9 +367,13 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
           if (rows.some((item) => item.applicationId === previous)) return previous;
           return rows[0]?.applicationId ?? '';
         });
+        listLoadedKeyRef.current = requestKey;
       } catch (error) {
         notifyError(error instanceof Error ? error.message : '应用列表读取失败。');
       } finally {
+        if (listInFlightKeyRef.current === requestKey) {
+          listInFlightKeyRef.current = '';
+        }
         setListLoading(false);
       }
     },
@@ -347,8 +383,8 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
   useEffect(() => {
     if (applicationsLoadedRef.current) return;
     applicationsLoadedRef.current = true;
-    void loadApplications(filters);
-  }, [filters, loadApplications]);
+    void loadApplications(filters, pagination);
+  }, [filters, loadApplications, pagination]);
 
   useEffect(() => {
     if (!selectedApp) {
@@ -377,11 +413,19 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
       }
       notifySuccess(result.reason ?? '新建应用成功。');
       resetCreateModal();
-      await loadApplications(filters);
+      await loadApplications(filters, pagination, true);
     } finally {
       setCreateSaving(false);
     }
-  }, [filters, invoke, loadApplications, notifyError, notifySuccess, resetCreateModal]);
+  }, [
+    filters,
+    invoke,
+    loadApplications,
+    notifyError,
+    notifySuccess,
+    pagination,
+    resetCreateModal,
+  ]);
 
   const copyApplicationId = useCallback(
     async (applicationId: string) => {
@@ -395,6 +439,20 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
     },
     [notifySuccess, notifyWarning],
   );
+
+  const applyFilters = useCallback(() => {
+    const nextPagination = { current: 1, pageSize: pagination.pageSize };
+    setFilters(draftFilters);
+    setPagination(nextPagination);
+    void loadApplications(draftFilters, nextPagination);
+  }, [draftFilters, loadApplications, pagination.pageSize]);
+
+  const resetFilters = useCallback(() => {
+    setDraftFilters(EMPTY_FILTERS);
+    setFilters(EMPTY_FILTERS);
+    setPagination(INITIAL_PAGINATION);
+    void loadApplications(EMPTY_FILTERS, INITIAL_PAGINATION);
+  }, [loadApplications]);
 
   const applicationTableColumns = useMemo<TableColumnsType<AdminApplicationRow>>(
     () => [
@@ -496,7 +554,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         return;
       }
       notifySuccess(result.reason ?? '更换成功。');
-      await loadApplications(filters);
+      await loadApplications(filters, pagination, true);
     } finally {
       setResourceSaving(false);
     }
@@ -508,6 +566,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
     notifyError,
     notifySuccess,
     notifyWarning,
+    pagination,
     selectedApp,
   ]);
 
@@ -803,58 +862,58 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
               placeholder="请输入应用名称"
               value={draftFilters.appName}
               onChange={(event) => setDraftFilters({ appName: event.target.value })}
-              onPressEnter={() => {
-                setFilters(draftFilters);
-                void loadApplications(draftFilters);
-              }}
+              onPressEnter={applyFilters}
             />
             <div className="admin-catalog-list__filter-actions">
               <Button
                 size="small"
                 type="primary"
                 icon={<Search size={14} />}
-                onClick={() => {
-                  setFilters(draftFilters);
-                  void loadApplications(draftFilters);
-                }}
+                onClick={applyFilters}
               >
                 搜索
               </Button>
               <Button
                 size="small"
                 icon={<RefreshCw size={14} />}
-                onClick={() => {
-                  setDraftFilters(EMPTY_FILTERS);
-                  setFilters(EMPTY_FILTERS);
-                  void loadApplications(EMPTY_FILTERS);
-                }}
+                onClick={resetFilters}
               >
                 重置
               </Button>
             </div>
           </div>
 
-          <Table
-            className="app-catalog-table"
-            size="small"
-            rowKey="applicationId"
-            columns={applicationTableColumns}
-            dataSource={applications}
-            loading={listLoading}
-            pagination={false}
-            tableLayout="fixed"
-            scroll={{ y: '100%' }}
-            locale={{
-              emptyText: listLoading ? '正在加载...' : '没有匹配的应用。',
+          <AdminPaginatedBlock
+            paginationState={pagination}
+            total={total}
+            onPageChange={(nextPagination) => {
+              setPagination(nextPagination);
+              void loadApplications(filters, nextPagination);
             }}
-            rowClassName={(record) =>
-              record.applicationId === selectedId ? 'app-catalog-table__row--selected' : ''
-            }
-            onRow={(record) => ({
-              onClick: () => setSelectedId(record.applicationId),
-            })}
-          />
-          <div className="admin-catalog-list__footer">共 {total} 个应用</div>
+          >
+            {(paginationConfig) => (
+              <Table
+                className="app-catalog-table"
+                size="small"
+                rowKey="applicationId"
+                columns={applicationTableColumns}
+                dataSource={applications}
+                loading={listLoading}
+                pagination={paginationConfig}
+                tableLayout="fixed"
+                scroll={{ y: '100%' }}
+                locale={{
+                  emptyText: listLoading ? '正在加载...' : '没有匹配的应用。',
+                }}
+                rowClassName={(record) =>
+                  record.applicationId === selectedId ? 'app-catalog-table__row--selected' : ''
+                }
+                onRow={(record) => ({
+                  onClick: () => setSelectedId(record.applicationId),
+                })}
+              />
+            )}
+          </AdminPaginatedBlock>
         </div>
 
         <div className="admin-detail-panel app-detail-panel">

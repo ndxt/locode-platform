@@ -46,8 +46,10 @@ import type {
   AdminDictionaryViewProps,
   AdminDictionaryVirtualDetailRow as VirtualDetailRow,
   AdminHostAction,
+  AdminListPaginationState,
   AdminPageListData,
 } from '../types';
+import { AdminPaginatedBlock } from './AdminPaginatedBlock';
 import { AdminSplitPane } from './AdminSplitPane';
 import '../styles/admin-split-pane.css';
 import '../styles/admin-dictionary-view.css';
@@ -72,6 +74,11 @@ const EMPTY_FILTERS: DictFilters = {
   catalogCode: '',
   catalogName: '',
   catalogType: '',
+};
+const DEFAULT_PAGE_SIZE = 10;
+const INITIAL_PAGINATION: AdminListPaginationState = {
+  current: 1,
+  pageSize: DEFAULT_PAGE_SIZE,
 };
 
 // ---------- Helpers ----------
@@ -192,6 +199,14 @@ function normalizeCatalogsFromListData(value: unknown): DictCatalog[] {
   return value.rows
     .map(normalizeCatalog)
     .filter((catalog): catalog is DictCatalog => Boolean(catalog));
+}
+
+function extractListTotal(value: unknown, fallback: number): number {
+  if (!isRecord(value)) return fallback;
+  if (typeof value.total === 'number') return value.total;
+  const pageDesc = isRecord(value.pageDesc) ? value.pageDesc : undefined;
+  const total = pageDesc?.totalRows ?? pageDesc?.total ?? value.totalRows ?? value.rowCount;
+  return typeof total === 'number' && Number.isFinite(total) ? total : fallback;
 }
 
 function extractDetailRows(value: unknown): unknown[] {
@@ -442,11 +457,6 @@ function buildListQuery(filters: DictFilters): Record<string, string> {
   };
 }
 
-function matchesText(source: string, keyword: string): boolean {
-  const normalizedKeyword = keyword.trim().toLowerCase();
-  return !normalizedKeyword || source.trim().toLowerCase().includes(normalizedKeyword);
-}
-
 function getCatalogTypeOptions() {
   return [
     { value: 'list', label: CATALOG_TYPE_LABELS.list },
@@ -487,6 +497,9 @@ export function AdminDictionaryView({
   const [selectedId, setSelectedId] = useState('');
   const [draftFilters, setDraftFilters] = useState<DictFilters>(EMPTY_FILTERS);
   const [filters, setFilters] = useState<DictFilters>(EMPTY_FILTERS);
+  const [pagination, setPagination] =
+    useState<AdminListPaginationState>(INITIAL_PAGINATION);
+  const [total, setTotal] = useState(0);
   const [detailDrafts, setDetailDrafts] = useState<Record<string, DictDetail>>({});
   const [catalogDraft, setCatalogDraft] = useState<DictCatalog | null>(null);
   const [pendingDeleteCatalogId, setPendingDeleteCatalogId] = useState<string | null>(null);
@@ -516,6 +529,8 @@ export function AdminDictionaryView({
   const draggingDetailIdRef = useRef<string | null>(null);
   // Guard against duplicate catalog loads (e.g. from React Strict Mode double-mount).
   const catalogsLoadedRef = useRef(false);
+  const listInFlightKeyRef = useRef('');
+  const listLoadedKeyRef = useRef('');
 
   // Use a ref to keep messageApi stable across renders — App.useApp() may
   // return a new object reference each render, which would cascade into
@@ -545,31 +560,60 @@ export function AdminDictionaryView({
   }, []);
 
   const loadCatalogs = useCallback(
-    async (nextFilters: DictFilters) => {
+    async (
+      nextFilters: DictFilters,
+      nextPagination: AdminListPaginationState = INITIAL_PAGINATION,
+      force = false,
+    ) => {
+      const requestKey = JSON.stringify({
+        filters: nextFilters,
+        pagination: nextPagination,
+      });
+      if (
+        !force &&
+        (listInFlightKeyRef.current === requestKey || listLoadedKeyRef.current === requestKey)
+      ) {
+        return;
+      }
+      listInFlightKeyRef.current = requestKey;
       setListLoading(true);
       try {
         const result = await invokeAdminHostAction(
           pluginContextRef.current,
           pageModuleRef.current,
           'list',
-          { query: buildListQuery(nextFilters) },
+          {
+            query: buildListQuery(nextFilters),
+            page: {
+              pageNo: nextPagination.current,
+              pageSize: nextPagination.pageSize,
+            },
+          },
         );
         if (!result.ok) {
           notifyWarning(result.reason ?? '字典列表读取失败。');
           setCatalogs([]);
+          setTotal(0);
           setSelectedId('');
           return;
         }
         const nextCatalogs = normalizeCatalogsFromListData(result.data);
         setCatalogs(nextCatalogs);
+        setTotal(
+          extractListTotal(result.data as AdminPageListData | Record<string, unknown>, nextCatalogs.length),
+        );
         setSelectedId((previous) =>
           nextCatalogs.some((catalog) => catalog.id === previous)
             ? previous
             : getDefaultSelectedId(nextCatalogs),
         );
+        listLoadedKeyRef.current = requestKey;
       } catch (error) {
         notifyError(error instanceof Error ? error.message : '字典列表读取失败。');
       } finally {
+        if (listInFlightKeyRef.current === requestKey) {
+          listInFlightKeyRef.current = '';
+        }
         setListLoading(false);
       }
     },
@@ -618,17 +662,6 @@ export function AdminDictionaryView({
   );
 
   // ---------- Derived State ----------
-
-  const filteredCatalogs = useMemo(
-    () =>
-      catalogs.filter(
-        (catalog) =>
-          matchesText(catalog.catalogCode, filters.catalogCode) &&
-          matchesText(catalog.catalogName, filters.catalogName) &&
-          (!filters.catalogType || catalog.catalogType === filters.catalogType),
-      ),
-    [catalogs, filters],
-  );
 
   const selectedCatalog = useMemo(
     () => catalogs.find((catalog) => catalog.id === selectedId) ?? catalogs[0],
@@ -689,8 +722,8 @@ export function AdminDictionaryView({
   useEffect(() => {
     if (catalogsLoadedRef.current) return;
     catalogsLoadedRef.current = true;
-    void loadCatalogs(filters);
-  }, [filters, loadCatalogs]);
+    void loadCatalogs(filters, pagination);
+  }, [filters, loadCatalogs, pagination]);
 
   useEffect(() => {
     if (selectedId && catalogs.some((catalog) => catalog.id === selectedId)) {
@@ -744,10 +777,19 @@ export function AdminDictionaryView({
     }
   }, [selectedId]);
 
-  const resetFilters = () => {
+  const applyFilters = useCallback(() => {
+    const nextPagination = { ...INITIAL_PAGINATION, pageSize: pagination.pageSize };
+    setFilters(draftFilters);
+    setPagination(nextPagination);
+    void loadCatalogs(draftFilters, nextPagination);
+  }, [draftFilters, loadCatalogs, pagination.pageSize]);
+
+  const resetFilters = useCallback(() => {
     setDraftFilters(EMPTY_FILTERS);
     setFilters(EMPTY_FILTERS);
-  };
+    setPagination(INITIAL_PAGINATION);
+    void loadCatalogs(EMPTY_FILTERS, INITIAL_PAGINATION);
+  }, [loadCatalogs]);
 
   const updateCatalogDraft = useCallback((patch: Partial<DictCatalog>) => {
     setCatalogDraft((previous) => (previous ? { ...previous, ...patch } : previous));
@@ -821,6 +863,9 @@ export function AdminDictionaryView({
           ),
           ...savedDetails,
         ]);
+        if (action === 'create') {
+          setTotal((previous) => previous + 1);
+        }
         setSelectedId(nextId);
         setCatalogDraft(null);
         return true;
@@ -936,6 +981,7 @@ export function AdminDictionaryView({
         });
         setCatalogDraft(null);
         setPendingDeleteCatalogId(null);
+        setTotal((previous) => Math.max(0, previous - 1));
         notifySuccess('已删除「' + catalog.catalogName + '」。');
       } catch (error) {
         notifyError(error instanceof Error ? error.message : '字典删除失败。');
@@ -1782,7 +1828,7 @@ export function AdminDictionaryView({
                 icon={<Search size={14} />}
                 loading={listLoading}
                 disabled={saving}
-                onClick={() => setFilters(draftFilters)}
+                onClick={applyFilters}
               >
                 搜索
               </Button>
@@ -1797,27 +1843,37 @@ export function AdminDictionaryView({
             </div>
           </div>
 
-          <Table
-            className="dictionary-catalog-table"
-            size="small"
-            rowKey="id"
-            columns={catalogTableColumns}
-            dataSource={filteredCatalogs}
-            loading={listLoading}
-            pagination={false}
-            tableLayout="fixed"
-            scroll={{ y: '100%' }}
-            locale={{
-              emptyText: listLoading ? '正在加载...' : '没有匹配的数据字典。',
+          <AdminPaginatedBlock
+            paginationState={pagination}
+            total={total}
+            onPageChange={(nextPagination) => {
+              setPagination(nextPagination);
+              void loadCatalogs(filters, nextPagination);
             }}
-            rowClassName={(record) =>
-              record.id === selectedId ? 'dictionary-catalog-table__row--selected' : ''
-            }
-            onRow={(record) => ({
-              onClick: () => setSelectedId(record.id),
-            })}
-          />
-          <div className="admin-catalog-list__footer">共 {filteredCatalogs.length} 个字典</div>
+          >
+            {(paginationConfig) => (
+              <Table
+                className="dictionary-catalog-table"
+                size="small"
+                rowKey="id"
+                columns={catalogTableColumns}
+                dataSource={catalogs}
+                loading={listLoading}
+                pagination={paginationConfig}
+                tableLayout="fixed"
+                scroll={{ y: '100%' }}
+                locale={{
+                  emptyText: listLoading ? '正在加载...' : '没有匹配的数据字典。',
+                }}
+                rowClassName={(record) =>
+                  record.id === selectedId ? 'dictionary-catalog-table__row--selected' : ''
+                }
+                onRow={(record) => ({
+                  onClick: () => setSelectedId(record.id),
+                })}
+              />
+            )}
+          </AdminPaginatedBlock>
         </div>
 
         <div className="admin-detail-panel">

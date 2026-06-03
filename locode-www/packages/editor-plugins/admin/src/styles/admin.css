@@ -1,7 +1,8 @@
 .admin-page .ant-table-wrapper,
 .admin-page .ant-spin {
   display: flex;
-  overflow-x: hidden;
+  flex: auto;
+  overflow: hidden;
 }
 
 .admin-page .ant-spin-container {
@@ -37,6 +38,32 @@
   background: rgba(100, 116, 139, 0.9);
   border: 2px solid transparent;
   background-clip: padding-box;
+}
+
+.admin-page .admin-paginated-block {
+  display: flex;
+  overflow: hidden;
+}
+
+.admin-page .admin-paginated-block .ant-spin-container {
+  display: flex;
+  flex-direction: column;
+}
+
+.admin-page .admin-paginated-block .ant-table {
+  flex: auto;
+  overflow: hidden;
+}
+
+.admin-page .admin-paginated-block .ant-pagination {
+  font-size: 12px;
+  margin: 10px;
+  color: var(--text-secondary);
+}
+
+.admin-page .admin-paginated-block .ant-select {
+  font-size: 12px;
+  color: var(--text-secondary);
 }
 
 .ant-select {
@@ -277,12 +304,6 @@
   align-items: center;
   gap: 4px;
   border-radius: 6px;
-}
-
-.admin-catalog-list__footer {
-  padding: 5px 10px;
-  color: var(--text-muted);
-  font-size: 10px;
 }
 
 .admin-detail-summary {
