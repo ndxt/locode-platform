@@ -636,6 +636,7 @@ button:disabled {
 
 .timeline-message pre,
 .assistant-message pre,
+.thinking-markdown pre,
 .timeline-card pre,
 .event-row pre,
 .diff-preview {
@@ -677,6 +678,7 @@ button:disabled {
 }
 
 .assistant-message p,
+.thinking-markdown p,
 .timeline-card p,
 .result-card p {
   margin: 4px 0;
@@ -686,9 +688,11 @@ button:disabled {
 }
 
 .assistant-message code,
+.thinking-markdown code,
 .timeline-card code,
 .result-card code,
 .assistant-message a,
+.thinking-markdown a,
 .timeline-card a,
 .result-card a {
   overflow-wrap: anywhere;
@@ -696,6 +700,7 @@ button:disabled {
 }
 
 .assistant-message table,
+.thinking-markdown table,
 .timeline-card table,
 .result-card table {
   width: 100%;
@@ -706,6 +711,8 @@ button:disabled {
 
 .assistant-message th,
 .assistant-message td,
+.thinking-markdown th,
+.thinking-markdown td,
 .timeline-card th,
 .timeline-card td,
 .result-card th,
@@ -722,6 +729,14 @@ button:disabled {
 }
 
 .assistant-message :last-child {
+  margin-bottom: 0;
+}
+
+.thinking-markdown :first-child {
+  margin-top: 0;
+}
+
+.thinking-markdown :last-child {
   margin-bottom: 0;
 }
 
@@ -1382,17 +1397,20 @@ button:disabled {
   content: "";
 }
 
-.thinking-card pre {
+.thinking-markdown {
   max-width: calc(100% - 25px);
   min-width: 0;
   margin: 5px 0 0 25px;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
   word-break: break-word;
-  overflow-x: hidden;
   color: #1d2a23;
   font-size: 11px;
   line-height: 1.45;
+}
+
+.thinking-markdown pre {
+  margin: 6px 0;
+  overflow-x: auto;
 }
 
 .thinking-card .message-meta {

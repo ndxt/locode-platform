@@ -20,6 +20,7 @@ import type { TimelineItem } from './types.js'
 export const TimelineItemView = memo(function TimelineItemView({
   item,
   permissionActive,
+  activeThinkingItemId,
   onResolvePermission,
   retryableErrorItemId,
   onRetryLastError,
@@ -27,6 +28,7 @@ export const TimelineItemView = memo(function TimelineItemView({
 }: {
   item: TimelineItem
   permissionActive: boolean
+  activeThinkingItemId?: string
   onResolvePermission(decision: PermissionDecision, options?: { allowAll?: boolean }): void
   retryableErrorItemId?: string
   onRetryLastError(): void
@@ -38,7 +40,7 @@ export const TimelineItemView = memo(function TimelineItemView({
     case 'assistant':
       return <AssistantMessageCard item={item} />
     case 'thinking':
-      return <ThinkingCard item={item} />
+      return <ThinkingCard item={item} active={item.id === activeThinkingItemId} />
     case 'tool':
       return <ToolCallCard item={item} />
     case 'file_read':
@@ -88,6 +90,7 @@ function areTimelineItemPropsEqual(
   previous: {
     item: TimelineItem
     permissionActive: boolean
+    activeThinkingItemId?: string
     onResolvePermission(decision: PermissionDecision, options?: { allowAll?: boolean }): void
     retryableErrorItemId?: string
     onRetryLastError(): void
@@ -96,6 +99,7 @@ function areTimelineItemPropsEqual(
   next: {
     item: TimelineItem
     permissionActive: boolean
+    activeThinkingItemId?: string
     onResolvePermission(decision: PermissionDecision, options?: { allowAll?: boolean }): void
     retryableErrorItemId?: string
     onRetryLastError(): void
@@ -103,6 +107,9 @@ function areTimelineItemPropsEqual(
   },
 ): boolean {
   if (previous.item !== next.item) return false
+  if (previous.item.type === 'thinking') {
+    return previous.activeThinkingItemId === next.activeThinkingItemId
+  }
   if (previous.item.type === 'permission') {
     return previous.permissionActive === next.permissionActive
       && previous.onResolvePermission === next.onResolvePermission

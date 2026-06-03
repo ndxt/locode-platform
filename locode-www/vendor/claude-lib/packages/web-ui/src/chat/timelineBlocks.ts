@@ -45,7 +45,7 @@ function timelineItemAutoFollowSignature(item: TimelineItem): string {
     case 'assistant':
       return `assistant:${item.id}:${item.text.length}:${item.streaming ? 1 : 0}`;
     case 'thinking':
-      return `thinking:${item.id}:${item.redacted ? 1 : 0}`;
+      return `thinking:${item.id}:${item.text.length}:${item.redacted ? 1 : 0}`;
     case 'user':
       return `user:${item.id}:${item.text.length}:${item.attachments.length}`;
     case 'tool':
