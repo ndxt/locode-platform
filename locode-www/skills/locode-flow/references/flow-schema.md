@@ -44,8 +44,8 @@ Inside a page JSON:
 {
   "watchers": [
     {
-      "id": "watch-current-id",
-      "watch": "params.id",
+      "id": "watch-current-user-code",
+      "watch": "params.userCode",
       "immediate": true,
       "handler": []
     }
@@ -53,7 +53,8 @@ Inside a page JSON:
 }
 ```
 
-Use watchers for reactive reloads such as detail pages reloading when `params.id` changes.
+Use watchers for reactive reloads such as detail pages reloading when the real primary-key param,
+for example `params.userCode`, changes.
 
 ## Action Shape
 

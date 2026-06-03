@@ -1,82 +1,48 @@
 {
-  "id": "2b3c4d5e",
-  "name": "请假申请表单",
-  "viewport": {
-    "mode": "content",
-    "widthMode": "fill"
-  },
-  "params": {
-    "id": ""
-  },
+  "id": "5b7d2f10",
+  "name": "用户表单",
+  "viewport": { "mode": "content", "widthMode": "fill" },
+  "params": { "userCode": "" },
   "paramsSchema": {
-    "id": {
-      "kind": "string",
-      "description": "编辑时传入的记录ID"
-    }
+    "userCode": { "kind": "string", "description": "编辑时传入的用户编码" }
   },
   "state": {
-    "loading": {
-      "type": "boolean",
-      "default": false
-    },
-    "submitting": {
-      "type": "boolean",
-      "default": false
-    },
-    "isEdit": {
-      "type": "boolean",
-      "default": false
-    },
-    "recordId": {
-      "type": "string",
-      "default": ""
-    },
-    "formValues": {
-      "type": "object",
-      "default": {}
-    }
+    "loading": { "type": "boolean", "default": false },
+    "submitting": { "type": "boolean", "default": false },
+    "isEdit": { "type": "boolean", "default": false },
+    "recordId": { "type": "string", "default": "" },
+    "formValues": { "type": "object", "default": {} }
   },
   "methods": {
     "loadDetail": {
-      "params": [],
       "body": [
         {
           "type": "condition",
-          "if": "{{ !!params.id }}",
+          "if": "{{ !!params.userCode }}",
           "then": [
-            {
-              "type": "setState",
-              "key": "loading",
-              "value": true
-            },
+            { "type": "setState", "key": "loading", "value": true },
             {
               "type": "callGateway",
               "gatewayFileId": "4d8c2e5f",
-              "params": "{{ { id: params.id } }}",
+              "params": { "userCode": "{{ params.userCode }}" },
               "onSuccess": [
+                { "type": "setState", "key": "formValues", "value": "{{ response || {} }}" },
                 {
-                  "type": "setState",
-                  "key": "formValues",
-                  "value": "{{ response || {} }}"
+                  "type": "setFormField",
+                  "formRef": "user-form",
+                  "field": "userCode",
+                  "value": "{{ (response || {}).userCode }}"
                 },
                 {
-                  "type": "setState",
-                  "key": "recordId",
-                  "value": "{{ params.id }}"
+                  "type": "setFormField",
+                  "formRef": "user-form",
+                  "field": "userName",
+                  "value": "{{ (response || {}).userName }}"
                 },
-                {
-                  "type": "setState",
-                  "key": "isEdit",
-                  "value": true
-                }
+                { "type": "setState", "key": "recordId", "value": "{{ params.userCode }}" },
+                { "type": "setState", "key": "isEdit", "value": true }
               ],
-              "onFinally": [
-                {
-                  "type": "setState",
-                  "key": "loading",
-                  "value": false
-                }
-              ]
+              "onFinally": [{ "type": "setState", "key": "loading", "value": false }]
             }
           ]
         }
@@ -85,235 +51,47 @@
     "handleSubmit": {
       "params": ["values"],
       "body": [
-        {
-          "type": "setState",
-          "key": "submitting",
-          "value": true
-        },
+        { "type": "setState", "key": "submitting", "value": true },
         {
           "type": "callGateway",
           "gatewayFileId": "e7a30b91",
-          "data": "{{ Object.assign({}, params.values, state.isEdit ? { id: state.recordId || params.id } : {}) }}",
+          "method": "POST",
+          "data": "{{ Object.assign({}, state.isEdit ? {} : { addTime: new Date().toISOString().slice(0, 19).replace('T', ' ') }, params.values, state.isEdit ? { userCode: state.recordId || params.userCode, updateTime: new Date().toISOString().slice(0, 19).replace('T', ' ') } : {}) }}",
           "onSuccess": [
-            {
-              "type": "message",
-              "level": "success",
-              "content": "{{ state.isEdit ? '更新成功' : '保存成功' }}"
-            },
-            {
-              "type": "emit",
-              "event": "save",
-              "payload": "{{ response || params.values }}"
-            }
+            { "type": "message", "level": "success", "content": "保存成功" },
+            { "type": "navigate", "back": true }
           ],
-          "onError": [
-            {
-              "type": "message",
-              "level": "error",
-              "content": "{{ '保存失败: ' + error.message }}"
-            }
-          ],
-          "onFinally": [
-            {
-              "type": "setState",
-              "key": "submitting",
-              "value": false
-            }
-          ]
-        }
-      ]
-    },
-    "submitFromDialog": {
-      "params": [],
-      "body": [
-        {
-          "type": "validate",
-          "formRef": "record-form",
-          "onSuccess": [
-            {
-              "type": "callMethod",
-              "name": "handleSubmit",
-              "params": {
-                "values": "{{ values }}"
-              }
-            }
-          ]
+          "onFinally": [{ "type": "setState", "key": "submitting", "value": false }]
         }
       ]
     }
   },
-  "lifecycle": {
-    "onMount": [
-      {
-        "type": "callMethod",
-        "name": "loadDetail"
-      }
-    ]
-  },
+  "lifecycle": { "onMount": [{ "type": "callMethod", "name": "loadDetail" }] },
   "body": {
-    "id": "root",
-    "component": "Container",
+    "id": "user-form",
+    "component": "Form",
     "props": {
-      "direction": "column",
-      "gap": 16,
-      "style": {
-        "padding": 0,
-        "background": "#fff"
-      }
+      "name": "user-form",
+      "layout": "vertical",
+      "initialValues": "{{ state.formValues }}"
+    },
+    "events": {
+      "onFinish": [
+        { "type": "callMethod", "name": "handleSubmit", "params": { "values": "{{ event }}" } }
+      ]
     },
     "children": [
       {
-        "id": "record-form",
-        "component": "Form",
-        "props": {
-          "name": "record-form",
-          "layout": "vertical",
-          "initialValues": "{{ state.formValues }}",
-          "disabled": "{{ state.submitting }}",
-          "scrollToFirstError": true
-        },
-        "events": {
-          "onFinish": [
-            {
-              "type": "callMethod",
-              "name": "handleSubmit",
-              "params": {
-                "values": "{{ event }}"
-              }
-            }
-          ]
-        },
-        "children": [
-          {
-            "id": "field-employee-name",
-            "component": "Form.Item",
-            "props": {
-              "label": "员工姓名",
-              "name": "employeeName",
-              "required": true
-            },
-            "children": [
-              {
-                "id": "employee-name-input",
-                "component": "Input",
-                "props": {
-                  "placeholder": "请输入员工姓名",
-                  "allowClear": true
-                }
-              }
-            ]
-          },
-          {
-            "id": "field-leave-type",
-            "component": "Form.Item",
-            "props": {
-              "label": "请假类型",
-              "name": "leaveType",
-              "required": true
-            },
-            "children": [
-              {
-                "id": "leave-type-input",
-                "component": "Select",
-                "props": {
-                  "placeholder": "请选择请假类型",
-                  "allowClear": true,
-                  "options": [
-                    {
-                      "label": "年假",
-                      "value": "annual"
-                    },
-                    {
-                      "label": "病假",
-                      "value": "sick"
-                    }
-                  ]
-                }
-              }
-            ]
-          },
-          {
-            "id": "field-start-date",
-            "component": "Form.Item",
-            "props": {
-              "label": "开始日期",
-              "name": "startDate",
-              "required": true
-            },
-            "children": [
-              {
-                "id": "start-date-input",
-                "component": "DatePicker",
-                "props": {
-                  "placeholder": "请选择开始日期",
-                  "style": {
-                    "width": "100%"
-                  }
-                }
-              }
-            ]
-          },
-          {
-            "id": "field-end-date",
-            "component": "Form.Item",
-            "props": {
-              "label": "结束日期",
-              "name": "endDate",
-              "required": true
-            },
-            "children": [
-              {
-                "id": "end-date-input",
-                "component": "DatePicker",
-                "props": {
-                  "placeholder": "请选择结束日期",
-                  "style": {
-                    "width": "100%"
-                  }
-                }
-              }
-            ]
-          },
-          {
-            "id": "field-leave-days",
-            "component": "Form.Item",
-            "props": {
-              "label": "请假天数",
-              "name": "leaveDays"
-            },
-            "children": [
-              {
-                "id": "leave-days-input",
-                "component": "InputNumber",
-                "props": {
-                  "placeholder": "请输入请假天数",
-                  "style": {
-                    "width": "100%"
-                  }
-                }
-              }
-            ]
-          },
-          {
-            "id": "field-reason",
-            "component": "Form.Item",
-            "props": {
-              "label": "请假原因",
-              "name": "reason",
-              "required": true
-            },
-            "children": [
-              {
-                "id": "reason-input",
-                "component": "Input",
-                "props": {
-                  "placeholder": "请输入请假原因",
-                  "allowClear": true
-                }
-              }
-            ]
-          }
-        ]
+        "id": "field-user-code",
+        "component": "Form.Item",
+        "props": { "name": "userCode", "label": "用户编码", "required": true },
+        "children": [{ "id": "input-user-code", "component": "Input" }]
+      },
+      {
+        "id": "field-user-name",
+        "component": "Form.Item",
+        "props": { "name": "userName", "label": "用户姓名", "required": true },
+        "children": [{ "id": "input-user-name", "component": "Input" }]
       }
     ]
   }

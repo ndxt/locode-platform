@@ -1,3 +1,5 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
 import type {
   Action,
   ActionChain,
@@ -6,7 +8,12 @@ import type {
   GatewayHttpMethod,
 } from '@shenbi/schema';
 import type { DataSourceDef, MethodDef, PropValue } from '@shenbi/schema';
-import type { GatewayExecuteResult, NestedModuleInvoker, StateAction } from '../types/contracts';
+import type {
+  GatewayExecuteResult,
+  NestedModuleInvoker,
+  RuntimeRouterAdapter,
+  StateAction,
+} from '../types/contracts';
 import { compileExpression, compileJSFunction, isExpression } from '../compiler/expression';
 import { appendQuery, isObject } from './shared';
 import { createGatewayRuntime } from '../gateway/gateway-runtime';
@@ -27,13 +34,6 @@ import {
   type RuntimeDebugEvent,
   type RuntimeDebugEventHandler,
 } from './debug-events';
-
-interface RouterAdapter {
-  push?: (to: any) => void | Promise<void>;
-  replace?: (to: any) => void | Promise<void>;
-  back?: () => void | Promise<void>;
-  setQuery?: (query: Record<string, any>) => void | Promise<void>;
-}
 
 interface EventBusAdapter {
   emit: (event: string, payload?: any) => void;
@@ -70,7 +70,7 @@ export interface ExecutorOptions {
   methods: Record<string, MethodDef>;
   dataSources: Record<string, DataSourceDef>;
   refs: Record<string, any>;
-  router?: RouterAdapter;
+  router?: RuntimeRouterAdapter;
   eventBus?: EventBusAdapter;
   message?: MessageAdapter;
   notification?: NotificationAdapter;
@@ -330,7 +330,7 @@ async function loadAntdModule(): Promise<any | null> {
       specifier: string,
     ) => Promise<any>;
     return await importer('antd');
-  } catch (_error) {
+  } catch {
     return null;
   }
 }
@@ -911,7 +911,7 @@ export async function executeActions(
           ) => any;
           try {
             await scriptRunner(ctx);
-          } catch (_error) {
+          } catch {
             // 自定义脚本异常不阻塞主流程
           }
           break;

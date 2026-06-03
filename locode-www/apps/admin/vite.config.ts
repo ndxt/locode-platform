@@ -10,7 +10,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // const target = process.env.TARGET || 'http://192.168.134.250:30659';
 const target = process.env.TARGET || 'https://cloud.centit.com/locode/v2';
 
-
 export default defineConfig(({ mode }) => ({
   plugins: [react()],
   define: {

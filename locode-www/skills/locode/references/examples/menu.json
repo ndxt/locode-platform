@@ -4,57 +4,22 @@
   "type": "permission-menu",
   "menus": [
     {
-      "id": "attendance",
+      "id": "user-management",
       "parentId": null,
-      "name": "考勤管理",
+      "name": "用户管理",
       "order": 10,
       "status": "enabled",
-      "route": "/attendance",
-      "component": "",
-      "permission": "attendance",
-      "icon": "icon-folder",
+      "route": "/users",
+      "component": "82e4a1c9",
+      "permission": "users:list",
+      "icon": "icon-user",
       "visible": true,
       "cache": true,
       "external": false,
       "externalUrl": "",
       "openMode": "internal",
-      "remark": "考勤业务入口",
-      "children": [
-        {
-          "id": "attendance-request",
-          "parentId": "attendance",
-          "name": "考勤申请",
-          "order": 10,
-          "status": "enabled",
-          "route": "/attendance/request",
-          "component": "1a2b3c4d",
-          "permission": "attendance:request:list",
-          "icon": "icon-menu",
-          "visible": true,
-          "cache": true,
-          "external": false,
-          "externalUrl": "",
-          "openMode": "internal",
-          "remark": "考勤申请列表入口"
-        },
-        {
-          "id": "attendance-approval-todo",
-          "parentId": "attendance",
-          "name": "考勤审批待办",
-          "order": 20,
-          "status": "enabled",
-          "route": "/attendance/approval/todo",
-          "component": "a6d4f210",
-          "permission": "attendance:approval:todo",
-          "icon": "icon-task",
-          "visible": true,
-          "cache": true,
-          "external": false,
-          "externalUrl": "",
-          "openMode": "internal",
-          "remark": "考勤审批待办入口"
-        }
-      ]
+      "remark": "用户列表入口",
+      "children": []
     }
   ],
   "menuRoleGrants": []

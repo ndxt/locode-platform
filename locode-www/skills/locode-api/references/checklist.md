@@ -28,8 +28,9 @@ Use this checklist before finalizing Gateway API JSON.
 - Metadata list APIs use explicit `queryParams` for filters, default `isAppendRequestParams` to `false`, bind `sort/order` only in the node sorting fields, use request-with-default templates unless fixed sorting was explicitly requested, and bind `pageNo/pageSize` only in the node paging fields.
 - Metadata query filter keys use backend suffixes such as `_lk` and `_eq`; no `_like`, `{{ ... }}`, `request.query`, or `request.body` remains.
 - Single-table create/update/delete APIs use `update`; create/update defaults to `updateType: "merge"` when possible.
-- Metadata detail `queryType: "get"` and metadata `update.data` use raw primary key/object
-  `propertyName` fields; no `id_eq`, `userCode_eq`, or other filter suffix key is used there.
+- Metadata detail `queryType: "get"` nodes omit `queryParams`, set `isAppendRequestParams: true`,
+  and receive raw primary key request params; no `id_eq`, `userCode_eq`, or other filter suffix key
+  is used there.
 - Cross-table or join queries use `sql-query`.
 - SQL query nodes were checked against `sql-query-base.md` and the smallest matching SQL recipe.
 - Every SQL query node has non-empty `config.databaseId` and `config.querySql`; no `config.sql` or
@@ -74,13 +75,16 @@ Use this checklist before finalizing Gateway API JSON.
 - Check rule params match rule formulas, for example `min` uses `param1`.
 - A check node that is intended to block a write has a branch/error-response path before any
   write/deduct node; it is not connected unconditionally to mutation nodes.
-- Query API returns `objList` and `pageDesc`; metadata list `pageDesc` uses `pageNo`, `pageSize`, and `totalRows`, not `current` or `total`.
-- Detail API accepts the real metadata primary key field and keeps the same name through public
-  params, `queryParams`, and request references; for example `userCode` ->
-  `${__request_params.userCode}`. Use `id` only when the actual primary key is `id`.
+- List query API returns `objList` and `pageDesc`; metadata list `pageDesc` uses `pageNo`, `pageSize`, and `totalRows`, not `current` or `total`. Detail `queryType: "get"` returns the single object directly from the query node.
+- Detail API accepts the real metadata primary key field, omits `queryParams`, enables
+  `isAppendRequestParams: true`, and keeps the same request param name; for example `userCode`.
+  Use `id` only when the actual primary key is `id`.
 - Save API reads `__request_body`.
 - Delete API reads the real metadata primary key field from `__request_params` for `DELETE`; for
   example `userCode`, not an invented `id` alias and not `userCode_eq`.
+- Batch delete is generated only for explicit batch/bulk/multi-select requests, and metadata batch
+  delete should use primary-key object rows such as `[{ userCode }]` unless the API contract
+  explicitly says `{ ids }`.
 - `end.config.returnData` variable values use upstream node ids only, not `node-id.result`.
 - API response shapes match `references/recipes/response-shapes.md` when the API is consumed by generated pages.
 - Output is JSON only unless the user asked for other artifacts.

@@ -28,11 +28,15 @@ Use this checklist before finalizing Locode JSON definition output.
 - Standard backend list/form/detail pages use the page template generator shape or manually match it when scripts cannot run.
 - List page layout is vertical: full-width search Card, full-width table Card, toolbar inside table Card, and Table as the visual priority.
 - List page height chain is complete: root fills the available page height, search Card is fixed-height content, table Card and its `props.styles.body` are flex columns, table region flexes to the remaining height, and Table sets both `props.style.height: "100%"` and `props.scroll.y`.
-- List page opens add/edit through `Modal` and detail through `Drawer` or read-only `Modal`.
+- List page opens add/edit through `Modal` and detail through `Drawer` or read-only `Modal`, unless the user explicitly requested page route jumps; route-jump lists use `navigate` and pass the real primary key in `to.query`.
+- Ordinary CRUD does not include batch delete. `rowSelection`, `selectedRowKeys`, `selectedRows`, `handleBatchDelete`, and `批量删除` appear only for explicit batch/bulk/multi-select requests.
 - List page row operations live in `Table.props.columns[].render`; a visible column titled `操作` without `render`, `fixed: "right"`, and a stable width is invalid.
 - Each Modal/Drawer child uses `component: "Model"` with `props.fileId`.
 - `Model.props.fileId` references an existing generated page id.
 - Form page owns `loadDetail` and `handleSubmit`.
+- Metadata-backed form/detail pages use the real primary key param, for example `params.userCode`; `params.id` is correct only when the metadata primary key is actually `id`.
+- Edit form detail success updates `state.formValues` and writes visible form fields with `setFormField` or an equivalent supported action.
+- Hidden required/not-null metadata fields have safe submit defaults, or the generation reports that the field must be rendered/provided.
 - Form page submit calls the save API through `callGateway`.
 - Every editable form field has `Form.Item.props.name` matching `initialValues`, submitted `values`, and the save API payload.
 - Forms embedded through Modal/Drawer do not include visible save/cancel buttons in the form body by default. The parent Modal footer owns save/cancel, calls the child form with awaited `callModuleMethod`, then refreshes and closes. Child submit failures must `throw`; child `emit("save")` is notification-style and not awaited.
@@ -40,7 +44,7 @@ Use this checklist before finalizing Locode JSON definition output.
   `Model.events.onOpenStockOut`, and child `emit("saved")` is handled by `Model.events.onSaved`.
   Do not generate `Model.events.openStockOut` or `Model.events.saved`.
 - Every `callModuleMethod.moduleNodeId` points to a same-page Model that is mounted when the action runs; no child event calls hidden sibling Models in inactive Tabs, conditional regions, or unopened dialogs.
-- Detail page loads by `params.id` and calls the detail API through `callGateway`.
+- Detail page loads by the real primary key param and calls the detail API through `callGateway`.
 - Page `watchers` are arrays and do not use object-shaped single watcher shortcuts.
 - Dashboard/detail pages that show latest activity, operation logs, update records, progress records, or approval opinions use `Timeline` / `Timeline.Item`.
 - Visible backend/admin pages apply `locode-page-theme` layout quality: themed page shell, Card/panel grouping, consistent spacing, dense tables/forms, and clear visual hierarchy.

@@ -57,7 +57,9 @@ vi.mock('./runtime/RuntimePageView', async () => {
       schema: { name?: string };
       fetcher: typeof fetch;
       gatewayExecutor: () => Promise<unknown>;
+      applicationId?: string | undefined;
       fileLoader?: (fileId: string) => Promise<{ name?: string }>;
+      params?: Record<string, unknown>;
     }) => {
       React.useEffect(() => {
         void props.fetcher('/api/runtime-check');
@@ -66,7 +68,11 @@ vi.mock('./runtime/RuntimePageView', async () => {
           void props.fileLoader?.('child-page');
         }
       }, [props.fetcher, props.fileLoader, props.gatewayExecutor, props.schema.name]);
-      return <div data-testid="runtime-page">{props.schema.name}</div>;
+      return (
+        <div data-params={JSON.stringify(props.params ?? {})} data-testid="runtime-page">
+          {props.schema.name}
+        </div>
+      );
     },
   };
 });
@@ -317,6 +323,42 @@ describe('applications App', () => {
     );
   });
 
+  it('prefers the standard route path and injects only business query params into the page', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/applications/#/app/app-from-hash/page/detail-page?userCode=wang_xf&id=row-1&pageId=wrong-page&applicationId=wrong-app&unit=hash-unit&token=hash-token',
+    );
+    mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
+      pageId: 'detail-page',
+      pageName: '详情页面',
+      applicationId: 'app-from-hash',
+      topUnit: 'hash-unit',
+      schema: {
+        id: 'detail-page',
+        name: '详情页面',
+        body: [],
+      },
+      raw: {},
+    });
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-from-hash',
+      appName: 'Hash 应用',
+      topUnit: 'hash-unit',
+      raw: {},
+    });
+
+    renderHashApp();
+
+    const page = await screen.findByTestId('runtime-page');
+    expect(page).toHaveTextContent('详情页面');
+    expect(page).toHaveAttribute('data-params', '{"userCode":"wang_xf","id":"row-1"}');
+    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('detail-page');
+    expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalledWith('wrong-page');
+    expect(mocks.loadLocodeRuntimeApplication).toHaveBeenCalledWith('app-from-hash');
+    expect(mocks.loadLocodeRuntimeApplication).not.toHaveBeenCalledWith('wrong-app');
+  });
+
   it('loads a hash runtime route even when the router pathname is the deployment root', async () => {
     window.history.replaceState(
       null,
@@ -369,7 +411,7 @@ describe('applications App', () => {
     window.history.replaceState(
       null,
       '',
-      '/applications/?applicationId=app-from-page&pageId=page-1',
+      '/applications/#/app/app-from-page/page/page-1?userCode=wang_xf',
     );
     mocks.loadLocodeRuntimePageDetail.mockImplementation(async (pageId: string) => ({
       pageId,
@@ -390,13 +432,15 @@ describe('applications App', () => {
       raw: {},
     });
 
-    renderApp();
+    renderHashApp();
 
     expect(await screen.findByTestId('runtime-page')).toHaveTextContent('运行页面');
     fireEvent.click(await screen.findByText('第二页'));
 
     await waitFor(() => {
-      expect(window.location.search).toContain('pageId=page-2');
+      expect(window.location.href).toBe(
+        'http://localhost:3000/applications/#/app/app-from-page/page/page-2',
+      );
     });
     expect(await screen.findByTestId('runtime-page')).toHaveTextContent('第二个运行页面');
     expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('page-2');
@@ -432,7 +476,9 @@ describe('applications App', () => {
     expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('entry-page');
     await waitFor(() => {
       expect(
-        replaceState.mock.calls.some((call) => String(call[2]).includes('pageId=entry-page')),
+        replaceState.mock.calls.some((call) =>
+          String(call[2]).includes('/app/app-1/page/entry-page'),
+        ),
       ).toBe(true);
     });
   });

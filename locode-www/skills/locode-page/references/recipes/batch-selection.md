@@ -1,6 +1,8 @@
 # Batch Selection Recipe
 
-Use this when a list page supports batch actions.
+Use this only when the user explicitly asks for batch, bulk, or multi-select actions. Ordinary CRUD
+should not generate row selection state, `rowSelection`, `selectedRowKeys`, `selectedRows`, or batch
+toolbar buttons.
 
 ## State
 
@@ -68,4 +70,4 @@ Place the first object under `Table.props`, and place the second object under `T
 - Do not put `rowSelection.onChange` inside `Table.props.rowSelection`; if it stays in props, `selectedRowKeys` state will not update and batch buttons bound to that state remain disabled.
 - The event receives `selectedRowKeys`, `selectedRows`, and `info`; read the first two from `event[0]` and `event[1]`.
 - Visible batch delete uses `Popconfirm.events.onConfirm`; the batch delete method should execute the request directly and should not add a second `confirm`.
-- Pair this recipe with `delete-confirm.md` or another batch request method.
+- Pair this recipe with `delete-confirm.md` or another batch request method only after confirming the batch API contract. Metadata delete batch payloads should use primary-key object rows such as `[{ userCode }]` unless the API explicitly accepts `{ ids }`.

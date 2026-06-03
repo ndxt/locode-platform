@@ -1,9 +1,9 @@
 # Delete Confirmation Recipe
 
-Use `Popconfirm` for visible row and toolbar delete controls. It keeps the confirmation attached to
-the target button and avoids global modal flicker. Keep the `confirm` action for non-visual flows,
-custom workflow actions, or places where no trigger component exists. Replace the sample
-`gatewayFileId` with the actual delete API id.
+Use `Popconfirm` for visible row delete controls. It keeps the confirmation attached to the target
+button and avoids global modal flicker. Keep the `confirm` action for non-visual flows, custom
+workflow actions, or places where no trigger component exists. Replace the sample `gatewayFileId`
+with the actual delete API id.
 
 ## Visible delete trigger
 
@@ -44,8 +44,8 @@ custom workflow actions, or places where no trigger component exists. Replace th
     {
       "type": "callGateway",
       "gatewayFileId": "6c5f8d20",
-      "method": "POST",
-      "data": "{{ { id: params.record.id } }}",
+      "method": "DELETE",
+      "params": { "userCode": "{{ params.record.userCode }}" },
       "onSuccess": [
         { "type": "message", "level": "success", "content": "删除成功" },
         { "type": "callMethod", "name": "query" }
@@ -58,40 +58,13 @@ custom workflow actions, or places where no trigger component exists. Replace th
 }
 ```
 
-## Batch delete method
-
-```json
-{
-  "params": [],
-  "body": [
-    {
-      "type": "condition",
-      "if": "{{ !state.selectedRowKeys || state.selectedRowKeys.length === 0 }}",
-      "then": [{ "type": "message", "level": "warning", "content": "请先选择记录" }],
-      "else": [
-        {
-          "type": "callGateway",
-          "gatewayFileId": "6c5f8d20",
-          "method": "POST",
-          "data": "{{ { ids: state.selectedRowKeys } }}",
-          "onSuccess": [
-            { "type": "message", "level": "success", "content": "删除成功" },
-            { "type": "setState", "key": "selectedRowKeys", "value": [] },
-            { "type": "setState", "key": "selectedRows", "value": [] },
-            { "type": "callMethod", "name": "query" }
-          ]
-        }
-      ]
-    }
-  ]
-}
-```
-
 ## Rules
 
 - Visible delete buttons must use `Popconfirm` or an equivalent visible confirmation wrapper before executing deletion.
 - Delete methods invoked from `Popconfirm.events.onConfirm` should not include a second `confirm` action.
-- `callGateway` defaults to GET. If the delete/disable/enable API is POST and uses `data`, set `method: "POST"`; if the real API is DELETE/PUT/PATCH, set that exact method.
-- For single-row delete, pass `{ id }`; for batch delete, pass `{ ids }`.
+- `callGateway` defaults to GET. If the delete/disable/enable API is DELETE and uses URL params,
+  set `method: "DELETE"` and send the primary key through `params`; if the real API is POST/PUT/PATCH,
+  set that exact method and use the API's expected body or param shape.
+- For single-row delete, pass an object keyed by the real metadata primary key, for example `{ userCode: params.record.userCode }`; use `{ id }` only when the primary key is actually `id`.
+- For batch delete, switch to `batch-selection.md`; do not copy batch state or toolbar actions from this single-row recipe.
 - Always refresh the list after success.
-- Clear selection after successful batch delete.

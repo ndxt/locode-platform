@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { ChevronRight, Lightbulb } from 'lucide-react';
@@ -51,18 +51,33 @@ const MarkdownMessage = memo(function MarkdownMessage({ text }: { text: string }
 
 export const ThinkingCard = memo(function ThinkingCard({
   item,
+  active = false,
 }: {
   item: Extract<TimelineItem, { type: 'thinking' }>;
+  active?: boolean;
 }) {
   const { t } = useTranslation('agentChat');
-  const [open, setOpen] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
+  const open = active || manualOpen;
+
+  useEffect(() => {
+    if (!active) setManualOpen(false);
+  }, [active]);
+
   return (
     <details
       className="thinking-card"
       open={open}
-      onToggle={(event) => setOpen(event.currentTarget.open)}
+      onToggle={(event) => {
+        if (active) return;
+        setManualOpen(event.currentTarget.open);
+      }}
     >
-      <summary>
+      <summary
+        onClick={(event) => {
+          if (active) event.preventDefault();
+        }}
+      >
         <Lightbulb size={15} />
         <span className="card-main">
           <span>{t('timeline.thinking')}</span>
@@ -72,7 +87,11 @@ export const ThinkingCard = memo(function ThinkingCard({
       </summary>
       {open && (
         <>
-          <pre>{item.redacted && !item.text ? t('timeline.thinkingRedactedBody') : item.text}</pre>
+          <div className="thinking-markdown">
+            <MarkdownMessage
+              text={item.redacted && !item.text ? t('timeline.thinkingRedactedBody') : item.text}
+            />
+          </div>
           <MessageMeta createdAt={item.createdAt} />
         </>
       )}

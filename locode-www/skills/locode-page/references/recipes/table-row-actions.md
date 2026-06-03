@@ -3,6 +3,8 @@
 Use this for a standard operation column. The action column must live in
 `Table.props.columns[].render`, not in a separate page area. Runtime injects
 `text`, `record`, `item`, and `index` into the render node context.
+When fields come from metadata, replace `userCode` with the real primary key `propertyName`; use
+`id` only when the primary key is actually named `id`.
 
 ## Operation column
 
@@ -91,7 +93,7 @@ Use this for a standard operation column. The action column must live in
         "type": "modal",
         "id": "record-form",
         "open": true,
-        "payload": "{{ { id: params.record.id, record: params.record } }}"
+        "payload": "{{ { userCode: params.record.userCode } }}"
       }
     ]
   },
@@ -102,7 +104,7 @@ Use this for a standard operation column. The action column must live in
         "type": "drawer",
         "id": "record-detail",
         "open": true,
-        "payload": "{{ { id: params.record.id, record: params.record } }}"
+        "payload": "{{ { userCode: params.record.userCode } }}"
       }
     ]
   }
@@ -112,6 +114,8 @@ Use this for a standard operation column. The action column must live in
 ## Rules
 
 - Always pass the full row as `{ "record": "{{ record }}" }` to page methods.
+- Edit/detail methods must pass the real primary key field to the child page or route query, for
+  example `{ userCode: params.record.userCode }`.
 - Keep row buttons thin; do not embed `callGateway` directly in every button.
 - Visible row delete buttons should be wrapped by `Popconfirm`; `handleDeleteRow` should execute the delete request directly after confirmation, without an extra nested `confirm` action.
 - A table column titled `操作` must include `render`, `fixed: "right"`, and a stable `width`; an empty or off-screen action column is invalid.

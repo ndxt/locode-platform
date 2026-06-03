@@ -9,22 +9,16 @@ Use this for a single-object detail API.
   "tableId": "<metadataTableId>",
   "queryType": "get",
   "withChildrenDeep": 0,
-  "queryParams": {
-    "userCode": {
-      "__type__": "template",
-      "value": "${__request_params.userCode}"
-    }
-  }
+  "isAppendRequestParams": true
 }
 ```
 
 ## Rules
 
 - Use `queryType: "get"`.
-- Use the actual raw metadata primary key `propertyName`, for example `userCode`.
+- Use the actual raw metadata primary key `propertyName` as the public request param, for example
+  `userCode`.
 - Do not add filter suffixes or pretreat labels in detail lookups. Use `id`, not `id_eq`; use
   `userCode`, not `userCode_eq`.
-- Keep the key and request path identical: `queryParams.userCode` should read
-  `${__request_params.userCode}`. Do not read `${__request_params.id}` unless the key is also `id`
-  and the metadata primary key is really `id`.
-- Do not append all request params by default.
+- Do not configure `queryParams` for generated detail lookups. Set `isAppendRequestParams: true`
+  so backend `get` receives the incoming `__request_params` as the primary key map.

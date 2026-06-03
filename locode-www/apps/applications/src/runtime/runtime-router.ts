@@ -1,0 +1,182 @@
+import type { NavigateFunction, To } from 'react-router-dom';
+import type { RuntimeRouterAdapter } from '@shenbi/engine';
+
+interface RuntimeLocation {
+  pathname: string;
+  search: string;
+  hash: string;
+}
+
+interface RuntimeRouteTarget {
+  pathname?: unknown;
+  search?: unknown;
+  hash?: unknown;
+  pageId?: unknown;
+  fileId?: unknown;
+  applicationId?: unknown;
+  id?: unknown;
+  query?: unknown;
+  params?: unknown;
+}
+
+const RUNTIME_PAGE_ROUTE_QUERY_KEYS = ['pageId', 'fileId', 'applicationId'] as const;
+const RUNTIME_AUTH_QUERY_KEYS = ['token', 'unit'] as const;
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+function firstString(...values: unknown[]): string | undefined {
+  for (const value of values) {
+    if (typeof value === 'string' && value.trim()) {
+      return value.trim();
+    }
+  }
+  return undefined;
+}
+
+function normalizeSearch(value: unknown): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  if (!value) {
+    return '';
+  }
+  return value.startsWith('?') ? value : `?${value}`;
+}
+
+function applyQueryPatch(
+  params: URLSearchParams,
+  query: Record<string, unknown> | undefined,
+): void {
+  if (!query) {
+    return;
+  }
+  for (const [key, value] of Object.entries(query)) {
+    if (value === null || value === undefined) {
+      params.delete(key);
+      continue;
+    }
+    params.set(key, String(value));
+  }
+}
+
+function mergeRouteQuery(target: RuntimeRouteTarget): Record<string, unknown> | undefined {
+  const params = asRecord(target.params);
+  const query = asRecord(target.query);
+  if (!params && !query) {
+    return undefined;
+  }
+  return {
+    ...(params ?? {}),
+    ...(query ?? {}),
+  };
+}
+
+function stripRuntimePageRouteParams(params: URLSearchParams): void {
+  for (const key of RUNTIME_PAGE_ROUTE_QUERY_KEYS) {
+    params.delete(key);
+  }
+  for (const key of RUNTIME_AUTH_QUERY_KEYS) {
+    params.delete(key);
+  }
+  // Legacy runtime URLs used "id" as applicationId. New standard routes may re-add
+  // id as a business primary key through the explicit navigation query.
+  params.delete('id');
+}
+
+export function buildRuntimePagePath(applicationId: string | undefined, pageId: string): string {
+  const encodedPageId = encodeURIComponent(pageId);
+  if (!applicationId) {
+    return `/page/${encodedPageId}`;
+  }
+  return `/app/${encodeURIComponent(applicationId)}/page/${encodedPageId}`;
+}
+
+export function buildRuntimePageSearch(search: string, query?: Record<string, unknown>): string {
+  const params = new URLSearchParams(search);
+  stripRuntimePageRouteParams(params);
+  applyQueryPatch(params, query);
+  const nextSearch = params.toString();
+  return nextSearch ? `?${nextSearch}` : '';
+}
+
+function buildRuntimeQuerySearch(
+  search: string,
+  query: Record<string, unknown> | undefined,
+): string {
+  const params = new URLSearchParams(search);
+  applyQueryPatch(params, query);
+  const nextSearch = params.toString();
+  return nextSearch ? `?${nextSearch}` : '';
+}
+
+export function resolveRuntimeNavigateTarget(
+  to: unknown,
+  location: RuntimeLocation,
+  applicationId?: string,
+): To | string {
+  if (typeof to === 'string') {
+    return to;
+  }
+
+  const target = asRecord(to) as RuntimeRouteTarget | undefined;
+  if (!target) {
+    return location.pathname;
+  }
+
+  const query = mergeRouteQuery(target);
+  const pageId = firstString(target.pageId, target.fileId);
+  if (pageId) {
+    const targetApplicationId = firstString(target.applicationId) ?? applicationId;
+    return {
+      pathname: firstString(target.pathname) ?? buildRuntimePagePath(targetApplicationId, pageId),
+      search: buildRuntimePageSearch(location.search, query),
+      hash: firstString(target.hash) ?? location.hash,
+    };
+  }
+
+  if (target.pathname !== undefined || target.search !== undefined || target.hash !== undefined) {
+    return {
+      pathname: firstString(target.pathname) ?? location.pathname,
+      search: normalizeSearch(target.search) ?? location.search,
+      hash: firstString(target.hash) ?? location.hash,
+    };
+  }
+
+  if (query) {
+    return {
+      pathname: location.pathname,
+      search: buildRuntimeQuerySearch(location.search, query),
+      hash: location.hash,
+    };
+  }
+
+  return location.pathname;
+}
+
+export function createApplicationRuntimeRouterAdapter({
+  location,
+  navigate,
+  applicationId,
+}: {
+  location: RuntimeLocation;
+  navigate: NavigateFunction;
+  applicationId?: string | undefined;
+}): RuntimeRouterAdapter {
+  return {
+    push: (to: unknown) => navigate(resolveRuntimeNavigateTarget(to, location, applicationId)),
+    replace: (to: unknown) =>
+      navigate(resolveRuntimeNavigateTarget(to, location, applicationId), { replace: true }),
+    back: () => navigate(-1),
+    setQuery: (query: Record<string, unknown>) => {
+      navigate({
+        pathname: location.pathname,
+        search: buildRuntimeQuerySearch(location.search, query),
+        hash: location.hash,
+      });
+    },
+  };
+}

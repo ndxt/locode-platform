@@ -1,16 +1,18 @@
 # Detail Load Recipe
 
-Use this for a reusable read-only detail page embedded by `Model`.
+Use this for a reusable read-only detail page embedded by `Model` or opened by route navigation.
+Replace `userCode` with the real metadata primary key `propertyName`; use `id` only when the
+primary key is actually named `id`.
 
 ## Params and state
 
 ```json
 {
   "params": {
-    "id": ""
+    "userCode": ""
   },
   "paramsSchema": {
-    "id": { "kind": "string", "description": "详情记录ID" }
+    "userCode": { "kind": "string", "description": "详情用户编码" }
   },
   "state": {
     "loading": { "type": "boolean", "default": false },
@@ -30,7 +32,7 @@ Use this for a reusable read-only detail page embedded by `Model`.
       {
         "type": "callGateway",
         "gatewayFileId": "4d8c2e5f",
-        "params": "{{ { id: params.id } }}",
+        "params": "{{ { userCode: params.userCode } }}",
         "onSuccess": [{ "type": "setState", "key": "detail", "value": "{{ response || {} }}" }],
         "onError": [
           {
@@ -51,7 +53,7 @@ Use this for a reusable read-only detail page embedded by `Model`.
 ```json
 [
   {
-    "watch": "params.id",
+    "watch": "params.userCode",
     "immediate": true,
     "handler": [{ "type": "callMethod", "name": "fetchDetail" }]
   }
@@ -78,6 +80,8 @@ Use this for a reusable read-only detail page embedded by `Model`.
 ## Rules
 
 - `params` stores runtime defaults. Put parameter types and descriptions in `paramsSchema`.
+- Metadata-backed detail params use the real primary key `propertyName`, for example `userCode`; do not rename it to `id` unless the metadata primary key is actually `id`.
+- In route-jump detail pages, the source list row action must pass the same primary key through both `navigate.to.query.userCode` and `navigate.to.params.userCode`; this page then reads `params.userCode` for `fetchDetail`.
 - Replace `4d8c2e5f` with the actual detail API id.
 - Use `Descriptions.props.dataSource` once and `Descriptions.Item.props.name` for fields.
-- Prefer watcher with `immediate: true` when the same detail page can receive different `params.id` values.
+- Prefer watcher with `immediate: true` when the same detail page can receive different primary key param values.

@@ -34,8 +34,10 @@ Use these rules to interpret bundled validator output or to manually validate fi
   unsynced local metadata this may be an 8-character lowercase hex generated DB table id; for
   backend-synced metadata it must be the real metadata id from the derived AI context
   `metadataTableId`, even when it is not 8-character hex.
-- Query/list APIs should return `objList` and `pageDesc`; metadata list `pageDesc` must use
+- List query APIs should return `objList` and `pageDesc`; metadata list `pageDesc` must use
   `pageNo`, `pageSize`, and `totalRows`, not `current` or `total`.
+- Detail `queryType: "get"` APIs should return the single object directly from the query node and
+  must not be forced into the list `objList/pageDesc` response shape.
 - Backend template syntax must not use `{{ ... }}`. Use `variable` values, `=expression`, or
   `${expression}` from `references/value-expressions.md`.
 - Constant values must be stored directly. Do not write `{ "__type__": "constant" }`.
@@ -45,13 +47,14 @@ Use these rules to interpret bundled validator output or to manually validate fi
   `isAppendRequestParams: false`, keep sorting and pagination out of `queryParams`, bind sorting in
   node `sort/order` with request-with-default templates unless fixed sorting was explicitly
   requested, and bind pagination in node `pageNo/pageSize`.
-- Metadata detail queries (`queryType: "get"`) must bind `queryParams` as raw primary key fields,
-  such as `userCode`; use `id` only when the metadata primary key itself is named `id`. Do not use
-  `id_eq` or any filter suffix.
+- Metadata detail queries (`queryType: "get"`) should omit `queryParams` and set
+  `isAppendRequestParams: true`; frontend callers pass the raw primary key request param, such as
+  `userCode`. Use `id` only when the metadata primary key itself is named `id`. Do not use `id_eq`
+  or any filter suffix.
 - Detail/delete primary key field names should stay aligned with metadata and request params. If
-  the metadata primary key is `userCode`, generate `params.userCode`, `queryParams.userCode`, and
-  `${__request_params.userCode}`; do not rename it to `id` or bind `userCode` from
-  `${__request_params.id}`.
+  the metadata primary key is `userCode`, generate `params.userCode`, pass
+  `__request_params.userCode`, and keep metadata detail nodes on `isAppendRequestParams: true`
+  without `queryParams`; do not rename it to `id`.
 - Metadata update node `data` is raw object/primary-key data for create, update, merge, delete, and
   soft delete. Do not use filter suffix keys such as `id_eq` in `update.data`.
 - Save/delete APIs should not use `GET`.

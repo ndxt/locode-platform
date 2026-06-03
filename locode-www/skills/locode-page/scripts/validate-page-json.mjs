@@ -122,6 +122,66 @@ function findActions(doc, type) {
   return actions;
 }
 
+function findCallMethodActions(doc, name) {
+  return findActions(doc, 'callMethod').filter((action) => action.name === name);
+}
+
+function escapeRegExp(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function pageParamKeys(doc) {
+  if (!isObject(doc?.params)) return [];
+  return Object.keys(doc.params).filter((key) => typeof key === 'string' && key.trim());
+}
+
+function hasRouteNavigation(doc) {
+  return findActions(doc, 'navigate').some((action) => {
+    if (action.back === true) return false;
+    const target = action.to;
+    return (
+      isObject(target) &&
+      (typeof target.pageId === 'string' || typeof target.fileId === 'string')
+    );
+  });
+}
+
+function validateMethodUsesPageParam(filePath, doc, methodName, reason) {
+  if (!hasMethod(doc, methodName)) return;
+  const keys = pageParamKeys(doc);
+  if (keys.length === 0) {
+    errors.push(
+      `${filePath}: ${reason} page should define params with the real metadata primary key`,
+    );
+    return;
+  }
+  const methodText = getText(doc.methods[methodName]);
+  if (!keys.some((key) => new RegExp(`params\\.${escapeRegExp(key)}\\b`).test(methodText))) {
+    errors.push(
+      `${filePath}: methods.${methodName} must pass the page primary key param (${keys.join(' or ')}) to the detail Gateway call`,
+    );
+  }
+}
+
+function navigateTargetId(action) {
+  if (!isObject(action?.to)) return '';
+  return typeof action.to.pageId === 'string'
+    ? action.to.pageId
+    : typeof action.to.fileId === 'string'
+      ? action.to.fileId
+      : '';
+}
+
+function navigateQueryPayload(action) {
+  if (!isObject(action?.to) || !isObject(action.to.query)) return undefined;
+  return action.to.query;
+}
+
+function navigateParamsPayload(action) {
+  if (!isObject(action?.to) || !isObject(action.to.params)) return undefined;
+  return action.to.params;
+}
+
 function getApiHttpMethod(doc) {
   if (!isObject(doc) || doc.type !== 'api-gateway') return undefined;
 
@@ -1053,6 +1113,38 @@ function hasNamedFormItems(form) {
   });
 }
 
+function callMethodParams(action) {
+  return isObject(action?.params) ? action.params : undefined;
+}
+
+function isEmptyObjectParam(value) {
+  if (isObject(value) && Object.keys(value).length === 0) return true;
+  if (typeof value !== 'string') return false;
+  return /^\s*(\{\{\s*)?\{\s*\}(\s*\}\})?\s*$/.test(value);
+}
+
+function getTextWithObjectKeys(value) {
+  if (isObject(value)) return `${JSON.stringify(value)} ${getText(value)}`;
+  return getText(value);
+}
+
+function queryCallPassesSubmittedSearchValues(action) {
+  const params = callMethodParams(action);
+  if (!params || !Object.prototype.hasOwnProperty.call(params, 'filters')) return false;
+  if (!Object.prototype.hasOwnProperty.call(params, 'pagination')) return false;
+  const filtersText = getTextWithObjectKeys(params.filters);
+  const paginationText = getTextWithObjectKeys(params.pagination);
+  return /params\.values\b/.test(filtersText) && /"?pageNo"?\s*:\s*1\b/.test(paginationText);
+}
+
+function queryCallPassesResetValues(action) {
+  const params = callMethodParams(action);
+  if (!params || !Object.prototype.hasOwnProperty.call(params, 'filters')) return false;
+  if (!Object.prototype.hasOwnProperty.call(params, 'pagination')) return false;
+  const paginationText = getTextWithObjectKeys(params.pagination);
+  return isEmptyObjectParam(params.filters) && /"?pageNo"?\s*:\s*1\b/.test(paginationText);
+}
+
 function validateListSearchFlow(filePath, doc) {
   const searchForms = findComponents(doc.body, 'Form').filter(
     (form) => isSearchSection(form) && hasNamedFormItems(form),
@@ -1101,6 +1193,15 @@ function validateListSearchFlow(filePath, doc) {
       `${filePath}: methods.handleSearch must store search values in state.filterValues and call query`,
     );
   }
+  const handleSearchQueryCalls = findCallMethodActions(doc.methods?.handleSearch, 'query');
+  if (
+    handleSearchQueryCalls.length > 0 &&
+    !handleSearchQueryCalls.some(queryCallPassesSubmittedSearchValues)
+  ) {
+    errors.push(
+      `${filePath}: methods.handleSearch must call query with explicit params.filters from params.values and pagination.pageNo = 1; do not call query with no params after setState because state updates are async and the first click will use stale filters`,
+    );
+  }
 
   const queryText = getText(doc.methods?.query);
   if (!/params\.filters/.test(queryText) || !/state\.filterValues/.test(queryText)) {
@@ -1113,6 +1214,12 @@ function validateListSearchFlow(filePath, doc) {
   if (!/resetForm/.test(resetText) || !/filterValues/.test(getText(doc.methods?.handleReset))) {
     errors.push(
       `${filePath}: list reset action must reset the search Form and clear state.filterValues before querying`,
+    );
+  }
+  const handleResetQueryCalls = findCallMethodActions(doc.methods?.handleReset, 'query');
+  if (handleResetQueryCalls.length > 0 && !handleResetQueryCalls.some(queryCallPassesResetValues)) {
+    errors.push(
+      `${filePath}: methods.handleReset must call query with explicit params.filters = {} and pagination.pageNo = 1; do not call query with no params after clearing state because the first reset will use stale filters`,
     );
   }
 }
@@ -1138,6 +1245,43 @@ function validateDeleteConfirmations(filePath, doc) {
     if (!Array.isArray(popconfirm.events?.onConfirm) || popconfirm.events.onConfirm.length === 0) {
       errors.push(`${filePath}: delete Popconfirm must execute deletion from events.onConfirm`);
     }
+  }
+}
+
+function validateFormActionRefs(filePath, doc) {
+  const formIds = new Set(
+    findComponents(doc, 'Form')
+      .map((form) => (typeof form.id === 'string' ? form.id.trim() : ''))
+      .filter(Boolean),
+  );
+
+  for (const actionType of ['validate', 'resetForm', 'setFormField']) {
+    for (const action of findActions(doc, actionType)) {
+      const formRef = typeof action.formRef === 'string' ? action.formRef.trim() : '';
+      if (!formRef) {
+        errors.push(`${filePath}: ${actionType}.formRef must target a same-page Form.id`);
+        continue;
+      }
+      if (isDynamicRef(formRef)) continue;
+      if (!formIds.has(formRef)) {
+        errors.push(
+          `${filePath}: ${actionType}.formRef "${formRef}" does not match any same-page Form.id; form actions cannot update or reset the form`,
+        );
+      }
+    }
+  }
+}
+
+function validateBatchDeleteWiring(filePath, doc) {
+  if (!hasMethod(doc, 'handleBatchDelete')) return;
+  const methodText = getText(doc.methods.handleBatchDelete);
+  const sendsGenericIds = /\{\s*ids\s*:/.test(methodText);
+  const sendsKeysWithoutRows =
+    /selectedRowKeys/.test(methodText) && !/selectedRows/.test(methodText);
+  if (sendsGenericIds || sendsKeysWithoutRows) {
+    errors.push(
+      `${filePath}: batch delete should not send generic { ids } / selectedRowKeys by default; ordinary CRUD should omit batch delete, and explicit metadata batch delete should send primary-key object rows such as [{ userCode }]`,
+    );
   }
 }
 
@@ -1202,6 +1346,7 @@ function validatePage(filePath, doc, { apiMethodsById = new Map() } = {}) {
   validateAntdCompatibility(filePath, doc);
   validateCallModuleMethodTargets(filePath, doc);
   validateFormItemCollectionNames(filePath, doc);
+  validateFormActionRefs(filePath, doc);
   validatePropsDoNotContainActionChains(filePath, doc);
   validateWatchers(filePath, doc);
   validateOperationColumns(filePath, doc);
@@ -1241,21 +1386,28 @@ function validatePage(filePath, doc, { apiMethodsById = new Map() } = {}) {
     validateListSearchFlow(filePath, doc);
     validateListSorterFlow(filePath, doc);
     validateDeleteConfirmations(filePath, doc);
+    validateBatchDeleteWiring(filePath, doc);
+    const routeNavigation = hasRouteNavigation(doc);
     if (!hasMethod(doc, 'query')) errors.push(`${filePath}: list page should define methods.query`);
     if (!isObject(doc.state) || !('tableData' in doc.state)) {
       errors.push(`${filePath}: list page should define state.tableData`);
     }
-    if (!Array.isArray(doc.dialogs) || doc.dialogs.length === 0) {
-      errors.push(`${filePath}: list page should define dialogs for form/detail modules`);
-    }
-    if (findComponents(doc.dialogs ?? [], 'Model').length === 0) {
-      errors.push(`${filePath}: list page dialogs should contain Model components`);
+    if (!routeNavigation) {
+      if (!Array.isArray(doc.dialogs) || doc.dialogs.length === 0) {
+        errors.push(
+          `${filePath}: list page should define dialogs for embedded form/detail modules, unless it uses navigate for route-jump pages`,
+        );
+      }
+      if (findComponents(doc.dialogs ?? [], 'Model').length === 0) {
+        errors.push(`${filePath}: list page dialogs should contain Model components`);
+      }
     }
   }
 
   if (isForm) {
     if (!hasMethod(doc, 'handleSubmit'))
       errors.push(`${filePath}: form page should define methods.handleSubmit`);
+    validateMethodUsesPageParam(filePath, doc, 'loadDetail', 'form edit');
     const submitActions = hasMethod(doc, 'handleSubmit')
       ? findActions(doc.methods.handleSubmit, 'callGateway')
       : [];
@@ -1265,11 +1417,57 @@ function validatePage(filePath, doc, { apiMethodsById = new Map() } = {}) {
   }
 
   if (isDetail) {
-    if (!isObject(doc.params) || !('id' in doc.params)) {
-      errors.push(`${filePath}: detail page should accept params.id`);
+    const keys = pageParamKeys(doc);
+    if (keys.length === 0) {
+      errors.push(`${filePath}: detail page should accept a primary key param such as userCode`);
     }
     if (!hasMethod(doc, 'fetchDetail') && !hasMethod(doc, 'loadDetail')) {
       errors.push(`${filePath}: detail page should define fetchDetail or loadDetail`);
+    }
+    validateMethodUsesPageParam(filePath, doc, 'fetchDetail', 'detail');
+    validateMethodUsesPageParam(filePath, doc, 'loadDetail', 'detail');
+  }
+}
+
+function validateRouteNavigationParams(filePath, doc, pagesById) {
+  const routeMethods = [
+    ['handleEditRow', 'edit'],
+    ['handleViewDetail', 'detail'],
+  ];
+
+  for (const [methodName, label] of routeMethods) {
+    if (!hasMethod(doc, methodName)) continue;
+    for (const action of findActions(doc.methods[methodName], 'navigate')) {
+      const targetId = navigateTargetId(action);
+      if (!targetId || isDynamicRef(targetId)) continue;
+      const target = pagesById.get(targetId);
+      if (!target) continue;
+      const targetKeys = pageParamKeys(target.doc);
+      if (targetKeys.length !== 1) continue;
+
+      const key = targetKeys[0];
+      const queryPayload = navigateQueryPayload(action);
+      const paramsPayload = navigateParamsPayload(action);
+      if (!isObject(queryPayload) || !(key in queryPayload)) {
+        errors.push(
+          `${filePath}: methods.${methodName} route ${label} jump to ${targetId} must pass primary key query "${key}" for the URL`,
+        );
+      }
+      if (!isObject(paramsPayload) || !(key in paramsPayload)) {
+        errors.push(
+          `${filePath}: methods.${methodName} route ${label} jump to ${targetId} must also pass primary key params "${key}" so the target page can read params.${key}`,
+        );
+      }
+
+      const payloads = [queryPayload, paramsPayload].filter(isObject);
+      for (const payload of payloads) {
+        if (!(key in payload)) continue;
+        const valueText = getText(payload[key]);
+        if (new RegExp(`params\\.record\\.${escapeRegExp(key)}\\b`).test(valueText)) continue;
+        errors.push(
+          `${filePath}: methods.${methodName} must pass "${key}" from params.record.${key}, not a different key or empty value`,
+        );
+      }
     }
   }
 }
@@ -1328,6 +1526,7 @@ for (const [pageId, { file, doc }] of pagesById.entries()) {
   const roleText = `${path.basename(file)} ${doc.id ?? ''} ${doc.name ?? ''}`.toLowerCase();
   const isForm = roleText.includes('form') || roleText.includes('表单');
   validateEmbeddedFormActions(file, doc, { isEmbeddedForm: embeddedPageIds.has(pageId) && isForm });
+  validateRouteNavigationParams(file, doc, pagesById);
 }
 
 if (pageCount === 0) errors.push(`${rootPath}: no page JSON files found`);

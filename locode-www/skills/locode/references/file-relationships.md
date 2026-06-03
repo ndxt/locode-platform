@@ -98,13 +98,20 @@ Example:
 
 - Page to API: use `callGateway.gatewayFileId` with the target API document `id`.
 - Page to page: use a `Model` component with `props.fileId` equal to the target page document `id`.
+- Page route jump: use a `navigate` action with `to.pageId` or `to.fileId` equal to the target page
+  document `id` only when the user should move to another visible application page. Use
+  `to.query` / `to.params` for URL parameters.
 - For new generated files, the target document `id` is also the real workspace/backend `fileId`; references must use that actual id, not a file name, file path, or temporary alias.
 - For existing files, preserve and reference the existing real `fileId` / document `id`; do not regenerate ids during edits.
 - API to metadata: use Gateway `query`/`update` node `config.tableId` equal to the intended metadata table node `id`; generated table node ids must be 8-character lowercase hex ids.
 - Menu to page: use the root `菜单.menu.json` item `component` equal to the page file option value; in generated JSON, prefer the visible page document id when no filePath convention is provided.
 - Flow to approval page: use `.flow` `commonly.properties.optCode` equal to the approval handling page id or workspace file option value.
-- List to form: open a `Modal`, store the selected row or empty payload, and render the form page through `Model`.
-- List to detail: open a `Drawer` or read-only `Modal`, store the selected row, and render the detail page through `Model`.
+- List to form: by default open a `Modal`, store the selected row or empty payload, and render the
+  form page through `Model`. If the user asks for page route jumps, use `navigate` to the form page
+  instead.
+- List to detail: by default open a `Drawer` or read-only `Modal`, store the selected row, and
+  render the detail page through `Model`. If the user asks for page route jumps, use `navigate` to
+  the detail page instead.
 - Todo to approval handling: open a `Modal` or `Drawer`, pass task/business ids, and render the approval handling page through `Model`.
 - Form to list refresh: the form should expose success through its own method behavior. The containing list may refresh after dialog close if the runtime supports parent callbacks.
 
@@ -114,12 +121,12 @@ Example:
 2. Gateway query/detail/save/delete APIs use metadata `query` and `update` nodes for ordinary single-table CRUD.
 3. The root `菜单.menu.json` points to visible list, todo, or dashboard pages.
 4. List page `query` calls the query API and writes `tableData` plus `pagination` using backend fields `pageNo/pageSize/totalRows`. Keep these names in page state; do not ask the backend to return AntD `current/total`.
-5. Add button calls `handleOpenForm`, opening the form dialog with empty params.
-6. Edit button calls `handleEditRow(record)`, opening the form dialog with `{ id: record.id }`.
-7. View button calls `handleViewDetail(record)`, opening a detail drawer with `{ id: record.id }`.
-8. Form page `loadDetail` calls the detail API when `params.id` exists.
+5. Add button calls `handleOpenForm`, opening the form dialog with empty params or navigating to the form page with empty query in route-jump mode.
+6. Edit button calls `handleEditRow(record)`, passing the real metadata primary key, for example `{ userCode: record.userCode }`, through the dialog payload or `navigate.to.query`.
+7. View button calls `handleViewDetail(record)`, passing the same real metadata primary key to the detail page.
+8. Form page `loadDetail` calls the detail API when that primary key param exists, for example `params.userCode`.
 9. Form page `handleSubmit(values)` calls the save API.
-10. Delete action confirms first, then calls the delete API and refreshes the list.
+10. Delete action confirms first, then calls the delete API with the real primary key field and refreshes the list. Batch delete is generated only for explicit batch/bulk/multi-select requests.
 11. Approval-only: `.flow` defines `start -> commonly -> end` or the requested process topology.
 12. Approval-only: todo page lists pending tasks and opens the approval handling page.
 13. Approval-only: `.flow` `commonly.properties.optCode` references the approval handling page.

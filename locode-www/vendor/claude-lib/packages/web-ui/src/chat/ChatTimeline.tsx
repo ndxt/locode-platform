@@ -41,6 +41,12 @@ export function ChatTimeline({
   const { t } = useTranslation('agentChat');
   const renderItems = useMemo(() => items.filter((item) => !isEmptyTimelineItem(item)), [items]);
   const blocks = useMemo(() => buildTimelineBlocks(renderItems), [renderItems]);
+  const working = running && !pendingPermission;
+  const activeThinkingItemId = useMemo(() => {
+    if (!working) return undefined;
+    const lastItem = renderItems.at(-1);
+    return lastItem?.type === 'thinking' ? lastItem.id : undefined;
+  }, [renderItems, working]);
   const retryableErrorItemId = useMemo(() => {
     if (!canRetryLastError) return undefined;
     return [...renderItems]
@@ -48,7 +54,6 @@ export function ChatTimeline({
       .find((item) => item.type === 'runtime_error' || (item.type === 'result' && item.isError))
       ?.id;
   }, [canRetryLastError, renderItems]);
-  const working = running && !pendingPermission;
   const autoFollowSignature = useMemo(
     () => buildTimelineAutoFollowSignature(renderItems, working),
     [renderItems, working],
@@ -80,6 +85,7 @@ export function ChatTimeline({
                     block.item.type === 'permission' &&
                     activePermissionRequestId === block.item.requestId
                   }
+                  activeThinkingItemId={activeThinkingItemId}
                   onResolvePermission={onResolvePermission}
                   retryableErrorItemId={retryableErrorItemId}
                   onRetryLastError={onRetryLastError}

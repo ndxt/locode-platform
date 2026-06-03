@@ -13,7 +13,7 @@
           "type": "modal",
           "id": "business-form",
           "open": true,
-          "payload": "{{ { id: params.record.id, record: params.record } }}"
+          "payload": "{{ { userCode: params.record.userCode, record: params.record } }}"
         }
       ]
     },
@@ -24,7 +24,7 @@
           "type": "drawer",
           "id": "business-detail",
           "open": true,
-          "payload": "{{ { id: params.record.id, record: params.record } }}"
+          "payload": "{{ { userCode: params.record.userCode, record: params.record } }}"
         }
       ]
     },
@@ -55,7 +55,7 @@
       "id": "business-form",
       "component": "Modal",
       "props": {
-        "title": "{{ dialogPayload?.id ? '编辑' : '新增' }}",
+        "title": "{{ dialogPayload?.userCode ? '编辑' : '新增' }}",
         "open": false,
         "width": 720,
         "okText": "保存",

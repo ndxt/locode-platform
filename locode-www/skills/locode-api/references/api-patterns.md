@@ -118,7 +118,7 @@ Then inspect only the target `database-er-ai-table-context`. Match physical tabl
 case-insensitively and consider labels/comments. A `users` / `用户表` table with
 `classification: "metadata_backed"` should be reused, not regenerated.
 
-DB metadata column `name` values are physical names. Gateway API request params, request body fields, response object fields, detail `queryParams` keys, and `update.data` fields use raw metadata `propertyName` values. Only list query filters add backend suffixes to `propertyName`. Example: `{ "name": "USER_NAME", "propertyName": "userName" }`; detail/update/delete use `userName`, and a list like filter is `(like)userName_lk`, not `USER_NAME_lk`.
+DB metadata column `name` values are physical names. Gateway API request params, request body fields, response object fields, detail primary key params, and `update.data` fields use raw metadata `propertyName` values. Only list query filters add backend suffixes to `propertyName`. Example: `{ "name": "USER_NAME", "propertyName": "userName" }`; detail/update/delete use `userName`, and a list like filter is `(like)userName_lk`, not `USER_NAME_lk`.
 
 ## SQL Query API
 
@@ -206,16 +206,13 @@ Use for form edit mode and detail pages.
 - Method: `GET`.
 - Path: `/<business>/detail`.
 - For a single table, use `query` with `queryType: "get"`.
-- Use the real metadata primary key `propertyName` as the public request param and `queryParams`
-  key. Keep the names aligned, for example `queryParams.userCode` should bind
-  `${__request_params.userCode}`.
-- Detail lookup keys must be raw primary key `propertyName` values because backend `get` treats
-  `queryParams` as a primary key map, not list filters. Use the actual primary key `propertyName`,
-  for example `userCode`, not `id` unless the metadata primary key is really named `id`; do not use
-  `id_eq` / `userCode_eq`.
-- Use backend typed values from `references/value-expressions.md`, for example
-  `{ "__type__": "template", "value": "${__request_params.userCode}" }` when the key is
-  `userCode`.
+- Use the real metadata primary key `propertyName` as the public request param, for example
+  `userCode`, not `id` unless the metadata primary key is really named `id`.
+- Do not configure `queryParams` for generated metadata detail queries. Set
+  `isAppendRequestParams: true` so backend `get` receives the incoming `__request_params` as the
+  primary key map.
+- Detail lookup params must be raw primary key `propertyName` values, not list filter keys; do not
+  use `id_eq` / `userCode_eq`.
 - Use `withChildrenDeep` when the detail needs cascade children.
 - Connect the `query` node `result` output to `end.result`, and set `end.config.returnData` variable value to the query node `id` only, such as `node_query`.
 - Return one object.
@@ -234,7 +231,8 @@ Use for add/edit form submit.
 
 ## Delete API
 
-Use for row delete or batch delete.
+Use for single-row delete by default. Generate a batch delete API only when the user explicitly asks
+for batch, bulk, or multi-select deletion.
 
 - Method: `DELETE`.
 - Path: `/<business>/delete`.
@@ -247,6 +245,9 @@ Use for row delete or batch delete.
 - Metadata `update.data` is object data for `new` / `update` / `merge` / `updateWithVersion` and
   a primary key map for `delete` / `softDelete`; it always uses raw metadata `propertyName` fields,
   not filter suffixes.
+- For explicit batch delete, accept primary-key object rows such as `[{ userCode }]` unless the API
+  contract explicitly says it accepts `{ ids }`. Do not make `{ ids }` the default for metadata
+  delete.
 - Connect the `update` node `result` output to `end.result`, and set `end.config.returnData` variable value to the update node `id` only, such as `node_update`.
 - Return delete metadata such as `{ success: true, deletedCount, deletedIds }`.
 
