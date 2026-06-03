@@ -1,11 +1,5 @@
 .personal-settings-page {
-  height: 100%;
-}
-
-.personal-settings-page__scroll {
-  height: 100%;
   overflow: auto;
-  padding: 16px;
   box-sizing: border-box;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -14,8 +8,7 @@
 }
 
 .personal-settings-page__profile-card,
-.personal-settings-page__tenant-card,
-.personal-settings-page__section {
+.personal-settings-page__tenant-card {
   min-width: 0;
 }
 
@@ -116,6 +109,88 @@
   margin-top: 8px;
 }
 
+.personal-settings-page__login-table :where(.ant-table) {
+  width: 100%;
+}
+
+.personal-settings-page__login-table :where(.ant-table-container) {
+  overflow: hidden;
+}
+
+.personal-settings-page__login-table :where(.ant-table-thead > tr > th) {
+  padding: 5px 8px;
+  background: var(--bg-canvas);
+  color: var(--text-secondary) !important;
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 650;
+}
+
+.personal-settings-page__login-table :where(.ant-table-tbody > tr > td) {
+  padding: 3px 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 14px;
+  transition: background-color 0.12s ease;
+}
+
+.personal-settings-page__login-table :where(.ant-table-tbody > tr:hover > td) {
+  background: var(--hover-bg);
+}
+
+.personal-settings-page__login-table :where(.ant-table-tbody > tr > td:last-child) {
+  text-align: center;
+}
+
+.personal-settings-page__login-action-button {
+  width: 24px !important;
+  height: 24px;
+  border-radius: 4px;
+}
+
+.personal-settings-page__join-tenant-table {
+  margin-top: 12px;
+}
+
+.personal-settings-page__join-tenant-table :where(.ant-table) {
+  width: 100%;
+}
+
+.personal-settings-page__join-tenant-table :where(.ant-table-container) {
+  overflow: hidden;
+}
+
+.personal-settings-page__join-tenant-table :where(.ant-table-thead > tr > th) {
+  padding: 5px 8px;
+  background: var(--bg-canvas);
+  color: var(--text-secondary) !important;
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 650;
+}
+
+.personal-settings-page__join-tenant-table :where(.ant-table-tbody > tr > td) {
+  padding: 3px 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 14px;
+  transition: background-color 0.12s ease;
+}
+
+.personal-settings-page__join-tenant-table :where(.ant-table-tbody > tr:hover > td) {
+  background: var(--hover-bg);
+}
+
+.personal-settings-page__join-tenant-table :where(.ant-table-tbody > tr > td:last-child) {
+  text-align: center;
+}
+
+.personal-settings-page__join-tenant-button {
+  width: 24px !important;
+  height: 24px;
+  border-radius: 4px;
+}
+
 @media (max-width: 1200px) {
   .personal-settings-page__profile-main {
     flex-direction: column;
@@ -124,5 +199,4 @@
   .personal-settings-page__profile-side {
     width: 100%;
   }
-
 }

@@ -35,7 +35,6 @@ import {
   RefreshCw,
   Trash2,
   Undo2,
-  Upload as UploadIcon,
   User,
   UserPlus,
   UserRoundCog,
@@ -52,7 +51,6 @@ import type {
   AdminPersonalTenantRow,
   AdminViewId,
 } from '../types';
-import '../styles/admin-dictionary-view.css';
 import '../styles/admin-personal-settings-view.css';
 
 dayjs.extend(customParseFormat);
@@ -73,7 +71,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function pickString(record: Record<string, unknown> | undefined, key: string): string {
   const value = record?.[key];
-  return typeof value === 'string' ? value : value === undefined || value === null ? '' : String(value);
+  return typeof value === 'string'
+    ? value
+    : value === undefined || value === null
+      ? ''
+      : String(value);
 }
 
 function unwrapPayload(value: unknown): unknown {
@@ -211,9 +213,10 @@ export function AdminPersonalSettingsView({
   const [verifyModalLoading, setVerifyModalLoading] = useState(false);
   const [verifyCaptchaLoading, setVerifyCaptchaLoading] = useState(false);
   const [verifyCaptchaUrl, setVerifyCaptchaUrl] = useState('');
-  const [verifyRequest, setVerifyRequest] = useState<{ verifyType: string; sendValue: string } | null>(
-    null,
-  );
+  const [verifyRequest, setVerifyRequest] = useState<{
+    verifyType: string;
+    sendValue: string;
+  } | null>(null);
   const [profileForm] = Form.useForm();
   const [phoneForm] = Form.useForm();
   const [emailForm] = Form.useForm();
@@ -230,7 +233,12 @@ export function AdminPersonalSettingsView({
   messageApiRef.current = messageApi;
 
   const invoke = useCallback(async (action: AdminHostAction, params?: Record<string, unknown>) => {
-    return await invokeAdminHostAction(pluginContextRef.current, pageModuleRef.current, action, params);
+    return await invokeAdminHostAction(
+      pluginContextRef.current,
+      pageModuleRef.current,
+      action,
+      params,
+    );
   }, []);
 
   const notifySuccess = useCallback((text: string) => void messageApiRef.current.success(text), []);
@@ -295,7 +303,7 @@ export function AdminPersonalSettingsView({
     void refreshProfile();
     void refreshLoginInfos();
     void refreshTenants(tenantMode);
-  }, [refreshLoginInfos, refreshProfile, refreshTenants]);
+  }, [refreshLoginInfos, refreshProfile, refreshTenants, tenantMode]);
 
   useEffect(() => {
     if (!initializedRef.current) {
@@ -469,7 +477,15 @@ export function AdminPersonalSettingsView({
     notifySuccess('保存成功');
     setEditProfileOpen(false);
     await refreshProfile();
-  }, [invoke, notifyError, notifySuccess, profile.avatarImage, profile.userCode, profileForm, refreshProfile]);
+  }, [
+    invoke,
+    notifyError,
+    notifySuccess,
+    profile.avatarImage,
+    profile.userCode,
+    profileForm,
+    refreshProfile,
+  ]);
 
   const submitPhone = useCallback(async () => {
     const values = await phoneForm.validateFields();
@@ -574,28 +590,27 @@ export function AdminPersonalSettingsView({
   );
 
   const loginColumns: ColumnsType<AdminPersonalLoginInfoRow> = [
-    { title: '登录时间', dataIndex: 'loginTime', width: 180 },
+    { title: '登录时间', dataIndex: 'loginTime' },
     { title: '登录设备', dataIndex: 'loginSource' },
     {
       title: '验证方式',
       dataIndex: 'loginType',
       align: 'center',
-      width: 110,
       render: (value: unknown) => loginTypeMap[String(value ?? '')] || String(value ?? '-'),
     },
-    { title: '登录IP', dataIndex: 'loginIp', align: 'center', width: 150 },
+    { title: '登录IP', dataIndex: 'loginIp', align: 'center' },
     {
       title: '自动登录',
       dataIndex: 'autoLogin',
       align: 'center',
-      width: 100,
-      render: (value: unknown) => <Tag color={value ? 'green' : 'default'}>{value ? '已开启' : '未开启'}</Tag>,
+      render: (value: unknown) => (
+        <Tag color={value ? 'green' : 'default'}>{value ? '已开启' : '未开启'}</Tag>
+      ),
     },
     {
       title: '操作',
       dataIndex: 'operation',
-      align: 'center',
-      width: 140,
+      width: 90,
       render: (_: unknown, row: AdminPersonalLoginInfoRow) => (
         <Space size="small">
           {row.autoLogin ? (
@@ -613,7 +628,7 @@ export function AdminPersonalSettingsView({
                 <Button
                   size="small"
                   type="text"
-                  className="personal-settings-page__icon-button"
+                  className="personal-settings-page__login-action-button"
                   icon={<XCircle size={16} />}
                 />
               </Popconfirm>
@@ -628,7 +643,7 @@ export function AdminPersonalSettingsView({
                 size="small"
                 type="text"
                 danger
-                className="personal-settings-page__icon-button"
+                className="personal-settings-page__login-action-button"
                 icon={<Trash2 size={16} />}
               />
             </Popconfirm>
@@ -639,8 +654,8 @@ export function AdminPersonalSettingsView({
   ];
 
   return (
-    <section className="dictionary-page dictionary-management-page personal-settings-page">
-      <div className="personal-settings-page__scroll">
+    <section className="admin-page admin-management-page">
+      <div className="personal-settings-page">
         <Card className="personal-settings-page__profile-card">
           {profileLoading ? (
             <div className="personal-settings-page__loading">
@@ -655,7 +670,9 @@ export function AdminPersonalSettingsView({
                   icon={<User size={28} />}
                 />
                 <div className="personal-settings-page__profile-head-text">
-                  <div className="personal-settings-page__name">{profile.userName || '未命名用户'}</div>
+                  <div className="personal-settings-page__name">
+                    {profile.userName || '未命名用户'}
+                  </div>
                 </div>
                 <div className="personal-settings-page__profile-status">
                   <Tag color={statusTag.color}>{statusTag.text}</Tag>
@@ -672,7 +689,11 @@ export function AdminPersonalSettingsView({
                     { key: 'phone', label: '手机', children: profile.phoneNumber || '-' },
                     { key: 'email', label: '邮箱', children: profile.emailId || '-' },
                     { key: 'sex', label: '性别', children: sexLabel(profile.userSex) },
-                    { key: 'birthday', label: '生日', children: formatBirthdayLabel(profile.userBirthday) },
+                    {
+                      key: 'birthday',
+                      label: '生日',
+                      children: formatBirthdayLabel(profile.userBirthday),
+                    },
                     { key: 'desc', label: '描述', children: profile.userDesc || '-' },
                   ]}
                 />
@@ -755,29 +776,6 @@ export function AdminPersonalSettingsView({
         </Card>
 
         <Card className="personal-settings-page__tenant-card">
-          <div className="dictionary-section-title">
-            <span>租户信息</span>
-            <div className="dictionary-menu-tools">
-              <Tooltip title="刷新租户信息">
-                <Button
-                  size="small"
-                  type="text"
-                  className="personal-settings-page__icon-button"
-                  icon={<RefreshCw size={16} />}
-                  onClick={() => void refreshTenants(tenantMode)}
-                />
-              </Tooltip>
-              <Tooltip title="加入租户">
-                <Button
-                  size="small"
-                  type="text"
-                  className="personal-settings-page__icon-button"
-                  icon={<UserPlus size={16} />}
-                  onClick={() => void openJoinTenant()}
-                />
-              </Tooltip>
-            </div>
-          </div>
           <Tabs
             activeKey={tenantMode}
             onChange={(key) => setTenantMode(key as 'O' | 'U' | 'T')}
@@ -786,6 +784,30 @@ export function AdminPersonalSettingsView({
               { key: 'U', label: '待审核租户' },
               { key: 'T', label: '待确认租户' },
             ]}
+            tabBarExtraContent={{
+              right: (
+                <div className="admin-menu-tools">
+                  <Tooltip title="刷新租户信息">
+                    <Button
+                      size="small"
+                      type="text"
+                      className="personal-settings-page__icon-button"
+                      icon={<RefreshCw size={16} />}
+                      onClick={() => void refreshTenants(tenantMode)}
+                    />
+                  </Tooltip>
+                  <Tooltip title="加入租户">
+                    <Button
+                      size="small"
+                      type="text"
+                      className="personal-settings-page__icon-button"
+                      icon={<UserPlus size={16} />}
+                      onClick={() => void openJoinTenant()}
+                    />
+                  </Tooltip>
+                </div>
+              ),
+            }}
           />
           {tenantLoading ? (
             <div className="personal-settings-page__loading">
@@ -794,9 +816,16 @@ export function AdminPersonalSettingsView({
           ) : tenantRows.length ? (
             <div className="personal-settings-page__tenant-grid">
               {tenantRows.map((item, index) => (
-                <Card key={String(item.topUnit ?? index)} className="personal-settings-page__tenant-item">
-                  <div className="personal-settings-page__tenant-title">{item.tenantName || '暂无名称'}</div>
-                  <div className="personal-settings-page__tenant-desc">{item.tenantDesc || '-'}</div>
+                <Card
+                  key={String(item.topUnit ?? index)}
+                  className="personal-settings-page__tenant-item"
+                >
+                  <div className="personal-settings-page__tenant-title">
+                    {item.tenantName || '暂无名称'}
+                  </div>
+                  <div className="personal-settings-page__tenant-desc">
+                    {item.tenantDesc || '-'}
+                  </div>
                   <div className="personal-settings-page__tenant-actions">
                     {tenantMode === 'O' ? (
                       <Tooltip title="退出租户">
@@ -900,25 +929,11 @@ export function AdminPersonalSettingsView({
               ))}
             </div>
           ) : (
-            <div className="dictionary-empty">暂无数据。</div>
+            <div className="admin-empty">暂无数据。</div>
           )}
         </Card>
 
-        <Card className="personal-settings-page__section">
-          <div className="dictionary-section-title">
-            <span>登录信息</span>
-            <div className="dictionary-menu-tools">
-              <Tooltip title="刷新登录信息">
-                <Button
-                  size="small"
-                  type="text"
-                  className="personal-settings-page__icon-button"
-                  icon={<RefreshCw size={16} />}
-                  onClick={() => void refreshLoginInfos()}
-                />
-              </Tooltip>
-            </div>
-          </div>
+        <Card>
           <Table
             className="personal-settings-page__login-table"
             size="small"
@@ -927,6 +942,7 @@ export function AdminPersonalSettingsView({
             dataSource={loginRows}
             columns={loginColumns}
             pagination={false}
+            tableLayout="fixed"
           />
         </Card>
       </div>
@@ -952,7 +968,11 @@ export function AdminPersonalSettingsView({
             userDesc: profile.userDesc,
           }}
         >
-          <Form.Item name="userName" label="姓名" rules={[{ required: true, message: '请输入姓名' }]}>
+          <Form.Item
+            name="userName"
+            label="姓名"
+            rules={[{ required: true, message: '请输入姓名' }]}
+          >
             <Input />
           </Form.Item>
           <Form.Item name="userSex" label="性别">
@@ -964,11 +984,7 @@ export function AdminPersonalSettingsView({
             />
           </Form.Item>
           <Form.Item name="userBirthday" label="生日">
-            <DatePicker
-              style={{ width: '100%' }}
-              format="YYYY-MM-DD"
-              placeholder="请选择生日"
-            />
+            <DatePicker style={{ width: '100%' }} format="YYYY-MM-DD" placeholder="请选择生日" />
           </Form.Item>
           <Form.Item name="userDesc" label="描述">
             <Input.TextArea rows={3} />
@@ -987,7 +1003,11 @@ export function AdminPersonalSettingsView({
         onOk={() => void submitPhone()}
         onCancel={() => setPhoneOpen(false)}
       >
-        <Form form={phoneForm} layout="vertical" initialValues={{ phoneNumber: profile.phoneNumber }}>
+        <Form
+          form={phoneForm}
+          layout="vertical"
+          initialValues={{ phoneNumber: profile.phoneNumber }}
+        >
           <Form.Item
             label="手机号"
             name="phoneNumber"
@@ -998,7 +1018,11 @@ export function AdminPersonalSettingsView({
           >
             <Input />
           </Form.Item>
-          <Form.Item label="验证码" name="verifyCode" rules={[{ required: true, message: '请输入验证码' }]}>
+          <Form.Item
+            label="验证码"
+            name="verifyCode"
+            rules={[{ required: true, message: '请输入验证码' }]}
+          >
             <Input
               suffix={
                 <Button
@@ -1047,7 +1071,11 @@ export function AdminPersonalSettingsView({
           >
             <Input />
           </Form.Item>
-          <Form.Item label="验证码" name="verifyCode" rules={[{ required: true, message: '请输入验证码' }]}>
+          <Form.Item
+            label="验证码"
+            name="verifyCode"
+            rules={[{ required: true, message: '请输入验证码' }]}
+          >
             <Input
               suffix={
                 <Button
@@ -1097,7 +1125,11 @@ export function AdminPersonalSettingsView({
           >
             <Input />
           </Form.Item>
-          <Form.Item label="发送方式" name="verifyChannel" rules={[{ required: true, message: '请选择发送方式' }]}>
+          <Form.Item
+            label="发送方式"
+            name="verifyChannel"
+            rules={[{ required: true, message: '请选择发送方式' }]}
+          >
             <Radio.Group
               options={[
                 { label: '手机', value: 'P' },
@@ -1105,7 +1137,11 @@ export function AdminPersonalSettingsView({
               ]}
             />
           </Form.Item>
-          <Form.Item label="验证码" name="verifyCode" rules={[{ required: true, message: '请输入验证码' }]}>
+          <Form.Item
+            label="验证码"
+            name="verifyCode"
+            rules={[{ required: true, message: '请输入验证码' }]}
+          >
             <Input
               suffix={
                 <Button
@@ -1144,7 +1180,11 @@ export function AdminPersonalSettingsView({
         onCancel={() => setPasswordOpen(false)}
       >
         <Form form={passwordForm} layout="vertical">
-          <Form.Item label="旧密码" name="password" rules={[{ required: true, message: '请输入旧密码' }]}>
+          <Form.Item
+            label="旧密码"
+            name="password"
+            rules={[{ required: true, message: '请输入旧密码' }]}
+          >
             <Input.Password />
           </Form.Item>
           <Form.Item
@@ -1271,30 +1311,39 @@ export function AdminPersonalSettingsView({
           <Spin />
         ) : joinTenantRows.length ? (
           <Table
+            className="personal-settings-page__join-tenant-table"
             size="small"
             pagination={false}
             rowKey={(row) => String(row.topUnit ?? Math.random())}
             dataSource={joinTenantRows}
+            tableLayout="fixed"
+            scroll={{ y: 300 }}
             columns={[
               { title: '名称', dataIndex: 'tenantName' },
               { title: '描述', dataIndex: 'tenantDesc' },
               {
                 title: '操作',
                 dataIndex: 'operation',
-                width: 90,
+                width: 50,
                 render: (_: unknown, row: AdminPersonalTenantRow) =>
                   row.applied ? (
                     <Tag color="green">已申请</Tag>
                   ) : (
-                    <Button size="small" type="link" onClick={() => void applyJoinTenant(row)}>
-                      申请
-                    </Button>
+                    <Tooltip title="申请">
+                      <Button
+                        size="small"
+                        type="text"
+                        className="personal-settings-page__join-tenant-button"
+                        icon={<UserPlus size={16} />}
+                        onClick={() => void applyJoinTenant(row)}
+                      />
+                    </Tooltip>
                   ),
               },
             ]}
           />
         ) : (
-          <div className="dictionary-empty">没有匹配的租户。</div>
+          <div className="admin-empty">没有匹配的租户。</div>
         )}
       </Modal>
     </section>
