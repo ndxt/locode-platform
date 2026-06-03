@@ -39,20 +39,6 @@
   white-space: nowrap;
 }
 
-.admin-validation-rule-list-table__copy-button {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  margin-left: 0;
-  border-radius: 3px;
-  color: var(--text-secondary);
-}
-
-.admin-validation-rule-list-table__copy-button:hover {
-  color: var(--primary);
-  background: rgba(37, 99, 235, 0.08);
-}
-
 .admin-validation-rule-summary {
   flex: 0 0 auto;
   border-bottom: 1px solid var(--border-ide);

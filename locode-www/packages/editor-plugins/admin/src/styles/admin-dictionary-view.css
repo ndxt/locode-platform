@@ -51,38 +51,6 @@
   white-space: nowrap;
 }
 
-.dictionary-catalog-table__copy-button {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  margin-left: 0;
-  border-radius: 3px;
-  color: var(--text-secondary);
-}
-
-.dictionary-catalog-table__copy-button:hover {
-  color: var(--primary);
-  background: rgba(37, 99, 235, 0.08);
-}
-
-.dictionary-icon-button {
-  width: 22px;
-  height: 22px;
-  border: 0;
-  border-radius: 4px;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--primary);
-  background: transparent;
-  cursor: pointer;
-}
-
-.dictionary-icon-button--danger {
-  color: #dc2626;
-}
-
 .dictionary-detail-summary {
   flex: 0 0 auto;
   min-height: 48px;

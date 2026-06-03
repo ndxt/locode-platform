@@ -1022,7 +1022,7 @@ export function AdminDictionaryView({
                 <Tooltip title="复制字典编码">
                   <Button
                     size="small"
-                    className="dictionary-icon-button dictionary-catalog-table__copy-button"
+                    className="admin-icon-button"
                     icon={<Copy size={12} />}
                     onClick={(event) => {
                       event.stopPropagation();
@@ -1121,7 +1121,7 @@ export function AdminDictionaryView({
                   <Tooltip title="保存字典">
                     <Button
                       size="small"
-                      className="dictionary-icon-button"
+                      className="admin-icon-button"
                       icon={<Check size={14} />}
                       disabled={saving}
                       onClick={(event) => {
@@ -1133,8 +1133,7 @@ export function AdminDictionaryView({
                   <Tooltip title="取消编辑">
                     <Button
                       size="small"
-                      type="text"
-                      danger
+                      className="admin-icon-button admin-icon-button--danger"
                       icon={<X size={14} />}
                       disabled={saving}
                       onClick={(event) => {
@@ -1149,8 +1148,7 @@ export function AdminDictionaryView({
                   <Tooltip title="确认删除字典">
                     <Button
                       size="small"
-                      type="text"
-                      danger
+                      className="admin-icon-button admin-icon-button--danger"
                       icon={<Check size={14} />}
                       disabled={saving}
                       onClick={(event) => {
@@ -1162,7 +1160,7 @@ export function AdminDictionaryView({
                   <Tooltip title="取消删除">
                     <Button
                       size="small"
-                      type="text"
+                      className="admin-icon-button"
                       icon={<X size={14} />}
                       disabled={saving}
                       onClick={(event) => {
@@ -1177,7 +1175,7 @@ export function AdminDictionaryView({
                   <Tooltip title="编辑字典信息">
                     <Button
                       size="small"
-                      className="dictionary-icon-button"
+                      className="admin-icon-button"
                       icon={<Pencil size={14} />}
                       disabled={rowDisabled}
                       onClick={(event) => {
@@ -1189,8 +1187,7 @@ export function AdminDictionaryView({
                   <Tooltip title="删除字典">
                     <Button
                       size="small"
-                      type="text"
-                      danger
+                      className="admin-icon-button admin-icon-button--danger"
                       icon={<Trash2 size={14} />}
                       disabled={rowDisabled}
                       onClick={(event) => {
@@ -1769,7 +1766,7 @@ export function AdminDictionaryView({
               <Tooltip title="新建字典">
                 <Button
                   size="small"
-                  className="dictionary-icon-button"
+                  className="admin-icon-button"
                   icon={<Plus size={14} />}
                   disabled={saving}
                   onClick={createCatalog}
@@ -1891,6 +1888,7 @@ export function AdminDictionaryView({
                 <Tooltip title="新增明细">
                   <Button
                     size="small"
+                    className="admin-icon-button"
                     icon={<Plus size={14} />}
                     loading={saving}
                     disabled={detailLoading || Boolean(catalogDraft)}
@@ -1900,6 +1898,7 @@ export function AdminDictionaryView({
                 <Tooltip title="导入">
                   <Button
                     size="small"
+                    className="admin-icon-button"
                     icon={<Download size={14} />}
                     loading={saving}
                     disabled={
@@ -1911,6 +1910,7 @@ export function AdminDictionaryView({
                 <Tooltip title="导出">
                   <Button
                     size="small"
+                    className="admin-icon-button"
                     icon={<Upload size={14} />}
                     loading={exporting}
                     disabled={
@@ -1922,6 +1922,7 @@ export function AdminDictionaryView({
                 <Tooltip title="同步">
                   <Button
                     size="small"
+                    className="admin-icon-button"
                     icon={<RotateCw size={14} />}
                     loading={syncLoading}
                     disabled={
@@ -1933,6 +1934,7 @@ export function AdminDictionaryView({
                 <Tooltip title="字段说明">
                   <Button
                     size="small"
+                    className="admin-icon-button"
                     icon={<FileText size={14} />}
                     disabled={detailLoading || Boolean(catalogDraft)}
                     onClick={openFieldDescModal}
@@ -2085,7 +2087,7 @@ export function AdminDictionaryView({
                                   <Tooltip title="保存明细">
                                     <Button
                                       size="small"
-                                      className="dictionary-icon-button"
+                                      className="admin-icon-button"
                                       icon={<Check size={14} />}
                                       onClick={() => saveDetail(detail)}
                                     />
@@ -2093,7 +2095,7 @@ export function AdminDictionaryView({
                                   <Tooltip title="取消编辑明细">
                                     <Button
                                       size="small"
-                                      className="dictionary-icon-button"
+                                      className="admin-icon-button"
                                       icon={<RotateCcw size={14} />}
                                       onClick={() => resetDetail(detail)}
                                     />
@@ -2103,7 +2105,7 @@ export function AdminDictionaryView({
                                 <Tooltip title="编辑明细">
                                   <Button
                                     size="small"
-                                    className="dictionary-icon-button"
+                                    className="admin-icon-button"
                                     icon={<Pencil size={14} />}
                                     onClick={() =>
                                       setDetailDrafts((previous) => ({
@@ -2118,7 +2120,7 @@ export function AdminDictionaryView({
                                 <Button
                                   size="small"
                                   danger
-                                  className="dictionary-icon-button dictionary-icon-button--danger"
+                                  className="admin-icon-button admin-icon-button--danger"
                                   icon={<Trash2 size={14} />}
                                   onClick={() => deleteDetail(detail)}
                                 />

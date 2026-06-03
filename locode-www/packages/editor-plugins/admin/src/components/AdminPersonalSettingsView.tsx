@@ -613,8 +613,9 @@ export function AdminPersonalSettingsView({
       title: '操作',
       dataIndex: 'operation',
       width: 90,
+      className: 'admin-table__actions-cell',
       render: (_: unknown, row: AdminPersonalLoginInfoRow) => (
-        <Space size="small">
+        <span className="admin-table__actions">
           {row.autoLogin ? (
             <Tooltip title="关闭自动登录">
               <Popconfirm
@@ -629,8 +630,7 @@ export function AdminPersonalSettingsView({
               >
                 <Button
                   size="small"
-                  type="text"
-                  className="personal-settings-page__login-action-button"
+                  className="admin-icon-button"
                   icon={<XCircle size={16} />}
                 />
               </Popconfirm>
@@ -643,14 +643,12 @@ export function AdminPersonalSettingsView({
             >
               <Button
                 size="small"
-                type="text"
-                danger
-                className="personal-settings-page__login-action-button"
+                className="admin-icon-button admin-icon-button--danger"
                 icon={<Trash2 size={16} />}
               />
             </Popconfirm>
           </Tooltip>
-        </Space>
+        </span>
       ),
     },
   ];
@@ -720,8 +718,7 @@ export function AdminPersonalSettingsView({
                       >
                         <Button
                           size="small"
-                          type="text"
-                          className="personal-settings-page__icon-button"
+                          className="admin-icon-button"
                           icon={<Camera size={16} />}
                           loading={avatarUploading}
                         />
@@ -730,8 +727,7 @@ export function AdminPersonalSettingsView({
                     <Tooltip title="修改基本信息">
                       <Button
                         size="small"
-                        type="text"
-                        className="personal-settings-page__icon-button"
+                        className="admin-icon-button"
                         icon={<Edit size={16} />}
                         onClick={() => setEditProfileOpen(true)}
                       />
@@ -739,8 +735,7 @@ export function AdminPersonalSettingsView({
                     <Tooltip title="修改手机号">
                       <Button
                         size="small"
-                        type="text"
-                        className="personal-settings-page__icon-button"
+                        className="admin-icon-button"
                         icon={<Phone size={16} />}
                         onClick={() => setPhoneOpen(true)}
                       />
@@ -748,8 +743,7 @@ export function AdminPersonalSettingsView({
                     <Tooltip title="修改邮箱">
                       <Button
                         size="small"
-                        type="text"
-                        className="personal-settings-page__icon-button"
+                        className="admin-icon-button"
                         icon={<Mail size={16} />}
                         onClick={() => setEmailOpen(true)}
                       />
@@ -757,8 +751,7 @@ export function AdminPersonalSettingsView({
                     <Tooltip title="修改登录名">
                       <Button
                         size="small"
-                        type="text"
-                        className="personal-settings-page__icon-button"
+                        className="admin-icon-button"
                         icon={<UserRoundCog size={16} />}
                         onClick={() => setLoginNameOpen(true)}
                       />
@@ -766,8 +759,7 @@ export function AdminPersonalSettingsView({
                     <Tooltip title="修改密码">
                       <Button
                         size="small"
-                        type="text"
-                        className="personal-settings-page__icon-button"
+                        className="admin-icon-button"
                         icon={<KeyRound size={16} />}
                         onClick={() => setPasswordOpen(true)}
                       />
@@ -793,8 +785,7 @@ export function AdminPersonalSettingsView({
                     <Tooltip title="刷新租户信息">
                       <Button
                         size="small"
-                        type="text"
-                        className="personal-settings-page__icon-button"
+                        className="admin-icon-button"
                         icon={<RefreshCw size={16} />}
                         onClick={() => void refreshTenants(tenantMode)}
                       />
@@ -802,8 +793,7 @@ export function AdminPersonalSettingsView({
                     <Tooltip title="加入租户">
                       <Button
                         size="small"
-                        type="text"
-                        className="personal-settings-page__icon-button"
+                        className="admin-icon-button"
                         icon={<UserPlus size={16} />}
                         onClick={() => void openJoinTenant()}
                       />
@@ -849,9 +839,7 @@ export function AdminPersonalSettingsView({
                           >
                             <Button
                               size="small"
-                              type="text"
-                              danger
-                              className="personal-settings-page__icon-button"
+                              className="admin-icon-button admin-icon-button--danger"
                               icon={<LogOut size={16} />}
                             />
                           </Popconfirm>
@@ -876,8 +864,7 @@ export function AdminPersonalSettingsView({
                           >
                             <Button
                               size="small"
-                              type="text"
-                              className="personal-settings-page__icon-button"
+                              className="admin-icon-button"
                               icon={<Undo2 size={16} />}
                             />
                           </Popconfirm>
@@ -887,8 +874,7 @@ export function AdminPersonalSettingsView({
                           <Tooltip title="同意">
                             <Button
                               size="small"
-                              type="text"
-                              className="personal-settings-page__icon-button"
+                              className="admin-icon-button"
                               icon={<CheckCircle2 size={16} />}
                               onClick={async () => {
                                 const result = await invoke('acceptTenant', {
@@ -908,9 +894,7 @@ export function AdminPersonalSettingsView({
                           <Tooltip title="拒绝">
                             <Button
                               size="small"
-                              type="text"
-                              danger
-                              className="personal-settings-page__icon-button"
+                              className="admin-icon-button admin-icon-button--danger"
                               icon={<XCircle size={16} />}
                               onClick={async () => {
                                 const result = await invoke('rejectTenant', {
@@ -937,7 +921,7 @@ export function AdminPersonalSettingsView({
               <div className="admin-empty">暂无数据。</div>
             )}
             <Table
-              className="personal-settings-page__login-table"
+              className="admin-table--compact personal-settings-page__login-table"
               size="small"
               rowKey={(row) => String(row.loginSource ?? row.loginTime ?? Math.random())}
               loading={loginLoading}
@@ -1313,7 +1297,7 @@ export function AdminPersonalSettingsView({
           <Spin />
         ) : joinTenantRows.length ? (
           <Table
-            className="personal-settings-page__join-tenant-table"
+            className="admin-table--compact"
             size="small"
             pagination={false}
             rowKey={(row) => String(row.topUnit ?? Math.random())}
@@ -1327,19 +1311,21 @@ export function AdminPersonalSettingsView({
                 title: '操作',
                 dataIndex: 'operation',
                 width: 50,
+                className: 'admin-table__actions-cell',
                 render: (_: unknown, row: AdminPersonalTenantRow) =>
                   row.applied ? (
                     <Tag color="green">已申请</Tag>
                   ) : (
-                    <Tooltip title="申请">
-                      <Button
-                        size="small"
-                        type="text"
-                        className="personal-settings-page__join-tenant-button"
-                        icon={<UserPlus size={16} />}
-                        onClick={() => void applyJoinTenant(row)}
-                      />
-                    </Tooltip>
+                    <span className="admin-table__actions">
+                      <Tooltip title="申请">
+                        <Button
+                          size="small"
+                          className="admin-icon-button"
+                          icon={<UserPlus size={16} />}
+                          onClick={() => void applyJoinTenant(row)}
+                        />
+                      </Tooltip>
+                    </span>
                   ),
               },
             ]}

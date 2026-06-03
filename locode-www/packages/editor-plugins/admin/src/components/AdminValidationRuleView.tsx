@@ -553,7 +553,7 @@ export function AdminValidationRuleView({
                 <Button
                   size="small"
                   type="text"
-                  className="admin-icon-button admin-validation-rule-list-table__copy-button"
+                  className="admin-icon-button"
                   icon={<Copy size={12} />}
                   onClick={(event) => {
                     event.stopPropagation();
