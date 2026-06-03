@@ -493,6 +493,16 @@ export interface AdminValidationRuleDraft extends AdminValidationRuleRow {
   params: AdminValidationRuleParameter[];
 }
 
+export interface AdminValidationRuleFormValues {
+  ruleId: string;
+  ruleName: string;
+  ruleType: string;
+  faultMessage: string;
+  ruleFormula: string;
+  ruleDesc: string;
+  params: AdminValidationRuleParameter[];
+}
+
 export interface AdminValidationRuleViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;

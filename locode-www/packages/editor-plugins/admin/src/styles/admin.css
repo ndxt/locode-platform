@@ -143,10 +143,6 @@
   gap: 4px;
 }
 
-.admin-table__actions--end {
-  justify-content: flex-end;
-}
-
 .admin-table--compact .ant-input,
 .admin-table--compact .ant-select {
   font-size: 12px;
@@ -390,6 +386,376 @@
   align-items: center;
   gap: 4px;
   border-radius: 6px;
+}
+
+.admin-form--compact {
+  --admin-form-control-bg: rgba(37, 99, 235, 0.03);
+  --admin-form-control-bg-readonly: rgba(37, 99, 235, 0.04);
+  --admin-form-control-border: var(--border-ide);
+  --admin-form-control-border-hover: var(--border-hover);
+  --admin-form-control-border-focus: var(--primary);
+  --admin-form-control-border-focus-shadow: 0 0 0 2px var(--primary-bg);
+  --admin-form-control-radius: 6px;
+  --admin-form-control-font-size: 12px;
+  --admin-form-control-line-height: 26px;
+  --admin-form-control-height: 28px;
+  --admin-form-control-padding-x: 8px;
+  min-height: 0;
+  font-size: 12px;
+}
+
+.admin-form--compact .ant-form-item {
+  margin-bottom: 0;
+}
+
+.admin-form--compact .ant-form-item-label {
+  padding-bottom: 4px;
+}
+
+.admin-form--compact .ant-form-item-label > label {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 18px;
+}
+
+.admin-form--compact .ant-form-item-label > label > span em {
+  margin-right: 2px;
+  color: #ef4444;
+  font-style: normal;
+}
+
+.admin-form--compact .admin-form__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.admin-form--compact .admin-form__control {
+  width: 100%;
+  color: var(--text-primary);
+  font-size: var(--admin-form-control-font-size);
+  line-height: var(--admin-form-control-line-height);
+}
+
+.admin-form--compact .admin-form__control--readonly {
+  color: var(--text-secondary);
+  background: var(--admin-form-control-bg-readonly);
+  font-weight: 400;
+}
+
+.admin-form--compact .admin-form__control--readonly.ant-input,
+.admin-form--compact .admin-form__control--readonly.ant-input-affix-wrapper,
+.admin-form--compact .admin-form__control--readonly.ant-picker,
+.admin-form--compact .admin-form__control--readonly.ant-input-number,
+.admin-form--compact .admin-form__control--readonly.ant-input-textarea,
+.admin-form--compact .admin-form__control--readonly.ant-input-textarea textarea,
+.admin-form--compact .admin-form__control--readonly.ant-select .ant-select-selector {
+  border: 0;
+  border-color: transparent;
+  box-shadow: none;
+  background: var(--admin-form-control-bg-readonly);
+}
+
+.admin-form--compact .admin-form__control--readonly.ant-input,
+.admin-form--compact .admin-form__control--readonly.ant-input-affix-wrapper {
+  padding-left: var(--admin-form-control-padding-x);
+  padding-right: var(--admin-form-control-padding-x);
+}
+
+.admin-form--compact .admin-form__control--interactive {
+  cursor: pointer;
+}
+
+.admin-form--compact .admin-form__control--input.ant-input,
+.admin-form--compact .admin-form__control--input.ant-input-affix-wrapper,
+.admin-form--compact .admin-form__control--select.ant-select .ant-select-selector,
+.admin-form--compact .admin-form__control--picker.ant-picker,
+.admin-form--compact .admin-form__control--number.ant-input-number {
+  min-height: var(--admin-form-control-height);
+  border-radius: var(--admin-form-control-radius);
+  box-shadow: none;
+}
+
+.admin-form--compact .admin-form__control--input.ant-input,
+.admin-form--compact .admin-form__control--input.ant-input-affix-wrapper,
+.admin-form--compact .admin-form__control--select.ant-select .ant-select-selector,
+.admin-form--compact .admin-form__control--picker.ant-picker,
+.admin-form--compact .admin-form__control--number.ant-input-number,
+.admin-form--compact .admin-form__control--textarea textarea.ant-input,
+.admin-form--compact .admin-form__display-value {
+  padding-left: var(--admin-form-control-padding-x);
+  padding-right: var(--admin-form-control-padding-x);
+}
+
+.admin-form--compact .admin-form__control--input.ant-input:hover,
+.admin-form--compact .admin-form__control--input.ant-input-affix-wrapper:hover,
+.admin-form--compact .admin-form__control--select:hover .ant-select-selector,
+.admin-form--compact .admin-form__control--picker:hover,
+.admin-form--compact .admin-form__control--number:hover {
+  border-color: var(--admin-form-control-border-hover);
+}
+
+.admin-form--compact .admin-form__control--input.ant-input:focus,
+.admin-form--compact .admin-form__control--input.ant-input-affix-wrapper:focus,
+.admin-form--compact .admin-form__control--input.ant-input-affix-wrapper-focused,
+.admin-form--compact .admin-form__control--select.ant-select-focused .ant-select-selector,
+.admin-form--compact .admin-form__control--picker.ant-picker-focused,
+.admin-form--compact .admin-form__control--number.ant-input-number-focused {
+  border-color: var(--admin-form-control-border-focus) !important;
+  box-shadow: var(--admin-form-control-border-focus-shadow);
+}
+
+.admin-form--compact .admin-form__control--input input.ant-input,
+.admin-form--compact .admin-form__control--picker .ant-picker-input > input,
+.admin-form--compact .admin-form__control--number .ant-input-number-input,
+.admin-form--compact .admin-form__control--select .ant-select-selection-item,
+.admin-form--compact .admin-form__control--select .ant-select-selection-placeholder,
+.admin-form--compact .admin-form__control--select .ant-select-selection-search-input {
+  font-size: var(--admin-form-control-font-size);
+  line-height: var(--admin-form-control-line-height);
+}
+
+.admin-form--compact .admin-form__control--select .ant-select-selector {
+  display: flex;
+  align-items: center;
+  height: var(--admin-form-control-height);
+}
+
+.admin-form--compact .admin-form__control--select .ant-select-selection-item,
+.admin-form--compact .admin-form__control--select .ant-select-selection-placeholder {
+  line-height: calc(var(--admin-form-control-height) - 2px);
+}
+
+.admin-form--compact .admin-form__control--select .ant-select-selection-search-input {
+  height: calc(var(--admin-form-control-height) - 2px) !important;
+}
+
+.admin-form--compact .admin-form__control--input input.ant-input,
+.admin-form--compact .admin-form__control--picker .ant-picker-input > input,
+.admin-form--compact .admin-form__control--number .ant-input-number-input {
+  height: calc(var(--admin-form-control-height) - 2px);
+  padding: 0;
+}
+
+.admin-form--compact .admin-form__control--textarea.ant-input-textarea,
+.admin-form--compact .admin-form__control--script.ant-input-textarea {
+  width: 100%;
+  border: 1px solid var(--admin-form-control-border);
+  border-radius: var(--admin-form-control-radius);
+  background: var(--admin-form-control-bg);
+  box-shadow: none;
+  overflow: hidden;
+}
+
+.admin-form--compact .admin-form__control--textarea textarea.ant-input,
+.admin-form--compact .admin-form__control--script textarea.ant-input {
+  min-height: 56px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--admin-form-control-font-size) !important;
+  line-height: var(--admin-form-control-line-height) !important;
+  padding: 6px var(--admin-form-control-padding-x);
+  box-shadow: none;
+  resize: none;
+}
+
+.admin-form--compact .admin-form__control--textarea textarea.ant-input:hover,
+.admin-form--compact .admin-form__control--script textarea.ant-input:hover {
+  border-color: transparent;
+}
+
+.admin-form--compact .admin-form__control--textarea textarea.ant-input:focus,
+.admin-form--compact .admin-form__control--script textarea.ant-input:focus {
+  border-color: transparent !important;
+  box-shadow: none;
+}
+
+.admin-form--compact .admin-form__control--readonly textarea.ant-input {
+  color: var(--text-secondary) !important;
+  background: transparent;
+}
+
+.admin-form--compact .admin-form__control--number .ant-input-number-handler-wrap {
+  background: transparent;
+}
+
+.admin-form--compact .admin-form__display-value {
+  height: var(--admin-form-control-height);
+  border-radius: var(--admin-form-control-radius);
+  padding: 6px var(--admin-form-control-padding-x);
+  display: flex;
+  align-items: center;
+  color: var(--text-secondary);
+  background: var(--admin-form-control-bg-readonly);
+  font-size: var(--admin-form-control-font-size);
+  cursor: default;
+}
+
+.admin-form--compact .admin-form__display-value--placeholder {
+  color: var(--text-muted);
+}
+
+.admin-form--compact .admin-form__params {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.admin-form--compact .admin-form__params-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+}
+
+.admin-form--compact .admin-form__params-header > span {
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.admin-form--compact .admin-form__param-form {
+  display: grid;
+  gap: 8px;
+}
+
+.admin-form--compact .admin-form__param-head,
+.admin-form--compact .admin-form__param-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 56px;
+  gap: 8px;
+  align-items: center;
+}
+
+.admin-form--compact .admin-form__param-head {
+  padding: 0 2px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.admin-form--compact .admin-form__param-row {
+  padding: 0;
+}
+
+.admin-form--compact .admin-form__param-row .ant-form-item {
+  margin-bottom: 0;
+}
+
+.admin-form--compact .admin-form__param-action {
+  display: flex;
+  justify-content: center;
+}
+
+.admin-form--compact .admin-form__param-action-placeholder {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.admin-form__params {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.admin-form__params-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+}
+
+.admin-form__params-header > span {
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.admin-form__param-form {
+  display: grid;
+  gap: 8px;
+}
+
+.admin-form__param-head,
+.admin-form__param-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 56px;
+  gap: 8px;
+  align-items: center;
+}
+
+.admin-form__param-head {
+  padding: 0 2px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 650;
+  text-align: center;
+}
+
+.admin-form__param-row {
+  padding: 0;
+}
+
+.admin-form__param-row .ant-form-item {
+  margin-bottom: 0;
+}
+
+.admin-form__param-action {
+  display: flex;
+  justify-content: center;
+}
+
+.admin-form__param-form .ant-input,
+.admin-form__param-form .ant-select,
+.admin-form__param-form .ant-input-affix-wrapper {
+  width: 100%;
+}
+
+.admin-form__script-button {
+  min-height: 56px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-ide);
+  border-radius: 8px;
+  color: var(--text-primary);
+  background: var(--bg-canvas);
+  text-align: left;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.admin-form__script-button:hover:not(:disabled) {
+  border-color: var(--border-hover);
+  background: var(--hover-bg);
+}
+
+.admin-form__script-button:disabled {
+  color: var(--text-primary);
+  background: var(--bg-canvas);
+  opacity: 1;
+}
+
+.admin-form__script-button--readonly {
+  min-height: 20px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  display: flex;
+  align-items: flex-start;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.admin-form__param-action-placeholder {
+  color: var(--text-muted);
+  font-size: 12px;
 }
 
 .admin-detail-summary {

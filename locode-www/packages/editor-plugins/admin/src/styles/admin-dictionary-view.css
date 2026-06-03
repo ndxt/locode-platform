@@ -9,7 +9,6 @@
   font-weight: 650;
 }
 
-.dictionary-catalog-table__body,
 .dictionary-detail-table__body {
   flex: 1 1 auto;
   min-height: 0;

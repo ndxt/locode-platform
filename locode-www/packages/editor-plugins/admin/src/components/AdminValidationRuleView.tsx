@@ -1,4 +1,4 @@
-import { App, Button, Input, Popconfirm, Select, Table, Tooltip, type TableColumnsType } from 'antd';
+import { App, Button, Form, Input, Popconfirm, Select, Table, Tooltip, type TableColumnsType } from 'antd';
 import { ExpressionDialog } from '@shenbi/expression-dialog';
 import { Check, Copy, Pencil, Plus, RotateCcw, Search, Trash2, Type, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -7,6 +7,7 @@ import { AdminSplitPane } from './AdminSplitPane';
 import type {
   AdminHostAction,
   AdminValidationRuleDraft,
+  AdminValidationRuleFormValues,
   AdminValidationRuleFilters,
   AdminValidationRuleParameter,
   AdminValidationRuleRow,
@@ -173,9 +174,26 @@ function cloneRuleForEdit(rule: AdminValidationRuleRow): AdminValidationRuleDraf
   };
 }
 
+function toFormValues(rule: AdminValidationRuleDraft): AdminValidationRuleFormValues {
+  return {
+    ruleId: rule.ruleId,
+    ruleName: rule.ruleName,
+    ruleType: rule.ruleType,
+    faultMessage: rule.faultMessage,
+    ruleFormula: rule.ruleFormula,
+    ruleDesc: rule.ruleDesc,
+    params: rule.params,
+  };
+}
+
 function formatRuleType(value: string): string {
   const normalized = value.trim();
   return RULE_TYPE_LABELS[normalized] ?? (normalized || '未分类');
+}
+
+function formatParamType(value?: string): string {
+  const normalized = String(value ?? '').trim();
+  return normalized || '-';
 }
 
 function buildRuleListQuery(filters: AdminValidationRuleFilters): Record<string, unknown> {
@@ -205,6 +223,7 @@ export function AdminValidationRuleView({
   const [draft, setDraft] = useState<AdminValidationRuleDraft | null>(null);
   const [ruleTypeValues, setRuleTypeValues] = useState<string[]>([]);
   const [expressionDialogOpen, setExpressionDialogOpen] = useState(false);
+  const [detailForm] = Form.useForm<AdminValidationRuleFormValues>();
   const pageModuleRef = useRef(pageModule);
   const pluginContextRef = useRef(pluginContext);
   const inFlightListKeyRef = useRef('');
@@ -315,23 +334,41 @@ export function AdminValidationRuleView({
       ? draft.params
       : normalizeParams(activeRule.ruleParamDesc)
     : [];
+  const activeFormValues = activeRule
+    ? draft
+      ? toFormValues(draft)
+      : {
+          ruleId: activeRule.ruleId,
+          ruleName: activeRule.ruleName,
+          ruleType: activeRule.ruleType,
+          faultMessage: activeRule.faultMessage,
+          ruleFormula: activeRule.ruleFormula,
+          ruleDesc: activeRule.ruleDesc,
+          params: activeParams,
+        }
+    : undefined;
   const isEditing = Boolean(draft);
 
   const resetDraft = useCallback(() => {
     setDraft(null);
     setExpressionDialogOpen(false);
-  }, []);
+    detailForm.resetFields();
+  }, [detailForm]);
 
   const openCreate = useCallback(() => {
-    setDraft(createDraftRule());
+    const nextDraft = createDraftRule();
+    setDraft(nextDraft);
+    detailForm.setFieldsValue(toFormValues(nextDraft));
     setExpressionDialogOpen(false);
-  }, []);
+  }, [detailForm, toFormValues]);
 
   const openEdit = useCallback(() => {
     if (!selectedRule) return;
-    setDraft(cloneRuleForEdit(selectedRule));
+    const nextDraft = cloneRuleForEdit(selectedRule);
+    setDraft(nextDraft);
+    detailForm.setFieldsValue(toFormValues(nextDraft));
     setExpressionDialogOpen(false);
-  }, [selectedRule]);
+  }, [detailForm, selectedRule, toFormValues]);
 
   const applyFilters = useCallback(() => {
     const nextFilters = filtersDraft;
@@ -350,30 +387,10 @@ export function AdminValidationRuleView({
 
   const saveDraft = useCallback(async () => {
     if (!draft || saving) return;
-
-    const ruleName = draft.ruleName.trim();
-    if (!ruleName) {
-      notifyWarning('请输入规则名称。');
-      return;
-    }
-    const ruleType = draft.ruleType.trim();
-    if (!ruleType) {
-      notifyWarning('请选择规则类别。');
-      return;
-    }
-    const faultMessage = draft.faultMessage.trim();
-    if (!faultMessage) {
-      notifyWarning('请输入不符合提示。');
-      return;
-    }
-    const ruleFormula = draft.ruleFormula.trim();
-    if (!ruleFormula) {
-      notifyWarning('请输入脚本。');
-      return;
-    }
+    const values = await detailForm.validateFields();
 
     const params: AdminValidationRuleParameter[] = [];
-    for (const param of draft.params) {
+    for (const param of values.params ?? draft.params) {
       const name = param.name.trim();
       const type = param.type.trim();
       const key = param.key.trim();
@@ -397,11 +414,12 @@ export function AdminValidationRuleView({
 
     const payload = {
       ...draft,
-      ruleName,
-      ruleType,
-      faultMessage,
-      ruleFormula,
-      ruleDesc: draft.ruleDesc.trim(),
+      ...values,
+      ruleName: String(values.ruleName ?? draft.ruleName ?? '').trim(),
+      ruleType: String(values.ruleType ?? draft.ruleType ?? '').trim(),
+      faultMessage: String(values.faultMessage ?? draft.faultMessage ?? '').trim(),
+      ruleFormula: String(values.ruleFormula ?? draft.ruleFormula ?? '').trim(),
+      ruleDesc: String(values.ruleDesc ?? draft.ruleDesc ?? '').trim(),
       topUnit: draft.topUnit ?? '',
       ruleParamSum: params.length,
       ruleParamDesc: params.length ? buildParamDesc(params) : undefined,
@@ -420,12 +438,13 @@ export function AdminValidationRuleView({
       await loadRules(filters, pagination, true);
       setDraft(null);
       setExpressionDialogOpen(false);
+      detailForm.resetFields();
       setSelectedId(payload.ruleId);
       notifySuccess(draft.id.startsWith('rule-new-') ? '已新增校验规则。' : '已更新校验规则。');
     } finally {
       setSaving(false);
     }
-  }, [draft, filters, invoke, loadRules, notifySuccess, notifyWarning, pagination, saving]);
+  }, [detailForm, draft, filters, invoke, loadRules, notifySuccess, notifyWarning, pagination, saving]);
 
   const removeRule = useCallback(
     async (rule: AdminValidationRuleRow) => {
@@ -437,9 +456,10 @@ export function AdminValidationRuleView({
       await loadRules(filters, pagination, true);
       setDraft(null);
       setExpressionDialogOpen(false);
+      detailForm.resetFields();
       notifySuccess('已删除校验规则。');
     },
-    [filters, invoke, loadRules, notifySuccess, notifyWarning, pagination],
+    [detailForm, filters, invoke, loadRules, notifySuccess, notifyWarning, pagination],
   );
 
   const cancelDraft = useCallback(() => {
@@ -448,8 +468,14 @@ export function AdminValidationRuleView({
   }, [resetDraft, rules, selectedRule?.id]);
 
   const updateDraft = useCallback((patch: Partial<AdminValidationRuleDraft>) => {
-    setDraft((previous) => (previous ? { ...previous, ...patch } : previous));
-  }, []);
+    setDraft((previous) => {
+      const next = previous ? { ...previous, ...patch } : previous;
+      if (next) {
+        detailForm.setFieldsValue(toFormValues(next));
+      }
+      return next;
+    });
+  }, [detailForm, toFormValues]);
 
   const updateParam = useCallback((index: number, patch: Partial<AdminValidationRuleParameter>) => {
     setDraft((previous) => {
@@ -461,9 +487,11 @@ export function AdminValidationRuleView({
         type: '',
       };
       params[index] = { ...current, ...patch, key: current.key };
-      return { ...previous, params };
+      const next = { ...previous, params };
+      detailForm.setFieldValue(['params', index], params[index]);
+      return next;
     });
-  }, []);
+  }, [detailForm]);
 
   const addParam = useCallback(() => {
     setDraft((previous) =>
@@ -477,7 +505,13 @@ export function AdminValidationRuleView({
         }
         : previous,
     );
-  }, []);
+    const currentParams = detailForm.getFieldValue('params') as AdminValidationRuleParameter[] | undefined;
+    const nextParams = [
+      ...(currentParams ?? activeParams),
+      { key: `param${(currentParams ?? activeParams).length + 1}`, name: '', type: '' },
+    ];
+    detailForm.setFieldValue('params', nextParams);
+  }, [activeParams, detailForm]);
 
   const removeParam = useCallback((index: number) => {
     setDraft((previous) =>
@@ -485,69 +519,12 @@ export function AdminValidationRuleView({
         ? { ...previous, params: previous.params.filter((_, current) => current !== index) }
         : previous,
     );
-  }, []);
-
-  const paramTableColumns = useMemo<TableColumnsType<AdminValidationRuleParameter>>(
-    () => [
-      {
-        title: '参数名称',
-        dataIndex: 'name',
-        key: 'name',
-        render: (value: string | undefined, _param, index) =>
-          isEditing ? (
-            <Input
-              size="small"
-              value={value}
-              placeholder="请输入参数名称"
-              onChange={(event) => updateParam(index, { name: event.target.value })}
-            />
-          ) : <>{value || '-'}</>,
-      },
-      {
-        title: '参数类型',
-        dataIndex: 'type',
-        key: 'type',
-        render: (value: string | undefined, _param, index) =>
-          isEditing ? (
-            <Select
-              size="small"
-              value={value || undefined}
-              placeholder="请选择字段类型"
-              options={PARAM_TYPES.map((item) => ({ label: item, value: item }))}
-              showSearch
-              popupMatchSelectWidth={false}
-              onChange={(nextValue) => updateParam(index, { type: String(nextValue ?? '') })}
-            />
-          ) : <>{value || '-'}</>,
-      },
-      {
-        title: '操作',
-        key: 'actions',
-        width: 64,
-        align: 'center',
-        className: 'admin-table__actions-cell',
-        render: (_value, _param, index) =>
-          isEditing ? (
-            <span className="admin-table__actions">
-              <Tooltip title="删除参数">
-                <Button
-                  size="small"
-                  danger
-                  className="admin-icon-button admin-icon-button--danger"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    removeParam(index);
-                  }}
-                >
-                  <Trash2 size={14} />
-                </Button>
-              </Tooltip>
-            </span>
-          ) : null,
-      },
-    ],
-    [isEditing, removeParam, updateParam],
-  );
+    const currentParams = (detailForm.getFieldValue('params') as AdminValidationRuleParameter[] | undefined) ?? activeParams;
+    detailForm.setFieldValue(
+      'params',
+      currentParams.filter((_, current) => current !== index),
+    );
+  }, [activeParams, detailForm]);
 
   const copyRuleId = useCallback(async (ruleId: string) => {
     if (!ruleId) return;
@@ -822,86 +799,149 @@ export function AdminValidationRuleView({
           {activeRule ? (
             <div className="admin-validation-rule-detail">
               <div className="admin-validation-rule-detail__content">
-                <label className="admin-validation-rule-detail__block">
-                  <span className="admin-validation-rule-detail__label">
-                    <em>*</em> 不符合提示
-                  </span>
-                  {isEditing ? (
-                    <Input
-                      value={draft!.faultMessage}
-                      placeholder="请输入不符合提示"
-                      onChange={(event) => updateDraft({ faultMessage: event.target.value })}
-                    />
-                  ) : (
-                    <div className="admin-validation-rule-detail__field">
-                      {activeRule.faultMessage || '暂无内容'}
-                    </div>
-                  )}
-                </label>
-
-                <label className="admin-validation-rule-detail__block">
-                  <span className="admin-validation-rule-detail__label">
-                    <em>*</em> 脚本
-                  </span>
-                  {isEditing ? (
-                    <Button
-                      type="text"
-                      className="admin-validation-rule-detail__script-preview"
-                      onClick={() => setExpressionDialogOpen(true)}
+                <Form
+                  form={detailForm}
+                  layout="vertical"
+                  className={`admin-form--compact${isEditing ? '' : ' admin-form--readonly'}`}
+                  {...(activeFormValues ? { initialValues: activeFormValues } : {})}
+                  onValuesChange={(_changedValues, allValues: AdminValidationRuleFormValues) => {
+                    if (!draft) return;
+                    const nextParams = Array.isArray(allValues.params) ? allValues.params : draft.params;
+                    const nextDraft: AdminValidationRuleDraft = {
+                      ...draft,
+                      ...allValues,
+                      params: nextParams,
+                    };
+                    setDraft(nextDraft);
+                  }}
+                >
+                  <div className="admin-form__grid">
+                    <Form.Item
+                      name="faultMessage"
+                      label="不符合提示"
+                      rules={[{ required: true, message: '请输入不符合提示' }]}
                     >
-                      {draft!.ruleFormula || '请输入脚本'}
-                    </Button>
-                  ) : (
-                    <div className="admin-validation-rule-detail__field admin-validation-rule-detail__field--script">
-                      {activeRule.ruleFormula || '暂无脚本'}
-                    </div>
-                  )}
-                </label>
+                      <Input
+                        size="small"
+                        className={`admin-form__control admin-form__control--input${isEditing ? '' : ' admin-form__control--readonly'}`}
+                        placeholder="请输入不符合提示"
+                        readOnly={!isEditing}
+                      />
+                    </Form.Item>
 
-                <div className="admin-validation-rule-detail__params">
-                  <div className="admin-validation-rule-detail__params__header">
-                    <span>参数描述</span>
-                    {isEditing ? (
-                      <Tooltip title="新增参数">
-                        <Button
-                          size="small"
-                          className="admin-icon-button"
-                          onClick={addParam}
-                        >
-                          <Plus size={14} />
-                        </Button>
-                      </Tooltip>
-                    ) : null}
+                    <Form.Item
+                      name="ruleFormula"
+                      label="脚本"
+                      rules={[{ required: true, message: '请输入脚本' }]}
+                    >
+                      <Input.TextArea
+                        className={`admin-form__control admin-form__control--textarea admin-form__control--script${isEditing ? ' admin-form__control--interactive' : ' admin-form__control--readonly'}`}
+                        placeholder="请输入脚本"
+                        rows={3}
+                        readOnly={!isEditing}
+                        autoSize={{ minRows: 3, maxRows: 5 }}
+                        onClick={isEditing ? () => setExpressionDialogOpen(true) : undefined}
+                      />
+                    </Form.Item>
+
+                    <div className="admin-form__params">
+                      <div className="admin-form__params-header">
+                        <span>参数描述</span>
+                        {isEditing ? (
+                          <Tooltip title="新增参数">
+                            <Button size="small" className="admin-icon-button" onClick={addParam}>
+                              <Plus size={14} />
+                            </Button>
+                          </Tooltip>
+                        ) : null}
+                      </div>
+                      <Form.List name="params">
+                        {(fields) => (
+                          <div className="admin-form__param-form">
+                            <div className="admin-form__param-head">
+                              <span>参数名称</span>
+                              <span>参数类型</span>
+                              <span>操作</span>
+                            </div>
+                            {fields.length ? (
+                              fields.map((field, index) => (
+                                <div
+                                  key={field.key}
+                                  className="admin-form__param-row"
+                                >
+                                  <Form.Item
+                                    name={[field.name, 'name']}
+                                    rules={[{ required: true, message: '请输入参数名称' }]}
+                                  >
+                                    <Input
+                                      size="small"
+                                      className={`admin-form__control admin-form__control--input${isEditing ? '' : ' admin-form__control--readonly'}`}
+                                      placeholder="请输入参数名称"
+                                      readOnly={!isEditing}
+                                    />
+                                  </Form.Item>
+                                  {isEditing ? (
+                                    <Form.Item
+                                      name={[field.name, 'type']}
+                                      rules={[{ required: true, message: '请选择参数类型' }]}
+                                    >
+                                      <Select
+                                        size="small"
+                                        className="admin-form__control admin-form__control--select"
+                                        placeholder="请选择字段类型"
+                                        options={PARAM_TYPES.map((item) => ({
+                                          label: item,
+                                          value: item,
+                                        }))}
+                                        showSearch
+                                        popupMatchSelectWidth={false}
+                                      />
+                                    </Form.Item>
+                                  ) : (
+                                    <div className="admin-form__display-value">
+                                      {formatParamType(activeParams[index]?.type)}
+                                    </div>
+                                  )}
+                                  <div className="admin-form__param-action">
+                                    {isEditing ? (
+                                      <Tooltip title="删除参数">
+                                        <Button
+                                          size="small"
+                                          danger
+                                          className="admin-icon-button admin-icon-button--danger"
+                                          onClick={(event) => {
+                                            event.stopPropagation();
+                                            removeParam(index);
+                                          }}
+                                        >
+                                          <Trash2 size={14} />
+                                        </Button>
+                                      </Tooltip>
+                                    ) : null}
+                                    {isEditing ? null : (
+                                      <span className="admin-form__param-action-placeholder">-</span>
+                                    )}
+                                  </div>
+                                </div>
+                              ))
+                            ) : (
+                              <div className="dictionary-empty">暂无参数。</div>
+                            )}
+                          </div>
+                        )}
+                      </Form.List>
+                    </div>
+
+                    <Form.Item name="ruleDesc" label="说明">
+                      <Input.TextArea
+                        className={`admin-form__control admin-form__control--textarea${isEditing ? '' : ' admin-form__control--readonly'}`}
+                        placeholder="请输入说明"
+                        rows={3}
+                        readOnly={!isEditing}
+                      />
+                    </Form.Item>
                   </div>
-                  <Table
-                    className="admin-table--compact"
-                    size="small"
-                    rowKey="key"
-                    columns={paramTableColumns}
-                    dataSource={activeParams}
-                    pagination={false}
-                    tableLayout="fixed"
-                    locale={{
-                      emptyText: '暂无参数',
-                    }}
-                  />
-                </div>
-
-                <label className="admin-validation-rule-detail__block">
-                  <span className="admin-validation-rule-detail__label">说明</span>
-                  {isEditing ? (
-                    <Input.TextArea
-                      value={draft!.ruleDesc}
-                      placeholder="请输入说明"
-                      rows={4}
-                      onChange={(event) => updateDraft({ ruleDesc: event.target.value })}
-                    />
-                  ) : (
-                    <div className="admin-validation-rule-detail__field admin-validation-rule-detail__field--text">
-                      {activeRule.ruleDesc || '暂无说明'}
-                    </div>
-                  )}
-                </label>
+                </Form>
               </div>
             </div>
           ) : (
