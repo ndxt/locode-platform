@@ -1,4 +1,4 @@
-import { App, Button, Input, Popconfirm, Select, Tooltip } from 'antd';
+import { App, Button, Input, Popconfirm, Select, Table, Tooltip, type TableColumnsType } from 'antd';
 import { ExpressionDialog } from '@shenbi/expression-dialog';
 import { Check, Copy, Pencil, Plus, RotateCcw, Search, Trash2, Type, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -30,6 +30,16 @@ const PARAM_TYPES = [
   '日期时间型',
   '布尔型',
 ];
+
+const RULE_TYPE_LABELS: Record<string, string> = {
+  yw: '业务类型',
+  sz: '数值校验',
+  sc: '字符串校验',
+  rl: '字段属性关系',
+  qt: '其他类别',
+};
+
+const RULE_TYPE_OPTIONS = ['yw', 'sz', 'sc', 'rl', 'qt'] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -149,7 +159,8 @@ function cloneRuleForEdit(rule: AdminValidationRuleRow): AdminValidationRuleDraf
 }
 
 function formatRuleType(value: string): string {
-  return value.trim() || '未分类';
+  const normalized = value.trim();
+  return RULE_TYPE_LABELS[normalized] ?? (normalized || '未分类');
 }
 
 function buildRuleListQuery(filters: AdminValidationRuleFilters): Record<string, unknown> {
@@ -173,7 +184,7 @@ export function AdminValidationRuleView({
   const [selectedId, setSelectedId] = useState('');
   const [filtersDraft, setFiltersDraft] = useState<AdminValidationRuleFilters>(EMPTY_FILTERS);
   const [draft, setDraft] = useState<AdminValidationRuleDraft | null>(null);
-  const [ruleTypeOptions, setRuleTypeOptions] = useState<string[]>([]);
+  const [ruleTypeValues, setRuleTypeValues] = useState<string[]>([]);
   const [expressionDialogOpen, setExpressionDialogOpen] = useState(false);
   const pageModuleRef = useRef(pageModule);
   const pluginContextRef = useRef(pluginContext);
@@ -221,7 +232,7 @@ export function AdminValidationRuleView({
         if (!result.ok) {
           notifyWarning(result.reason ?? '校验规则列表读取失败。');
           setRules([]);
-          setRuleTypeOptions([]);
+          setRuleTypeValues([]);
           setSelectedId('');
           return;
         }
@@ -229,7 +240,7 @@ export function AdminValidationRuleView({
           .map(normalizeRule)
           .filter((row): row is AdminValidationRuleRow => Boolean(row));
         setRules(rows);
-        setRuleTypeOptions(
+        setRuleTypeValues(
           Array.from(new Set(rows.map((row) => row.ruleType).filter(Boolean))).filter(Boolean),
         );
         setSelectedId((current) =>
@@ -244,6 +255,18 @@ export function AdminValidationRuleView({
       }
     },
     [invoke, notifyWarning],
+  );
+
+  const ruleTypeOptions = useMemo(
+    () => {
+      const values = new Set<string>(RULE_TYPE_OPTIONS);
+      ruleTypeValues.forEach((item) => values.add(item));
+      return Array.from(values).map((value) => ({
+        label: formatRuleType(value),
+        value,
+      }));
+    },
+    [ruleTypeValues],
   );
 
   useEffect(() => {
@@ -428,15 +451,71 @@ export function AdminValidationRuleView({
     );
   }, []);
 
-  const copyRuleId = useCallback(async () => {
-    if (!activeRule?.ruleId) return;
+  const copyRuleId = useCallback(async (ruleId: string) => {
+    if (!ruleId) return;
     try {
-      await navigator.clipboard.writeText(activeRule.ruleId);
+      await navigator.clipboard.writeText(ruleId);
       notifySuccess('规则编码已复制。');
     } catch {
       notifyWarning('当前环境不支持复制。');
     }
-  }, [activeRule?.ruleId, notifySuccess, notifyWarning]);
+  }, [notifySuccess, notifyWarning]);
+
+  const validationRuleTableColumns = useMemo<TableColumnsType<AdminValidationRuleRow>>(
+    () => [
+      {
+        title: '规则编码',
+        dataIndex: 'ruleId',
+        key: 'ruleId',
+        ellipsis: true,
+        render: (value: string | undefined) => (
+          <span className="admin-validation-rule-list-table__code-cell">
+            <span className="admin-validation-rule-list-table__code-text" title={value}>
+              {value || '-'}
+            </span>
+            {value ? (
+              <Tooltip title="复制规则编码">
+                <Button
+                  size="small"
+                  type="text"
+                  className="admin-icon-button admin-validation-rule-list-table__copy-button"
+                  icon={<Copy size={12} />}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void copyRuleId(value);
+                  }}
+                />
+              </Tooltip>
+            ) : null}
+          </span>
+        ),
+      },
+      {
+        title: '规则名称',
+        dataIndex: 'ruleName',
+        key: 'ruleName',
+        ellipsis: true,
+        render: (value: string | undefined) => value || '-',
+      },
+      {
+        title: '类型',
+        dataIndex: 'ruleType',
+        key: 'ruleType',
+        width: 90,
+        align: 'center',
+        ellipsis: true,
+        render: (value: string | undefined) => value ? formatRuleType(value) : '-',
+      },
+      {
+        title: '规则表达式',
+        dataIndex: 'ruleFormula',
+        key: 'ruleFormula',
+        ellipsis: true,
+        render: (value: string | undefined) => value || '-',
+      },
+    ],
+    [copyRuleId],
+  );
 
   return (
     <section className="admin-page admin-management-page admin-validation-rule-page">
@@ -452,7 +531,7 @@ export function AdminValidationRuleView({
             <div className="admin-menu-tools">
               <Tooltip title="新建规则">
                 <Button size="small" className="admin-icon-button" onClick={openCreate}>
-                  <Plus size={13} />
+                  <Plus size={14} />
                 </Button>
               </Tooltip>
             </div>
@@ -478,7 +557,7 @@ export function AdminValidationRuleView({
               popupMatchSelectWidth={false}
               placeholder="请选择规则类别"
               value={filtersDraft.ruleType || undefined}
-              options={ruleTypeOptions.map((item) => ({ label: item, value: item }))}
+              options={ruleTypeOptions}
               onChange={(value) =>
                 setFiltersDraft((previous) => ({
                   ...previous,
@@ -490,55 +569,43 @@ export function AdminValidationRuleView({
               <Button
                 size="small"
                 type="primary"
-                icon={<Search size={13} />}
+                icon={<Search size={14} />}
                 onClick={applyFilters}
               >
                 搜索
               </Button>
-              <Button size="small" icon={<RotateCcw size={13} />} onClick={resetFilters}>
+              <Button size="small" icon={<RotateCcw size={14} />} onClick={resetFilters}>
                 重置
               </Button>
             </div>
           </div>
 
-          <div className="admin-validation-rule-list" data-testid="validation-rule-table">
-            <div className="admin-validation-rule-list__head">
-              <span>规则名称</span>
-              <span>类型</span>
-              <span>规则表达式</span>
-            </div>
-            <div className="admin-validation-rule-list__body">
-              {loading ? (
-                <div className="admin-empty">正在加载...</div>
-              ) : rules.length ? (
-                rules.map((rule) => {
-                  const selected = !draft && selectedRule?.id === rule.id;
-                  return (
-                    <button
-                      key={rule.id}
-                      type="button"
-                      className={`admin-validation-rule-list__row ${selected ? 'admin-validation-rule-list__row--selected' : ''
-                        }`}
-                      onClick={() => {
-                        setSelectedId(rule.id);
-                        resetDraft();
-                      }}
-                    >
-                      <span className="admin-validation-rule-list__name">
-                        {rule.ruleName || '未命名规则'}
-                      </span>
-                      <span className="admin-validation-rule-list__type" title={rule.ruleType}>
-                        {rule.ruleType || '-'}
-                      </span>
-                      <span title={rule.ruleFormula}>{rule.ruleFormula || '-'}</span>
-                    </button>
-                  );
-                })
-              ) : (
-                <div className="admin-empty">暂无数据。</div>
-              )}
-            </div>
-          </div>
+          <Table
+            className="admin-validation-rule-list-table"
+            size="small"
+            rowKey="id"
+            columns={validationRuleTableColumns}
+            dataSource={rules}
+            loading={loading}
+            pagination={false}
+            tableLayout="fixed"
+            scroll={{ y: '100%' }}
+            locale={{
+              emptyText: loading ? '正在加载...' : '暂无数据。',
+            }}
+            rowClassName={(record) =>
+              !draft && selectedRule?.id === record.id
+                ? 'admin-validation-rule-list-table__row--selected'
+                : ''
+            }
+            onRow={(record) => ({
+              onClick: () => {
+                setSelectedId(record.id);
+                resetDraft();
+              },
+            })}
+            data-testid="validation-rule-table"
+          />
         </div>
 
         <div className="admin-detail-panel admin-validation-rule-page__detail">
@@ -568,7 +635,7 @@ export function AdminValidationRuleView({
                             onClick={() => void saveDraft()}
                             disabled={saving}
                           >
-                            <Check size={13} />
+                            <Check size={14} />
                           </Button>
                         </Tooltip>
                         <Tooltip title="取消编辑">
@@ -577,7 +644,7 @@ export function AdminValidationRuleView({
                             className="admin-icon-button"
                             onClick={cancelDraft}
                           >
-                            <X size={13} />
+                            <X size={14} />
                           </Button>
                         </Tooltip>
                         {!draft?.id.startsWith('rule-new-') ? (
@@ -593,7 +660,7 @@ export function AdminValidationRuleView({
                                 danger
                                 className="admin-icon-button admin-icon-button--danger"
                               >
-                                <Trash2 size={13} />
+                                <Trash2 size={14} />
                               </Button>
                             </Popconfirm>
                           </Tooltip>
@@ -607,7 +674,7 @@ export function AdminValidationRuleView({
                             className="admin-icon-button"
                             onClick={openEdit}
                           >
-                            <Pencil size={13} />
+                            <Pencil size={14} />
                           </Button>
                         </Tooltip>
                         <Tooltip title="删除规则">
@@ -622,7 +689,7 @@ export function AdminValidationRuleView({
                               danger
                               className="admin-icon-button admin-icon-button--danger"
                             >
-                              <Trash2 size={13} />
+                              <Trash2 size={14} />
                             </Button>
                           </Popconfirm>
                         </Tooltip>
@@ -632,15 +699,6 @@ export function AdminValidationRuleView({
                 </div>
                 <div className="admin-validation-rule-summary__meta">
                   <span className="admin-validation-rule-summary__id">{activeRule.ruleId}</span>
-                  <Tooltip title="复制规则编码">
-                    <Button
-                      size="small"
-                      className="admin-icon-button"
-                      onClick={() => void copyRuleId()}
-                    >
-                      <Copy size={13} />
-                    </Button>
-                  </Tooltip>
                   <span
                     className="admin-validation-rule-summary__formula"
                     title={activeRule.ruleFormula}
@@ -648,14 +706,14 @@ export function AdminValidationRuleView({
                     · {activeRule.ruleFormula || '暂无脚本'}
                   </span>
                   <span className="admin-validation-rule-summary__type">
-                    <Type size={13} />
+                    <Type size={14} />
                     类别：
                     {isEditing ? (
                       <Select
                         size="small"
                         value={draft!.ruleType || undefined}
                         placeholder="请选择规则类别"
-                        options={ruleTypeOptions.map((item) => ({ label: item, value: item }))}
+                        options={ruleTypeOptions}
                         showSearch
                         allowClear
                         popupMatchSelectWidth={false}
@@ -722,7 +780,7 @@ export function AdminValidationRuleView({
                           className="admin-icon-button"
                           onClick={addParam}
                         >
-                          <Plus size={15} />
+                          <Plus size={14} />
                         </Button>
                       </Tooltip>
                     ) : null}
@@ -818,6 +876,7 @@ export function AdminValidationRuleView({
         value={draft?.ruleFormula ?? ''}
         variables={activeParams.map((item) => ({ ...item, value: '' }))}
         variableValueEditable
+        showTrigger={false}
         onCancel={() => setExpressionDialogOpen(false)}
         onConfirm={(expression) => {
           updateDraft({ ruleFormula: expression });

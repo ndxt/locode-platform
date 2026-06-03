@@ -12,6 +12,33 @@
   flex: none;
 }
 
+.admin-page :where(.ant-table-body) {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.75) transparent;
+}
+
+.admin-page :where(.ant-table-body::-webkit-scrollbar) {
+  width: 6px;
+  height: 6px;
+}
+
+.admin-page :where(.ant-table-body::-webkit-scrollbar-track) {
+  background: transparent;
+}
+
+.admin-page :where(.ant-table-body::-webkit-scrollbar-thumb) {
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.75);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+.admin-page :where(.ant-table-body::-webkit-scrollbar-thumb:hover) {
+  background: rgba(100, 116, 139, 0.9);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
 .ant-select {
   min-width: 0;
 }
