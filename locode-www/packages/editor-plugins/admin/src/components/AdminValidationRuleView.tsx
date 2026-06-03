@@ -1,6 +1,6 @@
 import { App, Button, Form, Input, Popconfirm, Select, Table, Tooltip, type TableColumnsType } from 'antd';
 import { ExpressionDialog } from '@shenbi/expression-dialog';
-import { Check, Copy, Pencil, Plus, RotateCcw, Search, Trash2, Type, X } from 'lucide-react';
+import { Check, Copy, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import { AdminSplitPane } from './AdminSplitPane';
@@ -769,27 +769,6 @@ export function AdminValidationRuleView({
                     )}
                   </div>
                 </div>
-                <div className="admin-validation-rule-summary__meta">
-                  <span className="admin-validation-rule-summary__type">
-                    <Type size={14} />
-                    类别：
-                    {isEditing ? (
-                      <Select
-                        size="small"
-                        value={draft!.ruleType || undefined}
-                        placeholder="请选择规则类别"
-                        options={ruleTypeOptions}
-                        showSearch
-                        allowClear
-                        popupMatchSelectWidth={false}
-                        className="admin-validation-rule-summary__type-select"
-                        onChange={(value) => updateDraft({ ruleType: String(value ?? '') })}
-                      />
-                    ) : (
-                      <span>{formatRuleType(activeRule.ruleType)}</span>
-                    )}
-                  </span>
-                </div>
               </>
             ) : (
               <span className="admin-detail-summary__empty">请选择左侧规则。</span>
@@ -816,18 +795,46 @@ export function AdminValidationRuleView({
                   }}
                 >
                   <div className="admin-form__grid">
-                    <Form.Item
-                      name="faultMessage"
-                      label="不符合提示"
-                      rules={[{ required: true, message: '请输入不符合提示' }]}
-                    >
-                      <Input
-                        size="small"
-                        className={`admin-form__control admin-form__control--input${isEditing ? '' : ' admin-form__control--readonly'}`}
-                        placeholder="请输入不符合提示"
-                        readOnly={!isEditing}
-                      />
-                    </Form.Item>
+                    <div className="admin-validation-rule-page__form-primary-row">
+                      <Form.Item
+                        name="ruleType"
+                        label="类别"
+                        rules={[{ required: true, message: '请选择规则类别' }]}
+                      >
+                        {isEditing ? (
+                          <Select
+                            size="small"
+                            className="admin-form__control admin-form__control--select"
+                            placeholder="请选择规则类别"
+                            options={ruleTypeOptions}
+                            showSearch
+                            allowClear
+                            popupMatchSelectWidth={false}
+                            onChange={(value) => updateDraft({ ruleType: String(value ?? '') })}
+                          />
+                        ) : (
+                          <Input
+                            size="small"
+                            className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                            value={formatRuleType(activeRule.ruleType)}
+                            readOnly
+                          />
+                        )}
+                      </Form.Item>
+
+                      <Form.Item
+                        name="faultMessage"
+                        label="不符合提示"
+                        rules={[{ required: true, message: '请输入不符合提示' }]}
+                      >
+                        <Input
+                          size="small"
+                          className={`admin-form__control admin-form__control--input${isEditing ? '' : ' admin-form__control--readonly'}`}
+                          placeholder="请输入不符合提示"
+                          readOnly={!isEditing}
+                        />
+                      </Form.Item>
+                    </div>
 
                     <Form.Item
                       name="ruleFormula"

@@ -16,7 +16,6 @@ import {
   Copy,
   Download,
   FileText,
-  GripVertical,
   Pencil,
   Plus,
   RotateCcw,
@@ -26,7 +25,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import type { ChangeEvent, DragEvent } from 'react';
+import type { ChangeEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import type {
@@ -36,15 +35,12 @@ import type {
   AdminDictionaryFieldDescDraft as FieldDescDraft,
   AdminDictionaryFieldDescKey as FieldDescKey,
   AdminDictionaryFieldDescPayload as FieldDescPayload,
-  AdminDictionaryDetailDragTarget as DetailDragTarget,
-  AdminDictionaryDetailDropPosition as DetailDropPosition,
   AdminDictionaryDetailRow as DetailRow,
   AdminDictionaryDetailStatus as DictDetailStatus,
   AdminDictionaryFilters as DictFilters,
   AdminDictionarySyncFormData as SyncFormData,
   AdminDictionarySyncOption as SyncOption,
   AdminDictionaryViewProps,
-  AdminDictionaryVirtualDetailRow as VirtualDetailRow,
   AdminHostAction,
   AdminListPaginationState,
   AdminPageListData,
@@ -65,10 +61,6 @@ const STATUS_LABELS: Record<DictDetailStatus, string> = {
   enabled: '启用',
   disabled: '停用',
 };
-
-const DETAIL_ROW_HEIGHT = 36;
-const DETAIL_VIRTUAL_OVERSCAN = 8;
-const DETAIL_VIEWPORT_FALLBACK_HEIGHT = 480;
 
 const EMPTY_FILTERS: DictFilters = {
   catalogCode: '',
@@ -464,26 +456,6 @@ function getCatalogTypeOptions() {
   ];
 }
 
-function getDetailDropPosition(
-  event: DragEvent<HTMLDivElement>,
-  catalogType: DictCatalogType,
-): DetailDropPosition {
-  const rect = event.currentTarget.getBoundingClientRect();
-  const height = rect.height || 1;
-  const offsetY = event.clientY - rect.top;
-
-  if (catalogType !== 'tree') {
-    return offsetY < height / 2 ? 'before' : 'after';
-  }
-  if (offsetY < height * 0.28) {
-    return 'before';
-  }
-  if (offsetY > height * 0.72) {
-    return 'after';
-  }
-  return 'inside';
-}
-
 // ---------- Main Component ----------
 
 export function AdminDictionaryView({
@@ -520,13 +492,7 @@ export function AdminDictionaryView({
   const [syncFieldOptions, setSyncFieldOptions] = useState<SyncOption[]>([]);
   const [fieldDescOpen, setFieldDescOpen] = useState(false);
   const [fieldDescForm] = Form.useForm<FieldDescDraft>();
-  const [draggingDetailId, setDraggingDetailId] = useState<string | null>(null);
-  const [dragTarget, setDragTarget] = useState<DetailDragTarget | null>(null);
-  const [detailScrollTop, setDetailScrollTop] = useState(0);
-  const [detailViewportHeight, setDetailViewportHeight] = useState(DETAIL_VIEWPORT_FALLBACK_HEIGHT);
-  const detailBodyRef = useRef<HTMLDivElement | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
-  const draggingDetailIdRef = useRef<string | null>(null);
   // Guard against duplicate catalog loads (e.g. from React Strict Mode double-mount).
   const catalogsLoadedRef = useRef(false);
   const listInFlightKeyRef = useRef('');
@@ -697,24 +663,6 @@ export function AdminDictionaryView({
       }));
   }, [selectedDetails, selectedCatalog]);
 
-  const visibleDetailRows = useMemo<VirtualDetailRow[]>(() => {
-    if (detailRows.length === 0) return [];
-    const startIndex = Math.max(
-      0,
-      Math.floor(detailScrollTop / DETAIL_ROW_HEIGHT) - DETAIL_VIRTUAL_OVERSCAN,
-    );
-    const visibleCount =
-      Math.ceil(detailViewportHeight / DETAIL_ROW_HEIGHT) + DETAIL_VIRTUAL_OVERSCAN * 2;
-    const endIndex = Math.min(detailRows.length, startIndex + visibleCount);
-    return detailRows.slice(startIndex, endIndex).map((row, index) => ({
-      ...row,
-      virtualIndex: startIndex + index,
-    }));
-  }, [detailRows, detailScrollTop, detailViewportHeight]);
-
-  const detailVirtualPaddingTop = (visibleDetailRows[0]?.virtualIndex ?? 0) * DETAIL_ROW_HEIGHT;
-  const detailVirtualTotalHeight = detailRows.length * DETAIL_ROW_HEIGHT;
-
   // ---------- Effects ----------
 
   // Initial catalog load — guarded so Strict Mode double-mount doesn't trigger
@@ -754,28 +702,7 @@ export function AdminDictionaryView({
     setSyncFieldOptions([]);
     setFieldDescOpen(false);
     fieldDescForm.resetFields();
-    setDraggingDetailId(null);
-    draggingDetailIdRef.current = null;
-    setDragTarget(null);
-    setDetailScrollTop(0);
-    if (detailBodyRef.current) {
-      detailBodyRef.current.scrollTop = 0;
-    }
   }, [catalogDraft, selectedId, syncForm, fieldDescForm]);
-
-  useEffect(() => {
-    const detailBody = detailBodyRef.current;
-    if (!detailBody) return;
-    const syncViewportHeight = () => {
-      setDetailViewportHeight(detailBody.clientHeight || DETAIL_VIEWPORT_FALLBACK_HEIGHT);
-    };
-    syncViewportHeight();
-    if (typeof ResizeObserver !== 'undefined') {
-      const resizeObserver = new ResizeObserver(syncViewportHeight);
-      resizeObserver.observe(detailBody);
-      return () => resizeObserver.disconnect();
-    }
-  }, [selectedId]);
 
   const applyFilters = useCallback(() => {
     const nextPagination = { ...INITIAL_PAGINATION, pageSize: pagination.pageSize };
@@ -1664,94 +1591,192 @@ export function AdminDictionaryView({
     [notifySuccess, notifyWarning, persistCatalog, selectedCatalog, selectedDetails],
   );
 
-  // ---------- Drag & Drop ----------
-
-  const startDetailDrag = useCallback(
-    (event: DragEvent<HTMLDivElement>, detail: DictDetail, isEditing: boolean) => {
-      if (isEditing || saving) {
-        event.preventDefault();
-        return;
-      }
-      event.dataTransfer.effectAllowed = 'move';
-      event.dataTransfer.setData('text/plain', detail.id);
-      draggingDetailIdRef.current = detail.id;
-      setDraggingDetailId(detail.id);
-    },
-    [saving],
+  const activeEditingDetailId = useMemo(
+    () => Object.keys(detailDrafts)[0] ?? null,
+    [detailDrafts],
   );
 
-  const overDetailDrag = useCallback(
-    (event: DragEvent<HTMLDivElement>, detail: DictDetail, isEditing: boolean) => {
-      const sourceDetailId = draggingDetailIdRef.current ?? draggingDetailId;
-      if (!sourceDetailId || isEditing || sourceDetailId === detail.id || saving) return;
-      event.preventDefault();
-      event.dataTransfer.dropEffect = 'move';
-      setDragTarget({
-        detailId: detail.id,
-        position: getDetailDropPosition(event, selectedCatalog?.catalogType ?? 'list'),
-      });
-    },
-    [draggingDetailId, saving, selectedCatalog?.catalogType],
-  );
-
-  const endDetailDrag = useCallback(() => {
-    setDraggingDetailId(null);
-    draggingDetailIdRef.current = null;
-    setDragTarget(null);
-  }, []);
-
-  const reorderDetail = useCallback(
-    async (targetDetail: DictDetail, position: DetailDropPosition) => {
-      const sourceDetailId = draggingDetailIdRef.current ?? draggingDetailId;
-      if (!selectedCatalog || !sourceDetailId || sourceDetailId === targetDetail.id) {
-        setDraggingDetailId(null);
-        draggingDetailIdRef.current = null;
-        setDragTarget(null);
-        return;
-      }
-      const sourceDetail = selectedDetails.find((detail) => detail.id === sourceDetailId);
-      if (!sourceDetail) {
-        setDraggingDetailId(null);
-        draggingDetailIdRef.current = null;
-        setDragTarget(null);
-        return;
-      }
-      const detailsWithoutSource = selectedDetails.filter(
-        (detail) => detail.id !== sourceDetail.id,
-      );
-      const sortedSiblings = [...detailsWithoutSource].sort(
-        (a, b) => Number(a.dataOrder ?? 0) - Number(b.dataOrder ?? 0),
-      );
-      const targetIndex = sortedSiblings.findIndex((detail) => detail.id === targetDetail.id);
-      const insertIndex =
-        position === 'inside'
-          ? sortedSiblings.length
-          : Math.max(0, targetIndex + (position === 'after' ? 1 : 0));
-      if (position !== 'inside' && targetIndex < 0) {
-        setDraggingDetailId(null);
-        draggingDetailIdRef.current = null;
-        setDragTarget(null);
-        return;
-      }
-      const orderedSiblings = [...sortedSiblings];
-      orderedSiblings.splice(insertIndex, 0, sourceDetail);
-      const nextDetails = orderedSiblings.map((detail, index) => ({
-        ...detail,
-        dataOrder: index + 1,
-      }));
-      setDraggingDetailId(null);
-      draggingDetailIdRef.current = null;
-      setDragTarget(null);
-      const saved = await persistCatalog(
-        selectedCatalog,
-        nextDetails,
-        selectedCatalog.isNew ? 'create' : 'update',
-      );
-      if (saved) {
-        notifySuccess('已更新明细排序。');
-      }
-    },
-    [draggingDetailId, notifySuccess, persistCatalog, selectedCatalog, selectedDetails],
+  const detailColumns = useMemo<TableColumnsType<DetailRow>>(
+    () => [
+      {
+        title: '名称',
+        dataIndex: 'dataValue',
+        key: 'dataValue',
+        width: '28%',
+        ellipsis: true,
+        render: (_value, row) => {
+          const { detail, displayOrder } = row;
+          const draft = getDetailDraft(detail);
+          const isEditing = Boolean(detailDrafts[detail.id]);
+          return isEditing ? (
+            <Input
+              size="small"
+              value={draft.dataValue}
+              onChange={(event) => updateDetailDraft(detail, { dataValue: event.target.value })}
+            />
+          ) : draft.dataValue || '-';
+        },
+      },
+      {
+        title: '编码',
+        dataIndex: 'dataCode',
+        key: 'dataCode',
+        width: '17%',
+        ellipsis: true,
+        render: (_value, row) => {
+          const { detail } = row;
+          const draft = getDetailDraft(detail);
+          const isEditing = Boolean(detailDrafts[detail.id]);
+          return isEditing ? (
+            <Input
+              size="small"
+              value={draft.dataCode}
+              onChange={(event) => updateDetailDraft(detail, { dataCode: event.target.value })}
+            />
+          ) : draft.dataCode || '-';
+        },
+      },
+      {
+        title: '附加代码',
+        dataIndex: 'extraCode',
+        key: 'extraCode',
+        width: '16%',
+        ellipsis: true,
+        render: (_value, row) => {
+          const { detail } = row;
+          const draft = getDetailDraft(detail);
+          const isEditing = Boolean(detailDrafts[detail.id]);
+          return isEditing ? (
+            <Input
+              size="small"
+              value={draft.extraCode}
+              onChange={(event) => updateDetailDraft(detail, { extraCode: event.target.value })}
+            />
+          ) : draft.extraCode || '-';
+        },
+      },
+      {
+        title: '备注',
+        dataIndex: 'dataDesc',
+        key: 'dataDesc',
+        width: '22%',
+        ellipsis: true,
+        render: (_value, row) => {
+          const { detail } = row;
+          const draft = getDetailDraft(detail);
+          const isEditing = Boolean(detailDrafts[detail.id]);
+          return isEditing ? (
+            <Input
+              size="small"
+              value={draft.dataDesc}
+              onChange={(event) => updateDetailDraft(detail, { dataDesc: event.target.value })}
+            />
+          ) : draft.dataDesc || '-';
+        },
+      },
+      {
+        title: '启用',
+        dataIndex: 'dataStatus',
+        key: 'dataStatus',
+        width: 88,
+        align: 'center',
+        render: (_value, row) => {
+          const { detail } = row;
+          const draft = getDetailDraft(detail);
+          const isEditing = Boolean(detailDrafts[detail.id]);
+          return isEditing ? (
+            <Switch
+              size="small"
+              checked={draft.dataStatus === 'enabled'}
+              checkedChildren={STATUS_LABELS.enabled}
+              unCheckedChildren={STATUS_LABELS.disabled}
+              onChange={(checked) =>
+                updateDetailDraft(detail, {
+                  dataStatus: checked ? 'enabled' : 'disabled',
+                })
+              }
+            />
+          ) : (
+            draft.dataStatus === 'enabled' ? <Check size={14} /> : '-'
+          );
+        },
+      },
+      {
+        title: '操作',
+        key: 'actions',
+        width: 82,
+        align: 'center',
+        className: 'admin-table__actions-cell',
+        render: (_value, row) => {
+          const { detail } = row;
+          const isEditing = Boolean(detailDrafts[detail.id]);
+          const rowDisabled = saving || (Boolean(activeEditingDetailId) && !isEditing);
+          return (
+            <span className="admin-table__actions">
+              {isEditing ? (
+                <>
+                  <Tooltip title="保存明细">
+                    <Button
+                      size="small"
+                      className="admin-icon-button"
+                      icon={<Check size={14} />}
+                      disabled={saving}
+                      onClick={() => void saveDetail(detail)}
+                    />
+                  </Tooltip>
+                  <Tooltip title="取消编辑明细">
+                    <Button
+                      size="small"
+                      className="admin-icon-button admin-icon-button--danger"
+                      icon={<X size={14} />}
+                      disabled={saving}
+                      onClick={() => resetDetail(detail)}
+                    />
+                  </Tooltip>
+                </>
+              ) : (
+                <>
+                  <Tooltip title="编辑明细">
+                    <Button
+                      size="small"
+                      className="admin-icon-button"
+                      icon={<Pencil size={14} />}
+                      disabled={rowDisabled}
+                      onClick={() =>
+                        setDetailDrafts((previous) => ({
+                          ...previous,
+                          [detail.id]: { ...detail },
+                        }))
+                      }
+                    />
+                  </Tooltip>
+                  <Tooltip title="删除明细">
+                    <Button
+                      size="small"
+                      danger
+                      className="admin-icon-button admin-icon-button--danger"
+                      icon={<Trash2 size={14} />}
+                      disabled={rowDisabled}
+                      onClick={() => void deleteDetail(detail)}
+                    />
+                  </Tooltip>
+                </>
+              )}
+            </span>
+          );
+        },
+      },
+    ],
+    [
+      activeEditingDetailId,
+      deleteDetail,
+      detailDrafts,
+      getDetailDraft,
+      resetDetail,
+      saveDetail,
+      saving,
+      updateDetailDraft,
+    ],
   );
 
   // ---------- Render ----------
@@ -1941,201 +1966,17 @@ export function AdminDictionaryView({
                   />
                 </Tooltip>
               </div>
-
-              <div className="dictionary-detail-table" data-testid="dictionary-detail-table">
-                <div className="dictionary-detail-table__head">
-                  <span>名称</span>
-                  <span>编码</span>
-                  <span>附加代码</span>
-                  <span>备注</span>
-                  <span>启用</span>
-                  <span>操作</span>
-                </div>
-                <div
-                  ref={detailBodyRef}
-                  className="dictionary-detail-table__body"
-                  onScroll={(event) => setDetailScrollTop(event.currentTarget.scrollTop)}
-                >
-                  <div
-                    className="dictionary-detail-table__virtual-spacer"
-                    style={{ height: detailVirtualTotalHeight }}
-                  >
-                    <div
-                      className="dictionary-detail-table__virtual-content"
-                      style={{ transform: 'translateY(' + detailVirtualPaddingTop + 'px)' }}
-                    >
-                      {visibleDetailRows.map(({ detail, displayOrder }) => {
-                        const draft = getDetailDraft(detail);
-                        const isEditing = Boolean(detailDrafts[detail.id]);
-                        const rowClassName = [
-                          'dictionary-detail-table__row',
-                          draggingDetailId === detail.id
-                            ? 'dictionary-detail-table__row--dragging'
-                            : '',
-                          dragTarget?.detailId === detail.id
-                            ? 'dictionary-detail-table__row--drop-' + dragTarget.position
-                            : '',
-                        ]
-                          .filter(Boolean)
-                          .join(' ');
-                        return (
-                          <div
-                            key={detail.id}
-                            className={rowClassName}
-                            draggable={!isEditing}
-                            onDragStart={(event) => startDetailDrag(event, detail, isEditing)}
-                            onDragOver={(event) => overDetailDrag(event, detail, isEditing)}
-                            onDragLeave={() => {
-                              if (dragTarget?.detailId === detail.id) {
-                                setDragTarget(null);
-                              }
-                            }}
-                            onDrop={(event) => {
-                              event.preventDefault();
-                              const position =
-                                dragTarget?.detailId === detail.id
-                                  ? dragTarget.position
-                                  : getDetailDropPosition(event, selectedCatalog.catalogType);
-                              reorderDetail(detail, position);
-                            }}
-                            onDragEnd={endDetailDrag}
-                          >
-                            <span className="dictionary-detail-table__order">
-                              {!isEditing ? <GripVertical size={14} /> : null}
-                              <span className="dictionary-detail-table__order-number">
-                                {displayOrder}
-                              </span>
-                              {isEditing ? (
-                                <Input
-                                  size="small"
-                                  value={draft.dataValue}
-                                  onChange={(event) =>
-                                    updateDetailDraft(detail, { dataValue: event.target.value })
-                                  }
-                                />
-                              ) : (
-                                <span className="dictionary-detail-table__name-text">
-                                  {draft.dataValue}
-                                </span>
-                              )}
-                            </span>
-                            <span>
-                              {isEditing ? (
-                                <Input
-                                  size="small"
-                                  value={draft.dataCode}
-                                  onChange={(event) =>
-                                    updateDetailDraft(detail, { dataCode: event.target.value })
-                                  }
-                                />
-                              ) : (
-                                draft.dataCode
-                              )}
-                            </span>
-                            <span>
-                              {isEditing ? (
-                                <Input
-                                  size="small"
-                                  value={draft.extraCode}
-                                  onChange={(event) =>
-                                    updateDetailDraft(detail, { extraCode: event.target.value })
-                                  }
-                                />
-                              ) : (
-                                draft.extraCode || '-'
-                              )}
-                            </span>
-                            <span>
-                              {isEditing ? (
-                                <Input
-                                  size="small"
-                                  value={draft.dataDesc}
-                                  onChange={(event) =>
-                                    updateDetailDraft(detail, { dataDesc: event.target.value })
-                                  }
-                                />
-                              ) : (
-                                draft.dataDesc || '-'
-                              )}
-                            </span>
-                            <span className="dictionary-detail-table__switch">
-                              {isEditing ? (
-                                <Switch
-                                  size="small"
-                                  checked={draft.dataStatus === 'enabled'}
-                                  checkedChildren={STATUS_LABELS.enabled}
-                                  unCheckedChildren={STATUS_LABELS.disabled}
-                                  onChange={(checked) =>
-                                    updateDetailDraft(detail, {
-                                      dataStatus: checked ? 'enabled' : 'disabled',
-                                    })
-                                  }
-                                />
-                              ) : (
-                                <span
-                                  className={
-                                    'dictionary-status dictionary-status--' + draft.dataStatus
-                                  }
-                                >
-                                  {STATUS_LABELS[draft.dataStatus]}
-                                </span>
-                              )}
-                            </span>
-                            <span className="admin-table__actions">
-                              {isEditing ? (
-                                <>
-                                  <Tooltip title="保存明细">
-                                    <Button
-                                      size="small"
-                                      className="admin-icon-button"
-                                      icon={<Check size={14} />}
-                                      onClick={() => saveDetail(detail)}
-                                    />
-                                  </Tooltip>
-                                  <Tooltip title="取消编辑明细">
-                                    <Button
-                                      size="small"
-                                      className="admin-icon-button"
-                                      icon={<RotateCcw size={14} />}
-                                      onClick={() => resetDetail(detail)}
-                                    />
-                                  </Tooltip>
-                                </>
-                              ) : (
-                                <Tooltip title="编辑明细">
-                                  <Button
-                                    size="small"
-                                    className="admin-icon-button"
-                                    icon={<Pencil size={14} />}
-                                    onClick={() =>
-                                      setDetailDrafts((previous) => ({
-                                        ...previous,
-                                        [detail.id]: { ...detail },
-                                      }))
-                                    }
-                                  />
-                                </Tooltip>
-                              )}
-                              <Tooltip title="删除明细">
-                                <Button
-                                  size="small"
-                                  danger
-                                  className="admin-icon-button admin-icon-button--danger"
-                                  icon={<Trash2 size={14} />}
-                                  onClick={() => deleteDetail(detail)}
-                                />
-                              </Tooltip>
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  {detailRows.length === 0 && (
-                    <div className="dictionary-empty">当前字典还没有明细。</div>
-                  )}
-                </div>
-              </div>
+              <Table
+                className="admin-table--compact"
+                size="small"
+                rowKey={(row) => row.detail.id}
+                loading={detailLoading}
+                dataSource={detailRows}
+                columns={detailColumns}
+                pagination={false}
+                tableLayout="fixed"
+                locale={{ emptyText: <div className="dictionary-empty">当前字典还没有明细。</div> }}
+              />
             </>
           ) : (
             <div className="admin-empty admin-empty--large">暂无数据字典。</div>

@@ -107,6 +107,37 @@
   margin-top: 20px;
 }
 
+.personal-settings-page__login-table.ant-table-wrapper {
+  display: block;
+  flex: none;
+  height: auto;
+  overflow: visible;
+}
+
+.personal-settings-page__login-table.admin-table--compact {
+  flex: none;
+  height: auto;
+}
+
+.personal-settings-page__login-table :where(.ant-spin-nested-loading),
+.personal-settings-page__login-table :where(.ant-spin) {
+  display: block;
+  flex: none;
+  height: auto;
+  overflow: visible;
+}
+
+.personal-settings-page__login-table.admin-table--compact :where(.ant-table-content),
+.personal-settings-page__login-table.admin-table--compact :where(.ant-spin-container),
+.personal-settings-page__login-table.admin-table--compact :where(.ant-table),
+.personal-settings-page__login-table.admin-table--compact :where(.ant-table-container),
+.personal-settings-page__login-table.admin-table--compact :where(.ant-table-body) {
+  display: block;
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+}
+
 @media (max-width: 1280px) {
   .personal-settings-page__profile-main {
     flex-direction: row;

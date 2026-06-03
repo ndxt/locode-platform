@@ -129,6 +129,17 @@
   gap: 14px;
 }
 
+.admin-validation-rule-page__form-primary-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+
+.admin-validation-rule-page__form-primary-row .ant-form-item {
+  margin-bottom: 0;
+}
+
 .admin-validation-rule-detail__block {
   min-width: 0;
   display: flex;
@@ -240,5 +251,9 @@
 
   .admin-validation-rule-summary__tools {
     margin-left: 0;
+  }
+
+  .admin-validation-rule-page__form-primary-row {
+    grid-template-columns: 1fr;
   }
 }

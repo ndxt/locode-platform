@@ -146,6 +146,8 @@
 .admin-table--compact .ant-input,
 .admin-table--compact .ant-select {
   font-size: 12px;
+  height: 24px;
+  line-height: 24px;
 }
 
 .ant-select {
