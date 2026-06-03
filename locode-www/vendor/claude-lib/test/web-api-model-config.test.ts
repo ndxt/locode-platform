@@ -1,12 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { app } from '../apps/web-api/src/server.js';
 
-const TEMPERATURE_ENV_KEYS = [
-  'AI_PROVIDER',
-  'OPENAI_TEMPERATURE',
-  'MODEL_TEMPERATURE',
-  'OPENAI_BASE_URL',
-] as const;
+const TEMPERATURE_ENV_KEYS = ['AI_PROVIDER', 'OPENAI_BASE_URL'] as const;
 
 const originalEnv = Object.fromEntries(
   TEMPERATURE_ENV_KEYS.map((key) => [key, process.env[key]] as const),
@@ -25,9 +20,7 @@ afterEach(() => {
 });
 
 describe('web-api model config', () => {
-  it('sends the default coding temperature to model requests', async () => {
-    delete process.env.OPENAI_TEMPERATURE;
-    delete process.env.MODEL_TEMPERATURE;
+  it('does not send a temperature value to model requests by default', async () => {
     process.env.AI_PROVIDER = 'openai';
     process.env.OPENAI_BASE_URL = 'https://example.test/v1';
     const fetchMock = vi.fn(async () => modelSseResponse());
@@ -37,26 +30,9 @@ describe('web-api model config', () => {
     await response.text();
 
     expect(response.status).toBe(200);
-    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toMatchObject({
-      temperature: 0.1,
-    });
-  });
-
-  it('lets provider temperature override the global model temperature', async () => {
-    process.env.AI_PROVIDER = 'openai';
-    process.env.OPENAI_BASE_URL = 'https://example.test/v1';
-    process.env.MODEL_TEMPERATURE = '0.2';
-    process.env.OPENAI_TEMPERATURE = '0.05';
-    const fetchMock = vi.fn(async () => modelSseResponse());
-    vi.stubGlobal('fetch', fetchMock);
-
-    const response = await app.fetch(modelStreamRequest());
-    await response.text();
-
-    expect(response.status).toBe(200);
-    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toMatchObject({
-      temperature: 0.05,
-    });
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).not.toHaveProperty(
+      'temperature',
+    );
   });
 });
 
