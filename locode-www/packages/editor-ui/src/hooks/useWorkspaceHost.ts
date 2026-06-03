@@ -60,7 +60,7 @@ function findNodeAncestors(
 type SaveSource = 'manual' | 'auto' | 'agent' | 'external';
 
 const MIN_SAVE_PENDING_MS = 300;
-const PROJECT_ZIP_FILE_TYPES = new Set<FileType>(['page', 'api']);
+const PROJECT_ZIP_FILE_TYPES = new Set<FileType>(['page', 'api', 'md']);
 
 function formatMessageTemplate(template: string, values: Record<string, string | number>): string {
   return Object.entries(values).reduce(
@@ -969,7 +969,7 @@ export function useWorkspaceHost({
       }
       await saveDirtyPageApiTabs();
       const bytes = await exportPageApiProjectZip(vfs, activeProjectId);
-      downloadProjectZip(bytes, `locode-pages-apis-${formatZipTimestamp()}.zip`);
+      downloadProjectZip(bytes, `locode-pages-apis-docs-${formatZipTimestamp()}.zip`);
       notificationsRef.current.success(messagesRef.current.projectExportSuccess);
     } catch (error) {
       const message = error instanceof Error && error.message ? error.message : 'unknown error';

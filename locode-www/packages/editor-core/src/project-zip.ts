@@ -5,10 +5,11 @@ import type { VirtualFileSystemAdapter } from './adapters/virtual-fs';
 export const PROJECT_EXPORT_MANIFEST_PATH = '.locode-project-export.json';
 
 const PROJECT_EXPORT_VERSION = 1;
-const EXPORT_FILE_TYPES = new Set<FileType>(['page', 'api']);
+const EXPORT_FILE_TYPES = new Set<FileType>(['page', 'api', 'md']);
 const IMPORT_EXTENSIONS: Array<[string, FileType]> = [
   [FILE_TYPE_EXTENSIONS.page, 'page'],
   [FILE_TYPE_EXTENSIONS.api, 'api'],
+  [FILE_TYPE_EXTENSIONS.md, 'md'],
 ];
 
 export interface ProjectExportManifestFile {
@@ -19,7 +20,7 @@ export interface ProjectExportManifestFile {
 
 export interface ProjectExportManifest {
   version: number;
-  scope: 'page-api';
+  scope: 'page-api' | 'page-api-md';
   exportedAt: string;
   files: ProjectExportManifestFile[];
 }
@@ -29,7 +30,7 @@ export interface ProjectZipEntry {
   fileType: FileType;
   name: string;
   directoryParts: string[];
-  content: Record<string, unknown>;
+  content: Record<string, unknown> | string;
   manifestId?: string | undefined;
 }
 
@@ -120,7 +121,7 @@ function readManifest(files: Record<string, Uint8Array>): ProjectExportManifest 
   const rawFiles = Array.isArray(manifest.files) ? manifest.files : [];
   return {
     version: typeof manifest.version === 'number' ? manifest.version : 0,
-    scope: 'page-api',
+    scope: manifest.scope === 'page-api' ? 'page-api' : 'page-api-md',
     exportedAt: typeof manifest.exportedAt === 'string' ? manifest.exportedAt : '',
     files: rawFiles
       .map((file): ProjectExportManifestFile | undefined => {
@@ -131,7 +132,7 @@ function readManifest(files: Record<string, Uint8Array>): ProjectExportManifest 
         if (
           typeof record.id !== 'string' ||
           typeof record.path !== 'string' ||
-          (record.fileType !== 'page' && record.fileType !== 'api')
+          (record.fileType !== 'page' && record.fileType !== 'api' && record.fileType !== 'md')
         ) {
           return undefined;
         }
@@ -143,6 +144,24 @@ function readManifest(files: Record<string, Uint8Array>): ProjectExportManifest 
       })
       .filter((file): file is ProjectExportManifestFile => Boolean(file)),
   };
+}
+
+function readZipEntryContent(
+  path: string,
+  fileType: FileType,
+  bytes: Uint8Array,
+): Record<string, unknown> | string {
+  if (fileType === 'md') {
+    return strFromU8(bytes);
+  }
+  return safeJsonParse(path, bytes);
+}
+
+function writeZipEntryContent(fileType: FileType, content: unknown): Uint8Array {
+  if (fileType === 'md') {
+    return strToU8(typeof content === 'string' ? content : '');
+  }
+  return strToU8(JSON.stringify(content, null, 2));
 }
 
 export function parsePageApiProjectZip(bytes: Uint8Array): {
@@ -184,7 +203,7 @@ export function parsePageApiProjectZip(bytes: Uint8Array): {
       continue;
     }
 
-    const content = safeJsonParse(normalizedPath, unzipped[rawPath]!);
+    const content = readZipEntryContent(normalizedPath, detected.fileType, unzipped[rawPath]!);
     const basePath = normalizedPath.slice(0, -detected.extension.length);
     const parts = basePath.split('/');
     const name = parts.pop();
@@ -203,7 +222,7 @@ export function parsePageApiProjectZip(bytes: Uint8Array): {
   }
 
   if (entries.length === 0) {
-    throw new Error('压缩包中没有可导入的页面或接口文件');
+    throw new Error('压缩包中没有可导入的页面、接口或文档文件');
   }
   return { entries, skipped, ...(manifest ? { manifest } : {}) };
 }
@@ -226,7 +245,7 @@ export async function exportPageApiProjectZip(
   for (const node of files) {
     const path = normalizeZipPath(node.path);
     const content = await vfs.readFile(projectId, node.id);
-    zipEntries[path] = strToU8(JSON.stringify(content, null, 2));
+    zipEntries[path] = writeZipEntryContent(node.fileType!, content);
     manifestFiles.push({
       id: node.id,
       path,
@@ -236,7 +255,7 @@ export async function exportPageApiProjectZip(
 
   const manifest: ProjectExportManifest = {
     version: PROJECT_EXPORT_VERSION,
-    scope: 'page-api',
+    scope: 'page-api-md',
     exportedAt: (options?.now ?? new Date()).toISOString(),
     files: manifestFiles,
   };

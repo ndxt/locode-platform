@@ -62,13 +62,13 @@
     "readError": "Failed to read file"
   },
   "projectExport": {
-    "success": "Page/API project exported",
-    "failed": "Failed to export Page/API project: {{message}}"
+    "success": "Page/API/Docs project exported",
+    "failed": "Failed to export Page/API/Docs project: {{message}}"
   },
   "projectImport": {
-    "overwriteConfirm": "Import will overwrite {{count}} page/API files with the same paths. Continue?",
-    "success": "Page/API project imported. Created {{created}}, updated {{updated}}",
-    "failed": "Failed to import Page/API project: {{message}}"
+    "overwriteConfirm": "Import will overwrite {{count}} page/API/docs files with the same paths. Continue?",
+    "success": "Page/API/Docs project imported. Created {{created}}, updated {{updated}}",
+    "failed": "Failed to import Page/API/Docs project: {{message}}"
   },
   "prompt": {
     "enterFileName": "Enter file name",

@@ -856,7 +856,7 @@ describe('useWorkspaceHost', () => {
     expect(notifications.error).not.toHaveBeenCalled();
   });
 
-  it('exports page/api project zip after saving dirty page and api tabs', async () => {
+  it('exports page/api/md project zip after saving dirty page, api and md tabs', async () => {
     Object.defineProperty(globalThis, 'indexedDB', {
       configurable: true,
       value: {},
@@ -903,6 +903,16 @@ describe('useWorkspaceHost', () => {
       },
       { activate: false },
     );
+    tabManager.openTab(
+      'doc-1',
+      {
+        filePath: '/PLAN.md',
+        fileType: 'md',
+        fileName: 'PLAN',
+        isDirty: true,
+      },
+      { activate: false },
+    );
 
     const execute = vi.fn(async () => undefined);
     const vfs = createVfs();
@@ -927,8 +937,20 @@ describe('useWorkspaceHost', () => {
         createdAt: 1,
         updatedAt: 1,
       },
+      {
+        id: 'doc-1',
+        name: 'PLAN',
+        type: 'file',
+        fileType: 'md',
+        parentId: null,
+        path: '/PLAN.md',
+        createdAt: 1,
+        updatedAt: 1,
+      },
     ]);
-    vfs.readFile.mockImplementation(async (_projectId, fileId) => ({ id: fileId }));
+    vfs.readFile.mockImplementation(async (_projectId, fileId) =>
+      fileId === 'doc-1' ? '# PLAN' : { id: fileId },
+    );
     const notifications = {
       warning: vi.fn(),
       error: vi.fn(),
@@ -966,6 +988,10 @@ describe('useWorkspaceHost', () => {
     });
     expect(execute).toHaveBeenCalledWith('tab.saveFile', {
       fileId: 'api-1',
+      source: 'manual',
+    });
+    expect(execute).toHaveBeenCalledWith('tab.saveFile', {
+      fileId: 'doc-1',
       source: 'manual',
     });
     expect(execute).not.toHaveBeenCalledWith('tab.saveFile', {

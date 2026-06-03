@@ -164,7 +164,7 @@ describe('FileExplorer', () => {
     expect(screen.queryByText('事项管理元数据')).not.toBeInTheDocument();
   });
 
-  it('shows page/api project import and export actions when handlers are provided', async () => {
+  it('shows page/api/docs project import and export actions when handlers are provided', async () => {
     const onExportProject = vi.fn();
     const onImportProject = vi.fn();
     renderExplorer({
@@ -172,7 +172,7 @@ describe('FileExplorer', () => {
       onImportProject,
     });
 
-    fireEvent.click(screen.getByLabelText('导出页面/API工程'));
+    fireEvent.click(screen.getByLabelText('导出页面/API/文档工程'));
     expect(onExportProject).toHaveBeenCalledTimes(1);
 
     const input = document.querySelector('input[accept=".zip,application/zip"]');

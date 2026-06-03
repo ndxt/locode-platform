@@ -137,9 +137,10 @@ function createMemoryVfs(): VirtualFileSystemAdapter {
 }
 
 describe('project zip import/export', () => {
-  it('exports only page and api files while preserving nested paths', async () => {
+  it('exports page, api and md files while preserving nested paths', async () => {
     const vfs = createMemoryVfs();
     const pagesDir = await vfs.createDirectory('project-1', null, 'pages');
+    const docsDir = await vfs.createDirectory('project-1', null, 'docs');
     const page = await vfs.createFile(
       'project-1',
       pagesDir.id,
@@ -156,8 +157,15 @@ describe('project zip import/export', () => {
       { id: 'goods-api', type: 'api-gateway', nodes: [], edges: [] },
       { id: 'api-goods' },
     );
+    const doc = await vfs.createFile(
+      'project-1',
+      docsDir.id,
+      'PLAN',
+      'md',
+      '# PLAN\n\n库存工程说明',
+      { id: 'doc-plan' },
+    );
     await vfs.createFile('project-1', null, 'flow', 'flow', { id: 'flow' });
-    await vfs.createFile('project-1', null, 'readme', 'md', '# README');
 
     const zipBytes = await exportPageApiProjectZip(vfs, 'project-1', {
       now: new Date('2026-06-02T00:00:00.000Z'),
@@ -166,22 +174,26 @@ describe('project zip import/export', () => {
 
     expect(Object.keys(files).sort()).toEqual([
       PROJECT_EXPORT_MANIFEST_PATH,
+      'docs/PLAN.md',
       'goods.api.json',
       'pages/home.page.json',
     ]);
     expect(JSON.parse(strFromU8(files['pages/home.page.json']!))).toMatchObject({ name: 'home' });
+    expect(strFromU8(files['docs/PLAN.md']!)).toBe('# PLAN\n\n库存工程说明');
     const manifest = JSON.parse(
       strFromU8(files[PROJECT_EXPORT_MANIFEST_PATH]!),
     ) as ProjectExportManifest;
     expect(manifest.files).toEqual([
+      { id: doc.id, path: 'docs/PLAN.md', fileType: 'md' },
       { id: api.id, path: 'goods.api.json', fileType: 'api' },
       { id: page.id, path: 'pages/home.page.json', fileType: 'page' },
     ]);
   });
 
-  it('imports nested page and api files and preserves manifest ids for new files', async () => {
+  it('imports nested page, api and md files and preserves manifest ids for new files', async () => {
     const sourceVfs = createMemoryVfs();
     const pagesDir = await sourceVfs.createDirectory('project-1', null, 'pages');
+    const docsDir = await sourceVfs.createDirectory('project-1', null, 'docs');
     await sourceVfs.createFile(
       'project-1',
       pagesDir.id,
@@ -198,6 +210,9 @@ describe('project zip import/export', () => {
       { id: 'goods-api', type: 'api-gateway', nodes: [], edges: [] },
       { id: 'api-goods' },
     );
+    await sourceVfs.createFile('project-1', docsDir.id, 'PLAN', 'md', '# PLAN', {
+      id: 'doc-plan',
+    });
     const zipBytes = await exportPageApiProjectZip(sourceVfs, 'project-1');
     const targetVfs = createMemoryVfs();
 
@@ -205,12 +220,17 @@ describe('project zip import/export', () => {
       overwriteExisting: true,
     });
 
-    expect(result.created.map((node) => node.id).sort()).toEqual(['api-goods', 'page-home']);
+    expect(result.created.map((node) => node.id).sort()).toEqual([
+      'api-goods',
+      'doc-plan',
+      'page-home',
+    ]);
     expect(await targetVfs.getNodeByPath('project-2', '/pages/home.page.json')).toMatchObject({
       id: 'page-home',
       fileType: 'page',
     });
     expect(await targetVfs.readFile('project-2', 'api-goods')).toMatchObject({ id: 'goods-api' });
+    expect(await targetVfs.readFile('project-2', 'doc-plan')).toBe('# PLAN');
   });
 
   it('overwrites same-path files without changing existing ids', async () => {
