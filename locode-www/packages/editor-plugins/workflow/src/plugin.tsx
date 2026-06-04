@@ -1,4 +1,4 @@
-﻿import {
+﻿﻿import {
   defineEditorPlugin,
   type EditorPluginManifest,
   type InspectorTabRenderContext,

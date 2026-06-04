@@ -1,5 +1,5 @@
 import { App, Button, Form, Input, Popconfirm, Select, Table, Tooltip, type TableColumnsType } from 'antd';
-import { ExpressionDialog } from '@shenbi/expression-tools';
+import { ExpressionContent } from '@shenbi/expression-tools';
 import { Check, Copy, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
@@ -222,7 +222,6 @@ export function AdminValidationRuleView({
     useState<AdminListPaginationState>(INITIAL_PAGINATION);
   const [draft, setDraft] = useState<AdminValidationRuleDraft | null>(null);
   const [ruleTypeValues, setRuleTypeValues] = useState<string[]>([]);
-  const [expressionDialogOpen, setExpressionDialogOpen] = useState(false);
   const [detailForm] = Form.useForm<AdminValidationRuleFormValues>();
   const pageModuleRef = useRef(pageModule);
   const pluginContextRef = useRef(pluginContext);
@@ -348,10 +347,21 @@ export function AdminValidationRuleView({
       }
     : undefined;
   const isEditing = Boolean(draft);
+  const activeFormSourceKey = draft?.id ?? selectedRule?.id ?? '';
+
+  useEffect(() => {
+    if (!activeFormSourceKey) {
+      detailForm.resetFields();
+      return;
+    }
+    if (!activeFormValues) {
+      return;
+    }
+    detailForm.setFieldsValue(activeFormValues);
+  }, [activeFormSourceKey, detailForm]);
 
   const resetDraft = useCallback(() => {
     setDraft(null);
-    setExpressionDialogOpen(false);
     detailForm.resetFields();
   }, [detailForm]);
 
@@ -359,7 +369,6 @@ export function AdminValidationRuleView({
     const nextDraft = createDraftRule();
     setDraft(nextDraft);
     detailForm.setFieldsValue(toFormValues(nextDraft));
-    setExpressionDialogOpen(false);
   }, [detailForm, toFormValues]);
 
   const openEdit = useCallback(() => {
@@ -367,7 +376,6 @@ export function AdminValidationRuleView({
     const nextDraft = cloneRuleForEdit(selectedRule);
     setDraft(nextDraft);
     detailForm.setFieldsValue(toFormValues(nextDraft));
-    setExpressionDialogOpen(false);
   }, [detailForm, selectedRule, toFormValues]);
 
   const applyFilters = useCallback(() => {
@@ -437,7 +445,6 @@ export function AdminValidationRuleView({
       }
       await loadRules(filters, pagination, true);
       setDraft(null);
-      setExpressionDialogOpen(false);
       detailForm.resetFields();
       setSelectedId(payload.ruleId);
       notifySuccess(draft.id.startsWith('rule-new-') ? '已新增校验规则。' : '已更新校验规则。');
@@ -455,7 +462,6 @@ export function AdminValidationRuleView({
       }
       await loadRules(filters, pagination, true);
       setDraft(null);
-      setExpressionDialogOpen(false);
       detailForm.resetFields();
       notifySuccess('已删除校验规则。');
     },
@@ -476,6 +482,11 @@ export function AdminValidationRuleView({
       return next;
     });
   }, [detailForm, toFormValues]);
+
+  const updateRuleFormula = useCallback((ruleFormula: string) => {
+    detailForm.setFieldValue('ruleFormula', ruleFormula);
+    setDraft((previous) => (previous ? { ...previous, ruleFormula } : previous));
+  }, [detailForm]);
 
   const updateParam = useCallback((index: number, patch: Partial<AdminValidationRuleParameter>) => {
     setDraft((previous) => {
@@ -835,21 +846,6 @@ export function AdminValidationRuleView({
                     </Form.Item>
                   </div>
 
-                  <Form.Item
-                    name="ruleFormula"
-                    label="脚本"
-                    rules={[{ required: true, message: '请输入脚本' }]}
-                  >
-                    <Input.TextArea
-                      className={`admin-form__control admin-form__control--textarea admin-form__control--script${isEditing ? ' admin-form__control--interactive' : ' admin-form__control--readonly'}`}
-                      placeholder="请输入脚本"
-                      rows={3}
-                      readOnly={!isEditing}
-                      autoSize={{ minRows: 3, maxRows: 5 }}
-                      onClick={isEditing ? () => setExpressionDialogOpen(true) : undefined}
-                    />
-                  </Form.Item>
-
                   <div className="admin-form__params">
                     <div className="admin-form__params-header">
                       <span>参数描述</span>
@@ -908,7 +904,7 @@ export function AdminValidationRuleView({
                                     {formatParamType(activeParams[index]?.type)}
                                   </div>
                                 )}
-                                <div className="admin-form__param-action">
+                                <>
                                   {isEditing ? (
                                     <Tooltip title="删除参数">
                                       <Button
@@ -927,7 +923,7 @@ export function AdminValidationRuleView({
                                   {isEditing ? null : (
                                     <span className="admin-form__param-action-placeholder">-</span>
                                   )}
-                                </div>
+                                </>
                               </div>
                             ))
                           ) : (
@@ -937,6 +933,38 @@ export function AdminValidationRuleView({
                       )}
                     </Form.List>
                   </div>
+
+                  <Form.Item
+                    name="ruleFormula"
+                    label="脚本"
+                    rules={[{ required: true, message: '请输入脚本' }]}
+                  >
+                    {isEditing ? (
+                      <div className="admin-validation-rule-expression">
+                        <ExpressionContent
+                          value={draft?.ruleFormula ?? ''}
+                          params={activeParams.map((item) => ({
+                            key: item.key,
+                            name: item.name,
+                            label: item.name,
+                            type: item.type,
+                            insertText: item.key || item.name,
+                            value: '',
+                          }))}
+                          variableValueEditable
+                          onDraftChange={updateRuleFormula}
+                        />
+                      </div>
+                    ) : (
+                      <Input.TextArea
+                        className="admin-form__control admin-form__control--textarea admin-form__control--script admin-form__control--readonly"
+                        placeholder="请输入脚本"
+                        rows={3}
+                        readOnly
+                        autoSize={{ minRows: 3, maxRows: 5 }}
+                      />
+                    )}
+                  </Form.Item>
 
                   <Form.Item name="ruleDesc" label="说明">
                     <Input.TextArea
@@ -955,18 +983,6 @@ export function AdminValidationRuleView({
         </div>
       </AdminSplitPane>
 
-      <ExpressionDialog
-        open={expressionDialogOpen && isEditing && Boolean(draft)}
-        value={draft?.ruleFormula ?? ''}
-        variables={activeParams.map((item) => ({ ...item, value: '' }))}
-        variableValueEditable
-        showTrigger={false}
-        onCancel={() => setExpressionDialogOpen(false)}
-        onConfirm={(expression) => {
-          updateDraft({ ruleFormula: expression });
-          setExpressionDialogOpen(false);
-        }}
-      />
     </section>
   );
 }

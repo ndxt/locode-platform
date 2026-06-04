@@ -90,10 +90,31 @@
 .admin-validation-rule-page__form-primary-row {
   display: grid;
   grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
-  gap: 10px;
+  gap: 20px;
   align-items: start;
 }
 
 .admin-validation-rule-page__form-primary-row .ant-form-item {
   margin-bottom: 0;
+}
+
+.admin-validation-rule-expression {
+  --expression-bg-panel: var(--color-bg-panel, var(--bg-panel, #ffffff));
+  --expression-bg-canvas: var(--color-bg-canvas, var(--bg-canvas, #eef3f9));
+  --expression-bg-editor: var(--color-bg-editor, var(--bg-editor, #ffffff));
+  --expression-border: var(--color-border-ide, var(--border-ide, #dbe3ef));
+  --expression-border-hover: var(--color-border-hover, var(--border-hover, #cbd5e1));
+  --expression-text: var(--color-text-primary, var(--text-primary, #142033));
+  --expression-text-secondary: var(--color-text-secondary, var(--text-secondary, #475569));
+  --expression-text-muted: var(--color-text-muted, var(--text-muted, #64748b));
+  --expression-primary: var(--color-primary, var(--primary, #2563eb));
+  --expression-primary-hover: var(--color-primary-hover, var(--primary-hover, #3b82f6));
+  --expression-primary-bg: var(--color-primary-bg, var(--primary-bg, #eff6ff));
+  --expression-danger: var(--color-danger, var(--danger, #dc2626));
+  --expression-soft-shadow: rgba(15, 23, 42, 0.04);
+  min-height: 420px;
+}
+
+.admin-validation-rule-expression .expression-tools {
+  min-height: 420px;
 }
