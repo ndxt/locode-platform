@@ -1,0 +1,99 @@
+---
+name: locode-mobile
+description: Creates, reviews, converts, and validates Locode mobile PageSchema JSON files for .mobile.json pages using Ant Design Mobile contracts, mobile-first layouts, mobile list/form/detail workflows, and PC page to mobile page component conversion.
+---
+
+# Locode Mobile
+
+Use this skill for concrete Locode mobile PageSchema JSON. Mobile pages share the normal PageSchema,
+ActionChain, state, params, methods, watchers, lifecycle, dialogs, and expression model with
+`locode-page`, but component choices come from `packages/schema/contracts/mobile` and runtime
+components are Ant Design Mobile.
+
+## Environment Rule
+
+- Web/browser-only/IndexedDB or virtual `/workspace`: never run local validators; inspect available
+  files with `references/checklist.md` and `references/validation-rules.md`.
+- Local cwd with real files: run
+  `node <skill-dir>/scripts/validate-mobile-json.mjs <output-root>` when the validator exists. If it
+  is not present, use `locode-page` validation rules manually plus the mobile rules in this skill.
+- If unsure, treat the output as Web mode.
+
+## ID Generation
+
+Use `skill_locode-mobile_generate_locode_id` with `count` for mobile page document ids. Do not invent
+mobile page document ids in model text.
+
+## Progressive Workflow
+
+1. Read `references/mobile-page-schema.md` for top-level mobile PageSchema structure.
+2. Read `references/mobile-patterns.md` for page role selection and mobile layout rules.
+3. If converting a PC page, read `references/conversion/pc-to-mobile.md` before choosing components.
+4. Read `references/recipes/index.md`, then only the matching recipe files.
+5. Read `references/components/index.md`, then only contracts for components actually used.
+6. If a selected component needs official demo behavior, read `references/examples/index.md`, then only that component example index.
+7. Use `locode-flow` before writing non-trivial `methods`, `watchers`, lifecycle, or callback
+   ActionChains. Expression context is intentionally the same as `locode-page`.
+8. Open official Ant Design Mobile component docs or demo source only when a component's API detail or demo behavior
+   is needed beyond the local contract and example indexes.
+9. Validate according to the Environment Rule.
+
+## Task Router
+
+- New mobile list: `mobile-list.md`, `mobile-search-filter.md`, `mobile-infinite-scroll.md`.
+- PC Table/list conversion: `conversion/pc-to-mobile.md`, then `mobile-list.md` and
+  `mobile-infinite-scroll.md`.
+- Mobile form/edit page: `mobile-form.md`, `mobile-submit.md`.
+- Mobile detail page: `mobile-detail.md`.
+- Modal/drawer-like mobile interactions: prefer `Popup`, `Dialog`, `ActionSheet`, or `Modal` based on
+  interruption level; read the matching component files.
+- Runtime expressions or callback values: add `runtime-context.md`.
+- Params/state/method typing: use `locode-page/references/recipes/context-schema.md` conventions.
+
+## Hard Rules
+
+- Generate JSON mobile page definitions only unless the user explicitly asks for skill or docs work.
+- Local files use the `.mobile.json` suffix. Web/IndexedDB file creation must set `fileType: "mobile"`.
+- New mobile files use their generated document id as top-level `id`; existing files preserve their
+  real `id`.
+- Mobile pages use the same PageSchema root shape as normal pages, with top-level `body`, `state`,
+  `params`, `paramsSchema`, `methods`, `watchers`, `lifecycle`, and `dialogs` as needed.
+- New standard mobile pages set `viewport` to `{ "mode": "fixed", "width": 375, "height": 812 }`
+  unless the surrounding project already has a different phone preset. Content can scroll inside the
+  page; do not design desktop-width layouts.
+- Component choices must come from `references/components/index.md` and mobile contract files.
+  Do not use PC-only components such as `Table`, `Descriptions`, `Drawer`, `Popconfirm`,
+  `Pagination`, desktop `Layout`, `Row`, or `Col` in new mobile pages.
+- Component ActionChains live in `events`, never event-like `props`.
+- Use `callGateway` for API calls. Set `method` for POST/PUT/DELETE/PATCH APIs.
+- Use `Model` for embedded reusable pages if needed; never use `PageEmbed`.
+- Use `Toast`, `Dialog`, `Modal`, `Popup`, `ActionSheet`, and `ErrorBlock` according to mobile
+  interruption level instead of desktop `message`/`Popconfirm` visual patterns.
+- Mobile list pages use `List`/`List.Item`, `Card`, `SwipeAction`, `InfiniteScroll`, and
+  `PullToRefresh` by default. Use `Grid` only for shortcut entrances, not dense tabular data.
+- Mobile search should be compact: prefer `SearchBar`, `Dropdown`, `Selector`, `Popup`, `Picker`,
+  `Cascader`, or `CalendarPicker` over a wide multi-column search Form.
+- Preserve `locode-page` expression rules: `{{ ... }}`, `state.*`, `params.*`, method `params.*`,
+  gateway `response`/`error`, dialog `dialogPayload`, and component event `event`.
+- Read component contracts progressively; do not load every component contract for a single page.
+
+## Reference Index
+
+- `references/mobile-page-schema.md`: mobile PageSchema shape and viewport rules.
+- `references/mobile-patterns.md`: mobile page role and composition rules.
+- `references/components/index.md`: generated Ant Design Mobile component contract selector; all
+  entries are marked complete.
+- `references/examples/index.md`: generated progressive official demo/source index for every mobile component/resource.
+- `references/recipes/index.md`: recipe selector.
+- `references/conversion/pc-to-mobile.md`: PC Ant Design page to Ant Design Mobile conversion rules.
+- `references/checklist.md` and `references/validation-rules.md`: final review.
+- `scripts/generate-mobile-component-refs.mjs`: regenerates component references from current mobile
+  contracts.
+- `scripts/generate-mobile-example-refs.mjs`: regenerates progressive example indexes from Ant Design Mobile official source docs and demos.
+- `tools/generate_locode_id.tool.json`: Web Skill declarative tool for 8-character lowercase hex
+  mobile document ids.
+
+## Validation
+
+In local cwd mode, run the mobile validator when available. Otherwise, manually apply this skill's
+checklist plus the shared PageSchema checks from `locode-page`.

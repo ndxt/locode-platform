@@ -1,0 +1,60 @@
+# PC To Mobile Conversion
+
+Use this before converting an existing PC Ant Design page into an Ant Design Mobile page.
+
+## Sources
+
+- Ant Design Mobile components: <https://mobile.ant.design/zh/components/>
+- Ant Design data list guidance: <https://ant.design/docs/spec/data-list-cn/>
+- Ant Design list page pattern: <https://ant.design/docs/spec/research-list/>
+
+## General Conversion Rules
+
+- Preserve business state, params, methods, Gateway calls, primary keys, and expressions.
+- Replace PC layout density with a 375px vertical flow.
+- Keep `{{ ... }}` expressions, `state.*`, `params.*`, method params, and ActionChains unchanged unless
+  the component event shape changes.
+- Replace desktop components with mobile contracts from `references/components/index.md`.
+- Preserve backend pagination state as `pageNo/pageSize/totalRows`; only the visual component changes.
+
+## Component Mapping
+
+| PC pattern                  | Mobile pattern                                                             | Notes                                                                                    |
+| --------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `Table`                     | `List`/`List.Item` or repeated `Card`                                      | Turn each row into a summary record. Show 2-4 important fields, move the rest to detail. |
+| Table operation column      | `SwipeAction`, `ActionSheet`, detail actions, or one primary `Button`      | Put destructive or secondary actions behind swipe/action sheet.                          |
+| Table pagination            | `InfiniteScroll` plus `PullToRefresh`                                      | Use same backend page state; append or replace data intentionally.                       |
+| Wide search Form            | `SearchBar` plus `Popup`/`Dropdown` filters                                | Avoid multi-column search bars on 375px width.                                           |
+| `Descriptions`              | grouped `List.Item` rows or `Card` sections                                | Keep labels short and values readable.                                                   |
+| `Drawer`                    | `Popup`                                                                    | Use bottom popup for filters/edit panels; side popup only when it fits the task.         |
+| `Popconfirm`                | `Dialog` or `ActionSheet` destructive action                               | Mobile confirmation should be touch-friendly and explicit.                               |
+| `Modal`                     | `Dialog` for confirmation, `Modal` for focused content, `Popup` for panels | Choose by interruption level.                                                            |
+| `Menu`/desktop sidebar      | `TabBar`, `SideBar`, `Tabs`, `CapsuleTabs`                                 | Use bottom navigation for primary app areas, tabs for same-page categories.              |
+| `Select`                    | `Picker`, `Selector`, `CheckList`, `Radio.Group`                           | Choose by option count and whether options need rich display.                            |
+| `DatePicker` / range picker | `DatePicker`, `CalendarPicker`, `CalendarPickerView`                       | Use calendar for date-range review; picker for compact datetime selection.               |
+| `Upload`                    | `ImageUploader`                                                            | Mobile image upload should expose preview/delete states.                                 |
+| KPI/stat cards              | `Card`, `Grid`, `ProgressBar`, `ProgressCircle`, `Tag`                     | Keep cards compact and stack vertically.                                                 |
+| `Timeline`                  | `Steps`, `List`, or `Collapse`                                             | Use `Steps` for process progress; `List` for logs.                                       |
+| Tooltip hover help          | inline text, `Popover`, `Toast`, or `Dialog`                               | Mobile has no reliable hover; make help tap-based or visible.                            |
+| Fixed toolbar               | `NavBar.right`, bottom action area, or `FloatingBubble`                    | Keep primary action reachable by thumb.                                                  |
+
+## List Conversion Checklist
+
+- Decide record primary text, secondary text, status, and primary action.
+- Keep row key and API primary key unchanged.
+- Move rarely used columns into detail page, `Collapse`, or secondary text.
+- Use `Empty` when no records and `Skeleton` while loading.
+- Use `ErrorBlock` for page-level request failures.
+
+## Form Conversion Checklist
+
+- Convert fields to single-column `Form.Item` rows.
+- Choose mobile controls by data type instead of copying PC control names.
+- Prefer `Picker`/`Selector` for enums and `Switch` for boolean settings.
+- Keep submit validation and `callGateway` logic from `locode-page`.
+
+## Navigation Conversion Checklist
+
+- PC route-jump list/detail can remain route-jump on mobile.
+- PC dialog edit/detail often becomes a full mobile page or bottom `Popup`.
+- Avoid split panes unless the target device is explicitly tablet; phone pages should be single focus.

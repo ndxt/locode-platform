@@ -1,0 +1,263 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+import path from 'node:path';
+
+const root = process.argv[2];
+const errors = [];
+const LOCODE_ID_PATTERN = /^[0-9a-f]{8}$/;
+const PC_ONLY_COMPONENTS = new Set([
+  'Table',
+  'Descriptions',
+  'Descriptions.Item',
+  'Drawer',
+  'Popconfirm',
+  'Pagination',
+  'Layout',
+  'Layout.Header',
+  'Layout.Content',
+  'Layout.Footer',
+  'Layout.Sider',
+  'Row',
+  'Col',
+]);
+const FORM_VALUE_CONTROL_COMPONENTS = new Set([
+  'Input',
+  'TextArea',
+  'Picker',
+  'CascadePicker',
+  'DatePicker',
+  'PickerView',
+  'Cascader',
+  'CascaderView',
+  'CheckList',
+  'Checkbox',
+  'Checkbox.Group',
+  'Radio',
+  'Radio.Group',
+  'Rate',
+  'SearchBar',
+  'Selector',
+  'Slider',
+  'Stepper',
+  'Switch',
+  'ImageUploader',
+  'NumberKeyboard',
+  'PasscodeInput',
+  'TreeSelect',
+  'VirtualInput',
+]);
+
+if (!root) {
+  console.error('Usage: node validate-mobile-json.mjs <output-root>');
+  process.exit(1);
+}
+
+const rootPath = path.resolve(root);
+
+function isObject(value) {
+  return value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function walkJsonFiles(targetPath) {
+  if (!fs.existsSync(targetPath)) return [];
+  const stat = fs.statSync(targetPath);
+  if (stat.isFile()) return targetPath.endsWith('.json') ? [targetPath] : [];
+  if (!stat.isDirectory()) return [];
+  const files = [];
+  for (const entry of fs.readdirSync(targetPath, { withFileTypes: true })) {
+    if (
+      entry.name.startsWith('.') ||
+      ['node_modules', 'dist', 'build', 'coverage'].includes(entry.name)
+    )
+      continue;
+    const fullPath = path.join(targetPath, entry.name);
+    if (entry.isDirectory()) files.push(...walkJsonFiles(fullPath));
+    if (entry.isFile() && entry.name.endsWith('.json')) files.push(fullPath);
+  }
+  return files;
+}
+
+function readJson(filePath) {
+  try {
+    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch (error) {
+    errors.push(`${filePath}: JSON parse failed: ${error.message}`);
+    return null;
+  }
+}
+
+function visit(value, callback) {
+  if (Array.isArray(value)) {
+    value.forEach((item) => visit(item, callback));
+    return;
+  }
+  if (!isObject(value)) return;
+  callback(value);
+  for (const child of Object.values(value)) visit(child, callback);
+}
+
+function childrenOf(node) {
+  const children = node?.children;
+  if (Array.isArray(children)) return children;
+  if (isObject(children)) return [children];
+  return [];
+}
+
+function hasDescendant(value, predicate) {
+  let found = false;
+  visit(value, (item) => {
+    if (!found && predicate(item)) found = true;
+  });
+  return found;
+}
+
+function componentPath(parentPath, key) {
+  if (!parentPath) return key;
+  if (/^\[\d+\]$/.test(key)) return `${parentPath}${key}`;
+  return `${parentPath}.${key}`;
+}
+
+function validateComponentIds(filePath, doc) {
+  const usedIds = new Map();
+  function walkComponent(value, currentPath) {
+    if (Array.isArray(value)) {
+      value.forEach((item, index) => walkComponent(item, componentPath(currentPath, `[${index}]`)));
+      return;
+    }
+    if (!isObject(value)) return;
+    if (typeof value.component === 'string') {
+      if (typeof value.id !== 'string' || !value.id.trim()) {
+        errors.push(
+          `${filePath}: component at ${currentPath || '<root>'} (${value.component}) must include id`,
+        );
+      } else if (usedIds.has(value.id)) {
+        errors.push(
+          `${filePath}: duplicate component id "${value.id}" at ${currentPath}, first used at ${usedIds.get(value.id)}`,
+        );
+      } else {
+        usedIds.set(value.id, currentPath || '<root>');
+      }
+    }
+    for (const [key, child] of Object.entries(value))
+      walkComponent(child, componentPath(currentPath, key));
+  }
+  walkComponent(doc, '');
+}
+
+function validateNoPcOnlyComponents(filePath, doc) {
+  visit(doc, (item) => {
+    if (typeof item.component === 'string' && PC_ONLY_COMPONENTS.has(item.component)) {
+      errors.push(`${filePath}: mobile page must not use PC-only component ${item.component}`);
+    }
+  });
+}
+
+function validateNoActionChainsInProps(filePath, doc) {
+  visit(doc, (item) => {
+    if (!isObject(item.props)) return;
+    for (const [key, value] of Object.entries(item.props)) {
+      if (/^on[A-Z]/.test(key) && Array.isArray(value)) {
+        errors.push(
+          `${filePath}: ${item.component ?? '<node>'}.props.${key} contains an ActionChain; put it under events.${key}`,
+        );
+      }
+    }
+  });
+}
+
+function hasFormItemName(item) {
+  const name = item?.props?.name;
+  if (typeof name === 'string') return name.trim().length > 0;
+  if (Array.isArray(name)) return name.length > 0;
+  return name !== undefined && name !== null;
+}
+
+function validateMobileFormItemNames(filePath, doc) {
+  visit(doc, (item) => {
+    if (item.component !== 'Form.Item') return;
+    if (hasFormItemName(item)) return;
+    if (
+      !hasDescendant(childrenOf(item), (child) =>
+        FORM_VALUE_CONTROL_COMPONENTS.has(child.component),
+      )
+    )
+      return;
+    errors.push(
+      `${filePath}: Form.Item ${item.id ?? '<unknown>'} wraps a mobile value control but is missing props.name`,
+    );
+  });
+}
+
+function validateStyleObjects(filePath, doc) {
+  visit(doc, (item) => {
+    for (const [key, value] of Object.entries(item)) {
+      if (
+        key === 'style' &&
+        typeof value === 'string' &&
+        value.trim().startsWith('{') &&
+        value.trim().endsWith('}')
+      ) {
+        errors.push(
+          `${filePath}: style values must be JSON objects or expressions, not stringified object literals`,
+        );
+      }
+    }
+  });
+}
+
+function validateMobilePage(filePath, doc) {
+  if (!isObject(doc)) {
+    errors.push(`${filePath}: mobile page must be a JSON object`);
+    return;
+  }
+  if (doc.type === 'api-gateway') return;
+  if (!filePath.endsWith('.mobile.json')) {
+    errors.push(`${filePath}: mobile page file should use .mobile.json suffix`);
+  }
+  if (typeof doc.id !== 'string' || !LOCODE_ID_PATTERN.test(doc.id)) {
+    errors.push(`${filePath}: page id must be an 8-character lowercase hex id`);
+  }
+  if (typeof doc.name !== 'string' || !doc.name.trim())
+    errors.push(`${filePath}: missing string name`);
+  if (!('body' in doc)) errors.push(`${filePath}: missing body`);
+  if (doc.dialogs !== undefined && !Array.isArray(doc.dialogs))
+    errors.push(`${filePath}: dialogs must be an array when present`);
+  if (doc.watchers !== undefined && !Array.isArray(doc.watchers))
+    errors.push(`${filePath}: watchers must be an array when present`);
+  if (isObject(doc.viewport)) {
+    const width = Number(doc.viewport.width);
+    if (Number.isFinite(width) && width > 430)
+      errors.push(`${filePath}: mobile viewport width should stay phone-sized, got ${width}`);
+  }
+  if (isObject(doc.methods)) {
+    for (const [name, method] of Object.entries(doc.methods)) {
+      if (!Array.isArray(method?.body))
+        errors.push(`${filePath}: methods.${name}.body must be an array`);
+    }
+  }
+  validateComponentIds(filePath, doc);
+  validateNoPcOnlyComponents(filePath, doc);
+  validateNoActionChainsInProps(filePath, doc);
+  validateMobileFormItemNames(filePath, doc);
+  validateStyleObjects(filePath, doc);
+}
+
+const files = walkJsonFiles(rootPath);
+let mobileCount = 0;
+for (const file of files) {
+  if (!file.endsWith('.mobile.json')) continue;
+  const doc = readJson(file);
+  if (!doc) continue;
+  mobileCount += 1;
+  validateMobilePage(file, doc);
+}
+
+if (mobileCount === 0) errors.push(`${rootPath}: no .mobile.json files found`);
+
+if (errors.length > 0) {
+  console.error('Validation failed:');
+  for (const error of errors) console.error(`- ${error}`);
+  process.exit(1);
+}
+
+console.log('Validation: script passed');
