@@ -10,6 +10,8 @@ Use this checklist before finalizing `.mobile.json`.
   read progressively.
 - No new mobile page uses PC-only `Table`, `Descriptions`, `Drawer`, `Popconfirm`, `Pagination`,
   desktop `Layout`, `Row`, or `Col`.
+- PC `Modal`/`Drawer`/`Popconfirm`/`Popover`/dropdown conversions were checked against
+  `references/conversion/pc-overlays-to-mobile.md`.
 - Component ActionChains are only under `events`; no ActionChain arrays live in `props.onXxx`.
 - Expressions follow `locode-page`: `{{ ... }}`, `state.*`, `params.*`, `response`, `error`, and
   component `event`.

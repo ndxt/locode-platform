@@ -7,6 +7,7 @@ Use this before converting an existing PC Ant Design page into an Ant Design Mob
 - Ant Design Mobile components: <https://mobile.ant.design/zh/components/>
 - Ant Design data list guidance: <https://ant.design/docs/spec/data-list-cn/>
 - Ant Design list page pattern: <https://ant.design/docs/spec/research-list/>
+- Overlay conversion details: `pc-overlays-to-mobile.md`
 
 ## General Conversion Rules
 
@@ -19,24 +20,31 @@ Use this before converting an existing PC Ant Design page into an Ant Design Mob
 
 ## Component Mapping
 
-| PC pattern                  | Mobile pattern                                                             | Notes                                                                                    |
-| --------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `Table`                     | `List`/`List.Item` or repeated `Card`                                      | Turn each row into a summary record. Show 2-4 important fields, move the rest to detail. |
-| Table operation column      | `SwipeAction`, `ActionSheet`, detail actions, or one primary `Button`      | Put destructive or secondary actions behind swipe/action sheet.                          |
-| Table pagination            | `InfiniteScroll` plus `PullToRefresh`                                      | Use same backend page state; append or replace data intentionally.                       |
-| Wide search Form            | `SearchBar` plus `Popup`/`Dropdown` filters                                | Avoid multi-column search bars on 375px width.                                           |
-| `Descriptions`              | grouped `List.Item` rows or `Card` sections                                | Keep labels short and values readable.                                                   |
-| `Drawer`                    | `Popup`                                                                    | Use bottom popup for filters/edit panels; side popup only when it fits the task.         |
-| `Popconfirm`                | `Dialog` or `ActionSheet` destructive action                               | Mobile confirmation should be touch-friendly and explicit.                               |
-| `Modal`                     | `Dialog` for confirmation, `Modal` for focused content, `Popup` for panels | Choose by interruption level.                                                            |
-| `Menu`/desktop sidebar      | `TabBar`, `SideBar`, `Tabs`, `CapsuleTabs`                                 | Use bottom navigation for primary app areas, tabs for same-page categories.              |
-| `Select`                    | `Picker`, `Selector`, `CheckList`, `Radio.Group`                           | Choose by option count and whether options need rich display.                            |
-| `DatePicker` / range picker | `DatePicker`, `CalendarPicker`, `CalendarPickerView`                       | Use calendar for date-range review; picker for compact datetime selection.               |
-| `Upload`                    | `ImageUploader`                                                            | Mobile image upload should expose preview/delete states.                                 |
-| KPI/stat cards              | `Card`, `Grid`, `ProgressBar`, `ProgressCircle`, `Tag`                     | Keep cards compact and stack vertically.                                                 |
-| `Timeline`                  | `Steps`, `List`, or `Collapse`                                             | Use `Steps` for process progress; `List` for logs.                                       |
-| Tooltip hover help          | inline text, `Popover`, `Toast`, or `Dialog`                               | Mobile has no reliable hover; make help tap-based or visible.                            |
-| Fixed toolbar               | `NavBar.right`, bottom action area, or `FloatingBubble`                    | Keep primary action reachable by thumb.                                                  |
+| PC pattern                  | Mobile pattern                                                             | Notes                                                                                                            |
+| --------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `Table`                     | `List`/`List.Item` or repeated `Card`                                      | Turn each row into a summary record. Show 2-4 important fields, move the rest to detail.                         |
+| Table operation column      | `SwipeAction`, `ActionSheet`, detail actions, or one primary `Button`      | Put destructive or secondary actions behind swipe/action sheet.                                                  |
+| Table pagination            | `InfiniteScroll` plus `PullToRefresh`                                      | Use same backend page state; append or replace data intentionally.                                               |
+| Wide search Form            | `SearchBar` plus `Popup`/`Dropdown` filters                                | Avoid multi-column search bars on 375px width.                                                                   |
+| `Descriptions`              | grouped `List.Item` rows or `Card` sections                                | Keep labels short and values readable.                                                                           |
+| `Drawer`                    | `Popup`                                                                    | Use bottom popup for filters/edit panels; side popup only when it fits the task. See `pc-overlays-to-mobile.md`. |
+| `Popconfirm`                | `Dialog` or `ActionSheet` destructive action                               | Mobile confirmation should be touch-friendly and explicit. See `pc-overlays-to-mobile.md`.                       |
+| `Modal`                     | `Dialog` for confirmation, `Modal` for focused content, `Popup` for panels | Choose by interruption level. See `pc-overlays-to-mobile.md`.                                                    |
+| `Menu`/desktop sidebar      | `TabBar`, `SideBar`, `Tabs`, `CapsuleTabs`                                 | Use bottom navigation for primary app areas, tabs for same-page categories.                                      |
+| `Select`                    | `Picker`, `Selector`, `CheckList`, `Radio.Group`                           | Choose by option count and whether options need rich display.                                                    |
+| `DatePicker` / range picker | `DatePicker`, `CalendarPicker`, `CalendarPickerView`                       | Use calendar for date-range review; picker for compact datetime selection.                                       |
+| `Upload`                    | `ImageUploader`                                                            | Mobile image upload should expose preview/delete states.                                                         |
+| KPI/stat cards              | `Card`, `Grid`, `ProgressBar`, `ProgressCircle`, `Tag`                     | Keep cards compact and stack vertically.                                                                         |
+| `Timeline`                  | `Steps`, `List`, or `Collapse`                                             | Use `Steps` for process progress; `List` for logs.                                                               |
+| Tooltip hover help          | inline text, `Popover`, `Toast`, or `Dialog`                               | Mobile has no reliable hover; make help tap-based or visible.                                                    |
+| Fixed toolbar               | `NavBar.right`, bottom action area, or `FloatingBubble`                    | Keep primary action reachable by thumb.                                                                          |
+
+## Overlay Conversion
+
+For PC `Modal`, `Drawer`, `Popconfirm`, `Popover`, and dropdown action menus, read
+`pc-overlays-to-mobile.md` before choosing the final mobile overlay. Convert by user intent:
+confirmation uses `Dialog`, filter panels use bottom `Popup`, contextual action lists use
+`ActionSheet`, and multi-field create/edit forms usually become full mobile pages.
 
 ## List Conversion Checklist
 
@@ -56,5 +64,5 @@ Use this before converting an existing PC Ant Design page into an Ant Design Mob
 ## Navigation Conversion Checklist
 
 - PC route-jump list/detail can remain route-jump on mobile.
-- PC dialog edit/detail often becomes a full mobile page or bottom `Popup`.
+- PC dialog edit/detail often becomes a full mobile page or bottom `Popup`; see `pc-overlays-to-mobile.md`.
 - Avoid split panes unless the target device is explicitly tablet; phone pages should be single focus.

@@ -9,3 +9,4 @@ Read only the recipes that match the requested page.
 - `mobile-submit.md`: submit/validate/callGateway flow.
 - `mobile-detail.md`: detail and grouped information display.
 - `runtime-context.md`: expression/event/method context shared with `locode-page`.
+- `../conversion/pc-overlays-to-mobile.md`: PC 弹框、抽屉、确认框、悬浮菜单转移动端弹层、动作面板和表单页。

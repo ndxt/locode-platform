@@ -28,7 +28,7 @@ mobile page document ids in model text.
 
 1. Read `references/mobile-page-schema.md` for top-level mobile PageSchema structure.
 2. Read `references/mobile-patterns.md` for page role selection and mobile layout rules.
-3. If converting a PC page, read `references/conversion/pc-to-mobile.md` before choosing components.
+3. If converting a PC page, read `references/conversion/pc-to-mobile.md` before choosing components. If the PC page uses `Modal`, `Drawer`, `Popconfirm`, `Popover`, or dropdown action menus, also read `references/conversion/pc-overlays-to-mobile.md` before choosing overlay components.
 4. Read `references/recipes/index.md`, then only the matching recipe files.
 5. Read `references/components/index.md`, then only contracts for components actually used.
 6. If a selected component needs official demo behavior, read `references/examples/index.md`, then only that component example index.
@@ -45,7 +45,9 @@ mobile page document ids in model text.
   `mobile-infinite-scroll.md`.
 - Mobile form/edit page: `mobile-form.md`, `mobile-submit.md`.
 - Mobile detail page: `mobile-detail.md`.
-- Modal/drawer-like mobile interactions: prefer `Popup`, `Dialog`, `ActionSheet`, or `Modal` based on
+- PC `Modal`/`Drawer`/`Popconfirm`/`Popover`/dropdown conversion: read
+  `conversion/pc-overlays-to-mobile.md`, then choose `Dialog`, `Modal`, `Popup`, or `ActionSheet`.
+- New mobile overlay interactions: prefer `Popup`, `Dialog`, `ActionSheet`, or `Modal` based on
   interruption level; read the matching component files.
 - Runtime expressions or callback values: add `runtime-context.md`.
 - Params/state/method typing: use `locode-page/references/recipes/context-schema.md` conventions.
@@ -86,6 +88,7 @@ mobile page document ids in model text.
 - `references/examples/index.md`: generated progressive official demo/source index for every mobile component/resource.
 - `references/recipes/index.md`: recipe selector.
 - `references/conversion/pc-to-mobile.md`: PC Ant Design page to Ant Design Mobile conversion rules.
+- `references/conversion/pc-overlays-to-mobile.md`: PC Modal/Drawer/Popconfirm/Popover/dropdown overlay conversion examples and best practices.
 - `references/checklist.md` and `references/validation-rules.md`: final review.
 - `scripts/generate-mobile-component-refs.mjs`: regenerates component references from current mobile
   contracts.
