@@ -80,6 +80,8 @@ Column payloads should use the backend draft structure: `columnName`, `fieldLabe
 
 Saving only writes `/res/table`. It does not create/alter the real physical table and does not mean draft differences should disappear.
 
+`defaultValue` is published as a SQL default expression, not a plain display value. Numeric defaults can be `0`; SQL expressions can be `CURRENT_TIMESTAMP`; string defaults must be SQL string literals such as `'abc'` or `'待处理'`.
+
 ## Publishing Draft Tables
 
 Publishing is a separate, confirmed operation:

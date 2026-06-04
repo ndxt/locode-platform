@@ -15,9 +15,10 @@ Keep cross-file coordination in `locode`, page JSON in `locode-page`, and Gatewa
 2. Read `references/metadata-patterns.md`, then read the hidden `database-er-ai-context` index and only the target `database-er-ai-table-context` file.
 3. For a new business table in live Locode, call `mcp__locode_db__create_draft_table` instead of creating `.db.json`.
 4. For changing an existing table structure, call `mcp__locode_db__save_draft_table_columns`; this saves `/res/table` draft only.
-5. Before creating a real table or applying real DDL, call `mcp__locode_db__preview_publish_table_sql`, show/consider the SQL, then call `mcp__locode_db__publish_table` only after confirmation.
-6. For an existing `physical_only` table that needs metadata nodes, call `mcp__locode_db__sync_metadata`; do not create a local metadata file.
-7. After any create/save/sync/publish tool call, re-read `database-er-ai-context` and the target `database-er-ai-table-context` before continuing.
+5. Treat `defaultValue` as a SQL default expression. Use `0` for numeric defaults, `CURRENT_TIMESTAMP` for SQL expressions, and quoted SQL string literals such as `'abc'` for string defaults.
+6. Before creating a real table or applying real DDL, call `mcp__locode_db__preview_publish_table_sql`, show/consider the SQL, then call `mcp__locode_db__publish_table` only after confirmation.
+7. For an existing `physical_only` table that needs metadata nodes, call `mcp__locode_db__sync_metadata`; do not create a local metadata file.
+8. After any create/save/sync/publish tool call, re-read `database-er-ai-context` and the target `database-er-ai-table-context` before continuing.
 
 ## Offline `.db.json` Fallback
 
@@ -52,6 +53,7 @@ For offline `.db.json` only, use the declarative tool `skill_locode-db_generate_
 - `draftTableId`, `physicalTableId`, `table:<NAME>`, graph ids, generated short ids, Gateway node ids, and API ids are never valid Gateway metadata `tableId` values.
 - Do not recreate built-in users/personnel, organizations/units, roles, permissions, or approval/workflow runtime metadata.
 - When adding live draft columns, use Locode table-structure fields: `columnName`, `fieldLabelName`, `fieldType`, `maxLength`, `scale`, `primaryKey`, `mandatory`, `defaultValue`, `columnComment`, and `index`.
+- `defaultValue` is not a display value; it is published into DDL as a SQL default expression. Quote string literals yourself, for example `'待处理'`.
 - Saving a draft is not publishing. Publish only through SQL preview plus confirmed publish.
 - For ordinary single-table CRUD APIs, use metadata `query` and `update` nodes after a real `metadataTableId` is available.
 - For create/update without special requirements, prefer one save API with `update.updateType: "merge"`.

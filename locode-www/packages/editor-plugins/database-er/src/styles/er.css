@@ -2272,6 +2272,11 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   color: color-mix(in srgb, var(--color-text-muted) 84%, transparent);
 }
 
+.er-table-drawer__cell-text--default-warning {
+  color: #b45309;
+  font-weight: 600;
+}
+
 .er-table-drawer__row > td {
   transition:
     background-color 0.16s ease,
@@ -2337,12 +2342,23 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--er-status-different-text) 24%, transparent);
 }
 
+.er-table-drawer__rdg .er-table-drawer__rdg-cell--default-warning {
+  background: color-mix(in srgb, #fef3c7 88%, var(--er-drawer-panel-bg)) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #d97706 36%, transparent);
+}
+
 .er-table-drawer__rdg .er-table-drawer__row--selected .er-table-drawer__rdg-cell--readonly {
   background: color-mix(in srgb, var(--color-primary) 8%, #eef1f5) !important;
 }
 
 .er-table-drawer__rdg .er-table-drawer__row--selected .er-table-drawer__rdg-cell--changed {
   background: color-mix(in srgb, var(--er-status-different-bg) 80%, #dbeafe) !important;
+}
+
+.er-table-drawer__rdg
+  .er-table-drawer__row--selected
+  .er-table-drawer__rdg-cell--default-warning {
+  background: color-mix(in srgb, #fef3c7 76%, #dbeafe) !important;
 }
 
 .er-table-drawer__rdg .er-table-drawer__rdg-cell--readonly[aria-selected='true'] {

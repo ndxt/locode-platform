@@ -847,6 +847,88 @@ describe('TableManager', () => {
     );
   });
 
+  it('warns when a string default value looks like an unquoted SQL literal', () => {
+    const documentNode: TableNode = {
+      id: 'table-default-warning-1',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        tableName: 'USERS',
+        columns: [
+          {
+            name: 'status',
+            type: 'string',
+            fieldType: 'string',
+            label: '状态',
+            defaultValue: 'active',
+          },
+          {
+            name: 'level',
+            type: 'string',
+            fieldType: 'string',
+            label: '等级',
+            defaultValue: "'ready'",
+          },
+          {
+            name: 'score',
+            type: 'double',
+            fieldType: 'double',
+            label: '分数',
+            defaultValue: '0',
+          },
+        ],
+      },
+    };
+    const displayNode: DisplayTableNode = {
+      ...documentNode,
+      data: {
+        tableName: 'USERS',
+        columns: documentNode.data.columns.map((column) => ({
+          ...column,
+          schemaStatus: 'synced',
+          displayStatus: 'synced',
+        })),
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        statusOrigin: 'both',
+      },
+    };
+
+    render(
+      <TableManager
+        documentNode={documentNode}
+        displayNode={withCompareKinds(displayNode)}
+        onClose={() => {}}
+        onUpdateColumns={() => {}}
+        onUpdateTableName={() => {}}
+      />,
+    );
+
+    expect(screen.getByText('active')).toHaveAttribute(
+      'title',
+      "字符串默认值按 SQL 表达式发布；普通文本请写成 'abc'。",
+    );
+    expect(screen.getByText('active')).toHaveClass(
+      'er-table-drawer__cell-text--default-warning',
+    );
+    expect(screen.getByText('active').closest('[role="gridcell"]')).toHaveClass(
+      'er-table-drawer__rdg-cell--default-warning',
+    );
+    expect(screen.getByText("'ready'").closest('[role="gridcell"]')).not.toHaveClass(
+      'er-table-drawer__rdg-cell--default-warning',
+    );
+    expect(
+      screen
+        .getAllByText('0')
+        .every(
+          (cell) =>
+            !cell
+              .closest('[role="gridcell"]')
+              ?.classList.contains('er-table-drawer__rdg-cell--default-warning'),
+        ),
+    ).toBe(true);
+  });
+
   it('keeps structure actions visible for editable diff tables with metadata sync available', () => {
     const documentNode: TableNode = {
       id: 'table-sync-actions-1',

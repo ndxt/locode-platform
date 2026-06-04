@@ -91,9 +91,12 @@ function isReadonlyColumn(column: DisplayColumn, hasPersistentSource: boolean, r
   );
 }
 
-function renderReadonlyCell(text: string | undefined, extraClassName?: string) {
+function renderReadonlyCell(text: string | undefined, extraClassName?: string, title?: string) {
   return (
-    <span className={`er-table-drawer__cell-text${extraClassName ? ` ${extraClassName}` : ''}`}>
+    <span
+      className={`er-table-drawer__cell-text${extraClassName ? ` ${extraClassName}` : ''}`}
+      title={title}
+    >
       {text ?? ''}
     </span>
   );
@@ -232,8 +235,33 @@ const NUMERIC_SCALE_FIELD_TYPES = new Set([
   'DOUBLE',
   'REAL',
 ]);
+const STRING_DEFAULT_FIELD_TYPES = new Set([
+  ...STRING_LENGTH_FIELD_TYPES,
+  'TEXT',
+  'TINYTEXT',
+  'MEDIUMTEXT',
+  'LONGTEXT',
+  'CLOB',
+  'NCLOB',
+]);
+const SAFE_SQL_DEFAULT_EXPRESSIONS = new Set([
+  'NULL',
+  'CURRENT_DATE',
+  'CURRENT_TIME',
+  'CURRENT_TIMESTAMP',
+  'LOCALTIME',
+  'LOCALTIMESTAMP',
+  'CURRENT_USER',
+  'SESSION_USER',
+  'SYSTEM_USER',
+]);
+const SQL_DEFAULT_FUNCTION_PATTERN = /^[a-z_][a-z0-9_]*(?:\s*\([^)]*\))$/i;
+const SQL_DEFAULT_NUMBER_PATTERN = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
 const READONLY_STRUCTURE_CELL_CLASS = 'er-table-drawer__rdg-cell--readonly';
 const CHANGED_STRUCTURE_CELL_CLASS = 'er-table-drawer__rdg-cell--changed';
+const DEFAULT_VALUE_WARNING_CELL_CLASS = 'er-table-drawer__rdg-cell--default-warning';
+const DEFAULT_VALUE_WARNING_TEXT_CLASS = 'er-table-drawer__cell-text--default-warning';
+const DEFAULT_VALUE_WARNING_TITLE = "字符串默认值按 SQL 表达式发布；普通文本请写成 'abc'。";
 const STRUCTURE_NAME_COLUMN_INDEX = 1;
 const STRUCTURE_EDIT_KEYS: StructureColumnKey[] = [
   'name',
@@ -332,6 +360,33 @@ function isColumnLengthEditable(row: ColumnDef) {
 
 function isColumnScaleEditable(row: ColumnDef) {
   return getColumnSizingCapability(row).scale;
+}
+
+function isStringDefaultField(row: Pick<ColumnDef, 'fieldType' | 'type'>) {
+  return STRING_DEFAULT_FIELD_TYPES.has(normalizeSizingFieldType(row));
+}
+
+function isQuotedSqlStringLiteral(value: string) {
+  return /^(?:[nNeE])?'(?:''|[^'])*'$/.test(value.trim());
+}
+
+function hasLikelyUnquotedStringDefault(
+  row: Pick<ColumnDef, 'defaultValue' | 'fieldType' | 'type'>,
+) {
+  const text = normalizeDisplayText(row.defaultValue);
+  if (!text || !isStringDefaultField(row) || isQuotedSqlStringLiteral(text)) {
+    return false;
+  }
+  const normalizedText = text.trim();
+  const upperText = normalizedText.toUpperCase();
+  if (
+    SAFE_SQL_DEFAULT_EXPRESSIONS.has(upperText) ||
+    SQL_DEFAULT_NUMBER_PATTERN.test(normalizedText) ||
+    SQL_DEFAULT_FUNCTION_PATTERN.test(normalizedText)
+  ) {
+    return false;
+  }
+  return !/[\s()[\]{}+\-*/%.,:;<>!=|&]/.test(normalizedText);
 }
 
 function getReadonlyStructureCellClass(readOnly: boolean) {
@@ -582,9 +637,19 @@ function buildFieldTypeOptions(
   return [...options.entries()].map(([value, label]) => ({ value, label }));
 }
 
-function renderDefaultReadonlyCell(value: unknown) {
-  const text = formatTableDataCellValue(value);
-  return renderReadonlyCell(text || 'NULL', text ? undefined : 'er-table-drawer__cell-text--muted');
+function renderDefaultReadonlyCell(row: Pick<ColumnDef, 'defaultValue' | 'fieldType' | 'type'>) {
+  const text = formatTableDataCellValue(row.defaultValue);
+  const hasWarning = hasLikelyUnquotedStringDefault(row);
+  return renderReadonlyCell(
+    text || 'NULL',
+    [
+      text ? undefined : 'er-table-drawer__cell-text--muted',
+      hasWarning ? DEFAULT_VALUE_WARNING_TEXT_CLASS : undefined,
+    ]
+      .filter(Boolean)
+      .join(' '),
+    hasWarning ? DEFAULT_VALUE_WARNING_TITLE : undefined,
+  );
 }
 
 function renderSizingReadonlyCell(value: number | undefined, enabled: boolean) {
@@ -1321,14 +1386,19 @@ export function TableManager({
         minWidth: 100,
         resizable: true,
         cellClass: (row) =>
-          getStructureCellClass(
-            row,
-            'defaultValue',
-            isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly),
-          ),
+          [
+            getStructureCellClass(
+              row,
+              'defaultValue',
+              isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly),
+            ),
+            hasLikelyUnquotedStringDefault(row) ? DEFAULT_VALUE_WARNING_CELL_CLASS : undefined,
+          ]
+            .filter(Boolean)
+            .join(' '),
         editable: (row) => !isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly),
         renderEditCell: renderTextEditor,
-        renderCell: ({ row }) => renderDefaultReadonlyCell(row.defaultValue),
+        renderCell: ({ row }) => renderDefaultReadonlyCell(row),
       },
       {
         key: 'comment',

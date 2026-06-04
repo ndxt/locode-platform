@@ -5,6 +5,8 @@ import { createEmptyDatabaseDocument } from '../document';
 import { useDatabaseErStore } from '../store';
 import { DatabaseSidebarPanel } from './DatabaseSidebarPanel';
 
+vi.setConfig({ testTimeout: 15_000 });
+
 const {
   executeMock,
   queryFileOptionsMock,

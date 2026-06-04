@@ -10,6 +10,7 @@ Use this checklist before finalizing DB metadata, draft-table, or offline `.db.j
 - New live tables were created with `mcp__locode_db__create_draft_table`, not local directories or `.db.json`.
 - Existing table changes were saved with `mcp__locode_db__save_draft_table_columns`, sending the complete replacement column list.
 - Draft save was treated as `/res/table` only, not as real physical table publish.
+- Column `defaultValue` entries were treated as SQL default expressions; string defaults are quoted SQL literals.
 - Publish used SQL preview first, then confirmed `mcp__locode_db__publish_table`.
 - After create/save/sync/publish, the hidden index and target table context were re-read before downstream work.
 - `physical_only` tables used `mcp__locode_db__sync_metadata` before metadata nodes, or SQL nodes if the user chose SQL.
