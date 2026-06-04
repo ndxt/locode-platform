@@ -482,6 +482,9 @@ function resolveWorkbenchViewActivityPanelId(
     if ((item.modeId ?? 'ide') !== modeId) {
       return false;
     }
+    if (item.relatedViewIds?.includes(viewId)) {
+      return true;
+    }
     if (item.target?.type === 'workbenchMode') {
       return item.target.viewId === viewId;
     }
@@ -493,6 +496,28 @@ function resolveWorkbenchViewActivityPanelId(
   return activityItem.target?.type === 'workbenchMode'
     ? (activityItem.target.panelId ?? null)
     : null;
+}
+
+function resolveWorkbenchViewActivityItem(
+  viewId: string | undefined,
+  modeId: WorkbenchModeId,
+  items: ActivityBarItemContribution[],
+): ActivityBarItemContribution | undefined {
+  if (!viewId) {
+    return undefined;
+  }
+  return items.find((item) => {
+    if ((item.modeId ?? 'ide') !== modeId) {
+      return false;
+    }
+    if (item.relatedViewIds?.includes(viewId)) {
+      return true;
+    }
+    if (item.target?.type === 'workbenchMode') {
+      return item.target.viewId === viewId;
+    }
+    return item.target?.type === 'workbenchView' && item.target.viewId === viewId;
+  });
 }
 
 function isElementTarget(target: EventTarget | null): target is HTMLElement {
@@ -958,16 +983,42 @@ export function AppShell({
       return;
     }
     const modeId = activeWorkbenchView.modeId ?? 'ide';
+    const activityItem = resolveWorkbenchViewActivityItem(
+      activeWorkbenchTab.viewId,
+      modeId,
+      resolvedActivityItems,
+    );
     const activityPanelId = resolveWorkbenchViewActivityPanelId(
       activeWorkbenchTab.viewId,
       modeId,
       resolvedActivityItems,
     );
+    if (activityItem && activeActivityItemId !== activityItem.id) {
+      setActiveActivityItemId(activityItem.id);
+    }
     if (activityPanelId === null && activeWorkbenchModeId === modeId) {
       setActivePrimaryPanelId('');
       setShowSidebar(false);
+      return;
     }
-  }, [activeWorkbenchModeId, activeWorkbenchTab, activeWorkbenchView, resolvedActivityItems]);
+    if (typeof activityPanelId === 'string' && activeWorkbenchModeId === modeId) {
+      if (activePrimaryPanelId !== activityPanelId) {
+        setActivePrimaryPanelId(activityPanelId);
+      }
+      if (!showSidebar) {
+        setShowSidebar(true);
+        setIsMaximized(false);
+      }
+    }
+  }, [
+    activeActivityItemId,
+    activePrimaryPanelId,
+    activeWorkbenchModeId,
+    activeWorkbenchTab,
+    activeWorkbenchView,
+    resolvedActivityItems,
+    showSidebar,
+  ]);
   const isWorkflowInstanceWorkbench = activeWorkbenchTab?.viewId === 'workflow.instance';
   const canExportActiveCanvasImage = React.useMemo(() => {
     if (activeFileTab) {

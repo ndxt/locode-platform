@@ -150,6 +150,7 @@ export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
           label: group.label,
           icon: group.icon,
           section: 'main' as const,
+          relatedViewIds: group.items.map((item) => item.id),
           target: {
             type: 'workbenchMode' as const,
             modeId: 'admin',

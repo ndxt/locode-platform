@@ -438,6 +438,12 @@
   line-height: 18px;
 }
 
+.admin-form--readonly .ant-form-item-label > label.ant-form-item-required::before,
+.admin-form--readonly .ant-form-item-label
+  > label.ant-form-item-required:not(.ant-form-item-required-mark-optional)::before {
+  display: none;
+}
+
 .admin-form--compact .ant-form-item-label > label > span em {
   margin-right: 2px;
   color: #ef4444;

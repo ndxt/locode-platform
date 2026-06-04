@@ -652,7 +652,7 @@ export function AdminPermissionExpressionView({
                     <Input />
                   </Form.Item>
 
-                  <Form.Item label="表达式">
+                  <Form.Item label="表达式" required>
                     {isEditing ? (
                       <div className="admin-detail-expression">
                         <FormulaContent

@@ -935,6 +935,101 @@ describe('AppShell', () => {
     });
   });
 
+  it('restores the matching admin panel and activity item when switching from a standalone admin tab to a grouped admin tab', async () => {
+    const myAppsTab = {
+      kind: 'workbench' as const,
+      fileId: 'workbench:admin.myApplications',
+      viewId: 'admin.myApplications',
+      fileName: '我的应用',
+      isDirty: false,
+    };
+    const resourceTab = {
+      kind: 'workbench' as const,
+      fileId: 'workbench:admin.resource.database',
+      viewId: 'admin.resource.database',
+      fileName: '数据与服务',
+      isDirty: false,
+    };
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.admin-tab-switch-restore',
+        name: 'Admin Tab Switch Restore Plugin',
+        contributes: {
+          activityBarItems: [
+            {
+              id: 'admin-my-apps-entry',
+              modeId: 'admin',
+              label: '我的应用',
+              icon: MockIcon,
+              order: 1,
+              target: {
+                type: 'workbenchMode',
+                modeId: 'admin',
+                viewId: 'admin.myApplications',
+                label: '我的应用',
+              },
+            },
+            {
+              id: 'admin-resource-entry',
+              modeId: 'admin',
+              label: '资源管理',
+              icon: MockIcon,
+              order: 2,
+              target: {
+                type: 'workbenchMode',
+                modeId: 'admin',
+                panelId: 'admin-panel',
+                viewId: 'admin.resource.database',
+                label: '数据与服务',
+              },
+            },
+          ],
+          primaryPanels: [
+            {
+              id: 'admin-panel',
+              modeId: 'admin',
+              label: '后台管理',
+              render: () => <div>Admin Resource Menu</div>,
+            },
+          ],
+          workbenchViews: [
+            {
+              id: 'admin.myApplications',
+              modeId: 'admin',
+              label: '我的应用',
+              render: () => <div>My Apps View</div>,
+            },
+            {
+              id: 'admin.resource.database',
+              modeId: 'admin',
+              label: '数据与服务',
+              render: () => <div>Admin Resource View</div>,
+            },
+          ],
+        },
+      }),
+    ];
+
+    const { rerender } = render(
+      <AppShell tabs={[myAppsTab, resourceTab]} activeTabId={myAppsTab.fileId} plugins={plugins}>
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-shenbi-shortcut-area="sidebar"]')).toBeNull();
+    });
+
+    rerender(
+      <AppShell tabs={[myAppsTab, resourceTab]} activeTabId={resourceTab.fileId} plugins={plugins}>
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(await screen.findByText('Admin Resource Menu')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '资源管理' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('clicking an activity item with closeAuxiliaryOnSelect closes the assistant panel', async () => {
     const adapter: WorkspacePersistenceAdapter = {
       getJSON: vi.fn().mockResolvedValue(undefined),

@@ -98,6 +98,7 @@ export const FormulaContent = forwardRef<FormulaContentHandle, FormulaContentPro
     ref,
   ) {
     const [draft, setDraft] = useState<FormulaExpressionValue>(getEmptyValue(value));
+    const draftRef = useRef(draft);
     const [selectedReferences, setSelectedReferences] = useState<FormulaReferenceItem[]>([]);
     const [pickerKind, setPickerKind] = useState<FormulaReferenceKind | null>(null);
     const [previewHits, setPreviewHits] = useState<FormulaPreviewHit[]>([]);
@@ -119,12 +120,18 @@ export const FormulaContent = forwardRef<FormulaContentHandle, FormulaContentPro
       if (!open) {
         return;
       }
-      setDraft(getEmptyValue(value));
+      const nextDraft = getEmptyValue(value);
+      draftRef.current = nextDraft;
+      setDraft(nextDraft);
       setSelectedReferences([]);
       setPickerKind(null);
       setPreviewHits([]);
       setPreviewError('');
     }, [open, value]);
+
+    useEffect(() => {
+      draftRef.current = draft;
+    }, [draft]);
 
     useImperativeHandle(
       ref,
@@ -150,11 +157,10 @@ export const FormulaContent = forwardRef<FormulaContentHandle, FormulaContentPro
     );
 
     const updateDraft = (patch: Partial<FormulaExpressionValue>) => {
-      setDraft((previous) => {
-        const nextDraft = { ...previous, ...patch };
-        onDraftChange?.(nextDraft);
-        return nextDraft;
-      });
+      const nextDraft = { ...draftRef.current, ...patch };
+      draftRef.current = nextDraft;
+      setDraft(nextDraft);
+      onDraftChange?.(nextDraft);
     };
 
     const insertText = (text: string) => {
