@@ -1,0 +1,109 @@
+.admin-permission-expression-page {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.admin-permission-expression-page__split {
+  height: 100%;
+  min-height: 0;
+}
+
+.admin-permission-expression-page__list,
+.admin-permission-expression-page__detail {
+  min-width: 0;
+  min-height: 0;
+}
+
+.admin-permission-expression-page__filters {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+}
+
+.admin-permission-expression-page__filter-actions {
+  grid-column: 1 / -1;
+}
+
+.admin-permission-expression-list-table__code-cell {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 2px;
+}
+
+.admin-permission-expression-list-table__code-text {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: calc(100% - 22px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-permission-expression-summary {
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--border-ide);
+  padding: 10px 14px 9px;
+  background: var(--bg-panel);
+}
+
+.admin-permission-expression-summary__headline {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.admin-permission-expression-summary__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 760;
+}
+
+.admin-permission-expression-summary__title-input {
+  width: min(380px, 100%);
+  font-weight: 650;
+}
+
+.admin-permission-expression-summary__tools {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.admin-permission-expression-detail {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.admin-permission-expression-expression {
+  --expression-bg-panel: var(--color-bg-panel, var(--bg-panel, #ffffff));
+  --expression-bg-canvas: var(--color-bg-canvas, var(--bg-canvas, #eef3f9));
+  --expression-bg-editor: var(--color-bg-editor, var(--bg-editor, #ffffff));
+  --expression-border: var(--color-border-ide, var(--border-ide, #dbe3ef));
+  --expression-border-hover: var(--color-border-hover, var(--border-hover, #cbd5e1));
+  --expression-text: var(--color-text-primary, var(--text-primary, #142033));
+  --expression-text-secondary: var(--color-text-secondary, var(--text-secondary, #475569));
+  --expression-text-muted: var(--color-text-muted, var(--text-muted, #64748b));
+  --expression-primary: var(--color-primary, var(--primary, #2563eb));
+  --expression-primary-hover: var(--color-primary-hover, var(--primary-hover, #3b82f6));
+  --expression-primary-bg: var(--color-primary-bg, var(--primary-bg, #eff6ff));
+  --expression-danger: var(--color-danger, var(--danger, #dc2626));
+  --expression-soft-shadow: rgba(15, 23, 42, 0.04);
+  min-height: 420px;
+}
+
+.admin-permission-expression-expression .expression-tools {
+  min-height: 420px;
+}

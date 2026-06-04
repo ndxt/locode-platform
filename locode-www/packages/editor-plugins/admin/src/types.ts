@@ -508,3 +508,35 @@ export interface AdminValidationRuleViewProps {
   pageModule: AdminPageModule;
   pluginContext: PluginContext;
 }
+
+// ---------- Admin Permission Expression View ----------
+
+export interface AdminPermissionExpressionRow {
+  id: string;
+  formulaCode: string;
+  formulaName: string;
+  roleFormula: string;
+  formulaDesc: string;
+  lastUpdateTime?: string | undefined;
+  topUnit?: string | undefined;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminPermissionExpressionFilters {
+  formulaName: string;
+}
+
+export interface AdminPermissionExpressionDraft extends AdminPermissionExpressionRow {}
+
+export interface AdminPermissionExpressionFormValues {
+  formulaCode: string;
+  formulaName: string;
+  roleFormula: string;
+  formulaDesc: string;
+}
+
+export interface AdminPermissionExpressionViewProps {
+  viewId: AdminViewId;
+  pageModule: AdminPageModule;
+  pluginContext: PluginContext;
+}

@@ -10,6 +10,7 @@ import { createMockAdminHostAdapter } from './admin-mock-host';
 import { listAdminPageModules, getAdminPageModule } from './admin-page-modules';
 import { AdminSidebarPanel } from './components/AdminSidebarPanel';
 import { AdminApplicationView } from './components/AdminApplicationView';
+import { AdminPermissionExpressionView } from './components/AdminPermissionExpressionView';
 import { AdminPersonalSettingsView } from './components/AdminPersonalSettingsView';
 import { AdminValidationRuleView } from './components/AdminValidationRuleView';
 import { AdminWorkbenchView } from './components/AdminWorkbenchView';
@@ -44,6 +45,12 @@ const adminViewContributions: WorkbenchViewContribution[] = listAdminPageModules
       render: (context, tab) =>
         pageModule.viewId === 'admin.resource.validationRule' ? (
           <AdminValidationRuleView
+            viewId={pageModule.viewId}
+            pageModule={pageModule}
+            pluginContext={context}
+          />
+        ) : pageModule.viewId === 'admin.resource.permissionExpression' ? (
+          <AdminPermissionExpressionView
             viewId={pageModule.viewId}
             pageModule={pageModule}
             pluginContext={context}
