@@ -11,6 +11,9 @@ describe('createPermissionPlugin', () => {
       panelId: 'permission',
     });
     expect(plugin.contributes?.primaryPanels?.map((panel) => panel.id)).toEqual(['permission']);
+    expect(plugin.contributes?.commands?.map((command) => command.id)).toEqual([
+      'permission.menu.syncGeneratedMenus',
+    ]);
     expect(plugin.contributes?.workbenchViews?.map((view) => view.id)).toEqual([
       'permission.menu',
       'permission.role',

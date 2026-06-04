@@ -51,16 +51,16 @@ Use these rules to interpret bundled validator output or to manually validate fi
 
 - Generated files should be grouped under business capability folders. Root technical-layer folders such as `api/`, `pages/`, `flow/`, `menu/`, or `db/` are invalid unless the user explicitly requested that layout.
 - A generated page and the APIs, metadata, or flow documents that belong to the same capability should be in the same business folder.
-- The application menu should be a single root `菜单.menu.json` document. Per-business menu files are invalid unless the user explicitly requested them.
+- In live backend mode, application menus should be synced through `permission.menu.syncGeneratedMenus`. In offline mode, the application menu should be a single root `菜单.menu.json` document. Per-business menu files are invalid unless the user explicitly requested them.
 - Do not generate metadata, pages, or APIs for built-in employees/personnel/users, organizations/units, roles, permissions, approval metadata, or approval APIs.
 - Do not generate menu entries for built-in employees/personnel/users, organizations/units, roles, or permissions.
-- Create DB metadata by default for custom stored business data, and create one root menu document by default unless the user explicitly rejects menus.
+- Create DB metadata by default for custom stored business data. For menus, sync backend ModuleInfo by default in live backend mode; create one root menu document only in offline mode unless the user explicitly rejects menus.
 - Workflow-related business files should appear only for explicit approval requirements.
 - If approval workflow files are generated, the same business output should include a todo list page, an approval handling page, and a `.flow.json` workflow document.
 - Approval `.flow` `commonly.properties.optCode` should resolve to the approval handling page id or the workspace file option value.
 - Each `callGateway.gatewayFileId` should resolve to an API document id in the same generated output root.
 - Each `Model.props.fileId` should resolve to a page document id in the same generated output root.
-- Each visible menu leaf `component` should resolve to a generated page id or to the page filePath convention used by the workspace.
+- Each visible menu leaf `component` should resolve to a generated page id or to the page filePath convention used by the workspace; live backend sync persists it as ModuleInfo `pageCode`.
 - A business list page should reference its form/detail pages through dialogs by default, or through `navigate` when the user explicitly requested page route jumps. It should not inline duplicate form/detail structures.
 - Ordinary CRUD should not include batch delete, `rowSelection`, `selectedRowKeys`, `selectedRows`, or `handleBatchDelete` unless the user explicitly requested batch/bulk/multi-select operations.
 - Business list page search Forms with named fields must submit through `Form.events.onFinish`; the search button must use `htmlType: "submit"`, and filter controls must not use child `props.value` / `events.onChange` as the primary value path.

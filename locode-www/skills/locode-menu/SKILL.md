@@ -1,16 +1,38 @@
 ---
 name: locode-menu
-description: Creates, reviews, and validates Locode menu JSON definitions when Codex needs permission menu entries, route/component/permission naming, visible business menu trees, or menu role grants for generated Locode pages.
+description: Creates, syncs, reviews, and validates Locode menu definitions when Codex needs permission menu entries, ModuleInfo-backed backend menus, route/component/permission naming, visible business menu trees, or menu role grants for generated Locode pages.
 ---
 
 # Locode Menu
 
-Use this skill for Locode menu JSON. Keep cross-file coordination in `locode`, page JSON in `locode-page`, API JSON in `locode-api`, and metadata JSON in `locode-db`.
+Use this skill for Locode menu definitions. Keep cross-file coordination in `locode`, page JSON in `locode-page`, API JSON in `locode-api`, and metadata JSON in `locode-db`.
+
+## Live Backend Rule
+
+When a live Locode shell/backend context is available, backend ModuleInfo and RolePower are the
+menu authority. Do not create or open `菜单.menu.json` as the source of truth. Instead call the
+host/plugin command `permission.menu.syncGeneratedMenus` with:
+
+```json
+{
+  "menus": [],
+  "menuRoleGrants": [],
+  "openAfterSync": true
+}
+```
+
+The command writes `menus` to `/app/module`, creates and publishes hidden menu permission APIs for
+new modules, and opens Permission Center > Menu Configuration against backend data. In live backend
+mode, validate by the command result plus the refreshed backend menu view, not by local file
+validators.
 
 ## Environment Rule
 
 Before validating, decide whether the output root is a real local filesystem path.
 
+- In live Locode backend mode, do not run local menu validators for backend-synced menus. Validate
+  by the sync command result and refreshed `/app/module/list/{applicationId}?onlyMenu=true` menu
+  data.
 - In Web/browser-only/IndexedDB workspaces, or when the output path is the virtual `/workspace`, never run `bash`, `node`, or bundled validator scripts against that path.
 - Do not call Agent/subagent only to run validation.
 - In Web mode, validate inline: read `references/checklist.md` and `references/validation-rules.md`, inspect the generated files available in the workspace/context, and report `Validation: manual Web check completed` with every issue found, or state that no issues were found.
@@ -19,33 +41,38 @@ Before validating, decide whether the output root is a real local filesystem pat
 
 ## ID Generation
 
-After this skill loads, use the declarative tool `skill_locode-menu_generate_locode_id` with `count` set to the number of required menu document ids. `count > 1` returns `{ ids: [...] }`; a single id returns `{ id }`. Map the ids to task-local keys in order. Do not generate menu document ids with Node scripts or model-invented values.
+Use the declarative tool `skill_locode-menu_generate_locode_id` only for offline menu document ids.
+Live backend sync does not need a menu document id; menu item `id` becomes backend `moduleId` and
+should be a stable readable business id such as `attendance-approval`.
 
 ## Workflow
 
 1. Read `references/menu-contract.md` before writing or reviewing menu JSON.
 2. Read `references/menu-patterns.md` before choosing parent/child layout, route, component, or permission keys.
-3. Generate menu document ids with the declarative id tool in one batch by passing `count`, then record the resulting key map.
-4. Read `references/examples/attendance-menu.menu.json` for compact application-level JSON shape when needed.
-5. Before finalizing, check `references/checklist.md`.
-6. Validate according to the Environment Rule.
+3. If live Locode backend sync is available, build the sync payload and call `permission.menu.syncGeneratedMenus`.
+4. If live backend sync is unavailable, generate menu document ids with the declarative id tool in one batch by passing `count`, then record the resulting key map.
+5. Read `references/examples/attendance-menu.menu.json` for compact offline application-level JSON shape when needed.
+6. Before finalizing, check `references/checklist.md`.
+7. Validate according to the Environment Rule.
 
 ## Hard Rules
 
-- Generate Locode menu JSON definitions only; do not generate frontend routes, Vue/React files, backend code, README files, or extra documentation unless the user explicitly asks.
-- Unless the user explicitly rejects menu creation, create or replace one application-level menu document named `菜单.menu.json` at the workspace root. Do not create one `.menu.json` file per business capability.
-- The root `菜单.menu.json` is the data source opened by Permission Center > Menu Configuration. It should contain the complete visible business menu tree for generated pages.
+- Generate Locode menu definitions or backend sync payloads only; do not generate frontend routes, Vue/React files, backend code, README files, or extra documentation unless the user explicitly asks.
+- In live Locode backend mode, do not create `菜单.menu.json`; call `permission.menu.syncGeneratedMenus`.
+- In offline/file-only mode, unless the user explicitly rejects menu creation, create or replace one application-level menu document named `菜单.menu.json` at the workspace root. Do not create one `.menu.json` file per business capability.
+- Offline root `菜单.menu.json` should contain the complete visible business menu tree for generated pages.
 - Do not create menu files or menu entries for built-in employees/personnel/users, organizations/units, roles, or permissions; these are already integrated.
 - Menu entries should point to list, dashboard, or todo pages. Form/detail pages opened by `Modal`/`Drawer` through `Model` should not get separate visible menus unless explicitly requested.
 - When approval workflow is required, create a menu entry for the todo list page or approval business entry page; keep the approval handling page as a nested/hidden page unless the user asks for a direct menu.
 - Do not create menu entries for workflow definition `.flow.json` files. Flow files are opened by the workflow editor, not by runtime business navigation.
-- Preferred deliverable shape is a document with `id`, `name`, `type: "permission-menu"`, `menus`, and optional `menuRoleGrants`.
-- Menu document `id` must be a stable 8-character lowercase hex short UUID.
+- Live backend deliverable shape is a command payload with `menus`, optional `menuRoleGrants`, and `openAfterSync`.
+- Offline deliverable shape is a document with `id`, `name`, `type: "permission-menu"`, `menus`, and optional `menuRoleGrants`.
+- Offline menu document `id` must be a stable 8-character lowercase hex short UUID.
 - Each item in `menus` must follow `PermissionMenuItem`: `id`, `parentId`, `name`, `order`, `status`, `route`, `component`, `permission`, `icon`, `visible`, `cache`, `external`, `externalUrl`, `openMode`, `remark`, optional `children`.
-- `component` must match the page file option value. In generated JSON, prefer the target list/todo page document id when no existing filePath convention is provided.
+- `component` must match the page file option value. In live backend sync and generated JSON, prefer the target list/todo page document id when no existing filePath convention is provided.
 - `permission` must be a stable colon-delimited key such as `attendance:approval:list`.
 - `status` and `visible` must agree: visible menu uses `status: "enabled"` and `visible: true`; hidden menu uses `status: "hidden"` and `visible: false`.
-- `menuRoleGrants` defaults to an empty array. Add grants only when the user explicitly asks for role authorization.
+- `menuRoleGrants` defaults to an empty array. Add grants only when the user explicitly asks for role authorization. In live backend sync, grants use `{ menuId, roleCodes }`, not role ids.
 
 ## Reference Index
 
@@ -58,7 +85,8 @@ After this skill loads, use the declarative tool `skill_locode-menu_generate_loc
 
 ## Validation
 
-Treat the bundled validator as a quality gate, not a replacement for reading the references. In local cwd mode, run:
+Treat the bundled validator as a quality gate for offline menu documents, not a replacement for
+reading the references. In local cwd mode with real offline `.menu.json` files, run:
 
 ```bash
 node <skill-dir>/scripts/validate-menu-json.mjs <output-root>

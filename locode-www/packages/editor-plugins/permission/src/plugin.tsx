@@ -1,6 +1,10 @@
-import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
+import { defineEditorPlugin, getPluginBackendAccess } from '@shenbi/editor-plugin-api';
 import { Building2, KeyRound, Menu, UserCog, Users } from 'lucide-react';
-import { MenuManagementView } from './components/MenuManagementView';
+import {
+  MenuManagementView,
+  normalizeGeneratedMenuSyncPayload,
+  syncGeneratedPermissionMenus,
+} from './components/MenuManagementView';
 import { PermissionSidebarPanel } from './components/PermissionSidebarPanel';
 import { PermissionGrantMatrixView } from './components/grant/PermissionGrantMatrixView';
 import { OrgManagementView } from './components/org/OrgManagementView';
@@ -13,6 +17,32 @@ export const permissionPlugin = defineEditorPlugin({
   name: 'Permission Center',
   version: '0.1.0',
   contributes: {
+    commands: [
+      {
+        id: 'permission.menu.syncGeneratedMenus',
+        title: '同步 AI 生成菜单',
+        category: 'Permission',
+        description: '将 AI 生成的菜单定义同步到后台 ModuleInfo 和菜单权限接口。',
+        execute: async (context, payload) => {
+          const normalizedPayload = normalizeGeneratedMenuSyncPayload(payload);
+          const result = await syncGeneratedPermissionMenus(
+            getPluginBackendAccess(context),
+            normalizedPayload,
+          );
+          if (normalizedPayload.openAfterSync) {
+            await context.commands?.execute?.('workbench.openView', {
+              viewId: 'permission.menu',
+              label: '菜单配置',
+              params: { refreshKey: Date.now() },
+            });
+            await context.commands?.execute?.('workbench.openPrimaryPanel', {
+              panelId: 'permission',
+            });
+          }
+          return result;
+        },
+      },
+    ],
     activityBarItems: [
       {
         id: 'permission',
@@ -41,6 +71,12 @@ export const permissionPlugin = defineEditorPlugin({
             context={context}
             fileName={tab.fileName}
             fileId={typeof tab.params?.fileId === 'string' ? tab.params.fileId : undefined}
+            refreshKey={
+              typeof tab.params?.refreshKey === 'string' ||
+              typeof tab.params?.refreshKey === 'number'
+                ? tab.params.refreshKey
+                : undefined
+            }
           />
         ),
       },

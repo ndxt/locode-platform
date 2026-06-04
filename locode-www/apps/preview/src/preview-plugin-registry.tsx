@@ -102,12 +102,24 @@ function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
             }
             const fileType = node.fileType;
             if (fileType === 'menu') {
-              await pluginContext.commands?.execute?.('workbench.openView', {
-                viewId: 'permission.menu',
-                label: node.name,
-                instanceId: node.id,
-                params: { fileId: node.id },
-              });
+              const hasBackendMenuSource = Boolean(
+                pluginContext.backend?.request && pluginContext.backend.applicationId,
+              );
+              await pluginContext.commands?.execute?.(
+                'workbench.openView',
+                hasBackendMenuSource
+                  ? {
+                      viewId: 'permission.menu',
+                      label: '菜单配置',
+                      params: { refreshKey: Date.now(), sourceFileId: node.id },
+                    }
+                  : {
+                      viewId: 'permission.menu',
+                      label: node.name,
+                      instanceId: node.id,
+                      params: { fileId: node.id },
+                    },
+              );
               await pluginContext.commands?.execute?.('workbench.openPrimaryPanel', {
                 panelId: 'permission',
               });

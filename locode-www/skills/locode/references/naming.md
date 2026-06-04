@@ -26,7 +26,8 @@ Prefer readable user-facing Chinese business names with a type suffix for genera
 - `<业务>详情.api.json`
 - `<业务>保存.api.json`
 - `<业务>删除.api.json`
-- `菜单.menu.json` for the single application-level menu document at the workspace root.
+- In live backend mode, no menu file is created; menus sync through `permission.menu.syncGeneratedMenus`.
+- In offline mode, `菜单.menu.json` is the single application-level menu document at the workspace root.
 
 Do not default to English slugs such as `user-list.page.json`, `user-form.page.json`,
 `user-query.api.json`, or `user-save.api.json` just because the physical table name, route path, or
@@ -47,13 +48,13 @@ explicitly asks for English. In that case, keep the same business grouping and u
 - `<business>-get.api.json`
 - `<business>-save.api.json`
 - `<business>-delete.api.json`
-- `menu.menu.json` only if the surrounding English project already uses English root menu names; otherwise keep `菜单.menu.json`.
+- In offline mode, `menu.menu.json` only if the surrounding English project already uses English root menu names; otherwise keep `菜单.menu.json`.
 
 ## Document IDs
 
 - Use an 8-character lowercase hex short UUID: `/^[0-9a-f]{8}$/`.
 - Generate ids with the active skill's declarative `generate_locode_id` tool; after the skill loads, the runtime tool name follows `skill_<skill-name>_generate_locode_id`.
-- Call the declarative id tool once with `count` set to the number of required ids. `count > 1` returns `{ ids: [...] }`; a single id returns `{ id }`. Record a key-to-id map in the same order, such as `db`, `table`, `menu`, `list`, `form`, `detail`, `todo`, `approve`, `flow`, `query`, `get`, `save`, and `delete`.
+- Call the declarative id tool once with `count` set to the number of required ids. `count > 1` returns `{ ids: [...] }`; a single id returns `{ id }`. Record a key-to-id map in the same order, such as `db`, `table`, offline `menu`, `list`, `form`, `detail`, `todo`, `approve`, `flow`, `query`, `get`, `save`, and `delete`.
 - Check manually supplied ids against the same 8-character lowercase hex pattern before using them.
 - Do not put business slugs, role suffixes, uppercase letters, or hyphens in JSON document ids.
 - Keep ids unique within the generated output root and stable after creation because pages reference APIs and nested pages by id.
@@ -118,7 +119,7 @@ Preferred multi-capability layout:
   考勤记录详情.page.json
   考勤记录查询.api.json
   考勤记录详情.api.json
-菜单.menu.json
+菜单.menu.json  # offline only; live backend mode syncs ModuleInfo instead
 ```
 
 Avoid this technical-layer layout unless explicitly requested:

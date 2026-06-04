@@ -68,6 +68,7 @@ interface MenuManagementViewProps {
   context: PluginContext;
   fileId?: string | undefined;
   fileName?: string | undefined;
+  refreshKey?: string | number | undefined;
 }
 
 interface MenuFormValues {
@@ -97,13 +98,13 @@ interface MenuDropTarget {
   depth: number;
 }
 
-interface BackendRequestOptions {
+export interface BackendRequestOptions {
   method?: string;
   query?: Record<string, unknown>;
   body?: unknown;
 }
 
-interface BackendAccess {
+export interface BackendAccess {
   applicationId?: string | undefined;
   topUnit?: string | undefined;
   userCode?: string | undefined;
@@ -121,6 +122,24 @@ export interface BackendMenuRoleGrantDiff {
   addRoleCodes: string[];
   deleteRoleCodes: string[];
   savedRoleCodes: string[];
+}
+
+export interface PermissionGeneratedMenuRoleGrant {
+  menuId: string;
+  roleCodes: string[];
+}
+
+export interface PermissionGeneratedMenuSyncPayload {
+  menus: PermissionMenuItem[];
+  menuRoleGrants: PermissionGeneratedMenuRoleGrant[];
+  openAfterSync: boolean;
+}
+
+export interface PermissionGeneratedMenuSyncResult {
+  syncedMenuIds: string[];
+  createdMenuIds: string[];
+  updatedMenuIds: string[];
+  grantedMenuIds: string[];
 }
 
 interface PageFileOption {
@@ -553,6 +572,27 @@ export function calculateBackendMenuRoleGrantDiff(
   };
 }
 
+export function calculateBackendMenuRoleCodeGrantDiff(
+  manageableRoleCodes: Iterable<string>,
+  selectedRoleCodes: string[],
+  currentPowers: BackendRolePower[],
+): BackendMenuRoleGrantDiff {
+  const manageableRoleCodeSet = new Set(manageableRoleCodes);
+  const nextRoleCodes = [...new Set(selectedRoleCodes.map((roleCode) => roleCode.trim()))].filter(
+    Boolean,
+  );
+  const nextRoleCodeSet = new Set(nextRoleCodes);
+  const currentRoleCodeSet = new Set(currentPowers.map((power) => power.roleCode));
+
+  return {
+    addRoleCodes: nextRoleCodes.filter((roleCode) => !currentRoleCodeSet.has(roleCode)),
+    deleteRoleCodes: [...currentRoleCodeSet].filter(
+      (roleCode) => manageableRoleCodeSet.has(roleCode) && !nextRoleCodeSet.has(roleCode),
+    ),
+    savedRoleCodes: nextRoleCodes,
+  };
+}
+
 function normalizePermissionMenuItem(
   value: unknown,
   index: number,
@@ -602,6 +642,44 @@ function normalizePermissionMenus(value: unknown): PermissionMenuItem[] {
   return value
     .map((item, index) => normalizePermissionMenuItem(item, index))
     .filter((item): item is PermissionMenuItem => Boolean(item));
+}
+
+function normalizeGeneratedMenuRoleGrants(value: unknown): PermissionGeneratedMenuRoleGrant[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value
+    .map((item) => {
+      if (!isMenuRecord(item)) {
+        return undefined;
+      }
+      const menuId = readMenuStringProperty(item, 'menuId').trim();
+      if (!menuId || !Array.isArray(item.roleCodes)) {
+        return undefined;
+      }
+      const roleCodes = [
+        ...new Set(
+          item.roleCodes
+            .filter((roleCode): roleCode is string => typeof roleCode === 'string')
+            .map((roleCode) => roleCode.trim())
+            .filter(Boolean),
+        ),
+      ];
+      return roleCodes.length > 0 ? { menuId, roleCodes } : undefined;
+    })
+    .filter((item): item is PermissionGeneratedMenuRoleGrant => Boolean(item));
+}
+
+export function normalizeGeneratedMenuSyncPayload(
+  payload: unknown,
+): PermissionGeneratedMenuSyncPayload {
+  const record = isMenuRecord(payload) ? payload : {};
+  const menus = normalizePermissionMenus(Array.isArray(payload) ? payload : record.menus);
+  return {
+    menus,
+    menuRoleGrants: normalizeGeneratedMenuRoleGrants(record.menuRoleGrants),
+    openAfterSync: record.openAfterSync !== false,
+  };
 }
 
 export function normalizeMenuFileDocument(
@@ -981,6 +1059,22 @@ async function requestBackend<T>(
   return await result;
 }
 
+async function loadBackendPermissionMenus(
+  backendAccess: BackendAccess,
+  applicationId: string,
+): Promise<PermissionMenuItem[]> {
+  return moduleInfosToPermissionMenus(
+    await requestBackend<unknown>(
+      backendAccess,
+      `/app/module/list/${encodeURIComponent(applicationId)}`,
+      {
+        query: { onlyMenu: true },
+      },
+    ),
+    applicationId,
+  );
+}
+
 function buildBackendModuleBody(
   backendAccess: BackendAccess,
   applicationId: string,
@@ -1240,6 +1334,155 @@ async function saveBackendMenuRoleGrants(
   return diff.savedRoleCodes;
 }
 
+async function loadBackendManageableRoleCodes(
+  backendAccess: BackendAccess,
+  applicationId: string,
+  topUnit: string,
+): Promise<Set<string>> {
+  const backendRoles = normalizeBackendRoles(
+    await requestBackend<unknown>(
+      backendAccess,
+      `/sys/power/appRole/${encodeURIComponent(applicationId)}`,
+      {
+        query: { applicationId, topUnit },
+      },
+    ),
+  );
+  return new Set(mergeBackendPermissionRoles(backendRoles).map((role) => role.code));
+}
+
+async function saveBackendMenuRoleCodeGrants(
+  backendAccess: BackendAccess,
+  applicationId: string,
+  selectedMenu: PermissionMenuItem,
+  manageableRoleCodes: Set<string>,
+  selectedRoleCodes: string[],
+): Promise<string[]> {
+  const topUnit = getBackendTopUnit(backendAccess);
+  if (!topUnit) {
+    throw new Error('当前环境缺少租户 topUnit，无法保存菜单权限。');
+  }
+  await ensureHiddenMenuPermissionApi(backendAccess, applicationId, selectedMenu);
+  const optApiId = getMenuPermissionApiId(selectedMenu.id);
+  const currentPowers = await loadBackendRolePowers(backendAccess, selectedMenu.id);
+  const currentPowerByRole = new Map(currentPowers.map((power) => [power.roleCode, power]));
+  const diff = calculateBackendMenuRoleCodeGrantDiff(
+    manageableRoleCodes,
+    selectedRoleCodes,
+    currentPowers,
+  );
+
+  for (const roleCode of diff.deleteRoleCodes) {
+    await requestBackend<unknown>(
+      backendAccess,
+      `/sys/power/rolePower/${encodeURIComponent(roleCode)}/${encodeURIComponent(optApiId)}`,
+      { method: 'DELETE' },
+    );
+  }
+
+  for (const roleCode of diff.addRoleCodes) {
+    await requestBackend<unknown>(backendAccess, '/sys/power/rolePower', {
+      method: 'POST',
+      query: { topUnit },
+      body: {
+        roleCode,
+        optApiId,
+        optScopeCodes:
+          currentPowerByRole.get(roleCode)?.optScopeCodes ?? MENU_PERMISSION_SCOPE_CODES,
+      },
+    });
+  }
+
+  return diff.savedRoleCodes;
+}
+
+export async function syncGeneratedPermissionMenus(
+  backendAccess: BackendAccess,
+  payload: PermissionGeneratedMenuSyncPayload,
+): Promise<PermissionGeneratedMenuSyncResult> {
+  if (!backendAccess.canRequest()) {
+    throw new Error('当前环境不支持后台接口请求。');
+  }
+  const applicationId = getBackendApplicationId(backendAccess);
+  if (!applicationId) {
+    throw new Error('当前环境缺少应用 ID，无法同步后台菜单。');
+  }
+  if (payload.menus.length === 0) {
+    throw new Error('缺少需要同步的菜单配置。');
+  }
+
+  const existingMenus = await loadBackendPermissionMenus(backendAccess, applicationId);
+  const existingMenuIds = new Set(flattenPermissionMenus(existingMenus).map((item) => item.id));
+  const normalizedMenus = normalizeMenuOrders(payload.menus);
+  const items = flattenPermissionMenus(normalizedMenus);
+  const grantByMenuId = new Map(payload.menuRoleGrants.map((grant) => [grant.menuId, grant]));
+  const newItems = items.filter((item) => !existingMenuIds.has(item.id));
+  const topUnit = getBackendTopUnit(backendAccess);
+
+  if ((newItems.length > 0 || grantByMenuId.size > 0) && !topUnit) {
+    throw new Error('当前环境缺少租户 topUnit，无法同步菜单隐藏权限接口。');
+  }
+
+  const syncedMenuIds: string[] = [];
+  const createdMenuIds: string[] = [];
+  const updatedMenuIds: string[] = [];
+  const syncedItemByOriginalId = new Map<string, PermissionMenuItem>();
+  const syncedIdByOriginalId = new Map<string, string>();
+
+  for (const item of items) {
+    const parentId = item.parentId
+      ? (syncedIdByOriginalId.get(item.parentId) ?? item.parentId)
+      : null;
+    const itemToSync = { ...item, parentId };
+    if (existingMenuIds.has(item.id)) {
+      await updateBackendMenuModule(backendAccess, applicationId, itemToSync);
+      updatedMenuIds.push(item.id);
+      syncedMenuIds.push(item.id);
+      syncedItemByOriginalId.set(item.id, itemToSync);
+      syncedIdByOriginalId.set(item.id, item.id);
+      continue;
+    }
+
+    const createdItem = await createBackendMenuModule(backendAccess, applicationId, itemToSync);
+    await ensureHiddenMenuPermissionApi(backendAccess, applicationId, createdItem);
+    createdMenuIds.push(createdItem.id);
+    syncedMenuIds.push(createdItem.id);
+    existingMenuIds.add(createdItem.id);
+    syncedItemByOriginalId.set(item.id, createdItem);
+    syncedIdByOriginalId.set(item.id, createdItem.id);
+  }
+
+  const grantedMenuIds: string[] = [];
+  if (grantByMenuId.size > 0 && topUnit) {
+    const manageableRoleCodes = await loadBackendManageableRoleCodes(
+      backendAccess,
+      applicationId,
+      topUnit,
+    );
+    for (const grant of payload.menuRoleGrants) {
+      const selectedMenu = syncedItemByOriginalId.get(grant.menuId);
+      if (!selectedMenu) {
+        throw new Error(`菜单授权引用不存在：${grant.menuId}`);
+      }
+      await saveBackendMenuRoleCodeGrants(
+        backendAccess,
+        applicationId,
+        selectedMenu,
+        manageableRoleCodes,
+        grant.roleCodes,
+      );
+      grantedMenuIds.push(selectedMenu.id);
+    }
+  }
+
+  return {
+    syncedMenuIds,
+    createdMenuIds,
+    updatedMenuIds,
+    grantedMenuIds,
+  };
+}
+
 function collectMenuSubtreeItems(item: PermissionMenuItem): PermissionMenuItem[] {
   return [item, ...(item.children ?? []).flatMap((child) => collectMenuSubtreeItems(child))];
 }
@@ -1377,7 +1620,12 @@ function getMenuIcon(item: PermissionMenuItem) {
   return Menu;
 }
 
-export function MenuManagementView({ context, fileId, fileName }: MenuManagementViewProps) {
+export function MenuManagementView({
+  context,
+  fileId,
+  fileName,
+  refreshKey,
+}: MenuManagementViewProps) {
   const backendAccess = useMemo(() => getPluginBackendAccess(context), [context]);
   const feedbackAccess = useMemo(() => getPluginFeedbackAccess(context), [context]);
   const storageAccess = useMemo(() => getPluginStorageAccess(context), [context]);
@@ -1516,18 +1764,11 @@ export function MenuManagementView({ context, fileId, fileName }: MenuManagement
 
       let disposed = false;
       setMenuDataSource('backend');
-      void requestBackend<unknown>(
-        backendAccess,
-        `/app/module/list/${encodeURIComponent(backendApplicationId)}`,
-        {
-          query: { onlyMenu: true },
-        },
-      )
-        .then((content) => {
+      void loadBackendPermissionMenus(backendAccess, backendApplicationId)
+        .then((nextMenus) => {
           if (disposed) {
             return;
           }
-          const nextMenus = moduleInfosToPermissionMenus(content, backendApplicationId);
           const flattened = flattenPermissionMenus(nextMenus);
           setMenuFileDocument(undefined);
           setMenus(nextMenus);
@@ -1601,6 +1842,7 @@ export function MenuManagementView({ context, fileId, fileName }: MenuManagement
     fileId,
     fileName,
     notifyWarning,
+    refreshKey,
     storageAccess.filesystem,
   ]);
 

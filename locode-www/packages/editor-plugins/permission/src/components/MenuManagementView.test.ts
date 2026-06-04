@@ -1,13 +1,17 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   calculateBackendMenuRoleGrantDiff,
+  calculateBackendMenuRoleCodeGrantDiff,
   buildHiddenMenuPermissionRouteUrl,
   getMenuPermissionApiId,
   mergeBackendPermissionRoles,
   moduleInfosToPermissionMenus,
   normalizeBackendRoles,
+  normalizeGeneratedMenuSyncPayload,
   normalizeHiddenMenuPermissionApiDrafts,
   normalizeMenuFileDocument,
+  syncGeneratedPermissionMenus,
+  type BackendAccess,
 } from './MenuManagementView';
 import { ANONYMOUS_ROLE_ID, PUBLIC_ROLE_ID } from '../mock-data';
 
@@ -78,6 +82,38 @@ describe('normalizeMenuFileDocument', () => {
       status: 'hidden',
       visible: false,
     });
+  });
+});
+
+describe('normalizeGeneratedMenuSyncPayload', () => {
+  it('accepts the legacy menu document shape for live backend sync', () => {
+    const payload = normalizeGeneratedMenuSyncPayload({
+      menus: [
+        {
+          id: 'contract',
+          name: '合同管理',
+          route: '/contract',
+          component: 'page-contract',
+          permission: 'contract:list',
+          children: [{ id: 'contract-list', name: '合同列表' }],
+        },
+      ],
+      menuRoleGrants: [{ menuId: 'contract-list', roleCodes: [' admin ', 'admin', ''] }],
+    });
+
+    expect(payload.openAfterSync).toBe(true);
+    expect(payload.menus[0]).toMatchObject({
+      id: 'contract',
+      parentId: null,
+      component: 'page-contract',
+    });
+    expect(payload.menus[0]?.children?.[0]).toMatchObject({
+      id: 'contract-list',
+      parentId: 'contract',
+      status: 'enabled',
+      visible: true,
+    });
+    expect(payload.menuRoleGrants).toEqual([{ menuId: 'contract-list', roleCodes: ['admin'] }]);
   });
 });
 
@@ -232,5 +268,187 @@ describe('calculateBackendMenuRoleGrantDiff', () => {
       deleteRoleCodes: ['admin'],
       savedRoleCodes: ['public'],
     });
+  });
+
+  it('diffs roleCode grants while preserving powers outside manageable roles', () => {
+    const diff = calculateBackendMenuRoleCodeGrantDiff(
+      ['admin', 'auditor'],
+      ['auditor'],
+      [
+        { roleCode: 'admin', optApiId: 'menu-1__menu_permission', optScopeCodes: '' },
+        { roleCode: 'legacy-role', optApiId: 'menu-1__menu_permission', optScopeCodes: '' },
+      ],
+    );
+
+    expect(diff).toEqual({
+      addRoleCodes: ['auditor'],
+      deleteRoleCodes: ['admin'],
+      savedRoleCodes: ['auditor'],
+    });
+  });
+});
+
+describe('syncGeneratedPermissionMenus', () => {
+  it('upserts ModuleInfo, creates hidden permission APIs for new menus, and syncs grants by diff', async () => {
+    const calls: Array<{ path: string; options: unknown }> = [];
+    const request = vi.fn(async (path: string, options?: unknown) => {
+      calls.push({ path, options });
+      if (path === '/app/module/list/app-1') {
+        return [
+          {
+            moduleId: 'existing-menu',
+            applicationId: 'app-1',
+            preModuleId: 'app-1',
+            moduleName: '已有菜单',
+            orderInd: 1,
+            isInToolbar: 'T',
+          },
+        ];
+      }
+      if (path === '/app/module' && (options as { method?: string })?.method === 'POST') {
+        return (options as { body: unknown }).body;
+      }
+      if (path === '/app/module' && (options as { method?: string })?.method === 'PUT') {
+        return {};
+      }
+      if (path === '/dde/info/draft/module/new-menu') {
+        return [];
+      }
+      if (path === '/dde/info/draft/module/existing-menu') {
+        return [{ optApiId: 'existing-menu__menu_permission' }];
+      }
+      if (path === '/dde/info/draft') {
+        return {};
+      }
+      if (path === '/dde/info/publish/new-menu__menu_permission') {
+        return {};
+      }
+      if (path === '/dde/info/publish/existing-menu__menu_permission') {
+        return {};
+      }
+      if (path === '/sys/power/appRole/app-1') {
+        return [
+          { roleCode: 'admin', roleName: '管理员' },
+          { roleCode: 'auditor', roleName: '审计员' },
+        ];
+      }
+      if (path === '/sys/power/rolePower/api/existing-menu__menu_permission') {
+        return [
+          { roleCode: 'admin', optApiId: 'existing-menu__menu_permission', optScopeCodes: '' },
+          {
+            roleCode: 'legacy-role',
+            optApiId: 'existing-menu__menu_permission',
+            optScopeCodes: 'legacy',
+          },
+        ];
+      }
+      if (path === '/sys/power/rolePower/admin/existing-menu__menu_permission') {
+        return {};
+      }
+      if (path === '/sys/power/rolePower') {
+        return {};
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    const backendAccess: BackendAccess = {
+      applicationId: 'app-1',
+      topUnit: 'tenant-1',
+      userCode: 'tester',
+      canRequest: () => true,
+      request,
+    };
+
+    const result = await syncGeneratedPermissionMenus(backendAccess, {
+      openAfterSync: true,
+      menuRoleGrants: [{ menuId: 'existing-menu', roleCodes: ['auditor'] }],
+      menus: [
+        {
+          id: 'existing-menu',
+          parentId: null,
+          name: '已有菜单',
+          order: 1,
+          status: 'enabled',
+          route: '/existing',
+          component: 'page-existing',
+          permission: 'existing:list',
+          icon: 'icon-folder',
+          visible: true,
+          cache: true,
+          external: false,
+          externalUrl: '',
+          openMode: 'internal',
+          remark: '',
+          children: [
+            {
+              id: 'new-menu',
+              parentId: 'existing-menu',
+              name: '新菜单',
+              order: 1,
+              status: 'enabled',
+              route: '/existing/new',
+              component: 'page-new',
+              permission: 'existing:new:list',
+              icon: 'icon-menu',
+              visible: true,
+              cache: true,
+              external: false,
+              externalUrl: '',
+              openMode: 'internal',
+              remark: '',
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(result).toMatchObject({
+      syncedMenuIds: ['existing-menu', 'new-menu'],
+      createdMenuIds: ['new-menu'],
+      updatedMenuIds: ['existing-menu'],
+      grantedMenuIds: ['existing-menu'],
+    });
+    expect(request).toHaveBeenCalledWith('/app/module', {
+      method: 'PUT',
+      body: expect.objectContaining({
+        moduleId: 'existing-menu',
+        applicationId: 'app-1',
+        preModuleId: 'app-1',
+        moduleName: '已有菜单',
+        pageCode: 'page-existing',
+        topUnit: 'tenant-1',
+      }),
+    });
+    expect(request).toHaveBeenCalledWith('/app/module', {
+      method: 'POST',
+      body: expect.objectContaining({
+        moduleId: 'new-menu',
+        preModuleId: 'existing-menu',
+        pageCode: 'page-new',
+      }),
+    });
+    expect(request).toHaveBeenCalledWith('/dde/info/draft', {
+      method: 'POST',
+      body: expect.objectContaining({
+        optApiId: 'new-menu__menu_permission',
+        moduleId: 'new-menu',
+        routeUrl: '/__menu_permission/page/page-new',
+      }),
+    });
+    expect(request).toHaveBeenCalledWith(
+      '/sys/power/rolePower/admin/existing-menu__menu_permission',
+      { method: 'DELETE' },
+    );
+    expect(request).toHaveBeenCalledWith('/sys/power/rolePower', {
+      method: 'POST',
+      query: { topUnit: 'tenant-1' },
+      body: {
+        roleCode: 'auditor',
+        optApiId: 'existing-menu__menu_permission',
+        optScopeCodes: '',
+      },
+    });
+    expect(calls.map((call) => call.path)).not.toContain(
+      '/sys/power/rolePower/legacy-role/existing-menu__menu_permission',
+    );
   });
 });
