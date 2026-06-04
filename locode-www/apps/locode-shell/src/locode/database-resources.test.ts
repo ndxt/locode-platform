@@ -28,6 +28,7 @@ import {
   readLocodeDatabaseResourceTableDesign,
   readLocodeDatabaseSingleTableSchema,
   scanLocodeDatabaseSchemaBundle,
+  previewLocodeDatabasePublishTableSql,
   publishLocodeDatabaseTable,
   saveLocodeDatabaseDraftTableColumns,
   syncLocodeDatabaseResourceModules,
@@ -370,6 +371,21 @@ describe('database resources adapters', () => {
         tableId: 'table-publish-1',
       },
     });
+  });
+
+  it('previews the actual publish SQL through the table publish preview endpoint', async () => {
+    const client = {
+      request: vi.fn(async () => ['alter table users add column work_age DOUBLE default 0']),
+    } as unknown as LocodeApiClient;
+
+    await expect(
+      previewLocodeDatabasePublishTableSql(client, {
+        databaseId: 'svc-publish-1',
+        tableId: 'table-publish-1',
+      }),
+    ).resolves.toEqual(['alter table users add column work_age DOUBLE default 0']);
+
+    expect(client.request).toHaveBeenCalledWith('/res/table/publish/sql/table-publish-1');
   });
 
   it('updates draft table struct columns while preserving the table payload', async () => {

@@ -9,6 +9,8 @@ import com.centit.support.database.ddl.DDLOperations;
 import com.centit.support.database.ddl.GeneralDDLOperations;
 import com.centit.support.database.metadata.SimpleTableField;
 import com.centit.support.database.metadata.SimpleTableInfo;
+import com.centit.support.database.metadata.TableField;
+import com.centit.support.database.metadata.TableInfo;
 import com.centit.support.database.utils.*;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.framework.common.I18nSupport;
@@ -34,12 +36,19 @@ import org.springframework.transaction.interceptor.TransactionAspectSupport;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service("tableStructService")
 @Transactional
 public class TableStructManagerImpl implements TableStructManager {
     private static final String VIEW = "V";
     private static final Logger logger = LoggerFactory.getLogger(TableStructManagerImpl.class);
+    private static final Pattern DEFAULT_KEYWORD_PATTERN = Pattern.compile("\\bdefault\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern TRAILING_INLINE_COMMENT_PATTERN =
+            Pattern.compile("\\s+comment\\s+'(?:''|[^'])*'\\s*$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern COMMENT_BEFORE_DEFAULT_PATTERN =
+            Pattern.compile("(\\s+comment\\s+'(?:''|[^'])*')\\s+(default\\s+[^,\\r\\n)]+)", Pattern.CASE_INSENSITIVE);
 
     @Autowired
     protected TableStructDao tableStructDao;
@@ -279,7 +288,7 @@ public class TableStructManagerImpl implements TableStructManager {
         TableStruct ts = tableStructDao.getObjectById(tableId);
         if(ts==null)
             return null;
-        return ts.buildCreateTableSql(dbType);
+        return normalizeDefaultBeforeInlineComment(ts.buildCreateTableSql(dbType));
     }
 
     @Override
@@ -348,7 +357,7 @@ public class TableStructManagerImpl implements TableStructManager {
             metaTable = metaTableDao.fetchObjectReferences(metaTable);
         }
         DBType dbType = databaseInfo.getDBType();
-        DDLOperations ddlOpt = GeneralDDLOperations.createDDLOperations(dbType);
+        DDLOperations ddlOpt = new DefaultValueDDLOperations(GeneralDDLOperations.createDDLOperations(dbType));
         List<String> sqlList;
         if (VIEW.equals(struct.getTableType())) {
             sqlList = new ArrayList<>();
@@ -357,9 +366,197 @@ public class TableStructManagerImpl implements TableStructManager {
             }
         } else {
             sqlList = DDLUtils.makeAlterTableSqlList(pendingMetaTable, metaTable, dbType, ddlOpt);
+            appendDefaultValueChangeSqls(sqlList, pendingMetaTable, metaTable, ddlOpt);
         }
         //ddlOpt.makeCreateTableSql(pendingMetaTable)
         return sqlList;
+    }
+
+    private static void appendDefaultValueChangeSqls(
+            List<String> sqlList,
+            TableInfo pendingTable,
+            TableInfo metaTable,
+            DDLOperations ddlOpt) {
+        if (pendingTable == null || metaTable == null || pendingTable.getColumns() == null) {
+            return;
+        }
+        for (TableField pendingColumn : pendingTable.getColumns()) {
+            TableField metaColumn = metaTable.findFieldByColumn(pendingColumn.getColumnName());
+            if (metaColumn == null || !isDefaultValueChanged(metaColumn, pendingColumn)
+                    || hasColumnDefinitionSql(sqlList, pendingColumn.getColumnName())) {
+                continue;
+            }
+            sqlList.add(ddlOpt.makeModifyColumnSql(pendingTable.getTableName(), metaColumn, pendingColumn));
+        }
+    }
+
+    private static boolean isDefaultValueChanged(TableField oldColumn, TableField newColumn) {
+        return !StringUtils.equals(
+                StringUtils.trimToEmpty(oldColumn.getDefaultValue()),
+                StringUtils.trimToEmpty(newColumn.getDefaultValue()));
+    }
+
+    private static String normalizeDefaultBeforeInlineComment(String sql) {
+        if (StringUtils.isBlank(sql)) {
+            return sql;
+        }
+        Matcher matcher = COMMENT_BEFORE_DEFAULT_PATTERN.matcher(sql);
+        StringBuffer buffer = new StringBuffer();
+        while (matcher.find()) {
+            matcher.appendReplacement(buffer, Matcher.quoteReplacement(" " + matcher.group(2).trim() + matcher.group(1)));
+        }
+        matcher.appendTail(buffer);
+        return buffer.toString();
+    }
+
+    private static String appendDefaultValueSql(String sql, TableField column) {
+        String normalizedSql = normalizeDefaultBeforeInlineComment(sql);
+        if (column == null || StringUtils.isBlank(column.getDefaultValue())
+                || DEFAULT_KEYWORD_PATTERN.matcher(normalizedSql).find()) {
+            return normalizedSql;
+        }
+        String defaultClause = " default " + column.getDefaultValue().trim();
+        Matcher matcher = TRAILING_INLINE_COMMENT_PATTERN.matcher(normalizedSql);
+        if (matcher.find()) {
+            return normalizedSql.substring(0, matcher.start()) + defaultClause + normalizedSql.substring(matcher.start());
+        }
+        return normalizedSql + defaultClause;
+    }
+
+    private static boolean isColumnDefinitionSql(String sql) {
+        if (StringUtils.isBlank(sql)) {
+            return false;
+        }
+        String lowerSql = sql.toLowerCase(Locale.ROOT);
+        return lowerSql.contains(" add column ")
+                || lowerSql.contains(" modify column ")
+                || lowerSql.contains(" alter column ");
+    }
+
+    private static boolean hasColumnDefinitionSql(List<String> sqlList, String columnName) {
+        if (sqlList == null || sqlList.isEmpty() || StringUtils.isBlank(columnName)) {
+            return false;
+        }
+        String lookupColumnName = columnName.toLowerCase(Locale.ROOT);
+        for (String sql : sqlList) {
+            if (isColumnDefinitionSql(sql) && sql.toLowerCase(Locale.ROOT).contains(lookupColumnName)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static class DefaultValueDDLOperations implements DDLOperations {
+        private final DDLOperations delegate;
+
+        private DefaultValueDDLOperations(DDLOperations delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public String makeCreateSequenceSql(String s) {
+            return delegate.makeCreateSequenceSql(s);
+        }
+
+        @Override
+        public String makeCreateTableSql(TableInfo tableInfo) {
+            return normalizeDefaultBeforeInlineComment(delegate.makeCreateTableSql(tableInfo));
+        }
+
+        @Override
+        public String makeCreateTableSql(TableInfo tableInfo, boolean comment) {
+            return normalizeDefaultBeforeInlineComment(delegate.makeCreateTableSql(tableInfo, comment));
+        }
+
+        @Override
+        public List<String> makeTableColumnComments(TableInfo tableInfo, int i) {
+            return delegate.makeTableColumnComments(tableInfo, i);
+        }
+
+        @Override
+        public String makeDropTableSql(String s) {
+            return delegate.makeDropTableSql(s);
+        }
+
+        @Override
+        public String makeAddColumnSql(String tableName, TableField column) {
+            return appendDefaultValueSql(delegate.makeAddColumnSql(tableName, column), column);
+        }
+
+        @Override
+        public String makeModifyColumnSql(String tableName, TableField oldColumn, TableField newColumn) {
+            return appendDefaultValueSql(delegate.makeModifyColumnSql(tableName, oldColumn, newColumn), newColumn);
+        }
+
+        @Override
+        public String makeDropColumnSql(String tableName, String columnName) {
+            return delegate.makeDropColumnSql(tableName, columnName);
+        }
+
+        @Override
+        public String makeRenameColumnSql(String tableName, String oldColumnName, TableField newColumn) {
+            return normalizeDefaultBeforeInlineComment(delegate.makeRenameColumnSql(tableName, oldColumnName, newColumn));
+        }
+
+        @Override
+        public List<String> makeReconfigurationColumnSqls(String tableName, String oldColumnName, TableField newColumn) {
+            List<String> sqlList = delegate.makeReconfigurationColumnSqls(tableName, oldColumnName, newColumn);
+            if (sqlList == null || sqlList.isEmpty()) {
+                return sqlList;
+            }
+            List<String> fixedSqlList = new ArrayList<>(sqlList.size());
+            for (String sql : sqlList) {
+                fixedSqlList.add(isColumnDefinitionSql(sql)
+                        ? appendDefaultValueSql(sql, newColumn)
+                        : normalizeDefaultBeforeInlineComment(sql));
+            }
+            return fixedSqlList;
+        }
+
+        @Override
+        public void createSequence(String s) throws SQLException {
+            delegate.createSequence(s);
+        }
+
+        @Override
+        public String makeCreateViewSql(String s, String s1) {
+            return delegate.makeCreateViewSql(s, s1);
+        }
+
+        @Override
+        public void createTable(TableInfo tableInfo) throws SQLException {
+            delegate.createTable(tableInfo);
+        }
+
+        @Override
+        public void dropTable(String s) throws SQLException {
+            delegate.dropTable(s);
+        }
+
+        @Override
+        public void addColumn(String tableName, TableField column) throws SQLException {
+            delegate.addColumn(tableName, column);
+        }
+
+        @Override
+        public void modifyColumn(String tableName, TableField oldColumn, TableField newColumn) throws SQLException {
+            delegate.modifyColumn(tableName, oldColumn, newColumn);
+        }
+
+        @Override
+        public void dropColumn(String tableName, String columnName) throws SQLException {
+            delegate.dropColumn(tableName, columnName);
+        }
+
+        @Override
+        public void renameColumn(String tableName, String oldColumnName, TableField newColumn) throws SQLException {
+            delegate.renameColumn(tableName, oldColumnName, newColumn);
+        }
+
+        @Override
+        public void reconfigurationColumn(String tableName, String oldColumnName, TableField newColumn) throws SQLException {
+            delegate.reconfigurationColumn(tableName, oldColumnName, newColumn);
+        }
     }
 
     private int runDdlSql(List<String> sqlList, List<String> errors, Connection conn) {

@@ -2903,11 +2903,9 @@ export async function previewLocodeDatabasePublishTableSql(
     throw new Error('缺少需要预览发布SQL的表ID');
   }
 
-  const payload = await client.request<unknown>(`/res/table/sql/${encodeURIComponent(tableId)}`, {
-    query: {
-      tableId,
-    },
-  });
+  const payload = await client.request<unknown>(
+    `/res/table/publish/sql/${encodeURIComponent(tableId)}`,
+  );
   if (Array.isArray(payload)) {
     return payload.filter(
       (item): item is string => typeof item === 'string' && item.trim().length > 0,
