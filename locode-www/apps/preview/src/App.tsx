@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as antd from 'antd';
-import { builtinContracts, type PageSchema } from '@shenbi/schema';
+import type { PageSchema } from '@shenbi/schema';
 import {
   IndexedDBFileSystemAdapter,
   type FileContent,
@@ -88,6 +88,10 @@ import {
 } from './json-transfer';
 import { createPreviewServiceContainer } from './services';
 import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
+import {
+  resolvePreviewComponentContract,
+  resolvePreviewComponentContracts,
+} from './component-contracts';
 import { parseLocodeShellContext } from '../../locode-shell/src/locode/context';
 import type {
   LocodeApplicationListItem,
@@ -701,6 +705,15 @@ function PreviewShellAppContent({
   ]);
 
   const activeSchema = appMode === 'shell' ? shellSnapshot.schema : activeScenarioSnapshot.schema;
+  const activeComponentContracts = useMemo(
+    () => resolvePreviewComponentContracts(appMode, activeDocumentTab?.fileType),
+    [activeDocumentTab?.fileType, appMode],
+  );
+  const getActiveComponentContract = useCallback(
+    (componentType: string) =>
+      resolvePreviewComponentContract(appMode, activeDocumentTab?.fileType, componentType),
+    [activeDocumentTab?.fileType, appMode],
+  );
   const shellSchemaName =
     appMode === 'shell' && workspaceState.tabSnapshot.tabs.length === 0
       ? undefined
@@ -879,6 +892,7 @@ function PreviewShellAppContent({
     shellSelectedNodeId: shellSnapshot.selectedNodeId,
     setShellSelectedNodeId,
     updateScenarioSchema,
+    getComponentContract: getActiveComponentContract,
   });
 
   const notifications = useMemo(
@@ -1196,7 +1210,7 @@ function PreviewShellAppContent({
         documentsUrl={resolvedDocumentsUrl}
         onOpenDocuments={onOpenDocuments}
         sidebarProps={{
-          contracts: builtinContracts,
+          contracts: activeComponentContracts,
           treeNodes: canvasState.treeNodes,
           onSelectNode: canvasState.selectTreeNode,
           ...(canvasState.selectedNodeId ? { selectedNodeId: canvasState.selectedNodeId } : {}),

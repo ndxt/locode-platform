@@ -182,6 +182,10 @@ import {
 // ================== Re-exports ==================
 export * from './page';
 
+// ================== Mobile ==================
+import { mobileContracts } from './mobile';
+export * from './mobile';
+
 // ================== Gateway ==================
 export * from './gateway';
 
@@ -318,7 +322,34 @@ export const builtinContractMap: Record<string, ComponentContract> = Object.from
   builtinContracts.map((contract) => [contract.componentType, contract]),
 );
 
+export const mobileBuiltinContracts: ComponentContract[] = mobileContracts.map(withDisplayNameKey);
+
+export const mobileBuiltinContractMap: Record<string, ComponentContract> = Object.fromEntries(
+  mobileBuiltinContracts.map((contract) => [contract.componentType, contract]),
+);
+
+export type BuiltinContractSurface = 'page' | 'mobile';
+
 // Helper function to get contract by component type
 export function getBuiltinContract(componentType: string): ComponentContract | undefined {
   return builtinContractMap[componentType];
+}
+
+export function getMobileBuiltinContract(componentType: string): ComponentContract | undefined {
+  return mobileBuiltinContractMap[componentType];
+}
+
+export function getBuiltinContractsForSurface(
+  surface: BuiltinContractSurface,
+): ComponentContract[] {
+  return surface === 'mobile' ? mobileBuiltinContracts : builtinContracts;
+}
+
+export function getBuiltinContractForSurface(
+  surface: BuiltinContractSurface,
+  componentType: string,
+): ComponentContract | undefined {
+  return surface === 'mobile'
+    ? getMobileBuiltinContract(componentType)
+    : getBuiltinContract(componentType);
 }

@@ -5,7 +5,15 @@ import { describe, expect, it } from 'vitest';
 import { formContract as pageFormContract } from './page/data-entry/form';
 import { tableContract as pageTableContract } from './page/data-display/table';
 import { gatewayContractByKind, gatewayContracts } from './gateway';
-import { builtinContractMap, builtinContracts } from './index';
+import {
+  builtinContractMap,
+  builtinContracts,
+  getBuiltinContractForSurface,
+  getBuiltinContractsForSurface,
+  getMobileBuiltinContract,
+  mobileBuiltinContractMap,
+  mobileBuiltinContracts,
+} from './index';
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -44,9 +52,14 @@ const removedRootShimNames = [
 ];
 
 describe('contract folder layout', () => {
-  it('uses page and gateway as the only component contract entry folders', () => {
+  it('uses page, mobile and gateway as the component contract entry folders', () => {
     expect(pageFormContract.componentType).toBe('Form');
     expect(pageTableContract.componentType).toBe('Table');
+    expect(mobileBuiltinContracts).toHaveLength(0);
+    expect(Object.keys(mobileBuiltinContractMap)).toHaveLength(0);
+    expect(getBuiltinContractsForSurface('mobile')).toBe(mobileBuiltinContracts);
+    expect(getMobileBuiltinContract('Container')).toBeUndefined();
+    expect(getBuiltinContractForSurface('mobile', 'Container')).toBeUndefined();
     expect(gatewayContracts.length).toBeGreaterThan(0);
     expect(gatewayContractByKind.query?.componentType).toBe('Gateway.Query');
   });
