@@ -134,6 +134,7 @@ function normalizeRule(value: unknown): AdminValidationRuleRow | undefined {
     ruleFormula: pickString(value, 'ruleFormula'),
     faultMessage: pickString(value, 'faultMessage'),
     ruleDesc: pickString(value, 'ruleDesc'),
+    createTime: pickString(value, 'createTime') || pickString(value, 'optTime'),
     ruleParamDesc: value.ruleParamDesc as AdminValidationRuleRow['ruleParamDesc'],
     ruleParamSum: typeof value.ruleParamSum === 'number' ? value.ruleParamSum : undefined,
     topUnit: pickString(value, 'topUnit'),
@@ -361,21 +362,18 @@ export function AdminValidationRuleView({
 
   const resetDraft = useCallback(() => {
     setDraft(null);
-    detailForm.resetFields();
-  }, [detailForm]);
+  }, []);
 
   const openCreate = useCallback(() => {
     const nextDraft = createDraftRule();
     setDraft(nextDraft);
-    detailForm.setFieldsValue(toFormValues(nextDraft));
-  }, [detailForm, toFormValues]);
+  }, []);
 
   const openEdit = useCallback(() => {
     if (!selectedRule) return;
     const nextDraft = cloneRuleForEdit(selectedRule);
     setDraft(nextDraft);
-    detailForm.setFieldsValue(toFormValues(nextDraft));
-  }, [detailForm, selectedRule, toFormValues]);
+  }, [selectedRule]);
 
   const applyFilters = useCallback(() => {
     const nextFilters = filtersDraft;
@@ -444,7 +442,6 @@ export function AdminValidationRuleView({
       }
       await loadRules(filters, pagination, true);
       setDraft(null);
-      detailForm.resetFields();
       setSelectedId(payload.ruleId);
       notifySuccess(draft.id.startsWith('rule-new-') ? '已新增校验规则。' : '已更新校验规则。');
     } finally {
@@ -461,10 +458,9 @@ export function AdminValidationRuleView({
       }
       await loadRules(filters, pagination, true);
       setDraft(null);
-      detailForm.resetFields();
       notifySuccess('已删除校验规则。');
     },
-    [detailForm, filters, invoke, loadRules, notifySuccess, notifyWarning, pagination],
+    [filters, invoke, loadRules, notifySuccess, notifyWarning, pagination],
   );
 
   const cancelDraft = useCallback(() => {
@@ -554,8 +550,8 @@ export function AdminValidationRuleView({
         key: 'ruleId',
         ellipsis: true,
         render: (value: string | undefined) => (
-          <span className="admin-validation-rule-list-table__code-cell">
-            <span className="admin-validation-rule-list-table__code-text" title={value}>
+          <span className="admin-list-code-cell">
+            <span className="admin-list-code-text" title={value}>
               {value || '-'}
             </span>
             {value ? (
@@ -725,23 +721,23 @@ export function AdminValidationRuleView({
         </div>
 
         <div className="admin-detail-panel admin-validation-rule-page__detail">
-          <div className="admin-validation-rule-summary">
+          <div className="admin-detail-summary">
             {activeRule ? (
               <>
-                <div className="admin-validation-rule-summary__headline">
+                <div className="admin-detail-summary__headline">
                   {isEditing ? (
                     <Input
                       size="small"
-                      className="admin-validation-rule-summary__title-input"
+                      className="admin-detail-summary__title-input"
                       value={draft!.ruleName}
                       onChange={(event) => updateDraft({ ruleName: event.target.value })}
                     />
                   ) : (
-                    <span className="admin-validation-rule-summary__title">
+                    <span className="admin-detail-summary__title">
                       {activeRule.ruleName || '未命名规则'}
                     </span>
                   )}
-                  <div className="admin-validation-rule-summary__tools">
+                  <div className="admin-detail-summary__tools">
                     {isEditing ? (
                       <>
                         <Tooltip title="保存">
@@ -786,7 +782,7 @@ export function AdminValidationRuleView({
           </div>
 
           {activeRule ? (
-            <div className="admin-validation-rule-detail">
+            <div className="admin-detail-content">
               <Form
                 form={detailForm}
                 layout="vertical"
@@ -933,28 +929,33 @@ export function AdminValidationRuleView({
                     </Form.List>
                   </div>
 
-                  <Form.Item
-                    name="ruleFormula"
-                    label="脚本"
-                    rules={[{ required: true, message: '请输入脚本' }]}
-                  >
+                  <Form.Item label="脚本" required={isEditing}>
                     {isEditing ? (
-                      <div className="admin-validation-rule-expression">
-                        <ExpressionContent
-                          key={draft?.id ?? selectedRule?.id}
-                          value={draft?.ruleFormula ?? ''}
-                          params={activeParams.map((item) => ({
-                            key: item.key,
-                            name: item.name,
-                            label: item.name,
-                            type: item.type,
-                            insertText: item.key || item.name,
-                            value: '',
-                          }))}
-                          variableValueEditable
-                          onDraftChange={updateRuleFormula}
-                        />
-                      </div>
+                      <>
+                        <Form.Item
+                          name="ruleFormula"
+                          rules={[{ required: true, message: '请输入脚本' }]}
+                          noStyle
+                        >
+                          <Input type="hidden" />
+                        </Form.Item>
+                        <div className="admin-detail-expression">
+                          <ExpressionContent
+                            key={draft?.id ?? selectedRule?.id}
+                            value={draft?.ruleFormula ?? ''}
+                            params={activeParams.map((item) => ({
+                              key: item.key,
+                              name: item.name,
+                              label: item.name,
+                              type: item.type,
+                              insertText: item.key || item.name,
+                              value: '',
+                            }))}
+                            variableValueEditable
+                            onDraftChange={updateRuleFormula}
+                          />
+                        </div>
+                      </>
                     ) : (
                       <Input.TextArea
                         className="admin-form__control admin-form__control--textarea admin-form__control--script admin-form__control--readonly"

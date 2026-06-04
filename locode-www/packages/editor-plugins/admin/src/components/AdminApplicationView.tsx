@@ -347,7 +347,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
           },
         });
         if (!result.ok) {
-          notifyWarning(result.reason ?? '应用列表读取失败。');
+          notifyWarning(result.reason ?? '我的应用列表读取失败。');
           setApplications([]);
           setTotal(0);
           setSelectedId('');
@@ -369,7 +369,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
         });
         listLoadedKeyRef.current = requestKey;
       } catch (error) {
-        notifyError(error instanceof Error ? error.message : '应用列表读取失败。');
+        notifyError(error instanceof Error ? error.message : '我的应用列表读取失败。');
       } finally {
         if (listInFlightKeyRef.current === requestKey) {
           listInFlightKeyRef.current = '';
@@ -839,7 +839,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
       <AdminSplitPane >
         <div className="admin-catalog-list app-catalog-list">
           <div className="admin-section-title">
-            <span>应用列表</span>
+            <span>我的应用列表</span>
             <div className="admin-menu-tools">
               <Tooltip title="新建应用">
                 <Button

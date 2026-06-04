@@ -106,7 +106,7 @@
   vertical-align: middle;
 }
 
-.admin-table--compact :where(.ant-table-tbody > tr ) {
+.admin-table--compact :where(.ant-table-tbody > tr) {
   cursor: pointer;
 }
 
@@ -140,6 +140,23 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
+}
+
+.admin-list-code-cell {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 2px;
+}
+
+.admin-list-code-text {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: calc(100% - 22px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .admin-table--compact .ant-input,
@@ -403,6 +420,7 @@
   --admin-form-control-padding-x: 8px;
   min-height: 0;
   font-size: 12px;
+  flex: none;
 }
 
 .admin-form--compact .ant-form-item {
@@ -918,12 +936,76 @@
   font-weight: 760;
 }
 
+.admin-detail-summary__headline {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 auto;
+}
+
+.admin-detail-summary__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 760;
+}
+
+.admin-detail-summary__title-input {
+  width: min(380px, 100%);
+  font-weight: 650;
+}
+
+.admin-detail-summary__tools {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
 .admin-detail-summary__empty {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-muted);
   font-size: 13px;
+}
+
+.admin-detail-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.admin-detail-expression {
+  --expression-bg-panel: var(--color-bg-panel, var(--bg-panel, #ffffff));
+  --expression-bg-canvas: var(--color-bg-canvas, var(--bg-canvas, #eef3f9));
+  --expression-bg-editor: var(--color-bg-editor, var(--bg-editor, #ffffff));
+  --expression-border: var(--color-border-ide, var(--border-ide, #dbe3ef));
+  --expression-border-hover: var(--color-border-hover, var(--border-hover, #cbd5e1));
+  --expression-text: var(--color-text-primary, var(--text-primary, #142033));
+  --expression-text-secondary: var(--color-text-secondary, var(--text-secondary, #475569));
+  --expression-text-muted: var(--color-text-muted, var(--text-muted, #64748b));
+  --expression-primary: var(--color-primary, var(--primary, #2563eb));
+  --expression-primary-hover: var(--color-primary-hover, var(--primary-hover, #3b82f6));
+  --expression-primary-bg: var(--color-primary-bg, var(--primary-bg, #eff6ff));
+  --expression-danger: var(--color-danger, var(--danger, #dc2626));
+  --expression-soft-shadow: rgba(15, 23, 42, 0.04);
+  min-height: 420px;
+}
+
+.admin-detail-expression .expression-tools,
+.admin-detail-expression .formula-tools-expression {
+  min-height: 420px;
 }
 
 .admin-empty {

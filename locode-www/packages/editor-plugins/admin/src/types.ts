@@ -293,6 +293,7 @@ export interface AdminDictionaryCatalog {
   catalogType: AdminDictionaryCatalogType;
   catalogStyle: string;
   catalogDesc: string;
+  createTime?: string | undefined;
   raw?: Record<string, unknown> | undefined;
   isNew?: boolean | undefined;
 }
@@ -477,6 +478,7 @@ export interface AdminValidationRuleRow {
   ruleFormula: string;
   faultMessage: string;
   ruleDesc: string;
+  createTime?: string | undefined;
   ruleParamDesc?: string | Record<string, { name?: string; type?: string }> | undefined;
   ruleParamSum?: number | undefined;
   topUnit?: string | undefined;

@@ -93,6 +93,7 @@ export const FormulaContent = forwardRef<FormulaContentHandle, FormulaContentPro
       readOnly,
       referenceKinds,
       open = false,
+      onDraftChange,
     },
     ref,
   ) {
@@ -149,7 +150,11 @@ export const FormulaContent = forwardRef<FormulaContentHandle, FormulaContentPro
     );
 
     const updateDraft = (patch: Partial<FormulaExpressionValue>) => {
-      setDraft((previous) => ({ ...previous, ...patch }));
+      setDraft((previous) => {
+        const nextDraft = { ...previous, ...patch };
+        onDraftChange?.(nextDraft);
+        return nextDraft;
+      });
     };
 
     const insertText = (text: string) => {

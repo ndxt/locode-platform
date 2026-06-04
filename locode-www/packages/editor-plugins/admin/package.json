@@ -16,6 +16,7 @@
     "antd": "^6.3.0",
     "dayjs": "^1.11.19",
     "@shenbi/expression-tools": "workspace:*",
+    "@shenbi/formula-tools": "workspace:*",
     "lucide-react": "^0.575.0"
   },
   "peerDependencies": {

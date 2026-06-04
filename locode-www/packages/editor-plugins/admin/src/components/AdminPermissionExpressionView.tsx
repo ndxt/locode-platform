@@ -1,5 +1,5 @@
 import { App, Button, Form, Input, Popconfirm, Table, Tooltip, type TableColumnsType } from 'antd';
-import { ExpressionContent } from '@shenbi/expression-tools';
+import { FormulaContent, type FormulaExpressionValue } from '@shenbi/formula-tools';
 import { Check, Copy, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
@@ -107,6 +107,19 @@ function toFormValues(
     formulaName: expression.formulaName,
     roleFormula: expression.roleFormula,
     formulaDesc: expression.formulaDesc,
+  };
+}
+
+function toFormulaContentValue(
+  expression: AdminPermissionExpressionDraft | AdminPermissionExpressionRow | null,
+): FormulaExpressionValue | null {
+  if (!expression) return null;
+  return {
+    id: expression.formulaCode,
+    name: expression.formulaName,
+    expression: expression.roleFormula,
+    description: expression.formulaDesc,
+    topUnit: expression.topUnit,
   };
 }
 
@@ -221,6 +234,10 @@ export function AdminPermissionExpressionView({
 
   const activeExpression = draft ?? selectedExpression;
   const isEditing = Boolean(draft);
+  const activeFormulaContentValue = useMemo(
+    () => toFormulaContentValue(activeExpression),
+    [activeExpression],
+  );
 
   const activeFormValues = activeExpression
     ? draft
@@ -236,7 +253,6 @@ export function AdminPermissionExpressionView({
 
   useEffect(() => {
     if (!activeFormSourceKey) {
-      detailForm.resetFields();
       return;
     }
     if (!activeFormValues) {
@@ -247,21 +263,18 @@ export function AdminPermissionExpressionView({
 
   const resetDraft = useCallback(() => {
     setDraft(null);
-    detailForm.resetFields();
-  }, [detailForm]);
+  }, []);
 
   const openCreate = useCallback(() => {
     const nextDraft = createDraftExpression();
     setDraft(nextDraft);
-    detailForm.setFieldsValue(toFormValues(nextDraft));
-  }, [detailForm]);
+  }, []);
 
   const openEdit = useCallback(() => {
     if (!selectedExpression) return;
     const nextDraft = cloneExpressionForEdit(selectedExpression);
     setDraft(nextDraft);
-    detailForm.setFieldsValue(toFormValues(nextDraft));
-  }, [detailForm, selectedExpression]);
+  }, [selectedExpression]);
 
   const applyFilters = useCallback(() => {
     const nextFilters = filtersDraft;
@@ -312,7 +325,6 @@ export function AdminPermissionExpressionView({
       }
       await loadExpressions(filters, pagination, true);
       setDraft(null);
-      detailForm.resetFields();
       setSelectedId(payload.formulaCode);
       notifySuccess(draft.id.startsWith('formula-new-') ? '已新增权限表达式。' : '已更新权限表达式。');
     } finally {
@@ -329,10 +341,9 @@ export function AdminPermissionExpressionView({
       }
       await loadExpressions(filters, pagination, true);
       setDraft(null);
-      detailForm.resetFields();
       notifySuccess('已删除权限表达式。');
     },
-    [detailForm, filters, invoke, loadExpressions, notifySuccess, notifyWarning, pagination],
+    [filters, invoke, loadExpressions, notifySuccess, notifyWarning, pagination],
   );
 
   const cancelDraft = useCallback(() => {
@@ -350,9 +361,24 @@ export function AdminPermissionExpressionView({
     });
   }, [detailForm]);
 
-  const updateRoleFormula = useCallback((roleFormula: string) => {
-    detailForm.setFieldValue('roleFormula', roleFormula);
-    setDraft((previous) => (previous ? { ...previous, roleFormula } : previous));
+  const updateFormulaDraft = useCallback((value: FormulaExpressionValue) => {
+    detailForm.setFieldsValue({
+      formulaName: value.name,
+      roleFormula: value.expression,
+      formulaDesc: value.description,
+    });
+    setDraft((previous) =>
+      previous
+        ? {
+          ...previous,
+          formulaCode: value.id,
+          formulaName: value.name,
+          roleFormula: value.expression,
+          formulaDesc: value.description,
+          topUnit: value.topUnit ?? previous.topUnit,
+        }
+        : previous,
+    );
   }, [detailForm]);
 
   const copyFormulaCode = useCallback(async (formulaCode: string) => {
@@ -373,8 +399,8 @@ export function AdminPermissionExpressionView({
         key: 'formulaCode',
         ellipsis: true,
         render: (value: string | undefined) => (
-          <span className="admin-permission-expression-list-table__code-cell">
-            <span className="admin-permission-expression-list-table__code-text" title={value}>
+          <span className="admin-list-code-cell">
+            <span className="admin-list-code-text" title={value}>
               {value || '-'}
             </span>
             {value ? (
@@ -409,6 +435,13 @@ export function AdminPermissionExpressionView({
         render: (value: string | undefined) => value || '-',
       },
       {
+        title: '创建时间',
+        dataIndex: 'lastUpdateTime',
+        key: 'lastUpdateTime',
+        ellipsis: true,
+        render: (value: string | undefined) => value || '-',
+      },
+      {
         title: '操作',
         key: 'actions',
         width: 50,
@@ -438,13 +471,8 @@ export function AdminPermissionExpressionView({
   );
 
   return (
-    <section className="admin-page admin-permission-expression-page">
-      <AdminSplitPane
-        className="admin-permission-expression-page__split"
-        defaultLeftWidth={400}
-        minLeftWidth={320}
-        minRightWidth={560}
-      >
+    <section className="admin-page admin-management-page admin-permission-expression-page">
+      <AdminSplitPane className="admin-permission-expression-page__split">
         <div className="admin-catalog-list admin-permission-expression-page__list">
           <div className="admin-section-title">
             <span>权限表达式列表</span>
@@ -525,23 +553,20 @@ export function AdminPermissionExpressionView({
         </div>
 
         <div className="admin-detail-panel admin-permission-expression-page__detail">
-          <div className="admin-permission-expression-summary">
+          <div className="admin-detail-summary">
             {activeExpression ? (
               <>
-                <div className="admin-permission-expression-summary__headline">
+                <div className="admin-detail-summary__headline">
                   {isEditing ? (
-                    <Input
-                      size="small"
-                      className="admin-permission-expression-summary__title-input"
-                      value={draft!.formulaName}
-                      onChange={(event) => updateDraft({ formulaName: event.target.value })}
-                    />
+                    <span className="admin-detail-summary__title">
+                      {draft!.formulaName || '未命名表达式'}
+                    </span>
                   ) : (
-                    <span className="admin-permission-expression-summary__title">
+                    <span className="admin-detail-summary__title">
                       {activeExpression.formulaName || '未命名表达式'}
                     </span>
                   )}
-                  <div className="admin-permission-expression-summary__tools">
+                  <div className="admin-detail-summary__tools">
                     {isEditing ? (
                       <>
                         <Tooltip title="保存">
@@ -586,7 +611,7 @@ export function AdminPermissionExpressionView({
           </div>
 
           {activeExpression ? (
-            <div className="admin-permission-expression-detail">
+            <div className="admin-detail-content">
               <Form
                 form={detailForm}
                 layout="vertical"
@@ -601,51 +626,64 @@ export function AdminPermissionExpressionView({
                   setDraft(nextDraft);
                 }}
               >
-                <Form.Item
-                  name="formulaCode"
-                  label="编码"
-                  rules={[{ required: true, message: '请输入编码' }]}
-                >
-                  <Input
-                    size="small"
-                    className={`admin-form__control admin-form__control--input${isEditing ? '' : ' admin-form__control--readonly'}`}
-                    placeholder="请输入编码（唯一标识）"
-                    readOnly={!isEditing || !draft?.id.startsWith('formula-new-')}
-                  />
-                </Form.Item>
-
-                <Form.Item
-                  name="roleFormula"
-                  label="表达式"
-                  rules={[{ required: true, message: '请输入表达式' }]}
-                >
-                  {isEditing ? (
-                    <div className="admin-permission-expression-expression">
-                      <ExpressionContent
-                        value={draft?.roleFormula ?? ''}
-                        variableValueEditable
-                        onDraftChange={updateRoleFormula}
-                      />
-                    </div>
-                  ) : (
-                    <Input.TextArea
-                      className="admin-form__control admin-form__control--textarea admin-form__control--script admin-form__control--readonly"
-                      placeholder="请输入表达式"
-                      rows={3}
-                      readOnly
-                      autoSize={{ minRows: 3, maxRows: 5 }}
+                <div className="admin-form__grid">
+                  <Form.Item
+                    name="formulaCode"
+                    label="编码"
+                    rules={[{ required: true, message: '请输入编码' }]}
+                  >
+                    <Input
+                      size="small"
+                      className={`admin-form__control admin-form__control--input${isEditing ? '' : ' admin-form__control--readonly'}`}
+                      placeholder="请输入编码（唯一标识）"
+                      readOnly={!isEditing || !draft?.id.startsWith('formula-new-')}
                     />
-                  )}
-                </Form.Item>
+                  </Form.Item>
 
-                <Form.Item name="formulaDesc" label="描述">
-                  <Input.TextArea
-                    className={`admin-form__control admin-form__control--textarea${isEditing ? '' : ' admin-form__control--readonly'}`}
-                    placeholder="请输入描述"
-                    rows={3}
-                    readOnly={!isEditing}
-                  />
-                </Form.Item>
+                  <Form.Item name="formulaName" hidden rules={[{ required: true, message: '请输入表达式名称' }]}>
+                    <Input />
+                  </Form.Item>
+
+                  <Form.Item name="roleFormula" hidden rules={[{ required: true, message: '请输入表达式' }]}>
+                    <Input />
+                  </Form.Item>
+
+                  <Form.Item name="formulaDesc" hidden>
+                    <Input />
+                  </Form.Item>
+
+                  <Form.Item label="表达式">
+                    {isEditing ? (
+                      <div className="admin-detail-expression">
+                        <FormulaContent
+                          value={activeFormulaContentValue}
+                          topUnit={draft?.topUnit ?? activeExpression.topUnit}
+                          open={isEditing}
+                          onDraftChange={updateFormulaDraft}
+                        />
+                      </div>
+                    ) : (
+                      <Input.TextArea
+                        className="admin-form__control admin-form__control--textarea admin-form__control--script admin-form__control--readonly"
+                        placeholder="请输入表达式"
+                        rows={3}
+                        readOnly
+                        autoSize={{ minRows: 3, maxRows: 5 }}
+                      />
+                    )}
+                  </Form.Item>
+
+                  {!isEditing ? (
+                    <Form.Item name="formulaDesc" label="描述">
+                      <Input.TextArea
+                        className="admin-form__control admin-form__control--textarea admin-form__control--readonly"
+                        placeholder="请输入描述"
+                        rows={3}
+                        readOnly
+                      />
+                    </Form.Item>
+                  ) : null}
+                </div>
               </Form>
             </div>
           ) : (

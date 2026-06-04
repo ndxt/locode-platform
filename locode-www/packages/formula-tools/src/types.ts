@@ -75,6 +75,7 @@ export interface FormulaContentProps {
   readOnly?: boolean | undefined;
   referenceKinds?: FormulaReferenceKind[] | undefined;
   open?: boolean | undefined;
+  onDraftChange?: ((value: FormulaExpressionValue) => void) | undefined;
 }
 
 export interface FormulaContentHandle {

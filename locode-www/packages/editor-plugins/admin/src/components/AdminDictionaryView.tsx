@@ -4,6 +4,7 @@
   Form,
   Input,
   Modal,
+  Popconfirm,
   Radio,
   Select,
   Tooltip,
@@ -182,6 +183,7 @@ function normalizeCatalog(value: unknown): DictCatalog | undefined {
     catalogType: normalizeCatalogType(value.catalogType),
     catalogStyle: pickString(value, 'catalogStyle') || 'D',
     catalogDesc: pickString(value, 'catalogDesc'),
+    createTime: pickString(value, 'createTime') || pickString(value, 'optTime'),
     raw: { ...value },
   };
 }
@@ -449,6 +451,10 @@ function buildListQuery(filters: DictFilters): Record<string, string> {
   };
 }
 
+function canDeleteCatalog(catalog: DictCatalog): boolean {
+  return catalog.catalogStyle !== 'F';
+}
+
 function getCatalogTypeOptions() {
   return [
     { value: 'list', label: CATALOG_TYPE_LABELS.list },
@@ -469,12 +475,10 @@ export function AdminDictionaryView({
   const [selectedId, setSelectedId] = useState('');
   const [draftFilters, setDraftFilters] = useState<DictFilters>(EMPTY_FILTERS);
   const [filters, setFilters] = useState<DictFilters>(EMPTY_FILTERS);
-  const [pagination, setPagination] =
-    useState<AdminListPaginationState>(INITIAL_PAGINATION);
+  const [pagination, setPagination] = useState<AdminListPaginationState>(INITIAL_PAGINATION);
   const [total, setTotal] = useState(0);
   const [detailDrafts, setDetailDrafts] = useState<Record<string, DictDetail>>({});
   const [catalogDraft, setCatalogDraft] = useState<DictCatalog | null>(null);
-  const [pendingDeleteCatalogId, setPendingDeleteCatalogId] = useState<string | null>(null);
   const [listLoading, setListLoading] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -557,7 +561,7 @@ export function AdminDictionaryView({
           },
         );
         if (!result.ok) {
-          notifyWarning(result.reason ?? '字典列表读取失败。');
+          notifyWarning(result.reason ?? '数据字典列表读取失败。');
           setCatalogs([]);
           setTotal(0);
           setSelectedId('');
@@ -566,7 +570,10 @@ export function AdminDictionaryView({
         const nextCatalogs = normalizeCatalogsFromListData(result.data);
         setCatalogs(nextCatalogs);
         setTotal(
-          extractListTotal(result.data as AdminPageListData | Record<string, unknown>, nextCatalogs.length),
+          extractListTotal(
+            result.data as AdminPageListData | Record<string, unknown>,
+            nextCatalogs.length,
+          ),
         );
         setSelectedId((previous) =>
           nextCatalogs.some((catalog) => catalog.id === previous)
@@ -575,7 +582,7 @@ export function AdminDictionaryView({
         );
         listLoadedKeyRef.current = requestKey;
       } catch (error) {
-        notifyError(error instanceof Error ? error.message : '字典列表读取失败。');
+        notifyError(error instanceof Error ? error.message : '数据字典列表读取失败。');
       } finally {
         if (listInFlightKeyRef.current === requestKey) {
           listInFlightKeyRef.current = '';
@@ -693,7 +700,6 @@ export function AdminDictionaryView({
     if (!catalogDraft || catalogDraft.id !== selectedId) {
       setCatalogDraft(null);
     }
-    setPendingDeleteCatalogId(null);
     setSyncOpen(false);
     syncForm.resetFields();
     setSyncResId('');
@@ -725,7 +731,6 @@ export function AdminDictionaryView({
   const startEditCatalog = useCallback((catalog: DictCatalog) => {
     setSelectedId(catalog.id);
     setCatalogDraft({ ...catalog });
-    setPendingDeleteCatalogId(null);
   }, []);
 
   const createCatalog = useCallback(() => {
@@ -733,7 +738,6 @@ export function AdminDictionaryView({
     setCatalogs((previous) => [...previous, nextCatalog]);
     setSelectedId(nextCatalog.id);
     setCatalogDraft({ ...nextCatalog });
-    setPendingDeleteCatalogId(null);
     notifySuccess('已新增字典，请保存后写入后台。');
   }, [notifySuccess]);
 
@@ -881,7 +885,6 @@ export function AdminDictionaryView({
           return rest;
         });
         setCatalogDraft(null);
-        setPendingDeleteCatalogId(null);
         notifySuccess('已移除「' + catalog.catalogName + '」。');
         return;
       }
@@ -907,7 +910,6 @@ export function AdminDictionaryView({
           return rest;
         });
         setCatalogDraft(null);
-        setPendingDeleteCatalogId(null);
         setTotal((previous) => Math.max(0, previous - 1));
         notifySuccess('已删除「' + catalog.catalogName + '」。');
       } catch (error) {
@@ -941,8 +943,8 @@ export function AdminDictionaryView({
             );
           }
           return (
-            <span className="dictionary-catalog-table__code-cell">
-              <span className="dictionary-catalog-table__code-text" title={value}>
+            <span className="admin-list-code-cell">
+              <span className="admin-list-code-text" title={value}>
                 {value || '-'}
               </span>
               {value ? (
@@ -1014,7 +1016,7 @@ export function AdminDictionaryView({
         title: '字典描述',
         dataIndex: 'catalogDesc',
         key: 'catalogDesc',
-        width: '34%',
+        width: '22%',
         ellipsis: true,
         render: (_value: string, catalog) => {
           const isEditing = catalogDraft?.id === catalog.id;
@@ -1033,13 +1035,20 @@ export function AdminDictionaryView({
         },
       },
       {
+        title: '创建时间',
+        dataIndex: 'createTime',
+        key: 'createTime',
+        ellipsis: true,
+        render: (value: string | undefined) => value || '-',
+      },
+      {
         title: '操作',
         key: 'actions',
         width: 80,
         className: 'admin-table__actions-cell',
         render: (_, catalog) => {
           const isEditing = catalogDraft?.id === catalog.id;
-          const isDeleting = pendingDeleteCatalogId === catalog.id;
+          const canDelete = canDeleteCatalog(catalog);
           const rowDisabled = saving || (Boolean(catalogDraft) && !isEditing);
           return (
             <span className="admin-table__actions">
@@ -1070,33 +1079,6 @@ export function AdminDictionaryView({
                     />
                   </Tooltip>
                 </>
-              ) : isDeleting ? (
-                <>
-                  <Tooltip title="确认删除字典">
-                    <Button
-                      size="small"
-                      className="admin-icon-button admin-icon-button--danger"
-                      icon={<Check size={14} />}
-                      disabled={saving}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        void deleteCatalog(catalog);
-                      }}
-                    />
-                  </Tooltip>
-                  <Tooltip title="取消删除">
-                    <Button
-                      size="small"
-                      className="admin-icon-button"
-                      icon={<X size={14} />}
-                      disabled={saving}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setPendingDeleteCatalogId(null);
-                      }}
-                    />
-                  </Tooltip>
-                </>
               ) : (
                 <>
                   <Tooltip title="编辑字典信息">
@@ -1111,18 +1093,26 @@ export function AdminDictionaryView({
                       }}
                     />
                   </Tooltip>
-                  <Tooltip title="删除字典">
-                    <Button
-                      size="small"
-                      className="admin-icon-button admin-icon-button--danger"
-                      icon={<Trash2 size={14} />}
-                      disabled={rowDisabled}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setPendingDeleteCatalogId(catalog.id);
-                        setCatalogDraft(null);
-                      }}
-                    />
+                  <Tooltip title={canDelete ? '删除字典' : '系统内置字典不允许删除'}>
+                    <span onClick={(event) => event.stopPropagation()}>
+                      <Popconfirm
+                        title={`删除字典（${catalog.catalogName || catalog.catalogCode || '未命名字典'}）？`}
+                        okText="删除"
+                        cancelText="取消"
+                        disabled={rowDisabled || !canDelete}
+                        onConfirm={(event) => {
+                          event?.stopPropagation();
+                          void deleteCatalog(catalog);
+                        }}
+                      >
+                        <Button
+                          size="small"
+                          className="admin-icon-button admin-icon-button--danger"
+                          icon={<Trash2 size={14} />}
+                          disabled={rowDisabled || !canDelete}
+                        />
+                      </Popconfirm>
+                    </span>
                   </Tooltip>
                 </>
               )}
@@ -1135,7 +1125,6 @@ export function AdminDictionaryView({
       catalogDraft,
       copyCatalogCode,
       deleteCatalog,
-      pendingDeleteCatalogId,
       saving,
       saveCatalog,
       startEditCatalog,
@@ -1569,6 +1558,19 @@ export function AdminDictionaryView({
   const deleteDetail = useCallback(
     async (detail: DictDetail) => {
       if (!selectedCatalog) return;
+      if (catalogDraft) {
+        notifyWarning('请先保存字典信息。');
+        return;
+      }
+      if (selectedCatalog.isNew) {
+        setDetails((previous) => previous.filter((item) => item.id !== detail.id));
+        setDetailDrafts((previous) => {
+          const { [detail.id]: _removed, ...rest } = previous;
+          return rest;
+        });
+        notifySuccess('已移除「' + detail.dataValue + '」。');
+        return;
+      }
       if (selectedDetails.some((item) => item.parentCode === detail.dataCode)) {
         notifyWarning('请先删除下级明细。');
         return;
@@ -1588,13 +1590,10 @@ export function AdminDictionaryView({
       });
       notifySuccess('已删除「' + detail.dataValue + '」。');
     },
-    [notifySuccess, notifyWarning, persistCatalog, selectedCatalog, selectedDetails],
+    [catalogDraft, notifySuccess, notifyWarning, persistCatalog, selectedCatalog, selectedDetails],
   );
 
-  const activeEditingDetailId = useMemo(
-    () => Object.keys(detailDrafts)[0] ?? null,
-    [detailDrafts],
-  );
+  const activeEditingDetailId = useMemo(() => Object.keys(detailDrafts)[0] ?? null, [detailDrafts]);
 
   const detailToolbarDisabled = useMemo(
     () =>
@@ -1624,7 +1623,9 @@ export function AdminDictionaryView({
               value={draft.dataValue}
               onChange={(event) => updateDetailDraft(detail, { dataValue: event.target.value })}
             />
-          ) : draft.dataValue || '-';
+          ) : (
+            draft.dataValue || '-'
+          );
         },
       },
       {
@@ -1643,7 +1644,9 @@ export function AdminDictionaryView({
               value={draft.dataCode}
               onChange={(event) => updateDetailDraft(detail, { dataCode: event.target.value })}
             />
-          ) : draft.dataCode || '-';
+          ) : (
+            draft.dataCode || '-'
+          );
         },
       },
       {
@@ -1662,7 +1665,9 @@ export function AdminDictionaryView({
               value={draft.extraCode}
               onChange={(event) => updateDetailDraft(detail, { extraCode: event.target.value })}
             />
-          ) : draft.extraCode || '-';
+          ) : (
+            draft.extraCode || '-'
+          );
         },
       },
       {
@@ -1681,7 +1686,9 @@ export function AdminDictionaryView({
               value={draft.dataDesc}
               onChange={(event) => updateDetailDraft(detail, { dataDesc: event.target.value })}
             />
-          ) : draft.dataDesc || '-';
+          ) : (
+            draft.dataDesc || '-'
+          );
         },
       },
       {
@@ -1722,7 +1729,12 @@ export function AdminDictionaryView({
         render: (_value, row) => {
           const { detail } = row;
           const isEditing = Boolean(detailDrafts[detail.id]);
-          const rowDisabled = saving || (Boolean(activeEditingDetailId) && !isEditing);
+          const hasChildren = selectedDetails.some((item) => item.parentCode === detail.dataCode);
+          const rowDisabled =
+            saving ||
+            Boolean(catalogDraft) ||
+            Boolean(selectedCatalog?.isNew) ||
+            (Boolean(activeEditingDetailId) && !isEditing);
           return (
             <span className="admin-table__actions">
               {isEditing ? (
@@ -1733,7 +1745,10 @@ export function AdminDictionaryView({
                       className="admin-icon-button"
                       icon={<Check size={14} />}
                       disabled={saving}
-                      onClick={() => void saveDetail(detail)}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        void saveDetail(detail);
+                      }}
                     />
                   </Tooltip>
                   <Tooltip title="取消编辑明细">
@@ -1742,7 +1757,10 @@ export function AdminDictionaryView({
                       className="admin-icon-button admin-icon-button--danger"
                       icon={<X size={14} />}
                       disabled={saving}
-                      onClick={() => resetDetail(detail)}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        resetDetail(detail);
+                      }}
                     />
                   </Tooltip>
                 </>
@@ -1754,23 +1772,36 @@ export function AdminDictionaryView({
                       className="admin-icon-button"
                       icon={<Pencil size={14} />}
                       disabled={rowDisabled}
-                      onClick={() =>
+                      onClick={(event) => {
+                        event.stopPropagation();
                         setDetailDrafts((previous) => ({
                           ...previous,
                           [detail.id]: { ...detail },
-                        }))
-                      }
+                        }));
+                      }}
                     />
                   </Tooltip>
-                  <Tooltip title="删除明细">
-                    <Button
-                      size="small"
-                      danger
-                      className="admin-icon-button admin-icon-button--danger"
-                      icon={<Trash2 size={14} />}
-                      disabled={rowDisabled}
-                      onClick={() => void deleteDetail(detail)}
-                    />
+                  <Tooltip title={hasChildren ? '请先删除下级明细' : '删除明细'}>
+                    <span onClick={(event) => event.stopPropagation()}>
+                      <Popconfirm
+                        title={`删除明细（${detail.dataValue || detail.dataCode || '未命名明细'}）？`}
+                        okText="删除"
+                        cancelText="取消"
+                        disabled={rowDisabled || hasChildren}
+                        onConfirm={(event) => {
+                          event?.stopPropagation();
+                          void deleteDetail(detail);
+                        }}
+                      >
+                        <Button
+                          size="small"
+                          danger
+                          className="admin-icon-button admin-icon-button--danger"
+                          icon={<Trash2 size={14} />}
+                          disabled={rowDisabled || hasChildren}
+                        />
+                      </Popconfirm>
+                    </span>
                   </Tooltip>
                 </>
               )}
@@ -1781,12 +1812,15 @@ export function AdminDictionaryView({
     ],
     [
       activeEditingDetailId,
+      catalogDraft,
       deleteDetail,
       detailDrafts,
       getDetailDraft,
       resetDetail,
       saveDetail,
       saving,
+      selectedCatalog?.isNew,
+      selectedDetails,
       updateDetailDraft,
     ],
   );
@@ -1798,7 +1832,7 @@ export function AdminDictionaryView({
       <AdminSplitPane>
         <div className="admin-catalog-list">
           <div className="admin-section-title">
-            <span>字典列表</span>
+            <span>数据字典列表</span>
             <div className="admin-menu-tools">
               <Tooltip title="新建字典">
                 <Button
@@ -2015,7 +2049,11 @@ export function AdminDictionaryView({
           initialValues={EMPTY_SYNC_FORM}
           onValuesChange={handleSyncValuesChange}
         >
-          <Form.Item label={'资源库'} name="resId" rules={[{ required: true, message: '请选择资源库' }]}>
+          <Form.Item
+            label={'资源库'}
+            name="resId"
+            rules={[{ required: true, message: '请选择资源库' }]}
+          >
             <Select
               showSearch
               allowClear
@@ -2039,7 +2077,11 @@ export function AdminDictionaryView({
               options={syncTableOptions}
             />
           </Form.Item>
-          <Form.Item label={'值字段'} name="valueKey" rules={[{ required: true, message: '请选择值字段' }]}>
+          <Form.Item
+            label={'值字段'}
+            name="valueKey"
+            rules={[{ required: true, message: '请选择值字段' }]}
+          >
             <Select
               showSearch
               allowClear
@@ -2051,7 +2093,11 @@ export function AdminDictionaryView({
               options={syncFieldOptions}
             />
           </Form.Item>
-          <Form.Item label={'标题字段'} name="titleKey" rules={[{ required: true, message: '请选择标题字段' }]}>
+          <Form.Item
+            label={'标题字段'}
+            name="titleKey"
+            rules={[{ required: true, message: '请选择标题字段' }]}
+          >
             <Select
               showSearch
               allowClear
@@ -2063,7 +2109,11 @@ export function AdminDictionaryView({
               options={syncFieldOptions}
             />
           </Form.Item>
-          <Form.Item label={'排序字段'} name="sort" rules={[{ required: true, message: '请选择排序字段' }]}>
+          <Form.Item
+            label={'排序字段'}
+            name="sort"
+            rules={[{ required: true, message: '请选择排序字段' }]}
+          >
             <Select
               showSearch
               allowClear

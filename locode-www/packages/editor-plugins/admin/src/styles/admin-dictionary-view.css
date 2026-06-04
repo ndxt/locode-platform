@@ -1,20 +1,3 @@
-.dictionary-catalog-table__code-cell {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 2px;
-}
-
-.dictionary-catalog-table__code-text {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: calc(100% - 22px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .dictionary-detail-table__status-cell {
   text-align: center;
 }
@@ -24,45 +7,6 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-}
-
-.dictionary-detail-summary {
-  flex: 0 0 auto;
-  min-height: 48px;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--border-ide);
-  display: flex;
-  align-items: center;
-  background: var(--bg-panel);
-}
-
-.dictionary-detail-summary__line {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  white-space: nowrap;
-}
-
-.dictionary-detail-summary__name {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 220px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--text-primary);
-  font-size: 16px;
-  line-height: 22px;
-  font-weight: 760;
-}
-
-.dictionary-detail-summary__empty {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text-muted);
-  font-size: 13px;
 }
 
 .dictionary-detail-toolbar {
