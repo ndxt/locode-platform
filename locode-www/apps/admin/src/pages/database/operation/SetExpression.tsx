@@ -6,7 +6,6 @@ export default function SetExpression({ value = '', onOk }: SetExpressionProps) 
   return (
     <ExpressionDialog
       value={value}
-      title="生成表达式"
       trigger={({ value: triggerValue, openDialog }) => (
         <Input.TextArea
           value={triggerValue}
