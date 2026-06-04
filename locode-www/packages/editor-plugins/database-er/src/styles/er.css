@@ -947,14 +947,36 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   backdrop-filter: blur(12px);
 }
 
-.er-canvas__sync-button:disabled {
-  opacity: 0.72;
-}
-
 .er-canvas__sync-button--active {
   border-color: var(--er-sync-active-border);
   background: var(--er-sync-active-bg);
   color: var(--er-sync-active-text);
+  cursor: pointer;
+}
+
+.er-canvas__toolbar-action--diff {
+  border-color: rgba(15, 23, 42, 0.08);
+  background: rgba(255, 255, 255, 0.96);
+  color: #0f172a;
+}
+
+.er-canvas__toolbar-action--create {
+  border-color: #16a34a;
+  background: #22c55e;
+  color: #ffffff;
+}
+
+.er-canvas__toolbar-action--pull {
+  border-color: #f59e0b;
+  background: #f59e0b;
+  color: #ffffff;
+}
+
+.er-canvas__toolbar-action--publish,
+.er-canvas__toolbar-action--publish.er-canvas__sync-button--active {
+  border-color: #7c3aed;
+  background: #7c3aed;
+  color: #ffffff;
   cursor: pointer;
 }
 

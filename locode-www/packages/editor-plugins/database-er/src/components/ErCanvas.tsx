@@ -2039,6 +2039,15 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const pullPreviewCount = compareResult?.pullPreview.length ?? 0;
   const activeDiffCount =
     compareResult?.tables.filter((table) => table.status !== 'synced').length ?? 0;
+  const createTableTitle = isLocodeResourceFile
+    ? '真实接口模式暂不支持在画布直接新建表'
+    : '新建表';
+  const pullTitle = isLocodeResourceFile
+    ? '真实接口模式暂不支持同步写入，请先查看差异。'
+    : '同步真实库结构到画布';
+  const pushTitle = isLocodeResourceFile
+    ? '发布当前表结构草稿到真实表'
+    : '发布画布结构到真实库';
 
   return (
     <div
@@ -2058,19 +2067,9 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           actions={railActions}
         />
         <div className="er-canvas__toolbar er-canvas__toolbar--left">
-          {!isLocodeResourceFile ? (
-            <button
-              type="button"
-              className="er-canvas__primary-button"
-              onClick={handleCreateNewTable}
-            >
-              <PlusSquare size={16} />
-              <span>新建表</span>
-            </button>
-          ) : null}
           <button
             type="button"
-            className="er-canvas__secondary-button"
+            className="er-canvas__secondary-button er-canvas__toolbar-action--diff"
             onClick={() => {
               void runDiff(undefined, { forceRemoteScan: true });
             }}
@@ -2078,30 +2077,37 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
             <GitCompareArrows size={16} />
             <span>Diff</span>
           </button>
-          {!isLocodeResourceFile ? (
-            <>
-              <button
-                type="button"
-                className="er-canvas__secondary-button"
-                onClick={() => {
-                  void executePull();
-                }}
-              >
-                <Download size={16} />
-                <span>同步</span>
-              </button>
-              <button
-                type="button"
-                className={`er-canvas__sync-button${pushPreviewCount > 0 ? ' er-canvas__sync-button--active' : ''}`}
-                onClick={() => {
-                  void executePush();
-                }}
-              >
-                <Upload size={16} />
-                <span>发布{pushPreviewCount > 0 ? ` (${pushPreviewCount})` : ''}</span>
-              </button>
-            </>
-          ) : null}
+          <button
+            type="button"
+            className="er-canvas__primary-button er-canvas__toolbar-action--create"
+            title={createTableTitle}
+            onClick={handleCreateNewTable}
+          >
+            <PlusSquare size={16} />
+            <span>新建表</span>
+          </button>
+          <button
+            type="button"
+            className="er-canvas__secondary-button er-canvas__toolbar-action--pull"
+            title={pullTitle}
+            onClick={() => {
+              void executePull();
+            }}
+          >
+            <Download size={16} />
+            <span>同步</span>
+          </button>
+          <button
+            type="button"
+            className={`er-canvas__sync-button er-canvas__toolbar-action--publish${pushPreviewCount > 0 ? ' er-canvas__sync-button--active' : ''}`}
+            title={pushTitle}
+            onClick={() => {
+              void executePush();
+            }}
+          >
+            <Upload size={16} />
+            <span>发布{pushPreviewCount > 0 ? ` (${pushPreviewCount})` : ''}</span>
+          </button>
         </div>
         <div className="er-canvas__toolbar er-canvas__toolbar--right">
           <span className="er-canvas__group-label">当前分组：{selectedGroupName}</span>
