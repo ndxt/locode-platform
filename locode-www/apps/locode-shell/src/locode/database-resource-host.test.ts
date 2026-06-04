@@ -2988,6 +2988,53 @@ describe('database resource host helpers', () => {
     });
   });
 
+  it('removes stale AI context files by resource id when unbinding without a draft binding', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-stale-context-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const api = createApi();
+    const resourceId = 'svc-stale-context';
+    const contextFileName = getLocodeDatabaseAiContextFileName(resourceId);
+    const tableContextFileName = getLocodeDatabaseAiTableContextFileName(resourceId, 'users');
+    const otherTableContextFileName = getLocodeDatabaseAiTableContextFileName(
+      'svc-other-context',
+      'users',
+    );
+
+    await filesystem.createFile(contextFileName, 'db', {
+      type: 'database-er-ai-context',
+      resourceId,
+      tables: [],
+    });
+    await filesystem.createFile(tableContextFileName, 'db', {
+      type: 'database-er-ai-table-context',
+      resourceId,
+      tableName: 'users',
+      columns: [],
+    });
+    await filesystem.createFile(otherTableContextFileName, 'db', {
+      type: 'database-er-ai-table-context',
+      resourceId: 'svc-other-context',
+      tableName: 'users',
+      columns: [],
+    });
+
+    await unbindLocodeDatabaseResource(context, api, { resourceId });
+
+    expect(api.unbindResource).toHaveBeenCalledWith({
+      applicationId: 'app-stale-context-1',
+      resourceId,
+    });
+    expect(Array.from(filesystem.files.values()).map((file) => file.name)).toEqual([
+      otherTableContextFileName,
+    ]);
+  });
+
   it('tests a connection with the current topUnit injected by the host context', async () => {
     const api = createApi();
 

@@ -290,6 +290,22 @@ describe('DatabaseSidebarPanel', () => {
       return undefined;
     });
 
+    const locodeResource = {
+      applicationId: 'app-1',
+      serviceId: 'svc-1',
+      moduleId: 'app-1_svc-1',
+      serviceName: '测试数据库',
+    };
+    useDatabaseErStore.getState().setDocument('file-1', {
+      ...createEmptyDatabaseDocument('测试数据库', 'mysql'),
+      locodeResource,
+    });
+    useDatabaseErStore.getState().setDocument('context-file-1', {
+      ...createEmptyDatabaseDocument('测试数据库上下文', 'mysql'),
+      locodeResource,
+    });
+    useDatabaseErStore.getState().setActiveDatabaseId('file-1');
+
     render(<DatabaseSidebarPanel context={createContext()} />);
 
     fireEvent.click(await screen.findByTitle('解除绑定'));
@@ -304,6 +320,13 @@ describe('DatabaseSidebarPanel', () => {
       expect(executeMock).toHaveBeenCalledWith('locode.database.unbindResource', {
         resourceId: 'svc-1',
       });
+    });
+
+    await waitFor(() => {
+      const state = useDatabaseErStore.getState();
+      expect(state.activeDatabaseId).toBeUndefined();
+      expect(state.documentsByFileId['file-1']).toBeUndefined();
+      expect(state.documentsByFileId['context-file-1']).toBeUndefined();
     });
   });
 
