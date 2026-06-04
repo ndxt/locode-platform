@@ -4,7 +4,8 @@ Use this checklist before finalizing `.mobile.json`.
 
 - File uses `.mobile.json` suffix or Web file type `mobile`.
 - Page has stable 8-character lowercase hex `id` and user-facing `name`.
-- New pages set phone `viewport`, normally fixed `375 × 812`.
+- New pages set `surface: "mobile"` and a phone content `viewport`, normally
+  `{ "mode": "content", "widthMode": "fixed", "width": 375 }`.
 - Page root and all component nodes have unique stable ids.
 - Page uses mobile contracts from `references/components/index.md`; every used component contract was
   read progressively.

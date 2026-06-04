@@ -279,7 +279,7 @@ describe('LocodeBackendVfsAdapter', () => {
         body: expect.objectContaining({
           pageId: 'mobile-json-id',
           pageName: '移动页面',
-          pageDefinition: expect.stringContaining('"viewport"'),
+          pageDefinition: expect.stringContaining('"surface":"mobile"'),
         }),
       }),
     );

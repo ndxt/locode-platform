@@ -219,6 +219,7 @@ function validateMobilePage(filePath, doc) {
   }
   if (typeof doc.name !== 'string' || !doc.name.trim())
     errors.push(`${filePath}: missing string name`);
+  if (doc.surface !== 'mobile') errors.push(`${filePath}: surface must be "mobile"`);
   if (!('body' in doc)) errors.push(`${filePath}: missing body`);
   if (doc.dialogs !== undefined && !Array.isArray(doc.dialogs))
     errors.push(`${filePath}: dialogs must be an array when present`);

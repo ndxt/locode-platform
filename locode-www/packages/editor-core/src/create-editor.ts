@@ -64,6 +64,7 @@ function createDefaultPageFileContent(fileType: FileType, name: string): PageSch
   if (fileType === 'mobile') {
     return {
       ...schema,
+      surface: 'mobile',
       viewport: {
         mode: 'content',
         widthMode: 'fixed',
@@ -124,9 +125,13 @@ function validateFileContent(fileType: FileType, content: unknown): asserts cont
 }
 
 function normalizePageFileContent(fileType: FileType, content: FileContent): FileContent {
-  return isPageSchemaFileType(fileType)
-    ? normalizePageSchemaNodeIds(content as PageSchema)
-    : content;
+  if (!isPageSchemaFileType(fileType)) {
+    return content;
+  }
+  const schema = normalizePageSchemaNodeIds(content as PageSchema);
+  return fileType === 'mobile' && schema.surface !== 'mobile'
+    ? { ...schema, surface: 'mobile' }
+    : schema;
 }
 
 function extractSchemaFromArgs(args: unknown): PageSchema {

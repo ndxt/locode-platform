@@ -6,9 +6,12 @@ import {
 } from './component-contracts';
 
 describe('preview component contracts', () => {
-  it('uses empty mobile contracts for the active mobile file in shell mode', () => {
+  it('uses mobile contracts for the active mobile file in shell mode', () => {
     expect(resolvePreviewComponentContracts('shell', 'mobile')).toBe(mobileBuiltinContracts);
-    expect(resolvePreviewComponentContracts('shell', 'mobile')).toHaveLength(0);
+    expect(resolvePreviewComponentContracts('shell', 'mobile').length).toBeGreaterThan(0);
+    expect(resolvePreviewComponentContract('shell', 'mobile', 'Button')).toBe(
+      mobileBuiltinContracts.find((contract) => contract.componentType === 'Button'),
+    );
     expect(resolvePreviewComponentContract('shell', 'mobile', 'Container')).toBeUndefined();
   });
 

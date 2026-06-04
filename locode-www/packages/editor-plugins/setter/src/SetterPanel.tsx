@@ -455,7 +455,9 @@ function getContractStylePropEntries(contract: ComponentContract | undefined): P
     ({ key }) =>
       key === 'className' || key === 'rootClassName' || key === 'classNames' || key === 'styles',
   );
-  const isVisualRuntimeComponent = Boolean(contract.runtimeType?.startsWith('antd.'));
+  const runtimeType = contract.runtimeType ?? '';
+  const isVisualRuntimeComponent =
+    runtimeType.startsWith('antd.') || runtimeType.startsWith('antdMobile.');
 
   if (!hasSemanticStyleProp && !isVisualRuntimeComponent) {
     return [];

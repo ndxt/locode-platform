@@ -230,6 +230,29 @@ describe('locode runtime page loader', () => {
     });
   });
 
+  it('preserves mobile page surface metadata from runtime page detail', async () => {
+    const request = vi.fn().mockResolvedValue({
+      pageId: 'mobile-detail',
+      pageName: '移动页面',
+      fileType: 'mobile',
+      pageDefinition: {
+        viewport: { mode: 'content', widthMode: 'fixed', width: 375 },
+        body: [{ component: 'Button', children: '提交' }],
+      },
+    });
+
+    const detail = await loadLocodeRuntimePageDetail('mobile-detail', createClient(request));
+
+    expect(detail.surface).toBe('mobile');
+    expect(detail.schema).toMatchObject({
+      id: 'mobile-detail',
+      name: '移动页面',
+      surface: 'mobile',
+      viewport: { mode: 'content', widthMode: 'fixed', width: 375 },
+      body: [{ component: 'Button', children: '提交' }],
+    });
+  });
+
   it('keeps loadLocodeRuntimePage as a schema-only compatibility wrapper', async () => {
     const request = vi.fn().mockResolvedValue({
       pageId: 'page-compat',

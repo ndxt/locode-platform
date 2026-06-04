@@ -124,6 +124,17 @@ function normalizeRequestedFileId(id: string | undefined): string | undefined {
   return normalized ? normalized : undefined;
 }
 
+function normalizePageSchemaForDraft(
+  fileType: FileType | undefined,
+  content: FileContent,
+): PageSchema {
+  const pageSchema = content as PageSchema;
+  if (fileType !== 'mobile' || pageSchema.surface === 'mobile') {
+    return pageSchema;
+  }
+  return { ...pageSchema, surface: 'mobile' };
+}
+
 function extractList<T>(value: unknown): T[] {
   if (Array.isArray(value)) {
     return value as T[];
@@ -224,7 +235,8 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
     let responseId: string | undefined;
 
     if (isPageSchemaFileType(fileType)) {
-      const { pageDefinition, dataStructure } = splitPageSchemaForDraft(content as PageSchema);
+      const pageSchema = normalizePageSchemaForDraft(fileType, content);
+      const { pageDefinition, dataStructure } = splitPageSchemaForDraft(pageSchema);
       const response = await this.client.request<PageDraft>('/page/info/draft', {
         method: 'POST',
         body: {
@@ -355,7 +367,8 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
 
     if (isPageSchemaFileType(node.fileType)) {
       const page = await this.fetchPage(fileId);
-      const { pageDefinition, dataStructure } = splitPageSchemaForDraft(content as PageSchema);
+      const pageSchema = normalizePageSchemaForDraft(node.fileType, content);
+      const { pageDefinition, dataStructure } = splitPageSchemaForDraft(pageSchema);
       await this.client.request('/page/info/draft', {
         method: 'PUT',
         body: {

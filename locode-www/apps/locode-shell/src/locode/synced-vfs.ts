@@ -120,6 +120,17 @@ function stripUndefined<T extends Record<string, unknown>>(value: T): Partial<T>
   return result;
 }
 
+function normalizePageSchemaForDraft(
+  fileType: FileType | undefined,
+  content: FileContent,
+): PageSchema {
+  const pageSchema = content as PageSchema;
+  if (fileType !== 'mobile' || pageSchema.surface === 'mobile') {
+    return pageSchema;
+  }
+  return { ...pageSchema, surface: 'mobile' };
+}
+
 function firstString(record: Record<string, unknown>, keys: string[]): string | undefined {
   for (const key of keys) {
     const value = record[key];
@@ -477,7 +488,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const nextDigest = getDraftDigest(node, content);
     const topUnit = this.options.getTopUnit?.();
     const userCode = this.options.getUserCode?.();
-    const pageSchema = content as PageSchema;
+    const pageSchema = normalizePageSchemaForDraft(node.fileType, content);
     const { pageDefinition, dataStructure } = splitPageSchemaForDraft(pageSchema);
     const body: PageDraftPayload = {
       pageId: remoteId,

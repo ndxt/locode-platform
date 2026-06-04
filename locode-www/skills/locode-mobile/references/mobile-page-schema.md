@@ -9,8 +9,10 @@ contracts:
 
 - `id`: stable 8-character lowercase hex page id.
 - `name`: user-facing mobile page name.
-- `viewport`: phone design viewport. New pages use `{ "mode": "fixed", "width": 375, "height": 812 }`
-  unless a project-specific phone preset exists.
+- `surface`: must be `"mobile"` for new `.mobile.json` files.
+- `viewport`: phone design viewport. New pages use
+  `{ "mode": "content", "widthMode": "fixed", "width": 375 }` unless a project-specific phone width
+  preset exists.
 - `state`: page-local state fields with `type` and `default`.
 - `params`: runtime defaults passed from parent pages or navigation.
 - `paramsSchema`: parameter type descriptions.

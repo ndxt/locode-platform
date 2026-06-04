@@ -649,6 +649,7 @@ export function App() {
           applicationId={runtimeShellApplicationId}
           fileLoader={fileLoader}
           params={runtimePageParams}
+          surface={loadState.pageDetail?.surface}
         />
       </main>
     </ApplicationRuntimeLayout>

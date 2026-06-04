@@ -406,6 +406,7 @@ describe('LocodeSyncedVfsAdapter', () => {
           pageId: 'mobile-json-id',
           pageName: '移动页面',
           pageDefinition: expect.objectContaining({
+            surface: 'mobile',
             viewport: content.viewport,
           }),
         }),
@@ -694,6 +695,7 @@ describe('LocodeSyncedVfsAdapter', () => {
         body: expect.objectContaining({
           pageId: 'remote-mobile-1',
           pageDefinition: expect.objectContaining({
+            surface: 'mobile',
             viewport: nextContent.viewport,
             body: [],
             dialogs: [],

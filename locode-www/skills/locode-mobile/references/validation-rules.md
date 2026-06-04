@@ -8,7 +8,10 @@ unavailable.
 - JSON parses and is an object.
 - Page includes string `id`, string `name`, and `body`.
 - New mobile page ids are 8-character lowercase hex strings.
-- Top-level viewport is a phone-sized viewport; default recommendation is `375 × 812`.
+- New `.mobile.json` pages set top-level `surface` to `"mobile"`.
+- Top-level viewport is a phone-sized content viewport; default recommendation is
+  `{ "mode": "content", "widthMode": "fixed", "width": 375 }`, with content height measured
+  automatically.
 - Component ids are present and unique across body, dialogs, slots, prop-node content, and nested
   render nodes.
 - `watchers`, when present, is an array.

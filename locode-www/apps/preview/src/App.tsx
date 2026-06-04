@@ -90,6 +90,7 @@ import { createPreviewServiceContainer } from './services';
 import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
 import {
   resolvePreviewComponentContract,
+  resolvePreviewComponentContractSurface,
   resolvePreviewComponentContracts,
 } from './component-contracts';
 import { parseLocodeShellContext } from '../../locode-shell/src/locode/context';
@@ -705,6 +706,10 @@ function PreviewShellAppContent({
   ]);
 
   const activeSchema = appMode === 'shell' ? shellSnapshot.schema : activeScenarioSnapshot.schema;
+  const activeComponentSurface = useMemo(
+    () => resolvePreviewComponentContractSurface(appMode, activeDocumentTab?.fileType),
+    [activeDocumentTab?.fileType, appMode],
+  );
   const activeComponentContracts = useMemo(
     () => resolvePreviewComponentContracts(appMode, activeDocumentTab?.fileType),
     [activeDocumentTab?.fileType, appMode],
@@ -1354,6 +1359,7 @@ function PreviewShellAppContent({
           appMode={appMode}
           activeScenario={activeScenario}
           schema={activeSchema}
+          surface={activeComponentSurface}
           {...(canvasState.activeSubviewScope?.treeId
             ? { activeSubviewTreeId: canvasState.activeSubviewScope.treeId }
             : {})}

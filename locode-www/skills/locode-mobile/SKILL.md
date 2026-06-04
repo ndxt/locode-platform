@@ -58,11 +58,13 @@ mobile page document ids in model text.
 - Local files use the `.mobile.json` suffix. Web/IndexedDB file creation must set `fileType: "mobile"`.
 - New mobile files use their generated document id as top-level `id`; existing files preserve their
   real `id`.
-- Mobile pages use the same PageSchema root shape as normal pages, with top-level `body`, `state`,
-  `params`, `paramsSchema`, `methods`, `watchers`, `lifecycle`, and `dialogs` as needed.
-- New standard mobile pages set `viewport` to `{ "mode": "fixed", "width": 375, "height": 812 }`
-  unless the surrounding project already has a different phone preset. Content can scroll inside the
-  page; do not design desktop-width layouts.
+- Mobile pages use the same PageSchema root shape as normal pages, with top-level
+  `surface: "mobile"`, `body`, `state`, `params`, `paramsSchema`, `methods`, `watchers`,
+  `lifecycle`, and `dialogs` as needed.
+- New standard mobile pages set `viewport` to
+  `{ "mode": "content", "widthMode": "fixed", "width": 375 }` unless the surrounding project already
+  has a different phone width preset. The design window uses auto content height; do not design
+  desktop-width layouts.
 - Component choices must come from `references/components/index.md` and mobile contract files.
   Do not use PC-only components such as `Table`, `Descriptions`, `Drawer`, `Popconfirm`,
   `Pagination`, desktop `Layout`, `Row`, or `Col` in new mobile pages.
