@@ -1248,6 +1248,7 @@ export interface LocodeDatabaseResourceApi {
   saveDraftTableColumns?: (
     input: SaveLocodeDatabaseDraftTableColumnsInput,
   ) => Promise<DraftTableSnapshot | undefined>;
+  previewPublishTableSql?: (input: PublishLocodeDatabaseTableInput) => Promise<string[]>;
   publishTable: (input: PublishLocodeDatabaseTableInput) => Promise<void>;
   readSingleTableSchema: (
     resource: DatabaseResourceSummary,
@@ -2893,6 +2894,29 @@ export async function publishLocodeDatabaseTable(
   clearMetadataTableListCache(input.databaseId);
 }
 
+export async function previewLocodeDatabasePublishTableSql(
+  client: LocodeApiClient,
+  input: PublishLocodeDatabaseTableInput,
+): Promise<string[]> {
+  const tableId = input.tableId.trim();
+  if (!tableId) {
+    throw new Error('缺少需要预览发布SQL的表ID');
+  }
+
+  const payload = await client.request<unknown>(
+    `/res/table/publish/sql/${encodeURIComponent(tableId)}`,
+  );
+  if (Array.isArray(payload)) {
+    return payload.filter(
+      (item): item is string => typeof item === 'string' && item.trim().length > 0,
+    );
+  }
+  if (typeof payload === 'string' && payload.trim()) {
+    return [payload];
+  }
+  return [];
+}
+
 function serializeDraftColumnForTableStruct(
   column: ColumnDef,
   index: number,
@@ -3596,6 +3620,7 @@ export function createLocodeDatabaseResourceApi(
     calculateExpression: (input) => calculateLocodeExpression(client, input),
     syncTables: (input) => syncLocodeDatabaseMetadataTables(client, input),
     saveDraftTableColumns: (input) => saveLocodeDatabaseDraftTableColumns(client, input),
+    previewPublishTableSql: (input) => previewLocodeDatabasePublishTableSql(client, input),
     publishTable: (input) => publishLocodeDatabaseTable(client, input),
     readSingleTableSchema: (resource, input) =>
       readLocodeDatabaseSingleTableSchema(client, resource, input),

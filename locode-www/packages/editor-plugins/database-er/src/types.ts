@@ -61,6 +61,19 @@ export interface ColumnDef {
   raw?: Record<string, unknown>;
 }
 
+export type StructureColumnKey =
+  | 'name'
+  | 'label'
+  | 'fieldType'
+  | 'length'
+  | 'scale'
+  | 'isPrimaryKey'
+  | 'isForeignKey'
+  | 'notNull'
+  | 'autoIncrement'
+  | 'defaultValue'
+  | 'comment';
+
 export interface TableNodeData extends Record<string, unknown> {
   tableName: string;
   columns: ColumnDef[];
@@ -317,6 +330,7 @@ export interface DisplayColumn extends ColumnDef {
   displayStatus: DisplaySchemaStatus;
   compareKind: DatabaseCompareKind;
   isProjected?: boolean;
+  changedFields?: StructureColumnKey[];
 }
 
 export interface DisplayTableNodeData extends TableNodeData {
@@ -439,6 +453,7 @@ export interface ColumnCompareState {
   remoteColumn?: MetadataColumnSnapshot;
   displayStatus: DisplaySchemaStatus;
   compareKind: DatabaseCompareKind;
+  changedFields?: StructureColumnKey[];
 }
 
 export interface TableCompareState {

@@ -70,6 +70,7 @@ import {
   openLocodeDatabaseResourceDraft,
   persistLocodeDatabaseResourceTableDesign,
   persistLocodeDatabaseSchemaProjectionPositions,
+  previewLocodeDatabaseDraftTablePublishSql,
   publishLocodeDatabaseDraftTable,
   readLocodeDatabaseTableData,
   readCachedLocodeDatabaseSchemaBundle,
@@ -1164,6 +1165,12 @@ export function createLocodeAdminCommandBindings({
               locodeDatabaseCommandContext,
               locodeDatabaseApi,
               (payload ?? {}) as DatabaseDraftTableColumnsSaveInput,
+            ),
+          'locode.database.previewPublishTableSql': (payload: unknown) =>
+            previewLocodeDatabaseDraftTablePublishSql(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              (payload ?? {}) as DatabaseTablePublishInput,
             ),
           'locode.database.readTableData': (payload: unknown) =>
             readLocodeDatabaseTableData(

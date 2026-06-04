@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Modal } from 'antd';
 import {
   ReactFlow,
   type Connection,
@@ -42,7 +43,11 @@ import {
   type FieldTypeLabelMap,
 } from '../compare';
 import { syncDocumentWithSchemaBundle } from '../adapters';
-import { canSyncMetadata, isSinglePaneCompareKind } from '../compare-kind';
+import {
+  canPublishTable as canPublishTableByKind,
+  canSyncMetadata,
+  isSinglePaneCompareKind,
+} from '../compare-kind';
 import { RelationEdge } from '../edges/RelationEdge';
 import {
   ALL_DATABASE_GROUP_ID,
@@ -179,6 +184,43 @@ function hasPersistentEdgeChanges(changes: readonly { type: string }[]) {
 
 function isSameTableName(first: string, second: string) {
   return first.trim().toUpperCase() === second.trim().toUpperCase();
+}
+
+function normalizePublishSqlPreview(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.filter(
+      (item): item is string => typeof item === 'string' && item.trim().length > 0,
+    );
+  }
+  if (typeof value === 'string' && value.trim()) {
+    return [value];
+  }
+  return [];
+}
+
+function confirmPublishSql(tableName: string, sqlList: string[]): Promise<boolean> {
+  return new Promise((resolve) => {
+    Modal.confirm({
+      title: `发布表「${tableName}」`,
+      width: 760,
+      okText: '确认发布',
+      cancelText: '取消',
+      content: (
+        <div className="er-publish-sql-preview">
+          <div className="er-publish-sql-preview__summary">
+            后端生成 {sqlList.length} 条 SQL，确认后将执行到真实数据库。
+          </div>
+          <pre className="er-publish-sql-preview__code">{sqlList.join('\n\n')}</pre>
+        </div>
+      ),
+      onOk: () => {
+        resolve(true);
+      },
+      onCancel: () => {
+        resolve(false);
+      },
+    });
+  });
 }
 
 function findPhysicalProjectionPosition(nodes: readonly InteractiveTableNode[], tableName: string) {
@@ -983,14 +1025,53 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
             return;
           }
 
-          await commandAccess.execute('locode.database.publishTable', {
+          const sqlList = normalizePublishSqlPreview(
+            await commandAccess.execute('locode.database.previewPublishTableSql', {
+              fileId,
+              tableId,
+              tableName,
+            }),
+          );
+          if (sqlList.length === 0) {
+            feedbackAccess?.notifications?.warning?.(
+              `表「${tableName}」没有可发布 SQL，请先保存草稿或重新 Diff。`,
+            );
+            return;
+          }
+
+          const confirmed = await confirmPublishSql(tableName, sqlList);
+          if (!confirmed) {
+            return;
+          }
+
+          const schemaBundle = (await commandAccess.execute('locode.database.publishTable', {
             fileId,
             tableId,
             tableName,
-          });
-          await runDiff(tableName, { forceRemoteScan: true });
-          setFocusedCompareTable(fileId, undefined);
+          })) as DatabaseSchemaBundle | undefined;
+          if (schemaBundle) {
+            const nextDocument = syncDocumentWithSchemaBundle(document, schemaBundle);
+            replaceDocument(nextDocument, { markDirty: false });
+            const refreshedResult = compareDatabaseSchemas(nextDocument, schemaBundle.metadata, {
+              draftSnapshot: schemaBundle.draft,
+              physicalDrift: schemaBundle.physicalDrift,
+              scannedAt: schemaBundle.scannedAt,
+              debugDifferences: true,
+              debugSource: 'publishTable',
+            });
+            setCompareResult(fileId, refreshedResult);
+            setFocusedCompareTable(fileId, tableName);
+          } else {
+            await runDiff(tableName, { forceRemoteScan: true });
+            setFocusedCompareTable(fileId, tableName);
+          }
           feedbackAccess?.notifications?.success?.(`已发布表「${tableName}」`);
+        } catch (error) {
+          feedbackAccess?.notifications?.warning?.(
+            error instanceof Error && error.message
+              ? `发布表「${tableName}」失败：${error.message}`
+              : `发布表「${tableName}」失败`,
+          );
         } finally {
           setPublishingTableName(null);
         }
@@ -1030,6 +1111,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       fileId,
       hasFileId,
       isLocodeResourceFile,
+      replaceDocument,
       runDiff,
       setCompareResult,
       setFocusedCompareTable,
@@ -1819,6 +1901,36 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     () => Boolean(isLocodeResourceFile && canSyncMetadataFromNode(selectedNode)),
     [isLocodeResourceFile, selectedNode],
   );
+  const canPublishSelectedTable = useMemo(() => {
+    if (!selectedNode) {
+      return false;
+    }
+    if (!isLocodeResourceFile) {
+      return Boolean(selectedNode.data.compareKind !== 'synced');
+    }
+    return Boolean(
+      selectedCompareTable?.draftTableId &&
+      canPublishTableByKind(selectedNode.data.compareKind, selectedNode.data.publishStatus),
+    );
+  }, [isLocodeResourceFile, selectedCompareTable?.draftTableId, selectedNode]);
+  const selectedTablePublishDisabledReason = useMemo(() => {
+    if (!selectedNode) {
+      return undefined;
+    }
+    if (!isLocodeResourceFile) {
+      return selectedNode.data.compareKind === 'synced' ? '当前表没有待发布差异。' : undefined;
+    }
+    if (!selectedCompareTable?.draftTableId) {
+      return '当前表没有表结构草稿，请先同步到元数据或创建草稿表。';
+    }
+    if (selectedNode.data.publishStatus !== 'N' && selectedNode.data.publishStatus !== 'W') {
+      return '当前表结构草稿没有待发布变更。';
+    }
+    if (!canPublishTableByKind(selectedNode.data.compareKind, selectedNode.data.publishStatus)) {
+      return '当前表结构状态不支持发布。';
+    }
+    return undefined;
+  }, [isLocodeResourceFile, selectedCompareTable?.draftTableId, selectedNode]);
 
   useEffect(() => {
     setSelectedTableDataPage({ pageNo: 1, pageSize: 20 });
@@ -2194,6 +2306,10 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
               ? '当前表没有表结构草稿，请先同步到元数据或创建草稿表。'
               : undefined
           }
+          onPublishTable={() => executePush(selectedNode.data.tableName)}
+          canPublishTable={canPublishSelectedTable}
+          isPublishingTable={publishingTableName === selectedNode.data.tableName}
+          publishDisabledReason={selectedTablePublishDisabledReason}
           {...(canSyncSelectedNodeMetadata
             ? {
                 onSyncMetadata: () => {

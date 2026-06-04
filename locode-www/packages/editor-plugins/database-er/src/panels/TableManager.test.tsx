@@ -463,10 +463,18 @@ describe('TableManager', () => {
     expect(container.querySelector('.er-table-drawer__row--selected')).not.toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: '删除选中字段' }));
-    expect(screen.queryByText('id')).not.toBeInTheDocument();
+    expect(screen.getByText('id')).toBeInTheDocument();
+    expect(screen.getByText('id').closest('.er-table-drawer__row')).toHaveClass(
+      'er-table-drawer__row--edit-deleted',
+    );
+    expect(screen.getByRole('button', { name: '删除选中字段' })).toBeDisabled();
 
     fireEvent.click(screen.getByRole('button', { name: '撤销' }));
     expect(screen.getByText('id')).toBeInTheDocument();
+    expect(screen.getByText('id').closest('.er-table-drawer__row')).not.toHaveClass(
+      'er-table-drawer__row--edit-deleted',
+    );
+    expect(screen.getByRole('button', { name: '撤销' })).toBeDisabled();
   });
 
   it('keeps column names read-only', () => {
@@ -705,5 +713,137 @@ describe('TableManager', () => {
       ),
     );
     expect(onUpdateColumns).not.toHaveBeenCalled();
+  });
+
+  it('saves deleted rows by excluding them and keeps publish diff visible after save', async () => {
+    const documentNode: TableNode = {
+      id: 'table-delete-save-1',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        tableName: 'GOODS',
+        columns: [
+          { name: 'id', type: 'long', fieldType: 'long', isPrimaryKey: true },
+          { name: 'goods_code', type: 'string', fieldType: 'string', length: 100 },
+        ],
+      },
+    };
+    const displayNode: DisplayTableNode = {
+      ...documentNode,
+      data: {
+        tableName: 'GOODS',
+        columns: documentNode.data.columns.map((column) => ({
+          ...column,
+          schemaStatus: 'synced',
+          displayStatus: 'synced',
+        })),
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        statusOrigin: 'both',
+      },
+    };
+    const onSaveColumns = vi.fn().mockResolvedValue(undefined);
+    const onPublishTable = vi.fn().mockResolvedValue(undefined);
+
+    const { container } = render(
+      <TableManager
+        documentNode={documentNode}
+        displayNode={withCompareKinds(displayNode)}
+        onClose={() => {}}
+        onUpdateColumns={() => {}}
+        onSaveColumns={onSaveColumns}
+        onPublishTable={onPublishTable}
+        canPublishTable
+        onUpdateTableName={() => {}}
+      />,
+    );
+
+    const rowIndexCell = [...container.querySelectorAll('.er-table-drawer__rdg-index-cell')].find(
+      (cell) => cell.textContent === '1',
+    );
+    expect(rowIndexCell).toBeTruthy();
+    fireEvent.click(rowIndexCell as HTMLElement);
+    fireEvent.click(screen.getByRole('button', { name: '删除选中字段' }));
+
+    expect(screen.getByRole('button', { name: '保存' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '发布' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '发布' })).toHaveAttribute(
+      'title',
+      '请先保存草稿改动',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+
+    await waitFor(() =>
+      expect(onSaveColumns).toHaveBeenCalledWith(
+        'table-delete-save-1',
+        expect.arrayContaining([expect.objectContaining({ name: 'goods_code' })]),
+      ),
+    );
+    expect(onSaveColumns.mock.calls[0]?.[1]).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ name: 'id' })]),
+    );
+
+    await waitFor(() => expect(screen.getByRole('button', { name: '保存' })).toBeDisabled());
+    expect(screen.getByText('id')).toBeInTheDocument();
+    expect(screen.getByText('id').closest('.er-table-drawer__row')).toHaveClass(
+      'er-table-drawer__row--display-deleted_intent',
+    );
+    expect(screen.getByText('id').closest('.er-table-drawer__row')).not.toHaveClass(
+      'er-table-drawer__row--edit-deleted',
+    );
+    expect(screen.getByRole('button', { name: '发布' })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole('button', { name: '发布' }));
+    await waitFor(() => expect(onPublishTable).toHaveBeenCalledTimes(1));
+  });
+
+  it('highlights persisted changed structure cells', () => {
+    const documentNode: TableNode = {
+      id: 'table-changed-cells-1',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        tableName: 'USERS',
+        columns: [{ name: 'user_name', type: 'string', fieldType: 'string', label: '用户姓名' }],
+      },
+    };
+    const displayNode: DisplayTableNode = {
+      ...documentNode,
+      data: {
+        tableName: 'USERS',
+        columns: [
+          {
+            name: 'user_name',
+            type: 'string',
+            fieldType: 'string',
+            label: '用户姓名',
+            schemaStatus: 'different',
+            displayStatus: 'different',
+            changedFields: ['label'],
+          },
+        ],
+        schemaStatus: 'different',
+        displayStatus: 'different',
+        statusOrigin: 'both',
+      },
+    };
+
+    render(
+      <TableManager
+        documentNode={documentNode}
+        displayNode={withCompareKinds(displayNode)}
+        onClose={() => {}}
+        onUpdateColumns={() => {}}
+        onUpdateTableName={() => {}}
+      />,
+    );
+
+    expect(screen.getByText('用户姓名').closest('[role="gridcell"]')).toHaveClass(
+      'er-table-drawer__rdg-cell--changed',
+    );
+    expect(screen.getByText('user_name').closest('[role="gridcell"]')).not.toHaveClass(
+      'er-table-drawer__rdg-cell--changed',
+    );
   });
 });

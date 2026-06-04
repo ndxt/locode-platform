@@ -2412,11 +2412,31 @@ export async function saveLocodeDatabaseDraftTableColumns(
   return persistedSchemaBundle;
 }
 
+export async function previewLocodeDatabaseDraftTablePublishSql(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseTablePublishInput,
+): Promise<string[]> {
+  const tableId = input.tableId?.trim();
+  if (!tableId) {
+    throw new Error('缺少需要预览发布SQL的表ID');
+  }
+  if (!api.previewPublishTableSql) {
+    throw new Error('当前后台资源 API 不支持预览发布SQL');
+  }
+
+  const resource = await resolveResourceForDraft(context, api, input);
+  return api.previewPublishTableSql({
+    tableId,
+    ...(resource?.serviceId ? { databaseId: resource.serviceId } : {}),
+  });
+}
+
 export async function publishLocodeDatabaseDraftTable(
   context: LocodeDatabaseCommandContext,
   api: LocodeDatabaseResourceApi,
   input: DatabaseTablePublishInput,
-): Promise<void> {
+): Promise<DatabaseSchemaBundle | undefined> {
   const tableId = input.tableId?.trim();
   if (!tableId) {
     throw new Error('缺少需要发布的表ID');
@@ -2427,13 +2447,25 @@ export async function publishLocodeDatabaseDraftTable(
     tableId,
     ...(resource?.serviceId ? { databaseId: resource.serviceId } : {}),
   });
-  if (resource?.serviceId) {
-    clearPhysicalSchemaCache(resource.serviceId);
-    clearMetadataTableOptionCache({
-      ...(context.applicationId ? { applicationId: context.applicationId } : {}),
-      resourceId: resource.serviceId,
-    });
+  if (!resource?.serviceId) {
+    return undefined;
   }
+
+  clearPhysicalSchemaCache(resource.serviceId);
+  clearMetadataTableOptionCache({
+    ...(context.applicationId ? { applicationId: context.applicationId } : {}),
+    resourceId: resource.serviceId,
+  });
+
+  const schemaBundle = await api.scanSchemaBundle(resource, { concurrency: 4 });
+  const persistedSchemaBundle = await writeSchemaBundlePersistence(
+    context,
+    api,
+    resource,
+    schemaBundle,
+  );
+  cacheSchemaBundle(resource, persistedSchemaBundle);
+  return persistedSchemaBundle;
 }
 
 export async function getLocodeDatabaseResourceDetail(

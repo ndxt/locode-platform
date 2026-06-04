@@ -268,6 +268,21 @@ public class TableDesignController extends BaseController {
     }
 
     //-----------------------------------------------------------------------------------------------------------------
+    @Operation(summary = "预览发布表结构SQL", description = "生成发布表结构时将执行的SQL，不执行、不修改发布状态")
+    @GetMapping("/publish/sql/{tableId}")
+    @WrapUpResponseBody
+    public List<String> previewPublishSql(
+            @Parameter(description = "表结构ID", required = true) @PathVariable String tableId,
+            HttpServletRequest request) {
+        TableStruct tableStruct = tableStructManager.getTableStruct(tableId);
+        if (tableStruct == null) {
+            return List.of();
+        }
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationResourcesManager.assertDataServicePower(tableStruct.getServiceId(), currentUser.getUserCode());
+        return tableStructManager.makePublishSqlList(tableId);
+    }
+
     @Operation(summary = "发布表结构")
     @PostMapping("/publish/{tableId}")
     @WrapUpResponseBody

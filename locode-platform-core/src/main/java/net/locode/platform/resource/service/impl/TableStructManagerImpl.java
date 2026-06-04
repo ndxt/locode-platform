@@ -282,6 +282,20 @@ public class TableStructManagerImpl implements TableStructManager {
         return ts.buildCreateTableSql(dbType);
     }
 
+    @Override
+    public List<String> makePublishSqlList(String tableId) {
+        TableStruct struct = tableStructDao.getObjectById(tableId);
+        if (struct == null) {
+            return Collections.emptyList();
+        }
+        DataService databaseInfo = metaDataCache.getDataService(struct.getServiceId());
+        if (databaseInfo == null) {
+            return Collections.emptyList();
+        }
+        MetaTable pendingMetaTable = struct.toTableInfo(databaseInfo.getDBType());
+        return makeAlterTableSqlList(databaseInfo, struct, pendingMetaTable);
+    }
+
     /**
      * 将表结构同步到元数据中
      * @param currentUser 操作用户
