@@ -1,8 +1,10 @@
 import {
   IndexedDBFileSystemAdapter,
+  isPageSchemaFileType,
   type CreateFileOptions,
   type FileContent,
   type FileType,
+  type PageSchemaFileType,
   type FSNodeMetadata,
   type VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
@@ -240,7 +242,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       content,
       options,
     );
-    if (fileType === 'page' || fileType === 'api' || fileType === 'flow') {
+    if (isPageSchemaFileType(fileType) || fileType === 'api' || fileType === 'flow') {
       if (
         fileType === 'flow' &&
         getFlowSaveBlockReason(isFlowDocument(content) ? content : undefined)
@@ -258,7 +260,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       };
       await saveLocodeDraftLink(pendingLink);
       await this.ensureFileModule();
-      if (fileType === 'page') {
+      if (isPageSchemaFileType(fileType)) {
         await this.syncPageDraft(projectId, node, content, pendingLink);
       } else if (fileType === 'api') {
         await this.syncApiDraft(projectId, node, content, pendingLink);
@@ -285,7 +287,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (
       !node ||
       node.type !== 'file' ||
-      (node.fileType !== 'page' && node.fileType !== 'api' && node.fileType !== 'flow')
+      (!isPageSchemaFileType(node.fileType) && node.fileType !== 'api' && node.fileType !== 'flow')
     ) {
       return;
     }
@@ -299,7 +301,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       return;
     }
     await this.ensureFileModule();
-    if (node.fileType === 'page') {
+    if (isPageSchemaFileType(node.fileType)) {
       await this.syncPageDraft(projectId, node, content, existingLink);
       return;
     }
@@ -314,7 +316,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const node = await this.baseVfs.getNode(projectId, fileId);
     const link = await loadLocodeDraftLink(projectId, fileId);
     if (node?.type === 'file' && link?.syncStatus === 'synced') {
-      if (node.fileType === 'page') {
+      if (isPageSchemaFileType(node.fileType)) {
         await this.client.request(`/page/info/recycle/${link.remoteId}`, { method: 'POST' });
       } else if (node.fileType === 'api') {
         await this.client.request(`/dde/info/recycle/${link.remoteId}`, { method: 'POST' });
@@ -342,7 +344,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const renamedNode = await this.baseVfs.rename(projectId, nodeId, newName);
     if (
       renamedNode.type !== 'file' ||
-      (renamedNode.fileType !== 'page' &&
+      (!isPageSchemaFileType(renamedNode.fileType) &&
         renamedNode.fileType !== 'api' &&
         renamedNode.fileType !== 'flow')
     ) {
@@ -352,7 +354,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const content = await this.baseVfs.readFile(projectId, nodeId);
     const existingLink = await loadLocodeDraftLink(projectId, nodeId);
     await this.ensureFileModule();
-    if (renamedNode.fileType === 'page') {
+    if (isPageSchemaFileType(renamedNode.fileType)) {
       await this.syncPageDraft(projectId, renamedNode, content, existingLink);
     } else if (renamedNode.fileType === 'api') {
       await this.syncApiDraft(projectId, renamedNode, content, existingLink);
@@ -500,7 +502,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const nextLink: LocodeDraftLink = {
       projectId,
       fileId: node.id,
-      fileType: 'page',
+      fileType: isPageSchemaFileType(node.fileType)
+        ? (node.fileType as PageSchemaFileType)
+        : 'page',
       remoteId: nextRemoteId,
       syncStatus: 'synced',
       lastSyncedDigest: nextDigest,

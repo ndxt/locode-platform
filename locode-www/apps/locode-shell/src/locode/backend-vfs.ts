@@ -13,12 +13,13 @@ import {
   type FlowDocumentSchema,
 } from '@shenbi/editor-plugin-workflow';
 import { message } from 'antd';
-import type {
-  CreateFileOptions,
-  FileContent,
-  FileType,
-  FSNodeMetadata,
-  VirtualFileSystemAdapter,
+import {
+  isPageSchemaFileType,
+  type CreateFileOptions,
+  type FileContent,
+  type FileType,
+  type FSNodeMetadata,
+  type VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
 import type { PageSchema } from '@shenbi/schema';
 import type { LocodeShellContext } from './context';
@@ -222,7 +223,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
     const requestedFileId = normalizeRequestedFileId(options?.id);
     let responseId: string | undefined;
 
-    if (fileType === 'page') {
+    if (isPageSchemaFileType(fileType)) {
       const { pageDefinition, dataStructure } = splitPageSchemaForDraft(content as PageSchema);
       const response = await this.client.request<PageDraft>('/page/info/draft', {
         method: 'POST',
@@ -298,7 +299,8 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
           (node) =>
             node.parentId === moduleId &&
             node.type === 'file' &&
-            node.fileType === fileType &&
+            (node.fileType === fileType ||
+              (isPageSchemaFileType(node.fileType) && isPageSchemaFileType(fileType))) &&
             node.name === name,
         );
     if (!matched) {
@@ -311,7 +313,9 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
     if (requestedFileId && matched.id !== requestedFileId) {
       throw new Error(`后台未按指定文件ID创建: ${requestedFileId}`);
     }
-    return { ...matched };
+    return isPageSchemaFileType(fileType) && matched.fileType !== fileType
+      ? { ...matched, fileType }
+      : { ...matched };
   }
 
   async readFile(_projectId: string, fileId: string): Promise<FileContent> {
@@ -321,7 +325,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
       throw new Error(`文件不存在: ${fileId}`);
     }
 
-    if (node.fileType === 'page') {
+    if (isPageSchemaFileType(node.fileType)) {
       const page = await this.client.request<PageDraft>(`/page/info/draft/${fileId}`);
       this.pageMap.set(fileId, page);
       return this.readPageContent(page);
@@ -349,7 +353,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
       throw new Error(`文件不存在: ${fileId}`);
     }
 
-    if (node.fileType === 'page') {
+    if (isPageSchemaFileType(node.fileType)) {
       const page = await this.fetchPage(fileId);
       const { pageDefinition, dataStructure } = splitPageSchemaForDraft(content as PageSchema);
       await this.client.request('/page/info/draft', {
@@ -422,7 +426,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
       throw new Error(`文件不存在: ${fileId}`);
     }
 
-    if (node.fileType === 'page') {
+    if (isPageSchemaFileType(node.fileType)) {
       await this.client.request(`/page/info/recycle/${fileId}`, { method: 'POST' });
     } else if (node.fileType === 'api') {
       await this.client.request(`/dde/info/recycle/${fileId}`, { method: 'POST' });
@@ -509,7 +513,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
         },
       });
       clearLocodeModuleListCache(this.context.applicationId);
-    } else if (node.fileType === 'page') {
+    } else if (isPageSchemaFileType(node.fileType)) {
       const page = await this.fetchPage(nodeId);
       await this.client.request('/page/info/draft', {
         method: 'PUT',
@@ -572,7 +576,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
         },
       });
       clearLocodeModuleListCache(this.context.applicationId);
-    } else if (node.fileType === 'page') {
+    } else if (isPageSchemaFileType(node.fileType)) {
       const page = await this.fetchPage(nodeId);
       await this.client.request('/page/info/draft', {
         method: 'PUT',
