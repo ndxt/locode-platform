@@ -60,6 +60,18 @@ export default defineConfig(({ command }) => ({
         __dirname,
         '../../packages/editor-plugins/setter/src/index.ts',
       ),
+      '@shenbi/expression-tools': path.resolve(
+        __dirname,
+        '../../packages/expression-tools/src/index.ts',
+      ),
+      '@shenbi/formula-tools': path.resolve(
+        __dirname,
+        '../../packages/formula-tools/src/index.ts',
+      ),
+      '@shenbi/monaco-tools': path.resolve(
+        __dirname,
+        '../../packages/monaco-tools/src/index.ts',
+      ),
       '@shenbi/expression-input': path.resolve(
         __dirname,
         '../../packages/expression-input/src/index.ts',
@@ -75,10 +87,6 @@ export default defineConfig(({ command }) => ({
       '@shenbi/editor-plugin-dictionary': path.resolve(
         __dirname,
         '../../packages/editor-plugins/dictionary/src/index.ts',
-      ),
-      '@shenbi/formula-dialog': path.resolve(
-        __dirname,
-        '../../packages/formula-dialog/src/index.ts',
       ),
       '@shenbi/editor-plugin-permission': path.resolve(
         __dirname,
@@ -102,7 +110,7 @@ export default defineConfig(({ command }) => ({
       ),
       'monaco-editor': path.resolve(
         __dirname,
-        '../../packages/expression-dialog/node_modules/monaco-editor',
+        '../../packages/monaco-tools/node_modules/monaco-editor',
       ),
       '@local/claude-code-agent-core/browser': path.resolve(
         __dirname,

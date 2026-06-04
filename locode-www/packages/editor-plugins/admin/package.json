@@ -15,7 +15,7 @@
     "@shenbi/editor-plugin-api": "workspace:*",
     "antd": "^6.3.0",
     "dayjs": "^1.11.19",
-    "@shenbi/expression-dialog": "workspace:*",
+    "@shenbi/expression-tools": "workspace:*",
     "lucide-react": "^0.575.0"
   },
   "peerDependencies": {

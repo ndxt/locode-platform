@@ -23,11 +23,23 @@ export default defineConfig(({ mode }) => ({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, 'src'),
+      '@shenbi/expression-tools': path.resolve(
+        __dirname,
+        '../../packages/expression-tools/src/index.ts',
+      ),
+      '@shenbi/formula-tools': path.resolve(
+        __dirname,
+        '../../packages/formula-tools/src/index.ts',
+      ),
+      '@shenbi/monaco-tools': path.resolve(
+        __dirname,
+        '../../packages/monaco-tools/src/index.ts',
+      ),
     },
   },
   server: {
-    host: '0.0.0.0',
-    port: 8888,
+    // host: '0.0.0.0',
+    // port: 8888,
     proxy: {
       // '/apis/ws/info': {
       //   target,

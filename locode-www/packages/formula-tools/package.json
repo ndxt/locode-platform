@@ -1,5 +1,5 @@
 {
-  "name": "@shenbi/expression-dialog",
+  "name": "@shenbi/formula-tools",
   "version": "0.1.0",
   "type": "module",
   "main": "./src/index.ts",
@@ -14,7 +14,7 @@
   "dependencies": {
     "antd": "^6.3.0",
     "lucide-react": "^0.575.0",
-    "monaco-editor": "^0.38.0"
+    "@shenbi/monaco-tools": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19.0.0",

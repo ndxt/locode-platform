@@ -1,5 +1,5 @@
 import { App, Button, Form, Input, Popconfirm, Select, Table, Tooltip, type TableColumnsType } from 'antd';
-import { ExpressionDialog } from '@shenbi/expression-dialog';
+import { ExpressionDialog } from '@shenbi/expression-tools';
 import { Check, Copy, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';

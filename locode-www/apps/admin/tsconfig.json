@@ -4,7 +4,10 @@
     "noEmit": true,
     "baseUrl": ".",
     "paths": {
-      "@/*": ["src/*"]
+      "@/*": ["src/*"],
+      "@shenbi/expression-tools": ["../../packages/expression-tools/src/index.ts"],
+      "@shenbi/formula-tools": ["../../packages/formula-tools/src/index.ts"],
+      "@shenbi/monaco-tools": ["../../packages/monaco-tools/src/index.ts"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.tsx", "vite.config.ts"]

@@ -919,6 +919,7 @@ export function AdminPersonalSettingsView({
         title="修改基本信息"
         open={editProfileOpen}
         centered
+        width={400}
         mask={{ closable: false }}
         destroyOnHidden
         onOk={() => void submitProfile()}
@@ -964,6 +965,7 @@ export function AdminPersonalSettingsView({
         title="修改手机号"
         open={phoneOpen}
         centered
+        width={400}
         mask={{ closable: false }}
         destroyOnHidden
         onOk={() => void submitPhone()}
@@ -973,7 +975,7 @@ export function AdminPersonalSettingsView({
           form={phoneForm}
           layout="horizontal"
           className="admin-modal-form"
-          labelCol={{ span: 4 }}
+          labelCol={{ span: 5 }}
           initialValues={{ phoneNumber: profile.phoneNumber }}
         >
           <Form.Item
@@ -1021,6 +1023,7 @@ export function AdminPersonalSettingsView({
         title="修改邮箱"
         open={emailOpen}
         centered
+        width={400}
         mask={{ closable: false }}
         destroyOnHidden
         onOk={() => void submitEmail()}
@@ -1030,7 +1033,7 @@ export function AdminPersonalSettingsView({
           form={emailForm}
           layout="horizontal"
           className="admin-modal-form"
-          labelCol={{ span: 4 }}
+          labelCol={{ span: 5 }}
           initialValues={{ emailId: profile.emailId }}
         >
           <Form.Item
@@ -1075,6 +1078,7 @@ export function AdminPersonalSettingsView({
         title="修改登录名"
         open={loginNameOpen}
         centered
+        width={400}
         mask={{ closable: false }}
         destroyOnHidden
         onOk={() => void submitLoginName()}
@@ -1084,7 +1088,7 @@ export function AdminPersonalSettingsView({
           form={loginNameForm}
           layout="horizontal"
           className="admin-modal-form"
-          labelCol={{ span: 4 }}
+          labelCol={{ span: 6 }}
           initialValues={{ loginName: profile.loginName, verifyChannel: 'P' }}
         >
           <Form.Item
@@ -1144,12 +1148,13 @@ export function AdminPersonalSettingsView({
         title="修改密码"
         open={passwordOpen}
         centered
+        width={400}
         mask={{ closable: false }}
         destroyOnHidden
         onOk={() => void submitPassword()}
         onCancel={() => setPasswordOpen(false)}
       >
-        <Form form={passwordForm} layout="horizontal" className="admin-modal-form" labelCol={{ span: 4 }}>
+        <Form form={passwordForm} layout="horizontal" className="admin-modal-form" labelCol={{ span: 6 }}>
           <Form.Item
             label="旧密码"
             name="password"
@@ -1201,7 +1206,7 @@ export function AdminPersonalSettingsView({
         centered
         mask={{ closable: false }}
         destroyOnHidden
-        width={350}
+        width={300}
         footer={null}
         onCancel={() => {
           setVerifyModalOpen(false);

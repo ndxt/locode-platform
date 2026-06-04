@@ -49,13 +49,13 @@ export default defineConfig({
         __dirname,
         '../../packages/expression-input/src/index.ts',
       ),
-      '@shenbi/expression-dialog': path.resolve(
+      '@shenbi/expression-tools': path.resolve(
         __dirname,
-        '../../packages/expression-dialog/src/index.ts',
+        '../../packages/expression-tools/src/index.ts',
       ),
-      '@shenbi/formula-dialog': path.resolve(
+      '@shenbi/formula-tools': path.resolve(
         __dirname,
-        '../../packages/formula-dialog/src/index.ts',
+        '../../packages/formula-tools/src/index.ts',
       ),
       '@shenbi/editor-plugin-database-er': path.resolve(
         __dirname,

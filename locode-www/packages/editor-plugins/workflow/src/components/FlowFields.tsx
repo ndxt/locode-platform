@@ -1,10 +1,10 @@
 import React from 'react';
 import { Button, Dropdown, Input, Switch, Tooltip } from 'antd';
 import type { MenuProps } from 'antd';
-import { ExpressionDialog } from '@shenbi/expression-dialog';
-import type { ExpressionVariable } from '@shenbi/expression-dialog';
-import { FormulaDialog } from '@shenbi/formula-dialog';
-import type { FormulaExpressionValue } from '@shenbi/formula-dialog';
+import { ExpressionDialog } from '@shenbi/expression-tools';
+import type { ExpressionVariable } from '@shenbi/expression-tools';
+import { FormulaDialog } from '@shenbi/formula-tools';
+import type { FormulaExpressionValue } from '@shenbi/formula-tools';
 import { ChevronDown, FunctionSquare } from 'lucide-react';
 import { flowExpressionFunctions } from './flow-expression-functions';
 import type {
@@ -92,7 +92,6 @@ export function Field({
         <ExpressionDialog
           value={draftValue}
           disabled={disabled}
-          placeholder={placeholder}
           variables={expressionVariables.length > 0 ? expressionVariables : undefined}
           customFunctionGroups={FLOW_CUSTOM_FUNCTION_GROUPS}
           includeDefaultCheckValue={false}

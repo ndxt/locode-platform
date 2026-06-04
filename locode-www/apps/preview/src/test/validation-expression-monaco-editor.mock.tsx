@@ -1,11 +1,11 @@
 import { forwardRef, useImperativeHandle } from 'react';
 
-export interface ValidationExpressionMonacoEditorHandle {
+export interface ValidationExpressionMonacoContentHandle {
   insertText: (text: string, cursorOffset?: number) => void;
   focus: () => void;
 }
 
-interface ValidationExpressionMonacoEditorProps {
+interface ValidationExpressionMonacoContentProps {
   value: string;
   onChange: (value: string) => void;
   height?: number;
@@ -13,9 +13,9 @@ interface ValidationExpressionMonacoEditorProps {
   className?: string;
 }
 
-export const ValidationExpressionMonacoEditor = forwardRef<
-  ValidationExpressionMonacoEditorHandle,
-  ValidationExpressionMonacoEditorProps
+export const ValidationExpressionMonacoContent = forwardRef<
+  ValidationExpressionMonacoContentHandle,
+  ValidationExpressionMonacoContentProps
 >(({ value, onChange, readonly, className }, ref) => {
   useImperativeHandle(ref, () => ({
     insertText() {
@@ -37,4 +37,4 @@ export const ValidationExpressionMonacoEditor = forwardRef<
   );
 });
 
-ValidationExpressionMonacoEditor.displayName = 'ValidationExpressionMonacoEditorMock';
+ValidationExpressionMonacoContent.displayName = 'ValidationExpressionMonacoContentMock';

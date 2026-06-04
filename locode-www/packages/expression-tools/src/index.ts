@@ -1,7 +1,6 @@
-﻿import './style.css';
+import './style.css';
 
-export { MonacoEditor } from './MonacoEditor';
-export { ExpressionMonacoEditor } from './ExpressionMonacoEditor';
+export { ExpressionContent } from './ExpressionContent';
 export { ExpressionDialog } from './ExpressionDialog';
 export { expressionFunctionGroups } from './expression-functions';
 export {
@@ -14,13 +13,11 @@ export type {
   ExpressionCustomFunctionGroup,
   ExpressionDialogCalculatePayload,
   ExpressionDialogCalculateResult,
+  ExpressionContentHandle,
+  ExpressionContentProps,
   ExpressionDialogProps,
   ExpressionDialogTriggerRenderProps,
   ExpressionFunctionGroup,
   ExpressionFunctionItem,
-  ExpressionMonacoEditorHandle,
-  ExpressionMonacoEditorProps,
   ExpressionVariable,
-  MonacoEditorHandle,
-  MonacoEditorProps,
 } from './types';

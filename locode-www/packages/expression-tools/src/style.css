@@ -1,7 +1,5 @@
-.expression-dialog-trigger-textarea,
-.expression-dialog-monaco-code,
-.expression-dialog-monaco,
-.expression-dialog-modal {
+.expression-tools-trigger-textarea,
+.expression-tools-modal {
   --expression-bg-panel: var(--color-bg-panel, var(--bg-panel, #ffffff));
   --expression-bg-canvas: var(--color-bg-canvas, var(--bg-canvas, #eef3f9));
   --expression-bg-editor: var(--color-bg-editor, var(--bg-editor, #ffffff));
@@ -20,22 +18,14 @@
   --expression-soft-shadow: rgba(15, 23, 42, 0.04);
 }
 
-.theme-dark .expression-dialog-trigger-textarea,
-.theme-dark .expression-dialog-monaco-code,
-.theme-dark .expression-dialog-monaco,
-.theme-dark .expression-dialog-modal,
-.theme-cursor .expression-dialog-trigger-textarea,
-.theme-cursor .expression-dialog-monaco-code,
-.theme-cursor .expression-dialog-monaco,
-.theme-cursor .expression-dialog-modal,
-.theme-webstorm-dark .expression-dialog-trigger-textarea,
-.theme-webstorm-dark .expression-dialog-monaco-code,
-.theme-webstorm-dark .expression-dialog-monaco,
-.theme-webstorm-dark .expression-dialog-modal,
-[data-theme='dark'] .expression-dialog-trigger-textarea,
-[data-theme='dark'] .expression-dialog-monaco-code,
-[data-theme='dark'] .expression-dialog-monaco,
-[data-theme='dark'] .expression-dialog-modal {
+.theme-dark .expression-tools-trigger-textarea,
+.theme-dark .expression-tools-modal,
+.theme-cursor .expression-tools-trigger-textarea,
+.theme-cursor .expression-tools-modal,
+.theme-webstorm-dark .expression-tools-trigger-textarea,
+.theme-webstorm-dark .expression-tools-modal,
+[data-theme='dark'] .expression-tools-trigger-textarea,
+[data-theme='dark'] .expression-tools-modal {
   --expression-bg-panel: var(--color-bg-panel, var(--bg-panel, #1f1f1f));
   --expression-bg-canvas: var(--color-bg-canvas, var(--bg-canvas, #141414));
   --expression-bg-editor: var(--color-bg-editor, var(--bg-editor, #1f1f1f));
@@ -62,13 +52,13 @@
   --expression-danger: var(--color-danger, var(--danger, #ff4d4f));
   --expression-soft-shadow: rgba(0, 0, 0, 0.24);
 }
-.expression-dialog-trigger {
+.expression-tools-trigger {
   display: inline-flex;
   width: 100%;
   cursor: pointer;
 }
 
-.expression-dialog-trigger-textarea {
+.expression-tools-trigger-textarea {
   width: 100%;
   min-height: 72px;
   border: 1px solid var(--expression-border);
@@ -84,27 +74,19 @@
   box-sizing: border-box;
 }
 
-.expression-dialog-trigger-textarea:focus {
+.expression-tools-trigger-textarea:focus {
   border-color: var(--expression-primary);
   box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
   outline: none;
 }
 
-.expression-dialog-trigger-textarea:disabled {
+.expression-tools-trigger-textarea:disabled {
   color: var(--expression-text-muted);
   background: var(--expression-bg-canvas);
   cursor: not-allowed;
 }
 
-.expression-dialog-monaco-code,
-.expression-dialog-monaco {
-  width: 100%;
-  min-height: 0;
-  border: 1px solid var(--expression-border);
-  overflow: hidden;
-}
-
-.expression-dialog-modal .ant-modal-content {
+.expression-tools-modal .ant-modal-content {
   color: var(--expression-text);
   background: var(--expression-bg-panel);
   border: 1px solid var(--expression-border);
@@ -117,24 +99,24 @@
   overflow: hidden;
 }
 
-.expression-dialog-modal {
+.expression-tools-modal {
   max-width: calc(100vw - 48px);
 }
 
-.expression-dialog-modal .ant-modal-close {
+.expression-tools-modal .ant-modal-close {
   top: 22px;
   inset-inline-end: 22px;
   color: var(--expression-text-muted);
 }
 
-.expression-dialog-modal .ant-modal-header {
+.expression-tools-modal .ant-modal-header {
   flex: 0 0 auto;
   margin-bottom: 10px;
   color: var(--expression-text);
   background: transparent;
 }
 
-.expression-dialog-modal .ant-modal-body {
+.expression-tools-modal .ant-modal-body {
   color: var(--expression-text);
   background: transparent;
   flex: 1 1 auto;
@@ -143,7 +125,7 @@
   overflow: hidden;
 }
 
-.expression-dialog-modal .ant-modal-footer {
+.expression-tools-modal .ant-modal-footer {
   color: var(--expression-text);
   background: transparent;
   flex: 0 0 auto;
@@ -151,60 +133,60 @@
   padding: 0;
 }
 
-.expression-dialog-modal-footer {
+.expression-tools-modal-footer {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-.expression-dialog-modal-footer__buttons {
+.expression-tools-modal-footer__buttons {
   display: flex;
   justify-content: flex-end;
   gap: 12px;
 }
 
-.expression-dialog-modal-footer .ant-btn {
+.expression-tools-modal-footer .ant-btn {
   min-width: 80px;
   height: 38px;
   border-radius: 8px;
   font-size: 14px;
 }
 
-.expression-dialog-modal .ant-modal-footer .expression-dialog-footer-calculate {
+.expression-tools-modal .ant-modal-footer .expression-tools-footer-calculate {
   border-color: #8b5cf6;
   color: color-mix(in srgb, #8b5cf6 84%, var(--expression-text));
   background: color-mix(in srgb, #8b5cf6 14%, var(--expression-bg-panel));
 }
 
-.expression-dialog-modal
+.expression-tools-modal
   .ant-modal-footer
-  .expression-dialog-footer-calculate:not(:disabled):hover {
+  .expression-tools-footer-calculate:not(:disabled):hover {
   border-color: #7c3aed;
   color: color-mix(in srgb, #8b5cf6 92%, var(--expression-text));
   background: color-mix(in srgb, #8b5cf6 22%, var(--expression-bg-panel));
 }
 
-.expression-dialog__title {
+.expression-tools__title {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-.expression-dialog__title strong {
+.expression-tools__title strong {
   color: var(--expression-text);
   font-size: 20px;
   line-height: 26px;
   font-weight: 780;
 }
 
-.expression-dialog__title span {
+.expression-tools__title span {
   color: var(--expression-text-muted);
   font-size: 13px;
   line-height: 18px;
   font-weight: 400;
 }
 
-.expression-dialog {
+.expression-tools {
   height: 100%;
   min-height: 0;
   display: flex;
@@ -213,7 +195,7 @@
   overflow: hidden;
 }
 
-.expression-dialog-builder {
+.expression-tools-builder {
   flex: 0 0 auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 260px;
@@ -221,7 +203,7 @@
   align-items: start;
 }
 
-.expression-dialog-editor-shell {
+.expression-tools-editor-shell {
   border: 1px solid var(--expression-primary);
   border-radius: 8px;
   display: flex;
@@ -230,14 +212,7 @@
   box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.08);
 }
 
-.expression-dialog-modal .expression-dialog-monaco,
-.expression-dialog-monaco {
-  border: 0;
-  border-radius: 0;
-  overflow: hidden;
-}
-
-.expression-dialog-editor-status {
+.expression-tools-editor-status {
   min-height: 42px;
   border-top: 1px solid var(--expression-border);
   padding: 5px 10px 5px 12px;
@@ -247,8 +222,8 @@
   background: color-mix(in srgb, var(--expression-bg-panel) 92%, transparent);
 }
 
-.expression-dialog-editor-status__valid,
-.expression-dialog-editor-status__muted {
+.expression-tools-editor-status__valid,
+.expression-tools-editor-status__muted {
   flex: 1 1 auto;
   min-width: 0;
   display: inline-flex;
@@ -258,21 +233,21 @@
   font-weight: 650;
 }
 
-.expression-dialog-editor-status__valid {
+.expression-tools-editor-status__valid {
   color: #22c55e;
 }
 
-.expression-dialog-editor-status__muted {
+.expression-tools-editor-status__muted {
   color: var(--expression-text-muted);
 }
 
-.expression-dialog-editor-status__shortcut {
+.expression-tools-editor-status__shortcut {
   flex: 0 0 auto;
   color: var(--expression-text-muted);
   font-size: 12px;
 }
 
-.expression-dialog-editor-status .ant-btn {
+.expression-tools-editor-status .ant-btn {
   min-width: 88px;
   height: 32px;
   border-radius: 8px;
@@ -284,7 +259,7 @@
   font-weight: 650;
 }
 
-.expression-dialog-operators {
+.expression-tools-operators {
   min-width: 0;
   border: 1px solid var(--expression-border);
   border-radius: 8px;
@@ -297,7 +272,7 @@
   overflow: hidden auto;
 }
 
-.expression-dialog-operators button {
+.expression-tools-operators button {
   min-width: 0;
   height: 35px;
   border: 1px solid var(--expression-border);
@@ -311,22 +286,22 @@
   box-shadow: 0 1px 2px var(--expression-soft-shadow);
 }
 
-.expression-dialog-operators button:hover {
+.expression-tools-operators button:hover {
   border-color: var(--expression-primary);
   color: var(--expression-primary);
   background: var(--expression-primary-bg);
 }
 
-.expression-dialog-calculate-result {
+.expression-tools-calculate-result {
   flex: 0 0 auto;
   margin: 0;
 }
 
-.expression-dialog-calculate-result .ant-alert {
+.expression-tools-calculate-result .ant-alert {
   margin-bottom: 0;
 }
 
-.expression-dialog-tabs {
+.expression-tools-tabs {
   flex: 1 1 auto;
   min-height: 0;
   border: 1px solid var(--expression-border);
@@ -338,31 +313,31 @@
   overflow: hidden;
 }
 
-.expression-dialog-tabs .ant-tabs-nav {
+.expression-tools-tabs .ant-tabs-nav {
   flex: 0 0 auto;
   margin-bottom: 10px;
 }
 
-.expression-dialog-tabs .ant-tabs-content-holder,
-.expression-dialog-tabs .ant-tabs-content,
-.expression-dialog-tabs .ant-tabs-tabpane,
-.expression-dialog-tabs .ant-tabs-tabpane-active {
+.expression-tools-tabs .ant-tabs-content-holder,
+.expression-tools-tabs .ant-tabs-content,
+.expression-tools-tabs .ant-tabs-tabpane,
+.expression-tools-tabs .ant-tabs-tabpane-active {
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
 }
 
-.expression-dialog-tabs .ant-tabs-tab {
+.expression-tools-tabs .ant-tabs-tab {
   padding: 10px 18px 9px;
 }
 
-.expression-dialog-tabs .ant-tabs-tab-btn {
+.expression-tools-tabs .ant-tabs-tab-btn {
   color: var(--expression-text);
   font-size: 15px;
   font-weight: 650;
 }
 
-.expression-dialog-helper {
+.expression-tools-helper {
   background: var(--expression-bg-panel);
   height: 100%;
   min-height: 0;
@@ -372,8 +347,8 @@
   overflow: hidden;
 }
 
-.expression-dialog-helper__groups,
-.expression-dialog-helper__detail {
+.expression-tools-helper__groups,
+.expression-tools-helper__detail {
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -382,14 +357,14 @@
   flex: auto;
 }
 
-.expression-dialog-helper__groups {
+.expression-tools-helper__groups {
   flex: 1;
   border-right: 1px solid var(--expression-border);
 }
 
-.expression-dialog-helper__group,
-.expression-dialog-helper__item,
-.expression-dialog-variable-list__item {
+.expression-tools-helper__group,
+.expression-tools-helper__item,
+.expression-tools-variable-list__item {
   border: 0;
   border-bottom: 1px solid var(--expression-border);
   background: transparent;
@@ -397,7 +372,7 @@
   cursor: pointer;
 }
 
-.expression-dialog-helper__group {
+.expression-tools-helper__group {
   min-height: 42px;
   padding: 0 16px;
   display: grid;
@@ -408,7 +383,7 @@
   font-size: 15px;
 }
 
-.expression-dialog-helper__group-icon {
+.expression-tools-helper__group-icon {
   width: 22px;
   height: 22px;
   border-radius: 5px;
@@ -418,31 +393,31 @@
   color: #fff;
 }
 
-.expression-dialog-helper__group-icon--blue {
+.expression-tools-helper__group-icon--blue {
   background: #3b82f6;
 }
 
-.expression-dialog-helper__group-icon--green {
+.expression-tools-helper__group-icon--green {
   background: #22c55e;
 }
 
-.expression-dialog-helper__group-icon--purple {
+.expression-tools-helper__group-icon--purple {
   background: #8b5cf6;
 }
 
-.expression-dialog-helper__group-icon--orange {
+.expression-tools-helper__group-icon--orange {
   background: #f59e0b;
 }
 
-.expression-dialog-helper__group:hover,
-.expression-dialog-helper__group--active,
-.expression-dialog-helper__item:hover,
-.expression-dialog-variable-list__item:hover {
+.expression-tools-helper__group:hover,
+.expression-tools-helper__group--active,
+.expression-tools-helper__item:hover,
+.expression-tools-variable-list__item:hover {
   color: var(--expression-primary);
   background: var(--expression-primary-bg);
 }
 
-.expression-dialog-helper__item {
+.expression-tools-helper__item {
   min-height: 68px;
   border: 1px solid var(--expression-border);
   border-radius: 7px;
@@ -453,15 +428,15 @@
   overflow: hidden;
 }
 
-.expression-dialog-helper__item strong,
-.expression-dialog-variable-list__item strong {
+.expression-tools-helper__item strong,
+.expression-tools-variable-list__item strong {
   color: var(--expression-text);
   font-size: 14px;
   line-height: 20px;
 }
 
-.expression-dialog-helper__item span,
-.expression-dialog-variable-list__item span {
+.expression-tools-helper__item span,
+.expression-tools-variable-list__item span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -470,7 +445,7 @@
   line-height: 16px;
 }
 
-.expression-dialog-helper__item p {
+.expression-tools-helper__item p {
   margin: 2px 0 0;
   color: var(--expression-text-secondary);
   font-size: 12px;
@@ -478,32 +453,32 @@
   white-space: normal;
 }
 
-.expression-dialog-helper__detail {
+.expression-tools-helper__detail {
   padding: 12px;
   background: var(--expression-bg-panel);
   overflow: auto;
   flex: 3;
 }
 
-.expression-dialog-helper__detail--full {
+.expression-tools-helper__detail--full {
   border-left: none;
   border-right: none;
 }
 
-.expression-dialog-helper__detail strong {
+.expression-tools-helper__detail strong {
   color: var(--expression-text);
   font-size: 15px;
   line-height: 22px;
 }
 
-.expression-dialog-helper__detail p {
+.expression-tools-helper__detail p {
   margin: 0;
   color: var(--expression-text-secondary);
   font-size: 13px;
   line-height: 20px;
 }
 
-.expression-dialog-helper__items {
+.expression-tools-helper__items {
   min-width: 0;
   min-height: 0;
   display: grid;
@@ -513,11 +488,11 @@
   overflow: auto;
 }
 
-.expression-dialog-helper__items .expression-dialog-helper__item:last-child {
+.expression-tools-helper__items .expression-tools-helper__item:last-child {
   border-bottom: 1px solid var(--expression-border);
 }
 
-.expression-dialog-helper__empty {
+.expression-tools-helper__empty {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
@@ -529,7 +504,7 @@
   text-align: center;
 }
 
-.expression-dialog-helper__empty-figure {
+.expression-tools-helper__empty-figure {
   width: 128px;
   height: 68px;
   border: 1px solid var(--expression-border);
@@ -545,25 +520,25 @@
   opacity: 0.74;
 }
 
-.expression-dialog-helper__empty-figure span {
+.expression-tools-helper__empty-figure span {
   grid-row: 1 / -1;
   font-size: 24px;
   font-style: italic;
 }
 
-.expression-dialog-helper__empty-figure i {
+.expression-tools-helper__empty-figure i {
   height: 4px;
   border-radius: 999px;
   background: var(--expression-border);
 }
 
-.expression-dialog-helper__empty strong {
+.expression-tools-helper__empty strong {
   color: var(--expression-text);
   font-size: 15px;
   line-height: 22px;
 }
 
-.expression-dialog-helper__empty p {
+.expression-tools-helper__empty p {
   max-width: 360px;
   margin: 0;
   color: var(--expression-text-muted);
@@ -571,7 +546,7 @@
   line-height: 20px;
 }
 
-.expression-dialog-variable-list {
+.expression-tools-variable-list {
   height: 100%;
   min-height: 0;
   padding: 5px;
@@ -580,7 +555,7 @@
   overflow: hidden auto;
 }
 
-.expression-dialog-variable-list__item {
+.expression-tools-variable-list__item {
   min-height: 32px;
   padding: 0 12px;
   display: grid;
@@ -590,23 +565,23 @@
   min-width: 0;
 }
 
-.expression-dialog-variable-list__editable-item {
+.expression-tools-variable-list__editable-item {
   display: flex;
   align-items: center;
   overflow: hidden;
 }
 
-.expression-dialog-variable-list__editable-item .expression-dialog-variable-list__item {
+.expression-tools-variable-list__editable-item .expression-tools-variable-list__item {
   border-bottom: 0;
   border-radius: 6px;
 }
 
-.expression-dialog-variable-list__editable-item .ant-input {
+.expression-tools-variable-list__editable-item .ant-input {
   flex: 1;
   margin: 0 5px;
 }
 
-.expression-dialog-empty {
+.expression-tools-empty {
   padding: 18px;
   color: var(--expression-text-muted);
   font-size: 13px;
@@ -614,66 +589,67 @@
 }
 
 @media (max-width: 960px) {
-  .expression-dialog-builder {
+  .expression-tools-builder {
     grid-template-columns: 1fr;
   }
 
-  .expression-dialog-operators {
+  .expression-tools-operators {
     grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
     max-height: 92px;
   }
 }
 
-.expression-dialog-modal .ant-modal-close:hover {
+.expression-tools-modal .ant-modal-close:hover {
   color: var(--expression-text);
   background: var(--expression-primary-bg);
 }
 
-.expression-dialog-modal .ant-modal-title {
+.expression-tools-modal .ant-modal-title {
   color: inherit;
 }
 
-.expression-dialog-modal .ant-btn-default {
+.expression-tools-modal .ant-btn-default {
   color: var(--expression-text);
   border-color: var(--expression-border);
   background: var(--expression-bg-panel);
 }
 
-.expression-dialog-modal .ant-btn-default:not(:disabled):hover {
+.expression-tools-modal .ant-btn-default:not(:disabled):hover {
   color: var(--expression-primary);
   border-color: var(--expression-primary);
   background: var(--expression-primary-bg);
 }
 
-.expression-dialog-tabs .ant-tabs-nav::before {
+.expression-tools-tabs .ant-tabs-nav::before {
   border-bottom-color: var(--expression-border);
 }
 
-.expression-dialog-tabs .ant-tabs-tab:hover .ant-tabs-tab-btn,
-.expression-dialog-tabs .ant-tabs-tab-active .ant-tabs-tab-btn {
+.expression-tools-tabs .ant-tabs-tab:hover .ant-tabs-tab-btn,
+.expression-tools-tabs .ant-tabs-tab-active .ant-tabs-tab-btn {
   color: var(--expression-primary);
 }
 
-.expression-dialog-tabs .ant-tabs-ink-bar {
+.expression-tools-tabs .ant-tabs-ink-bar {
   background: var(--expression-primary);
 }
 
-.expression-dialog-helper {
+.expression-tools-helper {
   background: var(--expression-bg-panel);
 }
 
-.expression-dialog-variable-list__editable-item .ant-input {
+.expression-tools-variable-list__editable-item .ant-input {
   color: var(--expression-text);
   border-color: var(--expression-border);
   background: var(--expression-bg-editor);
 }
 
-.expression-dialog-variable-list__editable-item .ant-input::placeholder {
+.expression-tools-variable-list__editable-item .ant-input::placeholder {
   color: var(--expression-text-muted);
 }
 
-.expression-dialog-variable-list__editable-item .ant-input:hover,
-.expression-dialog-variable-list__editable-item .ant-input:focus {
+.expression-tools-variable-list__editable-item .ant-input:hover,
+.expression-tools-variable-list__editable-item .ant-input:focus {
   border-color: var(--expression-primary);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--expression-primary) 20%, transparent);
 }
+

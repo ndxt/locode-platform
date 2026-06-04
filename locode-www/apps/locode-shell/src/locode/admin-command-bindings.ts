@@ -1,5 +1,5 @@
-import { EXPRESSION_DIALOG_HOST_COMMAND_IDS } from '@shenbi/expression-dialog';
-import { FORMULA_DIALOG_HOST_COMMAND_IDS } from '@shenbi/formula-dialog';
+import { EXPRESSION_DIALOG_HOST_COMMAND_IDS } from '@shenbi/expression-tools';
+import { FORMULA_DIALOG_HOST_COMMAND_IDS } from '@shenbi/formula-tools';
 import {
   FLOW_HOST_COMMAND_IDS,
   type FlowHostDeletePayload,

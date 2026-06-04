@@ -14,8 +14,8 @@
   },
   "dependencies": {
     "@shenbi/editor-plugin-api": "workspace:*",
-    "@shenbi/expression-dialog": "workspace:*",
-    "@shenbi/formula-dialog": "workspace:*",
+    "@shenbi/expression-tools": "workspace:*",
+    "@shenbi/formula-tools": "workspace:*",
     "antd": "^6.3.0",
     "lucide-react": "^0.575.0"
   },

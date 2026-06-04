@@ -9,7 +9,8 @@ import {
   Select,
   Switch,
 } from 'antd';
-import { ExpressionDialog as Expression, MonacoEditor } from '@shenbi/expression-dialog';
+import { ExpressionDialog as Expression } from '@shenbi/expression-tools';
+import { MonacoContent } from '@shenbi/monaco-tools';
 import {
   Children,
   forwardRef,
@@ -62,7 +63,7 @@ const BUILTIN_WIDGETS = {
   Expression,
   IconSelect,
   ModuleSelect,
-  MonacoEditor,
+  MonacoContent,
   PageSelect,
   ResourceSelect,
   RoleSelect,

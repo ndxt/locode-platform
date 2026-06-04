@@ -3,7 +3,7 @@ import type { TreeDataNode } from 'antd';
 import { Search, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { getFormulaDialogService } from './formula-dialog-service';
+import { getFormulaDialogService } from './formula-tools-service';
 import type {
   FormulaDialogService,
   FormulaDialogServiceOptions,
@@ -66,8 +66,8 @@ function filterItems(items: FormulaReferenceItem[], keyword: string): FormulaRef
 function renderCheckButton(checked: boolean) {
   return (
     <span
-      className={`formula-reference-picker__check ${
-        checked ? 'formula-reference-picker__check--checked' : ''
+      className={`formula-tools-reference-picker__check ${
+        checked ? 'formula-tools-reference-picker__check--checked' : ''
       }`}
     >
       {checked ? '✓' : ''}
@@ -101,7 +101,7 @@ function getOrganizationParentCode(item: FormulaReferenceItem): string {
 function renderOrganizationTreeTitle(item: FormulaReferenceItem) {
   const metaText = renderItemMeta('organization', item);
   return (
-    <span className="formula-reference-picker__tree-node-title">
+    <span className="formula-tools-reference-picker__tree-node-title">
       <strong>{item.name}</strong>
       <small>{metaText ? `· ${metaText}` : ''} / {item.code}</small>
     </span>
@@ -327,16 +327,20 @@ export function FormulaReferencePicker({
   }
 
   const title = PICKER_TITLES[kind];
+  const modalClassName =
+    kind === 'user' || kind === 'role' || kind === 'job'
+      ? 'formula-tools-reference-picker-modal formula-tools-reference-picker-modal--card-grid'
+      : 'formula-tools-reference-picker-modal';
   const renderPickerContent = () => {
     if (kind === 'organization') {
       return (
-        <div className="formula-reference-picker__list formula-reference-picker__list--tree">
+        <div className="formula-tools-reference-picker__list formula-tools-reference-picker__list--tree">
           {organizationTree.treeData.length > 0 ? (
             <Tree
               blockNode
               checkable
               multiple
-              className="formula-reference-picker__tree"
+              className="formula-tools-reference-picker__tree"
               checkedKeys={selectedIds}
               expandedKeys={expandedOrganizationIds}
               selectedKeys={selectedIds}
@@ -360,13 +364,13 @@ export function FormulaReferencePicker({
     }
 
     return (
-      <div className="formula-reference-picker__list">
+      <div className="formula-tools-reference-picker__list">
         {filteredItems.map((item) => (
           <button
             key={item.id}
             type="button"
-            className={`formula-reference-picker__list-item ${
-              selectedIds.includes(item.id) ? 'formula-reference-picker__list-item--selected' : ''
+            className={`formula-tools-reference-picker__list-item ${
+              selectedIds.includes(item.id) ? 'formula-tools-reference-picker__list-item--selected' : ''
             }`}
             onClick={() => toggleItem(item)}
           >
@@ -392,9 +396,9 @@ export function FormulaReferencePicker({
       mask={{ blur: true, closable: false }}
       width={920}
       centered
-      className={`formula-reference-picker-modal formula-reference-picker-modal--${kind}`}
+      className={modalClassName}
       title={
-        <div className="formula-reference-picker__title">
+        <div className="formula-tools-reference-picker__title">
           <strong>{title}</strong>
           <button type="button" title="关闭" onClick={onCancel}>
             <X size={22} />
@@ -405,7 +409,7 @@ export function FormulaReferencePicker({
       closeIcon={null}
       onCancel={onCancel}
       footer={[
-        <span key="selected" className="formula-reference-picker__selected-count">
+        <span key="selected" className="formula-tools-reference-picker__selected-count">
           已选择 {currentSelectedItems.length} 项
           {currentSelectedItems.length > 0 ? (
             <button type="button" onClick={() => setSelectedIds([])}>
@@ -421,7 +425,7 @@ export function FormulaReferencePicker({
         </Button>,
       ]}
     >
-      <div className="formula-reference-picker">
+      <div className="formula-tools-reference-picker">
         <Input
           size="large"
           allowClear
@@ -432,7 +436,7 @@ export function FormulaReferencePicker({
         />
         {error ? <Alert type="warning" showIcon message={error} /> : null}
         <Tabs
-          className="formula-reference-picker__tabs"
+          className="formula-tools-reference-picker__tabs"
           items={[
             {
               key: 'all',
@@ -450,3 +454,4 @@ export function FormulaReferencePicker({
     </Modal>
   );
 }
+

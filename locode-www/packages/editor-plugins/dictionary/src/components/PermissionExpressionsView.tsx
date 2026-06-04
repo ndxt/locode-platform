@@ -1,6 +1,6 @@
 import { Button, Input, message as antdMessage } from 'antd';
-import { FormulaDialog, getFormulaDialogService } from '@shenbi/formula-dialog';
-import type { FormulaExpressionValue } from '@shenbi/formula-dialog';
+import { FormulaDialog, getFormulaDialogService } from '@shenbi/formula-tools';
+import type { FormulaExpressionValue } from '@shenbi/formula-tools';
 import { Check, Copy, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PermissionExpression } from '../types';

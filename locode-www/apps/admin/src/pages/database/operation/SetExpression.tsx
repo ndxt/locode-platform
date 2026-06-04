@@ -1,5 +1,5 @@
 import { Input } from 'antd';
-import { ExpressionDialog } from '@shenbi/expression-dialog';
+import { ExpressionDialog } from '@shenbi/expression-tools';
 import type { SetExpressionProps } from '../types';
 
 export default function SetExpression({ value = '', onOk }: SetExpressionProps) {

@@ -16,7 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { ExpressionDialog } from '@shenbi/expression-dialog';
+import { ExpressionDialog } from '@shenbi/expression-tools';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { cloneValidationRules } from '../mock-data';
 import type {

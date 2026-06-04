@@ -1717,8 +1717,7 @@ export function AdminDictionaryView({
       {
         title: '操作',
         key: 'actions',
-        width: 82,
-        align: 'center',
+        width: 80,
         className: 'admin-table__actions-cell',
         render: (_value, row) => {
           const { detail } = row;

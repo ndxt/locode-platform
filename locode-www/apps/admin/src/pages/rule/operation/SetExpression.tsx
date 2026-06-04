@@ -1,6 +1,6 @@
 import { Input } from 'antd';
 import { useMemo } from 'react';
-import { ExpressionDialog } from '@shenbi/expression-dialog';
+import { ExpressionDialog } from '@shenbi/expression-tools';
 import type { RuleSetExpressionProps } from '../types';
 
 export default function SetExpression({

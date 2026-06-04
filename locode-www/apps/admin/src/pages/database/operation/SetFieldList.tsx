@@ -7,7 +7,8 @@ import {
 import { Button, Dropdown, Input, InputNumber, message, Space, Switch } from 'antd';
 import { useEffect, useState } from 'react';
 import { tableApi } from '@/api';
-import { DictSelect, Modal, MonacoEditor, Table } from '@/components';
+import { DictSelect, Modal, Table } from '@/components';
+import { MonacoContent } from '@shenbi/monaco-tools';
 import { resolveUserInfo, useStore } from '@/store';
 import { bottoming, translate } from '@/utils';
 import { metadataFieldListColumns } from '../columns';
@@ -131,7 +132,7 @@ export default function SetFieldList({ formData }: SetFieldListProps) {
           <Button key="trigger" className="orange" size="small" style={{ marginLeft: 5 }}>
             从SQL导入字段
           </Button>
-          <MonacoEditor value={sqlValue} language="sql" onChange={setSqlValue} />
+          <MonacoContent value={sqlValue} language="sql" onChange={setSqlValue} />
         </Modal>
       </div>
       <Table id="set_field_list" useOrder={false} columns={metadataFieldListColumns} data={rows}>

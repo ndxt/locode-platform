@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const validationExpressionMonacoEditorId = path.resolve(
+const validationExpressionMonacoContentId = path.resolve(
   __dirname,
   'src/test/validation-expression-monaco-editor.mock.tsx',
 );
@@ -18,10 +18,10 @@ export default defineConfig({
       enforce: 'pre',
       resolveId(id, importer) {
         if (
-          id.endsWith('ValidationExpressionMonacoEditor') &&
+          id.endsWith('ValidationExpressionMonacoContent') &&
           importer?.includes('packages/editor-plugins/dictionary')
         ) {
-          return validationExpressionMonacoEditorId;
+          return validationExpressionMonacoContentId;
         }
         if (id === 'monaco-editor') {
           return monacoEditorMockId;

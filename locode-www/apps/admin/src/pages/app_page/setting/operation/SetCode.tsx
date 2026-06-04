@@ -1,7 +1,8 @@
 import { FunctionOutlined } from '@ant-design/icons';
 import { Button } from 'antd';
 import { useState } from 'react';
-import { Modal, MonacoEditor } from '@/components';
+import { Modal } from '@/components';
+import { MonacoContent } from '@shenbi/monaco-tools';
 import type { SetCodeProps } from '../../types';
 
 export default function SetCode({
@@ -31,7 +32,7 @@ export default function SetCode({
       <Button key="trigger" type="primary" size="small" shape="circle" disabled={!use}>
         <FunctionOutlined style={{ fontSize: 16 }} />
       </Button>
-      <MonacoEditor value={code} language={language} height={600} onChange={setCode} />
+      <MonacoContent value={code} language={language} height={600} onChange={setCode} />
     </Modal>
   );
 }

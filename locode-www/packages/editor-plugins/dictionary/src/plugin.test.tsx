@@ -27,7 +27,7 @@ vi.mock('antd', async () => {
   };
 });
 
-vi.mock('@shenbi/expression-dialog', async () => {
+vi.mock('@shenbi/expression-tools', async () => {
   const React = await vi.importActual<typeof import('react')>('react');
   return {
     ExpressionDialog: ({
@@ -54,7 +54,7 @@ vi.mock('@shenbi/expression-dialog', async () => {
       }
       const append = (text: string) => setDraft((previous) => `${previous}${text}`);
       return (
-        <div className="expression-dialog-modal">
+        <div className="expression-tools-modal">
           <h2>规则表达式</h2>
           <textarea
             aria-label="规则表达式编辑器"
@@ -91,10 +91,10 @@ vi.mock('@shenbi/expression-dialog', async () => {
         </div>
       );
     },
-    ExpressionMonacoEditor: React.forwardRef<
+    MonacoContent: React.forwardRef<
       { focus: () => void; insertText: (text: string) => void },
       { value: string; onChange: (value: string) => void }
-    >(function MockExpressionMonacoEditor({ value, onChange }, ref) {
+    >(function MockMonacoContent({ value, onChange }, ref) {
       React.useImperativeHandle(
         ref,
         () => ({
@@ -114,7 +114,7 @@ vi.mock('@shenbi/expression-dialog', async () => {
   };
 });
 
-vi.mock('@shenbi/formula-dialog', async () => {
+vi.mock('@shenbi/formula-tools', async () => {
   const React = await vi.importActual<typeof import('react')>('react');
   const references = {
     user: [

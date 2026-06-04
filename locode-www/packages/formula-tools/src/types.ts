@@ -65,6 +65,22 @@ export type FormulaDialogHostCommandExecutor = (
   payload?: unknown,
 ) => unknown | Promise<unknown>;
 
+export interface FormulaContentProps {
+  value: FormulaExpressionValue | null;
+  topUnit?: string | undefined;
+  unitCode?: string | undefined;
+  apiPrefix?: string | undefined;
+  service?: FormulaDialogService | undefined;
+  readonly?: boolean | undefined;
+  readOnly?: boolean | undefined;
+  referenceKinds?: FormulaReferenceKind[] | undefined;
+  open?: boolean | undefined;
+}
+
+export interface FormulaContentHandle {
+  getDraft: () => FormulaExpressionValue;
+}
+
 export interface FormulaDialogProps {
   open: boolean;
   value: FormulaExpressionValue | null;

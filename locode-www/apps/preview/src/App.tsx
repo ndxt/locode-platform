@@ -18,11 +18,11 @@ import type { GatewayExecutor } from '@shenbi/engine';
 import {
   EXPRESSION_DIALOG_HOST_COMMAND_IDS,
   setExpressionCalculateHostCommandExecutor,
-} from '@shenbi/expression-dialog';
+} from '@shenbi/expression-tools';
 import {
   FORMULA_DIALOG_HOST_COMMAND_IDS,
   setFormulaDialogHostCommandExecutor,
-} from '@shenbi/formula-dialog';
+} from '@shenbi/formula-tools';
 import {
   AppShell,
   createWorkspacePersistenceService,
