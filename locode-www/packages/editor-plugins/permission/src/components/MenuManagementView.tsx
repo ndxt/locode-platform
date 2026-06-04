@@ -111,10 +111,16 @@ interface BackendAccess {
   request: <T>(path: string, options?: BackendRequestOptions) => Promise<T> | undefined;
 }
 
-interface BackendRolePower {
+export interface BackendRolePower {
   roleCode: string;
   optApiId: string;
   optScopeCodes: string;
+}
+
+export interface BackendMenuRoleGrantDiff {
+  addRoleCodes: string[];
+  deleteRoleCodes: string[];
+  savedRoleCodes: string[];
 }
 
 interface PageFileOption {
@@ -138,6 +144,7 @@ interface PermissionRoleSettingsProps {
   users: PermissionUser[];
   selectedRoleIds: string[];
   expandedRoleIds: Set<string>;
+  showRoleUsers: boolean;
   onToggleRole: (role: PermissionRole) => void;
   onToggleRoleExpanded: (roleId: string) => void;
   onSave: () => void;
@@ -189,7 +196,7 @@ function roleMatchesKeyword(
     return true;
   }
 
-  const roleText = [role.name, role.description, ROLE_KIND_LABELS[role.kind]]
+  const roleText = [role.name, role.code, role.description, ROLE_KIND_LABELS[role.kind]]
     .join(' ')
     .toLowerCase();
   if (roleText.includes(normalizedKeyword)) {
@@ -471,6 +478,19 @@ export function normalizeBackendRoles(value: unknown): PermissionRole[] {
     .filter((role): role is PermissionRole => Boolean(role));
 }
 
+export function mergeBackendPermissionRoles(
+  backendRoles: PermissionRole[],
+  specialRoles: PermissionRole[] = INITIAL_PERMISSION_ROLES.filter(
+    (role) => role.kind !== 'normal',
+  ),
+): PermissionRole[] {
+  const specialRoleCodes = new Set(specialRoles.map((role) => role.code));
+  return [
+    ...specialRoles,
+    ...backendRoles.filter((role) => role.kind === 'normal' && !specialRoleCodes.has(role.code)),
+  ];
+}
+
 function normalizeBackendRolePowerRecord(
   record: Record<string, unknown>,
 ): BackendRolePower | undefined {
@@ -490,6 +510,39 @@ function normalizeBackendRolePowers(value: unknown): BackendRolePower[] {
   return extractBackendList(value)
     .map((item) => (isMenuRecord(item) ? normalizeBackendRolePowerRecord(item) : undefined))
     .filter((power): power is BackendRolePower => Boolean(power));
+}
+
+export function normalizeHiddenMenuPermissionApiDrafts(
+  value: unknown,
+  moduleId: string,
+): unknown[] {
+  const optApiId = getMenuPermissionApiId(moduleId);
+  return extractBackendList(value).filter(
+    (item) => isMenuRecord(item) && readBackendString(item, ['optApiId', 'id']) === optApiId,
+  );
+}
+
+export function calculateBackendMenuRoleGrantDiff(
+  roles: PermissionRole[],
+  selectedRoleIds: string[],
+  currentPowers: BackendRolePower[],
+): BackendMenuRoleGrantDiff {
+  const roleById = new Map(roles.map((role) => [role.id, role]));
+  const manageableRoleCodes = new Set(roles.map((role) => role.code));
+  const nextRoleCodes = selectedRoleIds.flatMap((roleId) => {
+    const roleCode = roleById.get(roleId)?.code;
+    return roleCode ? [roleCode] : [];
+  });
+  const nextRoleCodeSet = new Set(nextRoleCodes);
+  const currentRoleCodeSet = new Set(currentPowers.map((power) => power.roleCode));
+
+  return {
+    addRoleCodes: [...nextRoleCodeSet].filter((roleCode) => !currentRoleCodeSet.has(roleCode)),
+    deleteRoleCodes: [...currentRoleCodeSet].filter(
+      (roleCode) => manageableRoleCodes.has(roleCode) && !nextRoleCodeSet.has(roleCode),
+    ),
+    savedRoleCodes: nextRoleCodes,
+  };
 }
 
 function normalizePermissionMenuItem(
@@ -871,6 +924,10 @@ function getBackendApplicationId(backendAccess: BackendAccess): string | undefin
   return backendAccess.applicationId?.trim() || undefined;
 }
 
+function getBackendTopUnit(backendAccess: BackendAccess): string | undefined {
+  return backendAccess.topUnit?.trim() || undefined;
+}
+
 function getBackendErrorMessage(error: unknown): string {
   return error instanceof Error && error.message ? error.message : String(error);
 }
@@ -889,7 +946,14 @@ function isMissingBackendResourceError(error: unknown): boolean {
     return true;
   }
   const message = getBackendErrorMessage(error).toLowerCase();
-  return message.includes('404') || message.includes('not found') || message.includes('不存在');
+  return (
+    message.includes('404') ||
+    message.includes('not found') ||
+    message.includes('不存在') ||
+    message.includes('object_not_found') ||
+    message.includes('gettopunit') ||
+    message.includes('nullpointer')
+  );
 }
 
 function isDuplicateBackendResourceError(error: unknown): boolean {
@@ -969,15 +1033,18 @@ function buildHiddenMenuPermissionApiBody(
   item: PermissionMenuItem,
 ): Record<string, unknown> {
   const optApiId = getMenuPermissionApiId(item.id);
+  const now = new Date().toISOString();
   return {
     optApiId,
     optName: `${item.name}菜单权限`,
     applicationId,
     moduleId: item.id,
+    routeUrl: `/__menu_permission/${item.id}`,
     taskType: 'G',
     logLevel: 3,
     asyncRun: false,
     apiTag: 'menu-permission',
+    optDesc: '菜单可见范围权限占位接口',
     dataOptDescJson: {
       kind: 'menu-permission',
       moduleId: item.id,
@@ -994,7 +1061,35 @@ function buildHiddenMenuPermissionApiBody(
     },
     ...(backendAccess.topUnit ? { topUnit: backendAccess.topUnit } : {}),
     ...(backendAccess.userCode ? { creator: backendAccess.userCode } : {}),
+    ...(backendAccess.userCode ? { lastUpdator: backendAccess.userCode } : {}),
+    createTime: now,
+    lastUpdateTime: now,
   };
+}
+
+async function findHiddenMenuPermissionApiDraft(
+  backendAccess: BackendAccess,
+  moduleId: string,
+): Promise<unknown | undefined> {
+  const content = await requestBackend<unknown>(
+    backendAccess,
+    `/dde/info/draft/module/${encodeURIComponent(moduleId)}`,
+  );
+  return normalizeHiddenMenuPermissionApiDrafts(content, moduleId)[0];
+}
+
+async function hasHiddenMenuPermissionApiDraft(
+  backendAccess: BackendAccess,
+  moduleId: string,
+): Promise<boolean> {
+  try {
+    return Boolean(await findHiddenMenuPermissionApiDraft(backendAccess, moduleId));
+  } catch (error) {
+    if (isMissingBackendResourceError(error)) {
+      return false;
+    }
+    throw error;
+  }
 }
 
 async function publishHiddenMenuPermissionApi(
@@ -1014,13 +1109,13 @@ async function ensureHiddenMenuPermissionApi(
   item: PermissionMenuItem,
 ): Promise<void> {
   const optApiId = getMenuPermissionApiId(item.id);
-  try {
-    await requestBackend<unknown>(backendAccess, `/dde/info/draft/${encodeURIComponent(optApiId)}`);
+  if (!getBackendTopUnit(backendAccess)) {
+    throw new Error('当前环境缺少租户 topUnit，无法创建菜单隐藏权限接口。');
+  }
+
+  if (await hasHiddenMenuPermissionApiDraft(backendAccess, item.id)) {
+    await publishHiddenMenuPermissionApi(backendAccess, optApiId);
     return;
-  } catch (error) {
-    if (!isMissingBackendResourceError(error)) {
-      throw error;
-    }
   }
 
   try {
@@ -1040,6 +1135,9 @@ async function recycleHiddenMenuPermissionApi(
   backendAccess: BackendAccess,
   moduleId: string,
 ): Promise<void> {
+  if (!(await hasHiddenMenuPermissionApiDraft(backendAccess, moduleId))) {
+    return;
+  }
   const optApiId = getMenuPermissionApiId(moduleId);
   try {
     await requestBackend<unknown>(
@@ -1058,6 +1156,9 @@ async function loadBackendRolePowers(
   backendAccess: BackendAccess,
   moduleId: string,
 ): Promise<BackendRolePower[]> {
+  if (!(await hasHiddenMenuPermissionApiDraft(backendAccess, moduleId))) {
+    return [];
+  }
   const optApiId = getMenuPermissionApiId(moduleId);
   try {
     return normalizeBackendRolePowers(
@@ -1096,43 +1197,38 @@ async function saveBackendMenuRoleGrants(
   roles: PermissionRole[],
   selectedRoleIds: string[],
 ): Promise<string[]> {
+  const topUnit = getBackendTopUnit(backendAccess);
+  if (!topUnit) {
+    throw new Error('当前环境缺少租户 topUnit，无法保存菜单权限。');
+  }
   await ensureHiddenMenuPermissionApi(backendAccess, applicationId, selectedMenu);
   const optApiId = getMenuPermissionApiId(selectedMenu.id);
-  const roleById = new Map(roles.map((role) => [role.id, role]));
-  const nextRoleCodes = selectedRoleIds.flatMap((roleId) => {
-    const roleCode = roleById.get(roleId)?.code;
-    return roleCode ? [roleCode] : [];
-  });
-  const nextRoleCodeSet = new Set(nextRoleCodes);
   const currentPowers = await loadBackendRolePowers(backendAccess, selectedMenu.id);
   const currentPowerByRole = new Map(currentPowers.map((power) => [power.roleCode, power]));
-  const currentRoleCodeSet = new Set(currentPowers.map((power) => power.roleCode));
+  const diff = calculateBackendMenuRoleGrantDiff(roles, selectedRoleIds, currentPowers);
 
-  for (const roleCode of currentRoleCodeSet) {
-    if (!nextRoleCodeSet.has(roleCode)) {
-      await requestBackend<unknown>(
-        backendAccess,
-        `/sys/power/rolePower/${encodeURIComponent(roleCode)}/${encodeURIComponent(optApiId)}`,
-        { method: 'DELETE' },
-      );
-    }
+  for (const roleCode of diff.deleteRoleCodes) {
+    await requestBackend<unknown>(
+      backendAccess,
+      `/sys/power/rolePower/${encodeURIComponent(roleCode)}/${encodeURIComponent(optApiId)}`,
+      { method: 'DELETE' },
+    );
   }
 
-  for (const roleCode of nextRoleCodeSet) {
-    if (!currentRoleCodeSet.has(roleCode)) {
-      await requestBackend<unknown>(backendAccess, '/sys/power/rolePower', {
-        method: 'POST',
-        body: {
-          roleCode,
-          optApiId,
-          optScopeCodes:
-            currentPowerByRole.get(roleCode)?.optScopeCodes ?? MENU_PERMISSION_SCOPE_CODES,
-        },
-      });
-    }
+  for (const roleCode of diff.addRoleCodes) {
+    await requestBackend<unknown>(backendAccess, '/sys/power/rolePower', {
+      method: 'POST',
+      query: { topUnit },
+      body: {
+        roleCode,
+        optApiId,
+        optScopeCodes:
+          currentPowerByRole.get(roleCode)?.optScopeCodes ?? MENU_PERMISSION_SCOPE_CODES,
+      },
+    });
   }
 
-  return nextRoleCodes;
+  return diff.savedRoleCodes;
 }
 
 function collectMenuSubtreeItems(item: PermissionMenuItem): PermissionMenuItem[] {
@@ -1278,6 +1374,7 @@ export function MenuManagementView({ context, fileId, fileName }: MenuManagement
   const storageAccess = useMemo(() => getPluginStorageAccess(context), [context]);
   const { roles: editableRoles, users } = usePermissionState(context);
   const backendApplicationId = getBackendApplicationId(backendAccess);
+  const backendTopUnit = getBackendTopUnit(backendAccess);
   const [menus, setMenus] = useState<PermissionMenuItem[]>(() => clonePermissionMenus());
   const [selectedId, setSelectedId] = useState(INITIAL_SELECTED_MENU_ID);
   const [expandedIds, setExpandedIds] = useState(() => new Set(BACKEND_MENU_EXPANDED_ROOTS));
@@ -1333,11 +1430,21 @@ export function MenuManagementView({ context, fileId, fileName }: MenuManagement
     }
     return findPermissionMenu(menus, selectedMenu.parentId)?.name ?? '根菜单';
   }, [menus, selectedMenu]);
-  const fallbackPermissionRoles = useMemo(
-    () => [...INITIAL_PERMISSION_ROLES.filter((role) => role.kind !== 'normal'), ...editableRoles],
-    [editableRoles],
+  const specialPermissionRoles = useMemo(
+    () => INITIAL_PERMISSION_ROLES.filter((role) => role.kind !== 'normal'),
+    [],
   );
-  const permissionRoles = backendRoles ?? fallbackPermissionRoles;
+  const fallbackPermissionRoles = useMemo(
+    () => [...specialPermissionRoles, ...editableRoles],
+    [editableRoles, specialPermissionRoles],
+  );
+  const permissionRoles = useMemo(
+    () =>
+      backendRoles
+        ? mergeBackendPermissionRoles(backendRoles, specialPermissionRoles)
+        : fallbackPermissionRoles,
+    [backendRoles, fallbackPermissionRoles, specialPermissionRoles],
+  );
   const filteredTree = useMemo(() => filterMenuTree(menus, menuKeyword), [menuKeyword, menus]);
   const visibleRows = useMemo(
     () => flattenVisibleRows(filteredTree, expandedIds),
@@ -1402,7 +1509,10 @@ export function MenuManagementView({ context, fileId, fileName }: MenuManagement
       setMenuDataSource('backend');
       void requestBackend<unknown>(
         backendAccess,
-        `/app/module/list/${encodeURIComponent(backendApplicationId)}/true`,
+        `/app/module/list/${encodeURIComponent(backendApplicationId)}`,
+        {
+          query: { onlyMenu: true },
+        },
       )
         .then((content) => {
           if (disposed) {
@@ -1490,6 +1600,11 @@ export function MenuManagementView({ context, fileId, fileName }: MenuManagement
       setBackendRoles(undefined);
       return;
     }
+    if (!backendTopUnit) {
+      setBackendRoles([]);
+      notifyWarning('当前环境缺少租户 topUnit，无法加载后台角色。');
+      return;
+    }
 
     let disposed = false;
     void requestBackend<unknown>(
@@ -1498,7 +1613,7 @@ export function MenuManagementView({ context, fileId, fileName }: MenuManagement
       {
         query: {
           applicationId: backendApplicationId,
-          ...(backendAccess.topUnit ? { topUnit: backendAccess.topUnit } : {}),
+          topUnit: backendTopUnit,
         },
       },
     )
@@ -1520,7 +1635,7 @@ export function MenuManagementView({ context, fileId, fileName }: MenuManagement
     return () => {
       disposed = true;
     };
-  }, [backendAccess, backendApplicationId, notifyWarning]);
+  }, [backendAccess, backendApplicationId, backendTopUnit, notifyWarning]);
 
   useEffect(() => {
     if (menuDataSource !== 'backend' || !backendAccess.canRequest() || !selectedMenu) {
@@ -1946,6 +2061,10 @@ export function MenuManagementView({ context, fileId, fileName }: MenuManagement
         notifyWarning('当前环境缺少应用 ID，无法保存菜单权限。');
         return;
       }
+      if (!backendTopUnit) {
+        notifyWarning('当前环境缺少租户 topUnit，无法保存菜单权限。');
+        return;
+      }
       try {
         const savedRoleCodes = await saveBackendMenuRoleGrants(
           backendAccess,
@@ -1978,6 +2097,7 @@ export function MenuManagementView({ context, fileId, fileName }: MenuManagement
   }, [
     backendAccess,
     backendApplicationId,
+    backendTopUnit,
     menuDataSource,
     menuRoleGrants,
     menus,
@@ -2335,6 +2455,7 @@ export function MenuManagementView({ context, fileId, fileName }: MenuManagement
                       users={users}
                       selectedRoleIds={selectedMenuRoleIds}
                       expandedRoleIds={expandedRoleIds}
+                      showRoleUsers={menuDataSource !== 'backend'}
                       onToggleRole={handleToggleRoleGrant}
                       onToggleRoleExpanded={handleToggleRoleExpanded}
                       onSave={handleSaveRoleGrants}
@@ -2356,6 +2477,7 @@ function PermissionRoleSettings({
   users,
   selectedRoleIds,
   expandedRoleIds,
+  showRoleUsers,
   onToggleRole,
   onToggleRoleExpanded,
   onSave,
@@ -2373,28 +2495,38 @@ function PermissionRoleSettings({
   const publicSelected = selectedRoleIdSet.has(PUBLIC_ROLE_ID);
   const anonymousSelected = selectedRoleIdSet.has(ANONYMOUS_ROLE_ID);
   const visibleUserMap = new Map<string, PermissionUser>();
-  const userCountLabel = publicSelected || anonymousSelected ? '显式用户' : '去重用户';
+  const userCountLabel = showRoleUsers
+    ? publicSelected || anonymousSelected
+      ? '显式用户'
+      : '去重用户'
+    : '角色明细';
   const normalizedRoleKeyword = roleKeyword.trim().toLowerCase();
   const filteredRoles = roles.filter((role) =>
-    roleMatchesKeyword(role, users, normalizedRoleKeyword),
+    roleMatchesKeyword(role, showRoleUsers ? users : [], normalizedRoleKeyword),
   );
 
-  for (const role of selectedNormalRoles) {
-    for (const user of getRoleUsers(role, users)) {
-      if (user.status === 'active') {
-        visibleUserMap.set(user.id, user);
+  if (showRoleUsers) {
+    for (const role of selectedNormalRoles) {
+      for (const user of getRoleUsers(role, users)) {
+        if (user.status === 'active') {
+          visibleUserMap.set(user.id, user);
+        }
       }
     }
   }
 
   const visibleUserCount = visibleUserMap.size;
-  const specialNotice = publicSelected
-    ? '所有登录用户可见，普通角色作为显式授权保留。'
-    : anonymousSelected
-      ? '未登录访客可见，普通角色作为显式授权保留。'
-      : selectedRoleIds.length > 0
-        ? `${visibleUserCount} 名已启用用户可见。`
-        : '尚未配置可见角色。';
+  const specialNotice = showRoleUsers
+    ? publicSelected
+      ? '所有登录用户可见，普通角色作为显式授权保留。'
+      : anonymousSelected
+        ? '未登录访客可见，普通角色作为显式授权保留。'
+        : selectedRoleIds.length > 0
+          ? `${visibleUserCount} 名已启用用户可见。`
+          : '尚未配置可见角色。'
+    : selectedRoleIds.length > 0
+      ? `已选择 ${selectedRoleIds.length} 个角色。`
+      : '尚未配置可见角色。';
 
   return (
     <div className="permission-role-settings">
@@ -2405,7 +2537,7 @@ function PermissionRoleSettings({
         </div>
         <div className="permission-visibility-overview__item">
           <span>{userCountLabel}</span>
-          <strong>{visibleUserCount}</strong>
+          <strong>{showRoleUsers ? visibleUserCount : '-'}</strong>
         </div>
         <div className="permission-visibility-overview__notice">{specialNotice}</div>
         <Button type="primary" onClick={onSave}>
@@ -2417,7 +2549,7 @@ function PermissionRoleSettings({
         <Input
           allowClear
           prefix={<Search size={14} />}
-          placeholder="搜索角色、用户、账号或机构"
+          placeholder={showRoleUsers ? '搜索角色、用户、账号或机构' : '搜索角色名称或编码'}
           value={roleKeyword}
           onChange={(event) => setRoleKeyword(event.target.value)}
         />
@@ -2436,7 +2568,8 @@ function PermissionRoleSettings({
           const roleUsers = getRoleUsers(role, users);
           const activeUserCount = roleUsers.filter((user) => user.status === 'active').length;
           const isSpecialRole = role.kind !== 'normal';
-          const expanded = !isSpecialRole && expandedRoleIds.has(role.id);
+          const canExpandUsers = showRoleUsers && !isSpecialRole;
+          const expanded = canExpandUsers && expandedRoleIds.has(role.id);
           const totalUserPages = Math.max(1, Math.ceil(roleUsers.length / ROLE_USER_PAGE_SIZE));
           const currentUserPage = Math.min(roleUserPages[role.id] ?? 1, totalUserPages);
           const pagedRoleUsers = roleUsers.slice(
@@ -2448,7 +2581,9 @@ function PermissionRoleSettings({
               ? '所有登录用户'
               : role.kind === 'anonymous'
                 ? '未登录访客'
-                : `${activeUserCount} 名启用用户`;
+                : showRoleUsers
+                  ? `${activeUserCount} 名启用用户`
+                  : '后端角色';
 
           return (
             <div
@@ -2463,7 +2598,7 @@ function PermissionRoleSettings({
                   <span>{role.name}</span>
                   <em>{ROLE_KIND_LABELS[role.kind]}</em>
                 </div>
-                {!isSpecialRole ? (
+                {canExpandUsers ? (
                   <button
                     type="button"
                     className="permission-role-card__expand"

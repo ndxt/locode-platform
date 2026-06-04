@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  calculateBackendMenuRoleGrantDiff,
   getMenuPermissionApiId,
+  mergeBackendPermissionRoles,
   moduleInfosToPermissionMenus,
   normalizeBackendRoles,
+  normalizeHiddenMenuPermissionApiDrafts,
   normalizeMenuFileDocument,
 } from './MenuManagementView';
+import { ANONYMOUS_ROLE_ID, PUBLIC_ROLE_ID } from '../mock-data';
 
 describe('normalizeMenuFileDocument', () => {
   it('fills missing menu fields so legacy menu files do not crash rendering', () => {
@@ -145,6 +149,80 @@ describe('normalizeBackendRoles', () => {
     expect(roles[1]).toMatchObject({
       id: 'public',
       kind: 'public',
+    });
+  });
+
+  it('merges backend app roles with fixed public and anonymous roles', () => {
+    const roles = mergeBackendPermissionRoles(
+      normalizeBackendRoles([
+        { roleCode: 'app-admin', roleName: '应用管理员' },
+        { roleCode: 'public', roleName: '后端公共' },
+      ]),
+    );
+
+    expect(roles.map((role) => role.id)).toEqual([PUBLIC_ROLE_ID, ANONYMOUS_ROLE_ID, 'app-admin']);
+    expect(roles.find((role) => role.code === 'public')).toMatchObject({
+      id: PUBLIC_ROLE_ID,
+      kind: 'public',
+    });
+  });
+});
+
+describe('normalizeHiddenMenuPermissionApiDrafts', () => {
+  it('finds only the fixed hidden permission API for a menu module', () => {
+    const drafts = normalizeHiddenMenuPermissionApiDrafts(
+      {
+        data: [
+          { optApiId: 'menu-1__menu_permission' },
+          { optApiId: 'menu-1_regular_api' },
+          { optApiId: 'menu-2__menu_permission' },
+        ],
+      },
+      'menu-1',
+    );
+
+    expect(drafts).toEqual([{ optApiId: 'menu-1__menu_permission' }]);
+  });
+});
+
+describe('calculateBackendMenuRoleGrantDiff', () => {
+  it('adds and deletes only roles visible in the menu permission UI', () => {
+    const diff = calculateBackendMenuRoleGrantDiff(
+      [
+        {
+          id: 'role-admin',
+          code: 'admin',
+          name: '管理员',
+          kind: 'normal',
+          status: 'enabled',
+          description: '',
+          remark: '',
+          order: 1,
+          userIds: [],
+        },
+        {
+          id: PUBLIC_ROLE_ID,
+          code: 'public',
+          name: '公共',
+          kind: 'public',
+          status: 'enabled',
+          description: '',
+          remark: '',
+          order: 0,
+          userIds: [],
+        },
+      ],
+      [PUBLIC_ROLE_ID],
+      [
+        { roleCode: 'admin', optApiId: 'menu-1__menu_permission', optScopeCodes: '' },
+        { roleCode: 'tenant-reader', optApiId: 'menu-1__menu_permission', optScopeCodes: '' },
+      ],
+    );
+
+    expect(diff).toEqual({
+      addRoleCodes: ['public'],
+      deleteRoleCodes: ['admin'],
+      savedRoleCodes: ['public'],
     });
   });
 });
