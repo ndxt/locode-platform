@@ -684,9 +684,7 @@ export function TableManager({
     Boolean(showMetadataSyncAction) &&
     canSyncMetadata(compareKind, displayNode.data.physicalDriftStatus) &&
     Boolean(onSyncMetadata);
-  const syncOnlyMode = Boolean(showMetadataSyncAction) && canSyncMetadataAction;
-  const effectiveReadOnly =
-    Boolean(readOnly) || syncOnlyMode || isMetadataReadonlyCompareKind(compareKind);
+  const effectiveReadOnly = Boolean(readOnly) || isMetadataReadonlyCompareKind(compareKind);
   const canEditStructure = hasPersistentSource && !effectiveReadOnly;
   const useRemoteTableData = tableDataMode === 'remote';
   const canShowRemoteDataTab = useRemoteTableData ? Boolean(hasRemoteTableDataSource) : true;

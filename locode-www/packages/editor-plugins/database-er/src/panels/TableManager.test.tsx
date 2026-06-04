@@ -846,4 +846,54 @@ describe('TableManager', () => {
       'er-table-drawer__rdg-cell--changed',
     );
   });
+
+  it('keeps structure actions visible for editable diff tables with metadata sync available', () => {
+    const documentNode: TableNode = {
+      id: 'table-sync-actions-1',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        tableName: 'USERS',
+        columns: [{ name: 'work_age', type: 'double', fieldType: 'double', label: '工龄' }],
+      },
+    };
+    const displayNode: DisplayTableNode = {
+      ...documentNode,
+      data: {
+        tableName: 'USERS',
+        columns: [
+          {
+            name: 'work_age',
+            type: 'double',
+            fieldType: 'double',
+            label: '工龄',
+            defaultValue: '0',
+            schemaStatus: 'different',
+            displayStatus: 'different',
+            changedFields: ['defaultValue'],
+          },
+        ],
+        schemaStatus: 'different',
+        displayStatus: 'different',
+        physicalDriftStatus: 'different',
+        statusOrigin: 'both',
+      },
+    };
+
+    render(
+      <TableManager
+        documentNode={documentNode}
+        displayNode={withCompareKinds(displayNode)}
+        showMetadataSyncAction
+        onSyncMetadata={() => {}}
+        onClose={() => {}}
+        onUpdateColumns={() => {}}
+        onUpdateTableName={() => {}}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: '新增字段' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '保存' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '发布' })).toBeInTheDocument();
+  });
 });
