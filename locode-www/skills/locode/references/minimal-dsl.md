@@ -8,7 +8,7 @@ rules needed before routing to specialized skills and small recipes.
 A Locode business set is a group of JSON definition files for custom business capabilities.
 
 - `.db.json`: business metadata tables and table node ids.
-- Menu entries: in live Locode backend mode, sync through `permission.menu.syncGeneratedMenus`; in offline/file-only mode, use one application-level `菜单.menu.json` document for visible navigation entries and permission keys.
+- Menu entries: in live Locode backend mode, sync through `mcp__locode_menu__get_sync_context` and `mcp__locode_menu__sync_generated_menus`; in offline/file-only mode, use one application-level `菜单.menu.json` document for visible navigation entries and permission keys.
 - `.page.json`: list, form, detail, todo, or approval handling pages.
 - `.api.json`: Gateway APIs called by pages.
 - `.flow.json`: workflow topology, only for explicit approval processes.

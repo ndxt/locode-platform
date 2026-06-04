@@ -7,6 +7,11 @@ import {
   LOCODE_DB_SYNC_METADATA_TOOL_NAME,
   createLocodeDatabaseMcpTools,
 } from '../packages/locode-bridge/src/locodeDatabaseMcpTools.js';
+import {
+  LOCODE_MENU_GET_SYNC_CONTEXT_TOOL_NAME,
+  LOCODE_MENU_SYNC_GENERATED_MENUS_TOOL_NAME,
+  createLocodeMenuMcpTools,
+} from '../packages/locode-bridge/src/locodeMenuMcpTools.js';
 import { resolveLocodeDatabaseMcpActiveFile } from '../packages/locode-bridge/src/locodeDatabaseAutoHydrate.js';
 import { createLocodeRuntimeToolRegistry } from '../packages/locode-bridge/src/runtimeHost.js';
 import { autoPermission, createTempWorkspace, createTestContainer, runTool } from './helpers.js';
@@ -24,6 +29,69 @@ describe('locode database MCP metadata sync tool', () => {
     expect(tools.map((tool) => tool.name)).toContain(LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME);
     expect(tools.map((tool) => tool.name)).toContain(LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME);
     expect(tools.map((tool) => tool.name)).toContain(LOCODE_DB_PUBLISH_TABLE_TOOL_NAME);
+  });
+
+  it('registers Locode menu MCP tools with the runtime tool registry', () => {
+    const tools = createLocodeRuntimeToolRegistry({
+      locodeDatabaseMcpTools: { executeCommand: vi.fn() },
+      locodeMenuMcpTools: { executeCommand: vi.fn() },
+    }).createTools({
+      planMode: { enabled: false },
+    } as never);
+
+    expect(tools.map((tool) => tool.name)).toContain(LOCODE_MENU_GET_SYNC_CONTEXT_TOOL_NAME);
+    expect(tools.map((tool) => tool.name)).toContain(LOCODE_MENU_SYNC_GENERATED_MENUS_TOOL_NAME);
+  });
+
+  it('calls the menu sync context host command', async () => {
+    const workspace = await createTempWorkspace();
+    try {
+      const executeCommand = vi.fn(async () => ({
+        applicationId: 'app-1',
+        menus: [],
+        roles: [],
+      }));
+      const tool = getMenuTool(LOCODE_MENU_GET_SYNC_CONTEXT_TOOL_NAME, { executeCommand });
+
+      const { result } = await runTool(tool, {}, createTestContainer({ cwd: workspace.cwd }));
+
+      expect(executeCommand).toHaveBeenCalledWith('permission.menu.getSyncContext');
+      expect(result.isError).toBeUndefined();
+      expect(result.data).toMatchObject({ applicationId: 'app-1' });
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
+  it('calls the generated menu sync host command', async () => {
+    const workspace = await createTempWorkspace();
+    try {
+      const executeCommand = vi.fn(async () => ({
+        syncedMenuIds: ['menu-1'],
+        createdMenuIds: ['menu-1'],
+        updatedMenuIds: [],
+        grantedMenuIds: [],
+      }));
+      const refreshWorkspace = vi.fn();
+      const tool = getMenuTool(LOCODE_MENU_SYNC_GENERATED_MENUS_TOOL_NAME, {
+        executeCommand,
+        refreshWorkspace,
+      });
+      const payload = {
+        menus: [{ id: 'menu-1', name: '菜单一', component: 'page-1' }],
+        menuRoleGrants: [],
+        openAfterSync: true,
+      };
+
+      const { result } = await runTool(tool, payload, createTestContainer({ cwd: workspace.cwd }));
+
+      expect(executeCommand).toHaveBeenCalledWith('permission.menu.syncGeneratedMenus', payload);
+      expect(refreshWorkspace).toHaveBeenCalledTimes(1);
+      expect(result.isError).toBeUndefined();
+      expect(result.data).toMatchObject({ syncedMenuIds: ['menu-1'] });
+    } finally {
+      await workspace.cleanup();
+    }
   });
 
   it('uses the active DB file id when fileId is omitted', async () => {
@@ -523,5 +591,11 @@ function getSyncTool(bridge: Parameters<typeof createLocodeDatabaseMcpTools>[0])
 function getDatabaseTool(bridge: Parameters<typeof createLocodeDatabaseMcpTools>[0], name: string) {
   const tool = createLocodeDatabaseMcpTools(bridge).find((candidate) => candidate.name === name);
   if (!tool) throw new Error(`missing database MCP tool ${name}`);
+  return tool;
+}
+
+function getMenuTool(name: string, bridge: Parameters<typeof createLocodeMenuMcpTools>[0]) {
+  const tool = createLocodeMenuMcpTools(bridge).find((candidate) => candidate.name === name);
+  if (!tool) throw new Error(`missing menu MCP tool ${name}`);
   return tool;
 }

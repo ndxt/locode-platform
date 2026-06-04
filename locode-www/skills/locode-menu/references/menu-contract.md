@@ -14,7 +14,8 @@ In a live Locode backend context, send a command payload instead of creating `è
 }
 ```
 
-The host command is `permission.menu.syncGeneratedMenus`. It maps menu items to ModuleInfo:
+Call `mcp__locode_menu__get_sync_context` before making changes, then call
+`mcp__locode_menu__sync_generated_menus`. The sync tool maps menu items to ModuleInfo:
 
 - `id` -> `moduleId`
 - `parentId` -> `preModuleId`
@@ -24,7 +25,7 @@ The host command is `permission.menu.syncGeneratedMenus`. It maps menu items to 
 - `visible` -> `isInToolbar`
 - `component` -> `pageCode`
 
-`route`, `cache`, `external`, `externalUrl`, and `openMode` are not persisted to ModuleInfo in live backend mode. Hidden permission APIs use `${moduleId}__menu_permission` and are created/published by the host command for new modules or when grants require a missing historical hidden API.
+`route`, `cache`, `external`, `externalUrl`, and `openMode` are not persisted to ModuleInfo in live backend mode. Hidden permission APIs use `${moduleId}__menu_permission` and are created or updated/published by the sync tool for new modules, existing modules with a hidden API, or when grants require a missing historical hidden API.
 
 ## Offline Document Shape
 
@@ -52,7 +53,7 @@ Each menu item must include:
 - `order`: numeric sort order under the same parent.
 - `status`: `enabled` or `hidden`.
 - `route`: route path beginning with `/`.
-- `component`: page file option value. The UI builds options from `queryFileOptions('page')` and uses `filePath || rawValue || path || label`.
+- `component`: page id from sync context page options. The UI builds options from `queryFileOptions('page')` and stores `rawValue` first, with file path kept for display/search.
 - `permission`: colon-delimited permission key.
 - `icon`: icon token such as `icon-folder`, `icon-menu`, or another existing business icon. Do not use built-in role/org/user icons unless the user explicitly asks to create custom management entries for those built-ins.
 - `visible`: boolean.
@@ -69,7 +70,7 @@ Each menu item must include:
 
 `PermissionMenuRoleGrant` connects a menu to roles in offline files:
 
-Default generated output should use `"menuRoleGrants": []`. Use grants only when the user asks for role authorization and provides or confirms existing role ids. Do not invent role ids, and do not create employee/user, organization, role, or permission master data unless explicitly requested; those are built in.
+Default generated output should use `"menuRoleGrants": []`. Use grants only when the user asks for role authorization and provides or confirms existing role ids/codes. Do not invent role ids, and do not create employee/user, organization, role, or permission master data unless explicitly requested; those are built in.
 
 Live backend grants use role codes:
 
@@ -80,7 +81,7 @@ Live backend grants use role codes:
 }
 ```
 
-Do not invent role codes. If role authorization is requested, use only existing/confirmed role codes.
+Do not invent role codes. If role authorization is requested, use only role codes returned by `mcp__locode_menu__get_sync_context`.
 
 ## API Permissions
 

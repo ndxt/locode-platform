@@ -49,7 +49,7 @@ standard CRUD, and load detailed references only when the current task needs the
   documentation.
 - For new Locode files, the generated document id is the real workspace/backend `fileId`; write it
   as the top-level `id`. When editing, preserve the existing real `id`.
-- In live Locode backend mode, sync visible business menu entries through `permission.menu.syncGeneratedMenus`; in offline/file-only mode, create one root `菜单.menu.json` unless the user rejects menus.
+- In live Locode backend mode, sync visible business menu entries through `mcp__locode_menu__get_sync_context` and `mcp__locode_menu__sync_generated_menus`; in offline/file-only mode, create one root `菜单.menu.json` unless the user rejects menus.
 - Do not generate custom metadata, pages, APIs, menus, or workflows for built-in users/personnel,
   organizations/units, roles, permissions, or approval runtime capabilities unless explicitly asked.
 - Keep each business capability's pages, APIs, metadata, and flow files together in the same

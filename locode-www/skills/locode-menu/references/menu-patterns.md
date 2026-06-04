@@ -9,7 +9,7 @@ When the user asks for Locode business capabilities, create/sync visible menu en
 In live Locode backend mode:
 
 - Do not create `菜单.menu.json`.
-- Call `permission.menu.syncGeneratedMenus` with the generated `menus` payload.
+- Call `mcp__locode_menu__get_sync_context`, then `mcp__locode_menu__sync_generated_menus` with the generated `menus` payload.
 - Let the host write ModuleInfo, hidden menu permission APIs, and optional RolePower grants.
 
 In offline/file-only mode:
@@ -46,7 +46,7 @@ Use route paths based on business slugs:
 - Child list: `/attendance/approval`
 - Todo list: `/attendance/approval/todo`
 
-Set `component` to the target page file option value. In live backend sync, use the target page document id so the backend ModuleInfo `pageCode` points at the page. For generated offline JSON, also use the target page document id when no existing `filePath` convention exists. If the project already uses file paths in menu config, use the file path that `queryFileOptions('page')` will expose.
+Set `component` to the target page id. In live backend sync, use the target page document id so the backend ModuleInfo `pageCode` points at the page. For generated offline JSON, also use the target page document id unless an existing offline menu file already uses a different legacy convention.
 
 ## Permission Key
 

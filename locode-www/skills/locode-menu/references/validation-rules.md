@@ -4,7 +4,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 
 ## Execution Modes
 
-- Live Locode backend mode validates by `permission.menu.syncGeneratedMenus` command results and
+- Live Locode backend mode validates by `mcp__locode_menu__sync_generated_menus` tool results and
   refreshed backend menu data. Do not run local validators for backend-synced menus.
 - Web/browser-only/IndexedDB workspaces and virtual `/workspace` paths cannot be validated by local `node` scripts.
 - In Web mode, do not run `bash`, `node`, or bundled scripts; do not call Agent/subagent only to run validation.

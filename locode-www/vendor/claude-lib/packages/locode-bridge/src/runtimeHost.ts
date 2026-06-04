@@ -33,6 +33,7 @@ import {
   createLocodeDatabaseMcpTools,
   type LocodeDatabaseMcpToolBridge,
 } from './locodeDatabaseMcpTools.js';
+import { createLocodeMenuMcpTools, type LocodeMenuMcpToolBridge } from './locodeMenuMcpTools.js';
 
 export interface LocodeRuntimeHost {
   runtime: ClaudeCodeAgentRuntime;
@@ -60,6 +61,7 @@ export interface LocodeRuntimeHostOptions {
   pricing?: ModelPricingMetadata | undefined;
   metadata?: Record<string, unknown> | undefined;
   locodeDatabaseMcpTools?: LocodeDatabaseMcpToolBridge | undefined;
+  locodeMenuMcpTools?: LocodeMenuMcpToolBridge | undefined;
   allowAllPermissions?: ((request: ToolPermissionRequest) => boolean) | undefined;
 }
 
@@ -102,7 +104,10 @@ export async function createLocodeRuntimeHost(
     },
     webFetch: { enabled: true },
     subagents: { enabled: options.subagentsEnabled === true },
-    toolRegistry: createLocodeRuntimeToolRegistry(options.locodeDatabaseMcpTools),
+    toolRegistry: createLocodeRuntimeToolRegistry({
+      locodeDatabaseMcpTools: options.locodeDatabaseMcpTools,
+      locodeMenuMcpTools: options.locodeMenuMcpTools,
+    }),
     adapters: {
       model: createProxyModelAdapter({
         endpoint: resolveAgentApiPath('/api/agent/model/stream'),
@@ -187,14 +192,35 @@ export async function createLocodeRuntimeHost(
   };
 }
 
+type LocodeRuntimeToolRegistryOptions = {
+  locodeDatabaseMcpTools?: LocodeDatabaseMcpToolBridge | undefined;
+  locodeMenuMcpTools?: LocodeMenuMcpToolBridge | undefined;
+};
+
 export function createLocodeRuntimeToolRegistry(
-  locodeDatabaseMcpTools?: LocodeDatabaseMcpToolBridge | undefined,
+  options?: LocodeDatabaseMcpToolBridge | LocodeRuntimeToolRegistryOptions | undefined,
 ): ToolRegistry {
+  const registryOptions = isRuntimeToolRegistryOptions(options)
+    ? options
+    : { locodeDatabaseMcpTools: options };
   return {
     createTools(context) {
-      return [...createToolPool(context), ...createLocodeDatabaseMcpTools(locodeDatabaseMcpTools)];
+      return [
+        ...createToolPool(context),
+        ...createLocodeDatabaseMcpTools(registryOptions.locodeDatabaseMcpTools),
+        ...createLocodeMenuMcpTools(registryOptions.locodeMenuMcpTools),
+      ];
     },
   };
+}
+
+function isRuntimeToolRegistryOptions(
+  value: LocodeDatabaseMcpToolBridge | LocodeRuntimeToolRegistryOptions | undefined,
+): value is LocodeRuntimeToolRegistryOptions {
+  if (!value) {
+    return false;
+  }
+  return 'locodeDatabaseMcpTools' in value || 'locodeMenuMcpTools' in value;
 }
 
 export async function runtimeAttachmentsFromFiles(

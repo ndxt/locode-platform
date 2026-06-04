@@ -1,7 +1,14 @@
-import { defineEditorPlugin, getPluginBackendAccess } from '@shenbi/editor-plugin-api';
+import {
+  defineEditorPlugin,
+  getPluginBackendAccess,
+  getPluginStorageAccess,
+} from '@shenbi/editor-plugin-api';
 import { Building2, KeyRound, Menu, UserCog, Users } from 'lucide-react';
 import {
   MenuManagementView,
+  buildPageFileOptions,
+  collectPageFileOptionValues,
+  loadGeneratedPermissionMenuSyncContext,
   normalizeGeneratedMenuSyncPayload,
   syncGeneratedPermissionMenus,
 } from './components/MenuManagementView';
@@ -24,10 +31,17 @@ export const permissionPlugin = defineEditorPlugin({
         category: 'Permission',
         description: '将 AI 生成的菜单定义同步到后台 ModuleInfo 和菜单权限接口。',
         execute: async (context, payload) => {
+          const rawPageOptions =
+            getPluginStorageAccess(context).filesystem?.queryFileOptions?.('page');
           const normalizedPayload = normalizeGeneratedMenuSyncPayload(payload);
           const result = await syncGeneratedPermissionMenus(
             getPluginBackendAccess(context),
             normalizedPayload,
+            {
+              pageComponentValues: rawPageOptions
+                ? collectPageFileOptionValues(rawPageOptions)
+                : undefined,
+            },
           );
           if (normalizedPayload.openAfterSync) {
             await context.commands?.execute?.('workbench.openView', {
@@ -40,6 +54,19 @@ export const permissionPlugin = defineEditorPlugin({
             });
           }
           return result;
+        },
+      },
+      {
+        id: 'permission.menu.getSyncContext',
+        title: '读取 AI 菜单同步上下文',
+        category: 'Permission',
+        description: '读取后台菜单、可授权角色和页面选项，供 AI 同步菜单前确认现状。',
+        execute: async (context) => {
+          const rawPageOptions =
+            getPluginStorageAccess(context).filesystem?.queryFileOptions?.('page');
+          return await loadGeneratedPermissionMenuSyncContext(getPluginBackendAccess(context), {
+            pageOptions: rawPageOptions ? buildPageFileOptions(rawPageOptions) : undefined,
+          });
         },
       },
     ],

@@ -70,6 +70,10 @@ import {
   LOCODE_DB_SYNC_METADATA_TOOL_NAME,
 } from './locodeDatabaseMcpTools.js';
 import {
+  LOCODE_MENU_GET_SYNC_CONTEXT_TOOL_NAME,
+  LOCODE_MENU_SYNC_GENERATED_MENUS_TOOL_NAME,
+} from './locodeMenuMcpTools.js';
+import {
   autoHydrateLocodeDatabaseContext,
   isLocodeDatabaseActiveFile,
   resolveLocodeDatabaseMcpActiveFile,
@@ -89,6 +93,10 @@ const DATABASE_METADATA_TOOL_PROMPT_HINT =
   `${LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME} before publishing SQL, ` +
   `${LOCODE_DB_PUBLISH_TABLE_TOOL_NAME} to publish confirmed drafts, and ` +
   `${LOCODE_DB_SYNC_METADATA_TOOL_NAME} only for physical_only metadata sync`;
+const MENU_SYNC_TOOL_PROMPT_HINT =
+  `menuSyncTools: in live backend mode, use ${LOCODE_MENU_GET_SYNC_CONTEXT_TOOL_NAME} before ` +
+  `menu changes and ${LOCODE_MENU_SYNC_GENERATED_MENUS_TOOL_NAME} to sync ModuleInfo/RolePower; ` +
+  'do not write a .menu.json file for live backend menus';
 const DEFAULT_THINKING_EFFORT = 'medium';
 const AGENT_PREFERENCES_NAMESPACE = 'ai-agents';
 const AGENT_RUNTIME_PREFERENCES_KEY = 'runtime-preferences';
@@ -480,6 +488,19 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           optionsRef.current.refreshWorkspace?.();
           await refreshWorkspaceFiles();
           return refreshedDraft;
+        },
+      },
+      locodeMenuMcpTools: {
+        executeCommand: (commandId, payload) => {
+          const execute = pluginContextRef.current.commands?.execute;
+          if (!execute) {
+            throw new Error('Locode command service is unavailable.');
+          }
+          return execute(commandId, payload);
+        },
+        refreshWorkspace: async () => {
+          optionsRef.current.refreshWorkspace?.();
+          await refreshWorkspaceFiles();
         },
       },
       allowAllPermissions: (request) =>
@@ -1524,6 +1545,7 @@ export function buildLocodePrompt(
     activeFile?.fileName ? `activeFileName: ${activeFile.fileName}` : undefined,
     activeFile?.filePath ? `activeFilePath: ${activeFile.filePath}` : undefined,
     activeFile?.fileType ? `activeFileType: ${activeFile.fileType}` : undefined,
+    pluginContext.commands?.execute ? MENU_SYNC_TOOL_PROMPT_HINT : undefined,
     isLocodeDatabaseActiveFile(activeFile) ? HIDDEN_DATABASE_CONTEXT_PROMPT_HINT : undefined,
     isLocodeDatabaseActiveFile(activeFile) && pluginContext.commands?.execute
       ? DATABASE_METADATA_TOOL_PROMPT_HINT

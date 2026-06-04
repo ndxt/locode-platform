@@ -142,7 +142,19 @@ export interface PermissionGeneratedMenuSyncResult {
   grantedMenuIds: string[];
 }
 
-interface PageFileOption {
+export interface PermissionGeneratedMenuSyncOptions {
+  pageComponentValues?: Iterable<string> | undefined;
+}
+
+export interface PermissionGeneratedMenuSyncContext {
+  applicationId: string;
+  topUnit?: string | undefined;
+  menus: PermissionMenuItem[];
+  roles: PermissionRole[];
+  pageOptions?: PageFileOption[] | undefined;
+}
+
+export interface PageFileOption {
   label: string;
   value: string;
   filePath: string;
@@ -682,6 +694,40 @@ export function normalizeGeneratedMenuSyncPayload(
   };
 }
 
+function isVisibleLeafMenuItem(item: PermissionMenuItem): boolean {
+  return item.visible && (item.children?.length ?? 0) === 0;
+}
+
+function validateGeneratedMenuSyncItems(
+  items: PermissionMenuItem[],
+  options?: PermissionGeneratedMenuSyncOptions,
+): void {
+  const visibleLeafItems = items.filter(isVisibleLeafMenuItem);
+  const missingPageItems = visibleLeafItems.filter((item) => !item.component.trim());
+  if (missingPageItems.length > 0) {
+    throw new Error(
+      `可见叶子菜单必须绑定页面：${missingPageItems.map((item) => item.name || item.id).join(', ')}`,
+    );
+  }
+
+  if (!options || options.pageComponentValues === undefined) {
+    return;
+  }
+  const knownPageValues = new Set(
+    [...options.pageComponentValues].map((value) => value.trim()).filter(Boolean),
+  );
+  const unknownPageItems = visibleLeafItems.filter(
+    (item) => item.component.trim() && !knownPageValues.has(item.component.trim()),
+  );
+  if (unknownPageItems.length > 0) {
+    throw new Error(
+      `菜单绑定的页面不存在：${unknownPageItems
+        .map((item) => `${item.name || item.id}(${item.component})`)
+        .join(', ')}`,
+    );
+  }
+}
+
 export function normalizeMenuFileDocument(
   content: unknown,
   fallbackName: string | undefined,
@@ -1047,6 +1093,22 @@ function isDuplicateBackendResourceError(error: unknown): boolean {
   return message.includes('duplicate') || message.includes('already') || message.includes('已存在');
 }
 
+function assertKnownBackendRoleCodes(
+  manageableRoleCodes: Set<string>,
+  selectedRoleCodes: string[],
+): void {
+  const unknownRoleCodes = [
+    ...new Set(
+      selectedRoleCodes
+        .map((roleCode) => roleCode.trim())
+        .filter((roleCode) => roleCode && !manageableRoleCodes.has(roleCode)),
+    ),
+  ];
+  if (unknownRoleCodes.length > 0) {
+    throw new Error(`菜单授权包含不存在的角色编码：${unknownRoleCodes.join(', ')}`);
+  }
+}
+
 async function requestBackend<T>(
   backendAccess: BackendAccess,
   path: string,
@@ -1133,11 +1195,14 @@ function buildHiddenMenuPermissionApiBody(
   backendAccess: BackendAccess,
   applicationId: string,
   item: PermissionMenuItem,
+  existingDraft?: unknown,
 ): Record<string, unknown> {
+  const existingRecord = isMenuRecord(existingDraft) ? existingDraft : {};
   const optApiId = getMenuPermissionApiId(item.id);
   const pageCode = item.component.trim();
   const now = new Date().toISOString();
   return {
+    ...existingRecord,
     optApiId,
     optName: `${item.name}菜单权限`,
     applicationId,
@@ -1165,7 +1230,7 @@ function buildHiddenMenuPermissionApiBody(
     ...(backendAccess.topUnit ? { topUnit: backendAccess.topUnit } : {}),
     ...(backendAccess.userCode ? { creator: backendAccess.userCode } : {}),
     ...(backendAccess.userCode ? { lastUpdator: backendAccess.userCode } : {}),
-    createTime: now,
+    createTime: readBackendString(existingRecord, ['createTime']) || now,
     lastUpdateTime: now,
   };
 }
@@ -1211,14 +1276,51 @@ async function ensureHiddenMenuPermissionApi(
   applicationId: string,
   item: PermissionMenuItem,
 ): Promise<void> {
+  await upsertHiddenMenuPermissionApi(backendAccess, applicationId, item, {
+    createIfMissing: true,
+  });
+}
+
+async function syncExistingHiddenMenuPermissionApi(
+  backendAccess: BackendAccess,
+  applicationId: string,
+  item: PermissionMenuItem,
+): Promise<boolean> {
+  return await upsertHiddenMenuPermissionApi(backendAccess, applicationId, item, {
+    createIfMissing: false,
+  });
+}
+
+async function upsertHiddenMenuPermissionApi(
+  backendAccess: BackendAccess,
+  applicationId: string,
+  item: PermissionMenuItem,
+  options: { createIfMissing: boolean },
+): Promise<boolean> {
   const optApiId = getMenuPermissionApiId(item.id);
-  if (!getBackendTopUnit(backendAccess)) {
-    throw new Error('当前环境缺少租户 topUnit，无法创建菜单隐藏权限接口。');
+  const existingDraft = await findHiddenMenuPermissionApiDraft(backendAccess, item.id).catch(
+    (error) => {
+      if (isMissingBackendResourceError(error)) {
+        return undefined;
+      }
+      throw error;
+    },
+  );
+
+  if (existingDraft) {
+    await requestBackend<unknown>(backendAccess, '/dde/info/draft', {
+      method: 'PUT',
+      body: buildHiddenMenuPermissionApiBody(backendAccess, applicationId, item, existingDraft),
+    });
+    await publishHiddenMenuPermissionApi(backendAccess, optApiId);
+    return true;
   }
 
-  if (await hasHiddenMenuPermissionApiDraft(backendAccess, item.id)) {
-    await publishHiddenMenuPermissionApi(backendAccess, optApiId);
-    return;
+  if (!options.createIfMissing) {
+    return false;
+  }
+  if (!getBackendTopUnit(backendAccess)) {
+    throw new Error('当前环境缺少租户 topUnit，无法创建菜单隐藏权限接口。');
   }
 
   try {
@@ -1230,8 +1332,13 @@ async function ensureHiddenMenuPermissionApi(
     if (!isDuplicateBackendResourceError(error)) {
       throw error;
     }
+    await requestBackend<unknown>(backendAccess, '/dde/info/draft', {
+      method: 'PUT',
+      body: buildHiddenMenuPermissionApiBody(backendAccess, applicationId, item),
+    });
   }
   await publishHiddenMenuPermissionApi(backendAccess, optApiId);
+  return true;
 }
 
 async function recycleHiddenMenuPermissionApi(
@@ -1339,6 +1446,18 @@ async function loadBackendManageableRoleCodes(
   applicationId: string,
   topUnit: string,
 ): Promise<Set<string>> {
+  return new Set(
+    (await loadBackendManageableRoles(backendAccess, applicationId, topUnit)).map(
+      (role) => role.code,
+    ),
+  );
+}
+
+async function loadBackendManageableRoles(
+  backendAccess: BackendAccess,
+  applicationId: string,
+  topUnit: string,
+): Promise<PermissionRole[]> {
   const backendRoles = normalizeBackendRoles(
     await requestBackend<unknown>(
       backendAccess,
@@ -1348,7 +1467,7 @@ async function loadBackendManageableRoleCodes(
       },
     ),
   );
-  return new Set(mergeBackendPermissionRoles(backendRoles).map((role) => role.code));
+  return mergeBackendPermissionRoles(backendRoles);
 }
 
 async function saveBackendMenuRoleCodeGrants(
@@ -1366,6 +1485,7 @@ async function saveBackendMenuRoleCodeGrants(
   const optApiId = getMenuPermissionApiId(selectedMenu.id);
   const currentPowers = await loadBackendRolePowers(backendAccess, selectedMenu.id);
   const currentPowerByRole = new Map(currentPowers.map((power) => [power.roleCode, power]));
+  assertKnownBackendRoleCodes(manageableRoleCodes, selectedRoleCodes);
   const diff = calculateBackendMenuRoleCodeGrantDiff(
     manageableRoleCodes,
     selectedRoleCodes,
@@ -1399,6 +1519,7 @@ async function saveBackendMenuRoleCodeGrants(
 export async function syncGeneratedPermissionMenus(
   backendAccess: BackendAccess,
   payload: PermissionGeneratedMenuSyncPayload,
+  options?: PermissionGeneratedMenuSyncOptions,
 ): Promise<PermissionGeneratedMenuSyncResult> {
   if (!backendAccess.canRequest()) {
     throw new Error('当前环境不支持后台接口请求。');
@@ -1415,6 +1536,7 @@ export async function syncGeneratedPermissionMenus(
   const existingMenuIds = new Set(flattenPermissionMenus(existingMenus).map((item) => item.id));
   const normalizedMenus = normalizeMenuOrders(payload.menus);
   const items = flattenPermissionMenus(normalizedMenus);
+  validateGeneratedMenuSyncItems(items, options);
   const grantByMenuId = new Map(payload.menuRoleGrants.map((grant) => [grant.menuId, grant]));
   const newItems = items.filter((item) => !existingMenuIds.has(item.id));
   const topUnit = getBackendTopUnit(backendAccess);
@@ -1436,6 +1558,7 @@ export async function syncGeneratedPermissionMenus(
     const itemToSync = { ...item, parentId };
     if (existingMenuIds.has(item.id)) {
       await updateBackendMenuModule(backendAccess, applicationId, itemToSync);
+      await syncExistingHiddenMenuPermissionApi(backendAccess, applicationId, itemToSync);
       updatedMenuIds.push(item.id);
       syncedMenuIds.push(item.id);
       syncedItemByOriginalId.set(item.id, itemToSync);
@@ -1480,6 +1603,31 @@ export async function syncGeneratedPermissionMenus(
     createdMenuIds,
     updatedMenuIds,
     grantedMenuIds,
+  };
+}
+
+export async function loadGeneratedPermissionMenuSyncContext(
+  backendAccess: BackendAccess,
+  options?: { pageOptions?: PageFileOption[] | undefined },
+): Promise<PermissionGeneratedMenuSyncContext> {
+  if (!backendAccess.canRequest()) {
+    throw new Error('当前环境不支持后台接口请求。');
+  }
+  const applicationId = getBackendApplicationId(backendAccess);
+  if (!applicationId) {
+    throw new Error('当前环境缺少应用 ID，无法读取后台菜单上下文。');
+  }
+  const topUnit = getBackendTopUnit(backendAccess);
+  const menus = await loadBackendPermissionMenus(backendAccess, applicationId);
+  const roles = topUnit
+    ? await loadBackendManageableRoles(backendAccess, applicationId, topUnit)
+    : [];
+  return {
+    applicationId,
+    ...(topUnit ? { topUnit } : {}),
+    menus,
+    roles,
+    ...(options?.pageOptions ? { pageOptions: options.pageOptions } : {}),
   };
 }
 
@@ -1564,14 +1712,14 @@ function readStringProperty(value: unknown, key: string): string {
   return typeof record[key] === 'string' ? record[key] : '';
 }
 
-function buildPageFileOptions(rawOptions: unknown[]): PageFileOption[] {
+export function buildPageFileOptions(rawOptions: unknown[]): PageFileOption[] {
   return rawOptions
     .map((option) => {
       const label = readStringProperty(option, 'label') || readStringProperty(option, 'fileName');
       const filePath = readStringProperty(option, 'filePath');
       const rawValue = readStringProperty(option, 'rawValue');
       const path = readStringProperty(option, 'path');
-      const value = filePath || rawValue || path || label;
+      const value = rawValue || filePath || path || label;
       if (!label || !value) {
         return null;
       }
@@ -1583,6 +1731,23 @@ function buildPageFileOptions(rawOptions: unknown[]): PageFileOption[] {
       };
     })
     .filter((option): option is PageFileOption => Boolean(option));
+}
+
+export function collectPageFileOptionValues(rawOptions: unknown[]): string[] {
+  const values = new Set<string>();
+  for (const option of rawOptions) {
+    for (const key of ['rawValue', 'filePath', 'path', 'label', 'fileName']) {
+      const value = readStringProperty(option, key).trim();
+      if (value) {
+        values.add(value);
+      }
+    }
+  }
+  for (const option of buildPageFileOptions(rawOptions)) {
+    values.add(option.value);
+    values.add(option.filePath);
+  }
+  return [...values];
 }
 
 function resolveMenuDropTarget(event: DragEvent<HTMLElement>, row: MenuTableRow): MenuDropTarget {
@@ -2229,6 +2394,15 @@ export function MenuManagementView({
             : '保存菜单失败。',
         );
         return;
+      }
+      try {
+        await syncExistingHiddenMenuPermissionApi(backendAccess, backendApplicationId, nextItem);
+      } catch (error) {
+        notifyWarning(
+          error instanceof Error && error.message
+            ? `菜单已保存，更新隐藏权限接口失败：${error.message}`
+            : '菜单已保存，更新隐藏权限接口失败。',
+        );
       }
     }
 

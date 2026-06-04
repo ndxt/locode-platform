@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  buildPageFileOptions,
   calculateBackendMenuRoleGrantDiff,
   calculateBackendMenuRoleCodeGrantDiff,
   buildHiddenMenuPermissionRouteUrl,
+  collectPageFileOptionValues,
   getMenuPermissionApiId,
+  loadGeneratedPermissionMenuSyncContext,
   mergeBackendPermissionRoles,
   moduleInfosToPermissionMenus,
   normalizeBackendRoles,
@@ -114,6 +117,35 @@ describe('normalizeGeneratedMenuSyncPayload', () => {
       visible: true,
     });
     expect(payload.menuRoleGrants).toEqual([{ menuId: 'contract-list', roleCodes: ['admin'] }]);
+  });
+});
+
+describe('page file options', () => {
+  it('uses page rawValue as the menu component value while retaining path aliases', () => {
+    const options = buildPageFileOptions([
+      {
+        label: '合同列表',
+        rawValue: 'page-contract-list',
+        filePath: '/pages/contract-list.page.json',
+      },
+    ]);
+
+    expect(options[0]).toMatchObject({
+      label: '合同列表',
+      value: 'page-contract-list',
+      filePath: '/pages/contract-list.page.json',
+    });
+    expect(
+      collectPageFileOptionValues([
+        {
+          label: '合同列表',
+          rawValue: 'page-contract-list',
+          filePath: '/pages/contract-list.page.json',
+        },
+      ]),
+    ).toEqual(
+      expect.arrayContaining(['page-contract-list', '/pages/contract-list.page.json', '合同列表']),
+    );
   });
 });
 
@@ -434,6 +466,14 @@ describe('syncGeneratedPermissionMenus', () => {
         routeUrl: '/__menu_permission/page/page-new',
       }),
     });
+    expect(request).toHaveBeenCalledWith('/dde/info/draft', {
+      method: 'PUT',
+      body: expect.objectContaining({
+        optApiId: 'existing-menu__menu_permission',
+        moduleId: 'existing-menu',
+        routeUrl: '/__menu_permission/page/page-existing',
+      }),
+    });
     expect(request).toHaveBeenCalledWith(
       '/sys/power/rolePower/admin/existing-menu__menu_permission',
       { method: 'DELETE' },
@@ -450,5 +490,205 @@ describe('syncGeneratedPermissionMenus', () => {
     expect(calls.map((call) => call.path)).not.toContain(
       '/sys/power/rolePower/legacy-role/existing-menu__menu_permission',
     );
+  });
+
+  it('rejects visible leaf menus without a page binding before writing modules', async () => {
+    const request = vi.fn(async (path: string) => {
+      if (path === '/app/module/list/app-1') {
+        return [];
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    const backendAccess: BackendAccess = {
+      applicationId: 'app-1',
+      topUnit: 'tenant-1',
+      canRequest: () => true,
+      request,
+    };
+
+    await expect(
+      syncGeneratedPermissionMenus(backendAccess, {
+        openAfterSync: true,
+        menuRoleGrants: [],
+        menus: [
+          {
+            id: 'missing-page',
+            parentId: null,
+            name: '缺少页面',
+            order: 1,
+            status: 'enabled',
+            route: '/missing',
+            component: '',
+            permission: 'missing:list',
+            icon: 'icon-menu',
+            visible: true,
+            cache: true,
+            external: false,
+            externalUrl: '',
+            openMode: 'internal',
+            remark: '',
+          },
+        ],
+      }),
+    ).rejects.toThrow('可见叶子菜单必须绑定页面');
+    expect(request).not.toHaveBeenCalledWith('/app/module', expect.anything());
+  });
+
+  it('rejects page bindings that are not in available page options', async () => {
+    const request = vi.fn(async (path: string) => {
+      if (path === '/app/module/list/app-1') {
+        return [];
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    const backendAccess: BackendAccess = {
+      applicationId: 'app-1',
+      topUnit: 'tenant-1',
+      canRequest: () => true,
+      request,
+    };
+
+    await expect(
+      syncGeneratedPermissionMenus(
+        backendAccess,
+        {
+          openAfterSync: true,
+          menuRoleGrants: [],
+          menus: [
+            {
+              id: 'unknown-page',
+              parentId: null,
+              name: '未知页面',
+              order: 1,
+              status: 'enabled',
+              route: '/unknown',
+              component: 'page-unknown',
+              permission: 'unknown:list',
+              icon: 'icon-menu',
+              visible: true,
+              cache: true,
+              external: false,
+              externalUrl: '',
+              openMode: 'internal',
+              remark: '',
+            },
+          ],
+        },
+        { pageComponentValues: ['page-known'] },
+      ),
+    ).rejects.toThrow('菜单绑定的页面不存在');
+    expect(request).not.toHaveBeenCalledWith('/app/module', expect.anything());
+  });
+
+  it('rejects role grants for role codes outside the current app roles', async () => {
+    const request = vi.fn(async (path: string, options?: unknown) => {
+      if (path === '/app/module/list/app-1') {
+        return [
+          {
+            moduleId: 'existing-menu',
+            applicationId: 'app-1',
+            preModuleId: 'app-1',
+            moduleName: '已有菜单',
+            pageCode: 'page-existing',
+            orderInd: 1,
+            isInToolbar: 'T',
+          },
+        ];
+      }
+      if (path === '/app/module' && (options as { method?: string })?.method === 'PUT') {
+        return {};
+      }
+      if (path === '/dde/info/draft/module/existing-menu') {
+        return [{ optApiId: 'existing-menu__menu_permission' }];
+      }
+      if (path === '/dde/info/draft') {
+        return {};
+      }
+      if (path === '/dde/info/publish/existing-menu__menu_permission') {
+        return {};
+      }
+      if (path === '/sys/power/appRole/app-1') {
+        return [{ roleCode: 'admin', roleName: '管理员' }];
+      }
+      if (path === '/sys/power/rolePower/api/existing-menu__menu_permission') {
+        return [];
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    const backendAccess: BackendAccess = {
+      applicationId: 'app-1',
+      topUnit: 'tenant-1',
+      canRequest: () => true,
+      request,
+    };
+
+    await expect(
+      syncGeneratedPermissionMenus(backendAccess, {
+        openAfterSync: true,
+        menuRoleGrants: [{ menuId: 'existing-menu', roleCodes: ['missing-role'] }],
+        menus: [
+          {
+            id: 'existing-menu',
+            parentId: null,
+            name: '已有菜单',
+            order: 1,
+            status: 'enabled',
+            route: '/existing',
+            component: 'page-existing',
+            permission: 'existing:list',
+            icon: 'icon-menu',
+            visible: true,
+            cache: true,
+            external: false,
+            externalUrl: '',
+            openMode: 'internal',
+            remark: '',
+          },
+        ],
+      }),
+    ).rejects.toThrow('菜单授权包含不存在的角色编码');
+    expect(request).not.toHaveBeenCalledWith('/sys/power/rolePower', expect.anything());
+  });
+
+  it('loads backend menu sync context for AI tools', async () => {
+    const request = vi.fn(async (path: string) => {
+      if (path === '/app/module/list/app-1') {
+        return [
+          {
+            moduleId: 'menu-1',
+            applicationId: 'app-1',
+            preModuleId: 'app-1',
+            moduleName: '菜单一',
+            pageCode: 'page-1',
+            orderInd: 1,
+            isInToolbar: 'T',
+          },
+        ];
+      }
+      if (path === '/sys/power/appRole/app-1') {
+        return [{ roleCode: 'admin', roleName: '管理员' }];
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    const backendAccess: BackendAccess = {
+      applicationId: 'app-1',
+      topUnit: 'tenant-1',
+      canRequest: () => true,
+      request,
+    };
+
+    const context = await loadGeneratedPermissionMenuSyncContext(backendAccess, {
+      pageOptions: [
+        { label: '页面一', value: 'page-1', filePath: '/page-1.page.json', searchText: '' },
+      ],
+    });
+
+    expect(context).toMatchObject({
+      applicationId: 'app-1',
+      topUnit: 'tenant-1',
+      menus: [expect.objectContaining({ id: 'menu-1', component: 'page-1' })],
+      roles: expect.arrayContaining([expect.objectContaining({ code: 'admin' })]),
+      pageOptions: [expect.objectContaining({ value: 'page-1' })],
+    });
   });
 });
