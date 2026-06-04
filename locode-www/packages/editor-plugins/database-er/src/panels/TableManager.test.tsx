@@ -313,6 +313,78 @@ describe('TableManager', () => {
     expect(screen.getByText('NULL')).toBeInTheDocument();
   });
 
+  it('marks unsupported length and scale cells as disabled by field type', () => {
+    const documentNode: TableNode = {
+      id: 'table-sizing-1',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        tableName: 'SIZING_RULES',
+        columns: [
+          {
+            name: 'USER_NAME',
+            type: 'VARCHAR(100)',
+            fieldType: 'string',
+            length: 100,
+            scale: 0,
+            label: '用户姓名',
+          },
+          {
+            name: 'AMOUNT',
+            type: 'DOUBLE(18,4)',
+            fieldType: 'double',
+            length: 18,
+            scale: 4,
+            label: '金额',
+          },
+          {
+            name: 'CREATE_TIME',
+            type: 'DATETIME',
+            fieldType: 'datetime',
+            length: 0,
+            scale: 0,
+            label: '创建时间',
+          },
+        ],
+      },
+    };
+    const displayNode: DisplayTableNode = {
+      ...documentNode,
+      data: {
+        tableName: 'SIZING_RULES',
+        columns: documentNode.data.columns.map((column) => ({
+          ...column,
+          schemaStatus: 'synced',
+          displayStatus: 'synced',
+        })),
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        statusOrigin: 'both',
+      },
+    };
+
+    const { container } = render(
+      <TableManager
+        documentNode={documentNode}
+        displayNode={withCompareKinds(displayNode)}
+        fieldTypeLabels={{ string: '字符串', double: '双精度浮点型', datetime: '日期时间型' }}
+        onClose={() => {}}
+        onUpdateColumns={() => {}}
+        onUpdateTableName={() => {}}
+      />,
+    );
+
+    expect(screen.getByText('100')).not.toHaveClass('er-table-drawer__cell-text--disabled');
+    expect(screen.getByText('18')).toHaveClass('er-table-drawer__cell-text--disabled');
+    expect(screen.getByText('4')).not.toHaveClass('er-table-drawer__cell-text--disabled');
+    expect(screen.queryByText('0')).not.toBeInTheDocument();
+    expect(
+      [...container.querySelectorAll('.er-table-drawer__cell-text--disabled')].filter(
+        (cell) => cell.textContent === '',
+      ).length,
+    ).toBeGreaterThanOrEqual(3);
+  });
+
   it('selects a field row from the row header and supports delete and undo', () => {
     const documentNode: TableNode = {
       id: 'table-edit-1',
@@ -352,6 +424,8 @@ describe('TableManager', () => {
         onUpdateTableName={() => {}}
       />,
     );
+
+    expect(screen.queryByRole('button', { name: '删除字段' })).not.toBeInTheDocument();
 
     const rowIndexCell = [...container.querySelectorAll('.er-table-drawer__rdg-index-cell')].find(
       (cell) => cell.textContent === '1',

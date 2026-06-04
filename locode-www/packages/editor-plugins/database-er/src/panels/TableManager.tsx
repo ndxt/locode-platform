@@ -186,6 +186,40 @@ const DEFAULT_FIELD_TYPE_OPTIONS = [
   'text',
 ];
 
+const FIELD_TYPE_ALIASES = new Map<string, string>([
+  ['STRING', 'VARCHAR'],
+  ['VARCHAR2', 'VARCHAR'],
+  ['NVARCHAR2', 'NVARCHAR'],
+  ['CHARACTER VARYING', 'VARCHAR'],
+  ['CHARACTER', 'CHAR'],
+  ['INTEGER', 'INT'],
+  ['INT4', 'INT'],
+  ['LONG', 'BIGINT'],
+  ['INT8', 'BIGINT'],
+  ['BOOL', 'BOOLEAN'],
+  ['DOUBLE PRECISION', 'DOUBLE'],
+  ['CLOB', 'TEXT'],
+]);
+
+const STRING_LENGTH_FIELD_TYPES = new Set([
+  'VARCHAR',
+  'NVARCHAR',
+  'CHAR',
+  'NCHAR',
+  'BINARY',
+  'VARBINARY',
+]);
+
+const NUMERIC_SCALE_FIELD_TYPES = new Set([
+  'DECIMAL',
+  'NUMERIC',
+  'NUMBER',
+  'MONEY',
+  'FLOAT',
+  'DOUBLE',
+  'REAL',
+]);
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -246,6 +280,41 @@ function normalizeEditableNumber(value: unknown): number | undefined {
 function resolveColumnFieldType(column: ColumnDef): string {
   const parsedType = parseColumnTypeParts(column.type);
   return normalizeDisplayText(column.fieldType) ?? parsedType.baseType ?? 'string';
+}
+
+function normalizeSizingFieldType(row: Pick<ColumnDef, 'fieldType' | 'type'>): string {
+  const rawType =
+    normalizeDisplayText(row.fieldType) ?? parseColumnTypeParts(row.type).baseType ?? row.type;
+  const normalizedType = rawType.trim().toUpperCase();
+  return FIELD_TYPE_ALIASES.get(normalizedType) ?? normalizedType;
+}
+
+function getColumnSizingCapability(row: Pick<ColumnDef, 'fieldType' | 'type'>) {
+  const fieldType = normalizeSizingFieldType(row);
+  return {
+    length: STRING_LENGTH_FIELD_TYPES.has(fieldType),
+    scale: NUMERIC_SCALE_FIELD_TYPES.has(fieldType),
+  };
+}
+
+function isColumnLengthEditable(row: ColumnDef) {
+  return getColumnSizingCapability(row).length;
+}
+
+function isColumnScaleEditable(row: ColumnDef) {
+  return getColumnSizingCapability(row).scale;
+}
+
+function pruneUnavailableSizing(row: EditableDisplayColumn): EditableDisplayColumn {
+  const sizing = getColumnSizingCapability(row);
+  const nextRow = { ...row };
+  if (!sizing.length) {
+    delete nextRow.length;
+  }
+  if (!sizing.scale) {
+    delete nextRow.scale;
+  }
+  return nextRow;
 }
 
 function normalizeEditableColumn(column: DisplayColumn, index: number): EditableDisplayColumn {
@@ -354,6 +423,11 @@ function renderDefaultReadonlyCell(value: unknown) {
   return renderReadonlyCell(text || 'NULL', text ? undefined : 'er-table-drawer__cell-text--muted');
 }
 
+function renderSizingReadonlyCell(value: number | undefined, enabled: boolean) {
+  const text = value === undefined || (!enabled && value === 0) ? '' : String(value);
+  return renderReadonlyCell(text, enabled ? undefined : 'er-table-drawer__cell-text--disabled');
+}
+
 function isIntegerField(row: ColumnDef) {
   const fieldType = (row.fieldType ?? parseColumnTypeParts(row.type).baseType ?? row.type)
     .trim()
@@ -441,7 +515,6 @@ export function TableManager({
   const effectiveReadOnly =
     Boolean(readOnly) || syncOnlyMode || isMetadataReadonlyCompareKind(compareKind);
   const canEditStructure = hasPersistentSource && !effectiveReadOnly;
-  const showActionColumn = canEditStructure && !singlePaneMode;
   const useRemoteTableData = tableDataMode === 'remote';
   const canShowRemoteDataTab = useRemoteTableData ? Boolean(hasRemoteTableDataSource) : true;
   const hasDataColumnLayoutChanges = false;
@@ -808,10 +881,12 @@ export function TableManager({
         width: 82,
         minWidth: 72,
         resizable: true,
-        editable: (row) => !isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly),
+        editable: (row) =>
+          !isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly) &&
+          isColumnLengthEditable(row),
         renderEditCell: renderTextEditor,
         renderCell: ({ row }) =>
-          renderReadonlyCell(row.length === undefined ? '' : String(row.length)),
+          renderSizingReadonlyCell(row.length, isColumnLengthEditable(row)),
       },
       {
         key: 'scale',
@@ -819,10 +894,11 @@ export function TableManager({
         width: 82,
         minWidth: 72,
         resizable: true,
-        editable: (row) => !isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly),
+        editable: (row) =>
+          !isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly) &&
+          isColumnScaleEditable(row),
         renderEditCell: renderTextEditor,
-        renderCell: ({ row }) =>
-          renderReadonlyCell(row.scale === undefined ? '' : String(row.scale)),
+        renderCell: ({ row }) => renderSizingReadonlyCell(row.scale, isColumnScaleEditable(row)),
       },
       {
         key: 'isPrimaryKey',
@@ -899,29 +975,8 @@ export function TableManager({
         renderEditCell: renderTextEditor,
         renderCell: ({ row }) => renderReadonlyCell(row.comment),
       },
-      ...(showActionColumn
-        ? ([
-            {
-              key: 'action',
-              name: '',
-              width: 48,
-              renderCell: ({ row }) =>
-                isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly) ? null : (
-                  <button
-                    type="button"
-                    className="er-table-drawer__rdg-action"
-                    title="删除字段"
-                    aria-label="删除字段"
-                    onClick={() => handleRemoveColumn(row.__editId)}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                ),
-            },
-          ] satisfies Column<EditableDisplayColumn>[])
-        : []),
     ],
-    [effectiveReadOnly, fieldTypeLabels, fieldTypeOptions, hasPersistentSource, showActionColumn],
+    [effectiveReadOnly, fieldTypeLabels, fieldTypeOptions, hasPersistentSource],
   );
 
   const handleStructureRowsChange = (
@@ -948,9 +1003,15 @@ export function TableManager({
         }
         if (columnKey === 'fieldType') {
           const fieldType = normalizeDisplayText(nextRow.fieldType) ?? 'string';
-          return { ...currentRow, fieldType, type: fieldType };
+          return pruneUnavailableSizing({ ...currentRow, fieldType, type: fieldType });
         }
         if (columnKey === 'length' || columnKey === 'scale') {
+          if (
+            (columnKey === 'length' && !isColumnLengthEditable(currentRow)) ||
+            (columnKey === 'scale' && !isColumnScaleEditable(currentRow))
+          ) {
+            return currentRow;
+          }
           return {
             ...currentRow,
             [columnKey]: normalizeEditableNumber(nextRow[columnKey]),
@@ -1105,7 +1166,7 @@ export function TableManager({
             <div className="er-table-drawer__footer-actions">
               <button
                 type="button"
-                className="er-table-drawer__footer-button"
+                className="er-table-drawer__footer-button er-table-drawer__footer-button--add"
                 title="新增字段"
                 aria-label="新增字段"
                 onClick={handleAddColumn}
@@ -1115,7 +1176,7 @@ export function TableManager({
               </button>
               <button
                 type="button"
-                className="er-table-drawer__footer-button"
+                className="er-table-drawer__footer-button er-table-drawer__footer-button--danger"
                 title={selectedStructureRowId ? '删除选中字段' : '请先点击行号选中字段'}
                 aria-label="删除选中字段"
                 disabled={!selectedStructureRowId}
@@ -1126,7 +1187,7 @@ export function TableManager({
               </button>
               <button
                 type="button"
-                className="er-table-drawer__footer-button"
+                className="er-table-drawer__footer-button er-table-drawer__footer-button--undo"
                 title="撤销未保存改动"
                 aria-label="撤销"
                 disabled={!hasStructureChanges || isSavingColumns}
