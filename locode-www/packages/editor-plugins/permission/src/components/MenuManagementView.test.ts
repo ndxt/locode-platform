@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeMenuFileDocument } from './MenuManagementView';
+import {
+  getMenuPermissionApiId,
+  moduleInfosToPermissionMenus,
+  normalizeBackendRoles,
+  normalizeMenuFileDocument,
+} from './MenuManagementView';
 
 describe('normalizeMenuFileDocument', () => {
   it('fills missing menu fields so legacy menu files do not crash rendering', () => {
@@ -67,6 +72,79 @@ describe('normalizeMenuFileDocument', () => {
       id: 'hidden-menu',
       status: 'hidden',
       visible: false,
+    });
+  });
+});
+
+describe('moduleInfosToPermissionMenus', () => {
+  it('maps ModuleInfo fields into permission menu tree items', () => {
+    const menus = moduleInfosToPermissionMenus(
+      [
+        {
+          moduleId: 'root-menu',
+          applicationId: 'app-1',
+          preModuleId: 'app-1',
+          moduleName: '根菜单',
+          orderInd: 2,
+          iconUri: 'AppstoreOutlined',
+          isInToolbar: 'T',
+        },
+        {
+          moduleId: 'child-menu',
+          applicationId: 'app-1',
+          preModuleId: 'root-menu',
+          moduleName: '子菜单',
+          orderInd: 1,
+          iconUri: 'FileOutlined',
+          isInToolbar: 'F',
+          pageCode: 'page-1',
+        },
+      ],
+      'app-1',
+    );
+
+    expect(menus).toHaveLength(1);
+    expect(menus[0]).toMatchObject({
+      id: 'root-menu',
+      parentId: null,
+      name: '根菜单',
+      order: 2,
+      icon: 'AppstoreOutlined',
+      visible: true,
+    });
+    expect(menus[0]?.children?.[0]).toMatchObject({
+      id: 'child-menu',
+      parentId: 'root-menu',
+      name: '子菜单',
+      order: 1,
+      icon: 'FileOutlined',
+      visible: false,
+      status: 'hidden',
+      component: 'page-1',
+    });
+  });
+
+  it('uses the fixed hidden menu permission API suffix', () => {
+    expect(getMenuPermissionApiId('menu-1')).toBe('menu-1__menu_permission');
+  });
+});
+
+describe('normalizeBackendRoles', () => {
+  it('normalizes appRole records without treating roleType F as public visibility', () => {
+    const roles = normalizeBackendRoles([
+      { roleCode: 'admin', roleName: '管理员', roleType: 'F' },
+      { roleCode: 'public', roleName: '公共' },
+    ]);
+
+    expect(roles[0]).toMatchObject({
+      id: 'admin',
+      code: 'admin',
+      name: '管理员',
+      kind: 'normal',
+    });
+    expect(roles[1]).toMatchObject({
+      id: 'public',
+      kind: 'public',
     });
   });
 });

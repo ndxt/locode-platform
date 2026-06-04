@@ -18,18 +18,22 @@ describe('usePluginContext', () => {
     const patchSelectedNode = {
       props: vi.fn(),
     };
-    const { result, rerender } = renderHook((props: { name: string; selectedNodeId?: string }) => usePluginContext({
-      schema: createSchema(props.name),
-      selectedNode: props.selectedNodeId
-        ? { id: props.selectedNodeId, component: 'Button' }
-        : undefined,
-      selectedNodeId: props.selectedNodeId,
-      replaceSchema,
-      patchSelectedNode,
-      executeCommand,
-    }), {
-      initialProps: { name: 'initial', selectedNodeId: 'body.0' },
-    });
+    const { result, rerender } = renderHook(
+      (props: { name: string; selectedNodeId?: string }) =>
+        usePluginContext({
+          schema: createSchema(props.name),
+          selectedNode: props.selectedNodeId
+            ? { id: props.selectedNodeId, component: 'Button' }
+            : undefined,
+          selectedNodeId: props.selectedNodeId,
+          replaceSchema,
+          patchSelectedNode,
+          executeCommand,
+        }),
+      {
+        initialProps: { name: 'initial', selectedNodeId: 'body.0' },
+      },
+    );
 
     const documentListener = vi.fn();
     const selectionListener = vi.fn();
@@ -54,16 +58,18 @@ describe('usePluginContext', () => {
     const replaceSchema = vi.fn();
     const executeCommand = vi.fn(async () => 'ok');
     const confirm = vi.fn(async () => true);
-    const { result } = renderHook(() => usePluginContext({
-      schema: createSchema('initial'),
-      selectedNode: undefined,
-      selectedNodeId: undefined,
-      replaceSchema,
-      patchSelectedNode: {},
-      executeCommand,
-      notifications: { success: vi.fn() },
-      dialogs: { confirm },
-    }));
+    const { result } = renderHook(() =>
+      usePluginContext({
+        schema: createSchema('initial'),
+        selectedNode: undefined,
+        selectedNodeId: undefined,
+        replaceSchema,
+        patchSelectedNode: {},
+        executeCommand,
+        notifications: { success: vi.fn() },
+        dialogs: { confirm },
+      }),
+    );
 
     act(() => {
       result.current.document?.replaceSchema?.(createSchema('next'));
@@ -74,5 +80,38 @@ describe('usePluginContext', () => {
     expect(executeCommand).toHaveBeenCalledWith('file.saveSchema');
     await expect(result.current.dialogs?.confirm?.('确认吗？')).resolves.toBe(true);
     expect(confirm).toHaveBeenCalledWith('确认吗？');
+  });
+
+  it('backend request 会透传到宿主并跟随应用上下文更新', async () => {
+    const request = vi.fn(async () => ({ ok: true }));
+    const { result, rerender } = renderHook(
+      (props: { applicationId: string }) =>
+        usePluginContext({
+          schema: createSchema('initial'),
+          selectedNode: undefined,
+          selectedNodeId: undefined,
+          replaceSchema: vi.fn(),
+          patchSelectedNode: {},
+          executeCommand: vi.fn(),
+          backend: {
+            applicationId: props.applicationId,
+            topUnit: 'tenant-1',
+            request,
+          },
+        }),
+      {
+        initialProps: { applicationId: 'app-1' },
+      },
+    );
+
+    expect(result.current.backend?.applicationId).toBe('app-1');
+    await expect(result.current.backend?.request('/app/module/list/app-1/true')).resolves.toEqual({
+      ok: true,
+    });
+    expect(request).toHaveBeenCalledWith('/app/module/list/app-1/true', undefined);
+
+    rerender({ applicationId: 'app-2' });
+
+    expect(result.current.backend?.applicationId).toBe('app-2');
   });
 });

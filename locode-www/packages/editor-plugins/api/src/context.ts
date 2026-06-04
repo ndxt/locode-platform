@@ -14,6 +14,19 @@ export interface PluginPersistenceService {
   remove: (namespace: string, key: string) => Promise<void>;
 }
 
+export interface PluginBackendRequestOptions {
+  method?: string;
+  query?: Record<string, unknown>;
+  body?: unknown;
+}
+
+export interface PluginBackendService {
+  applicationId?: string | undefined;
+  topUnit?: string | undefined;
+  userCode?: string | undefined;
+  request: <T>(path: string, options?: PluginBackendRequestOptions) => Promise<T>;
+}
+
 export interface PluginNotifications {
   info?: (message: string) => void;
   success?: (message: string) => void;
@@ -113,6 +126,7 @@ export interface PluginContext {
   notifications?: PluginNotifications;
   dialogs?: PluginDialogService;
   filesystem?: PluginFileSystemService;
+  backend?: PluginBackendService;
 }
 
 export function getPluginDocumentAccess(context: PluginContext) {
@@ -165,5 +179,16 @@ export function getPluginStorageAccess(context: PluginContext) {
   return {
     persistence: context.persistence,
     filesystem: context.filesystem,
+  };
+}
+
+export function getPluginBackendAccess(context: PluginContext) {
+  return {
+    applicationId: context.backend?.applicationId,
+    topUnit: context.backend?.topUnit,
+    userCode: context.backend?.userCode,
+    canRequest: () => Boolean(context.backend?.request),
+    request: <T>(path: string, options?: PluginBackendRequestOptions) =>
+      context.backend?.request<T>(path, options),
   };
 }

@@ -1078,6 +1078,21 @@ function PreviewShellAppContent({
       prompt: dialogPrompt,
     },
     ...(workspaceState.filesystemService ? { filesystem: workspaceState.filesystemService } : {}),
+    ...(locodeDatabaseApiClient
+      ? {
+          backend: {
+            ...(locodeDatabaseHost?.applicationId
+              ? { applicationId: locodeDatabaseHost.applicationId }
+              : {}),
+            ...(locodeDatabaseHost?.topUnit ? { topUnit: locodeDatabaseHost.topUnit } : {}),
+            ...(locodeDatabaseHost?.userCode ? { userCode: locodeDatabaseHost.userCode } : {}),
+            request: <T,>(
+              path: string,
+              requestOptions?: { method?: string; query?: Record<string, unknown>; body?: unknown },
+            ) => locodeDatabaseApiClient.request<T>(path, requestOptions),
+          },
+        }
+      : {}),
   });
 
   const plugins = usePreviewPlugins({

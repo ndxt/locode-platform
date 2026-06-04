@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   getPluginCommandAccess,
+  getPluginBackendAccess,
   getPluginDocumentAccess,
   getPluginFeedbackAccess,
   getPluginSelectionAccess,
@@ -77,22 +78,18 @@ describe('plugin context helpers', () => {
 
   it('replaceSchema delegates through the document service', () => {
     const replaceSchema = vi.fn();
-    const handled = getPluginDocumentAccess(
-      {
-        document: {
-          replaceSchema,
-        },
+    const handled = getPluginDocumentAccess({
+      document: {
+        replaceSchema,
       },
-    ).replaceSchema({ id: 'page-2', body: [] });
+    }).replaceSchema({ id: 'page-2', body: [] });
 
     expect(handled).toBe(true);
     expect(replaceSchema).toHaveBeenCalledWith({ id: 'page-2', body: [] });
   });
 
   it('replacePluginSchema returns false when no replacement service exists', () => {
-    const handled = getPluginDocumentAccess(
-      {},
-    ).replaceSchema({ id: 'page-3', body: [] });
+    const handled = getPluginDocumentAccess({}).replaceSchema({ id: 'page-3', body: [] });
 
     expect(handled).toBe(false);
   });
@@ -119,6 +116,27 @@ describe('plugin context helpers', () => {
     expect(getPluginWorkspaceAccess(context).getWorkspaceId()).toBe('workspace-1');
     expect(getPluginStorageAccess(context).persistence).toBe(persistence);
     expect(getPluginStorageAccess(context).filesystem).toBe(filesystem);
+  });
+
+  it('exposes backend request access through grouped helpers', async () => {
+    const request = vi.fn(async () => ({ ok: true }));
+    const context: PluginContext = {
+      backend: {
+        applicationId: 'app-1',
+        topUnit: 'tenant-1',
+        request,
+      },
+    };
+    const backendAccess = getPluginBackendAccess(context);
+
+    expect(backendAccess.applicationId).toBe('app-1');
+    expect(backendAccess.topUnit).toBe('tenant-1');
+    expect(backendAccess.canRequest()).toBe(true);
+    await expect(backendAccess.request('/app/module/list/app-1/true')).resolves.toEqual({
+      ok: true,
+    });
+    expect(request).toHaveBeenCalledWith('/app/module/list/app-1/true', undefined);
+    expect(getPluginBackendAccess({}).canRequest()).toBe(false);
   });
 
   it('exposes document and selection subscriptions through grouped helpers', () => {
