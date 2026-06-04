@@ -9,6 +9,7 @@ import {
   type DatabaseResourceUpdateInput,
   type DatabaseTableDataReadInput,
   type DatabaseTableDataReadResult,
+  type ColumnDef,
   normalizeDatabaseResourceSummary,
   type BackendDatabaseType,
   type DatabaseERDocument,
@@ -1200,6 +1201,11 @@ export interface PublishLocodeDatabaseTableInput {
   databaseId?: string;
 }
 
+export interface SaveLocodeDatabaseDraftTableColumnsInput {
+  tableId: string;
+  columns: ColumnDef[];
+}
+
 export interface LocodeExpressionCalculateVariable {
   key?: string;
   name?: string;
@@ -1239,6 +1245,9 @@ export interface LocodeDatabaseResourceApi {
   readTableData: (input: DatabaseTableDataReadInput) => Promise<DatabaseTableDataReadResult>;
   calculateExpression: (input: LocodeExpressionCalculateInput) => Promise<string | undefined>;
   syncTables: (input: SyncLocodeDatabaseMetadataInput) => Promise<LocodeDatabaseMetadataSyncResult>;
+  saveDraftTableColumns?: (
+    input: SaveLocodeDatabaseDraftTableColumnsInput,
+  ) => Promise<DraftTableSnapshot | undefined>;
   publishTable: (input: PublishLocodeDatabaseTableInput) => Promise<void>;
   readSingleTableSchema: (
     resource: DatabaseResourceSummary,
@@ -2884,6 +2893,75 @@ export async function publishLocodeDatabaseTable(
   clearMetadataTableListCache(input.databaseId);
 }
 
+function serializeDraftColumnForTableStruct(
+  column: ColumnDef,
+  index: number,
+): Record<string, unknown> {
+  const raw = isRecord(column.raw) ? { ...column.raw } : {};
+  const fieldType = column.fieldType?.trim() || column.type.trim();
+  return {
+    ...raw,
+    columnName: column.name,
+    fieldLabelName: column.label ?? '',
+    fieldType,
+    maxLength: column.length ?? 0,
+    scale: column.scale ?? 0,
+    primaryKey: Boolean(column.isPrimaryKey),
+    mandatory: Boolean(column.notNull),
+    defaultValue: column.defaultValue ?? '',
+    columnComment: column.comment ?? '',
+    index: index + 1,
+  };
+}
+
+export async function saveLocodeDatabaseDraftTableColumns(
+  client: LocodeApiClient,
+  input: SaveLocodeDatabaseDraftTableColumnsInput,
+): Promise<DraftTableSnapshot | undefined> {
+  const tableId = input.tableId.trim();
+  if (!tableId) {
+    throw new Error('缺少表结构草稿ID');
+  }
+
+  const currentPayload = await client.request<unknown>(`/res/table/${tableId}`);
+  if (!isRecord(currentPayload)) {
+    throw new Error('表结构草稿读取失败');
+  }
+
+  const tableName = pickString(currentPayload, ['tableName', 'tableLabelName', 'name']);
+  if (!tableName) {
+    throw new Error('表结构草稿缺少表名');
+  }
+
+  const metadataJson = isRecord(currentPayload.metadataJson)
+    ? { ...currentPayload.metadataJson }
+    : {};
+  metadataJson.columns = input.columns.map((column, index) =>
+    serializeDraftColumnForTableStruct(column, index),
+  );
+
+  await client.request('/res/table', {
+    method: 'PUT',
+    body: {
+      ...currentPayload,
+      tableId,
+      metadataJson,
+    },
+  });
+
+  const nextPayload = await client.request<unknown>(`/res/table/${tableId}`);
+  const tableLabelName = pickString(currentPayload, ['tableLabelName']);
+  const publishStatus = pickString(currentPayload, ['publishStatus']);
+  return (
+    normalizeTableStructDetail(nextPayload, 0, {
+      tableId,
+      tableName,
+      ...(tableLabelName ? { tableLabelName } : {}),
+      ...(publishStatus ? { publishStatus: publishStatus as DraftPublishStatus } : {}),
+    }) ?? undefined
+  );
+}
+
 function findTableOptionByName<T extends { tableName: string }>(
   tables: T[],
   tableName: string,
@@ -3517,6 +3595,7 @@ export function createLocodeDatabaseResourceApi(
     readTableData: (input) => readLocodeDatabaseTableData(client, input),
     calculateExpression: (input) => calculateLocodeExpression(client, input),
     syncTables: (input) => syncLocodeDatabaseMetadataTables(client, input),
+    saveDraftTableColumns: (input) => saveLocodeDatabaseDraftTableColumns(client, input),
     publishTable: (input) => publishLocodeDatabaseTable(client, input),
     readSingleTableSchema: (resource, input) =>
       readLocodeDatabaseSingleTableSchema(client, resource, input),

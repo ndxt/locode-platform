@@ -41,6 +41,7 @@ import {
   createMockRemoteSnapshot,
   type FieldTypeLabelMap,
 } from '../compare';
+import { syncDocumentWithSchemaBundle } from '../adapters';
 import { canSyncMetadata, isSinglePaneCompareKind } from '../compare-kind';
 import { RelationEdge } from '../edges/RelationEdge';
 import {
@@ -716,11 +717,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   ]);
 
   const enqueueResourceDiffScan = useCallback(
-    async (options?: {
-      tableName?: string;
-      force?: boolean;
-      notifyOnFailure?: boolean;
-    }) => {
+    async (options?: { tableName?: string; force?: boolean; notifyOnFailure?: boolean }) => {
       if (!hasFileId || !commandAccess) {
         return undefined;
       }
@@ -1654,6 +1651,70 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     [document, replaceDocument],
   );
 
+  const handleSaveColumns = useCallback(
+    async (nodeId: string, nextColumns: ColumnDef[]) => {
+      if (!isLocodeResourceFile) {
+        handleUpdateColumns(nodeId, nextColumns);
+        return;
+      }
+      if (!hasFileId) {
+        throw new Error('当前文件未初始化，暂时无法保存表结构。');
+      }
+      if (!commandAccess) {
+        throw new Error('当前工作区命令不可用，请稍后重试。');
+      }
+
+      const tableName =
+        document.nodes.find((node: PersistedTableNode) => node.id === nodeId)?.data.tableName ?? '';
+      if (!tableName) {
+        throw new Error('缺少需要保存的表名。');
+      }
+
+      const compareTable = compareResult?.tables.find(
+        (table) =>
+          normalizeTableNameForCompare(table.tableName) === normalizeTableNameForCompare(tableName),
+      );
+      if (!compareTable?.draftTableId) {
+        throw new Error(`表「${tableName}」没有表结构草稿，请先同步到元数据或创建草稿表。`);
+      }
+
+      const schemaBundle = (await commandAccess.execute('locode.database.saveDraftTableColumns', {
+        fileId,
+        tableName,
+        columns: nextColumns,
+      })) as DatabaseSchemaBundle | undefined;
+      if (!schemaBundle) {
+        throw new Error('表结构草稿已保存，但差异结果刷新失败，请手动重新 Diff。');
+      }
+
+      const nextDocument = syncDocumentWithSchemaBundle(document, schemaBundle);
+      replaceDocument(nextDocument, { markDirty: false });
+      const refreshedResult = compareDatabaseSchemas(nextDocument, schemaBundle.metadata, {
+        draftSnapshot: schemaBundle.draft,
+        physicalDrift: schemaBundle.physicalDrift,
+        scannedAt: schemaBundle.scannedAt,
+        debugDifferences: true,
+        debugSource: 'saveDraftTableColumns',
+      });
+      setCompareResult(fileId, refreshedResult);
+      setFocusedCompareTable(fileId, tableName);
+      feedbackAccess?.notifications?.success?.(`已保存表「${tableName}」结构草稿。`);
+    },
+    [
+      commandAccess,
+      compareResult?.tables,
+      document,
+      feedbackAccess,
+      fileId,
+      handleUpdateColumns,
+      hasFileId,
+      isLocodeResourceFile,
+      replaceDocument,
+      setCompareResult,
+      setFocusedCompareTable,
+    ],
+  );
+
   const handleUpdateTableName = useCallback(
     (nodeId: string, name: string) => {
       replaceDocument({
@@ -2125,6 +2186,14 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           onClose={() => setSelectedNodeId(null)}
           onUpdateColumns={handleUpdateColumns}
           onUpdateTableName={handleUpdateTableName}
+          fieldTypeLabels={fieldTypeLabels}
+          onSaveColumns={handleSaveColumns}
+          canSaveColumns={!isLocodeResourceFile || Boolean(selectedCompareTable?.draftTableId)}
+          saveDisabledReason={
+            isLocodeResourceFile && !selectedCompareTable?.draftTableId
+              ? '当前表没有表结构草稿，请先同步到元数据或创建草稿表。'
+              : undefined
+          }
           {...(canSyncSelectedNodeMetadata
             ? {
                 onSyncMetadata: () => {

@@ -18,6 +18,7 @@ import {
 import type {
   DatabaseDiffScanEnqueueInput,
   DatabaseMetadataSyncInput,
+  DatabaseDraftTableColumnsSaveInput,
   DatabaseResourceBindInput,
   DatabaseResourceCreateInput,
   DatabaseResourceDraftOpenInput,
@@ -72,6 +73,7 @@ import {
   publishLocodeDatabaseDraftTable,
   readLocodeDatabaseTableData,
   readCachedLocodeDatabaseSchemaBundle,
+  saveLocodeDatabaseDraftTableColumns,
   syncLocodeDatabaseMetadataTables,
   syncLocodeDatabaseSingleTableMetadata,
   testLocodeDatabaseResourceConnection,
@@ -1156,6 +1158,12 @@ export function createLocodeAdminCommandBindings({
               locodeDatabaseCommandContext,
               locodeDatabaseApi,
               (payload ?? {}) as DatabaseSchemaBundleReadInput,
+            ),
+          'locode.database.saveDraftTableColumns': (payload: unknown) =>
+            saveLocodeDatabaseDraftTableColumns(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              (payload ?? {}) as DatabaseDraftTableColumnsSaveInput,
             ),
           'locode.database.readTableData': (payload: unknown) =>
             readLocodeDatabaseTableData(

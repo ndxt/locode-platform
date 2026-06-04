@@ -29,6 +29,7 @@ import {
   readLocodeDatabaseSingleTableSchema,
   scanLocodeDatabaseSchemaBundle,
   publishLocodeDatabaseTable,
+  saveLocodeDatabaseDraftTableColumns,
   syncLocodeDatabaseResourceModules,
   syncLocodeDatabaseMetadataTables,
   testLocodeDatabaseConnection,
@@ -369,6 +370,101 @@ describe('database resources adapters', () => {
         tableId: 'table-publish-1',
       },
     });
+  });
+
+  it('updates draft table struct columns while preserving the table payload', async () => {
+    let storedPayload: Record<string, unknown> = {
+      tableId: 'table-draft-1',
+      tableName: 'users',
+      tableLabelName: '用户表',
+      publishStatus: 'N',
+      metadataJson: {
+        indexes: [{ indexName: 'idx_users_code' }],
+        createSql: 'create table users (...)',
+        columns: [],
+      },
+    };
+    const client = {
+      request: vi.fn(async (path: string, options?: { method?: string; body?: unknown }) => {
+        if (path === '/res/table/table-draft-1') {
+          return storedPayload;
+        }
+        if (path === '/res/table' && options?.method === 'PUT') {
+          storedPayload = options.body as Record<string, unknown>;
+          return {};
+        }
+        return {};
+      }),
+    } as unknown as LocodeApiClient;
+
+    const result = await saveLocodeDatabaseDraftTableColumns(client, {
+      tableId: 'table-draft-1',
+      columns: [
+        {
+          name: 'user_code',
+          type: 'long',
+          fieldType: 'long',
+          label: '用户编码',
+          length: 18,
+          scale: 0,
+          isPrimaryKey: true,
+          notNull: true,
+          defaultValue: '0',
+          comment: '用户编码',
+          raw: {
+            persistedFlag: 'kept',
+          },
+        },
+      ],
+    });
+
+    expect(client.request).toHaveBeenNthCalledWith(1, '/res/table/table-draft-1');
+    expect(client.request).toHaveBeenNthCalledWith(2, '/res/table', {
+      method: 'PUT',
+      body: expect.any(Object),
+    });
+    expect(client.request).toHaveBeenNthCalledWith(3, '/res/table/table-draft-1');
+
+    const putBody = (client.request as ReturnType<typeof vi.fn>).mock.calls[1]?.[1]?.body as Record<
+      string,
+      unknown
+    >;
+    expect(putBody).toEqual(
+      expect.objectContaining({
+        tableId: 'table-draft-1',
+        tableName: 'users',
+        tableLabelName: '用户表',
+      }),
+    );
+    expect(putBody.metadataJson).toEqual(
+      expect.objectContaining({
+        indexes: [{ indexName: 'idx_users_code' }],
+        createSql: 'create table users (...)',
+        columns: [
+          expect.objectContaining({
+            persistedFlag: 'kept',
+            columnName: 'user_code',
+            fieldLabelName: '用户编码',
+            fieldType: 'long',
+            maxLength: 18,
+            scale: 0,
+            primaryKey: true,
+            mandatory: true,
+            defaultValue: '0',
+            columnComment: '用户编码',
+            index: 1,
+          }),
+        ],
+      }),
+    );
+    expect(result?.columns[0]).toEqual(
+      expect.objectContaining({
+        name: 'user_code',
+        fieldType: 'long',
+        length: 18,
+        scale: 0,
+      }),
+    );
   });
 
   it('reads a single physical table through the table detail endpoint only', async () => {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { TableManager } from './TableManager';
 import type { DisplayTableNode, TableNode } from '../types';
@@ -254,5 +254,187 @@ describe('TableManager', () => {
     expect(screen.getByRole('columnheader', { name: /user_name/ })).toBeInTheDocument();
     expect(screen.getByText('U0001')).toBeInTheDocument();
     expect(screen.getByText('张三')).toBeInTheDocument();
+  });
+
+  it('splits mixed type text into type length and scale columns', () => {
+    const documentNode: TableNode = {
+      id: 'table-decimal-1',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        tableName: 'STOCK',
+        columns: [
+          {
+            name: 'TOTAL_PRICE',
+            type: 'DECIMAL(18,4)',
+            label: '总价',
+            defaultValue: '',
+          },
+        ],
+      },
+    };
+    const displayNode: DisplayTableNode = {
+      ...documentNode,
+      data: {
+        tableName: 'STOCK',
+        columns: [
+          {
+            name: 'TOTAL_PRICE',
+            type: 'DECIMAL(18,4)',
+            label: '总价',
+            defaultValue: '',
+            schemaStatus: 'synced',
+            displayStatus: 'synced',
+          },
+        ],
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        statusOrigin: 'both',
+      },
+    };
+
+    render(
+      <TableManager
+        documentNode={documentNode}
+        displayNode={withCompareKinds(displayNode)}
+        onClose={() => {}}
+        onUpdateColumns={() => {}}
+        onUpdateTableName={() => {}}
+      />,
+    );
+
+    expect(screen.getByRole('columnheader', { name: '类型' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: '长度' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: '精度' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: '默认值' })).toBeInTheDocument();
+    expect(screen.getByText('DECIMAL')).toBeInTheDocument();
+    expect(screen.getByText('18')).toBeInTheDocument();
+    expect(screen.getByText('4')).toBeInTheDocument();
+    expect(screen.getByText('NULL')).toBeInTheDocument();
+  });
+
+  it('selects a field row from the row header and supports delete and undo', () => {
+    const documentNode: TableNode = {
+      id: 'table-edit-1',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        tableName: 'GOODS',
+        columns: [{ name: 'id', type: 'long', fieldType: 'long', isPrimaryKey: true }],
+      },
+    };
+    const displayNode: DisplayTableNode = {
+      ...documentNode,
+      data: {
+        tableName: 'GOODS',
+        columns: [
+          {
+            name: 'id',
+            type: 'long',
+            fieldType: 'long',
+            isPrimaryKey: true,
+            schemaStatus: 'synced',
+            displayStatus: 'synced',
+          },
+        ],
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        statusOrigin: 'both',
+      },
+    };
+
+    const { container } = render(
+      <TableManager
+        documentNode={documentNode}
+        displayNode={withCompareKinds(displayNode)}
+        onClose={() => {}}
+        onUpdateColumns={() => {}}
+        onUpdateTableName={() => {}}
+      />,
+    );
+
+    const rowIndexCell = [...container.querySelectorAll('.er-table-drawer__rdg-index-cell')].find(
+      (cell) => cell.textContent === '1',
+    );
+    expect(rowIndexCell).toBeTruthy();
+    fireEvent.click(rowIndexCell as HTMLElement);
+    expect(container.querySelector('.er-table-drawer__row--selected')).not.toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '删除选中字段' }));
+    expect(screen.queryByText('id')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '撤销' }));
+    expect(screen.getByText('id')).toBeInTheDocument();
+  });
+
+  it('buffers structure edits until save is clicked', async () => {
+    const documentNode: TableNode = {
+      id: 'table-save-1',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        tableName: 'GOODS',
+        columns: [{ name: 'id', type: 'long', fieldType: 'long', isPrimaryKey: true }],
+      },
+    };
+    const displayNode: DisplayTableNode = {
+      ...documentNode,
+      data: {
+        tableName: 'GOODS',
+        columns: [
+          {
+            name: 'id',
+            type: 'long',
+            fieldType: 'long',
+            isPrimaryKey: true,
+            schemaStatus: 'synced',
+            displayStatus: 'synced',
+          },
+        ],
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        statusOrigin: 'both',
+      },
+    };
+    const onUpdateColumns = vi.fn();
+    const onSaveColumns = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <TableManager
+        documentNode={documentNode}
+        displayNode={withCompareKinds(displayNode)}
+        fieldTypeLabels={{ string: '字符串', long: '长整型' }}
+        onClose={() => {}}
+        onUpdateColumns={onUpdateColumns}
+        onSaveColumns={onSaveColumns}
+        onUpdateTableName={() => {}}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: '新增字段' }));
+    expect(screen.getByText('new_column')).toBeInTheDocument();
+    expect(onUpdateColumns).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(screen.getByRole('button', { name: '保存' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+
+    await waitFor(() =>
+      expect(onSaveColumns).toHaveBeenCalledWith(
+        'table-save-1',
+        expect.arrayContaining([
+          expect.objectContaining({
+            name: 'new_column',
+            fieldType: 'string',
+            length: 100,
+            isPrimaryKey: false,
+            notNull: false,
+            autoIncrement: false,
+          }),
+        ]),
+      ),
+    );
+    expect(onUpdateColumns).not.toHaveBeenCalled();
   });
 });

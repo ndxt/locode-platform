@@ -531,6 +531,11 @@ export interface DatabaseTablePublishInput extends DatabaseSchemaBundleReadInput
   tableName?: string;
 }
 
+export interface DatabaseDraftTableColumnsSaveInput extends DatabaseSchemaBundleReadInput {
+  tableName: string;
+  columns: ColumnDef[];
+}
+
 export type DatabaseDiffScanStatus = 'success' | 'error';
 
 export interface DatabaseDiffScanEnqueueInput extends DatabaseSchemaBundleReadInput {

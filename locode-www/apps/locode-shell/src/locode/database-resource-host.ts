@@ -17,6 +17,7 @@ import {
   type DatabaseResourceBindInput,
   type DatabaseDiffScanEnqueueInput,
   type DatabaseDiffScanResult,
+  type DatabaseDraftTableColumnsSaveInput,
   type DatabaseTableDataReadInput,
   type DatabaseTableDataReadResult,
   type DatabaseTablePublishInput,
@@ -2354,6 +2355,61 @@ export async function syncLocodeDatabaseMetadataTables(
   } catch {
     // Metadata sync already succeeded; the next resource open or diff scan will rebuild local context.
   }
+}
+
+export async function saveLocodeDatabaseDraftTableColumns(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseDraftTableColumnsSaveInput,
+): Promise<DatabaseSchemaBundle | undefined> {
+  const tableName = input.tableName.trim();
+  if (!tableName) {
+    throw new Error('缺少需要保存的表名');
+  }
+
+  const resource = await resolveResourceForDraft(context, api, input);
+  if (!resource?.serviceId) {
+    return undefined;
+  }
+  if (!api.saveDraftTableColumns) {
+    throw new Error('当前后台资源 API 不支持保存表结构草稿');
+  }
+
+  const cachedSchemaBundle = readCachedSchemaBundle(resource);
+  const moduleResult = cachedSchemaBundle
+    ? undefined
+    : await readSchemaBundleFromModuleTableDesign(context, api, resource);
+  const applicationId = requireApplicationId(context);
+  const baseDocument =
+    moduleResult?.document ?? createResourceBlankDocument(applicationId, resource);
+  const baseSchemaBundle =
+    cachedSchemaBundle ??
+    moduleResult?.schemaBundle ??
+    buildSchemaBundleFromSnapshots(resource, baseDocument);
+  const draftTable = baseSchemaBundle.draft.tables.find(
+    (table) => normalizeTableLookupName(table.tableName) === normalizeTableLookupName(tableName),
+  );
+  if (!draftTable?.id) {
+    throw new Error(`表「${tableName}」没有表结构草稿，请先同步到元数据或创建草稿表。`);
+  }
+
+  await api.saveDraftTableColumns({
+    tableId: draftTable.id,
+    columns: input.columns,
+  });
+
+  bumpSchemaVersion(resource.serviceId);
+  useBackgroundTaskStore.getState().removeTask(getDatabaseDiffTaskId(resource.serviceId));
+
+  const schemaBundle = await api.scanSchemaBundle(resource, { concurrency: 4 });
+  const persistedSchemaBundle = await writeSchemaBundlePersistence(
+    context,
+    api,
+    resource,
+    schemaBundle,
+  );
+  cacheSchemaBundle(resource, persistedSchemaBundle);
+  return persistedSchemaBundle;
 }
 
 export async function publishLocodeDatabaseDraftTable(
