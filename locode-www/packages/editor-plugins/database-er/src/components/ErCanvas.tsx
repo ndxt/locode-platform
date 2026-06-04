@@ -39,7 +39,6 @@ import {
   buildDisplayNodes,
   compareDatabaseSchemas,
   createMockRemoteSnapshot,
-  getRemoteProjectionNodeId,
   type FieldTypeLabelMap,
 } from '../compare';
 import { canSyncMetadata, isSinglePaneCompareKind } from '../compare-kind';
@@ -50,7 +49,6 @@ import {
   normalizeDatabaseDocument,
 } from '../document';
 import { TableNode } from '../nodes/TableNode';
-import { DiffOverviewDrawer } from '../panels/DiffOverviewDrawer';
 import { TableManager } from '../panels/TableManager';
 import { isMockDatabaseDocument, rehydrateMockDatabaseDocument } from '../mock-data';
 import { useDatabaseErStore } from '../store';
@@ -67,7 +65,6 @@ import type {
   InteractiveRelationEdge,
   InteractiveTableNode,
   RelationEdge as PersistedRelationEdge,
-  SchemaStatus,
   TableNode as PersistedTableNode,
 } from '../types';
 import { buildInteractiveRelationEdges, buildInteractiveTableNodes } from '../view-model';
@@ -97,12 +94,6 @@ const ER_EDGE_TYPES = {
   relation: RelationEdge,
 };
 
-const DEFAULT_COMPARE_FILTERS: SchemaStatus[] = [
-  'synced',
-  'different',
-  'physical_only',
-  'metadata_only',
-];
 const FIT_VIEW_MAX_ZOOM = 1;
 type ResourceHydrationResult = {
   kind: 'not-resource' | 'hydrated' | 'draft-only' | 'scan-failed';
@@ -314,17 +305,6 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const compareResult = useDatabaseErStore((state) =>
     hasFileId ? state.compareResultsByFileId[fileId] : undefined,
   );
-  const comparePanelOpen = useDatabaseErStore((state) =>
-    hasFileId ? Boolean(state.comparePanelOpenByFileId[fileId]) : false,
-  );
-  const compareFilters = useDatabaseErStore((state) =>
-    hasFileId
-      ? (state.compareFiltersByFileId[fileId] ?? DEFAULT_COMPARE_FILTERS)
-      : DEFAULT_COMPARE_FILTERS,
-  );
-  const focusedCompareTable = useDatabaseErStore((state) =>
-    hasFileId ? state.focusedCompareTableByFileId[fileId] : undefined,
-  );
   const selectedGroupId = useDatabaseErStore((state) =>
     hasFileId
       ? (state.selectedGroupByFileId[fileId] ?? ALL_DATABASE_GROUP_ID)
@@ -334,8 +314,6 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const setActiveDatabaseId = useDatabaseErStore((state) => state.setActiveDatabaseId);
   const setCompareResult = useDatabaseErStore((state) => state.setCompareResult);
   const clearCompareResult = useDatabaseErStore((state) => state.clearCompareResult);
-  const setComparePanelOpen = useDatabaseErStore((state) => state.setComparePanelOpen);
-  const setCompareFilters = useDatabaseErStore((state) => state.setCompareFilters);
   const setFocusedCompareTable = useDatabaseErStore((state) => state.setFocusedCompareTable);
 
   useEffect(() => {
@@ -740,7 +718,6 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const enqueueResourceDiffScan = useCallback(
     async (options?: {
       tableName?: string;
-      openPanel?: boolean;
       force?: boolean;
       notifyOnFailure?: boolean;
     }) => {
@@ -806,9 +783,6 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           : 'enqueueDiffScan(cache-or-scan)->readCachedSchemaBundle',
       });
       setCompareResult(fileId, nextResult);
-      if (options?.openPanel) {
-        setComparePanelOpen(fileId, true);
-      }
       setFocusedCompareTable(fileId, options?.tableName);
       if (!options?.tableName) {
         pendingCompareFitRef.current = true;
@@ -821,7 +795,6 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       feedbackAccess,
       fileId,
       hasFileId,
-      setComparePanelOpen,
       setCompareResult,
       setFocusedCompareTable,
     ],
@@ -889,14 +862,11 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   ]);
 
   const runDiff = useCallback(
-    async (tableName?: string, options?: { openPanel?: boolean; forceRemoteScan?: boolean }) => {
+    async (tableName?: string, options?: { forceRemoteScan?: boolean }) => {
       if (!hasFileId) {
         return undefined;
       }
 
-      if (options?.openPanel) {
-        setComparePanelOpen(fileId, true);
-      }
       setFocusedCompareTable(fileId, tableName);
       if (!tableName) {
         pendingCompareFitRef.current = true;
@@ -907,7 +877,6 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         if (hydrated.kind !== 'not-resource') {
           const nextResult = await enqueueResourceDiffScan({
             ...(tableName ? { tableName } : {}),
-            ...(options?.openPanel ? { openPanel: true } : {}),
             ...(options?.forceRemoteScan ? { force: true } : {}),
           });
           if (nextResult) {
@@ -941,30 +910,9 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       fileId,
       hasFileId,
       hydrateResourceDraft,
-      setComparePanelOpen,
       setCompareResult,
       setFocusedCompareTable,
     ],
-  );
-
-  const focusTableOnCanvas = useCallback(
-    (tableName: string) => {
-      if (!hasFileId) {
-        return;
-      }
-      const localNode = document.nodes.find((node) => node.data.tableName === tableName);
-      const targetNodeId = localNode?.id ?? getRemoteProjectionNodeId(tableName);
-      setSelectedNodeId(targetNodeId);
-      setFocusedCompareTable(fileId, tableName);
-      void reactFlowInstance.current?.fitView({
-        nodes: [{ id: targetNodeId }],
-        padding: 0.3,
-        duration: 180,
-        minZoom: 0.4,
-        maxZoom: FIT_VIEW_MAX_ZOOM,
-      });
-    },
-    [document.nodes, fileId, hasFileId, setFocusedCompareTable],
   );
 
   const executePull = useCallback(
@@ -976,7 +924,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         feedbackAccess?.notifications?.warning?.('真实接口模式暂不支持同步写入，请先查看差异。');
         return;
       }
-      const baseResult = await runDiff(tableName, { openPanel: false });
+      const baseResult = await runDiff(tableName);
       if (!baseResult) {
         return;
       }
@@ -989,13 +937,12 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         scannedAt: baseResult.scannedAt,
       });
       setCompareResult(fileId, refreshedResult);
-      setFocusedCompareTable(fileId, comparePanelOpen ? tableName : undefined);
+      setFocusedCompareTable(fileId, undefined);
       feedbackAccess?.notifications?.success?.(
         tableName ? `已同步表「${tableName}」` : '已从已发布元数据同步 ER 结构',
       );
     },
     [
-      comparePanelOpen,
       document,
       feedbackAccess,
       fileId,
@@ -1029,7 +976,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
             (table) => normalizeTableNameForCompare(table.tableName) === tableKey,
           )?.draftTableId;
           if (!tableId) {
-            const baseResult = await runDiff(tableName, { openPanel: false });
+            const baseResult = await runDiff(tableName);
             tableId = baseResult?.tables.find(
               (table) => normalizeTableNameForCompare(table.tableName) === tableKey,
             )?.draftTableId;
@@ -1044,8 +991,8 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
             tableId,
             tableName,
           });
-          await runDiff(tableName, { openPanel: false, forceRemoteScan: true });
-          setFocusedCompareTable(fileId, comparePanelOpen ? tableName : undefined);
+          await runDiff(tableName, { forceRemoteScan: true });
+          setFocusedCompareTable(fileId, undefined);
           feedbackAccess?.notifications?.success?.(`已发布表「${tableName}」`);
         } finally {
           setPublishingTableName(null);
@@ -1054,7 +1001,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       }
       setPublishingTableName(tableName ?? null);
       try {
-        const baseResult = await runDiff(tableName, { openPanel: false });
+        const baseResult = await runDiff(tableName);
         if (!baseResult) {
           return;
         }
@@ -1070,7 +1017,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           scannedAt: baseResult.scannedAt,
         });
         setCompareResult(fileId, refreshedResult);
-        setFocusedCompareTable(fileId, comparePanelOpen ? tableName : undefined);
+        setFocusedCompareTable(fileId, undefined);
         feedbackAccess?.notifications?.success?.(
           tableName ? `已发布表「${tableName}」` : '已将 ER 变更发布到真实库',
         );
@@ -1080,7 +1027,6 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     },
     [
       commandAccess,
-      comparePanelOpen,
       compareResult,
       document,
       feedbackAccess,
@@ -1184,7 +1130,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   }, []);
 
   const handleDiffTable = useCallback((tableName: string) => {
-    void runDiffRef.current(tableName, { openPanel: true, forceRemoteScan: true });
+    void runDiffRef.current(tableName, { forceRemoteScan: true });
   }, []);
 
   const handlePullTable = useCallback((tableName: string) => {
@@ -1466,10 +1412,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     setHoveredColumn(null);
     setHoveredEdgeId(null);
     setIsNodeDragging(true);
-    if (comparePanelOpen) {
-      setComparePanelOpen(fileId, false);
-    }
-  }, [comparePanelOpen, fileId, setComparePanelOpen]);
+  }, []);
 
   const onNodeDragStop: OnNodeDrag<InteractiveTableNode> = useCallback(() => {
     const nextCanvasNodes = latestCanvasNodesRef.current;
@@ -1949,7 +1892,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
             type="button"
             className="er-canvas__secondary-button"
             onClick={() => {
-              void runDiff(undefined, { openPanel: true, forceRemoteScan: true });
+              void runDiff(undefined, { forceRemoteScan: true });
             }}
           >
             <GitCompareArrows size={16} />
@@ -2161,42 +2104,6 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           </div>
         </div>
       )}
-
-      <DiffOverviewDrawer
-        compareResult={compareResult}
-        open={comparePanelOpen}
-        focusedTableName={focusedCompareTable}
-        filters={compareFilters}
-        readOnly={isLocodeResourceFile}
-        onClose={() => {
-          setComparePanelOpen(fileId, false);
-          setFocusedCompareTable(fileId, undefined);
-        }}
-        onFiltersChange={(filters) => setCompareFilters(fileId, filters)}
-        onFocusTable={focusTableOnCanvas}
-        onDiffTable={(tableName) => {
-          void runDiff(tableName, { openPanel: true, forceRemoteScan: true });
-          focusTableOnCanvas(tableName);
-        }}
-        onPullTable={(tableName) => {
-          void executePull(tableName);
-          focusTableOnCanvas(tableName);
-        }}
-        onPushTable={(tableName) => {
-          void executePush(tableName);
-          focusTableOnCanvas(tableName);
-        }}
-        onSyncMetadataTable={(tableName) => {
-          void executeMetadataSync(tableName);
-          focusTableOnCanvas(tableName);
-        }}
-        onPullAll={() => {
-          void executePull();
-        }}
-        onPushAll={() => {
-          void executePush();
-        }}
-      />
 
       {selectedNode ? (
         <TableManager
