@@ -24,6 +24,7 @@ import {
   type CellMouseArgs,
   type CellMouseEvent,
   type Column,
+  type DataGridHandle,
   type RenderEditCellProps,
 } from 'react-data-grid';
 import {
@@ -220,6 +221,7 @@ const NUMERIC_SCALE_FIELD_TYPES = new Set([
   'REAL',
 ]);
 const READONLY_STRUCTURE_CELL_CLASS = 'er-table-drawer__rdg-cell--readonly';
+const STRUCTURE_NAME_COLUMN_INDEX = 1;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -308,6 +310,14 @@ function isColumnScaleEditable(row: ColumnDef) {
 
 function getReadonlyStructureCellClass(readOnly: boolean) {
   return readOnly ? READONLY_STRUCTURE_CELL_CLASS : undefined;
+}
+
+function isStructureColumnNameEditable(
+  row: DisplayColumn,
+  hasPersistentSource: boolean,
+  readOnly?: boolean,
+) {
+  return row.compareKind === 'draft_only' && !isReadonlyColumn(row, hasPersistentSource, readOnly);
 }
 
 function pruneUnavailableSizing(row: EditableDisplayColumn): EditableDisplayColumn {
@@ -499,12 +509,14 @@ export function TableManager({
   const [draftRows, setDraftRows] = useState<EditableDisplayColumn[]>([]);
   const [savedRowsSignature, setSavedRowsSignature] = useState('');
   const [selectedStructureRowId, setSelectedStructureRowId] = useState<string | null>(null);
+  const [pendingNameEditRowId, setPendingNameEditRowId] = useState<string | null>(null);
   const [structureGridResetKey, setStructureGridResetKey] = useState(0);
   const [structureSaveError, setStructureSaveError] = useState<string | undefined>();
   const [isSavingColumns, setIsSavingColumns] = useState(false);
   const [dataSelectedRows, setDataSelectedRows] = useState<Set<number>>(() => new Set());
   const resizeStateRef = useRef<{ startY: number; startHeight: number } | null>(null);
   const remoteLoadRequestRef = useRef<number | null>(null);
+  const structureGridRef = useRef<DataGridHandle | null>(null);
   const structureGridShellRef = useRef<HTMLDivElement | null>(null);
   const dataGridShellRef = useRef<HTMLDivElement | null>(null);
   const dataSelectionAnchorRef = useRef<number | null>(null);
@@ -564,6 +576,7 @@ export function TableManager({
     setSelectedStructureRowId((current) =>
       current && nextRows.some((row) => row.__editId === current) ? current : null,
     );
+    setPendingNameEditRowId(null);
   }, [displayNode.id, sourceStructureRows, structureRowsSignature]);
 
   useEffect(() => {
@@ -582,8 +595,28 @@ export function TableManager({
       activeElement.blur();
     }
     setSelectedStructureRowId(null);
+    setPendingNameEditRowId(null);
     setStructureGridResetKey((current) => current + 1);
   }, []);
+
+  useEffect(() => {
+    if (!pendingNameEditRowId) {
+      return;
+    }
+
+    const rowIdx = draftRows.findIndex((row) => row.__editId === pendingNameEditRowId);
+    if (rowIdx < 0) {
+      return;
+    }
+
+    const position = { rowIdx, idx: STRUCTURE_NAME_COLUMN_INDEX };
+    structureGridRef.current?.scrollToCell(position);
+    structureGridRef.current?.selectCell(position, {
+      enableEditor: true,
+      shouldFocusCell: true,
+    });
+    setPendingNameEditRowId(null);
+  }, [draftRows, pendingNameEditRowId]);
 
   useEffect(() => {
     const handlePointerDown = (event: PointerEvent) => {
@@ -658,6 +691,7 @@ export function TableManager({
     }
     setDraftRows((current) => current.filter((row) => row.__editId !== rowId));
     setSelectedStructureRowId(null);
+    setPendingNameEditRowId(null);
     setStructureSaveError(undefined);
   };
 
@@ -688,6 +722,7 @@ export function TableManager({
         compareKind: 'draft_only',
       };
       setSelectedStructureRowId(nextRow.__editId);
+      setPendingNameEditRowId(nextRow.__editId);
       return [...current, nextRow];
     });
     setStructureSaveError(undefined);
@@ -698,6 +733,7 @@ export function TableManager({
     setDraftRows(nextRows);
     setSavedRowsSignature(serializeEditableColumns(nextRows));
     setSelectedStructureRowId(null);
+    setPendingNameEditRowId(null);
     setStructureSaveError(undefined);
   };
 
@@ -889,7 +925,13 @@ export function TableManager({
         width: 220,
         minWidth: 140,
         resizable: true,
-        cellClass: READONLY_STRUCTURE_CELL_CLASS,
+        cellClass: (row) =>
+          getReadonlyStructureCellClass(
+            !isStructureColumnNameEditable(row, hasPersistentSource, effectiveReadOnly),
+          ),
+        editable: (row) =>
+          isStructureColumnNameEditable(row, hasPersistentSource, effectiveReadOnly),
+        renderEditCell: renderTextEditor,
         renderCell: ({ row }) => renderReadonlyCell(row.name),
       },
       {
@@ -1078,6 +1120,12 @@ export function TableManager({
         if (!nextRow || isReadonlyColumn(currentRow, true, effectiveReadOnly)) {
           return currentRow;
         }
+        if (
+          columnKey === 'name' &&
+          !isStructureColumnNameEditable(currentRow, hasPersistentSource, effectiveReadOnly)
+        ) {
+          return currentRow;
+        }
         if (columnKey === 'fieldType') {
           const fieldType = normalizeDisplayText(nextRow.fieldType) ?? 'string';
           return pruneUnavailableSizing({ ...currentRow, fieldType, type: fieldType });
@@ -1227,6 +1275,7 @@ export function TableManager({
       >
         <DataGrid
           key={structureGridResetKey}
+          ref={structureGridRef}
           className={[
             'er-table-drawer__rdg rdg-light',
             `er-table-drawer__table--display-${displayNode.data.displayStatus}`,

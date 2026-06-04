@@ -4,6 +4,25 @@ import { describe, expect, it, vi } from 'vitest';
 import { TableManager } from './TableManager';
 import type { DisplayTableNode, TableNode } from '../types';
 
+if (!Element.prototype.scrollIntoView) {
+  Element.prototype.scrollIntoView = vi.fn();
+}
+
+if (!globalThis.IntersectionObserver) {
+  globalThis.IntersectionObserver = class IntersectionObserverMock {
+    readonly root = null;
+    readonly rootMargin = '0px';
+    readonly thresholds = [];
+
+    disconnect() {}
+    observe() {}
+    takeRecords() {
+      return [];
+    }
+    unobserve() {}
+  };
+}
+
 describe('TableManager', () => {
   function inferCompareKind(item: {
     schemaStatus?: string;
@@ -499,6 +518,58 @@ describe('TableManager', () => {
     ).toBeNull();
   });
 
+  it('selects the new row and starts editing its name after adding a column', async () => {
+    const documentNode: TableNode = {
+      id: 'table-add-focus-1',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        tableName: 'USERS',
+        columns: [{ name: 'user_name', type: 'string', fieldType: 'string', label: '用户姓名' }],
+      },
+    };
+    const displayNode: DisplayTableNode = {
+      ...documentNode,
+      data: {
+        tableName: 'USERS',
+        columns: [
+          {
+            name: 'user_name',
+            type: 'string',
+            fieldType: 'string',
+            label: '用户姓名',
+            schemaStatus: 'synced',
+            displayStatus: 'synced',
+          },
+        ],
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        statusOrigin: 'both',
+      },
+    };
+
+    render(
+      <TableManager
+        documentNode={documentNode}
+        displayNode={withCompareKinds(displayNode)}
+        onClose={() => {}}
+        onUpdateColumns={() => {}}
+        onUpdateTableName={() => {}}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '新增字段' }));
+
+    const nameInput = await screen.findByDisplayValue('new_column');
+    expect(nameInput).toHaveFocus();
+    expect(nameInput.closest('.er-table-drawer__row')).toHaveClass(
+      'er-table-drawer__row--selected',
+    );
+    expect(nameInput.closest('[role="gridcell"]')).not.toHaveClass(
+      'er-table-drawer__rdg-cell--readonly',
+    );
+  });
+
   it('clears row and cell focus when clicking outside the structure grid', async () => {
     const documentNode: TableNode = {
       id: 'table-focus-clear-1',
@@ -612,7 +683,7 @@ describe('TableManager', () => {
     expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
 
     fireEvent.click(screen.getByRole('button', { name: '新增字段' }));
-    expect(screen.getByText('new_column')).toBeInTheDocument();
+    expect(await screen.findByDisplayValue('new_column')).toBeInTheDocument();
     expect(onUpdateColumns).not.toHaveBeenCalled();
 
     await waitFor(() => expect(screen.getByRole('button', { name: '保存' })).toBeEnabled());
