@@ -351,7 +351,6 @@ export function AdminValidationRuleView({
 
   useEffect(() => {
     if (!activeFormSourceKey) {
-      detailForm.resetFields();
       return;
     }
     if (!activeFormValues) {
@@ -942,6 +941,7 @@ export function AdminValidationRuleView({
                     {isEditing ? (
                       <div className="admin-validation-rule-expression">
                         <ExpressionContent
+                          key={draft?.id ?? selectedRule?.id}
                           value={draft?.ruleFormula ?? ''}
                           params={activeParams.map((item) => ({
                             key: item.key,

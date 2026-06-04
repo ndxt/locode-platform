@@ -199,10 +199,6 @@ export const ExpressionContent = forwardRef<ExpressionContentHandle, ExpressionC
       setDraftValue(currentValue ?? '');
     }, [currentValue]);
 
-    useEffect(() => {
-      setDraftVariables(normalizeVariables(customVariables ?? [], includeDefaultCheckValue));
-    }, [customVariables, includeDefaultCheckValue]);
-
     useImperativeHandle(
       ref,
       () => ({
