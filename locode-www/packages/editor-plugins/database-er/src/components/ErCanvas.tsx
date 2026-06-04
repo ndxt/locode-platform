@@ -77,6 +77,11 @@ import { buildInteractiveRelationEdges, buildInteractiveTableNodes } from '../vi
 import { buildErMinimapModel } from './er-minimap';
 import { buildErEmphasizedEdgeIds, shouldUpdateErMinimap } from './er-canvas-interaction';
 import {
+  buildErAutoLayout,
+  buildErAutoLayoutViewport,
+  toErAutoLayoutMeasurements,
+} from './er-canvas-layout';
+import {
   applyCanvasNodePositionsToDocument,
   collectProjectionPositionPersistItems,
   hasPersistentCanvasNodeChanges,
@@ -248,19 +253,6 @@ function scopeCompareResult(
     pushPreview,
     pullPreview,
   };
-}
-
-function autoLayout(nodes: PersistedTableNode[]): PersistedTableNode[] {
-  const gapX = 320;
-  const gapY = 260;
-  const cols = 3;
-  return nodes.map((node, index) => ({
-    ...node,
-    position: {
-      x: (index % cols) * gapX + 50,
-      y: Math.floor(index / cols) * gapY + 50,
-    },
-  }));
 }
 
 function isEditableTarget(target: EventTarget | null) {
@@ -2023,23 +2015,58 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     [document, replaceDocument],
   );
 
-  const handleAutoLayout = () => {
-    const nextVisibleNodes = autoLayout(editableVisibleGraph.nodes);
-    const nextVisibleNodeMap = new Map(
-      nextVisibleNodes.map((node: PersistedTableNode) => [node.id, node.position]),
-    );
+  const handleAutoLayout = useCallback(() => {
+    if (editableVisibleGraph.nodes.length === 0) {
+      return;
+    }
+
+    const layoutResult = buildErAutoLayout(editableVisibleGraph.nodes, {
+      measurements: toErAutoLayoutMeasurements(latestCanvasNodesRef.current),
+      viewportSize,
+      hasBottomDrawer: Boolean(selectedNodeId),
+    });
+
     replaceDocument({
       ...document,
       nodes: document.nodes.map((node: PersistedTableNode) =>
-        visibleNodeIds.has(node.id)
+        layoutResult.positions.has(node.id)
           ? {
               ...node,
-              position: nextVisibleNodeMap.get(node.id) ?? node.position,
+              position: layoutResult.positions.get(node.id) ?? node.position,
             }
           : node,
       ),
     });
-  };
+
+    requestAnimationFrame(() => {
+      const nextViewport = buildErAutoLayoutViewport({
+        bounds: layoutResult.bounds,
+        viewportSize,
+        safeMargins: layoutResult.safeMargins,
+        maxZoom: FIT_VIEW_MAX_ZOOM,
+      });
+
+      if (nextViewport) {
+        void reactFlowInstance.current?.setViewport(nextViewport, { duration: 220 });
+        setViewportImmediately(nextViewport);
+        return;
+      }
+
+      void reactFlowInstance.current?.fitView({
+        nodes: editableVisibleGraph.nodes.map((node) => ({ id: node.id })),
+        padding: selectedNodeId ? 0.28 : 0.2,
+        duration: 220,
+        maxZoom: FIT_VIEW_MAX_ZOOM,
+      });
+    });
+  }, [
+    document,
+    editableVisibleGraph.nodes,
+    replaceDocument,
+    selectedNodeId,
+    setViewportImmediately,
+    viewportSize,
+  ]);
 
   const railActions = useMemo(
     () => [
@@ -2047,7 +2074,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         id: 'auto-layout',
         title: '自动布局',
         icon: <LayoutDashboard size={14} />,
-        disabled: visibleGraph.nodes.length === 0,
+        disabled: editableVisibleGraph.nodes.length === 0,
         onClick: handleAutoLayout,
       },
       {
