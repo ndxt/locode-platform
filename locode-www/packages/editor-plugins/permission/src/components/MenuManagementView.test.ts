@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   calculateBackendMenuRoleGrantDiff,
+  buildHiddenMenuPermissionRouteUrl,
   getMenuPermissionApiId,
   mergeBackendPermissionRoles,
   moduleInfosToPermissionMenus,
@@ -130,6 +131,13 @@ describe('moduleInfosToPermissionMenus', () => {
 
   it('uses the fixed hidden menu permission API suffix', () => {
     expect(getMenuPermissionApiId('menu-1')).toBe('menu-1__menu_permission');
+  });
+
+  it('builds hidden permission route urls from page ids before module ids', () => {
+    expect(buildHiddenMenuPermissionRouteUrl('menu-1', 'page-1')).toBe(
+      '/__menu_permission/page/page-1',
+    );
+    expect(buildHiddenMenuPermissionRouteUrl('menu-1', '')).toBe('/__menu_permission/menu/menu-1');
   });
 });
 

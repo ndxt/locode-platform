@@ -444,6 +444,14 @@ export function getMenuPermissionApiId(moduleId: string): string {
   return `${moduleId}${MENU_PERMISSION_API_SUFFIX}`;
 }
 
+export function buildHiddenMenuPermissionRouteUrl(moduleId: string, pageCode: string): string {
+  const normalizedPageCode = pageCode.trim();
+  const routeTarget = encodeURIComponent(normalizedPageCode || moduleId);
+  return normalizedPageCode
+    ? `/__menu_permission/page/${routeTarget}`
+    : `/__menu_permission/menu/${routeTarget}`;
+}
+
 function normalizeBackendRoleRecord(
   record: Record<string, unknown>,
   index: number,
@@ -1033,13 +1041,14 @@ function buildHiddenMenuPermissionApiBody(
   item: PermissionMenuItem,
 ): Record<string, unknown> {
   const optApiId = getMenuPermissionApiId(item.id);
+  const pageCode = item.component.trim();
   const now = new Date().toISOString();
   return {
     optApiId,
     optName: `${item.name}菜单权限`,
     applicationId,
     moduleId: item.id,
-    routeUrl: `/__menu_permission/${item.id}`,
+    routeUrl: buildHiddenMenuPermissionRouteUrl(item.id, pageCode),
     taskType: 'G',
     logLevel: 3,
     asyncRun: false,
