@@ -7,6 +7,7 @@ import { History } from './history';
 import type { EditorEventMap, EditorStateSnapshot } from './types';
 import {
   MemoryFileStorageAdapter,
+  isPageSchemaFileType,
   type FileContent,
   type FileStorageAdapter,
   type FileType,
@@ -58,6 +59,21 @@ function createEmptySchema(): PageSchema {
   return createRootContainerPageSchema({ id: 'page', name: 'page' });
 }
 
+function createDefaultPageFileContent(fileType: FileType, name: string): PageSchema {
+  const schema = createRootContainerPageSchema({ id: 'page', name });
+  if (fileType === 'mobile') {
+    return {
+      ...schema,
+      viewport: {
+        mode: 'content',
+        widthMode: 'fixed',
+        width: 375,
+      },
+    };
+  }
+  return schema;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -98,7 +114,7 @@ function validateFileContent(fileType: FileType, content: unknown): asserts cont
     }
     return;
   }
-  if (fileType === 'page') {
+  if (isPageSchemaFileType(fileType)) {
     validatePageSchema(content);
     return;
   }
@@ -108,7 +124,9 @@ function validateFileContent(fileType: FileType, content: unknown): asserts cont
 }
 
 function normalizePageFileContent(fileType: FileType, content: FileContent): FileContent {
-  return fileType === 'page' ? normalizePageSchemaNodeIds(content as PageSchema) : content;
+  return isPageSchemaFileType(fileType)
+    ? normalizePageSchemaNodeIds(content as PageSchema)
+    : content;
 }
 
 function extractSchemaFromArgs(args: unknown): PageSchema {
@@ -1170,7 +1188,7 @@ function registerVFSCommands(
                 ? createDefaultFlowContent(args.name)
                 : fileType === 'menu'
                   ? createDefaultMenuContent(args.name)
-                  : createRootContainerPageSchema({ id: 'page', name: args.name });
+                  : createDefaultPageFileContent(fileType, args.name);
       const node = await vfs.createFile(
         projectId,
         parentId,

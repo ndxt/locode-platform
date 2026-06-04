@@ -9,6 +9,7 @@ import {
   type SetStateAction,
 } from 'react';
 import {
+  isPageSchemaFileType,
   type FileType,
   type EditorStateSnapshot,
   type FSTreeNode,
@@ -60,7 +61,7 @@ function findNodeAncestors(
 type SaveSource = 'manual' | 'auto' | 'agent' | 'external';
 
 const MIN_SAVE_PENDING_MS = 300;
-const PROJECT_ZIP_FILE_TYPES = new Set<FileType>(['page', 'api', 'md']);
+const PROJECT_ZIP_FILE_TYPES = new Set<FileType>(['page', 'mobile', 'api', 'md']);
 
 function formatMessageTemplate(template: string, values: Record<string, string | number>): string {
   return Object.entries(values).reduce(
@@ -120,7 +121,7 @@ export class WorkspaceHostImportValidationError extends Error {
 export interface WorkspaceHostJsonImportHandlerArgs {
   parsedContent: unknown;
   fileId: string;
-  fileType: Exclude<FileType, 'page'>;
+  fileType: Exclude<FileType, 'page' | 'mobile'>;
 }
 
 export type WorkspaceHostJsonImportHandler = (
@@ -128,7 +129,7 @@ export type WorkspaceHostJsonImportHandler = (
 ) => unknown | Promise<unknown>;
 
 export type WorkspaceHostJsonImportHandlers = Partial<
-  Record<Exclude<FileType, 'page'>, WorkspaceHostJsonImportHandler>
+  Record<Exclude<FileType, 'page' | 'mobile'>, WorkspaceHostJsonImportHandler>
 >;
 
 export interface WorkspaceHostMessages {
@@ -872,7 +873,7 @@ export function useWorkspaceHost({
         const snap = tabSnapshotRef.current;
         const activeTab = snap.tabs.find((tab) => tab.fileId === snap.activeTabId);
 
-        if (activeTab?.kind === 'file' && activeTab.fileType !== 'page') {
+        if (activeTab?.kind === 'file' && !isPageSchemaFileType(activeTab.fileType)) {
           const importHandler = jsonImportHandlersRef.current?.[activeTab.fileType];
           if (!importHandler) {
             notificationsRef.current.error(messagesRef.current.importInvalidJSON);
@@ -910,7 +911,7 @@ export function useWorkspaceHost({
         }
 
         const currentFileId =
-          activeTab?.kind === 'file' && activeTab.fileType === 'page'
+          activeTab?.kind === 'file' && isPageSchemaFileType(activeTab.fileType)
             ? activeTab.fileId
             : shellSnapshot.currentFileId;
 

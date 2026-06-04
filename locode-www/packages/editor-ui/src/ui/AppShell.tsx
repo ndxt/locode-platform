@@ -27,6 +27,7 @@ import {
 } from '@shenbi/editor-plugin-api';
 import {
   isFileTabState,
+  isPageSchemaFileType,
   isWorkbenchTabState,
   type FileContent,
   type FileTabState,
@@ -115,8 +116,8 @@ import {
   getTabWorkbenchModeId,
 } from './workbench-mode';
 
-const TOOLBAR_FILE_TYPES = new Set<FileType>(['page', 'api', 'flow', 'db', 'md']);
-const IMAGE_EXPORT_FILE_TYPES = new Set<FileType>(['page', 'api', 'flow', 'db']);
+const TOOLBAR_FILE_TYPES = new Set<FileType>(['page', 'mobile', 'api', 'flow', 'db', 'md']);
+const IMAGE_EXPORT_FILE_TYPES = new Set<FileType>(['page', 'mobile', 'api', 'flow', 'db']);
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -927,7 +928,7 @@ export function AppShell({
   );
   const resolvedPageDebugActive = pageDebugActive ?? internalPageDebugActive;
   const resolvedPageDebugRunEpoch = pageDebugRunEpoch ?? internalPageDebugRunEpoch;
-  const isPageSurfaceActive = activeFileTab?.fileType === 'page';
+  const isPageSurfaceActive = isPageSchemaFileType(activeFileTab?.fileType);
   const pageDebugLockActive = isPageSurfaceActive && resolvedPageDebugActive;
   const effectiveCanvasReadOnly = canvasReadOnly || pageDebugLockActive;
   const canOpenComponentQuickInsert = Boolean(
@@ -1107,10 +1108,9 @@ export function AppShell({
   }, [activeDiagnosticFile, isTabWorkspace, schemaName]);
   const canvasRendererMatchContext = React.useMemo<CanvasRendererMatchContext | null>(() => {
     if (activeFileTab?.fileType) {
-      const matchContent =
-        activeFileTab.fileType === 'page'
-          ? undefined
-          : (getRendererContent?.(activeFileTab.fileId) ?? getRendererTabSchema(activeFileTab));
+      const matchContent = isPageSchemaFileType(activeFileTab.fileType)
+        ? undefined
+        : (getRendererContent?.(activeFileTab.fileId) ?? getRendererTabSchema(activeFileTab));
       return {
         file: {
           id: activeFileTab.fileId,
@@ -1185,13 +1185,17 @@ export function AppShell({
     if (!activeFileContext || !fileType) {
       return [];
     }
-    if (!activeFileContext.isWorkbench && fileType !== 'page' && !activeCanvasRenderer) {
+    if (
+      !activeFileContext.isWorkbench &&
+      !isPageSchemaFileType(fileType) &&
+      !activeCanvasRenderer
+    ) {
       return [];
     }
     const contextualTabs = pluginContributes.fileContextPanels
       .filter((panel) => {
         if (!panel.fileTypes || panel.fileTypes.length === 0) {
-          return fileType === 'page';
+          return isPageSchemaFileType(fileType);
         }
         return panel.fileTypes.includes(fileType);
       })
@@ -1234,7 +1238,7 @@ export function AppShell({
             },
           }),
       }));
-    if (fileType === 'page') {
+    if (isPageSchemaFileType(fileType)) {
       return [...contextualTabs, ...fileContextLegacyTabs];
     }
     return contextualTabs;
@@ -1845,7 +1849,7 @@ export function AppShell({
     return context;
   }, [hostCommandMap, persistence, pluginContext, pluginContributes.commands, workspaceId]);
   const activePageDiagnosticContent = React.useMemo<Record<string, unknown> | undefined>(() => {
-    if (activeDiagnosticFile?.type !== 'page') {
+    if (!isPageSchemaFileType(activeDiagnosticFile?.type)) {
       return undefined;
     }
     const documentSchema = resolvedPluginContext.document?.getSchema?.();
@@ -1859,7 +1863,7 @@ export function AppShell({
     return undefined;
   }, [activeDiagnosticFile?.type, activeFileTab, resolvedPluginContext.document]);
   const activePageSchema = React.useMemo<PageSchema | undefined>(() => {
-    if (activeFileTab?.fileType !== 'page') {
+    if (!isPageSchemaFileType(activeFileTab?.fileType)) {
       return undefined;
     }
     const documentSchema = resolvedPluginContext.document?.getSchema?.();
@@ -2719,7 +2723,7 @@ export function AppShell({
               ...(onOpenRuntimePage
                 ? {
                     onOpenRuntimePage: () => {
-                      if (activeFileTab?.fileType === 'page') {
+                      if (activeFileTab && isPageSchemaFileType(activeFileTab.fileType)) {
                         onOpenRuntimePage(activeFileTab);
                       }
                     },
@@ -2852,7 +2856,7 @@ export function AppShell({
     if (!onRendererDocumentDispatchChange) {
       return undefined;
     }
-    if (activeFileTab?.fileType && activeFileTab.fileType !== 'page') {
+    if (activeFileTab?.fileType && !isPageSchemaFileType(activeFileTab.fileType)) {
       onRendererDocumentDispatchChange(canvasDocContext.dispatch);
     } else {
       onRendererDocumentDispatchChange(null);
@@ -2869,7 +2873,7 @@ export function AppShell({
   const lastSyncedRendererDocumentVersionRef = React.useRef(0);
   const lastAppliedRendererContentVersionRef = React.useRef(rendererContentVersionValue);
   const canvasRendererContent = React.useMemo(() => {
-    if (!activeFileTab?.fileType || activeFileTab.fileType === 'page') {
+    if (!activeFileTab?.fileType || isPageSchemaFileType(activeFileTab.fileType)) {
       return undefined;
     }
     const provider =
@@ -2919,7 +2923,7 @@ export function AppShell({
   ]);
   const activeJsonViewerData = React.useMemo(() => {
     if (activeFileTab) {
-      if (activeFileTab.fileType === 'page') {
+      if (isPageSchemaFileType(activeFileTab.fileType)) {
         return resolvedPluginContext.document?.getSchema?.() as Record<string, unknown> | undefined;
       }
       const content = getRendererContent?.(activeFileTab.fileId) ?? canvasRendererContent;
@@ -2958,8 +2962,9 @@ export function AppShell({
       return;
     }
 
-    const rawContent =
-      activeDiagnosticFile.type === 'page' ? activePageDiagnosticContent : canvasRendererContent;
+    const rawContent = isPageSchemaFileType(activeDiagnosticFile.type)
+      ? activePageDiagnosticContent
+      : canvasRendererContent;
     const content = isRecord(rawContent) ? rawContent : undefined;
     const availableProviders = diagnosticProviders.filter((provider) => {
       if (!provider.fileTypes || provider.fileTypes.length === 0) {
@@ -3038,12 +3043,11 @@ export function AppShell({
           ...(tab.fileName ? { name: tab.fileName } : {}),
           ...(tab.filePath ? { path: tab.filePath } : {}),
         };
-        const rawContent =
-          tab.fileType === 'page'
-            ? isRecord((tab as TabState & { schema?: unknown }).schema)
-              ? (tab as TabState & { schema?: Record<string, unknown> }).schema
-              : undefined
-            : (getRendererContent?.(tab.fileId) ?? getRendererTabSchema(tab));
+        const rawContent = isPageSchemaFileType(tab.fileType)
+          ? isRecord((tab as TabState & { schema?: unknown }).schema)
+            ? (tab as TabState & { schema?: Record<string, unknown> }).schema
+            : undefined
+          : (getRendererContent?.(tab.fileId) ?? getRendererTabSchema(tab));
         const content = isRecord(rawContent) ? rawContent : undefined;
         const availableProviders = diagnosticProviders.filter((provider) => {
           if (!provider.fileTypes || provider.fileTypes.length === 0) {
@@ -3105,7 +3109,7 @@ export function AppShell({
   const requestOpenTestPanel = useExecutionStore((state: any) => state.requestOpenTestPanel);
   const clearPageDebugTrace = usePageDebugStore((state) => state.clearTrace);
   const activePageDebugFocusToken = usePageDebugStore((state) => {
-    if (!activeFileTab || activeFileTab.fileType !== 'page') {
+    if (!activeFileTab || !isPageSchemaFileType(activeFileTab.fileType)) {
       return 0;
     }
     return state.files[activeFileTab.fileId]?.latestFocusToken ?? 0;
@@ -3116,7 +3120,7 @@ export function AppShell({
 
   React.useEffect(() => {
     const fileId = activeFileTab?.fileId;
-    if (!fileId || activeFileTab?.fileType !== 'page') {
+    if (!fileId || !isPageSchemaFileType(activeFileTab?.fileType)) {
       return;
     }
     const previousToken = observedDebugFocusRef.current[fileId];
@@ -3166,7 +3170,7 @@ export function AppShell({
       if (!showConsole) {
         setShowConsole(true);
       }
-    } else if (activeFileTab?.fileType === 'page') {
+    } else if (isPageSchemaFileType(activeFileTab?.fileType)) {
       if (resolvedPageDebugActive) {
         setInternalPageDebugActive(false);
         return;
@@ -3456,10 +3460,12 @@ export function AppShell({
               {...(activeJsonViewerData ? { onShowCode: () => setShowJsonViewer(true) } : {})}
               onExportImage={handleExportActiveCanvasImage}
               canExportImage={canExportActiveCanvasImage && Boolean(canvasRuntime?.exportImage)}
-              canOpenRuntimePage={Boolean(activeFileTab?.fileType === 'page' && onOpenRuntimePage)}
-              showRuntimePageButton={Boolean(activeFileTab?.fileType === 'page')}
+              canOpenRuntimePage={Boolean(
+                isPageSchemaFileType(activeFileTab?.fileType) && onOpenRuntimePage,
+              )}
+              showRuntimePageButton={isPageSchemaFileType(activeFileTab?.fileType)}
               onOpenRuntimePage={() => {
-                if (activeFileTab?.fileType === 'page') {
+                if (activeFileTab && isPageSchemaFileType(activeFileTab.fileType)) {
                   onOpenRuntimePage?.(activeFileTab);
                 }
               }}
@@ -3699,12 +3705,12 @@ export function AppShell({
         onClose={() => setShowJsonViewer(false)}
         schema={activeJsonViewerData as any}
         selectedNode={
-          activeFileTab?.fileType === 'page'
+          isPageSchemaFileType(activeFileTab?.fileType)
             ? (resolvedPluginContext.selection?.getSelectedNode?.() as any)
             : undefined
         }
         onSave={(newJson) => {
-          if (activeFileTab?.fileType !== 'page') return;
+          if (!isPageSchemaFileType(activeFileTab?.fileType)) return;
           const doc = resolvedPluginContext.document;
           const currentSchema = doc?.getSchema?.() as any;
           if (!currentSchema) return;
@@ -3747,7 +3753,7 @@ export function AppShell({
           setShowJsonViewer(false);
           resolvedPluginContext.notifications?.success?.('页面配置已更新');
         }}
-        editable={activeFileTab?.fileType === 'page'}
+        editable={isPageSchemaFileType(activeFileTab?.fileType)}
         schemaName={activeFileTab?.fileName}
       />
     </div>

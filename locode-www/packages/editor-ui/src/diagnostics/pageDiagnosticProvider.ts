@@ -1994,6 +1994,6 @@ export async function collectPageSchemaDiagnostics(
 export const pageSchemaDiagnosticProvider: DiagnosticProviderContribution = {
   id: PAGE_SCHEMA_DIAGNOSTIC_PROVIDER_ID,
   order: 10,
-  fileTypes: ['page'],
+  fileTypes: ['page', 'mobile'],
   provide: (context) => collectPageSchemaDiagnostics(context),
 };

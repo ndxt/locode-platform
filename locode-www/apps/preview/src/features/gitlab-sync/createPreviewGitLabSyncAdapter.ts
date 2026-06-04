@@ -59,6 +59,7 @@ export function createPreviewGitLabSyncAdapter({
         }
 
         const knownExts: [string, FileType][] = [
+          ['.mobile.json', 'mobile'],
           ['.page.json', 'page'],
           ['.api.json', 'api'],
           ['.flow.json', 'flow'],

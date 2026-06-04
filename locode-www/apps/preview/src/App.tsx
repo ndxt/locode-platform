@@ -11,6 +11,7 @@ import {
   createEditor,
   getSchemaNodeByTreeId,
   isFileTabState,
+  isPageSchemaFileType,
   isWorkbenchTabState,
   type VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
@@ -517,7 +518,7 @@ function PreviewShellAppContent({
     [activeEditorTab, appMode],
   );
   const pageDocumentProvider = useMemo(() => {
-    if (!activeDocumentTab || activeDocumentTab.fileType !== 'page') {
+    if (!activeDocumentTab || !isPageSchemaFileType(activeDocumentTab.fileType)) {
       return undefined;
     }
     return new PageDocumentProvider({
@@ -550,7 +551,7 @@ function PreviewShellAppContent({
       return undefined;
     }
 
-    if (activeDocumentTab.fileType !== 'page') {
+    if (!isPageSchemaFileType(activeDocumentTab.fileType)) {
       const undoRedoState = rendererUndoRedoStateByFile[activeDocumentTab.fileId] ?? {
         canUndo: false,
         canRedo: false,
@@ -803,8 +804,8 @@ function PreviewShellAppContent({
 
   const handleOpenRuntimePage = useCallback(
     (file: FileTabState) => {
-      if (file.fileType !== 'page') {
-        void messageApi.warning('只有页面文件可以打开运行时');
+      if (!isPageSchemaFileType(file.fileType)) {
+        void messageApi.warning('只有页面/手机文件可以打开运行时');
         return;
       }
 

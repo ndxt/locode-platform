@@ -130,7 +130,7 @@ export class DiagnosticScheduler {
       invalidateGatewaySchema(fileId);
       return this.getPagesReferencingGateway(fileId);
     }
-    if (fileType === 'page') {
+    if (fileType === 'page' || fileType === 'mobile') {
       return [fileId];
     }
     return [];

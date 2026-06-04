@@ -28,7 +28,7 @@ import type { PreviewPluginFactoryContext, PreviewPluginRegistration } from './p
 import '../../../vendor/claude-lib/packages/web-ui/src/styles.css';
 import '../../../vendor/claude-lib/packages/locode-bridge/src/styles.css';
 
-const FILE_TAB_TYPES = new Set<FileType>(['page', 'api', 'flow', 'db', 'dict', 'md']);
+const FILE_TAB_TYPES = new Set<FileType>(['page', 'mobile', 'api', 'flow', 'db', 'dict', 'md']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);

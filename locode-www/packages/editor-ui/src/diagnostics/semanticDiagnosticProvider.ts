@@ -10,9 +10,7 @@ import type {
  * (for example, worker-based deep checks on blur/manual trigger).
  */
 export interface SemanticDiagnosticEngine {
-  provide: (
-    context: DiagnosticProviderContext,
-  ) => EditorDiagnostic[] | Promise<EditorDiagnostic[]>;
+  provide: (context: DiagnosticProviderContext) => EditorDiagnostic[] | Promise<EditorDiagnostic[]>;
 }
 
 let semanticEngine: SemanticDiagnosticEngine | undefined;
@@ -28,7 +26,7 @@ export const SEMANTIC_DIAGNOSTIC_PROVIDER_ID = 'shenbi.diagnostics.semantic-ts';
 export const semanticDiagnosticProvider: DiagnosticProviderContribution = {
   id: SEMANTIC_DIAGNOSTIC_PROVIDER_ID,
   order: 50,
-  fileTypes: ['page'],
+  fileTypes: ['page', 'mobile'],
   provide: async (context) => {
     if (!semanticEngine) {
       return [];

@@ -33,7 +33,7 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
       id: 'props',
       label: t('panel.props'),
       icon: SlidersHorizontal,
-      fileTypes: ['page'],
+      fileTypes: ['page', 'mobile'],
       order: 10,
       render: (context) => {
         const handlers = getPatchHandlers(context);
@@ -60,7 +60,7 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
       id: 'events',
       label: t('panel.events'),
       icon: MousePointerClick,
-      fileTypes: ['page'],
+      fileTypes: ['page', 'mobile'],
       order: 20,
       render: (context) => {
         const handlers = getPatchHandlers(context);
@@ -98,7 +98,7 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
       id: 'logic',
       label: t('panel.logic'),
       icon: Shield,
-      fileTypes: ['page'],
+      fileTypes: ['page', 'mobile'],
       order: 30,
       render: (context) => {
         const handlers = getPatchHandlers(context);
@@ -117,7 +117,7 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
       id: 'style',
       label: t('panel.style'),
       icon: Palette,
-      fileTypes: ['page'],
+      fileTypes: ['page', 'mobile'],
       order: 40,
       render: (context) => {
         const handlers = getPatchHandlers(context);

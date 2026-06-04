@@ -25,6 +25,7 @@ import {
   ArrowUp,
   ArrowDown,
   Loader2,
+  Smartphone,
 } from 'lucide-react';
 import type { FSTreeNode, FileType } from '@shenbi/editor-core';
 import { FloatingTooltip, TooltipButton } from '@shenbi/editor-ui';
@@ -73,7 +74,7 @@ interface CreatingState {
   fileType?: FileType | undefined;
 }
 
-type FileExplorerFilterType = 'all' | 'page' | 'api' | 'md';
+type FileExplorerFilterType = 'all' | 'page' | 'mobile' | 'api' | 'md';
 
 // ─── File type definitions ───────────────────────────────────────────────────
 
@@ -89,6 +90,13 @@ const HIDDEN_EXPLORER_FILE_TYPES = new Set<FileType>(['db']);
 
 const FILE_TYPE_OPTIONS: FileTypeOption[] = [
   { fileType: 'page', labelZh: '页面', labelEn: 'Page', icon: FileCode, iconColor: 'text-primary' },
+  {
+    fileType: 'mobile',
+    labelZh: '手机',
+    labelEn: 'Mobile',
+    icon: Smartphone,
+    iconColor: 'text-indigo-400',
+  },
   { fileType: 'api', labelZh: 'API', labelEn: 'API', icon: Plug, iconColor: 'text-green-400' },
   {
     fileType: 'flow',
@@ -121,22 +129,25 @@ const FILE_TYPE_OPTIONS: FileTypeOption[] = [
 ];
 
 const FILE_CREATION_OPTIONS = FILE_TYPE_OPTIONS.filter((option) =>
-  ['page', 'api', 'md'].includes(option.fileType),
+  ['page', 'mobile', 'api', 'md'].includes(option.fileType),
 );
 
 const FILE_TYPE_ORDER: Record<string, number> = {
   page: 1,
-  api: 2,
-  flow: 3,
-  db: 4,
-  dict: 5,
-  md: 6,
+  mobile: 2,
+  api: 3,
+  flow: 4,
+  db: 5,
+  dict: 6,
+  md: 7,
 };
 
 function getFileIcon(fileType?: FileType): React.ElementType {
   switch (fileType) {
     case 'page':
       return FileCode;
+    case 'mobile':
+      return Smartphone;
     case 'api':
       return Plug;
     case 'flow':
@@ -157,6 +168,8 @@ function getFileIconColorValue(fileType?: FileType, _isActive?: boolean): string
   switch (fileType) {
     case 'page':
       return '#519aba';
+    case 'mobile':
+      return '#818cf8';
     case 'api':
       return '#4ade80';
     case 'flow':
@@ -177,6 +190,8 @@ function getFileTypeColor(fileType: FileType): string {
   switch (fileType) {
     case 'page':
       return '#519aba';
+    case 'mobile':
+      return '#818cf8';
     case 'api':
       return '#4ade80';
     case 'flow':
@@ -408,6 +423,16 @@ function FilterSortDropdown({
           {filterType === 'page' && <Check size={14} color="var(--color-primary)" />}
         </span>
         <span>{t('filter.page', '页面')}</span>
+      </MenuItemBtn>
+      <MenuItemBtn
+        onClick={() => {
+          setFilterType('mobile');
+        }}
+      >
+        <span style={{ width: 14 }}>
+          {filterType === 'mobile' && <Check size={14} color="var(--color-primary)" />}
+        </span>
+        <span>{t('filter.mobile', '手机')}</span>
       </MenuItemBtn>
       <MenuItemBtn
         onClick={() => {
@@ -1879,7 +1904,7 @@ export function FileExplorer({
             />
             {filterType === 'page' && (
               <span
-                title={t('filter.page', '当前过滤：页面')}
+                title={t('filter.activePage', '当前过滤：页面')}
                 style={{ display: 'flex', alignItems: 'center' }}
               >
                 <FileCode
@@ -1888,9 +1913,20 @@ export function FileExplorer({
                 />
               </span>
             )}
+            {filterType === 'mobile' && (
+              <span
+                title={t('filter.activeMobile', '当前过滤：手机')}
+                style={{ display: 'flex', alignItems: 'center' }}
+              >
+                <Smartphone
+                  size={14}
+                  style={{ color: 'var(--color-primary)', marginRight: 6, marginLeft: 2 }}
+                />
+              </span>
+            )}
             {filterType === 'api' && (
               <span
-                title={t('filter.api', '当前过滤：接口')}
+                title={t('filter.activeApi', '当前过滤：接口')}
                 style={{ display: 'flex', alignItems: 'center' }}
               >
                 <Plug
@@ -1901,7 +1937,7 @@ export function FileExplorer({
             )}
             {filterType === 'md' && (
               <span
-                title={t('filter.md', '当前过滤：文档')}
+                title={t('filter.activeMd', '当前过滤：文档')}
                 style={{ display: 'flex', alignItems: 'center' }}
               >
                 <FileText
