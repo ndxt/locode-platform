@@ -6,6 +6,7 @@ import {
   bindExistingLocodeDatabaseResourceWorkflow,
   createLocodeDatabaseAiContextContent,
   createLocodeDatabaseAiTableContextContents,
+  createLocodeDatabaseDraftTable,
   createLocodeDatabaseResource,
   createAndBindLocodeDatabaseResourceWorkflow,
   createLocodeDatabaseModuleTableDesignContent,
@@ -386,6 +387,86 @@ describe('database resources adapters', () => {
     ).resolves.toEqual(['alter table users add column work_age DOUBLE default 0']);
 
     expect(client.request).toHaveBeenCalledWith('/res/table/publish/sql/table-publish-1');
+  });
+
+  it('creates a draft table through the table struct endpoint', async () => {
+    const client = {
+      request: vi.fn(async (path: string, options?: { method?: string; body?: unknown }) => {
+        expect(path).toBe('/res/table');
+        expect(options?.method).toBe('POST');
+        const body = options?.body as Record<string, unknown>;
+        return {
+          tableId: 'draft-users',
+          tableName: body.tableName,
+          tableLabelName: body.tableLabelName,
+          tableComment: body.tableComment,
+          publishStatus: 'N',
+          metadataJson: body.metadataJson,
+        };
+      }),
+    } as unknown as LocodeApiClient;
+
+    const result = await createLocodeDatabaseDraftTable(client, {
+      databaseId: ' svc-create-1 ',
+      tableName: ' users ',
+      tableLabelName: ' 用户表 ',
+      tableComment: ' 新建用户表 ',
+      position: { x: 320, y: 240 },
+      columns: [
+        {
+          name: 'id',
+          type: 'long',
+          fieldType: 'long',
+          label: 'ID',
+          comment: 'ID',
+          isPrimaryKey: true,
+          notNull: true,
+          autoIncrement: false,
+        },
+      ],
+    });
+
+    expect(client.request).toHaveBeenCalledWith('/res/table', {
+      method: 'POST',
+      body: expect.objectContaining({
+        serviceId: 'svc-create-1',
+        tableName: 'users',
+        tableLabelName: '用户表',
+        tableComment: '新建用户表',
+        tableType: 'T',
+        metadataJson: {
+          columns: [
+            expect.objectContaining({
+              columnName: 'id',
+              fieldLabelName: 'ID',
+              fieldType: 'long',
+              primaryKey: true,
+              mandatory: true,
+              columnComment: 'ID',
+              index: 1,
+            }),
+          ],
+        },
+      }),
+    });
+    expect(result).toEqual(
+      expect.objectContaining({
+        id: 'draft-users',
+        tableName: 'users',
+        tableLabelName: '用户表',
+        tableComment: '新建用户表',
+        publishStatus: 'N',
+        position: { x: 320, y: 240 },
+        columns: [
+          expect.objectContaining({
+            name: 'id',
+            fieldType: 'long',
+            isPrimaryKey: true,
+            notNull: true,
+          }),
+        ],
+      }),
+    );
   });
 
   it('updates draft table struct columns while preserving the table payload', async () => {

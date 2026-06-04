@@ -17,6 +17,7 @@ import {
 } from '@shenbi/editor-plugin-workflow';
 import type {
   DatabaseDiffScanEnqueueInput,
+  DatabaseDraftTableCreateInput,
   DatabaseMetadataSyncInput,
   DatabaseDraftTableColumnsSaveInput,
   DatabaseResourceBindInput,
@@ -59,6 +60,7 @@ import type {
 import {
   bindLocodeDatabaseResource,
   createAndBindLocodeDatabaseResource,
+  createLocodeDatabaseDraftTable,
   enqueueLocodeDatabaseDiffScan,
   getLocodeDatabaseMetadataTableSchema,
   getLocodeDatabaseResourceDetail,
@@ -1159,6 +1161,12 @@ export function createLocodeAdminCommandBindings({
               locodeDatabaseCommandContext,
               locodeDatabaseApi,
               (payload ?? {}) as DatabaseSchemaBundleReadInput,
+            ),
+          'locode.database.createDraftTable': (payload: unknown) =>
+            createLocodeDatabaseDraftTable(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              (payload ?? {}) as DatabaseDraftTableCreateInput,
             ),
           'locode.database.saveDraftTableColumns': (payload: unknown) =>
             saveLocodeDatabaseDraftTableColumns(

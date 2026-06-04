@@ -17,6 +17,7 @@ import {
   type DatabaseResourceBindInput,
   type DatabaseDiffScanEnqueueInput,
   type DatabaseDiffScanResult,
+  type DatabaseDraftTableCreateInput,
   type DatabaseDraftTableColumnsSaveInput,
   type DatabaseTableDataReadInput,
   type DatabaseTableDataReadResult,
@@ -2400,6 +2401,94 @@ export async function syncLocodeDatabaseMetadataTables(
   } catch {
     // Metadata sync already succeeded; the next resource open or diff scan will rebuild local context.
   }
+}
+
+export async function createLocodeDatabaseDraftTable(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseDraftTableCreateInput,
+): Promise<DatabaseSchemaBundle | undefined> {
+  const tableName = input.tableName.trim();
+  const tableLabelName = input.tableLabelName.trim();
+  if (!tableName) {
+    throw new Error('缺少表名');
+  }
+  if (!tableLabelName) {
+    throw new Error('缺少表中文名');
+  }
+
+  const resource = await resolveResourceForDraft(context, api, input);
+  if (!resource?.serviceId) {
+    return undefined;
+  }
+  if (!api.createDraftTable) {
+    throw new Error('当前后台资源 API 不支持创建表结构草稿');
+  }
+
+  const cachedSchemaBundle = readCachedSchemaBundle(resource);
+  const moduleResult = cachedSchemaBundle
+    ? undefined
+    : await readSchemaBundleFromModuleTableDesign(context, api, resource);
+  const applicationId = requireApplicationId(context);
+  const baseDocument =
+    moduleResult?.document ?? createResourceBlankDocument(applicationId, resource);
+  const baseSchemaBundle =
+    cachedSchemaBundle ??
+    moduleResult?.schemaBundle ??
+    buildSchemaBundleFromSnapshots(resource, baseDocument);
+  const normalizedTableName = normalizeTableLookupName(tableName);
+  const hasDuplicateTable = [
+    baseSchemaBundle.draft.tables,
+    baseSchemaBundle.metadata.tables,
+    baseSchemaBundle.physical.tables,
+  ].some((tables) =>
+    tables.some((table) => normalizeTableLookupName(table.tableName) === normalizedTableName),
+  );
+  if (hasDuplicateTable) {
+    throw new Error(`表「${tableName}」已存在`);
+  }
+
+  const createdDraftTable = await api.createDraftTable({
+    databaseId: resource.serviceId,
+    tableName,
+    tableLabelName,
+    ...(input.tableComment?.trim() ? { tableComment: input.tableComment.trim() } : {}),
+    columns: input.columns,
+    ...(input.position ? { position: input.position } : {}),
+  });
+  if (!createdDraftTable) {
+    throw new Error('表结构草稿创建成功，但差异结果刷新失败，请手动重新 Diff。');
+  }
+
+  bumpSchemaVersion(resource.serviceId);
+  useBackgroundTaskStore.getState().removeTask(getDatabaseDiffTaskId(resource.serviceId));
+
+  const draftTable = {
+    ...createdDraftTable,
+    ...(input.position ? { position: input.position } : {}),
+  };
+  const mergedSchemaBundle = applyDraftTableToSchemaBundle(
+    resource,
+    baseSchemaBundle,
+    tableName,
+    draftTable,
+  );
+  const document = buildResourceDocumentFromSchemaBundle(
+    applicationId,
+    resource,
+    mergedSchemaBundle,
+    moduleResult?.document ?? baseDocument,
+  );
+  const layoutSchemaBundle = applyDocumentLayoutToSchemaBundle(mergedSchemaBundle, document);
+  const persistedSchemaBundle = await writeSchemaBundlePersistence(
+    context,
+    api,
+    resource,
+    layoutSchemaBundle,
+    { document },
+  );
+  cacheSchemaBundle(resource, persistedSchemaBundle);
+  return persistedSchemaBundle;
 }
 
 export async function saveLocodeDatabaseDraftTableColumns(

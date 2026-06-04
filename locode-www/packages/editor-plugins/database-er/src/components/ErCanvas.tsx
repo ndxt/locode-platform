@@ -275,6 +275,62 @@ function isSameViewport(first: Viewport, second: Viewport) {
   return first.x === second.x && first.y === second.y && first.zoom === second.zoom;
 }
 
+const NEW_DRAFT_TABLE_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]*$/;
+
+interface NewDraftTableFormState {
+  tableName: string;
+  tableLabelName: string;
+  tableComment: string;
+  withPrimaryKey: boolean;
+}
+
+function createDefaultNewDraftTableForm(): NewDraftTableFormState {
+  return {
+    tableName: '',
+    tableLabelName: '',
+    tableComment: '',
+    withPrimaryKey: true,
+  };
+}
+
+function buildDefaultNewDraftTableColumns(withPrimaryKey: boolean): ColumnDef[] {
+  if (!withPrimaryKey) {
+    return [];
+  }
+  return [
+    {
+      name: 'id',
+      type: 'long',
+      fieldType: 'long',
+      label: 'ID',
+      comment: 'ID',
+      isPrimaryKey: true,
+      notNull: true,
+      autoIncrement: false,
+    },
+  ];
+}
+
+function validateNewDraftTableForm(
+  form: NewDraftTableFormState,
+  existingTableNames: ReadonlySet<string>,
+): string | undefined {
+  const tableName = form.tableName.trim();
+  if (!tableName) {
+    return '表名不能为空';
+  }
+  if (!NEW_DRAFT_TABLE_NAME_PATTERN.test(tableName)) {
+    return '表名只能由字母、数字、下划线组成，并以字母开头';
+  }
+  if (existingTableNames.has(normalizeTableNameForCompare(tableName))) {
+    return `表「${tableName}」已存在`;
+  }
+  if (!form.tableLabelName.trim()) {
+    return '中文名不能为空';
+  }
+  return undefined;
+}
+
 export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const fileId = context.file.id ?? '';
   const hasFileId = fileId.length > 0;
@@ -327,6 +383,10 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const [syncingTableName, setSyncingTableName] = useState<string | null>(null);
   const [publishingTableName, setPublishingTableName] = useState<string | null>(null);
   const [fieldTypeLabels, setFieldTypeLabels] = useState<FieldTypeLabelMap>({});
+  const [newDraftTableModalOpen, setNewDraftTableModalOpen] = useState(false);
+  const [newDraftTableForm, setNewDraftTableForm] = useState(createDefaultNewDraftTableForm);
+  const [newDraftTableSubmitError, setNewDraftTableSubmitError] = useState<string | undefined>();
+  const [isCreatingDraftTable, setIsCreatingDraftTable] = useState(false);
   const isCanvasInteracting = isNodeDragging || isViewportPanning;
   const feedbackAccess = useMemo(
     () =>
@@ -547,6 +607,42 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         : (document.groups.find((group) => group.id === selectedGroupId)?.name ?? '未分组'),
     [document.groups, selectedGroupId],
   );
+  const existingDraftTableNames = useMemo(() => {
+    const tableNames = new Set<string>();
+    document.nodes.forEach((node) => {
+      tableNames.add(normalizeTableNameForCompare(node.data.tableName));
+    });
+    compareResult?.tables.forEach((table) => {
+      tableNames.add(normalizeTableNameForCompare(table.tableName));
+    });
+    compareResult?.draftSnapshot.tables.forEach((table) => {
+      tableNames.add(normalizeTableNameForCompare(table.tableName));
+    });
+    compareResult?.metadataSnapshot.tables.forEach((table) => {
+      tableNames.add(normalizeTableNameForCompare(table.tableName));
+    });
+    compareResult?.physicalDrift.tables.forEach((table) => {
+      tableNames.add(normalizeTableNameForCompare(table.tableName));
+    });
+    return tableNames;
+  }, [
+    compareResult?.draftSnapshot.tables,
+    compareResult?.metadataSnapshot.tables,
+    compareResult?.physicalDrift.tables,
+    compareResult?.tables,
+    document.nodes,
+  ]);
+  const newDraftTableValidationError = useMemo(
+    () => validateNewDraftTableForm(newDraftTableForm, existingDraftTableNames),
+    [existingDraftTableNames, newDraftTableForm],
+  );
+  const hasNewDraftTableInput = Boolean(
+    newDraftTableForm.tableName.trim() ||
+    newDraftTableForm.tableLabelName.trim() ||
+    newDraftTableForm.tableComment.trim(),
+  );
+  const newDraftTableVisibleError =
+    newDraftTableSubmitError ?? (hasNewDraftTableInput ? newDraftTableValidationError : undefined);
   const effectivePan = isSpacePressed || activeTool === 'pan';
   const shouldUpdateMinimap = shouldUpdateErMinimap(isCanvasInteracting);
   const minimapModel = useMemo(() => {
@@ -1640,9 +1736,118 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     handleZoomOut,
   ]);
 
-  const handleCreateNewTable = () => {
+  const getNewDraftTablePosition = useCallback(() => {
+    const wrapperRect = reactFlowWrapper.current?.getBoundingClientRect();
+    const wrapperWidth = wrapperRect?.width ?? (viewportSize.width || 960);
+    const wrapperHeight = wrapperRect?.height ?? (viewportSize.height || 640);
+    const screenPoint = {
+      x: (wrapperRect?.left ?? 0) + wrapperWidth / 2,
+      y: (wrapperRect?.top ?? 0) + wrapperHeight / 2,
+    };
+    return (
+      reactFlowInstance.current?.screenToFlowPosition(screenPoint) ?? {
+        x: viewport.x * -1 + 240,
+        y: viewport.y * -1 + 180,
+      }
+    );
+  }, [viewport.x, viewport.y, viewportSize.height, viewportSize.width]);
+
+  const handleCreateDraftTableSubmit = useCallback(async () => {
+    const validationError = validateNewDraftTableForm(newDraftTableForm, existingDraftTableNames);
+    if (validationError) {
+      setNewDraftTableSubmitError(validationError);
+      return;
+    }
+    if (!hasFileId) {
+      setNewDraftTableSubmitError('当前文件未初始化，暂时无法创建表结构草稿。');
+      return;
+    }
+    if (!commandAccess) {
+      setNewDraftTableSubmitError('当前工作区命令不可用，请稍后重试。');
+      return;
+    }
+
+    const tableName = newDraftTableForm.tableName.trim();
+    const tableLabelName = newDraftTableForm.tableLabelName.trim();
+    const tableComment = newDraftTableForm.tableComment.trim();
+    const position = getNewDraftTablePosition();
+    const columns = buildDefaultNewDraftTableColumns(newDraftTableForm.withPrimaryKey);
+
+    setIsCreatingDraftTable(true);
+    setNewDraftTableSubmitError(undefined);
+    try {
+      const schemaBundle = (await commandAccess.execute('locode.database.createDraftTable', {
+        fileId,
+        tableName,
+        tableLabelName,
+        ...(tableComment ? { tableComment } : {}),
+        columns,
+        position,
+      })) as DatabaseSchemaBundle | undefined;
+      if (!schemaBundle) {
+        throw new Error('表结构草稿已创建，但差异结果刷新失败，请手动重新 Diff。');
+      }
+
+      const baseDocument = latestDocumentRef.current;
+      const nextDocument = syncDocumentWithSchemaBundle(baseDocument, schemaBundle);
+      replaceDocument(nextDocument, { markDirty: false });
+      const refreshedResult = compareDatabaseSchemas(nextDocument, schemaBundle.metadata, {
+        draftSnapshot: schemaBundle.draft,
+        physicalDrift: schemaBundle.physicalDrift,
+        scannedAt: schemaBundle.scannedAt,
+        debugDifferences: true,
+        debugSource: 'createDraftTable',
+      });
+      setCompareResult(fileId, refreshedResult);
+      setFocusedCompareTable(fileId, tableName);
+
+      const nextNode = nextDocument.nodes.find(
+        (node: PersistedTableNode) =>
+          normalizeTableNameForCompare(node.data.tableName) ===
+          normalizeTableNameForCompare(tableName),
+      );
+      setSelectedNodeId(nextNode?.id ?? null);
+      if (nextNode) {
+        requestAnimationFrame(() => {
+          void reactFlowInstance.current?.fitView({
+            nodes: [{ id: nextNode.id }],
+            padding: 0.32,
+            duration: 220,
+            minZoom: 0.5,
+            maxZoom: FIT_VIEW_MAX_ZOOM,
+          });
+        });
+      }
+
+      setNewDraftTableModalOpen(false);
+      setNewDraftTableForm(createDefaultNewDraftTableForm());
+      feedbackAccess?.notifications?.success?.(`已创建表「${tableName}」结构草稿。`);
+    } catch (error) {
+      const message =
+        error instanceof Error && error.message ? error.message : '创建表结构草稿失败';
+      setNewDraftTableSubmitError(message);
+      feedbackAccess?.notifications?.error?.(`创建表结构草稿失败：${message}`);
+    } finally {
+      setIsCreatingDraftTable(false);
+    }
+  }, [
+    commandAccess,
+    existingDraftTableNames,
+    feedbackAccess,
+    fileId,
+    getNewDraftTablePosition,
+    hasFileId,
+    newDraftTableForm,
+    replaceDocument,
+    setCompareResult,
+    setFocusedCompareTable,
+  ]);
+
+  const handleCreateNewTable = useCallback(() => {
     if (isLocodeResourceFile) {
-      feedbackAccess?.notifications?.warning?.('真实接口模式暂不支持新建表，请先查看差异。');
+      setNewDraftTableForm(createDefaultNewDraftTableForm());
+      setNewDraftTableSubmitError(undefined);
+      setNewDraftTableModalOpen(true);
       return;
     }
     const nextTableId = `table_${Date.now()}`;
@@ -1666,7 +1871,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       ],
     });
     setSelectedNodeId(nextTableId);
-  };
+  }, [document, isLocodeResourceFile, replaceDocument, selectedGroupId, viewport.x, viewport.y]);
 
   const onDragOver = useCallback((event: React.DragEvent) => {
     event.preventDefault();
@@ -2039,15 +2244,11 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const pullPreviewCount = compareResult?.pullPreview.length ?? 0;
   const activeDiffCount =
     compareResult?.tables.filter((table) => table.status !== 'synced').length ?? 0;
-  const createTableTitle = isLocodeResourceFile
-    ? '真实接口模式暂不支持在画布直接新建表'
-    : '新建表';
+  const createTableTitle = isLocodeResourceFile ? '创建表结构草稿' : '新建表';
   const pullTitle = isLocodeResourceFile
     ? '真实接口模式暂不支持同步写入，请先查看差异。'
     : '同步真实库结构到画布';
-  const pushTitle = isLocodeResourceFile
-    ? '发布当前表结构草稿到真实表'
-    : '发布画布结构到真实库';
+  const pushTitle = isLocodeResourceFile ? '发布当前表结构草稿到真实表' : '发布画布结构到真实库';
 
   return (
     <div
@@ -2290,6 +2491,97 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           </div>
         </div>
       )}
+
+      <Modal
+        title="新建表结构草稿"
+        open={newDraftTableModalOpen}
+        okText="创建草稿"
+        cancelText="取消"
+        confirmLoading={isCreatingDraftTable}
+        closable={!isCreatingDraftTable}
+        maskClosable={!isCreatingDraftTable}
+        okButtonProps={{
+          disabled: Boolean(newDraftTableValidationError) || isCreatingDraftTable,
+        }}
+        onCancel={() => {
+          if (isCreatingDraftTable) {
+            return;
+          }
+          setNewDraftTableModalOpen(false);
+          setNewDraftTableSubmitError(undefined);
+        }}
+        onOk={() => {
+          void handleCreateDraftTableSubmit();
+        }}
+      >
+        <div className="er-new-table-modal">
+          <label className="er-new-table-modal__field">
+            <span>表名</span>
+            <input
+              className="er-new-table-modal__input"
+              value={newDraftTableForm.tableName}
+              autoFocus
+              autoComplete="off"
+              placeholder="users"
+              onChange={(event) => {
+                setNewDraftTableSubmitError(undefined);
+                setNewDraftTableForm((current) => ({
+                  ...current,
+                  tableName: event.target.value,
+                }));
+              }}
+            />
+          </label>
+          <label className="er-new-table-modal__field">
+            <span>中文名</span>
+            <input
+              className="er-new-table-modal__input"
+              value={newDraftTableForm.tableLabelName}
+              autoComplete="off"
+              placeholder="用户表"
+              onChange={(event) => {
+                setNewDraftTableSubmitError(undefined);
+                setNewDraftTableForm((current) => ({
+                  ...current,
+                  tableLabelName: event.target.value,
+                }));
+              }}
+            />
+          </label>
+          <label className="er-new-table-modal__field er-new-table-modal__field--wide">
+            <span>备注</span>
+            <textarea
+              className="er-new-table-modal__textarea"
+              value={newDraftTableForm.tableComment}
+              placeholder="可选"
+              onChange={(event) => {
+                setNewDraftTableSubmitError(undefined);
+                setNewDraftTableForm((current) => ({
+                  ...current,
+                  tableComment: event.target.value,
+                }));
+              }}
+            />
+          </label>
+          <label className="er-new-table-modal__checkbox">
+            <input
+              type="checkbox"
+              checked={newDraftTableForm.withPrimaryKey}
+              onChange={(event) => {
+                setNewDraftTableSubmitError(undefined);
+                setNewDraftTableForm((current) => ({
+                  ...current,
+                  withPrimaryKey: event.target.checked,
+                }));
+              }}
+            />
+            <span>自动生成主键字段 id</span>
+          </label>
+          {newDraftTableVisibleError ? (
+            <div className="er-new-table-modal__error">{newDraftTableVisibleError}</div>
+          ) : null}
+        </div>
+      </Modal>
 
       {selectedNode ? (
         <TableManager

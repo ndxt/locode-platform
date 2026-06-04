@@ -546,6 +546,14 @@ export interface DatabaseTablePublishInput extends DatabaseSchemaBundleReadInput
   tableName?: string;
 }
 
+export interface DatabaseDraftTableCreateInput extends DatabaseSchemaBundleReadInput {
+  tableName: string;
+  tableLabelName: string;
+  tableComment?: string;
+  columns: ColumnDef[];
+  position?: { x: number; y: number };
+}
+
 export interface DatabaseDraftTableColumnsSaveInput extends DatabaseSchemaBundleReadInput {
   tableName: string;
   columns: ColumnDef[];
