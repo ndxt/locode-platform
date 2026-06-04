@@ -377,6 +377,15 @@ describe('TableManager', () => {
     expect(screen.getByText('100')).not.toHaveClass('er-table-drawer__cell-text--disabled');
     expect(screen.getByText('18')).toHaveClass('er-table-drawer__cell-text--disabled');
     expect(screen.getByText('4')).not.toHaveClass('er-table-drawer__cell-text--disabled');
+    expect(screen.getByText('100').closest('[role="gridcell"]')).not.toHaveClass(
+      'er-table-drawer__rdg-cell--readonly',
+    );
+    expect(screen.getByText('18').closest('[role="gridcell"]')).toHaveClass(
+      'er-table-drawer__rdg-cell--readonly',
+    );
+    expect(screen.getByText('4').closest('[role="gridcell"]')).not.toHaveClass(
+      'er-table-drawer__rdg-cell--readonly',
+    );
     expect(screen.queryByText('0')).not.toBeInTheDocument();
     expect(
       [...container.querySelectorAll('.er-table-drawer__cell-text--disabled')].filter(
@@ -439,6 +448,121 @@ describe('TableManager', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '撤销' }));
     expect(screen.getByText('id')).toBeInTheDocument();
+  });
+
+  it('keeps column names read-only', () => {
+    const documentNode: TableNode = {
+      id: 'table-name-readonly-1',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        tableName: 'USERS',
+        columns: [{ name: 'user_name', type: 'string', fieldType: 'string', label: '用户姓名' }],
+      },
+    };
+    const displayNode: DisplayTableNode = {
+      ...documentNode,
+      data: {
+        tableName: 'USERS',
+        columns: [
+          {
+            name: 'user_name',
+            type: 'string',
+            fieldType: 'string',
+            label: '用户姓名',
+            schemaStatus: 'synced',
+            displayStatus: 'synced',
+          },
+        ],
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        statusOrigin: 'both',
+      },
+    };
+
+    const { container } = render(
+      <TableManager
+        documentNode={documentNode}
+        displayNode={withCompareKinds(displayNode)}
+        onClose={() => {}}
+        onUpdateColumns={() => {}}
+        onUpdateTableName={() => {}}
+      />,
+    );
+
+    const nameCell = screen.getByText('user_name').closest('[role="gridcell"]');
+    expect(nameCell).toBeTruthy();
+    expect(nameCell).toHaveClass('er-table-drawer__rdg-cell--readonly');
+    fireEvent.click(nameCell as HTMLElement);
+    expect(
+      container.querySelector('.er-table-drawer__rdg input:not([type="checkbox"])'),
+    ).toBeNull();
+  });
+
+  it('clears row and cell focus when clicking outside the structure grid', async () => {
+    const documentNode: TableNode = {
+      id: 'table-focus-clear-1',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        tableName: 'USERS',
+        columns: [{ name: 'user_name', type: 'string', fieldType: 'string', label: '用户姓名' }],
+      },
+    };
+    const displayNode: DisplayTableNode = {
+      ...documentNode,
+      data: {
+        tableName: 'USERS',
+        columns: [
+          {
+            name: 'user_name',
+            type: 'string',
+            fieldType: 'string',
+            label: '用户姓名',
+            schemaStatus: 'synced',
+            displayStatus: 'synced',
+          },
+        ],
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        statusOrigin: 'both',
+      },
+    };
+
+    const { container } = render(
+      <TableManager
+        documentNode={documentNode}
+        displayNode={withCompareKinds(displayNode)}
+        onClose={() => {}}
+        onUpdateColumns={() => {}}
+        onUpdateTableName={() => {}}
+      />,
+    );
+
+    const rowIndexCell = [...container.querySelectorAll('.er-table-drawer__rdg-index-cell')].find(
+      (cell) => cell.textContent === '1',
+    );
+    expect(rowIndexCell).toBeTruthy();
+    fireEvent.click(rowIndexCell as HTMLElement);
+    expect(container.querySelector('.er-table-drawer__row--selected')).not.toBeNull();
+
+    const labelCell = screen.getByText('用户姓名').closest('[role="gridcell"]');
+    expect(labelCell).toBeTruthy();
+    fireEvent.click(labelCell as HTMLElement);
+    await waitFor(() =>
+      expect(
+        container.querySelector('.er-table-drawer__rdg input:not([type="checkbox"])'),
+      ).not.toBeNull(),
+    );
+
+    fireEvent.pointerDown(screen.getByLabelText('表结构操作区'));
+
+    await waitFor(() => {
+      expect(container.querySelector('.er-table-drawer__row--selected')).toBeNull();
+      expect(
+        container.querySelector('.er-table-drawer__rdg input:not([type="checkbox"])'),
+      ).toBeNull();
+    });
   });
 
   it('buffers structure edits until save is clicked', async () => {

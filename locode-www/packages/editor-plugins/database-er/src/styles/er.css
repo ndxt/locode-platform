@@ -2278,6 +2278,24 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   background: color-mix(in srgb, var(--color-primary) 18%, #eef1f5);
 }
 
+.er-table-drawer__rdg .er-table-drawer__rdg-cell--readonly {
+  color: color-mix(in srgb, var(--color-text-muted) 84%, var(--color-text));
+  background: color-mix(in srgb, #eef1f5 78%, var(--er-drawer-panel-bg)) !important;
+  cursor: default;
+}
+
+.er-table-drawer__rdg .er-table-drawer__row--selected .er-table-drawer__rdg-cell--readonly {
+  background: color-mix(in srgb, var(--color-primary) 8%, #eef1f5) !important;
+}
+
+.er-table-drawer__rdg .er-table-drawer__rdg-cell--readonly[aria-selected='true'] {
+  outline-color: color-mix(in srgb, var(--color-primary) 48%, #94a3b8);
+}
+
+.er-table-drawer__rdg .er-table-drawer__rdg-cell--readonly input:disabled {
+  opacity: 0.46;
+}
+
 .er-table-drawer__rdg .er-table-drawer__row--display-deleted_intent .er-table-drawer__cell-text {
   color: color-mix(in srgb, var(--er-status-deleted-intent-text) 78%, var(--color-text));
   text-decoration: line-through;

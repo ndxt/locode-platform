@@ -219,6 +219,7 @@ const NUMERIC_SCALE_FIELD_TYPES = new Set([
   'DOUBLE',
   'REAL',
 ]);
+const READONLY_STRUCTURE_CELL_CLASS = 'er-table-drawer__rdg-cell--readonly';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -303,6 +304,10 @@ function isColumnLengthEditable(row: ColumnDef) {
 
 function isColumnScaleEditable(row: ColumnDef) {
   return getColumnSizingCapability(row).scale;
+}
+
+function getReadonlyStructureCellClass(readOnly: boolean) {
+  return readOnly ? READONLY_STRUCTURE_CELL_CLASS : undefined;
 }
 
 function pruneUnavailableSizing(row: EditableDisplayColumn): EditableDisplayColumn {
@@ -494,11 +499,13 @@ export function TableManager({
   const [draftRows, setDraftRows] = useState<EditableDisplayColumn[]>([]);
   const [savedRowsSignature, setSavedRowsSignature] = useState('');
   const [selectedStructureRowId, setSelectedStructureRowId] = useState<string | null>(null);
+  const [structureGridResetKey, setStructureGridResetKey] = useState(0);
   const [structureSaveError, setStructureSaveError] = useState<string | undefined>();
   const [isSavingColumns, setIsSavingColumns] = useState(false);
   const [dataSelectedRows, setDataSelectedRows] = useState<Set<number>>(() => new Set());
   const resizeStateRef = useRef<{ startY: number; startHeight: number } | null>(null);
   const remoteLoadRequestRef = useRef<number | null>(null);
+  const structureGridShellRef = useRef<HTMLDivElement | null>(null);
   const dataGridShellRef = useRef<HTMLDivElement | null>(null);
   const dataSelectionAnchorRef = useRef<number | null>(null);
 
@@ -567,6 +574,38 @@ export function TableManager({
     dataSelectionAnchorRef.current = null;
     setDataSelectedRows(new Set());
   }, [displayNode.id]);
+
+  const clearStructureGridSelection = useCallback(() => {
+    const activeElement = document.activeElement;
+    const gridShell = structureGridShellRef.current;
+    if (activeElement instanceof HTMLElement && gridShell?.contains(activeElement)) {
+      activeElement.blur();
+    }
+    setSelectedStructureRowId(null);
+    setStructureGridResetKey((current) => current + 1);
+  }, []);
+
+  useEffect(() => {
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      const gridShell = structureGridShellRef.current;
+      if (!gridShell || !(target instanceof Node) || gridShell.contains(target)) {
+        return;
+      }
+      if (
+        target instanceof Element &&
+        target.closest('.er-table-drawer__footer-actions') !== null
+      ) {
+        return;
+      }
+      clearStructureGridSelection();
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+    };
+  }, [clearStructureGridSelection]);
 
   useEffect(() => {
     const handlePointerMove = (event: PointerEvent) => {
@@ -850,8 +889,7 @@ export function TableManager({
         width: 220,
         minWidth: 140,
         resizable: true,
-        editable: (row) => !isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly),
-        renderEditCell: renderTextEditor,
+        cellClass: READONLY_STRUCTURE_CELL_CLASS,
         renderCell: ({ row }) => renderReadonlyCell(row.name),
       },
       {
@@ -860,6 +898,10 @@ export function TableManager({
         width: 180,
         minWidth: 120,
         resizable: true,
+        cellClass: (row) =>
+          getReadonlyStructureCellClass(
+            isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly),
+          ),
         editable: (row) => !isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly),
         renderEditCell: renderTextEditor,
         renderCell: ({ row }) => renderReadonlyCell(normalizeDisplayText(row.label)),
@@ -870,6 +912,10 @@ export function TableManager({
         width: 140,
         minWidth: 120,
         resizable: true,
+        cellClass: (row) =>
+          getReadonlyStructureCellClass(
+            isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly),
+          ),
         editable: (row) => !isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly),
         renderEditCell: (props) => <ColumnTypeEditor {...props} options={fieldTypeOptions} />,
         renderCell: ({ row }) =>
@@ -881,12 +927,16 @@ export function TableManager({
         width: 82,
         minWidth: 72,
         resizable: true,
+        cellClass: (row) =>
+          getReadonlyStructureCellClass(
+            isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly) ||
+              !isColumnLengthEditable(row),
+          ),
         editable: (row) =>
           !isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly) &&
           isColumnLengthEditable(row),
         renderEditCell: renderTextEditor,
-        renderCell: ({ row }) =>
-          renderSizingReadonlyCell(row.length, isColumnLengthEditable(row)),
+        renderCell: ({ row }) => renderSizingReadonlyCell(row.length, isColumnLengthEditable(row)),
       },
       {
         key: 'scale',
@@ -894,6 +944,11 @@ export function TableManager({
         width: 82,
         minWidth: 72,
         resizable: true,
+        cellClass: (row) =>
+          getReadonlyStructureCellClass(
+            isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly) ||
+              !isColumnScaleEditable(row),
+          ),
         editable: (row) =>
           !isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly) &&
           isColumnScaleEditable(row),
@@ -904,6 +959,10 @@ export function TableManager({
         key: 'isPrimaryKey',
         name: '主键',
         width: 60,
+        cellClass: (row) =>
+          getReadonlyStructureCellClass(
+            isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly),
+          ),
         renderCell: ({ row }) => (
           <span className="er-table-drawer__rdg-checkbox-cell">
             <input
@@ -921,6 +980,10 @@ export function TableManager({
         key: 'notNull',
         name: '非空',
         width: 60,
+        cellClass: (row) =>
+          getReadonlyStructureCellClass(
+            isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly),
+          ),
         renderCell: ({ row }) => (
           <span className="er-table-drawer__rdg-checkbox-cell">
             <input
@@ -938,6 +1001,12 @@ export function TableManager({
         key: 'autoIncrement',
         name: '自增',
         width: 60,
+        cellClass: (row) =>
+          getReadonlyStructureCellClass(
+            isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly) ||
+              !row.isPrimaryKey ||
+              !isIntegerField(row),
+          ),
         renderCell: ({ row }) => (
           <span className="er-table-drawer__rdg-checkbox-cell">
             <input
@@ -961,6 +1030,10 @@ export function TableManager({
         width: 120,
         minWidth: 100,
         resizable: true,
+        cellClass: (row) =>
+          getReadonlyStructureCellClass(
+            isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly),
+          ),
         editable: (row) => !isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly),
         renderEditCell: renderTextEditor,
         renderCell: ({ row }) => renderDefaultReadonlyCell(row.defaultValue),
@@ -971,6 +1044,10 @@ export function TableManager({
         width: 180,
         minWidth: 140,
         resizable: true,
+        cellClass: (row) =>
+          getReadonlyStructureCellClass(
+            isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly),
+          ),
         editable: (row) => !isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly),
         renderEditCell: renderTextEditor,
         renderCell: ({ row }) => renderReadonlyCell(row.comment),
@@ -1122,6 +1199,17 @@ export function TableManager({
     }
   };
 
+  const handleStructureGridShellPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    const target = event.target;
+    if (!(target instanceof Element)) {
+      return;
+    }
+    if (target.closest('.rdg-cell') !== null) {
+      return;
+    }
+    clearStructureGridSelection();
+  };
+
   const structurePanel = (
     <div
       className="er-table-drawer__panel er-table-drawer__panel--structure"
@@ -1132,8 +1220,13 @@ export function TableManager({
         minHeight: 0,
       }}
     >
-      <div className="er-table-drawer__grid-shell">
+      <div
+        className="er-table-drawer__grid-shell"
+        ref={structureGridShellRef}
+        onPointerDown={handleStructureGridShellPointerDown}
+      >
         <DataGrid
+          key={structureGridResetKey}
           className={[
             'er-table-drawer__rdg rdg-light',
             `er-table-drawer__table--display-${displayNode.data.displayStatus}`,
