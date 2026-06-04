@@ -70,6 +70,7 @@ export interface TableManagerProps {
   publishDisabledReason?: string | undefined;
   onRefreshTableData?: (() => void) | undefined;
   onTableDataPageChange?: ((pageNo: number, pageSize: number) => void) | undefined;
+  onTableDataTabActiveChange?: ((active: boolean) => void) | undefined;
   onSyncMetadata?: (() => void) | undefined;
 }
 
@@ -649,6 +650,7 @@ export function TableManager({
   isPublishingTable = false,
   publishDisabledReason,
   onTableDataPageChange,
+  onTableDataTabActiveChange,
   onSyncMetadata,
 }: TableManagerProps) {
   const [activeTab, setActiveTab] = useState('structure');
@@ -741,6 +743,10 @@ export function TableManager({
       setActiveTab('structure');
     }
   }, [activeTab, canShowRemoteDataTab]);
+
+  useEffect(() => {
+    onTableDataTabActiveChange?.(activeTab === 'data' && canShowRemoteDataTab);
+  }, [activeTab, canShowRemoteDataTab, onTableDataTabActiveChange]);
 
   useEffect(() => {
     const nextRows = sourceStructureRows.map(normalizeEditableColumn);

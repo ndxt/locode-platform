@@ -2903,9 +2903,11 @@ export async function previewLocodeDatabasePublishTableSql(
     throw new Error('缺少需要预览发布SQL的表ID');
   }
 
-  const payload = await client.request<unknown>(
-    `/res/table/publish/sql/${encodeURIComponent(tableId)}`,
-  );
+  const payload = await client.request<unknown>(`/res/table/sql/${encodeURIComponent(tableId)}`, {
+    query: {
+      tableId,
+    },
+  });
   if (Array.isArray(payload)) {
     return payload.filter(
       (item): item is string => typeof item === 'string' && item.trim().length > 0,
@@ -2974,8 +2976,13 @@ export async function saveLocodeDatabaseDraftTableColumns(
   });
 
   const nextPayload = await client.request<unknown>(`/res/table/${tableId}`);
-  const tableLabelName = pickString(currentPayload, ['tableLabelName']);
-  const publishStatus = pickString(currentPayload, ['publishStatus']);
+  const nextRecord = isRecord(nextPayload) ? nextPayload : undefined;
+  const tableLabelName =
+    (nextRecord ? pickString(nextRecord, ['tableLabelName']) : undefined) ??
+    pickString(currentPayload, ['tableLabelName']);
+  const publishStatus =
+    (nextRecord ? pickString(nextRecord, ['publishStatus']) : undefined) ??
+    pickString(currentPayload, ['publishStatus']);
   return (
     normalizeTableStructDetail(nextPayload, 0, {
       tableId,

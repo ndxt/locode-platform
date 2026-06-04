@@ -316,6 +316,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const [selectedTableDataError, setSelectedTableDataError] = useState<string | undefined>();
   const [selectedTableDataPage, setSelectedTableDataPage] = useState({ pageNo: 1, pageSize: 20 });
   const [selectedTableDataReloadKey, setSelectedTableDataReloadKey] = useState(0);
+  const [selectedTableDataActive, setSelectedTableDataActive] = useState(false);
   const [pendingConnection, setPendingConnection] = useState<Connection | null>(null);
   const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
   const [hoveredColumn, setHoveredColumn] = useState<{ nodeId: string; columnName: string } | null>(
@@ -1897,6 +1898,8 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         : null,
     [compareResult?.tables, selectedNode],
   );
+  const selectedMetadataTableId = selectedCompareTable?.metadataTableId?.trim() ?? '';
+  const selectedTableDataCompareKind = selectedNode?.data.compareKind;
   const canSyncSelectedNodeMetadata = useMemo(
     () => Boolean(isLocodeResourceFile && canSyncMetadataFromNode(selectedNode)),
     [isLocodeResourceFile, selectedNode],
@@ -1935,15 +1938,18 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   useEffect(() => {
     setSelectedTableDataPage({ pageNo: 1, pageSize: 20 });
     setSelectedTableDataReloadKey(0);
-  }, [selectedNode?.id, selectedCompareTable?.metadataTableId]);
+    setSelectedTableDataActive(false);
+  }, [selectedNode?.id, selectedMetadataTableId]);
 
   useEffect(() => {
     let cancelled = false;
 
     if (
-      !selectedNode ||
+      !selectedNodeId ||
+      !selectedTableDataActive ||
       !isLocodeResourceFile ||
-      isSinglePaneCompareKind(selectedNode.data.compareKind)
+      !selectedTableDataCompareKind ||
+      isSinglePaneCompareKind(selectedTableDataCompareKind)
     ) {
       setSelectedTableData(null);
       setSelectedTableDataLoading(false);
@@ -1953,8 +1959,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       };
     }
 
-    const metadataTableId = selectedCompareTable?.metadataTableId?.trim();
-    if (!metadataTableId || !commandAccess) {
+    if (!selectedMetadataTableId || !commandAccess) {
       setSelectedTableData(null);
       setSelectedTableDataLoading(false);
       setSelectedTableDataError('当前表缺少元数据 tableId，暂时无法读取数据预览');
@@ -1968,7 +1973,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
 
     const readTableDataTask = Promise.resolve(
       commandAccess.execute('locode.database.readTableData', {
-        tableId: metadataTableId,
+        tableId: selectedMetadataTableId,
         pageNo: selectedTableDataPage.pageNo,
         pageSize: selectedTableDataPage.pageSize,
       }) as DatabaseTableDataReadResult | null | Promise<DatabaseTableDataReadResult | null>,
@@ -2011,8 +2016,10 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   }, [
     commandAccess,
     isLocodeResourceFile,
-    selectedCompareTable?.metadataTableId,
-    selectedNode,
+    selectedMetadataTableId,
+    selectedNodeId,
+    selectedTableDataActive,
+    selectedTableDataCompareKind,
     selectedTableDataPage.pageNo,
     selectedTableDataPage.pageSize,
     selectedTableDataReloadKey,
@@ -2293,6 +2300,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           onTableDataPageChange={
             isLocodeResourceFile ? handleSelectedTableDataPageChange : undefined
           }
+          onTableDataTabActiveChange={isLocodeResourceFile ? setSelectedTableDataActive : undefined}
           showMetadataSyncAction={canSyncSelectedNodeMetadata}
           isSyncingMetadata={syncingTableName === selectedNode.data.tableName}
           onClose={() => setSelectedNodeId(null)}
