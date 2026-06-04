@@ -2119,7 +2119,7 @@ describe('database resources adapters', () => {
     expect(result?.graph.relations).toEqual([]);
   });
 
-  it('creates compact AI context with metadata taking priority over physical tables', () => {
+  it('creates compact AI context with metadata taking priority over physical and draft tables', () => {
     const resource = {
       serviceId: 'svc-ai-context',
       serviceName: 'AI测试库',
@@ -2131,7 +2131,38 @@ describe('database resources adapters', () => {
         id: 'svc-ai-context',
         name: 'AI测试库',
         databaseType: 'mysql' as const,
-        tables: [],
+        tables: [
+          {
+            id: 'draft-users',
+            tableName: 'users',
+            tableLabelName: '用户表草稿',
+            tableComment: '用户表草稿',
+            position: { x: 50, y: 60 },
+            publishStatus: 'W' as const,
+            columns: [
+              {
+                name: 'user_code',
+                type: 'string',
+                fieldType: 'string',
+                length: 19,
+                label: '用户编码',
+                comment: '用户编码',
+                isPrimaryKey: true,
+                notNull: true,
+              },
+              {
+                name: 'user_name',
+                type: 'string',
+                fieldType: 'string',
+                length: 100,
+                label: '用户姓名',
+                comment: '草稿新增用户姓名',
+                defaultValue: "'未命名'",
+                raw: { hidden: 'raw draft should not leak' },
+              },
+            ],
+          },
+        ],
       },
       metadata: {
         id: 'svc-ai-context',
@@ -2236,6 +2267,7 @@ describe('database resources adapters', () => {
         classification: 'metadata_backed',
         hasMetadata: true,
         hasPhysical: true,
+        hasDraft: true,
         metadataTableId: 'meta-users',
         tableContextFileId: expect.any(String),
         tableContextFileName: expect.stringContaining('__table__'),
@@ -2250,6 +2282,8 @@ describe('database resources adapters', () => {
         classification: 'metadata_backed',
         metadataTableId: 'meta-users',
         physicalTableId: 'physical-users',
+        draftTableId: 'draft-users',
+        draftPublishStatus: 'W',
         columnsSource: 'metadata',
         columns: [
           expect.objectContaining({
@@ -2260,9 +2294,39 @@ describe('database resources adapters', () => {
             notNull: true,
           }),
         ],
+        metadataColumns: [
+          expect.objectContaining({
+            name: 'user_code',
+            type: 'VARCHAR',
+            propertyName: 'userCode',
+          }),
+        ],
+        physicalColumns: [
+          expect.objectContaining({
+            name: 'user_code',
+            type: 'VARCHAR',
+            comment: '物理用户编码',
+          }),
+        ],
+        draftColumns: [
+          expect.objectContaining({
+            name: 'user_code',
+            fieldType: 'string',
+            length: 19,
+            isPrimaryKey: true,
+          }),
+          expect.objectContaining({
+            name: 'user_name',
+            fieldType: 'string',
+            length: 100,
+            defaultValue: "'未命名'",
+          }),
+        ],
       }),
     );
+    expect(usersTableContext?.columns).toHaveLength(1);
     expect(usersTableContext?.columns[0]).not.toHaveProperty('raw');
+    expect(usersTableContext?.draftColumns?.[1]).not.toHaveProperty('raw');
     expect(logsTable).toEqual(
       expect.objectContaining({
         classification: 'physical_only',

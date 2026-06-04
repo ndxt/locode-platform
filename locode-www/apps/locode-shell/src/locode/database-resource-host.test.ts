@@ -1977,6 +1977,22 @@ describe('database resource host helpers', () => {
       }),
       document: expect.any(Object),
     });
+
+    const aiContext = filesystem.files.get(opened!.fileId)?.content as AiContextContentForTest;
+    const usersTableContext = getAiTableContext(filesystem, aiContext, 'users');
+    expect(usersTableContext).toEqual(
+      expect.objectContaining({
+        tableName: 'users',
+        classification: 'draft_only',
+        draftTableId: 'draft-users',
+        draftPublishStatus: 'W',
+        columnsSource: 'draft',
+        draftColumns: [
+          expect.objectContaining({ name: 'id', fieldType: 'long' }),
+          expect.objectContaining({ name: 'user_name', fieldType: 'string', length: 100 }),
+        ],
+      }),
+    );
   });
 
   it('publishes a draft table through the resolved draft binding', async () => {

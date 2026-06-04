@@ -13,6 +13,7 @@ Keep cross-file coordination in `locode`, page JSON in `locode-page`, and Gatewa
 
 1. Resolve the bound database resource before doing DB work. If no bound/referenceable DB resource exists, stop DB metadata work for this turn.
 2. Read `references/metadata-patterns.md`, then read the hidden `database-er-ai-context` index and only the target `database-er-ai-table-context` file.
+   For Page/Gateway/API generation, use runtime `columns`; for ER table-structure design, use `draftColumns` with `metadataColumns` / `physicalColumns` as comparison sources.
 3. For a new business table in live Locode, call `mcp__locode_db__create_draft_table` instead of creating `.db.json`.
 4. For changing an existing table structure, call `mcp__locode_db__save_draft_table_columns`; this saves `/res/table` draft only.
 5. Treat `defaultValue` as a SQL default expression. Use `0` for numeric defaults, `CURRENT_TIMESTAMP` for SQL expressions, and quoted SQL string literals such as `'abc'` for string defaults.
@@ -50,6 +51,9 @@ For offline `.db.json` only, use the declarative tool `skill_locode-db_generate_
 - Existing metadata state must come from `database-er-ai-context` plus the target `database-er-ai-table-context`. Do not classify tables from ER raw graph JSON, module `table-design`, old sidecars, screenshots, or missing file-search results.
 - `classification: "metadata_backed"` plus `metadataTableId` means Gateway metadata `query` / `update` may use that id.
 - `classification: "physical_only"` means the real table exists but metadata nodes require `mcp__locode_db__sync_metadata` first, or the API must use SQL nodes.
+- In target table context, `columns` / `columnsSource` describe runtime fields usable by Page/Gateway/API work and intentionally prefer metadata, then physical, then draft.
+- For ER table-structure design or draft saving, use `draftColumns` as the complete draft baseline when present; compare it with `metadataColumns` and `physicalColumns`.
+- If `hasDraft: true` but the target table context has no `draftColumns`, refresh/re-read DB context before saving. Do not overwrite a draft from runtime `columns`.
 - `draftTableId`, `physicalTableId`, `table:<NAME>`, graph ids, generated short ids, Gateway node ids, and API ids are never valid Gateway metadata `tableId` values.
 - Do not recreate built-in users/personnel, organizations/units, roles, permissions, or approval/workflow runtime metadata.
 - When adding live draft columns, use Locode table-structure fields: `columnName`, `fieldLabelName`, `fieldType`, `maxLength`, `scale`, `primaryKey`, `mandatory`, `defaultValue`, `columnComment`, and `index`.

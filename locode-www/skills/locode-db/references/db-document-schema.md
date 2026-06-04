@@ -19,7 +19,9 @@ The shell exposes derived hidden DB files for AI:
 
 The index may include `resourceId`, `resourceName`, `scannedAt`, and `tables[]` entries with `tableName`, label/comment fields, `hasMetadata`, `hasPhysical`, `hasDraft`, `classification`, `metadataTableId`, `draftTableId`, `tableContextFileId`, and `tableContextFileName`.
 
-The target table context may include `resourceId`, `tableName`, labels/comments, `classification`, `metadataTableId`, `physicalTableId`, `draftTableId`, `columnsSource`, and `columns[]` with physical `name`, runtime `propertyName`, type, primary key, nullability, defaults, and comments.
+The target table context may include `resourceId`, `tableName`, labels/comments, `classification`, `metadataTableId`, `physicalTableId`, `draftTableId`, `draftPublishStatus`, `columnsSource`, and `columns[]` with physical `name`, runtime `propertyName`, type, primary key, nullability, defaults, and comments.
+
+`columnsSource` plus `columns` is the runtime view for Page/Gateway/API work and intentionally prefers metadata, then physical, then draft. Target table context may also include source-specific design views: `metadataColumns`, `physicalColumns`, and `draftColumns`. Use those arrays for ER table-structure design and draft-save payloads.
 
 Use the index only to find the target table context. Use the target table context for column facts and `metadataTableId`.
 

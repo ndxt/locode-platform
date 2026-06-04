@@ -43,6 +43,11 @@ For a bound DB resource, use only these derived local DB file shapes:
 
 Read the index to locate the target table and its `tableContextFileId` / `tableContextFileName`; then read only that target table context for columns, source ids, and field facts.
 
+The target table context has two field views:
+
+- Runtime view: `columnsSource` plus `columns`. Use this for Page/Gateway/API work. It intentionally prefers metadata, then physical, then draft, because metadata nodes and physical SQL can only read published/runtime structures.
+- Design view: `metadataColumns`, `physicalColumns`, and `draftColumns`. Use this for ER table-structure design, draft-save payloads, and deciding which draft fields still need publish.
+
 Do not inspect ER raw graph JSON, module `table-design`, old `__db` / `__meta` sidecars, screenshots, file-search misses, or every table context file in bulk to decide metadata state.
 
 If the index or target context is unavailable, say the DB AI context is unavailable and ask the user to open/refresh/sync the DB resource. Do not infer that a table is missing or physical-only.
@@ -71,7 +76,8 @@ For a new business table in live Locode:
 
 For modifying an existing table:
 
-1. Read the target table context to get current columns and `draftTableId`/state.
+1. Read the target table context to get `draftTableId`/state and source-specific columns.
+   Use `draftColumns` as the complete replacement baseline when present; otherwise start from runtime `columns`.
 2. Build the complete replacement `columns` list, including unchanged columns.
 3. Call `mcp__locode_db__save_draft_table_columns` with `fileId`, `tableName`, and `columns`.
 4. Re-read hidden context.
@@ -79,6 +85,7 @@ For modifying an existing table:
 Column payloads should use the backend draft structure: `columnName`, `fieldLabelName`, `fieldType`, `maxLength`, `scale`, `primaryKey`, `mandatory`, `defaultValue`, `columnComment`, and `index`.
 
 Saving only writes `/res/table`. It does not create/alter the real physical table and does not mean draft differences should disappear.
+After saving a draft, Page/Gateway/API generation still uses runtime `columns` until publish and metadata refresh expose the new field through metadata/physical structures.
 
 `defaultValue` is published as a SQL default expression, not a plain display value. Numeric defaults can be `0`; SQL expressions can be `CURRENT_TIMESTAMP`; string defaults must be SQL string literals such as `'abc'` or `'待处理'`.
 

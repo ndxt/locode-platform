@@ -169,8 +169,14 @@ export interface LocodeDatabaseAiColumnContext {
   propertyName?: string;
   label?: string;
   comment?: string;
+  fieldType?: string;
+  length?: number;
+  scale?: number;
   isPrimaryKey?: boolean;
+  isForeignKey?: boolean;
   notNull?: boolean;
+  autoIncrement?: boolean;
+  defaultValue?: string;
 }
 
 export interface LocodeDatabaseAiTableIndexContext {
@@ -205,8 +211,12 @@ export interface LocodeDatabaseAiTableContextContent {
   metadataTableId?: string;
   physicalTableId?: string;
   draftTableId?: string;
+  draftPublishStatus?: DraftPublishStatus;
   columnsSource: LocodeDatabaseAiColumnSource;
   columns: LocodeDatabaseAiColumnContext[];
+  metadataColumns?: LocodeDatabaseAiColumnContext[];
+  physicalColumns?: LocodeDatabaseAiColumnContext[];
+  draftColumns?: LocodeDatabaseAiColumnContext[];
 }
 
 export interface LocodeDatabaseAiContextContent {
@@ -1634,8 +1644,14 @@ function createAiContextColumn(column: SchemaColumnSnapshot): LocodeDatabaseAiCo
     ...(column.propertyName ? { propertyName: column.propertyName } : {}),
     ...(column.label ? { label: column.label } : {}),
     ...(column.comment ? { comment: column.comment } : {}),
+    ...(column.fieldType ? { fieldType: column.fieldType } : {}),
+    ...(column.length !== undefined ? { length: column.length } : {}),
+    ...(column.scale !== undefined ? { scale: column.scale } : {}),
     ...(column.isPrimaryKey ? { isPrimaryKey: true } : {}),
+    ...(column.isForeignKey ? { isForeignKey: true } : {}),
     ...(column.notNull ? { notNull: true } : {}),
+    ...(column.autoIncrement ? { autoIncrement: true } : {}),
+    ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
   };
 }
 
@@ -1702,8 +1718,18 @@ function createAiContextTable(input: {
     ...(metadataTable?.id ? { metadataTableId: metadataTable.id } : {}),
     ...(physicalTable?.id ? { physicalTableId: physicalTable.id } : {}),
     ...(draftTable?.id ? { draftTableId: draftTable.id } : {}),
+    ...(draftTable?.publishStatus ? { draftPublishStatus: draftTable.publishStatus } : {}),
     columnsSource,
     columns: (sourceTable?.columns ?? []).map((column) => createAiContextColumn(column)),
+    ...(metadataTable
+      ? { metadataColumns: metadataTable.columns.map((column) => createAiContextColumn(column)) }
+      : {}),
+    ...(physicalTable
+      ? { physicalColumns: physicalTable.columns.map((column) => createAiContextColumn(column)) }
+      : {}),
+    ...(draftTable
+      ? { draftColumns: draftTable.columns.map((column) => createAiContextColumn(column)) }
+      : {}),
   };
 }
 
