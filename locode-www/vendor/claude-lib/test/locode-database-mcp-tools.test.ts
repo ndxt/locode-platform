@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
+  LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME,
+  LOCODE_DB_PUBLISH_TABLE_TOOL_NAME,
+  LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
   LOCODE_DB_SYNC_METADATA_TOOL_NAME,
   createLocodeDatabaseMcpTools,
 } from '../packages/locode-bridge/src/locodeDatabaseMcpTools.js';
@@ -16,6 +20,10 @@ describe('locode database MCP metadata sync tool', () => {
     } as never);
 
     expect(tools.map((tool) => tool.name)).toContain(LOCODE_DB_SYNC_METADATA_TOOL_NAME);
+    expect(tools.map((tool) => tool.name)).toContain(LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME);
+    expect(tools.map((tool) => tool.name)).toContain(LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME);
+    expect(tools.map((tool) => tool.name)).toContain(LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME);
+    expect(tools.map((tool) => tool.name)).toContain(LOCODE_DB_PUBLISH_TABLE_TOOL_NAME);
   });
 
   it('uses the active DB file id when fileId is omitted', async () => {
@@ -226,10 +234,294 @@ describe('locode database MCP metadata sync tool', () => {
   });
 });
 
+describe('locode database MCP draft table tools', () => {
+  it('creates a draft table through the host command and refreshes the DB context', async () => {
+    const workspace = await createTempWorkspace();
+    try {
+      const executeCommand = vi.fn(async () => ({
+        draft: {
+          tables: [{ id: 'draft-users', tableName: 'users', publishStatus: 'N' }],
+        },
+      }));
+      const refreshWorkspace = vi.fn(async () => ({
+        fileId: '__db_resource__svc__context',
+      }));
+      const tool = getDatabaseTool(
+        { executeCommand, refreshWorkspace },
+        LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
+      );
+
+      const { result } = await runTool(
+        tool,
+        {
+          fileId: 'db-file-1',
+          tableName: 'users',
+          tableLabelName: '用户表',
+          columns: [
+            {
+              columnName: 'id',
+              fieldLabelName: 'ID',
+              fieldType: 'long',
+              primaryKey: true,
+              mandatory: true,
+              index: 1,
+            },
+          ],
+        },
+        createTestContainer({ cwd: workspace.cwd }),
+      );
+
+      expect(executeCommand).toHaveBeenCalledWith('locode.database.createDraftTable', {
+        fileId: 'db-file-1',
+        tableName: 'users',
+        tableLabelName: '用户表',
+        columns: [
+          {
+            columnName: 'id',
+            fieldLabelName: 'ID',
+            fieldType: 'long',
+            primaryKey: true,
+            mandatory: true,
+            index: 1,
+          },
+        ],
+      });
+      expect(refreshWorkspace).toHaveBeenCalledWith({
+        fileId: 'db-file-1',
+        tableName: 'users',
+        tableNames: ['users'],
+        operation: 'create_draft_table',
+        result: expect.any(Object),
+      });
+      expect(result.isError).toBeUndefined();
+      expect(result.content).toContain('Draft table id: draft-users.');
+      expect(result.data).toMatchObject({
+        fileId: 'db-file-1',
+        tableName: 'users',
+        draftTableId: 'draft-users',
+        publishStatus: 'N',
+        refreshedFileId: '__db_resource__svc__context',
+      });
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
+  it('saves draft table columns without publishing the physical table', async () => {
+    const workspace = await createTempWorkspace();
+    try {
+      const executeCommand = vi.fn(async () => ({
+        schemaBundle: {
+          draft: {
+            tables: [{ id: 'draft-users', tableName: 'users', publishStatus: 'W' }],
+          },
+        },
+      }));
+      const refreshWorkspace = vi.fn();
+      const tool = getDatabaseTool(
+        { executeCommand, refreshWorkspace },
+        LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
+      );
+
+      const columns = [
+        {
+          columnName: 'user_code',
+          fieldLabelName: '用户编码',
+          fieldType: 'string',
+          maxLength: 32,
+          primaryKey: true,
+          mandatory: true,
+          index: 1,
+        },
+      ];
+      const { result } = await runTool(
+        tool,
+        { fileId: 'db-file-1', tableName: 'users', columns },
+        createTestContainer({ cwd: workspace.cwd }),
+      );
+
+      expect(executeCommand).toHaveBeenCalledWith('locode.database.saveDraftTableColumns', {
+        fileId: 'db-file-1',
+        tableName: 'users',
+        columns,
+      });
+      expect(refreshWorkspace).toHaveBeenCalledWith({
+        fileId: 'db-file-1',
+        tableName: 'users',
+        tableNames: ['users'],
+        operation: 'save_draft_table_columns',
+        result: expect.any(Object),
+      });
+      expect(result.content).toContain('Saved draft columns for users.');
+      expect(result.data).toMatchObject({
+        draftTableId: 'draft-users',
+        publishStatus: 'W',
+      });
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
+  it('previews publish SQL by resolving tableName from the cached schema bundle', async () => {
+    const workspace = await createTempWorkspace();
+    try {
+      const executeCommand = vi.fn(async (commandId: string) => {
+        if (commandId === 'locode.database.readCachedSchemaBundle') {
+          return {
+            draft: {
+              tables: [{ id: 'draft-users', tableName: 'users' }],
+            },
+          };
+        }
+        if (commandId === 'locode.database.previewPublishTableSql') {
+          return ['create table users (id bigint);'];
+        }
+        return undefined;
+      });
+      const tool = getDatabaseTool(
+        { executeCommand },
+        LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME,
+      );
+
+      const { result } = await runTool(
+        tool,
+        { fileId: 'db-file-1', tableName: 'users' },
+        createTestContainer({ cwd: workspace.cwd }),
+      );
+
+      expect(executeCommand).toHaveBeenCalledWith('locode.database.readCachedSchemaBundle', {
+        fileId: 'db-file-1',
+      });
+      expect(executeCommand).toHaveBeenCalledWith('locode.database.previewPublishTableSql', {
+        fileId: 'db-file-1',
+        tableId: 'draft-users',
+        tableName: 'users',
+      });
+      expect(result.isError).toBeUndefined();
+      expect(result.data).toMatchObject({
+        fileId: 'db-file-1',
+        tableId: 'draft-users',
+        tableName: 'users',
+        sql: 'create table users (id bigint);',
+      });
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
+  it('publishes only after SQL preview and permission approval', async () => {
+    const workspace = await createTempWorkspace();
+    try {
+      const executeCommand = vi.fn(async (commandId: string) => {
+        if (commandId === 'locode.database.readCachedSchemaBundle') {
+          return {
+            draft: {
+              tables: [{ id: 'draft-users', tableName: 'users' }],
+            },
+          };
+        }
+        if (commandId === 'locode.database.previewPublishTableSql') {
+          return ['alter table users add work_age double;'];
+        }
+        if (commandId === 'locode.database.publishTable') {
+          return {
+            metadata: {
+              tables: [{ id: 'meta-users', tableName: 'users' }],
+            },
+          };
+        }
+        return undefined;
+      });
+      const refreshWorkspace = vi.fn(async () => ({
+        fileId: '__db_resource__svc__context',
+      }));
+      const tool = getDatabaseTool(
+        { executeCommand, refreshWorkspace },
+        LOCODE_DB_PUBLISH_TABLE_TOOL_NAME,
+      );
+
+      const { result } = await runTool(
+        tool,
+        { fileId: 'db-file-1', tableName: 'users' },
+        createTestContainer({ cwd: workspace.cwd }),
+      );
+
+      expect(executeCommand).toHaveBeenCalledWith('locode.database.previewPublishTableSql', {
+        fileId: 'db-file-1',
+        tableId: 'draft-users',
+        tableName: 'users',
+      });
+      expect(executeCommand).toHaveBeenCalledWith('locode.database.publishTable', {
+        fileId: 'db-file-1',
+        tableId: 'draft-users',
+        tableName: 'users',
+      });
+      expect(refreshWorkspace).toHaveBeenCalledWith({
+        fileId: 'db-file-1',
+        tableId: 'draft-users',
+        tableName: 'users',
+        tableNames: ['users'],
+        operation: 'publish_table',
+        result: expect.any(Object),
+      });
+      expect(result.content).toContain('Published table users.');
+      expect(result.data).toMatchObject({
+        fileId: 'db-file-1',
+        tableId: 'draft-users',
+        tableName: 'users',
+        refreshedFileId: '__db_resource__svc__context',
+        metadataTableIds: { users: 'meta-users' },
+      });
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
+  it('does not publish when permission is denied after SQL preview', async () => {
+    const workspace = await createTempWorkspace();
+    try {
+      const executeCommand = vi.fn(async (commandId: string) => {
+        if (commandId === 'locode.database.previewPublishTableSql') {
+          return ['drop table users;'];
+        }
+        return undefined;
+      });
+      const tool = getDatabaseTool({ executeCommand }, LOCODE_DB_PUBLISH_TABLE_TOOL_NAME);
+
+      const { result } = await runTool(
+        tool,
+        { fileId: 'db-file-1', tableId: 'draft-users', tableName: 'users' },
+        createTestContainer({
+          cwd: workspace.cwd,
+          permissions: autoPermission({ behavior: 'deny', message: 'no publish' }),
+        }),
+      );
+
+      expect(executeCommand).toHaveBeenCalledWith('locode.database.previewPublishTableSql', {
+        fileId: 'db-file-1',
+        tableId: 'draft-users',
+        tableName: 'users',
+      });
+      expect(executeCommand).not.toHaveBeenCalledWith(
+        'locode.database.publishTable',
+        expect.anything(),
+      );
+      expect(result.isError).toBe(true);
+      expect(result.content).toContain('no publish');
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+});
+
 function getSyncTool(bridge: Parameters<typeof createLocodeDatabaseMcpTools>[0]) {
-  const tool = createLocodeDatabaseMcpTools(bridge).find(
-    (candidate) => candidate.name === LOCODE_DB_SYNC_METADATA_TOOL_NAME,
-  );
+  const tool = getDatabaseTool(bridge, LOCODE_DB_SYNC_METADATA_TOOL_NAME);
   if (!tool) throw new Error('missing sync metadata tool');
+  return tool;
+}
+
+function getDatabaseTool(bridge: Parameters<typeof createLocodeDatabaseMcpTools>[0], name: string) {
+  const tool = createLocodeDatabaseMcpTools(bridge).find((candidate) => candidate.name === name);
+  if (!tool) throw new Error(`missing database MCP tool ${name}`);
   return tool;
 }
