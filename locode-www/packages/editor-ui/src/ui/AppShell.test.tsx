@@ -1027,7 +1027,150 @@ describe('AppShell', () => {
     );
 
     expect(await screen.findByText('Admin Resource Menu')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '资源管理' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '资源管理' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+
+  it('allows toggling the sidebar off for grouped admin workbench tabs', async () => {
+    const resourceTab = {
+      kind: 'workbench' as const,
+      fileId: 'workbench:admin.resource.database',
+      viewId: 'admin.resource.database',
+      fileName: '数据与服务',
+      isDirty: false,
+    };
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.admin-layout-toggle-sidebar',
+        name: 'Admin Layout Toggle Sidebar Plugin',
+        contributes: {
+          activityBarItems: [
+            {
+              id: 'admin-resource-entry',
+              modeId: 'admin',
+              label: '资源管理',
+              icon: MockIcon,
+              order: 1,
+              target: {
+                type: 'workbenchMode',
+                modeId: 'admin',
+                panelId: 'admin-panel',
+                viewId: 'admin.resource.database',
+                label: '数据与服务',
+              },
+            },
+          ],
+          primaryPanels: [
+            {
+              id: 'admin-panel',
+              modeId: 'admin',
+              label: '后台管理',
+              render: () => <div>Admin Resource Menu</div>,
+            },
+          ],
+          workbenchViews: [
+            {
+              id: 'admin.resource.database',
+              modeId: 'admin',
+              label: '数据与服务',
+              render: () => <div>Admin Resource View</div>,
+            },
+          ],
+        },
+      }),
+    ];
+
+    render(
+      <AppShell
+        workspaceId="admin-layout-toggle-sidebar"
+        tabs={[resourceTab]}
+        activeTabId={resourceTab.fileId}
+        plugins={plugins}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(await screen.findByText('Admin Resource Menu')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Toggle Sidebar|切换侧边栏/ }));
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-shenbi-shortcut-area="sidebar"]')).toBeNull();
+    });
+  });
+
+  it('keeps grouped admin workbench tabs maximized after hiding the sidebar', async () => {
+    const resourceTab = {
+      kind: 'workbench' as const,
+      fileId: 'workbench:admin.resource.database',
+      viewId: 'admin.resource.database',
+      fileName: '数据与服务',
+      isDirty: false,
+    };
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.admin-layout-maximize',
+        name: 'Admin Layout Maximize Plugin',
+        contributes: {
+          activityBarItems: [
+            {
+              id: 'admin-resource-entry',
+              modeId: 'admin',
+              label: '资源管理',
+              icon: MockIcon,
+              order: 1,
+              target: {
+                type: 'workbenchMode',
+                modeId: 'admin',
+                panelId: 'admin-panel',
+                viewId: 'admin.resource.database',
+                label: '数据与服务',
+              },
+            },
+          ],
+          primaryPanels: [
+            {
+              id: 'admin-panel',
+              modeId: 'admin',
+              label: '后台管理',
+              render: () => <div>Admin Resource Menu</div>,
+            },
+          ],
+          workbenchViews: [
+            {
+              id: 'admin.resource.database',
+              modeId: 'admin',
+              label: '数据与服务',
+              render: () => <div>Admin Resource View</div>,
+            },
+          ],
+        },
+      }),
+    ];
+
+    render(
+      <AppShell
+        workspaceId="admin-layout-maximize"
+        tabs={[resourceTab]}
+        activeTabId={resourceTab.fileId}
+        plugins={plugins}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(await screen.findByText('Admin Resource Menu')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Maximize Center|最大化中心区域/ }));
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-shenbi-shortcut-area="sidebar"]')).toBeNull();
+    });
+
+    expect(screen.getByRole('button', { name: /Restore Layout|恢复布局/ })).toBeInTheDocument();
   });
 
   it('clicking an activity item with closeAuxiliaryOnSelect closes the assistant panel', async () => {

@@ -62,14 +62,32 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   overflow: auto;
   padding-right: 2px;
+  font-size: 12px;
+}
+
+.formula-tools-expression .ant-input,
+.formula-tools-expression .ant-input-affix-wrapper,
+.formula-tools-expression .ant-input-textarea textarea,
+.formula-tools-expression .ant-btn {
+  font-size: 12px;
+}
+
+.formula-tools-expression .ant-input,
+.formula-tools-expression .ant-input-affix-wrapper {
+  min-height: 32px;
+}
+
+.formula-tools-expression .ant-btn {
+  height: 32px;
+  padding-inline: 12px;
 }
 
 .formula-tools-expression__main {
   display: flex;
-  gap: 15px;
+  gap: 12px;
 }
 
 .formula-tools-expression__card {
@@ -80,43 +98,45 @@
   overflow: hidden;
 }
 
-.formula-tools-expression__card h3,
-.formula-tools-expression__preview-title h3 {
+.formula-tools-expression__card h5,
+.formula-tools-expression__preview-title h5 {
   margin: 0;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   color: var(--text-primary);
-  font-size: 15px;
-  line-height: 22px;
+  line-height: 20px;
+  font-size: 12px;
   font-weight: 720;
 }
 
-.formula-tools-expression__card h3 > span,
-.formula-tools-expression__preview-title h3 > span {
+.formula-tools-expression__card h5 > span,
+.formula-tools-expression__preview-title h5 > span {
   width: 4px;
-  height: 20px;
+  height: 18px;
   border-radius: 999px;
   background: var(--primary);
 }
 
 .formula-tools-expression__basic {
-  padding: 16px 16px 0;
+  padding: 12px 12px 0;
   flex: 2;
 }
 
 .formula-tools-expression__field {
-  margin-top: 14px;
+  margin-top: 12px;
   display: grid;
-  grid-template-columns: 90px minmax(0, 1fr);
+  grid-template-columns: 82px minmax(0, 1fr);
   align-items: start;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .formula-tools-expression__field > span {
-  padding-top: 8px;
+  padding-top: 7px;
   font-weight: 650;
+  font-size: 12px;
+  color: var(--text-secondary);
 }
 
 .formula-tools-expression__field em {
@@ -127,15 +147,15 @@
 .formula-tools-expression__field small {
   grid-column: 2;
   color: var(--text-muted);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 11px;
+  line-height: 16px;
   text-align: right;
 }
 
 .formula-tools-expression__editor-shell {
   min-width: 0;
   border: 1px solid var(--primary);
-  border-radius: 8px;
+  border-radius: 7px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -143,22 +163,22 @@
 }
 
 .formula-tools-expression__editor-footer {
-  min-height: 32px;
+  min-height: 28px;
   border-top: 1px solid var(--border-ide);
-  padding: 0 10px;
+  padding: 0 8px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   color: var(--text-muted);
   background: rgba(255, 255, 255, 0.92);
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .formula-tools-expression__valid,
 .formula-tools-expression__muted {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   font-weight: 650;
 }
 
@@ -171,14 +191,13 @@
 }
 
 .formula-tools-expression__quick {
-  margin: 14px -16px 0;
   border-bottom: 1px solid var(--border-ide);
-  padding: 0 16px 14px 105px;
+  padding: 0 12px 12px 80px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .formula-tools-expression__quick > span,
@@ -190,20 +209,20 @@
 .formula-tools-expression__quick > div {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
 }
 
 .formula-tools-expression__quick button {
-  height: 34px;
+  height: 30px;
   border: 1px solid var(--border-ide);
-  border-radius: 7px;
-  padding: 0 12px;
+  border-radius: 6px;
+  padding: 0 10px;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   color: var(--text-secondary);
   background: var(--bg-panel);
-  font-size: 13px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -214,15 +233,16 @@
 }
 
 .formula-tools-expression__quick-icon {
-  width: 22px;
-  height: 22px;
-  border-radius: 5px;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: #fff;
   font-style: normal;
   font-weight: 720;
+  font-size: 11px;
 }
 
 .formula-tools-expression__quick-icon--blue {
@@ -246,28 +266,27 @@
 }
 
 .formula-tools-expression__references {
-  margin: 0 -16px;
-  padding: 14px 16px 16px;
+  margin: 0 -12px;
+  padding: 12px 12px 12px;
 }
 
 .formula-tools-expression__reference-grid {
-  margin-top: 12px;
+  margin-top: 10px;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  gap: 10px;
 }
 
 .formula-tools-expression__reference-grid button {
   border: 1px solid var(--border-ide);
-  border-radius: 7px;
-  padding: 10px;
-  display: grid;
-  grid-template-columns: 34px minmax(0, 1fr);
+  border-radius: 6px;
+  padding: 8px 10px;
+  display: flex;
   align-items: center;
-  column-gap: 10px;
+  column-gap: 8px;
   color: var(--text-primary);
   background: var(--bg-panel);
-  text-align: left;
+  justify-content: center;
   cursor: pointer;
 }
 
@@ -279,50 +298,53 @@
 .formula-tools-expression__reference-grid svg {
   grid-row: 1 / -1;
   color: var(--primary);
+  width: 22px;
+  height: 22px;
 }
 
 .formula-tools-expression__reference-grid strong {
-  font-size: 13px;
-  line-height: 18px;
+  font-size: 12px;
+  line-height: 16px;
   font-weight: 700;
 }
 
 .formula-tools-expression__reference-grid span {
   color: var(--text-muted);
   font-size: 11px;
-  line-height: 15px;
+  line-height: 12px;
 }
 
 .formula-tools-expression__selected {
-  margin-top: 14px;
+  margin-top: 12px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .formula-tools-expression__selected > div {
-  min-height: 34px;
+  min-height: 30px;
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
 }
 
 .formula-tools-expression__selected small {
-  font-size: 13px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
 .formula-tools-expression__selected-tag {
-  height: 32px;
+  height: 28px;
   border: 1px solid transparent;
   border-radius: 6px;
-  padding: 0 9px;
+  padding: 0 8px;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   color: var(--text-primary);
   background: var(--hover-bg);
   cursor: pointer;
+  font-size: 12px;
 }
 
 .formula-tools-expression__selected-tag--blue {
@@ -346,7 +368,7 @@
 }
 
 .formula-tools-expression__syntax {
-  padding: 16px 18px;
+  padding: 12px 14px;
   flex: 1;
 }
 
@@ -355,58 +377,56 @@
 }
 
 .formula-tools-expression__syntax-table {
-  margin-top: 14px;
+  margin-top: 10px;
   border: 1px solid var(--border-ide);
-  border-radius: 7px;
-  overflow: hidden;
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
 }
 
 .formula-tools-expression__syntax-table div {
-  min-height: 36px;
   border-bottom: 1px solid var(--border-ide);
-  padding: 0 12px;
-  display: grid;
-  grid-template-columns: minmax(140px, 1fr) minmax(132px, 1fr);
-  align-items: center;
-  gap: 12px;
-  color: var(--text-secondary);
-  font-size: 12px;
+  display: flex;
+  font-size: 11px;
+  flex-direction: column;
+  padding: 3px 8px;
 }
 
 .formula-tools-expression__syntax-table div:last-child {
   border-bottom: 0;
 }
 
-.formula-tools-expression__syntax-table code {
-  color: var(--text-primary);
-  font-family:
-    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
-    monospace;
+.formula-tools-expression__syntax-table div label {
+}
+
+.formula-tools-expression__syntax-table div span {
+  color: var(--text-secondary);
 }
 
 .formula-tools-expression__example {
-  margin-top: 22px;
+  margin-top: 14px;
   border: 1px solid rgba(37, 99, 235, 0.22);
-  border-radius: 7px;
-  padding: 12px 14px;
+  border-radius: 6px;
+  padding: 10px 12px;
   display: flex;
-  gap: 10px;
+  gap: 8px;
   color: var(--primary);
   background: rgba(37, 99, 235, 0.06);
+  font-size: 12px;
 }
 
 .formula-tools-expression__example p {
-  margin: 5px 0 0;
+  margin: 4px 0 0;
   font-family:
     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
     monospace;
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .formula-tools-expression__preview {
   border: 1px solid var(--border-ide);
   border-radius: 8px;
-  padding: 14px;
+  padding: 12px;
   background: var(--bg-panel);
 }
 
@@ -414,20 +434,22 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
 }
 
 .formula-tools-expression__preview-title .ant-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border-radius: 7px;
+  height: 25px;
+  border-radius: 6px;
+  font-size: 12px;
 }
 
 .formula-tools-expression__preview-table {
-  margin-top: 10px;
+  margin-top: 8px;
   border: 1px solid var(--border-ide);
-  border-radius: 7px;
+  border-radius: 6px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -444,26 +466,26 @@
 }
 
 .formula-tools-expression__preview-head {
-  min-height: 34px;
-  padding: 0 10px;
+  min-height: 30px;
+  padding: 0 8px;
   background: var(--bg-canvas);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 650;
 }
 
 .formula-tools-expression__preview-table > div:not(.formula-tools-expression__preview-head) {
-  min-height: 36px;
+  min-height: 32px;
   border-top: 1px solid var(--border-ide);
-  padding: 0 10px;
+  padding: 0 8px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .formula-tools-expression__preview small {
   display: block;
-  margin-top: 10px;
-  font-size: 12px;
+  margin-top: 8px;
+  font-size: 11px;
   color: var(--text-muted);
 }
 
@@ -725,7 +747,7 @@
   display: block;
   margin-bottom: 16px;
   color: var(--text-primary);
-  font-size: 15px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -983,7 +1005,8 @@
 }
 
 .formula-tools-reference-picker-modal--card-grid .formula-tools-reference-picker__list-item:hover,
-.formula-tools-reference-picker-modal--card-grid .formula-tools-reference-picker__list-item--selected {
+.formula-tools-reference-picker-modal--card-grid
+  .formula-tools-reference-picker__list-item--selected {
   border-color: var(--primary, #2563eb);
 }
 
@@ -994,4 +1017,3 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
-

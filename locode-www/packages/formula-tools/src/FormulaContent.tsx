@@ -11,10 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import {
-  MonacoContent,
-  type MonacoContentHandle,
-} from '@shenbi/monaco-tools';
+import { MonacoContent, type MonacoContentHandle } from '@shenbi/monaco-tools';
 import { FORMULA_QUICK_VARIABLES, FORMULA_SYNTAX_ROWS } from './formula-constants';
 import { getFormulaDialogService } from './formula-tools-service';
 import { FormulaReferencePicker } from './FormulaReferencePicker';
@@ -99,6 +96,7 @@ export const FormulaContent = forwardRef<FormulaContentHandle, FormulaContentPro
   ) {
     const [draft, setDraft] = useState<FormulaExpressionValue>(getEmptyValue(value));
     const draftRef = useRef(draft);
+    const previousOpenRef = useRef(open);
     const [selectedReferences, setSelectedReferences] = useState<FormulaReferenceItem[]>([]);
     const [pickerKind, setPickerKind] = useState<FormulaReferenceKind | null>(null);
     const [previewHits, setPreviewHits] = useState<FormulaPreviewHit[]>([]);
@@ -117,7 +115,9 @@ export const FormulaContent = forwardRef<FormulaContentHandle, FormulaContentPro
     );
 
     useEffect(() => {
-      if (!open) {
+      const shouldHydrate = open && !previousOpenRef.current;
+      previousOpenRef.current = open;
+      if (!shouldHydrate) {
         return;
       }
       const nextDraft = getEmptyValue(value);
@@ -209,10 +209,10 @@ export const FormulaContent = forwardRef<FormulaContentHandle, FormulaContentPro
         <div className="formula-tools-expression">
           <div className="formula-tools-expression__main">
             <section className="formula-tools-expression__card formula-tools-expression__basic">
-              <h3>
+              <h5>
                 <span />
                 基本信息
-              </h3>
+              </h5>
               <label className="formula-tools-expression__field">
                 <span>
                   <em>*</em> 表达式名称
@@ -235,7 +235,7 @@ export const FormulaContent = forwardRef<FormulaContentHandle, FormulaContentPro
                     language="formula-expression"
                     readOnly={resolvedReadOnly}
                     onChange={(expression) => updateDraft({ expression })}
-                    height={138}
+                    height={126}
                   />
                   <div className="formula-tools-expression__editor-footer">
                     <span
@@ -291,10 +291,10 @@ export const FormulaContent = forwardRef<FormulaContentHandle, FormulaContentPro
               </label>
 
               <div className="formula-tools-expression__references">
-                <h3>
+                <h5>
                   <span />
                   快速引用对象
-                </h3>
+                </h5>
                 <div className="formula-tools-expression__reference-grid">
                   {visibleReferenceCards.map((card) => {
                     const ReferenceIcon = card.icon;
@@ -342,14 +342,14 @@ export const FormulaContent = forwardRef<FormulaContentHandle, FormulaContentPro
             </section>
 
             <aside className="formula-tools-expression__card formula-tools-expression__syntax">
-              <h3>
-                <ShieldCheck size={18} />
+              <h5>
+                <span />
                 语法说明
-              </h3>
+              </h5>
               <div className="formula-tools-expression__syntax-table">
                 {FORMULA_SYNTAX_ROWS.map((row) => (
                   <div key={row.syntax}>
-                    <code>{row.syntax}</code>
+                    <label>{row.syntax}</label>
                     <span>{row.description}</span>
                   </div>
                 ))}
@@ -366,10 +366,10 @@ export const FormulaContent = forwardRef<FormulaContentHandle, FormulaContentPro
 
           <section className="formula-tools-expression__preview">
             <div className="formula-tools-expression__preview-title">
-              <h3>
+              <h5>
                 <span />
                 命中结果预览
-              </h3>
+              </h5>
               <Button
                 type="primary"
                 loading={previewLoading}
@@ -426,4 +426,3 @@ export const FormulaContent = forwardRef<FormulaContentHandle, FormulaContentPro
     );
   },
 );
-

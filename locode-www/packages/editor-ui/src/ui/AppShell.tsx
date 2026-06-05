@@ -771,6 +771,7 @@ export function AppShell({
   const [activeAuxiliaryPanelId, setActiveAuxiliaryPanelId] = React.useState<string | undefined>();
   const quickInsertFollowupIdRef = React.useRef(0);
   const appliedDefaultFileContextKeyRef = React.useRef('');
+  const lastAutoSyncedWorkbenchPanelKeyRef = React.useRef('');
 
   const [isMaximized, setIsMaximized] = React.useState(false);
   const recentCommandIdsRef = React.useRef<string[]>([]);
@@ -980,6 +981,7 @@ export function AppShell({
   }, [activeEditorTab, workbenchViews]);
   React.useEffect(() => {
     if (!activeWorkbenchTab || !activeWorkbenchView) {
+      lastAutoSyncedWorkbenchPanelKeyRef.current = '';
       return;
     }
     const modeId = activeWorkbenchView.modeId ?? 'ide';
@@ -996,7 +998,16 @@ export function AppShell({
     if (activityItem && activeActivityItemId !== activityItem.id) {
       setActiveActivityItemId(activityItem.id);
     }
+    const workbenchPanelSyncKey = [
+      modeId,
+      activeWorkbenchTab.fileId,
+      activeWorkbenchTab.viewId,
+      activityPanelId ?? '',
+    ].join(':');
+    const isNewWorkbenchPanelTarget =
+      lastAutoSyncedWorkbenchPanelKeyRef.current !== workbenchPanelSyncKey;
     if (activityPanelId === null && activeWorkbenchModeId === modeId) {
+      lastAutoSyncedWorkbenchPanelKeyRef.current = workbenchPanelSyncKey;
       setActivePrimaryPanelId('');
       setShowSidebar(false);
       return;
@@ -1005,10 +1016,13 @@ export function AppShell({
       if (activePrimaryPanelId !== activityPanelId) {
         setActivePrimaryPanelId(activityPanelId);
       }
-      if (!showSidebar) {
+      if (isNewWorkbenchPanelTarget && !showSidebar) {
+        lastAutoSyncedWorkbenchPanelKeyRef.current = workbenchPanelSyncKey;
         setShowSidebar(true);
         setIsMaximized(false);
+        return;
       }
+      lastAutoSyncedWorkbenchPanelKeyRef.current = workbenchPanelSyncKey;
     }
   }, [
     activeActivityItemId,
