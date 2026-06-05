@@ -119,7 +119,9 @@ async function loadApplications(): Promise<AppInfo[]> {
 }
 
 async function loadModules(applicationId: string): Promise<ModuleInfo[]> {
-  const data = await client.request<unknown>(`/app/module/list/${applicationId}`);
+  const data = await client.request<unknown>(`/app/module/list/${applicationId}`, {
+    query: { onlyMenu: true },
+  });
   const list = Array.isArray(data) ? data : [];
   return list
     .filter(isRecord)
