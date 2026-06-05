@@ -3,15 +3,9 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createLocodeApiProxy } from '../locode-proxy.config';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-
-// const target = process.env.WEB_API_ORIGIN || 'http://192.168.137.10:8080';
-// const target = process.env.WEB_API_ORIGIN || 'http://192.168.133.23:8080';
-// const target = 'http://192.168.134.250:30659';
-const target = 'https://cloud.centit.com/locode/v2';
-
-console.log(`Using API target: ${target}`);
 
 const DEFAULT_APPLICATIONS_PORT = 8888;
 
@@ -28,7 +22,7 @@ const applicationsPort = resolvePort(
 const applicationsOrigin =
   process.env.VITE_APPLICATIONS_ORIGIN || `http://localhost:${applicationsPort}`;
 
-export default defineConfig(({ command }) => ({
+export default defineConfig(({ command, mode }) => ({
   base: command === 'build' ? '/locode/shenbi/' : '/',
   define: {
     'import.meta.env.VITE_APPLICATIONS_ORIGIN': JSON.stringify(applicationsOrigin),
@@ -40,16 +34,12 @@ export default defineConfig(({ command }) => ({
         target: 'http://127.0.0.1:3100',
         changeOrigin: true,
       },
-      '/apis/locode': {
-        target,
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/apis\/locode/, '/api'),
-      },
-      // '/apis/locode': {
-      //   target: 'https://cloud.centit.com/locode/v2',
-      //   changeOrigin: true,
-      //   rewrite: (path) => path.replace(/^\/apis\/locode/, '/api'),
-      // },
+      '/apis/locode': createLocodeApiProxy({
+        appName: 'preview',
+        appRoot: __dirname,
+        command,
+        mode,
+      }),
     },
   },
   appType: 'spa',
