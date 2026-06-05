@@ -3272,6 +3272,30 @@ button:disabled {
   gap: 7px;
 }
 
+.composer-mode-select {
+  height: 30px;
+  min-width: 74px;
+  border: 1px solid #d8d2c7;
+  border-radius: 9px;
+  padding: 0 24px 0 10px;
+  background: #fffdf9;
+  color: #1d2a23;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.composer-mode-select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.composer-mode-select:focus {
+  outline: none;
+  border-color: #2f6cf6;
+  box-shadow: 0 0 0 2px rgba(47, 108, 246, 0.14);
+}
+
 .composer-tools .icon-button {
   width: 30px;
   height: 30px;

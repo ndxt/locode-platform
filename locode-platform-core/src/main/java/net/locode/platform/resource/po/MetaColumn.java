@@ -153,6 +153,7 @@ public class MetaColumn  implements TableField {
         this.scale = tableField.getScale();
         this.mandatory = tableField.isMandatory();
         this.primaryKey = tableField.isPrimaryKey();
+        this.defaultValue = tableField.getDefaultValue();
         if (null == this.lazyFetch){
             this.lazyFetch = tableField.isLazyFetch();
         }

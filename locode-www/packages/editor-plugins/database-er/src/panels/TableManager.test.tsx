@@ -1,8 +1,27 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { TableManager } from './TableManager';
 import type { DisplayTableNode, TableNode } from '../types';
+
+if (!Element.prototype.scrollIntoView) {
+  Element.prototype.scrollIntoView = vi.fn();
+}
+
+if (!globalThis.IntersectionObserver) {
+  globalThis.IntersectionObserver = class IntersectionObserverMock {
+    readonly root = null;
+    readonly rootMargin = '0px';
+    readonly thresholds = [];
+
+    disconnect() {}
+    observe() {}
+    takeRecords() {
+      return [];
+    }
+    unobserve() {}
+  };
+}
 
 describe('TableManager', () => {
   function inferCompareKind(item: {
@@ -254,5 +273,709 @@ describe('TableManager', () => {
     expect(screen.getByRole('columnheader', { name: /user_name/ })).toBeInTheDocument();
     expect(screen.getByText('U0001')).toBeInTheDocument();
     expect(screen.getByText('张三')).toBeInTheDocument();
+  });
+
+  it('splits mixed type text into type length and scale columns', () => {
+    const documentNode: TableNode = {
+      id: 'table-decimal-1',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        tableName: 'STOCK',
+        columns: [
+          {
+            name: 'TOTAL_PRICE',
+            type: 'DECIMAL(18,4)',
+            label: '总价',
+            defaultValue: '',
+          },
+        ],
+      },
+    };
+    const displayNode: DisplayTableNode = {
+      ...documentNode,
+      data: {
+        tableName: 'STOCK',
+        columns: [
+          {
+            name: 'TOTAL_PRICE',
+            type: 'DECIMAL(18,4)',
+            label: '总价',
+            defaultValue: '',
+            schemaStatus: 'synced',
+            displayStatus: 'synced',
+          },
+        ],
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        statusOrigin: 'both',
+      },
+    };
+
+    render(
+      <TableManager
+        documentNode={documentNode}
+        displayNode={withCompareKinds(displayNode)}
+        onClose={() => {}}
+        onUpdateColumns={() => {}}
+        onUpdateTableName={() => {}}
+      />,
+    );
+
+    expect(screen.getByRole('columnheader', { name: '类型' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: '长度' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: '精度' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: '默认值' })).toBeInTheDocument();
+    expect(screen.getByText('DECIMAL')).toBeInTheDocument();
+    expect(screen.getByText('18')).toBeInTheDocument();
+    expect(screen.getByText('4')).toBeInTheDocument();
+    expect(screen.getByText('NULL')).toBeInTheDocument();
+  });
+
+  it('marks unsupported length and scale cells as disabled by field type', () => {
+    const documentNode: TableNode = {
+      id: 'table-sizing-1',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        tableName: 'SIZING_RULES',
+        columns: [
+          {
+            name: 'USER_NAME',
+            type: 'VARCHAR(100)',
+            fieldType: 'string',
+            length: 100,
+            scale: 0,
+            label: '用户姓名',
+          },
+          {
+            name: 'AMOUNT',
+            type: 'DOUBLE(18,4)',
+            fieldType: 'double',
+            length: 18,
+            scale: 4,
+            label: '金额',
+          },
+          {
+            name: 'CREATE_TIME',
+            type: 'DATETIME',
+            fieldType: 'datetime',
+            length: 0,
+            scale: 0,
+            label: '创建时间',
+          },
+        ],
+      },
+    };
+    const displayNode: DisplayTableNode = {
+      ...documentNode,
+      data: {
+        tableName: 'SIZING_RULES',
+        columns: documentNode.data.columns.map((column) => ({
+          ...column,
+          schemaStatus: 'synced',
+          displayStatus: 'synced',
+        })),
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        statusOrigin: 'both',
+      },
+    };
+
+    const { container } = render(
+      <TableManager
+        documentNode={documentNode}
+        displayNode={withCompareKinds(displayNode)}
+        fieldTypeLabels={{ string: '字符串', double: '双精度浮点型', datetime: '日期时间型' }}
+        onClose={() => {}}
+        onUpdateColumns={() => {}}
+        onUpdateTableName={() => {}}
+      />,
+    );
+
+    expect(screen.getByText('100')).not.toHaveClass('er-table-drawer__cell-text--disabled');
+    expect(screen.getByText('18')).toHaveClass('er-table-drawer__cell-text--disabled');
+    expect(screen.getByText('4')).not.toHaveClass('er-table-drawer__cell-text--disabled');
+    expect(screen.getByText('100').closest('[role="gridcell"]')).not.toHaveClass(
+      'er-table-drawer__rdg-cell--readonly',
+    );
+    expect(screen.getByText('18').closest('[role="gridcell"]')).toHaveClass(
+      'er-table-drawer__rdg-cell--readonly',
+    );
+    expect(screen.getByText('4').closest('[role="gridcell"]')).not.toHaveClass(
+      'er-table-drawer__rdg-cell--readonly',
+    );
+    expect(screen.queryByText('0')).not.toBeInTheDocument();
+    expect(
+      [...container.querySelectorAll('.er-table-drawer__cell-text--disabled')].filter(
+        (cell) => cell.textContent === '',
+      ).length,
+    ).toBeGreaterThanOrEqual(3);
+  });
+
+  it('selects a field row from the row header and supports delete and undo', () => {
+    const documentNode: TableNode = {
+      id: 'table-edit-1',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        tableName: 'GOODS',
+        columns: [{ name: 'id', type: 'long', fieldType: 'long', isPrimaryKey: true }],
+      },
+    };
+    const displayNode: DisplayTableNode = {
+      ...documentNode,
+      data: {
+        tableName: 'GOODS',
+        columns: [
+          {
+            name: 'id',
+            type: 'long',
+            fieldType: 'long',
+            isPrimaryKey: true,
+            schemaStatus: 'synced',
+            displayStatus: 'synced',
+          },
+        ],
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        statusOrigin: 'both',
+      },
+    };
+
+    const { container } = render(
+      <TableManager
+        documentNode={documentNode}
+        displayNode={withCompareKinds(displayNode)}
+        onClose={() => {}}
+        onUpdateColumns={() => {}}
+        onUpdateTableName={() => {}}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: '删除字段' })).not.toBeInTheDocument();
+
+    const rowIndexCell = [...container.querySelectorAll('.er-table-drawer__rdg-index-cell')].find(
+      (cell) => cell.textContent === '1',
+    );
+    expect(rowIndexCell).toBeTruthy();
+    fireEvent.click(rowIndexCell as HTMLElement);
+    expect(container.querySelector('.er-table-drawer__row--selected')).not.toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '删除选中字段' }));
+    expect(screen.getByText('id')).toBeInTheDocument();
+    expect(screen.getByText('id').closest('.er-table-drawer__row')).toHaveClass(
+      'er-table-drawer__row--edit-deleted',
+    );
+    expect(screen.getByRole('button', { name: '删除选中字段' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: '撤销' }));
+    expect(screen.getByText('id')).toBeInTheDocument();
+    expect(screen.getByText('id').closest('.er-table-drawer__row')).not.toHaveClass(
+      'er-table-drawer__row--edit-deleted',
+    );
+    expect(screen.getByRole('button', { name: '撤销' })).toBeDisabled();
+  });
+
+  it('keeps column names read-only', () => {
+    const documentNode: TableNode = {
+      id: 'table-name-readonly-1',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        tableName: 'USERS',
+        columns: [{ name: 'user_name', type: 'string', fieldType: 'string', label: '用户姓名' }],
+      },
+    };
+    const displayNode: DisplayTableNode = {
+      ...documentNode,
+      data: {
+        tableName: 'USERS',
+        columns: [
+          {
+            name: 'user_name',
+            type: 'string',
+            fieldType: 'string',
+            label: '用户姓名',
+            schemaStatus: 'synced',
+            displayStatus: 'synced',
+          },
+        ],
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        statusOrigin: 'both',
+      },
+    };
+
+    const { container } = render(
+      <TableManager
+        documentNode={documentNode}
+        displayNode={withCompareKinds(displayNode)}
+        onClose={() => {}}
+        onUpdateColumns={() => {}}
+        onUpdateTableName={() => {}}
+      />,
+    );
+
+    const nameCell = screen.getByText('user_name').closest('[role="gridcell"]');
+    expect(nameCell).toBeTruthy();
+    expect(nameCell).toHaveClass('er-table-drawer__rdg-cell--readonly');
+    fireEvent.click(nameCell as HTMLElement);
+    expect(
+      container.querySelector('.er-table-drawer__rdg input:not([type="checkbox"])'),
+    ).toBeNull();
+  });
+
+  it('selects the new row and starts editing its name after adding a column', async () => {
+    const documentNode: TableNode = {
+      id: 'table-add-focus-1',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        tableName: 'USERS',
+        columns: [{ name: 'user_name', type: 'string', fieldType: 'string', label: '用户姓名' }],
+      },
+    };
+    const displayNode: DisplayTableNode = {
+      ...documentNode,
+      data: {
+        tableName: 'USERS',
+        columns: [
+          {
+            name: 'user_name',
+            type: 'string',
+            fieldType: 'string',
+            label: '用户姓名',
+            schemaStatus: 'synced',
+            displayStatus: 'synced',
+          },
+        ],
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        statusOrigin: 'both',
+      },
+    };
+
+    render(
+      <TableManager
+        documentNode={documentNode}
+        displayNode={withCompareKinds(displayNode)}
+        onClose={() => {}}
+        onUpdateColumns={() => {}}
+        onUpdateTableName={() => {}}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '新增字段' }));
+
+    const nameInput = await screen.findByDisplayValue('new_column');
+    expect(nameInput).toHaveFocus();
+    expect(nameInput.closest('.er-table-drawer__row')).toHaveClass(
+      'er-table-drawer__row--selected',
+    );
+    expect(nameInput.closest('[role="gridcell"]')).not.toHaveClass(
+      'er-table-drawer__rdg-cell--readonly',
+    );
+  });
+
+  it('clears row and cell focus when clicking outside the structure grid', async () => {
+    const documentNode: TableNode = {
+      id: 'table-focus-clear-1',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        tableName: 'USERS',
+        columns: [{ name: 'user_name', type: 'string', fieldType: 'string', label: '用户姓名' }],
+      },
+    };
+    const displayNode: DisplayTableNode = {
+      ...documentNode,
+      data: {
+        tableName: 'USERS',
+        columns: [
+          {
+            name: 'user_name',
+            type: 'string',
+            fieldType: 'string',
+            label: '用户姓名',
+            schemaStatus: 'synced',
+            displayStatus: 'synced',
+          },
+        ],
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        statusOrigin: 'both',
+      },
+    };
+
+    const { container } = render(
+      <TableManager
+        documentNode={documentNode}
+        displayNode={withCompareKinds(displayNode)}
+        onClose={() => {}}
+        onUpdateColumns={() => {}}
+        onUpdateTableName={() => {}}
+      />,
+    );
+
+    const rowIndexCell = [...container.querySelectorAll('.er-table-drawer__rdg-index-cell')].find(
+      (cell) => cell.textContent === '1',
+    );
+    expect(rowIndexCell).toBeTruthy();
+    fireEvent.click(rowIndexCell as HTMLElement);
+    expect(container.querySelector('.er-table-drawer__row--selected')).not.toBeNull();
+
+    const labelCell = screen.getByText('用户姓名').closest('[role="gridcell"]');
+    expect(labelCell).toBeTruthy();
+    fireEvent.click(labelCell as HTMLElement);
+    await waitFor(() =>
+      expect(
+        container.querySelector('.er-table-drawer__rdg input:not([type="checkbox"])'),
+      ).not.toBeNull(),
+    );
+
+    fireEvent.pointerDown(screen.getByLabelText('表结构操作区'));
+
+    await waitFor(() => {
+      expect(container.querySelector('.er-table-drawer__row--selected')).toBeNull();
+      expect(
+        container.querySelector('.er-table-drawer__rdg input:not([type="checkbox"])'),
+      ).toBeNull();
+    });
+  });
+
+  it('buffers structure edits until save is clicked', async () => {
+    const documentNode: TableNode = {
+      id: 'table-save-1',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        tableName: 'GOODS',
+        columns: [{ name: 'id', type: 'long', fieldType: 'long', isPrimaryKey: true }],
+      },
+    };
+    const displayNode: DisplayTableNode = {
+      ...documentNode,
+      data: {
+        tableName: 'GOODS',
+        columns: [
+          {
+            name: 'id',
+            type: 'long',
+            fieldType: 'long',
+            isPrimaryKey: true,
+            schemaStatus: 'synced',
+            displayStatus: 'synced',
+          },
+        ],
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        statusOrigin: 'both',
+      },
+    };
+    const onUpdateColumns = vi.fn();
+    const onSaveColumns = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <TableManager
+        documentNode={documentNode}
+        displayNode={withCompareKinds(displayNode)}
+        fieldTypeLabels={{ string: '字符串', long: '长整型' }}
+        onClose={() => {}}
+        onUpdateColumns={onUpdateColumns}
+        onSaveColumns={onSaveColumns}
+        onUpdateTableName={() => {}}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: '新增字段' }));
+    expect(await screen.findByDisplayValue('new_column')).toBeInTheDocument();
+    expect(onUpdateColumns).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(screen.getByRole('button', { name: '保存' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+
+    await waitFor(() =>
+      expect(onSaveColumns).toHaveBeenCalledWith(
+        'table-save-1',
+        expect.arrayContaining([
+          expect.objectContaining({
+            name: 'new_column',
+            fieldType: 'string',
+            length: 100,
+            isPrimaryKey: false,
+            notNull: false,
+            autoIncrement: false,
+          }),
+        ]),
+      ),
+    );
+    expect(onUpdateColumns).not.toHaveBeenCalled();
+  });
+
+  it('saves deleted rows by excluding them and keeps publish diff visible after save', async () => {
+    const documentNode: TableNode = {
+      id: 'table-delete-save-1',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        tableName: 'GOODS',
+        columns: [
+          { name: 'id', type: 'long', fieldType: 'long', isPrimaryKey: true },
+          { name: 'goods_code', type: 'string', fieldType: 'string', length: 100 },
+        ],
+      },
+    };
+    const displayNode: DisplayTableNode = {
+      ...documentNode,
+      data: {
+        tableName: 'GOODS',
+        columns: documentNode.data.columns.map((column) => ({
+          ...column,
+          schemaStatus: 'synced',
+          displayStatus: 'synced',
+        })),
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        statusOrigin: 'both',
+      },
+    };
+    const onSaveColumns = vi.fn().mockResolvedValue(undefined);
+    const onPublishTable = vi.fn().mockResolvedValue(undefined);
+
+    const { container } = render(
+      <TableManager
+        documentNode={documentNode}
+        displayNode={withCompareKinds(displayNode)}
+        onClose={() => {}}
+        onUpdateColumns={() => {}}
+        onSaveColumns={onSaveColumns}
+        onPublishTable={onPublishTable}
+        canPublishTable
+        onUpdateTableName={() => {}}
+      />,
+    );
+
+    const rowIndexCell = [...container.querySelectorAll('.er-table-drawer__rdg-index-cell')].find(
+      (cell) => cell.textContent === '1',
+    );
+    expect(rowIndexCell).toBeTruthy();
+    fireEvent.click(rowIndexCell as HTMLElement);
+    fireEvent.click(screen.getByRole('button', { name: '删除选中字段' }));
+
+    expect(screen.getByRole('button', { name: '保存' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '发布' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '发布' })).toHaveAttribute(
+      'title',
+      '请先保存草稿改动',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+
+    await waitFor(() =>
+      expect(onSaveColumns).toHaveBeenCalledWith(
+        'table-delete-save-1',
+        expect.arrayContaining([expect.objectContaining({ name: 'goods_code' })]),
+      ),
+    );
+    expect(onSaveColumns.mock.calls[0]?.[1]).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ name: 'id' })]),
+    );
+
+    await waitFor(() => expect(screen.getByRole('button', { name: '保存' })).toBeDisabled());
+    expect(screen.getByText('id')).toBeInTheDocument();
+    expect(screen.getByText('id').closest('.er-table-drawer__row')).toHaveClass(
+      'er-table-drawer__row--display-deleted_intent',
+    );
+    expect(screen.getByText('id').closest('.er-table-drawer__row')).not.toHaveClass(
+      'er-table-drawer__row--edit-deleted',
+    );
+    expect(screen.getByRole('button', { name: '发布' })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole('button', { name: '发布' }));
+    await waitFor(() => expect(onPublishTable).toHaveBeenCalledTimes(1));
+  });
+
+  it('highlights persisted changed structure cells', () => {
+    const documentNode: TableNode = {
+      id: 'table-changed-cells-1',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        tableName: 'USERS',
+        columns: [{ name: 'user_name', type: 'string', fieldType: 'string', label: '用户姓名' }],
+      },
+    };
+    const displayNode: DisplayTableNode = {
+      ...documentNode,
+      data: {
+        tableName: 'USERS',
+        columns: [
+          {
+            name: 'user_name',
+            type: 'string',
+            fieldType: 'string',
+            label: '用户姓名',
+            schemaStatus: 'different',
+            displayStatus: 'different',
+            changedFields: ['label'],
+          },
+        ],
+        schemaStatus: 'different',
+        displayStatus: 'different',
+        statusOrigin: 'both',
+      },
+    };
+
+    render(
+      <TableManager
+        documentNode={documentNode}
+        displayNode={withCompareKinds(displayNode)}
+        onClose={() => {}}
+        onUpdateColumns={() => {}}
+        onUpdateTableName={() => {}}
+      />,
+    );
+
+    expect(screen.getByText('用户姓名').closest('[role="gridcell"]')).toHaveClass(
+      'er-table-drawer__rdg-cell--changed',
+    );
+    expect(screen.getByText('user_name').closest('[role="gridcell"]')).not.toHaveClass(
+      'er-table-drawer__rdg-cell--changed',
+    );
+  });
+
+  it('warns when a string default value looks like an unquoted SQL literal', () => {
+    const documentNode: TableNode = {
+      id: 'table-default-warning-1',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        tableName: 'USERS',
+        columns: [
+          {
+            name: 'status',
+            type: 'string',
+            fieldType: 'string',
+            label: '状态',
+            defaultValue: 'active',
+          },
+          {
+            name: 'level',
+            type: 'string',
+            fieldType: 'string',
+            label: '等级',
+            defaultValue: "'ready'",
+          },
+          {
+            name: 'score',
+            type: 'double',
+            fieldType: 'double',
+            label: '分数',
+            defaultValue: '0',
+          },
+        ],
+      },
+    };
+    const displayNode: DisplayTableNode = {
+      ...documentNode,
+      data: {
+        tableName: 'USERS',
+        columns: documentNode.data.columns.map((column) => ({
+          ...column,
+          schemaStatus: 'synced',
+          displayStatus: 'synced',
+        })),
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        statusOrigin: 'both',
+      },
+    };
+
+    render(
+      <TableManager
+        documentNode={documentNode}
+        displayNode={withCompareKinds(displayNode)}
+        onClose={() => {}}
+        onUpdateColumns={() => {}}
+        onUpdateTableName={() => {}}
+      />,
+    );
+
+    expect(screen.getByText('active')).toHaveAttribute(
+      'title',
+      "字符串默认值按 SQL 表达式发布；普通文本请写成 'abc'。",
+    );
+    expect(screen.getByText('active')).toHaveClass(
+      'er-table-drawer__cell-text--default-warning',
+    );
+    expect(screen.getByText('active').closest('[role="gridcell"]')).toHaveClass(
+      'er-table-drawer__rdg-cell--default-warning',
+    );
+    expect(screen.getByText("'ready'").closest('[role="gridcell"]')).not.toHaveClass(
+      'er-table-drawer__rdg-cell--default-warning',
+    );
+    expect(
+      screen
+        .getAllByText('0')
+        .every(
+          (cell) =>
+            !cell
+              .closest('[role="gridcell"]')
+              ?.classList.contains('er-table-drawer__rdg-cell--default-warning'),
+        ),
+    ).toBe(true);
+  });
+
+  it('keeps structure actions visible for editable diff tables with metadata sync available', () => {
+    const documentNode: TableNode = {
+      id: 'table-sync-actions-1',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        tableName: 'USERS',
+        columns: [{ name: 'work_age', type: 'double', fieldType: 'double', label: '工龄' }],
+      },
+    };
+    const displayNode: DisplayTableNode = {
+      ...documentNode,
+      data: {
+        tableName: 'USERS',
+        columns: [
+          {
+            name: 'work_age',
+            type: 'double',
+            fieldType: 'double',
+            label: '工龄',
+            defaultValue: '0',
+            schemaStatus: 'different',
+            displayStatus: 'different',
+            changedFields: ['defaultValue'],
+          },
+        ],
+        schemaStatus: 'different',
+        displayStatus: 'different',
+        physicalDriftStatus: 'different',
+        statusOrigin: 'both',
+      },
+    };
+
+    render(
+      <TableManager
+        documentNode={documentNode}
+        displayNode={withCompareKinds(displayNode)}
+        showMetadataSyncAction
+        onSyncMetadata={() => {}}
+        onClose={() => {}}
+        onUpdateColumns={() => {}}
+        onUpdateTableName={() => {}}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: '新增字段' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '保存' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '发布' })).toBeInTheDocument();
   });
 });

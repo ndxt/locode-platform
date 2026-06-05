@@ -1,6 +1,8 @@
 export type {
   PluginDialogService,
   PluginPersistenceService,
+  PluginBackendRequestOptions,
+  PluginBackendService,
   PluginFileOption,
   PluginFileSystemService,
   PluginContext,
@@ -12,6 +14,7 @@ export {
   getPluginFeedbackAccess,
   getPluginWorkspaceAccess,
   getPluginStorageAccess,
+  getPluginBackendAccess,
 } from './context';
 export * from './contributions';
 export * from './plugin';

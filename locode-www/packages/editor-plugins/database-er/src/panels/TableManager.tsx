@@ -11,8 +11,12 @@ import {
   LayoutGrid,
   LoaderCircle,
   Play,
+  Plus,
+  Save,
   TableProperties,
   Trash2,
+  Undo2,
+  Upload,
   X,
 } from 'lucide-react';
 import {
@@ -21,6 +25,7 @@ import {
   type CellMouseArgs,
   type CellMouseEvent,
   type Column,
+  type DataGridHandle,
   type RenderEditCellProps,
 } from 'react-data-grid';
 import {
@@ -29,11 +34,13 @@ import {
   isReadonlyColumnCompareKind,
   isSinglePaneCompareKind,
 } from '../compare-kind';
+import type { FieldTypeLabelMap } from '../compare';
 import type {
   ColumnDef,
   DatabaseTableDataReadResult,
   DisplayColumn,
   DisplayTableNode,
+  StructureColumnKey,
   TableNode,
 } from '../types';
 import 'react-data-grid/lib/styles.css';
@@ -53,8 +60,17 @@ export interface TableManagerProps {
   onClose: () => void;
   onUpdateColumns: (nodeId: string, columns: ColumnDef[]) => void;
   onUpdateTableName: (nodeId: string, name: string) => void;
+  fieldTypeLabels?: FieldTypeLabelMap | undefined;
+  onSaveColumns?: ((nodeId: string, columns: ColumnDef[]) => void | Promise<void>) | undefined;
+  canSaveColumns?: boolean | undefined;
+  saveDisabledReason?: string | undefined;
+  onPublishTable?: (() => void | Promise<void>) | undefined;
+  canPublishTable?: boolean | undefined;
+  isPublishingTable?: boolean | undefined;
+  publishDisabledReason?: string | undefined;
   onRefreshTableData?: (() => void) | undefined;
   onTableDataPageChange?: ((pageNo: number, pageSize: number) => void) | undefined;
+  onTableDataTabActiveChange?: ((active: boolean) => void) | undefined;
   onSyncMetadata?: (() => void) | undefined;
 }
 
@@ -64,17 +80,23 @@ function clampDrawerHeight(nextHeight: number) {
 }
 
 function isReadonlyColumn(column: DisplayColumn, hasPersistentSource: boolean, readOnly?: boolean) {
+  const editStatus =
+    '__editStatus' in column ? (column as { __editStatus?: string }).__editStatus : undefined;
   return (
     readOnly ||
     !hasPersistentSource ||
     column.isProjected ||
+    editStatus === 'deleted' ||
     isReadonlyColumnCompareKind(column.compareKind)
   );
 }
 
-function renderReadonlyCell(text: string | undefined, extraClassName?: string) {
+function renderReadonlyCell(text: string | undefined, extraClassName?: string, title?: string) {
   return (
-    <span className={`er-table-drawer__cell-text${extraClassName ? ` ${extraClassName}` : ''}`}>
+    <span
+      className={`er-table-drawer__cell-text${extraClassName ? ` ${extraClassName}` : ''}`}
+      title={title}
+    >
       {text ?? ''}
     </span>
   );
@@ -163,40 +185,507 @@ type TableDataRow = Record<string, unknown> & {
   id?: number;
 };
 
-const COLUMN_TYPE_OPTIONS = [
-  'INT',
-  'BIGINT',
-  'VARCHAR(20)',
-  'VARCHAR(50)',
-  'VARCHAR(255)',
-  'TEXT',
-  'DATE',
-  'DATETIME',
-  'TIMESTAMP',
-  'DECIMAL(10,2)',
-  'BOOLEAN',
+type EditableDisplayColumn = DisplayColumn & {
+  __editId: string;
+  __editStatus: 'clean' | 'added' | 'modified' | 'deleted';
+  __dirtyCells: Partial<Record<StructureColumnKey, true>>;
+};
+
+const DEFAULT_FIELD_TYPE_OPTIONS = [
+  'string',
+  'long',
+  'integer',
+  'double',
+  'datetime',
+  'date',
+  'boolean',
+  'text',
 ];
 
-function renderDefaultReadonlyCell(value: unknown) {
-  const text = formatTableDataCellValue(value);
-  return renderReadonlyCell(text || 'NULL', text ? undefined : 'er-table-drawer__cell-text--muted');
+const FIELD_TYPE_ALIASES = new Map<string, string>([
+  ['STRING', 'VARCHAR'],
+  ['VARCHAR2', 'VARCHAR'],
+  ['NVARCHAR2', 'NVARCHAR'],
+  ['CHARACTER VARYING', 'VARCHAR'],
+  ['CHARACTER', 'CHAR'],
+  ['INTEGER', 'INT'],
+  ['INT4', 'INT'],
+  ['LONG', 'BIGINT'],
+  ['INT8', 'BIGINT'],
+  ['BOOL', 'BOOLEAN'],
+  ['DOUBLE PRECISION', 'DOUBLE'],
+  ['CLOB', 'TEXT'],
+]);
+
+const STRING_LENGTH_FIELD_TYPES = new Set([
+  'VARCHAR',
+  'NVARCHAR',
+  'CHAR',
+  'NCHAR',
+  'BINARY',
+  'VARBINARY',
+]);
+
+const NUMERIC_SCALE_FIELD_TYPES = new Set([
+  'DECIMAL',
+  'NUMERIC',
+  'NUMBER',
+  'MONEY',
+  'FLOAT',
+  'DOUBLE',
+  'REAL',
+]);
+const STRING_DEFAULT_FIELD_TYPES = new Set([
+  ...STRING_LENGTH_FIELD_TYPES,
+  'TEXT',
+  'TINYTEXT',
+  'MEDIUMTEXT',
+  'LONGTEXT',
+  'CLOB',
+  'NCLOB',
+]);
+const SAFE_SQL_DEFAULT_EXPRESSIONS = new Set([
+  'NULL',
+  'CURRENT_DATE',
+  'CURRENT_TIME',
+  'CURRENT_TIMESTAMP',
+  'LOCALTIME',
+  'LOCALTIMESTAMP',
+  'CURRENT_USER',
+  'SESSION_USER',
+  'SYSTEM_USER',
+]);
+const SQL_DEFAULT_FUNCTION_PATTERN = /^[a-z_][a-z0-9_]*(?:\s*\([^)]*\))$/i;
+const SQL_DEFAULT_NUMBER_PATTERN = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
+const READONLY_STRUCTURE_CELL_CLASS = 'er-table-drawer__rdg-cell--readonly';
+const CHANGED_STRUCTURE_CELL_CLASS = 'er-table-drawer__rdg-cell--changed';
+const DEFAULT_VALUE_WARNING_CELL_CLASS = 'er-table-drawer__rdg-cell--default-warning';
+const DEFAULT_VALUE_WARNING_TEXT_CLASS = 'er-table-drawer__cell-text--default-warning';
+const DEFAULT_VALUE_WARNING_TITLE = "字符串默认值按 SQL 表达式发布；普通文本请写成 'abc'。";
+const STRUCTURE_NAME_COLUMN_INDEX = 1;
+const STRUCTURE_EDIT_KEYS: StructureColumnKey[] = [
+  'name',
+  'label',
+  'fieldType',
+  'length',
+  'scale',
+  'isPrimaryKey',
+  'notNull',
+  'autoIncrement',
+  'defaultValue',
+  'comment',
+];
+const STRUCTURE_EDIT_KEY_SET = new Set<string>(STRUCTURE_EDIT_KEYS);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-function ColumnTypeEditor({ row, onRowChange, onClose }: RenderEditCellProps<DisplayColumn>) {
+function pickNumberFromRecord(record: Record<string, unknown>, keys: string[]) {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      return value;
+    }
+    if (typeof value === 'string' && value.trim()) {
+      const parsed = Number(value.trim());
+      if (Number.isFinite(parsed)) {
+        return parsed;
+      }
+    }
+  }
+  return undefined;
+}
+
+function parseColumnTypeParts(value?: string | null): {
+  baseType?: string;
+  length?: number;
+  scale?: number;
+} {
+  const text = normalizeDisplayText(value);
+  if (!text) {
+    return {};
+  }
+  const match = text.match(/^\s*([^(\s]+)\s*(?:\(([^)]*)\))?/);
+  if (!match) {
+    return { baseType: text };
+  }
+
+  const args = (match[2] ?? '')
+    .split(',')
+    .map((item) => Number(item.trim()))
+    .filter((item) => Number.isFinite(item));
+  const baseType = normalizeDisplayText(match[1]);
+  return {
+    ...(baseType ? { baseType } : {}),
+    ...(args[0] !== undefined ? { length: args[0] } : {}),
+    ...(args[1] !== undefined ? { scale: args[1] } : {}),
+  };
+}
+
+function normalizeEditableNumber(value: unknown): number | undefined {
+  if (value === undefined || value === null || value === '') {
+    return undefined;
+  }
+  const parsed = typeof value === 'number' ? value : Number(String(value).trim());
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    return undefined;
+  }
+  return Math.trunc(parsed);
+}
+
+function resolveColumnFieldType(column: ColumnDef): string {
+  const parsedType = parseColumnTypeParts(column.type);
+  return normalizeDisplayText(column.fieldType) ?? parsedType.baseType ?? 'string';
+}
+
+function normalizeSizingFieldType(row: Pick<ColumnDef, 'fieldType' | 'type'>): string {
+  const rawType =
+    normalizeDisplayText(row.fieldType) ?? parseColumnTypeParts(row.type).baseType ?? row.type;
+  const normalizedType = rawType.trim().toUpperCase();
+  return FIELD_TYPE_ALIASES.get(normalizedType) ?? normalizedType;
+}
+
+function getColumnSizingCapability(row: Pick<ColumnDef, 'fieldType' | 'type'>) {
+  const fieldType = normalizeSizingFieldType(row);
+  return {
+    length: STRING_LENGTH_FIELD_TYPES.has(fieldType),
+    scale: NUMERIC_SCALE_FIELD_TYPES.has(fieldType),
+  };
+}
+
+function isColumnLengthEditable(row: ColumnDef) {
+  return getColumnSizingCapability(row).length;
+}
+
+function isColumnScaleEditable(row: ColumnDef) {
+  return getColumnSizingCapability(row).scale;
+}
+
+function isStringDefaultField(row: Pick<ColumnDef, 'fieldType' | 'type'>) {
+  return STRING_DEFAULT_FIELD_TYPES.has(normalizeSizingFieldType(row));
+}
+
+function isQuotedSqlStringLiteral(value: string) {
+  return /^(?:[nNeE])?'(?:''|[^'])*'$/.test(value.trim());
+}
+
+function hasLikelyUnquotedStringDefault(
+  row: Pick<ColumnDef, 'defaultValue' | 'fieldType' | 'type'>,
+) {
+  const text = normalizeDisplayText(row.defaultValue);
+  if (!text || !isStringDefaultField(row) || isQuotedSqlStringLiteral(text)) {
+    return false;
+  }
+  const normalizedText = text.trim();
+  const upperText = normalizedText.toUpperCase();
+  if (
+    SAFE_SQL_DEFAULT_EXPRESSIONS.has(upperText) ||
+    SQL_DEFAULT_NUMBER_PATTERN.test(normalizedText) ||
+    SQL_DEFAULT_FUNCTION_PATTERN.test(normalizedText)
+  ) {
+    return false;
+  }
+  return !/[\s()[\]{}+\-*/%.,:;<>!=|&]/.test(normalizedText);
+}
+
+function getReadonlyStructureCellClass(readOnly: boolean) {
+  return readOnly ? READONLY_STRUCTURE_CELL_CLASS : undefined;
+}
+
+function getStructureCellClass(
+  row: EditableDisplayColumn,
+  columnKey: StructureColumnKey,
+  readOnly: boolean,
+) {
+  return [
+    getReadonlyStructureCellClass(readOnly),
+    row.__dirtyCells[columnKey] || row.changedFields?.includes(columnKey)
+      ? CHANGED_STRUCTURE_CELL_CLASS
+      : undefined,
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+function isStructureColumnNameEditable(
+  row: DisplayColumn,
+  hasPersistentSource: boolean,
+  readOnly?: boolean,
+) {
+  const editStatus =
+    '__editStatus' in row ? (row as { __editStatus?: string }).__editStatus : undefined;
+  return editStatus === 'added' && !isReadonlyColumn(row, hasPersistentSource, readOnly);
+}
+
+function pruneUnavailableSizing(row: EditableDisplayColumn): EditableDisplayColumn {
+  const sizing = getColumnSizingCapability(row);
+  const nextRow = { ...row };
+  if (!sizing.length) {
+    delete nextRow.length;
+  }
+  if (!sizing.scale) {
+    delete nextRow.scale;
+  }
+  return nextRow;
+}
+
+function normalizeEditableColumn(column: DisplayColumn, index: number): EditableDisplayColumn {
+  const raw = isRecord(column.raw) ? column.raw : undefined;
+  const parsedType = parseColumnTypeParts(column.type);
+  const rawLength = raw
+    ? pickNumberFromRecord(raw, ['maxLength', 'length', 'columnLength', 'column_length'])
+    : undefined;
+  const rawScale = raw ? pickNumberFromRecord(raw, ['scale']) : undefined;
+  const fieldType = resolveColumnFieldType(column);
+
+  return {
+    ...column,
+    __editId: `${column.name || 'column'}-${index}-${column.displayStatus}`,
+    __editStatus: 'clean',
+    __dirtyCells: {},
+    type: fieldType,
+    fieldType,
+    ...(column.length !== undefined || rawLength !== undefined || parsedType.length !== undefined
+      ? { length: column.length ?? rawLength ?? parsedType.length }
+      : {}),
+    ...(column.scale !== undefined || rawScale !== undefined || parsedType.scale !== undefined
+      ? { scale: column.scale ?? rawScale ?? parsedType.scale }
+      : {}),
+  };
+}
+
+function serializeEditableColumns(columns: readonly EditableDisplayColumn[]) {
+  return JSON.stringify(
+    columns.map((column) => ({
+      name: column.name,
+      label: column.label ?? '',
+      type: column.fieldType ?? column.type,
+      length: column.length ?? null,
+      scale: column.scale ?? null,
+      isPrimaryKey: Boolean(column.isPrimaryKey),
+      notNull: Boolean(column.notNull),
+      autoIncrement: Boolean(column.autoIncrement),
+      defaultValue: column.defaultValue ?? '',
+      comment: column.comment ?? '',
+    })),
+  );
+}
+
+function readComparableColumnValue(column: EditableDisplayColumn, key: StructureColumnKey) {
+  switch (key) {
+    case 'name':
+      return normalizeDisplayText(column.name) ?? '';
+    case 'label':
+      return normalizeDisplayText(column.label) ?? '';
+    case 'fieldType':
+      return normalizeDisplayText(column.fieldType) ?? normalizeDisplayText(column.type) ?? '';
+    case 'length':
+      return column.length ?? null;
+    case 'scale':
+      return column.scale ?? null;
+    case 'isPrimaryKey':
+      return Boolean(column.isPrimaryKey);
+    case 'isForeignKey':
+      return Boolean(column.isForeignKey);
+    case 'notNull':
+      return Boolean(column.notNull);
+    case 'autoIncrement':
+      return Boolean(column.autoIncrement);
+    case 'defaultValue':
+      return column.defaultValue ?? '';
+    case 'comment':
+      return column.comment ?? '';
+    default:
+      return undefined;
+  }
+}
+
+function collectDirtyCells(
+  row: EditableDisplayColumn,
+  baseline: EditableDisplayColumn | undefined,
+): Partial<Record<StructureColumnKey, true>> {
+  if (!baseline) {
+    return {};
+  }
+  const dirtyCells: Partial<Record<StructureColumnKey, true>> = {};
+  STRUCTURE_EDIT_KEYS.forEach((key) => {
+    if (readComparableColumnValue(row, key) !== readComparableColumnValue(baseline, key)) {
+      dirtyCells[key] = true;
+    }
+  });
+  return dirtyCells;
+}
+
+function applyRowEditState(
+  row: EditableDisplayColumn,
+  baseline: EditableDisplayColumn | undefined,
+): EditableDisplayColumn {
+  if (!baseline) {
+    return {
+      ...row,
+      __editStatus: 'added',
+      __dirtyCells: Object.keys(row.__dirtyCells).length > 0 ? row.__dirtyCells : { name: true },
+      schemaStatus: 'different',
+      displayStatus: 'local_only',
+      compareKind: 'draft_only',
+    };
+  }
+  if (row.__editStatus === 'deleted') {
+    return {
+      ...row,
+      __dirtyCells: {},
+      schemaStatus: 'different',
+      displayStatus: 'deleted_intent',
+      compareKind: 'delete_intent',
+    };
+  }
+  const dirtyCells = collectDirtyCells(row, baseline);
+  return {
+    ...row,
+    __dirtyCells: dirtyCells,
+    __editStatus: Object.keys(dirtyCells).length > 0 ? 'modified' : 'clean',
+  };
+}
+
+function cloneEditableRow(row: EditableDisplayColumn): EditableDisplayColumn {
+  return {
+    ...row,
+    __dirtyCells: { ...row.__dirtyCells },
+    ...(row.changedFields ? { changedFields: [...row.changedFields] } : {}),
+  };
+}
+
+function markRowSaved(row: EditableDisplayColumn): EditableDisplayColumn {
+  const nextRow: EditableDisplayColumn = {
+    ...row,
+    __editStatus: 'clean',
+    __dirtyCells: {},
+  };
+  if (row.__editStatus === 'modified') {
+    const changedFields = new Set<StructureColumnKey>(row.changedFields ?? []);
+    (Object.keys(row.__dirtyCells) as StructureColumnKey[]).forEach((key) => {
+      changedFields.add(key);
+    });
+    if (changedFields.size > 0) {
+      nextRow.changedFields = [...changedFields];
+    }
+  }
+  return nextRow;
+}
+
+function toPersistedColumns(columns: readonly EditableDisplayColumn[]): ColumnDef[] {
+  return columns
+    .filter((column) => column.__editStatus !== 'deleted')
+    .map((column, index) => {
+      const fieldType = normalizeDisplayText(column.fieldType) ?? resolveColumnFieldType(column);
+      const label = normalizeDisplayText(column.label);
+      const nextColumn: ColumnDef = {
+        name: normalizeDisplayText(column.name) ?? `new_column_${index + 1}`,
+        type: fieldType,
+        fieldType,
+        isPrimaryKey: Boolean(column.isPrimaryKey),
+        notNull: Boolean(column.notNull),
+        autoIncrement: Boolean(column.autoIncrement),
+      };
+      if (label) nextColumn.label = label;
+      if (column.isForeignKey !== undefined) nextColumn.isForeignKey = column.isForeignKey;
+      if (column.length !== undefined) nextColumn.length = column.length;
+      if (column.scale !== undefined) nextColumn.scale = column.scale;
+      if (column.propertyName !== undefined) nextColumn.propertyName = column.propertyName;
+      if (column.syncState !== undefined) nextColumn.syncState = column.syncState;
+      if (column.defaultValue !== undefined) nextColumn.defaultValue = column.defaultValue;
+      if (column.comment !== undefined) nextColumn.comment = column.comment;
+      if (column.raw !== undefined) nextColumn.raw = column.raw;
+      return nextColumn;
+    });
+}
+
+function getFieldTypeLabel(fieldTypeLabels: FieldTypeLabelMap | undefined, value?: string) {
+  const fieldType = normalizeDisplayText(value);
+  if (!fieldType) {
+    return undefined;
+  }
+  return (
+    normalizeDisplayText(fieldTypeLabels?.[fieldType]) ??
+    normalizeDisplayText(fieldTypeLabels?.[fieldType.toLowerCase()]) ??
+    normalizeDisplayText(fieldTypeLabels?.[fieldType.toUpperCase()])
+  );
+}
+
+function buildFieldTypeOptions(
+  fieldTypeLabels: FieldTypeLabelMap | undefined,
+  rows: readonly EditableDisplayColumn[],
+) {
+  const options = new Map<string, string>();
+  const addOption = (value: string | undefined, label?: string) => {
+    const normalizedValue = normalizeDisplayText(value);
+    if (!normalizedValue || options.has(normalizedValue)) {
+      return;
+    }
+    options.set(normalizedValue, normalizeDisplayText(label) ?? normalizedValue);
+  };
+
+  DEFAULT_FIELD_TYPE_OPTIONS.forEach((value) =>
+    addOption(value, getFieldTypeLabel(fieldTypeLabels, value)),
+  );
+  Object.entries(fieldTypeLabels ?? {}).forEach(([value, label]) => addOption(value, label));
+  rows.forEach((row) =>
+    addOption(row.fieldType ?? row.type, getFieldTypeLabel(fieldTypeLabels, row.fieldType)),
+  );
+
+  return [...options.entries()].map(([value, label]) => ({ value, label }));
+}
+
+function renderDefaultReadonlyCell(row: Pick<ColumnDef, 'defaultValue' | 'fieldType' | 'type'>) {
+  const text = formatTableDataCellValue(row.defaultValue);
+  const hasWarning = hasLikelyUnquotedStringDefault(row);
+  return renderReadonlyCell(
+    text || 'NULL',
+    [
+      text ? undefined : 'er-table-drawer__cell-text--muted',
+      hasWarning ? DEFAULT_VALUE_WARNING_TEXT_CLASS : undefined,
+    ]
+      .filter(Boolean)
+      .join(' '),
+    hasWarning ? DEFAULT_VALUE_WARNING_TITLE : undefined,
+  );
+}
+
+function renderSizingReadonlyCell(value: number | undefined, enabled: boolean) {
+  const text = value === undefined || (!enabled && value === 0) ? '' : String(value);
+  return renderReadonlyCell(text, enabled ? undefined : 'er-table-drawer__cell-text--disabled');
+}
+
+function isIntegerField(row: ColumnDef) {
+  const fieldType = (row.fieldType ?? parseColumnTypeParts(row.type).baseType ?? row.type)
+    .trim()
+    .toLowerCase();
+  return ['int', 'integer', 'long', 'bigint'].includes(fieldType);
+}
+
+function ColumnTypeEditor({
+  row,
+  onRowChange,
+  onClose,
+  options,
+}: RenderEditCellProps<EditableDisplayColumn> & {
+  options: Array<{ value: string; label: string }>;
+}) {
   return (
     <select
       autoFocus
       className="er-table-drawer__rdg-select"
-      value={row.type}
+      value={row.fieldType ?? row.type}
       onChange={(event) => {
-        onRowChange({ ...row, type: event.target.value }, true);
+        onRowChange({ ...row, type: event.target.value, fieldType: event.target.value }, true);
         onClose(true);
       }}
       onBlur={() => onClose(true)}
     >
-      {COLUMN_TYPE_OPTIONS.map((type) => (
-        <option key={type} value={type}>
-          {type}
+      {options.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
         </option>
       ))}
     </select>
@@ -217,7 +706,16 @@ export function TableManager({
   onClose,
   onUpdateColumns,
   onUpdateTableName: _onUpdateTableName,
+  fieldTypeLabels,
+  onSaveColumns,
+  canSaveColumns = true,
+  saveDisabledReason,
+  onPublishTable,
+  canPublishTable = false,
+  isPublishingTable = false,
+  publishDisabledReason,
   onTableDataPageChange,
+  onTableDataTabActiveChange,
   onSyncMetadata,
 }: TableManagerProps) {
   const [activeTab, setActiveTab] = useState('structure');
@@ -227,14 +725,22 @@ export function TableManager({
   const [drawerHeight, setDrawerHeight] = useState(() =>
     clampDrawerHeight(Math.round(window.innerHeight * 0.52)),
   );
+  const [draftRows, setDraftRows] = useState<EditableDisplayColumn[]>([]);
+  const [savedRows, setSavedRows] = useState<EditableDisplayColumn[]>([]);
+  const [selectedStructureRowId, setSelectedStructureRowId] = useState<string | null>(null);
+  const [pendingNameEditRowId, setPendingNameEditRowId] = useState<string | null>(null);
+  const [structureGridResetKey, setStructureGridResetKey] = useState(0);
+  const [structureSaveError, setStructureSaveError] = useState<string | undefined>();
+  const [isSavingColumns, setIsSavingColumns] = useState(false);
   const [dataSelectedRows, setDataSelectedRows] = useState<Set<number>>(() => new Set());
   const resizeStateRef = useRef<{ startY: number; startHeight: number } | null>(null);
   const remoteLoadRequestRef = useRef<number | null>(null);
+  const structureGridRef = useRef<DataGridHandle | null>(null);
+  const structureGridShellRef = useRef<HTMLDivElement | null>(null);
   const dataGridShellRef = useRef<HTMLDivElement | null>(null);
   const dataSelectionAnchorRef = useRef<number | null>(null);
 
   const displayColumns = displayNode.data.columns;
-  const persistedColumns = documentNode?.data.columns ?? [];
   const hasPersistentSource = Boolean(documentNode);
   const tableLabelName = normalizeDisplayText(displayNode.data.tableLabelName);
   const compareKind = displayNode.data.compareKind;
@@ -243,24 +749,78 @@ export function TableManager({
     Boolean(showMetadataSyncAction) &&
     canSyncMetadata(compareKind, displayNode.data.physicalDriftStatus) &&
     Boolean(onSyncMetadata);
-  const syncOnlyMode = Boolean(showMetadataSyncAction) && canSyncMetadataAction;
-  const effectiveReadOnly =
-    Boolean(readOnly) || syncOnlyMode || isMetadataReadonlyCompareKind(compareKind);
-  const showActionColumn = !effectiveReadOnly && !singlePaneMode;
+  const effectiveReadOnly = Boolean(readOnly) || isMetadataReadonlyCompareKind(compareKind);
+  const canEditStructure = hasPersistentSource && !effectiveReadOnly;
   const useRemoteTableData = tableDataMode === 'remote';
   const canShowRemoteDataTab = useRemoteTableData ? Boolean(hasRemoteTableDataSource) : true;
   const hasDataColumnLayoutChanges = false;
-  const structureRows = useMemo(
+  const sourceStructureRows = useMemo(
     () =>
       hasPersistentSource ? displayColumns.filter((column) => !column.isProjected) : displayColumns,
     [displayColumns, hasPersistentSource],
   );
+  const structureRowsSignature = useMemo(
+    () => serializeEditableColumns(sourceStructureRows.map(normalizeEditableColumn)),
+    [sourceStructureRows],
+  );
+  const savedRowsById = useMemo(
+    () => new Map(savedRows.map((row) => [row.__editId, row])),
+    [savedRows],
+  );
+  const selectedStructureRow = useMemo(
+    () => draftRows.find((row) => row.__editId === selectedStructureRowId),
+    [draftRows, selectedStructureRowId],
+  );
+  const hasStructureChanges = useMemo(
+    () => draftRows.some((row) => row.__editStatus !== 'clean'),
+    [draftRows],
+  );
+  const selectedRowHasChanges = Boolean(
+    selectedStructureRow && selectedStructureRow.__editStatus !== 'clean',
+  );
+  const fieldTypeOptions = useMemo(
+    () => buildFieldTypeOptions(fieldTypeLabels, draftRows),
+    [draftRows, fieldTypeLabels],
+  );
+  const canSaveStructure =
+    canEditStructure &&
+    canSaveColumns &&
+    hasStructureChanges &&
+    !isSavingColumns &&
+    Boolean(onSaveColumns ?? onUpdateColumns);
+  const canPublishStructure =
+    canEditStructure &&
+    canPublishTable &&
+    !hasStructureChanges &&
+    !isSavingColumns &&
+    !isPublishingTable &&
+    Boolean(onPublishTable);
+  const publishButtonTitle = canPublishStructure
+    ? '发布表结构到真实库'
+    : hasStructureChanges
+      ? '请先保存草稿改动'
+      : publishDisabledReason || '当前表结构草稿没有待发布变更。';
 
   useEffect(() => {
     if (activeTab === 'data' && !canShowRemoteDataTab) {
       setActiveTab('structure');
     }
   }, [activeTab, canShowRemoteDataTab]);
+
+  useEffect(() => {
+    onTableDataTabActiveChange?.(activeTab === 'data' && canShowRemoteDataTab);
+  }, [activeTab, canShowRemoteDataTab, onTableDataTabActiveChange]);
+
+  useEffect(() => {
+    const nextRows = sourceStructureRows.map(normalizeEditableColumn);
+    setDraftRows(nextRows);
+    setSavedRows(nextRows);
+    setStructureSaveError(undefined);
+    setSelectedStructureRowId((current) =>
+      current && nextRows.some((row) => row.__editId === current) ? current : null,
+    );
+    setPendingNameEditRowId(null);
+  }, [displayNode.id, sourceStructureRows, structureRowsSignature]);
 
   useEffect(() => {
     setSqlQuery(`SELECT * FROM ${displayNode.data.tableName} LIMIT 100;`);
@@ -270,6 +830,58 @@ export function TableManager({
     dataSelectionAnchorRef.current = null;
     setDataSelectedRows(new Set());
   }, [displayNode.id]);
+
+  const clearStructureGridSelection = useCallback(() => {
+    const activeElement = document.activeElement;
+    const gridShell = structureGridShellRef.current;
+    if (activeElement instanceof HTMLElement && gridShell?.contains(activeElement)) {
+      activeElement.blur();
+    }
+    setSelectedStructureRowId(null);
+    setPendingNameEditRowId(null);
+    setStructureGridResetKey((current) => current + 1);
+  }, []);
+
+  useEffect(() => {
+    if (!pendingNameEditRowId) {
+      return;
+    }
+
+    const rowIdx = draftRows.findIndex((row) => row.__editId === pendingNameEditRowId);
+    if (rowIdx < 0) {
+      return;
+    }
+
+    const position = { rowIdx, idx: STRUCTURE_NAME_COLUMN_INDEX };
+    structureGridRef.current?.scrollToCell(position);
+    structureGridRef.current?.selectCell(position, {
+      enableEditor: true,
+      shouldFocusCell: true,
+    });
+    setPendingNameEditRowId(null);
+  }, [draftRows, pendingNameEditRowId]);
+
+  useEffect(() => {
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      const gridShell = structureGridShellRef.current;
+      if (!gridShell || !(target instanceof Node) || gridShell.contains(target)) {
+        return;
+      }
+      if (
+        target instanceof Element &&
+        target.closest('.er-table-drawer__footer-actions') !== null
+      ) {
+        return;
+      }
+      clearStructureGridSelection();
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+    };
+  }, [clearStructureGridSelection]);
 
   useEffect(() => {
     const handlePointerMove = (event: PointerEvent) => {
@@ -301,35 +913,142 @@ export function TableManager({
     document.body.style.cursor = 'ns-resize';
   };
 
-  const handleUpdateColumn = (columnName: string, changes: Partial<ColumnDef>) => {
-    if (!documentNode) {
+  const handleUpdateColumn = (rowId: string, changes: Partial<ColumnDef>) => {
+    if (!canEditStructure) {
       return;
     }
 
-    const columnIndex = persistedColumns.findIndex((column) => column.name === columnName);
-    const targetColumn = columnIndex >= 0 ? persistedColumns[columnIndex] : undefined;
-    const displayColumn = displayColumns.find((column) => column.name === columnName);
-    if (
-      !targetColumn ||
-      !displayColumn ||
-      isReadonlyColumn(displayColumn, true, effectiveReadOnly)
-    ) {
-      return;
-    }
-
-    const nextColumns = [...persistedColumns];
-    nextColumns[columnIndex] = { ...nextColumns[columnIndex], ...changes } as ColumnDef;
-    onUpdateColumns(documentNode.id, nextColumns);
+    setDraftRows((current) =>
+      current.map((row) => {
+        if (row.__editId !== rowId || isReadonlyColumn(row, true, effectiveReadOnly)) {
+          return row;
+        }
+        const nextRow = applyRowEditState({ ...row, ...changes }, savedRowsById.get(row.__editId));
+        return nextRow;
+      }),
+    );
+    setStructureSaveError(undefined);
   };
 
-  const handleRemoveColumn = (columnName: string) => {
-    if (!documentNode || effectiveReadOnly) {
+  const handleRemoveColumn = (rowId: string | null) => {
+    if (!canEditStructure || !rowId) {
       return;
     }
-    onUpdateColumns(
-      documentNode.id,
-      persistedColumns.filter((column) => column.name !== columnName),
-    );
+    setDraftRows((current) => {
+      const row = current.find((item) => item.__editId === rowId);
+      const baseline = row ? savedRowsById.get(row.__editId) : undefined;
+      if (!row) {
+        return current;
+      }
+      if (row.__editStatus === 'added' && !baseline) {
+        setSelectedStructureRowId(null);
+        return current.filter((item) => item.__editId !== rowId);
+      }
+      return current.map((item) =>
+        item.__editId === rowId
+          ? {
+              ...item,
+              __editStatus: 'deleted',
+              __dirtyCells: {},
+              schemaStatus: 'different',
+              displayStatus: 'deleted_intent',
+              compareKind: 'delete_intent',
+            }
+          : item,
+      );
+    });
+    setPendingNameEditRowId(null);
+    setStructureSaveError(undefined);
+  };
+
+  const handleAddColumn = () => {
+    if (!canEditStructure) {
+      return;
+    }
+    setDraftRows((current) => {
+      const existingNames = new Set(current.map((row) => row.name.trim().toLowerCase()));
+      let nextName = 'new_column';
+      let suffix = 2;
+      while (existingNames.has(nextName.toLowerCase())) {
+        nextName = `new_column_${suffix}`;
+        suffix += 1;
+      }
+
+      const nextRow: EditableDisplayColumn = {
+        __editId: `new_column-${Date.now()}`,
+        name: nextName,
+        type: 'string',
+        fieldType: 'string',
+        length: 100,
+        isPrimaryKey: false,
+        notNull: false,
+        autoIncrement: false,
+        schemaStatus: 'different',
+        displayStatus: 'local_only',
+        compareKind: 'draft_only',
+        __editStatus: 'added',
+        __dirtyCells: { name: true },
+      };
+      setSelectedStructureRowId(nextRow.__editId);
+      setPendingNameEditRowId(nextRow.__editId);
+      return [...current, nextRow];
+    });
+    setStructureSaveError(undefined);
+  };
+
+  const handleUndoColumns = () => {
+    const rowId = selectedStructureRowId;
+    if (!rowId) {
+      return;
+    }
+    setDraftRows((current) => {
+      const row = current.find((item) => item.__editId === rowId);
+      const baseline = savedRowsById.get(rowId);
+      if (!row) {
+        return current;
+      }
+      if (row.__editStatus === 'added' && !baseline) {
+        setSelectedStructureRowId(null);
+        return current.filter((item) => item.__editId !== rowId);
+      }
+      if (!baseline) {
+        return current;
+      }
+      return current.map((item) => (item.__editId === rowId ? cloneEditableRow(baseline) : item));
+    });
+    setPendingNameEditRowId(null);
+    setStructureSaveError(undefined);
+  };
+
+  const handleSaveColumns = async () => {
+    if (!documentNode || !canSaveStructure) {
+      return;
+    }
+    setIsSavingColumns(true);
+    setStructureSaveError(undefined);
+    try {
+      const nextColumns = toPersistedColumns(draftRows);
+      await Promise.resolve((onSaveColumns ?? onUpdateColumns)(documentNode.id, nextColumns));
+      const nextRows = draftRows.map(markRowSaved);
+      setDraftRows(nextRows);
+      setSavedRows(nextRows);
+    } catch (error) {
+      setStructureSaveError(error instanceof Error ? error.message : '保存表结构失败');
+    } finally {
+      setIsSavingColumns(false);
+    }
+  };
+
+  const handlePublishColumns = async () => {
+    if (!canPublishStructure || !onPublishTable) {
+      return;
+    }
+    setStructureSaveError(undefined);
+    try {
+      await Promise.resolve(onPublishTable());
+    } catch (error) {
+      setStructureSaveError(error instanceof Error ? error.message : '发布表结构失败');
+    }
   };
 
   const handleDataIndexCellClick = useCallback(
@@ -393,7 +1112,13 @@ export function TableManager({
     });
   }, [remoteDataRows.length]);
 
-  const ddlColumns = documentNode?.data.columns ?? displayColumns;
+  const ddlColumns = useMemo(
+    () =>
+      draftRows.length > 0
+        ? toPersistedColumns(draftRows)
+        : (documentNode?.data.columns ?? displayColumns),
+    [displayColumns, documentNode?.data.columns, draftRows],
+  );
   const remotePageNo = tableDataResult?.pageNo ?? 1;
   const remotePageSize = tableDataResult?.pageSize ?? 20;
   const remoteTotal = tableDataResult?.total;
@@ -478,7 +1203,7 @@ export function TableManager({
     return ddl;
   };
 
-  const structureGridColumns = useMemo<readonly Column<DisplayColumn>[]>(
+  const structureGridColumns = useMemo<readonly Column<EditableDisplayColumn>[]>(
     () => [
       {
         key: '__rowIndex',
@@ -488,7 +1213,7 @@ export function TableManager({
         frozen: true,
         resizable: false,
         headerCellClass: 'er-table-drawer__rdg-index-header',
-        cellClass: 'er-table-drawer__rdg-index-cell',
+        cellClass: 'er-table-drawer__rdg-index-cell er-table-drawer__rdg-index-cell--selectable',
         renderCell: ({ rowIdx }) => rowIdx + 1,
       },
       {
@@ -497,7 +1222,14 @@ export function TableManager({
         width: 220,
         minWidth: 140,
         resizable: true,
-        editable: (row) => !isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly),
+        cellClass: (row) =>
+          getStructureCellClass(
+            row,
+            'name',
+            !isStructureColumnNameEditable(row, hasPersistentSource, effectiveReadOnly),
+          ),
+        editable: (row) =>
+          isStructureColumnNameEditable(row, hasPersistentSource, effectiveReadOnly),
         renderEditCell: renderTextEditor,
         renderCell: ({ row }) => renderReadonlyCell(row.name),
       },
@@ -507,24 +1239,81 @@ export function TableManager({
         width: 180,
         minWidth: 120,
         resizable: true,
+        cellClass: (row) =>
+          getStructureCellClass(
+            row,
+            'label',
+            isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly),
+          ),
         editable: (row) => !isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly),
         renderEditCell: renderTextEditor,
         renderCell: ({ row }) => renderReadonlyCell(normalizeDisplayText(row.label)),
       },
       {
-        key: 'type',
+        key: 'fieldType',
         name: '类型',
-        width: 160,
+        width: 140,
         minWidth: 120,
         resizable: true,
+        cellClass: (row) =>
+          getStructureCellClass(
+            row,
+            'fieldType',
+            isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly),
+          ),
         editable: (row) => !isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly),
-        renderEditCell: ColumnTypeEditor,
-        renderCell: ({ row }) => renderReadonlyCell(row.type),
+        renderEditCell: (props) => <ColumnTypeEditor {...props} options={fieldTypeOptions} />,
+        renderCell: ({ row }) =>
+          renderReadonlyCell(getFieldTypeLabel(fieldTypeLabels, row.fieldType) ?? row.fieldType),
+      },
+      {
+        key: 'length',
+        name: '长度',
+        width: 82,
+        minWidth: 72,
+        resizable: true,
+        cellClass: (row) =>
+          getStructureCellClass(
+            row,
+            'length',
+            isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly) ||
+              !isColumnLengthEditable(row),
+          ),
+        editable: (row) =>
+          !isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly) &&
+          isColumnLengthEditable(row),
+        renderEditCell: renderTextEditor,
+        renderCell: ({ row }) => renderSizingReadonlyCell(row.length, isColumnLengthEditable(row)),
+      },
+      {
+        key: 'scale',
+        name: '精度',
+        width: 82,
+        minWidth: 72,
+        resizable: true,
+        cellClass: (row) =>
+          getStructureCellClass(
+            row,
+            'scale',
+            isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly) ||
+              !isColumnScaleEditable(row),
+          ),
+        editable: (row) =>
+          !isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly) &&
+          isColumnScaleEditable(row),
+        renderEditCell: renderTextEditor,
+        renderCell: ({ row }) => renderSizingReadonlyCell(row.scale, isColumnScaleEditable(row)),
       },
       {
         key: 'isPrimaryKey',
         name: '主键',
         width: 60,
+        cellClass: (row) =>
+          getStructureCellClass(
+            row,
+            'isPrimaryKey',
+            isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly),
+          ),
         renderCell: ({ row }) => (
           <span className="er-table-drawer__rdg-checkbox-cell">
             <input
@@ -532,7 +1321,7 @@ export function TableManager({
               checked={Boolean(row.isPrimaryKey)}
               disabled={isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly)}
               onChange={(event) =>
-                handleUpdateColumn(row.name, { isPrimaryKey: event.target.checked })
+                handleUpdateColumn(row.__editId, { isPrimaryKey: event.target.checked })
               }
             />
           </span>
@@ -542,13 +1331,21 @@ export function TableManager({
         key: 'notNull',
         name: '非空',
         width: 60,
+        cellClass: (row) =>
+          getStructureCellClass(
+            row,
+            'notNull',
+            isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly),
+          ),
         renderCell: ({ row }) => (
           <span className="er-table-drawer__rdg-checkbox-cell">
             <input
               type="checkbox"
               checked={Boolean(row.notNull)}
               disabled={isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly)}
-              onChange={(event) => handleUpdateColumn(row.name, { notNull: event.target.checked })}
+              onChange={(event) =>
+                handleUpdateColumn(row.__editId, { notNull: event.target.checked })
+              }
             />
           </span>
         ),
@@ -557,6 +1354,14 @@ export function TableManager({
         key: 'autoIncrement',
         name: '自增',
         width: 60,
+        cellClass: (row) =>
+          getStructureCellClass(
+            row,
+            'autoIncrement',
+            isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly) ||
+              !row.isPrimaryKey ||
+              !isIntegerField(row),
+          ),
         renderCell: ({ row }) => (
           <span className="er-table-drawer__rdg-checkbox-cell">
             <input
@@ -565,10 +1370,10 @@ export function TableManager({
               disabled={
                 isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly) ||
                 !row.isPrimaryKey ||
-                row.type !== 'INT'
+                !isIntegerField(row)
               }
               onChange={(event) =>
-                handleUpdateColumn(row.name, { autoIncrement: event.target.checked })
+                handleUpdateColumn(row.__editId, { autoIncrement: event.target.checked })
               }
             />
           </span>
@@ -580,9 +1385,20 @@ export function TableManager({
         width: 120,
         minWidth: 100,
         resizable: true,
+        cellClass: (row) =>
+          [
+            getStructureCellClass(
+              row,
+              'defaultValue',
+              isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly),
+            ),
+            hasLikelyUnquotedStringDefault(row) ? DEFAULT_VALUE_WARNING_CELL_CLASS : undefined,
+          ]
+            .filter(Boolean)
+            .join(' '),
         editable: (row) => !isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly),
         renderEditCell: renderTextEditor,
-        renderCell: ({ row }) => renderDefaultReadonlyCell(row.defaultValue),
+        renderCell: ({ row }) => renderDefaultReadonlyCell(row),
       },
       {
         key: 'comment',
@@ -590,53 +1406,84 @@ export function TableManager({
         width: 180,
         minWidth: 140,
         resizable: true,
+        cellClass: (row) =>
+          getStructureCellClass(
+            row,
+            'comment',
+            isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly),
+          ),
         editable: (row) => !isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly),
         renderEditCell: renderTextEditor,
         renderCell: ({ row }) => renderReadonlyCell(row.comment),
       },
-      ...(showActionColumn
-        ? ([
-            {
-              key: 'action',
-              name: '',
-              width: 48,
-              renderCell: ({ row }) =>
-                isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly) ? null : (
-                  <button
-                    type="button"
-                    className="er-table-drawer__rdg-action"
-                    title="删除字段"
-                    aria-label="删除字段"
-                    onClick={() => handleRemoveColumn(row.name)}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                ),
-            },
-          ] satisfies Column<DisplayColumn>[])
-        : []),
     ],
-    [effectiveReadOnly, hasPersistentSource, showActionColumn],
+    [
+      canEditStructure,
+      effectiveReadOnly,
+      fieldTypeLabels,
+      fieldTypeOptions,
+      hasPersistentSource,
+      savedRowsById,
+    ],
   );
 
   const handleStructureRowsChange = (
-    rows: DisplayColumn[],
+    rows: EditableDisplayColumn[],
     data: { indexes: number[]; column: { key: string } },
   ) => {
-    const columnKey = data.column.key as keyof ColumnDef;
-    if (!['name', 'label', 'type', 'defaultValue', 'comment'].includes(String(columnKey))) {
+    const columnKey = data.column.key;
+    if (!STRUCTURE_EDIT_KEY_SET.has(columnKey)) {
       return;
     }
-    for (const rowIndex of data.indexes) {
-      const previousRow = structureRows[rowIndex];
-      const nextRow = rows[rowIndex];
-      if (!previousRow || !nextRow) {
-        continue;
-      }
-      handleUpdateColumn(previousRow.name, {
-        [columnKey]: nextRow[columnKey],
-      } as Partial<ColumnDef>);
-    }
+    const structureColumnKey = columnKey as StructureColumnKey;
+    const changedIndexes = new Set(data.indexes);
+    setDraftRows((current) =>
+      current.map((currentRow, rowIndex) => {
+        if (!changedIndexes.has(rowIndex)) {
+          return currentRow;
+        }
+        const nextRow = rows[rowIndex];
+        if (!nextRow || isReadonlyColumn(currentRow, true, effectiveReadOnly)) {
+          return currentRow;
+        }
+        if (
+          columnKey === 'name' &&
+          !isStructureColumnNameEditable(currentRow, hasPersistentSource, effectiveReadOnly)
+        ) {
+          return currentRow;
+        }
+        if (columnKey === 'fieldType') {
+          const fieldType = normalizeDisplayText(nextRow.fieldType) ?? 'string';
+          return applyRowEditState(
+            pruneUnavailableSizing({ ...currentRow, fieldType, type: fieldType }),
+            savedRowsById.get(currentRow.__editId),
+          );
+        }
+        if (columnKey === 'length' || columnKey === 'scale') {
+          if (
+            (columnKey === 'length' && !isColumnLengthEditable(currentRow)) ||
+            (columnKey === 'scale' && !isColumnScaleEditable(currentRow))
+          ) {
+            return currentRow;
+          }
+          return applyRowEditState(
+            {
+              ...currentRow,
+              [columnKey]: normalizeEditableNumber(nextRow[columnKey]),
+            },
+            savedRowsById.get(currentRow.__editId),
+          );
+        }
+        return applyRowEditState(
+          {
+            ...currentRow,
+            [structureColumnKey]: nextRow[columnKey as keyof EditableDisplayColumn],
+          },
+          savedRowsById.get(currentRow.__editId),
+        );
+      }),
+    );
+    setStructureSaveError(undefined);
   };
 
   const dataGridColumns = useMemo<readonly Column<TableDataRow>[]>(
@@ -713,7 +1560,17 @@ export function TableManager({
     [hasDataColumnLayoutChanges, remoteDataRows, useRemoteTableData],
   );
 
-  const handleEditableCellClick = (args: CellMouseArgs<DisplayColumn>, event: CellMouseEvent) => {
+  const handleEditableCellClick = (
+    args: CellMouseArgs<EditableDisplayColumn>,
+    event: CellMouseEvent,
+  ) => {
+    if (args.column.key === '__rowIndex') {
+      event.preventDefault();
+      event.preventGridDefault();
+      setSelectedStructureRowId(args.row.__editId);
+      return;
+    }
+
     const canEdit =
       args.column.renderEditCell != null &&
       (typeof args.column.editable === 'function'
@@ -723,6 +1580,17 @@ export function TableManager({
       event.preventGridDefault();
       args.selectCell(true);
     }
+  };
+
+  const handleStructureGridShellPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    const target = event.target;
+    if (!(target instanceof Element)) {
+      return;
+    }
+    if (target.closest('.rdg-cell') !== null) {
+      return;
+    }
+    clearStructureGridSelection();
   };
 
   const structurePanel = (
@@ -735,28 +1603,122 @@ export function TableManager({
         minHeight: 0,
       }}
     >
-      <div className="er-table-drawer__grid-shell">
+      <div
+        className="er-table-drawer__grid-shell"
+        ref={structureGridShellRef}
+        onPointerDown={handleStructureGridShellPointerDown}
+      >
         <DataGrid
+          key={structureGridResetKey}
+          ref={structureGridRef}
           className={[
             'er-table-drawer__rdg rdg-light',
             `er-table-drawer__table--display-${displayNode.data.displayStatus}`,
             `er-table-drawer__table--kind-${displayNode.data.compareKind}`,
           ].join(' ')}
           columns={structureGridColumns}
-          rows={structureRows}
-          rowKeyGetter={(row) => `${row.name}-${row.displayStatus}`}
+          rows={draftRows}
+          rowKeyGetter={(row) => row.__editId}
           rowHeight={28}
           headerRowHeight={28}
           onCellClick={handleEditableCellClick}
           onRowsChange={handleStructureRowsChange}
-          enableVirtualization={structureRows.length > 100}
+          enableVirtualization={draftRows.length > 100}
           defaultColumnOptions={{ resizable: true }}
           rowClass={(row) =>
-            `er-table-drawer__row er-table-drawer__row--display-${row.displayStatus} er-table-drawer__row--kind-${row.compareKind}`
+            [
+              'er-table-drawer__row',
+              `er-table-drawer__row--display-${row.displayStatus}`,
+              `er-table-drawer__row--kind-${row.compareKind}`,
+              `er-table-drawer__row--edit-${row.__editStatus}`,
+              selectedStructureRowId === row.__editId ? 'er-table-drawer__row--selected' : '',
+            ]
+              .filter(Boolean)
+              .join(' ')
           }
         />
       </div>
-      <div className="er-table-drawer__table-footer" aria-label="表结构操作区" />
+      <div className="er-table-drawer__table-footer" aria-label="表结构操作区">
+        {canEditStructure ? (
+          <>
+            <div className="er-table-drawer__footer-actions">
+              <button
+                type="button"
+                className="er-table-drawer__footer-button er-table-drawer__footer-button--add"
+                title="新增字段"
+                aria-label="新增字段"
+                onClick={handleAddColumn}
+              >
+                <Plus size={14} />
+                <span>新增</span>
+              </button>
+              <button
+                type="button"
+                className="er-table-drawer__footer-button er-table-drawer__footer-button--danger"
+                title={selectedStructureRowId ? '删除选中字段' : '请先点击行号选中字段'}
+                aria-label="删除选中字段"
+                disabled={
+                  !selectedStructureRowId || selectedStructureRow?.__editStatus === 'deleted'
+                }
+                onClick={() => handleRemoveColumn(selectedStructureRowId)}
+              >
+                <Trash2 size={14} />
+                <span>删除</span>
+              </button>
+              <button
+                type="button"
+                className="er-table-drawer__footer-button er-table-drawer__footer-button--undo"
+                title={
+                  selectedRowHasChanges ? '撤销选中字段未保存改动' : '当前选中字段没有未保存改动'
+                }
+                aria-label="撤销"
+                disabled={!selectedRowHasChanges || isSavingColumns}
+                onClick={handleUndoColumns}
+              >
+                <Undo2 size={14} />
+                <span>撤销</span>
+              </button>
+              <button
+                type="button"
+                className="er-table-drawer__footer-button er-table-drawer__footer-button--primary"
+                title={canSaveStructure ? '保存表结构草稿' : saveDisabledReason || '暂无改动'}
+                aria-label="保存"
+                disabled={!canSaveStructure}
+                onClick={() => {
+                  void handleSaveColumns();
+                }}
+              >
+                {isSavingColumns ? (
+                  <LoaderCircle size={14} className="er-table-drawer__action-icon--spinning" />
+                ) : (
+                  <Save size={14} />
+                )}
+                <span>保存</span>
+              </button>
+              <button
+                type="button"
+                className="er-table-drawer__footer-button er-table-drawer__footer-button--publish"
+                title={publishButtonTitle}
+                aria-label="发布"
+                disabled={!canPublishStructure}
+                onClick={() => {
+                  void handlePublishColumns();
+                }}
+              >
+                {isPublishingTable ? (
+                  <LoaderCircle size={14} className="er-table-drawer__action-icon--spinning" />
+                ) : (
+                  <Upload size={14} />
+                )}
+                <span>发布</span>
+              </button>
+            </div>
+            {structureSaveError ? (
+              <span className="er-table-drawer__footer-error">{structureSaveError}</span>
+            ) : null}
+          </>
+        ) : null}
+      </div>
     </div>
   );
 

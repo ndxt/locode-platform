@@ -17,7 +17,9 @@ import {
 } from '@shenbi/editor-plugin-workflow';
 import type {
   DatabaseDiffScanEnqueueInput,
+  DatabaseDraftTableCreateInput,
   DatabaseMetadataSyncInput,
+  DatabaseDraftTableColumnsSaveInput,
   DatabaseResourceBindInput,
   DatabaseResourceCreateInput,
   DatabaseResourceDraftOpenInput,
@@ -58,6 +60,7 @@ import type {
 import {
   bindLocodeDatabaseResource,
   createAndBindLocodeDatabaseResource,
+  createLocodeDatabaseDraftTable,
   enqueueLocodeDatabaseDiffScan,
   getLocodeDatabaseMetadataTableSchema,
   getLocodeDatabaseResourceDetail,
@@ -69,9 +72,11 @@ import {
   openLocodeDatabaseResourceDraft,
   persistLocodeDatabaseResourceTableDesign,
   persistLocodeDatabaseSchemaProjectionPositions,
+  previewLocodeDatabaseDraftTablePublishSql,
   publishLocodeDatabaseDraftTable,
   readLocodeDatabaseTableData,
   readCachedLocodeDatabaseSchemaBundle,
+  saveLocodeDatabaseDraftTableColumns,
   syncLocodeDatabaseMetadataTables,
   syncLocodeDatabaseSingleTableMetadata,
   testLocodeDatabaseResourceConnection,
@@ -1162,6 +1167,24 @@ export function createLocodeAdminCommandBindings({
               locodeDatabaseCommandContext,
               locodeDatabaseApi,
               (payload ?? {}) as DatabaseSchemaBundleReadInput,
+            ),
+          'locode.database.createDraftTable': (payload: unknown) =>
+            createLocodeDatabaseDraftTable(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              (payload ?? {}) as DatabaseDraftTableCreateInput,
+            ),
+          'locode.database.saveDraftTableColumns': (payload: unknown) =>
+            saveLocodeDatabaseDraftTableColumns(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              (payload ?? {}) as DatabaseDraftTableColumnsSaveInput,
+            ),
+          'locode.database.previewPublishTableSql': (payload: unknown) =>
+            previewLocodeDatabaseDraftTablePublishSql(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              (payload ?? {}) as DatabaseTablePublishInput,
             ),
           'locode.database.readTableData': (payload: unknown) =>
             readLocodeDatabaseTableData(

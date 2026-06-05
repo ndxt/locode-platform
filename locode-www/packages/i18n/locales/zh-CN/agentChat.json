@@ -118,6 +118,11 @@
   "composer": {
     "runningPlaceholder": "助手正在运行；可使用 /context",
     "placeholder": "消息 Claude...",
+    "modeLabel": "聊天模式",
+    "mode": {
+      "assistant": "助手",
+      "design": "设计"
+    },
     "removeAttachment": "移除附件",
     "attachFiles": "附加文件",
     "atFiles": "@ 文件",

@@ -6,6 +6,7 @@ import {
   bindExistingLocodeDatabaseResourceWorkflow,
   createLocodeDatabaseAiContextContent,
   createLocodeDatabaseAiTableContextContents,
+  createLocodeDatabaseDraftTable,
   createLocodeDatabaseResource,
   createAndBindLocodeDatabaseResourceWorkflow,
   createLocodeDatabaseModuleTableDesignContent,
@@ -28,7 +29,9 @@ import {
   readLocodeDatabaseResourceTableDesign,
   readLocodeDatabaseSingleTableSchema,
   scanLocodeDatabaseSchemaBundle,
+  previewLocodeDatabasePublishTableSql,
   publishLocodeDatabaseTable,
+  saveLocodeDatabaseDraftTableColumns,
   syncLocodeDatabaseResourceModules,
   syncLocodeDatabaseMetadataTables,
   testLocodeDatabaseConnection,
@@ -369,6 +372,196 @@ describe('database resources adapters', () => {
         tableId: 'table-publish-1',
       },
     });
+  });
+
+  it('previews the actual publish SQL through the table publish preview endpoint', async () => {
+    const client = {
+      request: vi.fn(async () => ['alter table users add column work_age DOUBLE default 0']),
+    } as unknown as LocodeApiClient;
+
+    await expect(
+      previewLocodeDatabasePublishTableSql(client, {
+        databaseId: 'svc-publish-1',
+        tableId: 'table-publish-1',
+      }),
+    ).resolves.toEqual(['alter table users add column work_age DOUBLE default 0']);
+
+    expect(client.request).toHaveBeenCalledWith('/res/table/publish/sql/table-publish-1');
+  });
+
+  it('creates a draft table through the table struct endpoint', async () => {
+    const client = {
+      request: vi.fn(async (path: string, options?: { method?: string; body?: unknown }) => {
+        expect(path).toBe('/res/table');
+        expect(options?.method).toBe('POST');
+        const body = options?.body as Record<string, unknown>;
+        return {
+          tableId: 'draft-users',
+          tableName: body.tableName,
+          tableLabelName: body.tableLabelName,
+          tableComment: body.tableComment,
+          publishStatus: 'N',
+          metadataJson: body.metadataJson,
+        };
+      }),
+    } as unknown as LocodeApiClient;
+
+    const result = await createLocodeDatabaseDraftTable(client, {
+      databaseId: ' svc-create-1 ',
+      tableName: ' users ',
+      tableLabelName: ' 用户表 ',
+      tableComment: ' 新建用户表 ',
+      position: { x: 320, y: 240 },
+      columns: [
+        {
+          name: 'id',
+          type: 'long',
+          fieldType: 'long',
+          label: 'ID',
+          comment: 'ID',
+          isPrimaryKey: true,
+          notNull: true,
+          autoIncrement: false,
+        },
+      ],
+    });
+
+    expect(client.request).toHaveBeenCalledWith('/res/table', {
+      method: 'POST',
+      body: expect.objectContaining({
+        serviceId: 'svc-create-1',
+        tableName: 'users',
+        tableLabelName: '用户表',
+        tableComment: '新建用户表',
+        tableType: 'T',
+        metadataJson: {
+          columns: [
+            expect.objectContaining({
+              columnName: 'id',
+              fieldLabelName: 'ID',
+              fieldType: 'long',
+              primaryKey: true,
+              mandatory: true,
+              columnComment: 'ID',
+              index: 1,
+            }),
+          ],
+        },
+      }),
+    });
+    expect(result).toEqual(
+      expect.objectContaining({
+        id: 'draft-users',
+        tableName: 'users',
+        tableLabelName: '用户表',
+        tableComment: '新建用户表',
+        publishStatus: 'N',
+        position: { x: 320, y: 240 },
+        columns: [
+          expect.objectContaining({
+            name: 'id',
+            fieldType: 'long',
+            isPrimaryKey: true,
+            notNull: true,
+          }),
+        ],
+      }),
+    );
+  });
+
+  it('updates draft table struct columns while preserving the table payload', async () => {
+    let storedPayload: Record<string, unknown> = {
+      tableId: 'table-draft-1',
+      tableName: 'users',
+      tableLabelName: '用户表',
+      publishStatus: 'N',
+      metadataJson: {
+        indexes: [{ indexName: 'idx_users_code' }],
+        createSql: 'create table users (...)',
+        columns: [],
+      },
+    };
+    const client = {
+      request: vi.fn(async (path: string, options?: { method?: string; body?: unknown }) => {
+        if (path === '/res/table/table-draft-1') {
+          return storedPayload;
+        }
+        if (path === '/res/table' && options?.method === 'PUT') {
+          storedPayload = options.body as Record<string, unknown>;
+          return {};
+        }
+        return {};
+      }),
+    } as unknown as LocodeApiClient;
+
+    const result = await saveLocodeDatabaseDraftTableColumns(client, {
+      tableId: 'table-draft-1',
+      columns: [
+        {
+          name: 'user_code',
+          type: 'long',
+          fieldType: 'long',
+          label: '用户编码',
+          length: 18,
+          scale: 0,
+          isPrimaryKey: true,
+          notNull: true,
+          defaultValue: '0',
+          comment: '用户编码',
+          raw: {
+            persistedFlag: 'kept',
+          },
+        },
+      ],
+    });
+
+    expect(client.request).toHaveBeenNthCalledWith(1, '/res/table/table-draft-1');
+    expect(client.request).toHaveBeenNthCalledWith(2, '/res/table', {
+      method: 'PUT',
+      body: expect.any(Object),
+    });
+    expect(client.request).toHaveBeenNthCalledWith(3, '/res/table/table-draft-1');
+
+    const putBody = (client.request as ReturnType<typeof vi.fn>).mock.calls[1]?.[1]?.body as Record<
+      string,
+      unknown
+    >;
+    expect(putBody).toEqual(
+      expect.objectContaining({
+        tableId: 'table-draft-1',
+        tableName: 'users',
+        tableLabelName: '用户表',
+      }),
+    );
+    expect(putBody.metadataJson).toEqual(
+      expect.objectContaining({
+        indexes: [{ indexName: 'idx_users_code' }],
+        createSql: 'create table users (...)',
+        columns: [
+          expect.objectContaining({
+            persistedFlag: 'kept',
+            columnName: 'user_code',
+            fieldLabelName: '用户编码',
+            fieldType: 'long',
+            maxLength: 18,
+            scale: 0,
+            primaryKey: true,
+            mandatory: true,
+            defaultValue: '0',
+            columnComment: '用户编码',
+            index: 1,
+          }),
+        ],
+      }),
+    );
+    expect(result?.columns[0]).toEqual(
+      expect.objectContaining({
+        name: 'user_code',
+        fieldType: 'long',
+        length: 18,
+        scale: 0,
+      }),
+    );
   });
 
   it('reads a single physical table through the table detail endpoint only', async () => {
@@ -1926,7 +2119,7 @@ describe('database resources adapters', () => {
     expect(result?.graph.relations).toEqual([]);
   });
 
-  it('creates compact AI context with metadata taking priority over physical tables', () => {
+  it('creates compact AI context with metadata taking priority over physical and draft tables', () => {
     const resource = {
       serviceId: 'svc-ai-context',
       serviceName: 'AI测试库',
@@ -1938,7 +2131,38 @@ describe('database resources adapters', () => {
         id: 'svc-ai-context',
         name: 'AI测试库',
         databaseType: 'mysql' as const,
-        tables: [],
+        tables: [
+          {
+            id: 'draft-users',
+            tableName: 'users',
+            tableLabelName: '用户表草稿',
+            tableComment: '用户表草稿',
+            position: { x: 50, y: 60 },
+            publishStatus: 'W' as const,
+            columns: [
+              {
+                name: 'user_code',
+                type: 'string',
+                fieldType: 'string',
+                length: 19,
+                label: '用户编码',
+                comment: '用户编码',
+                isPrimaryKey: true,
+                notNull: true,
+              },
+              {
+                name: 'user_name',
+                type: 'string',
+                fieldType: 'string',
+                length: 100,
+                label: '用户姓名',
+                comment: '草稿新增用户姓名',
+                defaultValue: "'未命名'",
+                raw: { hidden: 'raw draft should not leak' },
+              },
+            ],
+          },
+        ],
       },
       metadata: {
         id: 'svc-ai-context',
@@ -2043,6 +2267,7 @@ describe('database resources adapters', () => {
         classification: 'metadata_backed',
         hasMetadata: true,
         hasPhysical: true,
+        hasDraft: true,
         metadataTableId: 'meta-users',
         tableContextFileId: expect.any(String),
         tableContextFileName: expect.stringContaining('__table__'),
@@ -2057,6 +2282,8 @@ describe('database resources adapters', () => {
         classification: 'metadata_backed',
         metadataTableId: 'meta-users',
         physicalTableId: 'physical-users',
+        draftTableId: 'draft-users',
+        draftPublishStatus: 'W',
         columnsSource: 'metadata',
         columns: [
           expect.objectContaining({
@@ -2067,9 +2294,39 @@ describe('database resources adapters', () => {
             notNull: true,
           }),
         ],
+        metadataColumns: [
+          expect.objectContaining({
+            name: 'user_code',
+            type: 'VARCHAR',
+            propertyName: 'userCode',
+          }),
+        ],
+        physicalColumns: [
+          expect.objectContaining({
+            name: 'user_code',
+            type: 'VARCHAR',
+            comment: '物理用户编码',
+          }),
+        ],
+        draftColumns: [
+          expect.objectContaining({
+            name: 'user_code',
+            fieldType: 'string',
+            length: 19,
+            isPrimaryKey: true,
+          }),
+          expect.objectContaining({
+            name: 'user_name',
+            fieldType: 'string',
+            length: 100,
+            defaultValue: "'未命名'",
+          }),
+        ],
       }),
     );
+    expect(usersTableContext?.columns).toHaveLength(1);
     expect(usersTableContext?.columns[0]).not.toHaveProperty('raw');
+    expect(usersTableContext?.draftColumns?.[1]).not.toHaveProperty('raw');
     expect(logsTable).toEqual(
       expect.objectContaining({
         classification: 'physical_only',

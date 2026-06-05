@@ -24,6 +24,8 @@ public interface TableStructManager {
 
     String makeCreateSql(String tableId, DBType dbType);
 
+    List<String> makePublishSqlList(String tableId);
+
     TableStruct getTableStruct(String tableId);
 
     TableStruct retrieveTableStruct(String tableId);

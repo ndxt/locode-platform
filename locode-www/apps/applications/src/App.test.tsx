@@ -192,6 +192,9 @@ describe('applications App', () => {
     expect(screen.queryByText('通用模块')).not.toBeInTheDocument();
     expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('page-1');
     expect(mocks.loadLocodeRuntimeApplication).toHaveBeenCalledWith('app-from-page');
+    expect(mocks.locodeRequest).toHaveBeenCalledWith('/app/module/list/app-from-page', {
+      query: { onlyMenu: true },
+    });
     await waitFor(() => {
       expect(mocks.runtimeFetch).toHaveBeenCalledWith('/api/runtime-check');
     });

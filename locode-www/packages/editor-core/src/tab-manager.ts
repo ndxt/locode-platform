@@ -125,6 +125,7 @@ export class TabManager {
     const activate = options?.activate ?? true;
     const existingTab = this.tabs.get(fileId);
     if (existingTab) {
+      const isActive = this.activeTabId === fileId;
       const hasChange =
         existingTab.fileName !== state.fileName ||
         !isWorkbenchTabState(existingTab) ||
@@ -139,7 +140,7 @@ export class TabManager {
           kind: 'workbench',
           viewId,
         });
-        if (!activate) {
+        if (!activate || isActive) {
           this.notify();
         }
       }

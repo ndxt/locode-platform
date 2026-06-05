@@ -28,10 +28,10 @@ When approval is required, the business folder must include:
 
 ## Default DB And Menu Files
 
-For ordinary custom business capabilities, create DB metadata unless the user explicitly rejects it. For visible navigation, create or update one application-level menu document named `菜单.menu.json`.
+For ordinary custom business capabilities, create DB metadata unless the user explicitly rejects it. For visible navigation, sync backend ModuleInfo in live Locode backend mode; create or update one application-level menu document named `菜单.menu.json` only in offline/file-only mode.
 
 - DB metadata owns business table definitions used by single-table Gateway `query` and `update` nodes.
-- `菜单.menu.json` owns visible entry points for all generated list, todo, or dashboard pages in the application.
+- Live backend ModuleInfo owns visible entry points for all generated list, todo, or dashboard pages in the application; offline `菜单.menu.json` is the fallback file representation.
 - Do not create visible menus for form/detail module pages that are opened through Modal/Drawer.
 - Do not create metadata or menus for built-in employee/user, organization/unit, role, permission, or approval runtime capabilities.
 - Do not create separate per-capability menu files such as `考勤申请菜单.menu.json`, `考勤审批菜单.menu.json`, or `员工菜单.menu.json`.
@@ -78,7 +78,7 @@ Example:
   考勤记录详情.page.json
   考勤记录查询.api.json
   考勤记录详情.api.json
-菜单.menu.json
+菜单.menu.json  # offline only; live backend mode syncs ModuleInfo instead
 ```
 
 ## Ownership Rules
@@ -89,7 +89,7 @@ Example:
 - The detail page owns detail loading and read-only presentation.
 - API documents own request parsing, gateway node flow, and returned data shape.
 - DB metadata owns table/column definitions and relations.
-- The root `菜单.menu.json` owns visible navigation entries and menu permission keys.
+- Live backend ModuleInfo owns visible navigation entries; offline root `菜单.menu.json` owns visible navigation entries and menu permission keys.
 - Workflow `.flow.json` owns approval process topology, node assignment, and transitions.
 - Todo page owns pending approval task query and opens the approval handling page.
 - Approval handling page owns approval detail display and approve/reject user interaction.
@@ -104,7 +104,7 @@ Example:
 - For new generated files, the target document `id` is also the real workspace/backend `fileId`; references must use that actual id, not a file name, file path, or temporary alias.
 - For existing files, preserve and reference the existing real `fileId` / document `id`; do not regenerate ids during edits.
 - API to metadata: use Gateway `query`/`update` node `config.tableId` equal to the intended metadata table node `id`; generated table node ids must be 8-character lowercase hex ids.
-- Menu to page: use the root `菜单.menu.json` item `component` equal to the page file option value; in generated JSON, prefer the visible page document id when no filePath convention is provided.
+- Menu to page: use menu item `component` equal to the page document id in live backend mode; this becomes ModuleInfo `pageCode`. In generated offline JSON, prefer the visible page document id unless an existing offline menu file already uses a different legacy convention.
 - Flow to approval page: use `.flow` `commonly.properties.optCode` equal to the approval handling page id or workspace file option value.
 - List to form: by default open a `Modal`, store the selected row or empty payload, and render the
   form page through `Model`. If the user asks for page route jumps, use `navigate` to the form page
@@ -119,7 +119,7 @@ Example:
 
 1. DB metadata defines the business table and its primary key.
 2. Gateway query/detail/save/delete APIs use metadata `query` and `update` nodes for ordinary single-table CRUD.
-3. The root `菜单.menu.json` points to visible list, todo, or dashboard pages.
+3. Live backend ModuleInfo, or offline root `菜单.menu.json`, points to visible list, todo, or dashboard pages.
 4. List page `query` calls the query API and writes `tableData` plus `pagination` using backend fields `pageNo/pageSize/totalRows`. Keep these names in page state; do not ask the backend to return AntD `current/total`.
 5. Add button calls `handleOpenForm`, opening the form dialog with empty params or navigating to the form page with empty query in route-jump mode.
 6. Edit button calls `handleEditRow(record)`, passing the real metadata primary key, for example `{ userCode: record.userCode }`, through the dialog payload or `navigate.to.query`.

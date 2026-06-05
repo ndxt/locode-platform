@@ -61,6 +61,19 @@ export interface ColumnDef {
   raw?: Record<string, unknown>;
 }
 
+export type StructureColumnKey =
+  | 'name'
+  | 'label'
+  | 'fieldType'
+  | 'length'
+  | 'scale'
+  | 'isPrimaryKey'
+  | 'isForeignKey'
+  | 'notNull'
+  | 'autoIncrement'
+  | 'defaultValue'
+  | 'comment';
+
 export interface TableNodeData extends Record<string, unknown> {
   tableName: string;
   columns: ColumnDef[];
@@ -317,6 +330,7 @@ export interface DisplayColumn extends ColumnDef {
   displayStatus: DisplaySchemaStatus;
   compareKind: DatabaseCompareKind;
   isProjected?: boolean;
+  changedFields?: StructureColumnKey[];
 }
 
 export interface DisplayTableNodeData extends TableNodeData {
@@ -439,6 +453,7 @@ export interface ColumnCompareState {
   remoteColumn?: MetadataColumnSnapshot;
   displayStatus: DisplaySchemaStatus;
   compareKind: DatabaseCompareKind;
+  changedFields?: StructureColumnKey[];
 }
 
 export interface TableCompareState {
@@ -529,6 +544,19 @@ export interface DatabaseSingleTableMetadataSyncInput extends DatabaseSchemaBund
 export interface DatabaseTablePublishInput extends DatabaseSchemaBundleReadInput {
   tableId?: string;
   tableName?: string;
+}
+
+export interface DatabaseDraftTableCreateInput extends DatabaseSchemaBundleReadInput {
+  tableName: string;
+  tableLabelName: string;
+  tableComment?: string;
+  columns: ColumnDef[];
+  position?: { x: number; y: number };
+}
+
+export interface DatabaseDraftTableColumnsSaveInput extends DatabaseSchemaBundleReadInput {
+  tableName: string;
+  columns: ColumnDef[];
 }
 
 export type DatabaseDiffScanStatus = 'success' | 'error';

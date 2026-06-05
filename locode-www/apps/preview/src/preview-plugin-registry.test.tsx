@@ -388,6 +388,60 @@ describe('preview-plugin-registry', () => {
     });
   });
 
+  it('engine.openResource 在后台菜单模式下打开菜单配置单例 tab', async () => {
+    const context = createContext('shell');
+    const menuNode: FSNodeMetadata = {
+      id: 'menu-1',
+      name: '考勤菜单',
+      type: 'file',
+      fileType: 'menu',
+      parentId: null,
+      path: '/考勤管理/考勤菜单.menu.json',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    context.vfs = {
+      getNode: vi.fn(async () => menuNode),
+      listTree: vi.fn(async () => [menuNode]),
+    } as any;
+    const command = resolvePreviewPlugins(context)
+      .find((manifest) => manifest.id === 'preview.workspace')
+      ?.contributes?.commands?.find((item) => item.id === 'engine.openResource');
+    const execute = vi.fn(async () => undefined);
+
+    const result = await command?.execute?.(
+      {
+        backend: {
+          applicationId: 'app-1',
+          topUnit: 'tenant-1',
+          request: vi.fn(),
+        },
+        commands: { execute },
+      } as any,
+      {
+        fileId: menuNode.id,
+      },
+    );
+
+    expect(result).toEqual({ opened: true, fileId: menuNode.id, fileType: 'menu' });
+    expect(execute).toHaveBeenCalledWith('files.revealNode', { nodeId: menuNode.id });
+    expect(execute).toHaveBeenCalledWith('workbench.openView', {
+      viewId: 'permission.menu',
+      label: '菜单配置',
+      params: {
+        refreshKey: expect.any(Number),
+        sourceFileId: menuNode.id,
+      },
+    });
+    expect(execute).not.toHaveBeenCalledWith(
+      'workbench.openView',
+      expect.objectContaining({
+        instanceId: menuNode.id,
+        params: { fileId: menuNode.id },
+      }),
+    );
+  });
+
   it('engine.openResource 打开流程资源时切到流程管理面板', async () => {
     const context = createContext('shell');
     const flowNode: FSNodeMetadata = {
