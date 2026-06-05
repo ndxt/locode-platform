@@ -595,6 +595,78 @@ describe('syncGeneratedPermissionMenus', () => {
     );
   });
 
+  it('continues publishing hidden permission API when draft create response fails after persistence', async () => {
+    let draftLookupCount = 0;
+    const request = vi.fn(async (path: string, options?: unknown) => {
+      if (path === '/app/module/list/app-1') {
+        return [];
+      }
+      if (path === '/app/module' && (options as { method?: string })?.method === 'POST') {
+        return (options as { body: unknown }).body;
+      }
+      if (path === '/dde/info/draft/module/new-menu') {
+        draftLookupCount += 1;
+        return draftLookupCount === 1
+          ? []
+          : [
+              {
+                optApiId: 'new-menu__menu_permission',
+                optName: '新菜单菜单权限',
+                moduleId: 'new-menu',
+                routeUrl: '/__menu_permission/page/page-new',
+              },
+            ];
+      }
+      if (path === '/dde/info/draft' && (options as { method?: string })?.method === 'POST') {
+        throw new Error('内部错误，请联系管理员；开发人员请查看后台日志。');
+      }
+      if (path === '/dde/info/publish/new-menu__menu_permission') {
+        return {};
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    const backendAccess: BackendAccess = {
+      applicationId: 'app-1',
+      topUnit: 'tenant-1',
+      userCode: 'tester',
+      canRequest: () => true,
+      request,
+    };
+
+    const result = await syncGeneratedPermissionMenus(backendAccess, {
+      openAfterSync: true,
+      menuRoleGrants: [],
+      menus: [
+        {
+          id: 'new-menu',
+          parentId: null,
+          name: '新菜单',
+          order: 1,
+          status: 'enabled',
+          route: '/new',
+          component: 'page-new',
+          permission: 'new:list',
+          icon: 'icon-menu',
+          visible: true,
+          cache: true,
+          external: false,
+          externalUrl: '',
+          openMode: 'internal',
+          remark: '',
+        },
+      ],
+    });
+
+    expect(result).toMatchObject({
+      syncedMenuIds: ['new-menu'],
+      createdMenuIds: ['new-menu'],
+    });
+    expect(draftLookupCount).toBe(2);
+    expect(request).toHaveBeenCalledWith('/dde/info/publish/new-menu__menu_permission', {
+      method: 'POST',
+    });
+  });
+
   it('rejects visible leaf menus without a page binding before writing modules', async () => {
     const request = vi.fn(async (path: string) => {
       if (path === '/app/module/list/app-1') {

@@ -1300,6 +1300,50 @@ async function publishHiddenMenuPermissionApi(
   );
 }
 
+function isHiddenMenuPermissionApiDraftSaved(
+  savedDraft: unknown,
+  moduleId: string,
+  body: Record<string, unknown>,
+): boolean {
+  if (!isMenuRecord(savedDraft)) {
+    return false;
+  }
+  const expectedOptApiId = typeof body.optApiId === 'string' ? body.optApiId : '';
+  const expectedOptName = typeof body.optName === 'string' ? body.optName : '';
+  const expectedRouteUrl = typeof body.routeUrl === 'string' ? body.routeUrl : '';
+  return (
+    readBackendString(savedDraft, ['optApiId', 'id']) === expectedOptApiId &&
+    readBackendString(savedDraft, ['moduleId']) === moduleId &&
+    readBackendString(savedDraft, ['optName', 'name']) === expectedOptName &&
+    readBackendString(savedDraft, ['routeUrl']) === expectedRouteUrl
+  );
+}
+
+async function saveHiddenMenuPermissionApiDraft(
+  backendAccess: BackendAccess,
+  moduleId: string,
+  method: 'POST' | 'PUT',
+  body: Record<string, unknown>,
+): Promise<void> {
+  try {
+    await requestBackend<unknown>(backendAccess, '/dde/info/draft', {
+      method,
+      body,
+    });
+  } catch (error) {
+    if (isDuplicateBackendResourceError(error)) {
+      throw error;
+    }
+    const savedDraft = await findHiddenMenuPermissionApiDraft(backendAccess, moduleId).catch(
+      () => undefined,
+    );
+    if (isHiddenMenuPermissionApiDraftSaved(savedDraft, moduleId, body)) {
+      return;
+    }
+    throw error;
+  }
+}
+
 async function ensureHiddenMenuPermissionApi(
   backendAccess: BackendAccess,
   applicationId: string,
@@ -1337,10 +1381,12 @@ async function upsertHiddenMenuPermissionApi(
   );
 
   if (existingDraft) {
-    await requestBackend<unknown>(backendAccess, '/dde/info/draft', {
-      method: 'PUT',
-      body: buildHiddenMenuPermissionApiBody(backendAccess, applicationId, item, existingDraft),
-    });
+    await saveHiddenMenuPermissionApiDraft(
+      backendAccess,
+      item.id,
+      'PUT',
+      buildHiddenMenuPermissionApiBody(backendAccess, applicationId, item, existingDraft),
+    );
     await publishHiddenMenuPermissionApi(backendAccess, optApiId);
     return true;
   }
@@ -1353,18 +1399,22 @@ async function upsertHiddenMenuPermissionApi(
   }
 
   try {
-    await requestBackend<unknown>(backendAccess, '/dde/info/draft', {
-      method: 'POST',
-      body: buildHiddenMenuPermissionApiBody(backendAccess, applicationId, item),
-    });
+    await saveHiddenMenuPermissionApiDraft(
+      backendAccess,
+      item.id,
+      'POST',
+      buildHiddenMenuPermissionApiBody(backendAccess, applicationId, item),
+    );
   } catch (error) {
     if (!isDuplicateBackendResourceError(error)) {
       throw error;
     }
-    await requestBackend<unknown>(backendAccess, '/dde/info/draft', {
-      method: 'PUT',
-      body: buildHiddenMenuPermissionApiBody(backendAccess, applicationId, item),
-    });
+    await saveHiddenMenuPermissionApiDraft(
+      backendAccess,
+      item.id,
+      'PUT',
+      buildHiddenMenuPermissionApiBody(backendAccess, applicationId, item),
+    );
   }
   await publishHiddenMenuPermissionApi(backendAccess, optApiId);
   return true;
