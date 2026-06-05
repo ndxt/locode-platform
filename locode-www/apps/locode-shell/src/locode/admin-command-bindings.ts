@@ -750,25 +750,6 @@ export function createLocodeAdminCommandBindings({
         query: p as Record<string, unknown>,
       });
     },
-    [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.listUserOptions]: (payload: unknown) => {
-      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
-      const p = payload as Record<string, unknown>;
-      const keyword = typeof p.keyword === 'string' && p.keyword.trim() ? p.keyword.trim() : '';
-      if (keyword) {
-        return locodeDatabaseApiClient.request('/sys/user/exactQueryUser', {
-          query: {
-            topUnit: p.topUnit,
-            loginName: keyword,
-          },
-        });
-      }
-      return locodeDatabaseApiClient.request('/sys/user', {
-        query: {
-          topUnit: p.topUnit,
-          pageSize: -1,
-        },
-      });
-    },
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.listResourceOptions]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
       const p = payload as Record<string, unknown>;

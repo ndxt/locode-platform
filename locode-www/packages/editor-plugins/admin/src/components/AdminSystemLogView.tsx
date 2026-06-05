@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import { AdminSplitPane } from './AdminSplitPane';
 import { AdminPaginatedBlock } from './AdminPaginatedBlock';
+import { AdminUsersBlock } from './AdminUsersBlock';
 import type {
   AdminHostAction,
   AdminListPaginationState,
@@ -36,7 +37,7 @@ const LOG_LEVEL_OPTIONS = [
 ];
 
 const EMPTY_FILTERS: AdminSystemLogFilters = {
-  userName: '',
+  userCode: '',
   optMethod: '',
   moduleId: '',
   logLevel: '',
@@ -116,7 +117,7 @@ function normalizeDetail(value: unknown): AdminSystemLogRow | undefined {
 
 function buildLogListQuery(filters: AdminSystemLogFilters): Record<string, unknown> {
   const query: Record<string, string> = {};
-  if (filters.userName.trim()) query.userName = filters.userName.trim();
+  if (filters.userCode.trim()) query.userCode = filters.userCode.trim();
   if (filters.optMethod.trim()) query.optMethod = filters.optMethod.trim();
   if (filters.moduleId.trim()) query.moduleId = filters.moduleId.trim();
   if (filters.logLevel) query.logLevel = filters.logLevel;
@@ -226,7 +227,7 @@ export function AdminSystemLogView({
         setLogs(rows);
         setTotal(extractTotal(result.data, rows.length));
         setSelectedId((current) =>
-          rows.some((item) => item.id === current) ? current : '',
+          rows.some((item) => item.id === current) ? current : rows[0]?.id ?? '',
         );
         loadedListKeyRef.current = requestKey;
       } finally {
@@ -395,6 +396,21 @@ export function AdminSystemLogView({
     [selectedLog, logs, selectedId],
   );
 
+  useEffect(() => {
+    if (!selectedId) {
+      setSelectedLog(null);
+      return;
+    }
+    const nextSelectedLog = logs.find((item) => item.id === selectedId);
+    if (!nextSelectedLog) {
+      return;
+    }
+    if (selectedLog?.id === nextSelectedLog.id) {
+      return;
+    }
+    void loadDetail(nextSelectedLog);
+  }, [loadDetail, logs, selectedId, selectedLog?.id]);
+
   return (
     <section className="admin-page admin-management-page admin-system-log-page">
       <AdminSplitPane className="admin-system-log-page__split">
@@ -448,25 +464,27 @@ export function AdminSystemLogView({
                   </div>
                 }
               >
-                <Button
-                  size="small"
-                  danger
-                  className="admin-icon-button admin-icon-button--danger"
-                >批量删除</Button>
+                <Tooltip title="批量删除日志">
+                  <Button
+                    size="small"
+                    danger
+                    className="admin-icon-button admin-icon-button--danger"
+                    icon={<Trash2 size={14} />}
+                  />
+                </Tooltip>
               </Popover>
             </div>
           </div>
 
           <div className="admin-catalog-list__filters admin-system-log-page__filters">
-            <Input
-              allowClear
+            <AdminUsersBlock
               size="small"
-              placeholder="操作用户"
-              value={filtersDraft.userName}
-              onChange={(event) =>
-                setFiltersDraft((prev) => ({ ...prev, userName: event.target.value }))
+              value={filtersDraft.userCode}
+              pageModule={pageModule}
+              pluginContext={pluginContext}
+              onChange={(nextValue) =>
+                setFiltersDraft((prev) => ({ ...prev, userCode: nextValue }))
               }
-              onPressEnter={applyFilters}
             />
             <Input
               allowClear
@@ -560,15 +578,7 @@ export function AdminSystemLogView({
 
         <div className="admin-detail-panel admin-system-log-page__detail">
           <div className="admin-detail-summary">
-            {activeLog ? (
-              <div className="admin-detail-summary__headline">
-                <span className="admin-detail-summary__title">
-                  日志详情
-                </span>
-              </div>
-            ) : (
-              <span className="admin-detail-summary__empty">请选择左侧日志。</span>
-            )}
+            <span className="admin-detail-summary__title">日志详情</span>
           </div>
 
           {activeLog ? (

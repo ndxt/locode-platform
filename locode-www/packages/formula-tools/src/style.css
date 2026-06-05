@@ -30,13 +30,6 @@
   gap: 12px;
 }
 
-.formula-tools-expression-modal .ant-modal-footer .ant-btn {
-  min-width: 112px;
-  height: 38px;
-  border-radius: 8px;
-  font-size: 14px;
-}
-
 .formula-tools-expression__title {
   display: flex;
   align-items: center;
@@ -523,12 +516,6 @@
   gap: 10px;
 }
 
-.formula-tools-reference-picker-modal .ant-modal-footer .ant-btn {
-  min-width: 112px;
-  height: 38px;
-  border-radius: 8px;
-}
-
 .formula-tools-reference-picker__title {
   display: flex;
   align-items: center;
@@ -538,8 +525,6 @@
 
 .formula-tools-reference-picker__title strong {
   color: var(--text-primary);
-  font-size: 22px;
-  line-height: 28px;
   font-weight: 760;
 }
 

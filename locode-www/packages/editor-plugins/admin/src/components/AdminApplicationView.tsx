@@ -27,6 +27,7 @@ import type {
   AdminPageListData,
   AdminListPaginationState,
 } from '../types';
+import { AdminUsersBlock } from './AdminUsersBlock';
 import { AdminPaginatedBlock } from './AdminPaginatedBlock';
 import { AdminUploadBlock } from './AdminUploadBlock';
 import { AdminSplitPane } from './AdminSplitPane';
@@ -159,26 +160,6 @@ function normalizeOptions(
     .filter((option): option is AdminApplicationOption => Boolean(option));
 }
 
-function normalizeUserOptions(value: unknown): AdminApplicationOption[] {
-  const payload = unwrapPayload(value);
-  const rows = Array.isArray(payload) ? payload.filter(isRecord) : extractRows(value);
-  return rows
-    .map((row): AdminApplicationOption | undefined => {
-      const userCode = pickString(row, 'userCode');
-      if (!userCode) return undefined;
-      const userName = pickString(row, 'userName');
-      const loginName = pickString(row, 'loginName');
-      const primaryLabel = userName || loginName || userCode;
-      const suffix = loginName || userCode;
-      return {
-        value: userCode,
-        label: `${primaryLabel} (${suffix})`,
-        raw: row,
-      };
-    })
-    .filter((option): option is AdminApplicationOption => Boolean(option));
-}
-
 function buildListQuery(filters: AdminApplicationFilters): Record<string, string> {
   return filters.appName.trim() ? { appName: filters.appName.trim() } : {};
 }
@@ -216,8 +197,6 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
   const [pullOpen, setPullOpen] = useState(false);
   const [pullOptions, setPullOptions] = useState<AdminApplicationOption[]>([]);
   const [pullValue, setPullValue] = useState<string>();
-  const [managerOptions, setManagerOptions] = useState<AdminApplicationOption[]>([]);
-  const [managerOptionsLoading, setManagerOptionsLoading] = useState(false);
   const [serviceRows, setServiceRows] = useState<AdminApplicationResourceRow[]>([]);
   const [dictionaryRows, setDictionaryRows] = useState<AdminApplicationResourceRow[]>([]);
   const [managerDraft, setManagerDraft] = useState<AdminApplicationManagerDraft | null>(null);
@@ -292,24 +271,8 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
           pickString(managerRecord, 'userCode') ||
           app.projectManager ||
           pickString(app.raw, 'projectManager');
-        const nextManagerName =
-          pickString(managerRecord, 'userName') ||
-          app.projectManagerName ||
-          app.managerName ||
-          pickString(app.raw, 'managerName');
         setManagerDraft({
           projectManager: nextManagerCode,
-        });
-        setManagerOptions((previous) => {
-          if (!nextManagerCode) return previous;
-          if (previous.some((item) => item.value === nextManagerCode)) return previous;
-          return [
-            {
-              value: nextManagerCode,
-              label: `${nextManagerName || nextManagerCode} (${nextManagerCode})`,
-            },
-            ...previous,
-          ];
         });
       } catch (error) {
         notifyError(error instanceof Error ? error.message : '资源分配读取失败。');
@@ -540,7 +503,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
 
   const saveManager = useCallback(async () => {
     if (!selectedApp || !managerDraft?.projectManager.trim()) {
-      notifyWarning('请输入项目经理用户代码。');
+      notifyWarning('请选择项目经理。');
       return;
     }
     setResourceSaving(true);
@@ -569,47 +532,6 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
     pagination,
     selectedApp,
   ]);
-
-  const loadManagerOptions = useCallback(
-    async (keyword = '') => {
-      const result = await invoke('listUserOptions', { keyword });
-      if (!result.ok) {
-        notifyWarning(result.reason ?? '用户列表读取失败。');
-        return;
-      }
-      const options = normalizeUserOptions(result.data);
-      setManagerOptions((previous) => {
-        const preserved = previous.filter(
-          (item) =>
-            item.value === managerDraft?.projectManager &&
-            !options.some((option) => option.value === item.value),
-        );
-        return [...preserved, ...options];
-      });
-    },
-    [invoke, managerDraft?.projectManager, notifyWarning],
-  );
-
-  const handleManagerSearch = useCallback(
-    async (keyword: string) => {
-      setManagerOptionsLoading(true);
-      try {
-        await loadManagerOptions(keyword);
-      } finally {
-        setManagerOptionsLoading(false);
-      }
-    },
-    [loadManagerOptions],
-  );
-
-  const mergeManagerOption = useCallback((value: string) => {
-    const nextValue = value.trim();
-    if (!nextValue) return;
-    setManagerOptions((previous) => {
-      if (previous.some((item) => item.value === nextValue)) return previous;
-      return [{ value: nextValue, label: nextValue }, ...previous];
-    });
-  }, []);
 
   const uploadLogo = useCallback(
     async (file: File) => {
@@ -922,29 +844,21 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
           <div className="admin-detail-summary">
             {selectedApp ? (
               <div className="admin-detail-summary__line">
-                <span className="admin-detail-summary__name">{selectedApp.appName}</span>
+                <span className="admin-detail-summary__title">{selectedApp.appName}</span>
                 <div className="admin-detail-summary__actions">
-                  <Select
+                  <AdminUsersBlock
                     size="small"
-                    showSearch
-                    filterOption={false}
-                    onSearch={handleManagerSearch}
-                    allowClear={false}
                     className="admin-detail-summary__manager"
                     placeholder="请选择项目经理"
+                    allowClear={false}
                     popupMatchSelectWidth={false}
                     value={managerDraft?.projectManager ?? ''}
-                    options={managerOptions}
+                    pageModule={pageModule}
+                    pluginContext={pluginContext}
                     disabled={resourceLoading}
-                    loading={managerOptionsLoading}
-                    onOpenChange={(open) => {
-                      if (open && managerOptions.length === 0) {
-                        void handleManagerSearch('');
-                      }
-                    }}
-                    onChange={(value) =>
+                    onChange={(nextValue) =>
                       setManagerDraft((previous) => ({
-                        projectManager: String(value ?? ''),
+                        projectManager: String(nextValue ?? ''),
                         ...(previous ?? {}),
                       }))
                     }
@@ -1062,24 +976,13 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
           <Form.Item
             label="项目经理"
             name="projectManager"
-            rules={[{ required: true, message: '请输入项目经理用户代码' }]}
+            rules={[{ required: true, message: '请选择项目经理' }]}
           >
-            <Select
-              showSearch
-              filterOption={false}
-              onSearch={handleManagerSearch}
+            <AdminUsersBlock
+              pageModule={pageModule}
+              pluginContext={pluginContext}
               allowClear={false}
               popupMatchSelectWidth={false}
-              options={managerOptions}
-              loading={managerOptionsLoading}
-              onOpenChange={(open) => {
-                if (open && managerOptions.length === 0) {
-                  void handleManagerSearch('');
-                }
-              }}
-              onChange={(value) => {
-                mergeManagerOption(String(value ?? ''));
-              }}
             />
           </Form.Item>
           <Form.Item label="指定应用 ID:" name="applicationId">

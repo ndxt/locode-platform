@@ -17,6 +17,7 @@ import type {
   AdminHostAdapterContext,
   AdminHostInvokeResult,
 } from '@shenbi/editor-plugin-admin';
+import { LOCODE_ADMIN_USER_COMMAND_IDS } from './user-admin-host';
 import {
   buildListData,
   buildListParams,
@@ -39,7 +40,6 @@ export const LOCODE_ADMIN_APPLICATION_COMMAND_IDS = {
   changeManager: 'locode.admin.application.changeManager',
   listServices: 'locode.admin.application.listServices',
   listDictionaries: 'locode.admin.application.listDictionaries',
-  listUserOptions: 'locode.admin.application.listUserOptions',
   listResourceOptions: 'locode.admin.application.listResourceOptions',
   listDictionaryOptions: 'locode.admin.application.listDictionaryOptions',
   uploadLogo: 'locode.admin.application.uploadLogo',
@@ -194,7 +194,16 @@ export function createLocodeApplicationAdminHostAdapter({
           return { ok: true, data: result };
         }
 
-        case 'listUserOptions':
+        case 'listUserOptions': {
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const payload = await executeCommand(LOCODE_ADMIN_USER_COMMAND_IDS.list, {
+            topUnit,
+            pageSize: -1,
+          });
+          return { ok: true, data: payload };
+        }
+
         case 'listResourceOptions':
         case 'listDictionaryOptions': {
           if (!topUnit)

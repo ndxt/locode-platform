@@ -1,31 +1,37 @@
 import {
   App,
   Badge,
-  Button,
   Calendar,
   Descriptions,
   Dropdown,
   Form,
   Input,
   Modal,
+  Radio,
   Select,
   Spin,
-  Tooltip,
 } from 'antd';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
-import { Plus, RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
+import { AdminSplitPane } from './AdminSplitPane';
 import type {
   AdminCalendarFlag,
   AdminCalendarFlagFormValues,
   AdminCalendarViewProps,
   AdminHostAction,
 } from '../types';
+import '../styles/admin-split-pane.css';
 import '../styles/admin-calendar-view.css';
 
 type CalendarDayjs = Dayjs;
+type CalendarHeaderRenderProps = {
+  value: CalendarDayjs;
+  type: 'month' | 'year';
+  onChange: (value: CalendarDayjs) => void;
+  onTypeChange: (value: 'month' | 'year') => void;
+};
 
 const DAY_TYPE_OPTIONS = [
   { value: 'C', label: '正常上班' },
@@ -138,17 +144,13 @@ function SetFlagModal({
       confirmLoading={saving}
       onOk={() => void handleOk()}
       onCancel={handleCancel}
-      destroyOnClose
+      destroyOnHidden
     >
       <Form form={form} layout="vertical" className="admin-modal-form">
         <Form.Item name="workDate" label="日期">
           <Input readOnly className="admin-form__control admin-form__control--readonly" />
         </Form.Item>
-        <Form.Item
-          name="dayType"
-          label="类型"
-          rules={[{ required: true, message: '请选择类型' }]}
-        >
+        <Form.Item name="dayType" label="类型" rules={[{ required: true, message: '请选择类型' }]}>
           <Select options={DAY_TYPE_OPTIONS} placeholder="请选择类型" />
         </Form.Item>
         <Form.Item
@@ -177,21 +179,21 @@ export function AdminCalendarView({
   const [flagTarget, setFlagTarget] = useState<CalendarDayjs | null>(null);
   const pageModuleRef = useRef(pageModule);
   const pluginContextRef = useRef(pluginContext);
+  const calendarHeaderRef = useRef<HTMLDivElement | null>(null);
   const wheelLockRef = useRef(false);
+  const loadMonthInFlightKeyRef = useRef('');
+  const loadMonthLoadedKeyRef = useRef('');
   pageModuleRef.current = pageModule;
   pluginContextRef.current = pluginContext;
 
-  const invoke = useCallback(
-    async (action: AdminHostAction, params?: Record<string, unknown>) => {
-      return await invokeAdminHostAction(
-        pluginContextRef.current,
-        pageModuleRef.current,
-        action,
-        params,
-      );
-    },
-    [],
-  );
+  const invoke = useCallback(async (action: AdminHostAction, params?: Record<string, unknown>) => {
+    return await invokeAdminHostAction(
+      pluginContextRef.current,
+      pageModuleRef.current,
+      action,
+      params,
+    );
+  }, []);
 
   const notifySuccess = useCallback(
     (content: string) => {
@@ -208,11 +210,20 @@ export function AdminCalendarView({
   );
 
   const loadMonth = useCallback(
-    async (target: Dayjs) => {
+    async (target: Dayjs, force = false) => {
+      const requestKey = target.format('YYYY-MM');
+      if (
+        !force &&
+        (loadMonthInFlightKeyRef.current === requestKey ||
+          loadMonthLoadedKeyRef.current === requestKey)
+      ) {
+        return;
+      }
+      loadMonthInFlightKeyRef.current = requestKey;
       setLoading(true);
       try {
         const result = await invoke('listCalendarMonth', {
-          sCurDate: target.format('YYYY-MM'),
+          sCurDate: requestKey,
         });
         if (!result.ok) {
           notifyWarning(result.reason ?? '日历数据读取失败。');
@@ -220,7 +231,11 @@ export function AdminCalendarView({
           return;
         }
         setFlags(extractFlags(result.data));
+        loadMonthLoadedKeyRef.current = requestKey;
       } finally {
+        if (loadMonthInFlightKeyRef.current === requestKey) {
+          loadMonthInFlightKeyRef.current = '';
+        }
         setLoading(false);
       }
     },
@@ -246,7 +261,7 @@ export function AdminCalendarView({
         return;
       }
       notifySuccess('删除成功。');
-      void loadMonth(currentMonth);
+      void loadMonth(currentMonth, true);
     },
     [getFlag, invoke, notifySuccess, notifyWarning, loadMonth, currentMonth],
   );
@@ -262,7 +277,7 @@ export function AdminCalendarView({
         return false;
       }
       notifySuccess('保存成功。');
-      void loadMonth(currentMonth);
+      void loadMonth(currentMonth, true);
       return true;
     },
     [invoke, notifySuccess, notifyWarning, loadMonth, currentMonth],
@@ -276,18 +291,13 @@ export function AdminCalendarView({
     setSelectedDate(value);
   }, []);
 
-  const handlePanelChange = useCallback(
-    (value: CalendarDayjs) => {
-      setCurrentMonth(value);
-      setSelectedDate(value);
-    },
-    [],
-  );
+  const handlePanelChange = useCallback((value: CalendarDayjs) => {
+    setCurrentMonth(value);
+    setSelectedDate(value);
+  }, []);
 
   const selectedDateInfo = useMemo(() => {
-    const flag = flags.find(
-      (item) => item.workDay === selectedDate.format('YYYYMMDD'),
-    );
+    const flag = flags.find((item) => item.workDay === selectedDate.format('YYYYMMDD'));
     return {
       date: selectedDate.format('YYYY-MM-DD'),
       type: flag ? formatDayTypeLabel(flag.dayType) : undefined,
@@ -351,9 +361,7 @@ export function AdminCalendarView({
       if (wheelLockRef.current) return;
       wheelLockRef.current = true;
       const next =
-        event.deltaY > 0
-          ? currentMonth.add(1, 'month')
-          : currentMonth.subtract(1, 'month');
+        event.deltaY > 0 ? currentMonth.add(1, 'month') : currentMonth.subtract(1, 'month');
       setCurrentMonth(next);
       setSelectedDate(next);
       setTimeout(() => {
@@ -363,80 +371,124 @@ export function AdminCalendarView({
     [currentMonth],
   );
 
-  const handleRefresh = useCallback(() => {
-    void loadMonth(currentMonth);
-  }, [loadMonth, currentMonth]);
+  const renderCalendarHeader = useCallback(
+    ({ value, type, onChange, onTypeChange }: CalendarHeaderRenderProps) => {
+      const currentYear = value.year();
+      const yearOptions = Array.from({ length: 20 }, (_, index) => {
+        const year = currentYear - 10 + index;
+        return {
+          label: `${year}年`,
+          value: year,
+        };
+      });
+      const monthOptions = Array.from({ length: 12 }, (_, index) => {
+        const month = index + 1;
+        return {
+          label: `${month}月`,
+          value: index,
+        };
+      });
 
-  return (
-    <section
-      className="admin-page admin-management-page admin-calendar-page"
-      onWheel={handleWheel}
-    >
-      <div className="admin-calendar-page__toolbar">
-        <div className="admin-section-title">
-          <span>企业日历</span>
-          <div className="admin-menu-tools">
-            <Tooltip title="新增标记">
-              <Button
+      return (
+        <div className="admin-calendar-page__calendar-header" ref={calendarHeaderRef}>
+          <div className="admin-calendar-page__calendar-header-main">
+            <Select
+              size="small"
+              className="admin-calendar-page__calendar-year-select"
+              value={currentYear}
+              options={yearOptions}
+              getPopupContainer={() => calendarHeaderRef.current ?? document.body}
+              onChange={(nextYear) => {
+                onChange(value.year(nextYear));
+              }}
+            />
+            {type === 'month' ? (
+              <Select
                 size="small"
-                className="admin-icon-button"
-                onClick={() => openFlagModal(selectedDate)}
-              >
-                <Plus size={14} />
-              </Button>
-            </Tooltip>
-            <Tooltip title="刷新">
-              <Button
-                size="small"
-                className="admin-icon-button"
-                onClick={handleRefresh}
-              >
-                <RotateCcw size={14} />
-              </Button>
-            </Tooltip>
+                className="admin-calendar-page__calendar-month-select"
+                value={value.month()}
+                options={monthOptions}
+                getPopupContainer={() => calendarHeaderRef.current ?? document.body}
+                onChange={(nextMonth) => {
+                  onChange(value.month(nextMonth));
+                }}
+              />
+            ) : null}
+            <Radio.Group
+              size="small"
+              className="admin-calendar-page__calendar-mode-switch"
+              value={type}
+              onChange={(event) => {
+                onTypeChange(event.target.value as 'month' | 'year');
+              }}
+            >
+              <Radio.Button value="month">月</Radio.Button>
+              <Radio.Button value="year">年</Radio.Button>
+            </Radio.Group>
           </div>
         </div>
-      </div>
+      );
+    },
+    [],
+  );
 
-      <div className="admin-calendar-page__calendar">
-        <Spin spinning={loading}>
-          <Calendar
-            value={selectedDate}
-            onSelect={handleSelectDate}
-            onPanelChange={handlePanelChange}
-            fullCellRender={(current, info) =>
-              info.type === 'date' ? renderDateCell(current) : info.originNode
-            }
-          />
-        </Spin>
-      </div>
+  return (
+    <section className="admin-page admin-management-page admin-calendar-page" onWheel={handleWheel}>
+      <AdminSplitPane className="admin-calendar-page__split" defaultLeftWidth={980}>
+        <div className="admin-detail-panel admin-calendar-page__calendar-panel">
+          <div className="admin-section-title">
+            <span>企业日历</span>
+          </div>
 
-      <div className="admin-calendar-page__info">
-        <Descriptions
-          bordered
-          size="small"
-          items={[
-            {
-              key: 'date',
-              label: '日期',
-              span: 3,
-              children: selectedDateInfo.date,
-            },
-            {
-              key: 'type',
-              label: '类型',
-              span: 3,
-              children: selectedDateInfo.type ?? '-',
-            },
-            {
-              key: 'desc',
-              label: '描述',
-              span: 3,
-              children: selectedDateInfo.desc ?? '-',
-            },
-          ]}
-        />
-      </div>
+          <div className="admin-calendar-page__calendar">
+            <Spin spinning={loading}>
+              <Calendar
+                value={selectedDate}
+                onSelect={handleSelectDate}
+                onPanelChange={handlePanelChange}
+                headerRender={renderCalendarHeader}
+                fullCellRender={(current, info) =>
+                  info.type === 'date' ? renderDateCell(current) : info.originNode
+                }
+              />
+            </Spin>
+          </div>
+        </div>
+
+        <div className="admin-detail-panel admin-calendar-page__info-panel">
+          <div className="admin-detail-summary">
+            <span className="admin-detail-summary__title">日期详情</span>
+          </div>
+
+          <div className="admin-detail-content admin-calendar-page__info-content">
+            <Descriptions
+              bordered
+              size="small"
+              column={1}
+              items={[
+                {
+                  key: 'date',
+                  label: '日期',
+                  span: 1,
+                  children: selectedDateInfo.date,
+                },
+                {
+                  key: 'type',
+                  label: '类型',
+                  span: 1,
+                  children: selectedDateInfo.type ?? '-',
+                },
+                {
+                  key: 'desc',
+                  label: '描述',
+                  span: 1,
+                  children: selectedDateInfo.desc ?? '-',
+                },
+              ]}
+            />
+          </div>
+        </div>
+      </AdminSplitPane>
 
       <SetFlagModal
         open={flagModalOpen}

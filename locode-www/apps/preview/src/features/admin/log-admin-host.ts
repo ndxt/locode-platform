@@ -13,6 +13,7 @@ import type {
   AdminHostAdapterContext,
   AdminHostInvokeResult,
 } from '@shenbi/editor-plugin-admin';
+import { LOCODE_ADMIN_USER_COMMAND_IDS } from './user-admin-host';
 import {
   buildListData,
   buildListParams,
@@ -36,19 +37,21 @@ export const LOCODE_ADMIN_LOG_COMMAND_IDS = {
 function supportsLogAction(context: AdminHostAdapterContext): boolean {
   return (
     context.pageModule.viewId === 'admin.system.log' &&
-    ['list', 'refresh', 'detail', 'delete', 'deleteBatch'].includes(context.request.action)
+    ['list', 'refresh', 'detail', 'delete', 'deleteBatch', 'listUserOptions'].includes(
+      context.request.action,
+    )
   );
 }
 
 function buildListQuery(input: AdminListCommandParams): Record<string, unknown> {
   const q: Record<string, unknown> = { topUnit: input.topUnit };
-  const userName = firstQueryString(input.query, ['userName', 'keyword']);
+  const userCode = firstQueryString(input.query, ['userCode', 'keyword']);
   const optMethod = firstQueryString(input.query, ['optMethod']);
   const moduleId = firstQueryString(input.query, ['moduleId']);
   const logLevel = firstQueryString(input.query, ['logLevel']);
   const optTimeGe = firstQueryString(input.query, ['optTime_ge', 'optTimeStart']);
   const optTimeLt = firstQueryString(input.query, ['optTime_lt', 'optTimeEnd']);
-  if (userName) q['(like)userName_lk'] = userName;
+  if (userCode) q['(like)userCode_lk'] = userCode;
   if (optMethod) q['(like)optMethod_lk'] = optMethod;
   if (moduleId) q['(like)moduleId_lk'] = moduleId;
   if (logLevel) q.logLevel = logLevel;
@@ -80,6 +83,17 @@ export function createLocodeLogAdminHostAdapter({
     supports: supportsLogAction,
     async invoke({ request, pageModule, runtimeContext }): Promise<AdminHostInvokeResult> {
       switch (request.action) {
+        case 'listUserOptions':
+          if (!runtimeContext.topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          return {
+            ok: true,
+            data: await executeCommand(LOCODE_ADMIN_USER_COMMAND_IDS.list, {
+              topUnit: runtimeContext.topUnit,
+              pageSize: -1,
+            }),
+          };
+
         case 'list':
         case 'refresh': {
           const params = buildListParams(runtimeContext.topUnit as string | undefined, request);

@@ -1,6 +1,6 @@
 ﻿import type { LucideIcon } from 'lucide-react';
 
-import type { UploadFile } from 'antd';
+import type { SelectProps, UploadFile } from 'antd';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 
 export type AdminAuthorizationScope = 'admin' | 'application';
@@ -380,6 +380,23 @@ export interface AdminApplicationOption {
   raw?: Record<string, unknown> | undefined;
 }
 
+export interface AdminUserOption {
+  label: string;
+  value: string;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminUsersBlockProps
+  extends Omit<
+    SelectProps<string>,
+    'options' | 'value' | 'onChange' | 'loading' | 'showSearch' | 'optionFilterProp'
+  > {
+  pluginContext: PluginContext;
+  pageModule: AdminPageModule;
+  value?: string;
+  onChange?: ((value: string) => void) | undefined;
+}
+
 export interface AdminApplicationFilters {
   appName: string;
 }
@@ -562,7 +579,7 @@ export interface AdminSystemLogRow {
 }
 
 export interface AdminSystemLogFilters {
-  userName: string;
+  userCode: string;
   optMethod: string;
   moduleId: string;
   logLevel: string;

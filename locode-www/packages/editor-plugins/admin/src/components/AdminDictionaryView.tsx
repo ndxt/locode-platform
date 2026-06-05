@@ -13,10 +13,28 @@
   type TableColumnsType,
 } from 'antd';
 import {
+  closestCenter,
+  DndContext,
+  type DragEndEvent,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core';
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import {
   Check,
   Copy,
   Download,
   FileText,
+  GripVertical,
   Pencil,
   Plus,
   RotateCcw,
@@ -26,8 +44,16 @@ import {
   RefreshCw,
   X,
 } from 'lucide-react';
-import type { ChangeEvent } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, ChangeEvent, HTMLAttributes, ReactElement } from 'react';
+import {
+  cloneElement,
+  isValidElement,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import type {
   AdminDictionaryCatalog as DictCatalog,
@@ -460,6 +486,50 @@ function getCatalogTypeOptions() {
     { value: 'list', label: CATALOG_TYPE_LABELS.list },
     { value: 'tree', label: CATALOG_TYPE_LABELS.tree },
   ];
+}
+
+interface SortableTableRowProps extends HTMLAttributes<HTMLTableRowElement> {
+  'data-row-key': string;
+}
+
+function SortableTableRow({ children, ...props }: SortableTableRowProps) {
+  const rowKey = props['data-row-key'];
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: rowKey,
+  });
+  const style: CSSProperties = {
+    ...props.style,
+    transform: CSS.Transform.toString(transform),
+    transition,
+  };
+
+  return (
+    <tr
+      {...props}
+      ref={setNodeRef}
+      style={style}
+      className={[
+        props.className,
+        isDragging ? 'admin-table__sortable-row admin-table__sortable-row--dragging' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+    >
+      {Array.isArray(children)
+        ? children.map((child, index) =>
+            index === 0 && isValidElement(child)
+              ? cloneElement(child as ReactElement<{ children?: unknown }>, {
+                  children: (
+                    <span className="admin-table__drag-handle" {...attributes} {...listeners}>
+                      <GripVertical size={14} />
+                    </span>
+                  ),
+                })
+              : child,
+          )
+        : children}
+    </tr>
+  );
 }
 
 // ---------- Main Component ----------
@@ -1605,8 +1675,93 @@ export function AdminDictionaryView({
     [activeEditingDetailId, catalogDraft, detailLoading, saving, selectedCatalog?.isNew],
   );
 
+  const detailDragDisabled = useMemo(
+    () => detailToolbarDisabled || detailRows.length < 2,
+    [detailRows.length, detailToolbarDisabled],
+  );
+
+  const detailDragSensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: { distance: 6 },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    }),
+  );
+
+  const reorderDetails = useCallback(
+    async (activeId: string, overId: string) => {
+      if (!selectedCatalog || activeId === overId) return;
+      const orderedDetails = detailRows.map((row) => row.detail);
+      const oldIndex = orderedDetails.findIndex((detail) => detail.id === activeId);
+      const newIndex = orderedDetails.findIndex((detail) => detail.id === overId);
+      if (oldIndex < 0 || newIndex < 0 || oldIndex === newIndex) return;
+
+      const reorderedDetails = arrayMove(orderedDetails, oldIndex, newIndex).map(
+        (detail: DictDetail, index: number) => ({
+          ...detail,
+          dataOrder: index + 1,
+          raw: {
+            ...(detail.raw ?? {}),
+            dataOrder: index + 1,
+          },
+        }),
+      );
+
+      if (selectedCatalog.isNew) {
+        setDetails((previous) => [
+          ...previous.filter((detail) => detail.dictionaryId !== selectedCatalog.id),
+          ...reorderedDetails,
+        ]);
+        notifySuccess('已更新明细顺序。');
+        return;
+      }
+
+      const saved = await persistCatalog(selectedCatalog, reorderedDetails, 'update');
+      if (saved) {
+        notifySuccess('已更新明细顺序。');
+      }
+    },
+    [detailRows, notifySuccess, persistCatalog, selectedCatalog],
+  );
+
+  const handleDetailDragEnd = useCallback(
+    (event: DragEndEvent) => {
+      if (detailDragDisabled) return;
+      const { active, over } = event;
+      if (!over) return;
+      void reorderDetails(String(active.id), String(over.id));
+    },
+    [detailDragDisabled, reorderDetails],
+  );
+
+  const detailSortableIds = useMemo(() => detailRows.map((row) => row.detail.id), [detailRows]);
+
+  const detailTableComponents = useMemo(() => {
+    if (detailDragDisabled) {
+      return undefined;
+    }
+    return {
+      body: {
+        wrapper: ({ children, ...props }: HTMLAttributes<HTMLTableSectionElement>) => (
+          <SortableContext items={detailSortableIds} strategy={verticalListSortingStrategy}>
+            <tbody {...props}>{children}</tbody>
+          </SortableContext>
+        ),
+        row: SortableTableRow,
+      },
+    };
+  }, [detailDragDisabled, detailSortableIds]);
+
   const detailColumns = useMemo<TableColumnsType<DetailRow>>(
     () => [
+      {
+        title: '',
+        key: 'sort',
+        width: 42,
+        className: 'admin-table__drag-cell',
+        render: () => null,
+      },
       {
         title: '名称',
         dataIndex: 'dataValue',
@@ -1814,6 +1969,7 @@ export function AdminDictionaryView({
       activeEditingDetailId,
       catalogDraft,
       deleteDetail,
+      detailDragDisabled,
       detailDrafts,
       getDetailDraft,
       resetDetail,
@@ -1944,7 +2100,7 @@ export function AdminDictionaryView({
           <div className="admin-detail-summary">
             {selectedCatalogView ? (
               <div className="admin-detail-summary__line">
-                <span className="admin-detail-summary__name">
+                <span className="admin-detail-summary__title">
                   {selectedCatalogView.catalogName || '未命名字典'}
                 </span>
               </div>
@@ -2006,17 +2162,26 @@ export function AdminDictionaryView({
                   />
                 </Tooltip>
               </div>
-              <Table
-                className="admin-table--compact"
-                size="small"
-                rowKey={(row) => row.detail.id}
-                loading={detailLoading}
-                dataSource={detailRows}
-                columns={detailColumns}
-                pagination={false}
-                tableLayout="fixed"
-                locale={{ emptyText: <div className="dictionary-empty">当前字典还没有明细。</div> }}
-              />
+              <DndContext
+                sensors={detailDragSensors}
+                collisionDetection={closestCenter}
+                onDragEnd={handleDetailDragEnd}
+              >
+                <Table
+                  className="admin-table--compact"
+                  size="small"
+                  rowKey={(row) => row.detail.id}
+                  loading={detailLoading}
+                  dataSource={detailRows}
+                  columns={detailColumns}
+                  {...(detailTableComponents ? { components: detailTableComponents } : {})}
+                  pagination={false}
+                  tableLayout="fixed"
+                  locale={{
+                    emptyText: <div className="dictionary-empty">当前字典还没有明细。</div>,
+                  }}
+                />
+              </DndContext>
             </>
           ) : (
             <div className="admin-empty admin-empty--large">暂无数据字典。</div>

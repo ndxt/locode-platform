@@ -3,7 +3,7 @@
   min-height: 0;
 }
 
-.admin-icon-button--danger {
+.admin-icon-button.admin-icon-button--danger {
   width: auto !important;
   padding: 0 5px;
   overflow: hidden;
@@ -50,4 +50,5 @@
   gap: 8px;
   font-size: 12px;
   color: var(--text-secondary);
+  margin-top: 15px;
 }

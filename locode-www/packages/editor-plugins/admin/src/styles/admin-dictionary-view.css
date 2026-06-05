@@ -2,6 +2,33 @@
   text-align: center;
 }
 
+.admin-table--compact :where(.ant-table-cell.admin-table__drag-cell) {
+  padding-inline: 8px;
+}
+
+.admin-table__drag-handle {
+  width: 100%;
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  cursor: grab;
+  touch-action: none;
+}
+
+.admin-table__drag-handle:hover {
+  color: var(--primary);
+}
+
+.admin-table__drag-handle:active {
+  cursor: grabbing;
+}
+
+.admin-table__sortable-row--dragging > td {
+  background: var(--primary-bg) !important;
+}
+
 .dictionary-detail-table__status-value {
   width: 100%;
   display: inline-flex;

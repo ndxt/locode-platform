@@ -78,7 +78,7 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
   listUserOptions: {
     action: 'listUserOptions',
     label: '用户选项',
-    description: '通过宿主命令读取可选用户列表',
+    description: '通过 /sys/user 读取可选用户列表',
   },
   listResourceOptions: {
     action: 'listResourceOptions',
@@ -282,7 +282,7 @@ const USER_TABLE_COLUMNS: AdminPageListColumn[] = [
 ];
 
 const LOG_QUERY_FIELDS: AdminPageQueryField[] = [
-  textField('userName', '操作用户', '按操作用户搜索'),
+  textField('userCode', '操作用户', '按操作用户搜索'),
   textField('optMethod', '操作方法', '按操作方法搜索'),
   textField('moduleId', '操作模块', '按操作模块搜索'),
 ];
@@ -556,7 +556,7 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
   'admin.system.log': {
     businessDomain: 'system',
     hostNamespace: 'admin.system.log',
-    capabilityActions: ['list', 'refresh', 'detail', 'export', 'deleteBatch'],
+    capabilityActions: ['list', 'refresh', 'detail', 'export', 'deleteBatch', 'listUserOptions'],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
     primaryKey: 'logId',
     queryFields: LOG_QUERY_FIELDS,
