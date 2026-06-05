@@ -1,7 +1,7 @@
 import React from 'react';
 import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import {
   GatewayCanvas,
   createGatewayNodeId,
@@ -14,6 +14,7 @@ import type { GatewayNode } from '../types';
 import { createDefaultGatewayDocument, gatewayDocumentToGraph } from '../gateway-document';
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   cleanup();
   clearGatewayInspectorState();
@@ -123,12 +124,13 @@ describe('GatewayCanvas', () => {
     expect(screen.getByTitle('Selection Tool (V)')).toBeInTheDocument();
     expect(screen.getByTitle('Hand Tool (H)')).toBeInTheDocument();
     expect(screen.getByTitle('自动布局')).toBeInTheDocument();
-    expect(screen.getByTitle('布局方向')).toBeInTheDocument();
+    expect(screen.queryByTitle('布局方向')).not.toBeInTheDocument();
     expect(screen.getByTitle('Fit Graph (Shift+1)')).toBeInTheDocument();
     expect(screen.getByTitle('Focus Selected Nodes (Shift+3)')).toBeInTheDocument();
   });
 
-  it('opens the auto-layout direction menu from the tool rail', () => {
+  it('opens the auto-layout direction menu after pressing the layout button for one second', () => {
+    vi.useFakeTimers();
     vi.stubGlobal('ResizeObserver', ResizeObserverMock);
     vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
 
@@ -146,13 +148,27 @@ describe('GatewayCanvas', () => {
         },
       } as GatewayNode,
     ];
+    const onNodesChange = vi.fn();
 
     render(
-      <GatewayCanvas nodes={nodes} edges={[]} onNodesChange={vi.fn()} onEdgesChange={vi.fn()} />,
+      <GatewayCanvas
+        nodes={nodes}
+        edges={[]}
+        onNodesChange={onNodesChange}
+        onEdgesChange={vi.fn()}
+      />,
     );
 
-    fireEvent.click(screen.getByTitle('布局方向'));
+    const autoLayoutButton = screen.getByTitle('自动布局');
+    fireEvent.pointerDown(autoLayoutButton, { button: 0 });
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    fireEvent.pointerUp(autoLayoutButton);
+    fireEvent.click(autoLayoutButton);
+
     expect(screen.getByRole('menu', { name: '自动布局方向' })).toBeInTheDocument();
+    expect(onNodesChange).not.toHaveBeenCalled();
     expect(screen.getByRole('menuitem', { name: '横向布局' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: '纵向布局' })).toBeInTheDocument();
 
@@ -634,7 +650,14 @@ describe('GatewayCanvas', () => {
       />,
     );
 
-    fireEvent.click(screen.getByTitle('布局方向'));
+    vi.useFakeTimers();
+    const autoLayoutButton = screen.getByTitle('自动布局');
+    fireEvent.pointerDown(autoLayoutButton, { button: 0 });
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    fireEvent.pointerUp(autoLayoutButton);
+    fireEvent.click(autoLayoutButton);
     fireEvent.click(screen.getByRole('menuitem', { name: '纵向布局' }));
 
     expect(onNodesChange).toHaveBeenCalledTimes(1);
@@ -727,9 +750,9 @@ describe('GatewayCanvas', () => {
     render(<GatewayCanvas nodes={[]} edges={[]} onNodesChange={vi.fn()} onEdgesChange={vi.fn()} />);
 
     expect(screen.getByTitle('自动布局')).toBeDisabled();
-    expect(screen.getByTitle('布局方向')).toBeDisabled();
+    expect(screen.queryByTitle('布局方向')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTitle('布局方向'));
+    fireEvent.pointerDown(screen.getByTitle('自动布局'), { button: 0 });
     expect(screen.queryByRole('menu', { name: '自动布局方向' })).not.toBeInTheDocument();
   });
 
