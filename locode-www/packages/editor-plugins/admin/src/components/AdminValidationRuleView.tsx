@@ -625,7 +625,7 @@ export function AdminValidationRuleView({
 
   return (
     <section className="admin-page admin-management-page admin-validation-rule-page">
-      <AdminSplitPane className="admin-validation-rule-page__split">
+      <AdminSplitPane defaultLeftWidth={650} className="admin-validation-rule-page__split">
         <div className="admin-catalog-list admin-validation-rule-page__list">
           <div className="admin-section-title">
             <span>校验规则列表</span>

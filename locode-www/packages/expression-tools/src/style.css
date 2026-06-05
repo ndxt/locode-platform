@@ -333,7 +333,6 @@
 
 .expression-tools-tabs .ant-tabs-tab-btn {
   color: var(--expression-text);
-  font-size: 15px;
   font-weight: 650;
 }
 
@@ -380,7 +379,6 @@
   align-items: center;
   gap: 12px;
   color: var(--expression-text-secondary);
-  font-size: 15px;
 }
 
 .expression-tools-helper__group-icon {
@@ -418,13 +416,11 @@
 }
 
 .expression-tools-helper__item {
-  min-height: 68px;
   border: 1px solid var(--expression-border);
   border-radius: 7px;
-  padding: 9px 12px;
+  padding: 5px 8px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
   overflow: hidden;
 }
 
@@ -467,8 +463,6 @@
 
 .expression-tools-helper__detail strong {
   color: var(--expression-text);
-  font-size: 15px;
-  line-height: 22px;
 }
 
 .expression-tools-helper__detail p {

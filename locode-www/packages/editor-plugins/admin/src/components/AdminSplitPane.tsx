@@ -42,7 +42,7 @@ export function AdminSplitPane({
     if (!workspaceWidth) {
       return;
     }
-    setLeftWidth(clampLeftWidth((workspaceWidth - 12) / 3));
+    setLeftWidth(clampLeftWidth((workspaceWidth - 12) / 2));
   }, [clampLeftWidth, defaultLeftWidth]);
 
   useEffect(() => {

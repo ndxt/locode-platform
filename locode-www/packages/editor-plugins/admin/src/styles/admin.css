@@ -96,6 +96,11 @@
   table-layout: fixed;
 }
 
+.admin-table--compact .ant-table-cell-scrollbar {
+  padding: 0 !important;
+  width: 10px;
+}
+
 .admin-table--compact .ant-table-measure-row {
   display: none;
 }

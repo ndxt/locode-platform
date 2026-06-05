@@ -472,7 +472,7 @@ export function AdminPermissionExpressionView({
 
   return (
     <section className="admin-page admin-management-page admin-permission-expression-page">
-      <AdminSplitPane className="admin-permission-expression-page__split">
+      <AdminSplitPane defaultLeftWidth={650} className="admin-permission-expression-page__split">
         <div className="admin-catalog-list admin-permission-expression-page__list">
           <div className="admin-section-title">
             <span>权限表达式列表</span>
