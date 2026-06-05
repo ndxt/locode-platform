@@ -503,6 +503,43 @@ describe('createEditor', () => {
     await expect(editor.commands.execute('tab.save')).resolves.toEqual({ saved: false });
   });
 
+  it('workbench.openView notifies subscribers when refreshing active singleton tab params', async () => {
+    const initial = createSchema('page-active');
+    const vfs = createMemoryVFS(initial);
+    const tabManager = new TabManager();
+    const editor = createEditor({
+      initialSchema: initial,
+      tabManager,
+      vfs,
+      projectId: 'project-1',
+    });
+
+    await editor.commands.execute('workbench.openView', {
+      viewId: 'permission.menu',
+      label: '菜单配置',
+      params: { refreshKey: 1 },
+    });
+
+    const snapshots: ReturnType<TabManager['getSnapshot']>[] = [];
+    const unsubscribe = tabManager.subscribe((snapshot) => {
+      snapshots.push(snapshot);
+    });
+
+    await editor.commands.execute('workbench.openView', {
+      viewId: 'permission.menu',
+      label: '菜单配置',
+      params: { refreshKey: 2 },
+    });
+    unsubscribe();
+
+    expect(snapshots).toHaveLength(1);
+    expect(snapshots[0]?.tabs.find((tab) => tab.fileId === 'workbench:permission.menu')).toEqual(
+      expect.objectContaining({
+        params: { refreshKey: 2 },
+      }),
+    );
+  });
+
   it('workbench.openView supports multiple instances and reuses tabs by viewId + instanceId', async () => {
     const initial = createSchema('page-active');
     const vfs = createMemoryVFS(initial);
