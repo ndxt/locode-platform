@@ -1265,6 +1265,7 @@ function buildHiddenMenuPermissionApiBody(
       hidden: true,
       source: 'permission-menu',
       moduleId: item.id,
+      params: [],
     },
     ...(backendAccess.topUnit ? { topUnit: backendAccess.topUnit } : {}),
     ...(backendAccess.userCode ? { creator: backendAccess.userCode } : {}),

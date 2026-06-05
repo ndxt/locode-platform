@@ -567,6 +567,7 @@ describe('syncGeneratedPermissionMenus', () => {
         optApiId: 'new-menu__menu_permission',
         moduleId: 'new-menu',
         routeUrl: '/__menu_permission/page/page-new',
+        extProps: expect.objectContaining({ params: [] }),
       }),
     });
     expect(request).toHaveBeenCalledWith('/dde/info/draft', {

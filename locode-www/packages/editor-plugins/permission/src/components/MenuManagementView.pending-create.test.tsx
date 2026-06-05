@@ -177,6 +177,7 @@ describe('MenuManagementView pending menu create', () => {
     expect(draftPost?.[1]?.body).toEqual(
       expect.objectContaining({
         optName: '库存菜单菜单权限',
+        extProps: expect.objectContaining({ params: [] }),
       }),
     );
     expect(
