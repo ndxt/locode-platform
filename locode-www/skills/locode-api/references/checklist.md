@@ -15,6 +15,8 @@ Use this checklist before finalizing Gateway API JSON.
 - `start.config.httpMethod` is valid and uppercase.
 - `start.config.path` starts with `/`.
 - Every edge references existing source and target node ids.
+- Every edge handle matches the selected node contracts: source handles use output port ids,
+  target handles use input port ids, and `sql-query` outgoing edges use `sourceHandle: "rows"`.
 - Mutating APIs, including create, update, delete, SQL write, and inventory deduction, set
   `meta.exitWhenError: true` unless the user explicitly requested best-effort continuation.
 - Single-table metadata `query`/`update` APIs have a corresponding `locode-db` metadata table.
