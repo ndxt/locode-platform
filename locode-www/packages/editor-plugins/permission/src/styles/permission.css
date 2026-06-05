@@ -320,6 +320,10 @@
   opacity: 0.55;
 }
 
+.permission-menu-table__row--pending-create {
+  cursor: default;
+}
+
 .permission-menu-table__name {
   min-width: 0;
   display: flex;
@@ -380,6 +384,13 @@
   flex: 0 1 auto;
 }
 
+.permission-menu-table__create-input {
+  min-width: 96px;
+  max-width: 180px;
+  height: 23px;
+  flex: 1 1 118px;
+}
+
 .permission-menu-table__route {
   padding-right: 0;
 }
@@ -413,6 +424,11 @@
 .permission-status--disabled {
   color: var(--text-muted);
   background: var(--hover-bg);
+}
+
+.permission-status--pending {
+  color: #0369a1;
+  background: rgba(14, 165, 233, 0.16);
 }
 
 .permission-status--active {
