@@ -124,6 +124,11 @@ export interface BackendMenuRoleGrantDiff {
   savedRoleCodes: string[];
 }
 
+export interface BackendMenuRecycleResult {
+  pageIds: string[];
+  apiIds: string[];
+}
+
 export interface PermissionGeneratedMenuRoleGrant {
   menuId: string;
   roleCodes: string[];
@@ -559,6 +564,30 @@ export function normalizeHiddenMenuPermissionApiDrafts(
   return extractBackendList(value).filter(
     (item) => isMenuRecord(item) && readBackendString(item, ['optApiId', 'id']) === optApiId,
   );
+}
+
+function normalizeBackendDraftIds(value: unknown, keys: string[]): string[] {
+  return [
+    ...new Set(
+      extractBackendList(value)
+        .flatMap((item) => {
+          if (!isMenuRecord(item)) {
+            return [];
+          }
+          const id = readBackendString(item, keys);
+          return id ? [id] : [];
+        })
+        .filter(Boolean),
+    ),
+  ];
+}
+
+export function normalizeBackendPageDraftIds(value: unknown): string[] {
+  return normalizeBackendDraftIds(value, ['pageId', 'id']);
+}
+
+export function normalizeBackendApiDraftIds(value: unknown): string[] {
+  return normalizeBackendDraftIds(value, ['optApiId', 'id']);
 }
 
 export function calculateBackendMenuRoleGrantDiff(
@@ -1362,6 +1391,84 @@ async function recycleHiddenMenuPermissionApi(
   }
 }
 
+async function loadBackendPageDraftIdsByModule(
+  backendAccess: BackendAccess,
+  moduleId: string,
+): Promise<string[]> {
+  try {
+    return normalizeBackendPageDraftIds(
+      await requestBackend<unknown>(
+        backendAccess,
+        `/page/info/draft/module/${encodeURIComponent(moduleId)}`,
+        {
+          query: { pageNo: 1, pageSize: 500 },
+        },
+      ),
+    );
+  } catch (error) {
+    if (isMissingBackendResourceError(error)) {
+      return [];
+    }
+    throw error;
+  }
+}
+
+async function loadBackendApiDraftIdsByModule(
+  backendAccess: BackendAccess,
+  moduleId: string,
+): Promise<string[]> {
+  try {
+    return normalizeBackendApiDraftIds(
+      await requestBackend<unknown>(
+        backendAccess,
+        `/dde/info/draft/module/${encodeURIComponent(moduleId)}`,
+        {
+          query: { pageNo: 1, pageSize: 500 },
+        },
+      ),
+    );
+  } catch (error) {
+    if (isMissingBackendResourceError(error)) {
+      return [];
+    }
+    throw error;
+  }
+}
+
+async function recycleBackendApiDraft(
+  backendAccess: BackendAccess,
+  optApiId: string,
+): Promise<void> {
+  try {
+    await requestBackend<unknown>(
+      backendAccess,
+      `/dde/info/recycle/${encodeURIComponent(optApiId)}`,
+      { method: 'POST' },
+    );
+  } catch (error) {
+    if (!isMissingBackendResourceError(error)) {
+      throw error;
+    }
+  }
+}
+
+async function recycleBackendPageDraft(
+  backendAccess: BackendAccess,
+  pageId: string,
+): Promise<void> {
+  try {
+    await requestBackend<unknown>(
+      backendAccess,
+      `/page/info/recycle/${encodeURIComponent(pageId)}`,
+      { method: 'POST' },
+    );
+  } catch (error) {
+    if (!isMissingBackendResourceError(error)) {
+      throw error;
+    }
+  }
+}
+
 async function loadBackendRolePowers(
   backendAccess: BackendAccess,
   moduleId: string,
@@ -1385,6 +1492,39 @@ async function loadBackendRolePowers(
   }
 }
 
+async function loadBackendRolePowersByApiId(
+  backendAccess: BackendAccess,
+  optApiId: string,
+): Promise<BackendRolePower[]> {
+  try {
+    return normalizeBackendRolePowers(
+      await requestBackend<unknown>(
+        backendAccess,
+        `/sys/power/rolePower/api/${encodeURIComponent(optApiId)}`,
+      ),
+    );
+  } catch (error) {
+    if (isMissingBackendResourceError(error)) {
+      return [];
+    }
+    throw error;
+  }
+}
+
+async function cleanupBackendRolePowersForApi(
+  backendAccess: BackendAccess,
+  optApiId: string,
+): Promise<void> {
+  const powers = await loadBackendRolePowersByApiId(backendAccess, optApiId);
+  for (const power of powers) {
+    await requestBackend<unknown>(
+      backendAccess,
+      `/sys/power/rolePower/${encodeURIComponent(power.roleCode)}/${encodeURIComponent(optApiId)}`,
+      { method: 'DELETE' },
+    );
+  }
+}
+
 async function cleanupMenuPermissionRolePowers(
   backendAccess: BackendAccess,
   moduleId: string,
@@ -1398,6 +1538,39 @@ async function cleanupMenuPermissionRolePowers(
       { method: 'DELETE' },
     );
   }
+}
+
+export async function recycleBackendMenuPhysicalResources(
+  backendAccess: BackendAccess,
+  removedItems: PermissionMenuItem[],
+): Promise<BackendMenuRecycleResult> {
+  const hiddenApiIds = new Set(removedItems.map((item) => getMenuPermissionApiId(item.id)));
+  const pageIds = new Set<string>();
+  const apiIds = new Set<string>();
+
+  for (const item of removedItems) {
+    for (const pageId of await loadBackendPageDraftIdsByModule(backendAccess, item.id)) {
+      pageIds.add(pageId);
+    }
+    for (const optApiId of await loadBackendApiDraftIdsByModule(backendAccess, item.id)) {
+      if (!hiddenApiIds.has(optApiId)) {
+        apiIds.add(optApiId);
+      }
+    }
+  }
+
+  for (const optApiId of apiIds) {
+    await cleanupBackendRolePowersForApi(backendAccess, optApiId);
+    await recycleBackendApiDraft(backendAccess, optApiId);
+  }
+  for (const pageId of pageIds) {
+    await recycleBackendPageDraft(backendAccess, pageId);
+  }
+
+  return {
+    pageIds: [...pageIds],
+    apiIds: [...apiIds],
+  };
 }
 
 async function saveBackendMenuRoleGrants(
@@ -2150,6 +2323,41 @@ export function MenuManagementView({
     });
   }, []);
 
+  const handleCreateRoot = useCallback(async () => {
+    let nextItem = createDraftMenuItem(null, getSiblingCount(menus, null) + 1);
+
+    if (menuDataSource === 'backend') {
+      if (!backendApplicationId) {
+        notifyWarning('当前环境缺少应用 ID，无法新增后台菜单。');
+        return;
+      }
+      try {
+        nextItem = await createBackendMenuModule(backendAccess, backendApplicationId, nextItem);
+      } catch (error) {
+        notifyWarning(
+          error instanceof Error && error.message
+            ? `新增菜单失败：${error.message}`
+            : '新增菜单失败。',
+        );
+        return;
+      }
+      try {
+        await ensureHiddenMenuPermissionApi(backendAccess, backendApplicationId, nextItem);
+      } catch (error) {
+        notifyWarning(
+          error instanceof Error && error.message
+            ? `菜单已新增，创建隐藏权限接口失败：${error.message}`
+            : '菜单已新增，创建隐藏权限接口失败。',
+        );
+      }
+    }
+
+    setMenus((previous) => insertMenuItem(previous, null, nextItem));
+    setSelectedId(nextItem.id);
+    setDraft(menuToForm(nextItem));
+    notifySuccess('已新增根菜单。');
+  }, [backendAccess, backendApplicationId, menuDataSource, menus, notifySuccess, notifyWarning]);
+
   const handleCreateChild = useCallback(
     async (item: PermissionMenuItem) => {
       const parentId = item.id;
@@ -2245,6 +2453,7 @@ export function MenuManagementView({
           for (const removedItem of removedItems) {
             await cleanupMenuPermissionRolePowers(backendAccess, removedItem.id);
           }
+          await recycleBackendMenuPhysicalResources(backendAccess, removedItems);
           for (const removedItem of removedItems) {
             await recycleHiddenMenuPermissionApi(backendAccess, removedItem.id);
           }
@@ -2547,6 +2756,16 @@ export function MenuManagementView({
             <div className="permission-section-title">
               <span>菜单列表</span>
               <div className="permission-menu-list__tools">
+                <Button
+                  size="small"
+                  type="primary"
+                  icon={<Plus size={13} />}
+                  onClick={() => {
+                    void handleCreateRoot();
+                  }}
+                >
+                  新增
+                </Button>
                 <Input
                   size="small"
                   allowClear
@@ -2566,6 +2785,21 @@ export function MenuManagementView({
                 <span>文件名</span>
               </div>
               <div className="permission-menu-table__body">
+                {visibleRows.length === 0 ? (
+                  <div className="permission-menu-table__empty">
+                    <span>{menuKeyword.trim() ? '未找到匹配菜单。' : '暂无菜单。'}</span>
+                    <Button
+                      size="small"
+                      type="primary"
+                      icon={<Plus size={13} />}
+                      onClick={() => {
+                        void handleCreateRoot();
+                      }}
+                    >
+                      新增根菜单
+                    </Button>
+                  </div>
+                ) : null}
                 {visibleRows.map(({ item, depth }) => {
                   const row = { item, depth };
                   const Icon = getMenuIcon(item);

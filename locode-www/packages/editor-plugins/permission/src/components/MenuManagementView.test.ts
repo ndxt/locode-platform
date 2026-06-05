@@ -8,15 +8,19 @@ import {
   getMenuPermissionApiId,
   loadGeneratedPermissionMenuSyncContext,
   mergeBackendPermissionRoles,
+  normalizeBackendApiDraftIds,
+  normalizeBackendPageDraftIds,
   moduleInfosToPermissionMenus,
   normalizeBackendRoles,
   normalizeGeneratedMenuSyncPayload,
   normalizeHiddenMenuPermissionApiDrafts,
   normalizeMenuFileDocument,
+  recycleBackendMenuPhysicalResources,
   syncGeneratedPermissionMenus,
   type BackendAccess,
 } from './MenuManagementView';
 import { ANONYMOUS_ROLE_ID, PUBLIC_ROLE_ID } from '../mock-data';
+import type { PermissionMenuItem } from '../types';
 
 describe('normalizeMenuFileDocument', () => {
   it('fills missing menu fields so legacy menu files do not crash rendering', () => {
@@ -258,6 +262,105 @@ describe('normalizeHiddenMenuPermissionApiDrafts', () => {
     );
 
     expect(drafts).toEqual([{ optApiId: 'menu-1__menu_permission' }]);
+  });
+});
+
+describe('backend physical resources', () => {
+  it('normalizes backend page and api draft ids from list responses', () => {
+    expect(
+      normalizeBackendPageDraftIds({ objList: [{ pageId: 'page-1' }, { id: 'page-2' }] }),
+    ).toEqual(['page-1', 'page-2']);
+    expect(normalizeBackendApiDraftIds({ data: [{ optApiId: 'api-1' }, { id: 'api-2' }] })).toEqual(
+      ['api-1', 'api-2'],
+    );
+  });
+
+  it('recycles only pages and APIs physically mounted under deleted menu modules', async () => {
+    const request = vi.fn(async (path: string) => {
+      if (path === '/page/info/draft/module/menu-1') {
+        return { objList: [{ pageId: 'page-1' }] };
+      }
+      if (path === '/dde/info/draft/module/menu-1') {
+        return {
+          objList: [{ optApiId: 'api-1' }, { optApiId: 'menu-1__menu_permission' }],
+        };
+      }
+      if (path === '/page/info/draft/module/menu-1-1') {
+        return [{ pageId: 'page-child' }];
+      }
+      if (path === '/dde/info/draft/module/menu-1-1') {
+        return [{ optApiId: 'api-child' }, { optApiId: 'menu-1-1__menu_permission' }];
+      }
+      if (path === '/sys/power/rolePower/api/api-1') {
+        return [{ roleCode: 'admin', optApiId: 'api-1', optScopeCodes: '' }];
+      }
+      if (path === '/sys/power/rolePower/api/api-child') {
+        return [];
+      }
+      return {};
+    });
+    const backendAccess: BackendAccess = {
+      applicationId: 'app-1',
+      topUnit: 'tenant-1',
+      canRequest: () => true,
+      request,
+    };
+    const removedItems: PermissionMenuItem[] = [
+      {
+        id: 'menu-1',
+        parentId: null,
+        name: '菜单',
+        order: 1,
+        status: 'enabled',
+        route: '/menu',
+        component: 'referenced-page',
+        permission: '',
+        icon: 'icon-menu',
+        visible: true,
+        cache: true,
+        external: false,
+        externalUrl: '',
+        openMode: 'internal',
+        remark: '',
+      },
+      {
+        id: 'menu-1-1',
+        parentId: 'menu-1',
+        name: '子菜单',
+        order: 1,
+        status: 'enabled',
+        route: '/menu/child',
+        component: '',
+        permission: '',
+        icon: 'icon-menu',
+        visible: true,
+        cache: true,
+        external: false,
+        externalUrl: '',
+        openMode: 'internal',
+        remark: '',
+      },
+    ];
+
+    const result = await recycleBackendMenuPhysicalResources(backendAccess, removedItems);
+
+    expect(result).toEqual({
+      pageIds: ['page-1', 'page-child'],
+      apiIds: ['api-1', 'api-child'],
+    });
+    expect(request).toHaveBeenCalledWith('/sys/power/rolePower/admin/api-1', {
+      method: 'DELETE',
+    });
+    expect(request).toHaveBeenCalledWith('/dde/info/recycle/api-1', { method: 'POST' });
+    expect(request).toHaveBeenCalledWith('/dde/info/recycle/api-child', { method: 'POST' });
+    expect(request).toHaveBeenCalledWith('/page/info/recycle/page-1', { method: 'POST' });
+    expect(request).toHaveBeenCalledWith('/page/info/recycle/page-child', { method: 'POST' });
+    expect(request).not.toHaveBeenCalledWith('/page/info/recycle/referenced-page', {
+      method: 'POST',
+    });
+    expect(request).not.toHaveBeenCalledWith('/dde/info/recycle/menu-1__menu_permission', {
+      method: 'POST',
+    });
   });
 });
 
