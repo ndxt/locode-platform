@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { act } from 'react';
+import { StrictMode, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -36,14 +36,14 @@ async function flushEffects() {
   });
 }
 
-async function renderMenuManagementView(
+function createMenuManagementContext(
   request: (path: string, options?: BackendRequestOptions) => Promise<unknown>,
-) {
-  const notifications = {
+  notifications = {
     success: vi.fn(),
     warning: vi.fn(),
-  };
-  const context: PluginContext = {
+  },
+): PluginContext {
+  return {
     backend: {
       applicationId: 'app-1',
       topUnit: 'tenant-1',
@@ -55,6 +55,16 @@ async function renderMenuManagementView(
     },
     notifications,
   };
+}
+
+async function renderMenuManagementView(
+  request: (path: string, options?: BackendRequestOptions) => Promise<unknown>,
+) {
+  const notifications = {
+    success: vi.fn(),
+    warning: vi.fn(),
+  };
+  const context = createMenuManagementContext(request, notifications);
 
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -67,7 +77,7 @@ async function renderMenuManagementView(
   });
   await flushEffects();
   await flushEffects();
-  return { container, notifications };
+  return { container, notifications, root };
 }
 
 function clickElement(element: Element) {
@@ -130,6 +140,130 @@ function findBackendCall(
 }
 
 describe('MenuManagementView pending menu create', () => {
+  it('dedupes backend menu loading under StrictMode remounts', async () => {
+    let resolveMenuList: ((value: unknown[]) => void) | undefined;
+    const menuListPromise = new Promise<unknown[]>((resolve) => {
+      resolveMenuList = resolve;
+    });
+    const request = vi.fn(async (path: string) => {
+      if (path === '/app/module/list/app-1') {
+        return await menuListPromise;
+      }
+      if (path === '/sys/power/appRole/app-1') {
+        return [];
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    currentRoot = root;
+    currentContainer = container;
+
+    await act(async () => {
+      root.render(
+        <StrictMode>
+          <MenuManagementView context={createMenuManagementContext(request)} />
+        </StrictMode>,
+      );
+    });
+    await flushEffects();
+
+    const menuListCalls = request.mock.calls.filter(
+      ([path, options]) =>
+        path === '/app/module/list/app-1' &&
+        (options as BackendRequestOptions | undefined)?.query?.onlyMenu === true,
+    );
+    expect(menuListCalls).toHaveLength(1);
+
+    resolveMenuList?.([]);
+    await flushEffects();
+  });
+
+  it('does not query mock selected menu permissions while backend menus are loading', async () => {
+    let resolveMenuList: ((value: unknown[]) => void) | undefined;
+    const menuListPromise = new Promise<unknown[]>((resolve) => {
+      resolveMenuList = resolve;
+    });
+    const request = vi.fn(async (path: string) => {
+      if (path === '/app/module/list/app-1') {
+        return await menuListPromise;
+      }
+      if (path === '/sys/power/appRole/app-1') {
+        return [];
+      }
+      if (path.startsWith('/dde/info/draft/module/')) {
+        return [];
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    currentRoot = root;
+    currentContainer = container;
+
+    await act(async () => {
+      root.render(<MenuManagementView context={createMenuManagementContext(request)} />);
+    });
+    await flushEffects();
+    await flushEffects();
+
+    expect(request.mock.calls.some(([path]) => path === '/dde/info/draft/module/system-menu')).toBe(
+      false,
+    );
+
+    resolveMenuList?.([]);
+    await flushEffects();
+  });
+
+  it('does not reload backend menus when the plugin context object is recreated', async () => {
+    const request = vi.fn(async (path: string) => {
+      if (path === '/app/module/list/app-1') {
+        return [];
+      }
+      if (path === '/sys/power/appRole/app-1') {
+        return [];
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    const notifications = {
+      success: vi.fn(),
+      warning: vi.fn(),
+    };
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    currentRoot = root;
+    currentContainer = container;
+
+    await act(async () => {
+      root.render(
+        <MenuManagementView context={createMenuManagementContext(request, notifications)} />,
+      );
+    });
+    await flushEffects();
+    await flushEffects();
+
+    await act(async () => {
+      root.render(
+        <MenuManagementView context={createMenuManagementContext(request, notifications)} />,
+      );
+    });
+    await flushEffects();
+    await flushEffects();
+
+    const menuListCalls = request.mock.calls.filter(
+      ([path, options]) =>
+        path === '/app/module/list/app-1' &&
+        (options as BackendRequestOptions | undefined)?.query?.onlyMenu === true,
+    );
+    expect(menuListCalls).toHaveLength(1);
+  });
+
   it('creates a root menu only after pressing Enter with the entered name', async () => {
     const request = vi.fn(async (path: string, options?: BackendRequestOptions) => {
       if (path === '/app/module/list/app-1') {

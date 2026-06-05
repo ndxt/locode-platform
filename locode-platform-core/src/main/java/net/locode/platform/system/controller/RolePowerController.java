@@ -167,15 +167,27 @@ public class RolePowerController extends BaseController {
     @DeleteMapping("/rolePower/{roleCode}/{optApiId}")
     @WrapUpResponseBody
     @Operation(summary = "删除角色权限")
-    public void deleteRolePower(@PathVariable String roleCode, @PathVariable String optApiId, HttpServletRequest request) {
+    public void deleteRolePower(@PathVariable String roleCode, @PathVariable String optApiId, String topUnit, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         RoleInfo roleInfo = rolePowerManager.getRoleByCode(roleCode);
-        checkUserEditRolePower(roleInfo.getTopUnit(), roleInfo, currentUser);
+        if(roleInfo==null){
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
+                    I18nSupport.getMessage("error.604.role_not_found"));
+        }
+        if(StringUtils.equalsAny(roleCode, ConstValueRepo.ROLE_CODE_PUBLIC, ConstValueRepo.ROLE_CODE_ANONYMOUS)){
+            if(StringUtils.isBlank(topUnit)){
+                throw new ObjectException(ResponseData.ERROR_BAD_REQUEST,
+                        I18nSupport.getMessage("error.611.builtin_role_topunit_required"));
+            }
+        }else{
+            topUnit = roleInfo.getTopUnit();
+        }
+        checkUserEditRolePower(topUnit, roleInfo, currentUser);
         rolePowerManager.deleteRolePower(roleCode, optApiId);
         OperationLogCenter.log(OperationLog.create()
             .module("rolePower").method("deletePower")
             .user(currentUser.getUserCode())
-            .topUnit(roleInfo.getTopUnit())
+            .topUnit(topUnit)
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("删除角色权限：" + roleCode));
     }

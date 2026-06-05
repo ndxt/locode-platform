@@ -11,12 +11,7 @@ import {
   message as antdMessage,
 } from 'antd';
 import type { InputRef } from 'antd';
-import {
-  getPluginBackendAccess,
-  getPluginFeedbackAccess,
-  getPluginStorageAccess,
-  type PluginContext,
-} from '@shenbi/editor-plugin-api';
+import { getPluginStorageAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import {
   Check,
   ChevronDown,
@@ -60,6 +55,7 @@ const ROOT_PARENT_ID = '__root__';
 const MENU_PERMISSION_API_SUFFIX = 'show';
 const MENU_PERMISSION_SCOPE_CODES = '';
 const BACKEND_MENU_EXPANDED_ROOTS = ['system', 'log', 'monitor', 'resource'];
+const backendPermissionMenuInflight = new Map<string, Promise<PermissionMenuItem[]>>();
 
 type DetailTabKey = 'basic' | 'permission';
 type MenuDropPosition = 'before' | 'after';
@@ -1099,6 +1095,11 @@ function getBackendTopUnit(backendAccess: BackendAccess): string | undefined {
   return backendAccess.topUnit?.trim() || undefined;
 }
 
+function buildBackendRolePowerDeleteOptions(backendAccess: BackendAccess): BackendRequestOptions {
+  const topUnit = getBackendTopUnit(backendAccess);
+  return topUnit ? { method: 'DELETE', query: { topUnit } } : { method: 'DELETE' };
+}
+
 function getBackendErrorMessage(error: unknown): string {
   return error instanceof Error && error.message ? error.message : String(error);
 }
@@ -1164,16 +1165,28 @@ async function loadBackendPermissionMenus(
   backendAccess: BackendAccess,
   applicationId: string,
 ): Promise<PermissionMenuItem[]> {
-  return moduleInfosToPermissionMenus(
-    await requestBackend<unknown>(
-      backendAccess,
-      `/app/module/list/${encodeURIComponent(applicationId)}`,
-      {
-        query: { onlyMenu: true },
-      },
-    ),
-    applicationId,
-  );
+  const cacheKey = applicationId.trim();
+  const inflight = backendPermissionMenuInflight.get(cacheKey);
+  if (inflight) {
+    return clonePermissionMenus(await inflight);
+  }
+
+  const requestPromise = requestBackend<unknown>(
+    backendAccess,
+    `/app/module/list/${encodeURIComponent(applicationId)}`,
+    {
+      query: { onlyMenu: true },
+    },
+  ).then((content) => moduleInfosToPermissionMenus(content, applicationId));
+  backendPermissionMenuInflight.set(cacheKey, requestPromise);
+
+  try {
+    return clonePermissionMenus(await requestPromise);
+  } finally {
+    if (backendPermissionMenuInflight.get(cacheKey) === requestPromise) {
+      backendPermissionMenuInflight.delete(cacheKey);
+    }
+  }
 }
 
 function buildBackendModuleBody(
@@ -1581,7 +1594,7 @@ async function cleanupBackendRolePowersForApi(
     await requestBackend<unknown>(
       backendAccess,
       `/sys/power/rolePower/${encodeURIComponent(power.roleCode)}/${encodeURIComponent(optApiId)}`,
-      { method: 'DELETE' },
+      buildBackendRolePowerDeleteOptions(backendAccess),
     );
   }
 }
@@ -1596,7 +1609,7 @@ async function cleanupMenuPermissionRolePowers(
     await requestBackend<unknown>(
       backendAccess,
       `/sys/power/rolePower/${encodeURIComponent(power.roleCode)}/${encodeURIComponent(optApiId)}`,
-      { method: 'DELETE' },
+      buildBackendRolePowerDeleteOptions(backendAccess),
     );
   }
 }
@@ -1655,7 +1668,7 @@ async function saveBackendMenuRoleGrants(
     await requestBackend<unknown>(
       backendAccess,
       `/sys/power/rolePower/${encodeURIComponent(roleCode)}/${encodeURIComponent(optApiId)}`,
-      { method: 'DELETE' },
+      buildBackendRolePowerDeleteOptions(backendAccess),
     );
   }
 
@@ -1730,7 +1743,7 @@ async function saveBackendMenuRoleCodeGrants(
     await requestBackend<unknown>(
       backendAccess,
       `/sys/power/rolePower/${encodeURIComponent(roleCode)}/${encodeURIComponent(optApiId)}`,
-      { method: 'DELETE' },
+      buildBackendRolePowerDeleteOptions(backendAccess),
     );
   }
 
@@ -2025,12 +2038,32 @@ export function MenuManagementView({
   fileName,
   refreshKey,
 }: MenuManagementViewProps) {
-  const backendAccess = useMemo(() => getPluginBackendAccess(context), [context]);
-  const feedbackAccess = useMemo(() => getPluginFeedbackAccess(context), [context]);
-  const storageAccess = useMemo(() => getPluginStorageAccess(context), [context]);
+  const backendRequestRef = useRef(context.backend?.request);
+  const notificationsRef = useRef(context.notifications);
+  backendRequestRef.current = context.backend?.request;
+  notificationsRef.current = context.notifications;
+  const backendApplicationId = context.backend?.applicationId?.trim() || undefined;
+  const backendTopUnit = context.backend?.topUnit?.trim() || undefined;
+  const backendUserCode = context.backend?.userCode?.trim() || undefined;
+  const backendCanRequest = Boolean(context.backend?.request);
+  const backendAccess = useMemo<BackendAccess>(
+    () => ({
+      applicationId: backendApplicationId,
+      topUnit: backendTopUnit,
+      userCode: backendUserCode,
+      canRequest: () => backendCanRequest,
+      request: <T,>(path: string, options?: BackendRequestOptions) => {
+        const request = backendRequestRef.current;
+        return request?.<T>(path, options);
+      },
+    }),
+    [backendApplicationId, backendCanRequest, backendTopUnit, backendUserCode],
+  );
+  const storageAccess = useMemo(
+    () => getPluginStorageAccess(context),
+    [context.filesystem, context.persistence],
+  );
   const { roles: editableRoles, users } = usePermissionState(context);
-  const backendApplicationId = getBackendApplicationId(backendAccess);
-  const backendTopUnit = getBackendTopUnit(backendAccess);
   const [menus, setMenus] = useState<PermissionMenuItem[]>(() => clonePermissionMenus());
   const [selectedId, setSelectedId] = useState(INITIAL_SELECTED_MENU_ID);
   const [expandedIds, setExpandedIds] = useState(() => new Set(BACKEND_MENU_EXPANDED_ROOTS));
@@ -2139,27 +2172,23 @@ export function MenuManagementView({
     }
   }, [menus, pendingCreateId]);
 
-  const notifySuccess = useCallback(
-    (message: string) => {
-      if (feedbackAccess.notifications?.success) {
-        feedbackAccess.notifications.success(message);
-        return;
-      }
-      void antdMessage.success(message);
-    },
-    [feedbackAccess],
-  );
+  const notifySuccess = useCallback((message: string) => {
+    const notifications = notificationsRef.current;
+    if (notifications?.success) {
+      notifications.success(message);
+      return;
+    }
+    void antdMessage.success(message);
+  }, []);
 
-  const notifyWarning = useCallback(
-    (message: string) => {
-      if (feedbackAccess.notifications?.warning) {
-        feedbackAccess.notifications.warning(message);
-        return;
-      }
-      void antdMessage.warning(message);
-    },
-    [feedbackAccess],
-  );
+  const notifyWarning = useCallback((message: string) => {
+    const notifications = notificationsRef.current;
+    if (notifications?.warning) {
+      notifications.warning(message);
+      return;
+    }
+    void antdMessage.warning(message);
+  }, []);
 
   const focusPendingCreateInput = useCallback(() => {
     window.setTimeout(() => {
@@ -2168,50 +2197,61 @@ export function MenuManagementView({
   }, []);
 
   useEffect(() => {
-    if (backendAccess.canRequest()) {
-      if (!backendApplicationId) {
-        setMenuDataSource('backend');
-        setMenus([]);
-        setMenuRoleGrants([]);
-        setSelectedId('');
-        setExpandedIds(new Set());
-        setMenuFileDocument(undefined);
-        notifyWarning('当前环境缺少应用 ID，无法加载后台菜单。');
-        return;
-      }
-
-      let disposed = false;
+    if (!backendCanRequest) {
+      return;
+    }
+    if (!backendApplicationId) {
       setMenuDataSource('backend');
-      void loadBackendPermissionMenus(backendAccess, backendApplicationId)
-        .then((nextMenus) => {
-          if (disposed) {
-            return;
-          }
-          const flattened = flattenPermissionMenus(nextMenus);
-          setMenuFileDocument(undefined);
-          setMenus(nextMenus);
-          setMenuRoleGrants([]);
-          setSelectedId(flattened[0]?.id ?? '');
-          setExpandedIds(new Set(flattened.map((item) => item.id)));
-        })
-        .catch((error) => {
-          if (!disposed) {
-            setMenus([]);
-            setMenuRoleGrants([]);
-            setSelectedId('');
-            setExpandedIds(new Set());
-            notifyWarning(
-              error instanceof Error && error.message
-                ? `加载后台菜单失败：${error.message}`
-                : '加载后台菜单失败。',
-            );
-          }
-        });
-      return () => {
-        disposed = true;
-      };
+      setMenus([]);
+      setMenuRoleGrants([]);
+      setSelectedId('');
+      setExpandedIds(new Set());
+      setMenuFileDocument(undefined);
+      notifyWarning('当前环境缺少应用 ID，无法加载后台菜单。');
+      return;
     }
 
+    let disposed = false;
+    setMenuDataSource('backend');
+    setMenus([]);
+    setMenuRoleGrants([]);
+    setSelectedId('');
+    setExpandedIds(new Set());
+    setMenuFileDocument(undefined);
+    void loadBackendPermissionMenus(backendAccess, backendApplicationId)
+      .then((nextMenus) => {
+        if (disposed) {
+          return;
+        }
+        const flattened = flattenPermissionMenus(nextMenus);
+        setMenuFileDocument(undefined);
+        setMenus(nextMenus);
+        setMenuRoleGrants([]);
+        setSelectedId(flattened[0]?.id ?? '');
+        setExpandedIds(new Set(flattened.map((item) => item.id)));
+      })
+      .catch((error) => {
+        if (!disposed) {
+          setMenus([]);
+          setMenuRoleGrants([]);
+          setSelectedId('');
+          setExpandedIds(new Set());
+          notifyWarning(
+            error instanceof Error && error.message
+              ? `加载后台菜单失败：${error.message}`
+              : '加载后台菜单失败。',
+          );
+        }
+      });
+    return () => {
+      disposed = true;
+    };
+  }, [backendAccess, backendApplicationId, backendCanRequest, notifyWarning, refreshKey]);
+
+  useEffect(() => {
+    if (backendCanRequest) {
+      return;
+    }
     setMenuDataSource('mock');
     setBackendRoles(undefined);
     if (!fileId) {
@@ -2254,18 +2294,10 @@ export function MenuManagementView({
     return () => {
       disposed = true;
     };
-  }, [
-    backendAccess,
-    backendApplicationId,
-    fileId,
-    fileName,
-    notifyWarning,
-    refreshKey,
-    storageAccess.filesystem,
-  ]);
+  }, [backendCanRequest, fileId, fileName, notifyWarning, storageAccess.filesystem]);
 
   useEffect(() => {
-    if (!backendAccess.canRequest() || !backendApplicationId) {
+    if (!backendCanRequest || !backendApplicationId) {
       setBackendRoles(undefined);
       return;
     }
@@ -2304,12 +2336,12 @@ export function MenuManagementView({
     return () => {
       disposed = true;
     };
-  }, [backendAccess, backendApplicationId, backendTopUnit, notifyWarning]);
+  }, [backendAccess, backendApplicationId, backendCanRequest, backendTopUnit, notifyWarning]);
 
   useEffect(() => {
     if (
       menuDataSource !== 'backend' ||
-      !backendAccess.canRequest() ||
+      !backendCanRequest ||
       !selectedMenu ||
       selectedMenu.id === pendingCreateId
     ) {
@@ -2343,7 +2375,15 @@ export function MenuManagementView({
     return () => {
       disposed = true;
     };
-  }, [backendAccess, menuDataSource, notifyWarning, pendingCreateId, permissionRoles, selectedMenu]);
+  }, [
+    backendAccess,
+    backendCanRequest,
+    menuDataSource,
+    notifyWarning,
+    pendingCreateId,
+    permissionRoles,
+    selectedMenu,
+  ]);
 
   const updateDraft = useCallback((patch: Partial<MenuFormValues>) => {
     setDraft((previous) => ({ ...previous, ...patch }));
@@ -3177,9 +3217,7 @@ export function MenuManagementView({
                     <div className="permission-menu-detail__summary-title">
                       <span>{isPendingCreateSelected ? '新建菜单' : selectedMenu.name}</span>
                       {isPendingCreateSelected ? (
-                        <span className="permission-status permission-status--pending">
-                          待保存
-                        </span>
+                        <span className="permission-status permission-status--pending">待保存</span>
                       ) : (
                         <span
                           className={`permission-status permission-status--${selectedMenu.status}`}
@@ -3219,104 +3257,104 @@ export function MenuManagementView({
                     key: 'basic',
                     label: '基础信息',
                     children: selectedMenu ? (
-                    <div className="permission-menu-form">
-                      <label className="permission-menu-form__field">
-                        <span>上级菜单</span>
-                        <Select
-                          value={draft.parentId}
-                          options={parentOptions}
-                          onChange={(parentId) => updateDraft({ parentId })}
-                        />
-                      </label>
-                      <label className="permission-menu-form__switch">
-                        <span>是否显示</span>
-                        <Switch
-                          checked={draft.visible}
-                          onChange={(visible) => updateDraft({ visible })}
-                        />
-                      </label>
-                      <label className="permission-menu-form__field">
-                        <span>
-                          菜单名称 <b>*</b>
-                        </span>
-                        <Input
-                          value={draft.name}
-                          onChange={(event) => updateDraft({ name: event.target.value })}
-                        />
-                      </label>
-                      <label className="permission-menu-form__field">
-                        <span>路由地址</span>
-                        <Input
-                          value={draft.route}
-                          onChange={(event) => updateDraft({ route: event.target.value })}
-                        />
-                      </label>
-                      <label className="permission-menu-form__field">
-                        <span>文件</span>
-                        <Select
-                          showSearch
-                          allowClear
-                          value={draft.component}
-                          options={componentFileOptions}
-                          optionFilterProp="searchText"
-                          placeholder="请选择页面文件"
-                          notFoundContent="暂无可选页面文件"
-                          onChange={(component) => updateDraft({ component: component ?? '' })}
-                        />
-                      </label>
-                      <label className="permission-menu-form__field">
-                        <span>打开方式</span>
-                        <Select
-                          value={draft.openMode}
-                          options={[
-                            { label: '内嵌打开', value: 'internal' },
-                            { label: '新窗口打开', value: 'new-tab' },
-                          ]}
-                          onChange={(openMode) => updateDraft({ openMode })}
-                        />
-                      </label>
-                      <label className="permission-menu-form__field">
-                        <span>权限标识</span>
-                        <Input
-                          value={draft.permission}
-                          onChange={(event) => updateDraft({ permission: event.target.value })}
-                        />
-                      </label>
-                      <label className="permission-menu-form__field permission-menu-form__icon-field">
-                        <span>图标</span>
-                        <Input
-                          prefix={<List size={14} />}
-                          suffix={<SquareArrowOutUpRight size={14} />}
-                          value={draft.icon}
-                          onChange={(event) => updateDraft({ icon: event.target.value })}
-                        />
-                      </label>
-                      <label className="permission-menu-form__field">
-                        <span>排序</span>
-                        <InputNumber
-                          min={1}
-                          value={draft.order}
-                          onChange={(order) => updateDraft({ order: Number(order ?? 1) })}
-                        />
-                      </label>
-                      <label className="permission-menu-form__field permission-menu-form__field--wide">
-                        <span>备注</span>
-                        <Input.TextArea
-                          rows={3}
-                          value={draft.remark}
-                          onChange={(event) => updateDraft({ remark: event.target.value })}
-                        />
-                      </label>
-                      <div className="permission-menu-form__footer">
-                        <Button type="primary" onClick={handleSaveDraft}>
-                          保存
-                        </Button>
-                        <Button onClick={handleResetDraft}>重置</Button>
+                      <div className="permission-menu-form">
+                        <label className="permission-menu-form__field">
+                          <span>上级菜单</span>
+                          <Select
+                            value={draft.parentId}
+                            options={parentOptions}
+                            onChange={(parentId) => updateDraft({ parentId })}
+                          />
+                        </label>
+                        <label className="permission-menu-form__switch">
+                          <span>是否显示</span>
+                          <Switch
+                            checked={draft.visible}
+                            onChange={(visible) => updateDraft({ visible })}
+                          />
+                        </label>
+                        <label className="permission-menu-form__field">
+                          <span>
+                            菜单名称 <b>*</b>
+                          </span>
+                          <Input
+                            value={draft.name}
+                            onChange={(event) => updateDraft({ name: event.target.value })}
+                          />
+                        </label>
+                        <label className="permission-menu-form__field">
+                          <span>路由地址</span>
+                          <Input
+                            value={draft.route}
+                            onChange={(event) => updateDraft({ route: event.target.value })}
+                          />
+                        </label>
+                        <label className="permission-menu-form__field">
+                          <span>文件</span>
+                          <Select
+                            showSearch
+                            allowClear
+                            value={draft.component}
+                            options={componentFileOptions}
+                            optionFilterProp="searchText"
+                            placeholder="请选择页面文件"
+                            notFoundContent="暂无可选页面文件"
+                            onChange={(component) => updateDraft({ component: component ?? '' })}
+                          />
+                        </label>
+                        <label className="permission-menu-form__field">
+                          <span>打开方式</span>
+                          <Select
+                            value={draft.openMode}
+                            options={[
+                              { label: '内嵌打开', value: 'internal' },
+                              { label: '新窗口打开', value: 'new-tab' },
+                            ]}
+                            onChange={(openMode) => updateDraft({ openMode })}
+                          />
+                        </label>
+                        <label className="permission-menu-form__field">
+                          <span>权限标识</span>
+                          <Input
+                            value={draft.permission}
+                            onChange={(event) => updateDraft({ permission: event.target.value })}
+                          />
+                        </label>
+                        <label className="permission-menu-form__field permission-menu-form__icon-field">
+                          <span>图标</span>
+                          <Input
+                            prefix={<List size={14} />}
+                            suffix={<SquareArrowOutUpRight size={14} />}
+                            value={draft.icon}
+                            onChange={(event) => updateDraft({ icon: event.target.value })}
+                          />
+                        </label>
+                        <label className="permission-menu-form__field">
+                          <span>排序</span>
+                          <InputNumber
+                            min={1}
+                            value={draft.order}
+                            onChange={(order) => updateDraft({ order: Number(order ?? 1) })}
+                          />
+                        </label>
+                        <label className="permission-menu-form__field permission-menu-form__field--wide">
+                          <span>备注</span>
+                          <Input.TextArea
+                            rows={3}
+                            value={draft.remark}
+                            onChange={(event) => updateDraft({ remark: event.target.value })}
+                          />
+                        </label>
+                        <div className="permission-menu-form__footer">
+                          <Button type="primary" onClick={handleSaveDraft}>
+                            保存
+                          </Button>
+                          <Button onClick={handleResetDraft}>重置</Button>
+                        </div>
                       </div>
-                    </div>
-                  ) : (
-                    <div className="permission-menu-detail__empty">暂无菜单配置。</div>
-                  ),
+                    ) : (
+                      <div className="permission-menu-detail__empty">暂无菜单配置。</div>
+                    ),
                   },
                   {
                     key: 'permission',

@@ -350,6 +350,7 @@ describe('backend physical resources', () => {
     });
     expect(request).toHaveBeenCalledWith('/sys/power/rolePower/admin/api-1', {
       method: 'DELETE',
+      query: { topUnit: 'tenant-1' },
     });
     expect(request).toHaveBeenCalledWith('/dde/info/recycle/api-1', { method: 'POST' });
     expect(request).toHaveBeenCalledWith('/dde/info/recycle/api-child', { method: 'POST' });
@@ -580,6 +581,7 @@ describe('syncGeneratedPermissionMenus', () => {
     });
     expect(request).toHaveBeenCalledWith('/sys/power/rolePower/admin/existing-menushow', {
       method: 'DELETE',
+      query: { topUnit: 'tenant-1' },
     });
     expect(request).toHaveBeenCalledWith('/sys/power/rolePower', {
       method: 'POST',
