@@ -201,8 +201,8 @@ describe('moduleInfosToPermissionMenus', () => {
     });
   });
 
-  it('uses the fixed hidden menu permission API suffix', () => {
-    expect(getMenuPermissionApiId('menu-1')).toBe('menu-1__menu_permission');
+  it('uses the short hidden menu permission API suffix', () => {
+    expect(getMenuPermissionApiId('menu-1')).toBe('menu-1show');
   });
 
   it('builds hidden permission route urls from page ids before module ids', () => {
@@ -253,15 +253,15 @@ describe('normalizeHiddenMenuPermissionApiDrafts', () => {
     const drafts = normalizeHiddenMenuPermissionApiDrafts(
       {
         data: [
-          { optApiId: 'menu-1__menu_permission' },
+          { optApiId: 'menu-1show' },
           { optApiId: 'menu-1_regular_api' },
-          { optApiId: 'menu-2__menu_permission' },
+          { optApiId: 'menu-2show' },
         ],
       },
       'menu-1',
     );
 
-    expect(drafts).toEqual([{ optApiId: 'menu-1__menu_permission' }]);
+    expect(drafts).toEqual([{ optApiId: 'menu-1show' }]);
   });
 });
 
@@ -282,14 +282,14 @@ describe('backend physical resources', () => {
       }
       if (path === '/dde/info/draft/module/menu-1') {
         return {
-          objList: [{ optApiId: 'api-1' }, { optApiId: 'menu-1__menu_permission' }],
+          objList: [{ optApiId: 'api-1' }, { optApiId: 'menu-1show' }],
         };
       }
       if (path === '/page/info/draft/module/menu-1-1') {
         return [{ pageId: 'page-child' }];
       }
       if (path === '/dde/info/draft/module/menu-1-1') {
-        return [{ optApiId: 'api-child' }, { optApiId: 'menu-1-1__menu_permission' }];
+        return [{ optApiId: 'api-child' }, { optApiId: 'menu-1-1show' }];
       }
       if (path === '/sys/power/rolePower/api/api-1') {
         return [{ roleCode: 'admin', optApiId: 'api-1', optScopeCodes: '' }];
@@ -358,7 +358,7 @@ describe('backend physical resources', () => {
     expect(request).not.toHaveBeenCalledWith('/page/info/recycle/referenced-page', {
       method: 'POST',
     });
-    expect(request).not.toHaveBeenCalledWith('/dde/info/recycle/menu-1__menu_permission', {
+    expect(request).not.toHaveBeenCalledWith('/dde/info/recycle/menu-1show', {
       method: 'POST',
     });
   });
@@ -393,8 +393,8 @@ describe('calculateBackendMenuRoleGrantDiff', () => {
       ],
       [PUBLIC_ROLE_ID],
       [
-        { roleCode: 'admin', optApiId: 'menu-1__menu_permission', optScopeCodes: '' },
-        { roleCode: 'tenant-reader', optApiId: 'menu-1__menu_permission', optScopeCodes: '' },
+        { roleCode: 'admin', optApiId: 'menu-1show', optScopeCodes: '' },
+        { roleCode: 'tenant-reader', optApiId: 'menu-1show', optScopeCodes: '' },
       ],
     );
 
@@ -410,8 +410,8 @@ describe('calculateBackendMenuRoleGrantDiff', () => {
       ['admin', 'auditor'],
       ['auditor'],
       [
-        { roleCode: 'admin', optApiId: 'menu-1__menu_permission', optScopeCodes: '' },
-        { roleCode: 'legacy-role', optApiId: 'menu-1__menu_permission', optScopeCodes: '' },
+        { roleCode: 'admin', optApiId: 'menu-1show', optScopeCodes: '' },
+        { roleCode: 'legacy-role', optApiId: 'menu-1show', optScopeCodes: '' },
       ],
     );
 
@@ -450,15 +450,15 @@ describe('syncGeneratedPermissionMenus', () => {
         return [];
       }
       if (path === '/dde/info/draft/module/existing-menu') {
-        return [{ optApiId: 'existing-menu__menu_permission' }];
+        return [{ optApiId: 'existing-menushow' }];
       }
       if (path === '/dde/info/draft') {
         return {};
       }
-      if (path === '/dde/info/publish/new-menu__menu_permission') {
+      if (path === '/dde/info/publish/new-menushow') {
         return {};
       }
-      if (path === '/dde/info/publish/existing-menu__menu_permission') {
+      if (path === '/dde/info/publish/existing-menushow') {
         return {};
       }
       if (path === '/sys/power/appRole/app-1') {
@@ -467,17 +467,17 @@ describe('syncGeneratedPermissionMenus', () => {
           { roleCode: 'auditor', roleName: '审计员' },
         ];
       }
-      if (path === '/sys/power/rolePower/api/existing-menu__menu_permission') {
+      if (path === '/sys/power/rolePower/api/existing-menushow') {
         return [
-          { roleCode: 'admin', optApiId: 'existing-menu__menu_permission', optScopeCodes: '' },
+          { roleCode: 'admin', optApiId: 'existing-menushow', optScopeCodes: '' },
           {
             roleCode: 'legacy-role',
-            optApiId: 'existing-menu__menu_permission',
+            optApiId: 'existing-menushow',
             optScopeCodes: 'legacy',
           },
         ];
       }
-      if (path === '/sys/power/rolePower/admin/existing-menu__menu_permission') {
+      if (path === '/sys/power/rolePower/admin/existing-menushow') {
         return {};
       }
       if (path === '/sys/power/rolePower') {
@@ -564,7 +564,7 @@ describe('syncGeneratedPermissionMenus', () => {
     expect(request).toHaveBeenCalledWith('/dde/info/draft', {
       method: 'POST',
       body: expect.objectContaining({
-        optApiId: 'new-menu__menu_permission',
+        optApiId: 'new-menushow',
         moduleId: 'new-menu',
         routeUrl: '/__menu_permission/page/page-new',
         extProps: expect.objectContaining({ params: [] }),
@@ -573,26 +573,25 @@ describe('syncGeneratedPermissionMenus', () => {
     expect(request).toHaveBeenCalledWith('/dde/info/draft', {
       method: 'PUT',
       body: expect.objectContaining({
-        optApiId: 'existing-menu__menu_permission',
+        optApiId: 'existing-menushow',
         moduleId: 'existing-menu',
         routeUrl: '/__menu_permission/page/page-existing',
       }),
     });
-    expect(request).toHaveBeenCalledWith(
-      '/sys/power/rolePower/admin/existing-menu__menu_permission',
-      { method: 'DELETE' },
-    );
+    expect(request).toHaveBeenCalledWith('/sys/power/rolePower/admin/existing-menushow', {
+      method: 'DELETE',
+    });
     expect(request).toHaveBeenCalledWith('/sys/power/rolePower', {
       method: 'POST',
       query: { topUnit: 'tenant-1' },
       body: {
         roleCode: 'auditor',
-        optApiId: 'existing-menu__menu_permission',
+        optApiId: 'existing-menushow',
         optScopeCodes: '',
       },
     });
     expect(calls.map((call) => call.path)).not.toContain(
-      '/sys/power/rolePower/legacy-role/existing-menu__menu_permission',
+      '/sys/power/rolePower/legacy-role/existing-menushow',
     );
   });
 
@@ -611,7 +610,7 @@ describe('syncGeneratedPermissionMenus', () => {
           ? []
           : [
               {
-                optApiId: 'new-menu__menu_permission',
+                optApiId: 'new-menushow',
                 optName: '新菜单菜单权限',
                 moduleId: 'new-menu',
                 routeUrl: '/__menu_permission/page/page-new',
@@ -621,7 +620,7 @@ describe('syncGeneratedPermissionMenus', () => {
       if (path === '/dde/info/draft' && (options as { method?: string })?.method === 'POST') {
         throw new Error('内部错误，请联系管理员；开发人员请查看后台日志。');
       }
-      if (path === '/dde/info/publish/new-menu__menu_permission') {
+      if (path === '/dde/info/publish/new-menushow') {
         return {};
       }
       throw new Error(`Unexpected request: ${path}`);
@@ -663,7 +662,7 @@ describe('syncGeneratedPermissionMenus', () => {
       createdMenuIds: ['new-menu'],
     });
     expect(draftLookupCount).toBe(2);
-    expect(request).toHaveBeenCalledWith('/dde/info/publish/new-menu__menu_permission', {
+    expect(request).toHaveBeenCalledWith('/dde/info/publish/new-menushow', {
       method: 'POST',
     });
   });
@@ -775,18 +774,18 @@ describe('syncGeneratedPermissionMenus', () => {
         return {};
       }
       if (path === '/dde/info/draft/module/existing-menu') {
-        return [{ optApiId: 'existing-menu__menu_permission' }];
+        return [{ optApiId: 'existing-menushow' }];
       }
       if (path === '/dde/info/draft') {
         return {};
       }
-      if (path === '/dde/info/publish/existing-menu__menu_permission') {
+      if (path === '/dde/info/publish/existing-menushow') {
         return {};
       }
       if (path === '/sys/power/appRole/app-1') {
         return [{ roleCode: 'admin', roleName: '管理员' }];
       }
-      if (path === '/sys/power/rolePower/api/existing-menu__menu_permission') {
+      if (path === '/sys/power/rolePower/api/existing-menushow') {
         return [];
       }
       throw new Error(`Unexpected request: ${path}`);

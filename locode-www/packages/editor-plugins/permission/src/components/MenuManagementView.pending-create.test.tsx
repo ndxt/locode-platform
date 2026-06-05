@@ -169,6 +169,7 @@ describe('MenuManagementView pending menu create', () => {
     const modulePost = findBackendCall(request, '/app/module', 'POST');
     expect(modulePost?.[1]?.body).toEqual(
       expect.objectContaining({
+        moduleId: expect.not.stringContaining('permission-menu-'),
         moduleName: '库存菜单',
         preModuleId: 'app-1',
       }),
@@ -204,7 +205,7 @@ describe('MenuManagementView pending menu create', () => {
       if (path === '/sys/power/appRole/app-1') {
         return [];
       }
-      if (path === '/sys/power/rolePower/api/parent-menu__menu_permission') {
+      if (path === '/sys/power/rolePower/api/parent-menushow') {
         return [];
       }
       if (path === '/app/module' && options?.method === 'POST') {

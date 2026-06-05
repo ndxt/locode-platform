@@ -57,7 +57,7 @@ import { usePermissionState } from './permission-state';
 import { PermissionSplitPane } from './shared/PermissionSplitPane';
 
 const ROOT_PARENT_ID = '__root__';
-const MENU_PERMISSION_API_SUFFIX = '__menu_permission';
+const MENU_PERMISSION_API_SUFFIX = 'show';
 const MENU_PERMISSION_SCOPE_CODES = '';
 const BACKEND_MENU_EXPANDED_ROOTS = ['system', 'log', 'monitor', 'resource'];
 
@@ -1049,7 +1049,7 @@ function createDraftMenuItem(parentId: string | null, order: number): Permission
   const route = parentId ? `/new/menu-${suffix}` : `/new-${suffix}`;
 
   return {
-    id: `permission-menu-${suffix}`,
+    id: suffix,
     parentId,
     name: '',
     order,
