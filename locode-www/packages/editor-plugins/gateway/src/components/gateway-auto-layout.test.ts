@@ -169,8 +169,26 @@ describe('gateway-auto-layout', () => {
     expect(getPosition(result, 'deny-node').x).toBeLessThan(getPosition(result, 'else-node').x);
   });
 
-  it('wraps a long horizontal flow when it exceeds the viewport threshold', () => {
-    const nodes = Array.from({ length: 6 }, (_, index) =>
+  it('keeps a horizontal flow on one row while it stays within the 150% viewport threshold', () => {
+    const nodes = Array.from({ length: 5 }, (_, index) =>
+      createNode(index === 0 ? 'start-1' : `script-${index}`, index === 0 ? 'start' : 'script'),
+    );
+    const edges = nodes
+      .slice(1)
+      .map((node, index) => createEdge(`edge-${index}`, nodes[index].id, node.id));
+    const result = buildGatewayAutoLayout(nodes, edges, {
+      direction: 'horizontal',
+      viewportSize: { width: 1200, height: 600 },
+    });
+
+    expect(getPosition(result, 'script-1').y).toBe(getPosition(result, 'start-1').y);
+    expect(getPosition(result, 'script-2').y).toBe(getPosition(result, 'start-1').y);
+    expect(getPosition(result, 'script-3').y).toBe(getPosition(result, 'start-1').y);
+    expect(getPosition(result, 'script-4').y).toBe(getPosition(result, 'start-1').y);
+  });
+
+  it('wraps a long horizontal flow when it exceeds the 150% viewport threshold', () => {
+    const nodes = Array.from({ length: 7 }, (_, index) =>
       createNode(index === 0 ? 'start-1' : `script-${index}`, index === 0 ? 'start' : 'script'),
     );
     const edges = nodes
@@ -181,12 +199,12 @@ describe('gateway-auto-layout', () => {
       viewportSize: { width: 640, height: 600 },
     });
 
-    expect(getPosition(result, 'script-2').y).toBeGreaterThan(getPosition(result, 'start-1').y);
-    expect(getPosition(result, 'script-2').x).toBeLessThan(getPosition(result, 'script-1').x);
+    expect(getPosition(result, 'script-4').y).toBeGreaterThan(getPosition(result, 'start-1').y);
+    expect(getPosition(result, 'script-4').x).toBeLessThan(getPosition(result, 'script-3').x);
   });
 
-  it('wraps a long vertical flow when it exceeds the viewport threshold', () => {
-    const nodes = Array.from({ length: 6 }, (_, index) =>
+  it('wraps a long vertical flow when it exceeds the 150% viewport threshold', () => {
+    const nodes = Array.from({ length: 7 }, (_, index) =>
       createNode(index === 0 ? 'start-1' : `script-${index}`, index === 0 ? 'start' : 'script'),
     );
     const edges = nodes
@@ -197,8 +215,8 @@ describe('gateway-auto-layout', () => {
       viewportSize: { width: 800, height: 400 },
     });
 
-    expect(getPosition(result, 'script-3').x).toBeGreaterThan(getPosition(result, 'start-1').x);
-    expect(getPosition(result, 'script-3').y).toBeLessThan(getPosition(result, 'script-2').y);
+    expect(getPosition(result, 'script-5').x).toBeGreaterThan(getPosition(result, 'start-1').x);
+    expect(getPosition(result, 'script-5').y).toBeLessThan(getPosition(result, 'script-4').y);
   });
 
   it('handles cycles without changing the edge data contract', () => {

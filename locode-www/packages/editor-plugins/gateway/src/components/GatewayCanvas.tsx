@@ -726,6 +726,13 @@ export function GatewayCanvas({
         title: '自动布局',
         icon: <LayoutDashboard size={14} />,
         disabled: nodes.length === 0,
+        onClick: () => handleAutoLayout(layoutDirection),
+      },
+      {
+        id: 'auto-layout-direction',
+        title: '布局方向',
+        icon: layoutDirection === 'horizontal' ? <ArrowRight size={14} /> : <ArrowDown size={14} />,
+        disabled: nodes.length === 0,
         onClick: () => setAutoLayoutMenuOpen((open) => !open),
       },
       {
@@ -758,7 +765,7 @@ export function GatewayCanvas({
         },
       },
     ],
-    [nodes.length, selectedNodes],
+    [handleAutoLayout, layoutDirection, nodes.length, selectedNodes],
   );
   const runtime = useMemo<CanvasRendererHostRuntime>(
     () => ({
@@ -1363,7 +1370,10 @@ export function GatewayCanvas({
       if (target instanceof Node && autoLayoutMenuRef.current?.contains(target)) {
         return;
       }
-      if (target instanceof HTMLElement && target.closest('button[title="自动布局"]')) {
+      if (
+        target instanceof HTMLElement &&
+        target.closest('button[title="自动布局"], button[title="布局方向"]')
+      ) {
         return;
       }
       setAutoLayoutMenuOpen(false);

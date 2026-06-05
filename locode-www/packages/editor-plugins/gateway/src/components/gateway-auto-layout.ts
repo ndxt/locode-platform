@@ -55,8 +55,9 @@ const GATEWAY_AUTO_LAYOUT_CONFIG = {
   nodesep: 80,
   ranksep: 160,
   branchLaneGap: 80,
-  horizontalWrapMinimum: 720,
-  verticalWrapMinimum: 520,
+  horizontalWrapMinimum: 1600,
+  verticalWrapMinimum: 1000,
+  wrapViewportRatio: 1.5,
 } as const;
 
 function snapToGrid(value: number): number {
@@ -215,9 +216,15 @@ function getWrapLimit(
     return undefined;
   }
   if (direction === 'horizontal') {
-    return Math.max(GATEWAY_AUTO_LAYOUT_CONFIG.horizontalWrapMinimum, viewportSize.width * 0.8);
+    return Math.max(
+      GATEWAY_AUTO_LAYOUT_CONFIG.horizontalWrapMinimum,
+      viewportSize.width * GATEWAY_AUTO_LAYOUT_CONFIG.wrapViewportRatio,
+    );
   }
-  return Math.max(GATEWAY_AUTO_LAYOUT_CONFIG.verticalWrapMinimum, viewportSize.height * 0.8);
+  return Math.max(
+    GATEWAY_AUTO_LAYOUT_CONFIG.verticalWrapMinimum,
+    viewportSize.height * GATEWAY_AUTO_LAYOUT_CONFIG.wrapViewportRatio,
+  );
 }
 
 function getEntryCrossPosition(entry: LayoutEntry, direction: GatewayAutoLayoutDirection): number {

@@ -123,6 +123,7 @@ describe('GatewayCanvas', () => {
     expect(screen.getByTitle('Selection Tool (V)')).toBeInTheDocument();
     expect(screen.getByTitle('Hand Tool (H)')).toBeInTheDocument();
     expect(screen.getByTitle('自动布局')).toBeInTheDocument();
+    expect(screen.getByTitle('布局方向')).toBeInTheDocument();
     expect(screen.getByTitle('Fit Graph (Shift+1)')).toBeInTheDocument();
     expect(screen.getByTitle('Focus Selected Nodes (Shift+3)')).toBeInTheDocument();
   });
@@ -150,7 +151,7 @@ describe('GatewayCanvas', () => {
       <GatewayCanvas nodes={nodes} edges={[]} onNodesChange={vi.fn()} onEdgesChange={vi.fn()} />,
     );
 
-    fireEvent.click(screen.getByTitle('自动布局'));
+    fireEvent.click(screen.getByTitle('布局方向'));
     expect(screen.getByRole('menu', { name: '自动布局方向' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: '横向布局' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: '纵向布局' })).toBeInTheDocument();
@@ -558,7 +559,6 @@ describe('GatewayCanvas', () => {
     );
 
     fireEvent.click(screen.getByTitle('自动布局'));
-    fireEvent.click(screen.getByRole('menuitem', { name: '横向布局' }));
 
     expect(onNodesChange).toHaveBeenCalledTimes(1);
     const nextNodes = onNodesChange.mock.calls[0]?.[0] as GatewayNode[];
@@ -634,13 +634,21 @@ describe('GatewayCanvas', () => {
       />,
     );
 
-    fireEvent.click(screen.getByTitle('自动布局'));
+    fireEvent.click(screen.getByTitle('布局方向'));
     fireEvent.click(screen.getByRole('menuitem', { name: '纵向布局' }));
 
     expect(onNodesChange).toHaveBeenCalledTimes(1);
     const nextNodes = onNodesChange.mock.calls[0]?.[0] as GatewayNode[];
     expect(nextNodes.find((node) => node.id === 'end-1')!.position.y).toBeGreaterThan(
       nextNodes.find((node) => node.id === 'start-1')!.position.y,
+    );
+
+    fireEvent.click(screen.getByTitle('自动布局'));
+
+    expect(onNodesChange).toHaveBeenCalledTimes(2);
+    const repeatedNodes = onNodesChange.mock.calls[1]?.[0] as GatewayNode[];
+    expect(repeatedNodes.find((node) => node.id === 'end-1')!.position.y).toBeGreaterThan(
+      repeatedNodes.find((node) => node.id === 'start-1')!.position.y,
     );
   });
 
@@ -706,11 +714,23 @@ describe('GatewayCanvas', () => {
     );
 
     fireEvent.click(screen.getByTitle('自动布局'));
-    fireEvent.click(screen.getByRole('menuitem', { name: '横向布局' }));
 
     expect(onNodesChange).not.toHaveBeenCalled();
     expect(onDocumentChange).not.toHaveBeenCalled();
     expect(onDirty).not.toHaveBeenCalled();
+  });
+
+  it('disables auto-layout controls when the graph has no nodes', () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
+
+    render(<GatewayCanvas nodes={[]} edges={[]} onNodesChange={vi.fn()} onEdgesChange={vi.fn()} />);
+
+    expect(screen.getByTitle('自动布局')).toBeDisabled();
+    expect(screen.getByTitle('布局方向')).toBeDisabled();
+
+    fireEvent.click(screen.getByTitle('布局方向'));
+    expect(screen.queryByRole('menu', { name: '自动布局方向' })).not.toBeInTheDocument();
   });
 
   it('adds dropped nodes with runtime dimensions and contract-derived handles', async () => {
