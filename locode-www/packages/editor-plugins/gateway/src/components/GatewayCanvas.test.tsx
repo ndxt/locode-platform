@@ -1,16 +1,19 @@
 import React from 'react';
 import '@testing-library/jest-dom/vitest';
+import { Position } from '@xyflow/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import {
   GatewayCanvas,
+  buildGatewayDisplayEdges,
+  buildGatewayFlowNodes,
   createGatewayNodeId,
   shouldDeferNodeDocumentEmit,
   shouldEmitNodeDocumentImmediately,
 } from './GatewayCanvas';
 import { buildGatewayAutoLayout } from './gateway-auto-layout';
 import { clearGatewayInspectorState, useGatewayInspectorState } from './gateway-inspector-state';
-import type { GatewayNode } from '../types';
+import { buildGatewayNodeHandles, type GatewayEdge, type GatewayNode } from '../types';
 import { createDefaultGatewayDocument, gatewayDocumentToGraph } from '../gateway-document';
 
 afterEach(() => {
@@ -97,6 +100,167 @@ describe('GatewayCanvas', () => {
 
     expect(createGatewayNodeId()).toBe('n00000');
     expect(createGatewayNodeId([{ id: 'n00000' }, { id: 'start-1' }])).toBe('gi0000');
+  });
+
+  it('keeps horizontal runtime handles on the left and right sides', () => {
+    const handles = buildGatewayNodeHandles(
+      'branch',
+      {
+        conditions: [
+          { id: 'stock-ok', name: '库存足够', expression: '${stock > 0}', order: 1 },
+          { id: 'stock-empty', name: '需要补货', expression: '${stock == 0}', order: 2 },
+        ],
+        elseBranch: true,
+      },
+      200,
+      60,
+      'horizontal',
+    );
+
+    expect(handles.filter((handle) => handle.type === 'target')).toEqual(
+      expect.arrayContaining([expect.objectContaining({ position: Position.Left, x: 0 })]),
+    );
+    expect(handles.filter((handle) => handle.type === 'source')).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'stock-ok',
+          position: Position.Right,
+          x: 184,
+        }),
+      ]),
+    );
+  });
+
+  it('places vertical runtime handles on the top and bottom with distributed x offsets', () => {
+    const handles = buildGatewayNodeHandles(
+      'branch',
+      {
+        conditions: [
+          { id: 'stock-ok', name: '库存足够', expression: '${stock > 0}', order: 1 },
+          { id: 'stock-empty', name: '需要补货', expression: '${stock == 0}', order: 2 },
+        ],
+        elseBranch: true,
+      },
+      200,
+      60,
+      'vertical',
+    );
+
+    const targetHandles = handles.filter((handle) => handle.type === 'target');
+    const sourceHandles = handles.filter((handle) => handle.type === 'source');
+
+    expect(targetHandles).toEqual(
+      expect.arrayContaining([expect.objectContaining({ position: Position.Top, x: 92, y: 0 })]),
+    );
+    expect(sourceHandles.map((handle) => handle.position)).toEqual([
+      Position.Bottom,
+      Position.Bottom,
+      Position.Bottom,
+    ]);
+    expect(sourceHandles.map((handle) => handle.x)).toEqual([42, 92, 142]);
+    expect(sourceHandles.map((handle) => handle.y)).toEqual([44, 44, 44]);
+  });
+
+  it('builds vertical React Flow runtime nodes with top and bottom handles', () => {
+    const [node] = buildGatewayFlowNodes(
+      [
+        {
+          id: 'branch-1',
+          type: 'branch',
+          position: { x: 120, y: 100 },
+          width: 200,
+          height: 60,
+          data: {
+            kind: 'branch',
+            label: '条件分支',
+            config: {
+              conditions: [
+                { id: 'condition-1', name: '库存足够', expression: '${stock > 0}', order: 1 },
+                { id: 'condition-2', name: '需要补货', expression: '${stock == 0}', order: 2 },
+              ],
+              elseBranch: true,
+            },
+          },
+        } as GatewayNode,
+      ],
+      'vertical',
+    );
+
+    expect(node?.handles).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ type: 'target', position: Position.Top }),
+        expect.objectContaining({ type: 'source', position: Position.Bottom }),
+      ]),
+    );
+  });
+
+  it('marks incoming and outgoing edges of the selected node as animated', () => {
+    const edges: GatewayEdge[] = [
+      {
+        id: 'edge-start-branch',
+        source: 'start-1',
+        sourceHandle: 'request',
+        target: 'branch-1',
+        targetHandle: 'input',
+      },
+      {
+        id: 'edge-branch-end',
+        source: 'branch-1',
+        sourceHandle: 'else',
+        target: 'end-1',
+        targetHandle: 'result',
+      },
+      {
+        id: 'edge-other-end',
+        source: 'other-1',
+        sourceHandle: 'output',
+        target: 'end-1',
+        targetHandle: 'result',
+      },
+    ];
+
+    const displayEdges = buildGatewayDisplayEdges({
+      edges,
+      selectedNodeIds: new Set(['branch-1']),
+    });
+
+    expect(displayEdges[0]?.className).toContain('gateway-edge--node-selected');
+    expect(displayEdges[0]?.data?.displayClassName).toContain('gateway-edge--node-selected');
+    expect(displayEdges[0]?.animated).toBe(true);
+    expect(displayEdges[1]?.className).toContain('gateway-edge--node-selected');
+    expect(displayEdges[1]?.data?.displayClassName).toContain('gateway-edge--node-selected');
+    expect(displayEdges[1]?.animated).toBe(true);
+    expect(displayEdges[2]).toBe(edges[2]);
+  });
+
+  it('marks traversed execution edges as flow active', () => {
+    const edges: GatewayEdge[] = [
+      {
+        id: 'edge-start-branch',
+        source: 'start-1',
+        sourceHandle: 'request',
+        target: 'branch-1',
+        targetHandle: 'input',
+      },
+      {
+        id: 'edge-branch-end',
+        source: 'branch-1',
+        sourceHandle: 'else',
+        target: 'end-1',
+        targetHandle: 'result',
+      },
+    ];
+
+    const displayEdges = buildGatewayDisplayEdges({
+      edges,
+      selectedNodeIds: new Set(),
+      logs: [{ nodeId: 'start-1' }, { nodeId: 'branch-1' }],
+    });
+
+    expect(displayEdges[0]?.className).toContain('gateway-edge--flow-active');
+    expect(displayEdges[0]?.data?.displayClassName).toContain('gateway-edge--flow-active');
+    expect(displayEdges[0]?.animated).toBe(true);
+    expect(displayEdges[1]).toBe(edges[1]);
   });
 
   it('renders the shared tool rail with gateway-specific actions', () => {

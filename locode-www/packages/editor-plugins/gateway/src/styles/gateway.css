@@ -1511,9 +1511,20 @@
 }
 
 /* Edge Traversal Animation */
-.gateway-edge--flow-active path.react-flow__edge-path {
+.gateway-edge--node-selected path.react-flow__edge-path,
+path.react-flow__edge-path.gateway-edge--node-selected {
+  stroke: var(--color-primary) !important;
+  stroke-width: 2.25px !important;
+  stroke-dasharray: 8 8;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--color-primary) 45%, transparent));
+  animation: gateway-flow 0.85s linear infinite;
+}
+
+.gateway-edge--flow-active path.react-flow__edge-path,
+path.react-flow__edge-path.gateway-edge--flow-active {
   stroke: #10b981 !important;
   stroke-width: 2.5px !important;
+  stroke-dasharray: 8 8;
   filter: drop-shadow(0 0 4px rgba(16, 185, 129, 0.6));
   animation: gateway-flow 1s linear infinite;
 }

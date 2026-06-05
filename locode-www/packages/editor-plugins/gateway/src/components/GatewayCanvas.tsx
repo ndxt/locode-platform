@@ -213,6 +213,81 @@ export function shouldEmitNodeDocumentImmediately(changes: readonly NodeChangeLi
   return meaningfulChanges.some((change) => change.type !== 'position');
 }
 
+type GatewayExecutionLogLike = {
+  nodeId?: unknown;
+};
+
+type BuildGatewayDisplayEdgesOptions = {
+  edges: readonly GatewayEdge[];
+  selectedNodeIds: ReadonlySet<string>;
+  logs?: readonly GatewayExecutionLogLike[] | null | undefined;
+  focusedNodeId?: string | null | undefined;
+};
+
+function appendGatewayEdgeClass(className: string | undefined, nextClass: string): string {
+  const classNames = new Set((className ?? '').split(/\s+/).filter(Boolean));
+  classNames.add(nextClass);
+  return Array.from(classNames).join(' ');
+}
+
+export function buildGatewayDisplayEdges({
+  edges,
+  selectedNodeIds,
+  logs,
+  focusedNodeId,
+}: BuildGatewayDisplayEdgesOptions): GatewayEdge[] {
+  let logsToProcess = logs ?? [];
+  if (focusedNodeId && logsToProcess.length > 0) {
+    const focusedIndex = logsToProcess.findIndex((log) => log.nodeId === focusedNodeId);
+    if (focusedIndex !== -1) {
+      logsToProcess = logsToProcess.slice(0, focusedIndex + 1);
+    }
+  }
+
+  const executedNodeIds = new Set(
+    logsToProcess
+      .map((log) => log.nodeId)
+      .filter((nodeId): nodeId is string => typeof nodeId === 'string' && nodeId.length > 0),
+  );
+
+  return edges.map((edge) => {
+    const isSelectedNodeEdge = selectedNodeIds.has(edge.source) || selectedNodeIds.has(edge.target);
+    const isFlowActive = executedNodeIds.has(edge.source) && executedNodeIds.has(edge.target);
+
+    if (!isSelectedNodeEdge && !isFlowActive) {
+      return edge;
+    }
+
+    let className = edge.className;
+    if (isSelectedNodeEdge) {
+      className = appendGatewayEdgeClass(className, 'gateway-edge--node-selected');
+    }
+    if (isFlowActive) {
+      className = appendGatewayEdgeClass(className, 'gateway-edge--flow-active');
+    }
+
+    const displayClassName = className ?? '';
+    const nextEdge: GatewayEdge = {
+      ...edge,
+      animated: edge.animated || isSelectedNodeEdge || isFlowActive,
+      ...(displayClassName ? { className: displayClassName } : {}),
+      data: {
+        ...(edge.data ?? {}),
+        ...(displayClassName ? { displayClassName } : {}),
+      },
+    };
+
+    return nextEdge;
+  });
+}
+
+export function buildGatewayFlowNodes(
+  nodes: readonly GatewayNode[],
+  layoutDirection: GatewayAutoLayoutDirection,
+): GatewayNode[] {
+  return nodes.map((node) => withGatewayNodeRuntime(node, layoutDirection));
+}
+
 export function GatewayCanvas({
   documentId,
   documentName,
@@ -573,6 +648,27 @@ export function GatewayCanvas({
   React.useEffect(() => {
     selectedNodesRef.current = selectedNodes;
   }, [selectedNodes]);
+  const selectedNodeIds = useMemo(() => {
+    const nodeIds = new Set(selectedNodes.map((node) => node.id));
+    if (configPanelNodeId) {
+      nodeIds.add(configPanelNodeId);
+    }
+    return nodeIds;
+  }, [configPanelNodeId, selectedNodes]);
+  const flowNodes = useMemo(
+    () => buildGatewayFlowNodes(nodes, layoutDirection),
+    [layoutDirection, nodes],
+  );
+  const displayEdges = useMemo(
+    () =>
+      buildGatewayDisplayEdges({
+        edges,
+        selectedNodeIds,
+        logs: lastResult?.logs,
+        focusedNodeId,
+      }),
+    [edges, focusedNodeId, lastResult?.logs, selectedNodeIds],
+  );
 
   const resolveConfigurableNode = useCallback(
     (node: GatewayNode | undefined | null): GatewayNode | null => {
@@ -1618,34 +1714,8 @@ export function GatewayCanvas({
       <GatewayCanvasProvider value={canvasCallbacks}>
         <ReactFlow
           className="canvas-grid"
-          nodes={nodes}
-          edges={useMemo(() => {
-            if (!lastResult?.logs) return edges;
-
-            let logsToProcess = lastResult.logs;
-            if (focusedNodeId) {
-              const focusedIndex = lastResult.logs.findIndex(
-                (l: any) => l.nodeId === focusedNodeId,
-              );
-              if (focusedIndex !== -1) {
-                logsToProcess = lastResult.logs.slice(0, focusedIndex + 1);
-              }
-            }
-
-            const executedNodeIds = new Set(logsToProcess.map((l: any) => l.nodeId));
-            return edges.map((edge) => {
-              const isTraversed =
-                executedNodeIds.has(edge.source) && executedNodeIds.has(edge.target);
-              if (isTraversed) {
-                return {
-                  ...edge,
-                  animated: true,
-                  className: `${edge.className || ''} gateway-edge--flow-active`,
-                };
-              }
-              return edge;
-            });
-          }, [edges, lastResult?.logs, focusedNodeId])}
+          nodes={flowNodes}
+          edges={displayEdges}
           onNodesChange={handleNodesChange}
           onEdgesChange={handleEdgesChange}
           onConnect={handleConnect}

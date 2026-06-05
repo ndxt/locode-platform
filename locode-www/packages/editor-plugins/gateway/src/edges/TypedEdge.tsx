@@ -30,11 +30,13 @@ export function TypedEdge({
   targetY,
   sourcePosition,
   targetPosition,
+  data,
   style,
   markerEnd,
   selected,
 }: TypedEdgeProps) {
   const { onAddNodeFromEdge } = useGatewayCanvasCallbacks();
+  const displayClassName = data?.displayClassName;
   const [edgePath, labelX, labelY] = getSmoothStepPath({
     sourceX,
     sourceY,
@@ -51,6 +53,7 @@ export function TypedEdge({
         id={id}
         path={edgePath}
         {...(markerEnd ? { markerEnd } : {})}
+        {...(displayClassName ? { className: displayClassName } : {})}
         style={{
           ...style,
           stroke: selected ? 'var(--color-primary)' : 'var(--color-text-muted)',
@@ -88,7 +91,9 @@ export function TypedEdge({
               });
             }}
           >
-            <span className="gateway-edge__add-plus" aria-hidden="true">+</span>
+            <span className="gateway-edge__add-plus" aria-hidden="true">
+              +
+            </span>
           </button>
         </EdgeLabelRenderer>
       ) : null}
