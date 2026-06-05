@@ -8,6 +8,7 @@ import {
   shouldDeferNodeDocumentEmit,
   shouldEmitNodeDocumentImmediately,
 } from './GatewayCanvas';
+import { buildGatewayAutoLayout } from './gateway-auto-layout';
 import { clearGatewayInspectorState, useGatewayInspectorState } from './gateway-inspector-state';
 import type { GatewayNode } from '../types';
 import { createDefaultGatewayDocument, gatewayDocumentToGraph } from '../gateway-document';
@@ -121,6 +122,7 @@ describe('GatewayCanvas', () => {
 
     expect(screen.getByTitle('Selection Tool (V)')).toBeInTheDocument();
     expect(screen.getByTitle('Hand Tool (H)')).toBeInTheDocument();
+    expect(screen.getByTitle('自动布局')).toBeInTheDocument();
     expect(screen.getByTitle('Fit Graph (Shift+1)')).toBeInTheDocument();
     expect(screen.getByTitle('Focus Selected Nodes (Shift+3)')).toBeInTheDocument();
   });
@@ -463,6 +465,155 @@ describe('GatewayCanvas', () => {
 
     expect(container.querySelector('.gateway-config-panel--floating')).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'httpMethod' })).not.toBeInTheDocument();
+  });
+
+  it('auto-layouts the full gateway graph and persists only node positions', () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
+
+    const nodes: GatewayNode[] = [
+      {
+        id: 'start-1',
+        type: 'start',
+        position: { x: 500, y: 300 },
+        width: 200,
+        height: 60,
+        data: {
+          kind: 'start',
+          label: '开始',
+          config: {
+            httpMethod: 'GET',
+          },
+        },
+      } as GatewayNode,
+      {
+        id: 'end-1',
+        type: 'end',
+        position: { x: 50, y: 20 },
+        width: 200,
+        height: 60,
+        data: {
+          kind: 'end',
+          label: '返回结果',
+          config: {
+            resultType: 'model',
+          },
+        },
+      } as GatewayNode,
+    ];
+    const edges = [
+      {
+        id: 'edge-start-end',
+        source: 'start-1',
+        sourceHandle: 'request',
+        target: 'end-1',
+        targetHandle: 'result',
+      },
+    ];
+    const onNodesChange = vi.fn();
+    const onDocumentChange = vi.fn();
+
+    render(
+      <GatewayCanvas
+        documentId="api-auto-layout"
+        documentName="Auto Layout API"
+        nodes={nodes}
+        edges={edges}
+        onNodesChange={onNodesChange}
+        onEdgesChange={vi.fn()}
+        onDocumentChange={onDocumentChange}
+      />,
+    );
+
+    fireEvent.click(screen.getByTitle('自动布局'));
+
+    expect(onNodesChange).toHaveBeenCalledTimes(1);
+    const nextNodes = onNodesChange.mock.calls[0]?.[0] as GatewayNode[];
+    expect(nextNodes).toHaveLength(2);
+    expect(nextNodes.find((node) => node.id === 'end-1')!.position.x).toBeGreaterThan(
+      nextNodes.find((node) => node.id === 'start-1')!.position.x,
+    );
+    expect(nextNodes.map((node) => node.data.config)).toEqual([
+      { httpMethod: 'GET' },
+      { resultType: 'model' },
+    ]);
+
+    expect(onDocumentChange).toHaveBeenCalledTimes(1);
+    expect(onDocumentChange.mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({
+        id: 'api-auto-layout',
+        name: 'Auto Layout API',
+        edges,
+      }),
+    );
+  });
+
+  it('does not dirty the document when auto-layout keeps every node position unchanged', () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
+
+    const sourceNodes: GatewayNode[] = [
+      {
+        id: 'start-1',
+        type: 'start',
+        position: { x: 0, y: 0 },
+        width: 200,
+        height: 60,
+        data: {
+          kind: 'start',
+          label: '开始',
+          config: {},
+        },
+      } as GatewayNode,
+      {
+        id: 'end-1',
+        type: 'end',
+        position: { x: 0, y: 0 },
+        width: 200,
+        height: 60,
+        data: {
+          kind: 'end',
+          label: '返回结果',
+          config: {},
+        },
+      } as GatewayNode,
+    ];
+    const edges = [
+      {
+        id: 'edge-start-end',
+        source: 'start-1',
+        sourceHandle: 'request',
+        target: 'end-1',
+        targetHandle: 'result',
+      },
+    ];
+    const layout = buildGatewayAutoLayout(sourceNodes, edges);
+    const nodes = sourceNodes.map((node) => ({
+      ...node,
+      position: layout.positions.get(node.id) ?? node.position,
+    }));
+    const onNodesChange = vi.fn();
+    const onDocumentChange = vi.fn();
+    const onDirty = vi.fn();
+
+    render(
+      <GatewayCanvas
+        documentId="api-auto-layout-noop"
+        documentName="Auto Layout Noop API"
+        nodes={nodes}
+        edges={edges}
+        onNodesChange={onNodesChange}
+        onEdgesChange={vi.fn()}
+        onDocumentChange={onDocumentChange}
+        onDirty={onDirty}
+      />,
+    );
+
+    fireEvent.click(screen.getByTitle('自动布局'));
+
+    expect(onNodesChange).not.toHaveBeenCalled();
+    expect(onDocumentChange).not.toHaveBeenCalled();
+    expect(onDirty).not.toHaveBeenCalled();
   });
 
   it('adds dropped nodes with runtime dimensions and contract-derived handles', async () => {

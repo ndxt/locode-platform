@@ -27,7 +27,7 @@ import {
 } from '@shenbi/editor-ui';
 import type { ContextValueSchema } from '@shenbi/schema';
 import { getContractPropEntries } from '@shenbi/schema';
-import { Focus } from 'lucide-react';
+import { Focus, LayoutDashboard, Play } from 'lucide-react';
 
 import { nodeTypes as baseNodeTypes } from '../nodes/node-registry';
 import type { NodeMenuAction } from '../nodes/BaseNode';
@@ -43,7 +43,7 @@ import {
 } from '../types';
 import { NodeSelectorPanel } from './NodeSelectorPanel';
 import { GatewayTestPanel } from './GatewayTestPanel';
-import { Play } from 'lucide-react';
+import { buildGatewayAutoLayout } from './gateway-auto-layout';
 import { resolveBridgeOutputHandle } from './gateway-edge-insert';
 import { buildGatewayMinimapModel } from './gateway-minimap';
 import { buildGatewayPaletteAssets } from './gateway-palette-assets';
@@ -621,8 +621,61 @@ export function GatewayCanvas({
       }),
     [nodes, viewportSize.height, viewportSize.width, viewportState],
   );
+  const handleAutoLayout = useCallback(() => {
+    const currentNodes = nodesRef.current;
+    if (currentNodes.length === 0) {
+      return;
+    }
+
+    const layoutResult = buildGatewayAutoLayout(currentNodes, edgesRef.current);
+    if (layoutResult.positions.size === 0) {
+      return;
+    }
+
+    const nextNodes = currentNodes.map((node) => {
+      const position = layoutResult.positions.get(node.id);
+      return position ? { ...node, position } : node;
+    });
+    const hasPositionChange = nextNodes.some((node, index) => {
+      const currentNode = currentNodes[index];
+      return (
+        !currentNode ||
+        currentNode.position.x !== node.position.x ||
+        currentNode.position.y !== node.position.y
+      );
+    });
+
+    const fitLayoutNodes = () => {
+      requestAnimationFrame(() => {
+        void reactFlowInstance.current?.fitView({
+          nodes: nextNodes.map((node) => ({ id: node.id })),
+          padding: 0.2,
+          duration: 220,
+          maxZoom: FIT_VIEW_MAX_ZOOM,
+        });
+      });
+    };
+
+    if (!hasPositionChange) {
+      fitLayoutNodes();
+      return;
+    }
+
+    setConfigPanelNodeId(null);
+    onNodesChangeProp(nextNodes);
+    emitDocumentChange(nextNodes, edgesRef.current);
+    onDirty?.();
+    fitLayoutNodes();
+  }, [emitDocumentChange, onDirty, onNodesChangeProp]);
   const railActions = useMemo(
     () => [
+      {
+        id: 'auto-layout',
+        title: '自动布局',
+        icon: <LayoutDashboard size={14} />,
+        disabled: nodes.length === 0,
+        onClick: handleAutoLayout,
+      },
       {
         id: 'fit-graph',
         title: 'Fit Graph (Shift+1)',
@@ -653,7 +706,7 @@ export function GatewayCanvas({
         },
       },
     ],
-    [selectedNodes],
+    [handleAutoLayout, nodes.length, selectedNodes],
   );
   const runtime = useMemo<CanvasRendererHostRuntime>(
     () => ({
