@@ -32,6 +32,7 @@ import {
   transcriptToTimelineItems,
   type AtMentionMatch,
   type AtSuggestion,
+  type ChatModeOption,
   type ChatSessionSummary,
   type CommandMatch,
   type CommandSuggestion,
@@ -53,6 +54,7 @@ import {
   createLocodeRuntimeHost,
   listRuntimeAttachmentHistory,
   runtimeAttachmentsFromFiles,
+  type LocodeChatMode,
   type LocodeRuntimeHost,
 } from './runtimeHost.js';
 import {
@@ -97,6 +99,14 @@ const MENU_SYNC_TOOL_PROMPT_HINT =
   `menuSyncTools: in live backend mode, use ${LOCODE_MENU_GET_SYNC_CONTEXT_TOOL_NAME} before ` +
   `menu changes and ${LOCODE_MENU_SYNC_GENERATED_MENUS_TOOL_NAME} to sync ModuleInfo/RolePower; ` +
   'do not write a .menu.json file for live backend menus';
+const DESIGN_DATABASE_CONTEXT_TOOL_PROMPT_HINT =
+  `dbMetadataTools: design mode may read hidden DB context and use ` +
+  `${LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME} for SQL preview only; do not sync metadata, ` +
+  'create drafts, save draft columns, or publish tables';
+const DESIGN_MENU_CONTEXT_TOOL_PROMPT_HINT =
+  `menuContextTools: design mode may use ${LOCODE_MENU_GET_SYNC_CONTEXT_TOOL_NAME} to read live ` +
+  'menu context only; do not sync generated menus or write backend menu resources';
+const DEFAULT_CHAT_MODE: LocodeChatMode = 'assistant';
 const DEFAULT_THINKING_EFFORT = 'medium';
 const AGENT_PREFERENCES_NAMESPACE = 'ai-agents';
 const AGENT_RUNTIME_PREFERENCES_KEY = 'runtime-preferences';
@@ -142,6 +152,7 @@ function isLocodePersistenceDebugEnabled(): boolean {
 
 interface AgentRuntimePreferences {
   modelSelection?: Partial<ModelSelection>;
+  chatMode?: ChatModeOption;
   subagentsEnabled?: boolean;
   thinkingEnabled?: boolean;
   thinkingEffort?: ThinkingEffort;
@@ -149,6 +160,7 @@ interface AgentRuntimePreferences {
 
 interface AppliedRuntimeConfig {
   modelSelection: ModelSelection;
+  chatMode: ChatModeOption;
   subagentsEnabled: boolean;
   thinkingEnabled: boolean;
   thinkingEffort: ThinkingEffort;
@@ -209,6 +221,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     normalizeSelection({}, DEFAULT_MODEL_OPTIONS),
   );
   const [modelSelectorFocusToken, setModelSelectorFocusToken] = useState(0);
+  const [chatMode, setChatMode] = useState<ChatModeOption>(DEFAULT_CHAT_MODE);
   const [subagentsEnabled, setSubagentsEnabled] = useState(false);
   const [thinkingEnabled, setThinkingEnabled] = useState(true);
   const [thinkingEffort, setThinkingEffort] = useState<ThinkingEffort>(DEFAULT_THINKING_EFFORT);
@@ -353,11 +366,13 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       projectId,
       storedPreferences,
       normalizedSelection,
+      chatMode: storedPreferences?.chatMode ?? DEFAULT_CHAT_MODE,
       subagentsEnabled: storedPreferences?.subagentsEnabled ?? false,
       thinkingEnabled: storedPreferences?.thinkingEnabled ?? true,
       thinkingEffort: storedPreferences?.thinkingEffort ?? DEFAULT_THINKING_EFFORT,
     });
     setModelSelection(normalizedSelection);
+    setChatMode(storedPreferences?.chatMode ?? DEFAULT_CHAT_MODE);
     setSubagentsEnabled(storedPreferences?.subagentsEnabled ?? false);
     setThinkingEnabled(storedPreferences?.thinkingEnabled ?? true);
     setThinkingEffort(storedPreferences?.thinkingEffort ?? DEFAULT_THINKING_EFFORT);
@@ -375,6 +390,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     persistRuntimePreferences(
       {
         modelSelection,
+        chatMode,
         subagentsEnabled,
         thinkingEnabled,
         thinkingEffort,
@@ -382,6 +398,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       'state-effect',
     );
   }, [
+    chatMode,
     modelSelection,
     pluginContext.persistence,
     runtimePreferencesReady,
@@ -394,6 +411,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     if (!runtimePreferencesReady || running) return;
     const nextConfig: AppliedRuntimeConfig = {
       modelSelection,
+      chatMode,
       subagentsEnabled,
       thinkingEnabled,
       thinkingEffort,
@@ -402,6 +420,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       current && appliedRuntimeConfigEquals(current, nextConfig) ? current : nextConfig,
     );
   }, [
+    chatMode,
     modelSelection,
     runtimePreferencesReady,
     running,
@@ -442,6 +461,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       model: appliedRuntimeConfig.modelSelection.model,
       sessionId: sessionTarget.sessionId,
       resume: sessionTarget.resume ?? true,
+      chatMode: appliedRuntimeConfig.chatMode,
       subagentsEnabled: appliedRuntimeConfig.subagentsEnabled,
       thinking: resolveThinkingOptions(
         appliedRuntimeConfig.thinkingEnabled,
@@ -455,6 +475,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       metadata: {
         ...locodeContext,
         projectName,
+        chatMode: appliedRuntimeConfig.chatMode,
       },
       locodeDatabaseMcpTools: {
         executeCommand: (commandId, payload) => {
@@ -816,6 +837,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   function persistRuntimePreferences(patch: AgentRuntimePreferences, reason: string) {
     const nextPreferences: AgentRuntimePreferences = {
       modelSelection,
+      chatMode,
       subagentsEnabled,
       thinkingEnabled,
       thinkingEffort,
@@ -961,6 +983,21 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     switch (event.type) {
       case 'chat.prompt.change':
         setPrompt(event.value);
+        return;
+      case 'chat.mode.select':
+        if (running) return;
+        debugAgentPreferences('event chat mode select', {
+          projectId,
+          mode: event.mode,
+          runtimePreferencesReady,
+        });
+        if (hostRef.current?.session.id) {
+          setSessionTarget({ sessionId: hostRef.current.session.id, resume: true });
+        }
+        setChatMode(event.mode);
+        if (runtimePreferencesReady) {
+          persistRuntimePreferences({ chatMode: event.mode }, 'chat-mode-select');
+        }
         return;
       case 'chat.model.select':
         {
@@ -1125,17 +1162,20 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     startRunTimer();
     stopRequestedRef.current = false;
     if (options.autoTitle) void maybeGenerateSessionTitle(nextHost, text, modelSelection);
+    const runtimeChatMode = appliedRuntimeConfig?.chatMode ?? chatMode;
     try {
       const inputText = buildLocodePrompt(
         text,
         optionsRef.current,
         pluginContextRef.current,
         autoHydratedDatabaseContextRef.current,
+        runtimeChatMode,
       );
+      const inputMetadata = { source: 'locode', chatMode: runtimeChatMode };
       const input =
         inputAttachments.length > 0
-          ? { text: inputText, attachments: inputAttachments, metadata: { source: 'locode' } }
-          : { text: inputText, metadata: { source: 'locode' } };
+          ? { text: inputText, attachments: inputAttachments, metadata: inputMetadata }
+          : { text: inputText, metadata: inputMetadata };
       for await (const event of nextHost.session.send(input)) {
         addRuntimeEvent(event);
         if (event.type === 'permission_request') pauseRunTimer();
@@ -1410,6 +1450,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           modelOptions,
           modelSelection,
           modelSelectorFocusToken,
+          chatMode,
           subagentsEnabled,
           thinkingEnabled,
           thinkingEffort,
@@ -1470,6 +1511,7 @@ function normalizeAgentRuntimePreferences(
     ...(value.modelSelection && typeof value.modelSelection === 'object'
       ? { modelSelection: value.modelSelection }
       : {}),
+    ...(isChatMode(value.chatMode) ? { chatMode: value.chatMode } : {}),
     ...(typeof value.subagentsEnabled === 'boolean'
       ? { subagentsEnabled: value.subagentsEnabled }
       : {}),
@@ -1484,6 +1526,10 @@ function isThinkingEffort(value: unknown): value is ThinkingEffort {
   return value === 'low' || value === 'medium' || value === 'high';
 }
 
+function isChatMode(value: unknown): value is ChatModeOption {
+  return value === 'assistant' || value === 'design';
+}
+
 function appliedRuntimeConfigEquals(
   left: AppliedRuntimeConfig,
   right: AppliedRuntimeConfig,
@@ -1491,6 +1537,7 @@ function appliedRuntimeConfigEquals(
   return (
     left.modelSelection.provider === right.modelSelection.provider &&
     left.modelSelection.model === right.modelSelection.model &&
+    left.chatMode === right.chatMode &&
     left.subagentsEnabled === right.subagentsEnabled &&
     left.thinkingEnabled === right.thinkingEnabled &&
     left.thinkingEffort === right.thinkingEffort
@@ -1526,9 +1573,11 @@ export function buildLocodePrompt(
   options: CreateLocodeAgentPluginOptions,
   pluginContext: PluginContext,
   defaultDatabaseContext?: LocodeAutoHydratedDatabaseContext | undefined,
+  chatMode: ChatModeOption = DEFAULT_CHAT_MODE,
 ): string {
   const locode = options.getLocodeContext?.();
   const activeFile = options.getActiveFile?.();
+  const designMode = chatMode === 'design';
   const shouldIncludeDefaultDatabaseContext =
     Boolean(defaultDatabaseContext) && !isLocodeDatabaseActiveFile(activeFile);
   const selectedNodeId = pluginContext.selection?.getSelectedNodeId?.();
@@ -1545,10 +1594,16 @@ export function buildLocodePrompt(
     activeFile?.fileName ? `activeFileName: ${activeFile.fileName}` : undefined,
     activeFile?.filePath ? `activeFilePath: ${activeFile.filePath}` : undefined,
     activeFile?.fileType ? `activeFileType: ${activeFile.fileType}` : undefined,
-    pluginContext.commands?.execute ? MENU_SYNC_TOOL_PROMPT_HINT : undefined,
+    pluginContext.commands?.execute
+      ? designMode
+        ? DESIGN_MENU_CONTEXT_TOOL_PROMPT_HINT
+        : MENU_SYNC_TOOL_PROMPT_HINT
+      : undefined,
     isLocodeDatabaseActiveFile(activeFile) ? HIDDEN_DATABASE_CONTEXT_PROMPT_HINT : undefined,
     isLocodeDatabaseActiveFile(activeFile) && pluginContext.commands?.execute
-      ? DATABASE_METADATA_TOOL_PROMPT_HINT
+      ? designMode
+        ? DESIGN_DATABASE_CONTEXT_TOOL_PROMPT_HINT
+        : DATABASE_METADATA_TOOL_PROMPT_HINT
       : undefined,
     shouldIncludeDefaultDatabaseContext && defaultDatabaseContext?.fileId
       ? `defaultDatabaseContextFileId: ${defaultDatabaseContext.fileId}`
@@ -1563,7 +1618,9 @@ export function buildLocodePrompt(
       ? 'defaultDatabaseContext: hidden DB AI context; read it when DB metadata is needed and the active file is not DB'
       : undefined,
     shouldIncludeDefaultDatabaseContext && pluginContext.commands?.execute
-      ? DATABASE_METADATA_TOOL_PROMPT_HINT
+      ? designMode
+        ? DESIGN_DATABASE_CONTEXT_TOOL_PROMPT_HINT
+        : DATABASE_METADATA_TOOL_PROMPT_HINT
       : undefined,
     selectedNodeId ? `selectedNodeId: ${selectedNodeId}` : undefined,
     selectedNode && typeof selectedNode === 'object' && 'type' in selectedNode
@@ -1571,7 +1628,29 @@ export function buildLocodePrompt(
       : undefined,
     '</locode-context>',
   ].filter(Boolean);
-  return `${contextLines.join('\n')}\n\n${userText}`;
+  return [
+    contextLines.join('\n'),
+    designMode ? buildLocodeDesignModeInstructions() : undefined,
+    userText,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+function buildLocodeDesignModeInstructions(): string {
+  return [
+    '<locode-design-mode>',
+    'mode: design',
+    '本轮处于 Locode 设计模式。',
+    '必须只生成或更新 runtime 当前 plan file 中的 Markdown 计划文档。',
+    '禁止生成实现代码，禁止修改源码、JSON、配置、页面、接口、菜单、数据库草稿或任何后台资源。',
+    '禁止调用会写后台状态的工具，包括菜单同步、元数据同步、建表、保存草稿、发布表等。',
+    '可以读取当前 Locode 上下文、工作区文件目录、相关页面/接口/菜单文件、隐藏 DB 上下文、菜单同步上下文，以及只读 SQL 预览。',
+    '计划文档必须结合当前系统上下文，覆盖：目标与边界、系统现状（应用信息、租户、元数据/数据库、菜单、文件目录）、页面功能点、接口调用说明、接口实现方式、实施步骤、验收标准。',
+    '不要输出可直接落地的代码片段；如需表达实现方式，只写接口契约、数据流或伪代码级说明。',
+    '计划完成后调用 ExitPlanMode，通过 plan mode 的退出机制提交给用户确认。',
+    '</locode-design-mode>',
+  ].join('\n');
 }
 
 function titleFromSessionId(sessionId: string, sessions: ChatSessionSummary[]): string {

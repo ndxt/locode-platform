@@ -30,10 +30,36 @@ import { resolveAgentApiPath } from './agentApi.js';
 import type { LocodeWorkspaceAdapter } from './locodeWorkspaceAdapter.js';
 import type { LocodeAgentContext } from './plugin.js';
 import {
+  LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME,
   createLocodeDatabaseMcpTools,
   type LocodeDatabaseMcpToolBridge,
 } from './locodeDatabaseMcpTools.js';
-import { createLocodeMenuMcpTools, type LocodeMenuMcpToolBridge } from './locodeMenuMcpTools.js';
+import {
+  LOCODE_MENU_GET_SYNC_CONTEXT_TOOL_NAME,
+  createLocodeMenuMcpTools,
+  type LocodeMenuMcpToolBridge,
+} from './locodeMenuMcpTools.js';
+
+export type LocodeChatMode = 'assistant' | 'design';
+
+const DESIGN_MODE_ALLOWED_TOOL_NAMES = new Set([
+  'Read',
+  'Glob',
+  'Grep',
+  'TodoWrite',
+  'Write',
+  'Edit',
+  'EnterPlanMode',
+  'ExitPlanMode',
+  'ListAttachments',
+  'ReadAttachment',
+  'SearchAttachments',
+  'ListMcpResources',
+  'ReadMcpResource',
+  'LSP',
+  LOCODE_MENU_GET_SYNC_CONTEXT_TOOL_NAME,
+  LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME,
+]);
 
 export interface LocodeRuntimeHost {
   runtime: ClaudeCodeAgentRuntime;
@@ -52,6 +78,7 @@ export interface LocodeRuntimeHostOptions {
   model?: string | undefined;
   sessionId?: string | undefined;
   resume?: boolean | undefined;
+  chatMode?: LocodeChatMode | undefined;
   subagentsEnabled?: boolean | undefined;
   thinking?: ThinkingRuntimeOptions | undefined;
   context?: ContextRuntimeOptions | undefined;
@@ -71,6 +98,8 @@ export async function createLocodeRuntimeHost(
   const db = new ClaudeWebDatabase(`claude-code-agent-locode-${safeDbName(options.projectId)}`);
   const storage = createIndexedDbStorageAdapter({ db });
   let activeSessionId = options.sessionId;
+  const chatMode = options.chatMode ?? 'assistant';
+  const designMode = chatMode === 'design';
   const permissionAdapter: PermissionAdapter = {
     async decide(request) {
       if (
@@ -107,6 +136,7 @@ export async function createLocodeRuntimeHost(
     toolRegistry: createLocodeRuntimeToolRegistry({
       locodeDatabaseMcpTools: options.locodeDatabaseMcpTools,
       locodeMenuMcpTools: options.locodeMenuMcpTools,
+      chatMode,
     }),
     adapters: {
       model: createProxyModelAdapter({
@@ -155,7 +185,8 @@ export async function createLocodeRuntimeHost(
 
   const session = await runtime.createSession({
     cwd: options.workspace.cwd(),
-    permissionMode: 'default',
+    permissionMode: designMode ? 'plan' : 'default',
+    planMode: designMode ? { enabled: true } : undefined,
     sessionId: options.sessionId,
     resume: options.resume ?? true,
     metadata: {
@@ -163,6 +194,7 @@ export async function createLocodeRuntimeHost(
       locodeProjectId: options.projectId,
       provider: options.provider,
       model: options.model,
+      chatMode,
       subagentsEnabled: options.subagentsEnabled,
       thinking: options.thinking,
     },
@@ -178,6 +210,7 @@ export async function createLocodeRuntimeHost(
     metadata: {
       ...(options.metadata ?? {}),
       locodeProjectId: options.projectId,
+      chatMode,
     },
   });
 
@@ -195,6 +228,7 @@ export async function createLocodeRuntimeHost(
 type LocodeRuntimeToolRegistryOptions = {
   locodeDatabaseMcpTools?: LocodeDatabaseMcpToolBridge | undefined;
   locodeMenuMcpTools?: LocodeMenuMcpToolBridge | undefined;
+  chatMode?: LocodeChatMode | undefined;
 };
 
 export function createLocodeRuntimeToolRegistry(
@@ -205,11 +239,15 @@ export function createLocodeRuntimeToolRegistry(
     : { locodeDatabaseMcpTools: options };
   return {
     createTools(context) {
-      return [
+      const tools = [
         ...createToolPool(context),
         ...createLocodeDatabaseMcpTools(registryOptions.locodeDatabaseMcpTools),
         ...createLocodeMenuMcpTools(registryOptions.locodeMenuMcpTools),
       ];
+      if (registryOptions.chatMode !== 'design') {
+        return tools;
+      }
+      return tools.filter((tool) => DESIGN_MODE_ALLOWED_TOOL_NAMES.has(tool.name));
     },
   };
 }
@@ -220,7 +258,7 @@ function isRuntimeToolRegistryOptions(
   if (!value) {
     return false;
   }
-  return 'locodeDatabaseMcpTools' in value || 'locodeMenuMcpTools' in value;
+  return 'locodeDatabaseMcpTools' in value || 'locodeMenuMcpTools' in value || 'chatMode' in value;
 }
 
 export async function runtimeAttachmentsFromFiles(

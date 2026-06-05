@@ -120,6 +120,11 @@
   "composer": {
     "runningPlaceholder": "Agent is running; /context is available",
     "placeholder": "Message Claude...",
+    "modeLabel": "Chat mode",
+    "mode": {
+      "assistant": "Assistant",
+      "design": "Design"
+    },
     "removeAttachment": "Remove attachment",
     "attachFiles": "Attach files",
     "atFiles": "@ files",

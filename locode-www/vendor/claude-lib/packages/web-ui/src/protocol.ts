@@ -13,6 +13,7 @@ export interface SubscriptionStore<TSnapshot> {
 }
 
 export type ActivityPane = 'files' | 'skills' | 'instructions';
+export type ChatModeOption = 'assistant' | 'design';
 export type ThinkingEffortOption = 'low' | 'medium' | 'high';
 
 export interface FileOpenOptions {
@@ -29,6 +30,7 @@ export type WebUiEvent =
   | { type: 'chat.session.select'; sessionId: string }
   | { type: 'chat.session.rename'; sessionId: string; title: string }
   | { type: 'chat.session.delete'; sessionId: string }
+  | { type: 'chat.mode.select'; mode: ChatModeOption }
   | { type: 'chat.model.select'; selection: ModelSelection }
   | { type: 'chat.subagents.toggle'; enabled: boolean }
   | { type: 'chat.thinking.toggle'; enabled: boolean }

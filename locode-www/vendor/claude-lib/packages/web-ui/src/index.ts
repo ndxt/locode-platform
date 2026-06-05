@@ -24,6 +24,7 @@ export { DiffPreview } from './chat/DiffPreview.js';
 export {
   createWebUiEventBus,
   type ActivityPane,
+  type ChatModeOption,
   type FileOpenOptions,
   type SubscriptionStore,
   type ThinkingEffortOption,

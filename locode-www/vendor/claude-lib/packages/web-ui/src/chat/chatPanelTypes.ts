@@ -3,7 +3,7 @@ import type { AtSuggestion } from './atSuggestions.js';
 import type { CommandSuggestion } from './commands/commandTypes.js';
 import type { ModelOptions, ModelSelection } from './modelOptions.js';
 import type { PermissionRequestEvent, RuntimeEventRecord, TimelineItem } from './types.js';
-import type { ThinkingEffortOption } from '../protocol.js';
+import type { ChatModeOption, ThinkingEffortOption } from '../protocol.js';
 
 export interface ChatSnapshot {
   items: TimelineItem[];
@@ -16,6 +16,7 @@ export interface ChatSnapshot {
   modelOptions: ModelOptions;
   modelSelection: ModelSelection;
   modelSelectorFocusToken: number;
+  chatMode: ChatModeOption;
   subagentsEnabled: boolean;
   thinkingEnabled: boolean;
   thinkingEffort: ThinkingEffortOption;

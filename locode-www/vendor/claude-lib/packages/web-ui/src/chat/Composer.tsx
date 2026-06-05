@@ -28,9 +28,11 @@ import { filesFromClipboard } from './clipboardAttachments.js';
 import type { CommandMatch, CommandSuggestion } from './commands/commandTypes.js';
 import { findCommandMatch } from './commands/commandSearch.js';
 import { commandDescription, commandDisabledReason } from './i18n.js';
+import type { ChatModeOption } from '../protocol.js';
 
 export function Composer({
   prompt,
+  chatMode,
   attachments,
   atQuery,
   atSuggestions,
@@ -42,6 +44,7 @@ export function Composer({
   statusItems: _statusItems,
   running,
   canSend,
+  onChatModeChange,
   onPromptChange,
   onAtQueryChange,
   onSelectAtSuggestion,
@@ -54,6 +57,7 @@ export function Composer({
   onStop,
 }: {
   prompt: string;
+  chatMode: ChatModeOption;
   attachments: RuntimeAttachment[];
   atQuery?: string;
   atSuggestions: AtSuggestion[];
@@ -65,6 +69,7 @@ export function Composer({
   statusItems: string[];
   running: boolean;
   canSend: boolean;
+  onChatModeChange(mode: ChatModeOption): void;
   onPromptChange(value: string): void;
   onAtQueryChange(match: AtMentionMatch | undefined): void;
   onSelectAtSuggestion(suggestion: AtSuggestion, match: AtMentionMatch): void;
@@ -264,6 +269,17 @@ export function Composer({
         />
         <div className="composer-actions">
           <div className="composer-tools">
+            <select
+              className="composer-mode-select"
+              value={chatMode}
+              disabled={running}
+              aria-label={t('composer.modeLabel')}
+              title={t('composer.modeLabel')}
+              onChange={(event) => onChatModeChange(event.target.value as ChatModeOption)}
+            >
+              <option value="assistant">{t('composer.mode.assistant')}</option>
+              <option value="design">{t('composer.mode.design')}</option>
+            </select>
             <input
               ref={attachInputRef}
               hidden
