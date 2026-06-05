@@ -66,9 +66,9 @@ function createDefaultPageFileContent(fileType: FileType, name: string): PageSch
       ...schema,
       surface: 'mobile',
       viewport: {
-        mode: 'content',
-        widthMode: 'fixed',
+        mode: 'fixed',
         width: 375,
+        height: 667,
       },
     };
   }

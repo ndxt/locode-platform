@@ -163,7 +163,7 @@ describe('PageCanvasRenderer viewport chrome', () => {
 
     expect(container.querySelector('.device-frame--phone')).toBeInTheDocument();
     expect(screen.getByText('375')).toBeInTheDocument();
-    expect(screen.getByText('auto')).toBeInTheDocument();
+    expect(screen.getByText('667')).toBeInTheDocument();
     expect(screen.queryByTitle('Phone (375px)')).not.toBeInTheDocument();
     expect(screen.queryByTitle('Tablet (768px)')).not.toBeInTheDocument();
     expect(screen.queryByTitle('Desktop (1200px)')).not.toBeInTheDocument();

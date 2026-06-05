@@ -90,6 +90,27 @@ describe('locode workspace adapter hidden DB context files', () => {
     );
   });
 
+  it('writes mobile files with the mobile file type', async () => {
+    const { adapter, vfs } = createAdapter();
+
+    await adapter.writeTextAtomic(
+      '/workspace/profile.mobile.json',
+      JSON.stringify({ id: 'profile', name: 'Profile', surface: 'mobile' }),
+      {
+        createDirs: true,
+      },
+    );
+
+    expect(vfs.createFile).toHaveBeenCalledWith(
+      'app-1',
+      null,
+      'profile',
+      'mobile',
+      expect.objectContaining({ surface: 'mobile' }),
+      { id: 'profile' },
+    );
+  });
+
   it('renames files through the VFS rename operation', async () => {
     const { adapter, vfs, visibleNode } = createAdapter();
 
