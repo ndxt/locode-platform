@@ -58,18 +58,16 @@ function getHandleStyle(
   index: number,
   count: number,
   color: string,
+  layoutDirection: 'horizontal' | 'vertical',
 ): React.CSSProperties {
-  if (count === 1) {
-    return {
-      backgroundColor: color,
-      top: '50%',
-    };
-  }
-
-  return {
+  const offset = count === 1 ? '50%' : `${((index + 1) / (count + 1)) * 100}%`;
+  const style: React.CSSProperties & { '--gateway-handle-offset': string } = {
+    '--gateway-handle-offset': offset,
     backgroundColor: color,
-    top: `${((index + 1) / (count + 1)) * 100}%`,
+    ...(layoutDirection === 'horizontal' ? { top: offset } : { left: offset }),
   };
+
+  return style;
 }
 
 interface NodeContextMenuProps {
@@ -105,7 +103,10 @@ function NodeContextMenu({ nodeId, kind, description, onAction, onClose }: NodeC
       <button
         type="button"
         className="gateway-node__context-menu-item"
-        onClick={() => { onAction(nodeId, 'change'); onClose(); }}
+        onClick={() => {
+          onAction(nodeId, 'change');
+          onClose();
+        }}
       >
         <ArrowLeftRight size={14} />
         <span>替换节点</span>
@@ -114,7 +115,10 @@ function NodeContextMenu({ nodeId, kind, description, onAction, onClose }: NodeC
       <button
         type="button"
         className="gateway-node__context-menu-item"
-        onClick={() => { onAction(nodeId, 'duplicate'); onClose(); }}
+        onClick={() => {
+          onAction(nodeId, 'duplicate');
+          onClose();
+        }}
       >
         <Copy size={14} />
         <span>复制</span>
@@ -127,7 +131,12 @@ function NodeContextMenu({ nodeId, kind, description, onAction, onClose }: NodeC
         type="button"
         className="gateway-node__context-menu-item gateway-node__context-menu-item--danger"
         disabled={isStartNode}
-        onClick={() => { if (!isStartNode) { onAction(nodeId, 'delete'); onClose(); } }}
+        onClick={() => {
+          if (!isStartNode) {
+            onAction(nodeId, 'delete');
+            onClose();
+          }
+        }}
       >
         <Trash2 size={14} />
         <span>删除</span>
@@ -145,7 +154,12 @@ function NodeContextMenu({ nodeId, kind, description, onAction, onClose }: NodeC
 }
 
 export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
-  const { onAddNode, onNodeMenuAction, onRunToNode } = useGatewayCanvasCallbacks();
+  const {
+    onAddNode,
+    onNodeMenuAction,
+    onRunToNode,
+    layoutDirection = 'horizontal',
+  } = useGatewayCanvasCallbacks();
   const sidebarState = useGatewaySidebarState();
   const diagnosticUpdatedAt = useDiagnosticStore((state) =>
     sidebarState.fileId ? state.files[sidebarState.fileId]?.updatedAt : undefined,
@@ -156,20 +170,28 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
   const nodeRef = useRef<HTMLDivElement>(null);
   const contract = NODE_CONTRACTS[data.kind as GatewayNodeKind];
   const inputs = contract ? getNodeInputs(data.kind as GatewayNodeKind, data.config, contract) : [];
-  const outputs = contract ? getNodeOutputs(data.kind as GatewayNodeKind, data.config, contract) : [];
+  const outputs = contract
+    ? getNodeOutputs(data.kind as GatewayNodeKind, data.config, contract)
+    : [];
   const updateNodeInternals = useUpdateNodeInternals();
   const displayType = contract?.displayNameKey ?? '';
   const displayName = data.label;
   const showType = Boolean(displayType && displayType !== displayName);
-  const displayDescription = typeof data.config?.description === 'string' && data.config.description.trim()
-    ? data.config.description.trim()
-    : '';
+  const displayDescription =
+    typeof data.config?.description === 'string' && data.config.description.trim()
+      ? data.config.description.trim()
+      : '';
   const hasDescription = Boolean(displayDescription);
+  const isVerticalLayout = layoutDirection === 'vertical';
+  const inputHandlePosition = isVerticalLayout ? Position.Top : Position.Left;
+  const outputHandlePosition = isVerticalLayout ? Position.Bottom : Position.Right;
   const diagnosticProjection = sidebarState.fileId
     ? useDiagnosticStore.getState().getFileProjection(sidebarState.fileId)
     : undefined;
-  const errorCount = id && diagnosticProjection ? (diagnosticProjection.nodeErrorCount[id] ?? 0) : 0;
-  const firstErrorMessage = id && diagnosticProjection ? diagnosticProjection.nodeFirstMessage[id] : undefined;
+  const errorCount =
+    id && diagnosticProjection ? (diagnosticProjection.nodeErrorCount[id] ?? 0) : 0;
+  const firstErrorMessage =
+    id && diagnosticProjection ? diagnosticProjection.nodeFirstMessage[id] : undefined;
 
   if (!contract) {
     return <div className="gateway-node gateway-node--unknown">Unknown node</div>;
@@ -186,9 +208,12 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
     }
   };
 
-  const handleMenuAction = useCallback((nodeId: string, action: NodeMenuAction) => {
-    onNodeMenuAction?.(nodeId, action);
-  }, [onNodeMenuAction]);
+  const handleMenuAction = useCallback(
+    (nodeId: string, action: NodeMenuAction) => {
+      onNodeMenuAction?.(nodeId, action);
+    },
+    [onNodeMenuAction],
+  );
 
   useEffect(() => {
     if (id) {
@@ -196,7 +221,16 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
         updateNodeInternals(id);
       });
     }
-  }, [displayDescription, displayName, inputs.length, outputs.length, id, showType, updateNodeInternals]);
+  }, [
+    displayDescription,
+    displayName,
+    inputs.length,
+    layoutDirection,
+    outputs.length,
+    id,
+    showType,
+    updateNodeInternals,
+  ]);
 
   useEffect(() => {
     if (!id || !nodeRef.current || typeof ResizeObserver === 'undefined') {
@@ -216,7 +250,7 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
   return (
     <div
       ref={nodeRef}
-      className={`gateway-node ${selected ? 'gateway-node--selected' : ''} ${menuOpen ? 'gateway-node--menu-open' : ''} ${errorCount > 0 ? 'gateway-node--error' : ''}`}
+      className={`gateway-node gateway-node--layout-${layoutDirection} ${selected ? 'gateway-node--selected' : ''} ${menuOpen ? 'gateway-node--menu-open' : ''} ${errorCount > 0 ? 'gateway-node--error' : ''}`}
       style={{ '--node-color': contract.color } as React.CSSProperties}
       title={firstErrorMessage}
       onContextMenu={(e) => {
@@ -233,8 +267,8 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
           type="button"
           className="gateway-node__toolbar-btn"
           title="运行此步骤"
-          onClick={(e) => { 
-            e.stopPropagation(); 
+          onClick={(e) => {
+            e.stopPropagation();
             if (id && onRunToNode) {
               onRunToNode(id);
             }
@@ -246,7 +280,10 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
           type="button"
           className="gateway-node__toolbar-btn"
           title="更多操作"
-          onClick={(e) => { e.stopPropagation(); setMenuOpen((prev) => !prev); }}
+          onClick={(e) => {
+            e.stopPropagation();
+            setMenuOpen((prev) => !prev);
+          }}
         >
           <MoreHorizontal size={12} />
         </button>
@@ -275,25 +312,30 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
           <Handle
             key={port.id}
             type="target"
-            position={Position.Left}
+            position={inputHandlePosition}
             id={port.id}
             className={`gateway-node__handle gateway-node__handle--input ${isSingleInput ? 'gateway-node__handle--single' : ''}`}
-            style={getHandleStyle(index, inputs.length, PORT_TYPE_COLORS[port.dataType])}
+            style={getHandleStyle(
+              index,
+              inputs.length,
+              PORT_TYPE_COLORS[port.dataType],
+              layoutDirection,
+            )}
           />
         );
       })}
 
       {/* Node Content */}
-      <div className={`gateway-node__content ${hasDescription ? 'gateway-node__content--with-description' : 'gateway-node__content--compact'}`}>
+      <div
+        className={`gateway-node__content ${hasDescription ? 'gateway-node__content--with-description' : 'gateway-node__content--compact'}`}
+      >
         <div className="gateway-node__icon-wrapper" style={{ backgroundColor: contract.color }}>
           {renderNodeIcon(contract.icon)}
         </div>
         <div className="gateway-node__text">
           <div className="gateway-node__label-row">
             <div className="gateway-node__label">{displayName}</div>
-            {showType ? (
-              <div className="gateway-node__type">{displayType}</div>
-            ) : null}
+            {showType ? <div className="gateway-node__type">{displayType}</div> : null}
           </div>
           {displayDescription ? (
             <div className="gateway-node__description">{displayDescription}</div>
@@ -312,16 +354,19 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
           <Handle
             key={port.id}
             type="source"
-            position={Position.Right}
+            position={outputHandlePosition}
             id={port.id}
             className={`gateway-node__handle gateway-node__handle--output ${isSingleOutput ? 'gateway-node__handle--single' : ''}`}
-            style={getHandleStyle(index, outputs.length, PORT_TYPE_COLORS[port.dataType])}
+            style={getHandleStyle(
+              index,
+              outputs.length,
+              PORT_TYPE_COLORS[port.dataType],
+              layoutDirection,
+            )}
             onMouseDown={handleMouseDown}
             onMouseUp={() => handleMouseUp(port.id)}
           >
-            {showLabel ? (
-              <span className="gateway-node__handle-label">{port.label}</span>
-            ) : null}
+            {showLabel ? <span className="gateway-node__handle-label">{port.label}</span> : null}
             {onAddNode ? (
               <span className="gateway-node__handle-plus" aria-hidden="true">
                 <Plus size={10} strokeWidth={3} />

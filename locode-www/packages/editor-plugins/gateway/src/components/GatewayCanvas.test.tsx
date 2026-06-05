@@ -127,6 +127,38 @@ describe('GatewayCanvas', () => {
     expect(screen.getByTitle('Focus Selected Nodes (Shift+3)')).toBeInTheDocument();
   });
 
+  it('opens the auto-layout direction menu from the tool rail', () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
+
+    const nodes: GatewayNode[] = [
+      {
+        id: 'start-1',
+        type: 'start',
+        position: { x: 0, y: 0 },
+        width: 200,
+        height: 60,
+        data: {
+          kind: 'start',
+          label: '开始',
+          config: {},
+        },
+      } as GatewayNode,
+    ];
+
+    render(
+      <GatewayCanvas nodes={nodes} edges={[]} onNodesChange={vi.fn()} onEdgesChange={vi.fn()} />,
+    );
+
+    fireEvent.click(screen.getByTitle('自动布局'));
+    expect(screen.getByRole('menu', { name: '自动布局方向' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: '横向布局' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: '纵向布局' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('menuitem', { name: '横向布局' }));
+    expect(screen.queryByRole('menu', { name: '自动布局方向' })).not.toBeInTheDocument();
+  });
+
   it('renders gateway nodes as visible elements when dimensions are provided', async () => {
     vi.stubGlobal('ResizeObserver', ResizeObserverMock);
     vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
@@ -526,6 +558,7 @@ describe('GatewayCanvas', () => {
     );
 
     fireEvent.click(screen.getByTitle('自动布局'));
+    fireEvent.click(screen.getByRole('menuitem', { name: '横向布局' }));
 
     expect(onNodesChange).toHaveBeenCalledTimes(1);
     const nextNodes = onNodesChange.mock.calls[0]?.[0] as GatewayNode[];
@@ -545,6 +578,69 @@ describe('GatewayCanvas', () => {
         name: 'Auto Layout API',
         edges,
       }),
+    );
+  });
+
+  it('auto-layouts the full gateway graph vertically from top to bottom', () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
+
+    const nodes: GatewayNode[] = [
+      {
+        id: 'start-1',
+        type: 'start',
+        position: { x: 500, y: 300 },
+        width: 200,
+        height: 60,
+        data: {
+          kind: 'start',
+          label: '开始',
+          config: {},
+        },
+      } as GatewayNode,
+      {
+        id: 'end-1',
+        type: 'end',
+        position: { x: 50, y: 20 },
+        width: 200,
+        height: 60,
+        data: {
+          kind: 'end',
+          label: '返回结果',
+          config: {},
+        },
+      } as GatewayNode,
+    ];
+    const edges = [
+      {
+        id: 'edge-start-end',
+        source: 'start-1',
+        sourceHandle: 'request',
+        target: 'end-1',
+        targetHandle: 'result',
+      },
+    ];
+    const onNodesChange = vi.fn();
+
+    render(
+      <GatewayCanvas
+        documentId="api-auto-layout-vertical"
+        documentName="Auto Layout Vertical API"
+        nodes={nodes}
+        edges={edges}
+        onNodesChange={onNodesChange}
+        onEdgesChange={vi.fn()}
+        onDocumentChange={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByTitle('自动布局'));
+    fireEvent.click(screen.getByRole('menuitem', { name: '纵向布局' }));
+
+    expect(onNodesChange).toHaveBeenCalledTimes(1);
+    const nextNodes = onNodesChange.mock.calls[0]?.[0] as GatewayNode[];
+    expect(nextNodes.find((node) => node.id === 'end-1')!.position.y).toBeGreaterThan(
+      nextNodes.find((node) => node.id === 'start-1')!.position.y,
     );
   });
 
@@ -610,6 +706,7 @@ describe('GatewayCanvas', () => {
     );
 
     fireEvent.click(screen.getByTitle('自动布局'));
+    fireEvent.click(screen.getByRole('menuitem', { name: '横向布局' }));
 
     expect(onNodesChange).not.toHaveBeenCalled();
     expect(onDocumentChange).not.toHaveBeenCalled();

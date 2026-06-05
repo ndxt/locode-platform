@@ -27,7 +27,7 @@ import {
 } from '@shenbi/editor-ui';
 import type { ContextValueSchema } from '@shenbi/schema';
 import { getContractPropEntries } from '@shenbi/schema';
-import { Focus, LayoutDashboard, Play } from 'lucide-react';
+import { ArrowDown, ArrowRight, Focus, LayoutDashboard, Play } from 'lucide-react';
 
 import { nodeTypes as baseNodeTypes } from '../nodes/node-registry';
 import type { NodeMenuAction } from '../nodes/BaseNode';
@@ -43,7 +43,7 @@ import {
 } from '../types';
 import { NodeSelectorPanel } from './NodeSelectorPanel';
 import { GatewayTestPanel } from './GatewayTestPanel';
-import { buildGatewayAutoLayout } from './gateway-auto-layout';
+import { buildGatewayAutoLayout, type GatewayAutoLayoutDirection } from './gateway-auto-layout';
 import { resolveBridgeOutputHandle } from './gateway-edge-insert';
 import { buildGatewayMinimapModel } from './gateway-minimap';
 import { buildGatewayPaletteAssets } from './gateway-palette-assets';
@@ -67,11 +67,48 @@ type SelectorPanelState = {
   changeNodeId?: string;
 };
 
-const INSERT_NODE_GAP_X = 280;
+const INSERT_NODE_GAP = 280;
 const DEFAULT_GATEWAY_VIEWPORT: GatewayViewport = { x: 0, y: 0, zoom: 1 };
 const FIT_VIEW_MAX_ZOOM = 1;
 const SHORT_NODE_ID_SUFFIX_SPACE = 36 ** 5;
 const SHORT_NODE_ID_SPACE = 26 * SHORT_NODE_ID_SUFFIX_SPACE;
+
+function inferGatewayAutoLayoutDirection(
+  nodes: readonly GatewayNode[],
+  edges: readonly GatewayEdge[],
+): GatewayAutoLayoutDirection {
+  const nodeById = new Map(nodes.map((node) => [node.id, node]));
+  const spans = edges
+    .map((edge) => {
+      const source = nodeById.get(edge.source);
+      const target = nodeById.get(edge.target);
+      if (!source || !target || source.id === target.id) {
+        return undefined;
+      }
+      return {
+        dx: Math.abs(target.position.x - source.position.x),
+        dy: Math.abs(target.position.y - source.position.y),
+      };
+    })
+    .filter((span): span is { dx: number; dy: number } => Boolean(span));
+
+  if (spans.length === 0) {
+    return 'horizontal';
+  }
+
+  const total = spans.reduce(
+    (current, span) => ({
+      dx: current.dx + span.dx,
+      dy: current.dy + span.dy,
+    }),
+    { dx: 0, dy: 0 },
+  );
+  return total.dy > total.dx * 1.2 ? 'vertical' : 'horizontal';
+}
+
+function getDirectionalInsertOffset(direction: GatewayAutoLayoutDirection) {
+  return direction === 'horizontal' ? { x: INSERT_NODE_GAP, y: 0 } : { x: 0, y: INSERT_NODE_GAP };
+}
 
 function collectDownstreamNodeIds(startNodeId: string, edges: GatewayEdge[]): Set<string> {
   const visited = new Set<string>();
@@ -220,6 +257,9 @@ export function GatewayCanvas({
   const viewportStateRef = useRef(viewportState);
   const previousDocumentIdRef = useRef(documentId);
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
+  const [layoutDirection, setLayoutDirection] = useState<GatewayAutoLayoutDirection>(() =>
+    inferGatewayAutoLayoutDirection(nodes, edges),
+  );
   const querySchemaInputs = useMemo(
     () =>
       nodes
@@ -230,6 +270,8 @@ export function GatewayCanvas({
   const [queryNodeSchemas, setQueryNodeSchemas] = useState<Record<string, ContextValueSchema>>({});
   const [showZoomMenu, setShowZoomMenu] = useState(false);
   const zoomMenuRef = useRef<HTMLDivElement>(null);
+  const [autoLayoutMenuOpen, setAutoLayoutMenuOpen] = useState(false);
+  const autoLayoutMenuRef = useRef<HTMLDivElement>(null);
   const [selectorPanel, setSelectorPanel] = useState<SelectorPanelState | null>(null);
   const [configPanelNodeId, setConfigPanelNodeId] = useState<string | null>(null);
   const activeTool = externalActiveCanvasTool ?? localActiveTool;
@@ -302,8 +344,10 @@ export function GatewayCanvas({
 
     previousDocumentIdRef.current = documentId;
     hasInitializedViewportRef.current = false;
+    setAutoLayoutMenuOpen(false);
+    setLayoutDirection(inferGatewayAutoLayoutDirection(nodes, edges));
     updateViewportState(DEFAULT_GATEWAY_VIEWPORT);
-  }, [documentId, updateViewportState]);
+  }, [documentId, edges, nodes, updateViewportState]);
 
   React.useEffect(() => {
     zoomRef.current = zoom;
@@ -621,52 +665,60 @@ export function GatewayCanvas({
       }),
     [nodes, viewportSize.height, viewportSize.width, viewportState],
   );
-  const handleAutoLayout = useCallback(() => {
-    const currentNodes = nodesRef.current;
-    if (currentNodes.length === 0) {
-      return;
-    }
+  const handleAutoLayout = useCallback(
+    (direction: GatewayAutoLayoutDirection) => {
+      const currentNodes = nodesRef.current;
+      setAutoLayoutMenuOpen(false);
+      setLayoutDirection(direction);
+      if (currentNodes.length === 0) {
+        return;
+      }
 
-    const layoutResult = buildGatewayAutoLayout(currentNodes, edgesRef.current);
-    if (layoutResult.positions.size === 0) {
-      return;
-    }
-
-    const nextNodes = currentNodes.map((node) => {
-      const position = layoutResult.positions.get(node.id);
-      return position ? { ...node, position } : node;
-    });
-    const hasPositionChange = nextNodes.some((node, index) => {
-      const currentNode = currentNodes[index];
-      return (
-        !currentNode ||
-        currentNode.position.x !== node.position.x ||
-        currentNode.position.y !== node.position.y
-      );
-    });
-
-    const fitLayoutNodes = () => {
-      requestAnimationFrame(() => {
-        void reactFlowInstance.current?.fitView({
-          nodes: nextNodes.map((node) => ({ id: node.id })),
-          padding: 0.2,
-          duration: 220,
-          maxZoom: FIT_VIEW_MAX_ZOOM,
-        });
+      const layoutResult = buildGatewayAutoLayout(currentNodes, edgesRef.current, {
+        direction,
+        viewportSize,
       });
-    };
+      if (layoutResult.positions.size === 0) {
+        return;
+      }
 
-    if (!hasPositionChange) {
+      const nextNodes = currentNodes.map((node) => {
+        const position = layoutResult.positions.get(node.id);
+        return position ? { ...node, position } : node;
+      });
+      const hasPositionChange = nextNodes.some((node, index) => {
+        const currentNode = currentNodes[index];
+        return (
+          !currentNode ||
+          currentNode.position.x !== node.position.x ||
+          currentNode.position.y !== node.position.y
+        );
+      });
+
+      const fitLayoutNodes = () => {
+        requestAnimationFrame(() => {
+          void reactFlowInstance.current?.fitView({
+            nodes: nextNodes.map((node) => ({ id: node.id })),
+            padding: 0.2,
+            duration: 220,
+            maxZoom: FIT_VIEW_MAX_ZOOM,
+          });
+        });
+      };
+
+      if (!hasPositionChange) {
+        fitLayoutNodes();
+        return;
+      }
+
+      setConfigPanelNodeId(null);
+      onNodesChangeProp(nextNodes);
+      emitDocumentChange(nextNodes, edgesRef.current);
+      onDirty?.();
       fitLayoutNodes();
-      return;
-    }
-
-    setConfigPanelNodeId(null);
-    onNodesChangeProp(nextNodes);
-    emitDocumentChange(nextNodes, edgesRef.current);
-    onDirty?.();
-    fitLayoutNodes();
-  }, [emitDocumentChange, onDirty, onNodesChangeProp]);
+    },
+    [emitDocumentChange, onDirty, onNodesChangeProp, viewportSize],
+  );
   const railActions = useMemo(
     () => [
       {
@@ -674,7 +726,7 @@ export function GatewayCanvas({
         title: '自动布局',
         icon: <LayoutDashboard size={14} />,
         disabled: nodes.length === 0,
-        onClick: handleAutoLayout,
+        onClick: () => setAutoLayoutMenuOpen((open) => !open),
       },
       {
         id: 'fit-graph',
@@ -706,7 +758,7 @@ export function GatewayCanvas({
         },
       },
     ],
-    [handleAutoLayout, nodes.length, selectedNodes],
+    [nodes.length, selectedNodes],
   );
   const runtime = useMemo<CanvasRendererHostRuntime>(
     () => ({
@@ -758,29 +810,39 @@ export function GatewayCanvas({
   }, [onCanvasRuntimeReady, runtime]);
 
   // Handle add node button click
-  const handleAddNode = useCallback((sourceNodeId: string, sourceHandle: string) => {
-    const sourceNode = nodesRef.current.find((n) => n.id === sourceNodeId);
-    if (!sourceNode || !reactFlowInstance.current) {
-      return;
-    }
+  const handleAddNode = useCallback(
+    (sourceNodeId: string, sourceHandle: string) => {
+      const sourceNode = nodesRef.current.find((n) => n.id === sourceNodeId);
+      if (!sourceNode || !reactFlowInstance.current) {
+        return;
+      }
 
-    // Get the position of the source node in screen coordinates
-    const nodeElement = document.querySelector(`[data-id="${sourceNodeId}"]`);
-    if (!nodeElement) {
-      return;
-    }
+      // Get the position of the source node in screen coordinates
+      const nodeElement = document.querySelector(`[data-id="${sourceNodeId}"]`);
+      if (!nodeElement) {
+        return;
+      }
 
-    const rect = nodeElement.getBoundingClientRect();
-    setSelectorPanel({
-      visible: true,
-      position: {
-        x: rect.right + 40,
-        y: rect.top + rect.height / 2 - 200,
-      },
-      sourceNodeId,
-      sourceHandle,
-    });
-  }, []);
+      const rect = nodeElement.getBoundingClientRect();
+      const panelPosition =
+        layoutDirection === 'horizontal'
+          ? {
+              x: rect.right + 40,
+              y: rect.top + rect.height / 2 - 200,
+            }
+          : {
+              x: rect.left + rect.width / 2 + 40,
+              y: rect.bottom + 40,
+            };
+      setSelectorPanel({
+        visible: true,
+        position: panelPosition,
+        sourceNodeId,
+        sourceHandle,
+      });
+    },
+    [layoutDirection],
+  );
 
   const handleAddNodeFromEdge = useCallback((payload: TypedEdgeAddNodePayload) => {
     const sourceNode = nodesRef.current.find((node) => node.id === payload.sourceNodeId);
@@ -915,33 +977,61 @@ export function GatewayCanvas({
           : new Set<string>();
 
       const shiftedNodes = new Map<string, GatewayNode>();
+      const insertOffset = getDirectionalInsertOffset(layoutDirection);
       let newNodePosition = {
-        x: sourceNode.position.x + INSERT_NODE_GAP_X,
-        y: sourceNode.position.y,
+        x: sourceNode.position.x + insertOffset.x,
+        y: sourceNode.position.y + insertOffset.y,
       };
 
       if (selectorPanel.edgeId && targetNode) {
-        const nextTargetX = Math.max(
-          targetNode.position.x,
-          sourceNode.position.x + INSERT_NODE_GAP_X * 2,
-        );
-        const downstreamShiftX = nextTargetX - targetNode.position.x;
+        if (layoutDirection === 'horizontal') {
+          const nextTargetX = Math.max(
+            targetNode.position.x,
+            sourceNode.position.x + INSERT_NODE_GAP * 2,
+          );
+          const downstreamShiftX = nextTargetX - targetNode.position.x;
 
-        newNodePosition = {
-          x: nextTargetX - INSERT_NODE_GAP_X,
-          y: targetNode.position.y,
-        };
+          newNodePosition = {
+            x: nextTargetX - INSERT_NODE_GAP,
+            y: targetNode.position.y,
+          };
 
-        if (downstreamShiftX > 0) {
-          for (const node of nodesRef.current) {
-            if (downstreamIds.has(node.id)) {
-              shiftedNodes.set(node.id, {
-                ...node,
-                position: {
-                  ...node.position,
-                  x: node.position.x + downstreamShiftX,
-                },
-              });
+          if (downstreamShiftX > 0) {
+            for (const node of nodesRef.current) {
+              if (downstreamIds.has(node.id)) {
+                shiftedNodes.set(node.id, {
+                  ...node,
+                  position: {
+                    ...node.position,
+                    x: node.position.x + downstreamShiftX,
+                  },
+                });
+              }
+            }
+          }
+        } else {
+          const nextTargetY = Math.max(
+            targetNode.position.y,
+            sourceNode.position.y + INSERT_NODE_GAP * 2,
+          );
+          const downstreamShiftY = nextTargetY - targetNode.position.y;
+
+          newNodePosition = {
+            x: targetNode.position.x,
+            y: nextTargetY - INSERT_NODE_GAP,
+          };
+
+          if (downstreamShiftY > 0) {
+            for (const node of nodesRef.current) {
+              if (downstreamIds.has(node.id)) {
+                shiftedNodes.set(node.id, {
+                  ...node,
+                  position: {
+                    ...node.position,
+                    y: node.position.y + downstreamShiftY,
+                  },
+                });
+              }
             }
           }
         }
@@ -1008,7 +1098,14 @@ export function GatewayCanvas({
       onDirty?.();
       setSelectorPanel(null);
     },
-    [emitDocumentChange, selectorPanel, onNodesChangeProp, onEdgesChangeProp, onDirty],
+    [
+      emitDocumentChange,
+      layoutDirection,
+      selectorPanel,
+      onNodesChangeProp,
+      onEdgesChangeProp,
+      onDirty,
+    ],
   );
 
   const handleNodeMenuAction = useCallback(
@@ -1202,8 +1299,9 @@ export function GatewayCanvas({
       onAddNodeFromEdge: (...args) => handleAddNodeFromEdgeRef.current?.(...args),
       onUpdateConfig: (...args) => handleUpdateNodeConfigRef.current?.(...args),
       onRunToNode: requestRunToNode,
+      layoutDirection,
     }),
-    [requestRunToNode],
+    [layoutDirection, requestRunToNode],
   );
 
   // Keep refs so context value stays stable but always calls latest handlers
@@ -1256,6 +1354,32 @@ export function GatewayCanvas({
       document.removeEventListener('mousedown', handleClickOutside);
     };
   }, [showZoomMenu]);
+
+  React.useEffect(() => {
+    if (!autoLayoutMenuOpen) return;
+
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target;
+      if (target instanceof Node && autoLayoutMenuRef.current?.contains(target)) {
+        return;
+      }
+      if (target instanceof HTMLElement && target.closest('button[title="自动布局"]')) {
+        return;
+      }
+      setAutoLayoutMenuOpen(false);
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [autoLayoutMenuOpen]);
+
+  React.useEffect(() => {
+    if (nodes.length === 0) {
+      setAutoLayoutMenuOpen(false);
+    }
+  }, [nodes.length]);
 
   React.useEffect(() => {
     const element = reactFlowWrapper.current;
@@ -1383,6 +1507,38 @@ export function GatewayCanvas({
           }}
           actions={railActions}
         />
+        {autoLayoutMenuOpen && nodes.length > 0 ? (
+          <div
+            ref={autoLayoutMenuRef}
+            className="gateway-auto-layout-menu nopan"
+            role="menu"
+            aria-label="自动布局方向"
+            onPointerDown={(event) => event.stopPropagation()}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              className={`gateway-auto-layout-menu__item${
+                layoutDirection === 'horizontal' ? ' gateway-auto-layout-menu__item--active' : ''
+              }`}
+              onClick={() => handleAutoLayout('horizontal')}
+            >
+              <ArrowRight size={14} />
+              <span>横向布局</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className={`gateway-auto-layout-menu__item${
+                layoutDirection === 'vertical' ? ' gateway-auto-layout-menu__item--active' : ''
+              }`}
+              onClick={() => handleAutoLayout('vertical')}
+            >
+              <ArrowDown size={14} />
+              <span>纵向布局</span>
+            </button>
+          </div>
+        ) : null}
       </div>
       <GatewayCanvasProvider value={canvasCallbacks}>
         <ReactFlow
