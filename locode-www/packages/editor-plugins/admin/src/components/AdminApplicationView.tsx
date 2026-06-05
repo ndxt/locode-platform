@@ -35,7 +35,7 @@ import '../styles/admin-split-pane.css';
 import '../styles/admin-application-view.css';
 
 const EMPTY_FILTERS: AdminApplicationFilters = { appName: '' };
-const DEFAULT_PAGE_SIZE = 10;
+const DEFAULT_PAGE_SIZE = 20;
 const INITIAL_PAGINATION: AdminListPaginationState = {
   current: 1,
   pageSize: DEFAULT_PAGE_SIZE,

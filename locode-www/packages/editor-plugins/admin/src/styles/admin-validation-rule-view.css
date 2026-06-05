@@ -28,7 +28,3 @@
   gap: 20px;
   align-items: start;
 }
-
-.admin-validation-rule-page__form-primary-row .ant-form-item {
-  margin-bottom: 0;
-}

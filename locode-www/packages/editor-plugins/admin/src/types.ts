@@ -82,7 +82,9 @@ export type AdminHostAction =
   | 'syncResources'
   | 'syncTables'
   | 'syncFields'
-  | 'syncRows';
+  | 'syncRows'
+  | 'deleteBatch'
+  | 'listCalendarMonth';
 
 export type AdminBusinessDomain = 'system' | 'application' | 'tenant' | 'resource';
 
@@ -538,6 +540,62 @@ export interface AdminPermissionExpressionFormValues {
 }
 
 export interface AdminPermissionExpressionViewProps {
+  viewId: AdminViewId;
+  pageModule: AdminPageModule;
+  pluginContext: PluginContext;
+}
+
+// ---------- Admin System Log View ----------
+
+export interface AdminSystemLogRow {
+  id: string;
+  logId: string;
+  optTime: string;
+  logLevel: string;
+  userName: string;
+  optMethod: string;
+  moduleId: string;
+  optContent?: string | undefined;
+  newValue?: string | undefined;
+  optId?: string | undefined;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminSystemLogFilters {
+  userName: string;
+  optMethod: string;
+  moduleId: string;
+  logLevel: string;
+  optTimeStart: string;
+  optTimeEnd: string;
+}
+
+export interface AdminSystemLogViewProps {
+  viewId: AdminViewId;
+  pageModule: AdminPageModule;
+  pluginContext: PluginContext;
+}
+
+// ---------- Admin Calendar View ----------
+
+export type AdminCalendarDayType = 'A' | 'B' | 'C' | 'D';
+
+export interface AdminCalendarFlag {
+  workDay: string;
+  dayType: string;
+  workDayDesc: string;
+  topUnit: string;
+  workDate?: string | undefined;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminCalendarFlagFormValues {
+  workDate: string;
+  dayType: string;
+  workDayDesc: string;
+}
+
+export interface AdminCalendarViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;

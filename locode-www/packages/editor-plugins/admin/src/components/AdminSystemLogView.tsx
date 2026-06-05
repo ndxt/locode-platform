@@ -1,0 +1,654 @@
+import {
+  App,
+  Button,
+  DatePicker,
+  Form,
+  Input,
+  Popconfirm,
+  Popover,
+  Select,
+  Spin,
+  Table,
+  Tooltip,
+  type TableColumnsType,
+} from 'antd';
+import dayjs from 'dayjs';
+import type { Dayjs } from 'dayjs';
+import { ChevronDown, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { invokeAdminHostAction } from '../admin-host';
+import { AdminSplitPane } from './AdminSplitPane';
+import { AdminPaginatedBlock } from './AdminPaginatedBlock';
+import type {
+  AdminHostAction,
+  AdminListPaginationState,
+  AdminSystemLogFilters,
+  AdminSystemLogRow,
+  AdminSystemLogViewProps,
+} from '../types';
+import '../styles/admin-split-pane.css';
+import '../styles/admin-system-log-view.css';
+
+const LOG_LEVEL_OPTIONS = [
+  { label: '全部', value: '' },
+  { label: '操作日志', value: '0' },
+  { label: '错误日志', value: '1' },
+];
+
+const EMPTY_FILTERS: AdminSystemLogFilters = {
+  userName: '',
+  optMethod: '',
+  moduleId: '',
+  logLevel: '',
+  optTimeStart: '',
+  optTimeEnd: '',
+};
+
+const DEFAULT_PAGE_SIZE = 20;
+
+const INITIAL_PAGINATION: AdminListPaginationState = {
+  current: 1,
+  pageSize: DEFAULT_PAGE_SIZE,
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function pickString(record: Record<string, unknown> | undefined, key: string): string {
+  const value = record?.[key];
+  return typeof value === 'string'
+    ? value
+    : value === undefined || value === null
+      ? ''
+      : String(value);
+}
+
+function unwrapPayload(value: unknown): unknown {
+  if (isRecord(value) && Object.prototype.hasOwnProperty.call(value, 'code')) {
+    return value.data;
+  }
+  return value;
+}
+
+function extractRows(value: unknown): Record<string, unknown>[] {
+  const payload = unwrapPayload(value);
+  if (Array.isArray(payload)) return payload.filter(isRecord);
+  if (!isRecord(payload)) return [];
+  for (const key of ['rows', 'objList', 'list', 'records', 'data']) {
+    const rows = payload[key];
+    if (Array.isArray(rows)) return rows.filter(isRecord);
+  }
+  return [];
+}
+
+function extractTotal(value: unknown, fallback: number): number {
+  if (!isRecord(value)) return fallback;
+  if (typeof value.total === 'number') return value.total;
+  const pageDesc = isRecord(value.pageDesc) ? value.pageDesc : undefined;
+  const total = pageDesc?.totalRows ?? pageDesc?.total ?? value.totalRows ?? value.rowCount;
+  return typeof total === 'number' && Number.isFinite(total) ? total : fallback;
+}
+
+function normalizeLog(value: unknown): AdminSystemLogRow | undefined {
+  if (!isRecord(value)) return undefined;
+  const logId = pickString(value, 'logId').trim();
+  if (!logId) return undefined;
+  return {
+    id: logId,
+    logId,
+    optTime: pickString(value, 'optTime'),
+    logLevel: pickString(value, 'logLevel'),
+    userName: pickString(value, 'userName'),
+    optMethod: pickString(value, 'optMethod'),
+    moduleId: pickString(value, 'moduleId'),
+    optContent: pickString(value, 'optContent') || undefined,
+    newValue: pickString(value, 'newValue') || undefined,
+    optId: pickString(value, 'optId') || undefined,
+    raw: { ...value },
+  };
+}
+
+function normalizeDetail(value: unknown): AdminSystemLogRow | undefined {
+  if (!isRecord(value)) return undefined;
+  return normalizeLog(value);
+}
+
+function buildLogListQuery(filters: AdminSystemLogFilters): Record<string, unknown> {
+  const query: Record<string, string> = {};
+  if (filters.userName.trim()) query.userName = filters.userName.trim();
+  if (filters.optMethod.trim()) query.optMethod = filters.optMethod.trim();
+  if (filters.moduleId.trim()) query.moduleId = filters.moduleId.trim();
+  if (filters.logLevel) query.logLevel = filters.logLevel;
+  if (filters.optTimeStart) query.optTime_ge = filters.optTimeStart;
+  if (filters.optTimeEnd) query.optTime_lt = filters.optTimeEnd;
+  return { query };
+}
+
+function formatLogTime(value: string): string {
+  if (!value) return '';
+  return dayjs(value).isValid() ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : value;
+}
+
+function formatLogLevel(value: string): string {
+  if (value === '0') return '操作日志';
+  if (value === '1') return '错误日志';
+  return value || '-';
+}
+
+export function AdminSystemLogView({
+  viewId: _viewId,
+  pageModule,
+  pluginContext,
+}: AdminSystemLogViewProps) {
+  const { message } = App.useApp();
+  const [logs, setLogs] = useState<AdminSystemLogRow[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [selectedId, setSelectedId] = useState('');
+  const [selectedLog, setSelectedLog] = useState<AdminSystemLogRow | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [filtersDraft, setFiltersDraft] = useState<AdminSystemLogFilters>(EMPTY_FILTERS);
+  const [filters, setFilters] = useState<AdminSystemLogFilters>(EMPTY_FILTERS);
+  const [pagination, setPagination] = useState<AdminListPaginationState>(INITIAL_PAGINATION);
+  const [batchOpen, setBatchOpen] = useState(false);
+  const [batchDate, setBatchDate] = useState<Dayjs | null>(null);
+  const [batchSum, setBatchSum] = useState(0);
+  const [batchLoading, setBatchLoading] = useState(false);
+  const [dateRange, setDateRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
+  const pageModuleRef = useRef(pageModule);
+  const pluginContextRef = useRef(pluginContext);
+  const inFlightListKeyRef = useRef('');
+  const loadedListKeyRef = useRef('');
+  pageModuleRef.current = pageModule;
+  pluginContextRef.current = pluginContext;
+
+  const invoke = useCallback(
+    async (action: AdminHostAction, params?: Record<string, unknown>) => {
+      return await invokeAdminHostAction(
+        pluginContextRef.current,
+        pageModuleRef.current,
+        action,
+        params,
+      );
+    },
+    [],
+  );
+
+  const notifySuccess = useCallback(
+    (content: string) => {
+      void message.success(content);
+    },
+    [message],
+  );
+
+  const notifyWarning = useCallback(
+    (content: string) => {
+      void message.warning(content);
+    },
+    [message],
+  );
+
+  const loadLogs = useCallback(
+    async (
+      nextFilters: AdminSystemLogFilters = EMPTY_FILTERS,
+      nextPagination: AdminListPaginationState = INITIAL_PAGINATION,
+      force = false,
+    ) => {
+      const requestKey = JSON.stringify({ filters: nextFilters, pagination: nextPagination });
+      if (
+        !force &&
+        (inFlightListKeyRef.current === requestKey || loadedListKeyRef.current === requestKey)
+      ) {
+        return;
+      }
+      inFlightListKeyRef.current = requestKey;
+      setLoading(true);
+      try {
+        const result = await invoke('list', {
+          ...buildLogListQuery(nextFilters),
+          page: {
+            pageNo: nextPagination.current,
+            pageSize: nextPagination.pageSize,
+          },
+        });
+        if (!result.ok) {
+          notifyWarning(result.reason ?? '系统日志列表读取失败。');
+          setLogs([]);
+          setSelectedId('');
+          setSelectedLog(null);
+          setTotal(0);
+          return;
+        }
+        const rows = extractRows(result.data)
+          .map(normalizeLog)
+          .filter((row): row is AdminSystemLogRow => Boolean(row));
+        setLogs(rows);
+        setTotal(extractTotal(result.data, rows.length));
+        setSelectedId((current) =>
+          rows.some((item) => item.id === current) ? current : '',
+        );
+        loadedListKeyRef.current = requestKey;
+      } finally {
+        if (inFlightListKeyRef.current === requestKey) {
+          inFlightListKeyRef.current = '';
+        }
+        setLoading(false);
+      }
+    },
+    [invoke, notifyWarning],
+  );
+
+  useEffect(() => {
+    void loadLogs(filters, pagination);
+  }, [filters, loadLogs, pagination]);
+
+  const loadDetail = useCallback(
+    async (log: AdminSystemLogRow) => {
+      setDetailLoading(true);
+      try {
+        const result = await invoke('detail', { logId: log.logId });
+        if (!result.ok) {
+          notifyWarning(result.reason ?? '日志详情读取失败。');
+          return;
+        }
+        const payload = unwrapPayload(result.data);
+        const detail = normalizeDetail(payload);
+        if (detail) {
+          setSelectedLog(detail);
+        } else {
+          setSelectedLog(log);
+        }
+      } finally {
+        setDetailLoading(false);
+      }
+    },
+    [invoke, notifyWarning],
+  );
+
+  const handleSelectLog = useCallback(
+    (log: AdminSystemLogRow) => {
+      setSelectedId(log.id);
+      void loadDetail(log);
+    },
+    [loadDetail],
+  );
+
+  const applyFilters = useCallback(() => {
+    const nextFilters = {
+      ...filtersDraft,
+      optTimeStart: dateRange?.[0] ? dateRange[0].format('YYYY-MM-DD') : '',
+      optTimeEnd: dateRange?.[1] ? dateRange[1].format('YYYY-MM-DD') : '',
+    };
+    const nextPagination = { ...INITIAL_PAGINATION, pageSize: pagination.pageSize };
+    setFilters(nextFilters);
+    setPagination(nextPagination);
+    void loadLogs(nextFilters, nextPagination);
+  }, [filtersDraft, dateRange, loadLogs, pagination.pageSize]);
+
+  const resetFilters = useCallback(() => {
+    setFiltersDraft(EMPTY_FILTERS);
+    setFilters(EMPTY_FILTERS);
+    setPagination(INITIAL_PAGINATION);
+    setDateRange(null);
+    void loadLogs(EMPTY_FILTERS, INITIAL_PAGINATION);
+  }, [loadLogs]);
+
+  const handleBatchOpen = useCallback(async () => {
+    const nextDate = dayjs().subtract(90, 'day');
+    setBatchDate(nextDate);
+    setBatchSum(0);
+    setBatchLoading(true);
+    try {
+      const result = await invoke('list', {
+        query: { logLevel: '0', optTimeEnd: nextDate.format('YYYY-MM-DD') },
+        page: { pageNo: 1, pageSize: 1 },
+      });
+      if (result.ok) {
+        setBatchSum(extractTotal(result.data, 0));
+      }
+    } finally {
+      setBatchLoading(false);
+    }
+  }, [invoke]);
+
+  const handleBatchDateChange = useCallback(
+    async (nextDate: Dayjs | null) => {
+      if (!nextDate) return;
+      setBatchDate(nextDate);
+      setBatchSum(0);
+      setBatchLoading(true);
+      try {
+        const result = await invoke('list', {
+          query: { logLevel: '0', optTimeEnd: nextDate.format('YYYY-MM-DD') },
+          page: { pageNo: 1, pageSize: 1 },
+        });
+        if (result.ok) {
+          setBatchSum(extractTotal(result.data, 0));
+        }
+      } finally {
+        setBatchLoading(false);
+      }
+    },
+    [invoke],
+  );
+
+  const handleBatchDelete = useCallback(async () => {
+    if (!batchDate) return;
+    const result = await invoke('deleteBatch', {
+      beginDate: batchDate.format('YYYY-MM-DD'),
+    });
+    if (!result.ok) {
+      notifyWarning(result.reason ?? '批量删除失败。');
+      return;
+    }
+    notifySuccess('批量删除成功。');
+    setBatchOpen(false);
+    setBatchDate(null);
+    setBatchSum(0);
+    void loadLogs(filters, pagination, true);
+  }, [batchDate, invoke, notifySuccess, notifyWarning, loadLogs, filters, pagination]);
+
+  const logTableColumns = useMemo<TableColumnsType<AdminSystemLogRow>>(
+    () => [
+      {
+        title: '创建时间',
+        dataIndex: 'optTime',
+        key: 'optTime',
+        ellipsis: true,
+        render: (value: string | undefined) => formatLogTime(value ?? ''),
+      },
+      {
+        title: '日志级别',
+        dataIndex: 'logLevel',
+        key: 'logLevel',
+        align: 'center',
+        render: (value: string | undefined) => formatLogLevel(value ?? ''),
+      },
+      {
+        title: '操作用户',
+        dataIndex: 'userName',
+        key: 'userName',
+        ellipsis: true,
+        render: (value: string | undefined) => value || '-',
+      },
+      {
+        title: '操作方法',
+        dataIndex: 'optMethod',
+        key: 'optMethod',
+        ellipsis: true,
+        render: (value: string | undefined) => value || '-',
+      },
+      {
+        title: '操作模块',
+        dataIndex: 'moduleId',
+        key: 'moduleId',
+        ellipsis: true,
+        render: (value: string | undefined) => value || '-',
+      },
+    ],
+    [],
+  );
+
+  const activeLog = useMemo(
+    () => selectedLog ?? logs.find((item) => item.id === selectedId) ?? null,
+    [selectedLog, logs, selectedId],
+  );
+
+  return (
+    <section className="admin-page admin-management-page admin-system-log-page">
+      <AdminSplitPane className="admin-system-log-page__split">
+        <div className="admin-catalog-list admin-system-log-page__list">
+          <div className="admin-section-title">
+            <span>系统日志</span>
+            <div className="admin-menu-tools">
+              <Popover
+                trigger="click"
+                open={batchOpen}
+                onOpenChange={(open) => {
+                  setBatchOpen(open);
+                  if (open) void handleBatchOpen();
+                }}
+                content={
+                  <div className="admin-system-log-page__batch-popover">
+                    <div className="admin-system-log-page__batch-row">
+                      <span>从</span>
+                      <DatePicker
+                        value={batchDate}
+                        allowClear={false}
+                        showToday={false}
+                        size="small"
+                        disabledDate={(current) =>
+                          !!current && current > dayjs().subtract(90, 'day')
+                        }
+                        style={{ width: 130 }}
+                        onChange={(nextDate) => void handleBatchDateChange(nextDate)}
+                      />
+                      <span>之前</span>
+                    </div>
+                    {batchDate ? (
+                      <div className="admin-system-log-page__batch-info">
+                        <span>
+                          共 {batchLoading ? '...' : batchSum} 条日志
+                        </span>
+                        <Popconfirm
+                          title={`确认删除 ${batchDate.format('YYYY-MM-DD')} 之前的所有日志？`}
+                          onConfirm={() => void handleBatchDelete()}
+                        >
+                          <Button
+                            size="small"
+                            danger
+                            disabled={batchSum === 0 || batchLoading}
+                          >
+                            删除
+                          </Button>
+                        </Popconfirm>
+                      </div>
+                    ) : null}
+                  </div>
+                }
+              >
+                <Button
+                  size="small"
+                  danger
+                  className="admin-icon-button admin-icon-button--danger"
+                >批量删除</Button>
+              </Popover>
+            </div>
+          </div>
+
+          <div className="admin-catalog-list__filters admin-system-log-page__filters">
+            <Input
+              allowClear
+              size="small"
+              placeholder="操作用户"
+              value={filtersDraft.userName}
+              onChange={(event) =>
+                setFiltersDraft((prev) => ({ ...prev, userName: event.target.value }))
+              }
+              onPressEnter={applyFilters}
+            />
+            <Input
+              allowClear
+              size="small"
+              placeholder="操作方法"
+              value={filtersDraft.optMethod}
+              onChange={(event) =>
+                setFiltersDraft((prev) => ({ ...prev, optMethod: event.target.value }))
+              }
+              onPressEnter={applyFilters}
+            />
+            <Input
+              allowClear
+              size="small"
+              placeholder="操作模块"
+              value={filtersDraft.moduleId}
+              onChange={(event) =>
+                setFiltersDraft((prev) => ({ ...prev, moduleId: event.target.value }))
+              }
+              onPressEnter={applyFilters}
+            />
+            <Select
+              size="small"
+              placeholder="日志级别"
+              value={filtersDraft.logLevel || undefined}
+              options={LOG_LEVEL_OPTIONS}
+              onChange={(value) =>
+                setFiltersDraft((prev) => ({
+                  ...prev,
+                  logLevel: String(value ?? ''),
+                }))
+              }
+            />
+            <DatePicker.RangePicker
+              size="small"
+              format="YYYY-MM-DD"
+              value={dateRange}
+              onChange={(dates) =>
+                setDateRange(dates as [Dayjs | null, Dayjs | null] | null)
+              }
+              style={{ gridColumn: '1 / -1' }}
+            />
+            <div className="admin-catalog-list__filter-actions admin-system-log-page__filter-actions">
+              <Button
+                size="small"
+                type="primary"
+                icon={<Search size={14} />}
+                onClick={applyFilters}
+              >
+                搜索
+              </Button>
+              <Button size="small" icon={<RotateCcw size={14} />} onClick={resetFilters}>
+                重置
+              </Button>
+            </div>
+          </div>
+
+          <AdminPaginatedBlock
+            paginationState={pagination}
+            total={total}
+            onPageChange={(nextPagination) => {
+              setPagination(nextPagination);
+              void loadLogs(filters, nextPagination);
+            }}
+          >
+            {(paginationConfig) => (
+              <Table
+                className="admin-table--compact"
+                size="small"
+                rowKey="id"
+                columns={logTableColumns}
+                dataSource={logs}
+                loading={loading}
+                pagination={paginationConfig}
+                tableLayout="fixed"
+                scroll={{ y: '100%' }}
+                locale={{
+                  emptyText: loading ? '正在加载...' : '暂无数据。',
+                }}
+                rowClassName={(record) =>
+                  selectedId === record.id ? 'admin-table__row--selected' : ''
+                }
+                onRow={(record) => ({
+                  onClick: () => handleSelectLog(record),
+                })}
+                data-testid="system-log-table"
+              />
+            )}
+          </AdminPaginatedBlock>
+        </div>
+
+        <div className="admin-detail-panel admin-system-log-page__detail">
+          <div className="admin-detail-summary">
+            {activeLog ? (
+              <div className="admin-detail-summary__headline">
+                <span className="admin-detail-summary__title">
+                  日志详情
+                </span>
+              </div>
+            ) : (
+              <span className="admin-detail-summary__empty">请选择左侧日志。</span>
+            )}
+          </div>
+
+          {activeLog ? (
+            <div className="admin-detail-content">
+              {detailLoading ? (
+                <Spin />
+              ) : (
+                <Form layout="vertical" className="admin-form--compact admin-form--readonly">
+                  <div className="admin-form__grid">
+                    <div className="admin-system-log-page__form-row">
+                      <Form.Item label="日志编号">
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={activeLog.logId}
+                          readOnly
+                        />
+                      </Form.Item>
+                      <Form.Item label="操作时间">
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={formatLogTime(activeLog.optTime)}
+                          readOnly
+                        />
+                      </Form.Item>
+                    </div>
+                    <div className="admin-system-log-page__form-row">
+                      <Form.Item label="日志级别">
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={formatLogLevel(activeLog.logLevel)}
+                          readOnly
+                        />
+                      </Form.Item>
+                      <Form.Item label="操作用户">
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={activeLog.userName}
+                          readOnly
+                        />
+                      </Form.Item>
+                    </div>
+                    <div className="admin-system-log-page__form-row">
+                      <Form.Item label="操作方法">
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={activeLog.optMethod}
+                          readOnly
+                        />
+                      </Form.Item>
+                      <Form.Item label="操作模块">
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={activeLog.moduleId}
+                          readOnly
+                        />
+                      </Form.Item>
+                    </div>
+                    <Form.Item label="操作信息">
+                      <Input.TextArea
+                        className="admin-form__control admin-form__control--textarea admin-form__control--readonly"
+                        readOnly
+                        autoSize
+                        value={`${activeLog.optContent ?? ''}${activeLog.newValue ? `\n\n${activeLog.newValue}` : ''}`}
+                      />
+                    </Form.Item>
+                  </div>
+                </Form>
+              )}
+            </div>
+          ) : (
+            <div className="admin-empty admin-empty--large">请选择左侧日志。</div>
+          )}
+        </div>
+      </AdminSplitPane>
+    </section>
+  );
+}

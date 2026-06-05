@@ -220,6 +220,16 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
     label: '同步明细',
     description: '通过宿主命令读取并生成字典明细',
   },
+  deleteBatch: {
+    action: 'deleteBatch',
+    label: '批量删除',
+    description: '通过宿主命令按日期范围批量删除日志',
+  },
+  listCalendarMonth: {
+    action: 'listCalendarMonth',
+    label: '查询月份',
+    description: '通过宿主命令读取指定月份的日历数据',
+  },
 };
 
 function textField(key: string, label: string, placeholder: string): AdminPageQueryField {
@@ -283,7 +293,6 @@ const LOG_TABLE_COLUMNS: AdminPageListColumn[] = [
   { key: 'userName', label: '操作用户', width: 140 },
   { key: 'optMethod', label: '操作方法', width: 220 },
   { key: 'moduleId', label: '操作模块', width: 140 },
-  { key: 'operationInfo', label: '日志内容' },
 ];
 
 const CALENDAR_QUERY_FIELDS: AdminPageQueryField[] = [
@@ -547,7 +556,7 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
   'admin.system.log': {
     businessDomain: 'system',
     hostNamespace: 'admin.system.log',
-    capabilityActions: ['list', 'refresh', 'export'],
+    capabilityActions: ['list', 'refresh', 'detail', 'export', 'deleteBatch'],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
     primaryKey: 'logId',
     queryFields: LOG_QUERY_FIELDS,
@@ -556,7 +565,7 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
   'admin.system.calendar': {
     businessDomain: 'system',
     hostNamespace: 'admin.system.calendar',
-    capabilityActions: ['list', 'refresh', 'create', 'update', 'delete'],
+    capabilityActions: ['listCalendarMonth', 'refresh', 'create', 'update', 'delete'],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
     primaryKey: 'workDay',
     queryFields: CALENDAR_QUERY_FIELDS,

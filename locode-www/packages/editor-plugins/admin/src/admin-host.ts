@@ -55,6 +55,8 @@ const ADMIN_HOST_ACTIONS: AdminHostAction[] = [
   'syncTables',
   'syncFields',
   'syncRows',
+  'deleteBatch',
+  'listCalendarMonth',
 ];
 const ADMIN_HOST_ACTION_SET = new Set<AdminHostAction>(ADMIN_HOST_ACTIONS);
 

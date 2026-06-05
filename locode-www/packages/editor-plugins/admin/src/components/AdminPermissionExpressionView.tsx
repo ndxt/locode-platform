@@ -20,7 +20,7 @@ import '../styles/admin-permission-expression-view.css';
 const EMPTY_FILTERS: AdminPermissionExpressionFilters = {
   formulaName: '',
 };
-const DEFAULT_PAGE_SIZE = 10;
+const DEFAULT_PAGE_SIZE = 20;
 const INITIAL_PAGINATION: AdminListPaginationState = {
   current: 1,
   pageSize: DEFAULT_PAGE_SIZE,

@@ -20,7 +20,7 @@ export function AdminPaginatedBlock({
   const pagination = useMemo<TablePaginationConfig>(
     () => ({
       current: paginationState.current,
-      pageSize: paginationState.pageSize,
+      pageSize: paginationState.pageSize ?? 20,
       total,
       showSizeChanger: true,
       pageSizeOptions: DEFAULT_PAGE_SIZE_OPTIONS,
@@ -28,7 +28,7 @@ export function AdminPaginatedBlock({
       onChange: (current, pageSize) => {
         onPageChange({
           current,
-          pageSize: pageSize ?? paginationState.pageSize,
+          pageSize,
         });
       },
     }),

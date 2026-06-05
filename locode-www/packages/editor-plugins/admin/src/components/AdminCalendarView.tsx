@@ -1,0 +1,452 @@
+import {
+  App,
+  Badge,
+  Button,
+  Calendar,
+  Descriptions,
+  Dropdown,
+  Form,
+  Input,
+  Modal,
+  Select,
+  Spin,
+  Tooltip,
+} from 'antd';
+import dayjs from 'dayjs';
+import type { Dayjs } from 'dayjs';
+import { Plus, RotateCcw } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { invokeAdminHostAction } from '../admin-host';
+import type {
+  AdminCalendarFlag,
+  AdminCalendarFlagFormValues,
+  AdminCalendarViewProps,
+  AdminHostAction,
+} from '../types';
+import '../styles/admin-calendar-view.css';
+
+type CalendarDayjs = Dayjs;
+
+const DAY_TYPE_OPTIONS = [
+  { value: 'C', label: '正常上班' },
+  { value: 'D', label: '正常休息' },
+  { value: 'B', label: '周末调班' },
+  { value: 'A', label: '工作日放假' },
+];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function pickString(record: Record<string, unknown> | undefined, key: string): string {
+  const value = record?.[key];
+  return typeof value === 'string'
+    ? value
+    : value === undefined || value === null
+      ? ''
+      : String(value);
+}
+
+function unwrapPayload(value: unknown): unknown {
+  if (isRecord(value) && Object.prototype.hasOwnProperty.call(value, 'code')) {
+    return value.data;
+  }
+  return value;
+}
+
+function extractFlags(value: unknown): AdminCalendarFlag[] {
+  const payload = unwrapPayload(value);
+  if (Array.isArray(payload)) {
+    return payload.filter(isRecord).map((item) => ({
+      workDay: pickString(item, 'workDay'),
+      dayType: pickString(item, 'dayType'),
+      workDayDesc: pickString(item, 'workDayDesc'),
+      topUnit: pickString(item, 'topUnit'),
+      workDate: pickString(item, 'workDate') || undefined,
+      raw: { ...item },
+    }));
+  }
+  return [];
+}
+
+function normalDayType(current: CalendarDayjs): { status: 'success' | 'warning'; dayType: string } {
+  return [6, 0].includes(current.day())
+    ? { status: 'success', dayType: '休' }
+    : { status: 'warning', dayType: '班' };
+}
+
+function flagColor(dayType?: string): string {
+  if (dayType === 'A') return '#00bc6a33';
+  if (dayType === 'B') return '#ff4d4f33';
+  return '#faad1433';
+}
+
+function formatDayTypeLabel(value?: string): string {
+  if (!value) return '-';
+  return DAY_TYPE_OPTIONS.find((item) => item.value === value)?.label ?? value;
+}
+
+function SetFlagModal({
+  open,
+  current,
+  onClose,
+  onSubmit,
+}: {
+  open: boolean;
+  current: CalendarDayjs | null;
+  onClose: () => void;
+  onSubmit: (values: AdminCalendarFlagFormValues) => Promise<boolean>;
+}) {
+  const [form] = Form.useForm<AdminCalendarFlagFormValues>();
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (open && current) {
+      form.setFieldsValue({
+        workDate: current.format('YYYY-MM-DD'),
+        dayType: [6, 0].includes(current.day()) ? 'D' : 'C',
+        workDayDesc: '',
+      });
+    }
+  }, [open, current, form]);
+
+  const handleOk = useCallback(async () => {
+    if (saving) return;
+    try {
+      const values = await form.validateFields();
+      setSaving(true);
+      const success = await onSubmit(values);
+      if (success) {
+        form.resetFields();
+        onClose();
+      }
+    } finally {
+      setSaving(false);
+    }
+  }, [form, onClose, onSubmit, saving]);
+
+  const handleCancel = useCallback(() => {
+    form.resetFields();
+    onClose();
+  }, [form, onClose]);
+
+  return (
+    <Modal
+      title="新增记录"
+      open={open}
+      width={400}
+      confirmLoading={saving}
+      onOk={() => void handleOk()}
+      onCancel={handleCancel}
+      destroyOnClose
+    >
+      <Form form={form} layout="vertical" className="admin-modal-form">
+        <Form.Item name="workDate" label="日期">
+          <Input readOnly className="admin-form__control admin-form__control--readonly" />
+        </Form.Item>
+        <Form.Item
+          name="dayType"
+          label="类型"
+          rules={[{ required: true, message: '请选择类型' }]}
+        >
+          <Select options={DAY_TYPE_OPTIONS} placeholder="请选择类型" />
+        </Form.Item>
+        <Form.Item
+          name="workDayDesc"
+          label="描述"
+          rules={[{ required: true, message: '请输入描述' }]}
+        >
+          <Input.TextArea rows={3} placeholder="请输入描述" />
+        </Form.Item>
+      </Form>
+    </Modal>
+  );
+}
+
+export function AdminCalendarView({
+  viewId: _viewId,
+  pageModule,
+  pluginContext,
+}: AdminCalendarViewProps) {
+  const { message } = App.useApp();
+  const [currentMonth, setCurrentMonth] = useState(() => dayjs());
+  const [selectedDate, setSelectedDate] = useState(() => dayjs());
+  const [flags, setFlags] = useState<AdminCalendarFlag[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [flagModalOpen, setFlagModalOpen] = useState(false);
+  const [flagTarget, setFlagTarget] = useState<CalendarDayjs | null>(null);
+  const pageModuleRef = useRef(pageModule);
+  const pluginContextRef = useRef(pluginContext);
+  const wheelLockRef = useRef(false);
+  pageModuleRef.current = pageModule;
+  pluginContextRef.current = pluginContext;
+
+  const invoke = useCallback(
+    async (action: AdminHostAction, params?: Record<string, unknown>) => {
+      return await invokeAdminHostAction(
+        pluginContextRef.current,
+        pageModuleRef.current,
+        action,
+        params,
+      );
+    },
+    [],
+  );
+
+  const notifySuccess = useCallback(
+    (content: string) => {
+      void message.success(content);
+    },
+    [message],
+  );
+
+  const notifyWarning = useCallback(
+    (content: string) => {
+      void message.warning(content);
+    },
+    [message],
+  );
+
+  const loadMonth = useCallback(
+    async (target: Dayjs) => {
+      setLoading(true);
+      try {
+        const result = await invoke('listCalendarMonth', {
+          sCurDate: target.format('YYYY-MM'),
+        });
+        if (!result.ok) {
+          notifyWarning(result.reason ?? '日历数据读取失败。');
+          setFlags([]);
+          return;
+        }
+        setFlags(extractFlags(result.data));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [invoke, notifyWarning],
+  );
+
+  const getFlag = useCallback(
+    (current: CalendarDayjs): AdminCalendarFlag | undefined =>
+      flags.find((item) => item.workDay === current.format('YYYYMMDD')),
+    [flags],
+  );
+
+  const handleRemoveFlag = useCallback(
+    async (current: CalendarDayjs) => {
+      const item = getFlag(current);
+      if (!item) return;
+      const result = await invoke('delete', {
+        topUnit: item.topUnit,
+        workDay: current.format('YYYY-MM-DD'),
+      });
+      if (!result.ok) {
+        notifyWarning(result.reason ?? '删除标记失败。');
+        return;
+      }
+      notifySuccess('删除成功。');
+      void loadMonth(currentMonth);
+    },
+    [getFlag, invoke, notifySuccess, notifyWarning, loadMonth, currentMonth],
+  );
+
+  const handleSetFlag = useCallback(
+    async (values: AdminCalendarFlagFormValues): Promise<boolean> => {
+      const result = await invoke('create', {
+        ...values,
+        workDate: values.workDate,
+      });
+      if (!result.ok) {
+        notifyWarning(result.reason ?? '保存标记失败。');
+        return false;
+      }
+      notifySuccess('保存成功。');
+      void loadMonth(currentMonth);
+      return true;
+    },
+    [invoke, notifySuccess, notifyWarning, loadMonth, currentMonth],
+  );
+
+  useEffect(() => {
+    void loadMonth(currentMonth);
+  }, [currentMonth, loadMonth]);
+
+  const handleSelectDate = useCallback((value: CalendarDayjs) => {
+    setSelectedDate(value);
+  }, []);
+
+  const handlePanelChange = useCallback(
+    (value: CalendarDayjs) => {
+      setCurrentMonth(value);
+      setSelectedDate(value);
+    },
+    [],
+  );
+
+  const selectedDateInfo = useMemo(() => {
+    const flag = flags.find(
+      (item) => item.workDay === selectedDate.format('YYYYMMDD'),
+    );
+    return {
+      date: selectedDate.format('YYYY-MM-DD'),
+      type: flag ? formatDayTypeLabel(flag.dayType) : undefined,
+      desc: flag?.workDayDesc,
+    };
+  }, [flags, selectedDate]);
+
+  const openFlagModal = useCallback((current: CalendarDayjs) => {
+    setFlagTarget(current);
+    setFlagModalOpen(true);
+  }, []);
+
+  const renderDateCell = useCallback(
+    (current: CalendarDayjs) => {
+      const data = getFlag(current);
+      const day = normalDayType(current);
+
+      const menuItems = data
+        ? [{ key: 'remove', label: '删除标记' }]
+        : [
+            {
+              key: 'flag',
+              label: '标记',
+            },
+          ];
+
+      return (
+        <Dropdown
+          trigger={['contextMenu']}
+          menu={{
+            items: menuItems,
+            onClick: ({ key }) => {
+              if (key === 'remove') void handleRemoveFlag(current);
+              if (key === 'flag') openFlagModal(current);
+            },
+          }}
+        >
+          <div className="admin-calendar-view__cell">
+            <b>{current.month() + 1}</b>
+            <div className="admin-calendar-view__cell-header">
+              <Badge size="small" status={day.status} text={day.dayType} />
+              <span>{current.date()}</span>
+            </div>
+            {data ? (
+              <div
+                className="admin-calendar-view__cell-flag"
+                style={{ background: flagColor(data.dayType) }}
+              >
+                {data.workDayDesc}
+              </div>
+            ) : null}
+          </div>
+        </Dropdown>
+      );
+    },
+    [getFlag, handleRemoveFlag, openFlagModal],
+  );
+
+  const handleWheel = useCallback(
+    (event: React.WheelEvent) => {
+      if (wheelLockRef.current) return;
+      wheelLockRef.current = true;
+      const next =
+        event.deltaY > 0
+          ? currentMonth.add(1, 'month')
+          : currentMonth.subtract(1, 'month');
+      setCurrentMonth(next);
+      setSelectedDate(next);
+      setTimeout(() => {
+        wheelLockRef.current = false;
+      }, 200);
+    },
+    [currentMonth],
+  );
+
+  const handleRefresh = useCallback(() => {
+    void loadMonth(currentMonth);
+  }, [loadMonth, currentMonth]);
+
+  return (
+    <section
+      className="admin-page admin-management-page admin-calendar-page"
+      onWheel={handleWheel}
+    >
+      <div className="admin-calendar-page__toolbar">
+        <div className="admin-section-title">
+          <span>企业日历</span>
+          <div className="admin-menu-tools">
+            <Tooltip title="新增标记">
+              <Button
+                size="small"
+                className="admin-icon-button"
+                onClick={() => openFlagModal(selectedDate)}
+              >
+                <Plus size={14} />
+              </Button>
+            </Tooltip>
+            <Tooltip title="刷新">
+              <Button
+                size="small"
+                className="admin-icon-button"
+                onClick={handleRefresh}
+              >
+                <RotateCcw size={14} />
+              </Button>
+            </Tooltip>
+          </div>
+        </div>
+      </div>
+
+      <div className="admin-calendar-page__calendar">
+        <Spin spinning={loading}>
+          <Calendar
+            value={selectedDate}
+            onSelect={handleSelectDate}
+            onPanelChange={handlePanelChange}
+            fullCellRender={(current, info) =>
+              info.type === 'date' ? renderDateCell(current) : info.originNode
+            }
+          />
+        </Spin>
+      </div>
+
+      <div className="admin-calendar-page__info">
+        <Descriptions
+          bordered
+          size="small"
+          items={[
+            {
+              key: 'date',
+              label: '日期',
+              span: 3,
+              children: selectedDateInfo.date,
+            },
+            {
+              key: 'type',
+              label: '类型',
+              span: 3,
+              children: selectedDateInfo.type ?? '-',
+            },
+            {
+              key: 'desc',
+              label: '描述',
+              span: 3,
+              children: selectedDateInfo.desc ?? '-',
+            },
+          ]}
+        />
+      </div>
+
+      <SetFlagModal
+        open={flagModalOpen}
+        current={flagTarget}
+        onClose={() => {
+          setFlagModalOpen(false);
+          setFlagTarget(null);
+        }}
+        onSubmit={handleSetFlag}
+      />
+    </section>
+  );
+}

@@ -10,8 +10,10 @@ import { createMockAdminHostAdapter } from './admin-mock-host';
 import { listAdminPageModules, getAdminPageModule } from './admin-page-modules';
 import { AdminSidebarPanel } from './components/AdminSidebarPanel';
 import { AdminApplicationView } from './components/AdminApplicationView';
+import { AdminCalendarView } from './components/AdminCalendarView';
 import { AdminPermissionExpressionView } from './components/AdminPermissionExpressionView';
 import { AdminPersonalSettingsView } from './components/AdminPersonalSettingsView';
+import { AdminSystemLogView } from './components/AdminSystemLogView';
 import { AdminValidationRuleView } from './components/AdminValidationRuleView';
 import { AdminWorkbenchView } from './components/AdminWorkbenchView';
 import {
@@ -51,6 +53,18 @@ const adminViewContributions: WorkbenchViewContribution[] = listAdminPageModules
           />
         ) : pageModule.viewId === 'admin.resource.permissionExpression' ? (
           <AdminPermissionExpressionView
+            viewId={pageModule.viewId}
+            pageModule={pageModule}
+            pluginContext={context}
+          />
+        ) : pageModule.viewId === 'admin.system.log' ? (
+          <AdminSystemLogView
+            viewId={pageModule.viewId}
+            pageModule={pageModule}
+            pluginContext={context}
+          />
+        ) : pageModule.viewId === 'admin.system.calendar' ? (
+          <AdminCalendarView
             viewId={pageModule.viewId}
             pageModule={pageModule}
             pluginContext={context}

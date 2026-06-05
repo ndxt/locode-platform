@@ -493,6 +493,12 @@ export function createLocodeAdminCommandBindings({
       const p = payload as Record<string, unknown>;
       return locodeDatabaseApiClient.request('/sys/log', { query: p as Record<string, unknown> });
     },
+    [LOCODE_ADMIN_LOG_COMMAND_IDS_FROM_HOST.detail]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      const logId = encodeURIComponent(String(p.logId ?? ''));
+      return locodeDatabaseApiClient.request(`/sys/log/${logId}`);
+    },
     [LOCODE_ADMIN_LOG_COMMAND_IDS_FROM_HOST.delete]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       const p = payload as Record<string, unknown>;
