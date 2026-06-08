@@ -485,7 +485,7 @@ export function AdminPermissionExpressionView({
             </div>
           </div>
 
-          <div className="admin-catalog-list__filters admin-permission-expression-page__filters">
+          <div className="admin-params-list">
             <Input
               allowClear
               size="small"
@@ -498,7 +498,7 @@ export function AdminPermissionExpressionView({
                 applyFilters();
               }}
             />
-            <div className="admin-catalog-list__filter-actions admin-permission-expression-page__filter-actions">
+            <div className="admin-params__actions">
               <Button
                 size="small"
                 type="primary"

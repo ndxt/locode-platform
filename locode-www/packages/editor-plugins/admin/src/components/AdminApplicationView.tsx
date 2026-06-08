@@ -779,7 +779,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
             </div>
           </div>
 
-          <div className="admin-catalog-list__filters">
+          <div className="admin-params-list">
             <Input
               allowClear
               size="small"
@@ -788,7 +788,7 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
               onChange={(event) => setDraftFilters({ appName: event.target.value })}
               onPressEnter={applyFilters}
             />
-            <div className="admin-catalog-list__filter-actions">
+            <div className="admin-params__actions">
               <Button
                 size="small"
                 type="primary"

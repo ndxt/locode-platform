@@ -14,7 +14,7 @@ import {
   type UploadFile,
 } from 'antd';
 import dayjs from 'dayjs';
-import { Download, Plus, RefreshCw, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { Download, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import type {
@@ -334,17 +334,9 @@ export function AdminApkView({ viewId, pageModule, pluginContext }: AdminApkView
                 onClick={openCreateModal}
               />
             </Tooltip>
-            <Tooltip title="刷新">
-              <Button
-                size="small"
-                className="admin-icon-button"
-                icon={<RefreshCw size={14} />}
-                onClick={() => void loadRows(filters, pagination)}
-              />
-            </Tooltip>
           </div>
         </div>
-        <div className="admin-catalog-list__filters">
+        <div className="admin-params-list">
           <Input
             size="small"
             allowClear
@@ -378,7 +370,7 @@ export function AdminApkView({ viewId, pageModule, pluginContext }: AdminApkView
               setFiltersDraft((previous) => ({ ...previous, apkType: value ?? '' }))
             }
           />
-          <div className="admin-catalog-list__filter-actions">
+          <div className="admin-params__actions">
             <Button size="small" type="primary" icon={<Search size={14} />} onClick={search}>
               搜索
             </Button>
@@ -417,7 +409,6 @@ export function AdminApkView({ viewId, pageModule, pluginContext }: AdminApkView
       <Modal
         title="新建版本"
         open={modalOpen}
-        width={520}
         centered
         mask={{ closable: false }}
         destroyOnHidden
@@ -426,8 +417,9 @@ export function AdminApkView({ viewId, pageModule, pluginContext }: AdminApkView
       >
         <Form<AdminApkFormValues>
           form={form}
-          className="admin-modal-form admin-form--compact"
-          layout="vertical"
+          className="admin-modal-form"
+          layout="horizontal"
+          labelCol={{ span: 4 }}
         >
           <Form.Item
             name="applicationId"

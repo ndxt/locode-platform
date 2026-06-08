@@ -638,7 +638,7 @@ export function AdminValidationRuleView({
             </div>
           </div>
 
-          <div className="admin-catalog-list__filters ">
+          <div className="admin-params-list">
             <Input
               allowClear
               size="small"
@@ -666,7 +666,7 @@ export function AdminValidationRuleView({
                 }))
               }
             />
-            <div className="admin-catalog-list__filter-actions admin-validation-rule-page__filter-actions">
+            <div className="admin-params__actions">
               <Button
                 size="small"
                 type="primary"

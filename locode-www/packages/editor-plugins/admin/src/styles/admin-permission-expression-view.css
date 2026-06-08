@@ -13,11 +13,3 @@
   min-width: 0;
   min-height: 0;
 }
-
-.admin-permission-expression-page__filters {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-}
-
-.admin-permission-expression-page__filter-actions {
-  grid-column: 1 / -1;
-}

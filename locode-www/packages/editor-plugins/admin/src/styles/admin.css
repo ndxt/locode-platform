@@ -431,30 +431,6 @@
   color: #dc2626;
 }
 
-.admin-catalog-list__filters {
-  flex: 0 0 auto;
-  border-bottom: 1px solid var(--border-ide);
-  padding: 8px 10px 10px;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.admin-catalog-list__filter-actions {
-  min-width: 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.admin-catalog-list__filters .ant-btn {
-  min-width: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border-radius: 6px;
-}
-
 .admin-form--compact {
   --admin-form-control-bg: rgba(37, 99, 235, 0.03);
   --admin-form-control-bg-readonly: rgba(37, 99, 235, 0.04);
@@ -1469,11 +1445,16 @@
   font-size: 12px;
 }
 
-.admin-query {
+.admin-query-list,
+.admin-params-list {
   display: flex;
-  align-items: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-query-list {
   justify-content: space-between;
-  gap: 14px;
   margin-top: 18px;
   border: 1px solid var(--border-ide);
   border-radius: 14px;
@@ -1482,16 +1463,20 @@
 }
 
 .admin-query__fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(180px, 1fr));
-  gap: 12px;
-  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .admin-query__field {
+  flex: 1 1 240px;
+  min-width: 0;
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  align-items: center;
+  gap: 8px;
 }
 
 .admin-query__field span,
@@ -1501,8 +1486,17 @@
   font-weight: 700;
 }
 
+.admin-query__field span {
+  flex: 0 0 72px;
+  min-width: 72px;
+  white-space: nowrap;
+}
+
 .admin-query__field input,
 .admin-query__field select {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
   height: 32px;
   border: 1px solid var(--border-ide);
   border-radius: 8px;
@@ -1519,6 +1513,7 @@
 }
 
 .admin-query__actions,
+.admin-params__actions,
 .admin-actionbar > div,
 .admin-content__row-actions {
   display: inline-flex;
@@ -1527,23 +1522,24 @@
 }
 
 .admin-query__actions button,
+.admin-params__actions button,
 .admin-actionbar button,
 .admin-content__row-actions button {
-  height: 30px;
   border: 1px solid var(--border-ide);
-  border-radius: 8px;
+  border-radius: 6px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 0 10px;
+  gap: 4px;
+  padding: 0 8px;
   color: var(--text-primary);
   background: var(--bg-panel);
-  font-size: 12px;
+  font-size: 11px;
   cursor: pointer;
 }
 
 .admin-query__actions button:hover:not(:disabled),
+.admin-params__actions button:hover:not(:disabled),
 .admin-actionbar button:hover:not(:disabled),
 .admin-content__row-actions button:hover:not(:disabled) {
   border-color: var(--border-hover);
@@ -1551,9 +1547,40 @@
 }
 
 .admin-query__actions button:disabled,
+.admin-params__actions button:disabled,
 .admin-actionbar button:disabled {
   cursor: not-allowed;
   opacity: 0.65;
+}
+
+.admin-params-list {
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--border-ide);
+  padding: 8px 10px 10px;
+}
+
+.admin-params-list > :not(.admin-params__actions) {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.admin-params__actions {
+  margin-left: auto;
+  flex: 2 1 360px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.admin-params-list .ant-btn {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 6px;
+}
+
+.admin-params__actions .ant-btn {
+  flex: 1 1 0;
 }
 
 .admin-actionbar {
@@ -1589,21 +1616,28 @@
 }
 
 @media (max-width: 900px) {
-  .admin-query {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
   .admin-standalone__grid {
     grid-template-columns: 1fr;
   }
 
-  .admin-query__fields {
-    grid-template-columns: 1fr;
+  .admin-query-list,
+  .admin-params-list {
+    align-items: stretch;
+  }
+
+  .admin-query__field,
+  .admin-params-list > :not(.admin-params__actions) {
+    flex-basis: 100%;
   }
 
   .admin-query__actions,
+  .admin-params__actions,
   .admin-actionbar {
+    margin-left: 0;
     justify-content: flex-start;
+  }
+
+  .admin-params__actions .ant-btn {
+    flex-basis: 0;
   }
 }

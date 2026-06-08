@@ -14,14 +14,6 @@
   min-height: 0;
 }
 
-.admin-validation-rule-page__filters {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-}
-
-.admin-validation-rule-page__filter-actions {
-  grid-column: 1 / -1;
-}
-
 .admin-validation-rule-page__form-primary-row {
   display: grid;
   grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);

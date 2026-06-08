@@ -20,14 +20,6 @@
   min-height: 0;
 }
 
-.admin-system-log-page__filters {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-}
-
-.admin-system-log-page__filter-actions {
-  grid-column: 1 / -1;
-}
-
 .admin-system-log-page__form-row {
   display: grid;
   grid-template-columns: 1fr 1fr;

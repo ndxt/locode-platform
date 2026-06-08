@@ -2002,7 +2002,7 @@ export function AdminDictionaryView({
             </div>
           </div>
 
-          <div className="admin-catalog-list__filters">
+          <div className="admin-params-list">
             <Input
               size="small"
               allowClear
@@ -2041,7 +2041,7 @@ export function AdminDictionaryView({
                 }))
               }
             />
-            <div className="admin-catalog-list__filter-actions">
+            <div className="admin-params__actions">
               <Button
                 size="small"
                 type="primary"

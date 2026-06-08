@@ -404,7 +404,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
             </div>
           </div>
 
-          <div className="admin-catalog-list__filters">
+          <div className="admin-params-list">
             <Input
               allowClear
               size="small"
@@ -413,7 +413,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
               onChange={(e) => setDraftFilters({ tenantName: e.target.value })}
               onPressEnter={applyFilters}
             />
-            <div className="admin-catalog-list__filter-actions">
+            <div className="admin-params__actions">
               <Button size="small" type="primary" icon={<Search size={14} />} onClick={applyFilters}>
                 搜索
               </Button>

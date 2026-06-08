@@ -648,7 +648,6 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
     hostNamespace: 'admin.application.apk',
     capabilityActions: [
       'list',
-      'refresh',
       'create',
       'update',
       'delete',

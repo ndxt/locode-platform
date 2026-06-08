@@ -29,7 +29,7 @@ export function AdminPageQueryPanel({
     };
 
   return (
-    <section className="admin-query" aria-label="admin 查询条件">
+    <section className="admin-query-list" aria-label="admin 查询条件">
       <div className="admin-query__fields">
         {fields.map((field) => (
           <label key={field.key} className="admin-query__field">

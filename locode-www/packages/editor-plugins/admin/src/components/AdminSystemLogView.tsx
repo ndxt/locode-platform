@@ -476,7 +476,7 @@ export function AdminSystemLogView({
             </div>
           </div>
 
-          <div className="admin-catalog-list__filters admin-system-log-page__filters">
+          <div className="admin-params-list">
             <AdminUsersBlock
               size="small"
               value={filtersDraft.userCode}
@@ -527,7 +527,7 @@ export function AdminSystemLogView({
               }
               style={{ gridColumn: '1 / -1' }}
             />
-            <div className="admin-catalog-list__filter-actions admin-system-log-page__filter-actions">
+            <div className="admin-params__actions">
               <Button
                 size="small"
                 type="primary"
