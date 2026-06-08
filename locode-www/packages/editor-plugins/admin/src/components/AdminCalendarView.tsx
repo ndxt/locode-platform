@@ -2,6 +2,7 @@ import {
   App,
   Badge,
   Calendar,
+  DatePicker,
   Descriptions,
   Dropdown,
   Form,
@@ -223,7 +224,11 @@ export function AdminCalendarView({
       setLoading(true);
       try {
         const result = await invoke('listCalendarMonth', {
-          sCurDate: requestKey,
+          query: {
+            sCurDate: requestKey,
+            // year: String(target.year()),
+            // month: String(target.month() + 1).padStart(2, '0'),
+          },
         });
         if (!result.ok) {
           notifyWarning(result.reason ?? '日历数据读取失败。');
@@ -373,47 +378,21 @@ export function AdminCalendarView({
 
   const renderCalendarHeader = useCallback(
     ({ value, type, onChange, onTypeChange }: CalendarHeaderRenderProps) => {
-      const currentYear = value.year();
-      const yearOptions = Array.from({ length: 20 }, (_, index) => {
-        const year = currentYear - 10 + index;
-        return {
-          label: `${year}年`,
-          value: year,
-        };
-      });
-      const monthOptions = Array.from({ length: 12 }, (_, index) => {
-        const month = index + 1;
-        return {
-          label: `${month}月`,
-          value: index,
-        };
-      });
-
       return (
         <div className="admin-calendar-page__calendar-header" ref={calendarHeaderRef}>
           <div className="admin-calendar-page__calendar-header-main">
-            <Select
+            <DatePicker
               size="small"
-              className="admin-calendar-page__calendar-year-select"
-              value={currentYear}
-              options={yearOptions}
-              getPopupContainer={() => calendarHeaderRef.current ?? document.body}
-              onChange={(nextYear) => {
-                onChange(value.year(nextYear));
+              picker={type}
+              value={value}
+              allowClear={false}
+              inputReadOnly
+              format={type === 'month' ? 'YYYY年M月' : 'YYYY年'}
+              onChange={(nextValue) => {
+                if (!nextValue) return;
+                onChange(nextValue);
               }}
             />
-            {type === 'month' ? (
-              <Select
-                size="small"
-                className="admin-calendar-page__calendar-month-select"
-                value={value.month()}
-                options={monthOptions}
-                getPopupContainer={() => calendarHeaderRef.current ?? document.body}
-                onChange={(nextMonth) => {
-                  onChange(value.month(nextMonth));
-                }}
-              />
-            ) : null}
             <Radio.Group
               size="small"
               className="admin-calendar-page__calendar-mode-switch"

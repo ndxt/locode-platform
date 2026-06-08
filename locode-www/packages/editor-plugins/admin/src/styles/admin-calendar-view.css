@@ -48,10 +48,9 @@
   margin-left: auto;
 }
 
-.admin-calendar-page__calendar-year-select,
-.admin-calendar-page__calendar-month-select {
+.admin-calendar-page__calendar-date-picker {
   min-width: 0;
-  flex: 0 0 128px;
+  flex: 0 0 168px;
 }
 
 .admin-calendar-page__calendar-mode-switch {
@@ -65,6 +64,14 @@
 
 .admin-calendar-page__calendar-header .ant-select-selector {
   height: 30px !important;
+}
+
+.admin-calendar-page__calendar-header .ant-picker {
+  height: 30px;
+}
+
+.admin-calendar-page__calendar-header .ant-picker-input > input {
+  font-size: 13px;
 }
 
 .admin-calendar-page__calendar-header .ant-select-selection-item,

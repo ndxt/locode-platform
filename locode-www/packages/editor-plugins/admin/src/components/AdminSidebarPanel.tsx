@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getPluginCommandAccess, type SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
 import type { AdminViewId, AdminHostRuntimeContext } from '../types';
 import {
   ADMIN_DEFAULT_VIEW_ID,
   ADMIN_NAVIGATION_GROUPS,
   findAdminNavigationGroupByViewId,
+  findAdminNavigationItem,
   isAdminViewId,
 } from '../admin-navigation';
 import { canAccessAdminView } from '../admin-permissions';
@@ -36,18 +37,23 @@ export function AdminSidebarPanel({ context, runtimeContext }: AdminSidebarPanel
   );
   const activeGroup = findAdminNavigationGroupByViewId(activeViewId) ?? allGroups[0];
   // Refetch active group from filtered groups if it's the same view
-  const filteredActiveGroup = allGroups.find((g) =>
-    g.items.some((item) => item.id === activeViewId),
-  ) ?? activeGroup;
+  const filteredActiveGroup =
+    allGroups.find((g) => g.items.some((item) => item.id === activeViewId)) ?? activeGroup;
   const ActiveGroupIcon = filteredActiveGroup?.icon;
-  const openedDefaultRef = useRef(false);
 
   const openView = useCallback(
-    (viewId: AdminViewId) => {
+    async (viewId: AdminViewId) => {
       setFallbackActiveViewId(viewId);
-      void commandAccess?.execute('admin.openView', {
+      const result = await commandAccess?.execute('workbench.openView', {
         viewId,
+        label: findAdminNavigationItem(viewId)?.label ?? viewId,
+        activate: true,
       });
+      if (result === undefined && commandAccess?.canExecute()) {
+        await commandAccess.execute('workbench.openPrimaryPanel', {
+          panelId: 'admin',
+        });
+      }
     },
     [commandAccess],
   );
@@ -57,11 +63,9 @@ export function AdminSidebarPanel({ context, runtimeContext }: AdminSidebarPanel
       setFallbackActiveViewId(currentAdminViewId);
       return;
     }
-    // Find first accessible view as default
-    if (openedDefaultRef.current || !commandAccess?.canExecute()) {
+    if (!commandAccess?.canExecute()) {
       return;
     }
-    openedDefaultRef.current = true;
     const firstAccessible = allGroups[0]?.items[0]?.id ?? ADMIN_DEFAULT_VIEW_ID;
     openView(firstAccessible);
   }, [commandAccess, currentAdminViewId, openView, allGroups]);
@@ -74,7 +78,9 @@ export function AdminSidebarPanel({ context, runtimeContext }: AdminSidebarPanel
             {ActiveGroupIcon ? <ActiveGroupIcon size={18} /> : null}
           </div>
           <div>
-            <div className="admin-sidebar__brand-title">{filteredActiveGroup?.label ?? '后台管理'}</div>
+            <div className="admin-sidebar__brand-title">
+              {filteredActiveGroup?.label ?? '后台管理'}
+            </div>
             <div className="admin-sidebar__brand-subtitle">治理业务独立于设计器</div>
           </div>
         </div>
@@ -92,7 +98,7 @@ export function AdminSidebarPanel({ context, runtimeContext }: AdminSidebarPanel
                     className={`admin-sidebar__nav-item ${
                       active ? 'admin-sidebar__nav-item--active' : ''
                     }`}
-                    onClick={() => openView(item.id)}
+                    onClick={() => void openView(item.id)}
                   >
                     <span className="admin-sidebar__nav-icon">
                       <ItemIcon size={15} />

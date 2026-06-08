@@ -230,6 +230,51 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
     label: '查询月份',
     description: '通过宿主命令读取指定月份的日历数据',
   },
+  getCurrentTenant: {
+    action: 'getCurrentTenant',
+    label: '当前租户',
+    description: '通过宿主命令读取当前租户详情',
+  },
+  listTenantAdmins: {
+    action: 'listTenantAdmins',
+    label: '租户管理员',
+    description: '通过宿主命令读取租户管理员列表',
+  },
+  setTenantAdmin: {
+    action: 'setTenantAdmin',
+    label: '设置管理员',
+    description: '通过宿主命令设置租户管理员',
+  },
+  removeTenantAdmin: {
+    action: 'removeTenantAdmin',
+    label: '移除管理员',
+    description: '通过宿主命令移除租户管理员',
+  },
+  transferTenantOwner: {
+    action: 'transferTenantOwner',
+    label: '转让归属人',
+    description: '通过宿主命令转让租户归属人',
+  },
+  blankOutTenant: {
+    action: 'blankOutTenant',
+    label: '注销租户',
+    description: '通过宿主命令注销当前租户',
+  },
+  listApplicationOptions: {
+    action: 'listApplicationOptions',
+    label: '应用选项',
+    description: '通过宿主命令读取可选应用列表',
+  },
+  uploadApk: {
+    action: 'uploadApk',
+    label: '上传安装包',
+    description: '通过宿主命令上传 Apk 安装包',
+  },
+  downloadApk: {
+    action: 'downloadApk',
+    label: '下载安装包',
+    description: '通过宿主命令获取安装包下载地址',
+  },
 };
 
 function textField(key: string, label: string, placeholder: string): AdminPageQueryField {
@@ -601,7 +646,17 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
   'admin.application.apk': {
     businessDomain: 'application',
     hostNamespace: 'admin.application.apk',
-    capabilityActions: ['list', 'refresh', 'create', 'update', 'delete', 'export'],
+    capabilityActions: [
+      'list',
+      'refresh',
+      'create',
+      'update',
+      'delete',
+      'export',
+      'listApplicationOptions',
+      'uploadApk',
+      'downloadApk',
+    ],
     boundaryNotes: APPLICATION_BOUNDARY_NOTES,
     primaryKey: 'id',
     queryFields: APK_QUERY_FIELDS,
@@ -610,7 +665,17 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
   'admin.tenant.current': {
     businessDomain: 'tenant',
     hostNamespace: 'admin.tenant.current',
-    capabilityActions: ['list', 'refresh', 'update'],
+    capabilityActions: [
+      'getCurrentTenant',
+      'refresh',
+      'update',
+      'listTenantAdmins',
+      'setTenantAdmin',
+      'removeTenantAdmin',
+      'transferTenantOwner',
+      'blankOutTenant',
+      'listUserOptions',
+    ],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
     primaryKey: 'topUnit',
     queryFields: TENANT_QUERY_FIELDS,
@@ -619,7 +684,7 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
   'admin.tenant': {
     businessDomain: 'tenant',
     hostNamespace: 'admin.tenant',
-    capabilityActions: ['list', 'refresh', 'create', 'update', 'delete', 'export'],
+    capabilityActions: ['list', 'refresh', 'create', 'update', 'delete', 'export', 'listUserOptions'],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
     primaryKey: 'topUnit',
     queryFields: TENANT_QUERY_FIELDS,
@@ -700,8 +765,7 @@ export function getAdminPageModule(viewId: unknown): AdminPageModule | undefined
         ? '维护当前账号的个人信息、登录会话和租户关系'
         : '后台管理页面');
   const authorizationScope =
-    navItem?.authorizationScope ??
-    (viewId === 'admin.myApplications' ? 'application' : 'admin');
+    navItem?.authorizationScope ?? (viewId === 'admin.myApplications' ? 'application' : 'admin');
   return {
     viewId: viewId as AdminViewId,
     label,

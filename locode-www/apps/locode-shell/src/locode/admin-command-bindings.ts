@@ -602,6 +602,11 @@ export function createLocodeAdminCommandBindings({
         query: p as Record<string, unknown>,
       });
     },
+    [LOCODE_ADMIN_TENANT_COMMAND_IDS_FROM_HOST.get]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(`/sys/tenant/${p.topUnit ?? ''}`);
+    },
     [LOCODE_ADMIN_TENANT_COMMAND_IDS_FROM_HOST.create]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       return locodeDatabaseApiClient.request('/sys/tenant', { method: 'POST', body: payload });
@@ -613,6 +618,30 @@ export function createLocodeAdminCommandBindings({
     [LOCODE_ADMIN_TENANT_COMMAND_IDS_FROM_HOST.delete]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       return locodeDatabaseApiClient.request('/sys/tenant/blankOut', {
+        method: 'POST',
+        body: payload,
+      });
+    },
+    [LOCODE_ADMIN_TENANT_COMMAND_IDS_FROM_HOST.listAdmins]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return [];
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(`/sys/tenant/admin/${p.topUnit ?? ''}`);
+    },
+    [LOCODE_ADMIN_TENANT_COMMAND_IDS_FROM_HOST.setAdmin]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/tenant/admin', { method: 'POST', body: payload });
+    },
+    [LOCODE_ADMIN_TENANT_COMMAND_IDS_FROM_HOST.removeAdmin]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(
+        `/sys/tenant/admin/${p.topUnit ?? ''}/${p.userCode ?? ''}`,
+        { method: 'DELETE' },
+      );
+    },
+    [LOCODE_ADMIN_TENANT_COMMAND_IDS_FROM_HOST.transferOwner]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      return locodeDatabaseApiClient.request('/sys/tenant/transferOwner', {
         method: 'POST',
         body: payload,
       });
@@ -665,6 +694,29 @@ export function createLocodeAdminCommandBindings({
       if (!locodeDatabaseApiClient) return {};
       const p = payload as Record<string, unknown>;
       return locodeDatabaseApiClient.request(`/app/apk/${p.id}`, { method: 'DELETE' });
+    },
+    [LOCODE_ADMIN_APK_COMMAND_IDS_FROM_HOST.uploadApk]: async (payload: unknown) => {
+      const p = payload as Record<string, unknown>;
+      const file = p.file;
+      if (!(file instanceof Blob)) {
+        throw new Error('请选择要上传的安装包');
+      }
+      const formData = new FormData();
+      formData.append('file', file);
+      return postLocodeFormData(
+        '/file/upload/whole',
+        {
+          libraryId: p.applicationId,
+          folderPath: 'static',
+        },
+        formData,
+      );
+    },
+    [LOCODE_ADMIN_APK_COMMAND_IDS_FROM_HOST.downloadApk]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return '';
+      const p = payload as Record<string, unknown>;
+      const fileId = String(p.fileId ?? p.apkFileId ?? '');
+      return fileId ? locodeDatabaseApiClient.createObjectUrl(`/file/download/file/${fileId}`) : '';
     },
 
     // Application

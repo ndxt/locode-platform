@@ -80,7 +80,7 @@ function buildListQuery(input: AdminListCommandParams): Record<string, unknown> 
   };
 }
 
-function normalizeApplicationListResult(payload: unknown): AdminListCommandResult {
+export function normalizeApplicationListResult(payload: unknown): AdminListCommandResult {
   const result = defaultListNormalizer(payload);
   result.rows = result.rows.map((row) => {
     const applicationId = pickString(row, 'applicationId') ?? '';

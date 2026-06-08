@@ -84,7 +84,16 @@ export type AdminHostAction =
   | 'syncFields'
   | 'syncRows'
   | 'deleteBatch'
-  | 'listCalendarMonth';
+  | 'listCalendarMonth'
+  | 'getCurrentTenant'
+  | 'listTenantAdmins'
+  | 'setTenantAdmin'
+  | 'removeTenantAdmin'
+  | 'transferTenantOwner'
+  | 'blankOutTenant'
+  | 'listApplicationOptions'
+  | 'uploadApk'
+  | 'downloadApk';
 
 export type AdminBusinessDomain = 'system' | 'application' | 'tenant' | 'resource';
 
@@ -386,11 +395,10 @@ export interface AdminUserOption {
   raw?: Record<string, unknown> | undefined;
 }
 
-export interface AdminUsersBlockProps
-  extends Omit<
-    SelectProps<string>,
-    'options' | 'value' | 'onChange' | 'loading' | 'showSearch' | 'optionFilterProp'
-  > {
+export interface AdminUsersBlockProps extends Omit<
+  SelectProps<string>,
+  'options' | 'value' | 'onChange' | 'loading' | 'showSearch' | 'optionFilterProp'
+> {
   pluginContext: PluginContext;
   pageModule: AdminPageModule;
   value?: string;
@@ -424,6 +432,150 @@ export interface AdminApplicationManagerDraft {
 }
 
 export type AdminApplicationPullResourceType = 'database' | 'dictionary';
+
+// ---------- Admin Apk View ----------
+
+export interface AdminApkRow {
+  id: string;
+  apkId: string;
+  appName: string;
+  applicationId: string;
+  apkVersion: string;
+  apkType: string;
+  apkFileId: string;
+  apkFileName: string;
+  apkFileSize?: number | undefined;
+  publishDate?: string | undefined;
+  publishDesc?: string | undefined;
+  createTime?: string | undefined;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminApkFilters {
+  appName: string;
+  apkVersion: string;
+  apkType: string;
+}
+
+export interface AdminApkFormValues {
+  applicationId: string;
+  apkVersion: string;
+  apkType: string;
+  apkFileId: string;
+  apkFileName?: string | undefined;
+  apkFileSize?: number | undefined;
+  publishDate?: string | undefined;
+  publishDesc?: string | undefined;
+}
+
+export interface AdminApkUploadState {
+  fileList: UploadFile[];
+  uploading: boolean;
+}
+
+export interface AdminApkViewProps {
+  viewId: AdminViewId;
+  pageModule: AdminPageModule;
+  pluginContext: PluginContext;
+}
+
+// ---------- Admin Current Tenant View ----------
+
+export interface AdminCurrentTenantRow {
+  topUnit: string;
+  tenantName: string;
+  tenantStatus?: string | undefined;
+  logoFileId?: string | undefined;
+  ownUser?: string | undefined;
+  ownerName?: string | undefined;
+  appNumberLimit?: number | undefined;
+  databaseNumberLimit?: number | undefined;
+  userNumberLimit?: number | undefined;
+  unitNumberLimit?: number | undefined;
+  dataSpaceLimit?: number | undefined;
+  fileSpaceLimit?: number | undefined;
+  remarks?: string | undefined;
+  tenantDesc?: string | undefined;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminTenantAdminRow {
+  id: string;
+  userCode: string;
+  userName: string;
+  roleCode: string;
+  authParams?: string | string[] | undefined;
+  authDesc?: string | undefined;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminTenantAdminFormValues {
+  userCode: string;
+  roleCode: string;
+  authDesc?: string | undefined;
+  authParams?: string | string[] | undefined;
+}
+
+export interface AdminTenantTransferFormValues {
+  tenantName: string;
+  userName: string;
+  userCode: string;
+}
+
+export interface AdminTenantBlankOutFormValues {
+  tenantName: string;
+}
+
+export interface AdminCurrentTenantViewProps {
+  viewId: AdminViewId;
+  pageModule: AdminPageModule;
+  pluginContext: PluginContext;
+}
+
+// ---------- Admin Tenant View ----------
+
+export interface AdminTenantRow {
+  topUnit: string;
+  tenantName: string;
+  tenantStatus?: string | undefined;
+  logoFileId?: string | undefined;
+  ownUser?: string | undefined;
+  ownerName?: string | undefined;
+  appNumberLimit?: number | undefined;
+  databaseNumberLimit?: number | undefined;
+  userNumberLimit?: number | undefined;
+  unitNumberLimit?: number | undefined;
+  dataSpaceLimit?: number | undefined;
+  fileSpaceLimit?: number | undefined;
+  tenantDesc?: string | undefined;
+  remarks?: string | undefined;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminTenantFilters {
+  tenantName: string;
+}
+
+export interface AdminTenantFormValues {
+  tenantName: string;
+  ownUser?: string | undefined;
+  tenantDesc?: string | undefined;
+}
+
+export interface AdminTenantQuotaFormValues {
+  appNumberLimit?: number | undefined;
+  databaseNumberLimit?: number | undefined;
+  userNumberLimit?: number | undefined;
+  unitNumberLimit?: number | undefined;
+  dataSpaceLimit?: number | undefined;
+  fileSpaceLimit?: number | undefined;
+}
+
+export interface AdminTenantViewProps {
+  viewId: AdminViewId;
+  pageModule: AdminPageModule;
+  pluginContext: PluginContext;
+}
 
 // ---------- Admin Personal Settings View ----------
 

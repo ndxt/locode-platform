@@ -57,6 +57,15 @@ const ADMIN_HOST_ACTIONS: AdminHostAction[] = [
   'syncRows',
   'deleteBatch',
   'listCalendarMonth',
+  'getCurrentTenant',
+  'listTenantAdmins',
+  'setTenantAdmin',
+  'removeTenantAdmin',
+  'transferTenantOwner',
+  'blankOutTenant',
+  'listApplicationOptions',
+  'uploadApk',
+  'downloadApk',
 ];
 const ADMIN_HOST_ACTION_SET = new Set<AdminHostAction>(ADMIN_HOST_ACTIONS);
 

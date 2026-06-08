@@ -10,7 +10,10 @@ import { createMockAdminHostAdapter } from './admin-mock-host';
 import { listAdminPageModules, getAdminPageModule } from './admin-page-modules';
 import { AdminSidebarPanel } from './components/AdminSidebarPanel';
 import { AdminApplicationView } from './components/AdminApplicationView';
+import { AdminApkView } from './components/AdminApkView';
 import { AdminCalendarView } from './components/AdminCalendarView';
+import { AdminCurrentTenantView } from './components/AdminCurrentTenantView';
+import { AdminTenantView } from './components/AdminTenantView';
 import { AdminPermissionExpressionView } from './components/AdminPermissionExpressionView';
 import { AdminPersonalSettingsView } from './components/AdminPersonalSettingsView';
 import { AdminSystemLogView } from './components/AdminSystemLogView';
@@ -65,6 +68,24 @@ const adminViewContributions: WorkbenchViewContribution[] = listAdminPageModules
           />
         ) : pageModule.viewId === 'admin.system.calendar' ? (
           <AdminCalendarView
+            viewId={pageModule.viewId}
+            pageModule={pageModule}
+            pluginContext={context}
+          />
+        ) : pageModule.viewId === 'admin.application.apk' ? (
+          <AdminApkView
+            viewId={pageModule.viewId}
+            pageModule={pageModule}
+            pluginContext={context}
+          />
+        ) : pageModule.viewId === 'admin.tenant.current' ? (
+          <AdminCurrentTenantView
+            viewId={pageModule.viewId}
+            pageModule={pageModule}
+            pluginContext={context}
+          />
+        ) : pageModule.viewId === 'admin.tenant' ? (
+          <AdminTenantView
             viewId={pageModule.viewId}
             pageModule={pageModule}
             pluginContext={context}
