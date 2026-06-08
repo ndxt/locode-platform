@@ -178,7 +178,9 @@ function getScope(request: { params?: Record<string, unknown> | undefined }): st
 
 function getPayloadRecord(request: { params?: Record<string, unknown> | undefined }): Record<string, unknown> {
   const params = asRecord(request.params);
-  return asRecord(params.record) || params;
+  return params.record && typeof params.record === 'object' && !Array.isArray(params.record)
+    ? (params.record as Record<string, unknown>)
+    : params;
 }
 
 export function createLocodeDeptUnitAdminHostAdapter({
