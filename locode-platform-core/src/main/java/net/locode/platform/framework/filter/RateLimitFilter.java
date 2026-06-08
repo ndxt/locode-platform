@@ -27,15 +27,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private static final String KEY_PREFIX = "rate_limit:";
     private static final int WINDOW_SECONDS = 60;
 
-    private final boolean enabled;
     private final int defaultLimit;
     private final int loginLimit;
     private final int smsLimit;
     private final StringRedisTemplate redisTemplate;
 
-    public RateLimitFilter(boolean enabled, int defaultLimit, int loginLimit, int smsLimit,
+    public RateLimitFilter(int defaultLimit, int loginLimit, int smsLimit,
                            StringRedisTemplate redisTemplate) {
-        this.enabled = enabled;
         this.defaultLimit = defaultLimit;
         this.loginLimit = loginLimit;
         this.smsLimit = smsLimit;
@@ -45,11 +43,6 @@ public class RateLimitFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(@NotNull HttpServletRequest request, @NotNull HttpServletResponse response,
                                     @NotNull FilterChain filterChain) throws ServletException, IOException {
-        if (!enabled) {
-            filterChain.doFilter(request, response);
-            return;
-        }
-
         String identity = resolveIdentity(request);
         String path = request.getRequestURI();
         int limit = resolveLimit(path);

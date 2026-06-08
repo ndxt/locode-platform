@@ -3,8 +3,11 @@ package net.locode.platform.config;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.security.SecurityOptUtils;
 import com.zaxxer.hikari.HikariDataSource;
-import io.lettuce.core.RedisClient;
 import net.locode.platform.file.service.impl.SystemFileStore;
+import org.springframework.data.redis.connection.RedisPassword;
+import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
+import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import net.locode.platform.framework.certification.DefaultPasswordEncoder;
 import net.locode.platform.framework.certification.PasswordEncoder;
 import net.locode.platform.framework.notification.EmailMessageSender;
@@ -103,19 +106,19 @@ public class SystemBeanConfig {
         return ms;
     }
 
-    @Bean("cacheRedisClient")
-    public RedisClient cacheRedisClient() {
-        String host = applicationProperties.getCacheRedis().getHost();
-        Integer port = applicationProperties.getCacheRedis().getPort();
-        String password = SecurityOptUtils.decodeSecurityString(applicationProperties.getCacheRedis().getPassword());
-        Integer database =  applicationProperties.getCacheRedis().getDatabase();
-        // redis:[password@]host[:port][/database]
-        StringBuilder redisUri = new StringBuilder("redis://");
-        if (StringUtils.isNotBlank(password)) {
-            redisUri.append(password).append("@");
+    @Bean("cacheRedisTemplate")
+    public StringRedisTemplate cacheRedisTemplate() {
+        RedisStandaloneConfiguration configuration = new RedisStandaloneConfiguration(
+                applicationProperties.getCacheRedis().getHost(),
+                applicationProperties.getCacheRedis().getPort());
+        configuration.setDatabase(applicationProperties.getCacheRedis().getDatabase());
+        if (StringUtils.isNotBlank(applicationProperties.getCacheRedis().getPassword())) {
+            configuration.setPassword(RedisPassword.of(
+                    SecurityOptUtils.decodeSecurityString(applicationProperties.getCacheRedis().getPassword())));
         }
-        redisUri.append(host).append(":").append(port).append("/").append(database);
-        return RedisClient.create(redisUri.toString());
+        LettuceConnectionFactory factory = new LettuceConnectionFactory(configuration);
+        factory.afterPropertiesSet();
+        return new StringRedisTemplate(factory);
     }
 
 }
