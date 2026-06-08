@@ -42,6 +42,27 @@ const POPUP_COMPONENTS = new Set([
   'TimePicker',
   'Mentions',
 ]);
+const REACT_NODE_PROP_NAMES = new Set([
+  'avatar',
+  'backArrow',
+  'backIcon',
+  'closeIcon',
+  'content',
+  'cover',
+  'description',
+  'empty',
+  'extra',
+  'footer',
+  'header',
+  'icon',
+  'label',
+  'left',
+  'loadingIcon',
+  'prefix',
+  'right',
+  'suffix',
+  'title',
+]);
 
 function isActionChainValue(value: unknown): value is ActionChain {
   return (
@@ -586,6 +607,31 @@ function convertSchemaLikeToReactNode(
   return String(value);
 }
 
+function containsSchemaLikeNode(value: unknown): boolean {
+  if (isValidElement(value)) {
+    return false;
+  }
+  if (Array.isArray(value)) {
+    return value.some(containsSchemaLikeNode);
+  }
+  return (
+    Boolean(value) &&
+    typeof value === 'object' &&
+    typeof (value as { component?: unknown }).component === 'string'
+  );
+}
+
+function convertSchemaLikeReactNodeProps(
+  props: Record<string, any>,
+  resolver: ShenbiContextValue['resolver'],
+): void {
+  for (const propName of REACT_NODE_PROP_NAMES) {
+    if (propName in props && containsSchemaLikeNode(props[propName])) {
+      props[propName] = convertSchemaLikeToReactNode(props[propName], resolver, propName);
+    }
+  }
+}
+
 function tryParseOptions(input: unknown): unknown {
   if (typeof input !== 'string') return input;
   const text = input.trim();
@@ -721,6 +767,7 @@ export function NodeRenderer({
   if (!isDesign) {
     normalizePropActionChains(resolvedProps, makeActionHandler);
   }
+  convertSchemaLikeReactNodeProps(resolvedProps, resolver);
 
   // Step 6: 绑定 events — 编辑模式不绑定事件处理器
   if (!isDesign && node.events) {

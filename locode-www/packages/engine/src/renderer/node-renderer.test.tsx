@@ -446,6 +446,39 @@ describe('NodeRenderer', () => {
     expect(screen.getByText('更多')).toBeTruthy();
   });
 
+  it('ReactNode prop 表达式返回 schema-like 对象时会转换为组件', () => {
+    const CardComp = (props: any) =>
+      createElement('div', { 'data-testid': 'card' }, props.title, props.children);
+    const node: CompiledNode = {
+      Component: CardComp,
+      componentType: 'Card',
+      staticProps: {},
+      dynamicProps: {
+        title: expr('{{state.titleNode}}', (ctx) => ctx.state.titleNode),
+      },
+      childrenFn: expr('内容', () => '内容'),
+      allDeps: ['state.titleNode'],
+    };
+
+    renderWithContext(
+      node,
+      {
+        titleNode: {
+          id: 'title-button',
+          component: 'Button',
+          props: { type: 'button' },
+          children: '标题按钮',
+        },
+      },
+      undefined,
+      { Button: 'button' },
+    );
+
+    const button = screen.getByRole('button', { name: '标题按钮' });
+    expect(button.getAttribute('data-shenbi-node-id')).toBe('title-button');
+    expect(screen.getByText('内容')).toBeTruthy();
+  });
+
   it('compiledPropNodes 会渲染到对应 prop 上', () => {
     const DescriptionsItemComp = (props: any) =>
       createElement(
