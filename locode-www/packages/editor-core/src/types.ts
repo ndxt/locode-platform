@@ -34,6 +34,7 @@ export interface EditorEventMap {
   'fs:nodeRenamed': { nodeId: string; oldName: string; newName: string };
   'fs:nodeMoved': { nodeId: string; oldParentId: string | null; newParentId: string | null };
   'fs:treeChanged': undefined;
+  'fs:recycleChanged': undefined;
 
   // Tab events
   'tab:opened': { fileId: string };

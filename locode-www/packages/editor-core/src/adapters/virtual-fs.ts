@@ -4,6 +4,21 @@ export interface CreateFileOptions {
   id?: string | undefined;
 }
 
+export type RecycleFileType = Extract<FileType, 'page' | 'api' | 'flow'>;
+
+export interface RecycleFileTarget {
+  id: string;
+  fileType: RecycleFileType;
+}
+
+export interface RecycleFileMetadata extends RecycleFileTarget {
+  name: string;
+  path?: string | undefined;
+  moduleId?: string | undefined;
+  createdAt?: number | undefined;
+  updatedAt?: number | undefined;
+}
+
 export interface VirtualFileSystemAdapter {
   initialize(projectId: string): Promise<void>;
   listTree(projectId: string): Promise<FSNodeMetadata[]>;
@@ -41,4 +56,10 @@ export interface VirtualFileSystemAdapter {
   // Query
   getNode(projectId: string, nodeId: string): Promise<FSNodeMetadata | undefined>;
   getNodeByPath(projectId: string, path: string): Promise<FSNodeMetadata | undefined>;
+
+  // Recycle bin (optional)
+  listRecycleFiles?(projectId: string): Promise<RecycleFileMetadata[]>;
+  restoreRecycleFiles?(projectId: string, targets: RecycleFileTarget[]): Promise<void>;
+  deleteRecycleFiles?(projectId: string, targets: RecycleFileTarget[]): Promise<void>;
+  clearRecycleBin?(projectId: string): Promise<void>;
 }

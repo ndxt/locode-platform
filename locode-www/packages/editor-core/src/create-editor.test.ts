@@ -462,6 +462,72 @@ describe('createEditor', () => {
     expect(editor.commands.has('workbench.openView')).toBe(true);
   });
 
+  it('registers recycle bin VFS commands with unsupported fallbacks', async () => {
+    const editor = createEditor({
+      tabManager: new TabManager(),
+      vfs: createMemoryVFS(),
+      projectId: 'project-1',
+    });
+
+    await expect(editor.commands.execute('fs.listRecycleFiles')).resolves.toEqual([]);
+    await expect(
+      editor.commands.execute('fs.restoreRecycleFiles', {
+        targets: [{ id: 'page-1', fileType: 'page' }],
+      }),
+    ).rejects.toThrow('VFS recycle bin is not supported');
+  });
+
+  it('dispatches recycle bin VFS commands and emits tree refresh events', async () => {
+    const vfs = createMemoryVFS();
+    const listRecycleFiles = vi.fn(async () => [
+      {
+        id: 'page-1',
+        name: 'Deleted Page',
+        fileType: 'page' as const,
+      },
+    ]);
+    const restoreRecycleFiles = vi.fn(async () => undefined);
+    const deleteRecycleFiles = vi.fn(async () => undefined);
+    const clearRecycleBin = vi.fn(async () => undefined);
+    Object.assign(vfs, {
+      listRecycleFiles,
+      restoreRecycleFiles,
+      deleteRecycleFiles,
+      clearRecycleBin,
+    });
+    const editor = createEditor({
+      tabManager: new TabManager(),
+      vfs,
+      projectId: 'project-1',
+    });
+    const treeChanged = vi.fn();
+    const recycleChanged = vi.fn();
+    editor.eventBus.on('fs:treeChanged', treeChanged);
+    editor.eventBus.on('fs:recycleChanged', recycleChanged);
+
+    await expect(editor.commands.execute('fs.listRecycleFiles')).resolves.toEqual([
+      { id: 'page-1', name: 'Deleted Page', fileType: 'page' },
+    ]);
+    await editor.commands.execute('fs.restoreRecycleFiles', {
+      targets: [{ id: 'page-1', fileType: 'page' }],
+    });
+    await editor.commands.execute('fs.deleteRecycleFiles', {
+      targets: [{ id: 'api-1', fileType: 'api' }],
+    });
+    await editor.commands.execute('fs.clearRecycleBin');
+
+    expect(listRecycleFiles).toHaveBeenCalledWith('project-1');
+    expect(restoreRecycleFiles).toHaveBeenCalledWith('project-1', [
+      { id: 'page-1', fileType: 'page' },
+    ]);
+    expect(deleteRecycleFiles).toHaveBeenCalledWith('project-1', [
+      { id: 'api-1', fileType: 'api' },
+    ]);
+    expect(clearRecycleBin).toHaveBeenCalledWith('project-1');
+    expect(recycleChanged).toHaveBeenCalledTimes(3);
+    expect(treeChanged).toHaveBeenCalledTimes(3);
+  });
+
   it('workbench.openView reuses the same singleton non-file tab when no instanceId is provided', async () => {
     const initial = createSchema('page-active');
     const vfs = createMemoryVFS(initial);

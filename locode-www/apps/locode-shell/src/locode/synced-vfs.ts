@@ -4,6 +4,8 @@ import {
   type FileContent,
   type FileType,
   type FSNodeMetadata,
+  type RecycleFileMetadata,
+  type RecycleFileTarget,
   type VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
 import {
@@ -96,6 +98,8 @@ interface FlowDraftPayload {
   lastUpdateTime?: string;
 }
 
+const RECYCLE_PAGE_SIZE = 500;
+
 function getDraftDigest(node: FSNodeMetadata, content: FileContent): string {
   return JSON.stringify({
     fileType: node.fileType,
@@ -126,6 +130,81 @@ function firstString(record: Record<string, unknown>, keys: string[]): string | 
     }
   }
   return undefined;
+}
+
+function firstNumber(record: Record<string, unknown>, keys: string[]): number | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      return value;
+    }
+    if (typeof value === 'string' && value.trim()) {
+      const parsed = Number(value);
+      if (Number.isFinite(parsed)) {
+        return parsed;
+      }
+      const timestamp = Date.parse(value);
+      if (Number.isFinite(timestamp)) {
+        return timestamp;
+      }
+    }
+  }
+  return undefined;
+}
+
+function extractRows(payload: unknown): unknown[] {
+  if (Array.isArray(payload)) {
+    return payload;
+  }
+  if (!isRecord(payload)) {
+    return [];
+  }
+  for (const key of ['objList', 'list', 'records', 'rows']) {
+    const value = payload[key];
+    if (Array.isArray(value)) {
+      return value;
+    }
+  }
+  return [];
+}
+
+function extractTotalRows(payload: unknown): number | undefined {
+  if (!isRecord(payload)) {
+    return undefined;
+  }
+  const pageDesc = isRecord(payload.pageDesc) ? payload.pageDesc : undefined;
+  const directTotal = firstNumber(payload, ['totalRows', 'total', 'count']);
+  return (
+    directTotal ?? (pageDesc ? firstNumber(pageDesc, ['totalRows', 'total', 'count']) : undefined)
+  );
+}
+
+function buildRecycleFile(
+  row: Record<string, unknown>,
+  config: {
+    idKey: string;
+    nameKey: string;
+    fileType: RecycleFileMetadata['fileType'];
+    extension: string;
+  },
+): RecycleFileMetadata | undefined {
+  const id = firstString(row, [config.idKey]);
+  if (!id) {
+    return undefined;
+  }
+  const name = firstString(row, [config.nameKey, 'name']) ?? id;
+  const moduleId = firstString(row, ['moduleId']);
+  const createdAt = firstNumber(row, ['createTime', 'createdAt']);
+  const updatedAt = firstNumber(row, ['lastUpdateTime', 'updateTime', 'updatedAt']);
+  return {
+    id,
+    name,
+    fileType: config.fileType,
+    path: `/回收站/${name}.${config.extension}`,
+    ...(moduleId ? { moduleId } : {}),
+    ...(createdAt !== undefined ? { createdAt } : {}),
+    ...(updatedAt !== undefined ? { updatedAt } : {}),
+  };
 }
 
 function isGatewayDocument(content: unknown): content is GatewayDocumentSchema {
@@ -390,6 +469,90 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     return await decorateDbNodeDisplayName(projectId, this.baseVfs, node);
   }
 
+  async listRecycleFiles(projectId: string): Promise<RecycleFileMetadata[]> {
+    void projectId;
+    const [pageRows, apiRows, flowRows] = await Promise.all([
+      this.fetchRecycleRows('/page/info/recycle'),
+      this.fetchRecycleRows('/dde/info/recycle'),
+      this.fetchRecycleRows('/flow/define/recycle'),
+    ]);
+    return [
+      ...pageRows
+        .map((row) =>
+          buildRecycleFile(row, {
+            idKey: 'pageId',
+            nameKey: 'pageName',
+            fileType: 'page',
+            extension: 'page.json',
+          }),
+        )
+        .filter((file): file is RecycleFileMetadata => Boolean(file)),
+      ...apiRows
+        .map((row) =>
+          buildRecycleFile(row, {
+            idKey: 'optApiId',
+            nameKey: 'optName',
+            fileType: 'api',
+            extension: 'api.json',
+          }),
+        )
+        .filter((file): file is RecycleFileMetadata => Boolean(file)),
+      ...flowRows
+        .map((row) =>
+          buildRecycleFile(row, {
+            idKey: 'flowCode',
+            nameKey: 'flowName',
+            fileType: 'flow',
+            extension: 'flow.json',
+          }),
+        )
+        .filter((file): file is RecycleFileMetadata => Boolean(file)),
+    ].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0) || a.name.localeCompare(b.name));
+  }
+
+  async restoreRecycleFiles(_projectId: string, targets: RecycleFileTarget[]): Promise<void> {
+    await Promise.all(
+      targets.map((target) => {
+        if (target.fileType === 'page') {
+          return this.client.request(`/page/info/recover/${target.id}`, { method: 'POST' });
+        }
+        if (target.fileType === 'api') {
+          return this.client.request(`/dde/info/recover/${target.id}`, { method: 'POST' });
+        }
+        return this.client.request(`/flow/define/recover/${target.id}`, { method: 'PUT' });
+      }),
+    );
+  }
+
+  async deleteRecycleFiles(_projectId: string, targets: RecycleFileTarget[]): Promise<void> {
+    const pageIds = targets
+      .filter((target) => target.fileType === 'page')
+      .map((target) => target.id);
+    const apiIds = targets.filter((target) => target.fileType === 'api').map((target) => target.id);
+    const flowCodes = targets
+      .filter((target) => target.fileType === 'flow')
+      .map((target) => target.id);
+    await Promise.all([
+      pageIds.length
+        ? this.client.request('/page/info/clearRecycle', { method: 'POST', body: pageIds })
+        : Promise.resolve(),
+      apiIds.length
+        ? this.client.request('/dde/info/clearRecycle', { method: 'POST', body: apiIds })
+        : Promise.resolve(),
+      flowCodes.length
+        ? this.client.request('/flow/define/clearRecycle', { method: 'POST', body: flowCodes })
+        : Promise.resolve(),
+    ]);
+  }
+
+  async clearRecycleBin(projectId: string): Promise<void> {
+    const targets = (await this.listRecycleFiles(projectId)).map(({ id, fileType }) => ({
+      id,
+      fileType,
+    }));
+    await this.deleteRecycleFiles(projectId, targets);
+  }
+
   async executeFile(
     projectId: string,
     fileId: string,
@@ -440,6 +603,30 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         error,
       };
     }
+  }
+
+  private async fetchRecycleRows(path: string): Promise<Record<string, unknown>[]> {
+    const rows: Record<string, unknown>[] = [];
+    for (let pageNo = 1; ; pageNo += 1) {
+      const response = await this.client.request<unknown>(path, {
+        method: 'GET',
+        query: {
+          applicationId: this.options.applicationId,
+          pageNo,
+          pageSize: RECYCLE_PAGE_SIZE,
+        },
+      });
+      const pageRows = extractRows(response).filter(isRecord);
+      rows.push(...pageRows);
+      const totalRows = extractTotalRows(response);
+      if (
+        (totalRows !== undefined && rows.length >= totalRows) ||
+        (totalRows === undefined && pageRows.length < RECYCLE_PAGE_SIZE)
+      ) {
+        break;
+      }
+    }
+    return rows;
   }
 
   private async ensureFileModule(): Promise<void> {

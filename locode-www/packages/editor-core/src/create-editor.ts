@@ -11,7 +11,11 @@ import {
   type FileStorageAdapter,
   type FileType,
 } from './adapters/file-storage';
-import type { VirtualFileSystemAdapter } from './adapters/virtual-fs';
+import type {
+  RecycleFileTarget,
+  RecycleFileType,
+  VirtualFileSystemAdapter,
+} from './adapters/virtual-fs';
 import {
   createWorkbenchTabId,
   isFileTabState,
@@ -60,6 +64,27 @@ function createEmptySchema(): PageSchema {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+const RECYCLE_FILE_TYPES = new Set<RecycleFileType>(['page', 'api', 'flow']);
+
+function isRecycleFileType(value: unknown): value is RecycleFileType {
+  return typeof value === 'string' && RECYCLE_FILE_TYPES.has(value as RecycleFileType);
+}
+
+function readRecycleTargets(args: unknown, commandId: string): RecycleFileTarget[] {
+  if (!isRecord(args) || !Array.isArray(args.targets)) {
+    throw new Error(`${commandId} expects args: { targets }`);
+  }
+  return args.targets.map((target) => {
+    if (!isRecord(target) || typeof target.id !== 'string' || !isRecycleFileType(target.fileType)) {
+      throw new Error(`${commandId} expects targets: { id, fileType }[]`);
+    }
+    return {
+      id: target.id,
+      fileType: target.fileType,
+    };
+  });
 }
 
 function isSchemaNode(value: unknown): boolean {
@@ -1318,6 +1343,59 @@ function registerVFSCommands(
         throw new Error('fs.writeFile expects args: { fileId, content }');
       }
       await vfs.writeFile(projectId, args.fileId, args.content);
+    },
+  });
+
+  commands.register({
+    id: 'fs.listRecycleFiles',
+    label: 'List Recycle Files',
+    recordHistory: false,
+    async execute() {
+      return vfs.listRecycleFiles ? vfs.listRecycleFiles(projectId) : [];
+    },
+  });
+
+  commands.register({
+    id: 'fs.restoreRecycleFiles',
+    label: 'Restore Recycle Files',
+    recordHistory: false,
+    async execute(_currentState, args) {
+      if (!vfs.restoreRecycleFiles) {
+        throw new Error('VFS recycle bin is not supported');
+      }
+      const targets = readRecycleTargets(args, 'fs.restoreRecycleFiles');
+      await vfs.restoreRecycleFiles(projectId, targets);
+      eventBus.emit('fs:recycleChanged', undefined);
+      eventBus.emit('fs:treeChanged', undefined);
+    },
+  });
+
+  commands.register({
+    id: 'fs.deleteRecycleFiles',
+    label: 'Delete Recycle Files',
+    recordHistory: false,
+    async execute(_currentState, args) {
+      if (!vfs.deleteRecycleFiles) {
+        throw new Error('VFS recycle bin is not supported');
+      }
+      const targets = readRecycleTargets(args, 'fs.deleteRecycleFiles');
+      await vfs.deleteRecycleFiles(projectId, targets);
+      eventBus.emit('fs:recycleChanged', undefined);
+      eventBus.emit('fs:treeChanged', undefined);
+    },
+  });
+
+  commands.register({
+    id: 'fs.clearRecycleBin',
+    label: 'Clear Recycle Bin',
+    recordHistory: false,
+    async execute() {
+      if (!vfs.clearRecycleBin) {
+        throw new Error('VFS recycle bin is not supported');
+      }
+      await vfs.clearRecycleBin(projectId);
+      eventBus.emit('fs:recycleChanged', undefined);
+      eventBus.emit('fs:treeChanged', undefined);
     },
   });
 

@@ -15,6 +15,10 @@ type WorkspaceFilesHostSource = Pick<
   | 'tabSnapshot'
   | 'dirtyFileIds'
   | 'savingFileIds'
+  | 'recycleBinFiles'
+  | 'recycleBinLoading'
+  | 'recycleBinError'
+  | 'recycleBinSupported'
   | 'fileExplorerStatusText'
   | 'fileExplorerExpandedIds'
   | 'fileExplorerFocusedId'
@@ -26,6 +30,10 @@ type WorkspaceFilesHostSource = Pick<
   | 'handleCreateFile'
   | 'handleCreateDirectory'
   | 'handleDeleteNode'
+  | 'handleRefreshRecycleBin'
+  | 'handleRestoreRecycleFiles'
+  | 'handleDeleteRecycleFiles'
+  | 'handleClearRecycleBin'
   | 'handleRenameNode'
   | 'refreshFsTree'
   | 'handleMoveNode'
@@ -96,6 +104,19 @@ export function createWorkspaceFilesHostAdapter(
       onExportProject: workspace.handleExportProjectZip,
       onImportProject: workspace.handleImportProjectZip,
       onMoveNode: workspace.handleMoveNode,
+      ...(workspace.recycleBinSupported
+        ? {
+            recycleBin: {
+              files: workspace.recycleBinFiles,
+              loading: workspace.recycleBinLoading,
+              error: workspace.recycleBinError,
+              onRefresh: workspace.handleRefreshRecycleBin,
+              onRestore: workspace.handleRestoreRecycleFiles,
+              onDelete: workspace.handleDeleteRecycleFiles,
+              onClear: workspace.handleClearRecycleBin,
+            },
+          }
+        : {}),
     },
     activeFileId,
     closeActiveFile: () => {

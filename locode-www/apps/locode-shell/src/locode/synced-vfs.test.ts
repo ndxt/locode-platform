@@ -310,6 +310,176 @@ describe('LocodeSyncedVfsAdapter', () => {
     });
   });
 
+  it('aggregates paginated page, api, and flow recycle files for the current app', async () => {
+    const pageRows = Array.from({ length: 500 }, (_, index) => ({
+      pageId: `page-${index}`,
+      pageName: `Page ${index}`,
+      lastUpdateTime: '2024-01-01T00:00:00.000Z',
+    }));
+    const request = vi.fn(async (path: string, options?: { query?: Record<string, unknown> }) => {
+      if (path === '/page/info/recycle') {
+        return options?.query?.pageNo === 1
+          ? { objList: pageRows, pageDesc: { totalRows: 501 } }
+          : {
+              objList: [
+                {
+                  pageId: 'page-final',
+                  pageName: 'Final Page',
+                  moduleId: 'module-page',
+                  createTime: '2024-01-01T00:00:00.000Z',
+                  lastUpdateTime: '2024-02-01T00:00:00.000Z',
+                },
+              ],
+              pageDesc: { totalRows: 501 },
+            };
+      }
+      if (path === '/dde/info/recycle') {
+        return {
+          objList: [
+            {
+              optApiId: 'api-1',
+              optName: 'Deleted API',
+              lastUpdateTime: '2024-03-01T00:00:00.000Z',
+            },
+          ],
+          pageDesc: { totalRows: 1 },
+        };
+      }
+      if (path === '/flow/define/recycle') {
+        return {
+          objList: [
+            {
+              flowCode: 'flow-1',
+              flowName: 'Deleted Flow',
+              lastUpdateTime: '2024-04-01T00:00:00.000Z',
+            },
+          ],
+          pageDesc: { totalRows: 1 },
+        };
+      }
+      return {};
+    });
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs: createBaseVfs(createNode()),
+      client: { request } as never,
+    });
+
+    const files = await adapter.listRecycleFiles('app-1');
+
+    expect(files).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'page-final',
+          name: 'Final Page',
+          fileType: 'page',
+          moduleId: 'module-page',
+          path: '/回收站/Final Page.page.json',
+        }),
+        expect.objectContaining({
+          id: 'api-1',
+          name: 'Deleted API',
+          fileType: 'api',
+          path: '/回收站/Deleted API.api.json',
+        }),
+        expect.objectContaining({
+          id: 'flow-1',
+          name: 'Deleted Flow',
+          fileType: 'flow',
+          path: '/回收站/Deleted Flow.flow.json',
+        }),
+      ]),
+    );
+    expect(request).toHaveBeenCalledWith(
+      '/page/info/recycle',
+      expect.objectContaining({ query: expect.objectContaining({ applicationId: 'app-1' }) }),
+    );
+    expect(request).toHaveBeenCalledWith(
+      '/page/info/recycle',
+      expect.objectContaining({ query: expect.objectContaining({ pageNo: 2 }) }),
+    );
+  });
+
+  it('dispatches recycle restore and permanent delete operations by file type', async () => {
+    const request = vi.fn(async () => ({}));
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs: createBaseVfs(createNode()),
+      client: { request } as never,
+    });
+
+    await adapter.restoreRecycleFiles('app-1', [
+      { id: 'page-1', fileType: 'page' },
+      { id: 'api-1', fileType: 'api' },
+      { id: 'flow-1', fileType: 'flow' },
+    ]);
+    await adapter.deleteRecycleFiles('app-1', [
+      { id: 'page-1', fileType: 'page' },
+      { id: 'api-1', fileType: 'api' },
+      { id: 'flow-1', fileType: 'flow' },
+    ]);
+
+    expect(request).toHaveBeenCalledWith('/page/info/recover/page-1', { method: 'POST' });
+    expect(request).toHaveBeenCalledWith('/dde/info/recover/api-1', { method: 'POST' });
+    expect(request).toHaveBeenCalledWith('/flow/define/recover/flow-1', { method: 'PUT' });
+    expect(request).toHaveBeenCalledWith('/page/info/clearRecycle', {
+      method: 'POST',
+      body: ['page-1'],
+    });
+    expect(request).toHaveBeenCalledWith('/dde/info/clearRecycle', {
+      method: 'POST',
+      body: ['api-1'],
+    });
+    expect(request).toHaveBeenCalledWith('/flow/define/clearRecycle', {
+      method: 'POST',
+      body: ['flow-1'],
+    });
+  });
+
+  it('clears the whole app recycle bin by listing all recycle files first', async () => {
+    const request = vi.fn(async (path: string) => {
+      if (path === '/page/info/recycle') {
+        return {
+          objList: [{ pageId: 'page-1', pageName: 'Deleted Page' }],
+          pageDesc: { totalRows: 1 },
+        };
+      }
+      if (path === '/dde/info/recycle') {
+        return {
+          objList: [{ optApiId: 'api-1', optName: 'Deleted API' }],
+          pageDesc: { totalRows: 1 },
+        };
+      }
+      if (path === '/flow/define/recycle') {
+        return {
+          objList: [{ flowCode: 'flow-1', flowName: 'Deleted Flow' }],
+          pageDesc: { totalRows: 1 },
+        };
+      }
+      return {};
+    });
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs: createBaseVfs(createNode()),
+      client: { request } as never,
+    });
+
+    await adapter.clearRecycleBin('app-1');
+
+    expect(request).toHaveBeenCalledWith('/page/info/clearRecycle', {
+      method: 'POST',
+      body: ['page-1'],
+    });
+    expect(request).toHaveBeenCalledWith('/dde/info/clearRecycle', {
+      method: 'POST',
+      body: ['api-1'],
+    });
+    expect(request).toHaveBeenCalledWith('/flow/define/clearRecycle', {
+      method: 'POST',
+      body: ['flow-1'],
+    });
+  });
+
   it('passes a requested page id to local VFS and remote draft sync', async () => {
     const node = {
       ...createNode(),

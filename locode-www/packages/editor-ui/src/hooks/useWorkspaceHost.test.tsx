@@ -1171,6 +1171,121 @@ describe('useWorkspaceHost', () => {
     });
   });
 
+  it('loads recycle bin files when the workspace VFS supports recycle operations', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+    const vfs = {
+      ...createVfs(),
+      listRecycleFiles: vi.fn(async () => []),
+      restoreRecycleFiles: vi.fn(async () => undefined),
+      deleteRecycleFiles: vi.fn(async () => undefined),
+      clearRecycleBin: vi.fn(async () => undefined),
+    };
+    const execute = vi.fn(async (commandId: string) =>
+      commandId === 'fs.listRecycleFiles'
+        ? [{ id: 'page-1', name: 'Deleted Page', fileType: 'page' }]
+        : undefined,
+    );
+
+    const { result } = renderWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: 'page-1',
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager: new TabManager(),
+      vfs,
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications: {
+        warning: vi.fn(),
+        error: vi.fn(),
+        success: vi.fn(),
+      },
+    });
+
+    await waitFor(() => {
+      expect(result.current.recycleBinSupported).toBe(true);
+      expect(result.current.recycleBinFiles).toEqual([
+        { id: 'page-1', name: 'Deleted Page', fileType: 'page' },
+      ]);
+    });
+  });
+
+  it('dispatches recycle bin operation callbacks through core commands', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+    const vfs = {
+      ...createVfs(),
+      listRecycleFiles: vi.fn(async () => []),
+      restoreRecycleFiles: vi.fn(async () => undefined),
+      deleteRecycleFiles: vi.fn(async () => undefined),
+      clearRecycleBin: vi.fn(async () => undefined),
+    };
+    const execute = vi.fn(async (commandId: string) =>
+      commandId === 'fs.listRecycleFiles' ? [] : undefined,
+    );
+
+    const { result } = renderWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: 'page-1',
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager: new TabManager(),
+      vfs,
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications: {
+        warning: vi.fn(),
+        error: vi.fn(),
+        success: vi.fn(),
+      },
+    });
+    const targets = [{ id: 'page-1', fileType: 'page' as const }];
+
+    await waitFor(() => {
+      expect(result.current.recycleBinSupported).toBe(true);
+    });
+    act(() => {
+      result.current.handleRestoreRecycleFiles(targets);
+      result.current.handleDeleteRecycleFiles(targets);
+      result.current.handleClearRecycleBin();
+    });
+
+    await waitFor(() => {
+      expect(execute).toHaveBeenCalledWith('fs.restoreRecycleFiles', { targets });
+      expect(execute).toHaveBeenCalledWith('fs.deleteRecycleFiles', { targets });
+      expect(execute).toHaveBeenCalledWith('fs.clearRecycleBin');
+    });
+  });
+
   it('reports invalid json during import without falling through to read errors', async () => {
     Object.defineProperty(globalThis, 'indexedDB', {
       configurable: true,

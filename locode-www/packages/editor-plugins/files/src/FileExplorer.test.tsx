@@ -110,6 +110,7 @@ describe('FileExplorer', () => {
       <FileExplorer
         tree={overrides.tree ?? tree}
         activeFileId={overrides.activeFileId ?? 'file-1'}
+        recycleBin={overrides.recycleBin}
         dirtyFileIds={overrides.dirtyFileIds ?? new Set(['file-1'])}
         savingFileIds={overrides.savingFileIds}
         problemCountByFileId={overrides.problemCountByFileId}
@@ -123,6 +124,9 @@ describe('FileExplorer', () => {
         onDeleteNode={overrides.onDeleteNode ?? onDeleteNode}
         onRenameNode={overrides.onRenameNode ?? onRenameNode}
         onRefresh={onRefresh}
+        onExportProject={overrides.onExportProject}
+        onImportProject={overrides.onImportProject}
+        onMoveNode={overrides.onMoveNode}
         confirmDelete={overrides.confirmDelete}
       />,
     );
@@ -468,6 +472,177 @@ describe('FileExplorer', () => {
 
     await waitFor(() => {
       expect(onDeleteNode).toHaveBeenCalledWith('file-3');
+    });
+  });
+
+  it('在普通文件树底部固定渲染回收站根节点并展开回收站文件', async () => {
+    renderExplorer({
+      recycleBin: {
+        files: [
+          {
+            id: 'deleted-page',
+            name: 'Deleted Page',
+            fileType: 'page',
+          },
+        ],
+      },
+    });
+
+    expect(await screen.findByText('回收站')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('回收站'));
+
+    expect(screen.getByText('Deleted Page')).toBeInTheDocument();
+  });
+
+  it('展示回收站加载、空和错误状态', async () => {
+    const { rerender } = render(
+      <FileExplorer
+        tree={[]}
+        activeFileId={undefined}
+        recycleBin={{ files: [], loading: true }}
+        onOpenFile={vi.fn()}
+        onCreateFile={vi.fn()}
+        onCreateDirectory={vi.fn()}
+        onDeleteNode={vi.fn()}
+        onRenameNode={vi.fn()}
+        onRefresh={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(await screen.findByText('回收站'));
+    expect(screen.getByText('加载中...')).toBeInTheDocument();
+
+    rerender(
+      <FileExplorer
+        tree={[]}
+        activeFileId={undefined}
+        recycleBin={{ files: [] }}
+        initialExpandedIds={['__locode_recycle_bin__']}
+        onOpenFile={vi.fn()}
+        onCreateFile={vi.fn()}
+        onCreateDirectory={vi.fn()}
+        onDeleteNode={vi.fn()}
+        onRenameNode={vi.fn()}
+        onRefresh={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('回收站为空')).toBeInTheDocument();
+
+    rerender(
+      <FileExplorer
+        tree={[]}
+        activeFileId={undefined}
+        recycleBin={{ files: [], error: '加载失败' }}
+        initialExpandedIds={['__locode_recycle_bin__']}
+        onOpenFile={vi.fn()}
+        onCreateFile={vi.fn()}
+        onCreateDirectory={vi.fn()}
+        onDeleteNode={vi.fn()}
+        onRenameNode={vi.fn()}
+        onRefresh={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('加载失败')).toBeInTheDocument();
+  });
+
+  it('右键回收站文件可还原，且不会打开文件', async () => {
+    const onRestore = vi.fn();
+    const onOpenFile = vi.fn();
+    renderExplorer({
+      activeFileId: undefined,
+      onOpenFile,
+      recycleBin: {
+        files: [
+          {
+            id: 'deleted-page',
+            name: 'Deleted Page',
+            fileType: 'page',
+          },
+        ],
+        onRestore,
+      },
+    });
+
+    fireEvent.click(await screen.findByText('回收站'));
+    fireEvent.click(screen.getByText('Deleted Page'));
+    fireEvent.contextMenu(getNodeRow('__locode_recycle_bin__:page:deleted-page'));
+    fireEvent.click(screen.getByText('还原'));
+
+    expect(onOpenFile).not.toHaveBeenCalled();
+    expect(onRestore).toHaveBeenCalledWith([{ id: 'deleted-page', fileType: 'page' }]);
+  });
+
+  it('回收站文件支持 Ctrl 多选后按 Delete 批量彻底删除', async () => {
+    const confirmDelete = vi.fn(() => true);
+    const onDelete = vi.fn();
+    renderExplorer({
+      activeFileId: undefined,
+      initialExpandedIds: ['__locode_recycle_bin__'],
+      confirmDelete,
+      recycleBin: {
+        files: [
+          {
+            id: 'deleted-page',
+            name: 'Deleted Page',
+            fileType: 'page',
+          },
+          {
+            id: 'deleted-api',
+            name: 'Deleted API',
+            fileType: 'api',
+          },
+        ],
+        onDelete,
+      },
+    });
+    const treeContainer = (await screen.findByText('Deleted Page')).closest('[tabindex="0"]');
+    expect(treeContainer).not.toBeNull();
+
+    fireEvent.click(screen.getByText('Deleted Page'), { ctrlKey: true });
+    fireEvent.click(screen.getByText('Deleted API'), { ctrlKey: true });
+    fireEvent.keyDown(treeContainer as Element, { key: 'Delete' });
+
+    await waitFor(() => {
+      expect(confirmDelete).toHaveBeenCalledWith('确定彻底删除选中的 2 个回收站文件？');
+      expect(onDelete).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          { id: 'deleted-page', fileType: 'page' },
+          { id: 'deleted-api', fileType: 'api' },
+        ]),
+      );
+    });
+  });
+
+  it('右键回收站根节点可刷新和清空回收站', async () => {
+    const confirmDelete = vi.fn(() => true);
+    const onRefresh = vi.fn();
+    const onClear = vi.fn();
+    renderExplorer({
+      activeFileId: undefined,
+      confirmDelete,
+      recycleBin: {
+        files: [
+          {
+            id: 'deleted-page',
+            name: 'Deleted Page',
+            fileType: 'page',
+          },
+        ],
+        onRefresh,
+        onClear,
+      },
+    });
+
+    fireEvent.contextMenu(await screen.findByText('回收站'));
+    fireEvent.click(screen.getByText('刷新回收站'));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+
+    fireEvent.contextMenu(getNodeRow('__locode_recycle_bin__'));
+    fireEvent.click(screen.getByText('清空回收站'));
+
+    await waitFor(() => {
+      expect(confirmDelete).toHaveBeenCalledWith('确定清空当前应用回收站？');
+      expect(onClear).toHaveBeenCalledTimes(1);
     });
   });
 });

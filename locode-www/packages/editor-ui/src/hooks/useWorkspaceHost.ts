@@ -20,6 +20,8 @@ import {
   type TabManagerSnapshot,
   cloneSchema,
   hasSchemaContent,
+  type RecycleFileMetadata,
+  type RecycleFileTarget,
   type VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
 import type { PluginFileOption, PluginFileSystemService } from '@shenbi/editor-plugin-api';
@@ -36,6 +38,41 @@ function areStringArraysEqual(left: string[], right: string[]): boolean {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function getErrorMessage(error: unknown): string {
+  return error instanceof Error && error.message ? error.message : 'unknown error';
+}
+
+function isRecycleFileType(value: unknown): value is RecycleFileMetadata['fileType'] {
+  return value === 'page' || value === 'api' || value === 'flow';
+}
+
+function normalizeRecycleFiles(value: unknown): RecycleFileMetadata[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.flatMap((item) => {
+    if (
+      !isRecord(item) ||
+      typeof item.id !== 'string' ||
+      typeof item.name !== 'string' ||
+      !isRecycleFileType(item.fileType)
+    ) {
+      return [];
+    }
+    return [
+      {
+        id: item.id,
+        name: item.name,
+        fileType: item.fileType,
+        ...(typeof item.path === 'string' ? { path: item.path } : {}),
+        ...(typeof item.moduleId === 'string' ? { moduleId: item.moduleId } : {}),
+        ...(typeof item.createdAt === 'number' ? { createdAt: item.createdAt } : {}),
+        ...(typeof item.updatedAt === 'number' ? { updatedAt: item.updatedAt } : {}),
+      },
+    ];
+  });
 }
 
 function findNodeAncestors(
@@ -176,6 +213,10 @@ export interface WorkspaceHostVfsAdapter extends Pick<
   | 'getNode'
   | 'getNodeByPath'
 > {
+  listRecycleFiles?: VirtualFileSystemAdapter['listRecycleFiles'];
+  restoreRecycleFiles?: VirtualFileSystemAdapter['restoreRecycleFiles'];
+  deleteRecycleFiles?: VirtualFileSystemAdapter['deleteRecycleFiles'];
+  clearRecycleBin?: VirtualFileSystemAdapter['clearRecycleBin'];
   hasFiles?: ((projectId: string) => Promise<boolean>) | undefined;
   copyProject?: ((sourceProjectId: string, targetProjectId: string) => Promise<void>) | undefined;
   executeFile?:
@@ -210,6 +251,10 @@ export interface WorkspaceHostState {
   vfsInitialized: boolean;
   vfsInitializationFailed: boolean;
   fsTree: FSTreeNode[];
+  recycleBinFiles: RecycleFileMetadata[];
+  recycleBinLoading: boolean;
+  recycleBinError?: string | undefined;
+  recycleBinSupported: boolean;
   fileExplorerExpandedIds: string[];
   fileExplorerFocusedId?: string | undefined;
   setFileExplorerExpandedIds: Dispatch<SetStateAction<string[]>>;
@@ -247,6 +292,10 @@ export interface WorkspaceHostState {
   handleCreateFile: (parentId: string | null, name: string, fileType: string) => void;
   handleCreateDirectory: (parentId: string | null, name: string) => void;
   handleDeleteNode: (nodeId: string) => void;
+  handleRefreshRecycleBin: () => void;
+  handleRestoreRecycleFiles: (targets: RecycleFileTarget[]) => void;
+  handleDeleteRecycleFiles: (targets: RecycleFileTarget[]) => void;
+  handleClearRecycleBin: () => void;
   handleRenameNode: (nodeId: string, newName: string) => void;
   handleMoveNode: (nodeId: string, newParentId: string | null, afterNodeId: string | null) => void;
   handleImportJSONFile: (event: ChangeEvent<HTMLInputElement>) => Promise<void>;
@@ -326,6 +375,9 @@ export function useWorkspaceHost({
   const [vfsInitialized, setVfsInitialized] = useState(false);
   const [vfsInitializationFailed, setVfsInitializationFailed] = useState(false);
   const [fsTree, setFsTree] = useState<FSTreeNode[]>([]);
+  const [recycleBinFiles, setRecycleBinFiles] = useState<RecycleFileMetadata[]>([]);
+  const [recycleBinLoading, setRecycleBinLoading] = useState(false);
+  const [recycleBinError, setRecycleBinError] = useState<string | undefined>();
   const [fileExplorerExpandedIds, setFileExplorerExpandedIds] = useState<string[]>([]);
   const [fileExplorerFocusedId, setFileExplorerFocusedId] = useState<string | undefined>();
   const [shellSaveSources, setShellSaveSources] = useState<Record<string, SaveSource>>({});
@@ -338,6 +390,9 @@ export function useWorkspaceHost({
     setVfsInitialized(false);
     setVfsInitializationFailed(false);
     setFsTree([]);
+    setRecycleBinFiles([]);
+    setRecycleBinLoading(false);
+    setRecycleBinError(undefined);
   }, [activeProjectId]);
 
   useEffect(() => {
@@ -370,6 +425,8 @@ export function useWorkspaceHost({
       });
   }, [activeProjectId, consumePendingMigration, vfs]);
 
+  const recycleBinSupported = Boolean(vfs.listRecycleFiles);
+
   const refreshFsTree = useCallback(() => {
     if (!vfsInitialized) {
       return;
@@ -379,11 +436,32 @@ export function useWorkspaceHost({
     });
   }, [activeProjectId, vfs, vfsInitialized]);
 
+  const refreshRecycleBin = useCallback(() => {
+    if (!vfsInitialized || !recycleBinSupported) {
+      return;
+    }
+    setRecycleBinLoading(true);
+    setRecycleBinError(undefined);
+    void fileEditor.commands
+      .execute('fs.listRecycleFiles')
+      .then((files) => {
+        setRecycleBinFiles(normalizeRecycleFiles(files));
+      })
+      .catch((error) => {
+        setRecycleBinFiles([]);
+        setRecycleBinError(getErrorMessage(error));
+      })
+      .finally(() => {
+        setRecycleBinLoading(false);
+      });
+  }, [fileEditor.commands, recycleBinSupported, vfsInitialized]);
+
   useEffect(() => {
     if (vfsInitialized && appMode === 'shell') {
       refreshFsTree();
+      refreshRecycleBin();
     }
-  }, [appMode, refreshFsTree, vfsInitialized]);
+  }, [appMode, refreshFsTree, refreshRecycleBin, vfsInitialized]);
 
   useEffect(() => {
     if (appMode !== 'shell') {
@@ -391,9 +469,10 @@ export function useWorkspaceHost({
     }
     const unsubscribe = fileEditor.eventBus?.on?.('fs:treeChanged', () => {
       refreshFsTree();
+      refreshRecycleBin();
     });
     return unsubscribe;
-  }, [appMode, fileEditor.eventBus, refreshFsTree]);
+  }, [appMode, fileEditor.eventBus, refreshFsTree, refreshRecycleBin]);
 
   useEffect(() => {
     const unsubscribe = fileEditor.eventBus?.on?.(
@@ -827,6 +906,58 @@ export function useWorkspaceHost({
     [fileEditor.commands],
   );
 
+  const handleRefreshRecycleBin = useCallback(() => {
+    refreshRecycleBin();
+  }, [refreshRecycleBin]);
+
+  const handleRestoreRecycleFiles = useCallback(
+    (targets: RecycleFileTarget[]) => {
+      if (targets.length === 0) {
+        return;
+      }
+      void fileEditor.commands
+        .execute('fs.restoreRecycleFiles', { targets })
+        .then(() => {
+          refreshFsTree();
+          refreshRecycleBin();
+        })
+        .catch((error) => {
+          notificationsRef.current.error(getErrorMessage(error));
+        });
+    },
+    [fileEditor.commands, refreshFsTree, refreshRecycleBin],
+  );
+
+  const handleDeleteRecycleFiles = useCallback(
+    (targets: RecycleFileTarget[]) => {
+      if (targets.length === 0) {
+        return;
+      }
+      void fileEditor.commands
+        .execute('fs.deleteRecycleFiles', { targets })
+        .then(() => {
+          refreshFsTree();
+          refreshRecycleBin();
+        })
+        .catch((error) => {
+          notificationsRef.current.error(getErrorMessage(error));
+        });
+    },
+    [fileEditor.commands, refreshFsTree, refreshRecycleBin],
+  );
+
+  const handleClearRecycleBin = useCallback(() => {
+    void fileEditor.commands
+      .execute('fs.clearRecycleBin')
+      .then(() => {
+        refreshFsTree();
+        refreshRecycleBin();
+      })
+      .catch((error) => {
+        notificationsRef.current.error(getErrorMessage(error));
+      });
+  }, [fileEditor.commands, refreshFsTree, refreshRecycleBin]);
+
   const handleRenameNode = useCallback(
     (nodeId: string, newName: string) => {
       void fileEditor.commands.execute('fs.rename', { nodeId, newName });
@@ -1135,6 +1266,10 @@ export function useWorkspaceHost({
     vfsInitialized,
     vfsInitializationFailed,
     fsTree,
+    recycleBinFiles,
+    recycleBinLoading,
+    recycleBinError,
+    recycleBinSupported,
     fileExplorerExpandedIds,
     fileExplorerFocusedId,
     setFileExplorerExpandedIds,
@@ -1172,6 +1307,10 @@ export function useWorkspaceHost({
     handleCreateFile,
     handleCreateDirectory,
     handleDeleteNode,
+    handleRefreshRecycleBin,
+    handleRestoreRecycleFiles,
+    handleDeleteRecycleFiles,
+    handleClearRecycleBin,
     handleRenameNode,
     handleMoveNode,
     handleImportJSONFile,
