@@ -96,6 +96,7 @@ framework:
     cluster-name: elastic
     username:
     password:
+    using-ssl: false
     min-score: 0.5
   # encrypt: 这个暂未启用，这个需要后期增强
   encrypt:
@@ -133,7 +134,7 @@ framework:
       - /apis/res/meta/
   # 请求速率限制
   rate-limit:
-    enabled: true
+    enabled: false
     default-limit: 100      # 每分钟默认请求限制
     login-limit: 10         # 登录接口每分钟限制
     sms-limit: 1            # 短信接口每分钟限制
