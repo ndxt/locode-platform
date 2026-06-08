@@ -6,6 +6,7 @@ import type { CompiledNode } from '../types/contracts';
 import { expr, renderWithContext } from '../test-utils';
 import { createMockRuntime } from '../__mocks__/runtime';
 import { createMockResolver } from '../__mocks__/resolver';
+import { Container } from './builtins/container';
 import { NodeRenderer, ShenbiContext } from './node-renderer';
 
 describe('NodeRenderer', () => {
@@ -43,6 +44,24 @@ describe('NodeRenderer', () => {
     renderWithContext(node, { value: {} });
 
     expect(screen.getByText('{}')).toBeTruthy();
+  });
+
+  it('Container 会透传编辑器选择所需的 data 属性', () => {
+    const node: CompiledNode = {
+      id: 'container_1',
+      Component: Container,
+      componentType: 'Container',
+      staticProps: { 'data-testid': 'container' },
+      dynamicProps: {},
+      childrenFn: expr('Content', () => 'Content'),
+      allDeps: [],
+    };
+
+    renderWithContext(node);
+
+    const container = screen.getByTestId('container');
+    expect(container.getAttribute('data-shenbi-node-id')).toBe('container_1');
+    expect(container.getAttribute('data-shenbi-component-type')).toBe('Container');
   });
 
   it('局部 lazy 组件挂起时不清空兄弟节点', () => {
