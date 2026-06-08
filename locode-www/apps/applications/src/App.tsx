@@ -23,6 +23,7 @@ interface RuntimeRouteContext {
   applicationId?: string;
   unit?: string;
   token?: string;
+  directPageRoute?: boolean;
 }
 
 interface PageLoadState {
@@ -61,6 +62,7 @@ function parseRuntimePathContext(pathname = window.location.pathname): RuntimeRo
   const applicationsIndex = segments.lastIndexOf('applications');
   const routeSegments = applicationsIndex >= 0 ? segments.slice(applicationsIndex + 1) : segments;
   const context: RuntimeRouteContext = {};
+  let sawApplicationSegment = false;
 
   for (let index = 0; index < routeSegments.length; index += 1) {
     const segment = routeSegments[index];
@@ -70,11 +72,15 @@ function parseRuntimePathContext(pathname = window.location.pathname): RuntimeRo
     }
     if (segment === 'app' || segment === 'apps' || segment === 'application') {
       context.applicationId = decodeURIComponent(next);
+      sawApplicationSegment = true;
       index += 1;
       continue;
     }
     if (segment === 'page' || segment === 'pages') {
       context.pageId = decodeURIComponent(next);
+      if (!sawApplicationSegment) {
+        context.directPageRoute = true;
+      }
       index += 1;
     }
   }
@@ -86,30 +92,44 @@ function parseRuntimeRouteContext(
   search = window.location.search,
   pathname = window.location.pathname,
   hash = window.location.hash,
+  browserPathname = window.location.pathname,
 ): RuntimeRouteContext {
   const pathContext = parseRuntimePathContext(pathname);
+  const browserPathContext: RuntimeRouteContext =
+    browserPathname && browserPathname !== pathname
+      ? parseRuntimePathContext(browserPathname)
+      : {};
   const hashContext = parseRuntimeHashContext(hash);
   const params = new URLSearchParams(search);
   const pageId =
     pathContext.pageId ||
+    browserPathContext.pageId ||
     hashContext.pageId ||
     params.get('pageId')?.trim() ||
     params.get('fileId')?.trim() ||
     undefined;
   const applicationId =
     pathContext.applicationId ||
+    browserPathContext.applicationId ||
     hashContext.applicationId ||
     params.get('applicationId')?.trim() ||
     params.get('id')?.trim() ||
     undefined;
   const unit = params.get('unit')?.trim() || hashContext.unit || undefined;
   const token = params.get('token')?.trim() || hashContext.token || undefined;
+  const directPageRoute = Boolean(
+    pageId &&
+      (pathContext.directPageRoute ||
+        browserPathContext.directPageRoute ||
+        hashContext.directPageRoute),
+  );
 
   return {
     ...(pageId ? { pageId } : {}),
     ...(applicationId ? { applicationId } : {}),
     ...(unit ? { unit } : {}),
     ...(token ? { token } : {}),
+    ...(directPageRoute ? { directPageRoute } : {}),
   };
 }
 
@@ -328,11 +348,23 @@ export function App() {
   const location = useLocation();
   const navigate = useNavigate();
   const routeContext = useMemo(
-    () => parseRuntimeRouteContext(location.search, location.pathname, location.hash),
+    () =>
+      parseRuntimeRouteContext(
+        location.search || window.location.search,
+        location.pathname,
+        location.hash,
+        window.location.pathname,
+      ),
     [location.hash, location.pathname, location.search],
   );
+  const directPageRoute = routeContext.directPageRoute === true;
   const runtimePageParams = useMemo(
-    () => readRuntimePageParams(location.search, location.pathname, location.hash),
+    () =>
+      readRuntimePageParams(
+        location.search || window.location.search,
+        location.pathname,
+        location.hash,
+      ),
     [location.hash, location.pathname, location.search],
   );
   const locodeContext = useMemo(
@@ -349,10 +381,11 @@ export function App() {
   }, [routeContext]);
 
   const [applicationPreload, setApplicationPreload] = useState<ApplicationPreloadState>({
-    loading: Boolean(routeContext.applicationId),
+    loading: Boolean(routeContext.applicationId && !directPageRoute),
   });
   const auth = useLocodeAuth(locodeContext, {
     enabled:
+      directPageRoute ||
       !routeContext.applicationId ||
       (applicationPreload.applicationId === routeContext.applicationId &&
         !applicationPreload.loading),
@@ -397,7 +430,7 @@ export function App() {
   );
 
   useEffect(() => {
-    if (!routeContext.applicationId) {
+    if (!routeContext.applicationId || directPageRoute) {
       setApplicationPreload({ loading: false });
       return;
     }
@@ -435,11 +468,14 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [routeContext.applicationId]);
+  }, [directPageRoute, routeContext.applicationId]);
 
   useEffect(() => {
-    document.title = runtimeShellApplicationName ?? DEFAULT_DOCUMENT_TITLE;
-  }, [runtimeShellApplicationName]);
+    document.title =
+      directPageRoute && loadState.page?.name
+        ? loadState.page.name
+        : (runtimeShellApplicationName ?? DEFAULT_DOCUMENT_TITLE);
+  }, [directPageRoute, loadState.page?.name, runtimeShellApplicationName]);
 
   useEffect(() => {
     if (auth.state.status !== 'authenticated') {
@@ -481,8 +517,10 @@ export function App() {
 
         if (resolvedPageId) {
           pageDetail = await loadLocodeRuntimePageDetail(resolvedPageId);
-          resolvedApplicationId = resolvedApplicationId ?? pageDetail.applicationId;
-          if (!application && resolvedApplicationId) {
+          resolvedApplicationId = directPageRoute
+            ? undefined
+            : (resolvedApplicationId ?? pageDetail.applicationId);
+          if (!directPageRoute && !application && resolvedApplicationId) {
             application = await loadLocodeRuntimeApplication(resolvedApplicationId).catch(
               () => undefined,
             );
@@ -527,6 +565,7 @@ export function App() {
     auth.state.status,
     applicationPreload.application,
     applicationPreload.error,
+    directPageRoute,
     location,
     navigate,
     routeContext.applicationId,
@@ -595,6 +634,14 @@ export function App() {
 
   // Authenticated, has runtime target — show runtime page
   if (loadState.loading || (!loadState.page && !loadState.error)) {
+    if (directPageRoute) {
+      return (
+        <div className="runtime-direct-page-shell">
+          <RuntimeSpin description="页面加载中..." />
+        </div>
+      );
+    }
+
     return (
       <ApplicationRuntimeLayout
         applicationId={runtimeShellApplicationId}
@@ -610,6 +657,17 @@ export function App() {
   }
 
   if (loadState.error || !loadState.page) {
+    if (directPageRoute) {
+      return (
+        <div className="runtime-center">
+          <div className="runtime-error">
+            <strong>页面运行时启动失败</strong>
+            <span>{loadState.error ?? '页面数据为空'}</span>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <ApplicationRuntimeLayout
         applicationId={runtimeShellApplicationId}
@@ -626,6 +684,22 @@ export function App() {
           </div>
         </div>
       </ApplicationRuntimeLayout>
+    );
+  }
+
+  if (directPageRoute) {
+    return (
+      <main className="runtime-page-shell runtime-direct-page-shell">
+        <h1 className="runtime-page-title">{loadState.page.name ?? '应用页面'}</h1>
+        <RuntimePageView
+          schema={loadState.page}
+          fetcher={runtimeFetch}
+          gatewayExecutor={gatewayExecutor}
+          fileLoader={fileLoader}
+          params={runtimePageParams}
+          surface={loadState.pageDetail?.surface}
+        />
+      </main>
     );
   }
 

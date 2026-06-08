@@ -69,7 +69,11 @@ vi.mock('./runtime/RuntimePageView', async () => {
         }
       }, [props.fetcher, props.fileLoader, props.gatewayExecutor, props.schema.name]);
       return (
-        <div data-params={JSON.stringify(props.params ?? {})} data-testid="runtime-page">
+        <div
+          data-application-id={props.applicationId ?? ''}
+          data-params={JSON.stringify(props.params ?? {})}
+          data-testid="runtime-page"
+        >
           {props.schema.name}
         </div>
       );
@@ -197,6 +201,45 @@ describe('applications App', () => {
     });
     expect(mocks.createLocodeGatewayExecutor).toHaveBeenCalled();
     expect(mocks.gatewayExecutor).toHaveBeenCalled();
+  });
+
+  it('renders direct /page routes without the PC application shell', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/applications/page/mobile-page?unit=page-unit&token=token-1',
+    );
+    mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
+      pageId: 'mobile-page',
+      pageName: '移动运行页',
+      applicationId: 'app-from-page',
+      topUnit: 'page-unit',
+      surface: 'mobile',
+      schema: {
+        id: 'mobile-page',
+        name: '移动运行页',
+        surface: 'mobile',
+        body: [],
+      },
+      raw: {},
+    });
+
+    renderHashApp();
+
+    const page = await screen.findByTestId('runtime-page');
+    expect(page).toHaveTextContent('移动运行页');
+    expect(page).toHaveAttribute('data-application-id', '');
+    expect(screen.queryByText('User')).not.toBeInTheDocument();
+    expect(screen.queryByText('父级菜单')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('breadcrumb')).not.toBeInTheDocument();
+    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('mobile-page');
+    expect(mocks.loadLocodeRuntimeApplication).not.toHaveBeenCalled();
+    await waitFor(() => expect(document.title).toBe('移动运行页'));
+    expect(setLocodeBootstrapAuth).toHaveBeenCalledWith({
+      accessToken: 'token-1',
+      topUnit: 'page-unit',
+    });
+    expect(window.location.href).toBe('http://localhost:3000/applications/page/mobile-page');
   });
 
   it('provides a page file loader for nested Model components', async () => {

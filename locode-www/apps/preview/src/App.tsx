@@ -208,6 +208,7 @@ export function buildApplicationsRuntimePageUrl(input: {
   applicationId?: string | undefined;
   token?: string | undefined;
   unit?: string | undefined;
+  direct?: boolean | undefined;
 }): string {
   const url = resolveApplicationsRuntimeUrl();
   const params = new URLSearchParams();
@@ -217,11 +218,17 @@ export function buildApplicationsRuntimePageUrl(input: {
   if (input.unit) {
     params.set('unit', input.unit);
   }
-  const path = input.applicationId
+  const path = !input.direct && input.applicationId
     ? `/app/${encodeURIComponent(input.applicationId)}/page/${encodeURIComponent(input.pageId)}`
     : `/page/${encodeURIComponent(input.pageId)}`;
   const query = params.toString();
-  url.hash = query ? `${path}?${query}` : path;
+  if (input.direct) {
+    url.pathname = `${url.pathname.replace(/\/+$/g, '')}${path}`;
+    url.search = query ? `?${query}` : '';
+    url.hash = '';
+  } else {
+    url.hash = query ? `${path}?${query}` : path;
+  }
   return url.toString();
 }
 
@@ -828,11 +835,13 @@ function PreviewShellAppContent({
       }
 
       const token = getAccessToken();
+      const isMobileFile = file.fileType === 'mobile';
       const runtimeUrl = buildApplicationsRuntimePageUrl({
         pageId: file.fileId,
-        ...(runtimeProjectId ? { applicationId: runtimeProjectId } : {}),
+        ...(!isMobileFile && runtimeProjectId ? { applicationId: runtimeProjectId } : {}),
         ...(token ? { token } : {}),
         ...(locodeDatabaseHost?.topUnit ? { unit: locodeDatabaseHost.topUnit } : {}),
+        ...(isMobileFile ? { direct: true } : {}),
       });
       const opened = window.open(runtimeUrl, '_blank');
       if (!opened) {
