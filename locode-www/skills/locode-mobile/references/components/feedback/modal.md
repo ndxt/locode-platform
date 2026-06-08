@@ -42,6 +42,10 @@
 - `onClose`: 关闭时触发
 - `onAction`: 点击操作按钮时触发 Params: action:Action, index:number.
 
+Locode ActionChain note: `onAction` has multiple runtime arguments, so `event` is an array. Use
+`event[0]` for the action object and `event[0].key` for the clicked action key; do not use
+`event.action.key`.
+
 ## Children
 
 - type: `none` - Modal 内容由 content/header/actions 提供

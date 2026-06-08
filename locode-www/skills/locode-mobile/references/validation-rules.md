@@ -31,6 +31,14 @@ unavailable.
   SchemaNode arrays.
 - Render-time expressions in `props`, `children`, `if`, `show`, and `loop` must not read `event.*`.
   The `event` variable belongs in `events.*` ActionChains.
+- Multi-argument mobile action events use array event data. `SwipeAction.onAction`,
+  `Dialog.onAction`, `Modal.onAction`, and `ActionSheet.onAction` read the clicked action from
+  `event[0]` and its key from `event[0].key`; `event.action.key` is invalid.
+- Mobile `Popup`/`Dialog`/`Modal`/`ActionSheet` components should normally live in `body` with
+  `props.visible` bound to explicit state and be opened/closed with `setState`. If they are placed in
+  top-level `dialogs`, `props.visible` must be true while mounted and the overlay must be controlled
+  by `modal`/`drawer` actions; `visible: false` or `visible: "{{ state.xxx }}"` in top-level
+  `dialogs` makes the overlay look opened in runtime state but remain invisible.
 - Form fields collected by `Form` have `Form.Item.props.name`.
 - Long mobile forms keep submit outside natural content flow, normally in a fixed bottom action bar
   with `SafeArea(bottom)` or a deliberate `NavBar.right` action.

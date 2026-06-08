@@ -29,6 +29,10 @@
 - `onActionsReveal`: 按钮完全出现时触发 Params: side:left | right.
 - `onClose`: 滑动条归位时触发
 
+Locode ActionChain note: `onAction` has multiple runtime arguments, so `event` is an array. Use
+`event[0]` for the action object and `event[0].key` for the clicked action key; do not use
+`event.action.key`.
+
 ## Children
 
 - type: `nodes` - 可滑动操作的列表项内容

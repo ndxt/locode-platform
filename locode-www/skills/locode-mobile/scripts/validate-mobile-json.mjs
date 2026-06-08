@@ -51,6 +51,13 @@ const FUNCTION_PROP_COMPONENTS = new Map([
   ['InfiniteScroll', new Set(['loadMore'])],
 ]);
 const RECORD_CONTAINER_COMPONENTS = new Set(['Card', 'List.Item']);
+const MULTI_ARG_ACTION_EVENT_COMPONENTS = new Set([
+  'ActionSheet',
+  'Dialog',
+  'Modal',
+  'SwipeAction',
+]);
+const MOBILE_VISIBLE_OVERLAY_COMPONENTS = new Set(['ActionSheet', 'Dialog', 'Modal', 'Popup']);
 const LONG_FORM_FIELD_THRESHOLD = 4;
 
 if (!root) {
@@ -293,6 +300,21 @@ function containsEventReference(value) {
   return /(^|[^\w$])event(?![\w$])/.test(body);
 }
 
+function containsEventActionReference(value) {
+  if (isExpressionString(value)) {
+    return /(^|[^\w$])event\s*\.\s*action\b/.test(expressionBody(value));
+  }
+  if (Array.isArray(value)) return value.some(containsEventActionReference);
+  if (!isObject(value)) return false;
+  return Object.values(value).some(containsEventActionReference);
+}
+
+function isAlwaysVisible(value) {
+  if (value === true) return true;
+  if (!isExpressionString(value)) return false;
+  return expressionBody(value).trim() === 'true';
+}
+
 function validateNoDynamicComponentTreesInChildren(filePath, doc) {
   visitWithPath(doc, (item, currentPath) => {
     if (typeof item.component !== 'string') return;
@@ -337,6 +359,28 @@ function validateNoEventInRenderExpressions(filePath, doc) {
       checkValue(item.loop.data, `${label}.loop.data`);
       checkValue(item.loop.key, `${label}.loop.key`);
     }
+  });
+}
+
+function validateMultiArgumentActionEvents(filePath, doc) {
+  visitWithPath(doc, (item, currentPath) => {
+    if (!MULTI_ARG_ACTION_EVENT_COMPONENTS.has(item.component)) return;
+    if (!Array.isArray(item.events?.onAction)) return;
+    if (!containsEventActionReference(item.events.onAction)) return;
+    errors.push(
+      `${filePath}: ${currentPath || item.id || item.component}.events.onAction uses event.action; ${item.component}.onAction has multiple runtime arguments, so use event[0] and event[0].key`,
+    );
+  });
+}
+
+function validateMobileOverlayDialogs(filePath, doc) {
+  if (!Array.isArray(doc.dialogs)) return;
+  doc.dialogs.forEach((dialog, index) => {
+    if (!isObject(dialog) || !MOBILE_VISIBLE_OVERLAY_COMPONENTS.has(dialog.component)) return;
+    if (isAlwaysVisible(dialog.props?.visible)) return;
+    errors.push(
+      `${filePath}: dialogs[${index}] ${dialog.component} ${dialog.id ?? '<unknown>'} must not rely on visible false/state binding inside top-level dialogs; put mobile overlays in body with state-bound visible, or set props.visible true while mounted and control mounting with modal actions`,
+    );
   });
 }
 
@@ -555,6 +599,8 @@ function validateMobilePage(filePath, doc) {
   validateFunctionPropWiring(filePath, doc);
   validateNoDynamicComponentTreesInChildren(filePath, doc);
   validateNoEventInRenderExpressions(filePath, doc);
+  validateMultiArgumentActionEvents(filePath, doc);
+  validateMobileOverlayDialogs(filePath, doc);
   validateMobileFormItemNames(filePath, doc);
   validateLongFormSubmitPlacement(filePath, doc);
   validateRecordActionDensity(filePath, doc);

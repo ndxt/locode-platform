@@ -50,7 +50,7 @@ Use static PageSchema plus `loop` for every repeated record. The list container 
         "type": "callMethod",
         "name": "handleSwipeAction",
         "params": {
-          "actionKey": "{{ event.action.key }}",
+          "actionKey": "{{ event[0].key }}",
           "record": "{{ record }}"
         }
       }
@@ -78,7 +78,9 @@ Use static PageSchema plus `loop` for every repeated record. The list container 
 Never generate `children: "{{ state.listData.map(...) }}"` that returns `{ component, props, events,
 children }` objects. That bypasses normal schema compilation and can lose nested events, loop/if
 handling, ids, editor selection, and `Model` behavior. `event` is valid in `events.onAction` params,
-not in render-time props or children.
+not in render-time props or children. `SwipeAction.onAction` is a multi-argument mobile event, so
+Locode exposes it as an array: `event[0]` is the action object and `event[0].key` is the clicked
+action key. Do not use `event.action.key`.
 
 ## Record Layout
 
@@ -93,6 +95,10 @@ not in render-time props or children.
   table column into the mobile record summary.
 - Management lists should support tap-to-detail on the record body. Keep row actions separate from
   the body tap target so accidental destructive clicks are unlikely.
+- Bind detail navigation to the record's primary tap target (`Card.onClick`, `List.Item.onClick`, or
+  a wrapping `Container.onClick`) instead of relying only on a narrow `Card.onBodyClick` area.
+  Selection controls and nested operation buttons must handle their own events separately so they do
+  not become the detail tap target.
 
 ## State
 

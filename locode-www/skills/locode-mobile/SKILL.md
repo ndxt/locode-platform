@@ -111,6 +111,15 @@ mobile page document ids in model text.
 - The `event` variable exists only while executing a component event ActionChain. Do not read
   `event.*` from render-time expressions such as `props`, `children`, `if`, `show`, `loop.data`, or
   `loop.key`; pass event values from `events.*[].params` into methods instead.
+- Multi-argument component events expose `event` as an array. For mobile action events such as
+  `SwipeAction.onAction`, `Dialog.onAction`, `Modal.onAction`, and `ActionSheet.onAction`, read the
+  action object as `event[0]` and the key as `event[0].key`; never generate `event.action.key`.
+- Do not put mobile `Popup`/`Dialog`/`Modal`/`ActionSheet` into top-level `dialogs` with
+  `props.visible: false` or `props.visible: "{{ state.xxx }}"`. Top-level `dialogs` are mounted by
+  `modal`/`drawer` action state, while Ant Design Mobile overlays render from `visible`. Prefer
+  placing mobile overlays in `body` with `props.visible` bound to explicit state and opening/closing
+  with `setState`; if a top-level dialog is deliberately used, set `props.visible` to `true` while it
+  is mounted and open/close it only with `modal` actions.
 - Long forms must not put the submit button at the bottom of natural content flow. Use a fixed
   bottom action bar or `NavBar.right`, and collect values through `Form.Item.props.name` plus
   `Form.events.onFinish`.

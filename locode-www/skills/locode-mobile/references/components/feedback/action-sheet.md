@@ -36,6 +36,10 @@
 - `onClose`: 关闭时触发
 - `afterClose`: 完全关闭后触发
 
+Locode ActionChain note: `onAction` has multiple runtime arguments, so `event` is an array. Use
+`event[0]` for the action object and `event[0].key` for the clicked action key; do not use
+`event.action.key`.
+
 ## Children
 
 - type: `none` - ActionSheet 由 actions 渲染
