@@ -28,7 +28,12 @@ export function resolveLocodeApiPrefix(isProduction = isLocodeProductionEnvironm
 
 const LOCODE_AUTH_REQUIRED_EVENT = 'locode-auth-required';
 const LOCODE_CACHE_KEY = 'locode2_store';
-const LOCODE_AUTH_CACHE_KEYS = ['accessToken', 'user', 'loginInfo', 'bootstrapAuth'] as const;
+const LOCODE_AUTH_CACHE_KEYS = [
+  'accessToken',
+  'user',
+  'loginInfo',
+  'bootstrapAuth',
+] as const;
 const LOCODE_CURRENT_APPLICATION_KEYS = [
   'applicationId',
   'appName',
@@ -37,6 +42,7 @@ const LOCODE_CURRENT_APPLICATION_KEYS = [
   'appType',
   'appStatus',
 ] as const;
+const tenantRoleRequests = new Map<string, Promise<string | undefined>>();
 
 function pickDefinedFields(
   source: Record<string, unknown>,
@@ -116,6 +122,7 @@ export function clearLocodeAuthCache(): void {
   delete cache.loginInfo;
   delete cache.currentApplication;
   delete cache.bootstrapAuth;
+  tenantRoleRequests.clear();
   writeLocodeCache(cache);
 }
 
@@ -129,6 +136,43 @@ export function setAccessToken(token: string): void {
 export function getAccessToken(): string | undefined {
   const accessToken = getLocodeCache().accessToken;
   return typeof accessToken === 'string' && accessToken ? accessToken : undefined;
+}
+
+export async function resolveLocodeTenantRole(
+  client: LocodeApiClient,
+  input: {
+    userCode?: string | undefined;
+    topUnit?: string | undefined;
+  },
+): Promise<string | undefined> {
+  const normalizedUserCode = input.userCode?.trim();
+  const normalizedTopUnit = input.topUnit?.trim();
+  if (!normalizedUserCode || !normalizedTopUnit) {
+    return undefined;
+  }
+
+  const cacheKey = `${normalizedUserCode}::${normalizedTopUnit}`;
+
+  const inflightRequest = tenantRoleRequests.get(cacheKey);
+  if (inflightRequest) {
+    return inflightRequest;
+  }
+
+  const request = client
+    .request<{
+      userGroupRoles?: Record<string, { roleCode?: string | undefined } | undefined>;
+    }>(`/sys/auth/userPower/${encodeURIComponent(normalizedTopUnit)}`)
+    .then((payload) => {
+      const role = payload?.userGroupRoles?.[normalizedTopUnit]?.roleCode;
+      return typeof role === 'string' && role.trim() ? role.trim() : undefined;
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      tenantRoleRequests.delete(cacheKey);
+    });
+
+  tenantRoleRequests.set(cacheKey, request);
+  return request;
 }
 
 function normalizeBootstrapAuthInfo(payload: unknown): LocodeBootstrapAuthInfo | undefined {

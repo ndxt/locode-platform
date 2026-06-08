@@ -1472,8 +1472,13 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     onSelectTenant: previewShellProps.onSelectTenant,
     locodeDatabaseHost: {
       ...(projectBootstrap.projectId ? { applicationId: projectBootstrap.projectId } : {}),
-      ...(previewShellProps.resolvedTopUnit ? { topUnit: previewShellProps.resolvedTopUnit } : {}),
+      ...(previewShellProps.selectedTopUnit ?? previewShellProps.resolvedTopUnit
+        ? {
+            topUnit: previewShellProps.selectedTopUnit ?? previewShellProps.resolvedTopUnit,
+          }
+        : {}),
       ...(auth.state.user?.userCode ? { userCode: auth.state.user.userCode } : {}),
+      ...(previewShellProps.resolvedTenantRole ? { tenantRole: previewShellProps.resolvedTenantRole } : {}),
     },
   } satisfies PreviewShellAppProps;
 

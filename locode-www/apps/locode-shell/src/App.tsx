@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { message, Spin } from 'antd';
 import { useDialog } from '@shenbi/editor-ui';
 import { PreviewShellApp } from '../../preview/src/App';
 import { buildCanonicalProjectUrl } from '../../preview/src/hooks/useProjectIdFromUrl';
 import { parseLocodeShellContext } from './locode/context';
 import { useLocodePreviewHost } from './locode/useLocodePreviewHost';
-import { getAccessToken } from './locode/client';
 
 const LOCODE_SHELL_WORKSPACE_ID = 'shenbi-locode-shell';
 const DEFAULT_DOCUMENTS_URL = 'https://cloud.centit.com/locode/shenbi/documents/';
@@ -30,39 +29,6 @@ export function App() {
     closeCustom,
     notifyWarning: message.warning,
   });
-
-  // Resolve tenantRole via /sys/auth/userPower/{topUnit} for admin permission checks
-  const [tenantRole, setTenantRole] = useState<string | undefined>(undefined);
-  useEffect(() => {
-    const topUnit = previewShellProps.resolvedTopUnit?.trim();
-    if (!topUnit || auth.state.status !== 'authenticated') {
-      return;
-    }
-    const token = getAccessToken();
-    if (!token) {
-      return;
-    }
-    fetch(`/apis/sys/auth/userPower/${topUnit}`, {
-      headers: {
-        Accept: 'application/json',
-        'x-auth-token': token,
-      },
-      credentials: 'include',
-    })
-      .then((res) => {
-        if (!res.ok) return undefined;
-        return res.json();
-      })
-      .then((payload) => {
-        if (payload?.code === 0 && payload.data) {
-          const role = payload.data.userGroupRoles?.[topUnit]?.roleCode;
-          if (typeof role === 'string' && role) {
-            setTenantRole(role);
-          }
-        }
-      })
-      .catch(() => undefined);
-  }, [auth.state.status, previewShellProps.resolvedTopUnit]);
 
   useEffect(() => {
     const canonicalUrl = buildCanonicalProjectUrl(
@@ -96,9 +62,13 @@ export function App() {
     backendApplications: previewShellProps.backendApplications,
     locodeDatabaseHost: {
       ...(projectBootstrap.projectId ? { applicationId: projectBootstrap.projectId } : {}),
-      ...(previewShellProps.resolvedTopUnit ? { topUnit: previewShellProps.resolvedTopUnit } : {}),
+      ...(previewShellProps.selectedTopUnit ?? previewShellProps.resolvedTopUnit
+        ? {
+            topUnit: previewShellProps.selectedTopUnit ?? previewShellProps.resolvedTopUnit,
+          }
+        : {}),
       ...(auth.state.user?.userCode ? { userCode: auth.state.user.userCode } : {}),
-      ...(tenantRole ? { tenantRole } : {}),
+      ...(previewShellProps.resolvedTenantRole ? { tenantRole: previewShellProps.resolvedTenantRole } : {}),
     },
     documentsUrl: resolveDocumentsUrl(),
   } satisfies React.ComponentProps<typeof PreviewShellApp>;

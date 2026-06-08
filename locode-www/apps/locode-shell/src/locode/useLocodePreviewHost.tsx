@@ -18,7 +18,7 @@ import {
   saveLocodePersonalAppSet,
 } from './application';
 import type { LocodeApplicationListItem, LocodeTenantOption } from './application';
-import { LocodeApiClient } from './client';
+import { LocodeApiClient, resolveLocodeTenantRole } from './client';
 import { ensureLocodeProjectBootstrap } from './project-bootstrap';
 import { LocodeSyncedVfsAdapter } from './synced-vfs';
 import type { LocodeApplicationDetail } from './store';
@@ -170,6 +170,7 @@ export interface LocodePreviewHostBindings {
     vfsAdapter?: VirtualFileSystemAdapter | undefined;
     resolvedTopUnit?: string | undefined;
     resolvedTenantName?: string | undefined;
+    resolvedTenantRole?: string | undefined;
     onLogout: () => void;
     onCreateProject: (config: ActiveProjectConfig) => Promise<ActiveProjectConfig>;
     backendApplications: LocodeApplicationListItem[];
@@ -195,6 +196,7 @@ export function useLocodePreviewHost({
   const [tenantApplicationsLoading, setTenantApplicationsLoading] = useState(false);
   const [tenantOptions, setTenantOptions] = useState<LocodeTenantOption[]>([]);
   const [selectedTopUnit, setSelectedTopUnit] = useState<string | undefined>(undefined);
+  const [resolvedTenantRole, setResolvedTenantRole] = useState<string | undefined>(undefined);
   const [hydratedLocalApplications, setHydratedLocalApplications] = useState<
     LocodeApplicationListItem[]
   >([]);
@@ -287,6 +289,8 @@ export function useLocodePreviewHost({
     matchedBackendApplication?.tenantName ??
     selectedTenantName ??
     auth.state.loginInfo?.tenantName;
+  const selectedTenantTopUnit = selectedTopUnit?.trim();
+  const effectiveTenantTopUnit = selectedTenantTopUnit ?? resolvedTopUnit;
   const isWaitingForApplicationTopUnit = Boolean(
     resolvedApplicationId && projectBootstrap.status !== 'ready',
   );
@@ -306,6 +310,32 @@ export function useLocodePreviewHost({
       getUserCode: () => latestUserCodeRef.current,
     });
   }, [activeLocodeProjectId, locodeClient]);
+
+  useEffect(() => {
+    const topUnit = effectiveTenantTopUnit?.trim();
+    const userCode = auth.state.user?.userCode?.trim();
+    if (!topUnit || !userCode || auth.state.status !== 'authenticated') {
+      setResolvedTenantRole(undefined);
+      return;
+    }
+    let cancelled = false;
+    void resolveLocodeTenantRole(locodeClient, { userCode, topUnit })
+      .then((role) => {
+        if (cancelled) {
+          return;
+        }
+        setResolvedTenantRole(typeof role === 'string' && role ? role : undefined);
+      })
+      .catch(() => {
+        if (cancelled) {
+          return;
+        }
+        setResolvedTenantRole(undefined);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [auth.state.status, auth.state.user?.userCode, effectiveTenantTopUnit, locodeClient]);
 
   useEffect(() => {
     let cancelled = false;
@@ -797,6 +827,7 @@ export function useLocodePreviewHost({
       ...(locodeVfsAdapter ? { vfsAdapter: locodeVfsAdapter } : {}),
       ...(resolvedTopUnit ? { resolvedTopUnit } : {}),
       ...(resolvedTenantName ? { resolvedTenantName } : {}),
+      ...(resolvedTenantRole ? { resolvedTenantRole } : {}),
       onLogout: () => {
         void auth.logout();
       },

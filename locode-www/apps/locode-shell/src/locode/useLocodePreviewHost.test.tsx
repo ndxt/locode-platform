@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   listLocodeUserTenants: vi.fn(),
   loadProjectList: vi.fn(),
   notifyWarning: vi.fn(),
+  request: vi.fn(),
   saveLocodePersonalAppSet: vi.fn(),
   upsertProjectInList: vi.fn(),
   indexedDBPreferences: undefined as { theme?: string } | undefined,
@@ -64,9 +65,18 @@ vi.mock('./application', () => ({
   saveLocodePersonalAppSet: (...args: unknown[]) => mocks.saveLocodePersonalAppSet(...args),
 }));
 
-vi.mock('./client', () => ({
-  LocodeApiClient: class LocodeApiClient {},
-}));
+vi.mock('./client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./client')>();
+  return {
+    ...actual,
+    getAccessToken: () => undefined,
+    LocodeApiClient: class LocodeApiClient {
+      request(...args: unknown[]) {
+        return mocks.request(...args);
+      }
+    },
+  };
+});
 
 vi.mock('../../../preview/src/project-registry', () => ({
   loadProjectList: (...args: unknown[]) => mocks.loadProjectList(...args),
@@ -191,6 +201,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     mocks.vfsOptions.length = 0;
     mocks.indexedDBPreferences = undefined;
     mocks.auth = createAuth('user-unit');
+    mocks.request.mockResolvedValue({});
     mocks.ensureLocodeInternalModules.mockResolvedValue([]);
     mocks.getLocodeApplicationDetail.mockResolvedValue({ raw: {} });
     mocks.getLocodePersonalAppSet.mockResolvedValue({});
@@ -357,6 +368,55 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     );
 
     await host.unmount();
+  });
+
+  it('resolves tenant role from userPower and exposes it to preview shell props', async () => {
+    mocks.request.mockImplementation(async (path: string) => {
+      if (path === '/sys/auth/userPower/tenant-2') {
+        return {
+          userGroupRoles: {
+            'tenant-2': {
+              roleCode: 'tenantAdmin',
+            },
+          },
+        };
+      }
+      return {
+        userGroupRoles: {
+          'user-unit': {
+            roleCode: 'tenantOwner',
+          },
+        },
+      };
+    });
+
+    const host = await renderHost(createContext('url-unit'));
+
+    await waitForAssertion(() => {
+      expect(mocks.request).toHaveBeenCalledWith('/sys/auth/userPower/user-unit');
+      expect(host.result.previewShellProps.resolvedTenantRole).toBe('tenantOwner');
+    });
+
+    await act(async () => {
+      await host.result.previewShellProps.onSelectTenant('tenant-2');
+    });
+
+    await waitForAssertion(() => {
+      expect(mocks.request).toHaveBeenCalledWith('/sys/auth/userPower/tenant-2');
+      expect(host.result.previewShellProps.resolvedTenantRole).toBe('tenantAdmin');
+    });
+
+    expect(mocks.request).toHaveBeenCalledTimes(2);
+
+    await host.unmount();
+
+    const hostAgain = await renderHost(createContext('url-unit'));
+    await waitForAssertion(() => {
+      expect(hostAgain.result.previewShellProps.resolvedTenantRole).toBe('tenantOwner');
+      expect(mocks.request).toHaveBeenCalledTimes(3);
+    });
+
+    await hostAgain.unmount();
   });
 
   it('uses the matched backend application topUnit before the user login topUnit', async () => {
