@@ -11,7 +11,8 @@
 - Read this file only after the component contract is selected for the page.
 - Use the demo titles to choose the smallest official example to inspect.
 - Open the linked source only when the local contract summary is not enough.
-- Do not copy React callback functions into Locode JSON; translate behavior into `events` ActionChains.
+- Do not copy React callback functions into Locode JSON. For `PullToRefresh`, bind the
+  contract-declared `props.onRefresh` function prop to a Promise-safe page method expression.
 
 ## Official Demo Index
 

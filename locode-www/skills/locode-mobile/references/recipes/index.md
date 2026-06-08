@@ -2,6 +2,9 @@
 
 Read only the recipes that match the requested page.
 
+- `golden-list.md`: default mobile list/page shell pattern.
+- `golden-form.md`: default mobile create/edit form shell pattern.
+- `golden-detail.md`: default mobile detail shell pattern.
 - `mobile-list.md`: mobile list shell and record rendering.
 - `mobile-search-filter.md`: keyword search and compact filters.
 - `mobile-infinite-scroll.md`: same-page paging, refresh, and load-more state.

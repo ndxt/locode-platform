@@ -46,6 +46,12 @@ const FORM_VALUE_CONTROL_COMPONENTS = new Set([
   'TreeSelect',
   'VirtualInput',
 ]);
+const FUNCTION_PROP_COMPONENTS = new Map([
+  ['PullToRefresh', new Set(['onRefresh'])],
+  ['InfiniteScroll', new Set(['loadMore'])],
+]);
+const RECORD_CONTAINER_COMPONENTS = new Set(['Card', 'List.Item']);
+const LONG_FORM_FIELD_THRESHOLD = 4;
 
 if (!root) {
   console.error('Usage: node validate-mobile-json.mjs <output-root>');
@@ -111,6 +117,14 @@ function hasDescendant(value, predicate) {
   return found;
 }
 
+function countDescendants(value, predicate) {
+  let count = 0;
+  visit(value, (item) => {
+    if (predicate(item)) count += 1;
+  });
+  return count;
+}
+
 function componentPath(parentPath, key) {
   if (!parentPath) return key;
   if (/^\[\d+\]$/.test(key)) return `${parentPath}${key}`;
@@ -155,10 +169,43 @@ function validateNoPcOnlyComponents(filePath, doc) {
 function validateNoActionChainsInProps(filePath, doc) {
   visit(doc, (item) => {
     if (!isObject(item.props)) return;
+    const functionProps = FUNCTION_PROP_COMPONENTS.get(item.component);
     for (const [key, value] of Object.entries(item.props)) {
       if (/^on[A-Z]/.test(key) && Array.isArray(value)) {
+        if (functionProps?.has(key)) {
+          errors.push(
+            `${filePath}: ${item.component}.props.${key} is a function prop; bind it to a Promise-safe page method expression instead of an ActionChain array`,
+          );
+          continue;
+        }
         errors.push(
           `${filePath}: ${item.component ?? '<node>'}.props.${key} contains an ActionChain; put it under events.${key}`,
+        );
+      }
+    }
+  });
+}
+
+function isExpressionString(value) {
+  return typeof value === 'string' && /^\s*\{\{[\s\S]*\}\}\s*$/.test(value);
+}
+
+function validateFunctionPropWiring(filePath, doc) {
+  visit(doc, (item) => {
+    const functionProps = FUNCTION_PROP_COMPONENTS.get(item.component);
+    if (!functionProps) return;
+
+    for (const propName of functionProps) {
+      if (isObject(item.events) && Object.prototype.hasOwnProperty.call(item.events, propName)) {
+        errors.push(
+          `${filePath}: ${item.component}.events.${propName} is not supported; use props.${propName} with a page method expression`,
+        );
+      }
+
+      const value = item.props?.[propName];
+      if (!isExpressionString(value)) {
+        errors.push(
+          `${filePath}: ${item.component}.props.${propName} must be a method expression such as "{{ ${propName === 'loadMore' ? 'loadMore' : 'handleRefresh'} }}"`,
         );
       }
     }
@@ -184,6 +231,41 @@ function validateMobileFormItemNames(filePath, doc) {
       return;
     errors.push(
       `${filePath}: Form.Item ${item.id ?? '<unknown>'} wraps a mobile value control but is missing props.name`,
+    );
+  });
+}
+
+function isFormValueItem(item) {
+  return (
+    item.component === 'Form.Item' &&
+    hasDescendant(childrenOf(item), (child) => FORM_VALUE_CONTROL_COMPONENTS.has(child.component))
+  );
+}
+
+function validateLongFormSubmitPlacement(filePath, doc) {
+  visit(doc, (item) => {
+    if (item.component !== 'Form') return;
+    const fieldCount = countDescendants(childrenOf(item), isFormValueItem);
+    if (fieldCount < LONG_FORM_FIELD_THRESHOLD) return;
+    const hasNaturalFlowSubmit = hasDescendant(
+      childrenOf(item),
+      (child) => child.component === 'Button',
+    );
+    if (!hasNaturalFlowSubmit) return;
+    errors.push(
+      `${filePath}: long mobile Form ${item.id ?? '<unknown>'} places a Button in natural form content; move submit to a fixed bottom action bar with SafeArea(bottom) or a deliberate NavBar.right action`,
+    );
+  });
+}
+
+function validateRecordActionDensity(filePath, doc) {
+  visit(doc, (item) => {
+    if (!RECORD_CONTAINER_COMPONENTS.has(item.component)) return;
+    if (hasDescendant(childrenOf(item), (child) => child.component === 'Form')) return;
+    const actionCount = countDescendants(childrenOf(item), (child) => child.component === 'Button');
+    if (actionCount < 3) return;
+    errors.push(
+      `${filePath}: ${item.component} ${item.id ?? '<unknown>'} renders ${actionCount} persistent Buttons; use one visible primary action plus SwipeAction or ActionSheet for secondary/destructive record actions`,
     );
   });
 }
@@ -239,7 +321,10 @@ function validateMobilePage(filePath, doc) {
   validateComponentIds(filePath, doc);
   validateNoPcOnlyComponents(filePath, doc);
   validateNoActionChainsInProps(filePath, doc);
+  validateFunctionPropWiring(filePath, doc);
   validateMobileFormItemNames(filePath, doc);
+  validateLongFormSubmitPlacement(filePath, doc);
+  validateRecordActionDensity(filePath, doc);
   validateStyleObjects(filePath, doc);
 }
 

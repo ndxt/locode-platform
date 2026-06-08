@@ -1,0 +1,38 @@
+# Golden Mobile List Pattern
+
+Use this as the default pattern for PC Table/list conversions and new mobile management lists.
+
+## Page Skeleton
+
+- Root `Container`: full-height column, phone width, background `#f5f5f5`, no horizontal overflow.
+- Fixed header zone: `NavBar` plus a compact filter trigger row. Keep it outside the scrollable list
+  so title, back, create, search, and filter entry remain reachable after scrolling.
+- Scroll zone: `PullToRefresh` wraps only the list content; the inner list area owns vertical scroll.
+- Bottom: `InfiniteScroll` sits inside the scroll zone after records.
+
+## Search And Filters
+
+- Frequent keyword search may use a compact `SearchBar` in the fixed header zone.
+- Advanced filters are collapsed by default behind `Popup`, `Dropdown`, or a filter button in
+  `NavBar.right`; do not show a PC-like multi-condition form above every list by default.
+- Immediate filters must call `query` with explicit filters and reset `pagination.pageNo` to `1`.
+- If filters are in `Popup`, provide visible close, reset, and apply actions.
+
+## Records
+
+- Default record anatomy: primary title, one secondary line, compact status `Tag`/`Badge`, and one
+  obvious primary action or tap-to-detail behavior.
+- Use `Card` for richer summaries; use `List`/`List.Item` for simple records or dense settings-like
+  lists.
+- Put edit, enable/disable, delete, and more actions into `SwipeAction` or `ActionSheet`; avoid
+  rendering three or more persistent text buttons in every record.
+- Destructive actions must use danger styling plus `Dialog` confirmation before `callGateway`.
+
+## Runtime
+
+- `PullToRefresh.props.onRefresh` binds to `"{{ handleRefresh }}"`.
+- `InfiniteScroll.props.loadMore` binds to `"{{ loadMore }}"`.
+- `loadMore` must no-op when `!state.hasMore || state.loading`; append only when it actually fetches
+  the next page.
+- `onMount` loads page 1; repeated early `InfiniteScroll` calls must not duplicate or corrupt
+  pagination.

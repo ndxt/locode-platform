@@ -28,23 +28,26 @@ mobile page document ids in model text.
 
 1. Read `references/mobile-page-schema.md` for top-level mobile PageSchema structure.
 2. Read `references/mobile-patterns.md` for page role selection and mobile layout rules.
-3. If converting a PC page, read `references/conversion/pc-to-mobile.md` before choosing components. If the PC page uses `Modal`, `Drawer`, `Popconfirm`, `Popover`, or dropdown action menus, also read `references/conversion/pc-overlays-to-mobile.md` before choosing overlay components.
-4. Read `references/recipes/index.md`, then only the matching recipe files.
-5. Read `references/components/index.md`, then only contracts for components actually used.
-6. If a selected component needs official demo behavior, read `references/examples/index.md`, then only that component example index.
-7. Use `locode-flow` before writing non-trivial `methods`, `watchers`, lifecycle, or callback
+3. Choose the page golden pattern before choosing components: `golden-list.md`, `golden-form.md`,
+   or `golden-detail.md`.
+4. If converting a PC page, read `references/conversion/pc-to-mobile.md` before choosing components. If the PC page uses `Modal`, `Drawer`, `Popconfirm`, `Popover`, or dropdown action menus, also read `references/conversion/pc-overlays-to-mobile.md` before choosing overlay components.
+5. Read `references/recipes/index.md`, then only the matching recipe files.
+6. Read `references/components/index.md`, then only contracts for components actually used.
+7. If a selected component needs official demo behavior, read `references/examples/index.md`, then only that component example index.
+8. Use `locode-flow` before writing non-trivial `methods`, `watchers`, lifecycle, or callback
    ActionChains. Expression context is intentionally the same as `locode-page`.
-8. Open official Ant Design Mobile component docs or demo source only when a component's API detail or demo behavior
+9. Open official Ant Design Mobile component docs or demo source only when a component's API detail or demo behavior
    is needed beyond the local contract and example indexes.
-9. Validate according to the Environment Rule.
+10. Validate according to the Environment Rule.
 
 ## Task Router
 
-- New mobile list: `mobile-list.md`, `mobile-search-filter.md`, `mobile-infinite-scroll.md`.
-- PC Table/list conversion: `conversion/pc-to-mobile.md`, then `mobile-list.md` and
+- New mobile list: `golden-list.md`, then `mobile-list.md`, `mobile-search-filter.md`, and
   `mobile-infinite-scroll.md`.
-- Mobile form/edit page: `mobile-form.md`, `mobile-submit.md`.
-- Mobile detail page: `mobile-detail.md`.
+- PC Table/list conversion: `conversion/pc-to-mobile.md`, then `golden-list.md`,
+  `mobile-list.md`, and `mobile-infinite-scroll.md`.
+- Mobile form/edit page: `golden-form.md`, then `mobile-form.md` and `mobile-submit.md`.
+- Mobile detail page: `golden-detail.md`, then `mobile-detail.md`.
 - PC `Modal`/`Drawer`/`Popconfirm`/`Popover`/dropdown conversion: read
   `conversion/pc-overlays-to-mobile.md`, then choose `Dialog`, `Modal`, `Popup`, or `ActionSheet`.
 - New mobile overlay interactions: prefer `Popup`, `Dialog`, `ActionSheet`, or `Modal` based on
@@ -68,15 +71,28 @@ mobile page document ids in model text.
 - Component choices must come from `references/components/index.md` and mobile contract files.
   Do not use PC-only components such as `Table`, `Descriptions`, `Drawer`, `Popconfirm`,
   `Pagination`, desktop `Layout`, `Row`, or `Col` in new mobile pages.
-- Component ActionChains live in `events`, never event-like `props`.
+- Component ActionChains live in `events` for contract-declared events. If a mobile contract declares
+  a callback as a `function` prop, bind the prop to a page method expression instead of inventing an
+  event key; for example `PullToRefresh.props.onRefresh: "{{ handleRefresh }}"` and
+  `InfiniteScroll.props.loadMore: "{{ loadMore }}"`. These methods must be Promise-safe and keep
+  cleanup in `onFinally`.
 - Use `callGateway` for API calls. Set `method` for POST/PUT/DELETE/PATCH APIs.
 - Use `Model` for embedded reusable pages if needed; never use `PageEmbed`.
 - Use `Toast`, `Dialog`, `Modal`, `Popup`, `ActionSheet`, and `ErrorBlock` according to mobile
   interruption level instead of desktop `message`/`Popconfirm` visual patterns.
 - Mobile list pages use `List`/`List.Item`, `Card`, `SwipeAction`, `InfiniteScroll`, and
-  `PullToRefresh` by default. Use `Grid` only for shortcut entrances, not dense tabular data.
+  `PullToRefresh` by default. Use `Grid` only for shortcut entrances, not dense tabular data. Convert
+  table operation columns into one visible primary action plus `SwipeAction`/`ActionSheet` for
+  secondary or destructive actions; do not render three or more persistent text actions in every
+  record card.
 - Mobile search should be compact: prefer `SearchBar`, `Dropdown`, `Selector`, `Popup`, `Picker`,
   `Cascader`, or `CalendarPicker` over a wide multi-column search Form.
+- Mobile pages must use a phone-native skeleton: fixed or sticky navigation, a single scrollable
+  content area, and bottom action bars with `SafeArea(position="bottom")` when actions must remain
+  reachable.
+- Long forms must not put the submit button at the bottom of natural content flow. Use a fixed
+  bottom action bar or `NavBar.right`, and collect values through `Form.Item.props.name` plus
+  `Form.events.onFinish`.
 - Preserve `locode-page` expression rules: `{{ ... }}`, `state.*`, `params.*`, method `params.*`,
   gateway `response`/`error`, dialog `dialogPayload`, and component event `event`.
 - Read component contracts progressively; do not load every component contract for a single page.
@@ -89,6 +105,8 @@ mobile page document ids in model text.
   entries are marked complete.
 - `references/examples/index.md`: generated progressive official demo/source index for every mobile component/resource.
 - `references/recipes/index.md`: recipe selector.
+- `references/recipes/golden-list.md`, `golden-form.md`, and `golden-detail.md`: page-level golden
+  patterns that must be chosen before component-level recipes.
 - `references/conversion/pc-to-mobile.md`: PC Ant Design page to Ant Design Mobile conversion rules.
 - `references/conversion/pc-overlays-to-mobile.md`: PC Modal/Drawer/Popconfirm/Popover/dropdown overlay conversion examples and best practices.
 - `references/checklist.md` and `references/validation-rules.md`: final review.

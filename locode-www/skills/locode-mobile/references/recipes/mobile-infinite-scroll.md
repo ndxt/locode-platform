@@ -13,7 +13,16 @@ Use this when a mobile list loads more records in the same page.
 
 ## Component Wiring
 
-- `PullToRefresh.events.onRefresh` calls the refresh method.
+- `PullToRefresh.props.onRefresh` is a function prop. Bind it to a page method expression such as
+  `"{{ handleRefresh }}"`; the method must return/resolve a Promise through the runtime and reset
+  `refreshing`/`loading` in `onFinally`.
 - `InfiniteScroll.props.hasMore` binds `{{ state.hasMore }}`.
-- `InfiniteScroll.props.loadMore` is represented by `events.loadMore` or the contract-supported
-  event key; read the component contract before wiring.
+- `InfiniteScroll.props.loadMore` is a required function prop. Bind it to a page method expression
+  such as `"{{ loadMore }}"`; do not wire it as `events.loadMore`, because the contract has no
+  `loadMore` event.
+- `loadMore` should no-op when `!state.hasMore || state.loading`; otherwise call the query method
+  with explicit `filters`, `pagination: { pageNo: state.pagination.pageNo + 1 }`, and
+  `append: true`.
+- `onMount` may load page 1 while `InfiniteScroll` also probes for more records when the viewport is
+  under-filled. Keep the loading guard and append/replace logic correct so repeated early calls do
+  not corrupt `listData` or pagination.

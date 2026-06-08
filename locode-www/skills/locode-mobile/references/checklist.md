@@ -13,15 +13,31 @@ Use this checklist before finalizing `.mobile.json`.
   desktop `Layout`, `Row`, or `Col`.
 - PC `Modal`/`Drawer`/`Popconfirm`/`Popover`/dropdown conversions were checked against
   `references/conversion/pc-overlays-to-mobile.md`.
-- Component ActionChains are only under `events`; no ActionChain arrays live in `props.onXxx`.
+- Component ActionChains are under `events` for contract-declared events. Contract-declared function
+  props, such as `PullToRefresh.props.onRefresh` and `InfiniteScroll.props.loadMore`, are bound to
+  page method expressions and the methods are Promise-safe.
 - Expressions follow `locode-page`: `{{ ... }}`, `state.*`, `params.*`, `response`, `error`, and
   component `event`.
 - Gateway calls use real 8-character ids and explicit `method` for POST/PUT/DELETE/PATCH.
 - List pages use `List`/`Card` summaries, mobile search/filter, optional `PullToRefresh`, optional
   `InfiniteScroll`, and mobile empty/loading/error states.
+- List page `NavBar` and search/filter entry remain reachable after the records scroll; the record
+  list is the scrollable region, not the whole phone page losing its header.
+- Search conditions are mobile-first: frequent keyword search may stay visible, but multi-field or
+  advanced filters are collapsed into `Popup`/`Dropdown`/compact filter entry by default.
 - Per-record secondary actions use `SwipeAction`, `ActionSheet`, `Popup`, or detail page instead of a
   desktop operation column.
+- Repeated record cards do not show three or more persistent text actions; destructive actions use
+  `SwipeAction`/`ActionSheet` plus explicit confirmation.
+- `PullToRefresh` and `InfiniteScroll` function props are not wired as nonexistent events.
 - Forms are single-column; every value control inside `Form.Item` has `props.name`.
+- Form pages keep submit reachable with a fixed bottom action bar plus `SafeArea(bottom)` or a
+  deliberate `NavBar.right` action; long forms do not place submit at the bottom of natural content
+  flow.
+- Form submit payload is captured from `Form.events.onFinish` values or validation results, not from
+  display-only text or child input props.
+- Detail pages use grouped `Card`/`List.Item`/`Collapse` information hierarchy and do not stack many
+  inline actions between fields.
 - Search/reset/query flows pass explicit filters and reset `pagination.pageNo` instead of relying on
   immediate `setState` reads.
 - Styles fit a 375px phone width and avoid horizontal overflow.
