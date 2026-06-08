@@ -55,7 +55,7 @@ public class FilterConfig {
     public FilterRegistrationBean<XssFilter> xssFilter() {
         ApplicationProperties.XssConfig xssConfig = applicationProperties.getXss();
         FilterRegistrationBean<XssFilter> bean = new FilterRegistrationBean<>();
-        bean.setFilter(new XssFilter(xssConfig.isEnabled(), xssConfig.getExcludePaths()));
+        bean.setFilter(new XssFilter(xssConfig.getExcludePaths()));
         bean.addUrlPatterns("/*");
         bean.setOrder(2);
         bean.setAsyncSupported(true);
@@ -70,7 +70,7 @@ public class FilterConfig {
     public FilterRegistrationBean<RateLimitFilter> rateLimitFilter() {
         ApplicationProperties.RateLimitConfig rlConfig = applicationProperties.getRateLimit();
         FilterRegistrationBean<RateLimitFilter> bean = new FilterRegistrationBean<>();
-        bean.setFilter(new RateLimitFilter(rlConfig.isEnabled(), rlConfig.getDefaultLimit(),
+        bean.setFilter(new RateLimitFilter(rlConfig.getDefaultLimit(),
                 rlConfig.getLoginLimit(), rlConfig.getSmsLimit(), cacheRedisTemplate));
         bean.addUrlPatterns("/*");
         bean.setOrder(3);
