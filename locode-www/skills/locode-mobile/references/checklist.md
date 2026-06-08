@@ -28,6 +28,12 @@ Use this checklist before finalizing `.mobile.json`.
   `InfiniteScroll`, and mobile empty/loading/error states.
 - List page `NavBar` and search/filter entry remain reachable after the records scroll; the record
   list is the scrollable region, not the whole phone page losing its header.
+- List page root shell uses viewport height (`100dvh`/`100vh`) and `overflow: hidden`; it does not
+  rely on root `height: "100%"` alone.
+- List scroll zone has `flex: "1 1 auto"`, `minHeight: 0`, and `overflowY: "auto"` or
+  `overflow: "auto"`.
+- `SafeArea(top/bottom)` is outside the record scroll or inside a fixed action/header zone; it is not
+  used as a substitute for fixing root height.
 - Search conditions are mobile-first: frequent keyword search may stay visible, but multi-field or
   advanced filters are collapsed into `Popup`/`Dropdown`/compact filter entry by default.
 - Per-record secondary actions use `SwipeAction`, `ActionSheet`, `Popup`, or detail page instead of a

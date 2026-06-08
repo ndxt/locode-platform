@@ -37,6 +37,14 @@ unavailable.
 - List pagination state keeps backend shape `pageNo/pageSize/totalRows`.
 - List pages keep navigation and search/filter entry reachable after scrolling. Prefer one
   scrollable record region under a fixed/sticky header.
+- List pages with `NavBar` plus `PullToRefresh`/`InfiniteScroll` use a full viewport root shell:
+  `height`/`minHeight` is `100dvh`, `100vh`, or equivalent viewport unit, `display: flex`,
+  `flexDirection: column`, and `overflow: hidden`. Root `height: "100%"` alone is invalid.
+- The scrolling list zone, not the whole page, owns vertical scroll and has `flex: "1 1 auto"`,
+  `minHeight: 0`, and `overflowY: "auto"` or `overflow: "auto"`.
+- `SafeArea` is allowed and recommended for top/bottom insets, but it stays outside the record
+  scroll or inside a fixed action/header zone. It does not satisfy the root viewport-height
+  requirement by itself.
 - Advanced filters are not expanded as a PC-like form by default; use `Popup`, `Dropdown`, or a
   compact filter entry.
 - `PullToRefresh` and `InfiniteScroll` use their contract-declared function props, not nonexistent

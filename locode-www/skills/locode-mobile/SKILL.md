@@ -90,6 +90,17 @@ mobile page document ids in model text.
 - Mobile pages must use a phone-native skeleton: fixed or sticky navigation, a single scrollable
   content area, and bottom action bars with `SafeArea(position="bottom")` when actions must remain
   reachable.
+- Mobile list pages must prevent page-level scrolling. The root shell should be a full viewport flex
+  column such as `height: "100dvh"` or `height: "100vh"`, `overflow: "hidden"`, `display: "flex"`,
+  `flexDirection: "column"`. Do not rely on root `height: "100%"` alone, because content-mode pages
+  can then scroll the whole document and hide the `NavBar`.
+- Put `NavBar` and the compact search/filter entry outside the scrolling list region. The only
+  scrollable region should be the record area, normally `PullToRefresh` or an inner `Container` with
+  `flex: "1 1 auto"`, `minHeight: 0`, and `overflowY: "auto"` or `overflow: "auto"`.
+- `SafeArea` participates in the fixed shell, not the record scroll. Use `SafeArea(position="top")`
+  before or inside the fixed header when needed, and `SafeArea(position="bottom")` as a flex-none
+  sibling after the scroll zone or inside a fixed bottom action bar. Do not put the `NavBar` inside a
+  scroll container and expect `SafeArea` to keep it visible.
 - Use PageSchema node directives for structure: `if`, `show`, and `loop` belong on component nodes.
   Repeated records must be a static SchemaNode with `loop.data`, `loop.itemKey`, `loop.indexKey`,
   and `loop.key`; do not generate repeated components with `children: "{{ state.list.map(...) }}"`

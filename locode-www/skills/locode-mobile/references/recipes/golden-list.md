@@ -4,10 +4,16 @@ Use this as the default pattern for PC Table/list conversions and new mobile man
 
 ## Page Skeleton
 
-- Root `Container`: full-height column, phone width, background `#f5f5f5`, no horizontal overflow.
-- Fixed header zone: `NavBar` plus a compact filter trigger row. Keep it outside the scrollable list
-  so title, back, create, search, and filter entry remain reachable after scrolling.
-- Scroll zone: `PullToRefresh` wraps only the list content; the inner list area owns vertical scroll.
+- Root `Container`: full viewport flex column, phone width, background `#f5f5f5`, no horizontal
+  overflow, and no page-level vertical scroll. Use `height: "100dvh"` or `height: "100vh"` plus
+  `overflow: "hidden"`; do not rely on `height: "100%"` alone.
+- Fixed header zone: `NavBar` plus a compact search/filter trigger row. Keep it outside the
+  scrollable list so title, back, create, search, and filter entry remain reachable after scrolling.
+- Safe areas: `SafeArea(position="top")` is an optional flex-none sibling before or inside the fixed
+  header; `SafeArea(position="bottom")` is an optional flex-none sibling after the scroll zone or
+  inside a fixed bottom action bar. `SafeArea` does not replace the viewport-height shell.
+- Scroll zone: `PullToRefresh` wraps only the list content; the scroll zone owns vertical scroll with
+  `flex: "1 1 auto"`, `minHeight: 0`, and `overflowY: "auto"` or `overflow: "auto"`.
 - Bottom: `InfiniteScroll` sits inside the scroll zone after records.
 
 ## Search And Filters

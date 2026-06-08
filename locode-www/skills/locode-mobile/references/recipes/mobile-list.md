@@ -5,12 +5,21 @@ Use this for mobile list pages and PC Table conversions.
 ## Structure
 
 - `NavBar`: page title, back, and primary page action.
+- Root shell: full viewport flex column with `height: "100dvh"` or `height: "100vh"`,
+  `overflow: "hidden"`, `display: "flex"`, and `flexDirection: "column"`. Do not rely on
+  `height: "100%"` alone.
 - Fixed or sticky header zone: keep `NavBar` and the search/filter entry outside the scrollable list.
+- `SafeArea`: use `SafeArea(position="top")` only as part of the fixed header/shell when top inset is
+  needed, and `SafeArea(position="bottom")` after the scroll zone or inside a fixed bottom action
+  bar. Do not put header controls inside the record scroll because SafeArea cannot pin them.
 - `SearchBar`: keyword search only when search is frequent; otherwise expose search/filter through a
   compact button, `Popup`, or `Dropdown`.
 - `Dropdown`/`Popup`/`Selector`: filters, status switches, sort options. Advanced filters are hidden
   by default and include reset/apply actions.
 - `PullToRefresh`: wraps the scrolling list when refresh is expected.
+- Scroll zone: the record area owns vertical scroll with `flex: "1 1 auto"`, `minHeight: 0`, and
+  `overflowY: "auto"` or `overflow: "auto"`. Do not let the browser page/body be the scroll
+  container.
 - `List` with `List.Item` or repeated `Card`: records.
 - `SwipeAction`: secondary or destructive per-record actions.
 - `InfiniteScroll`: load more data at the bottom.
@@ -108,7 +117,13 @@ Use backend pagination shape in state, same as `locode-page`:
 - Use `state.hasMore` for `InfiniteScroll.props.hasMore`.
 - Keep per-record primary information visible; hide secondary metadata behind detail or collapse.
 - Avoid desktop table columns. Mobile records are vertical summaries, not compressed tables.
-- Use the page skeleton from `golden-list.md`: fixed header/search entry + one scrollable list area.
+- Use the page skeleton from `golden-list.md`: full viewport root shell, fixed header/search entry,
+  and one scrollable list area.
+- If a generated page loses the title after scrolling, the root shell is wrong. Replace
+  `height: "100%"` with `height: "100dvh"` or `height: "100vh"`, add `overflow: "hidden"`, and keep
+  `NavBar` outside the scroll container.
+- Keep `SafeArea` as a fixed-shell sibling. It can reserve top/bottom inset space, but it does not
+  create the scroll boundary.
 - If `InfiniteScroll` is used with `PullToRefresh`, make `loadMore` and refresh methods idempotent:
   both must guard `state.loading`, pass explicit filters/page params to `query`, and clean loading
   state in `onFinally`.

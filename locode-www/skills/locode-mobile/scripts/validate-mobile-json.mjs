@@ -138,10 +138,70 @@ function countDescendants(value, predicate) {
   return count;
 }
 
+function findDescendant(value, predicate) {
+  let found;
+  visit(value, (item) => {
+    if (!found && predicate(item)) found = item;
+  });
+  return found;
+}
+
 function componentPath(parentPath, key) {
   if (!parentPath) return key;
   if (/^\[\d+\]$/.test(key)) return `${parentPath}${key}`;
   return `${parentPath}.${key}`;
+}
+
+function styleOf(node) {
+  return {
+    ...(isObject(node?.style) ? node.style : {}),
+    ...(isObject(node?.props?.style) ? node.props.style : {}),
+  };
+}
+
+function bodyRoots(doc) {
+  if (Array.isArray(doc.body)) return doc.body.filter(isObject);
+  if (isObject(doc.body)) return [doc.body];
+  return [];
+}
+
+function normalizedCssValue(value) {
+  if (typeof value === 'number') return String(value);
+  if (typeof value !== 'string') return '';
+  return value.trim().toLowerCase();
+}
+
+function isFlexColumn(style) {
+  return (
+    normalizedCssValue(style.display) === 'flex' &&
+    normalizedCssValue(style.flexDirection) === 'column'
+  );
+}
+
+function hasViewportHeight(style) {
+  const values = [style.height, style.minHeight, style.maxHeight].map(normalizedCssValue);
+  return values.some((value) => /\b(100)?(?:dvh|vh|svh|lvh)\b/.test(value));
+}
+
+function hasHiddenOverflow(style) {
+  return ['hidden', 'clip'].includes(normalizedCssValue(style.overflow));
+}
+
+function hasScrollableOverflow(style) {
+  return ['auto', 'scroll'].some(
+    (value) =>
+      normalizedCssValue(style.overflow) === value || normalizedCssValue(style.overflowY) === value,
+  );
+}
+
+function hasZeroMinHeight(style) {
+  return normalizedCssValue(style.minHeight) === '0';
+}
+
+function hasFlexGrow(style) {
+  const flex = normalizedCssValue(style.flex);
+  if (flex.startsWith('1')) return true;
+  return Number(style.flexGrow) > 0;
 }
 
 function validateComponentIds(filePath, doc) {
@@ -377,6 +437,87 @@ function validateStyleObjects(filePath, doc) {
   });
 }
 
+function validateMobileListViewportShell(filePath, doc) {
+  const hasNavBar = Boolean(findDescendant(doc.body, (item) => item.component === 'NavBar'));
+  const hasListScroller = Boolean(
+    findDescendant(
+      doc.body,
+      (item) => item.component === 'PullToRefresh' || item.component === 'InfiniteScroll',
+    ),
+  );
+  if (!hasNavBar || !hasListScroller) return;
+
+  const shell = bodyRoots(doc).find(
+    (node) =>
+      findDescendant(node, (item) => item.component === 'NavBar') &&
+      findDescendant(
+        node,
+        (item) => item.component === 'PullToRefresh' || item.component === 'InfiniteScroll',
+      ),
+  );
+
+  if (!shell) {
+    errors.push(
+      `${filePath}: mobile list NavBar and list scroller must share one full-height root shell so only the record area scrolls`,
+    );
+    return;
+  }
+
+  const shellStyle = styleOf(shell);
+  if (
+    !isFlexColumn(shellStyle) ||
+    !hasViewportHeight(shellStyle) ||
+    !hasHiddenOverflow(shellStyle)
+  ) {
+    errors.push(
+      `${filePath}: mobile list root ${shell.id ?? shell.component} must be a viewport-height flex column with overflow hidden; use height/minHeight 100dvh or 100vh, not height 100% alone`,
+    );
+  }
+
+  const scrollZones = [];
+  visitWithPath(shell, (item, currentPath) => {
+    const scrollStyle = styleOf(item);
+    if (
+      !hasFlexGrow(scrollStyle) ||
+      !hasZeroMinHeight(scrollStyle) ||
+      !hasScrollableOverflow(scrollStyle)
+    )
+      return;
+    if (
+      !findDescendant(
+        item,
+        (child) => child.component === 'PullToRefresh' || child.component === 'InfiniteScroll',
+      )
+    )
+      return;
+    scrollZones.push({ item, currentPath });
+  });
+
+  if (scrollZones.length === 0) {
+    errors.push(
+      `${filePath}: mobile list must have exactly one scrollable record zone with flex grow, minHeight 0, and overflow auto/scroll; the browser page must not be the list scroller`,
+    );
+  }
+  if (scrollZones.length > 1) {
+    errors.push(
+      `${filePath}: mobile list must have exactly one scrollable record zone; found ${scrollZones.length}, keep NavBar/search/SafeArea fixed and let only the record area scroll`,
+    );
+  }
+
+  for (const { item, currentPath } of scrollZones) {
+    if (findDescendant(item, (child) => child.component === 'NavBar')) {
+      errors.push(
+        `${filePath}: ${currentPath || item.id || item.component} must not contain NavBar; keep the title/header outside the scrolling list region`,
+      );
+    }
+    if (findDescendant(item, (child) => child.component === 'SearchBar')) {
+      errors.push(
+        `${filePath}: ${currentPath || item.id || item.component} must not contain SearchBar; keep search/filter entry outside the scrolling list region`,
+      );
+    }
+  }
+}
+
 function validateMobilePage(filePath, doc) {
   if (!isObject(doc)) {
     errors.push(`${filePath}: mobile page must be a JSON object`);
@@ -417,6 +558,7 @@ function validateMobilePage(filePath, doc) {
   validateMobileFormItemNames(filePath, doc);
   validateLongFormSubmitPlacement(filePath, doc);
   validateRecordActionDensity(filePath, doc);
+  validateMobileListViewportShell(filePath, doc);
   validateStyleObjects(filePath, doc);
 }
 
