@@ -1,0 +1,101 @@
+.admin-dept-unit-page,
+.admin-dept-user-page {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.admin-dept-unit-page__split,
+.admin-dept-user-page__split {
+  height: 100%;
+  min-height: 0;
+}
+
+.admin-dept-unit-page__tree,
+.admin-dept-user-page__tree-pane {
+  min-width: 0;
+  min-height: 0;
+}
+
+.admin-dept-tree__loading,
+.admin-dept-tree__empty {
+  min-height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-dept-tree__title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.admin-dept-tree__title--selected {
+  color: var(--primary);
+}
+
+.admin-dept-tree__title-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.admin-dept-tree__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-dept-tree__code {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.admin-dept-tree__actions {
+  flex: 0 0 auto;
+}
+
+.admin-dept-unit-page__detail,
+.admin-dept-user-page__detail {
+  min-width: 0;
+  min-height: 0;
+}
+
+.admin-dept-unit-page__content,
+.admin-dept-user-page__content {
+  gap: 12px;
+}
+
+.admin-dept-unit-page__sub-title,
+.admin-dept-user-page__sub-title {
+  margin-top: 4px;
+}
+
+.admin-dept-unit-page__code,
+.admin-dept-user-page__code {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.admin-dept-user-page__tree-table-wrap {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.admin-dept-user-page__tree-table-wrap .admin-table--compact {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.admin-dept-user-page__descriptions {
+  margin-bottom: 4px;
+}

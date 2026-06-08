@@ -621,21 +621,21 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
     queryFields: CALENDAR_QUERY_FIELDS,
     columns: CALENDAR_TABLE_COLUMNS,
   },
-  'admin.system.deptUnit': {
+  'admin.dept.unit': {
     businessDomain: 'system',
-    hostNamespace: 'admin.system.deptUnit',
-    capabilityActions: ['list', 'refresh', 'create', 'update', 'delete', 'export'],
+    hostNamespace: 'admin.dept.unit',
+    capabilityActions: ['list', 'refresh', 'detail', 'create', 'update', 'delete', 'export'],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
     primaryKey: 'unitCode',
     queryFields: UNIT_QUERY_FIELDS,
     columns: UNIT_TABLE_COLUMNS,
   },
-  'admin.system.deptUser': {
+  'admin.dept.user': {
     businessDomain: 'system',
-    hostNamespace: 'admin.system.deptUser',
-    capabilityActions: ['list', 'refresh', 'create', 'update', 'delete', 'export'],
+    hostNamespace: 'admin.dept.user',
+    capabilityActions: ['list', 'refresh', 'detail', 'create', 'update', 'delete', 'export'],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
-    primaryKey: 'userUnitId',
+    primaryKey: 'userCode',
     queryFields: USER_QUERY_FIELDS,
     columns: DEPT_USER_TABLE_COLUMNS,
   },

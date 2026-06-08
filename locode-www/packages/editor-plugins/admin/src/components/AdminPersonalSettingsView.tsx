@@ -49,7 +49,7 @@ import type {
   AdminPersonalTenantRow,
   AdminViewId,
 } from '../types';
-import { AdminUploadBlock } from './AdminUploadBlock';
+import { AdminUploadBlock } from '../block/AdminUploadBlock';
 import { AdminSplitPane } from './AdminSplitPane';
 import '../styles/admin-split-pane.css';
 import '../styles/admin-personal-settings-view.css';

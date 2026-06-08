@@ -27,9 +27,9 @@ import type {
   AdminPageListData,
   AdminListPaginationState,
 } from '../types';
-import { AdminUsersBlock } from './AdminUsersBlock';
+import { AdminUsersBlock } from '../block/AdminUsersBlock';
 import { AdminPaginatedBlock } from './AdminPaginatedBlock';
-import { AdminUploadBlock } from './AdminUploadBlock';
+import { AdminUploadBlock } from '../block/AdminUploadBlock';
 import { AdminSplitPane } from './AdminSplitPane';
 import centitIcon from '../assets/centit_icon.png';
 import '../styles/admin-split-pane.css';

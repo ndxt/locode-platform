@@ -14,8 +14,8 @@ export type AdminViewId =
   | 'admin.system.user'
   | 'admin.system.log'
   | 'admin.system.calendar'
-  | 'admin.system.deptUnit'
-  | 'admin.system.deptUser'
+  | 'admin.dept.unit'
+  | 'admin.dept.user'
   | 'admin.application.authorization'
   | 'admin.application.apk'
   | 'admin.tenant.current'
@@ -711,6 +711,180 @@ export interface AdminValidationRuleFormValues {
 }
 
 export interface AdminValidationRuleViewProps {
+  viewId: AdminViewId;
+  pageModule: AdminPageModule;
+  pluginContext: PluginContext;
+}
+
+// ---------- Admin Department Views ----------
+
+export interface AdminDeptUnitRow extends Record<string, unknown> {
+  id: string;
+  key: string;
+  unitCode: string;
+  unitName: string;
+  parentUnit?: string | undefined;
+  depNo?: string | undefined;
+  unitShortName?: string | undefined;
+  englishName?: string | undefined;
+  unitOrder?: number | undefined;
+  unitType?: string | undefined;
+  unitTag?: string | undefined;
+  unitStatus?: string | undefined;
+  unitDesc?: string | undefined;
+  raw?: Record<string, unknown> | undefined;
+  children?: AdminDeptUnitRow[] | undefined;
+}
+
+export interface AdminDeptUnitFilters {
+  unitCode: string;
+  unitName: string;
+}
+
+export interface AdminDeptUnitFormValues {
+  parentUnit?: string | undefined;
+  depNo?: string | undefined;
+  unitName: string;
+  unitShortName?: string | undefined;
+  englishName?: string | undefined;
+  unitOrder?: number | undefined;
+  unitType?: string | undefined;
+  unitTag?: string | undefined;
+  unitStatus?: boolean | undefined;
+  unitDesc?: string | undefined;
+}
+
+export interface AdminDeptUnitUserRow extends Record<string, unknown> {
+  id: string;
+  key: string;
+  userUnitId?: string | undefined;
+  userCode: string;
+  userName: string;
+  loginName?: string | undefined;
+  userStationText?: string | undefined;
+  userRankText?: string | undefined;
+  userPostText?: string | undefined;
+  relTypeText?: string | undefined;
+  userOrder?: number | undefined;
+  rankMemo?: string | undefined;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminDeptUnitUserFormValues {
+  userCode: string;
+  userName?: string | undefined;
+  loginName?: string | undefined;
+  userStation?: string | undefined;
+  userRank?: string | undefined;
+  postRank?: string | undefined;
+  relType?: string | undefined;
+  userOrder?: number | undefined;
+  rankMemo?: string | undefined;
+}
+
+export interface AdminDeptUnitViewProps {
+  viewId: AdminViewId;
+  pageModule: AdminPageModule;
+  pluginContext: PluginContext;
+}
+
+export interface AdminDeptUserFormValues {
+  loginName: string;
+  userName: string;
+  unitCode: string;
+  userStation?: string | undefined;
+  userRank?: string | undefined;
+  postRank?: string | undefined;
+  phoneNumber?: string | undefined;
+  emailId?: string | undefined;
+  jobNumber?: string | undefined;
+  userOrder?: number | undefined;
+  userTag?: string | undefined;
+  newPassword?: string | undefined;
+  userStatus?: boolean | undefined;
+}
+
+export interface AdminDeptUserTreeRow extends Record<string, unknown> {
+  id: string;
+  key: string;
+  nodeType: 'unit' | 'user';
+  unitCode?: string | undefined;
+  unitName?: string | undefined;
+  parentUnit?: string | undefined;
+  userUnitId?: string | undefined;
+  userCode?: string | undefined;
+  userName?: string | undefined;
+  loginName?: string | undefined;
+  raw?: Record<string, unknown> | undefined;
+  children?: AdminDeptUserTreeRow[] | undefined;
+}
+
+export interface AdminDeptUserFilters {
+  keyword: string;
+}
+
+export interface AdminDeptUserRow extends Record<string, unknown> {
+  id: string;
+  key: string;
+  userCode: string;
+  userName: string;
+  loginName?: string | undefined;
+  phoneNumber?: string | undefined;
+  emailId?: string | undefined;
+  userType?: string | undefined;
+  userStatus?: string | undefined;
+  jobNumber?: string | undefined;
+  userOrder?: number | undefined;
+  userTag?: string | undefined;
+  userWord?: string | undefined;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminDeptUserUnitRow extends Record<string, unknown> {
+  id: string;
+  key: string;
+  userUnitId?: string | undefined;
+  unitCode?: string | undefined;
+  unitName: string;
+  unitPathName?: string | undefined;
+  userStationText?: string | undefined;
+  userRankText?: string | undefined;
+  userPostText?: string | undefined;
+  relTypeText?: string | undefined;
+  userOrder?: number | undefined;
+  rankMemo?: string | undefined;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminDeptUserRoleRow extends Record<string, unknown> {
+  id: string;
+  key: string;
+  userRoleId?: string | undefined;
+  roleCode: string;
+  roleName: string;
+  obtainDate?: string | undefined;
+  secedeDate?: string | undefined;
+  changeDesc?: string | undefined;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminDeptUserUnitFormValues {
+  unitCode: string;
+  unitName?: string | undefined;
+  userStation?: string | undefined;
+  userRank?: string | undefined;
+  postRank?: string | undefined;
+  relType?: string | undefined;
+  userOrder?: number | undefined;
+  rankMemo?: string | undefined;
+}
+
+export interface AdminDeptUserRoleFormValues {
+  roleCode: string;
+  changeDesc?: string | undefined;
+}
+
+export interface AdminDeptUserViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;

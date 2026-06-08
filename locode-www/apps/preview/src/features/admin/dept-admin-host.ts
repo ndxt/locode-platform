@@ -1,17 +1,24 @@
 /**
- * Admin host adapter for `admin.system.deptUnit` (部门机构) and `admin.system.deptUser` (部门用户).
+ * Admin host adapter for `admin.dept.unit` and `admin.dept.user`.
  *
- * DeptUnit endpoints:
- *   list:    GET  /apis/sys/org/managedUnit
- *   create:  POST /apis/sys/org/unit
- *   update:  PUT  /apis/sys/org/unit
- *   delete:  DELETE /apis/sys/org/unit/{unitCode}
+ * Dept unit:
+ *   list:          GET  /apis/sys/org/managedUnit
+ *   detail:        GET  /apis/sys/org/unit/{unitCode}
+ *   listUnitUsers: GET  /apis/sys/org/unitUsers/{topUnit}/{unitCode}
+ *   create/update: POST/PUT /apis/sys/org/unit
+ *   delete:        DELETE /apis/sys/org/unit/{unitCode}
+ *   relation writes: /apis/sys/org/userUnit
  *
- * DeptUser endpoints:
- *   list:    GET  /apis/sys/org/managedUnitUser
- *   create:  POST /apis/sys/org/userUnit
- *   update:  PUT  /apis/sys/org/userUnit
- *   delete:  DELETE /apis/sys/org/userUnit/{userUnitId}
+ * Dept user:
+ *   list:          GET  /apis/sys/org/managedUnitUser
+ *   detail:        GET  /apis/sys/user/get/{userCode}
+ *   listUserUnits: GET  /apis/sys/org/userUnits/{topUnit}/{userCode}
+ *   listUserRoles: GET  /apis/sys/power/userRole/{userCode}
+ *   create/update: POST/PUT /apis/sys/user/{...}
+ *   delete:        DELETE /apis/sys/user/remove/{topUnit}/{userCode}
+ *   relation writes:
+ *     /apis/sys/org/userUnit
+ *     /apis/sys/power/userRole
  */
 
 import type {
@@ -19,12 +26,13 @@ import type {
   AdminHostAdapterContext,
   AdminHostInvokeResult,
 } from '@shenbi/editor-plugin-admin';
+import { LOCODE_ADMIN_UNIT_COMMAND_IDS } from './unit-admin-host';
+import { LOCODE_ADMIN_USER_COMMAND_IDS } from './user-admin-host';
 import {
   buildListData,
   buildListParams,
   createLocodeAdminHostAdapter,
   defaultListNormalizer,
-  extractQueryValues,
   firstQueryString,
   missingTopUnitResult,
   pickString,
@@ -35,77 +43,126 @@ import {
 
 export const LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS = {
   list: 'locode.admin.deptUnit.list',
+  detail: 'locode.admin.deptUnit.detail',
+  listUnitUsers: 'locode.admin.deptUnit.listUnitUsers',
   create: 'locode.admin.deptUnit.create',
   update: 'locode.admin.deptUnit.update',
   delete: 'locode.admin.deptUnit.delete',
+  addUnitUser: 'locode.admin.deptUnit.addUnitUser',
+  updateUnitUser: 'locode.admin.deptUnit.updateUnitUser',
+  deleteUnitUser: 'locode.admin.deptUnit.deleteUnitUser',
 } as const;
 
 export const LOCODE_ADMIN_DEPT_USER_COMMAND_IDS = {
   list: 'locode.admin.deptUser.list',
+  detail: 'locode.admin.deptUser.detail',
+  listUserUnits: 'locode.admin.deptUser.listUserUnits',
+  listUserRoles: 'locode.admin.deptUser.listUserRoles',
   create: 'locode.admin.deptUser.create',
   update: 'locode.admin.deptUser.update',
   delete: 'locode.admin.deptUser.delete',
+  addUserUnit: 'locode.admin.deptUser.addUserUnit',
+  updateUserUnit: 'locode.admin.deptUser.updateUserUnit',
+  deleteUserUnit: 'locode.admin.deptUser.deleteUserUnit',
+  addUserRole: 'locode.admin.deptUser.addUserRole',
+  updateUserRole: 'locode.admin.deptUser.updateUserRole',
+  deleteUserRole: 'locode.admin.deptUser.deleteUserRole',
 } as const;
 
 function supportsDeptUnitAction(context: AdminHostAdapterContext): boolean {
   return (
-    context.pageModule.viewId === 'admin.system.deptUnit' &&
-    ['list', 'refresh', 'create', 'update', 'delete'].includes(context.request.action)
+    context.pageModule.viewId === 'admin.dept.unit' &&
+    [
+      'list',
+      'refresh',
+      'detail',
+      'listUnitOptions',
+      'listUserOptions',
+      'create',
+      'update',
+      'delete',
+    ].includes(context.request.action)
   );
 }
 
 function supportsDeptUserAction(context: AdminHostAdapterContext): boolean {
   return (
-    context.pageModule.viewId === 'admin.system.deptUser' &&
-    ['list', 'refresh', 'create', 'update', 'delete'].includes(context.request.action)
+    context.pageModule.viewId === 'admin.dept.user' &&
+    [
+      'list',
+      'refresh',
+      'detail',
+      'listUnitOptions',
+      'listUserOptions',
+      'create',
+      'update',
+      'delete',
+    ].includes(context.request.action)
   );
-}
-
-function buildListQuery(input: AdminListCommandParams): Record<string, unknown> {
-  const q: Record<string, unknown> = { topUnit: input.topUnit };
-  const unitName = firstQueryString(input.query, ['unitName', 'keyword']);
-  const unitCode = firstQueryString(input.query, ['unitCode']);
-  if (unitName) q['(like)unitName_lk'] = unitName;
-  if (unitCode) q['(like)unitCode_lk'] = unitCode;
-  if (input.page?.pageNo) q.pageNo = input.page.pageNo;
-  if (input.page?.pageSize) q.pageSize = input.page.pageSize;
-  return q;
-}
-
-function buildDeptUserListQuery(input: AdminListCommandParams): Record<string, unknown> {
-  const userName = firstQueryString(input.query, ['userName', 'keyword']);
-  const loginName = firstQueryString(input.query, ['loginName']);
-  const phoneNumber = firstQueryString(input.query, ['phoneNumber']);
-  return {
-    topUnit: input.topUnit,
-    ...(userName ? { '(like)userName_lk': userName } : {}),
-    ...(loginName ? { '(like)loginName_lk': loginName } : {}),
-    ...(phoneNumber ? { '(like)phoneNumber_lk': phoneNumber } : {}),
-    ...(input.page?.pageNo ? { pageNo: input.page.pageNo } : {}),
-    ...(input.page?.pageSize ? { pageSize: input.page.pageSize } : {}),
-  };
 }
 
 function normalizeListResult(payload: unknown): AdminListCommandResult {
   return defaultListNormalizer(payload);
 }
 
-function normalizeDeptUnitRow(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-  const row = value as Record<string, unknown>;
-  const unitCode = pickString(row, 'unitCode');
-  const unitName = pickString(row, 'unitName');
-  if (!unitCode && !unitName) return undefined;
-  return { ...row, id: unitCode ?? '', key: unitCode ?? '' };
+function asRecord(payload: unknown): Record<string, unknown> {
+  return payload && typeof payload === 'object' && !Array.isArray(payload)
+    ? (payload as Record<string, unknown>)
+    : {};
 }
 
-function normalizeDeptUserRow(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-  const row = value as Record<string, unknown>;
-  const userUnitId = pickString(row, 'userUnitId');
-  const userName = pickString(row, 'userName');
-  if (!userUnitId && !userName) return undefined;
-  return { ...row, id: userUnitId ?? '', key: userUnitId ?? '' };
+function buildDeptUnitListQuery(input: AdminListCommandParams): Record<string, unknown> {
+  const query: Record<string, unknown> = { topUnit: input.topUnit };
+  const keyword = firstQueryString(input.query, ['keyword', 'unitName']);
+  const unitCode = firstQueryString(input.query, ['unitCode']);
+  if (keyword) query['(like)unitName_lk'] = keyword;
+  if (unitCode) query['(like)unitCode_lk'] = unitCode;
+  if (input.page?.pageNo) query.pageNo = input.page.pageNo;
+  if (input.page?.pageSize) query.pageSize = input.page.pageSize;
+  return query;
+}
+
+function buildDeptUnitUsersQuery(input: { topUnit: string; unitCode: string }): Record<string, unknown> {
+  return {
+    topUnit: input.topUnit,
+    unitCode: input.unitCode,
+  };
+}
+
+function buildDeptUserListQuery(input: AdminListCommandParams): Record<string, unknown> {
+  const query: Record<string, unknown> = { topUnit: input.topUnit };
+  const keyword = firstQueryString(input.query, ['keyword', 'userName']);
+  const loginName = firstQueryString(input.query, ['loginName']);
+  const phoneNumber = firstQueryString(input.query, ['phoneNumber']);
+  if (keyword) query['(like)userName_lk'] = keyword;
+  if (loginName) query['(like)loginName_lk'] = loginName;
+  if (phoneNumber) query['(like)phoneNumber_lk'] = phoneNumber;
+  if (input.page?.pageNo) query.pageNo = input.page.pageNo;
+  if (input.page?.pageSize) query.pageSize = input.page.pageSize;
+  return query;
+}
+
+function buildDeptUserUnitsQuery(input: { topUnit: string; userCode: string }): Record<string, unknown> {
+  return {
+    topUnit: input.topUnit,
+    userCode: input.userCode,
+  };
+}
+
+function buildDeptUserRolesQuery(input: { topUnit: string; userCode: string }): Record<string, unknown> {
+  return {
+    topUnit: input.topUnit,
+    userCode: input.userCode,
+  };
+}
+
+function getScope(request: { params?: Record<string, unknown> | undefined }): string {
+  return pickString(asRecord(request.params), 'scope') ?? '';
+}
+
+function getPayloadRecord(request: { params?: Record<string, unknown> | undefined }): Record<string, unknown> {
+  const params = asRecord(request.params);
+  return asRecord(params.record) || params;
 }
 
 export function createLocodeDeptUnitAdminHostAdapter({
@@ -119,58 +176,129 @@ export function createLocodeDeptUnitAdminHostAdapter({
     supports: supportsDeptUnitAction,
     async invoke({ request, pageModule, runtimeContext }): Promise<AdminHostInvokeResult> {
       const topUnit = runtimeContext.topUnit as string | undefined;
+      const scope = getScope(request);
+      const record = getPayloadRecord(request);
 
       switch (request.action) {
         case 'list':
         case 'refresh': {
+          if (scope === 'unitUsers') {
+            if (!topUnit)
+              return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+            const unitCode = pickString(record, 'unitCode');
+            if (!unitCode) return { ok: false, reason: '缺少机构编码 unitCode' };
+            const payload = await executeCommand(
+              LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS.listUnitUsers,
+              buildDeptUnitUsersQuery({ topUnit, unitCode }),
+            );
+            const result = normalizeListResult(payload);
+            return {
+              ok: true,
+              data: buildListData(pageModule, request, runtimeContext, result),
+            };
+          }
+
           const params = buildListParams(topUnit, request);
           if (!params)
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
           const payload = await executeCommand(
             LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS.list,
-            buildListQuery(params),
+            buildDeptUnitListQuery(params),
           );
           const result = normalizeListResult(payload);
-          result.rows = result.rows.map(normalizeDeptUnitRow).filter(Boolean) as Record<
-            string,
-            unknown
-          >[];
           return {
             ok: true,
             data: buildListData(pageModule, request, runtimeContext, result),
           };
         }
 
-        case 'create': {
+        case 'detail': {
           if (!topUnit)
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
-          const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
-          const result = await executeCommand(LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS.create, {
+          const unitCode = pickString(record, 'unitCode');
+          if (!unitCode) return { ok: false, reason: '缺少机构编码 unitCode' };
+          const payload = await executeCommand(LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS.detail, {
             topUnit,
-            ...body,
+            unitCode,
           });
-          return { ok: true, reason: '创建成功', data: result };
+          return { ok: true, reason: '机构详情已读取', data: payload };
         }
 
-        case 'update': {
+        case 'listUserOptions': {
           if (!topUnit)
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
-          const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
-          const result = await executeCommand(LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS.update, {
+          const payload = await executeCommand(LOCODE_ADMIN_USER_COMMAND_IDS.list, {
             topUnit,
-            ...body,
+            pageSize: -1,
           });
-          return { ok: true, reason: '更新成功', data: result };
+          return { ok: true, data: payload };
+        }
+
+        case 'listUnitOptions': {
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const payload = await executeCommand(LOCODE_ADMIN_UNIT_COMMAND_IDS.listUnitOptions, {
+            topUnit,
+            pageSize: -1,
+          });
+          return { ok: true, data: payload };
+        }
+
+        case 'create':
+        case 'update': {
+          if (scope === 'unitUsers') {
+            if (!topUnit)
+              return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+            const payload = await executeCommand(
+              request.action === 'create'
+                ? LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS.addUnitUser
+                : LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS.updateUnitUser,
+              {
+                topUnit,
+                ...record,
+              },
+            );
+            return {
+              ok: true,
+              reason: request.action === 'create' ? '创建成功' : '更新成功',
+              data: payload,
+            };
+          }
+
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const payload = await executeCommand(
+            request.action === 'create'
+              ? LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS.create
+              : LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS.update,
+            {
+              topUnit,
+              ...record,
+            },
+          );
+          return {
+            ok: true,
+            reason: request.action === 'create' ? '创建成功' : '更新成功',
+            data: payload,
+          };
         }
 
         case 'delete': {
-          const unitCode = pickString(
-            (request.params?.record ?? request.params ?? {}) as Record<string, unknown>,
-            pageModule.layout.primaryKey,
-          );
+          if (scope === 'unitUsers') {
+            const userUnitId = pickString(record, 'userUnitId');
+            if (!userUnitId) return { ok: false, reason: '缺少主键 userUnitId' };
+            const payload = await executeCommand(LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS.deleteUnitUser, {
+              userUnitId,
+            });
+            return { ok: true, reason: '删除成功', data: payload };
+          }
+
+          const unitCode = pickString(record, 'unitCode');
           if (!unitCode) return { ok: false, reason: '缺少主键 unitCode' };
-          await executeCommand(LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS.delete, { unitCode });
-          return { ok: true, reason: '删除成功' };
+          const payload = await executeCommand(LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS.delete, {
+            unitCode,
+          });
+          return { ok: true, reason: '删除成功', data: payload };
         }
 
         default:
@@ -191,10 +319,44 @@ export function createLocodeDeptUserAdminHostAdapter({
     supports: supportsDeptUserAction,
     async invoke({ request, pageModule, runtimeContext }): Promise<AdminHostInvokeResult> {
       const topUnit = runtimeContext.topUnit as string | undefined;
+      const scope = getScope(request);
+      const record = getPayloadRecord(request);
 
       switch (request.action) {
         case 'list':
         case 'refresh': {
+          if (scope === 'userUnits') {
+            if (!topUnit)
+              return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+            const userCode = pickString(record, 'userCode');
+            if (!userCode) return { ok: false, reason: '缺少用户编码 userCode' };
+            const payload = await executeCommand(
+              LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.listUserUnits,
+              buildDeptUserUnitsQuery({ topUnit, userCode }),
+            );
+            const result = normalizeListResult(payload);
+            return {
+              ok: true,
+              data: buildListData(pageModule, request, runtimeContext, result),
+            };
+          }
+
+          if (scope === 'userRoles') {
+            if (!topUnit)
+              return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+            const userCode = pickString(record, 'userCode');
+            if (!userCode) return { ok: false, reason: '缺少用户编码 userCode' };
+            const payload = await executeCommand(
+              LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.listUserRoles,
+              buildDeptUserRolesQuery({ topUnit, userCode }),
+            );
+            const result = normalizeListResult(payload);
+            return {
+              ok: true,
+              data: buildListData(pageModule, request, runtimeContext, result),
+            };
+          }
+
           const params = buildListParams(topUnit, request);
           if (!params)
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
@@ -203,46 +365,132 @@ export function createLocodeDeptUserAdminHostAdapter({
             buildDeptUserListQuery(params),
           );
           const result = normalizeListResult(payload);
-          result.rows = result.rows.map(normalizeDeptUserRow).filter(Boolean) as Record<
-            string,
-            unknown
-          >[];
           return {
             ok: true,
             data: buildListData(pageModule, request, runtimeContext, result),
           };
         }
 
-        case 'create': {
+        case 'detail': {
           if (!topUnit)
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
-          const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
-          const result = await executeCommand(LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.create, {
+          const userCode = pickString(record, 'userCode');
+          if (!userCode) return { ok: false, reason: '缺少用户编码 userCode' };
+          const payload = await executeCommand(LOCODE_ADMIN_USER_COMMAND_IDS.detail, {
             topUnit,
-            ...body,
+            userCode,
           });
-          return { ok: true, reason: '创建成功', data: result };
+          return { ok: true, reason: '用户详情已读取', data: payload };
         }
 
-        case 'update': {
+        case 'listUnitOptions': {
           if (!topUnit)
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
-          const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
-          const result = await executeCommand(LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.update, {
+          const payload = await executeCommand(LOCODE_ADMIN_UNIT_COMMAND_IDS.listUnitOptions, {
             topUnit,
-            ...body,
+            pageSize: -1,
           });
-          return { ok: true, reason: '更新成功', data: result };
+          return { ok: true, data: payload };
+        }
+
+        case 'listUserOptions': {
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const payload = await executeCommand(LOCODE_ADMIN_USER_COMMAND_IDS.list, {
+            topUnit,
+            pageSize: -1,
+          });
+          return { ok: true, data: payload };
+        }
+
+        case 'create':
+        case 'update': {
+          if (scope === 'userUnits') {
+            if (!topUnit)
+              return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+            const payload = await executeCommand(
+              request.action === 'create'
+                ? LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.addUserUnit
+                : LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.updateUserUnit,
+              {
+                topUnit,
+                ...record,
+              },
+            );
+            return {
+              ok: true,
+              reason: request.action === 'create' ? '创建成功' : '更新成功',
+              data: payload,
+            };
+          }
+
+          if (scope === 'userRoles') {
+            if (!topUnit)
+              return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+            const payload = await executeCommand(
+              request.action === 'create'
+                ? LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.addUserRole
+                : LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.updateUserRole,
+              {
+                topUnit,
+                ...record,
+              },
+            );
+            return {
+              ok: true,
+              reason: request.action === 'create' ? '创建成功' : '更新成功',
+              data: payload,
+            };
+          }
+
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const payload = await executeCommand(
+            request.action === 'create'
+              ? LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.create
+              : LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.update,
+            {
+              topUnit,
+              ...record,
+            },
+          );
+          return {
+            ok: true,
+            reason: request.action === 'create' ? '创建成功' : '更新成功',
+            data: payload,
+          };
         }
 
         case 'delete': {
-          const userUnitId = pickString(
-            (request.params?.record ?? request.params ?? {}) as Record<string, unknown>,
-            pageModule.layout.primaryKey,
-          );
-          if (!userUnitId) return { ok: false, reason: '缺少主键 userUnitId' };
-          await executeCommand(LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.delete, { userUnitId });
-          return { ok: true, reason: '删除成功' };
+          if (scope === 'userUnits') {
+            const userUnitId = pickString(record, 'userUnitId');
+            if (!userUnitId) return { ok: false, reason: '缺少主键 userUnitId' };
+            const payload = await executeCommand(LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.deleteUserUnit, {
+              userUnitId,
+            });
+            return { ok: true, reason: '删除成功', data: payload };
+          }
+
+          if (scope === 'userRoles') {
+            const userCode = pickString(record, 'userCode');
+            const roleCode = pickString(record, 'roleCode');
+            if (!userCode || !roleCode) {
+              return { ok: false, reason: '缺少主键 userCode / roleCode' };
+            }
+            const payload = await executeCommand(LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.deleteUserRole, {
+              userCode,
+              roleCode,
+            });
+            return { ok: true, reason: '删除成功', data: payload };
+          }
+
+          const userCode = pickString(record, 'userCode');
+          if (!userCode) return { ok: false, reason: '缺少主键 userCode' };
+          const payload = await executeCommand(LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.delete, {
+            topUnit,
+            userCode,
+          });
+          return { ok: true, reason: '删除成功', data: payload };
         }
 
         default:

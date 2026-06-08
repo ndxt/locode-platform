@@ -30,6 +30,7 @@ import {
 
 export const LOCODE_ADMIN_UNIT_COMMAND_IDS = {
   list: 'locode.admin.unit.list',
+  detail: 'locode.admin.unit.detail',
   listUnitOptions: 'locode.admin.unit.listUnitOptions',
   create: 'locode.admin.unit.create',
   update: 'locode.admin.unit.update',
@@ -39,7 +40,7 @@ export const LOCODE_ADMIN_UNIT_COMMAND_IDS = {
 function supportsUnitAction(context: AdminHostAdapterContext): boolean {
   return (
     context.pageModule.viewId === 'admin.system.unit' &&
-    ['list', 'refresh', 'listUnitOptions', 'create', 'update', 'delete'].includes(
+    ['list', 'refresh', 'detail', 'listUnitOptions', 'create', 'update', 'delete'].includes(
       context.request.action,
     )
   );
@@ -98,6 +99,19 @@ export function createLocodeUnitAdminHostAdapter({
             ok: true,
             data: buildListData(pageModule, request, runtimeContext, result),
           };
+        }
+
+        case 'detail': {
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
+          const unitCode = pickString(body, 'unitCode');
+          if (!unitCode) return { ok: false, reason: '缺少主键 unitCode' };
+          const payload = await executeCommand(LOCODE_ADMIN_UNIT_COMMAND_IDS.detail, {
+            topUnit,
+            unitCode,
+          });
+          return { ok: true, data: payload };
         }
 
         case 'listUnitOptions': {

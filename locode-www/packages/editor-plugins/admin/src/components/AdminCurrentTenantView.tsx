@@ -37,8 +37,8 @@ import type {
 } from '../types';
 import { AdminPaginatedBlock } from './AdminPaginatedBlock';
 import { AdminSplitPane } from './AdminSplitPane';
-import { AdminUnitsBlock } from './AdminUnitsBlock';
-import { AdminUsersBlock } from './AdminUsersBlock';
+import { AdminUnitsBlock } from '../block/AdminUnitsBlock';
+import { AdminUsersBlock } from '../block/AdminUsersBlock';
 import '../styles/admin-split-pane.css';
 import '../styles/admin-current-tenant-view.css';
 

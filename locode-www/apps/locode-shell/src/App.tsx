@@ -29,6 +29,7 @@ export function App() {
     closeCustom,
     notifyWarning: message.warning,
   });
+  const resolvedTopUnit = previewShellProps.selectedTopUnit ?? previewShellProps.resolvedTopUnit;
 
   useEffect(() => {
     const canonicalUrl = buildCanonicalProjectUrl(
@@ -62,11 +63,7 @@ export function App() {
     backendApplications: previewShellProps.backendApplications,
     locodeDatabaseHost: {
       ...(projectBootstrap.projectId ? { applicationId: projectBootstrap.projectId } : {}),
-      ...(previewShellProps.selectedTopUnit ?? previewShellProps.resolvedTopUnit
-        ? {
-            topUnit: previewShellProps.selectedTopUnit ?? previewShellProps.resolvedTopUnit,
-          }
-        : {}),
+      ...(resolvedTopUnit !== undefined ? { topUnit: resolvedTopUnit } : {}),
       ...(auth.state.user?.userCode ? { userCode: auth.state.user.userCode } : {}),
       ...(previewShellProps.resolvedTenantRole ? { tenantRole: previewShellProps.resolvedTenantRole } : {}),
     },

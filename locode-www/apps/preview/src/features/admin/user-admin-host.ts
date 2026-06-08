@@ -29,6 +29,7 @@ import {
 
 export const LOCODE_ADMIN_USER_COMMAND_IDS = {
   list: 'locode.admin.user.list',
+  detail: 'locode.admin.user.detail',
   create: 'locode.admin.user.create',
   update: 'locode.admin.user.update',
   delete: 'locode.admin.user.delete',
@@ -37,7 +38,7 @@ export const LOCODE_ADMIN_USER_COMMAND_IDS = {
 function supportsUserAction(context: AdminHostAdapterContext): boolean {
   return (
     context.pageModule.viewId === 'admin.system.user' &&
-    ['list', 'refresh', 'create', 'update', 'delete'].includes(context.request.action)
+    ['list', 'refresh', 'detail', 'create', 'update', 'delete'].includes(context.request.action)
   );
 }
 
@@ -98,6 +99,19 @@ export function createLocodeUserAdminHostAdapter({
             ok: true,
             data: buildListData(pageModule, request, runtimeContext, result),
           };
+        }
+
+        case 'detail': {
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
+          const userCode = pickString(body, 'userCode');
+          if (!userCode) return { ok: false, reason: '缺少主键 userCode' };
+          const payload = await executeCommand(LOCODE_ADMIN_USER_COMMAND_IDS.detail, {
+            topUnit,
+            userCode,
+          });
+          return { ok: true, data: payload };
         }
 
         case 'create': {

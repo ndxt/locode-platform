@@ -19,7 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import { AdminSplitPane } from './AdminSplitPane';
 import { AdminPaginatedBlock } from './AdminPaginatedBlock';
-import { AdminUsersBlock } from './AdminUsersBlock';
+import { AdminUsersBlock } from '../block/AdminUsersBlock';
 import type {
   AdminHostAction,
   AdminListPaginationState,

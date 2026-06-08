@@ -27,7 +27,7 @@ import type {
 } from '../types';
 import { AdminPaginatedBlock } from './AdminPaginatedBlock';
 import { AdminSplitPane } from './AdminSplitPane';
-import { AdminUsersBlock } from './AdminUsersBlock';
+import { AdminUsersBlock } from '../block/AdminUsersBlock';
 import '../styles/admin-split-pane.css';
 
 const EMPTY_FILTERS: AdminTenantFilters = { tenantName: '' };

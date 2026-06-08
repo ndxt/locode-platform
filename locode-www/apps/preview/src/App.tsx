@@ -443,6 +443,7 @@ function PreviewShellAppContent({
   }, [recentProjects, tenantApplications]);
   const titleBarTenantName = tenantName ?? projectState.activeProjectConfig?.tenantName;
   const titleBarTopUnit = topUnit ?? projectState.activeProjectConfig?.topUnit;
+  const resolvedHostTopUnit = locodeDatabaseHost?.topUnit;
 
   // Sync browser tab title with project name
   useEffect(() => {
@@ -1439,6 +1440,7 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     }
   }, []);
 
+  const resolvedHostTopUnit = previewShellProps.selectedTopUnit ?? previewShellProps.resolvedTopUnit;
   const previewProps = {
     workspaceId: 'shenbi-locode-shell',
     ...(projectBootstrap.projectId !== undefined ? { projectId: projectBootstrap.projectId } : {}),
@@ -1472,11 +1474,7 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     onSelectTenant: previewShellProps.onSelectTenant,
     locodeDatabaseHost: {
       ...(projectBootstrap.projectId ? { applicationId: projectBootstrap.projectId } : {}),
-      ...(previewShellProps.selectedTopUnit ?? previewShellProps.resolvedTopUnit
-        ? {
-            topUnit: previewShellProps.selectedTopUnit ?? previewShellProps.resolvedTopUnit,
-          }
-        : {}),
+      ...(resolvedHostTopUnit !== undefined ? { topUnit: resolvedHostTopUnit } : {}),
       ...(auth.state.user?.userCode ? { userCode: auth.state.user.userCode } : {}),
       ...(previewShellProps.resolvedTenantRole ? { tenantRole: previewShellProps.resolvedTenantRole } : {}),
     },
