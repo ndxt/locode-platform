@@ -4,6 +4,7 @@ import net.locode.platform.framework.filter.RateLimitFilter;
 import net.locode.platform.framework.filter.SecurityHeadersFilter;
 import net.locode.platform.framework.filter.XssFilter;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -29,7 +30,8 @@ public class FilterConfig {
     private ApplicationProperties applicationProperties;
 
     @Autowired
-    private StringRedisTemplate stringRedisTemplate;
+    @Qualifier("cacheRedisTemplate")
+    private StringRedisTemplate cacheRedisTemplate;
 
     /**
      * 安全响应头过滤器
@@ -66,7 +68,7 @@ public class FilterConfig {
         ApplicationProperties.RateLimitConfig rlConfig = applicationProperties.getRateLimit();
         FilterRegistrationBean<RateLimitFilter> bean = new FilterRegistrationBean<>();
         bean.setFilter(new RateLimitFilter(rlConfig.isEnabled(), rlConfig.getDefaultLimit(),
-                rlConfig.getLoginLimit(), rlConfig.getSmsLimit(), stringRedisTemplate));
+                rlConfig.getLoginLimit(), rlConfig.getSmsLimit(), cacheRedisTemplate));
         bean.addUrlPatterns("/*");
         bean.setOrder(3);
         bean.setAsyncSupported(true);
