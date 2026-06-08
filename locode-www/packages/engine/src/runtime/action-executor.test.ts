@@ -41,10 +41,20 @@ function silenceConsoleGroups() {
 
 function getActionConsolePayloads(logSpy: { mock: { calls: unknown[][] } }) {
   return logSpy.mock.calls
-    .map((call) => call[0])
+    .filter((call) => call[0] === '完整上下文')
+    .map((call) => call[1])
     .filter(
       (payload): payload is Record<string, unknown> =>
         typeof payload === 'object' && payload !== null && 'phase' in payload,
+    );
+}
+
+function getActionConsoleSummaries(infoSpy: { mock: { calls: unknown[][] } }) {
+  return infoSpy.mock.calls
+    .map((call) => call[0])
+    .filter(
+      (summary): summary is Record<string, unknown> =>
+        typeof summary === 'object' && summary !== null && 'summary' in summary,
     );
 }
 
@@ -789,7 +799,8 @@ describe('runtime/action-executor', () => {
   });
 
   it('未配置 consoleLogs 时不打印动作日志', async () => {
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const debugSpy = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
 
     await executeActions(
       [{ type: 'setState', key: 'count', value: 1 }],
@@ -798,19 +809,22 @@ describe('runtime/action-executor', () => {
       createOptions(),
     );
 
-    expect(logSpy).not.toHaveBeenCalled();
+    expect(infoSpy).not.toHaveBeenCalled();
+    expect(debugSpy).not.toHaveBeenCalled();
   });
 
   it('动作级 consoleLogs 只打印匹配 actionKey 的 before/after', async () => {
     silenceConsoleGroups();
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const debugSpy = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    const rows = Array.from({ length: 53 }, (_, index) => ({ id: index + 1 }));
 
     await executeActions(
       [
         { type: 'setState', key: 'listData', value: '{{ state.rows }}' },
         { type: 'setState', key: 'loading', value: false },
       ],
-      createCtx({ rows: [{ id: 1 }] }),
+      createCtx({ rows }),
       vi.fn(),
       createOptions({
         consoleLogs: {
@@ -828,7 +842,15 @@ describe('runtime/action-executor', () => {
       },
     );
 
-    const payloads = getActionConsolePayloads(logSpy);
+    const summaries = getActionConsoleSummaries(infoSpy);
+    const payloads = getActionConsolePayloads(debugSpy);
+    expect(summaries.map((summary) => summary.phase)).toEqual(['before', 'after']);
+    expect(summaries[1]).toMatchObject({
+      actionKey: 'method:query@0',
+      type: 'setState',
+      summary: 'SET listData = Array(53)',
+      result: rows,
+    });
     expect(payloads.map((payload) => payload.phase)).toEqual(['before', 'after']);
     expect(payloads[0]).toMatchObject({
       path: {
@@ -843,7 +865,17 @@ describe('runtime/action-executor', () => {
       },
       context: {
         state: {
-          rows: [{ id: 1 }],
+          rows,
+        },
+      },
+    });
+    expect(payloads[1]).toMatchObject({
+      outcome: {
+        summary: 'SET listData = Array(53)',
+        result: rows,
+        details: {
+          key: 'listData',
+          valueSummary: 'Array(53)',
         },
       },
     });
@@ -851,8 +883,13 @@ describe('runtime/action-executor', () => {
 
   it('方法级 consoleLogs 会打印 callGateway onSuccess 子链并携带 response', async () => {
     silenceConsoleGroups();
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const debugSpy = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
     const dispatch = vi.fn();
+    const rows = Array.from({ length: 20 }, (_, index) => ({
+      id: index + 1,
+      name: `用户${index + 1}`,
+    }));
 
     await executeActions(
       [
@@ -874,8 +911,9 @@ describe('runtime/action-executor', () => {
         gatewayExecutor: vi.fn(async () => ({
           status: 200,
           data: {
-            objList: [{ id: 1, name: '张三' }],
-            pageDesc: { totalRows: 1 },
+            code: 0,
+            objList: rows,
+            pageDesc: { totalRows: 20 },
           },
           logs: [],
           duration: 1,
@@ -895,7 +933,18 @@ describe('runtime/action-executor', () => {
       },
     );
 
-    const payloads = getActionConsolePayloads(logSpy);
+    const summaries = getActionConsoleSummaries(infoSpy);
+    const payloads = getActionConsolePayloads(debugSpy);
+    const gatewayAfterSummary = summaries.find(
+      (summary) => summary.actionKey === 'method:query@0' && summary.phase === 'after',
+    );
+    expect(gatewayAfterSummary).toMatchObject({
+      type: 'callGateway',
+      summary: expect.stringContaining('CALL Gateway gw-users ->'),
+    });
+    expect(String(gatewayAfterSummary?.summary)).toContain('code: 0');
+    expect(String(gatewayAfterSummary?.summary)).toContain('objList: Array(20)');
+
     const successPayload = payloads.find((payload) => {
       const path = payload.path as { actionKey?: string } | undefined;
       return path?.actionKey === 'method:query@0.onSuccess.0' && payload.phase === 'before';
@@ -906,8 +955,9 @@ describe('runtime/action-executor', () => {
       context: {
         variables: {
           response: {
-            objList: [{ id: 1, name: '张三' }],
-            pageDesc: { totalRows: 1 },
+            code: 0,
+            objList: rows,
+            pageDesc: { totalRows: 20 },
           },
         },
       },
@@ -915,13 +965,14 @@ describe('runtime/action-executor', () => {
     expect(dispatch).toHaveBeenCalledWith({
       type: 'SET',
       key: 'listData',
-      value: [{ id: 1, name: '张三' }],
+      value: rows,
     });
   });
 
   it('动作抛错时 consoleLogs 打印 error 且不吞掉原错误', async () => {
     silenceConsoleGroups();
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const debugSpy = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
 
     await expect(
       executeActions(
@@ -945,10 +996,24 @@ describe('runtime/action-executor', () => {
       ),
     ).rejects.toThrow('missing-form');
 
-    expect(getActionConsolePayloads(logSpy)).toEqual(
+    expect(getActionConsoleSummaries(infoSpy)).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           phase: 'error',
+          type: 'validate',
+          actionKey: 'method:submit@0',
+          summary: expect.stringContaining('ERROR validate missing-form'),
+          error: expect.stringContaining('missing-form'),
+        }),
+      ]),
+    );
+    expect(getActionConsolePayloads(debugSpy)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          phase: 'error',
+          summary: expect.objectContaining({
+            error: expect.stringContaining('missing-form'),
+          }),
           actionType: 'validate',
           path: expect.objectContaining({
             actionKey: 'method:submit@0',
