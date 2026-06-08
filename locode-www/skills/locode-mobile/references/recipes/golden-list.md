@@ -22,6 +22,10 @@ Use this as the default pattern for PC Table/list conversions and new mobile man
 
 - Default record anatomy: primary title, one secondary line, compact status `Tag`/`Badge`, and one
   obvious primary action or tap-to-detail behavior.
+- Repeat records with PageSchema `loop` on the `Card`, `List.Item`, `SwipeAction`, or wrapper node:
+  `loop.data: "{{ state.listData }}"`, `itemKey: "record"`, `indexKey: "index"`, and a stable
+  `loop.key`. Do not use `children` expressions that call `state.listData.map(...)` and return
+  component objects.
 - Use `Card` for richer summaries; use `List`/`List.Item` for simple records or dense settings-like
   lists.
 - Put edit, enable/disable, delete, and more actions into `SwipeAction` or `ActionSheet`; avoid

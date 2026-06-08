@@ -19,6 +19,8 @@ Use this before converting an existing PC Ant Design page into an Ant Design Mob
   - PC detail/Descriptions page -> `references/recipes/golden-detail.md`.
 - Keep `{{ ... }}` expressions, `state.*`, `params.*`, method params, and ActionChains unchanged unless
   the component event shape changes.
+- Convert table rows to one static mobile record SchemaNode with node-level `loop`. Do not translate
+  PC render logic into `children: "{{ state.listData.map(...) }}"` that returns component JSON.
 - Replace desktop components with mobile contracts from `references/components/index.md`.
 - Preserve backend pagination state as `pageNo/pageSize/totalRows`; only the visual component changes.
 
@@ -55,6 +57,9 @@ confirmation uses `Dialog`, filter panels use bottom `Popup`, contextual action 
 
 - Decide record primary text, secondary text, status, and primary action.
 - Keep row key and API primary key unchanged.
+- Use `loop.data: "{{ state.listData }}"` on the repeated `Card`, `List.Item`, `SwipeAction`, or
+  wrapper node. Keep component trees as literal `children` arrays; only scalar text/props use
+  expressions.
 - Move rarely used columns into detail page, `Collapse`, or secondary text.
 - Do not generate a desktop operation row with multiple persistent text buttons. Use one visible
   action plus `SwipeAction`/`ActionSheet`, and require `Dialog` confirmation for destructive actions.

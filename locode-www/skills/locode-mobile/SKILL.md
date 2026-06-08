@@ -90,6 +90,16 @@ mobile page document ids in model text.
 - Mobile pages must use a phone-native skeleton: fixed or sticky navigation, a single scrollable
   content area, and bottom action bars with `SafeArea(position="bottom")` when actions must remain
   reachable.
+- Use PageSchema node directives for structure: `if`, `show`, and `loop` belong on component nodes.
+  Repeated records must be a static SchemaNode with `loop.data`, `loop.itemKey`, `loop.indexKey`,
+  and `loop.key`; do not generate repeated components with `children: "{{ state.list.map(...) }}"`
+  or any expression that returns `{ component, props, events, children }` objects.
+- `children` expressions are only for scalar/text content such as `"{{ record.userName }}"`.
+  Component subtrees must be literal `children` arrays so the compiler can bind `events`, `if`,
+  `show`, `loop`, ids, selection, and Model references correctly.
+- The `event` variable exists only while executing a component event ActionChain. Do not read
+  `event.*` from render-time expressions such as `props`, `children`, `if`, `show`, `loop.data`, or
+  `loop.key`; pass event values from `events.*[].params` into methods instead.
 - Long forms must not put the submit button at the bottom of natural content flow. Use a fixed
   bottom action bar or `NavBar.right`, and collect values through `Form.Item.props.name` plus
   `Form.events.onFinish`.

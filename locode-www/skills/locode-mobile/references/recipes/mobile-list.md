@@ -17,6 +17,60 @@ Use this for mobile list pages and PC Table conversions.
 - `Empty`/`ErrorBlock`/`Skeleton`: empty, error, and loading states.
 - `SafeArea`: add bottom safe-area only when the page has a fixed bottom action bar.
 
+## Repeated Record Schema
+
+Use static PageSchema plus `loop` for every repeated record. The list container keeps literal
+`children`; the repeated child owns `loop`.
+
+```json
+{
+  "id": "record-swipe",
+  "component": "SwipeAction",
+  "loop": {
+    "data": "{{ state.listData }}",
+    "itemKey": "record",
+    "indexKey": "index",
+    "key": "{{ record.userCode || index }}"
+  },
+  "props": {
+    "rightActions": "{{ [{ key: 'edit', text: '编辑', color: 'primary' }, { key: 'delete', text: '删除', color: 'danger' }] }}"
+  },
+  "events": {
+    "onAction": [
+      {
+        "type": "callMethod",
+        "name": "handleSwipeAction",
+        "params": {
+          "actionKey": "{{ event.action.key }}",
+          "record": "{{ record }}"
+        }
+      }
+    ]
+  },
+  "children": [
+    {
+      "id": "record-card",
+      "component": "Card",
+      "children": [
+        {
+          "id": "record-title",
+          "component": "Ellipsis",
+          "props": {
+            "content": "{{ record.userName }}",
+            "rows": 1
+          }
+        }
+      ]
+    }
+  ]
+}
+```
+
+Never generate `children: "{{ state.listData.map(...) }}"` that returns `{ component, props, events,
+children }` objects. That bypasses normal schema compilation and can lose nested events, loop/if
+handling, ids, editor selection, and `Model` behavior. `event` is valid in `events.onAction` params,
+not in render-time props or children.
+
 ## Record Layout
 
 - Prefer a compact item anatomy: primary text, one secondary line, status `Tag`/`Badge`, and at most
@@ -49,6 +103,8 @@ Use backend pagination shape in state, same as `locode-page`:
 ## Rules
 
 - Append results for `InfiniteScroll`; replace results for refresh/search/reset.
+- Repeated rows use node-level `loop`; children expressions may show text but must not create
+  component trees.
 - Use `state.hasMore` for `InfiniteScroll.props.hasMore`.
 - Keep per-record primary information visible; hide secondary metadata behind detail or collapse.
 - Avoid desktop table columns. Mobile records are vertical summaries, not compressed tables.

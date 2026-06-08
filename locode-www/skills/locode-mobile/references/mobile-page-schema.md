@@ -49,3 +49,45 @@ Mobile pages keep the same runtime expression contract as `locode-page`:
 - Component ActionChains are stored under `node.events`, never under `node.props.onXxx`.
 
 Use `locode-flow` for complex ActionChains.
+
+## Structure Directives
+
+Use PageSchema node directives for conditional and repeated UI. They are structural metadata, not
+React code inside expressions:
+
+- `if`: conditionally removes a component from render.
+- `show`: keeps a component in the schema but toggles visibility.
+- `loop`: repeats one static SchemaNode for array data.
+
+For repeated records, put `loop` on the record component:
+
+```json
+{
+  "id": "user-card",
+  "component": "Card",
+  "loop": {
+    "data": "{{ state.listData }}",
+    "itemKey": "record",
+    "indexKey": "index",
+    "key": "{{ record.userCode || index }}"
+  },
+  "children": [
+    {
+      "id": "user-name",
+      "component": "List.Item",
+      "props": {
+        "title": "{{ record.userName }}",
+        "description": "{{ record.loginName }}"
+      }
+    }
+  ]
+}
+```
+
+Do not put `state.listData.map(...)` in `children` to return component objects. Expressions may
+produce scalar text or prop values, but component trees must stay as literal SchemaNode arrays so the
+runtime compiler can bind nested `events`, `if`, `show`, `loop`, `Model`, ids, and editor selection.
+
+`event` is available only while an event ActionChain runs. Render-time expressions in `props`,
+`children`, `if`, `show`, `loop.data`, and `loop.key` must not read `event.*`; event values should be
+read in `events.*[].params` and passed to methods.

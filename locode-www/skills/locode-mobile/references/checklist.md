@@ -18,6 +18,11 @@ Use this checklist before finalizing `.mobile.json`.
   page method expressions and the methods are Promise-safe.
 - Expressions follow `locode-page`: `{{ ... }}`, `state.*`, `params.*`, `response`, `error`, and
   component `event`.
+- Repeated record UI uses node-level `loop`, not `children: "{{ state.listData.map(...) }}"`.
+- `children` expressions return only scalar/text content; they do not return component objects with
+  `component`, `props`, `events`, or nested `children`.
+- Render-time expressions in `props`, `children`, `if`, `show`, and `loop` do not read `event.*`;
+  event values are read inside `events.*` ActionChains and passed through params.
 - Gateway calls use real 8-character ids and explicit `method` for POST/PUT/DELETE/PATCH.
 - List pages use `List`/`Card` summaries, mobile search/filter, optional `PullToRefresh`, optional
   `InfiniteScroll`, and mobile empty/loading/error states.

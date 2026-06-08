@@ -102,6 +102,19 @@ function visit(value, callback) {
   for (const child of Object.values(value)) visit(child, callback);
 }
 
+function visitWithPath(value, callback, currentPath = '') {
+  if (Array.isArray(value)) {
+    value.forEach((item, index) =>
+      visitWithPath(item, callback, componentPath(currentPath, `[${index}]`)),
+    );
+    return;
+  }
+  if (!isObject(value)) return;
+  callback(value, currentPath);
+  for (const [key, child] of Object.entries(value))
+    visitWithPath(child, callback, componentPath(currentPath, key));
+}
+
 function childrenOf(node) {
   const children = node?.children;
   if (Array.isArray(children)) return children;
@@ -188,6 +201,83 @@ function validateNoActionChainsInProps(filePath, doc) {
 
 function isExpressionString(value) {
   return typeof value === 'string' && /^\s*\{\{[\s\S]*\}\}\s*$/.test(value);
+}
+
+function expressionBody(value) {
+  if (!isExpressionString(value)) return '';
+  return value
+    .trim()
+    .replace(/^\{\{\s*/, '')
+    .replace(/\s*\}\}$/, '');
+}
+
+function hasSchemaObjectKeys(expression) {
+  return /(?:^|[\s{,;([])['"]?(?:component|props|events|children)['"]?\s*:/m.test(expression);
+}
+
+function looksLikeComponentTreeExpression(value) {
+  const body = expressionBody(value);
+  if (!body) return false;
+  if (!hasSchemaObjectKeys(body)) return false;
+  return (
+    /\.map\s*\(/.test(body) ||
+    /return\s*\{/.test(body) ||
+    /\[\s*\{/.test(body) ||
+    /^\s*\{/.test(body)
+  );
+}
+
+function containsEventReference(value) {
+  const body = expressionBody(value);
+  if (!body) return false;
+  return /(^|[^\w$])event(?![\w$])/.test(body);
+}
+
+function validateNoDynamicComponentTreesInChildren(filePath, doc) {
+  visitWithPath(doc, (item, currentPath) => {
+    if (typeof item.component !== 'string') return;
+    if (!looksLikeComponentTreeExpression(item.children)) return;
+    errors.push(
+      `${filePath}: ${currentPath || '<root>'}.children returns component objects from an expression; use a literal SchemaNode child with node.loop for repeated records instead of children map/render expressions`,
+    );
+  });
+}
+
+function validateNoEventInRenderExpressions(filePath, doc) {
+  function checkValue(value, label) {
+    if (isExpressionString(value)) {
+      if (containsEventReference(value)) {
+        errors.push(
+          `${filePath}: ${label} reads event in a render-time expression; event is only available inside events.* ActionChains`,
+        );
+      }
+      return;
+    }
+    if (Array.isArray(value)) {
+      value.forEach((item, index) => checkValue(item, `${label}[${index}]`));
+      return;
+    }
+    if (!isObject(value)) return;
+    for (const [key, child] of Object.entries(value)) {
+      if (key === 'events') continue;
+      checkValue(child, `${label}.${key}`);
+    }
+  }
+
+  visitWithPath(doc, (item, currentPath) => {
+    if (typeof item.component !== 'string') return;
+    const label = currentPath || item.id || item.component;
+    checkValue(item.props, `${label}.props`);
+    checkValue(item.style, `${label}.style`);
+    checkValue(item.className, `${label}.className`);
+    checkValue(item.if, `${label}.if`);
+    checkValue(item.show, `${label}.show`);
+    if (isExpressionString(item.children)) checkValue(item.children, `${label}.children`);
+    if (isObject(item.loop)) {
+      checkValue(item.loop.data, `${label}.loop.data`);
+      checkValue(item.loop.key, `${label}.loop.key`);
+    }
+  });
 }
 
 function validateFunctionPropWiring(filePath, doc) {
@@ -322,6 +412,8 @@ function validateMobilePage(filePath, doc) {
   validateNoPcOnlyComponents(filePath, doc);
   validateNoActionChainsInProps(filePath, doc);
   validateFunctionPropWiring(filePath, doc);
+  validateNoDynamicComponentTreesInChildren(filePath, doc);
+  validateNoEventInRenderExpressions(filePath, doc);
   validateMobileFormItemNames(filePath, doc);
   validateLongFormSubmitPlacement(filePath, doc);
   validateRecordActionDensity(filePath, doc);

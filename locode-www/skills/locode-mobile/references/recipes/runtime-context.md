@@ -9,6 +9,9 @@ callbacks. This intentionally matches `locode-page`.
 - Multi-argument events expose an array as `event`.
 - Common mobile value events such as `onChange`, `onSearch`, `onConfirm`, and `onSelect` read from
   `event` unless the component contract says otherwise.
+- `event` exists only while an event ActionChain is executing. Do not read `event.*` from render-time
+  `props`, `children`, `if`, `show`, `loop.data`, or `loop.key` expressions. Read event values in
+  `events.*[].params`, then pass them into page methods as `params.*`.
 
 ## Method And Gateway Context
 
