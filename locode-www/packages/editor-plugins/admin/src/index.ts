@@ -6,7 +6,7 @@ export * from './admin-page-modules';
 export * from './admin-navigation';
 export * from './types';
 export { canAccessAdminView, getAdminViewPermissionDenialReason } from './admin-permissions';
-export { AdminDictionaryBlock } from './block/AdminDictionaryBlock';
+export { AdminDictsBlock } from './block/AdminDictsBlock';
 export { AdminRolesBlock } from './block/AdminRolesBlock';
 export { AdminUnitsBlock } from './block/AdminUnitsBlock';
 export { AdminUsersBlock } from './block/AdminUsersBlock';

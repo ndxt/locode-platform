@@ -5,7 +5,7 @@ import { invokeAdminHostAction } from '../admin-host';
 import { getAdminPageModule } from '../admin-page-modules';
 import type { AdminPageModule } from '../types';
 
-interface AdminDictionaryBlockProps
+interface AdminDictsBlockProps
   extends Omit<
     SelectProps<string>,
     'options' | 'value' | 'onChange' | 'loading' | 'showSearch' | 'optionFilterProp'
@@ -76,7 +76,7 @@ function normalizeOptions(value: unknown): AdminDictionaryOption[] {
     .filter((option): option is AdminDictionaryOption => Boolean(option));
 }
 
-export function AdminDictionaryBlock({
+export function AdminDictsBlock({
   pluginContext,
   catalogCode,
   value,
@@ -85,7 +85,7 @@ export function AdminDictionaryBlock({
   placeholder = '请选择',
   onOpenChange,
   ...props
-}: AdminDictionaryBlockProps) {
+}: AdminDictsBlockProps) {
   const { message } = App.useApp();
   const [options, setOptions] = useState<AdminDictionaryOption[]>([]);
   const [loading, setLoading] = useState(false);

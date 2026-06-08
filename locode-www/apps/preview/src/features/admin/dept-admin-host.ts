@@ -111,6 +111,22 @@ function asRecord(payload: unknown): Record<string, unknown> {
     : {};
 }
 
+function resolveCode(record: Record<string, unknown>, keys: string[]): string {
+  for (const key of keys) {
+    const value = pickString(record, key);
+    if (value) return value;
+  }
+  return '';
+}
+
+function resolveUnitCode(record: Record<string, unknown>): string {
+  return resolveCode(record, ['unitCode', 'unitId', 'code', 'id', 'value']);
+}
+
+function resolveUserCode(record: Record<string, unknown>): string {
+  return resolveCode(record, ['userCode', 'userId', 'code', 'id', 'value']);
+}
+
 function buildDeptUnitListQuery(input: AdminListCommandParams): Record<string, unknown> {
   const query: Record<string, unknown> = { topUnit: input.topUnit };
   const keyword = firstQueryString(input.query, ['keyword', 'unitName']);
@@ -185,7 +201,7 @@ export function createLocodeDeptUnitAdminHostAdapter({
           if (scope === 'unitUsers') {
             if (!topUnit)
               return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
-            const unitCode = pickString(record, 'unitCode');
+            const unitCode = resolveUnitCode(record);
             if (!unitCode) return { ok: false, reason: '缺少机构编码 unitCode' };
             const payload = await executeCommand(
               LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS.listUnitUsers,
@@ -215,7 +231,7 @@ export function createLocodeDeptUnitAdminHostAdapter({
         case 'detail': {
           if (!topUnit)
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
-          const unitCode = pickString(record, 'unitCode');
+          const unitCode = resolveUnitCode(record);
           if (!unitCode) return { ok: false, reason: '缺少机构编码 unitCode' };
           const payload = await executeCommand(LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS.detail, {
             topUnit,
@@ -328,7 +344,7 @@ export function createLocodeDeptUserAdminHostAdapter({
           if (scope === 'userUnits') {
             if (!topUnit)
               return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
-            const userCode = pickString(record, 'userCode');
+            const userCode = resolveUserCode(record);
             if (!userCode) return { ok: false, reason: '缺少用户编码 userCode' };
             const payload = await executeCommand(
               LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.listUserUnits,
@@ -344,7 +360,7 @@ export function createLocodeDeptUserAdminHostAdapter({
           if (scope === 'userRoles') {
             if (!topUnit)
               return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
-            const userCode = pickString(record, 'userCode');
+            const userCode = resolveUserCode(record);
             if (!userCode) return { ok: false, reason: '缺少用户编码 userCode' };
             const payload = await executeCommand(
               LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.listUserRoles,
@@ -374,7 +390,7 @@ export function createLocodeDeptUserAdminHostAdapter({
         case 'detail': {
           if (!topUnit)
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
-          const userCode = pickString(record, 'userCode');
+          const userCode = resolveUserCode(record);
           if (!userCode) return { ok: false, reason: '缺少用户编码 userCode' };
           const payload = await executeCommand(LOCODE_ADMIN_USER_COMMAND_IDS.detail, {
             topUnit,
@@ -472,7 +488,7 @@ export function createLocodeDeptUserAdminHostAdapter({
           }
 
           if (scope === 'userRoles') {
-            const userCode = pickString(record, 'userCode');
+            const userCode = resolveUserCode(record);
             const roleCode = pickString(record, 'roleCode');
             if (!userCode || !roleCode) {
               return { ok: false, reason: '缺少主键 userCode / roleCode' };
@@ -484,7 +500,7 @@ export function createLocodeDeptUserAdminHostAdapter({
             return { ok: true, reason: '删除成功', data: payload };
           }
 
-          const userCode = pickString(record, 'userCode');
+          const userCode = resolveUserCode(record);
           if (!userCode) return { ok: false, reason: '缺少主键 userCode' };
           const payload = await executeCommand(LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.delete, {
             topUnit,

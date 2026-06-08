@@ -4,7 +4,7 @@ import { Building2, Pencil, Plus, RefreshCw, Search, Trash2, UserRound } from 'l
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import { AdminSplitPane } from './AdminSplitPane';
-import { AdminDictionaryBlock } from '../block/AdminDictionaryBlock';
+import { AdminDictsBlock } from '../block/AdminDictsBlock';
 import { AdminRolesBlock } from '../block/AdminRolesBlock';
 import { AdminUnitsBlock } from '../block/AdminUnitsBlock';
 import { buildTree, findTreeNode, searchTree } from '../admin-tree-utils';
@@ -70,6 +70,22 @@ function pickString(record: Record<string, unknown> | undefined, key: string): s
       : String(value);
 }
 
+function pickFirstString(record: Record<string, unknown> | undefined, keys: string[]): string {
+  for (const key of keys) {
+    const value = pickString(record, key).trim();
+    if (value) return value;
+  }
+  return '';
+}
+
+function resolveUnitCode(record: Record<string, unknown> | undefined): string {
+  return pickFirstString(record, ['unitCode', 'unitId', 'code', 'id', 'value']);
+}
+
+function resolveUserCode(record: Record<string, unknown> | undefined): string {
+  return pickFirstString(record, ['userCode', 'userId', 'code', 'id', 'value']);
+}
+
 function pickNumber(record: Record<string, unknown> | undefined, key: string, fallback = 0): number {
   const value = record?.[key];
   if (typeof value === 'number' && Number.isFinite(value)) return value;
@@ -93,10 +109,10 @@ function formatStatus(value?: string): { text: string; color: string } {
 
 function normalizeDeptUserRow(value: unknown): AdminDeptUserRow | undefined {
   if (!isRecord(value)) return undefined;
-  const userCode = pickString(value, 'userCode').trim();
+  const userCode = resolveUserCode(value);
   const userName = pickString(value, 'userName').trim();
   const loginName = pickString(value, 'loginName').trim();
-  if (!userCode && !userName && !loginName) return undefined;
+  if (!userCode) return undefined;
   return {
     id: userCode || loginName || userName,
     key: userCode || loginName || userName,
@@ -119,22 +135,24 @@ function normalizeDeptUserTree(value: unknown): AdminDeptUserTreeRow[] {
   const rows = extractRows(value);
   const units = rows
     .map((row, index): AdminDeptUserTreeRow | undefined => {
-      const unitCode = pickString(row, 'unitCode').trim();
+      const unitCode = resolveUnitCode(row);
       const unitName = pickString(row, 'unitName').trim();
-      if (!unitCode && !unitName) return undefined;
+      if (!unitCode) return undefined;
       const unitUsers = Array.isArray(row.unitUsers) ? row.unitUsers : [];
       const userChildren = unitUsers
         .map((userRow: unknown, userIndex: number): AdminDeptUserTreeRow | undefined => {
           const normalized = normalizeDeptUserRow(userRow);
           if (!normalized) return undefined;
+          const userCode = normalized.userCode.trim();
+          if (!userCode) return undefined;
           return {
-            id: `${unitCode || unitName}-${normalized.userCode || normalized.loginName || normalized.userName || userIndex}`,
-            key: `${unitCode || unitName}-${normalized.userCode || normalized.loginName || normalized.userName || userIndex}`,
+            id: `${unitCode || unitName}-${userCode}`,
+            key: `${unitCode || unitName}-${userCode}`,
             nodeType: 'user',
             unitCode,
             unitName,
             parentUnit: pickString(row, 'parentUnit'),
-            userCode: normalized.userCode,
+            userCode,
             userName: normalized.userName,
             loginName: normalized.loginName,
             raw: normalized.raw,
@@ -201,9 +219,10 @@ function normalizeDeptUserUnits(value: unknown): AdminDeptUserUnitRow[] {
   return extractRows(value)
     .map((row): AdminDeptUserUnitRow | undefined => {
       const userUnitId = pickString(row, 'userUnitId').trim();
-      const unitCode = pickString(row, 'unitCode').trim();
+      const unitCode = resolveUnitCode(row);
       const unitName = pickString(row, 'unitName').trim();
       if (!userUnitId && !unitCode && !unitName) return undefined;
+      if (!unitCode) return undefined;
       return {
         id: userUnitId || `${unitCode || unitName}-${Date.now().toString(36)}`,
         key: userUnitId || `${unitCode || unitName}-${Date.now().toString(36)}`,
@@ -249,7 +268,7 @@ function buildUserFormValues(user?: AdminDeptUserRow | null): AdminDeptUserFormV
   return {
     loginName: user?.loginName ?? '',
     userName: user?.userName ?? '',
-    unitCode: pickString(user?.raw, 'unitCode'),
+    unitCode: resolveUnitCode(user?.raw),
     userStation: pickString(user?.raw, 'userStation'),
     userRank: pickString(user?.raw, 'userRank'),
     postRank: pickString(user?.raw, 'postRank'),
@@ -353,6 +372,21 @@ function UnitTreeTitle({
   );
 }
 
+function findFirstUnitNode(nodes: AdminDeptUserTreeRow[]): AdminDeptUserTreeRow | null {
+  for (const node of nodes) {
+    if (node.nodeType === 'unit' && node.unitCode) {
+      return node;
+    }
+    if (Array.isArray(node.children) && node.children.length > 0) {
+      const childNode = findFirstUnitNode(node.children);
+      if (childNode) {
+        return childNode;
+      }
+    }
+  }
+  return null;
+}
+
 export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserViewProps) {
   const { message } = App.useApp();
   const [treeData, setTreeData] = useState<AdminDeptUserTreeRow[]>([]);
@@ -429,7 +463,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
   const unitUsersForSelectedUnit = useMemo(
     () =>
       (selectedUnitNode?.children ?? [])
-        .filter((item) => item.nodeType === 'user')
+        .filter((item) => item.nodeType === 'user' && item.userCode)
         .map((item) => ({
           id: item.id,
           key: item.key,
@@ -492,14 +526,21 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
         setTreeData(normalizedTree);
         treeLoadedKeyRef.current = requestKey;
 
-        const firstUnit = normalizedTree.find((item) => item.nodeType === 'unit') ?? null;
+        const firstUnit = findFirstUnitNode(normalizedTree);
         const preferredUserNode = preferredUserCode
           ? (findTreeNode(normalizedTree, preferredUserCode)?.node as AdminDeptUserTreeRow | undefined)
           : undefined;
+        const selectedUserTreeNode = selectedUserCode
+          ? (findTreeNode(normalizedTree, selectedUserCode)?.node as AdminDeptUserTreeRow | undefined)
+          : undefined;
         const nextUserNode =
-          (preferredUserNode?.nodeType === 'user' ? preferredUserNode : undefined) ??
-          (findTreeNode(normalizedTree, selectedUserCode)?.node as AdminDeptUserTreeRow | undefined) ??
-          (firstUnit?.children ?? []).find((item) => item.nodeType === 'user') ??
+          (preferredUserNode?.nodeType === 'user' && preferredUserNode.userCode
+            ? preferredUserNode
+            : undefined) ??
+          (selectedUserTreeNode?.nodeType === 'user' && selectedUserTreeNode.userCode
+            ? selectedUserTreeNode
+            : undefined) ??
+          (firstUnit?.children ?? []).find((item) => item.nodeType === 'user' && item.userCode) ??
           null;
         const nextUnitCode =
           nextUserNode?.nodeType === 'user'
@@ -1397,13 +1438,13 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
             <AdminUnitsBlock pluginContext={pluginContext} pageModule={pageModule} placeholder="请选择主机构" />
           </Form.Item>
           <Form.Item name="userStation" label="岗位">
-            <AdminDictionaryBlock pluginContext={pluginContext} catalogCode="ST" placeholder="请选择岗位" />
+            <AdminDictsBlock pluginContext={pluginContext} catalogCode="ST" placeholder="请选择岗位" />
           </Form.Item>
           <Form.Item name="userRank" label="职务">
-            <AdminDictionaryBlock pluginContext={pluginContext} catalogCode="RT" placeholder="请选择职务" />
+            <AdminDictsBlock pluginContext={pluginContext} catalogCode="RT" placeholder="请选择职务" />
           </Form.Item>
           <Form.Item name="postRank" label="职级">
-            <AdminDictionaryBlock pluginContext={pluginContext} catalogCode="PR" placeholder="请选择职级" />
+            <AdminDictsBlock pluginContext={pluginContext} catalogCode="PR" placeholder="请选择职级" />
           </Form.Item>
           <Form.Item name="phoneNumber" label="手机">
             <Input placeholder="请输入手机" />
@@ -1450,16 +1491,16 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
             <AdminUnitsBlock pluginContext={pluginContext} pageModule={pageModule} placeholder="请选择机构" />
           </Form.Item>
           <Form.Item name="userStation" label="岗位">
-            <AdminDictionaryBlock pluginContext={pluginContext} catalogCode="ST" placeholder="请选择岗位" />
+            <AdminDictsBlock pluginContext={pluginContext} catalogCode="ST" placeholder="请选择岗位" />
           </Form.Item>
           <Form.Item name="userRank" label="职务">
-            <AdminDictionaryBlock pluginContext={pluginContext} catalogCode="RT" placeholder="请选择职务" />
+            <AdminDictsBlock pluginContext={pluginContext} catalogCode="RT" placeholder="请选择职务" />
           </Form.Item>
           <Form.Item name="postRank" label="职级">
-            <AdminDictionaryBlock pluginContext={pluginContext} catalogCode="PR" placeholder="请选择职级" />
+            <AdminDictsBlock pluginContext={pluginContext} catalogCode="PR" placeholder="请选择职级" />
           </Form.Item>
           <Form.Item name="relType" label="关系">
-            <AdminDictionaryBlock pluginContext={pluginContext} catalogCode="relType" placeholder="请选择关系" />
+            <AdminDictsBlock pluginContext={pluginContext} catalogCode="relType" placeholder="请选择关系" />
           </Form.Item>
           <Form.Item name="userOrder" label="排序">
             <Input type="number" placeholder="请输入排序" />

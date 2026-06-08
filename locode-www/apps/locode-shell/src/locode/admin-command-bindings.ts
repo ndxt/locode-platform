@@ -253,6 +253,14 @@ function pickCommandString(record: Record<string, unknown>, key: string): string
       : String(value);
 }
 
+function pickCommandCode(record: Record<string, unknown>, keys: string[]): string {
+  for (const key of keys) {
+    const value = pickCommandString(record, key);
+    if (value) return value;
+  }
+  return '';
+}
+
 function parseDictionarySyncQuery(value: unknown): Record<string, string> {
   const source = typeof value === 'string' ? value.trim() : '';
   if (!source) return {};
@@ -596,14 +604,16 @@ export function createLocodeAdminCommandBindings({
     [LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS_FROM_HOST.detail]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       const p = payload as Record<string, unknown>;
-      return locodeDatabaseApiClient.request(`/sys/org/unit/${p.unitCode ?? ''}`, {
+      const unitCode = pickCommandCode(p, ['unitCode', 'unitId', 'code', 'id', 'value']);
+      return locodeDatabaseApiClient.request(`/sys/org/unit/${unitCode}`, {
         query: p as Record<string, unknown>,
       });
     },
     [LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS_FROM_HOST.listUnitUsers]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
       const p = payload as Record<string, unknown>;
-      return locodeDatabaseApiClient.request(`/sys/org/unitUsers/${p.topUnit ?? ''}/${p.unitCode ?? ''}`, {
+      const unitCode = pickCommandCode(p, ['unitCode', 'unitId', 'code', 'id', 'value']);
+      return locodeDatabaseApiClient.request(`/sys/org/unitUsers/${p.topUnit ?? ''}/${unitCode}`, {
         query: p as Record<string, unknown>,
       });
     },
@@ -626,7 +636,8 @@ export function createLocodeAdminCommandBindings({
     [LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS_FROM_HOST.delete]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       const p = payload as Record<string, unknown>;
-      return locodeDatabaseApiClient.request(`/sys/org/unit/${p.unitCode}`, { method: 'DELETE' });
+      const unitCode = pickCommandCode(p, ['unitCode', 'unitId', 'code', 'id', 'value']);
+      return locodeDatabaseApiClient.request(`/sys/org/unit/${unitCode}`, { method: 'DELETE' });
     },
     [LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS_FROM_HOST.addUnitUser]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
@@ -663,21 +674,24 @@ export function createLocodeAdminCommandBindings({
     [LOCODE_ADMIN_DEPT_USER_COMMAND_IDS_FROM_HOST.detail]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       const p = payload as Record<string, unknown>;
-      return locodeDatabaseApiClient.request(`/sys/user/get/${p.userCode ?? ''}`, {
+      const userCode = pickCommandCode(p, ['userCode', 'userId', 'code', 'id', 'value']);
+      return locodeDatabaseApiClient.request(`/sys/user/get/${userCode}`, {
         query: p as Record<string, unknown>,
       });
     },
     [LOCODE_ADMIN_DEPT_USER_COMMAND_IDS_FROM_HOST.listUserUnits]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
       const p = payload as Record<string, unknown>;
-      return locodeDatabaseApiClient.request(`/sys/org/userUnits/${p.topUnit ?? ''}/${p.userCode ?? ''}`, {
+      const userCode = pickCommandCode(p, ['userCode', 'userId', 'code', 'id', 'value']);
+      return locodeDatabaseApiClient.request(`/sys/org/userUnits/${p.topUnit ?? ''}/${userCode}`, {
         query: p as Record<string, unknown>,
       });
     },
     [LOCODE_ADMIN_DEPT_USER_COMMAND_IDS_FROM_HOST.listUserRoles]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
       const p = payload as Record<string, unknown>;
-      return locodeDatabaseApiClient.request(`/sys/power/userRole/${p.userCode ?? ''}`, {
+      const userCode = pickCommandCode(p, ['userCode', 'userId', 'code', 'id', 'value']);
+      return locodeDatabaseApiClient.request(`/sys/power/userRole/${userCode}`, {
         query: p as Record<string, unknown>,
       });
     },
@@ -703,8 +717,9 @@ export function createLocodeAdminCommandBindings({
     [LOCODE_ADMIN_DEPT_USER_COMMAND_IDS_FROM_HOST.delete]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       const p = payload as Record<string, unknown>;
+      const userCode = pickCommandCode(p, ['userCode', 'userId', 'code', 'id', 'value']);
       return locodeDatabaseApiClient.request(
-        `/sys/user/remove/${databaseHostTopUnit || String(p.topUnit ?? '')}/${p.userCode ?? ''}`,
+        `/sys/user/remove/${databaseHostTopUnit || String(p.topUnit ?? '')}/${userCode}`,
         {
           method: 'DELETE',
         },

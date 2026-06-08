@@ -4,7 +4,7 @@ import { Building2, Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import { AdminSplitPane } from './AdminSplitPane';
-import { AdminDictionaryBlock } from '../block/AdminDictionaryBlock';
+import { AdminDictsBlock } from '../block/AdminDictsBlock';
 import { AdminUnitsBlock } from '../block/AdminUnitsBlock';
 import { AdminUsersBlock } from '../block/AdminUsersBlock';
 import { buildTree, findTreeNode, moveTreeNode, searchTree } from '../admin-tree-utils';
@@ -65,6 +65,22 @@ function pickString(record: Record<string, unknown> | undefined, key: string): s
       : String(value);
 }
 
+function pickFirstString(record: Record<string, unknown> | undefined, keys: string[]): string {
+  for (const key of keys) {
+    const value = pickString(record, key).trim();
+    if (value) return value;
+  }
+  return '';
+}
+
+function resolveUnitCode(record: Record<string, unknown> | undefined): string {
+  return pickFirstString(record, ['unitCode', 'unitId', 'code', 'id', 'value']);
+}
+
+function resolveUserCode(record: Record<string, unknown> | undefined): string {
+  return pickFirstString(record, ['userCode', 'userId', 'code', 'id', 'value']);
+}
+
 function pickNumber(
   record: Record<string, unknown> | undefined,
   key: string,
@@ -91,9 +107,9 @@ function formatUnitStatus(value?: string): { text: string; color: string } {
 
 function normalizeUnitRow(value: unknown): AdminDeptUnitRow | undefined {
   if (!isRecord(value)) return undefined;
-  const unitCode = pickString(value, 'unitCode').trim();
+  const unitCode = resolveUnitCode(value);
   const unitName = pickString(value, 'unitName').trim();
-  if (!unitCode && !unitName) return undefined;
+  if (!unitCode) return undefined;
   const children = Array.isArray(value.children)
     ? value.children
         .map((child) => normalizeUnitRow(child))
@@ -163,9 +179,10 @@ function normalizeUnitUsers(value: unknown): AdminDeptUnitUserRow[] {
   return extractRows(value)
     .map((row): AdminDeptUnitUserRow | undefined => {
       const userUnitId = pickString(row, 'userUnitId').trim();
-      const userCode = pickString(row, 'userCode').trim();
+      const userCode = resolveUserCode(row);
       const userName = pickString(row, 'userName').trim();
       if (!userUnitId && !userCode && !userName) return undefined;
+      if (!userCode) return undefined;
       return {
         id: userUnitId || userCode || userName,
         key: userUnitId || userCode || userName,
@@ -292,6 +309,21 @@ function sortUnitTree(nodes: AdminDeptUnitRow[]): AdminDeptUnitRow[] {
 function findUnitByCode(nodes: AdminDeptUnitRow[], unitCode: string): AdminDeptUnitRow | undefined {
   const found = findTreeNode(nodes, unitCode);
   return found?.node as AdminDeptUnitRow | undefined;
+}
+
+function findFirstUnitCode(nodes: AdminDeptUnitRow[]): string {
+  for (const node of nodes) {
+    if (node.unitCode) {
+      return node.unitCode;
+    }
+    if (Array.isArray(node.children) && node.children.length > 0) {
+      const childUnitCode = findFirstUnitCode(node.children);
+      if (childUnitCode) {
+        return childUnitCode;
+      }
+    }
+  }
+  return '';
 }
 
 function UnitTreeTitle({
@@ -468,13 +500,18 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
         const normalizedTree = sortUnitTree(normalizeUnitTree(result.data));
         setTreeData(normalizedTree);
         treeLoadedKeyRef.current = requestKey;
-        const nextSelectedCode =
-          preferredUnitCode &&
-          findUnitByCode(normalizedTree, preferredUnitCode)
+        const preferredSelectedCode =
+          preferredUnitCode && findUnitByCode(normalizedTree, preferredUnitCode)?.unitCode
             ? preferredUnitCode
-            : findUnitByCode(normalizedTree, selectedUnitCode)?.unitCode ??
-              normalizedTree[0]?.unitCode ??
-              '';
+            : '';
+        const currentSelectedCode =
+          selectedUnitCode && findUnitByCode(normalizedTree, selectedUnitCode)?.unitCode
+            ? selectedUnitCode
+            : '';
+        const nextSelectedCode =
+          preferredSelectedCode ||
+          currentSelectedCode ||
+          findFirstUnitCode(normalizedTree);
         if (nextSelectedCode) {
           void selectUnit(nextSelectedCode, normalizedTree);
         } else {
@@ -1144,7 +1181,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
             <Input type="number" placeholder="请输入排序" />
           </Form.Item>
           <Form.Item name="unitType" label="类别">
-            <AdminDictionaryBlock
+            <AdminDictsBlock
               pluginContext={pluginContext}
               catalogCode="DT"
               placeholder="请选择类别"
@@ -1200,16 +1237,16 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
             />
           </Form.Item>
           <Form.Item name="userStation" label="岗位">
-            <AdminDictionaryBlock pluginContext={pluginContext} catalogCode="ST" placeholder="请选择岗位" />
+            <AdminDictsBlock pluginContext={pluginContext} catalogCode="ST" placeholder="请选择岗位" />
           </Form.Item>
           <Form.Item name="userRank" label="职务">
-            <AdminDictionaryBlock pluginContext={pluginContext} catalogCode="RT" placeholder="请选择职务" />
+            <AdminDictsBlock pluginContext={pluginContext} catalogCode="RT" placeholder="请选择职务" />
           </Form.Item>
           <Form.Item name="postRank" label="职级">
-            <AdminDictionaryBlock pluginContext={pluginContext} catalogCode="PR" placeholder="请选择职级" />
+            <AdminDictsBlock pluginContext={pluginContext} catalogCode="PR" placeholder="请选择职级" />
           </Form.Item>
           <Form.Item name="relType" label="关系">
-            <AdminDictionaryBlock pluginContext={pluginContext} catalogCode="relType" placeholder="请选择关系" />
+            <AdminDictsBlock pluginContext={pluginContext} catalogCode="relType" placeholder="请选择关系" />
           </Form.Item>
           <Form.Item name="userOrder" label="排序">
             <Input type="number" placeholder="请输入排序" />
