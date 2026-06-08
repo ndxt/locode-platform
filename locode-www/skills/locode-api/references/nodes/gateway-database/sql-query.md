@@ -37,6 +37,22 @@ Source: `packages/schema/contracts/gateway`
 
 - `rows`: 结果集; array
 
+## Edge Handles
+
+- Incoming query/request data uses `targetHandle: "params"`.
+- Outgoing edges from `sql-query` must use `sourceHandle: "rows"`. Do not use
+  `sourceHandle: "result"` for `sql-query`; `result` is a different node contract's output port.
+- A common `sql-query -> end` edge is:
+
+```json
+{
+  "source": "node_sql",
+  "sourceHandle": "rows",
+  "target": "node_end",
+  "targetHandle": "result"
+}
+```
+
 ## Return Shape
 
 - Default output is an array: use `node_sql.size > 0` and `node_sql[0].fieldName` in branch

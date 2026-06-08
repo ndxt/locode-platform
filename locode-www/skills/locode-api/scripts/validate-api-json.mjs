@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const root = process.argv[2];
 const errors = [];
@@ -47,7 +48,7 @@ const SQL_TEXT_CONTEXT_PATTERN =
 const SQL_NAMED_PARAM_PATTERN = /(^|[^:]):([A-Za-z_][A-Za-z0-9_]*)/g;
 const SQL_IN_NAMED_PARAM_PATTERN = /\bin\s*\(\s*:([A-Za-z_][A-Za-z0-9_]*)\s*\)/gi;
 const SQL_PARAMETER_DRIVER_FRAGMENT_PATTERN = /\[[^\]]+\|[^\]]*\]/;
-const SQL_CAMEL_RESULT_ALIAS_PATTERN = /\bas\s+([A-Za-z_][A-Za-z0-9]*[A-Z][A-Za-z0-9_]*)\b/gi;
+const SQL_CAMEL_RESULT_ALIAS_PATTERN = /\bas\s+([A-Za-z_][A-Za-z0-9]*[A-Z][A-Za-z0-9_]*)\b/g;
 const DIRECT_CONTEXT_TEMPLATE_PATTERN =
   /^=\s*(__request_body|__request_params|__request_file|__request_url_params|__request_cookies|__request_headers|__module_params|__queue_message)\.[A-Za-z_][A-Za-z0-9_.[\]]*\s*$/;
 const SCRIPT_RUNOPT_PATTERN = /\brunOpt\s*\(/;
@@ -58,6 +59,9 @@ if (!root) {
 }
 
 const rootPath = path.resolve(root);
+const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+const NODE_REFERENCE_ROOT = path.resolve(scriptDir, '..', 'references', 'nodes');
+const NODE_PORT_REGISTRY = loadNodePortRegistry(NODE_REFERENCE_ROOT);
 
 function walkJsonFiles(dir) {
   if (!fs.existsSync(dir)) return [];
@@ -78,6 +82,60 @@ function walkJsonFiles(dir) {
     if (entry.isFile() && entry.name.endsWith('.json')) files.push(fullPath);
   }
   return files;
+}
+
+function walkMarkdownFiles(dir) {
+  if (!fs.existsSync(dir)) return [];
+  const stat = fs.statSync(dir);
+  if (!stat.isDirectory()) return [];
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  const files = [];
+  for (const entry of entries) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...walkMarkdownFiles(fullPath));
+    } else if (entry.isFile() && entry.name.endsWith('.md')) {
+      files.push(fullPath);
+    }
+  }
+  return files;
+}
+
+function parseNodePortReference(filePath) {
+  const text = fs.readFileSync(filePath, 'utf8');
+  const kind = text.match(/^- kind: `([^`]+)`/m)?.[1];
+  if (!kind) return null;
+
+  const ports = {
+    inputs: new Set(),
+    outputs: new Set(),
+  };
+  let section = '';
+  for (const line of text.split(/\r?\n/)) {
+    if (/^##\s+/.test(line) && !/^###\s+/.test(line)) section = '';
+    if (/^### Inputs\b/.test(line)) {
+      section = 'inputs';
+      continue;
+    }
+    if (/^### Outputs\b/.test(line)) {
+      section = 'outputs';
+      continue;
+    }
+    if (!section) continue;
+    const port = line.match(/^- `([^`]+)`:/)?.[1];
+    if (port) ports[section].add(port);
+  }
+  return [kind, ports];
+}
+
+function loadNodePortRegistry(referenceRoot) {
+  const registry = new Map();
+  for (const filePath of walkMarkdownFiles(referenceRoot)) {
+    const entry = parseNodePortReference(filePath);
+    if (!entry) continue;
+    registry.set(entry[0], entry[1]);
+  }
+  return registry;
 }
 
 function readJson(filePath) {
@@ -700,6 +758,65 @@ function validatePublicParams(filePath, doc) {
   }
 }
 
+function formatHandleList(handles) {
+  return [...handles].sort().join(', ') || '<none>';
+}
+
+function getBranchSourceHandles(node) {
+  const handles = new Set();
+  const conditions = Array.isArray(node.config?.conditions) ? node.config.conditions : [];
+  for (const condition of conditions) {
+    if (!isObject(condition) || typeof condition.id !== 'string') continue;
+    const conditionId = condition.id.trim();
+    if (conditionId) handles.add(conditionId);
+  }
+  if (node.config?.elseBranch !== false) handles.add('else');
+  return handles;
+}
+
+function getExpectedEdgeHandles(node, direction) {
+  if (!isObject(node) || typeof node.kind !== 'string') return null;
+  if (direction === 'source' && node.kind === 'branch') return getBranchSourceHandles(node);
+  const portEntry = NODE_PORT_REGISTRY.get(node.kind);
+  if (!portEntry) return null;
+  return direction === 'source' ? portEntry.outputs : portEntry.inputs;
+}
+
+function validateEdgeHandle(filePath, edge, node, direction) {
+  const expectedHandles = getExpectedEdgeHandles(node, direction);
+  if (!expectedHandles) return;
+
+  const handleKey = direction === 'source' ? 'sourceHandle' : 'targetHandle';
+  const portDirection = direction === 'source' ? 'output' : 'input';
+  const edgeId = edge.id ?? '<unknown>';
+  const nodeLabel = `${node.kind} node ${node.id}`;
+
+  if (expectedHandles.size === 0) {
+    errors.push(
+      `${filePath}: edge ${edgeId} cannot use ${nodeLabel} as ${direction}; it has no ${portDirection} ports`,
+    );
+    return;
+  }
+
+  const actualHandle = typeof edge[handleKey] === 'string' ? edge[handleKey].trim() : '';
+  if (!actualHandle) {
+    errors.push(
+      `${filePath}: edge ${edgeId} must include ${handleKey} for ${nodeLabel}; expected one of: ${formatHandleList(expectedHandles)}`,
+    );
+    return;
+  }
+  if (!expectedHandles.has(actualHandle)) {
+    errors.push(
+      `${filePath}: edge ${edgeId} ${handleKey} "${actualHandle}" is not an ${portDirection} port of ${nodeLabel}; expected one of: ${formatHandleList(expectedHandles)}`,
+    );
+  }
+}
+
+function validateEdgePortHandles(filePath, edge, sourceNode, targetNode) {
+  if (sourceNode) validateEdgeHandle(filePath, edge, sourceNode, 'source');
+  if (targetNode) validateEdgeHandle(filePath, edge, targetNode, 'target');
+}
+
 function collectContextReferences(value, pathSegments = [], output = []) {
   if (typeof value === 'string') {
     for (const match of value.matchAll(RESERVED_CONTEXT_PATTERN)) {
@@ -907,29 +1024,8 @@ function validateApi(filePath, doc) {
     if (!nodeIds.has(edge.target))
       errors.push(`${filePath}: edge ${edge.id ?? '<unknown>'} has missing target ${edge.target}`);
     const sourceNode = nodesById.get(edge.source);
-    if (sourceNode?.kind !== 'branch') continue;
-    const conditions = Array.isArray(sourceNode.config?.conditions)
-      ? sourceNode.config.conditions
-      : [];
-    const conditionIds = new Set(
-      conditions
-        .filter((condition) => isObject(condition) && typeof condition.id === 'string')
-        .map((condition) => condition.id.trim())
-        .filter(Boolean),
-    );
-    if (edge.sourceHandle === 'else') {
-      if (sourceNode.config?.elseBranch === false) {
-        errors.push(
-          `${filePath}: branch edge ${edge.id ?? '<unknown>'} uses else handle but branch ${edge.source} has elseBranch false`,
-        );
-      }
-      continue;
-    }
-    if (typeof edge.sourceHandle !== 'string' || !conditionIds.has(edge.sourceHandle)) {
-      errors.push(
-        `${filePath}: branch edge ${edge.id ?? '<unknown>'} sourceHandle must reference a branch.config.conditions[].id or "else"`,
-      );
-    }
+    const targetNode = nodesById.get(edge.target);
+    validateEdgePortHandles(filePath, edge, sourceNode, targetNode);
   }
 
   const text = documentText;

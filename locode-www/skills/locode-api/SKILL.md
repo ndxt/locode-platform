@@ -59,6 +59,10 @@ document ids in model text.
   `user-query.api.json` unless the project convention or user request is English.
 - Every API document uses `type: "api-gateway"`, one `start`, one `end`, uppercase HTTP method,
   stable route path, and valid node/edge references.
+- Every edge must set `sourceHandle` and `targetHandle` from the selected node contracts' `Ports`.
+  Do not use generic handles such as `result` unless that exact port id appears in the contract.
+  For example, `sql-query` outputs `rows`, so `sql-query -> end` uses
+  `sourceHandle: "rows"` and `targetHandle: "result"`.
 - Mutating APIs set `meta.exitWhenError: true` unless the user explicitly asks for best-effort
   behavior.
 - Prefer metadata `query` for list/detail and metadata `update` for create/update/delete when the

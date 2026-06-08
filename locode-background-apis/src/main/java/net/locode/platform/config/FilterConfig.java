@@ -4,6 +4,8 @@ import net.locode.platform.framework.filter.RateLimitFilter;
 import net.locode.platform.framework.filter.SecurityHeadersFilter;
 import net.locode.platform.framework.filter.XssFilter;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -29,7 +31,8 @@ public class FilterConfig {
     private ApplicationProperties applicationProperties;
 
     @Autowired
-    private StringRedisTemplate stringRedisTemplate;
+    @Qualifier("cacheRedisTemplate")
+    private StringRedisTemplate cacheRedisTemplate;
 
     /**
      * 安全响应头过滤器
@@ -45,13 +48,14 @@ public class FilterConfig {
     }
 
     /**
-     * XSS 防护过滤器
+     * XSS 防护过滤器（仅当 framework.xss.enabled=true 时注册）
      */
     @Bean
+    @ConditionalOnProperty(name = "framework.xss.enabled", havingValue = "true", matchIfMissing = true)
     public FilterRegistrationBean<XssFilter> xssFilter() {
         ApplicationProperties.XssConfig xssConfig = applicationProperties.getXss();
         FilterRegistrationBean<XssFilter> bean = new FilterRegistrationBean<>();
-        bean.setFilter(new XssFilter(xssConfig.isEnabled(), xssConfig.getExcludePaths()));
+        bean.setFilter(new XssFilter(xssConfig.getExcludePaths()));
         bean.addUrlPatterns("/*");
         bean.setOrder(2);
         bean.setAsyncSupported(true);
@@ -59,14 +63,15 @@ public class FilterConfig {
     }
 
     /**
-     * 请求速率限制过滤器
+     * 请求速率限制过滤器（仅当 framework.rate-limit.enabled=true 时注册）
      */
     @Bean
+    @ConditionalOnProperty(name = "framework.rate-limit.enabled", havingValue = "true", matchIfMissing = true)
     public FilterRegistrationBean<RateLimitFilter> rateLimitFilter() {
         ApplicationProperties.RateLimitConfig rlConfig = applicationProperties.getRateLimit();
         FilterRegistrationBean<RateLimitFilter> bean = new FilterRegistrationBean<>();
-        bean.setFilter(new RateLimitFilter(rlConfig.isEnabled(), rlConfig.getDefaultLimit(),
-                rlConfig.getLoginLimit(), rlConfig.getSmsLimit(), stringRedisTemplate));
+        bean.setFilter(new RateLimitFilter(rlConfig.getDefaultLimit(),
+                rlConfig.getLoginLimit(), rlConfig.getSmsLimit(), cacheRedisTemplate));
         bean.addUrlPatterns("/*");
         bean.setOrder(3);
         bean.setAsyncSupported(true);

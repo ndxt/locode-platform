@@ -1,4 +1,4 @@
-/// <reference path="./vite-env.d.ts" />
+import './worker-imports';
 
 import * as monaco from 'monaco-editor';
 import editorWorker from 'monaco-editor/esm/vs/editor/editor.worker.js?worker';

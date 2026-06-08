@@ -24,6 +24,10 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - `start.config.httpMethod` must be `GET`, `POST`, `PUT`, `PATCH`, or `DELETE`.
 - `start.config.path` must start with `/`.
 - Every edge `source` and `target` must reference an existing node id.
+- Every edge `sourceHandle` must match one output port id from the source node contract, and
+  every `targetHandle` must match one input port id from the target node contract. Do not use
+  generic handles. Example: `sql-query` uses `sourceHandle: "rows"` when connected to `end`, not
+  `sourceHandle: "result"`.
 - Mutating APIs, including create, update, delete, SQL write, and inventory deduction, should set
   `meta.exitWhenError: true`. Use `false` only when continuing after node errors is intentional.
 - `end.config.returnData` variable values must use the upstream node `id` only. A value like
