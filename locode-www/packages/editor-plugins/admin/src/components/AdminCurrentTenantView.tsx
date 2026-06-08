@@ -117,6 +117,19 @@ function normalizeAdmin(value: unknown): AdminTenantAdminRow | undefined {
   };
 }
 
+function splitAuthParams(value: string | string[] | undefined): string[] {
+  if (Array.isArray(value)) {
+    return value.map((item) => String(item ?? '').trim()).filter(Boolean);
+  }
+  if (typeof value !== 'string' || !value.trim()) {
+    return [];
+  }
+  return value
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
 function tenantStatus(value: string | undefined) {
   if (value === 'T') return { text: '正常', color: 'green' };
   if (value === 'F') return { text: '异常', color: 'red' };
@@ -254,7 +267,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
 
   useEffect(() => {
     if (adminRoleCode !== 'orgAdmin' && adminForm.getFieldValue('authParams')) {
-      adminForm.setFieldValue('authParams', '');
+      adminForm.setFieldValue('authParams', []);
     }
   }, [adminForm, adminRoleCode]);
 
@@ -264,10 +277,10 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
       adminForm.resetFields();
       adminForm.setFieldsValue(
         row
-          ? { ...row }
+          ? { ...row, authParams: splitAuthParams(row.authParams) }
           : {
-            roleCode: 'tenantAdmin',
-          },
+              roleCode: 'tenantAdmin',
+            },
       );
       setAdminModalOpen(true);
     },
@@ -633,6 +646,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
               <AdminUnitsBlock
                 pageModule={pageModule}
                 pluginContext={pluginContext}
+                multiple
                 allowClear={false}
                 popupMatchSelectWidth={false}
                 placeholder="请选择部门"

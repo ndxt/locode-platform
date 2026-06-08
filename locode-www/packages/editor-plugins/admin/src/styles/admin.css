@@ -675,7 +675,6 @@
   font-size: var(--admin-modal-form-control-font-size);
 }
 
-.admin-modal-form .ant-select .ant-select-selection-item,
 .admin-modal-form .ant-select .ant-select-selection-placeholder {
   line-height: calc(var(--admin-modal-form-control-height) - 2px);
 }

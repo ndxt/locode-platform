@@ -16,6 +16,7 @@ import type {
 import {
   LOCODE_ADMIN_USER_COMMAND_IDS,
 } from './user-admin-host';
+import { LOCODE_ADMIN_UNIT_COMMAND_IDS } from './unit-admin-host';
 import {
   buildListData,
   buildListParams,
@@ -60,6 +61,7 @@ function supportsTenantAction(context: AdminHostAdapterContext): boolean {
       'transferTenantOwner',
       'blankOutTenant',
       'listUserOptions',
+      'listUnitOptions',
     ].includes(context.request.action)
   );
 }
@@ -177,6 +179,16 @@ export function createLocodeTenantAdminHostAdapter({
           if (!topUnit)
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
           const payload = await executeCommand(LOCODE_ADMIN_USER_COMMAND_IDS.list, {
+            topUnit,
+            pageSize: -1,
+          });
+          return { ok: true, data: payload };
+        }
+
+        case 'listUnitOptions': {
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const payload = await executeCommand(LOCODE_ADMIN_UNIT_COMMAND_IDS.listUnitOptions, {
             topUnit,
             pageSize: -1,
           });

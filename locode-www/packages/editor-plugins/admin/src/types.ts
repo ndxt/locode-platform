@@ -421,6 +421,8 @@ export interface AdminUnitsBlockProps extends Omit<
   | 'treeData'
   | 'value'
   | 'onChange'
+  | 'onSelect'
+  | 'onDeselect'
   | 'loading'
   | 'showSearch'
   | 'treeNodeFilterProp'
@@ -431,9 +433,10 @@ export interface AdminUnitsBlockProps extends Omit<
 > {
   pluginContext: PluginContext;
   pageModule: AdminPageModule;
-  value?: string;
-  onChange?: ((value: string) => void) | undefined;
+  value?: string | string[] | undefined;
+  onChange?: ((value: string | string[]) => void) | undefined;
   disabledValues?: string[] | undefined;
+  multiple?: boolean | undefined;
 }
 
 export interface AdminApplicationFilters {

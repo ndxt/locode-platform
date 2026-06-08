@@ -166,6 +166,7 @@ export function AdminUnitsBlock({
   pageModule,
   value,
   onChange,
+  multiple = false,
   disabledValues = [],
   placeholder = '请选择机构',
   onOpenChange,
@@ -176,6 +177,14 @@ export function AdminUnitsBlock({
   const [loading, setLoading] = useState(false);
   const loadedRef = useRef('');
   const loadingRef = useRef(false);
+  const selectedValues = useMemo(
+    () =>
+      (Array.isArray(value) ? value : value ? [value] : [])
+        .map((item) => item.trim())
+        .filter(Boolean),
+    [value],
+  );
+  const treeSelectValue = multiple ? selectedValues : selectedValues[0];
   const disabledKey = useMemo(
     () =>
       [...disabledValues]
@@ -223,34 +232,36 @@ export function AdminUnitsBlock({
   }, [pluginContext, requestKey]);
 
   useEffect(() => {
-    if (value) {
+    if (selectedValues.length > 0) {
       void loadUnits();
     }
-  }, [loadUnits, value]);
+  }, [loadUnits, selectedValues.length]);
 
   const treeData = useMemo(() => {
     const disabledValueSet = new Set(disabledValues.map((item) => item.trim()).filter(Boolean));
     const nextTree = buildUnitTree(rows, disabledValues);
-    const currentValue = value?.trim();
-    if (currentValue && !containsValue(nextTree, currentValue)) {
-      nextTree.unshift({
-        value: currentValue,
-        label: currentValue,
-        disabled: disabledValueSet.has(currentValue),
-      });
+    for (const currentValue of selectedValues) {
+      if (!containsValue(nextTree, currentValue)) {
+        nextTree.unshift({
+          value: currentValue,
+          label: currentValue,
+          disabled: disabledValueSet.has(currentValue),
+        });
+      }
     }
     return nextTree;
-  }, [disabledValues, rows, value]);
+  }, [disabledValues, rows, selectedValues]);
 
   return (
-    <TreeSelect<string>
+    <TreeSelect<string | string[]>
       allowClear
       showSearch
+      multiple={multiple}
+      treeCheckable={multiple}
       treeDefaultExpandAll
       treeNodeFilterProp="label"
       popupMatchSelectWidth={false}
       placeholder={placeholder}
-      value={value ?? ''}
       loading={loading}
       fieldNames={{ value: 'value', label: 'label', children: 'children' }}
       treeData={treeData as NonNullable<TreeSelectProps<string>['treeData']>}
@@ -261,8 +272,17 @@ export function AdminUnitsBlock({
         onOpenChange?.(open);
       }}
       onChange={(nextValue) => {
+        if (multiple) {
+          onChange?.(
+            (Array.isArray(nextValue) ? nextValue : [nextValue])
+              .map((item) => String(item ?? '').trim())
+              .filter(Boolean),
+          );
+          return;
+        }
         onChange?.(String(nextValue ?? ''));
       }}
+      {...(treeSelectValue !== undefined ? { value: treeSelectValue } : {})}
       {...props}
     />
   );
