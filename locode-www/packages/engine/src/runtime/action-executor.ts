@@ -6,6 +6,7 @@ import type {
   CallModuleMethodAction,
   ExpressionContext,
   GatewayHttpMethod,
+  PageDebugConsoleLogsDef,
 } from '@shenbi/schema';
 import type { DataSourceDef, MethodDef, PropValue } from '@shenbi/schema';
 import type {
@@ -90,6 +91,7 @@ export interface ExecutorOptions {
   onDebugEvent?: RuntimeDebugEventHandler;
   onActionDebugEvent?: RuntimeActionDebugEventHandler;
   actionDebugController?: RuntimeActionDebugController;
+  consoleLogs?: PageDebugConsoleLogsDef | undefined;
 }
 
 const expressionCache = new Map<string, ReturnType<typeof compileExpression>>();
@@ -149,6 +151,20 @@ function hasActionDebug(options: ExecutorOptions): boolean {
   return Boolean(options.onActionDebugEvent || options.actionDebugController);
 }
 
+function hasActionConsoleLogs(consoleLogs: PageDebugConsoleLogsDef | undefined): boolean {
+  return Boolean(
+    Object.keys(consoleLogs?.actions ?? {}).length > 0 ||
+    Object.keys(consoleLogs?.methods ?? {}).length > 0,
+  );
+}
+
+function shouldLogActionConsole(
+  frame: RuntimeActionFrame,
+  consoleLogs: PageDebugConsoleLogsDef | undefined,
+): boolean {
+  return Boolean(consoleLogs?.actions?.[frame.actionKey] || consoleLogs?.methods?.[frame.scope.id]);
+}
+
 function buildActionPath(pathPrefix: string | undefined, index: number): string {
   if (!pathPrefix) {
     return String(index);
@@ -179,6 +195,116 @@ function stringifyPropValue(value: unknown): string {
     return truncateStr(JSON.stringify(value), 40);
   } catch {
     return '...';
+  }
+}
+
+function cloneErrorForConsole(error: Error): Record<string, unknown> {
+  const output: Record<string, unknown> = {
+    name: error.name,
+    message: error.message,
+  };
+  if (error.stack) {
+    output.stack = error.stack;
+  }
+  const errorRecord = error as unknown as Record<string, unknown>;
+  for (const key of Object.keys(error)) {
+    output[key] = safeCloneForConsole(errorRecord[key]);
+  }
+  return output;
+}
+
+function safeCloneForConsole(value: unknown): unknown {
+  if (
+    value === null ||
+    value === undefined ||
+    typeof value === 'string' ||
+    typeof value === 'number' ||
+    typeof value === 'boolean'
+  ) {
+    return value;
+  }
+  if (typeof value === 'bigint' || typeof value === 'symbol') {
+    return String(value);
+  }
+  if (typeof value === 'function') {
+    return `[Function ${(value as Function).name || 'anonymous'}]`;
+  }
+  if (value instanceof Error) {
+    return cloneErrorForConsole(value);
+  }
+  try {
+    const json = JSON.stringify(value);
+    return json === undefined ? String(value) : JSON.parse(json);
+  } catch {
+    try {
+      return String(value);
+    } catch {
+      return '[Unserializable value]';
+    }
+  }
+}
+
+function createActionConsoleContext(ctx: ExpressionContext): Record<string, unknown> {
+  const reservedKeys = new Set(['state', 'params', 'computed', 'ds', 'refs', 'utils']);
+  const variables: Record<string, unknown> = {};
+
+  for (const [key, value] of Object.entries(ctx as Record<string, unknown>)) {
+    if (reservedKeys.has(key) || typeof value === 'function' || value === undefined) {
+      continue;
+    }
+    variables[key] = safeCloneForConsole(value);
+  }
+
+  return {
+    params: safeCloneForConsole(ctx.params ?? {}),
+    state: safeCloneForConsole(ctx.state ?? {}),
+    computed: safeCloneForConsole(ctx.computed ?? {}),
+    ds: safeCloneForConsole(ctx.ds ?? {}),
+    refs: Object.keys(ctx.refs ?? {}),
+    variables,
+  };
+}
+
+function emitActionConsoleLog(
+  phase: 'before' | 'after' | 'error',
+  frame: RuntimeActionFrame,
+  action: Action,
+  ctx: ExpressionContext,
+  startedAt: number,
+  error?: unknown,
+) {
+  if (typeof console === 'undefined' || typeof console.log !== 'function') {
+    return;
+  }
+
+  const timestamp = Date.now();
+  const payload = {
+    phase,
+    timestamp,
+    ...(phase === 'before' ? {} : { duration: timestamp - startedAt }),
+    path: {
+      scopeId: frame.scope.id,
+      actionPath: frame.actionPath,
+      actionKey: frame.actionKey,
+    },
+    scope: frame.scope,
+    actionType: frame.actionType,
+    actionMeta: frame.actionMeta,
+    action: safeCloneForConsole(action),
+    context: createActionConsoleContext(ctx),
+    beforeSnapshot: frame.contextSnapshot,
+    currentSnapshot: createRuntimeActionContextSnapshot(ctx),
+    ...(error !== undefined ? { error: safeCloneForConsole(error) } : {}),
+  };
+  const label = `[locode:action] ${phase} ${frame.actionKey} (${frame.actionType})`;
+  const canGroup = typeof console.groupCollapsed === 'function';
+
+  if (canGroup) {
+    console.groupCollapsed(label);
+  }
+  console.log(payload);
+  if (canGroup && typeof console.groupEnd === 'function') {
+    console.groupEnd();
   }
 }
 
@@ -470,13 +596,22 @@ export async function executeActions(
     const action = actions[index]!;
     const actionPath = buildActionPath(pathPrefix, index);
     const actionDebugEnabled = hasActionDebug(options);
+    const actionConsoleLogEnabled = hasActionConsoleLogs(options.consoleLogs);
 
     let beforeFrame: RuntimeActionFrame | null = null;
     let actionStartedAt = 0;
+    let actionConsoleLogActive = false;
 
-    if (actionDebugEnabled) {
+    if (actionDebugEnabled || actionConsoleLogEnabled) {
       beforeFrame = createActionFrame(ctx, executionId, scope, action, actionPath, depth);
       actionStartedAt = beforeFrame.timestamp;
+      actionConsoleLogActive = shouldLogActionConsole(beforeFrame, options.consoleLogs);
+      if (actionConsoleLogActive) {
+        emitActionConsoleLog('before', beforeFrame, action, ctx, actionStartedAt);
+      }
+    }
+
+    if (actionDebugEnabled && beforeFrame) {
       emitRuntimeActionDebugEvent(options, {
         ...beforeFrame,
         phase: 'before',
@@ -1260,26 +1395,36 @@ export async function executeActions(
       }
     } catch (error) {
       if (beforeFrame) {
-        emitRuntimeActionDebugEvent(options, {
-          ...beforeFrame,
-          phase: 'error',
-          timestamp: Date.now(),
-          duration: Date.now() - actionStartedAt,
-          error,
-          contextSnapshot: createRuntimeActionContextSnapshot(ctx),
-        });
+        if (actionConsoleLogActive) {
+          emitActionConsoleLog('error', beforeFrame, action, ctx, actionStartedAt, error);
+        }
+        if (actionDebugEnabled) {
+          emitRuntimeActionDebugEvent(options, {
+            ...beforeFrame,
+            phase: 'error',
+            timestamp: Date.now(),
+            duration: Date.now() - actionStartedAt,
+            error,
+            contextSnapshot: createRuntimeActionContextSnapshot(ctx),
+          });
+        }
       }
       throw error;
     }
 
     if (beforeFrame) {
-      emitRuntimeActionDebugEvent(options, {
-        ...beforeFrame,
-        phase: 'after',
-        timestamp: Date.now(),
-        duration: Date.now() - actionStartedAt,
-        contextSnapshot: createRuntimeActionContextSnapshot(ctx),
-      });
+      if (actionConsoleLogActive) {
+        emitActionConsoleLog('after', beforeFrame, action, ctx, actionStartedAt);
+      }
+      if (actionDebugEnabled) {
+        emitRuntimeActionDebugEvent(options, {
+          ...beforeFrame,
+          phase: 'after',
+          timestamp: Date.now(),
+          duration: Date.now() - actionStartedAt,
+          contextSnapshot: createRuntimeActionContextSnapshot(ctx),
+        });
+      }
     }
   }
 }

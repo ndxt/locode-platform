@@ -66,6 +66,15 @@ export interface PageViewportDef {
 
 export type PageSurface = 'page' | 'mobile';
 
+export interface PageDebugConsoleLogsDef {
+  actions?: Record<string, true> | undefined;
+  methods?: Record<string, true> | undefined;
+}
+
+export interface PageDebugDef {
+  consoleLogs?: PageDebugConsoleLogsDef | undefined;
+}
+
 export interface PageSchema {
   id?: string;
   name?: string;
@@ -84,6 +93,7 @@ export interface PageSchema {
   templates?: Record<string, SchemaNode>;
   lifecycle?: LifecycleDef;
   lifecycleMeta?: LifecycleMetaDef;
+  debug?: PageDebugDef | undefined;
 }
 
 export function resolvePageSchemaSurface(

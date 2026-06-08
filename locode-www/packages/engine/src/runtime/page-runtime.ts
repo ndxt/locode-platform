@@ -17,7 +17,10 @@ interface DataSourceRuntimeState {
   error: any;
 }
 
-type RuntimeAdapters = Omit<Partial<ExecutorOptions>, 'methods' | 'dataSources' | 'refs'>;
+type RuntimeAdapters = Omit<
+  Partial<ExecutorOptions>,
+  'methods' | 'dataSources' | 'refs' | 'consoleLogs'
+>;
 type RuntimeContextExtras = Pick<ExpressionContext, 'params' | 'computed' | 'refs'>;
 
 export interface UsePageRuntimeOptions extends RuntimeAdapters {
@@ -159,6 +162,7 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
           refs: refsRef.current,
           ...(options.onEmit ? { onEmit: options.onEmit } : {}),
           ...adaptersRef.current,
+          consoleLogs: pageRef.current.debug?.consoleLogs,
         },
         {
           scope: actionScope,
@@ -195,6 +199,7 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
           refs: refsRef.current,
           ...(options.onEmit ? { onEmit: options.onEmit } : {}),
           ...adaptersRef.current,
+          consoleLogs: pageRef.current.debug?.consoleLogs,
         },
         {
           scope: {
@@ -269,6 +274,7 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
           dataSources: mountedPage.dataSources ?? {},
           refs: refsRef.current,
           ...adaptersRef.current,
+          consoleLogs: mountedPage.debug?.consoleLogs,
         },
         {
           scope: {

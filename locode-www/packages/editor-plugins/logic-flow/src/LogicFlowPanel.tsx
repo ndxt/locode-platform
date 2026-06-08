@@ -1021,6 +1021,8 @@ function SubChainLane({
   fieldFirstMessageMap,
   isBreakpoint,
   onToggleBreakpoint,
+  isConsoleLogEnabled,
+  onToggleConsoleLog,
   currentActionKey,
   pluginContext,
 }: {
@@ -1039,6 +1041,8 @@ function SubChainLane({
   fieldFirstMessageMap?: Record<string, Record<string, string>> | undefined;
   isBreakpoint?: ((actionKey: string) => boolean) | undefined;
   onToggleBreakpoint?: ((actionKey: string) => void) | undefined;
+  isConsoleLogEnabled?: ((actionKey: string) => boolean) | undefined;
+  onToggleConsoleLog?: ((actionKey: string) => void) | undefined;
   currentActionKey?: string | null | undefined;
   pluginContext?: PluginContext | undefined;
 }) {
@@ -1131,6 +1135,8 @@ function SubChainLane({
                           }
                           isBreakpoint={isBreakpoint}
                           onToggleBreakpoint={onToggleBreakpoint}
+                          isConsoleLogEnabled={isConsoleLogEnabled}
+                          onToggleConsoleLog={onToggleConsoleLog}
                           currentActionKey={currentActionKey}
                           pluginContext={pluginContext}
                         />
@@ -1599,6 +1605,8 @@ function ActionCard({
   fieldFirstMessageMap,
   isBreakpoint,
   onToggleBreakpoint,
+  isConsoleLogEnabled,
+  onToggleConsoleLog,
   currentActionKey,
   pluginContext,
 }: {
@@ -1621,6 +1629,8 @@ function ActionCard({
   fieldFirstMessageMap?: Record<string, Record<string, string>> | undefined;
   isBreakpoint?: ((actionKey: string) => boolean) | undefined;
   onToggleBreakpoint?: ((actionKey: string) => void) | undefined;
+  isConsoleLogEnabled?: ((actionKey: string) => boolean) | undefined;
+  onToggleConsoleLog?: ((actionKey: string) => void) | undefined;
   currentActionKey?: string | null | undefined;
   pluginContext?: PluginContext | undefined;
 }) {
@@ -1631,6 +1641,7 @@ function ActionCard({
   const hasBody = !isOverlay && ((isActive && onChange) || subChainDefs.length > 0);
   const debugActionKey = flowId && actionPath ? `${flowId}@${actionPath}` : null;
   const breakpointActive = debugActionKey ? Boolean(isBreakpoint?.(debugActionKey)) : false;
+  const consoleLogActive = debugActionKey ? Boolean(isConsoleLogEnabled?.(debugActionKey)) : false;
   const executing = Boolean(debugActionKey && currentActionKey === debugActionKey);
   const resolvedActionPath = actionPath ?? String(index);
   const errorCount = actionErrorCountMap?.[resolvedActionPath] ?? 0;
@@ -1720,6 +1731,7 @@ function ActionCard({
         {debugActionKey && onToggleBreakpoint && !isOverlay && (
           <button
             className={`af-card__breakpoint${breakpointActive ? ' af-card__breakpoint--active' : ''}${executing ? ' af-card__breakpoint--executing' : ''}`}
+            type="button"
             onClick={(e) => {
               e.stopPropagation();
               onToggleBreakpoint(debugActionKey);
@@ -1727,6 +1739,20 @@ function ActionCard({
             title={breakpointActive ? '移除断点' : '添加断点'}
           >
             <span className="af-card__breakpoint-dot" />
+          </button>
+        )}
+        {debugActionKey && onToggleConsoleLog && !isOverlay && (
+          <button
+            className={`af-card__log${consoleLogActive ? ' af-card__log--active' : ''}`}
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleConsoleLog(debugActionKey);
+            }}
+            title={consoleLogActive ? '关闭日志' : '开启日志'}
+            aria-pressed={consoleLogActive}
+          >
+            <Terminal size={11} />
           </button>
         )}
         {onDelete && !isOverlay && (
@@ -1791,6 +1817,8 @@ function ActionCard({
                     fieldFirstMessageMap={fieldFirstMessageMap}
                     isBreakpoint={isBreakpoint}
                     onToggleBreakpoint={onToggleBreakpoint}
+                    isConsoleLogEnabled={isConsoleLogEnabled}
+                    onToggleConsoleLog={onToggleConsoleLog}
                     currentActionKey={currentActionKey}
                     pluginContext={pluginContext}
                   />
@@ -1825,6 +1853,8 @@ export function SortableActionCard({
   actionPath,
   isBreakpoint,
   onToggleBreakpoint,
+  isConsoleLogEnabled,
+  onToggleConsoleLog,
   currentActionKey,
   pluginContext,
 }: {
@@ -1844,6 +1874,8 @@ export function SortableActionCard({
   actionPath: string;
   isBreakpoint?: ((actionKey: string) => boolean) | undefined;
   onToggleBreakpoint?: ((actionKey: string) => void) | undefined;
+  isConsoleLogEnabled?: ((actionKey: string) => boolean) | undefined;
+  onToggleConsoleLog?: ((actionKey: string) => void) | undefined;
   currentActionKey?: string | null | undefined;
   pluginContext?: PluginContext | undefined;
 }) {
@@ -1876,6 +1908,8 @@ export function SortableActionCard({
         actionPath={actionPath}
         isBreakpoint={isBreakpoint}
         onToggleBreakpoint={onToggleBreakpoint}
+        isConsoleLogEnabled={isConsoleLogEnabled}
+        onToggleConsoleLog={onToggleConsoleLog}
         currentActionKey={currentActionKey}
         pluginContext={pluginContext}
       />
@@ -2124,6 +2158,10 @@ export interface LogicOverlayProps {
   debugFileId?: string | undefined;
   isBreakpoint?: ((actionKey: string) => boolean) | undefined;
   onToggleBreakpoint?: ((actionKey: string) => void) | undefined;
+  isConsoleLogEnabled?: ((actionKey: string) => boolean) | undefined;
+  onToggleConsoleLog?: ((actionKey: string) => void) | undefined;
+  isMethodConsoleLogEnabled?: ((methodId: string) => boolean) | undefined;
+  onToggleMethodConsoleLog?: ((methodId: string) => void) | undefined;
   currentActionKey?: string | null | undefined;
   pluginContext?: PluginContext | undefined;
 }
@@ -2137,6 +2175,10 @@ export function LogicOverlay({
   debugFileId,
   isBreakpoint,
   onToggleBreakpoint,
+  isConsoleLogEnabled,
+  onToggleConsoleLog,
+  isMethodConsoleLogEnabled,
+  onToggleMethodConsoleLog,
   currentActionKey,
   pluginContext,
 }: LogicOverlayProps) {
@@ -2414,6 +2456,10 @@ export function LogicOverlay({
   const canEdit = !!onPatchSchema && selectedFlow.category === 'method';
   const debugFlowId =
     selectedFlow.category === 'method' && debugFileId ? selectedFlow.id : undefined;
+  const methodConsoleLogActive =
+    selectedFlow.category === 'method'
+      ? Boolean(isMethodConsoleLogEnabled?.(selectedFlow.id))
+      : false;
   const activeDragAction = activeDragId
     ? sortableItems.find((s) => s.id === activeDragId)?.action
     : undefined;
@@ -2436,6 +2482,18 @@ export function LogicOverlay({
             ) : null}
           </div>
           <div className="action-flow__header-right">
+            {selectedFlow.category === 'method' && onToggleMethodConsoleLog && (
+              <button
+                type="button"
+                onClick={() => onToggleMethodConsoleLog(selectedFlow.id)}
+                className={`action-flow__header-btn${methodConsoleLogActive ? ' action-flow__header-btn--active' : ''}`}
+                title={methodConsoleLogActive ? '关闭方法日志' : '开启方法日志'}
+                aria-pressed={methodConsoleLogActive}
+              >
+                <Terminal size={12} />
+                Log 方法
+              </button>
+            )}
             {canEdit && (
               <button
                 onClick={() => {
@@ -2570,6 +2628,8 @@ export function LogicOverlay({
                           actionPath={String(index)}
                           isBreakpoint={isBreakpoint}
                           onToggleBreakpoint={onToggleBreakpoint}
+                          isConsoleLogEnabled={isConsoleLogEnabled}
+                          onToggleConsoleLog={onToggleConsoleLog}
                           currentActionKey={currentActionKey}
                           pluginContext={pluginContext}
                         />

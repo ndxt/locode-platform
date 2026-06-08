@@ -34,6 +34,20 @@ function createResponse(data: unknown, ok = true, status = 200) {
   } as Response;
 }
 
+function silenceConsoleGroups() {
+  vi.spyOn(console, 'groupCollapsed').mockImplementation(() => undefined);
+  vi.spyOn(console, 'groupEnd').mockImplementation(() => undefined);
+}
+
+function getActionConsolePayloads(logSpy: { mock: { calls: unknown[][] } }) {
+  return logSpy.mock.calls
+    .map((call) => call[0])
+    .filter(
+      (payload): payload is Record<string, unknown> =>
+        typeof payload === 'object' && payload !== null && 'phase' in payload,
+    );
+}
+
 describe('runtime/action-executor', () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -772,6 +786,179 @@ describe('runtime/action-executor', () => {
       key: 'errorMessage',
       value: '保存失败',
     });
+  });
+
+  it('未配置 consoleLogs 时不打印动作日志', async () => {
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    await executeActions(
+      [{ type: 'setState', key: 'count', value: 1 }],
+      createCtx(),
+      vi.fn(),
+      createOptions(),
+    );
+
+    expect(logSpy).not.toHaveBeenCalled();
+  });
+
+  it('动作级 consoleLogs 只打印匹配 actionKey 的 before/after', async () => {
+    silenceConsoleGroups();
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    await executeActions(
+      [
+        { type: 'setState', key: 'listData', value: '{{ state.rows }}' },
+        { type: 'setState', key: 'loading', value: false },
+      ],
+      createCtx({ rows: [{ id: 1 }] }),
+      vi.fn(),
+      createOptions({
+        consoleLogs: {
+          actions: {
+            'method:query@0': true,
+          },
+        },
+      }),
+      {
+        scope: {
+          kind: 'method',
+          id: 'method:query',
+          label: 'query',
+        },
+      },
+    );
+
+    const payloads = getActionConsolePayloads(logSpy);
+    expect(payloads.map((payload) => payload.phase)).toEqual(['before', 'after']);
+    expect(payloads[0]).toMatchObject({
+      path: {
+        actionKey: 'method:query@0',
+        actionPath: '0',
+        scopeId: 'method:query',
+      },
+      actionType: 'setState',
+      action: {
+        type: 'setState',
+        key: 'listData',
+      },
+      context: {
+        state: {
+          rows: [{ id: 1 }],
+        },
+      },
+    });
+  });
+
+  it('方法级 consoleLogs 会打印 callGateway onSuccess 子链并携带 response', async () => {
+    silenceConsoleGroups();
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const dispatch = vi.fn();
+
+    await executeActions(
+      [
+        {
+          type: 'callGateway',
+          gatewayFileId: 'gw-users',
+          onSuccess: [
+            {
+              type: 'setState',
+              key: 'listData',
+              value: '{{ response.objList }}',
+            },
+          ],
+        },
+      ],
+      createCtx(),
+      dispatch,
+      createOptions({
+        gatewayExecutor: vi.fn(async () => ({
+          status: 200,
+          data: {
+            objList: [{ id: 1, name: '张三' }],
+            pageDesc: { totalRows: 1 },
+          },
+          logs: [],
+          duration: 1,
+        })),
+        consoleLogs: {
+          methods: {
+            'method:query': true,
+          },
+        },
+      }),
+      {
+        scope: {
+          kind: 'method',
+          id: 'method:query',
+          label: 'query',
+        },
+      },
+    );
+
+    const payloads = getActionConsolePayloads(logSpy);
+    const successPayload = payloads.find((payload) => {
+      const path = payload.path as { actionKey?: string } | undefined;
+      return path?.actionKey === 'method:query@0.onSuccess.0' && payload.phase === 'before';
+    });
+
+    expect(successPayload).toMatchObject({
+      actionType: 'setState',
+      context: {
+        variables: {
+          response: {
+            objList: [{ id: 1, name: '张三' }],
+            pageDesc: { totalRows: 1 },
+          },
+        },
+      },
+    });
+    expect(dispatch).toHaveBeenCalledWith({
+      type: 'SET',
+      key: 'listData',
+      value: [{ id: 1, name: '张三' }],
+    });
+  });
+
+  it('动作抛错时 consoleLogs 打印 error 且不吞掉原错误', async () => {
+    silenceConsoleGroups();
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    await expect(
+      executeActions(
+        [{ type: 'validate', formRef: 'missing-form' }],
+        createCtx(),
+        vi.fn(),
+        createOptions({
+          consoleLogs: {
+            methods: {
+              'method:submit': true,
+            },
+          },
+        }),
+        {
+          scope: {
+            kind: 'method',
+            id: 'method:submit',
+            label: 'submit',
+          },
+        },
+      ),
+    ).rejects.toThrow('missing-form');
+
+    expect(getActionConsolePayloads(logSpy)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          phase: 'error',
+          actionType: 'validate',
+          path: expect.objectContaining({
+            actionKey: 'method:submit@0',
+          }),
+          error: expect.objectContaining({
+            message: expect.stringContaining('missing-form'),
+          }),
+        }),
+      ]),
+    );
   });
 
   it('动作级调试会发出 before/after 事件并携带 path/depth', async () => {

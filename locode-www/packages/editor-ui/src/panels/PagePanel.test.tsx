@@ -1,9 +1,10 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LogicOverlay } from '@shenbi/editor-plugin-logic-flow';
 import type { PagePanelOpenMethodRequest } from '@shenbi/editor-plugin-api';
 import type { ContextValueSchema, PageSchema } from '@shenbi/schema';
-import { PagePanel } from './PagePanel';
+import { PagePanel, createPageConsoleLogPatch } from './PagePanel';
 import {
   compactTreeToContextSchema,
   contextSchemaToCompactTree,
@@ -55,6 +56,27 @@ function renderWithSidecar(
         />
       </PanelSidecarProvider>
     </div>,
+  );
+  return onPatchSchema;
+}
+
+function renderLogicOverlayConsoleLogButtons(schema: PageSchema, onPatchSchema = vi.fn()) {
+  render(
+    <LogicOverlay
+      schema={schema}
+      onPatchSchema={vi.fn()}
+      selectedId="method:query"
+      onClose={vi.fn()}
+      debugFileId="page-1"
+      isConsoleLogEnabled={() => false}
+      onToggleConsoleLog={(actionKey) =>
+        onPatchSchema(createPageConsoleLogPatch(schema, 'actions', actionKey))
+      }
+      isMethodConsoleLogEnabled={() => false}
+      onToggleMethodConsoleLog={(methodId) =>
+        onPatchSchema(createPageConsoleLogPatch(schema, 'methods', methodId))
+      }
+    />,
   );
   return onPatchSchema;
 }
@@ -172,6 +194,63 @@ function createMetadataPluginContext(options?: {
 }
 
 describe('PagePanel', () => {
+  it('toggles action console log keys and cleans empty debug config', () => {
+    expect(createPageConsoleLogPatch({ debug: undefined }, 'actions', 'method:query@0')).toEqual({
+      debug: {
+        consoleLogs: {
+          actions: {
+            'method:query@0': true,
+          },
+        },
+      },
+    });
+
+    expect(
+      createPageConsoleLogPatch(
+        {
+          debug: {
+            consoleLogs: {
+              actions: {
+                'method:query@0': true,
+              },
+            },
+          },
+        },
+        'actions',
+        'method:query@0',
+      ),
+    ).toEqual({ debug: undefined });
+  });
+
+  it('toggles method console log keys without touching action keys', () => {
+    expect(
+      createPageConsoleLogPatch(
+        {
+          debug: {
+            consoleLogs: {
+              actions: {
+                'method:query@0': true,
+              },
+            },
+          },
+        },
+        'methods',
+        'method:query',
+      ),
+    ).toEqual({
+      debug: {
+        consoleLogs: {
+          actions: {
+            'method:query@0': true,
+          },
+          methods: {
+            'method:query': true,
+          },
+        },
+      },
+    });
+  });
+
   it('round-trips compact schema trees and preserves same-path metadata', () => {
     const source = { type: 'manual' as const, id: 'filter' };
     const schema = {
@@ -704,6 +783,64 @@ describe('PagePanel', () => {
     );
 
     expect(screen.getByTestId('page-context-detail-panel')).toBeInTheDocument();
+  });
+
+  it('writes method console log config from the method log button', async () => {
+    const onPatchSchema = vi.fn();
+    renderLogicOverlayConsoleLogButtons(
+      {
+        id: 'page-1',
+        name: 'Page 1',
+        body: [],
+        methods: {
+          query: {
+            body: [],
+          },
+        },
+      },
+      onPatchSchema,
+    );
+
+    fireEvent.click(await screen.findByTitle('开启方法日志'));
+
+    expect(onPatchSchema).toHaveBeenCalledWith({
+      debug: {
+        consoleLogs: {
+          methods: {
+            'method:query': true,
+          },
+        },
+      },
+    });
+  });
+
+  it('writes action console log config from an action card log button', async () => {
+    const onPatchSchema = vi.fn();
+    renderLogicOverlayConsoleLogButtons(
+      {
+        id: 'page-1',
+        name: 'Page 1',
+        body: [],
+        methods: {
+          query: {
+            body: [{ type: 'setState', key: 'listData', value: '{{ response.objList }}' }],
+          },
+        },
+      },
+      onPatchSchema,
+    );
+
+    fireEvent.click(await screen.findByTitle('开启日志'));
+
+    expect(onPatchSchema).toHaveBeenCalledWith({
+      debug: {
+        consoleLogs: {
+          actions: {
+            'method:query@0': true,
+          },
+        },
+      },
+    });
   });
 
   it('adds typed params with matching default value and schema', async () => {
