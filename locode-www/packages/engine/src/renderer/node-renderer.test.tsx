@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement, lazy } from 'react';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import type { CompiledNode } from '../types/contracts';
 import { expr, renderWithContext } from '../test-utils';
@@ -109,6 +109,36 @@ describe('NodeRenderer', () => {
     };
     renderWithContext(node, { loading: true });
     expect(screen.getByText('Go')).toHaveProperty('disabled', true);
+  });
+
+  it('函数型 prop 中的 action chain 会返回执行 Promise', async () => {
+    const renderedProps: any[] = [];
+    const Probe = (props: any) => {
+      renderedProps[0] = props;
+      return createElement('div', { 'data-testid': 'probe' });
+    };
+
+    const chain = [{ type: 'setState' as const, key: 'loaded', value: true }];
+    const node: CompiledNode = {
+      Component: Probe,
+      componentType: 'InfiniteScroll',
+      staticProps: {
+        loadMore: chain,
+      },
+      dynamicProps: {},
+      allDeps: [],
+    };
+
+    const { runtime } = renderWithContext(node);
+
+    expect(typeof renderedProps[0].loadMore).toBe('function');
+    const result = renderedProps[0].loadMore();
+    expect(result).toBeInstanceOf(Promise);
+
+    await act(async () => {
+      await result;
+    });
+    expect(runtime.__executedActions).toEqual([{ actions: chain }]);
   });
 
   it('if=false: 不渲染', () => {
@@ -866,11 +896,7 @@ describe('NodeRenderer', () => {
           createElement(
             'div',
             { key: item.key, 'data-testid': `tab-${item.key}` },
-            createElement(
-              'span',
-              { 'data-testid': `tab-label-${item.key}` },
-              item.label ?? '',
-            ),
+            createElement('span', { 'data-testid': `tab-label-${item.key}` }, item.label ?? ''),
             createElement('span', { 'data-testid': `tab-legacy-${item.key}` }, String(item.tab)),
             createElement('span', { 'data-testid': `tab-content-${item.key}` }, item.children),
           ),

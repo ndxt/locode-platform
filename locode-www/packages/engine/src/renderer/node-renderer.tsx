@@ -63,6 +63,7 @@ const REACT_NODE_PROP_NAMES = new Set([
   'suffix',
   'title',
 ]);
+const ACTION_CHAIN_FUNCTION_PROP_NAMES = new Set(['loadMore']);
 
 function isActionChainValue(value: unknown): value is ActionChain {
   return (
@@ -80,7 +81,7 @@ function isActionChainValue(value: unknown): value is ActionChain {
 
 function normalizePropActionChains(
   value: unknown,
-  makeHandler: (chain: ActionChain) => (...args: any[]) => void,
+  makeHandler: (chain: ActionChain) => (...args: any[]) => Promise<void>,
 ): void {
   if (!value || typeof value !== 'object' || Array.isArray(value) || isValidElement(value)) {
     return;
@@ -88,7 +89,10 @@ function normalizePropActionChains(
 
   const record = value as Record<string, unknown>;
   for (const [key, child] of Object.entries(record)) {
-    if (/^on[A-Z]/.test(key) && isActionChainValue(child)) {
+    if (
+      (/^on[A-Z]/.test(key) || ACTION_CHAIN_FUNCTION_PROP_NAMES.has(key)) &&
+      isActionChainValue(child)
+    ) {
       record[key] = makeHandler(child);
       continue;
     }
@@ -301,10 +305,7 @@ function withPositionRelativeStyle(value: unknown): Record<string, any> {
   };
 }
 
-function nextInitialValuesForForm(
-  previous: unknown,
-  next: unknown,
-): Record<string, any> | unknown {
+function nextInitialValuesForForm(previous: unknown, next: unknown): Record<string, any> | unknown {
   if (!isPlainRecord(next)) {
     return next;
   }
@@ -756,16 +757,21 @@ export function NodeRenderer({
   }
   Object.assign(resolvedProps, injectedProps);
 
-  const makeActionHandler = (chain: ActionChain) => {
+  const makeActionHandler = (chain: ActionChain, options?: { rethrow?: boolean }) => {
     return (...args: any[]) => {
       const eventData = args.length > 1 ? args : args[0];
-      void runtime.executeActions(chain, eventData, extraContext).catch((error) => {
+      return runtime.executeActions(chain, eventData, extraContext).catch((error) => {
         console.error('[shenbi] executeActions failed', error);
+        if (options?.rethrow) {
+          throw error;
+        }
       });
     };
   };
   if (!isDesign) {
-    normalizePropActionChains(resolvedProps, makeActionHandler);
+    normalizePropActionChains(resolvedProps, (chain) =>
+      makeActionHandler(chain, { rethrow: true }),
+    );
   }
   convertSchemaLikeReactNodeProps(resolvedProps, resolver);
 

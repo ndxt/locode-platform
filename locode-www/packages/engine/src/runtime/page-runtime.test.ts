@@ -110,6 +110,46 @@ describe('runtime/page-runtime', () => {
     await harness.unmount();
   });
 
+  it('methods 会作为返回 Promise 的函数暴露到表达式上下文', async () => {
+    const page: PageSchema = {
+      body: { component: 'Container' },
+      state: {
+        loaded: { default: false },
+        selected: { default: '' },
+      },
+      methods: {
+        loadMore: {
+          body: [{ type: 'setState', key: 'loaded', value: true }],
+        },
+        selectUser: {
+          params: ['value'],
+          body: [{ type: 'setState', key: 'selected', value: '{{params.value}}' }],
+        },
+      },
+    };
+
+    const harness = renderPageRuntimeHook(page);
+
+    await harness.mount();
+    const context = harness.getLatest().getContext();
+
+    expect(typeof context.loadMore).toBe('function');
+    let loadPromise: Promise<void> | undefined;
+    await act(async () => {
+      loadPromise = context.loadMore();
+      expect(loadPromise).toBeInstanceOf(Promise);
+      await loadPromise;
+    });
+    expect(harness.getLatest().state.loaded).toBe(true);
+
+    await act(async () => {
+      await harness.getLatest().getContext().selectUser('alice');
+    });
+    expect(harness.getLatest().state.selected).toBe('alice');
+
+    await harness.unmount();
+  });
+
   it('onLoad/onMount 仅首次加载执行一次，onUnmount 在卸载时执行一次', async () => {
     const info = vi.fn();
     const pageA: PageSchema = {
@@ -407,9 +447,7 @@ describe('runtime/page-runtime', () => {
       state: {
         pagination: { default: { current: 1 } },
       },
-      syncToUrl: [
-        { stateKey: 'pagination.current', queryKey: 'page', transform: 'number' },
-      ],
+      syncToUrl: [{ stateKey: 'pagination.current', queryKey: 'page', transform: 'number' }],
     };
 
     const harness = renderPageRuntimeHook(page);
