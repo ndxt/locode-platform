@@ -7,6 +7,8 @@ Use this when a mobile list loads more records in the same page.
 - Initial query uses `pageNo: 1` and replaces `state.listData`.
 - Load-more query uses `state.pagination.pageNo + 1` and appends returned rows.
 - Refresh resets `pageNo` to `1`, clears transient errors, replaces data, and recomputes `hasMore`.
+- Gateway `onSuccess.response` is already the API `data` payload. For the standard Locode page-list
+  shape, use `response.objList` and `response.pageDesc`.
 - Compute `hasMore` from backend `pageDesc.totalRows` when available; otherwise use returned row count
   compared with `pageSize`.
 - Keep loading cleanup in `onFinally`.

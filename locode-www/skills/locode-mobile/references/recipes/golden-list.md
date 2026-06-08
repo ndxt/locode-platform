@@ -42,6 +42,9 @@ Use this as the default pattern for PC Table/list conversions and new mobile man
 
 - `PullToRefresh.props.onRefresh` binds to `"{{ handleRefresh }}"`.
 - `InfiniteScroll.props.loadMore` binds to `"{{ loadMore }}"`.
+- `callGateway.onSuccess.response` is the unwrapped API `data` payload. Standard list pages write
+  rows from `response.objList` and pagination from `response.pageDesc`; do not read
+  `response.data.objList` unless the business payload itself has a nested `data`.
 - `loadMore` must no-op when `!state.hasMore || state.loading`; append only when it actually fetches
   the next page.
 - `onMount` loads page 1; repeated early `InfiniteScroll` calls must not duplicate or corrupt

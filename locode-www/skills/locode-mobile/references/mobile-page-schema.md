@@ -43,7 +43,10 @@ Mobile pages keep the same runtime expression contract as `locode-page`:
 - Read page state with `state.<key>`.
 - Read incoming params with `params.<key>`.
 - Read method params with `params.<name>`.
-- Read gateway response inside `onSuccess` with `response`.
+- Read gateway response inside `onSuccess` with `response`. In applications runtime,
+  `LocodeApiClient` unwraps the backend envelope `{ code, data, message }`, so `response` is the API
+  `data` payload. For a standard paged list, read `response.objList` and `response.pageDesc`, not
+  `response.data.objList`.
 - Read gateway errors inside `onError` with `error`.
 - Component events expose their first argument as `event`; multiple arguments are an array.
 - Component ActionChains are stored under `node.events`, never under `node.props.onXxx`.
