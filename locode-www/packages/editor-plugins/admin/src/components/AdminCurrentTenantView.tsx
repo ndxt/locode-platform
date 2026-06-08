@@ -28,13 +28,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import type {
   AdminCurrentTenantRow,
+  AdminListPaginationState,
   AdminCurrentTenantViewProps,
   AdminTenantAdminFormValues,
   AdminTenantAdminRow,
   AdminTenantBlankOutFormValues,
   AdminTenantTransferFormValues,
 } from '../types';
+import { AdminPaginatedBlock } from './AdminPaginatedBlock';
 import { AdminSplitPane } from './AdminSplitPane';
+import { AdminUnitsBlock } from './AdminUnitsBlock';
 import { AdminUsersBlock } from './AdminUsersBlock';
 import '../styles/admin-split-pane.css';
 import '../styles/admin-current-tenant-view.css';
@@ -67,6 +70,14 @@ function extractRows(value: unknown): Record<string, unknown>[] {
     if (Array.isArray(rows)) return rows.filter(isRecord);
   }
   return [];
+}
+
+function extractTotal(value: unknown, fallback: number): number {
+  const payload = unwrapPayload(value);
+  if (!isRecord(payload)) return fallback;
+  const pageDesc = isRecord(payload.pageDesc) ? payload.pageDesc : undefined;
+  const total = payload.total ?? payload.totalRows ?? pageDesc?.totalRows ?? pageDesc?.total;
+  return typeof total === 'number' && Number.isFinite(total) ? total : fallback;
 }
 
 function normalizeTenant(value: unknown): AdminCurrentTenantRow | null {
@@ -116,26 +127,48 @@ function roleName(value: string): string {
   const labels: Record<string, string> = {
     tenantOwner: '租户拥有者',
     tenantAdmin: '租户管理员',
-    orgAdmin: '机构管理员',
+    orgAdmin: '组织管理员',
+    resourceAdmin: '资源管理员',
   };
   return labels[value] ?? value;
 }
+
+const ADMIN_TENANT_ROLE_OPTIONS = [
+  { label: '租户拥有者', value: 'tenantOwner' },
+  { label: '租户管理员', value: 'tenantAdmin' },
+  { label: '组织管理员', value: 'orgAdmin' },
+  { label: '资源管理员', value: 'resourceAdmin' },
+] as const;
+
+const DEFAULT_ADMIN_PAGE_SIZE = 20;
+const INITIAL_ADMIN_PAGINATION: AdminListPaginationState = {
+  current: 1,
+  pageSize: DEFAULT_ADMIN_PAGE_SIZE,
+};
 
 export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurrentTenantViewProps) {
   const { message } = App.useApp();
   const [tenant, setTenant] = useState<AdminCurrentTenantRow | null>(null);
   const [admins, setAdmins] = useState<AdminTenantAdminRow[]>([]);
+  const [adminPagination, setAdminPagination] =
+    useState<AdminListPaginationState>(INITIAL_ADMIN_PAGINATION);
+  const [adminTotal, setAdminTotal] = useState(0);
   const [tenantLoading, setTenantLoading] = useState(false);
   const [adminLoading, setAdminLoading] = useState(false);
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [editingAdmin, setEditingAdmin] = useState<AdminTenantAdminRow | null>(null);
+  const [adminSaving, setAdminSaving] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
+  const [transferSaving, setTransferSaving] = useState(false);
   const [blankOutOpen, setBlankOutOpen] = useState(false);
+  const [blankOutSaving, setBlankOutSaving] = useState(false);
   const [adminForm] = Form.useForm<AdminTenantAdminFormValues>();
   const [transferForm] = Form.useForm<AdminTenantTransferFormValues>();
   const [blankOutForm] = Form.useForm<AdminTenantBlankOutFormValues>();
   const didInitialLoadRef = useRef(false);
   const hasTenant = Boolean(tenant?.topUnit);
+  const adminRoleCode = Form.useWatch('roleCode', adminForm);
+  const isOrgAdmin = adminRoleCode === 'orgAdmin';
 
   const invoke = useCallback(
     (action: Parameters<typeof invokeAdminHostAction>[2], params?: Record<string, unknown>) =>
@@ -144,22 +177,28 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
   );
 
   const loadAdmins = useCallback(
-    async (topUnit: string) => {
+    async (topUnit: string, nextPagination: AdminListPaginationState = INITIAL_ADMIN_PAGINATION) => {
+      setAdminPagination(nextPagination);
       setAdminLoading(true);
       try {
-        const result = await invoke('listTenantAdmins', { topUnit });
+        const result = await invoke('listTenantAdmins', {
+          topUnit,
+          page: { pageNo: nextPagination.current, pageSize: nextPagination.pageSize },
+        });
         if (!result.ok) {
           setAdmins([]);
+          setAdminTotal(0);
           message.warning(result.reason ?? '管理员列表读取失败。');
           return;
         }
-        setAdmins(
-          extractRows(result.data)
-            .map(normalizeAdmin)
-            .filter((row): row is AdminTenantAdminRow => Boolean(row)),
-        );
+        const nextAdmins = extractRows(result.data)
+          .map(normalizeAdmin)
+          .filter((row): row is AdminTenantAdminRow => Boolean(row));
+        setAdmins(nextAdmins);
+        setAdminTotal(extractTotal(result.data, nextAdmins.length));
       } catch (error) {
         setAdmins([]);
+        setAdminTotal(0);
         message.error(error instanceof Error ? error.message : '管理员列表读取失败。');
       } finally {
         setAdminLoading(false);
@@ -175,15 +214,25 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
       if (!result.ok) {
         setTenant(null);
         setAdmins([]);
+        setAdminTotal(0);
+        setAdminPagination(INITIAL_ADMIN_PAGINATION);
         message.warning(result.reason ?? '当前租户读取失败。');
         return;
       }
       const nextTenant = normalizeTenant(result.data);
       setTenant(nextTenant);
       if (nextTenant?.topUnit) {
-        await loadAdmins(nextTenant.topUnit);
+        await loadAdmins(nextTenant.topUnit, INITIAL_ADMIN_PAGINATION);
+      } else {
+        setAdmins([]);
+        setAdminTotal(0);
+        setAdminPagination(INITIAL_ADMIN_PAGINATION);
       }
     } catch (error) {
+      setTenant(null);
+      setAdmins([]);
+      setAdminTotal(0);
+      setAdminPagination(INITIAL_ADMIN_PAGINATION);
       message.error(error instanceof Error ? error.message : '当前租户读取失败。');
     } finally {
       setTenantLoading(false);
@@ -194,14 +243,20 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
     if (!tenant?.topUnit) {
       return;
     }
-    await loadAdmins(tenant.topUnit);
-  }, [loadAdmins, tenant?.topUnit]);
+    await loadAdmins(tenant.topUnit, adminPagination);
+  }, [adminPagination, loadAdmins, tenant?.topUnit]);
 
   useEffect(() => {
     if (didInitialLoadRef.current) return;
     didInitialLoadRef.current = true;
     void loadTenant();
   }, [loadTenant]);
+
+  useEffect(() => {
+    if (adminRoleCode !== 'orgAdmin' && adminForm.getFieldValue('authParams')) {
+      adminForm.setFieldValue('authParams', '');
+    }
+  }, [adminForm, adminRoleCode]);
 
   const openAdminModal = useCallback(
     (row?: AdminTenantAdminRow) => {
@@ -211,35 +266,46 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
         row
           ? { ...row }
           : {
-              roleCode: 'tenantAdmin',
-            },
+            roleCode: 'tenantAdmin',
+          },
       );
       setAdminModalOpen(true);
     },
     [adminForm],
   );
 
+  const closeAdminModal = useCallback(() => {
+    setAdminModalOpen(false);
+    setEditingAdmin(null);
+    adminForm.resetFields();
+  }, [adminForm]);
+
   const submitAdmin = useCallback(async () => {
     if (!tenant?.topUnit) return;
-    const values = await adminForm.validateFields();
-    const result = await invoke('setTenantAdmin', {
-      record: {
-        ...values,
-        topUnit: tenant.topUnit,
-        groupId: tenant.topUnit,
-        authParams: Array.isArray(values.authParams)
-          ? values.authParams.join(',')
-          : values.authParams,
-      },
-    });
-    if (!result.ok) {
-      message.error(result.reason ?? '保存失败。');
-      return;
+    setAdminSaving(true);
+    try {
+      const values = await adminForm.validateFields();
+      const normalizedAuthParams =
+        Array.isArray(values.authParams) ? values.authParams.join(',') : values.authParams;
+      const result = await invoke('setTenantAdmin', {
+        record: {
+          ...values,
+          topUnit: tenant.topUnit,
+          groupId: tenant.topUnit,
+          authParams: values.roleCode === 'orgAdmin' ? normalizedAuthParams : '',
+        },
+      });
+      if (!result.ok) {
+        message.error(result.reason ?? '保存失败。');
+        return;
+      }
+      message.success(result.reason ?? '保存成功。');
+      closeAdminModal();
+      await refreshAdmins();
+    } finally {
+      setAdminSaving(false);
     }
-    message.success(result.reason ?? '保存成功。');
-    setAdminModalOpen(false);
-    await refreshAdmins();
-  }, [adminForm, invoke, message, refreshAdmins, tenant?.topUnit]);
+  }, [adminForm, closeAdminModal, invoke, message, refreshAdmins, tenant?.topUnit]);
 
   const removeAdmin = useCallback(
     async (row: AdminTenantAdminRow) => {
@@ -261,46 +327,69 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
     transferForm.resetFields();
     transferForm.setFieldsValue({
       tenantName: tenant?.tenantName ?? '',
-      userName: tenant?.ownerName ?? tenant?.ownUser ?? '',
+      userName: tenant?.ownUser ?? '',
     });
     setTransferOpen(true);
   }, [tenant, transferForm]);
 
+  const closeTransferModal = useCallback(() => {
+    setTransferOpen(false);
+    transferForm.resetFields();
+  }, [transferForm]);
+
   const submitTransfer = useCallback(async () => {
     if (!tenant?.topUnit) return;
-    const values = await transferForm.validateFields();
-    const result = await invoke('transferTenantOwner', {
-      record: { ...values, topUnit: tenant.topUnit },
-    });
-    if (!result.ok) {
-      message.error(result.reason ?? '转让失败。');
-      return;
+    setTransferSaving(true);
+    try {
+      const values = await transferForm.validateFields();
+      const { userName: _userName, ...record } = values;
+      const result = await invoke('transferTenantOwner', {
+        record: { ...record, topUnit: tenant.topUnit },
+      });
+      if (!result.ok) {
+        message.error(result.reason ?? '转让失败。');
+        return;
+      }
+      message.success(result.reason ?? '转让成功。');
+      closeTransferModal();
+      await loadTenant();
+    } finally {
+      setTransferSaving(false);
     }
-    message.success(result.reason ?? '转让成功。');
-    setTransferOpen(false);
-    await loadTenant();
-  }, [invoke, loadTenant, message, tenant?.topUnit, transferForm]);
+  }, [closeTransferModal, invoke, loadTenant, message, tenant?.topUnit, transferForm]);
 
   const openBlankOut = useCallback(() => {
     blankOutForm.resetFields();
     setBlankOutOpen(true);
   }, [blankOutForm]);
 
+  const closeBlankOutModal = useCallback(() => {
+    setBlankOutOpen(false);
+    blankOutForm.resetFields();
+  }, [blankOutForm]);
+
   const submitBlankOut = useCallback(async () => {
     if (!tenant?.topUnit) return;
-    const values = await blankOutForm.validateFields();
-    const result = await invoke('blankOutTenant', {
-      record: { topUnit: tenant.topUnit, tenantNameConf: tenant.tenantName, ...values },
-    });
-    if (!result.ok) {
-      message.error(result.reason ?? '注销失败。');
-      return;
+    setBlankOutSaving(true);
+    try {
+      const values = await blankOutForm.validateFields();
+      const result = await invoke('blankOutTenant', {
+        record: { topUnit: tenant.topUnit, tenantNameConf: tenant.tenantName, ...values },
+      });
+      if (!result.ok) {
+        message.error(result.reason ?? '注销失败。');
+        return;
+      }
+      message.success(result.reason ?? '注销成功。');
+      closeBlankOutModal();
+      setTenant(null);
+      setAdmins([]);
+      setAdminTotal(0);
+      setAdminPagination(INITIAL_ADMIN_PAGINATION);
+    } finally {
+      setBlankOutSaving(false);
     }
-    message.success(result.reason ?? '注销成功。');
-    setBlankOutOpen(false);
-    setTenant(null);
-    setAdmins([]);
-  }, [blankOutForm, invoke, message, tenant]);
+  }, [blankOutForm, closeBlankOutModal, invoke, message, tenant]);
 
   const columns = useMemo<TableColumnsType<AdminTenantAdminRow>>(
     () => [
@@ -346,23 +435,9 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
   const status = tenantStatus(tenant?.tenantStatus);
 
   return (
-    <section className="admin-page admin-management-page admin-current-tenant-page">
+    <section className="admin-page admin-management-page">
       <AdminSplitPane defaultLeftWidth={320} className="admin-current-tenant-page__split">
-        <section className="admin-catalog-list admin-current-tenant-page__tenant">
-          <div className="admin-section-title">
-            <span>当前租户</span>
-            <div className="admin-menu-tools">
-              <Tooltip title="刷新">
-                <Button
-                  size="small"
-                  className="admin-icon-button"
-                  icon={<RefreshCw size={14} />}
-                  onClick={() => void loadTenant()}
-                  disabled={tenantLoading}
-                />
-              </Tooltip>
-            </div>
-          </div>
+        <div className="admin-catalog-list admin-current-tenant-page__left">
           {tenantLoading && !tenant ? (
             <div className="admin-current-tenant-page__loading">
               <Spin />
@@ -452,9 +527,9 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
           ) : (
             <div className="admin-empty admin-empty--large">暂无当前租户信息。</div>
           )}
-        </section>
+        </div>
 
-        <section className="admin-detail-panel admin-current-tenant-page__admins">
+        <section className="admin-detail-panel admin-current-tenant-page__right">
           <div className="admin-section-title">
             <span>管理员</span>
             <div className="admin-menu-tools">
@@ -478,34 +553,51 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
               </Tooltip>
             </div>
           </div>
-          <Table<AdminTenantAdminRow>
-            className="admin-table--compact admin-current-tenant-page__admin-table"
-            rowKey="id"
-            loading={tenantLoading || adminLoading}
-            columns={columns}
-            dataSource={admins}
-            pagination={false}
-            locale={{
-              emptyText: hasTenant ? '暂无管理员。' : '请先加载当前租户。',
+          <AdminPaginatedBlock
+            paginationState={adminPagination}
+            total={adminTotal}
+            onPageChange={(nextPagination) => {
+              if (!tenant?.topUnit) {
+                return;
+              }
+              setAdminPagination(nextPagination);
+              void loadAdmins(tenant.topUnit, nextPagination);
             }}
-            tableLayout="fixed"
-            scroll={{ y: '100%' }}
-          />
+          >
+            {(tablePagination) => (
+              <Table<AdminTenantAdminRow>
+                className="admin-table--compact"
+                size="small"
+                rowKey="id"
+                loading={tenantLoading || adminLoading}
+                columns={columns}
+                dataSource={admins}
+                pagination={tablePagination}
+                locale={{
+                  emptyText: hasTenant ? '暂无管理员。' : '请先加载当前租户。',
+                }}
+                tableLayout="fixed"
+                scroll={{ y: '100%' }}
+              />
+            )}
+          </AdminPaginatedBlock>
         </section>
       </AdminSplitPane>
 
       <Modal
         title={`${editingAdmin ? '修改' : '新建'}管理员`}
         open={adminModalOpen}
-        width={520}
+        centered
         mask={{ closable: false }}
         destroyOnHidden
-        onCancel={() => setAdminModalOpen(false)}
+        confirmLoading={adminSaving}
+        onCancel={closeAdminModal}
         onOk={() => void submitAdmin()}
       >
         <Form<AdminTenantAdminFormValues>
           form={adminForm}
-          layout="vertical"
+          layout="horizontal"
+          labelCol={{ span: 4 }}
           className="admin-modal-form"
         >
           <Form.Item
@@ -517,6 +609,9 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
               pageModule={pageModule}
               pluginContext={pluginContext}
               disabled={Boolean(editingAdmin)}
+              allowClear={false}
+              popupMatchSelectWidth={false}
+              disabledValues={editingAdmin ? [] : admins.map((item) => item.userCode)}
             />
           </Form.Item>
           <Form.Item
@@ -525,14 +620,27 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
             rules={[{ required: true, message: '请选择角色' }]}
           >
             <Select
-              options={[
-                { label: '租户管理员', value: 'tenantAdmin' },
-                { label: '机构管理员', value: 'orgAdmin' },
-              ]}
+              placeholder="请选择角色"
+              options={ADMIN_TENANT_ROLE_OPTIONS as unknown as { label: string; value: string }[]}
             />
           </Form.Item>
+          {isOrgAdmin ? (
+            <Form.Item
+              name="authParams"
+              label="部门"
+              rules={[{ required: true, message: '请选择部门' }]}
+            >
+              <AdminUnitsBlock
+                pageModule={pageModule}
+                pluginContext={pluginContext}
+                allowClear={false}
+                popupMatchSelectWidth={false}
+                placeholder="请选择部门"
+              />
+            </Form.Item>
+          ) : null}
           <Form.Item name="authDesc" label="授权说明">
-            <Input.TextArea rows={3} />
+            <Input.TextArea rows={3} placeholder="请输入授权说明" />
           </Form.Item>
         </Form>
       </Modal>
@@ -540,29 +648,43 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
       <Modal
         title="转让归属人"
         open={transferOpen}
-        width={520}
+        centered
         mask={{ closable: false }}
         destroyOnHidden
-        onCancel={() => setTransferOpen(false)}
+        confirmLoading={transferSaving}
+        onCancel={closeTransferModal}
         onOk={() => void submitTransfer()}
       >
         <Form<AdminTenantTransferFormValues>
           form={transferForm}
-          layout="vertical"
+          layout="horizontal"
+          labelCol={{ span: 4 }}
           className="admin-modal-form"
         >
           <Form.Item name="tenantName" label="租户名称">
             <Input readOnly />
           </Form.Item>
           <Form.Item name="userName" label="转让人">
-            <Input readOnly />
+            <AdminUsersBlock
+              pageModule={pageModule}
+              pluginContext={pluginContext}
+              disabled
+              allowClear={false}
+              popupMatchSelectWidth={false}
+            />
           </Form.Item>
           <Form.Item
             name="userCode"
             label="受让人"
             rules={[{ required: true, message: '请选择受让人' }]}
           >
-            <AdminUsersBlock pageModule={pageModule} pluginContext={pluginContext} />
+            <AdminUsersBlock
+              pageModule={pageModule}
+              pluginContext={pluginContext}
+              allowClear={false}
+              popupMatchSelectWidth={false}
+              disabledValues={tenant?.ownUser ? [tenant.ownUser] : []}
+            />
           </Form.Item>
         </Form>
       </Modal>
@@ -570,15 +692,17 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
       <Modal
         title="注销租户"
         open={blankOutOpen}
-        width={520}
+        centered
         mask={{ closable: false }}
         destroyOnHidden
-        onCancel={() => setBlankOutOpen(false)}
+        confirmLoading={blankOutSaving}
+        onCancel={closeBlankOutModal}
         onOk={() => void submitBlankOut()}
       >
         <Form<AdminTenantBlankOutFormValues>
           form={blankOutForm}
-          layout="vertical"
+          layout="horizontal"
+          labelCol={{ span: 4 }}
           className="admin-modal-form"
         >
           <div className="admin-current-tenant-page__alert">

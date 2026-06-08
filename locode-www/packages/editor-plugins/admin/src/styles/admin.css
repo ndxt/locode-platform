@@ -106,12 +106,12 @@
 }
 
 .admin-table--compact :where(.ant-table-thead > tr > th) {
-  padding: 6px 8px;
-  background: var(--bg-canvas);
+  padding: 6px 8px !important;
+  background: var(--bg-canvas) !important;
   color: var(--text-secondary) !important;
   font-size: 12px;
   line-height: 16px;
-  font-weight: 650;
+  font-weight: 650 !important;
   vertical-align: middle;
 }
 

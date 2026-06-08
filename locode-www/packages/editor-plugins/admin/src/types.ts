@@ -1,6 +1,6 @@
 ﻿import type { LucideIcon } from 'lucide-react';
 
-import type { SelectProps, UploadFile } from 'antd';
+import type { SelectProps, TreeSelectProps, UploadFile } from 'antd';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 
 export type AdminAuthorizationScope = 'admin' | 'application';
@@ -55,6 +55,7 @@ export type AdminHostAction =
   | 'listServices'
   | 'listDictionaries'
   | 'listUserOptions'
+  | 'listUnitOptions'
   | 'listResourceOptions'
   | 'listDictionaryOptions'
   | 'uploadLogo'
@@ -392,7 +393,16 @@ export interface AdminApplicationOption {
 export interface AdminUserOption {
   label: string;
   value: string;
+  disabled?: boolean;
   raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminUnitOption {
+  label: string;
+  value: string;
+  disabled?: boolean;
+  raw?: Record<string, unknown> | undefined;
+  children?: AdminUnitOption[] | undefined;
 }
 
 export interface AdminUsersBlockProps extends Omit<
@@ -403,6 +413,27 @@ export interface AdminUsersBlockProps extends Omit<
   pageModule: AdminPageModule;
   value?: string;
   onChange?: ((value: string) => void) | undefined;
+  disabledValues?: string[] | undefined;
+}
+
+export interface AdminUnitsBlockProps extends Omit<
+  TreeSelectProps<string>,
+  | 'treeData'
+  | 'value'
+  | 'onChange'
+  | 'loading'
+  | 'showSearch'
+  | 'treeNodeFilterProp'
+  | 'fieldNames'
+  | 'multiple'
+  | 'treeCheckable'
+  | 'treeCheckStrictly'
+> {
+  pluginContext: PluginContext;
+  pageModule: AdminPageModule;
+  value?: string;
+  onChange?: ((value: string) => void) | undefined;
+  disabledValues?: string[] | undefined;
 }
 
 export interface AdminApplicationFilters {

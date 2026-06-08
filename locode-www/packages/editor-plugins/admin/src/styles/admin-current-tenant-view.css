@@ -1,31 +1,16 @@
-.admin-current-tenant-page {
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
 .admin-current-tenant-page__split {
   height: 100%;
   min-height: 0;
 }
 
-.admin-current-tenant-page__tenant,
-.admin-current-tenant-page__admins {
-  min-width: 0;
-  min-height: 0;
+.admin-current-tenant-page__left,
+.admin-current-tenant-page__right {
+  overflow-y: auto !important;
+  padding: 20px;
 }
 
-.admin-current-tenant-page__tenant {
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.admin-current-tenant-page__admins {
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+.admin-current-tenant-page__right  .admin-section-title {
+  margin-bottom: 10px;
 }
 
 .admin-current-tenant-page__loading {
@@ -89,61 +74,26 @@
   width: 100%;
 }
 
+.admin-current-tenant-page__profile-desc :where(.ant-descriptions-item-label) {
+  width: 88px;
+  white-space: nowrap;
+}
+
 .admin-current-tenant-page__actions {
   margin-top: 16px;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
-  justify-content: center;
-}
-
-.admin-current-tenant-page__admin-table {
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
-.admin-current-tenant-page__admins .admin-table__actions {
-  justify-content: center;
-}
-
-.admin-current-tenant-page__admins .admin-table--compact {
-  min-height: 0;
-}
-
-.admin-current-tenant-page__admins .ant-table-wrapper,
-.admin-current-tenant-page__admins .ant-spin-nested-loading,
-.admin-current-tenant-page__admins .ant-spin,
-.admin-current-tenant-page__admins .ant-spin-container {
-  display: flex;
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
-.admin-current-tenant-page__admins .ant-spin-container {
-  flex-direction: column;
-}
-
-.admin-current-tenant-page__admins :where(.ant-table),
-.admin-current-tenant-page__admins :where(.ant-table-container) {
-  width: 100%;
-  height: 100%;
-}
-
-.admin-current-tenant-page__admins :where(.ant-table-container) {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.admin-current-tenant-page__admins :where(.ant-table-body) {
-  min-width: 0;
-  min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
+  justify-content: flex-end;
 }
 
 @media (max-width: 1280px) {
+  .admin-current-tenant-page__split {
+    display: flex;
+    flex-direction: column;
+  }
+
   .admin-current-tenant-page__profile-main {
     flex-direction: row;
     align-items: center;

@@ -60,6 +60,7 @@ export function AdminUsersBlock({
   pageModule,
   value,
   onChange,
+  disabledValues = [],
   placeholder = '请选择用户',
   onOpenChange,
   ...props
@@ -115,15 +116,28 @@ export function AdminUsersBlock({
   }, [loadUsers, value]);
 
   const mergedOptions = useMemo(() => {
+    const disabledValueSet = new Set(disabledValues.map((item) => item.trim()).filter(Boolean));
     const currentValue = value?.trim();
+    const nextOptions = options.map((item) =>
+      disabledValueSet.has(item.value)
+        ? { ...item, disabled: true }
+        : item,
+    );
     if (!currentValue) {
-      return options;
+      return nextOptions;
     }
-    if (options.some((item) => item.value === currentValue)) {
-      return options;
+    if (nextOptions.some((item) => item.value === currentValue)) {
+      return nextOptions;
     }
-    return [{ value: currentValue, label: currentValue }, ...options];
-  }, [options, value]);
+    return [
+      {
+        value: currentValue,
+        label: currentValue,
+        disabled: disabledValueSet.has(currentValue),
+      },
+      ...nextOptions,
+    ];
+  }, [disabledValues, options, value]);
 
   return (
     <Select<string>

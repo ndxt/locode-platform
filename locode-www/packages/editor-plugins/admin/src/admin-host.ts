@@ -27,6 +27,7 @@ const ADMIN_HOST_ACTIONS: AdminHostAction[] = [
   'listServices',
   'listDictionaries',
   'listUserOptions',
+  'listUnitOptions',
   'listResourceOptions',
   'listDictionaryOptions',
   'uploadLogo',

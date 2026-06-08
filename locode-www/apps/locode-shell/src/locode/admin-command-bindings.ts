@@ -36,7 +36,9 @@ import {
   buildLocodeDictionaryListRequestQuery,
   type LocodeAdminDictionaryListParams,
 } from '../../../preview/src/features/admin/dictionary-admin-host';
-import { LOCODE_ADMIN_UNIT_COMMAND_IDS as LOCODE_ADMIN_UNIT_COMMAND_IDS_FROM_HOST } from '../../../preview/src/features/admin/unit-admin-host';
+import {
+  LOCODE_ADMIN_UNIT_COMMAND_IDS as LOCODE_ADMIN_UNIT_COMMAND_IDS_FROM_HOST,
+} from '../../../preview/src/features/admin/unit-admin-host';
 import { LOCODE_ADMIN_USER_COMMAND_IDS as LOCODE_ADMIN_USER_COMMAND_IDS_FROM_HOST } from '../../../preview/src/features/admin/user-admin-host';
 import { LOCODE_ADMIN_LOG_COMMAND_IDS as LOCODE_ADMIN_LOG_COMMAND_IDS_FROM_HOST } from '../../../preview/src/features/admin/log-admin-host';
 import { LOCODE_ADMIN_CALENDAR_COMMAND_IDS as LOCODE_ADMIN_CALENDAR_COMMAND_IDS_FROM_HOST } from '../../../preview/src/features/admin/calendar-admin-host';
@@ -450,6 +452,13 @@ export function createLocodeAdminCommandBindings({
         query: p as Record<string, unknown>,
       });
     },
+    [LOCODE_ADMIN_UNIT_COMMAND_IDS_FROM_HOST.listUnitOptions]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/sys/org/list/unit', {
+        query: p as Record<string, unknown>,
+      });
+    },
     [LOCODE_ADMIN_UNIT_COMMAND_IDS_FROM_HOST.create]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       return locodeDatabaseApiClient.request('/sys/org/unit', { method: 'POST', body: payload });
@@ -625,7 +634,14 @@ export function createLocodeAdminCommandBindings({
     [LOCODE_ADMIN_TENANT_COMMAND_IDS_FROM_HOST.listAdmins]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return [];
       const p = payload as Record<string, unknown>;
-      return locodeDatabaseApiClient.request(`/sys/tenant/admin/${p.topUnit ?? ''}`);
+      const pageNo = typeof p.pageNo === 'number' ? p.pageNo : undefined;
+      const pageSize = typeof p.pageSize === 'number' ? p.pageSize : undefined;
+      return locodeDatabaseApiClient.request(`/sys/tenant/admin/${p.topUnit ?? ''}`, {
+        query: {
+          ...(pageNo !== undefined ? { pageNo } : {}),
+          ...(pageSize !== undefined ? { pageSize } : {}),
+        },
+      });
     },
     [LOCODE_ADMIN_TENANT_COMMAND_IDS_FROM_HOST.setAdmin]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
@@ -678,7 +694,7 @@ export function createLocodeAdminCommandBindings({
     [LOCODE_ADMIN_APK_COMMAND_IDS_FROM_HOST.list]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
       const p = payload as Record<string, unknown>;
-      return locodeDatabaseApiClient.request(`/apis/app/apk/list/${p.topUnit ?? ''}`, {
+      return locodeDatabaseApiClient.request(`/app/apk/list/${p.topUnit ?? ''}`, {
         query: p as Record<string, unknown>,
       });
     },

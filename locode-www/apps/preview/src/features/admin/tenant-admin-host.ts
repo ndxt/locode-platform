@@ -22,6 +22,7 @@ import {
   createLocodeAdminHostAdapter,
   defaultListNormalizer,
   extractQueryValues,
+  extractPageParams,
   firstQueryString,
   missingTopUnitResult,
   pickString,
@@ -138,8 +139,12 @@ export function createLocodeTenantAdminHostAdapter({
             pickString((request.params ?? {}) as Record<string, unknown>, 'topUnit') ?? topUnit;
           if (!targetTopUnit)
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const page = extractPageParams(request.params);
+          const payload: Record<string, unknown> = { topUnit: targetTopUnit };
+          if (page?.pageNo !== undefined) payload.pageNo = page.pageNo;
+          if (page?.pageSize !== undefined) payload.pageSize = page.pageSize;
           const result = await executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.listAdmins, {
-            topUnit: targetTopUnit,
+            ...payload,
           });
           return { ok: true, data: result };
         }

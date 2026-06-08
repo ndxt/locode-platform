@@ -95,9 +95,8 @@ export function AdminSidebarPanel({ context, runtimeContext }: AdminSidebarPanel
                   <button
                     key={item.id}
                     type="button"
-                    className={`admin-sidebar__nav-item ${
-                      active ? 'admin-sidebar__nav-item--active' : ''
-                    }`}
+                    className={`admin-sidebar__nav-item ${active ? 'admin-sidebar__nav-item--active' : ''
+                      }`}
                     onClick={() => void openView(item.id)}
                   >
                     <span className="admin-sidebar__nav-icon">

@@ -80,6 +80,11 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
     label: '用户选项',
     description: '通过 /sys/user 读取可选用户列表',
   },
+  listUnitOptions: {
+    action: 'listUnitOptions',
+    label: '机构选项',
+    description: '通过 /list/unit 读取可选机构列表',
+  },
   listResourceOptions: {
     action: 'listResourceOptions',
     label: '可引入资源',

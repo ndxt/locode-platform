@@ -3,6 +3,7 @@
  *
  * Endpoints:
  *   list:    GET  /apis/sys/org/managedUnit  → { objList, pageDesc }
+ *   listUnitOptions: GET /apis/sys/org/list/unit → { objList, pageDesc }
  *   create:  POST /apis/sys/org/unit
  *   update:  PUT  /apis/sys/org/unit
  *   delete:  DELETE /apis/sys/org/unit/{unitCode}
@@ -29,6 +30,7 @@ import {
 
 export const LOCODE_ADMIN_UNIT_COMMAND_IDS = {
   list: 'locode.admin.unit.list',
+  listUnitOptions: 'locode.admin.unit.listUnitOptions',
   create: 'locode.admin.unit.create',
   update: 'locode.admin.unit.update',
   delete: 'locode.admin.unit.delete',
@@ -37,7 +39,9 @@ export const LOCODE_ADMIN_UNIT_COMMAND_IDS = {
 function supportsUnitAction(context: AdminHostAdapterContext): boolean {
   return (
     context.pageModule.viewId === 'admin.system.unit' &&
-    ['list', 'refresh', 'create', 'update', 'delete'].includes(context.request.action)
+    ['list', 'refresh', 'listUnitOptions', 'create', 'update', 'delete'].includes(
+      context.request.action,
+    )
   );
 }
 
@@ -85,6 +89,25 @@ export function createLocodeUnitAdminHostAdapter({
           if (!params)
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
           const payload = await executeCommand(LOCODE_ADMIN_UNIT_COMMAND_IDS.list, params);
+          const result = normalizeUnitListResult(payload);
+          result.rows = result.rows.map(normalizeUnitRow).filter(Boolean) as Record<
+            string,
+            unknown
+          >[];
+          return {
+            ok: true,
+            data: buildListData(pageModule, request, runtimeContext, result),
+          };
+        }
+
+        case 'listUnitOptions': {
+          const params = buildListParams(topUnit, request);
+          if (!params)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const payload = await executeCommand(
+            LOCODE_ADMIN_UNIT_COMMAND_IDS.listUnitOptions,
+            buildListQuery(params),
+          );
           const result = normalizeUnitListResult(payload);
           result.rows = result.rows.map(normalizeUnitRow).filter(Boolean) as Record<
             string,

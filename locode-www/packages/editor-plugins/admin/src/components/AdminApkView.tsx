@@ -446,8 +446,6 @@ export function AdminApkView({ viewId, pageModule, pluginContext }: AdminApkView
             rules={[{ required: true, message: '请选择类型' }]}
           >
             <Radio.Group
-              optionType="button"
-              buttonStyle="solid"
               options={[
                 { label: 'Android', value: 'Android' },
                 { label: 'iOS', value: 'iOS' },
