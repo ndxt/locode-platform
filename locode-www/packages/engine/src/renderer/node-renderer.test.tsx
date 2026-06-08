@@ -509,6 +509,70 @@ describe('NodeRenderer', () => {
     expect(screen.getByText('内容')).toBeTruthy();
   });
 
+  it('children 表达式返回 Model schema-like 对象时使用内置 Model 渲染', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const node: CompiledNode = {
+      id: 'cards-container',
+      Component: 'div',
+      componentType: 'Container',
+      staticProps: {},
+      dynamicProps: {},
+      childrenFn: expr('{{state.records}}', (ctx) =>
+        ctx.state.records.map((record: any, index: number) => ({
+          id: `model-${index}`,
+          component: 'Model',
+          props: {
+            fileId: 'user-card',
+            params: { record },
+          },
+        })),
+      ),
+      allDeps: ['state.records'],
+    };
+    const runtime = createMockRuntime({ records: [{ userCode: 'u1' }] });
+    const resolver = createMockResolver();
+
+    render(
+      createElement(
+        ShenbiContext,
+        { value: { runtime, resolver, mode: 'design' as const } },
+        createElement(NodeRenderer, { node }),
+      ),
+    );
+
+    const placeholder = screen.getByTestId('shenbi-model-placeholder');
+    expect(placeholder.parentElement?.getAttribute('data-shenbi-node-id')).toBe('model-0');
+    expect(placeholder.parentElement?.getAttribute('data-shenbi-component-type')).toBe('Model');
+    warnSpy.mockRestore();
+  });
+
+  it('未知 schema-like 组件回退 Fragment 时不会透传业务 props', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const node: CompiledNode = {
+      Component: 'div',
+      componentType: 'Container',
+      staticProps: {},
+      dynamicProps: {},
+      childrenFn: expr('{{state.child}}', (ctx) => ctx.state.child),
+      allDeps: ['state.child'],
+    };
+
+    renderWithContext(node, {
+      child: {
+        id: 'unknown-node',
+        component: 'UnknownWidget',
+        props: { fileId: 'unexpected' },
+        children: 'fallback child',
+      },
+    });
+
+    expect(screen.getByText('fallback child')).toBeTruthy();
+    expect(
+      errorSpy.mock.calls.some((args) => args.join(' ').includes('Invalid prop `fileId`')),
+    ).toBe(false);
+    errorSpy.mockRestore();
+  });
+
   it('compiledPropNodes 会渲染到对应 prop 上', () => {
     const DescriptionsItemComp = (props: any) =>
       createElement(

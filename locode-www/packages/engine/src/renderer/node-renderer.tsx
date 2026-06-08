@@ -571,7 +571,9 @@ function convertSchemaLikeToReactNode(
       props?: Record<string, unknown>;
       children?: unknown;
     };
-    const Comp = resolver.resolve(schemaNode.component) ?? Fragment;
+    const resolvedComponent =
+      schemaNode.component === 'Model' ? BuiltinModel : resolver.resolve(schemaNode.component);
+    const Comp = resolvedComponent ?? Fragment;
     const children = convertSchemaLikeToReactNode(
       schemaNode.children,
       resolver,
@@ -581,16 +583,21 @@ function convertSchemaLikeToReactNode(
       schemaNode.props && typeof schemaNode.props === 'object' && !Array.isArray(schemaNode.props)
         ? { ...schemaNode.props }
         : {};
-    const elementProps = {
-      ...(schemaNode.id && Comp !== Fragment
+    const elementProps =
+      Comp === Fragment
         ? {
-            'data-shenbi-node-id': schemaNode.id,
-            'data-shenbi-component-type': schemaNode.component,
+            ...((schemaNode.id ?? fallbackKey) ? { key: schemaNode.id ?? fallbackKey } : {}),
           }
-        : {}),
-      ...((schemaNode.id ?? fallbackKey) ? { key: schemaNode.id ?? fallbackKey } : {}),
-      ...props,
-    };
+        : {
+            ...(schemaNode.id
+              ? {
+                  'data-shenbi-node-id': schemaNode.id,
+                  'data-shenbi-component-type': schemaNode.component,
+                }
+              : {}),
+            ...((schemaNode.id ?? fallbackKey) ? { key: schemaNode.id ?? fallbackKey } : {}),
+            ...props,
+          };
 
     if (Array.isArray(children)) {
       return createElement(Comp, elementProps, ...children);
