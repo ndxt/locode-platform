@@ -354,46 +354,6 @@
   overflow: hidden;
 }
 
-.admin-current-tenant {
-  gap: 12px;
-  overflow: auto;
-}
-
-.admin-current-tenant .admin-detail-panel {
-  flex: 0 0 auto;
-}
-
-.admin-current-tenant__summary {
-  padding: 14px;
-  display: grid;
-  grid-template-columns: 160px minmax(0, 1fr);
-  gap: 16px;
-}
-
-.admin-current-tenant__brand {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-
-.admin-current-tenant__alert {
-  margin-bottom: 14px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #dc2626;
-  font-size: 13px;
-}
-
-@media (max-width: 800px) {
-  .admin-current-tenant__summary {
-    grid-template-columns: 1fr;
-  }
-}
-
 .admin-section-title {
   flex: 0 0 auto;
   height: 36px;

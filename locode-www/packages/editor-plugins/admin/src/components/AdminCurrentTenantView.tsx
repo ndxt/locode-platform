@@ -10,17 +10,18 @@ import {
   Select,
   Table,
   Tag,
+  Spin,
   Tooltip,
   type TableColumnsType,
 } from 'antd';
 import {
   AlertTriangle,
+  Building2,
   Edit,
   Plus,
   RefreshCw,
   ShieldCheck,
   Trash2,
-  UserRound,
   UserRoundX,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -33,7 +34,10 @@ import type {
   AdminTenantBlankOutFormValues,
   AdminTenantTransferFormValues,
 } from '../types';
+import { AdminSplitPane } from './AdminSplitPane';
 import { AdminUsersBlock } from './AdminUsersBlock';
+import '../styles/admin-split-pane.css';
+import '../styles/admin-current-tenant-view.css';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -121,7 +125,8 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
   const { message } = App.useApp();
   const [tenant, setTenant] = useState<AdminCurrentTenantRow | null>(null);
   const [admins, setAdmins] = useState<AdminTenantAdminRow[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [tenantLoading, setTenantLoading] = useState(false);
+  const [adminLoading, setAdminLoading] = useState(false);
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [editingAdmin, setEditingAdmin] = useState<AdminTenantAdminRow | null>(null);
   const [transferOpen, setTransferOpen] = useState(false);
@@ -130,6 +135,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
   const [transferForm] = Form.useForm<AdminTenantTransferFormValues>();
   const [blankOutForm] = Form.useForm<AdminTenantBlankOutFormValues>();
   const didInitialLoadRef = useRef(false);
+  const hasTenant = Boolean(tenant?.topUnit);
 
   const invoke = useCallback(
     (action: Parameters<typeof invokeAdminHostAction>[2], params?: Record<string, unknown>) =>
@@ -139,25 +145,36 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
 
   const loadAdmins = useCallback(
     async (topUnit: string) => {
-      const result = await invoke('listTenantAdmins', { topUnit });
-      if (!result.ok) {
-        message.warning(result.reason ?? '管理员列表读取失败。');
-        return;
+      setAdminLoading(true);
+      try {
+        const result = await invoke('listTenantAdmins', { topUnit });
+        if (!result.ok) {
+          setAdmins([]);
+          message.warning(result.reason ?? '管理员列表读取失败。');
+          return;
+        }
+        setAdmins(
+          extractRows(result.data)
+            .map(normalizeAdmin)
+            .filter((row): row is AdminTenantAdminRow => Boolean(row)),
+        );
+      } catch (error) {
+        setAdmins([]);
+        message.error(error instanceof Error ? error.message : '管理员列表读取失败。');
+      } finally {
+        setAdminLoading(false);
       }
-      setAdmins(
-        extractRows(result.data)
-          .map(normalizeAdmin)
-          .filter((row): row is AdminTenantAdminRow => Boolean(row)),
-      );
     },
     [invoke, message],
   );
 
   const loadTenant = useCallback(async () => {
-    setLoading(true);
+    setTenantLoading(true);
     try {
       const result = await invoke('getCurrentTenant');
       if (!result.ok) {
+        setTenant(null);
+        setAdmins([]);
         message.warning(result.reason ?? '当前租户读取失败。');
         return;
       }
@@ -169,9 +186,16 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
     } catch (error) {
       message.error(error instanceof Error ? error.message : '当前租户读取失败。');
     } finally {
-      setLoading(false);
+      setTenantLoading(false);
     }
   }, [invoke, loadAdmins, message]);
+
+  const refreshAdmins = useCallback(async () => {
+    if (!tenant?.topUnit) {
+      return;
+    }
+    await loadAdmins(tenant.topUnit);
+  }, [loadAdmins, tenant?.topUnit]);
 
   useEffect(() => {
     if (didInitialLoadRef.current) return;
@@ -214,8 +238,8 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
     }
     message.success(result.reason ?? '保存成功。');
     setAdminModalOpen(false);
-    await loadAdmins(tenant.topUnit);
-  }, [adminForm, invoke, loadAdmins, message, tenant?.topUnit]);
+    await refreshAdmins();
+  }, [adminForm, invoke, message, refreshAdmins, tenant?.topUnit]);
 
   const removeAdmin = useCallback(
     async (row: AdminTenantAdminRow) => {
@@ -228,9 +252,9 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
         return;
       }
       message.success(result.reason ?? '删除成功。');
-      await loadAdmins(tenant.topUnit);
+      await refreshAdmins();
     },
-    [invoke, loadAdmins, message, tenant?.topUnit],
+    [invoke, message, refreshAdmins, tenant?.topUnit],
   );
 
   const openTransfer = useCallback(() => {
@@ -274,6 +298,8 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
     }
     message.success(result.reason ?? '注销成功。');
     setBlankOutOpen(false);
+    setTenant(null);
+    setAdmins([]);
   }, [blankOutForm, invoke, message, tenant]);
 
   const columns = useMemo<TableColumnsType<AdminTenantAdminRow>>(
@@ -292,6 +318,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
             <div className="admin-table__actions">
               <Tooltip title="修改管理员">
                 <Button
+                  size="small"
                   className="admin-icon-button"
                   icon={<Edit size={14} />}
                   onClick={() => openAdminModal(row)}
@@ -303,6 +330,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
               >
                 <Tooltip title="删除管理员">
                   <Button
+                    size="small"
                     className="admin-icon-button admin-icon-button--danger"
                     icon={<Trash2 size={14} />}
                   />
@@ -318,93 +346,153 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
   const status = tenantStatus(tenant?.tenantStatus);
 
   return (
-    <div className="admin-page admin-management-page admin-current-tenant">
-      <section className="admin-detail-panel">
-        <div className="admin-section-title">
-          <span>{pageModule.label}</span>
-          <div className="admin-menu-tools">
-            <Tooltip title="刷新">
-              <Button
-                className="admin-icon-button"
-                icon={<RefreshCw size={14} />}
-                onClick={() => void loadTenant()}
-              />
-            </Tooltip>
+    <section className="admin-page admin-management-page admin-current-tenant-page">
+      <AdminSplitPane defaultLeftWidth={320} className="admin-current-tenant-page__split">
+        <section className="admin-catalog-list admin-current-tenant-page__tenant">
+          <div className="admin-section-title">
+            <span>当前租户</span>
+            <div className="admin-menu-tools">
+              <Tooltip title="刷新">
+                <Button
+                  size="small"
+                  className="admin-icon-button"
+                  icon={<RefreshCw size={14} />}
+                  onClick={() => void loadTenant()}
+                  disabled={tenantLoading}
+                />
+              </Tooltip>
+            </div>
           </div>
-        </div>
-        <div className="admin-current-tenant__summary">
-          <div className="admin-current-tenant__brand">
-            <Avatar size={58} icon={<UserRound size={28} />} />
-            <strong>{tenant?.tenantName || '-'}</strong>
-            <Tag color={status.color}>{status.text}</Tag>
-          </div>
-          <Descriptions
-            size="small"
-            bordered
-            column={{ xs: 1, sm: 2, lg: 3 }}
-            items={[
-              { key: 'topUnit', label: '编码', children: tenant?.topUnit || '-' },
-              {
-                key: 'ownUser',
-                label: '归属人',
-                children: tenant?.ownerName || tenant?.ownUser || '-',
-              },
-              { key: 'appNumberLimit', label: '应用数量', children: tenant?.appNumberLimit ?? 0 },
-              {
-                key: 'databaseNumberLimit',
-                label: '数据库数量',
-                children: tenant?.databaseNumberLimit ?? 0,
-              },
-              { key: 'userNumberLimit', label: '用户数量', children: tenant?.userNumberLimit ?? 0 },
-              { key: 'unitNumberLimit', label: '机构数量', children: tenant?.unitNumberLimit ?? 0 },
-              { key: 'dataSpaceLimit', label: '数据空间', children: tenant?.dataSpaceLimit ?? 0 },
-              { key: 'fileSpaceLimit', label: '文件空间', children: tenant?.fileSpaceLimit ?? 0 },
-              {
-                key: 'remarks',
-                label: '描述',
-                children: tenant?.remarks || tenant?.tenantDesc || '-',
-              },
-            ]}
-          />
-        </div>
-      </section>
+          {tenantLoading && !tenant ? (
+            <div className="admin-current-tenant-page__loading">
+              <Spin />
+            </div>
+          ) : hasTenant ? (
+            <div className="admin-current-tenant-page__profile-main">
+              <div className="admin-current-tenant-page__profile-side">
+                <Avatar size={64} icon={<Building2 size={28} />} />
+                <div className="admin-current-tenant-page__profile-head-text">
+                  <div className="admin-current-tenant-page__name">{tenant?.tenantName || '-'}</div>
+                </div>
+                <div className="admin-current-tenant-page__profile-status">
+                  <Tag color={status.color}>{status.text}</Tag>
+                </div>
+              </div>
+              <div className="admin-current-tenant-page__profile-content">
+                <Descriptions
+                  size="small"
+                  column={1}
+                  className="admin-current-tenant-page__profile-desc"
+                  items={[
+                    { key: 'topUnit', label: '编码', children: tenant?.topUnit || '-' },
+                    {
+                      key: 'ownUser',
+                      label: '归属人',
+                      children: tenant?.ownerName || tenant?.ownUser || '-',
+                    },
+                    {
+                      key: 'appNumberLimit',
+                      label: '应用数量',
+                      children: tenant?.appNumberLimit ?? 0,
+                    },
+                    {
+                      key: 'databaseNumberLimit',
+                      label: '数据库数量',
+                      children: tenant?.databaseNumberLimit ?? 0,
+                    },
+                    {
+                      key: 'userNumberLimit',
+                      label: '用户数量',
+                      children: tenant?.userNumberLimit ?? 0,
+                    },
+                    {
+                      key: 'unitNumberLimit',
+                      label: '机构数量',
+                      children: tenant?.unitNumberLimit ?? 0,
+                    },
+                    {
+                      key: 'dataSpaceLimit',
+                      label: '数据空间',
+                      children: tenant?.dataSpaceLimit ?? 0,
+                    },
+                    {
+                      key: 'fileSpaceLimit',
+                      label: '文件空间',
+                      children: tenant?.fileSpaceLimit ?? 0,
+                    },
+                    {
+                      key: 'remarks',
+                      label: '描述',
+                      children: tenant?.remarks || tenant?.tenantDesc || '-',
+                    },
+                  ]}
+                />
+                <div className="admin-current-tenant-page__actions">
+                  <Tooltip title="转让归属人">
+                    <Button
+                      size="small"
+                      className="admin-icon-button"
+                      icon={<ShieldCheck size={16} />}
+                      onClick={openTransfer}
+                      disabled={!hasTenant || tenantLoading || adminLoading}
+                    />
+                  </Tooltip>
+                  <Tooltip title="注销租户">
+                    <Button
+                      size="small"
+                      className="admin-icon-button admin-icon-button--danger"
+                      icon={<UserRoundX size={16} />}
+                      onClick={openBlankOut}
+                      disabled={!hasTenant || tenantLoading || adminLoading}
+                    />
+                  </Tooltip>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="admin-empty admin-empty--large">暂无当前租户信息。</div>
+          )}
+        </section>
 
-      <section className="admin-detail-panel">
-        <div className="admin-section-title">
-          <span>管理员</span>
-          <div className="admin-menu-tools">
-            <Tooltip title="新建管理员">
-              <Button
-                className="admin-icon-button"
-                icon={<Plus size={14} />}
-                onClick={() => openAdminModal()}
-              />
-            </Tooltip>
-            <Tooltip title="转让归属人">
-              <Button
-                className="admin-icon-button"
-                icon={<ShieldCheck size={14} />}
-                onClick={openTransfer}
-              />
-            </Tooltip>
-            <Tooltip title="注销租户">
-              <Button
-                className="admin-icon-button admin-icon-button--danger"
-                icon={<UserRoundX size={14} />}
-                onClick={openBlankOut}
-              />
-            </Tooltip>
+        <section className="admin-detail-panel admin-current-tenant-page__admins">
+          <div className="admin-section-title">
+            <span>管理员</span>
+            <div className="admin-menu-tools">
+              <Tooltip title="刷新管理员">
+                <Button
+                  size="small"
+                  className="admin-icon-button"
+                  icon={<RefreshCw size={14} />}
+                  onClick={() => void refreshAdmins()}
+                  disabled={!hasTenant || tenantLoading || adminLoading}
+                />
+              </Tooltip>
+              <Tooltip title="新建管理员">
+                <Button
+                  size="small"
+                  className="admin-icon-button"
+                  icon={<Plus size={14} />}
+                  onClick={() => openAdminModal()}
+                  disabled={!hasTenant || tenantLoading || adminLoading}
+                />
+              </Tooltip>
+            </div>
           </div>
-        </div>
-        <Table<AdminTenantAdminRow>
-          className="admin-table--compact"
-          rowKey="id"
-          loading={loading}
-          columns={columns}
-          dataSource={admins}
-          pagination={false}
-        />
-      </section>
+          <Table<AdminTenantAdminRow>
+            className="admin-table--compact admin-current-tenant-page__admin-table"
+            rowKey="id"
+            loading={tenantLoading || adminLoading}
+            columns={columns}
+            dataSource={admins}
+            pagination={false}
+            locale={{
+              emptyText: hasTenant ? '暂无管理员。' : '请先加载当前租户。',
+            }}
+            tableLayout="fixed"
+            scroll={{ y: '100%' }}
+          />
+        </section>
+      </AdminSplitPane>
 
       <Modal
         title={`${editingAdmin ? '修改' : '新建'}管理员`}
@@ -493,7 +581,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
           layout="vertical"
           className="admin-modal-form"
         >
-          <div className="admin-current-tenant__alert">
+          <div className="admin-current-tenant-page__alert">
             <AlertTriangle size={16} />
             <span>一旦注销租户成功，就无法挽回，请确认是否进行注销操作。</span>
           </div>
@@ -514,6 +602,6 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
           </Form.Item>
         </Form>
       </Modal>
-    </div>
+    </section>
   );
 }
