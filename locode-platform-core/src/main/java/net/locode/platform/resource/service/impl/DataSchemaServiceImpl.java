@@ -76,7 +76,8 @@ public class DataSchemaServiceImpl implements DataSchemaService {
                     ColumnSchema columnSchema = new ColumnSchema(rsd.getColumnName(i));
                     columnSchema.setColumnName(rsd.getColumnName(i));
                     columnSchema.setPropertyName(FieldType.mapPropName(columnSchema.getColumnName()));
-                    columnSchema.setFieldType(FieldType.mapToFieldType(rsd.getColumnTypeName(i)));
+                    columnSchema.setFieldType(FieldType.mapToFieldType(
+                            rsd.getColumnTypeName(i), rsd.getPrecision(i), rsd.getScale(i)));
                     columnSchema.setFieldLabelName( rsd.getColumnLabel(i));
                     columns.add(columnSchema);
                 }
