@@ -16,11 +16,36 @@ Use this as the default pattern for PC Table/list conversions and new mobile man
   `flex: "1 1 auto"`, `minHeight: 0`, and `overflowY: "auto"` or `overflow: "auto"`.
 - Bottom: `InfiniteScroll` sits inside the scroll zone after records.
 
+## Progressive List Modes
+
+- Base browsing mode is the default: fixed `NavBar`, one compact search/filter entry if needed,
+  one scrollable `List`/`List.Item` record area, and tap-to-detail on the record body.
+- Enhanced management mode is opt-in by detected requirements. If the source page has keyword
+  search, advanced filters, sorting, batch actions, recycle/archive actions, export, or many page
+  commands, add the matching mode instead of making every list complex by default.
+- Search mode keeps search controls out of the normal browsing layout. Put a search icon/action in
+  `NavBar.right`; opening it shows a top search panel, `Popup`, or other fixed search surface with
+  `SearchBar`, cancel, clear/history, and common filter shortcuts.
+- More-actions mode keeps page commands compact. Use `Popover` from `NavBar.right` for lightweight
+  commands such as multi-select, recycle bin, export, or sort; use `ActionSheet`/`Dialog` for
+  complex or destructive flows.
+- Selection mode replaces normal navigation semantics. The header becomes `Cancel / selected count /
+Select all`; record `List.Item.props.prefix` shows a `Checkbox`; tapping the row toggles selection
+  instead of navigating to detail.
+- Batch-operation mode uses a fixed bottom action bar plus `SafeArea(position="bottom")` for batch
+  delete/enable/disable/export. Destructive batch actions require `confirm` or a state-controlled
+  `Dialog`.
+
 ## Search And Filters
 
 - Frequent keyword search may use a compact `SearchBar` in the fixed header zone.
 - Advanced filters are collapsed by default behind `Popup`, `Dropdown`, or a filter button in
   `NavBar.right`; do not show a PC-like multi-condition form above every list by default.
+- When search is not the primary workflow, expose it as a search entry in `NavBar.right` and render
+  the actual `SearchBar` only in search mode. Do not permanently stack search, filters, sort, and
+  page commands above the list.
+- Search history, clear-history, cancel, and quick filter chips belong inside search mode, not in the
+  normal browsing header.
 - Immediate filters must call `query` with explicit filters and reset `pagination.pageNo` to `1`.
 - If filters are in `Popup`, provide visible close, reset, and apply actions.
 
@@ -50,6 +75,11 @@ Use this as the default pattern for PC Table/list conversions and new mobile man
   rendering three or more persistent text buttons in every record.
 - Destructive actions must use danger styling plus a supported `confirm` action or a
   state-controlled `Dialog` component before `callGateway`.
+- If batch operations exist, maintain `selectionMode`, `selectedKeys`, and `allVisibleSelected`
+  state. `Select all` means all currently loaded records under the current search/filter window, not
+  all backend rows across every page.
+- In selection mode, keep `SwipeAction` disabled or inactive unless the user exits selection mode;
+  row-level actions and row-detail navigation must not compete with selection toggles.
 
 ## Runtime
 

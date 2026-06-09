@@ -46,6 +46,16 @@ Use this checklist before finalizing `.mobile.json`.
   used as a substitute for fixing root height.
 - Search conditions are mobile-first: frequent keyword search may stay visible, but multi-field or
   advanced filters are collapsed into `Popup`/`Dropdown`/compact filter entry by default.
+- Search/history/filter shortcuts do not permanently crowd the browsing header. When search is not
+  the primary workflow, a `NavBar.right` search entry opens search mode or a fixed search surface.
+- Pages with more than two top-level commands use `Popover` or `ActionSheet` to collect secondary
+  commands instead of stacking buttons in `NavBar.right`.
+- Lists with batch operations include explicit `selectionMode`, `selectedKeys`, selected-count
+  display, current-window select-all behavior, and a fixed bottom batch action bar with
+  `SafeArea(bottom)` when actions are available.
+- In selection mode, `List.Item.props.prefix` includes a `Checkbox`, and row body clicks toggle
+  selection instead of navigating to detail. Detail navigation resumes after exiting selection mode.
+- Batch destructive actions use `confirm` or a state-controlled `Dialog` before mutation gateways.
 - Per-record secondary actions use `SwipeAction`, `ActionSheet`, `Popup`, or detail page instead of a
   desktop operation column.
 - `Popup` is not used for default CRUD detail/create/edit. It is limited to filters, short snippets,

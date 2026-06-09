@@ -89,6 +89,18 @@ params.<primaryKey>`, not `state.detail.<primaryKey>` alone.
   requirement by itself.
 - Advanced filters are not expanded as a PC-like form by default; use `Popup`, `Dropdown`, or a
   compact filter entry.
+- Search history, quick filters, and advanced search controls are not permanently expanded in the
+  browsing header unless search is the page's primary workflow; use a search entry plus search mode
+  or a fixed search surface.
+- More than two top-level page commands should be collected under `Popover` or `ActionSheet` instead
+  of stacked in `NavBar.right`.
+- Lists with batch operations define selection state (`selectionMode`, `selectedKeys`, and current
+  visible select-all state), show selected count in the header, and provide a fixed bottom batch
+  action bar when actions are available.
+- In selection mode, records expose an independent `Checkbox` selection affordance and row clicks
+  toggle selection. Do not keep direct row-detail navigation active on the same `List.Item` click.
+- Batch destructive operations such as delete, disable, or enable require `confirm` or a
+  state-controlled `Dialog` before mutation.
 - `PullToRefresh` and `InfiniteScroll` use their contract-declared function props, not nonexistent
   `events.onRefresh` or `events.loadMore`.
 - Mobile list records avoid desktop operation columns; repeated rows should not render multiple

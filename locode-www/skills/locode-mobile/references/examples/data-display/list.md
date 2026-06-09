@@ -116,6 +116,232 @@ navigation or command ActionChains under each item's `events.onClick`.
 For a user list with avatar, use `List.Item.prefix` only after reading the selected image/avatar
 component contract. The list row is still `List.Item`; do not replace the row with `Card`.
 
+## Enhanced Management List Patterns
+
+Use these snippets only when the source page actually has search, many page commands, or batch
+operations. Basic management lists can keep the smaller structure above.
+
+Search entry plus search mode:
+
+```json
+{
+  "id": "navbar",
+  "component": "NavBar",
+  "props": {
+    "right": [
+      {
+        "id": "open-search",
+        "component": "Button",
+        "props": {
+          "fill": "none",
+          "size": "small"
+        },
+        "events": {
+          "onClick": [
+            {
+              "type": "setState",
+              "key": "searchMode",
+              "value": true
+            }
+          ]
+        },
+        "children": "搜索"
+      }
+    ]
+  },
+  "children": "{{ state.selectionMode ? '已选 ' + (state.selectedKeys || []).length + ' 项' : '用户列表' }}"
+}
+```
+
+```json
+{
+  "id": "search-panel",
+  "component": "Container",
+  "show": "{{ state.searchMode }}",
+  "children": [
+    {
+      "id": "keyword-search",
+      "component": "SearchBar",
+      "props": {
+        "value": "{{ state.keyword || '' }}",
+        "placeholder": "搜索登录名或姓名"
+      },
+      "events": {
+        "onSearch": [
+          {
+            "type": "callMethod",
+            "name": "handleSearch",
+            "params": {
+              "keyword": "{{ event }}"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "cancel-search",
+      "component": "Button",
+      "props": {
+        "fill": "none"
+      },
+      "events": {
+        "onClick": [
+          {
+            "type": "setState",
+            "key": "searchMode",
+            "value": false
+          }
+        ]
+      },
+      "children": "取消"
+    }
+  ]
+}
+```
+
+More-actions entry:
+
+```json
+{
+  "id": "more-popover",
+  "component": "Popover",
+  "props": {
+    "placement": "bottom-end",
+    "content": {
+      "id": "more-actions",
+      "component": "List",
+      "children": [
+        {
+          "id": "enter-selection",
+          "component": "List.Item",
+          "events": {
+            "onClick": [
+              {
+                "type": "callMethod",
+                "name": "enterSelectionMode"
+              }
+            ]
+          },
+          "children": "多选"
+        },
+        {
+          "id": "open-recycle",
+          "component": "List.Item",
+          "events": {
+            "onClick": [
+              {
+                "type": "callMethod",
+                "name": "openRecycleBin"
+              }
+            ]
+          },
+          "children": "回收站"
+        }
+      ]
+    }
+  },
+  "children": [
+    {
+      "id": "more-button",
+      "component": "Button",
+      "props": {
+        "fill": "none",
+        "size": "small"
+      },
+      "children": "更多"
+    }
+  ]
+}
+```
+
+Selectable row:
+
+```json
+{
+  "id": "record-item",
+  "component": "List.Item",
+  "props": {
+    "clickable": true,
+    "arrowIcon": "{{ !state.selectionMode }}",
+    "prefix": {
+      "id": "record-checkbox",
+      "component": "Checkbox",
+      "show": "{{ state.selectionMode }}",
+      "props": {
+        "checked": "{{ (state.selectedKeys || []).includes(record.userCode) }}"
+      },
+      "events": {
+        "onChange": [
+          {
+            "type": "callMethod",
+            "name": "toggleRecordSelection",
+            "params": {
+              "checked": "{{ event }}",
+              "record": "{{ record }}"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "events": {
+    "onClick": [
+      {
+        "type": "callMethod",
+        "name": "handleRecordClick",
+        "params": {
+          "record": "{{ record }}"
+        }
+      }
+    ]
+  },
+  "children": "{{ record.userName || record.loginName || '-' }}"
+}
+```
+
+Batch action bar:
+
+```json
+{
+  "id": "batch-action-bar",
+  "component": "Container",
+  "show": "{{ state.selectionMode && (state.selectedKeys || []).length > 0 }}",
+  "children": [
+    {
+      "id": "batch-delete",
+      "component": "Button",
+      "props": {
+        "color": "danger",
+        "fill": "none"
+      },
+      "events": {
+        "onClick": [
+          {
+            "type": "confirm",
+            "title": "确认删除",
+            "content": "{{ '删除已选 ' + (state.selectedKeys || []).length + ' 项？' }}",
+            "onOk": [
+              {
+                "type": "callMethod",
+                "name": "batchDelete"
+              }
+            ]
+          }
+        ]
+      },
+      "children": "删除"
+    },
+    {
+      "id": "batch-safe-bottom",
+      "component": "SafeArea",
+      "props": {
+        "position": "bottom"
+      }
+    }
+  ]
+}
+```
+
 ## Official Section Index
 
 - 何时使用

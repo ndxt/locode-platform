@@ -62,6 +62,18 @@ const MULTI_ARG_ACTION_EVENT_COMPONENTS = new Set([
   'SwipeAction',
 ]);
 const MOBILE_VISIBLE_OVERLAY_COMPONENTS = new Set(['ActionSheet', 'Dialog', 'Modal', 'Popup']);
+const SEARCH_FILTER_COMPONENTS = new Set([
+  'SearchBar',
+  'Selector',
+  'Picker',
+  'CascadePicker',
+  'Cascader',
+  'DatePicker',
+  'CalendarPicker',
+  'Radio.Group',
+  'Checkbox.Group',
+]);
+const COMMAND_COLLECTOR_COMPONENTS = new Set(['Popover', 'ActionSheet']);
 const LONG_FORM_FIELD_THRESHOLD = 4;
 const CRUD_NAVIGATION_METHOD_PATTERN =
   /(?:detail|view|form|edit|create|add|open|navigate|详情|查看|表单|编辑|新增|打开)/i;
@@ -656,6 +668,217 @@ function validateRecordActionDensity(filePath, doc) {
       `${filePath}: ${item.component} ${item.id ?? '<unknown>'} renders ${actionCount} persistent Buttons; use one visible primary action plus SwipeAction or ActionSheet for secondary/destructive record actions`,
     );
   });
+}
+
+function hasStateKey(doc, key) {
+  return isObject(doc.state) && Object.prototype.hasOwnProperty.call(doc.state, key);
+}
+
+function actionChainsText(doc) {
+  return actionSourceChains(doc)
+    .map(({ label, actions }) => `${label}\n${actionText(actions)}`)
+    .join('\n');
+}
+
+function pageBehaviorText(doc) {
+  return `${textOf({ name: doc.name, state: doc.state })}\n${textOf(doc.body)}\n${actionChainsText(doc)}`;
+}
+
+function hasBatchListIntent(doc) {
+  if (!hasMobileListScroller(doc)) return false;
+  const text = pageBehaviorText(doc);
+  const batchHint =
+    /(?:selectionMode|selectedKeys|selectedCount|allVisibleSelected|selectAllVisible|\bbatch\b|\bbulk\b|批量|多选|全选)/i.test(
+      text,
+    );
+  const operationHint =
+    /(?:delete|remove|enable|disable|archive|restore|export|删除|移除|启用|禁用|归档|恢复|导出)/i.test(
+      text,
+    );
+  return batchHint && operationHint;
+}
+
+function hasSelectedCountDisplay(doc) {
+  const text = textOf(doc.body);
+  return (
+    /已选[\s\S]{0,120}(?:selectedKeys|selectedCount|\.length)/.test(text) ||
+    /(?:selectedKeys|selectedCount)[\s\S]{0,120}(?:length|项|条)/.test(text)
+  );
+}
+
+function hasVisibleSelectAllModel(doc) {
+  const text = pageBehaviorText(doc);
+  return (
+    hasStateKey(doc, 'allVisibleSelected') ||
+    /(?:allVisibleSelected|selectAllVisible|toggleSelectAllVisible|全选)/.test(text)
+  );
+}
+
+function hasBottomSafeArea(doc) {
+  return Boolean(
+    findDescendant(
+      doc.body,
+      (item) => item.component === 'SafeArea' && item.props?.position === 'bottom',
+    ),
+  );
+}
+
+function validateBatchSelectionMode(filePath, doc) {
+  if (!hasBatchListIntent(doc)) return;
+
+  if (!hasStateKey(doc, 'selectionMode')) {
+    errors.push(
+      `${filePath}: mobile list with batch operations must define state.selectionMode so browsing and multi-select modes are explicit`,
+    );
+  }
+  if (!hasStateKey(doc, 'selectedKeys')) {
+    errors.push(
+      `${filePath}: mobile list with batch operations must define state.selectedKeys for selected record primary keys`,
+    );
+  }
+  if (!hasVisibleSelectAllModel(doc)) {
+    errors.push(
+      `${filePath}: mobile list with batch operations must model current-window select-all with allVisibleSelected or toggleSelectAllVisible; do not imply backend-wide selection by default`,
+    );
+  }
+  if (!hasSelectedCountDisplay(doc)) {
+    errors.push(
+      `${filePath}: mobile list with batch operations must show a selected count such as 已选 {{ state.selectedKeys.length }} 项 in the selection header`,
+    );
+  }
+  if (!hasBottomSafeArea(doc)) {
+    errors.push(
+      `${filePath}: mobile list with batch operations should use a fixed bottom action bar with SafeArea(position="bottom") for reachable batch commands`,
+    );
+  }
+}
+
+function actionChainHasType(actions, type) {
+  let found = false;
+  walkActions(actions, (action) => {
+    if (!found && action.type === type) found = true;
+  });
+  return found;
+}
+
+function directActionsHaveRouteNavigate(actions) {
+  return (
+    Array.isArray(actions) && actions.some((action) => action?.type === 'navigate' && !action.back)
+  );
+}
+
+function validateSelectionModeRecordBehavior(filePath, doc) {
+  if (!hasStateKey(doc, 'selectionMode') && !hasStateKey(doc, 'selectedKeys')) return;
+  if (!hasMobileListScroller(doc)) return;
+
+  let loopedRecordCount = 0;
+  let loopedRecordWithCheckbox = 0;
+  visitWithPath(doc.body, (item) => {
+    if (!isObject(item.loop)) return;
+    const hasRecordShape =
+      item.component === 'SwipeAction' ||
+      item.component === 'List.Item' ||
+      hasDescendant(childrenOf(item), isListItem);
+    if (!hasRecordShape) return;
+    loopedRecordCount += 1;
+    if (hasDescendant(item, (child) => child.component === 'Checkbox')) {
+      loopedRecordWithCheckbox += 1;
+    }
+  });
+
+  if (loopedRecordCount > 0 && loopedRecordWithCheckbox === 0) {
+    errors.push(
+      `${filePath}: selection-mode mobile list rows must expose an independent Checkbox, normally in List.Item.props.prefix`,
+    );
+  }
+
+  visitWithPath(doc.body, (item, currentPath) => {
+    if (item.component !== 'List.Item') return;
+    if (!directActionsHaveRouteNavigate(item.events?.onClick)) return;
+    errors.push(
+      `${filePath}: ${currentPath || item.id || 'List.Item'} has direct row navigate while selection mode exists; route through handleRecordClick so selection mode toggles selectedKeys instead of opening detail`,
+    );
+  });
+
+  const text = actionChainsText(doc);
+  if (!/selectedKeys/.test(text)) {
+    errors.push(
+      `${filePath}: selection-mode mobile list must include row/all selection actions that update state.selectedKeys`,
+    );
+  }
+}
+
+function countComponents(value, predicate) {
+  let count = 0;
+  visit(value, (item) => {
+    if (typeof item.component === 'string' && predicate(item)) count += 1;
+  });
+  return count;
+}
+
+function validateTopCommandDensity(filePath, doc) {
+  if (!hasMobileListScroller(doc)) return;
+  visitWithPath(doc.body, (item, currentPath) => {
+    if (item.component !== 'NavBar') return;
+    const right = item.props?.right;
+    const commandCount = countComponents(
+      right,
+      (node) => node.component === 'Button' || node.component === 'List.Item',
+    );
+    const hasCollector = hasDescendant(right, (node) =>
+      COMMAND_COLLECTOR_COMPONENTS.has(node.component),
+    );
+    if (commandCount <= 2 || hasCollector) return;
+    errors.push(
+      `${filePath}: ${currentPath || item.id || 'NavBar'}.props.right exposes ${commandCount} top-level commands; keep at most two visible commands and collect secondary commands in Popover or ActionSheet`,
+    );
+  });
+}
+
+function hasOverlayAncestor(ancestors) {
+  return ancestors.some((ancestor) =>
+    ['Popup', 'Dropdown', 'Dropdown.Item', 'Popover', 'ActionSheet', 'Modal', 'Dialog'].includes(
+      ancestor.component,
+    ),
+  );
+}
+
+function hasScrollAncestor(ancestors) {
+  return ancestors.some((ancestor) =>
+    ['PullToRefresh', 'InfiniteScroll', 'List', 'List.Item'].includes(ancestor.component),
+  );
+}
+
+function validateExpandedHeaderSearchControls(filePath, doc) {
+  if (!hasMobileListScroller(doc)) return;
+  const controls = [];
+  visitComponentTreeWithAncestors(doc.body, (item, ancestors, currentPath) => {
+    if (!SEARCH_FILTER_COMPONENTS.has(item.component)) return;
+    if (hasOverlayAncestor(ancestors) || hasScrollAncestor(ancestors)) return;
+    controls.push({ item, currentPath });
+  });
+  if (controls.length <= 2) return;
+  if (hasStateKey(doc, 'searchMode')) return;
+  errors.push(
+    `${filePath}: mobile list header exposes ${controls.length} persistent search/filter controls; keep browsing mode compact and move search history/advanced filters into search mode, Popup, Dropdown, or Popover`,
+  );
+}
+
+function validateBatchDestructiveConfirmation(filePath, doc) {
+  if (!hasBatchListIntent(doc)) return;
+  const hasDialog = Boolean(findDescendant(doc.body, (item) => item.component === 'Dialog'));
+  for (const { label, actions } of actionSourceChains(doc)) {
+    const text = actionText(actions);
+    const touchesSelection = /(?:selectedKeys|selectedCount|批量|\bbatch\b|\bbulk\b)/i.test(text);
+    const destructive =
+      /(?:delete|remove|disable|enable|删除|移除|禁用|启用)/i.test(text) &&
+      /(?:callGateway|fetch|gatewayFileId)/i.test(text);
+    if (!touchesSelection || !destructive) continue;
+    if (actionChainHasType(actions, 'confirm') || hasDialog) continue;
+    errors.push(
+      `${filePath}: ${label} performs a batch destructive mutation without confirm/Dialog; batch delete/enable/disable must require explicit confirmation`,
+    );
+  }
 }
 
 function hasMobileListScroller(doc) {
@@ -1271,6 +1494,11 @@ function validateMobilePage(filePath, doc) {
   validateExternalSubmitButtons(filePath, doc);
   validatePopupCrudContent(filePath, doc);
   validateRecordActionDensity(filePath, doc);
+  validateBatchSelectionMode(filePath, doc);
+  validateSelectionModeRecordBehavior(filePath, doc);
+  validateTopCommandDensity(filePath, doc);
+  validateExpandedHeaderSearchControls(filePath, doc);
+  validateBatchDestructiveConfirmation(filePath, doc);
   validateMobileListViewportShell(filePath, doc);
   validateListFirstRecordStructure(filePath, doc);
   validateSwipeActionListItemStructure(filePath, doc);
