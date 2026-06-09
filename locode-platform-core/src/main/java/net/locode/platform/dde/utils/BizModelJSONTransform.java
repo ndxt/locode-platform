@@ -1,16 +1,14 @@
 package net.locode.platform.dde.utils;
 
-import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONPath;
 import com.centit.support.algorithm.ReflectionOpt;
 import com.centit.support.compiler.Pretreatment;
 import com.centit.support.compiler.VariableFormula;
+import com.centit.support.json.JSONOpt;
 import com.centit.support.json.JSONTransformDataSupport;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import org.apache.commons.lang3.StringUtils;
 
-import javax.naming.Name;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -71,15 +69,14 @@ public class BizModelJSONTransform implements JSONTransformDataSupport {
     @Override
     public Object extractJSONPathValue(String jsonPath) {
         if(jsonPath.startsWith("$.")){
-            return JSONPath.extract(JSON.toJSONString(getTopStackData()), jsonPath);
+            return JSONOpt.extractValueByPath(getTopStackData(), jsonPath);
         }
         int dotPos = jsonPath.indexOf('.');
         if(dotPos<=0) return null;
         String dataSetName = jsonPath.substring(0, dotPos);
         Object currentDateSet = this.bizModel.getDataSet(dataSetName);
         if(currentDateSet == null) return null;
-        return JSONPath.extract(JSON.toJSONString(currentDateSet),
-                "$"+jsonPath.substring(dotPos));
+        return JSONOpt.extractValueByPath(currentDateSet, "$"+jsonPath.substring(dotPos));
     }
 
     @Override
