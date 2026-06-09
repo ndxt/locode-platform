@@ -715,6 +715,100 @@ export interface AdminValidationRuleViewProps {
   pluginContext: PluginContext;
 }
 
+// ---------- Admin System Unit View ----------
+
+export interface AdminSystemUnitRow extends Record<string, unknown> {
+  id: string;
+  key: string;
+  unitCode: string;
+  unitName: string;
+  parentUnit?: string | undefined;
+  depNo?: string | undefined;
+  unitShortName?: string | undefined;
+  englishName?: string | undefined;
+  unitOrder?: number | undefined;
+  unitType?: string | undefined;
+  unitTag?: string | undefined;
+  unitStatus?: string | undefined;
+  unitDesc?: string | undefined;
+  unitWord?: string | undefined;
+  raw?: Record<string, unknown> | undefined;
+  children?: AdminSystemUnitRow[] | undefined;
+}
+
+export interface AdminSystemUnitFormValues {
+  unitCode?: string | undefined;
+  parentUnit?: string | undefined;
+  depNo?: string | undefined;
+  unitName: string;
+  unitShortName?: string | undefined;
+  englishName?: string | undefined;
+  unitOrder?: number | undefined;
+  unitType?: string | undefined;
+  unitTag?: string | undefined;
+  unitStatus?: boolean | undefined;
+  unitDesc?: string | undefined;
+  unitWord?: string | undefined;
+}
+
+export interface AdminSystemUnitUserRow extends Record<string, unknown> {
+  id: string;
+  key: string;
+  userUnitId?: string | undefined;
+  userCode: string;
+  userName: string;
+  loginName?: string | undefined;
+  userStation?: string | undefined;
+  userStationText?: string | undefined;
+  userRank?: string | undefined;
+  userRankText?: string | undefined;
+  postRank?: string | undefined;
+  userPostText?: string | undefined;
+  relType?: string | undefined;
+  relTypeText?: string | undefined;
+  userOrder?: number | undefined;
+  rankMemo?: string | undefined;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminSystemUnitUserFormValues {
+  userCode: string;
+  userStation?: string | undefined;
+  userRank?: string | undefined;
+  postRank?: string | undefined;
+  relType?: string | undefined;
+  userOrder?: number | undefined;
+  rankMemo?: string | undefined;
+}
+
+export interface AdminSystemUnitPendingRow extends Record<string, unknown> {
+  id: string;
+  key: string;
+  userCode: string;
+  userName: string;
+  loginName?: string | undefined;
+  unitCode?: string | undefined;
+  unitName?: string | undefined;
+  userStation?: string | undefined;
+  userStationText?: string | undefined;
+  userRank?: string | undefined;
+  userRankText?: string | undefined;
+  applyState?: string | undefined;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminSystemUnitInviteFormValues {
+  userCode: string;
+  userStation?: string | undefined;
+  userRank?: string | undefined;
+}
+
+export interface AdminSystemUnitViewProps {
+  viewId: AdminViewId;
+  pageModule: AdminPageModule;
+  pluginContext: PluginContext;
+}
+
 // ---------- Admin Department Views ----------
 
 export interface AdminDeptUnitRow extends Record<string, unknown> {

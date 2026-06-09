@@ -16,6 +16,7 @@ import { AdminPageQueryPanel } from './AdminPageQueryPanel';
 import { AdminDictionaryView } from './AdminDictionaryView';
 import { AdminDeptUnitView } from './AdminDeptUnitView';
 import { AdminDeptUserView } from './AdminDeptUserView';
+import { AdminSystemUnitView } from './AdminSystemUnitView';
 
 interface AdminWorkbenchViewProps {
   viewId: AdminViewId;
@@ -119,6 +120,12 @@ export function AdminWorkbenchView({ viewId, pluginContext, tab }: AdminWorkbenc
   if (viewId === 'admin.resource.dictionary') {
     return pageModule ? (
       <AdminDictionaryView viewId={viewId} pageModule={pageModule} pluginContext={pluginContext} />
+    ) : null;
+  }
+
+  if (viewId === 'admin.system.unit') {
+    return pageModule ? (
+      <AdminSystemUnitView viewId={viewId} pageModule={pageModule} pluginContext={pluginContext} />
     ) : null;
   }
 

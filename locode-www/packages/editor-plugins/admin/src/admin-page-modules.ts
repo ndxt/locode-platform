@@ -580,7 +580,17 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
   'admin.system.unit': {
     businessDomain: 'system',
     hostNamespace: 'admin.system.unit',
-    capabilityActions: ['list', 'refresh', 'create', 'update', 'delete', 'export'],
+    capabilityActions: [
+      'list',
+      'refresh',
+      'detail',
+      'create',
+      'update',
+      'delete',
+      'export',
+      'listUnitOptions',
+      'listUserOptions',
+    ],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
     primaryKey: 'unitCode',
     queryFields: UNIT_QUERY_FIELDS,

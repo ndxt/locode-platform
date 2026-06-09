@@ -1167,7 +1167,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
 
   return (
     <section className="admin-page admin-management-page admin-dept-user-page">
-      <AdminSplitPane defaultLeftWidth={420} className="admin-dept-user-page__split">
+      <AdminSplitPane className="admin-dept-user-page__split">
         <div className="admin-catalog-list admin-dept-user-page__tree-pane">
           <div className="admin-section-title">
             <span>部门用户</span>

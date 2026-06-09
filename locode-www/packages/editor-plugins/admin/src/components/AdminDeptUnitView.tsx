@@ -110,12 +110,12 @@ function normalizeUnitRow(value: unknown): AdminDeptUnitRow | undefined {
   if (!unitCode) return undefined;
   const children = Array.isArray(value.children)
     ? value.children
-        .map((child) => normalizeUnitRow(child))
-        .filter((child): child is AdminDeptUnitRow => Boolean(child))
+      .map((child) => normalizeUnitRow(child))
+      .filter((child): child is AdminDeptUnitRow => Boolean(child))
     : Array.isArray(value.subUnits)
       ? value.subUnits
-          .map((child) => normalizeUnitRow(child))
-          .filter((child): child is AdminDeptUnitRow => Boolean(child))
+        .map((child) => normalizeUnitRow(child))
+        .filter((child): child is AdminDeptUnitRow => Boolean(child))
       : undefined;
   return {
     id: unitCode || unitName,
@@ -607,9 +607,9 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
       const payload = buildUnitPayload(currentTopUnit, values, {
         ...(editingUnitCode
           ? {
-              ...(selectedUnit ?? {}),
-              unitCode: editingUnitCode,
-            }
+            ...(selectedUnit ?? {}),
+            unitCode: editingUnitCode,
+          }
           : {}),
       } as AdminDeptUnitRow | null);
       const result = await invoke(editingUnitCode ? 'update' : 'create', {
@@ -943,7 +943,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
 
   return (
     <section className="admin-page admin-management-page admin-dept-unit-page">
-      <AdminSplitPane defaultLeftWidth={360} className="admin-dept-unit-page__split">
+      <AdminSplitPane className="admin-dept-unit-page__split">
         <div className="admin-catalog-list admin-dept-unit-page__tree">
           <div className="admin-section-title">
             <span>部门机构</span>
@@ -1004,16 +1004,16 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
             className="admin-table--compact"
             size="small"
             rowKey="unitCode"
+            loading={treeLoading}
             columns={unitTreeHeaderColumns}
             dataSource={[]}
             pagination={false}
             tableLayout="fixed"
+            locale={{
+              emptyText: treeLoading ? '正在加载...' : !filteredTree.length ? '暂无数据。' : null,
+            }}
           />
-          {treeLoading ? (
-            <div className="admin-dept-tree__loading">
-              <Spin />
-            </div>
-          ) : filteredTree.length ? (
+          {!treeLoading && filteredTree.length ? (
             <Tree
               blockNode
               defaultExpandAll
@@ -1039,9 +1039,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
                 );
               }}
             />
-          ) : (
-            <Empty className="admin-dept-tree__empty" />
-          )}
+          ) : null}
         </div>
 
         <section className="admin-detail-panel admin-dept-unit-page__detail">
