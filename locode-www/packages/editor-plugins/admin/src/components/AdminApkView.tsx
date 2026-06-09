@@ -461,14 +461,10 @@ export function AdminApkView({ viewId, pageModule, pluginContext }: AdminApkView
               <AdminUploadBlock
                 fileList={uploadState.fileList}
                 uploading={uploadState.uploading}
-                uploadKind="other"
                 onUpload={uploadApk}
                 onRemove={() => {
                   form.setFieldsValue({ apkFileId: '', apkFileName: '', apkFileSize: undefined });
                   setUploadState({ fileList: [], uploading: false });
-                }}
-                notifyWarning={(text) => {
-                  message.warning(text);
                 }}
               />
             </div>

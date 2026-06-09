@@ -993,14 +993,12 @@ export function AdminApplicationView({ pageModule, pluginContext }: AdminApplica
               fileList={logoUploadState.fileList}
               uploading={logoUploadState.uploading}
               onUpload={uploadLogo}
-              notifyWarning={notifyWarning}
               onRemove={() => {
                 createForm.setFieldValue('logoFileId', '');
                 setLogoUploadState({ fileList: [], uploading: false });
               }}
+              variant="image"
               accept=".jpg,.jpeg,.png"
-              uploadKind="image"
-              maxSizeMb={120}
             />
           </Form.Item>
         </Form>

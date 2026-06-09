@@ -688,7 +688,15 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
   'admin.tenant': {
     businessDomain: 'tenant',
     hostNamespace: 'admin.tenant',
-    capabilityActions: ['list', 'refresh', 'create', 'update', 'delete', 'export', 'listUserOptions'],
+    capabilityActions: [
+      'list',
+      'create',
+      'update',
+      'delete',
+      'export',
+      'listUserOptions',
+      'uploadLogo',
+    ],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
     primaryKey: 'topUnit',
     queryFields: TENANT_QUERY_FIELDS,

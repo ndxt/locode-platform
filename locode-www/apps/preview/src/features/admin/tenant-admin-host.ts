@@ -13,9 +13,8 @@ import type {
   AdminHostAdapterContext,
   AdminHostInvokeResult,
 } from '@shenbi/editor-plugin-admin';
-import {
-  LOCODE_ADMIN_USER_COMMAND_IDS,
-} from './user-admin-host';
+import { LOCODE_ADMIN_APPLICATION_COMMAND_IDS } from './application-admin-host';
+import { LOCODE_ADMIN_USER_COMMAND_IDS } from './user-admin-host';
 import { LOCODE_ADMIN_UNIT_COMMAND_IDS } from './unit-admin-host';
 import {
   buildListData,
@@ -62,6 +61,7 @@ function supportsTenantAction(context: AdminHostAdapterContext): boolean {
       'blankOutTenant',
       'listUserOptions',
       'listUnitOptions',
+      'uploadLogo',
     ].includes(context.request.action)
   );
 }
@@ -167,6 +167,17 @@ export function createLocodeTenantAdminHostAdapter({
           const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
           const result = await executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.transferOwner, body);
           return { ok: true, reason: '转让成功', data: result };
+        }
+
+        case 'uploadLogo': {
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const body = (request.params ?? {}) as Record<string, unknown>;
+          const result = await executeCommand(LOCODE_ADMIN_APPLICATION_COMMAND_IDS.uploadLogo, {
+            topUnit,
+            ...body,
+          });
+          return { ok: true, reason: '上传成功', data: result };
         }
 
         case 'blankOutTenant': {

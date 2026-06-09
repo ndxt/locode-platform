@@ -17,7 +17,7 @@ import {
 import {
   AlertTriangle,
   Building2,
-  Edit,
+  Pencil,
   Plus,
   RefreshCw,
   ShieldCheck,
@@ -422,7 +422,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
                 <Button
                   size="small"
                   className="admin-icon-button"
-                  icon={<Edit size={14} />}
+                  icon={<Pencil size={14} />}
                   onClick={() => openAdminModal(row)}
                 />
               </Tooltip>

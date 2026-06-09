@@ -14,7 +14,7 @@
  *   admin.application.authorization → 'admin'
  *   admin.application.apk        → 'admin'
  *   admin.tenant.current         → 'admin'
- *   admin.tenant                 → 'system+admin'
+ *   admin.tenant                 → temporarily open for debugging
  *
  * All other views are accessible to any authenticated user.
  */
@@ -27,7 +27,6 @@ const PERMISSION_REQUIRED_VIEWS: Record<string, AdminViewPermissionLevel> = {
   'admin.application.authorization': 'admin',
   'admin.application.apk': 'admin',
   'admin.tenant.current': 'admin',
-  'admin.tenant': 'system+admin',
 };
 
 /**

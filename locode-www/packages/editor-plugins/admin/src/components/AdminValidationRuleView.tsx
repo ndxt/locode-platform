@@ -1,4 +1,14 @@
-import { App, Button, Form, Input, Popconfirm, Select, Table, Tooltip, type TableColumnsType } from 'antd';
+import {
+  App,
+  Button,
+  Form,
+  Input,
+  Popconfirm,
+  Select,
+  Table,
+  Tooltip,
+  type TableColumnsType,
+} from 'antd';
 import { ExpressionContent } from '@shenbi/expression-tools';
 import { Check, Copy, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -26,6 +36,10 @@ const DEFAULT_PAGE_SIZE = 20;
 const INITIAL_PAGINATION: AdminListPaginationState = {
   current: 1,
   pageSize: DEFAULT_PAGE_SIZE,
+};
+
+type AdminValidationRuleEditingDraft = AdminValidationRuleDraft & {
+  draftId: string;
 };
 
 const PARAM_TYPES = [
@@ -142,9 +156,10 @@ function normalizeRule(value: unknown): AdminValidationRuleRow | undefined {
   };
 }
 
-function createDraftRule(topUnit = ''): AdminValidationRuleDraft {
+function createDraftRule(topUnit = ''): AdminValidationRuleEditingDraft {
   const suffix = Date.now().toString(36);
   return {
+    draftId: `rule-draft-new-${suffix}`,
     id: `rule-new-${suffix}`,
     ruleId: `RULE_${suffix.toUpperCase()}`,
     ruleName: '新建校验规则',
@@ -166,16 +181,19 @@ function createDraftRule(topUnit = ''): AdminValidationRuleDraft {
   };
 }
 
-function cloneRuleForEdit(rule: AdminValidationRuleRow): AdminValidationRuleDraft {
+function cloneRuleForEdit(rule: AdminValidationRuleRow): AdminValidationRuleEditingDraft {
   return {
     ...rule,
+    draftId: `rule-draft-edit-${rule.id}`,
     params: rule.params?.length
       ? rule.params.map((item) => ({ ...item }))
       : normalizeParams(rule.ruleParamDesc),
   };
 }
 
-function toFormValues(rule: AdminValidationRuleDraft): AdminValidationRuleFormValues {
+function toFormValues(
+  rule: AdminValidationRuleDraft | AdminValidationRuleEditingDraft,
+): AdminValidationRuleFormValues {
   return {
     ruleId: rule.ruleId,
     ruleName: rule.ruleName,
@@ -219,9 +237,8 @@ export function AdminValidationRuleView({
   const [selectedId, setSelectedId] = useState('');
   const [filtersDraft, setFiltersDraft] = useState<AdminValidationRuleFilters>(EMPTY_FILTERS);
   const [filters, setFilters] = useState<AdminValidationRuleFilters>(EMPTY_FILTERS);
-  const [pagination, setPagination] =
-    useState<AdminListPaginationState>(INITIAL_PAGINATION);
-  const [draft, setDraft] = useState<AdminValidationRuleDraft | null>(null);
+  const [pagination, setPagination] = useState<AdminListPaginationState>(INITIAL_PAGINATION);
+  const [draft, setDraft] = useState<AdminValidationRuleEditingDraft | null>(null);
   const [ruleTypeValues, setRuleTypeValues] = useState<string[]>([]);
   const [detailForm] = Form.useForm<AdminValidationRuleFormValues>();
   const pageModuleRef = useRef(pageModule);
@@ -307,17 +324,14 @@ export function AdminValidationRuleView({
     [invoke, notifyWarning],
   );
 
-  const ruleTypeOptions = useMemo(
-    () => {
-      const values = new Set<string>(RULE_TYPE_OPTIONS);
-      ruleTypeValues.forEach((item) => values.add(item));
-      return Array.from(values).map((value) => ({
-        label: formatRuleType(value),
-        value,
-      }));
-    },
-    [ruleTypeValues],
-  );
+  const ruleTypeOptions = useMemo(() => {
+    const values = new Set<string>(RULE_TYPE_OPTIONS);
+    ruleTypeValues.forEach((item) => values.add(item));
+    return Array.from(values).map((value) => ({
+      label: formatRuleType(value),
+      value,
+    }));
+  }, [ruleTypeValues]);
 
   useEffect(() => {
     void loadRules(filters, pagination);
@@ -348,7 +362,7 @@ export function AdminValidationRuleView({
       }
     : undefined;
   const isEditing = Boolean(draft);
-  const activeFormSourceKey = draft?.id ?? selectedRule?.id ?? '';
+  const activeFormSourceKey = draft?.draftId ?? selectedRule?.id ?? '';
 
   useEffect(() => {
     if (!activeFormSourceKey) {
@@ -447,7 +461,17 @@ export function AdminValidationRuleView({
     } finally {
       setSaving(false);
     }
-  }, [detailForm, draft, filters, invoke, loadRules, notifySuccess, notifyWarning, pagination, saving]);
+  }, [
+    detailForm,
+    draft,
+    filters,
+    invoke,
+    loadRules,
+    notifySuccess,
+    notifyWarning,
+    pagination,
+    saving,
+  ]);
 
   const removeRule = useCallback(
     async (rule: AdminValidationRuleRow) => {
@@ -468,36 +492,45 @@ export function AdminValidationRuleView({
     setSelectedId(selectedRule?.id ?? rules[0]?.id ?? '');
   }, [resetDraft, rules, selectedRule?.id]);
 
-  const updateDraft = useCallback((patch: Partial<AdminValidationRuleDraft>) => {
-    setDraft((previous) => {
-      const next = previous ? { ...previous, ...patch } : previous;
-      if (next) {
-        detailForm.setFieldsValue(toFormValues(next));
-      }
-      return next;
-    });
-  }, [detailForm, toFormValues]);
+  const updateDraft = useCallback(
+    (patch: Partial<AdminValidationRuleEditingDraft>) => {
+      setDraft((previous) => {
+        const next = previous ? { ...previous, ...patch } : previous;
+        if (next) {
+          detailForm.setFieldsValue(toFormValues(next));
+        }
+        return next;
+      });
+    },
+    [detailForm, toFormValues],
+  );
 
-  const updateRuleFormula = useCallback((ruleFormula: string) => {
-    detailForm.setFieldValue('ruleFormula', ruleFormula);
-    setDraft((previous) => (previous ? { ...previous, ruleFormula } : previous));
-  }, [detailForm]);
+  const updateRuleFormula = useCallback(
+    (ruleFormula: string) => {
+      detailForm.setFieldValue('ruleFormula', ruleFormula);
+      setDraft((previous) => (previous ? { ...previous, ruleFormula } : previous));
+    },
+    [detailForm],
+  );
 
-  const updateParam = useCallback((index: number, patch: Partial<AdminValidationRuleParameter>) => {
-    setDraft((previous) => {
-      if (!previous) return previous;
-      const params = [...previous.params];
-      const current = params[index] ?? {
-        key: `param${index + 1}`,
-        name: '',
-        type: '',
-      };
-      params[index] = { ...current, ...patch, key: current.key };
-      const next = { ...previous, params };
-      detailForm.setFieldValue(['params', index], params[index]);
-      return next;
-    });
-  }, [detailForm]);
+  const updateParam = useCallback(
+    (index: number, patch: Partial<AdminValidationRuleParameter>) => {
+      setDraft((previous) => {
+        if (!previous) return previous;
+        const params = [...previous.params];
+        const current = params[index] ?? {
+          key: `param${index + 1}`,
+          name: '',
+          type: '',
+        };
+        params[index] = { ...current, ...patch, key: current.key };
+        const next = { ...previous, params };
+        detailForm.setFieldValue(['params', index], params[index]);
+        return next;
+      });
+    },
+    [detailForm],
+  );
 
   const addParam = useCallback(() => {
     setDraft((previous) =>
@@ -511,7 +544,9 @@ export function AdminValidationRuleView({
         }
         : previous,
     );
-    const currentParams = detailForm.getFieldValue('params') as AdminValidationRuleParameter[] | undefined;
+    const currentParams = detailForm.getFieldValue('params') as
+      | AdminValidationRuleParameter[]
+      | undefined;
     const nextParams = [
       ...(currentParams ?? activeParams),
       { key: `param${(currentParams ?? activeParams).length + 1}`, name: '', type: '' },
@@ -519,28 +554,36 @@ export function AdminValidationRuleView({
     detailForm.setFieldValue('params', nextParams);
   }, [activeParams, detailForm]);
 
-  const removeParam = useCallback((index: number) => {
-    setDraft((previous) =>
-      previous
-        ? { ...previous, params: previous.params.filter((_, current) => current !== index) }
-        : previous,
-    );
-    const currentParams = (detailForm.getFieldValue('params') as AdminValidationRuleParameter[] | undefined) ?? activeParams;
-    detailForm.setFieldValue(
-      'params',
-      currentParams.filter((_, current) => current !== index),
-    );
-  }, [activeParams, detailForm]);
+  const removeParam = useCallback(
+    (index: number) => {
+      setDraft((previous) =>
+        previous
+          ? { ...previous, params: previous.params.filter((_, current) => current !== index) }
+          : previous,
+      );
+      const currentParams =
+        (detailForm.getFieldValue('params') as AdminValidationRuleParameter[] | undefined) ??
+        activeParams;
+      detailForm.setFieldValue(
+        'params',
+        currentParams.filter((_, current) => current !== index),
+      );
+    },
+    [activeParams, detailForm],
+  );
 
-  const copyRuleId = useCallback(async (ruleId: string) => {
-    if (!ruleId) return;
-    try {
-      await navigator.clipboard.writeText(ruleId);
-      notifySuccess('规则编码已复制。');
-    } catch {
-      notifyWarning('当前环境不支持复制。');
-    }
-  }, [notifySuccess, notifyWarning]);
+  const copyRuleId = useCallback(
+    async (ruleId: string) => {
+      if (!ruleId) return;
+      try {
+        await navigator.clipboard.writeText(ruleId);
+        notifySuccess('规则编码已复制。');
+      } catch {
+        notifyWarning('当前环境不支持复制。');
+      }
+    },
+    [notifySuccess, notifyWarning],
+  );
 
   const validationRuleTableColumns = useMemo<TableColumnsType<AdminValidationRuleRow>>(
     () => [
@@ -585,7 +628,7 @@ export function AdminValidationRuleView({
         width: 90,
         align: 'center',
         ellipsis: true,
-        render: (value: string | undefined) => value ? formatRuleType(value) : '-',
+        render: (value: string | undefined) => (value ? formatRuleType(value) : '-'),
       },
       {
         title: '规则表达式',
@@ -704,9 +747,7 @@ export function AdminValidationRuleView({
                   emptyText: loading ? '正在加载...' : '暂无数据。',
                 }}
                 rowClassName={(record) =>
-                  !draft && selectedRule?.id === record.id
-                    ? 'admin-table__row--selected'
-                    : ''
+                  !draft && selectedRule?.id === record.id ? 'admin-table__row--selected' : ''
                 }
                 onRow={(record) => ({
                   onClick: () => {
@@ -725,18 +766,9 @@ export function AdminValidationRuleView({
             {activeRule ? (
               <>
                 <div className="admin-detail-summary__headline">
-                  {isEditing ? (
-                    <Input
-                      size="small"
-                      className="admin-detail-summary__title-input"
-                      value={draft!.ruleName}
-                      onChange={(event) => updateDraft({ ruleName: event.target.value })}
-                    />
-                  ) : (
-                    <span className="admin-detail-summary__title">
-                      {activeRule.ruleName || '未命名规则'}
-                    </span>
-                  )}
+                  <span className="admin-detail-summary__title">
+                    {activeRule.ruleName || '未命名规则'}
+                  </span>
                   <div className="admin-detail-summary__tools">
                     {isEditing ? (
                       <>
@@ -751,11 +783,7 @@ export function AdminValidationRuleView({
                           </Button>
                         </Tooltip>
                         <Tooltip title="取消编辑">
-                          <Button
-                            size="small"
-                            className="admin-icon-button"
-                            onClick={cancelDraft}
-                          >
+                          <Button size="small" className="admin-icon-button" onClick={cancelDraft}>
                             <X size={14} />
                           </Button>
                         </Tooltip>
@@ -763,11 +791,7 @@ export function AdminValidationRuleView({
                     ) : (
                       <>
                         <Tooltip title="编辑规则">
-                          <Button
-                            size="small"
-                            className="admin-icon-button"
-                            onClick={openEdit}
-                          >
+                          <Button size="small" className="admin-icon-button" onClick={openEdit}>
                             <Pencil size={14} />
                           </Button>
                         </Tooltip>
@@ -790,8 +814,10 @@ export function AdminValidationRuleView({
                 {...(activeFormValues ? { initialValues: activeFormValues } : {})}
                 onValuesChange={(_changedValues, allValues: AdminValidationRuleFormValues) => {
                   if (!draft) return;
-                  const nextParams = Array.isArray(allValues.params) ? allValues.params : draft.params;
-                  const nextDraft: AdminValidationRuleDraft = {
+                  const nextParams = Array.isArray(allValues.params)
+                    ? allValues.params
+                    : draft.params;
+                  const nextDraft: AdminValidationRuleEditingDraft = {
                     ...draft,
                     ...allValues,
                     params: nextParams,
@@ -800,7 +826,19 @@ export function AdminValidationRuleView({
                 }}
               >
                 <div className="admin-form__grid">
-                  <div className="admin-validation-rule-page__form-primary-row">
+                  <div className="admin-form__grid__cols__2">
+                    <Form.Item
+                      name="ruleName"
+                      label="规则名称"
+                      rules={[{ required: true, message: '请输入规则名称' }]}
+                    >
+                      <Input
+                        size="small"
+                        className={`admin-form__control admin-form__control--input${isEditing ? '' : ' admin-form__control--readonly'}`}
+                        placeholder="请输入规则名称"
+                        readOnly={!isEditing}
+                      />
+                    </Form.Item>
                     <Form.Item
                       name="ruleType"
                       label="类别"
@@ -826,21 +864,19 @@ export function AdminValidationRuleView({
                         />
                       )}
                     </Form.Item>
-
-                    <Form.Item
-                      name="faultMessage"
-                      label="不符合提示"
-                      rules={[{ required: true, message: '请输入不符合提示' }]}
-                    >
-                      <Input
-                        size="small"
-                        className={`admin-form__control admin-form__control--input${isEditing ? '' : ' admin-form__control--readonly'}`}
-                        placeholder="请输入不符合提示"
-                        readOnly={!isEditing}
-                      />
-                    </Form.Item>
                   </div>
-
+                  <Form.Item
+                    name="faultMessage"
+                    label="不符合提示"
+                    rules={[{ required: true, message: '请输入不符合提示' }]}
+                  >
+                    <Input
+                      size="small"
+                      className={`admin-form__control admin-form__control--input${isEditing ? '' : ' admin-form__control--readonly'}`}
+                      placeholder="请输入不符合提示"
+                      readOnly={!isEditing}
+                    />
+                  </Form.Item>
                   <div className="admin-form__params">
                     <div className="admin-form__params-header">
                       <span>参数描述</span>
@@ -862,10 +898,7 @@ export function AdminValidationRuleView({
                           </div>
                           {fields.length ? (
                             fields.map((field, index) => (
-                              <div
-                                key={field.key}
-                                className="admin-form__param-row"
-                              >
+                              <div key={field.key} className="admin-form__param-row">
                                 <Form.Item
                                   name={[field.name, 'name']}
                                   rules={[{ required: true, message: '请输入参数名称' }]}
@@ -941,7 +974,7 @@ export function AdminValidationRuleView({
                         </Form.Item>
                         <div className="admin-detail-expression">
                           <ExpressionContent
-                            key={draft?.id ?? selectedRule?.id}
+                            key={draft?.draftId ?? selectedRule?.id}
                             value={draft?.ruleFormula ?? ''}
                             params={activeParams.map((item) => ({
                               key: item.key,
@@ -983,7 +1016,6 @@ export function AdminValidationRuleView({
           )}
         </div>
       </AdminSplitPane>
-
     </section>
   );
 }

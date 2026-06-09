@@ -25,7 +25,7 @@ import customParseFormat from 'dayjs/plugin/customParseFormat';
 import {
   Camera,
   CheckCircle2,
-  Edit,
+  Pencil,
   KeyRound,
   LogOut,
   Mail,
@@ -688,13 +688,7 @@ export function AdminPersonalSettingsView({
                       fileList={[]}
                       uploading={avatarUploading}
                       onUpload={uploadAvatar}
-                      notifyWarning={notifyWarning}
-                      onRemove={() => { }}
-                      accept="image/*"
-                      showUploadList={false}
-                      useCardStyle={false}
-                      uploadKind="image"
-                      maxSizeMb={2}
+                      variant="avatar"
                     >
                       <Button
                         size="small"
@@ -708,7 +702,7 @@ export function AdminPersonalSettingsView({
                     <Button
                       size="small"
                       className="admin-icon-button"
-                      icon={<Edit size={16} />}
+                      icon={<Pencil size={16} />}
                       onClick={() => setEditProfileOpen(true)}
                     />
                   </Tooltip>

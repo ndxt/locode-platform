@@ -593,10 +593,8 @@ export interface AdminTenantFilters {
 export interface AdminTenantFormValues {
   tenantName: string;
   ownUser?: string | undefined;
+  logoFileId?: string | undefined;
   tenantDesc?: string | undefined;
-}
-
-export interface AdminTenantQuotaFormValues {
   appNumberLimit?: number | undefined;
   databaseNumberLimit?: number | undefined;
   userNumberLimit?: number | undefined;

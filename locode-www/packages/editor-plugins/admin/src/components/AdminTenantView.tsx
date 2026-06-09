@@ -1,18 +1,17 @@
 import {
   App,
   Button,
-  Descriptions,
   Form,
   Input,
   InputNumber,
-  Modal,
   Popconfirm,
   Table,
   Tag,
   Tooltip,
   type TableColumnsType,
+  type UploadFile,
 } from 'antd';
-import { Edit, Plus, RefreshCw, Search, Settings, Trash2, X } from 'lucide-react';
+import { Check, Copy, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import type {
@@ -21,18 +20,25 @@ import type {
   AdminPageListData,
   AdminTenantFilters,
   AdminTenantFormValues,
-  AdminTenantQuotaFormValues,
   AdminTenantRow,
   AdminTenantViewProps,
 } from '../types';
 import { AdminPaginatedBlock } from './AdminPaginatedBlock';
 import { AdminSplitPane } from './AdminSplitPane';
+import { AdminUploadBlock } from '../block/AdminUploadBlock';
 import { AdminUsersBlock } from '../block/AdminUsersBlock';
+import centitIcon from '../assets/centit_icon.png';
+import '../styles/admin-application-view.css';
 import '../styles/admin-split-pane.css';
 
 const EMPTY_FILTERS: AdminTenantFilters = { tenantName: '' };
 const DEFAULT_PAGE_SIZE = 20;
 const INITIAL_PAGINATION: AdminListPaginationState = { current: 1, pageSize: DEFAULT_PAGE_SIZE };
+
+type AdminTenantDraft = AdminTenantRow & {
+  draftId: string;
+  isNew?: boolean | undefined;
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -118,6 +124,86 @@ function tenantStatusTag(status: string | undefined) {
   return { text: status || '-', color: 'default' as const };
 }
 
+function normalizeUploadFile(payload: unknown, fallbackName: string): UploadFile | undefined {
+  const record = unwrapPayload(payload);
+  if (!isRecord(record)) return undefined;
+  const fileId = pickString(record, 'fileId').trim();
+  if (!fileId) return undefined;
+  const previewUrl = pickString(record, 'previewUrl').trim();
+  return {
+    uid: fileId,
+    name: pickString(record, 'fileName').trim() || fallbackName || fileId,
+    status: 'done',
+    ...(previewUrl ? { url: previewUrl, thumbUrl: previewUrl } : {}),
+  };
+}
+
+function getTenantLogoPreviewUrl(logoFileId: string | undefined): string {
+  const fileId = String(logoFileId ?? '').trim();
+  return fileId ? `/apis/locode/file/download/preview/${encodeURIComponent(fileId)}` : '';
+}
+
+function createLogoFile(tenant: AdminTenantDraft | AdminTenantRow | null): UploadFile[] {
+  const fileId = tenant?.logoFileId?.trim();
+  return fileId
+    ? [
+      {
+        uid: fileId,
+        name: fileId,
+        status: 'done',
+        url: getTenantLogoPreviewUrl(fileId),
+        thumbUrl: getTenantLogoPreviewUrl(fileId),
+      },
+    ]
+    : [];
+}
+
+function createDraftTenant(): AdminTenantDraft {
+  const draftId = `tenant-new-${Date.now().toString(36)}`;
+  return {
+    draftId,
+    topUnit: '',
+    tenantName: '新建租户',
+    tenantStatus: 'T',
+    ownUser: '',
+    ownerName: '',
+    appNumberLimit: 1,
+    databaseNumberLimit: 1,
+    userNumberLimit: 1,
+    unitNumberLimit: 1,
+    dataSpaceLimit: 1,
+    fileSpaceLimit: 1,
+    tenantDesc: '',
+    remarks: '',
+    raw: {},
+    isNew: true,
+  };
+}
+
+function cloneTenantForEdit(tenant: AdminTenantRow): AdminTenantDraft {
+  return {
+    ...tenant,
+    draftId: `tenant-edit-${tenant.topUnit}`,
+    tenantDesc: tenant.tenantDesc || tenant.remarks || '',
+    isNew: false,
+  };
+}
+
+function toTenantFormValues(tenant: AdminTenantDraft | AdminTenantRow): AdminTenantFormValues {
+  return {
+    tenantName: tenant.tenantName,
+    ownUser: tenant.ownUser,
+    logoFileId: tenant.logoFileId,
+    tenantDesc: tenant.tenantDesc || tenant.remarks,
+    appNumberLimit: tenant.appNumberLimit,
+    databaseNumberLimit: tenant.databaseNumberLimit,
+    userNumberLimit: tenant.userNumberLimit,
+    unitNumberLimit: tenant.unitNumberLimit,
+    dataSpaceLimit: tenant.dataSpaceLimit,
+    fileSpaceLimit: tenant.fileSpaceLimit,
+  };
+}
+
 export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewProps) {
   const { message: messageApi } = App.useApp();
   const [draftFilters, setDraftFilters] = useState<AdminTenantFilters>(EMPTY_FILTERS);
@@ -127,13 +213,16 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
   const [total, setTotal] = useState(0);
   const [selectedId, setSelectedId] = useState('');
   const [listLoading, setListLoading] = useState(false);
-  const [createOpen, setCreateOpen] = useState(false);
-  const [editOpen, setEditOpen] = useState(false);
-  const [quotaOpen, setQuotaOpen] = useState(false);
   const [formSaving, setFormSaving] = useState(false);
-  const [createForm] = Form.useForm<AdminTenantFormValues>();
-  const [editForm] = Form.useForm<AdminTenantFormValues>();
-  const [quotaForm] = Form.useForm<AdminTenantQuotaFormValues>();
+  const [logoUploadState, setLogoUploadState] = useState<{
+    fileList: UploadFile[];
+    uploading: boolean;
+  }>({
+    fileList: [],
+    uploading: false,
+  });
+  const [draft, setDraft] = useState<AdminTenantDraft | null>(null);
+  const [detailForm] = Form.useForm<AdminTenantFormValues>();
   const loadedRef = useRef(false);
   const pageModuleRef = useRef(pageModule);
   const pluginContextRef = useRef(pluginContext);
@@ -148,6 +237,10 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
     () => tenants.find((t) => t.topUnit === selectedId) ?? null,
     [tenants, selectedId],
   );
+  const activeTenant = draft ?? selectedTenant;
+  const isEditing = Boolean(draft);
+  const activeFormValues = activeTenant ? toTenantFormValues(activeTenant) : undefined;
+  const activeFormSourceKey = draft ? draft.draftId : (selectedTenant?.topUnit ?? '');
 
   const invoke = useCallback(async (action: AdminHostAction, params?: Record<string, unknown>) => {
     return await invokeAdminHostAction(
@@ -210,6 +303,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
           if (rows.some((t) => t.topUnit === prev)) return prev;
           return rows[0]?.topUnit ?? '';
         });
+        setDraft(null);
         listLoadedKeyRef.current = requestKey;
       } catch (error) {
         notifyError(error instanceof Error ? error.message : '租户列表读取失败。');
@@ -241,121 +335,191 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
     void loadTenants(EMPTY_FILTERS, INITIAL_PAGINATION);
   }, [loadTenants]);
 
-  const openCreate = useCallback(() => {
-    createForm.resetFields();
-    setCreateOpen(true);
-  }, [createForm]);
+  useEffect(() => {
+    if (!activeFormSourceKey || !activeFormValues) return;
+    detailForm.setFieldsValue(activeFormValues);
+    setLogoUploadState({ fileList: createLogoFile(activeTenant), uploading: false });
+  }, [activeFormSourceKey, detailForm]);
 
-  const submitCreate = useCallback(async () => {
-    const values = await createForm.validateFields();
-    setFormSaving(true);
-    try {
-      const result = await invoke('create', { record: values });
-      if (!result.ok) {
-        notifyError(result.reason ?? '新建租户失败。');
-        return;
-      }
-      notifySuccess(result.reason ?? '新建租户成功。');
-      setCreateOpen(false);
-      createForm.resetFields();
-      await loadTenants(filters, pagination, true);
-    } finally {
-      setFormSaving(false);
-    }
-  }, [createForm, filters, invoke, loadTenants, notifyError, notifySuccess, pagination]);
+  const openCreate = useCallback(() => {
+    setDraft(createDraftTenant());
+  }, []);
 
   const openEdit = useCallback(() => {
     if (!selectedTenant) return;
-    editForm.resetFields();
-    editForm.setFieldsValue({
-      tenantName: selectedTenant.tenantName,
-      ownUser: selectedTenant.ownUser,
-      tenantDesc: selectedTenant.tenantDesc || selectedTenant.remarks,
-    });
-    setEditOpen(true);
-  }, [editForm, selectedTenant]);
+    setDraft(cloneTenantForEdit(selectedTenant));
+  }, [selectedTenant]);
 
-  const submitEdit = useCallback(async () => {
-    if (!selectedTenant) return;
-    const values = await editForm.validateFields();
+  const cancelDraft = useCallback(() => {
+    setDraft(null);
+    if (selectedTenant) {
+      detailForm.setFieldsValue(toTenantFormValues(selectedTenant));
+    }
+  }, [detailForm, selectedTenant]);
+
+  const saveDraft = useCallback(async () => {
+    if (!draft || formSaving) return;
+    const values = await detailForm.validateFields();
+    const record = {
+      ...values,
+      tenantName: String(values.tenantName ?? '').trim(),
+      ownUser: String(values.ownUser ?? '').trim(),
+      logoFileId: String(values.logoFileId ?? '').trim(),
+      tenantDesc: String(values.tenantDesc ?? '').trim(),
+      appNumberLimit: values.appNumberLimit,
+      databaseNumberLimit: values.databaseNumberLimit,
+      userNumberLimit: values.userNumberLimit,
+      unitNumberLimit: values.unitNumberLimit,
+      dataSpaceLimit: values.dataSpaceLimit,
+      fileSpaceLimit: values.fileSpaceLimit,
+      ...(draft.isNew ? {} : { topUnit: draft.topUnit }),
+    };
     setFormSaving(true);
     try {
-      const result = await invoke('update', {
-        record: { ...values, topUnit: selectedTenant.topUnit },
-      });
+      const result = await invoke(draft.isNew ? 'create' : 'update', { record });
       if (!result.ok) {
-        notifyError(result.reason ?? '修改租户失败。');
+        notifyError(result.reason ?? (draft.isNew ? '新建租户失败。' : '修改租户失败。'));
         return;
       }
-      notifySuccess(result.reason ?? '修改成功。');
-      setEditOpen(false);
+      notifySuccess(result.reason ?? (draft.isNew ? '新建租户成功。' : '修改成功。'));
+      setDraft(null);
+      if (!draft.isNew) {
+        setSelectedId(draft.topUnit);
+      }
       await loadTenants(filters, pagination, true);
     } finally {
       setFormSaving(false);
     }
-  }, [editForm, filters, invoke, loadTenants, notifyError, notifySuccess, pagination, selectedTenant]);
+  }, [
+    detailForm,
+    draft,
+    filters,
+    formSaving,
+    invoke,
+    loadTenants,
+    notifyError,
+    notifySuccess,
+    pagination,
+  ]);
 
-  const openQuota = useCallback(() => {
-    if (!selectedTenant) return;
-    quotaForm.resetFields();
-    quotaForm.setFieldsValue({
-      appNumberLimit: selectedTenant.appNumberLimit,
-      databaseNumberLimit: selectedTenant.databaseNumberLimit,
-      userNumberLimit: selectedTenant.userNumberLimit,
-      unitNumberLimit: selectedTenant.unitNumberLimit,
-      dataSpaceLimit: selectedTenant.dataSpaceLimit,
-      fileSpaceLimit: selectedTenant.fileSpaceLimit,
-    });
-    setQuotaOpen(true);
-  }, [quotaForm, selectedTenant]);
-
-  const submitQuota = useCallback(async () => {
-    if (!selectedTenant) return;
-    const values = await quotaForm.validateFields();
-    setFormSaving(true);
-    try {
-      const result = await invoke('update', {
-        record: { ...values, topUnit: selectedTenant.topUnit },
-      });
-      if (!result.ok) {
-        notifyError(result.reason ?? '资源配额保存失败。');
-        return;
+  const uploadLogo = useCallback(
+    async (file: File) => {
+      setLogoUploadState((previous) => ({ ...previous, uploading: true }));
+      try {
+        const result = await invoke('uploadLogo', {
+          file,
+          fileName: file.name,
+          applicationId: 'locode',
+        });
+        if (!result.ok) {
+          throw new Error(result.reason ?? '上传失败。');
+        }
+        const nextFile = normalizeUploadFile(result.data, file.name);
+        if (!nextFile) {
+          throw new Error('上传结果缺少文件信息。');
+        }
+        detailForm.setFieldValue('logoFileId', nextFile.uid);
+        setDraft((previous) => (previous ? { ...previous, logoFileId: nextFile.uid } : previous));
+        setLogoUploadState({ fileList: [nextFile], uploading: false });
+        notifySuccess(result.reason ?? '上传成功。');
+      } catch (error) {
+        setLogoUploadState((previous) => ({ ...previous, uploading: false }));
+        notifyError(error instanceof Error ? error.message : '上传失败。');
+        throw error;
       }
-      notifySuccess(result.reason ?? '资源配额已保存。');
-      setQuotaOpen(false);
-      await loadTenants(filters, pagination, true);
-    } finally {
-      setFormSaving(false);
-    }
-  }, [filters, invoke, loadTenants, notifyError, notifySuccess, pagination, quotaForm, selectedTenant]);
+    },
+    [detailForm, invoke, notifyError, notifySuccess],
+  );
 
-  const deleteTenant = useCallback(async () => {
-    if (!selectedTenant) return;
-    setListLoading(true);
-    try {
-      const result = await invoke('delete', {
-        record: { topUnit: selectedTenant.topUnit },
-      });
-      if (!result.ok) {
-        notifyError(result.reason ?? '删除失败。');
-        return;
+  const removeLogo = useCallback(() => {
+    detailForm.setFieldValue('logoFileId', '');
+    setDraft((previous) => (previous ? { ...previous, logoFileId: '' } : previous));
+    setLogoUploadState({ fileList: [], uploading: false });
+  }, [detailForm]);
+
+  const copyTenantCode = useCallback(
+    async (topUnit: string) => {
+      if (!topUnit) return;
+      try {
+        await navigator.clipboard.writeText(topUnit);
+        notifySuccess('租户编码已复制。');
+      } catch {
+        notifyWarning('当前环境不支持复制。');
       }
-      notifySuccess(result.reason ?? '删除成功。');
-      await loadTenants(filters, pagination, true);
-    } finally {
-      setListLoading(false);
-    }
-  }, [filters, invoke, loadTenants, notifyError, notifySuccess, pagination, selectedTenant]);
+    },
+    [notifySuccess, notifyWarning],
+  );
+
+  const deleteTenant = useCallback(
+    async (tenant: AdminTenantRow) => {
+      setListLoading(true);
+      try {
+        const result = await invoke('delete', {
+          record: { topUnit: tenant.topUnit },
+        });
+        if (!result.ok) {
+          notifyError(result.reason ?? '删除失败。');
+          return;
+        }
+        notifySuccess(result.reason ?? '删除成功。');
+        if (tenant.topUnit === selectedId) {
+          setDraft(null);
+        }
+        await loadTenants(filters, pagination, true);
+      } finally {
+        setListLoading(false);
+      }
+    },
+    [filters, invoke, loadTenants, notifyError, notifySuccess, pagination, selectedId],
+  );
 
   const tableColumns = useMemo<TableColumnsType<AdminTenantRow>>(
     () => [
+      {
+        title: 'Logo',
+        key: 'logo',
+        width: 45,
+        render: (_, tenant) => (
+          <img
+            className="app-catalog-table__logo"
+            src={getTenantLogoPreviewUrl(tenant.logoFileId) || centitIcon}
+            alt=""
+            onError={(event) => {
+              if (event.currentTarget.src === centitIcon) {
+                return;
+              }
+              event.currentTarget.src = centitIcon;
+            }}
+          />
+        ),
+      },
       {
         title: '编码',
         dataIndex: 'topUnit',
         key: 'topUnit',
         width: '26%',
         ellipsis: true,
-        render: (value: string) => value || '-',
+        render: (value: string) => (
+          <span className="admin-list-code-cell">
+            <span className="admin-list-code-text" title={value}>
+              {value || '-'}
+            </span>
+            {value ? (
+              <Tooltip title="复制租户编码">
+                <Button
+                  size="small"
+                  type="text"
+                  className="admin-icon-button"
+                  icon={<Copy size={12} />}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void copyTenantCode(value);
+                  }}
+                />
+              </Tooltip>
+            ) : null}
+          </span>
+        ),
       },
       {
         title: '名称',
@@ -374,11 +538,36 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
           return <Tag color={s.color}>{s.text}</Tag>;
         },
       },
+      {
+        title: '操作',
+        key: 'actions',
+        width: 50,
+        className: 'admin-table__actions-cell',
+        render: (_, row) => (
+          <span className="admin-table__actions">
+            <Tooltip title="删除租户">
+              <Popconfirm
+                title={`确认删除租户「${row.tenantName || row.topUnit || ''}」？`}
+                onConfirm={() => void deleteTenant(row)}
+              >
+                <Button
+                  size="small"
+                  danger
+                  className="admin-icon-button admin-icon-button--danger"
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <Trash2 size={14} />
+                </Button>
+              </Popconfirm>
+            </Tooltip>
+          </span>
+        ),
+      },
     ],
-    [],
+    [copyTenantCode, deleteTenant],
   );
 
-  const status = tenantStatusTag(selectedTenant?.tenantStatus);
+  const status = tenantStatusTag(activeTenant?.tenantStatus);
 
   return (
     <section className="admin-page admin-management-page">
@@ -390,15 +579,6 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
               <Tooltip title="新建租户">
                 <Button size="small" className="admin-icon-button" onClick={openCreate}>
                   <Plus size={14} />
-                </Button>
-              </Tooltip>
-              <Tooltip title="刷新">
-                <Button
-                  size="small"
-                  className="admin-icon-button"
-                  onClick={() => void loadTenants(filters, pagination, true)}
-                >
-                  <RefreshCw size={14} />
                 </Button>
               </Tooltip>
             </div>
@@ -414,7 +594,12 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
               onPressEnter={applyFilters}
             />
             <div className="admin-params__actions">
-              <Button size="small" type="primary" icon={<Search size={14} />} onClick={applyFilters}>
+              <Button
+                size="small"
+                type="primary"
+                icon={<Search size={14} />}
+                onClick={applyFilters}
+              >
                 搜索
               </Button>
               <Button size="small" icon={<X size={14} />} onClick={resetFilters}>
@@ -444,9 +629,14 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
                 scroll={{ y: '100%' }}
                 locale={{ emptyText: listLoading ? '正在加载...' : '暂无租户。' }}
                 rowClassName={(record) =>
-                  record.topUnit === selectedId ? 'admin-table__row--selected' : ''
+                  !draft && record.topUnit === selectedId ? 'admin-table__row--selected' : ''
                 }
-                onRow={(record) => ({ onClick: () => setSelectedId(record.topUnit) })}
+                onRow={(record) => ({
+                  onClick: () => {
+                    setSelectedId(record.topUnit);
+                    setDraft(null);
+                  },
+                })}
               />
             )}
           </AdminPaginatedBlock>
@@ -454,33 +644,44 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
 
         <div className="admin-detail-panel">
           <div className="admin-detail-summary">
-            {selectedTenant ? (
-              <div className="admin-detail-summary__line">
-                <span className="admin-detail-summary__title">{selectedTenant.tenantName}</span>
+            {activeTenant ? (
+              <div className="admin-detail-summary__headline">
+                <span className="admin-detail-summary__title">
+                  {activeTenant.tenantName || '未命名租户'}
+                </span>
                 <div className="admin-detail-summary__tools">
-                  <Tooltip title="修改租户">
-                    <Button size="small" className="admin-icon-button" onClick={openEdit}>
-                      <Edit size={14} />
-                    </Button>
-                  </Tooltip>
-                  <Tooltip title="资源配额">
-                    <Button size="small" className="admin-icon-button" onClick={openQuota}>
-                      <Settings size={14} />
-                    </Button>
-                  </Tooltip>
-                  <Popconfirm
-                    title={`确认删除租户「${selectedTenant.tenantName}」？`}
-                    onConfirm={() => void deleteTenant()}
-                  >
-                    <Tooltip title="删除租户">
-                      <Button
-                        size="small"
-                        className="admin-icon-button admin-icon-button--danger"
-                      >
-                        <Trash2 size={14} />
-                      </Button>
-                    </Tooltip>
-                  </Popconfirm>
+                  {isEditing ? (
+                    <>
+                      <Tooltip title="保存">
+                        <Button
+                          size="small"
+                          className="admin-icon-button"
+                          onClick={() => void saveDraft()}
+                          disabled={formSaving}
+                        >
+                          <Check size={14} />
+                        </Button>
+                      </Tooltip>
+                      <Tooltip title="取消编辑">
+                        <Button
+                          size="small"
+                          className="admin-icon-button"
+                          onClick={cancelDraft}
+                          disabled={formSaving}
+                        >
+                          <X size={14} />
+                        </Button>
+                      </Tooltip>
+                    </>
+                  ) : (
+                    <>
+                      <Tooltip title="修改租户">
+                        <Button size="small" className="admin-icon-button" onClick={openEdit}>
+                          <Pencil size={14} />
+                        </Button>
+                      </Tooltip>
+                    </>
+                  )}
                 </div>
               </div>
             ) : (
@@ -488,197 +689,229 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
             )}
           </div>
 
-          {selectedTenant ? (
+          {activeTenant ? (
             <div className="admin-detail-content">
-              <Descriptions
-                size="small"
-                bordered
-                column={{ xs: 1, sm: 2, lg: 3 }}
-                items={[
-                  { key: 'topUnit', label: '编码', children: selectedTenant.topUnit || '-' },
-                  { key: 'tenantName', label: '名称', children: selectedTenant.tenantName || '-' },
-                  {
-                    key: 'tenantStatus',
-                    label: '状态',
-                    children: <Tag color={status.color}>{status.text}</Tag>,
-                  },
-                  {
-                    key: 'ownUser',
-                    label: '归属人',
-                    children:
-                      selectedTenant.ownerName ||
-                      selectedTenant.ownUser ||
-                      '-',
-                  },
-                  {
-                    key: 'appNumberLimit',
-                    label: '应用数量',
-                    children: selectedTenant.appNumberLimit ?? '-',
-                  },
-                  {
-                    key: 'databaseNumberLimit',
-                    label: '数据库数量',
-                    children: selectedTenant.databaseNumberLimit ?? '-',
-                  },
-                  {
-                    key: 'userNumberLimit',
-                    label: '用户数量',
-                    children: selectedTenant.userNumberLimit ?? '-',
-                  },
-                  {
-                    key: 'unitNumberLimit',
-                    label: '机构数量',
-                    children: selectedTenant.unitNumberLimit ?? '-',
-                  },
-                  {
-                    key: 'dataSpaceLimit',
-                    label: '数据空间',
-                    children: selectedTenant.dataSpaceLimit ?? '-',
-                  },
-                  {
-                    key: 'fileSpaceLimit',
-                    label: '文件空间',
-                    children: selectedTenant.fileSpaceLimit ?? '-',
-                  },
-                  {
-                    key: 'desc',
-                    label: '描述',
-                    span: 3,
-                    children:
-                      selectedTenant.tenantDesc || selectedTenant.remarks || '-',
-                  },
-                ]}
-              />
+              <Form
+                form={detailForm}
+                layout="vertical"
+                className={`admin-form--compact${isEditing ? '' : ' admin-form--readonly'}`}
+                {...(activeFormValues ? { initialValues: activeFormValues } : {})}
+                onValuesChange={(_changedValues, allValues: AdminTenantFormValues) => {
+                  if (!draft) return;
+                  setDraft({
+                    ...draft,
+                    tenantName: allValues.tenantName ?? draft.tenantName,
+                    ownUser: allValues.ownUser ?? '',
+                    logoFileId: allValues.logoFileId ?? '',
+                    tenantDesc: allValues.tenantDesc ?? '',
+                    appNumberLimit: allValues.appNumberLimit,
+                    databaseNumberLimit: allValues.databaseNumberLimit,
+                    userNumberLimit: allValues.userNumberLimit,
+                    unitNumberLimit: allValues.unitNumberLimit,
+                    dataSpaceLimit: allValues.dataSpaceLimit,
+                    fileSpaceLimit: allValues.fileSpaceLimit,
+                  });
+                }}
+              >
+                <div className="admin-form__grid">
+                  {isEditing ? (
+                    <Form.Item name="logoFileId" label="Logo">
+                      <AdminUploadBlock
+                        fileList={logoUploadState.fileList}
+                        uploading={logoUploadState.uploading}
+                        onUpload={uploadLogo}
+                        onRemove={removeLogo}
+                        variant="image"
+                        maxSizeMb={5}
+                        triggerLabel="上传 Logo"
+                      />
+                    </Form.Item>
+                  ) : null}
+                  <div className="admin-form__grid__cols__3">
+                    <Form.Item label="编码">
+                      <Input
+                        size="small"
+                        className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                        value={activeTenant.topUnit || (isEditing ? '保存后生成' : '-')}
+                        readOnly
+                      />
+                    </Form.Item>
+                    <Form.Item
+                      name="tenantName"
+                      label="名称"
+                      rules={[{ required: true, message: '请输入租户名称' }]}
+                    >
+                      <Input
+                        size="small"
+                        className={`admin-form__control admin-form__control--input${isEditing ? '' : ' admin-form__control--readonly'}`}
+                        placeholder="请输入租户名称"
+                        readOnly={!isEditing}
+                      />
+                    </Form.Item>
+                    {isEditing ? (
+                      <Form.Item
+                        name="ownUser"
+                        label="归属人"
+                        rules={[{ required: true, message: '请选择归属人' }]}
+                      >
+                        <AdminUsersBlock
+                          pageModule={pageModule}
+                          pluginContext={pluginContext}
+                          className="admin-form__control admin-form__control--select"
+                          size="small"
+                        />
+                      </Form.Item>
+                    ) : (
+                      <Form.Item label="归属人">
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={activeTenant.ownerName || activeTenant.ownUser || '-'}
+                          readOnly
+                        />
+                      </Form.Item>
+                    )}
+                  </div>
+                  <div className="admin-form__grid__cols__3">
+                    <Form.Item
+                      name="appNumberLimit"
+                      label="应用数量"
+                      rules={isEditing ? [{ required: true, message: '请输入应用数量限制' }] : []}
+                    >
+                      {isEditing ? (
+                        <InputNumber
+                          min={1}
+                          size="small"
+                          className="admin-form__control admin-form__control--number"
+                        />
+                      ) : (
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={activeTenant.appNumberLimit ?? '-'}
+                          readOnly
+                        />
+                      )}
+                    </Form.Item>
+                    <Form.Item
+                      name="databaseNumberLimit"
+                      label="数据库数量"
+                      rules={isEditing ? [{ required: true, message: '请输入数据库数量限制' }] : []}
+                    >
+                      {isEditing ? (
+                        <InputNumber
+                          min={1}
+                          size="small"
+                          className="admin-form__control admin-form__control--number"
+                        />
+                      ) : (
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={activeTenant.databaseNumberLimit ?? '-'}
+                          readOnly
+                        />
+                      )}
+                    </Form.Item>
+                    <Form.Item
+                      name="userNumberLimit"
+                      label="用户数量"
+                      rules={isEditing ? [{ required: true, message: '请输入用户数量限制' }] : []}
+                    >
+                      {isEditing ? (
+                        <InputNumber
+                          min={1}
+                          size="small"
+                          className="admin-form__control admin-form__control--number"
+                        />
+                      ) : (
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={activeTenant.userNumberLimit ?? '-'}
+                          readOnly
+                        />
+                      )}
+                    </Form.Item>
+                    <Form.Item
+                      name="unitNumberLimit"
+                      label="机构数量"
+                      rules={isEditing ? [{ required: true, message: '请输入机构数量限制' }] : []}
+                    >
+                      {isEditing ? (
+                        <InputNumber
+                          min={1}
+                          size="small"
+                          className="admin-form__control admin-form__control--number"
+                        />
+                      ) : (
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={activeTenant.unitNumberLimit ?? '-'}
+                          readOnly
+                        />
+                      )}
+                    </Form.Item>
+                    <Form.Item
+                      name="dataSpaceLimit"
+                      label="数据空间"
+                      rules={isEditing ? [{ required: true, message: '请输入数据空间限制' }] : []}
+                    >
+                      {isEditing ? (
+                        <InputNumber
+                          min={1}
+                          size="small"
+                          className="admin-form__control admin-form__control--number"
+                        />
+                      ) : (
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={activeTenant.dataSpaceLimit ?? '-'}
+                          readOnly
+                        />
+                      )}
+                    </Form.Item>
+                    <Form.Item
+                      name="fileSpaceLimit"
+                      label="文件空间"
+                      rules={isEditing ? [{ required: true, message: '请输入文件空间限制' }] : []}
+                    >
+                      {isEditing ? (
+                        <InputNumber
+                          min={1}
+                          size="small"
+                          className="admin-form__control admin-form__control--number"
+                        />
+                      ) : (
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={activeTenant.fileSpaceLimit ?? '-'}
+                          readOnly
+                        />
+                      )}
+                    </Form.Item>
+                  </div>
+
+                  <Form.Item name="tenantDesc" label="描述">
+                    <Input.TextArea
+                      className={`admin-form__control admin-form__control--textarea${isEditing ? '' : ' admin-form__control--readonly'}`}
+                      placeholder="请输入描述"
+                      rows={3}
+                      readOnly={!isEditing}
+                      autoSize={{ minRows: 3, maxRows: 6 }}
+                    />
+                  </Form.Item>
+                </div>
+              </Form>
             </div>
           ) : (
             <div className="admin-empty admin-empty--large">请选择左侧租户。</div>
           )}
         </div>
-      </AdminSplitPane>
-
-      <Modal
-        title="新建租户"
-        open={createOpen}
-        centered
-        mask={{ closable: false }}
-        destroyOnHidden
-        confirmLoading={formSaving}
-        onOk={() => void submitCreate()}
-        onCancel={() => {
-          setCreateOpen(false);
-          createForm.resetFields();
-        }}
-      >
-        <Form form={createForm} layout="vertical" className="admin-modal-form">
-          <Form.Item
-            name="tenantName"
-            label="名称"
-            rules={[{ required: true, message: '请输入租户名称' }]}
-          >
-            <Input />
-          </Form.Item>
-          <Form.Item name="ownUser" label="归属人">
-            <AdminUsersBlock pageModule={pageModule} pluginContext={pluginContext} />
-          </Form.Item>
-          <Form.Item name="tenantDesc" label="描述">
-            <Input.TextArea rows={3} />
-          </Form.Item>
-        </Form>
-      </Modal>
-
-      <Modal
-        title="修改租户"
-        open={editOpen}
-        centered
-        mask={{ closable: false }}
-        destroyOnHidden
-        confirmLoading={formSaving}
-        onOk={() => void submitEdit()}
-        onCancel={() => {
-          setEditOpen(false);
-          editForm.resetFields();
-        }}
-      >
-        <Form form={editForm} layout="vertical" className="admin-modal-form">
-          <Form.Item
-            name="tenantName"
-            label="名称"
-            rules={[{ required: true, message: '请输入租户名称' }]}
-          >
-            <Input />
-          </Form.Item>
-          <Form.Item name="ownUser" label="归属人">
-            <AdminUsersBlock pageModule={pageModule} pluginContext={pluginContext} />
-          </Form.Item>
-          <Form.Item name="tenantDesc" label="描述">
-            <Input.TextArea rows={3} />
-          </Form.Item>
-        </Form>
-      </Modal>
-
-      <Modal
-        title="资源配额"
-        open={quotaOpen}
-        centered
-        mask={{ closable: false }}
-        destroyOnHidden
-        confirmLoading={formSaving}
-        onOk={() => void submitQuota()}
-        onCancel={() => {
-          setQuotaOpen(false);
-          quotaForm.resetFields();
-        }}
-      >
-        <Form
-          form={quotaForm}
-          layout="horizontal"
-          labelCol={{ span: 8 }}
-          className="admin-modal-form"
-        >
-          <Form.Item
-            name="appNumberLimit"
-            label="应用数量"
-            rules={[{ required: true, message: '请输入应用数量限制' }]}
-          >
-            <InputNumber min={1} style={{ width: '100%' }} />
-          </Form.Item>
-          <Form.Item
-            name="databaseNumberLimit"
-            label="数据库数量"
-            rules={[{ required: true, message: '请输入数据库数量限制' }]}
-          >
-            <InputNumber min={1} style={{ width: '100%' }} />
-          </Form.Item>
-          <Form.Item
-            name="userNumberLimit"
-            label="用户数量"
-            rules={[{ required: true, message: '请输入用户数量限制' }]}
-          >
-            <InputNumber min={1} style={{ width: '100%' }} />
-          </Form.Item>
-          <Form.Item
-            name="unitNumberLimit"
-            label="机构数量"
-            rules={[{ required: true, message: '请输入机构数量限制' }]}
-          >
-            <InputNumber min={1} style={{ width: '100%' }} />
-          </Form.Item>
-          <Form.Item
-            name="dataSpaceLimit"
-            label="数据空间"
-            rules={[{ required: true, message: '请输入数据空间限制' }]}
-          >
-            <InputNumber min={1} style={{ width: '100%' }} />
-          </Form.Item>
-          <Form.Item
-            name="fileSpaceLimit"
-            label="文件空间"
-            rules={[{ required: true, message: '请输入文件空间限制' }]}
-          >
-            <InputNumber min={1} style={{ width: '100%' }} />
-          </Form.Item>
-        </Form>
-      </Modal>
-    </section>
+      </AdminSplitPane >
+    </section >
   );
 }
