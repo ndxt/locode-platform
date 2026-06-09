@@ -1,6 +1,6 @@
 import { App, Button, Descriptions, Empty, Form, Input, Modal, Popconfirm, Spin, Switch, Table, Tag, Tooltip, Tree } from 'antd';
 import type { TableColumnsType, TreeProps } from 'antd';
-import { Building2, Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import { AdminSplitPane } from './AdminSplitPane';
@@ -15,8 +15,6 @@ import type {
   AdminDeptUnitUserRow,
   AdminDeptUnitViewProps,
   AdminHostAction,
-  AdminPageModule,
-  AdminUserOption,
 } from '../types';
 import '../styles/admin-split-pane.css';
 import '../styles/admin-dept-view.css';

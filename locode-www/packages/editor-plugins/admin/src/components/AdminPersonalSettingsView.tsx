@@ -193,7 +193,6 @@ export function AdminPersonalSettingsView({
 }) {
   const { message: messageApi } = App.useApp();
   const [profile, setProfile] = useState<AdminPersonalProfile>({});
-  const [profileLoading, setProfileLoading] = useState(false);
   const [tenantMode, setTenantMode] = useState<'O' | 'U' | 'T'>('O');
   const [tenantLoading, setTenantLoading] = useState(false);
   const [tenantRows, setTenantRows] = useState<AdminPersonalTenantRow[]>([]);
@@ -642,106 +641,100 @@ export function AdminPersonalSettingsView({
     <section className="admin-page admin-management-page">
       <AdminSplitPane defaultLeftWidth={300} className="personal-settings-page__split">
         <div className="admin-catalog-list personal-settings-page__left">
-          {profileLoading ? (
-            <div className="personal-settings-page__loading">
-              <Spin />
-            </div>
-          ) : (
-            <div className="personal-settings-page__profile-main">
-              <div className="personal-settings-page__profile-side">
-                <Avatar
-                  size={64}
-                  {...(avatarUrl ? { src: avatarUrl } : {})}
-                  icon={<User size={28} />}
-                />
-                <div className="personal-settings-page__profile-head-text">
-                  <div className="personal-settings-page__name">
-                    {profile.userName || '未命名用户'}
-                  </div>
-                </div>
-                <div className="personal-settings-page__profile-status">
-                  <Tag color={statusTag.color}>{statusTag.text}</Tag>
+          <div className="personal-settings-page__profile-main">
+            <div className="personal-settings-page__profile-side">
+              <Avatar
+                size={64}
+                {...(avatarUrl ? { src: avatarUrl } : {})}
+                icon={<User size={28} />}
+              />
+              <div className="personal-settings-page__profile-head-text">
+                <div className="personal-settings-page__name">
+                  {profile.userName || '未命名用户'}
                 </div>
               </div>
-              <div className="personal-settings-page__profile-content">
-                <Descriptions
-                  size="small"
-                  column={1}
-                  className="personal-settings-page__profile-desc"
-                  items={[
-                    { key: 'loginName', label: '登录名', children: profile.loginName || '-' },
-                    { key: 'userCode', label: '代码', children: profile.userCode || '-' },
-                    { key: 'phone', label: '手机', children: profile.phoneNumber || '-' },
-                    { key: 'email', label: '邮箱', children: profile.emailId || '-' },
-                    { key: 'sex', label: '性别', children: sexLabel(profile.userSex) },
-                    {
-                      key: 'birthday',
-                      label: '生日',
-                      children: formatBirthdayLabel(profile.userBirthday),
-                    },
-                    { key: 'desc', label: '描述', children: profile.userDesc || '-' },
-                  ]}
-                />
-                <Space wrap className="personal-settings-page__actions">
-                  <Tooltip title="更换头像">
-                    <AdminUploadBlock
-                      fileList={[]}
-                      uploading={avatarUploading}
-                      onUpload={uploadAvatar}
-                      variant="avatar"
-                    >
-                      <Button
-                        size="small"
-                        className="admin-icon-button"
-                        icon={<Camera size={16} />}
-                        loading={avatarUploading}
-                      />
-                    </AdminUploadBlock>
-                  </Tooltip>
-                  <Tooltip title="修改基本信息">
-                    <Button
-                      size="small"
-                      className="admin-icon-button"
-                      icon={<Pencil size={16} />}
-                      onClick={() => setEditProfileOpen(true)}
-                    />
-                  </Tooltip>
-                  <Tooltip title="修改手机号">
-                    <Button
-                      size="small"
-                      className="admin-icon-button"
-                      icon={<Phone size={16} />}
-                      onClick={() => setPhoneOpen(true)}
-                    />
-                  </Tooltip>
-                  <Tooltip title="修改邮箱">
-                    <Button
-                      size="small"
-                      className="admin-icon-button"
-                      icon={<Mail size={16} />}
-                      onClick={() => setEmailOpen(true)}
-                    />
-                  </Tooltip>
-                  <Tooltip title="修改登录名">
-                    <Button
-                      size="small"
-                      className="admin-icon-button"
-                      icon={<UserRoundCog size={16} />}
-                      onClick={() => setLoginNameOpen(true)}
-                    />
-                  </Tooltip>
-                  <Tooltip title="修改密码">
-                    <Button
-                      size="small"
-                      className="admin-icon-button"
-                      icon={<KeyRound size={16} />}
-                      onClick={() => setPasswordOpen(true)}
-                    />
-                  </Tooltip>
-                </Space>
+              <div className="personal-settings-page__profile-status">
+                <Tag color={statusTag.color}>{statusTag.text}</Tag>
               </div>
             </div>
-          )}
+            <div className="personal-settings-page__profile-content">
+              <Descriptions
+                size="small"
+                column={1}
+                className="personal-settings-page__profile-desc"
+                items={[
+                  { key: 'loginName', label: '登录名', children: profile.loginName || '-' },
+                  { key: 'userCode', label: '代码', children: profile.userCode || '-' },
+                  { key: 'phone', label: '手机', children: profile.phoneNumber || '-' },
+                  { key: 'email', label: '邮箱', children: profile.emailId || '-' },
+                  { key: 'sex', label: '性别', children: sexLabel(profile.userSex) },
+                  {
+                    key: 'birthday',
+                    label: '生日',
+                    children: formatBirthdayLabel(profile.userBirthday),
+                  },
+                  { key: 'desc', label: '描述', children: profile.userDesc || '-' },
+                ]}
+              />
+              <Space wrap className="personal-settings-page__actions">
+                <Tooltip title="更换头像">
+                  <AdminUploadBlock
+                    fileList={[]}
+                    uploading={avatarUploading}
+                    onUpload={uploadAvatar}
+                    variant="avatar"
+                  >
+                    <Button
+                      size="small"
+                      className="admin-icon-button"
+                      icon={<Camera size={16} />}
+                      loading={avatarUploading}
+                    />
+                  </AdminUploadBlock>
+                </Tooltip>
+                <Tooltip title="修改基本信息">
+                  <Button
+                    size="small"
+                    className="admin-icon-button"
+                    icon={<Pencil size={16} />}
+                    onClick={() => setEditProfileOpen(true)}
+                  />
+                </Tooltip>
+                <Tooltip title="修改手机号">
+                  <Button
+                    size="small"
+                    className="admin-icon-button"
+                    icon={<Phone size={16} />}
+                    onClick={() => setPhoneOpen(true)}
+                  />
+                </Tooltip>
+                <Tooltip title="修改邮箱">
+                  <Button
+                    size="small"
+                    className="admin-icon-button"
+                    icon={<Mail size={16} />}
+                    onClick={() => setEmailOpen(true)}
+                  />
+                </Tooltip>
+                <Tooltip title="修改登录名">
+                  <Button
+                    size="small"
+                    className="admin-icon-button"
+                    icon={<UserRoundCog size={16} />}
+                    onClick={() => setLoginNameOpen(true)}
+                  />
+                </Tooltip>
+                <Tooltip title="修改密码">
+                  <Button
+                    size="small"
+                    className="admin-icon-button"
+                    icon={<KeyRound size={16} />}
+                    onClick={() => setPasswordOpen(true)}
+                  />
+                </Tooltip>
+              </Space>
+            </div>
+          </div>
         </div>
 
         <div className="admin-detail-panel personal-settings-page__right">

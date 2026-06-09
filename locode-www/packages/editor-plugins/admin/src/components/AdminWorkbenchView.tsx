@@ -4,7 +4,6 @@ import { invokeAdminHostAction } from '../admin-host';
 import { getAdminPageModule } from '../admin-page-modules';
 import type {
   AdminHostAction,
-  AdminHostInvokeResult,
   AdminPageContentState,
   AdminPageQueryValues,
   AdminViewId,
@@ -63,7 +62,6 @@ export function AdminWorkbenchView({ viewId, pluginContext, tab }: AdminWorkbenc
   const item = findAdminNavigationItem(viewId);
   const Icon = item?.icon;
   const [queryValues, setQueryValues] = useState<AdminPageQueryValues>({});
-  const [lastInvokeResult, setLastInvokeResult] = useState<AdminHostInvokeResult | undefined>();
   const [contentState, setContentState] = useState<AdminPageContentState>(() =>
     createInitialContentState(pageModule?.label ?? viewId),
   );
@@ -92,7 +90,6 @@ export function AdminWorkbenchView({ viewId, pluginContext, tab }: AdminWorkbenc
           action,
           mergeActionParams(tab.params, queryValues, extraParams),
         );
-        setLastInvokeResult(result);
         if (result.ok && isAdminPageListData(result.data)) {
           setContentState({ kind: 'list', data: result.data });
           return;
@@ -142,9 +139,6 @@ export function AdminWorkbenchView({ viewId, pluginContext, tab }: AdminWorkbenc
       pageModule={pageModule}
       viewId={viewId}
       icon={Icon ? <Icon size={26} /> : undefined}
-      loading={loading}
-      lastInvokeResult={lastInvokeResult}
-      onRefresh={() => void runAction('list')}
     >
       {pageModule ? (
         <>

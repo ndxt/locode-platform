@@ -351,16 +351,6 @@ export function AdminPermissionExpressionView({
     setSelectedId(selectedExpression?.id ?? expressions[0]?.id ?? '');
   }, [resetDraft, expressions, selectedExpression?.id]);
 
-  const updateDraft = useCallback((patch: Partial<AdminPermissionExpressionDraft>) => {
-    setDraft((previous) => {
-      const next = previous ? { ...previous, ...patch } : previous;
-      if (next) {
-        detailForm.setFieldsValue(toFormValues(next));
-      }
-      return next;
-    });
-  }, [detailForm]);
-
   const updateFormulaDraft = useCallback((value: FormulaExpressionValue) => {
     detailForm.setFieldsValue({
       formulaName: value.name,

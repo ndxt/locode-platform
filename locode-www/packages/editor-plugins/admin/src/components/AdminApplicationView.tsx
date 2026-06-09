@@ -10,7 +10,7 @@ import {
   type TableColumnsType,
   type UploadFile,
 } from 'antd';
-import { BookOpen, Copy, Link2, Link2Off, Plus, RefreshCw, Save, Search, X } from 'lucide-react';
+import { BookOpen, Copy, Link2, Link2Off, Plus, RefreshCw, Save, Search } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import type {

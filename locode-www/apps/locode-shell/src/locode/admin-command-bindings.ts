@@ -239,6 +239,40 @@ function postLocodeFormData(
   }).then(readLocodeFetchPayload);
 }
 
+async function resolveLocodePreviewUrl(
+  fileId: string,
+  client?: LocodeApiClient,
+): Promise<string> {
+  const normalizedFileId = fileId.trim();
+  if (!normalizedFileId) {
+    return '';
+  }
+  const previewPath = `/file/download/preview/${encodeURIComponent(normalizedFileId)}`;
+  if (!client) {
+    return resolveLocodeRequestUrl(previewPath);
+  }
+  try {
+    return await client.createObjectUrl(previewPath);
+  } catch {
+    return resolveLocodeRequestUrl(previewPath);
+  }
+}
+
+async function attachLogoPreviewUrl(
+  value: unknown,
+  client?: LocodeApiClient,
+): Promise<unknown> {
+  if (!isPlainRecord(value)) {
+    return value;
+  }
+  const logoFileId =
+    typeof value.logoFileId === 'string' && value.logoFileId.trim() ? value.logoFileId.trim() : '';
+  return {
+    ...value,
+    logoPreviewUrl: await resolveLocodePreviewUrl(logoFileId, client),
+  };
+}
+
 function pickCommandRecord(payload: unknown): Record<string, unknown> {
   if (isPlainRecord(payload) && isPlainRecord(payload.record)) return payload.record;
   return isPlainRecord(payload) ? payload : {};
@@ -773,17 +807,33 @@ export function createLocodeAdminCommandBindings({
     },
 
     // Tenant
-    [LOCODE_ADMIN_TENANT_COMMAND_IDS_FROM_HOST.list]: (payload: unknown) => {
+    [LOCODE_ADMIN_TENANT_COMMAND_IDS_FROM_HOST.list]: async (payload: unknown) => {
       if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
       const p = payload as Record<string, unknown>;
-      return locodeDatabaseApiClient.request('/sys/tenant/list', {
+      const result = (await locodeDatabaseApiClient.request('/sys/tenant/list', {
         query: p as Record<string, unknown>,
-      });
+      })) as Record<string, unknown>;
+      const rows = Array.isArray(result.rows)
+        ? result.rows
+        : Array.isArray(result.objList)
+          ? result.objList
+          : [];
+      const withLogoPreview = await Promise.all(
+        rows.map((row) => attachLogoPreviewUrl(row, locodeDatabaseApiClient)),
+      );
+      if (Array.isArray(result.rows)) {
+        return { ...result, rows: withLogoPreview };
+      }
+      if (Array.isArray(result.objList)) {
+        return { ...result, objList: withLogoPreview };
+      }
+      return result;
     },
-    [LOCODE_ADMIN_TENANT_COMMAND_IDS_FROM_HOST.get]: (payload: unknown) => {
+    [LOCODE_ADMIN_TENANT_COMMAND_IDS_FROM_HOST.get]: async (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       const p = payload as Record<string, unknown>;
-      return locodeDatabaseApiClient.request(`/sys/tenant/${p.topUnit ?? ''}`);
+      const result = await locodeDatabaseApiClient.request(`/sys/tenant/${p.topUnit ?? ''}`);
+      return await attachLogoPreviewUrl(result, locodeDatabaseApiClient);
     },
     [LOCODE_ADMIN_TENANT_COMMAND_IDS_FROM_HOST.create]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
@@ -1034,9 +1084,7 @@ export function createLocodeAdminCommandBindings({
       return {
         ...record,
         fileId,
-        previewUrl: fileId
-          ? `/apis/locode/file/download/preview/${encodeURIComponent(fileId)}`
-          : '',
+        previewUrl: await resolveLocodePreviewUrl(fileId, locodeDatabaseApiClient),
       };
     },
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.addDispense]: (payload: unknown) => {

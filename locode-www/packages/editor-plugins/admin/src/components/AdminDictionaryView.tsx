@@ -1769,7 +1769,7 @@ export function AdminDictionaryView({
         width: '28%',
         ellipsis: true,
         render: (_value, row) => {
-          const { detail, displayOrder } = row;
+          const { detail } = row;
           const draft = getDetailDraft(detail);
           const isEditing = Boolean(detailDrafts[detail.id]);
           return isEditing ? (

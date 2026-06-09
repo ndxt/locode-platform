@@ -1,11 +1,7 @@
 import { defineEditorPlugin, type WorkbenchViewContribution } from '@shenbi/editor-plugin-api';
 import { ArrowLeft, LayoutGrid, UserRoundCog } from 'lucide-react';
 import { parseAdminHostInvokeRequest } from './admin-host';
-import {
-  createAdminHostAdapterRegistry,
-  type AdminHostAdapter,
-  type AdminHostRuntimeContext,
-} from './admin-host-adapter';
+import { createAdminHostAdapterRegistry } from './admin-host-adapter';
 import { createMockAdminHostAdapter } from './admin-mock-host';
 import { listAdminPageModules, getAdminPageModule } from './admin-page-modules';
 import { AdminSidebarPanel } from './components/AdminSidebarPanel';

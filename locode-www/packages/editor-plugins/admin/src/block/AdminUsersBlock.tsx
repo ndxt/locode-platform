@@ -2,7 +2,6 @@ import { App, Select } from 'antd';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
 import type {
-  AdminPageModule,
   AdminUserOption,
   AdminUsersBlockProps,
 } from '../types';

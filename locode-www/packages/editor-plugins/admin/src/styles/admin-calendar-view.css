@@ -48,11 +48,6 @@
   margin-left: auto;
 }
 
-.admin-calendar-page__calendar-date-picker {
-  min-width: 0;
-  flex: 0 0 168px;
-}
-
 .admin-calendar-page__calendar-mode-switch {
   flex: 0 0 auto;
 }

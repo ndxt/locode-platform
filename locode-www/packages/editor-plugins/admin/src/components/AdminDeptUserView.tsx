@@ -18,7 +18,6 @@ import type {
   AdminDeptUserUnitRow,
   AdminDeptUserViewProps,
   AdminHostAction,
-  AdminPageModule,
 } from '../types';
 import '../styles/admin-split-pane.css';
 import '../styles/admin-dept-view.css';
@@ -140,7 +139,7 @@ function normalizeDeptUserTree(value: unknown): AdminDeptUserTreeRow[] {
       if (!unitCode) return undefined;
       const unitUsers = Array.isArray(row.unitUsers) ? row.unitUsers : [];
       const userChildren = unitUsers
-        .map((userRow: unknown, userIndex: number): AdminDeptUserTreeRow | undefined => {
+        .map((userRow: unknown): AdminDeptUserTreeRow | undefined => {
           const normalized = normalizeDeptUserRow(userRow);
           if (!normalized) return undefined;
           const userCode = normalized.userCode.trim();
@@ -396,7 +395,6 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
   const [selectedUserCode, setSelectedUserCode] = useState('');
   const [selectedUnit, setSelectedUnit] = useState<AdminDeptUserTreeRow | null>(null);
   const [selectedUser, setSelectedUser] = useState<AdminDeptUserRow | null>(null);
-  const [unitUsers, setUnitUsers] = useState<AdminDeptUserRow[]>([]);
   const [userUnits, setUserUnits] = useState<AdminDeptUserUnitRow[]>([]);
   const [userRoles, setUserRoles] = useState<AdminDeptUserRoleRow[]>([]);
   const [userModalOpen, setUserModalOpen] = useState(false);
@@ -516,7 +514,6 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
           setSelectedUserCode('');
           setSelectedUnit(null);
           setSelectedUser(null);
-          setUnitUsers([]);
           setUserUnits([]);
           setUserRoles([]);
           message.warning(result.reason ?? '部门用户读取失败。');
@@ -549,18 +546,6 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
         setSelectedUnitCode(nextUnitCode);
         setSelectedUnit(
           nextUnitCode ? (findTreeNode(normalizedTree, nextUnitCode)?.node as AdminDeptUserTreeRow | undefined) ?? firstUnit : firstUnit,
-        );
-        setUnitUsers(
-          nextUnitCode
-            ? (findTreeNode(normalizedTree, nextUnitCode)?.node as AdminDeptUserTreeRow | undefined)?.children?.filter((item) => item.nodeType === 'user').map((item) => ({
-                id: item.id,
-                key: item.key,
-                userCode: item.userCode || '',
-                userName: item.userName || '',
-                loginName: item.loginName || '',
-                raw: item.raw,
-              })) as AdminDeptUserRow[] ?? []
-            : [],
         );
         if (nextUserNode?.nodeType === 'user' && nextUserNode.userCode) {
           await selectUser(nextUserNode.userCode, normalizedTree);
@@ -715,7 +700,6 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
       if (!unitCode) {
         setSelectedUnitCode('');
         setSelectedUnit(null);
-        setUnitUsers([]);
         return;
       }
       const node = findTreeNode(sourceTree, unitCode)?.node as AdminDeptUserTreeRow | undefined;
@@ -726,7 +710,6 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
         .filter((item): item is AdminDeptUserRow => Boolean(item));
       setSelectedUnitCode(unitCode);
       setSelectedUnit(nextUnit);
-      setUnitUsers(users);
       const nextUserCode =
         users.find((item) => item.userCode === selectedUserCode)?.userCode ?? users[0]?.userCode ?? '';
       if (nextUserCode) {

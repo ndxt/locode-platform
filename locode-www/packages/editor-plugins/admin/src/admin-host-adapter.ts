@@ -1,17 +1,17 @@
 import type {
-  AdminAuthorizationScope,
-  AdminBusinessDomain,
   AdminHostAdapter,
   AdminHostAdapterContext,
   AdminHostAdapterRegistry,
-  AdminHostInvokeRequest,
   AdminHostInvokeResult,
-  AdminPageModule,
   AdminHostRuntimeContext,
-  AdminViewId,
 } from './types';
 
-export { AdminHostAdapter, AdminHostAdapterContext, AdminHostAdapterRegistry, AdminHostRuntimeContext };
+export type {
+  AdminHostAdapter,
+  AdminHostAdapterContext,
+  AdminHostAdapterRegistry,
+  AdminHostRuntimeContext,
+};
 
 interface CreateAdminHostAdapterRegistryOptions {
   adapters?: AdminHostAdapter[] | undefined;

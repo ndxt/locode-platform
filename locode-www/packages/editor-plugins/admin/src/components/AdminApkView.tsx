@@ -111,7 +111,7 @@ function formatFileSize(value: number | undefined): string {
   return `${(value / 1024 / 1024).toFixed(1)} MB`;
 }
 
-export function AdminApkView({ viewId, pageModule, pluginContext }: AdminApkViewProps) {
+export function AdminApkView({ pageModule, pluginContext }: AdminApkViewProps) {
   const { message } = App.useApp();
   const [filtersDraft, setFiltersDraft] = useState<AdminApkFilters>(EMPTY_FILTERS);
   const [filters, setFilters] = useState<AdminApkFilters>(EMPTY_FILTERS);

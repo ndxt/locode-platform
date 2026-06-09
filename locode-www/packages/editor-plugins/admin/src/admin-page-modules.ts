@@ -286,14 +286,6 @@ function textField(key: string, label: string, placeholder: string): AdminPageQu
   return { key, label, type: 'text', placeholder };
 }
 
-function selectField(
-  key: string,
-  label: string,
-  options: AdminPageQueryField['options'],
-): AdminPageQueryField {
-  return { key, label, type: 'select', options };
-}
-
 const DEFAULT_QUERY_FIELDS: AdminPageQueryField[] = [textField('keyword', '关键词', '按名称搜索')];
 
 const CATALOG_TYPE_OPTIONS = [

@@ -573,6 +573,7 @@ export interface AdminTenantRow {
   tenantName: string;
   tenantStatus?: string | undefined;
   logoFileId?: string | undefined;
+  logoPreviewUrl?: string | undefined;
   ownUser?: string | undefined;
   ownerName?: string | undefined;
   appNumberLimit?: number | undefined;

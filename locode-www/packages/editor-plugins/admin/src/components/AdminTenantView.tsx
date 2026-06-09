@@ -104,6 +104,7 @@ function normalizeTenant(value: unknown): AdminTenantRow | undefined {
     tenantName,
     tenantStatus: pickString(value, 'tenantStatus'),
     logoFileId: pickString(value, 'logoFileId'),
+    logoPreviewUrl: pickString(value, 'logoPreviewUrl'),
     ownUser: pickString(value, 'ownUser'),
     ownerName: pickString(value, 'ownerName') || pickString(value, 'ownUserName'),
     appNumberLimit: pickNumber(value, 'appNumberLimit'),
@@ -124,17 +125,32 @@ function tenantStatusTag(status: string | undefined) {
   return { text: status || '-', color: 'default' as const };
 }
 
-function normalizeUploadFile(payload: unknown, fallbackName: string): UploadFile | undefined {
+function revokeBlobUrl(url: string | undefined): void {
+  if (url?.startsWith('blob:')) {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function normalizeUploadFile(
+  payload: unknown,
+  fallbackName: string,
+  sourceFile?: File,
+): UploadFile | undefined {
   const record = unwrapPayload(payload);
   if (!isRecord(record)) return undefined;
   const fileId = pickString(record, 'fileId').trim();
   if (!fileId) return undefined;
   const previewUrl = pickString(record, 'previewUrl').trim();
+  const localPreviewUrl =
+    sourceFile && sourceFile.type.startsWith('image/') ? URL.createObjectURL(sourceFile) : '';
+  const resolvedPreviewUrl = localPreviewUrl || previewUrl || centitIcon;
   return {
     uid: fileId,
     name: pickString(record, 'fileName').trim() || fallbackName || fileId,
     status: 'done',
-    ...(previewUrl ? { url: previewUrl, thumbUrl: previewUrl } : {}),
+    url: resolvedPreviewUrl,
+    thumbUrl: resolvedPreviewUrl,
+    ...(sourceFile?.type ? { type: sourceFile.type } : {}),
   };
 }
 
@@ -145,14 +161,15 @@ function getTenantLogoPreviewUrl(logoFileId: string | undefined): string {
 
 function createLogoFile(tenant: AdminTenantDraft | AdminTenantRow | null): UploadFile[] {
   const fileId = tenant?.logoFileId?.trim();
+  const previewUrl = tenant?.logoPreviewUrl?.trim() || getTenantLogoPreviewUrl(fileId);
   return fileId
     ? [
       {
         uid: fileId,
         name: fileId,
         status: 'done',
-        url: getTenantLogoPreviewUrl(fileId),
-        thumbUrl: getTenantLogoPreviewUrl(fileId),
+        url: previewUrl,
+        thumbUrl: previewUrl,
       },
     ]
     : [];
@@ -336,6 +353,24 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
   }, [loadTenants]);
 
   useEffect(() => {
+    const previewUrls = tenants
+      .map((tenant) => tenant.logoPreviewUrl)
+      .filter((url): url is string => Boolean(url));
+    return () => {
+      previewUrls.forEach(revokeBlobUrl);
+    };
+  }, [tenants]);
+
+  useEffect(() => {
+    const previewUrls = logoUploadState.fileList.flatMap((file) =>
+      [file.url, file.thumbUrl].filter((url): url is string => typeof url === 'string'),
+    );
+    return () => {
+      previewUrls.forEach(revokeBlobUrl);
+    };
+  }, [logoUploadState.fileList]);
+
+  useEffect(() => {
     if (!activeFormSourceKey || !activeFormValues) return;
     detailForm.setFieldsValue(activeFormValues);
     setLogoUploadState({ fileList: createLogoFile(activeTenant), uploading: false });
@@ -414,12 +449,23 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
         if (!result.ok) {
           throw new Error(result.reason ?? '上传失败。');
         }
-        const nextFile = normalizeUploadFile(result.data, file.name);
+        const nextFile = normalizeUploadFile(result.data, file.name, file);
         if (!nextFile) {
           throw new Error('上传结果缺少文件信息。');
         }
         detailForm.setFieldValue('logoFileId', nextFile.uid);
-        setDraft((previous) => (previous ? { ...previous, logoFileId: nextFile.uid } : previous));
+        setDraft((previous) =>
+          previous
+            ? {
+              ...previous,
+              logoFileId: nextFile.uid,
+              logoPreviewUrl:
+                (typeof nextFile.thumbUrl === 'string' && nextFile.thumbUrl) ||
+                (typeof nextFile.url === 'string' && nextFile.url) ||
+                previous.logoPreviewUrl,
+            }
+            : previous,
+        );
         setLogoUploadState({ fileList: [nextFile], uploading: false });
         notifySuccess(result.reason ?? '上传成功。');
       } catch (error) {
@@ -433,7 +479,9 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
 
   const removeLogo = useCallback(() => {
     detailForm.setFieldValue('logoFileId', '');
-    setDraft((previous) => (previous ? { ...previous, logoFileId: '' } : previous));
+    setDraft((previous) =>
+      previous ? { ...previous, logoFileId: '', logoPreviewUrl: '' } : previous,
+    );
     setLogoUploadState({ fileList: [], uploading: false });
   }, [detailForm]);
 
@@ -482,7 +530,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
         render: (_, tenant) => (
           <img
             className="app-catalog-table__logo"
-            src={getTenantLogoPreviewUrl(tenant.logoFileId) || centitIcon}
+            src={tenant.logoPreviewUrl || getTenantLogoPreviewUrl(tenant.logoFileId) || centitIcon}
             alt=""
             onError={(event) => {
               if (event.currentTarget.src === centitIcon) {
@@ -566,8 +614,6 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
     ],
     [copyTenantCode, deleteTenant],
   );
-
-  const status = tenantStatusTag(activeTenant?.tenantStatus);
 
   return (
     <section className="admin-page admin-management-page">

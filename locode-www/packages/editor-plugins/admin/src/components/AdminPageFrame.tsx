@@ -1,13 +1,10 @@
 import type { ReactNode } from 'react';
-import type { AdminHostInvokeResult, AdminPageModule } from '../types';
+import type { AdminPageModule } from '../types';
 
 interface AdminPageFrameProps {
   pageModule: AdminPageModule | undefined;
   viewId: string;
   icon?: ReactNode | undefined;
-  loading: boolean;
-  lastInvokeResult?: AdminHostInvokeResult | undefined;
-  onRefresh: () => void;
   children: ReactNode;
 }
 
@@ -15,9 +12,6 @@ export function AdminPageFrame({
   pageModule,
   viewId,
   icon,
-  loading,
-  lastInvokeResult,
-  onRefresh,
   children,
 }: AdminPageFrameProps) {
   const authorizationScope = pageModule?.authorizationScope ?? 'admin';

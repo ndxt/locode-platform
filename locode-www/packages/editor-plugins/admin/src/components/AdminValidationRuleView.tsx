@@ -513,25 +513,6 @@ export function AdminValidationRuleView({
     [detailForm],
   );
 
-  const updateParam = useCallback(
-    (index: number, patch: Partial<AdminValidationRuleParameter>) => {
-      setDraft((previous) => {
-        if (!previous) return previous;
-        const params = [...previous.params];
-        const current = params[index] ?? {
-          key: `param${index + 1}`,
-          name: '',
-          type: '',
-        };
-        params[index] = { ...current, ...patch, key: current.key };
-        const next = { ...previous, params };
-        detailForm.setFieldValue(['params', index], params[index]);
-        return next;
-      });
-    },
-    [detailForm],
-  );
-
   const addParam = useCallback(() => {
     setDraft((previous) =>
       previous
