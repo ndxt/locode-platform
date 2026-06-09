@@ -40,6 +40,11 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
     label: '删除',
     description: '通过宿主命令提交后台资源删除请求',
   },
+  exactQueryUser: {
+    action: 'exactQueryUser',
+    label: '精确查询用户',
+    description: '通过宿主命令精确查询可邀请用户列表',
+  },
   import: {
     action: 'import',
     label: '导入',
@@ -279,6 +284,31 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
     action: 'downloadApk',
     label: '下载安装包',
     description: '通过宿主命令获取安装包下载地址',
+  },
+  listLdapDirectories: {
+    action: 'listLdapDirectories',
+    label: 'LDAP目录',
+    description: '通过宿主命令读取 LDAP 目录列表',
+  },
+  createLdapDirectory: {
+    action: 'createLdapDirectory',
+    label: '新增LDAP目录',
+    description: '通过宿主命令新增 LDAP 目录',
+  },
+  updateLdapDirectory: {
+    action: 'updateLdapDirectory',
+    label: '编辑LDAP目录',
+    description: '通过宿主命令更新 LDAP 目录',
+  },
+  deleteLdapDirectory: {
+    action: 'deleteLdapDirectory',
+    label: '删除LDAP目录',
+    description: '通过宿主命令删除 LDAP 目录',
+  },
+  syncLdapDirectory: {
+    action: 'syncLdapDirectory',
+    label: '同步LDAP目录',
+    description: '通过宿主命令同步 LDAP 目录',
   },
 };
 
@@ -587,6 +617,11 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
       'create',
       'update',
       'delete',
+      'listLdapDirectories',
+      'createLdapDirectory',
+      'updateLdapDirectory',
+      'deleteLdapDirectory',
+      'syncLdapDirectory',
       'export',
       'listUnitOptions',
       'listUserOptions',
@@ -599,7 +634,7 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
   'admin.system.user': {
     businessDomain: 'system',
     hostNamespace: 'admin.system.user',
-    capabilityActions: ['list', 'refresh', 'create', 'update', 'delete', 'export'],
+    capabilityActions: ['list', 'refresh', 'create', 'update', 'delete', 'exactQueryUser', 'export'],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,
     primaryKey: 'userCode',
     queryFields: USER_QUERY_FIELDS,

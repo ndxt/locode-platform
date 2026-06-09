@@ -644,7 +644,6 @@ export function AdminPermissionExpressionView({
                       <div className="admin-detail-expression">
                         <FormulaContent
                           value={activeFormulaContentValue}
-                          topUnit={draft?.topUnit ?? activeExpression.topUnit}
                           open={isEditing}
                           onDraftChange={updateFormulaDraft}
                         />

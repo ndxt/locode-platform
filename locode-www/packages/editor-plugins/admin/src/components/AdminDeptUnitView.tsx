@@ -1209,7 +1209,6 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
             <AdminDictsBlock
               pluginContext={pluginContext}
               catalogCode="DT"
-              topUnit={currentTopUnit}
               placeholder="请选择类别"
             />
           </Form.Item>
@@ -1263,13 +1262,13 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
             />
           </Form.Item>
           <Form.Item name="userStation" label="岗位">
-            <AdminDictsBlock pluginContext={pluginContext} catalogCode="ST" topUnit={currentTopUnit} placeholder="请选择岗位" />
+            <AdminDictsBlock pluginContext={pluginContext} catalogCode="ST" placeholder="请选择岗位" />
           </Form.Item>
           <Form.Item name="userRank" label="职务">
-            <AdminDictsBlock pluginContext={pluginContext} catalogCode="RT" topUnit={currentTopUnit} placeholder="请选择职务" />
+            <AdminDictsBlock pluginContext={pluginContext} catalogCode="RT" placeholder="请选择职务" />
           </Form.Item>
           <Form.Item name="postRank" label="职级">
-            <AdminDictsBlock pluginContext={pluginContext} catalogCode="PR" topUnit={currentTopUnit} placeholder="请选择职级" />
+            <AdminDictsBlock pluginContext={pluginContext} catalogCode="PR" placeholder="请选择职级" />
           </Form.Item>
           <Form.Item name="relType" label="关系">
             <AdminDictsBlock pluginContext={pluginContext} catalogCode="relType" placeholder="请选择关系" />

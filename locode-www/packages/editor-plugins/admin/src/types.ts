@@ -47,6 +47,12 @@ export type AdminHostAction =
   | 'create'
   | 'update'
   | 'delete'
+  | 'exactQueryUser'
+  | 'listLdapDirectories'
+  | 'createLdapDirectory'
+  | 'updateLdapDirectory'
+  | 'deleteLdapDirectory'
+  | 'syncLdapDirectory'
   | 'import'
   | 'export'
   | 'preview'
@@ -807,6 +813,36 @@ export interface AdminSystemUnitViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;
+}
+
+export interface AdminSystemUnitLdapDirectoryRow extends Record<string, unknown> {
+  id: string;
+  key: string;
+  directoryId?: string | number | undefined;
+  directoryName: string;
+  directoryType: string;
+  directoryUrl?: string | undefined;
+  userName?: string | undefined;
+  userPwd?: string | undefined;
+  defaultStation?: string | undefined;
+  defaultRank?: string | undefined;
+  defaultUserRole?: string | undefined;
+  canLogin?: boolean | string | undefined;
+  extProps?: unknown;
+  raw?: Record<string, unknown> | undefined;
+}
+
+export interface AdminSystemUnitLdapDirectoryFormValues {
+  directoryName: string;
+  directoryType: string;
+  userName?: string | undefined;
+  userPwd?: string | undefined;
+  directoryUrl?: string | undefined;
+  defaultStation?: string | undefined;
+  defaultRank?: string | undefined;
+  defaultUserRole?: string | undefined;
+  extProps?: string | undefined;
+  canLogin?: boolean | undefined;
 }
 
 // ---------- Admin Department Views ----------

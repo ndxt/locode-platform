@@ -42,6 +42,11 @@ export const LOCODE_ADMIN_UNIT_COMMAND_IDS = {
   listPendingUsers: 'locode.admin.unit.listPendingUsers',
   inviteUser: 'locode.admin.unit.inviteUser',
   cancelInvite: 'locode.admin.unit.cancelInvite',
+  listLdapDirectories: 'locode.admin.unit.listLdapDirectories',
+  createLdapDirectory: 'locode.admin.unit.createLdapDirectory',
+  updateLdapDirectory: 'locode.admin.unit.updateLdapDirectory',
+  deleteLdapDirectory: 'locode.admin.unit.deleteLdapDirectory',
+  syncLdapDirectory: 'locode.admin.unit.syncLdapDirectory',
 } as const;
 
 function supportsUnitAction(context: AdminHostAdapterContext): boolean {
@@ -56,6 +61,11 @@ function supportsUnitAction(context: AdminHostAdapterContext): boolean {
       'create',
       'update',
       'delete',
+      'listLdapDirectories',
+      'createLdapDirectory',
+      'updateLdapDirectory',
+      'deleteLdapDirectory',
+      'syncLdapDirectory',
     ].includes(context.request.action)
   );
 }
@@ -223,6 +233,15 @@ export function createLocodeUnitAdminHostAdapter({
           return { ok: true, data: payload };
         }
 
+        case 'listLdapDirectories': {
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const payload = await executeCommand(LOCODE_ADMIN_UNIT_COMMAND_IDS.listLdapDirectories, {
+            topUnit,
+          });
+          return { ok: true, data: payload };
+        }
+
         case 'listUnitOptions': {
           const params = buildListParams(topUnit, request);
           if (!params)
@@ -266,6 +285,16 @@ export function createLocodeUnitAdminHostAdapter({
           return { ok: true, reason: '创建成功', data: payload };
         }
 
+        case 'createLdapDirectory': {
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const payload = await executeCommand(LOCODE_ADMIN_UNIT_COMMAND_IDS.createLdapDirectory, {
+            topUnit,
+            ...record,
+          });
+          return { ok: true, reason: '保存成功', data: payload };
+        }
+
         case 'update': {
           if (!topUnit)
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
@@ -281,6 +310,16 @@ export function createLocodeUnitAdminHostAdapter({
             ...record,
           });
           return { ok: true, reason: '更新成功', data: payload };
+        }
+
+        case 'updateLdapDirectory': {
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const payload = await executeCommand(LOCODE_ADMIN_UNIT_COMMAND_IDS.updateLdapDirectory, {
+            topUnit,
+            ...record,
+          });
+          return { ok: true, reason: '保存成功', data: payload };
         }
 
         case 'delete': {
@@ -305,6 +344,24 @@ export function createLocodeUnitAdminHostAdapter({
           if (!unitCode) return { ok: false, reason: '缺少主键 unitCode' };
           await executeCommand(LOCODE_ADMIN_UNIT_COMMAND_IDS.delete, { unitCode });
           return { ok: true, reason: '删除成功' };
+        }
+
+        case 'deleteLdapDirectory': {
+          const directoryId = pickString(record, 'directoryId') || pickString(record, 'id');
+          if (!directoryId) return { ok: false, reason: '缺少主键 directoryId' };
+          const payload = await executeCommand(LOCODE_ADMIN_UNIT_COMMAND_IDS.deleteLdapDirectory, {
+            directoryId,
+          });
+          return { ok: true, reason: '删除成功', data: payload };
+        }
+
+        case 'syncLdapDirectory': {
+          const directoryId = pickString(record, 'directoryId') || pickString(record, 'id');
+          if (!directoryId) return { ok: false, reason: '缺少主键 directoryId' };
+          const payload = await executeCommand(LOCODE_ADMIN_UNIT_COMMAND_IDS.syncLdapDirectory, {
+            id: directoryId,
+          });
+          return { ok: true, reason: '同步成功', data: payload };
         }
 
         default:

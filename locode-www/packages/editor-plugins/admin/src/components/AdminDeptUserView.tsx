@@ -1421,13 +1421,13 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
             <AdminUnitsBlock pluginContext={pluginContext} pageModule={pageModule} placeholder="请选择主机构" />
           </Form.Item>
           <Form.Item name="userStation" label="岗位">
-            <AdminDictsBlock pluginContext={pluginContext} catalogCode="ST" topUnit={currentTopUnit} placeholder="请选择岗位" />
+            <AdminDictsBlock pluginContext={pluginContext} catalogCode="ST" placeholder="请选择岗位" />
           </Form.Item>
           <Form.Item name="userRank" label="职务">
-            <AdminDictsBlock pluginContext={pluginContext} catalogCode="RT" topUnit={currentTopUnit} placeholder="请选择职务" />
+            <AdminDictsBlock pluginContext={pluginContext} catalogCode="RT" placeholder="请选择职务" />
           </Form.Item>
           <Form.Item name="postRank" label="职级">
-            <AdminDictsBlock pluginContext={pluginContext} catalogCode="PR" topUnit={currentTopUnit} placeholder="请选择职级" />
+            <AdminDictsBlock pluginContext={pluginContext} catalogCode="PR" placeholder="请选择职级" />
           </Form.Item>
           <Form.Item name="phoneNumber" label="手机">
             <Input placeholder="请输入手机" />
@@ -1474,13 +1474,13 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
             <AdminUnitsBlock pluginContext={pluginContext} pageModule={pageModule} placeholder="请选择机构" />
           </Form.Item>
           <Form.Item name="userStation" label="岗位">
-            <AdminDictsBlock pluginContext={pluginContext} catalogCode="ST" topUnit={currentTopUnit} placeholder="请选择岗位" />
+            <AdminDictsBlock pluginContext={pluginContext} catalogCode="ST" placeholder="请选择岗位" />
           </Form.Item>
           <Form.Item name="userRank" label="职务">
-            <AdminDictsBlock pluginContext={pluginContext} catalogCode="RT" topUnit={currentTopUnit} placeholder="请选择职务" />
+            <AdminDictsBlock pluginContext={pluginContext} catalogCode="RT" placeholder="请选择职务" />
           </Form.Item>
           <Form.Item name="postRank" label="职级">
-            <AdminDictsBlock pluginContext={pluginContext} catalogCode="PR" topUnit={currentTopUnit} placeholder="请选择职级" />
+            <AdminDictsBlock pluginContext={pluginContext} catalogCode="PR" placeholder="请选择职级" />
           </Form.Item>
           <Form.Item name="relType" label="关系">
             <AdminDictsBlock pluginContext={pluginContext} catalogCode="relType" placeholder="请选择关系" />

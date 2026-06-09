@@ -179,13 +179,15 @@
   line-height: 24px;
 }
 
-.ant-select {
+.ant-select,
+.ant-input-number {
   min-width: 0;
 }
 
 .ant-input-affix-wrapper,
 .ant-input,
-.ant-select {
+.ant-select,
+.ant-input-number {
   width: 100%;
 }
 
@@ -1229,7 +1231,6 @@
 
 .admin-params-list {
   flex: 0 0 auto;
-  border-bottom: 1px solid var(--border-ide);
   padding: 8px 10px 10px;
 }
 

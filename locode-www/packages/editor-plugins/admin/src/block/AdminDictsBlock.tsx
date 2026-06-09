@@ -25,6 +25,22 @@ interface AdminDictionaryOption {
 }
 
 const TENANT_PREFIX_DICT_CODES = new Set(['UT', 'DT', 'RT', 'ST', 'PR', 'RL']);
+const DICTIONARY_OPTIONS_CACHE_TTL_MS = 5 * 60 * 1000;
+
+type DictionaryOptionsCacheEntry = {
+  expiresAt: number;
+  options?: AdminDictionaryOption[] | undefined;
+  promise?: Promise<AdminDictionaryOption[]> | undefined;
+};
+
+type CurrentTopUnitCacheEntry = {
+  expiresAt: number;
+  topUnit?: string | undefined;
+  promise?: Promise<string> | undefined;
+};
+
+const dictionaryOptionsCache = new Map<string, DictionaryOptionsCacheEntry>();
+const currentTopUnitCache = new Map<string, CurrentTopUnitCacheEntry>();
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -79,6 +95,84 @@ function normalizeOptions(value: unknown): AdminDictionaryOption[] {
     .filter((option): option is AdminDictionaryOption => Boolean(option));
 }
 
+function getPluginContextCacheKey(pluginContext: PluginContext): string {
+  const contextRecord = pluginContext as unknown as Record<string, unknown>;
+  const candidates = [
+    contextRecord.hostNamespace,
+    contextRecord.namespace,
+    contextRecord.pluginId,
+    contextRecord.id,
+  ];
+  return candidates
+    .map((item) => (typeof item === 'string' ? item.trim() : ''))
+    .filter(Boolean)
+    .join(':') || 'default';
+}
+
+function getDictionaryOptionsCacheKey(pluginContext: PluginContext, catalogCode: string): string {
+  return `${getPluginContextCacheKey(pluginContext)}::${catalogCode}`;
+}
+
+function mergeCurrentValueOption(
+  options: AdminDictionaryOption[],
+  value: string,
+): AdminDictionaryOption[] {
+  const currentValue = value.trim();
+  if (!currentValue || options.some((item) => item.value === currentValue)) {
+    return options;
+  }
+  return [
+    {
+      value: currentValue,
+      label: currentValue,
+    },
+    ...options,
+  ];
+}
+
+async function loadCurrentTopUnit(
+  pluginContext: PluginContext,
+  pageModule: AdminPageModule,
+): Promise<string> {
+  const cacheKey = getPluginContextCacheKey(pluginContext);
+  const now = Date.now();
+  const cachedEntry = currentTopUnitCache.get(cacheKey);
+  if (cachedEntry?.topUnit && cachedEntry.expiresAt > now) {
+    return cachedEntry.topUnit;
+  }
+
+  let topUnitPromise = cachedEntry?.promise;
+  if (!topUnitPromise) {
+    topUnitPromise = invokeAdminHostAction(pluginContext, pageModule, 'getCurrentTenant')
+      .then((result) => {
+        if (!result.ok) {
+          throw new Error(result.reason ?? '当前租户读取失败。');
+        }
+        const payload = unwrapPayload(result.data);
+        const topUnit = isRecord(payload) ? pickString(payload, 'topUnit').trim() : '';
+        if (!topUnit) {
+          throw new Error('当前租户编码为空，无法读取租户字典。');
+        }
+        return topUnit;
+      })
+      .catch((error) => {
+        currentTopUnitCache.delete(cacheKey);
+        throw error;
+      });
+    currentTopUnitCache.set(cacheKey, {
+      expiresAt: now + DICTIONARY_OPTIONS_CACHE_TTL_MS,
+      promise: topUnitPromise,
+    });
+  }
+
+  const topUnit = await topUnitPromise;
+  currentTopUnitCache.set(cacheKey, {
+    expiresAt: Date.now() + DICTIONARY_OPTIONS_CACHE_TTL_MS,
+    topUnit,
+  });
+  return topUnit;
+}
+
 export function AdminDictsBlock({
   pluginContext,
   catalogCode,
@@ -97,59 +191,93 @@ export function AdminDictsBlock({
     () => getAdminPageModule('admin.resource.dictionary') as AdminPageModule | undefined,
     [],
   );
+  const currentTenantPageModule = useMemo(
+    () => getAdminPageModule('admin.tenant.current') as AdminPageModule | undefined,
+    [],
+  );
   const loadedKeyRef = useRef('');
   const loadingRef = useRef(false);
   const valueRef = useRef(value ?? '');
-  const effectiveCatalogCode = useMemo(() => {
-    const normalizedCatalogCode = catalogCode.trim();
-    const normalizedTopUnit = topUnit?.trim() ?? '';
-    if (!TENANT_PREFIX_DICT_CODES.has(normalizedCatalogCode) || !normalizedTopUnit) {
-      return normalizedCatalogCode;
-    }
-    return `${normalizedTopUnit}-${normalizedCatalogCode}`;
-  }, [catalogCode, topUnit]);
+  const normalizedCatalogCode = useMemo(() => catalogCode.trim(), [catalogCode]);
+  const normalizedTopUnit = useMemo(() => topUnit?.trim() ?? '', [topUnit]);
 
   valueRef.current = value ?? '';
 
   const loadOptions = useCallback(async () => {
-    if (
-      !pageModule ||
-      !effectiveCatalogCode ||
-      loadingRef.current ||
-      loadedKeyRef.current === effectiveCatalogCode
-    ) {
+    if (!pageModule || !normalizedCatalogCode || loadingRef.current) {
       return;
     }
     loadingRef.current = true;
     setLoading(true);
+    let cacheKey = '';
     try {
-      const result = await invokeAdminHostAction(pluginContext, pageModule, 'detail', {
-        catalogCode: effectiveCatalogCode,
-      });
-      if (!result.ok) {
-        void message.warning(result.reason ?? '字典选项读取失败。');
+      let effectiveCatalogCode = normalizedCatalogCode;
+      if (TENANT_PREFIX_DICT_CODES.has(normalizedCatalogCode)) {
+        if (!normalizedTopUnit && !currentTenantPageModule) {
+          throw new Error('当前租户模块不可用，无法读取租户字典。');
+        }
+        const currentTopUnit =
+          normalizedTopUnit ||
+          (await loadCurrentTopUnit(pluginContext, currentTenantPageModule as AdminPageModule));
+        effectiveCatalogCode = `${currentTopUnit}-${normalizedCatalogCode}`;
+      }
+      if (loadedKeyRef.current === effectiveCatalogCode) {
         return;
       }
-      const nextOptions = normalizeOptions(result.data);
-      const currentValue = valueRef.current.trim();
-      if (currentValue && !nextOptions.some((item) => item.value === currentValue)) {
-        nextOptions.unshift({
-          value: currentValue,
-          label: currentValue,
+
+      cacheKey = getDictionaryOptionsCacheKey(pluginContext, effectiveCatalogCode);
+      const now = Date.now();
+      const cachedEntry = dictionaryOptionsCache.get(cacheKey);
+      if (cachedEntry?.options && cachedEntry.expiresAt > now) {
+        setOptions(mergeCurrentValueOption(cachedEntry.options, valueRef.current));
+        loadedKeyRef.current = effectiveCatalogCode;
+        return;
+      }
+
+      let optionPromise = cachedEntry?.promise;
+      if (!optionPromise) {
+        optionPromise = invokeAdminHostAction(pluginContext, pageModule, 'detail', {
+          catalogCode: effectiveCatalogCode,
+        }).then((result) => {
+          if (!result.ok) {
+            throw new Error(result.reason ?? '字典选项读取失败。');
+          }
+          return normalizeOptions(result.data);
+        });
+        dictionaryOptionsCache.set(cacheKey, {
+          expiresAt: now + DICTIONARY_OPTIONS_CACHE_TTL_MS,
+          promise: optionPromise,
         });
       }
-      setOptions(nextOptions);
+      const cachedOptions = await optionPromise;
+      dictionaryOptionsCache.set(cacheKey, {
+        expiresAt: Date.now() + DICTIONARY_OPTIONS_CACHE_TTL_MS,
+        options: cachedOptions,
+      });
+      setOptions(mergeCurrentValueOption(cachedOptions, valueRef.current));
       loadedKeyRef.current = effectiveCatalogCode;
+    } catch (error) {
+      if (cacheKey) {
+        dictionaryOptionsCache.delete(cacheKey);
+      }
+      void message.warning(error instanceof Error ? error.message : '字典选项读取失败。');
     } finally {
       loadingRef.current = false;
       setLoading(false);
     }
-  }, [effectiveCatalogCode, message, pageModule, pluginContext]);
+  }, [
+    currentTenantPageModule,
+    message,
+    normalizedCatalogCode,
+    normalizedTopUnit,
+    pageModule,
+    pluginContext,
+  ]);
 
   useEffect(() => {
     loadedKeyRef.current = '';
     setOptions([]);
-  }, [effectiveCatalogCode, pluginContext]);
+  }, [normalizedCatalogCode, normalizedTopUnit, pluginContext]);
 
   useEffect(() => {
     if (value) {

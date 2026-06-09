@@ -576,12 +576,58 @@ export function createLocodeAdminCommandBindings({
         body: { ...p, topUnit: databaseHostTopUnit || String(p.topUnit ?? '') },
       });
     },
+    [LOCODE_ADMIN_UNIT_COMMAND_IDS_FROM_HOST.listLdapDirectories]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [] };
+      const p = payload as Record<string, unknown>;
+      const topUnit = databaseHostTopUnit || String(p.topUnit ?? '');
+      return locodeDatabaseApiClient.request(`/sys/ldap/list/${topUnit}`, {
+        query: { ...p, topUnit },
+      });
+    },
+    [LOCODE_ADMIN_UNIT_COMMAND_IDS_FROM_HOST.createLdapDirectory]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/sys/ldap', {
+        method: 'POST',
+        body: { ...p, topUnit: databaseHostTopUnit || String(p.topUnit ?? '') },
+      });
+    },
+    [LOCODE_ADMIN_UNIT_COMMAND_IDS_FROM_HOST.updateLdapDirectory]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/sys/ldap', {
+        method: 'PUT',
+        body: { ...p, topUnit: databaseHostTopUnit || String(p.topUnit ?? '') },
+      });
+    },
+    [LOCODE_ADMIN_UNIT_COMMAND_IDS_FROM_HOST.deleteLdapDirectory]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(`/sys/ldap/${p.directoryId ?? ''}`, {
+        method: 'DELETE',
+      });
+    },
+    [LOCODE_ADMIN_UNIT_COMMAND_IDS_FROM_HOST.syncLdapDirectory]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return {};
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(`/sys/ldap/sync/${p.id ?? p.directoryId ?? ''}`, {
+        method: 'POST',
+        body: p,
+      });
+    },
 
     // User
     [LOCODE_ADMIN_USER_COMMAND_IDS_FROM_HOST.list]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
       const p = payload as Record<string, unknown>;
       return locodeDatabaseApiClient.request('/sys/user', {
+        query: p as Record<string, unknown>,
+      });
+    },
+    [LOCODE_ADMIN_USER_COMMAND_IDS_FROM_HOST.exactQueryUser]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request('/sys/user/exactQueryUser', {
         query: p as Record<string, unknown>,
       });
     },

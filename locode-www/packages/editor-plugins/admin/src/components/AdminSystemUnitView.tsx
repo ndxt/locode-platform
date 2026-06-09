@@ -5,7 +5,9 @@ import {
   Form,
   Input,
   InputNumber,
+  Modal,
   Popconfirm,
+  Select,
   Switch,
   Table,
   Tabs,
@@ -14,9 +16,10 @@ import {
   Tree,
 } from 'antd';
 import type { TableColumnsType, TreeProps } from 'antd';
-import { Check, Copy, Pencil, Plus, RefreshCw, RotateCcw, Search, Trash2, X } from 'lucide-react';
+import { Check, Copy, Pencil, Plus, RefreshCw, CloudSync, RotateCcw, Search, Send, Trash2, UserPlus, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
+import { getAdminPageModule } from '../admin-page-modules';
 import {
   buildTree,
   copyAdminText,
@@ -26,6 +29,7 @@ import {
   searchTree,
 } from '../admin-utils';
 import { AdminDictsBlock } from '../block/AdminDictsBlock';
+import { AdminRolesBlock } from '../block/AdminRolesBlock';
 import { AdminTableTreeBlock } from '../block/AdminTableTreeBlock';
 import { AdminUnitsBlock } from '../block/AdminUnitsBlock';
 import { AdminUsersBlock } from '../block/AdminUsersBlock';
@@ -33,6 +37,9 @@ import type {
   AdminHostAction,
   AdminHostInvokeResult,
   AdminListPaginationState,
+  AdminPageModule,
+  AdminSystemUnitLdapDirectoryFormValues,
+  AdminSystemUnitLdapDirectoryRow,
   AdminSystemUnitFormValues,
   AdminSystemUnitInviteFormValues,
   AdminSystemUnitPendingRow,
@@ -50,6 +57,12 @@ import '../styles/admin-system-unit-view.css';
 const EMPTY_TREE_FILTER = '';
 const EMPTY_RELATION_FILTERS = {
   userName: '',
+};
+const EMPTY_INVITE_QUERY_FILTERS = {
+  userName: '',
+  loginName: '',
+  phoneNumber: '',
+  emailId: '',
 };
 const RELATION_PAGE_SIZE = 10;
 const INITIAL_RELATION_PAGINATION: AdminListPaginationState = {
@@ -330,6 +343,77 @@ function normalizePendingUsers(value: unknown): AdminSystemUnitPendingRow[] {
     .filter((row): row is AdminSystemUnitPendingRow => Boolean(row));
 }
 
+type AdminSystemUnitInviteQueryRow = {
+  id: string;
+  key: string;
+  userCode: string;
+  userName: string;
+  loginName?: string | undefined;
+  phoneNumber?: string | undefined;
+  emailId?: string | undefined;
+  raw?: Record<string, unknown> | undefined;
+};
+
+function normalizeInviteQueryUsers(value: unknown): AdminSystemUnitInviteQueryRow[] {
+  return extractRows(value)
+    .map((row): AdminSystemUnitInviteQueryRow | undefined => {
+      const userCode = pickString(row, 'userCode').trim();
+      if (!userCode) return undefined;
+      return {
+        id: userCode,
+        key: userCode,
+        userCode,
+        userName: pickString(row, 'userName').trim() || userCode,
+        loginName: pickString(row, 'loginName').trim(),
+        phoneNumber: pickString(row, 'phoneNumber').trim(),
+        emailId: pickString(row, 'emailId').trim(),
+        raw: { ...row },
+      };
+    })
+    .filter((row): row is AdminSystemUnitInviteQueryRow => Boolean(row));
+}
+
+function normalizeLdapDirectories(value: unknown): AdminSystemUnitLdapDirectoryRow[] {
+  return extractRows(value)
+    .map((row, index): AdminSystemUnitLdapDirectoryRow | undefined => {
+      const directoryId = pickString(row, 'directoryId').trim() || pickString(row, 'id').trim();
+      const directoryName = pickString(row, 'directoryName').trim();
+      if (!directoryId && !directoryName) return undefined;
+      const key = directoryId || directoryName || String(index);
+      return {
+        id: key,
+        key,
+        directoryId: directoryId || undefined,
+        directoryName,
+        directoryType: pickString(row, 'directoryType').trim() || 'LDAP',
+        directoryUrl: pickString(row, 'directoryUrl'),
+        userName: pickString(row, 'userName'),
+        userPwd: pickString(row, 'userPwd'),
+        defaultStation: pickString(row, 'defaultStation'),
+        defaultRank: pickString(row, 'defaultRank'),
+        defaultUserRole: pickString(row, 'defaultUserRole'),
+        canLogin: row.canLogin as boolean | string | undefined,
+        extProps: row.extProps,
+        raw: { ...row },
+      };
+    })
+    .filter((row): row is AdminSystemUnitLdapDirectoryRow => Boolean(row));
+}
+
+function stringifyLdapExtProps(value: unknown): string {
+  if (value === undefined || value === null || value === '') return '';
+  if (typeof value === 'string') return value;
+  try {
+    return JSON.stringify(value, null, 2);
+  } catch {
+    return String(value);
+  }
+}
+
+function normalizeLdapCanLogin(value: unknown): boolean {
+  return value !== false && value !== 'F' && value !== 'false';
+}
+
 function sortUnitTree(nodes: AdminSystemUnitRow[]): AdminSystemUnitRow[] {
   return [...nodes]
     .sort((left, right) => {
@@ -546,25 +630,6 @@ function buildDraftUnitUser(currentRows: AdminSystemUnitUserRow[]): AdminSystemU
   };
 }
 
-function buildDraftPendingInvite(
-  selectedUnit?: AdminSystemUnitRow | AdminSystemUnitEditingDraft | null,
-): AdminSystemUnitPendingRow {
-  const suffix = Date.now().toString(36);
-  return {
-    id: `system-unit-pending-new-${suffix}`,
-    key: `system-unit-pending-new-${suffix}`,
-    userCode: '',
-    userName: '',
-    loginName: '',
-    unitCode: selectedUnit?.unitCode ?? '',
-    unitName: selectedUnit?.unitName ?? '',
-    userStation: '',
-    userRank: '',
-    applyState: '',
-    raw: {},
-  };
-}
-
 function UnitTreeTitle({
   node,
   selected,
@@ -669,8 +734,32 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
   const [pendingFiltersDraft, setPendingFiltersDraft] = useState(EMPTY_RELATION_FILTERS);
   const [pendingFilters, setPendingFilters] = useState(EMPTY_RELATION_FILTERS);
   const [pendingPagination, setPendingPagination] = useState(INITIAL_RELATION_PAGINATION);
-  const [pendingDrafts, setPendingDrafts] = useState<Record<string, AdminSystemUnitPendingRow>>({});
+  const [inviteQueryModalOpen, setInviteQueryModalOpen] = useState(false);
+  const [inviteQueryLoading, setInviteQueryLoading] = useState(false);
+  const [inviteQueryUsers, setInviteQueryUsers] = useState<AdminSystemUnitInviteQueryRow[]>([]);
+  const [inviteQueryFiltersDraft, setInviteQueryFiltersDraft] = useState(
+    EMPTY_INVITE_QUERY_FILTERS,
+  );
+  const [inviteQueryFilters, setInviteQueryFilters] = useState(EMPTY_INVITE_QUERY_FILTERS);
+  const [inviteModalOpen, setInviteModalOpen] = useState(false);
+  const [inviteSaving, setInviteSaving] = useState(false);
+  const [inviteTargetUser, setInviteTargetUser] = useState<AdminSystemUnitInviteQueryRow | null>(null);
+  const [ldapModalOpen, setLdapModalOpen] = useState(false);
+  const [ldapRows, setLdapRows] = useState<AdminSystemUnitLdapDirectoryRow[]>([]);
+  const [ldapLoading, setLdapLoading] = useState(false);
+  const [ldapDirectoryModalOpen, setLdapDirectoryModalOpen] = useState(false);
+  const [ldapDirectorySaving, setLdapDirectorySaving] = useState(false);
+  const [ldapEditingRow, setLdapEditingRow] = useState<AdminSystemUnitLdapDirectoryRow | null>(
+    null,
+  );
+  const [ldapSyncingId, setLdapSyncingId] = useState('');
   const [unitForm] = Form.useForm<AdminSystemUnitFormValues>();
+  const [inviteForm] = Form.useForm<AdminSystemUnitInviteFormValues>();
+  const [ldapForm] = Form.useForm<AdminSystemUnitLdapDirectoryFormValues>();
+  const inviteQueryPageModule = useMemo(
+    () => getAdminPageModule('admin.system.user') as AdminPageModule | undefined,
+    [],
+  );
   const pageModuleRef = useRef(pageModule);
   const pluginContextRef = useRef(pluginContext);
   const treeLoadInFlightKeyRef = useRef('');
@@ -735,11 +824,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
     () => Object.keys(unitUserDrafts)[0] ?? '',
     [unitUserDrafts],
   );
-  const activeEditingPendingId = useMemo(
-    () => Object.keys(pendingDrafts)[0] ?? '',
-    [pendingDrafts],
-  );
-  const hasTableDraft = Boolean(activeEditingUnitUserId || activeEditingPendingId);
+  const hasTableDraft = Boolean(activeEditingUnitUserId);
   const hasUnsavedDraft = Boolean(unitDraft || hasTableDraft);
   const relationLocked = Boolean(unitDraft);
 
@@ -748,16 +833,8 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
       return unitUsers;
     }
     const draftRow = unitUserDrafts[activeEditingUnitUserId];
-    return draftRow ? [draftRow, ...unitUsers] : unitUsers;
+    return draftRow ? [...unitUsers, draftRow] : unitUsers;
   }, [activeEditingUnitUserId, unitUserDrafts, unitUsers]);
-
-  const pendingTableRows = useMemo(() => {
-    if (!activeEditingPendingId || pendingRows.some((row) => row.id === activeEditingPendingId)) {
-      return pendingRows;
-    }
-    const draftRow = pendingDrafts[activeEditingPendingId];
-    return draftRow ? [draftRow, ...pendingRows] : pendingRows;
-  }, [activeEditingPendingId, pendingDrafts, pendingRows]);
 
   const unitUserDisabledCodes = useMemo(
     () =>
@@ -777,12 +854,13 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
     pendingRows.forEach((row) => {
       if (row.userCode) codes.add(row.userCode);
     });
-    const editingUserCode = pendingDrafts[activeEditingPendingId]?.userCode ?? '';
-    if (editingUserCode) {
-      codes.delete(editingUserCode);
-    }
     return Array.from(codes);
-  }, [activeEditingPendingId, pendingDrafts, pendingRows, unitUsers]);
+  }, [pendingRows, unitUsers]);
+
+  const hasInviteQueryFilters = useMemo(
+    () => Object.values(inviteQueryFilters).some((item) => item.trim()),
+    [inviteQueryFilters],
+  );
 
   const ensureNoPendingDraft = useCallback(
     (reason: string): boolean => {
@@ -950,6 +1028,42 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
     [currentTopUnit, invoke, message, pendingFilters, pendingPagination, selectedUnitCode],
   );
 
+  const loadInviteQueryUsers = useCallback(
+    async (nextFilters: typeof inviteQueryFilters = inviteQueryFilters) => {
+      if (!selectedUnitView?.unitCode) {
+        setInviteQueryUsers([]);
+        return;
+      }
+      setInviteQueryLoading(true);
+      try {
+        if (!inviteQueryPageModule) {
+          setInviteQueryUsers([]);
+          void message.warning('用户查询模块不可用。');
+          return;
+        }
+        const result = await invokeAdminHostAction(
+          pluginContext,
+          inviteQueryPageModule,
+          'exactQueryUser',
+          {
+            query: nextFilters,
+            page: { pageSize: -1 },
+          },
+        );
+        if (!result.ok) {
+          setInviteQueryUsers([]);
+          void message.warning(result.reason ?? '用户搜索失败。');
+          return;
+        }
+        const rows = normalizeInviteQueryUsers(result.data);
+        setInviteQueryUsers(rows);
+      } finally {
+        setInviteQueryLoading(false);
+      }
+    },
+    [inviteQueryFilters, inviteQueryPageModule, message, pluginContext, selectedUnitView?.unitCode],
+  );
+
   const selectUnit = useCallback(
     async (
       unitCode: string,
@@ -971,7 +1085,6 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
       setSelectedUnit(nextRow);
       setUnitDraft(null);
       setUnitUserDrafts({});
-      setPendingDrafts({});
       await Promise.all([
         loadUnitDetail(unitCode, nextRow ?? undefined, options?.forceReload),
         relationTab === 'unitUsers'
@@ -1078,6 +1191,153 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
     [ensureNoPendingDraft, loadTree, selectedUnitCode, treeKeyword],
   );
 
+  const loadLdapDirectories = useCallback(async () => {
+    if (!currentTopUnit) {
+      void message.warning('缺少 topUnit，暂时无法读取同步目录。');
+      return;
+    }
+    setLdapLoading(true);
+    try {
+      const result = await invoke('listLdapDirectories', {
+        record: { topUnit: currentTopUnit },
+      });
+      if (!result.ok) {
+        setLdapRows([]);
+        void message.warning(result.reason ?? '同步目录读取失败。');
+        return;
+      }
+      setLdapRows(normalizeLdapDirectories(result.data));
+    } finally {
+      setLdapLoading(false);
+    }
+  }, [currentTopUnit, invoke, message]);
+
+  const openLdapModal = useCallback(() => {
+    setLdapModalOpen(true);
+    void loadLdapDirectories();
+  }, [loadLdapDirectories]);
+
+  const closeLdapDirectoryModal = useCallback(() => {
+    setLdapDirectoryModalOpen(false);
+    setLdapEditingRow(null);
+    ldapForm.resetFields();
+  }, [ldapForm]);
+
+  const openCreateLdapDirectory = useCallback(() => {
+    setLdapEditingRow(null);
+    ldapForm.setFieldsValue({
+      directoryType: 'LDAP',
+      canLogin: true,
+    });
+    setLdapDirectoryModalOpen(true);
+  }, [ldapForm]);
+
+  const openEditLdapDirectory = useCallback(
+    (row: AdminSystemUnitLdapDirectoryRow) => {
+      setLdapEditingRow(row);
+      ldapForm.setFieldsValue({
+        directoryName: row.directoryName,
+        directoryType: row.directoryType || 'LDAP',
+        userName: row.userName,
+        userPwd: row.userPwd,
+        directoryUrl: row.directoryUrl,
+        defaultStation: row.defaultStation,
+        defaultRank: row.defaultRank,
+        defaultUserRole: row.defaultUserRole,
+        extProps: stringifyLdapExtProps(row.extProps),
+        canLogin: normalizeLdapCanLogin(row.canLogin),
+      });
+      setLdapDirectoryModalOpen(true);
+    },
+    [ldapForm],
+  );
+
+  const saveLdapDirectory = useCallback(async () => {
+    if (!currentTopUnit || ldapDirectorySaving) return;
+    const values = await ldapForm.validateFields();
+    const extPropsText = values.extProps?.trim() ?? '';
+    let extProps: unknown = undefined;
+    if (extPropsText) {
+      try {
+        extProps = JSON.parse(extPropsText);
+      } catch {
+        void message.warning('扩展参数必须为合法 JSON。');
+        return;
+      }
+    }
+    setLdapDirectorySaving(true);
+    try {
+      const record = {
+        ...(ldapEditingRow?.raw ?? {}),
+        ...values,
+        topUnit: currentTopUnit,
+        ...(ldapEditingRow?.directoryId ? { directoryId: ldapEditingRow.directoryId } : {}),
+        ...(extPropsText ? { extProps } : { extProps: undefined }),
+      };
+      const result = await invoke(
+        ldapEditingRow ? 'updateLdapDirectory' : 'createLdapDirectory',
+        { record },
+      );
+      if (!result.ok) {
+        void message.warning(result.reason ?? '同步目录保存失败。');
+        return;
+      }
+      void message.success(result.reason ?? '同步目录已保存。');
+      closeLdapDirectoryModal();
+      await loadLdapDirectories();
+    } finally {
+      setLdapDirectorySaving(false);
+    }
+  }, [
+    closeLdapDirectoryModal,
+    currentTopUnit,
+    invoke,
+    ldapDirectorySaving,
+    ldapEditingRow,
+    ldapForm,
+    loadLdapDirectories,
+    message,
+  ]);
+
+  const removeLdapDirectory = useCallback(
+    async (row: AdminSystemUnitLdapDirectoryRow) => {
+      const directoryId = String(row.directoryId ?? row.id ?? '');
+      if (!directoryId) return;
+      const result = await invoke('deleteLdapDirectory', {
+        record: { directoryId },
+      });
+      if (!result.ok) {
+        void message.warning(result.reason ?? '同步目录删除失败。');
+        return;
+      }
+      void message.success(result.reason ?? '同步目录已删除。');
+      await loadLdapDirectories();
+    },
+    [invoke, loadLdapDirectories, message],
+  );
+
+  const syncLdapDirectory = useCallback(
+    async (row: AdminSystemUnitLdapDirectoryRow) => {
+      const directoryId = String(row.directoryId ?? row.id ?? '');
+      if (!directoryId) return;
+      setLdapSyncingId(directoryId);
+      try {
+        const result = await invoke('syncLdapDirectory', {
+          record: { directoryId },
+        });
+        if (!result.ok) {
+          void message.warning(result.reason ?? '同步失败。');
+          return;
+        }
+        void message.success(result.reason ?? '同步成功。');
+        await loadTree(selectedUnitCode, true);
+      } finally {
+        setLdapSyncingId('');
+      }
+    },
+    [invoke, loadTree, message, selectedUnitCode],
+  );
+
   const openCreateUnit = useCallback(
     (parent?: AdminSystemUnitRow | null) => {
       if (!ensureNoPendingDraft('请先保存或取消当前编辑，再新建机构。')) {
@@ -1085,7 +1345,6 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
       }
       setRelationTab('basicInfo');
       setUnitUserDrafts({});
-      setPendingDrafts({});
       setUnitDraft(createUnitDraft(currentTopUnit, parent));
       unitForm.resetFields();
     },
@@ -1425,55 +1684,72 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
     if (!ensureNoPendingDraft('请先保存或取消当前编辑，再邀请用户。')) {
       return;
     }
-    setRelationTab('pendingUsers');
-    const draft = buildDraftPendingInvite(selectedUnitView);
-    setPendingDrafts({ [draft.id]: draft });
-  }, [ensureNoPendingDraft, message, selectedUnitView]);
+    setInviteQueryFiltersDraft(EMPTY_INVITE_QUERY_FILTERS);
+    setInviteQueryFilters(EMPTY_INVITE_QUERY_FILTERS);
+    setInviteTargetUser(null);
+    inviteForm.resetFields();
+    setInviteQueryModalOpen(true);
+  }, [ensureNoPendingDraft, inviteForm, loadInviteQueryUsers, message, selectedUnitView?.unitCode]);
 
-  const updatePendingDraft = useCallback(
-    (row: AdminSystemUnitPendingRow, patch: Partial<AdminSystemUnitPendingRow>) => {
-      setPendingDrafts((previous) => ({
-        ...previous,
-        [row.id]: {
-          ...(previous[row.id] ?? row),
-          ...patch,
-        },
-      }));
-    },
-    [],
-  );
+  const applyInviteQueryFilters = useCallback(() => {
+    const hasKeyword = Object.values(inviteQueryFiltersDraft).some((item) => item.trim());
+    if (!hasKeyword) {
+      void message.warning('请至少填写一个查询条件。');
+      return;
+    }
+    setInviteQueryFilters(inviteQueryFiltersDraft);
+    void loadInviteQueryUsers(inviteQueryFiltersDraft);
+  }, [inviteQueryFiltersDraft, loadInviteQueryUsers, message]);
 
-  const cancelPendingDraft = useCallback((row: AdminSystemUnitPendingRow) => {
-    setPendingDrafts((previous) => {
-      const next = { ...previous };
-      delete next[row.id];
-      return next;
-    });
+  const resetInviteQueryFilters = useCallback(() => {
+    setInviteQueryFiltersDraft(EMPTY_INVITE_QUERY_FILTERS);
+    setInviteQueryFilters(EMPTY_INVITE_QUERY_FILTERS);
+    setInviteQueryUsers([]);
   }, []);
 
-  const savePendingInvite = useCallback(
-    async (row: AdminSystemUnitPendingRow) => {
-      if (!selectedUnitView?.unitCode) {
-        void message.warning('请先选择机构。');
-        return;
-      }
-      const draft = pendingDrafts[row.id] ?? row;
-      if (!draft.userCode.trim()) {
-        void message.warning('请选择用户。');
-        return;
-      }
-      if (!String(draft.userStation ?? '').trim()) {
-        void message.warning('请选择岗位。');
-        return;
-      }
-      if (!String(draft.userRank ?? '').trim()) {
-        void message.warning('请选择职务。');
-        return;
-      }
+  const openInviteFormForUser = useCallback(
+    (row: AdminSystemUnitInviteQueryRow) => {
+      setInviteTargetUser(row);
+      inviteForm.setFieldsValue({
+        userCode: row.userCode,
+        userStation: undefined,
+        userRank: undefined,
+      });
+      setInviteModalOpen(true);
+    },
+    [inviteForm],
+  );
+
+  const closeInviteQueryModal = useCallback(() => {
+    if (inviteSaving) return;
+    setInviteQueryModalOpen(false);
+    setInviteQueryFiltersDraft(EMPTY_INVITE_QUERY_FILTERS);
+    setInviteQueryFilters(EMPTY_INVITE_QUERY_FILTERS);
+  }, [inviteSaving]);
+
+  const closeInviteModal = useCallback(() => {
+    if (inviteSaving) return;
+    setInviteModalOpen(false);
+    setInviteTargetUser(null);
+    inviteForm.resetFields();
+  }, [inviteForm, inviteSaving]);
+
+  const saveInviteModal = useCallback(async () => {
+    if (!selectedUnitView?.unitCode) {
+      void message.warning('请先选择机构。');
+      return;
+    }
+    const values = await inviteForm.validateFields();
+    const userCode = inviteTargetUser?.userCode || values.userCode?.trim() || '';
+    if (!userCode) {
+      void message.warning('请选择用户。');
+      return;
+    }
+    setInviteSaving(true);
+    try {
       const payload = buildPendingInvitePayload(currentTopUnit, selectedUnitView, {
-        userCode: draft.userCode,
-        userStation: draft.userStation,
-        userRank: draft.userRank,
+        ...values,
+        userCode,
       });
       const result = await invoke('create', {
         scope: 'pendingUsers',
@@ -1483,21 +1759,26 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
         void message.warning(result.reason ?? '邀请用户失败。');
         return;
       }
-      setPendingDrafts({});
+      setInviteModalOpen(false);
+      setInviteQueryModalOpen(false);
+      setInviteTargetUser(null);
+      inviteForm.resetFields();
       void message.success(result.reason ?? '邀请已发送。');
       await loadPendingUsers(pendingFilters, pendingPagination, true);
-    },
-    [
-      currentTopUnit,
-      invoke,
-      loadPendingUsers,
-      message,
-      pendingDrafts,
-      pendingFilters,
-      pendingPagination,
-      selectedUnitView,
-    ],
-  );
+    } finally {
+      setInviteSaving(false);
+    }
+  }, [
+    currentTopUnit,
+    inviteForm,
+    invoke,
+    loadPendingUsers,
+    message,
+    pendingFilters,
+    pendingPagination,
+    selectedUnitView,
+    inviteTargetUser?.userCode,
+  ]);
 
   const revokePendingInvite = useCallback(
     async (row: AdminSystemUnitPendingRow) => {
@@ -1554,7 +1835,6 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
     setTreeKeyword(EMPTY_TREE_FILTER);
     setUnitDraft(null);
     setUnitUserDrafts({});
-    setPendingDrafts({});
     void loadTreeRef.current?.();
   }, [pageModule.hostNamespace, pageModule.viewId]);
 
@@ -1646,7 +1926,6 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
             <AdminDictsBlock
               pluginContext={pluginContext}
               catalogCode="ST"
-              topUnit={currentTopUnit}
               value={draft.userStation}
               placeholder="请选择岗位"
               onChange={(value) => updateUnitUserDraft(row, { userStation: value })}
@@ -1668,7 +1947,6 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
             <AdminDictsBlock
               pluginContext={pluginContext}
               catalogCode="RT"
-              topUnit={currentTopUnit}
               value={draft.userRank}
               placeholder="请选择职务"
               onChange={(value) => updateUnitUserDraft(row, { userRank: value })}
@@ -1690,7 +1968,6 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
             <AdminDictsBlock
               pluginContext={pluginContext}
               catalogCode="PR"
-              topUnit={currentTopUnit}
               value={draft.postRank}
               placeholder="请选择职级"
               onChange={(value) => updateUnitUserDraft(row, { postRank: value })}
@@ -1827,6 +2104,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
     [
       activeEditingUnitUserId,
       openEditUnitUser,
+      currentTopUnit,
       pageModule,
       pluginContext,
       relationLocked,
@@ -1847,24 +2125,10 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
         key: 'userName',
         ellipsis: true,
         render: (_value, row) => {
-          const draft = pendingDrafts[row.id] ?? row;
-          const isEditing = Boolean(pendingDrafts[row.id]);
-          if (isEditing) {
-            return (
-              <AdminUsersBlock
-                pageModule={pageModule}
-                pluginContext={pluginContext}
-                value={draft.userCode}
-                disabledValues={pendingInviteDisabledCodes}
-                allowClear={false}
-                onChange={(value) => updatePendingDraft(row, { userCode: value })}
-              />
-            );
-          }
           return (
             <span className="admin-list-code-cell">
               <span className="admin-list-code-text">
-                {draft.userName || draft.loginName || draft.userCode || '-'}
+                {row.userName || row.loginName || row.userCode || '-'}
               </span>
             </span>
           );
@@ -1876,8 +2140,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
         key: 'loginName',
         ellipsis: true,
         render: (_value, row) => {
-          const draft = pendingDrafts[row.id] ?? row;
-          return draft.loginName || '-';
+          return row.loginName || '-';
         },
       },
       {
@@ -1886,8 +2149,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
         key: 'unitName',
         ellipsis: true,
         render: (_value, row) => {
-          const draft = pendingDrafts[row.id] ?? row;
-          return draft.unitName || draft.unitCode || '-';
+          return row.unitName || row.unitCode || '-';
         },
       },
       {
@@ -1896,20 +2158,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
         key: 'userStationText',
         ellipsis: true,
         render: (_value, row) => {
-          const draft = pendingDrafts[row.id] ?? row;
-          const isEditing = Boolean(pendingDrafts[row.id]);
-          return isEditing ? (
-            <AdminDictsBlock
-              pluginContext={pluginContext}
-              catalogCode="ST"
-              topUnit={currentTopUnit}
-              value={draft.userStation}
-              placeholder="请选择岗位"
-              onChange={(value) => updatePendingDraft(row, { userStation: value })}
-            />
-          ) : (
-            draft.userStationText || '-'
-          );
+          return row.userStationText || '-';
         },
       },
       {
@@ -1918,20 +2167,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
         key: 'userRankText',
         ellipsis: true,
         render: (_value, row) => {
-          const draft = pendingDrafts[row.id] ?? row;
-          const isEditing = Boolean(pendingDrafts[row.id]);
-          return isEditing ? (
-            <AdminDictsBlock
-              pluginContext={pluginContext}
-              catalogCode="RT"
-              topUnit={currentTopUnit}
-              value={draft.userRank}
-              placeholder="请选择职务"
-              onChange={(value) => updatePendingDraft(row, { userRank: value })}
-            />
-          ) : (
-            draft.userRankText || '-'
-          );
+          return row.userRankText || '-';
         },
       },
       {
@@ -1941,11 +2177,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
         width: 96,
         align: 'center',
         render: (_value, row) => {
-          const draft = pendingDrafts[row.id] ?? row;
-          if (pendingDrafts[row.id]) {
-            return '-';
-          }
-          const status = formatApplyState(draft.applyState);
+          const status = formatApplyState(row.applyState);
           return <Tag color={status.color}>{status.text}</Tag>;
         },
       },
@@ -1955,94 +2187,186 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
         width: 50,
         className: 'admin-table__actions-cell',
         render: (_value, row) => {
-          const isEditing = Boolean(pendingDrafts[row.id]);
           const isRejected = row.applyState === 'R';
-          const rowLocked = relationLocked || (Boolean(activeEditingPendingId) && !isEditing);
+          const rowLocked = relationLocked;
           return (
             <span className="admin-table__actions">
-              {isEditing ? (
-                <>
-                  <Tooltip title="发送邀请">
+              <Tooltip title={isRejected ? '该邀请已被拒绝' : '撤销邀请'}>
+                <span>
+                  <Popconfirm
+                    title={`撤销用户（${row.userName || row.userCode || ''}）的邀请？`}
+                    disabled={rowLocked || isRejected}
+                    onConfirm={() => void revokePendingInvite(row)}
+                  >
                     <Button
                       size="small"
-                      className="admin-icon-button"
-                      icon={<Check size={14} />}
-                      onClick={() => void savePendingInvite(row)}
-                    />
-                  </Tooltip>
-                  <Tooltip title="取消邀请">
-                    <Button
-                      size="small"
+                      danger
                       className="admin-icon-button admin-icon-button--danger"
-                      icon={<X size={14} />}
-                      onClick={() => cancelPendingDraft(row)}
-                    />
-                  </Tooltip>
-                </>
-              ) : (
-                <Tooltip title={isRejected ? '该邀请已被拒绝' : '撤销邀请'}>
-                  <span>
-                    <Popconfirm
-                      title={`撤销用户（${row.userName || row.userCode || ''}）的邀请？`}
+                      icon={<Trash2 size={14} />}
                       disabled={rowLocked || isRejected}
-                      onConfirm={() => void revokePendingInvite(row)}
-                    >
-                      <Button
-                        size="small"
-                        danger
-                        className="admin-icon-button admin-icon-button--danger"
-                        icon={<Trash2 size={14} />}
-                        disabled={rowLocked || isRejected}
-                      />
-                    </Popconfirm>
-                  </span>
-                </Tooltip>
-              )}
+                    />
+                  </Popconfirm>
+                </span>
+              </Tooltip>
             </span>
           );
         },
       },
     ],
     [
-      activeEditingPendingId,
-      cancelPendingDraft,
-      pageModule,
-      pendingDrafts,
-      pendingInviteDisabledCodes,
-      pluginContext,
       relationLocked,
       revokePendingInvite,
-      savePendingInvite,
-      updatePendingDraft,
     ],
   );
 
+  const inviteQueryColumns = useMemo<TableColumnsType<AdminSystemUnitInviteQueryRow>>(
+    () => [
+      {
+        title: '姓名',
+        dataIndex: 'userName',
+        key: 'userName',
+        ellipsis: true,
+        render: (value: string | undefined) => value || '-',
+      },
+      {
+        title: '登录名',
+        dataIndex: 'loginName',
+        key: 'loginName',
+        ellipsis: true,
+        render: (value: string | undefined) => value || '-',
+      },
+      {
+        title: '手机',
+        dataIndex: 'phoneNumber',
+        key: 'phoneNumber',
+        ellipsis: true,
+        render: (value: string | undefined) => value || '-',
+      },
+      {
+        title: '邮箱',
+        dataIndex: 'emailId',
+        key: 'emailId',
+        ellipsis: true,
+        render: (value: string | undefined) => value || '-',
+      },
+      {
+        title: '操作',
+        key: 'actions',
+        width: 64,
+        className: 'admin-table__actions-cell',
+        render: (_value, row) => {
+          const invited = pendingInviteDisabledCodes.includes(row.userCode);
+          return invited ? (
+            <Tooltip title="已邀请">
+              <Button
+                size="small"
+                className="admin-icon-button"
+                icon={<Check size={14} />}
+                disabled
+              />
+            </Tooltip>
+          ) : (
+            <Tooltip title="邀请用户">
+              <Button
+                size="small"
+                className="admin-icon-button"
+                icon={<Send size={14} />}
+                onClick={() => openInviteFormForUser(row)}
+              />
+            </Tooltip>
+          );
+        },
+      },
+    ],
+    [openInviteFormForUser, pendingInviteDisabledCodes],
+  );
+
+  const ldapColumns = useMemo<TableColumnsType<AdminSystemUnitLdapDirectoryRow>>(
+    () => [
+      {
+        title: '名称',
+        dataIndex: 'directoryName',
+        key: 'directoryName',
+        ellipsis: true,
+        render: (value: string | undefined) => value || '-',
+      },
+      {
+        title: '目录地址',
+        dataIndex: 'directoryUrl',
+        key: 'directoryUrl',
+        ellipsis: true,
+        render: (value: string | undefined) => value || '-',
+      },
+      {
+        title: '操作',
+        key: 'actions',
+        width: 120,
+        className: 'admin-table__actions-cell',
+        render: (_value, row) => {
+          const directoryId = String(row.directoryId ?? row.id ?? '');
+          const syncing = Boolean(directoryId) && ldapSyncingId === directoryId;
+          return (
+            <span className="admin-table__actions">
+              <Tooltip title="修改">
+                <Button
+                  size="small"
+                  className="admin-icon-button"
+                  icon={<Pencil size={14} />}
+                  onClick={() => openEditLdapDirectory(row)}
+                />
+              </Tooltip>
+              <Popconfirm
+                title={`同步（${row.directoryName || directoryId}）？`}
+                onConfirm={() => void syncLdapDirectory(row)}
+              >
+                <Button
+                  size="small"
+                  className="admin-icon-button"
+                  icon={<RefreshCw size={14} />}
+                  loading={syncing}
+                  disabled={!directoryId}
+                />
+              </Popconfirm>
+              <Popconfirm
+                title={`删除（${row.directoryName || directoryId}）？`}
+                onConfirm={() => void removeLdapDirectory(row)}
+              >
+                <Button
+                  size="small"
+                  danger
+                  className="admin-icon-button admin-icon-button--danger"
+                  icon={<Trash2 size={14} />}
+                  disabled={!directoryId}
+                />
+              </Popconfirm>
+            </span>
+          );
+        },
+      },
+    ],
+    [ldapSyncingId, openEditLdapDirectory, removeLdapDirectory, syncLdapDirectory],
+  );
+
   const relationTabExtraContent = useMemo(() => {
-    if (relationTab === 'basicInfo') {
+    if (relationTab !== 'unitUsers') {
       return null;
-    }
-    if (relationTab === 'unitUsers') {
-      return (
-        <div className="admin-menu-tools">
-          <Tooltip title="新增机构用户">
-            <Button
-              size="small"
-              className="admin-icon-button"
-              icon={<Plus size={14} />}
-              disabled={!selectedUnitView?.unitCode || hasUnsavedDraft}
-              onClick={openCreateUnitUser}
-            />
-          </Tooltip>
-        </div>
-      );
     }
     return (
       <div className="admin-menu-tools">
-        <Tooltip title="邀请用户">
+        <Tooltip title="新增机构用户">
           <Button
             size="small"
             className="admin-icon-button"
             icon={<Plus size={14} />}
+            disabled={!selectedUnitView?.unitCode || hasUnsavedDraft}
+            onClick={openCreateUnitUser}
+          />
+        </Tooltip>
+        <Tooltip title="邀请用户">
+          <Button
+            size="small"
+            className="admin-icon-button"
+            icon={<UserPlus size={14} />}
             disabled={!selectedUnitView?.unitCode || hasUnsavedDraft}
             onClick={openCreatePendingInvite}
           />
@@ -2071,6 +2395,15 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                   icon={<Plus size={14} />}
                   disabled={treeLoading}
                   onClick={() => openCreateUnit(selectedUnitView)}
+                />
+              </Tooltip>
+              <Tooltip title="同步用户和机构">
+                <Button
+                  size="small"
+                  className="admin-icon-button"
+                  icon={<CloudSync size={14} />}
+                  disabled={!currentTopUnit}
+                  onClick={openLdapModal}
                 />
               </Tooltip>
             </div>
@@ -2318,7 +2651,6 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                                   <AdminDictsBlock
                                     pluginContext={pluginContext}
                                     catalogCode="DT"
-                                    topUnit={currentTopUnit}
                                     className="admin-form__control admin-form__control--select"
                                     placeholder="请选择类别"
                                   />
@@ -2467,7 +2799,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                             size="small"
                             placeholder="按姓名搜索"
                             value={pendingFiltersDraft.userName}
-                            disabled={relationLocked || Boolean(activeEditingPendingId)}
+                            disabled={relationLocked}
                             onChange={(event) =>
                               setPendingFiltersDraft({ userName: event.target.value })
                             }
@@ -2478,14 +2810,14 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                               size="small"
                               className="admin-icon-button"
                               icon={<Search size={14} />}
-                              disabled={relationLocked || Boolean(activeEditingPendingId)}
+                              disabled={relationLocked}
                               onClick={applyPendingFilters}
                             >搜索</Button>
                             <Button
                               size="small"
                               className="admin-icon-button"
                               icon={<RotateCcw size={14} />}
-                              disabled={relationLocked || Boolean(activeEditingPendingId)}
+                              disabled={relationLocked}
                               onClick={resetPendingFilters}
                             >重置</Button>
                           </div>
@@ -2505,7 +2837,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                               size="small"
                               rowKey="id"
                               columns={pendingColumns}
-                              dataSource={pendingTableRows}
+                              dataSource={pendingRows}
                               loading={pendingLoading}
                               pagination={paginationConfig}
                               tableLayout="fixed"
@@ -2527,6 +2859,264 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
           )}
         </section>
       </AdminSplitPane>
+      <Modal
+        title="同步用户和机构"
+        open={ldapModalOpen}
+        width={760}
+        footer={null}
+        onCancel={() => setLdapModalOpen(false)}
+      >
+        <div className="admin-params-list">
+          <div />
+          <div className="admin-params__actions">
+            <Button size="small" icon={<RefreshCw size={14} />} onClick={() => void loadLdapDirectories()}>
+              刷新
+            </Button>
+            <Button size="small" type="primary" icon={<Plus size={14} />} onClick={openCreateLdapDirectory}>
+              新建
+            </Button>
+          </div>
+        </div>
+        <Table<AdminSystemUnitLdapDirectoryRow>
+          className="admin-table--compact"
+          size="small"
+          rowKey="id"
+          columns={ldapColumns}
+          dataSource={ldapRows}
+          loading={ldapLoading}
+          pagination={false}
+          tableLayout="fixed"
+          locale={{
+            emptyText: ldapLoading ? '正在加载...' : '暂无同步目录。',
+          }}
+        />
+      </Modal>
+      <Modal
+        title={`${ldapEditingRow ? '修改' : '新建'}同步目录`}
+        open={ldapDirectoryModalOpen}
+        width={700}
+        confirmLoading={ldapDirectorySaving}
+        onOk={() => void saveLdapDirectory()}
+        onCancel={closeLdapDirectoryModal}
+        okText="保存"
+        cancelText="取消"
+      >
+        <Form<AdminSystemUnitLdapDirectoryFormValues>
+          form={ldapForm}
+          layout="vertical"
+          className="admin-form--compact"
+        >
+          <Form.Item
+            name="directoryName"
+            label="目录名称"
+            rules={[{ required: true, message: '请输入目录名称' }]}
+          >
+            <Input size="small" placeholder="请输入目录名称" />
+          </Form.Item>
+          <Form.Item
+            name="directoryType"
+            label="目录类型"
+            rules={[{ required: true, message: '请选择目录类型' }]}
+          >
+            <Select
+              size="small"
+              options={[{ value: 'LDAP', label: 'LDAP' }]}
+              placeholder="请选择目录类型"
+            />
+          </Form.Item>
+          <Form.Item name="userName" label="用户名">
+            <Input size="small" placeholder="请输入用户名" />
+          </Form.Item>
+          <Form.Item name="userPwd" label="密码">
+            <Input.Password size="small" placeholder="请输入密码" />
+          </Form.Item>
+          <Form.Item name="directoryUrl" label="目录地址">
+            <Input size="small" placeholder="请输入目录地址" />
+          </Form.Item>
+          <Form.Item name="defaultStation" label="默认岗位">
+            <AdminDictsBlock
+              pluginContext={pluginContext}
+              catalogCode="ST"
+              placeholder="请选择默认岗位"
+            />
+          </Form.Item>
+          <Form.Item name="defaultRank" label="默认职务">
+            <AdminDictsBlock
+              pluginContext={pluginContext}
+              catalogCode="RT"
+              placeholder="请选择默认职务"
+            />
+          </Form.Item>
+          <Form.Item name="defaultUserRole" label="默认角色">
+            <AdminRolesBlock pluginContext={pluginContext} placeholder="请选择默认角色" />
+          </Form.Item>
+          <Form.Item name="extProps" label="扩展参数">
+            <Input.TextArea rows={8} placeholder="请输入 JSON 扩展参数" />
+          </Form.Item>
+          <Form.Item name="canLogin" label="可用于登录" valuePropName="checked">
+            <Switch checkedChildren="是" unCheckedChildren="否" />
+          </Form.Item>
+        </Form>
+      </Modal>
+      <Modal
+        title="搜索并邀请用户加入"
+        open={inviteQueryModalOpen}
+        width={960}
+        footer={null}
+        onCancel={closeInviteQueryModal}
+      >
+        <div className="admin-params-list">
+          <Input
+            allowClear
+            size="small"
+            placeholder="按姓名搜索"
+            value={inviteQueryFiltersDraft.userName}
+            onChange={(event) =>
+              setInviteQueryFiltersDraft((previous) => ({
+                ...previous,
+                userName: event.target.value,
+              }))
+            }
+            onPressEnter={() => applyInviteQueryFilters()}
+          />
+          <Input
+            allowClear
+            size="small"
+            placeholder="按登录名搜索"
+            value={inviteQueryFiltersDraft.loginName}
+            onChange={(event) =>
+              setInviteQueryFiltersDraft((previous) => ({
+                ...previous,
+                loginName: event.target.value,
+              }))
+            }
+            onPressEnter={() => applyInviteQueryFilters()}
+          />
+          <Input
+            allowClear
+            size="small"
+            placeholder="按手机搜索"
+            value={inviteQueryFiltersDraft.phoneNumber}
+            onChange={(event) =>
+              setInviteQueryFiltersDraft((previous) => ({
+                ...previous,
+                phoneNumber: event.target.value,
+              }))
+            }
+            onPressEnter={() => applyInviteQueryFilters()}
+          />
+          <Input
+            allowClear
+            size="small"
+            placeholder="按邮箱搜索"
+            value={inviteQueryFiltersDraft.emailId}
+            onChange={(event) =>
+              setInviteQueryFiltersDraft((previous) => ({
+                ...previous,
+                emailId: event.target.value,
+              }))
+            }
+            onPressEnter={() => applyInviteQueryFilters()}
+          />
+          <div className="admin-params__actions">
+            <Button
+              size="small"
+              className="admin-icon-button"
+              icon={<Search size={14} />}
+              onClick={applyInviteQueryFilters}
+            >
+              搜索
+            </Button>
+            <Button
+              size="small"
+              className="admin-icon-button"
+              icon={<RotateCcw size={14} />}
+              onClick={resetInviteQueryFilters}
+            >
+              重置
+            </Button>
+          </div>
+        </div>
+        <Table<AdminSystemUnitInviteQueryRow>
+          className="admin-table--compact"
+          size="small"
+          rowKey="id"
+          columns={inviteQueryColumns}
+          dataSource={inviteQueryUsers}
+          loading={inviteQueryLoading}
+          pagination={false}
+          tableLayout="fixed"
+          scroll={{ y: 360 }}
+          locale={{
+            emptyText: inviteQueryLoading
+              ? '正在加载...'
+              : hasInviteQueryFilters
+                ? '暂无匹配用户。'
+                : '请至少填写一个查询条件后搜索用户。',
+          }}
+        />
+      </Modal>
+      <Modal
+        title="邀请用户"
+        open={inviteModalOpen}
+        width={420}
+        confirmLoading={inviteSaving}
+        onOk={() => void saveInviteModal()}
+        onCancel={closeInviteModal}
+        okText="邀请"
+        cancelText="取消"
+      >
+        <Form<AdminSystemUnitInviteFormValues>
+          form={inviteForm}
+          layout="vertical"
+          className="admin-form--compact"
+        >
+          <Form.Item label="机构">
+            <Input
+              size="small"
+              className="admin-form__control admin-form__control--input admin-form__control--readonly"
+              value={selectedUnitView?.unitName || selectedUnitView?.unitCode || '-'}
+              readOnly
+            />
+          </Form.Item>
+          <Form.Item label="用户">
+            <Input
+              size="small"
+              className="admin-form__control admin-form__control--input admin-form__control--readonly"
+              value={
+                inviteTargetUser
+                  ? `${inviteTargetUser.userName || inviteTargetUser.userCode}（${
+                    inviteTargetUser.loginName || inviteTargetUser.userCode
+                  }）`
+                  : '-'
+              }
+              readOnly
+            />
+          </Form.Item>
+          <Form.Item
+            name="userStation"
+            label="岗位"
+            rules={[{ required: true, message: '请选择岗位' }]}
+          >
+            <AdminDictsBlock
+              pluginContext={pluginContext}
+              catalogCode="ST"
+              placeholder="请选择岗位"
+            />
+          </Form.Item>
+          <Form.Item
+            name="userRank"
+            label="职务"
+            rules={[{ required: true, message: '请选择职务' }]}
+          >
+            <AdminDictsBlock
+              pluginContext={pluginContext}
+              catalogCode="RT"
+              placeholder="请选择职务"
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
     </section>
   );
 }
