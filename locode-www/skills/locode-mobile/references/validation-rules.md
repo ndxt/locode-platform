@@ -43,6 +43,14 @@ unavailable.
 - Long mobile forms keep submit outside natural content flow, normally in a fixed bottom action bar
   with `SafeArea(bottom)` or a deliberate `NavBar.right` action.
 - List pagination state keeps backend shape `pageNo/pageSize/totalRows`.
+- `InfiniteScroll` list state does not default `hasMore` to `true` before the first page has loaded
+  unless `loadMore` has an explicit `initialLoaded`/`listReady` gate.
+- `loadMore` uses a load-more-specific guard such as `loadingMore` or `loadingPageNo`; `state.loading`
+  alone is not enough to prevent repeated early `InfiniteScroll` probes from appending duplicate
+  pages.
+- Append writes to `state.listData` de-duplicate by stable business key. Raw
+  `(state.listData || []).concat(response.objList || [])` is unsafe for mobile infinite lists because
+  overlapping API pages create duplicate React keys and repeated records.
 - List pages keep navigation and search/filter entry reachable after scrolling. Prefer one
   scrollable record region under a fixed/sticky header.
 - List pages with `NavBar` plus `PullToRefresh`/`InfiniteScroll` use a full viewport root shell:

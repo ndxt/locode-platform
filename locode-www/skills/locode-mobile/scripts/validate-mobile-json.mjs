@@ -562,6 +562,126 @@ function validateMobileListViewportShell(filePath, doc) {
   }
 }
 
+function methodNamesFromExpression(value) {
+  if (!isExpressionString(value)) return [];
+  const body = expressionBody(value).trim();
+  const directReference = body.match(/^([A-Za-z_$][\w$]*)$/);
+  if (directReference) return [directReference[1]];
+  const directCall = body.match(/^([A-Za-z_$][\w$]*)\s*\(/);
+  return directCall ? [directCall[1]] : [];
+}
+
+function actionText(value) {
+  if (value === undefined || value === null) return '';
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (Array.isArray(value)) return value.map(actionText).join('\n');
+  if (!isObject(value)) return '';
+  return Object.values(value).map(actionText).join('\n');
+}
+
+function walkActions(actions, callback, currentPath = '') {
+  if (!Array.isArray(actions)) return;
+  actions.forEach((action, index) => {
+    if (!isObject(action)) return;
+    const actionPath = componentPath(currentPath, `[${index}]`);
+    callback(action, actionPath);
+    for (const key of ['then', 'else', 'onSuccess', 'onError', 'onFinally']) {
+      if (Array.isArray(action[key]))
+        walkActions(action[key], callback, componentPath(actionPath, key));
+    }
+  });
+}
+
+function hasInfiniteScroll(doc) {
+  return Boolean(findDescendant(doc.body, (item) => item.component === 'InfiniteScroll'));
+}
+
+function getInfiniteScrollLoadMoreMethods(doc) {
+  const methodNames = new Set();
+  visit(doc.body, (item) => {
+    if (item.component !== 'InfiniteScroll') return;
+    methodNamesFromExpression(item.props?.loadMore).forEach((name) => methodNames.add(name));
+  });
+  return [...methodNames]
+    .map((name) => ({ name, method: doc.methods?.[name] }))
+    .filter(({ method }) => isObject(method) && Array.isArray(method.body));
+}
+
+function hasInitialListGate(method) {
+  const text = actionText(method.body);
+  return (
+    /state\.(?:initialLoaded|listLoaded|firstPageLoaded|queryReady|listReady|dataReady)\b/.test(
+      text,
+    ) ||
+    /(?:state\.listData|\(state\.listData\s*\|\|\s*\[\]\))[\s\S]{0,80}\.length\s*>\s*0/.test(text)
+  );
+}
+
+function hasLoadMoreSpecificGuard(method) {
+  const guardPattern =
+    /(?:loadingMore|loadMoreLoading|pageLoading|loadingPage|requestingMore|loadingPageNo|requestedPageNo)/;
+  let hasGuardStateRead = guardPattern.test(actionText(method.body));
+  let hasGuardStateWrite = false;
+  walkActions(method.body, (action) => {
+    if (action.type !== 'setState') return;
+    if (typeof action.key === 'string' && guardPattern.test(action.key)) hasGuardStateWrite = true;
+  });
+  return hasGuardStateRead && hasGuardStateWrite;
+}
+
+function isTrueAppend(value) {
+  if (value === true) return true;
+  if (value === 'true') return true;
+  return isExpressionString(value) && expressionBody(value).trim() === 'true';
+}
+
+function callsAppendQuery(method) {
+  let found = false;
+  walkActions(method.body, (action) => {
+    if (found || action.type !== 'callMethod') return;
+    if (!isObject(action.params) || !isTrueAppend(action.params.append)) return;
+    found = true;
+  });
+  return found;
+}
+
+function isRawListAppendExpression(value) {
+  const body = expressionBody(value);
+  if (!body) return false;
+  if (!/\.concat\s*\([\s\S]*(?:response\s*\.\s*)?objList\b/.test(body)) return false;
+  return !/(?:findIndex|new\s+(?:Map|Set)|\.reduce\s*\(|uniqueBy|dedupe)/.test(body);
+}
+
+function validateInfiniteScrollAppendSafety(filePath, doc) {
+  if (!hasInfiniteScroll(doc)) return;
+
+  for (const { name, method } of getInfiniteScrollLoadMoreMethods(doc)) {
+    if (doc.state?.hasMore?.default === true && !hasInitialListGate(method)) {
+      errors.push(
+        `${filePath}: InfiniteScroll loadMore method "${name}" uses state.hasMore default true without an initial list-ready gate; start hasMore as false or guard loadMore with initialLoaded/listData.length so page 1 is not appended during first render`,
+      );
+    }
+
+    if (callsAppendQuery(method) && !hasLoadMoreSpecificGuard(method)) {
+      errors.push(
+        `${filePath}: InfiniteScroll loadMore method "${name}" appends data without a load-more-specific guard; use loadingMore/loadingPage state to prevent duplicate page requests and repeated listData appends`,
+      );
+    }
+  }
+
+  if (!isObject(doc.methods)) return;
+  for (const [methodName, method] of Object.entries(doc.methods)) {
+    walkActions(method?.body, (action, actionPath) => {
+      if (action.type !== 'setState' || action.key !== 'listData') return;
+      if (!isRawListAppendExpression(action.value)) return;
+      errors.push(
+        `${filePath}: methods.${methodName}.body${actionPath} appends response.objList to listData with raw concat; de-duplicate appended rows by a stable business key before rendering, otherwise overlapping pages produce duplicate React keys`,
+      );
+    });
+  }
+}
+
 function validateMobilePage(filePath, doc) {
   if (!isObject(doc)) {
     errors.push(`${filePath}: mobile page must be a JSON object`);
@@ -605,6 +725,7 @@ function validateMobilePage(filePath, doc) {
   validateLongFormSubmitPlacement(filePath, doc);
   validateRecordActionDensity(filePath, doc);
   validateMobileListViewportShell(filePath, doc);
+  validateInfiniteScrollAppendSafety(filePath, doc);
   validateStyleObjects(filePath, doc);
 }
 

@@ -45,7 +45,10 @@ Use this as the default pattern for PC Table/list conversions and new mobile man
 - `callGateway.onSuccess.response` is the unwrapped API `data` payload. Standard list pages write
   rows from `response.objList` and pagination from `response.pageDesc`; do not read
   `response.data.objList` unless the business payload itself has a nested `data`.
-- `loadMore` must no-op when `!state.hasMore || state.loading`; append only when it actually fetches
-  the next page.
+- `hasMore` starts as `false` until the first page has loaded. `loadMore` must no-op when
+  `!state.initialLoaded`, `!state.hasMore`, `state.loading`, or `state.loadingMore`, then set a
+  dedicated load-more guard before requesting the next page.
+- Append paths de-duplicate by stable business key before writing `state.listData`. Do not add
+  `index` to the loop key as a workaround for duplicate API rows; fix the append data instead.
 - `onMount` loads page 1; repeated early `InfiniteScroll` calls must not duplicate or corrupt
   pagination.

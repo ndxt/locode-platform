@@ -108,8 +108,10 @@ Use backend pagination shape in state, same as `locode-page`:
 {
   "listData": { "type": "array", "default": [] },
   "loading": { "type": "boolean", "default": false },
+  "loadingMore": { "type": "boolean", "default": false },
   "refreshing": { "type": "boolean", "default": false },
-  "hasMore": { "type": "boolean", "default": true },
+  "initialLoaded": { "type": "boolean", "default": false },
+  "hasMore": { "type": "boolean", "default": false },
   "filterValues": { "type": "object", "default": {} },
   "pagination": { "type": "object", "default": { "pageNo": 1, "pageSize": 20, "totalRows": 0 } }
 }
@@ -118,6 +120,12 @@ Use backend pagination shape in state, same as `locode-page`:
 ## Rules
 
 - Append results for `InfiniteScroll`; replace results for refresh/search/reset.
+- `InfiniteScroll` pages start with `hasMore: false` and set `initialLoaded: true` after the first
+  successful replace query. `loadMore` must check `initialLoaded`, `hasMore`, `loading`, and
+  `loadingMore`, then set `loadingMore: true` before requesting the next page.
+- Append paths must de-duplicate by the record's stable business key before writing `listData`.
+  Duplicate API pages should not become duplicate rendered rows, and loop keys should not add
+  `index` merely to hide duplicate business records.
 - Repeated rows use node-level `loop`; children expressions may show text but must not create
   component trees.
 - Use `state.hasMore` for `InfiniteScroll.props.hasMore`.

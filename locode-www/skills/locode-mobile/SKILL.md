@@ -101,6 +101,10 @@ mobile page document ids in model text.
   before or inside the fixed header when needed, and `SafeArea(position="bottom")` as a flex-none
   sibling after the scroll zone or inside a fixed bottom action bar. Do not put the `NavBar` inside a
   scroll container and expect `SafeArea` to keep it visible.
+- Mobile `InfiniteScroll` lists start with `hasMore: false` or an equivalent first-page-ready gate.
+  `loadMore` must guard `initialLoaded`, `hasMore`, `loading`, and a dedicated `loadingMore` or
+  page-request state before appending. Append results must be de-duplicated by stable business key;
+  never add `index` to `loop.key` just to hide duplicate rows.
 - Use PageSchema node directives for structure: `if`, `show`, and `loop` belong on component nodes.
   Repeated records must be a static SchemaNode with `loop.data`, `loop.itemKey`, `loop.indexKey`,
   and `loop.key`; do not generate repeated components with `children: "{{ state.list.map(...) }}"`

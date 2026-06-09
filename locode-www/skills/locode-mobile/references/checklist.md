@@ -41,6 +41,10 @@ Use this checklist before finalizing `.mobile.json`.
 - Repeated record cards do not show three or more persistent text actions; destructive actions use
   `SwipeAction`/`ActionSheet` plus explicit confirmation.
 - `PullToRefresh` and `InfiniteScroll` function props are not wired as nonexistent events.
+- `InfiniteScroll` list does not start with unguarded `hasMore: true`; enable `hasMore` after the
+  first page loads, or make `loadMore` check `initialLoaded`/`listReady`.
+- `loadMore` has a dedicated load-more guard such as `loadingMore` and append writes de-duplicate
+  rows by stable business key before updating `state.listData`.
 - Forms are single-column; every value control inside `Form.Item` has `props.name`.
 - Form pages keep submit reachable with a fixed bottom action bar plus `SafeArea(bottom)` or a
   deliberate `NavBar.right` action; long forms do not place submit at the bottom of natural content
