@@ -12,6 +12,10 @@
 - Use the demo titles to choose the smallest official example to inspect.
 - Open the linked source only when the local contract summary is not enough.
 - Do not copy React callback functions into Locode JSON; translate behavior into `events` ActionChains.
+- Do not use Picker for small fixed enum form fields. Use `Selector` or `Radio.Group` for status,
+  yes/no, and short option sets.
+- Do not translate official Picker `children` render functions into scalar children. Plain text in
+  `Picker.children` crashes because Ant Design Mobile calls children as a function.
 
 ## Official Demo Index
 

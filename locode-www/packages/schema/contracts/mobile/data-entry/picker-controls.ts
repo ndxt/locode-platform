@@ -237,7 +237,10 @@ export const mobilePickerContract: ComponentContract = {
     onClose: { description: '确认和取消时都会触发关闭事件', params: [] },
   },
   slots: {},
-  children: { type: 'mixed', description: '所选项渲染内容，可配置函数或展示节点' },
+  children: {
+    type: 'none',
+    description: 'Picker children 是运行时渲染函数；PageSchema 不使用普通 children 承载文本',
+  },
 };
 
 export const mobileCascadePickerContract: ComponentContract = {

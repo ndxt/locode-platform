@@ -127,6 +127,17 @@ function getActiveRuntimeMain(): HTMLElement {
   return main;
 }
 
+function getRuntimeMainByText(text: string): HTMLElement {
+  const page = screen
+    .getAllByTestId('runtime-page')
+    .find((item) => item.textContent?.includes(text));
+  const main = page?.closest('main');
+  if (!(main instanceof HTMLElement)) {
+    throw new Error(`runtime page main not found for ${text}`);
+  }
+  return main;
+}
+
 describe('applications App', () => {
   afterEach(() => {
     cleanup();
@@ -561,6 +572,10 @@ describe('applications App', () => {
       'data-runtime-mobile-transition',
       'enter:forward',
     );
+    expect(getRuntimeMainByText('移动列表页')).toHaveAttribute(
+      'data-runtime-mobile-transition',
+      'exit:forward',
+    );
   });
 
   it('adds a back slide transition for mobile browser back navigation', async () => {
@@ -604,6 +619,10 @@ describe('applications App', () => {
       expect(getActiveRuntimePage()).toHaveTextContent('移动列表页');
     });
     expect(getActiveRuntimeMain()).toHaveAttribute('data-runtime-mobile-transition', 'enter:back');
+    expect(getRuntimeMainByText('第二个移动页面')).toHaveAttribute(
+      'data-runtime-mobile-transition',
+      'exit:back',
+    );
   });
 
   it('keeps mobile route page state when returning from a pushed page', async () => {

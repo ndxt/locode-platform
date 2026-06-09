@@ -10,8 +10,9 @@ Use this for mobile create/edit route pages.
 - `Form`: vertical mobile form, preferably `mode: "card"` for grouped fields.
 - `Form.Header`: section title when fields need grouping.
 - `Form.Item`: every value control must have `props.name`.
-- Inputs: choose `Input`, `TextArea`, `Picker`, `DatePicker`, `Cascader`, `Selector`, `Radio.Group`,
-  `Checkbox.Group`, `Switch`, `Stepper`, `Slider`, `Rate`, or `ImageUploader` according to data type.
+- Inputs: choose `Input`, `TextArea`, `Selector`, `Radio.Group`, `Checkbox.Group`, `Switch`,
+  `Stepper`, `Slider`, `Rate`, `ImageUploader`, `DatePicker`, `Cascader`, or `Picker` according to
+  data type.
 - Submit: full-width primary `Button` in a fixed bottom action bar with `SafeArea(bottom)`, or
   `NavBar.right` only for short forms.
 
@@ -19,6 +20,12 @@ Use this for mobile create/edit route pages.
 
 - Keep fields single-column.
 - Do not bind child control `props.value` for fields collected by `Form.Item`; let Form collect values.
+- Small enum fields such as status `正常/禁用`, yes/no, and 2-5 fixed options should use
+  `Selector` or `Radio.Group`, not `Picker`.
+- Use `Picker` only for many options, multi-column wheel selection, or cases where the wheel popup is
+  the intended interaction. `Picker.children` is a render function in Ant Design Mobile; never put
+  scalar display text or expressions there. For ordinary form fields, prefer `Selector`/`Radio.Group`
+  or a controlled `Picker` popup without scalar children.
 - Use `props.required: true` for simple required fields; use `rules` only for complex validation.
 - Hidden required metadata fields must be supplied safely in submit payloads, following `locode-page`.
 - Edit mode reads the real business primary key from `params.<primaryKey>` and loads initial values

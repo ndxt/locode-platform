@@ -151,6 +151,9 @@ mobile page document ids in model text.
   `Form.events.onFinish`. If the submit button is outside the `Form`, bind `onClick` to
   `validate(formRef)` and call the submit method with validation values; `htmlType: "submit"` alone
   does not submit a Form from an external fixed action bar.
+- For small fixed enums such as status, yes/no, or 2-5 options, use `Selector` or `Radio.Group`
+  instead of `Picker`. Ant Design Mobile `Picker.children` is a render function, so never put scalar
+  display text or label expressions in `Picker.children`.
 - Edit forms load detail by `params.<primaryKey>` and assign the fetched record to
   `state.formValues`; use `Form.props.initialValues: "{{ state.formValues }}"` for batch form
   hydration. Do not invent a batch `setFieldsValue` action. For rare single-field patches, use the

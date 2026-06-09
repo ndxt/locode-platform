@@ -62,6 +62,12 @@ interface MobilePageCacheEntry {
   pageParams?: Record<string, string>;
 }
 
+interface MobileRouteTransitionState {
+  fromRouteIdentity: string;
+  toRouteIdentity: string;
+  direction: Exclude<MobileRouteTransitionDirection, 'none'>;
+}
+
 const ENTERPRISE_DIRECTORY_NAME = '企业目录';
 const DEFAULT_DOCUMENT_TITLE = 'Locode Applications Runtime';
 const SENSITIVE_RUNTIME_QUERY_KEYS = ['token', 'unit'] as const;
@@ -444,6 +450,9 @@ export function App() {
   const previousRouteIdentityRef = useRef<string | undefined>(undefined);
   const [mobileRouteTransitionDirection, setMobileRouteTransitionDirection] =
     useState<MobileRouteTransitionDirection>('none');
+  const [mobileRouteTransition, setMobileRouteTransition] = useState<
+    MobileRouteTransitionState | undefined
+  >();
 
   useEffect(() => {
     const previousRouteIdentity = previousRouteIdentityRef.current;
@@ -457,7 +466,21 @@ export function App() {
     }
     previousRouteIdentityRef.current = routeIdentity;
     setMobileRouteTransitionDirection(nextDirection);
+    if (previousRouteIdentity && nextDirection !== 'none') {
+      setMobileRouteTransition({
+        fromRouteIdentity: previousRouteIdentity,
+        toRouteIdentity: routeIdentity,
+        direction: nextDirection,
+      });
+    } else {
+      setMobileRouteTransition(undefined);
+    }
   }, [navigationType, routeContext.pageId, routeIdentity]);
+
+  const clearMobileRouteTransition = useCallback(() => {
+    setMobileRouteTransition(undefined);
+    setMobileRouteTransitionDirection('none');
+  }, []);
 
   useLayoutEffect(() => {
     if (!routeContext.token && !routeContext.unit) {
@@ -899,17 +922,18 @@ export function App() {
   const renderMobileCacheEntryShell = (
     entry: MobilePageCacheEntry,
     active: boolean,
+    visible: boolean,
     phase: MobileRouteTransitionPhase,
   ) => {
     const entrySurface = entry.pageDetail?.surface ?? entry.page.surface;
-    const transitionClassName = active
+    const transitionClassName = visible
       ? getMobileRouteTransitionClassName(entrySurface, mobileRouteTransitionDirection, phase)
       : '';
     const className = [
       'runtime-page-shell',
       entry.directPageRoute ? 'runtime-direct-page-shell' : '',
       transitionClassName,
-      active ? '' : 'runtime-mobile-route-cache-hidden',
+      visible ? '' : 'runtime-mobile-route-cache-hidden',
     ]
       .filter(Boolean)
       .join(' ');
@@ -918,12 +942,21 @@ export function App() {
       <main
         key={entry.routeIdentity}
         className={className}
-        hidden={!active}
+        hidden={!visible}
         aria-hidden={!active}
         data-runtime-mobile-cache-entry={entry.routeIdentity}
         data-runtime-mobile-cache-active={active ? 'true' : undefined}
         data-runtime-mobile-transition={
           transitionClassName ? `${phase}:${mobileRouteTransitionDirection}` : undefined
+        }
+        onAnimationEnd={
+          active && phase === 'enter' && transitionClassName
+            ? (event) => {
+                if (event.currentTarget === event.target) {
+                  clearMobileRouteTransition();
+                }
+              }
+            : undefined
         }
       >
         <h1 className="runtime-page-title">
@@ -948,6 +981,10 @@ export function App() {
     activeEntry: MobilePageCacheEntry,
     phase: MobileRouteTransitionPhase,
   ) => {
+    const transitionPeerIdentity =
+      mobileRouteTransition && activeEntry.routeIdentity === mobileRouteTransition.toRouteIdentity
+        ? mobileRouteTransition.fromRouteIdentity
+        : undefined;
     const scopedEntries = mobilePageCacheEntries.filter((entry) => {
       if (activeEntry.directPageRoute) {
         return entry.directPageRoute;
@@ -960,13 +997,12 @@ export function App() {
 
     return (
       <div className="runtime-mobile-route-cache" data-runtime-mobile-route-cache="true">
-        {entries.map((entry) =>
-          renderMobileCacheEntryShell(
-            entry,
-            entry.routeIdentity === activeEntry.routeIdentity,
-            phase,
-          ),
-        )}
+        {entries.map((entry) => {
+          const active = entry.routeIdentity === activeEntry.routeIdentity;
+          const exitingPeer = entry.routeIdentity === transitionPeerIdentity;
+          const entryPhase = exitingPeer ? 'exit' : active ? phase : 'none';
+          return renderMobileCacheEntryShell(entry, active, active || exitingPeer, entryPhase);
+        })}
       </div>
     );
   };

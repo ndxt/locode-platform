@@ -13,6 +13,12 @@
 - Read this file only when the generated mobile page actually uses this component.
 - For detailed API examples, open the official document link above and inspect its Demos/API sections on demand.
 - Keep Locode behavior in `events` and ActionChains; do not generate React callback functions in `props.onXxx`.
+- `Picker.children` is a render function in Ant Design Mobile, not a plain display slot. Do not put
+  scalar text, `{{ valueLabel }}`, or ordinary SchemaNode content in `children`.
+- For small enum form fields such as status, yes/no, or 2-5 fixed options, use `Selector` or
+  `Radio.Group` instead of `Picker`.
+- If `Picker` is truly needed, either omit `children` and control `props.visible` from state, or use
+  a valid render-function expression only when the runtime explicitly supports it.
 
 ## Props
 
@@ -43,7 +49,9 @@
 
 ## Children
 
-- type: `mixed` - 所选项渲染内容，可配置函数或展示节点
+- type: `none` - PageSchema 不使用普通 children 承载 Picker 展示文本。Ant Design Mobile
+  的 Picker children 是运行时渲染函数；普通展示文本无效，会导致 `Picker.children` 被当作函数
+  调用时报错。
 
 ## Example Index
 

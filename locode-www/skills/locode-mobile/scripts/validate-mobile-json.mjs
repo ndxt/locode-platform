@@ -367,6 +367,22 @@ function validateNoDynamicComponentTreesInChildren(filePath, doc) {
   });
 }
 
+function looksLikeFunctionExpression(value) {
+  const body = expressionBody(value).trim();
+  return /=>/.test(body) || /^function\b/.test(body);
+}
+
+function validatePickerChildren(filePath, doc) {
+  visitWithPath(doc, (item, currentPath) => {
+    if (item.component !== 'Picker') return;
+    if (item.children === undefined || item.children === null) return;
+    if (looksLikeFunctionExpression(item.children)) return;
+    errors.push(
+      `${filePath}: ${currentPath || item.id || 'Picker'}.children is not a render function; Ant Design Mobile Picker.children is callable, so do not put scalar display text there. Use Selector/Radio.Group for small enum fields, or omit children and control Picker.visible from state.`,
+    );
+  });
+}
+
 function validateNoEventInRenderExpressions(filePath, doc) {
   function checkValue(value, label) {
     if (isExpressionString(value)) {
@@ -1185,6 +1201,7 @@ function validateMobilePage(filePath, doc) {
   validateNoActionChainsInProps(filePath, doc);
   validateFunctionPropWiring(filePath, doc);
   validateNoDynamicComponentTreesInChildren(filePath, doc);
+  validatePickerChildren(filePath, doc);
   validateNoEventInRenderExpressions(filePath, doc);
   validateMultiArgumentActionEvents(filePath, doc);
   validateMobileOverlayDialogs(filePath, doc);
@@ -1206,14 +1223,14 @@ function validateMobilePage(filePath, doc) {
 const files = walkJsonFiles(rootPath);
 let mobileCount = 0;
 for (const file of files) {
-  if (!file.endsWith('.mobile.json')) continue;
   const doc = readJson(file);
   if (!doc) continue;
+  if (!file.endsWith('.mobile.json') && doc.surface !== 'mobile') continue;
   mobileCount += 1;
   validateMobilePage(file, doc);
 }
 
-if (mobileCount === 0) errors.push(`${rootPath}: no .mobile.json files found`);
+if (mobileCount === 0) errors.push(`${rootPath}: no mobile page JSON files found`);
 
 if (errors.length > 0) {
   console.error('Validation failed:');

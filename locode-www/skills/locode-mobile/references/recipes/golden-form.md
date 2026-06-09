@@ -20,6 +20,8 @@ Use this as the default route page pattern for mobile create/edit pages and PC f
 - Use `Form.props.initialValues` for edit defaults; when async detail data arrives, update the form
   by setting `state.formValues`; the runtime Form binder syncs changed `initialValues` into fields.
   Do not generate unsupported batch actions such as `setFieldsValue`.
+- Use `Selector` or `Radio.Group` for short fixed enums. Reserve `Picker` for many-option or
+  multi-column wheel selection, and never put scalar label text in `Picker.children`.
 - Edit pages accept the real business primary key in `params`/`paramsSchema`, load detail data from
   that key, and reuse the same page for create mode when the key is absent.
 

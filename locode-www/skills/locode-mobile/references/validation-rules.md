@@ -32,6 +32,10 @@ unavailable.
   `children`, replace it with a static SchemaNode and node-level `loop`.
 - `children` expressions are only for scalar/text content; component subtrees stay as literal
   SchemaNode arrays.
+- Exception: `Picker.children` is not scalar content. Ant Design Mobile calls it as a render
+  function, so plain text or label expressions in `Picker.children` are invalid. Use `Selector` or
+  `Radio.Group` for small enum fields, or omit Picker children and control `Picker.visible` from
+  state.
 - Render-time expressions in `props`, `children`, `if`, `show`, and `loop` must not read `event.*`.
   The `event` variable belongs in `events.*` ActionChains.
 - Multi-argument mobile action events use array event data. `SwipeAction.onAction`,
@@ -94,6 +98,8 @@ params.<primaryKey>`, not `state.detail.<primaryKey>` alone.
 - Mobile visual components come from `references/components/index.md`.
 - PC-only components are absent from new mobile pages unless the user explicitly requested a
   transitional migration artifact and the limitation is documented.
+- Validation checks any JSON with `surface: "mobile"` even if the filename is not `.mobile.json`;
+  the suffix issue should still be reported so generated files are renamed before publishing.
 
 ## Known Limits
 

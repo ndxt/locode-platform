@@ -65,6 +65,7 @@ Use this checklist before finalizing `.mobile.json`.
   display-only text or child input props.
 - Fixed bottom submit buttons outside the Form run `validate(formRef)` before calling submit; they
   do not rely on `htmlType: "submit"` alone.
+- Small enum fields use `Selector`/`Radio.Group`; `Picker` does not contain scalar `children`.
 - ActionChains use supported shared action types only; do not generate `toast`, `dialog`, or
   `setFieldsValue`.
 - Detail pages use grouped `Card`/`List.Item`/`Collapse` information hierarchy and do not stack many
