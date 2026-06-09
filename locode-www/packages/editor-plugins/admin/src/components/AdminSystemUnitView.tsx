@@ -2649,6 +2649,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
                               {unitDraft ? (
                                 <Form.Item name="unitType" label="类别">
                                   <AdminDictsBlock
+                                    size="small"
                                     pluginContext={pluginContext}
                                     catalogCode="DT"
                                     className="admin-form__control admin-form__control--select"
@@ -2860,22 +2861,23 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
         </section>
       </AdminSplitPane>
       <Modal
+        centered
         title="同步用户和机构"
         open={ldapModalOpen}
         width={760}
         footer={null}
         onCancel={() => setLdapModalOpen(false)}
       >
-        <div className="admin-params-list">
-          <div />
-          <div className="admin-params__actions">
-            <Button size="small" icon={<RefreshCw size={14} />} onClick={() => void loadLdapDirectories()}>
-              刷新
-            </Button>
-            <Button size="small" type="primary" icon={<Plus size={14} />} onClick={openCreateLdapDirectory}>
-              新建
-            </Button>
-          </div>
+        <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'flex-end' }}>
+          <Tooltip title="新建同步目录">
+            <Button
+              size="small"
+              type="primary"
+              className="admin-icon-button"
+              icon={<Plus size={14} />}
+              onClick={openCreateLdapDirectory}
+            />
+          </Tooltip>
         </div>
         <Table<AdminSystemUnitLdapDirectoryRow>
           className="admin-table--compact"
@@ -2894,7 +2896,10 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
       <Modal
         title={`${ldapEditingRow ? '修改' : '新建'}同步目录`}
         open={ldapDirectoryModalOpen}
-        width={700}
+        centered
+        width={860}
+        mask={{ closable: false }}
+        destroyOnHidden
         confirmLoading={ldapDirectorySaving}
         onOk={() => void saveLdapDirectory()}
         onCancel={closeLdapDirectoryModal}
@@ -2903,15 +2908,16 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
       >
         <Form<AdminSystemUnitLdapDirectoryFormValues>
           form={ldapForm}
-          layout="vertical"
-          className="admin-form--compact"
+          layout="horizontal"
+          labelCol={{ span: 6 }}
+          className="admin-modal-form admin-modal-form--two-column"
         >
           <Form.Item
             name="directoryName"
             label="目录名称"
             rules={[{ required: true, message: '请输入目录名称' }]}
           >
-            <Input size="small" placeholder="请输入目录名称" />
+            <Input placeholder="请输入目录名称" />
           </Form.Item>
           <Form.Item
             name="directoryType"
@@ -2919,19 +2925,18 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
             rules={[{ required: true, message: '请选择目录类型' }]}
           >
             <Select
-              size="small"
               options={[{ value: 'LDAP', label: 'LDAP' }]}
               placeholder="请选择目录类型"
             />
           </Form.Item>
           <Form.Item name="userName" label="用户名">
-            <Input size="small" placeholder="请输入用户名" />
+            <Input placeholder="请输入用户名" />
           </Form.Item>
           <Form.Item name="userPwd" label="密码">
-            <Input.Password size="small" placeholder="请输入密码" />
+            <Input.Password placeholder="请输入密码" />
           </Form.Item>
           <Form.Item name="directoryUrl" label="目录地址">
-            <Input size="small" placeholder="请输入目录地址" />
+            <Input placeholder="请输入目录地址" />
           </Form.Item>
           <Form.Item name="defaultStation" label="默认岗位">
             <AdminDictsBlock
@@ -2950,15 +2955,16 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
           <Form.Item name="defaultUserRole" label="默认角色">
             <AdminRolesBlock pluginContext={pluginContext} placeholder="请选择默认角色" />
           </Form.Item>
-          <Form.Item name="extProps" label="扩展参数">
-            <Input.TextArea rows={8} placeholder="请输入 JSON 扩展参数" />
-          </Form.Item>
           <Form.Item name="canLogin" label="可用于登录" valuePropName="checked">
             <Switch checkedChildren="是" unCheckedChildren="否" />
+          </Form.Item>
+          <Form.Item name="extProps" label="扩展参数" labelCol={{ span: 3 }} className="admin-modal-form__span-2">
+            <Input.TextArea rows={8} placeholder="请输入 JSON 扩展参数" />
           </Form.Item>
         </Form>
       </Modal>
       <Modal
+        centered
         title="搜索并邀请用户加入"
         open={inviteQueryModalOpen}
         width={960}
@@ -3059,7 +3065,9 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
       <Modal
         title="邀请用户"
         open={inviteModalOpen}
-        width={420}
+        centered
+        mask={{ closable: false }}
+        destroyOnHidden
         confirmLoading={inviteSaving}
         onOk={() => void saveInviteModal()}
         onCancel={closeInviteModal}
@@ -3068,12 +3076,12 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
       >
         <Form<AdminSystemUnitInviteFormValues>
           form={inviteForm}
-          layout="vertical"
-          className="admin-form--compact"
+          layout="horizontal"
+          labelCol={{ span: 3 }}
+          className="admin-modal-form"
         >
           <Form.Item label="机构">
             <Input
-              size="small"
               className="admin-form__control admin-form__control--input admin-form__control--readonly"
               value={selectedUnitView?.unitName || selectedUnitView?.unitCode || '-'}
               readOnly
@@ -3081,12 +3089,10 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
           </Form.Item>
           <Form.Item label="用户">
             <Input
-              size="small"
               className="admin-form__control admin-form__control--input admin-form__control--readonly"
               value={
                 inviteTargetUser
-                  ? `${inviteTargetUser.userName || inviteTargetUser.userCode}（${
-                    inviteTargetUser.loginName || inviteTargetUser.userCode
+                  ? `${inviteTargetUser.userName || inviteTargetUser.userCode}（${inviteTargetUser.loginName || inviteTargetUser.userCode
                   }）`
                   : '-'
               }
@@ -3102,6 +3108,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
               pluginContext={pluginContext}
               catalogCode="ST"
               placeholder="请选择岗位"
+              className="admin-form__control admin-form__control--select"
             />
           </Form.Item>
           <Form.Item
@@ -3113,6 +3120,7 @@ export function AdminSystemUnitView({ pageModule, pluginContext }: AdminSystemUn
               pluginContext={pluginContext}
               catalogCode="RT"
               placeholder="请选择职务"
+              className="admin-form__control admin-form__control--select"
             />
           </Form.Item>
         </Form>

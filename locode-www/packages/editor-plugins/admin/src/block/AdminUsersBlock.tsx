@@ -142,7 +142,6 @@ export function AdminUsersBlock({
     <Select<string>
       allowClear
       showSearch
-      size="small"
       optionFilterProp="label"
       popupMatchSelectWidth={false}
       placeholder={placeholder}

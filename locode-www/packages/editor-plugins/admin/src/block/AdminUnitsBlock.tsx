@@ -256,7 +256,6 @@ export function AdminUnitsBlock({
     <TreeSelect<string | string[]>
       allowClear
       showSearch
-      size="small"
       multiple={multiple}
       treeCheckable={multiple}
       treeDefaultExpandAll

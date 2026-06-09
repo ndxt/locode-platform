@@ -620,6 +620,10 @@
   padding-bottom: 6px;
 }
 
+.admin-modal-form.admin-modal-form--two-column .admin-modal-form__span-2 {
+  grid-column: 1 / -1;
+}
+
 .admin-modal-form .ant-form-item {
   margin-bottom: 18px;
 }

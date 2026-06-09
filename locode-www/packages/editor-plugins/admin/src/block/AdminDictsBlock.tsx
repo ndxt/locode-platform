@@ -311,7 +311,6 @@ export function AdminDictsBlock({
     <Select<string>
       allowClear
       showSearch
-      size="small"
       optionFilterProp="label"
       popupMatchSelectWidth={false}
       placeholder={placeholder}
