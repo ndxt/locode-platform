@@ -1,6 +1,6 @@
 # Mobile Form Recipe
 
-Use this for mobile create/edit forms.
+Use this for mobile create/edit route pages.
 
 ## Structure
 
@@ -21,7 +21,11 @@ Use this for mobile create/edit forms.
 - Do not bind child control `props.value` for fields collected by `Form.Item`; let Form collect values.
 - Use `props.required: true` for simple required fields; use `rules` only for complex validation.
 - Hidden required metadata fields must be supplied safely in submit payloads, following `locode-page`.
+- Edit mode reads the real business primary key from `params.<primaryKey>` and loads initial values
+  from that key. Create mode uses the same page without the primary key.
 - Use `Form.events.onFinish` as the normal value capture path. Submit methods should receive
   `event`/validated values explicitly rather than reading child input state.
 - Do not place the submit button as the last child inside `Form.children` or a content card for long
   forms; it must remain reachable when fields scroll or the keyboard is open.
+- On save success, show `Toast` and navigate back. Do not close a parent Popup for the default
+  create/edit flow because the default flow is a route page.

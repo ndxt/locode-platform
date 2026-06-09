@@ -27,13 +27,18 @@ Use this as the default pattern for PC Table/list conversions and new mobile man
 ## Records
 
 - Default record anatomy: primary title, one secondary line, compact status `Tag`/`Badge`, and one
-  obvious primary action or tap-to-detail behavior.
+  obvious tap-to-detail behavior with a trailing chevron/disclosure indicator.
 - Repeat records with PageSchema `loop` on the `Card`, `List.Item`, `SwipeAction`, or wrapper node:
   `loop.data: "{{ state.listData }}"`, `itemKey: "record"`, `indexKey: "index"`, and a stable
   `loop.key`. Do not use `children` expressions that call `state.listData.map(...)` and return
   component objects.
 - Use `Card` for richer summaries; use `List`/`List.Item` for simple records or dense settings-like
   lists.
+- The record body is the primary navigation target. Bind `Card.onClick`, `List.Item.onClick`, or a
+  wrapping `Container.onClick` to `navigate` into the route detail page, and pass the real primary
+  key through both `to.query` and `to.params`.
+- `NavBar.right` create navigates to the route form page without a primary key. Edit actions from
+  `SwipeAction` or `ActionSheet` navigate to the same form page with the real primary key.
 - Put edit, enable/disable, delete, and more actions into `SwipeAction` or `ActionSheet`; avoid
   rendering three or more persistent text buttons in every record.
 - Destructive actions must use danger styling plus `Dialog` confirmation before `callGateway`.
@@ -52,3 +57,6 @@ Use this as the default pattern for PC Table/list conversions and new mobile man
   `index` to the loop key as a workaround for duplicate API rows; fix the append data instead.
 - `onMount` loads page 1; repeated early `InfiniteScroll` calls must not duplicate or corrupt
   pagination.
+- Route-jump targets use `navigate.to.pageId`/`fileId` with 8-character target page ids. Detail/edit
+  actions send the business primary key in both `to.query` and `to.params`; form submit success shows
+  `Toast` and navigates back, while the list refreshes from `onShow` or the established return flow.

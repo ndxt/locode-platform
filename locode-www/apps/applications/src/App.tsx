@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Result, Spin } from 'antd';
-import { useLocation, useNavigate, type Location, type NavigateFunction } from 'react-router-dom';
+import {
+  useLocation,
+  useNavigate,
+  useNavigationType,
+  type Location,
+  type NavigateFunction,
+} from 'react-router-dom';
 import type { PageSchema } from '@shenbi/schema';
 import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
 import { useLocodeAuth, type LocodeLdapDirectory } from '../../locode-shell/src/locode/auth';
@@ -34,6 +40,7 @@ interface PageLoadState {
   pageId?: string;
   applicationId?: string;
   topUnit?: string;
+  pageParams?: Record<string, string>;
   error?: string;
 }
 
@@ -48,6 +55,8 @@ const ENTERPRISE_DIRECTORY_NAME = '企业目录';
 const DEFAULT_DOCUMENT_TITLE = 'Locode Applications Runtime';
 const SENSITIVE_RUNTIME_QUERY_KEYS = ['token', 'unit'] as const;
 const RUNTIME_ROUTE_QUERY_KEYS = ['pageId', 'fileId', 'applicationId'] as const;
+type MobileRouteTransitionDirection = 'none' | 'forward' | 'back';
+type MobileRouteTransitionPhase = 'none' | 'enter' | 'exit';
 
 function RuntimeSpin({ description }: { description: string }) {
   return (
@@ -96,9 +105,7 @@ function parseRuntimeRouteContext(
 ): RuntimeRouteContext {
   const pathContext = parseRuntimePathContext(pathname);
   const browserPathContext: RuntimeRouteContext =
-    browserPathname && browserPathname !== pathname
-      ? parseRuntimePathContext(browserPathname)
-      : {};
+    browserPathname && browserPathname !== pathname ? parseRuntimePathContext(browserPathname) : {};
   const hashContext = parseRuntimeHashContext(hash);
   const params = new URLSearchParams(search);
   const pageId =
@@ -119,9 +126,9 @@ function parseRuntimeRouteContext(
   const token = params.get('token')?.trim() || hashContext.token || undefined;
   const directPageRoute = Boolean(
     pageId &&
-      (pathContext.directPageRoute ||
-        browserPathContext.directPageRoute ||
-        hashContext.directPageRoute),
+    (pathContext.directPageRoute ||
+      browserPathContext.directPageRoute ||
+      hashContext.directPageRoute),
   );
 
   return {
@@ -336,6 +343,29 @@ function replaceApplicationEntryUrl(
   );
 }
 
+function buildRuntimeRouteIdentity(routeContext: RuntimeRouteContext): string {
+  return [
+    routeContext.directPageRoute ? 'direct' : 'app',
+    routeContext.applicationId ?? '',
+    routeContext.pageId ?? '',
+  ].join(':');
+}
+
+function getMobileRouteTransitionClassName(
+  surface: unknown,
+  direction: MobileRouteTransitionDirection,
+  phase: MobileRouteTransitionPhase,
+): string {
+  if (surface !== 'mobile' || direction === 'none' || phase === 'none') {
+    return '';
+  }
+  return [
+    'runtime-mobile-route-page',
+    `runtime-mobile-route-${phase}`,
+    `runtime-mobile-route-${phase}-${direction}`,
+  ].join(' ');
+}
+
 function pickEnterpriseDirectoryId(directories: LocodeLdapDirectory[]): string | undefined {
   return (
     directories.find((item) => item.directoryName === ENTERPRISE_DIRECTORY_NAME)?.directoryId ??
@@ -347,6 +377,7 @@ function pickEnterpriseDirectoryId(directories: LocodeLdapDirectory[]): string |
 export function App() {
   const location = useLocation();
   const navigate = useNavigate();
+  const navigationType = useNavigationType();
   const routeContext = useMemo(
     () =>
       parseRuntimeRouteContext(
@@ -371,6 +402,27 @@ export function App() {
     () => toLocodeShellContext(routeContext),
     [routeContext.applicationId, routeContext.token, routeContext.unit],
   );
+  const routeIdentity = useMemo(
+    () => buildRuntimeRouteIdentity(routeContext),
+    [routeContext.applicationId, routeContext.directPageRoute, routeContext.pageId],
+  );
+  const previousRouteIdentityRef = useRef<string | undefined>(undefined);
+  const [mobileRouteTransitionDirection, setMobileRouteTransitionDirection] =
+    useState<MobileRouteTransitionDirection>('none');
+
+  useEffect(() => {
+    const previousRouteIdentity = previousRouteIdentityRef.current;
+    let nextDirection: MobileRouteTransitionDirection = 'none';
+    if (previousRouteIdentity && previousRouteIdentity !== routeIdentity && routeContext.pageId) {
+      if (navigationType === 'POP') {
+        nextDirection = 'back';
+      } else if (navigationType === 'PUSH') {
+        nextDirection = 'forward';
+      }
+    }
+    previousRouteIdentityRef.current = routeIdentity;
+    setMobileRouteTransitionDirection(nextDirection);
+  }, [navigationType, routeContext.pageId, routeIdentity]);
 
   useLayoutEffect(() => {
     if (!routeContext.token && !routeContext.unit) {
@@ -490,7 +542,8 @@ export function App() {
       const previousApplicationId = previous.applicationId ?? previous.pageDetail?.applicationId;
       const isSameApplication =
         Boolean(routeContext.applicationId) && previousApplicationId === routeContext.applicationId;
-      if (!isSameApplication) {
+      const shouldKeepPreviousPage = directPageRoute ? Boolean(previous.page) : isSameApplication;
+      if (!shouldKeepPreviousPage) {
         return { loading: true };
       }
       return {
@@ -501,6 +554,7 @@ export function App() {
         ...(previous.pageId ? { pageId: previous.pageId } : {}),
         ...(previous.applicationId ? { applicationId: previous.applicationId } : {}),
         ...(previous.topUnit ? { topUnit: previous.topUnit } : {}),
+        ...(previous.pageParams ? { pageParams: previous.pageParams } : {}),
       };
     });
 
@@ -547,6 +601,7 @@ export function App() {
             ...(resolvedApplicationId ? { applicationId: resolvedApplicationId } : {}),
             ...(topUnit ? { topUnit } : {}),
             ...(application ? { application } : {}),
+            pageParams: runtimePageParams,
           });
         }
       } catch (error) {
@@ -571,6 +626,7 @@ export function App() {
     routeContext.applicationId,
     routeContext.pageId,
     routeContext.unit,
+    runtimePageParams,
   ]);
 
   // Checking auth
@@ -633,7 +689,79 @@ export function App() {
   }
 
   // Authenticated, has runtime target — show runtime page
+  const runtimeSurface = loadState.pageDetail?.surface ?? loadState.page?.surface;
+  const runtimeViewParams = loadState.pageParams ?? runtimePageParams;
+  const shouldRenderMobileExitingPage =
+    loadState.loading &&
+    Boolean(loadState.page) &&
+    runtimeSurface === 'mobile' &&
+    mobileRouteTransitionDirection !== 'none';
+  const renderRuntimePageShell = (phase: MobileRouteTransitionPhase) => {
+    const transitionClassName = getMobileRouteTransitionClassName(
+      runtimeSurface,
+      mobileRouteTransitionDirection,
+      phase,
+    );
+    const className = [
+      'runtime-page-shell',
+      directPageRoute ? 'runtime-direct-page-shell' : '',
+      transitionClassName,
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const key = [
+      loadState.pageId ?? loadState.page?.id ?? 'runtime-page',
+      phase,
+      mobileRouteTransitionDirection,
+      routeIdentity,
+    ].join(':');
+
+    return (
+      <main
+        key={key}
+        className={className}
+        data-runtime-mobile-transition={
+          transitionClassName ? `${phase}:${mobileRouteTransitionDirection}` : undefined
+        }
+      >
+        <h1 className="runtime-page-title">
+          {loadState.page?.name ?? loadState.application?.appName ?? '应用页面'}
+        </h1>
+        <RuntimePageView
+          schema={loadState.page!}
+          fetcher={runtimeFetch}
+          gatewayExecutor={gatewayExecutor}
+          {...(!directPageRoute && runtimeShellApplicationId
+            ? { applicationId: runtimeShellApplicationId }
+            : {})}
+          fileLoader={fileLoader}
+          params={runtimeViewParams}
+          surface={loadState.pageDetail?.surface}
+        />
+      </main>
+    );
+  };
+
   if (loadState.loading || (!loadState.page && !loadState.error)) {
+    if (shouldRenderMobileExitingPage) {
+      if (directPageRoute) {
+        return renderRuntimePageShell('exit');
+      }
+
+      return (
+        <ApplicationRuntimeLayout
+          applicationId={runtimeShellApplicationId}
+          applicationName={runtimeShellApplicationName}
+          logoFileId={runtimeShellLogoFileId}
+          currentPageId={runtimeShellPageId}
+          user={auth.state.user!}
+          onLogout={auth.logout}
+        >
+          {renderRuntimePageShell('exit')}
+        </ApplicationRuntimeLayout>
+      );
+    }
+
     if (directPageRoute) {
       return (
         <div className="runtime-direct-page-shell">
@@ -688,19 +816,7 @@ export function App() {
   }
 
   if (directPageRoute) {
-    return (
-      <main className="runtime-page-shell runtime-direct-page-shell">
-        <h1 className="runtime-page-title">{loadState.page.name ?? '应用页面'}</h1>
-        <RuntimePageView
-          schema={loadState.page}
-          fetcher={runtimeFetch}
-          gatewayExecutor={gatewayExecutor}
-          fileLoader={fileLoader}
-          params={runtimePageParams}
-          surface={loadState.pageDetail?.surface}
-        />
-      </main>
-    );
+    return renderRuntimePageShell('enter');
   }
 
   return (
@@ -712,20 +828,7 @@ export function App() {
       user={auth.state.user!}
       onLogout={auth.logout}
     >
-      <main className="runtime-page-shell">
-        <h1 className="runtime-page-title">
-          {loadState.page.name ?? loadState.application?.appName ?? '应用页面'}
-        </h1>
-        <RuntimePageView
-          schema={loadState.page}
-          fetcher={runtimeFetch}
-          gatewayExecutor={gatewayExecutor}
-          applicationId={runtimeShellApplicationId}
-          fileLoader={fileLoader}
-          params={runtimePageParams}
-          surface={loadState.pageDetail?.surface}
-        />
-      </main>
+      {renderRuntimePageShell('enter')}
     </ApplicationRuntimeLayout>
   );
 }

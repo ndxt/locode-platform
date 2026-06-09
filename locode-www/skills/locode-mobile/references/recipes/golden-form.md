@@ -1,11 +1,12 @@
 # Golden Mobile Form Pattern
 
-Use this as the default pattern for mobile create/edit pages and PC form conversions.
+Use this as the default route page pattern for mobile create/edit pages and PC form conversions.
 
 ## Page Skeleton
 
 - Root `Container`: full-height column with `background: "#f5f5f5"`.
-- Fixed `NavBar`: title/back and optional lightweight save action for short forms.
+- Fixed `NavBar`: title/back and optional lightweight save action for short forms. Back uses
+  `{ "type": "navigate", "back": true }`.
 - Scroll zone: one flex child with `overflow: "auto"` containing `Form` sections.
 - Fixed bottom action bar: outside the scroll zone, with a block primary `Button` and
   `SafeArea(position="bottom")`.
@@ -18,6 +19,8 @@ Use this as the default pattern for mobile create/edit pages and PC form convers
   ad-hoc input state.
 - Use `Form.props.initialValues` for edit defaults; when async detail data arrives, update the form
   through the established runtime/form pattern instead of writing display-only values into children.
+- Edit pages accept the real business primary key in `params`/`paramsSchema`, load detail data from
+  that key, and reuse the same page for create mode when the key is absent.
 
 ## Submit Placement
 
@@ -32,5 +35,7 @@ Use this as the default pattern for mobile create/edit pages and PC form convers
 
 - Use `props.required: true` for simple required fields and `rules` for complex constraints.
 - Disable or show loading on submit while the gateway call is running.
-- On success, use `Toast`/message-level feedback and navigate back, refresh parent, or close the
-  popup. On severe failure, use `Dialog`.
+- On success, use `Toast`/message-level feedback and navigate back. The parent list refreshes through
+  `onShow` or the established return flow. On severe failure, use `Dialog`.
+- Do not generate multi-field create/edit forms in `Popup` by default. Use `Popup` only for one or
+  two transient fields that are local to the current list.

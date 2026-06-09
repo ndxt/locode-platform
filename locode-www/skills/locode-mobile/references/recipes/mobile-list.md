@@ -86,6 +86,8 @@ action key. Do not use `event.action.key`.
 
 - Prefer a compact item anatomy: primary text, one secondary line, status `Tag`/`Badge`, and at most
   one visible primary action.
+- Management records should read as drill-down rows: the whole record body navigates to the detail
+  route and shows a trailing chevron/disclosure indicator.
 - Use `SwipeAction` for secondary and destructive operations such as edit, enable/disable, delete, or
   more. If there are three or more contextual operations, open an `ActionSheet` instead of showing
   all actions in the card.
@@ -99,6 +101,8 @@ action key. Do not use `event.action.key`.
   a wrapping `Container.onClick`) instead of relying only on a narrow `Card.onBodyClick` area.
   Selection controls and nested operation buttons must handle their own events separately so they do
   not become the detail tap target.
+- New and edit actions navigate to the route form page. Create sends no primary key; edit sends the
+  real primary key through both `to.query` and `to.params`. Do not default these flows to Popup.
 
 ## State
 
@@ -138,6 +142,8 @@ Use backend pagination shape in state, same as `locode-page`:
   `NavBar` outside the scroll container.
 - Keep `SafeArea` as a fixed-shell sibling. It can reserve top/bottom inset space, but it does not
   create the scroll boundary.
+- Use route pages for CRUD detail/create/edit by default. `Popup` is reserved for filters, short
+  contextual summaries, or one/two-field transient edits.
 - If `InfiniteScroll` is used with `PullToRefresh`, make `loadMore` and refresh methods idempotent:
   both must guard `state.loading`, pass explicit filters/page params to `query`, and clean loading
   state in `onFinally`.

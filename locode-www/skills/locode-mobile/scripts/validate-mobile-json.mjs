@@ -59,6 +59,8 @@ const MULTI_ARG_ACTION_EVENT_COMPONENTS = new Set([
 ]);
 const MOBILE_VISIBLE_OVERLAY_COMPONENTS = new Set(['ActionSheet', 'Dialog', 'Modal', 'Popup']);
 const LONG_FORM_FIELD_THRESHOLD = 4;
+const CRUD_NAVIGATION_METHOD_PATTERN =
+  /(?:detail|view|form|edit|create|add|open|navigate|详情|查看|表单|编辑|新增|打开)/i;
 
 if (!root) {
   console.error('Usage: node validate-mobile-json.mjs <output-root>');
@@ -452,6 +454,50 @@ function validateLongFormSubmitPlacement(filePath, doc) {
   });
 }
 
+function textOf(value) {
+  if (value === undefined || value === null) return '';
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (Array.isArray(value)) return value.map(textOf).join(' ');
+  if (!isObject(value)) return '';
+  return Object.values(value).map(textOf).join(' ');
+}
+
+function looksLikeFilterPopup(item) {
+  const text = textOf({
+    id: item.id,
+    className: item.className,
+    title: item.props?.title,
+    visible: item.props?.visible,
+    children: item.children,
+  });
+  return /(?:filter|search|query|筛选|搜索|查询)/i.test(text);
+}
+
+function validatePopupCrudContent(filePath, doc) {
+  visitWithPath(doc, (item, currentPath) => {
+    if (item.component !== 'Popup') return;
+    if (looksLikeFilterPopup(item)) return;
+
+    const formFieldCount = countDescendants(childrenOf(item), isFormValueItem);
+    if (formFieldCount >= 3) {
+      errors.push(
+        `${filePath}: ${currentPath || item.id || 'Popup'} contains a ${formFieldCount}-field Form; default mobile create/edit flows must navigate to a route form page, not use a list-local Popup`,
+      );
+    }
+
+    const detailRowCount = countDescendants(
+      childrenOf(item),
+      (child) => child.component === 'List.Item' || child.component === 'Card',
+    );
+    if (detailRowCount >= 5) {
+      errors.push(
+        `${filePath}: ${currentPath || item.id || 'Popup'} contains long detail content; use a route detail page for long/shareable/actionable details and reserve Popup for short contextual snippets`,
+      );
+    }
+  });
+}
+
 function validateRecordActionDensity(filePath, doc) {
   visit(doc, (item) => {
     if (!RECORD_CONTAINER_COMPONENTS.has(item.component)) return;
@@ -636,6 +682,136 @@ function isTrueAppend(value) {
   return isExpressionString(value) && expressionBody(value).trim() === 'true';
 }
 
+function hasRouteTarget(to) {
+  if (!isObject(to)) return false;
+  return Boolean(to.pageId || to.fileId);
+}
+
+function queryKeysOf(to) {
+  const query = isObject(to?.query) ? to.query : undefined;
+  const params = isObject(to?.params) ? to.params : undefined;
+  return {
+    queryKeys: query ? Object.keys(query).filter((key) => query[key] !== undefined) : [],
+    paramsKeys: params ? Object.keys(params).filter((key) => params[key] !== undefined) : [],
+  };
+}
+
+function hasSharedBusinessKey(to) {
+  const { queryKeys, paramsKeys } = queryKeysOf(to);
+  return queryKeys.some((key) => paramsKeys.includes(key));
+}
+
+function hasIdAliasForDifferentPrimaryKey(to) {
+  const query = isObject(to?.query) ? to.query : undefined;
+  const params = isObject(to?.params) ? to.params : undefined;
+  const values = [query?.id, params?.id].filter(Boolean).map(textOf).join(' ');
+  return /\brecord\s*\.\s*(?!id\b)[A-Za-z_$][\w$]*/.test(values);
+}
+
+function validateNavigateActionTarget(filePath, label, action) {
+  if (action.type !== 'navigate' || action.back) return;
+  const to = action.to;
+  if (!hasRouteTarget(to)) return;
+
+  const text = `${label} ${textOf(action)}`;
+  const looksCrud = CRUD_NAVIGATION_METHOD_PATTERN.test(text);
+  const requiresPrimaryKey = /(?:detail|view|edit|详情|查看|编辑)/i.test(text);
+  const { queryKeys, paramsKeys } = queryKeysOf(to);
+  const hasAnyBusinessParams = queryKeys.length > 0 || paramsKeys.length > 0;
+  if (!looksCrud && !hasAnyBusinessParams) return;
+
+  if (requiresPrimaryKey && !hasAnyBusinessParams) {
+    errors.push(
+      `${filePath}: ${label} navigates to a detail/edit route page but does not pass the business primary key in to.query and to.params`,
+    );
+  }
+
+  if (hasAnyBusinessParams && !hasSharedBusinessKey(to)) {
+    errors.push(
+      `${filePath}: ${label} navigates to a route page but does not pass the same business primary key in both to.query and to.params`,
+    );
+  }
+
+  if (hasIdAliasForDifferentPrimaryKey(to)) {
+    errors.push(
+      `${filePath}: ${label} maps a non-id record primary key into id; use the real business primary key name in navigate.to.query and navigate.to.params`,
+    );
+  }
+}
+
+function validateRouteCrudNavigation(filePath, doc) {
+  if (isObject(doc.methods)) {
+    for (const [methodName, method] of Object.entries(doc.methods)) {
+      walkActions(method?.body, (action, actionPath) => {
+        validateNavigateActionTarget(filePath, `methods.${methodName}.body${actionPath}`, action);
+      });
+    }
+  }
+
+  visitWithPath(doc, (item, currentPath) => {
+    if (typeof item.component !== 'string' || !isObject(item.events)) return;
+    for (const [eventName, actions] of Object.entries(item.events)) {
+      walkActions(actions, (action, actionPath) => {
+        validateNavigateActionTarget(
+          filePath,
+          `${currentPath || item.id || item.component}.events.${eventName}${actionPath}`,
+          action,
+        );
+      });
+    }
+  });
+}
+
+function nodeHasRouteNavigation(node, doc) {
+  let found = false;
+  visit(node, (item) => {
+    if (found || !isObject(item.events)) return;
+    const onClick = item.events.onClick;
+    walkActions(onClick, (action) => {
+      if (found) return;
+      if (action.type === 'navigate' && hasRouteTarget(action.to)) {
+        found = true;
+        return;
+      }
+      if (action.type === 'callMethod' && typeof action.name === 'string') {
+        const method = doc.methods?.[action.name];
+        if (method && actionText(method.body).includes('navigate')) found = true;
+      }
+    });
+  });
+  return found;
+}
+
+function validateListRecordRouteNavigation(filePath, doc) {
+  const hasListScroller = Boolean(
+    findDescendant(
+      doc.body,
+      (item) => item.component === 'PullToRefresh' || item.component === 'InfiniteScroll',
+    ),
+  );
+  if (!hasListScroller) return;
+
+  const repeatedRecords = [];
+  visitWithPath(doc.body, (item, currentPath) => {
+    if (!isObject(item.loop)) return;
+    if (
+      item.component !== 'SwipeAction' &&
+      item.component !== 'Card' &&
+      item.component !== 'List.Item' &&
+      !hasDescendant(childrenOf(item), (child) => RECORD_CONTAINER_COMPONENTS.has(child.component))
+    )
+      return;
+    repeatedRecords.push({ item, currentPath });
+  });
+
+  if (repeatedRecords.length === 0) return;
+  if (repeatedRecords.some(({ item }) => nodeHasRouteNavigation(item, doc))) return;
+
+  errors.push(
+    `${filePath}: mobile management list records should expose route detail navigation from the primary record tap target; bind Card/List.Item/wrapper onClick to navigate with the real primary key, or avoid the management-list pattern`,
+  );
+}
+
 function callsAppendQuery(method) {
   let found = false;
   walkActions(method.body, (action) => {
@@ -723,9 +899,12 @@ function validateMobilePage(filePath, doc) {
   validateMobileOverlayDialogs(filePath, doc);
   validateMobileFormItemNames(filePath, doc);
   validateLongFormSubmitPlacement(filePath, doc);
+  validatePopupCrudContent(filePath, doc);
   validateRecordActionDensity(filePath, doc);
   validateMobileListViewportShell(filePath, doc);
   validateInfiniteScrollAppendSafety(filePath, doc);
+  validateRouteCrudNavigation(filePath, doc);
+  validateListRecordRouteNavigation(filePath, doc);
   validateStyleObjects(filePath, doc);
 }
 

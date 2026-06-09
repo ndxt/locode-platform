@@ -26,6 +26,9 @@ Use this checklist before finalizing `.mobile.json`.
 - Gateway calls use real 8-character ids and explicit `method` for POST/PUT/DELETE/PATCH.
 - List pages use `List`/`Card` summaries, mobile search/filter, optional `PullToRefresh`, optional
   `InfiniteScroll`, and mobile empty/loading/error states.
+- Management list record bodies navigate to route detail pages and show a chevron/disclosure cue.
+- Create and edit actions navigate to route form pages. Edit/detail route jumps pass the real
+  business primary key in both `to.query` and `to.params`.
 - List page `NavBar` and search/filter entry remain reachable after the records scroll; the record
   list is the scrollable region, not the whole phone page losing its header.
 - List page root shell uses viewport height (`100dvh`/`100vh`) and `overflow: hidden`; it does not
@@ -38,6 +41,8 @@ Use this checklist before finalizing `.mobile.json`.
   advanced filters are collapsed into `Popup`/`Dropdown`/compact filter entry by default.
 - Per-record secondary actions use `SwipeAction`, `ActionSheet`, `Popup`, or detail page instead of a
   desktop operation column.
+- `Popup` is not used for default CRUD detail/create/edit. It is limited to filters, short snippets,
+  and one/two-field transient edits.
 - Repeated record cards do not show three or more persistent text actions; destructive actions use
   `SwipeAction`/`ActionSheet` plus explicit confirmation.
 - `PullToRefresh` and `InfiniteScroll` function props are not wired as nonexistent events.

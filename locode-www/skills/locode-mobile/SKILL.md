@@ -80,6 +80,12 @@ mobile page document ids in model text.
 - Use `Model` for embedded reusable pages if needed; never use `PageEmbed`.
 - Use `Toast`, `Dialog`, `Modal`, `Popup`, `ActionSheet`, and `ErrorBlock` according to mobile
   interruption level instead of desktop `message`/`Popconfirm` visual patterns.
+- Mobile CRUD uses route-first navigation by default. Management lists generate or link to separate
+  mobile detail and form pages; list records navigate to detail, `NavBar.right` create navigates to
+  the form page, and edit actions navigate to the same form page with the real primary key.
+- `Popup` is an exception for filters, short read-only snippets, or one/two-field transient edits.
+  Do not put multi-field create/edit forms, keyboard-heavy workflows, or long/shareable details in
+  a list-local Popup.
 - Mobile list pages use `List`/`List.Item`, `Card`, `SwipeAction`, `InfiniteScroll`, and
   `PullToRefresh` by default. Use `Grid` only for shortcut entrances, not dense tabular data. Convert
   table operation columns into one visible primary action plus `SwipeAction`/`ActionSheet` for
@@ -105,6 +111,9 @@ mobile page document ids in model text.
   `loadMore` must guard `initialLoaded`, `hasMore`, `loading`, and a dedicated `loadingMore` or
   page-request state before appending. Append results must be de-duplicated by stable business key;
   never add `index` to `loop.key` just to hide duplicate rows.
+- Route-jump CRUD must use `navigate.to.pageId` or `navigate.to.fileId` with the target mobile page's
+  real 8-character id. Detail/edit actions pass the real business primary key in both `to.query` and
+  `to.params`; target pages declare and read the same `params.<primaryKey>`.
 - Use PageSchema node directives for structure: `if`, `show`, and `loop` belong on component nodes.
   Repeated records must be a static SchemaNode with `loop.data`, `loop.itemKey`, `loop.indexKey`,
   and `loop.key`; do not generate repeated components with `children: "{{ state.list.map(...) }}"`

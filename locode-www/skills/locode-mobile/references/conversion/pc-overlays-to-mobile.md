@@ -15,24 +15,24 @@ Use this when converting common PC Ant Design overlays into Ant Design Mobile pa
 
 ## Decision Matrix
 
-| PC pattern                                 | Mobile target                                        | Use when                                                              | Avoid when                                                               |
-| ------------------------------------------ | ---------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `Popconfirm` delete/submit confirm         | `Dialog`                                             | User must explicitly confirm or cancel one risky action.              | There are many actions to choose from.                                   |
-| `Modal.confirm/info/success/error/warning` | `Dialog` or `Result`                                 | Short blocking confirmation or status explanation.                    | Content is long or needs scrolling/editing.                              |
-| `Modal` with short focused content         | `Modal`                                              | Content is compact and must interrupt the current flow.               | It contains many form fields or keyboard-heavy input.                    |
-| `Modal` with create/edit form              | full mobile page or `Popup`                          | Form has multiple fields, needs keyboard, validation, or scroll.      | The form has only one or two fields and is truly transient.              |
-| `Drawer` for filters                       | bottom `Popup`                                       | Filters belong to the current list and can be applied/reset in place. | The filter is a one-tap enum; use `Dropdown`, `Selector`, or `Tabs`.     |
-| `Drawer` for details                       | route detail page or `Popup`                         | Detail is secondary but should keep list context.                     | Detail is long, shareable, or contains nested actions; use a route page. |
-| `Dropdown`/`Popover` action menu           | `ActionSheet`                                        | User chooses one action from several contextual operations.           | Action requires rich form content; use `Popup` or page.                  |
-| `Tooltip`/hover help                       | visible helper text, `Popover`, `Toast`, or `Dialog` | Help must be tap-based or always visible on mobile.                   | Hover-only interaction is required; mobile cannot rely on hover.         |
+| PC pattern                                 | Mobile target                                        | Use when                                                              | Avoid when                                                           |
+| ------------------------------------------ | ---------------------------------------------------- | --------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `Popconfirm` delete/submit confirm         | `Dialog`                                             | User must explicitly confirm or cancel one risky action.              | There are many actions to choose from.                               |
+| `Modal.confirm/info/success/error/warning` | `Dialog` or `Result`                                 | Short blocking confirmation or status explanation.                    | Content is long or needs scrolling/editing.                          |
+| `Modal` with short focused content         | `Modal`                                              | Content is compact and must interrupt the current flow.               | It contains many form fields or keyboard-heavy input.                |
+| `Modal` with create/edit form              | route mobile form page                               | Form has multiple fields, needs keyboard, validation, or scroll.      | Use `Popup` only for one/two-field transient edits.                  |
+| `Drawer` for filters                       | bottom `Popup`                                       | Filters belong to the current list and can be applied/reset in place. | The filter is a one-tap enum; use `Dropdown`, `Selector`, or `Tabs`. |
+| `Drawer` for details                       | route mobile detail page                             | Detail is long, shareable, directly enterable, or contains actions.   | Use `Popup` only for short read-only snippets.                       |
+| `Dropdown`/`Popover` action menu           | `ActionSheet`                                        | User chooses one action from several contextual operations.           | Action requires rich form content; use `Popup` or page.              |
+| `Tooltip`/hover help                       | visible helper text, `Popover`, `Toast`, or `Dialog` | Help must be tap-based or always visible on mobile.                   | Hover-only interaction is required; mobile cannot rely on hover.     |
 
 ## Best Practices
 
 - Convert by intent, not by PC component name.
 - Keep mobile overlays single-purpose: one confirmation, one action set, one filter panel, or one
   short editor.
-- Prefer a full mobile page for multi-field create/edit forms. Mobile keyboards shrink the viewport,
-  so heavy forms inside centered modals are fragile.
+- Prefer a full mobile route page for multi-field create/edit forms. Mobile keyboards shrink the
+  viewport, so heavy forms inside centered modals or bottom popups are fragile.
 - For bottom `Popup` panels, provide explicit close, reset, and apply actions. Do not hide destructive
   actions in the same visual weight as safe actions.
 - For `ActionSheet`, keep options short, include a clear cancel path, and mark destructive actions
@@ -149,7 +149,7 @@ Rules:
 - Put enum filters in `Selector`, `CheckList`, `Radio.Group`, or `Picker`.
 - Apply/reset must call query with explicit filters and reset `pagination.pageNo` to `1`.
 
-### Modal Form -> Full Page Or Popup
+### Modal Form -> Route Form Page Or Short Popup
 
 Use a route/mobile page when:
 
@@ -160,18 +160,21 @@ Use a route/mobile page when:
 
 Use `Popup` only when:
 
-- The form is short and local to the current list.
+- The form has one or two fields and is local to the current list.
 - The parent list must remain visible after save.
 - The popup can close immediately after successful submit.
+- It does not need a direct URL, long scrolling, upload, validation sections, or keyboard-heavy
+  input.
 
 Keep the same submit method shape as `locode-page`: validate, set loading, `callGateway`, success
-feedback, refresh or navigate, and loading cleanup in `onFinally`.
+feedback, navigate back for route pages or close the popup for the explicit short-popup exception,
+and loading cleanup in `onFinally`.
 
-### Drawer Detail -> Route Detail Or Popup Detail
+### Drawer Detail -> Route Detail Or Short Popup Detail
 
 - Important or long detail: create a mobile detail page with `NavBar`, `Card`, `List.Item`, and
   optional `Collapse`.
-- Short contextual detail: use `Popup` with `position: "bottom"` and `List`/`Card` rows.
+- Short contextual detail: use `Popup` with `position: "bottom"` and a few `List`/`Card` rows.
 - Do not squeeze PC `Descriptions` into a centered modal. Convert fields into grouped rows.
 
 ### Static Status Modal -> Toast, Dialog, Or Result

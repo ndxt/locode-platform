@@ -39,6 +39,12 @@ unavailable.
   top-level `dialogs`, `props.visible` must be true while mounted and the overlay must be controlled
   by `modal`/`drawer` actions; `visible: false` or `visible: "{{ state.xxx }}"` in top-level
   `dialogs` makes the overlay look opened in runtime state but remain invisible.
+- CRUD detail/create/edit defaults to route pages. `Popup` is allowed for filters, short read-only
+  snippets, or one/two-field transient edits; multi-field forms and long/actionable details in
+  `Popup` are invalid.
+- Route-jump CRUD uses `navigate.to.pageId` or `navigate.to.fileId` with the target page id. Detail
+  and edit jumps pass the real business primary key in both `to.query` and `to.params`; do not map
+  `record.userCode` or another real key into `id`.
 - Form fields collected by `Form` have `Form.Item.props.name`.
 - Long mobile forms keep submit outside natural content flow, normally in a fixed bottom action bar
   with `SafeArea(bottom)` or a deliberate `NavBar.right` action.
@@ -67,6 +73,8 @@ unavailable.
   `events.onRefresh` or `events.loadMore`.
 - Mobile list records avoid desktop operation columns; repeated rows should not render multiple
   always-visible text actions when `SwipeAction` or `ActionSheet` would fit better.
+- Mobile management list record bodies navigate to a route detail page and expose a chevron or
+  equivalent disclosure cue. Secondary actions stay in `SwipeAction`/`ActionSheet`.
 - Detail pages group primary, secondary, and long information; repeated inline action stacks should
   use `ActionSheet`, `Popup`, or a bottom action bar.
 - Mobile visual components come from `references/components/index.md`.
